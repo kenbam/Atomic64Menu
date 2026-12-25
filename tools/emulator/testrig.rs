@@ -204,15 +204,24 @@ impl Rig {
 }
 
 fn screenshot(device: &device::Device, path: std::path::PathBuf) {
-    // Assumes the menu's 640x480 16bpp framebuffer.
-    let (w, h) = (640usize, 480usize);
+    // Games use other picture sizes than the menu, and some use 32 bits per pixel.
+    let w = match device.vi.regs[2] as usize & 0xFFF {
+        0 => 640,
+        w => w,
+    };
+    let h = if w >= 512 { 480usize } else { 240 };
+    let size = if device.vi.regs[0] & 3 == 3 { 4 } else { 2 };
     let origin = (device.vi.regs[1] & 0xFFFFFF) as usize;
-    crate::ui::video::check_rdram_read(origin as u32, (w * h * 2) as u32);
+    crate::ui::video::check_rdram_read(origin as u32, (w * h * size) as u32);
     let mut img = format!("P6 {w} {h} 255\n").into_bytes();
     for i in 0..w * h {
-        let a = origin + i * 2;
-        let b = |o: usize| *device.rdram.mem.get((a + o) ^ device.byte_swap).unwrap_or(&0) as u16;
-        let p = (b(0) << 8) | b(1);
+        let a = origin + i * size;
+        let b = |o: usize| *device.rdram.mem.get((a + o) ^ device.byte_swap).unwrap_or(&0);
+        if size == 4 {
+            img.extend([b(0), b(1), b(2)]);
+            continue;
+        }
+        let p = ((b(0) as u16) << 8) | b(1) as u16;
         for s in [11, 6, 1] {
             img.push((((p >> s) & 31) << 3) as u8);
         }
