@@ -15,6 +15,7 @@
 #define SCREENSAVER_ATTRACT_ROTATE_SECONDS   (30.0f)
 #define SCREENSAVER_ATTRACT_SCAN_DIRS_FRAME  (2)
 #define SCREENSAVER_ATTRACT_FINALIZE_BUDGET  (48)
+#define SCREENSAVER_ATTRACT_LOAD_ATTEMPTS    (2)     // Per frame
 #define SCREENSAVER_ATTRACT_SCROLL_HOLD_S    (1.4f)
 #define SCREENSAVER_ATTRACT_SCROLL_PX_PER_S  (18.0f)
 
@@ -838,9 +839,10 @@ static void attract_pick_next_feature(menu_t *menu, screensaver_attract_state_t 
         start_pos = (start_pos + 1) % state->pool_count;
     }
 
+    // Every failed attempt reads the card, so the next frames continue the search.
     int attempts = 0;
     int pos = start_pos;
-    while (attempts < state->pool_count && state->pool_count > 0) {
+    while (attempts < SCREENSAVER_ATTRACT_LOAD_ATTEMPTS && attempts < state->pool_count) {
         int pool_before = state->pool_count;
         int index = state->shuffle_order[pos];
         if (attract_load_feature(menu, state, index)) {
@@ -855,13 +857,6 @@ static void attract_pick_next_feature(menu_t *menu, screensaver_attract_state_t 
         }
         pos = (pos + 1) % state->pool_count;
         attempts++;
-    }
-
-    if (state->current_index < 0 && state->pool_count > 0) {
-        attract_shuffle_rebuild(state, -1);
-        if (state->shuffle_order && attract_load_feature(menu, state, state->shuffle_order[0])) {
-            state->current_shuffle_pos = 0;
-        }
     }
 }
 
@@ -886,12 +881,14 @@ bool screensaver_attract_cycle_current(menu_t *menu, screensaver_attract_state_t
     }
 
     int start_pos = (int)(attract_rng_next(state) % (uint32_t)state->pool_count);
-    for (int offset = 0; offset < state->pool_count; offset++) {
+    int attempts = 0;
+    for (int offset = 0; offset < state->pool_count && attempts < SCREENSAVER_ATTRACT_LOAD_ATTEMPTS; offset++) {
         int pos = (start_pos + offset) % state->pool_count;
         int index = state->shuffle_order[pos];
         if (index == state->current_index) {
             continue;
         }
+        attempts++;
         if (attract_load_feature(menu, state, index)) {
             state->current_shuffle_pos = pos;
             return true;
@@ -1055,7 +1052,7 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attr
             FNT_DEFAULT,
             VISIBLE_AREA_X0 + 28,
             VISIBLE_AREA_Y0 + 38,
-            "Scanning your game library..."
+            state->pool_finalized ? "Looking for a game to show..." : "Scanning your game library..."
         );
         rdpq_text_printf(
             &(rdpq_textparms_t){
