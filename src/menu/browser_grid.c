@@ -202,25 +202,24 @@ const char *browser_grid_display_name(const char *name, char *buffer, size_t buf
     if (!name || !buffer || buffer_size == 0) {
         return "";
     }
-    snprintf(buffer, buffer_size, "%s", name);
 
-    char *dot = strrchr(buffer, '.');
-    if (dot) {
-        *dot = '\0';
-    }
-
-    for (char *p = buffer; *p; p++) {
-        if (*p == '_') {
-            *p = ' ';
+    const char *dot = strrchr(name, '.');
+    size_t name_len = dot ? (size_t)(dot - name) : strlen(name);
+    size_t used = 0;
+    for (size_t i = 0; i < name_len; i++) {
+        char c = (name[i] == '_') ? ' ' : name[i];
+        if (c == ' ' && used > 0 && buffer[used - 1] == ' ') {
+            continue;
         }
-    }
-
-    for (char *p = buffer; *p; p++) {
-        if (*p == ' ' && p[1] == ' ') {
-            memmove(p, p + 1, strlen(p));
-            p--;
+        // The text renderer asserts on a lone ^ or $, doubling them prints one.
+        size_t need = (c == '^' || c == '$') ? 2 : 1;
+        if (used + need >= buffer_size) {
+            break;
         }
+        memset(&buffer[used], c, need);
+        used += need;
     }
+    buffer[used] = '\0';
     return buffer;
 }
 

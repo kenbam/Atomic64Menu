@@ -328,6 +328,7 @@ void browser_search_draw(menu_t *menu) {
     rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
     char header_text[1536];
     char results_text[2048];
+    results_text[0] = '\0';
     size_t header_used = 0;
     size_t results_used = 0;
     ui_region_t header_region = {
@@ -426,14 +427,20 @@ void browser_search_draw(menu_t *menu) {
     for (int i = start; i < end; i++) {
         int source_index = search_matches[i];
         bool selected = (i == search_selected);
-        results_used += (size_t)snprintf(
-            results_text + results_used,
-            results_used < sizeof(results_text) ? sizeof(results_text) - results_used : 0,
-            "%s^%02X%s^00\n",
-            selected ? "> " : "  ",
-            selected ? STL_YELLOW : STL_DEFAULT,
-            menu->browser.list[source_index].name ? menu->browser.list[source_index].name : "(unnamed)"
-        );
+        const char *name = menu->browser.list[source_index].name;
+        // Every ^ and $ in a name takes two characters, leave room for that and the markup.
+        if (results_used + (2 * strlen(name)) + 16 > sizeof(results_text)) {
+            break;
+        }
+        results_used += (size_t)sprintf(
+            results_text + results_used, "%s^%02X", selected ? "> " : "  ", selected ? STL_YELLOW : STL_DEFAULT);
+        for (; *name; name++) {
+            if (*name == '^' || *name == '$') {
+                results_text[results_used++] = *name;
+            }
+            results_text[results_used++] = *name;
+        }
+        results_used += (size_t)sprintf(results_text + results_used, "^00\n");
     }
 
     ui_components_text_draw_in_region(&results_region, STL_DEFAULT, "%s", results_text);

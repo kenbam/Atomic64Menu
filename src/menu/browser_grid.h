@@ -67,7 +67,7 @@ void browser_grid_clear(void);
  * @brief Format an entry name for grid display.
  *
  * Strips the file extension, replaces underscores with spaces,
- * and collapses consecutive spaces.
+ * collapses consecutive spaces and escapes ^ and $ for the text renderer.
  *
  * @param name         Original file name.
  * @param buffer       Output buffer.
