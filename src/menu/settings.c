@@ -61,6 +61,9 @@ void settings_init (char *path) {
     settings_path = strdup(path);
 }
 
+/** The file is there but could not be read, so it must not be replaced with defaults. */
+static bool load_failed = false;
+
 static void load_string (char **setting, mini_t *ini, const char *group, const char *id, const char *fallback) {
     char *value = strdup(mini_get_string(ini, group, id, fallback));
     if (value) {
@@ -75,7 +78,8 @@ void settings_load (settings_t *settings) {
     }
 
     mini_t *ini = ini_load(settings_path);
-    if (!ini && !file_exists(settings_path)) {
+    load_failed = !ini && !file_is_missing(settings_path);
+    if (!ini) {
         settings_save(&init);
     }
 
@@ -161,7 +165,7 @@ void settings_load (settings_t *settings) {
 }
 
 void settings_save (settings_t *settings) {
-    if (!settings_path) {
+    if (!settings_path || load_failed) {
         return;
     }
     mini_t *ini = mini_create(settings_path);

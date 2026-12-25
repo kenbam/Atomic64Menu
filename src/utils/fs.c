@@ -60,6 +60,11 @@ bool file_exists(char *path) {
     return ((error == 0) && S_ISREG(st.st_mode));
 }
 
+bool file_is_missing(const char *path) {
+    struct stat st;
+    return stat(path, &st) != 0 && errno == ENOENT;
+}
+
 /**
  * @brief Get the size of a file at the given path.
  *

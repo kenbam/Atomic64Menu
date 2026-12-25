@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -44,6 +45,21 @@ void fill_card (const char *path) {
 bool file_exists (char *path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+bool file_is_missing (const char *path) {
+    struct stat st;
+    return stat(path, &st) != 0 && errno == ENOENT;
+}
+
+void break_file (const char *path) {
+    remove(path);
+    CHECK(symlink(path, path) == 0);
+}
+
+bool file_is_broken (const char *path) {
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISLNK(st.st_mode);
 }
 
 bool file_rename (const char *old_path, const char *new_path) {

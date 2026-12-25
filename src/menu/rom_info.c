@@ -1223,7 +1223,7 @@ static rom_err_t save_rom_config_string_setting_to_file (path_t *path, const cha
     path_ext_replace(rom_info_path, "ini");
 
     mini_t *rom_config_ini = ini_load(path_get(rom_info_path));
-    if (!rom_config_ini && !file_exists(path_get(rom_info_path))) {
+    if (!rom_config_ini && file_is_missing(path_get(rom_info_path))) {
         rom_config_ini = mini_create(path_get(rom_info_path));
     }
     if (!rom_config_ini) {

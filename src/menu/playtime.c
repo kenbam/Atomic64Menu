@@ -235,6 +235,9 @@ static uint64_t parse_seconds(const char *value) {
     return seconds > 0 ? (uint64_t)seconds : 0;
 }
 
+/** The file could not be read completely, so it must not be replaced with what was. */
+static bool load_failed = false;
+
 // The file is read line by line because mini.c searches all earlier keys for every key it adds.
 static void playtime_parse_line(playtime_db_t *db, char *line) {
     line[strcspn(line, "\r\n")] = '\0';
@@ -246,7 +249,11 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
     }
     field++;
     char *value = strchr(field, '=');
-    if (!value || !playtime_grow(db, index + 1)) {
+    if (!value) {
+        return;
+    }
+    if (!playtime_grow(db, index + 1)) {
+        load_failed = true;
         return;
     }
     *value++ = '\0';
@@ -291,16 +298,16 @@ void playtime_load (playtime_db_t *db) {
 
     safe_file_recover(playtime_path);
     FILE *f = fopen(playtime_path, "rb");
+    load_failed = !f && !file_is_missing(playtime_path);
     if (!f) {
-        if (!file_exists(playtime_path)) {
-            playtime_save(db);
-        }
+        playtime_save(db);
         return;
     }
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
         playtime_parse_line(db, line);
     }
+    load_failed |= ferror(f) != 0;
     fclose(f);
 
     bool migrated = false;
@@ -323,7 +330,7 @@ void playtime_load (playtime_db_t *db) {
 }
 
 bool playtime_save (playtime_db_t *db) {
-    if (!db || !playtime_path) {
+    if (!db || !playtime_path || load_failed) {
         return false;
     }
 

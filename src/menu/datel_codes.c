@@ -3,6 +3,7 @@
 #include <string.h>
 #include <libdragon.h> // only included for debugf
 #include <sys/stat.h>
+#include "utils/fs.h"
 #include "utils/safe_file.h"
 #include "utils/utils.h"
 
@@ -203,6 +204,9 @@ void cheat_file_open_res_debug(cheat_file_load_err_t res) {
     }
 }
 
+/** The file is there but could not be read, so it must not be replaced with an empty one. */
+static bool load_failed = false;
+
 void load_cheats_from_file(char *path) {
 
     debugf("Cheat Editor: Loading cheats from path %s.\n", path);
@@ -216,6 +220,7 @@ void load_cheats_from_file(char *path) {
     safe_file_recover(path);
     cheat_file_load_err_t res_file_open = open_cheat_file(path);
     cheat_file_open_res_debug(res_file_open);
+    load_failed = res_file_open != CHEAT_FILE_LOAD_OK && res_file_open != CHEAT_FILE_LOAD_ERR_FILE_EMPTY && !file_is_missing(path);
     if (res_file_open != CHEAT_FILE_LOAD_OK) {
         return;
     }
@@ -266,6 +271,9 @@ void use_cheats_from_file(char *path) {
 }
 
 bool save_cheats_to_file(char *path) {
+    if (load_failed) {
+        return false;
+    }
 
     FILE *f = safe_file_open(path);
     if (!f) {

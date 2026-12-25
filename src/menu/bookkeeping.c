@@ -76,6 +76,9 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
     }
 }
 
+/** The file is there but could not be read, so it must not be replaced with an empty list. */
+static bool load_failed = false;
+
 /**
  * @brief Load the bookkeeping history and favorites from the history file.
  * 
@@ -87,7 +90,8 @@ void bookkeeping_load (bookkeeping_t *history) {
     }
 
     mini_t *bookkeeping_ini = ini_load(history_path);
-    if (!bookkeeping_ini && !file_exists(history_path)) {
+    load_failed = !bookkeeping_ini && !file_is_missing(history_path);
+    if (!bookkeeping_ini) {
         bookkeeping_save(&init);
     }
     bookkeeping_ini_load_list(history->history_items, HISTORY_COUNT, bookkeeping_ini, "history");
@@ -129,7 +133,7 @@ static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, 
  * @param history Pointer to the bookkeeping structure.
  */
 void bookkeeping_save (bookkeeping_t *history) {
-    if (!history_path) {
+    if (!history_path || load_failed) {
         return;
     }
     mini_t *bookkeeping_ini = mini_create(history_path);

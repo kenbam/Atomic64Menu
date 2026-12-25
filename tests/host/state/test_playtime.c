@@ -63,6 +63,14 @@ int main (void) {
     playtime_load(&db);
     CHECK(tracker[1] == 0 && db.entries[0].total_seconds == 150);
 
+    // A file that can't be read is not replaced with an empty list.
+    break_file("playtime.ini");
+    playtime_load(&db);
+    CHECK(!playtime_save(&db) && file_is_broken("playtime.ini"));
+    remove("playtime.ini");
+    playtime_load(&db);
+    CHECK(playtime_save(&db));
+
     // A full list doesn't write outside the array.
     char path[32];
     for (int i = 0; i < 5000; i++) {

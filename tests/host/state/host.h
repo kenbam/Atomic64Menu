@@ -9,6 +9,8 @@
 void write_file (const char *path, const char *text);
 char *read_file (const char *path);         // caller frees, NULL if missing
 bool file_is (const char *path, const char *text);
+void break_file (const char *path);         // it exists but can't be read
+bool file_is_broken (const char *path);     // nobody replaced it
 void fill_card (const char *path);          // makes every write to <path>.tmp fail
 
 extern bool power_cut_before_rename;        // file_rename removes the old file, then stops

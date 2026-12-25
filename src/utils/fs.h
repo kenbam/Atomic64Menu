@@ -48,6 +48,11 @@ char *file_basename(char *path);
 bool file_exists(char *path);
 
 /**
+ * @brief Check if a path is known not to exist, which file_exists() can't tell from a read error.
+ */
+bool file_is_missing(const char *path);
+
+/**
  * @brief Get the size of a file at the given path.
  *
  * Returns the size of the file at the specified path in bytes.

@@ -34,6 +34,13 @@ int main (void) {
     settings_load(&settings);
     CHECK(settings.first_run);
 
+    // A file that can't be read is not replaced with defaults.
+    break_file("config.ini");
+    settings_load(&settings);
+    CHECK(settings.first_run);
+    settings_save(&settings);
+    CHECK(file_is_broken("config.ini"));
+
     free_strings(&settings);
     return 0;
 }
