@@ -29,6 +29,10 @@ typedef struct {
     char **scan_stack;
     rom_info_t current_rom_info;
     component_boxart_t *boxart;
+    char *title;
+    char *publisher;
+    char *summary;
+    rdpq_paragraph_t *description;
     sprite_t *prompt_icon;
     bool prompt_icon_attempted;
 } screensaver_attract_state_t;

@@ -288,6 +288,8 @@ static void attract_finalize_step(screensaver_attract_state_t *state, int budget
     }
 }
 
+#define ATTRACT_DESCRIPTION_WIDTH (BOXART_X - 12 - (VISIBLE_AREA_X0 + 28))
+
 static const char *attract_display_name(const screensaver_attract_state_t *state) {
     if (state->current_rom_info.metadata.name[0] != '\0') {
         return state->current_rom_info.metadata.name;
@@ -653,6 +655,64 @@ static void attract_scan_one_dir(screensaver_attract_state_t *state) {
     }
 }
 
+/** Escaped copy for the text renderer, which asserts on a stray $ or ^. */
+static char *attract_text(const char *text) {
+    char *escaped = ui_components_text_escape(text);
+    return escaped ? escaped : strdup(text);
+}
+
+/** Prepare the texts of the featured game once, laying them out takes several milliseconds. */
+static void attract_build_texts(screensaver_attract_state_t *state) {
+    char players[32];
+    attract_format_players(&state->current_rom_info, players, sizeof(players));
+    char meta_summary[192];
+    meta_summary[0] = '\0';
+    if (state->current_rom_info.metadata.release_year >= 0) {
+        snprintf(meta_summary + strlen(meta_summary), sizeof(meta_summary) - strlen(meta_summary), "%d", (int)state->current_rom_info.metadata.release_year);
+    }
+    if (state->current_rom_info.metadata.genre[0] != '\0') {
+        snprintf(
+            meta_summary + strlen(meta_summary),
+            sizeof(meta_summary) - strlen(meta_summary),
+            "%s%s",
+            meta_summary[0] != '\0' ? "  ·  " : "",
+            state->current_rom_info.metadata.genre
+        );
+    }
+    if (players[0] != '\0') {
+        snprintf(
+            meta_summary + strlen(meta_summary),
+            sizeof(meta_summary) - strlen(meta_summary),
+            "%s%s",
+            meta_summary[0] != '\0' ? "  ·  " : "",
+            players
+        );
+    }
+    state->title = attract_text(attract_display_name(state));
+    state->publisher = attract_text(attract_publisher(state));
+    state->summary = attract_text(meta_summary);
+
+    char *description = attract_text(attract_description(state));
+    if (!description) {
+        return;
+    }
+    rdpq_paragraph_builder_begin(
+        &(rdpq_textparms_t) {
+            .width = ATTRACT_DESCRIPTION_WIDTH,
+            .height = 10000,
+            .wrap = WRAP_WORD,
+            .line_spacing = TEXT_LINE_SPACING_ADJUST - 1,
+        },
+        FNT_DEFAULT,
+        NULL
+    );
+    rdpq_paragraph_builder_style(STL_DEFAULT);
+    attract_paragraph_add_text("Description:\n");
+    attract_paragraph_add_text(description);
+    state->description = rdpq_paragraph_builder_end();
+    free(description);
+}
+
 static void attract_clear_feature(screensaver_attract_state_t *state) {
     if (!state) {
         return;
@@ -660,6 +720,14 @@ static void attract_clear_feature(screensaver_attract_state_t *state) {
     if (state->boxart) {
         ui_components_boxart_free(state->boxart);
         state->boxart = NULL;
+    }
+    free(state->title);
+    free(state->publisher);
+    free(state->summary);
+    state->title = state->publisher = state->summary = NULL;
+    if (state->description) {
+        rdpq_paragraph_free(state->description);
+        state->description = NULL;
     }
     memset(&state->current_rom_info, 0, sizeof(state->current_rom_info));
     state->current_index = -1;
@@ -748,6 +816,7 @@ static bool attract_load_feature(menu_t *menu, screensaver_attract_state_t *stat
     state->current_rom_info = rom_info;
     state->current_index = index;
     state->boxart = boxart;
+    attract_build_texts(state);
     return true;
 }
 
@@ -1011,10 +1080,6 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attr
         return;
     }
 
-    const char *title = attract_display_name(state);
-    const char *publisher = attract_publisher(state);
-    const char *description = attract_description(state);
-
     ui_components_box_draw(
         VISIBLE_AREA_X0 + 12,
         VISIBLE_AREA_Y0 + 18,
@@ -1039,7 +1104,7 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attr
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + 28,
         VISIBLE_AREA_Y0 + 36,
-        title
+        state->title ? state->title : ""
     );
     rdpq_text_printf(
         &(rdpq_textparms_t){
@@ -1052,35 +1117,10 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attr
         VISIBLE_AREA_X0 + 28,
         VISIBLE_AREA_Y0 + 84,
         "Publisher: %s",
-        publisher
+        state->publisher ? state->publisher : ""
     );
 
-    char players[32];
-    attract_format_players(&state->current_rom_info, players, sizeof(players));
-    char meta_summary[192];
-    meta_summary[0] = '\0';
-    if (state->current_rom_info.metadata.release_year >= 0) {
-        snprintf(meta_summary + strlen(meta_summary), sizeof(meta_summary) - strlen(meta_summary), "%d", (int)state->current_rom_info.metadata.release_year);
-    }
-    if (state->current_rom_info.metadata.genre[0] != '\0') {
-        snprintf(
-            meta_summary + strlen(meta_summary),
-            sizeof(meta_summary) - strlen(meta_summary),
-            "%s%s",
-            meta_summary[0] != '\0' ? "  ·  " : "",
-            state->current_rom_info.metadata.genre
-        );
-    }
-    if (players[0] != '\0') {
-        snprintf(
-            meta_summary + strlen(meta_summary),
-            sizeof(meta_summary) - strlen(meta_summary),
-            "%s%s",
-            meta_summary[0] != '\0' ? "  ·  " : "",
-            players
-        );
-    }
-    if (meta_summary[0] != '\0') {
+    if (state->summary && state->summary[0] != '\0') {
         rdpq_text_print(
             &(rdpq_textparms_t){
                 .style_id = STL_GRAY,
@@ -1091,7 +1131,7 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attr
             FNT_DEFAULT,
             VISIBLE_AREA_X0 + 28,
             VISIBLE_AREA_Y0 + 104,
-            meta_summary
+            state->summary
         );
     }
 
@@ -1113,45 +1153,20 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attr
 
     int base_x = VISIBLE_AREA_X0 + 28;
     int base_y = VISIBLE_AREA_Y0 + 150;
-    int text_right_limit = BOXART_X - 12;
-    int text_width = text_right_limit - base_x;
-    if (text_width < 180) {
-        text_width = 180;
-    }
 
     int clip_y0 = base_y;
     int clip_y1 = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
 
-    char description_block[2048];
-    snprintf(
-        description_block,
-        sizeof(description_block),
-        "Description:\n%s",
-        description
-    );
-
-    rdpq_paragraph_builder_begin(
-        &(rdpq_textparms_t) {
-            .width = text_width,
-            .height = 10000,
-            .wrap = WRAP_WORD,
-            .line_spacing = TEXT_LINE_SPACING_ADJUST - 1,
-        },
-        FNT_DEFAULT,
-        NULL
-    );
-    rdpq_paragraph_builder_style(STL_DEFAULT);
-    attract_paragraph_add_text(description_block);
-    rdpq_paragraph_t *layout = rdpq_paragraph_builder_end();
-
-    rdpq_set_scissor(base_x, clip_y0, base_x + text_width, clip_y1);
-    int visible_height = clip_y1 - clip_y0;
-    float total_height = layout->bbox.y1 - layout->bbox.y0;
-    float scrollable_height = total_height - (float)visible_height;
-    float scroll_offset = attract_description_scroll_offset(state->featured_time_s, scrollable_height);
-    rdpq_paragraph_render(layout, base_x, base_y - layout->bbox.y0 - scroll_offset);
-    rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
-    rdpq_paragraph_free(layout);
+    rdpq_paragraph_t *layout = state->description;
+    if (layout) {
+        rdpq_set_scissor(base_x, clip_y0, base_x + ATTRACT_DESCRIPTION_WIDTH, clip_y1);
+        int visible_height = clip_y1 - clip_y0;
+        float total_height = layout->bbox.y1 - layout->bbox.y0;
+        float scrollable_height = total_height - (float)visible_height;
+        float scroll_offset = attract_description_scroll_offset(state->featured_time_s, scrollable_height);
+        rdpq_paragraph_render(layout, base_x, base_y - layout->bbox.y0 - scroll_offset);
+        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+    }
 
     int icon_x = VISIBLE_AREA_X0 + 22;
     int icon_y = LAYOUT_ACTIONS_SEPARATOR_Y + 20;
