@@ -156,7 +156,8 @@ $(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --s
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 
-$(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf
+# The asset formats change with libdragon, so convert again when its tools are newer.
+$(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
 	@echo "    [FONT] $@"
 	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(FILESYSTEM_DIR) "$<"
 
@@ -164,7 +165,7 @@ $(FILESYSTEM_DIR)/%.wav: $(ASSETS_DIR)/sounds/%.wav
 	@echo "    [AUDIO] $@"
 	@cp "$<" "$@"
 
-$(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/images/%.png
+$(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/images/%.png $(wildcard $(N64_MKSPRITE) $(N64_MKSPRITE).exe)
 	@echo "    [SPRITE] $@"
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
