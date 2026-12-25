@@ -53,7 +53,6 @@ static void cheat_ui_component_edit_field_draw(uint32_t value, int selected_fiel
 static void toggle_enable_selected_cheat (menu_t *menu, void *arg) {
     debugf("Cheat Editor: Edit Selected Cheat toggle.\n");
     cheat_codes[item_selected].enabled = !cheat_codes[item_selected].enabled;
-    set_cheat_codes(cheat_codes);
     sound_play_effect(SFX_SETTING);
 }
 
@@ -75,7 +74,6 @@ static void reset_selected_cheat (menu_t *menu, void *arg) {
     cheat_codes[item_selected].value = 0; // Reset the cheat value.
     strncpy(cheat_codes[item_selected].description, "\0", sizeof(cheat_codes[item_selected].description));
     cheat_codes[item_selected].enabled = false;// Mark the cheat as disabled instead of deleting it.
-    set_cheat_codes(cheat_codes);
 }
 
 static component_context_menu_t cm_edit_selected_cheat = { .list = {
@@ -196,13 +194,15 @@ static void process(menu_t *menu) {
 
                 path_t *rom_datel_filepath = path_clone(menu->load.rom_path);
                 path_ext_replace(rom_datel_filepath, "datel.txt");
-                save_cheats_to_file(path_get(rom_datel_filepath));
+                if (save_cheats_to_file(path_get(rom_datel_filepath))) {
+                    sound_play_effect(SFX_SETTING);
+                } else {
+                    menu_show_error(menu, "Couldn't save the cheat file. Is the SD card full?");
+                }
                 path_free(rom_datel_filepath);
-                sound_play_effect(SFX_SETTING);
                 show_message_save_confirm = false;
             }
             else {
-                set_cheat_codes(cheat_codes);
                 menu->next_mode = MENU_MODE_LOAD_ROM;
                 debugf("Cheat Editor: Applying cheats.\n");
                 sound_play_effect(SFX_ENTER);
@@ -272,6 +272,9 @@ void cheat_code_list_draw (cheat_file_code_t *list, int entries, int selected) {
         }
 
         cheat_list_layout = malloc(sizeof(rdpq_paragraph_t) + (sizeof(rdpq_paragraph_char_t) * total_length));
+        if (!cheat_list_layout) {
+            return;
+        }
         memset(cheat_list_layout, 0, sizeof(rdpq_paragraph_t));
         cheat_list_layout->capacity = total_length;
 

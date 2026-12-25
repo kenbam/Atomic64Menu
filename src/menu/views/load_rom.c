@@ -1528,6 +1528,11 @@ static void load (menu_t *menu) {
 
     // Handle cheat codes only if Expansion Pak is present and cheats are enabled
     if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled) {
+        path_t *cheat_path = path_clone(menu->load.rom_path);
+        path_ext_replace(cheat_path, "datel.txt");
+        use_cheats_from_file(path_get(cheat_path));
+        path_free(cheat_path);
+
         uint32_t tmp_cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
         size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), tmp_cheats);
 

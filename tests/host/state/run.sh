@@ -26,3 +26,4 @@ run test_emulator_save src/menu/emulator_save.c
 # The simulated power cuts jump out of functions, which leaks.
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak src/menu/virtual_pak.c src/menu/path.c
 run test_rom_info src/menu/rom_info.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c
+run test_datel_codes src/menu/datel_codes.c

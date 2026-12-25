@@ -3,6 +3,7 @@
 #include <string.h>
 #include <libdragon.h> // only included for debugf
 #include <sys/stat.h>
+#include "utils/safe_file.h"
 #include "utils/utils.h"
 
 
@@ -18,6 +19,9 @@ typedef struct {
 static cheat_file_t *cheat_file_text;
 
 cheat_file_code_t cheat_codes[MAX_CHEAT_CODES]; // Global array to hold cheat codes
+
+static char *loaded_path;   // File that cheat_codes came from
+static char *unloaded_lines; // Lines after the last code that fits, written back on save
 
 /**
  * @brief Generate a cheats array containing enabled cheats as address/value pairs.
@@ -50,18 +54,6 @@ cheat_file_code_t *get_cheat_codes(void) {
     return cheat_codes;
 }
 
-/** * @brief Set the cheat codes.
- * 
- * @param cheats Pointer to the array of cheat codes.
- */
-void set_cheat_codes(cheat_file_code_t *cheats) {
-    if (cheats) {
-        memcpy(cheat_codes, cheats, sizeof(cheat_file_code_t) * MAX_CHEAT_CODES);
-    } else {
-        memset(cheat_codes, 0, sizeof(cheat_file_code_t) * MAX_CHEAT_CODES);
-    }
-}
-
 /** * @brief Populate a cheat code with a description.
  * 
  * @param code Pointer to the cheat code structure.
@@ -83,7 +75,7 @@ void parse_cheat_code_string(cheat_file_code_t *code, const char *code_str) {
     if (code && code_str) {
         unsigned int addr = 0, val = 0;
         char description[32] = {0};
-        int parsed = sscanf(code_str, " %x %x %31[^\n]", &addr, &val, description);
+        int parsed = sscanf(code_str, " %x %x %31[^\r\n]", &addr, &val, description);
         if (parsed == 3) {
             code->address = (uint32_t)addr;
             code->value   = (uint32_t)val;
@@ -215,72 +207,70 @@ void load_cheats_from_file(char *path) {
 
     debugf("Cheat Editor: Loading cheats from path %s.\n", path);
 
-    set_cheat_codes(NULL);
+    memset(cheat_codes, 0, sizeof(cheat_codes));
+    free(unloaded_lines);
+    unloaded_lines = NULL;
+    free(loaded_path);
+    loaded_path = strdup(path);
+
+    safe_file_recover(path);
     cheat_file_load_err_t res_file_open = open_cheat_file(path);
-
-    if (res_file_open == CHEAT_FILE_LOAD_OK) {
-        debugf("Cheat Editor: Cheat file loaded successfully.\n");
-
-        // Parse each line in the file as a cheat code string
-        int code_count = 0;
-        char *line = cheat_file_text->contents;
-        char *saveptr = NULL;
-        char *token = strtok_r(line, "\n", &saveptr);
-
-        while (token && code_count < MAX_CHEAT_CODES) {
-            // Trim leading whitespace
-            char *p = token;
-            while (*p && isspace((unsigned char)*p)) p++;
-            bool disabled = false;
-            // ": " prefix means disabled code; still parse the code after the marker
-            if (*p == ':') {
-                disabled = true;
-                p++;
-                while (*p && isspace((unsigned char)*p)) p++;
-            }
-            // Skip empty or comment-only lines (#, ;, or //)
-            if (*p && !(p[0] == '#' || p[0] == ';' || (p[0] == '/' && p[1] == '/'))) {
-                parse_cheat_code_string(&cheat_codes[code_count], p);
-                bool parsed_ok = (cheat_codes[code_count].address != 0)
-                              || (cheat_codes[code_count].value   != 0);
-                if (parsed_ok) {
-                    if (disabled) 
-                        cheat_codes[code_count].enabled = false;
-                    code_count++;
-                }
-            }
-            token = strtok_r(NULL, "\n", &saveptr);
-        }
-
-        // Zero out any remaining cheat codes
-        for (int i = code_count; i < MAX_CHEAT_CODES; ++i) {
-            memset(&cheat_codes[i], 0, sizeof(cheat_file_code_t));
-        }
-
-        set_cheat_codes(cheat_codes);
-
-        deinit_cheat_file();
-
-        // --DEBUG CODE
-        uint32_t cheats[MAX_CHEAT_CODE_ARRAYLIST_SIZE];
-        size_t cheat_item_count = generate_enabled_cheats_array(get_cheat_codes(), cheats);
-        debugf("Cheat Editor: Parsed and generated %u cheat items from file.\n", cheat_item_count);
-        // --END DEBUG CODE
-
+    cheat_file_open_res_debug(res_file_open);
+    if (res_file_open != CHEAT_FILE_LOAD_OK) {
+        return;
     }
-    else {
-        cheat_file_open_res_debug(res_file_open);
-        set_cheat_codes(NULL);
-        deinit_cheat_file();
+
+    // Parse each line in the file as a cheat code string
+    int code_count = 0;
+    char *saveptr = NULL;
+    char *token = strtok_r(cheat_file_text->contents, "\n", &saveptr);
+
+    while (token && code_count < MAX_CHEAT_CODES) {
+        // Trim leading whitespace
+        char *p = token;
+        while (*p && isspace((unsigned char)*p)) p++;
+        bool disabled = false;
+        // ": " prefix means disabled code; still parse the code after the marker
+        if (*p == ':') {
+            disabled = true;
+            p++;
+            while (*p && isspace((unsigned char)*p)) p++;
+        }
+        // Skip empty or comment-only lines (#, ;, or //)
+        if (*p && !(p[0] == '#' || p[0] == ';' || (p[0] == '/' && p[1] == '/'))) {
+            cheat_file_code_t *code = &cheat_codes[code_count];
+            parse_cheat_code_string(code, p);
+            if ((code->address != 0) || (code->value != 0)) {
+                if (disabled) {
+                    code->enabled = false;
+                }
+                code_count++;
+            }
+        }
+        if (code_count == MAX_CHEAT_CODES) {
+            if (saveptr && *saveptr) {
+                unloaded_lines = strdup(saveptr);
+            }
+            break;
+        }
+        token = strtok_r(NULL, "\n", &saveptr);
+    }
+
+    deinit_cheat_file();
+}
+
+void use_cheats_from_file(char *path) {
+    if (!loaded_path || strcmp(loaded_path, path) != 0) {
+        load_cheats_from_file(path);
     }
 }
 
-void save_cheats_to_file(char *path) {
+bool save_cheats_to_file(char *path) {
 
-    FILE *f = fopen(path, "w");
+    FILE *f = safe_file_open(path);
     if (!f) {
         debugf("Cheat Editor: Failed to open file for writing: %s\n", path);
-        return;
+        return false;
     }
 
     for (int i = 0; i < MAX_CHEAT_CODES; ++i) {
@@ -290,14 +280,15 @@ void save_cheats_to_file(char *path) {
                 fprintf(f, ": ");
             } 
             if (code->description[0] != '\0') {
-                fprintf(f, "%08lX %04X %s\n", code->address, code->value, code->description);
+                fprintf(f, "%08lX %04X %s\n", (unsigned long)code->address, code->value, code->description);
             } else {
-                fprintf(f, "%08lX %04X\n", code->address, code->value);
+                fprintf(f, "%08lX %04X\n", (unsigned long)code->address, code->value);
             }
         }
     }
+    if (unloaded_lines) {
+        fputs(unloaded_lines, f);
+    }
 
-    fclose(f);
-    debugf("Cheat Editor: Cheats saved to %s.\n", path);
-
+    return safe_file_commit(f, path);
 }
