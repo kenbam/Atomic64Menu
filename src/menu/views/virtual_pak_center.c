@@ -8,6 +8,7 @@
 #include "../rom_info.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
+#include "utils/cpakfs_utils.h"
 #include "utils/fs.h"
 #include "../virtual_pak.h"
 #include "views.h"
@@ -49,6 +50,7 @@ static const char *virtual_pak_phase_label(int phase) {
     switch (phase) {
         case 1: return "Slot loaded";
         case 2: return "Recovery needed";
+        case 3: return "Restoring backup";
         default: return "Idle";
     }
 }
@@ -208,14 +210,15 @@ static void virtual_pak_center_scan_slots(menu_t *menu) {
 
     dir_t game_dir_info;
     int result = dir_findfirst(path_get(root), &game_dir_info);
-    while (result == 0 && slot_entry_count < VIRTUAL_PAK_CENTER_MAX_SLOTS) {
-        if (game_dir_info.d_type == DT_DIR) {
+    // Always read directories to the end: stopping early leaks them.
+    while (result == 0) {
+        if (game_dir_info.d_type == DT_DIR && slot_entry_count < VIRTUAL_PAK_CENTER_MAX_SLOTS) {
             path_t *game_dir = path_clone_push(root, game_dir_info.d_name);
             if (game_dir) {
                 dir_t slot_info;
                 int slot_result = dir_findfirst(path_get(game_dir), &slot_info);
-                while (slot_result == 0 && slot_entry_count < VIRTUAL_PAK_CENTER_MAX_SLOTS) {
-                    if (slot_info.d_type != DT_DIR) {
+                while (slot_result == 0) {
+                    if (slot_info.d_type != DT_DIR && slot_entry_count < VIRTUAL_PAK_CENTER_MAX_SLOTS) {
                         path_t *slot_path = path_clone_push(game_dir, slot_info.d_name);
                         if (slot_path && file_has_extensions(slot_info.d_name, (const char *[]){"pak", NULL})) {
                             virtual_pak_slot_entry_t *entry = &slot_entries[slot_entry_count++];
@@ -337,8 +340,12 @@ static void virtual_pak_center_prime_visible_slots(menu_t *menu) {
         end = slot_entry_count;
     }
 
+    // Finding the ROM can take a full scan of the card, so do one per frame.
     for (int index = start; index < end; index++) {
-        virtual_pak_center_fill_slot_title(menu, &slot_entries[index]);
+        if (!slot_entries[index].title_checked) {
+            virtual_pak_center_fill_slot_title(menu, &slot_entries[index]);
+            break;
+        }
     }
 }
 
@@ -346,7 +353,11 @@ static void process(menu_t *menu) {
     if (current_tab == VIRTUAL_PAK_CENTER_TAB_ALL_SLOTS) {
         virtual_pak_center_prime_visible_slots(menu);
     } else if (status_refresh_cooldown <= 0) {
-        virtual_pak_center_refresh();
+        // The rest of the status only changes through actions in this view.
+        if (has_cpak(current_status.controller) != current_status.has_physical_pak) {
+            virtual_pak_center_refresh();
+        }
+        status_refresh_cooldown = 20;
     } else {
         status_refresh_cooldown--;
     }
