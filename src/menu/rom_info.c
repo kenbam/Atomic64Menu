@@ -1092,7 +1092,9 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
             } else if (!name || strcasecmp(info.d_name, name) == 0) {
                 char game_id[ROM_STABLE_ID_LENGTH];
                 if (!rom_info_read_stable_id(path_get(entry_path), game_id, sizeof(game_id))) {
-                    rom_identity_scan_failed = true;
+                    // A file too short to be a ROM is not a read error.
+                    int64_t size = file_get_size(path_get(entry_path));
+                    rom_identity_scan_failed = rom_identity_scan_failed || size < 0 || size >= ROM_HEADER_PREFIX_SIZE;
                 } else if (rom_identity_matches_candidate(target_game_id, game_id)) {
                     snprintf(out, out_len, "%s", path_get(entry_path));
                     found = true;
