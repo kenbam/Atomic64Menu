@@ -1,0 +1,111 @@
+/**
+ * @file sector_cache.c
+ * @brief Cache between FatFs and the SD card
+ * @ingroup flashcart
+ *
+ * FatFs keeps a single sector in memory, so finding a file reads every directory of its path
+ * and the FAT from the card again. A command costs far more than the sectors it transfers,
+ * so small reads fetch a whole line. Writes go to the card right away.
+ *
+ * The linker puts these functions in front of the ones in libdragon, see --wrap in the Makefile.
+ */
+
+#include <string.h>
+
+#include <libdragon.h>
+#include <fatfs/ff.h>
+#include <fatfs/diskio.h>
+
+#define LINE_SECTORS    (8)
+#define LINE_COUNT      (16)
+
+typedef struct {
+    bool valid;
+    BYTE drive;
+    LBA_t first;
+    uint32_t last_used;
+} line_t;
+
+static line_t lines[LINE_COUNT];
+static uint8_t line_data[LINE_COUNT][LINE_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
+static uint32_t use_clock = 0;
+
+DSTATUS __real_disk_initialize (BYTE drive);
+DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
+DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
+
+DSTATUS __wrap_disk_initialize (BYTE drive) {
+    memset(lines, 0, sizeof(lines));
+    return __real_disk_initialize(drive);
+}
+
+/** Returns the line that starts at `first`, or NULL when it can't be read. */
+static uint8_t *line_get (BYTE drive, LBA_t first) {
+    int oldest = 0;
+    for (int i = 0; i < LINE_COUNT; i++) {
+        if (lines[i].valid && lines[i].first == first && lines[i].drive == drive) {
+            lines[i].last_used = ++use_clock;
+            return line_data[i];
+        }
+        if (lines[i].last_used < lines[oldest].last_used) {
+            oldest = i;
+        }
+    }
+
+    lines[oldest].valid = __real_disk_read(drive, line_data[oldest], first, LINE_SECTORS) == RES_OK;
+    lines[oldest].drive = drive;
+    lines[oldest].first = first;
+    lines[oldest].last_used = lines[oldest].valid ? ++use_clock : 0;
+    return lines[oldest].valid ? line_data[oldest] : NULL;
+}
+
+DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    // ROM files are read straight into the memory of the cartridge.
+    bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
+    if (!in_rdram || count >= LINE_SECTORS) {
+        return __real_disk_read(drive, buffer, sector, count);
+    }
+
+    while (count > 0) {
+        UINT offset = sector % LINE_SECTORS;
+        UINT length = LINE_SECTORS - offset;
+        if (length > count) {
+            length = count;
+        }
+
+        const uint8_t *line = line_get(drive, sector - offset);
+        if (!line) {
+            // The line may reach past the end of the card, or into a bad sector nobody asked for.
+            return __real_disk_read(drive, buffer, sector, count);
+        }
+        memcpy(buffer, line + (offset * FF_MAX_SS), length * FF_MAX_SS);
+
+        buffer += length * FF_MAX_SS;
+        sector += length;
+        count -= length;
+    }
+    return RES_OK;
+}
+
+DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+    DRESULT result = __real_disk_write(drive, buffer, sector, count);
+
+    for (int i = 0; i < LINE_COUNT; i++) {
+        line_t *line = &lines[i];
+        if (!line->valid || line->drive != drive || line->first >= sector + count || sector >= line->first + LINE_SECTORS) {
+            continue;
+        }
+        if (result != RES_OK) {
+            line->valid = false;    // Some of the sectors may have been written
+            continue;
+        }
+        LBA_t start = (sector > line->first) ? sector : line->first;
+        LBA_t end = (sector + count < line->first + LINE_SECTORS) ? sector + count : line->first + LINE_SECTORS;
+        memcpy(
+            line_data[i] + ((start - line->first) * FF_MAX_SS),
+            buffer + ((start - sector) * FF_MAX_SS),
+            (end - start) * FF_MAX_SS
+        );
+    }
+    return result;
+}
