@@ -22,6 +22,8 @@
 #define SCREENSAVER_LOGO_ROM_FALLBACK "rom:/dvd_logo_builtin.nimg"
 #define SCREENSAVER_SPEED_X           (70.0f)
 #define SCREENSAVER_SPEED_Y           (58.0f)
+/** How far off a corner, as a part of the width, still gets bent into a hit. About one hit in two minutes. */
+#define SCREENSAVER_CORNER_AIM        (0.025f)
 #define SCREENSAVER_DEBUG_BOUNDS      (0)
 
 static uint32_t screensaver_dvd_rand_u32(screensaver_dvd_state_t *state) {
@@ -36,7 +38,8 @@ static int screensaver_dvd_rand_int(screensaver_dvd_state_t *state, int limit) {
     if (limit <= 0) {
         return 0;
     }
-    return (int)(screensaver_dvd_rand_u32(state) % (uint32_t)limit);
+    // The low bits of this generator repeat after a few calls, use the high ones.
+    return (int)(((uint64_t)screensaver_dvd_rand_u32(state) * (uint32_t)limit) >> 32);
 }
 
 static float screensaver_dvd_rand_speed(screensaver_dvd_state_t *state, float base, int variance) {
@@ -88,6 +91,32 @@ static void screensaver_dvd_logo_free(screensaver_dvd_state_t *state) {
     }
 }
 
+/** Use an image as the logo. It bounces on what can be seen of it: logos often have transparent or black borders. */
+static void screensaver_dvd_set_logo(screensaver_dvd_state_t *state, surface_t *image) {
+    state->logo_image = image;
+    if (!image) {
+        return;
+    }
+
+    int left = image->width, right = -1, top = image->height, bottom = -1;
+    for (int y = 0; y < image->height; y++) {
+        const uint16_t *row = (const uint16_t *)((const uint8_t *)image->buffer + (y * image->stride));
+        for (int x = 0; x < image->width; x++) {
+            if ((row[x] & 1) && row[x] != 1) {
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                bottom = y;
+            }
+        }
+    }
+    bool visible = right >= 0;
+    state->logo_left = visible ? left : 0;
+    state->logo_top = visible ? top : 0;
+    state->logo_width = visible ? right - left + 1 : image->width;
+    state->logo_height = visible ? bottom - top + 1 : image->height;
+}
+
 static void screensaver_dvd_logo_callback(png_err_t err, surface_t *decoded_image, void *callback_data) {
     screensaver_dvd_state_t *state = (screensaver_dvd_state_t *)callback_data;
     if (!state) {
@@ -100,7 +129,7 @@ static void screensaver_dvd_logo_callback(png_err_t err, surface_t *decoded_imag
 
     state->logo_loading = false;
     if (err == PNG_OK) {
-        state->logo_image = decoded_image;
+        screensaver_dvd_set_logo(state, decoded_image);
     } else if (decoded_image) {
         surface_free(decoded_image);
         free(decoded_image);
@@ -117,7 +146,7 @@ static void screensaver_dvd_logo_try_load_path(menu_t *menu, screensaver_dvd_sta
 
     path_t *logo_path = path_init(menu->storage_prefix, (char *)logo_file);
     if (file_exists(path_get(logo_path))) {
-        state->logo_image = native_image_load_sidecar_rgba16(path_get(logo_path), SCREENSAVER_NATIVE_SIDECAR, 1024, 1024);
+        screensaver_dvd_set_logo(state, native_image_load_sidecar_rgba16(path_get(logo_path), SCREENSAVER_NATIVE_SIDECAR, 1024, 1024));
         if (state->logo_image) {
             path_free(logo_path);
             return;
@@ -133,8 +162,8 @@ static void screensaver_dvd_logo_try_load_path(menu_t *menu, screensaver_dvd_sta
 
 static void screensaver_dvd_get_logo_size(const screensaver_dvd_state_t *state, int *width, int *height) {
     if (state && state->logo_image) {
-        *width = state->logo_image->width;
-        *height = state->logo_image->height;
+        *width = state->logo_width;
+        *height = state->logo_height;
         return;
     }
     *width = SCREENSAVER_LOGO_WIDTH;
@@ -158,6 +187,24 @@ static void screensaver_dvd_cycle_color(screensaver_dvd_state_t *state) {
         return;
     }
     state->color_index = (state->color_index + 1) & 7;
+}
+
+/** Pick a slightly different angle at a side wall, or the path always repeats. Near misses of a corner become hits. */
+static void screensaver_dvd_vary_angle(screensaver_dvd_state_t *state, float y, float min_y, float width, float height) {
+    float speed_x = fabsf(state->vx);
+    float speed_y = screensaver_dvd_rand_speed(state, SCREENSAVER_SPEED_Y, 7) * (speed_x / SCREENSAVER_SPEED_X);
+
+    if (width > 0.0f && height > 0.0f) {
+        // Distance to travel up or down until the other side, and the nearest one that ends in a corner.
+        float travel = width * speed_y / speed_x;
+        float to_edge = state->vy > 0.0f ? (min_y + height) - y : y - min_y;
+        float bounces = roundf((travel - to_edge) / height);
+        float to_corner = to_edge + (bounces > 0.0f ? bounces : 0.0f) * height;
+        if (fabsf(travel - to_corner) < width * SCREENSAVER_CORNER_AIM) {
+            speed_y = to_corner * speed_x / width;
+        }
+    }
+    state->vy = copysignf(speed_y, state->vy);
 }
 
 static bool screensaver_dvd_simulate_step(
@@ -200,6 +247,9 @@ static bool screensaver_dvd_simulate_step(
         bounced_y = true;
     }
 
+    if (bounced_x) {
+        screensaver_dvd_vary_angle(state, next_y, min_y, max_x - min_x, max_y - min_y);
+    }
     if (bounced_x || bounced_y) {
         screensaver_dvd_cycle_color(state);
     }
@@ -254,7 +304,7 @@ void screensaver_dvd_logo_try_load(menu_t *menu, screensaver_dvd_state_t *state)
         screensaver_dvd_logo_try_load_path(menu, state, file);
     }
     if (!state->logo_loading && !state->logo_image) {
-        state->logo_image = native_image_load_rgba16_file(SCREENSAVER_LOGO_ROM_FALLBACK, 1024, 1024);
+        screensaver_dvd_set_logo(state, native_image_load_rgba16_file(SCREENSAVER_LOGO_ROM_FALLBACK, 1024, 1024));
     }
     if (!state->logo_loading && !state->logo_image) {
         screensaver_dvd_logo_try_load_path(menu, state, SCREENSAVER_LOGO_FILE_DEFAULT);
@@ -357,6 +407,8 @@ void screensaver_dvd_draw(menu_t *menu, screensaver_dvd_state_t *state, surface_
             rdpq_set_mode_copy(true);
             rdpq_set_scissor(0, 0, screen_w, screen_h);
             rdpq_tex_blit(state->logo_image, draw_x, draw_y, &(rdpq_blitparms_t){
+                .s0 = state->logo_left,
+                .t0 = state->logo_top,
                 .width = logo_width,
                 .height = logo_height,
                 .filtering = false,

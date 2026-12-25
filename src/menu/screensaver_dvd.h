@@ -14,6 +14,7 @@ typedef struct {
     uint8_t color_index;
     uint32_t rng;
     surface_t *logo_image;
+    int logo_left, logo_top, logo_width, logo_height; /**< Visible part of logo_image */
     bool logo_loading;
     bool logo_search_done;
 } screensaver_dvd_state_t;
