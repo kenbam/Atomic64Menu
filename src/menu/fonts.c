@@ -1,3 +1,6 @@
+#include <stdio.h>
+#include <string.h>
+
 #include <libdragon.h>
 
 #include "fonts.h"
@@ -186,10 +189,22 @@ void fonts_set_theme(int theme_id) {
     }
 }
 
+// rdpq_font_load() asserts on fonts compressed by an older mkfont.
+static bool font_is_supported (const char *path) {
+    char head[4] = {0};
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    fread(head, 1, sizeof(head), f);
+    fclose(f);
+    return memcmp(head, "FNT\x0B", 4) == 0 || memcmp(head, "DCA5", 4) == 0;
+}
+
 static void load_default_font (char *custom_font_path) {
     char *font_path = "rom:/Firple-Bold.font64";
 
-    if (custom_font_path && file_exists(custom_font_path)) {
+    if (custom_font_path && font_is_supported(custom_font_path)) {
         font_path = custom_font_path;
     }
 

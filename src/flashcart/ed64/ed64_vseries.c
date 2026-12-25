@@ -19,8 +19,6 @@ typedef enum {
     ED64_V3_0 = 330,
 } ed64_vseries_device_variant_t;
 
-/* ED64 save location base address  */
-#define SRAM_ADDRESS (0xA8000000)
 /* ED64 ROM location base address  */
 #define ROM_ADDRESS  (0xB0000000)
 
