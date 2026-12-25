@@ -245,6 +245,9 @@ void screensaver_dvd_logo_try_load(menu_t *menu, screensaver_dvd_state_t *state)
     if (!menu || !state || state->logo_loading || state->logo_image || state->logo_search_done) {
         return;
     }
+    if (png_decoder_is_busy()) {
+        return; // Called again on the next frame
+    }
 
     char *file = menu->runtime_screensaver_logo_file ? menu->runtime_screensaver_logo_file : menu->settings.screensaver_logo_file;
     if (file && file[0] != '\0') {
