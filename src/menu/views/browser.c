@@ -271,17 +271,12 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu);
 typedef struct {
     bool active;
     bool theme_applied;
-    int saved_theme;
     bool bgm_applied;
     char *pending_bgm_path;
     bool text_panel_applied;
-    bool saved_text_panel_enabled;
-    uint8_t saved_text_panel_alpha;
     char *pending_screensaver_logo_path;
     bool viz_style_applied;
-    int saved_viz_style;
     bool viz_intensity_applied;
-    int saved_viz_intensity;
     bool background_applied;
     bool background_loading;
     char *background_path;
@@ -1845,7 +1840,7 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
         ui_components_background_reload_cache();
     }
     if (playlist_override.theme_applied) {
-        ui_components_set_theme(playlist_override.saved_theme);
+        ui_components_set_theme(menu->settings.ui_theme);
     }
     if (playlist_override.bgm_applied) {
         free(menu->runtime_bgm_override_file);
@@ -1853,7 +1848,7 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
         menu->bgm_reload_requested = true;
     }
     if (playlist_override.text_panel_applied) {
-        ui_components_set_text_panel(playlist_override.saved_text_panel_enabled, playlist_override.saved_text_panel_alpha);
+        ui_components_set_text_panel(menu->settings.text_panel_enabled, menu->settings.text_panel_alpha);
     }
     if (menu->runtime_screensaver_logo_file) {
         free(menu->runtime_screensaver_logo_file);
@@ -1861,10 +1856,10 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
         menu->screensaver_logo_reload_requested = true;
     }
     if (playlist_override.viz_style_applied) {
-        ui_components_background_set_visualizer_style(playlist_override.saved_viz_style);
+        ui_components_background_set_visualizer_style(menu->settings.background_visualizer_style);
     }
     if (playlist_override.viz_intensity_applied) {
-        ui_components_background_set_visualizer_intensity(playlist_override.saved_viz_intensity);
+        ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
     }
     if (playlist_override.grid_view_applied) {
         browser_grid_set_enabled(playlist_override.saved_grid_view_enabled);
@@ -1898,11 +1893,6 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
     }
 
     playlist_override.active = true;
-    playlist_override.saved_theme = ui_components_get_theme();
-    playlist_override.saved_viz_style = menu->settings.background_visualizer_style;
-    playlist_override.saved_viz_intensity = menu->settings.background_visualizer_intensity;
-    playlist_override.saved_text_panel_enabled = menu->settings.text_panel_enabled;
-    playlist_override.saved_text_panel_alpha = menu->settings.text_panel_alpha;
     playlist_override.saved_grid_view_enabled = browser_grid_get_enabled();
 
     if (want_theme) {
