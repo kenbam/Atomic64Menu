@@ -1,5 +1,4 @@
 #include <libdragon.h>
-#include <mini.c/src/mini.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,6 +7,7 @@
 
 #include "views.h"
 #include "utils/fs.h"
+#include "utils/ini_file.h"
 #include "../fonts.h"
 #include "../native_image.h"
 #include "../png_decoder.h"
@@ -40,6 +40,7 @@ static void manual_reset_pan (menu_t *menu) {
 
 static void manual_free_current_image (menu_t *menu) {
     if (menu->manual.image) {
+        rspq_wait(); // The last frame may still be drawing it
         surface_free(menu->manual.image);
         free(menu->manual.image);
         menu->manual.image = NULL;
@@ -588,7 +589,7 @@ static void draw (menu_t *menu, surface_t *display) {
     rdpq_detach_show();
 }
 
-void view_manual_viewer_init (menu_t *menu) {
+static bool manual_open (menu_t *menu) {
     manual_show_ui = true;
     menu->manual.page_loading = false;
     menu->manual.image = NULL;
@@ -601,16 +602,16 @@ void view_manual_viewer_init (menu_t *menu) {
 
     if (!menu->manual.directory) {
         menu_show_error(menu, "Manual directory is not set");
-        return;
+        return false;
     }
 
     path_t *manifest_path = path_clone(menu->manual.directory);
     path_push(manifest_path, "manifest.ini");
-    mini_t *ini = mini_try_load(path_get(manifest_path));
+    mini_t *ini = ini_load(path_get(manifest_path));
     path_free(manifest_path);
     if (!ini) {
         menu_show_error(menu, "Manual manifest is missing");
-        return;
+        return false;
     }
 
     char pages_dir_name[64];
@@ -627,7 +628,7 @@ void view_manual_viewer_init (menu_t *menu) {
 
     if (menu->manual.page_count <= 0) {
         menu_show_error(menu, "Manual manifest has no pages");
-        return;
+        return false;
     }
     if (menu->manual.current_page < 0) {
         menu->manual.current_page = 0;
@@ -643,7 +644,7 @@ void view_manual_viewer_init (menu_t *menu) {
     path_push(menu->manual.pages_directory, (char *)pages_dir_name);
     if (!directory_exists(path_get(menu->manual.pages_directory))) {
         menu_show_error(menu, "Manual pages directory is missing");
-        return;
+        return false;
     }
 
     menu->manual.zoom_pages_directory = path_clone(menu->manual.directory);
@@ -656,7 +657,14 @@ void view_manual_viewer_init (menu_t *menu) {
         menu->manual.max_zoom_level = 2;
     }
 
-    manual_start_page_load(menu);
+    return manual_start_page_load(menu);
+}
+
+void view_manual_viewer_init (menu_t *menu) {
+    // After an error the display function doesn't run, so clean up here.
+    if (!manual_open(menu)) {
+        manual_deinit(menu);
+    }
 }
 
 void view_manual_viewer_display (menu_t *menu, surface_t *display) {
