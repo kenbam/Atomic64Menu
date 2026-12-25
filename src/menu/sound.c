@@ -26,7 +26,6 @@
 
 #define RING_SAMPLES        (32768)     // About 740 ms, must be a power of two
 #define RING_CHUNK          (512)       // Largest block the RSP mixes in one go
-#define RING_CHUNKS_PER_POLL (8)        // At most 93 ms of music per call
 
 #define METER_SAMPLES       (512)
 
@@ -54,6 +53,7 @@ static const char *sfx_files[SFX_COUNT] = {
 static sfx_t sfx_bank[SFX_COUNT];
 static sfx_voice_t sfx_voices[SFX_VOICES];
 static int sfx_next_voice = 0;
+static int16_t mix_buffer[OUTPUT_GRANULARITY * 2] __attribute__((aligned(16)));
 
 // One stereo sample per word. The RSP writes it by DMA and the CPU only ever reads it.
 static uint32_t *ring = NULL;
@@ -72,7 +72,7 @@ static inline int16_t clamp16 (int32_t value) {
     return (int16_t)value;
 }
 
-static void mix_voice (sfx_voice_t *voice, short *out, int samples) {
+static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
     int count = voice->sfx->count - voice->pos;
     if (count > samples) {
         count = samples;
@@ -89,7 +89,7 @@ static void mix_voice (sfx_voice_t *voice, short *out, int samples) {
     }
 }
 
-/** Runs in the audio interrupt. `out` is uncached. */
+/** Runs in the audio interrupt. `out` is uncached, so sound effects are mixed in a cached buffer. */
 static void fill_buffer (short *out, size_t samples) {
     uint32_t available = music_held ? 0 : (ring_write - ring_read);
     uint32_t count = (available < samples) ? available : samples;
@@ -99,21 +99,31 @@ static void fill_buffer (short *out, size_t samples) {
         first = count;
     }
 
-    memcpy(out, &ring[start], first * sizeof(uint32_t));
-    memcpy(out + first * 2, ring, (count - first) * sizeof(uint32_t));
+    bool mix = false;
+    for (int i = 0; i < SFX_VOICES; i++) {
+        mix |= sfx_voices[i].sfx != NULL;
+    }
+    mix = mix && samples <= OUTPUT_GRANULARITY;
+    int16_t *dst = mix ? mix_buffer : out;
+
+    memcpy(dst, &ring[start], first * sizeof(uint32_t));
+    memcpy(dst + first * 2, ring, (count - first) * sizeof(uint32_t));
     ring_read += count;
 
     if (count < samples) {
-        memset(out + count * 2, 0, (samples - count) * sizeof(uint32_t));
+        memset(dst + count * 2, 0, (samples - count) * sizeof(uint32_t));
         if (count > 0) {
             underruns++;
         }
     }
 
-    for (int i = 0; i < SFX_VOICES; i++) {
-        if (sfx_voices[i].sfx) {
-            mix_voice(&sfx_voices[i], out, samples);
+    if (mix) {
+        for (int i = 0; i < SFX_VOICES; i++) {
+            if (sfx_voices[i].sfx) {
+                mix_voice(&sfx_voices[i], mix_buffer, samples);
+            }
         }
+        memcpy(out, mix_buffer, samples * sizeof(uint32_t));
     }
 }
 
@@ -259,10 +269,15 @@ void sound_poll (void) {
         return;
     }
 
-    for (int i = 0; i < RING_CHUNKS_PER_POLL; i++) {
-        if (RING_SAMPLES - (ring_write - ring_read) < RING_CHUNK) {
-            break;
-        }
+    // Decode one chunk while the ring is nearly full, and up to 8 as it runs empty,
+    // so that catching up is spread over several frames.
+    uint32_t free_samples = RING_SAMPLES - (ring_write - ring_read);
+    uint32_t chunks = 1 + free_samples / (RING_SAMPLES / 7);
+    if (chunks > free_samples / RING_CHUNK) {
+        chunks = free_samples / RING_CHUNK;
+    }
+
+    for (uint32_t i = 0; i < chunks; i++) {
         uint32_t *chunk = &ring[ring_write & (RING_SAMPLES - 1)];
         mixer_poll((int16_t *)chunk, RING_CHUNK);
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
