@@ -20,11 +20,14 @@
 #include "sector_cache.h"
 
 #define LINE_SECTORS    (16)    // As many as libcart reads into RDRAM with one command
-#ifndef LINE_COUNT
 #define LINE_COUNT      (16)
-#endif
-#define AHEAD_LINES     (4)     // Read with one command when a directory or the FAT is read in order
 #define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
+
+// Second level, in cartridge memory. It takes one command to fill a block of any size there.
+#define BLOCK_SECTORS   (64)
+#define BLOCK_COUNT     ((SECTOR_CACHE_CART_MEMORY_SIZE - TRANSFER_SIZE) / (BLOCK_SECTORS * FF_MAX_SS))
+#define BLOCK_ADDRESS(i) (cart_memory + TRANSFER_SIZE + ((i) * BLOCK_SECTORS * FF_MAX_SS))
+#define TRANSFER_SIZE   (64 * 1024)     // At the start, for large reads that skip the cache
 
 typedef struct {
     bool valid;
@@ -34,9 +37,9 @@ typedef struct {
 } line_t;
 
 static line_t lines[LINE_COUNT];
+static line_t blocks[BLOCK_COUNT];
 static uint8_t line_data[LINE_COUNT][LINE_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
 static uint32_t use_clock = 0;
-static LBA_t next_first = 0;    // Where the last read into the cache ended
 static BYTE *cart_memory = NULL;
 
 DSTATUS __real_disk_initialize (BYTE drive);
@@ -45,6 +48,7 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
 
 DSTATUS __wrap_disk_initialize (BYTE drive) {
     memset(lines, 0, sizeof(lines));
+    memset(blocks, 0, sizeof(blocks));
     return __real_disk_initialize(drive);
 }
 
@@ -67,8 +71,34 @@ static int line_oldest (void) {
     return oldest;
 }
 
-static void line_set (int index, BYTE drive, LBA_t first, bool valid) {
-    lines[index] = (line_t){ .valid = valid, .drive = drive, .first = first, .last_used = valid ? ++use_clock : 0 };
+/** Read a line from the block in cartridge memory that holds it, after reading that block from the card if needed. */
+static bool line_read_block (BYTE drive, uint8_t *data, LBA_t first) {
+    if (!cart_memory) {
+        return false;
+    }
+
+    LBA_t block_first = first - (first % BLOCK_SECTORS);
+    int index = -1;
+    int oldest = 0;
+    for (int i = 0; i < BLOCK_COUNT && index < 0; i++) {
+        if (blocks[i].valid && blocks[i].first == block_first && blocks[i].drive == drive) {
+            index = i;
+        } else if (blocks[i].last_used < blocks[oldest].last_used) {
+            oldest = i;
+        }
+    }
+
+    if (index < 0) {
+        index = oldest;
+        blocks[index] = (line_t){ 0 };
+        if (__real_disk_read(drive, BLOCK_ADDRESS(index), block_first, BLOCK_SECTORS) != RES_OK) {
+            return false;
+        }
+        blocks[index] = (line_t){ .valid = true, .drive = drive, .first = block_first };
+    }
+    blocks[index].last_used = ++use_clock;
+    pi_dma_read_data(BLOCK_ADDRESS(index) + ((first - block_first) * FF_MAX_SS), data, LINE_SECTORS * FF_MAX_SS);
+    return true;
 }
 
 /** Returns the line that starts at `first`, or NULL when it can't be read. */
@@ -79,35 +109,21 @@ static uint8_t *line_get (BYTE drive, LBA_t first) {
         return line_data[index];
     }
 
-    if (cart_memory && first == next_first
-        && __real_disk_read(drive, cart_memory, first, AHEAD_LINES * LINE_SECTORS) == RES_OK) {
-        // The line that was asked for goes last, so it is the newest.
-        for (int i = AHEAD_LINES - 1; i >= 0; i--) {
-            LBA_t line_first = first + (i * LINE_SECTORS);
-            if (line_find(drive, line_first) < 0) {
-                index = line_oldest();
-                pi_dma_read_data(cart_memory + (i * LINE_SECTORS * FF_MAX_SS), line_data[index], LINE_SECTORS * FF_MAX_SS);
-                line_set(index, drive, line_first, true);
-            }
-        }
-        next_first = first + (AHEAD_LINES * LINE_SECTORS);
-        return line_data[index];
-    }
-
     index = line_oldest();
-    bool valid = __real_disk_read(drive, line_data[index], first, LINE_SECTORS) == RES_OK;
-    line_set(index, drive, first, valid);
-    next_first = first + LINE_SECTORS;
+    bool valid = line_read_block(drive, line_data[index], first)
+        || __real_disk_read(drive, line_data[index], first, LINE_SECTORS) == RES_OK;
+    lines[index] = (line_t){ .valid = valid, .drive = drive, .first = first, .last_used = valid ? ++use_clock : 0 };
     return valid ? line_data[index] : NULL;
 }
 
 void sector_cache_use_cart_memory (void *memory) {
+    memset(blocks, 0, sizeof(blocks));
     cart_memory = memory;
 }
 
 static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     while (count > 0) {
-        UINT length = SECTOR_CACHE_CART_MEMORY_SIZE / FF_MAX_SS;
+        UINT length = TRANSFER_SIZE / FF_MAX_SS;
         if (length > count) {
             length = count;
         }
@@ -156,6 +172,12 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 
 DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     DRESULT result = __real_disk_write(drive, buffer, sector, count);
+
+    for (int i = 0; i < BLOCK_COUNT; i++) {
+        if (blocks[i].drive == drive && blocks[i].first < sector + count && sector < blocks[i].first + BLOCK_SECTORS) {
+            blocks[i] = (line_t){ 0 };
+        }
+    }
 
     for (int i = 0; i < LINE_COUNT; i++) {
         line_t *line = &lines[i];

@@ -20,8 +20,8 @@
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
 
-/** Past the menu. The USB debug code uses the last 8 MB from the start, and at most 4 MB of them. */
-#define SC64_READ_BUFFER_ADDRESS    (0x13E00000)
+/** Past the menu, and below the last 8 MB that the USB debug code uses. */
+#define SC64_READ_BUFFER_ADDRESS    (0x13400000)
 
 /** @brief Save sizes for different flashcart save types. */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {

@@ -12,11 +12,13 @@
 #define SECTOR 512
 
 static uint8_t card[CARD_SECTORS][SECTOR];
-static uint8_t cartridge[128 * SECTOR];
+static uint8_t cartridge[(2 * 1024 + 64) * 1024];
+static uint8_t other_memory[16 * SECTOR];
 static int commands = 0;
 static bool fail_writes = false;
 
-#define PhysicalAddr(p) (((const uint8_t *)(p) >= cartridge && (const uint8_t *)(p) < cartridge + sizeof(cartridge)) ? 0x10000000u : 0u)
+#define WITHIN(p, a) ((const uint8_t *)(p) >= (a) && (const uint8_t *)(p) < (a) + sizeof(a))
+#define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
 
 #define FLASHCART_UTILS_H__
 static void pi_dma_read_data (void *src, void *dst, size_t length) {
@@ -73,11 +75,15 @@ int main (void) {
             continue;
         }
 
-        sector_cache_use_cart_memory((rand() % 2) ? cartridge : NULL);
+        if (rand() % 1000 == 0) {
+            // A game may have been loaded there in the meantime.
+            memset(cartridge, 0xAA, sizeof(cartridge));
+            sector_cache_use_cart_memory((rand() % 4) ? cartridge : NULL);
+        }
         if (rand() % 20 == 0) {
             count = 1 + rand() % 200;
         }
-        uint8_t *target = (count <= 16 && rand() % 10 == 0) ? cartridge : buffer;
+        uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer;
         DRESULT result = __wrap_disk_read(0, target, sector, count);
         assert((result == RES_OK) == readable(sector, count));
         assert(result != RES_OK || memcmp(target, card[sector], count * SECTOR) == 0);
@@ -90,20 +96,23 @@ int main (void) {
     assert(__wrap_disk_read(0, buffer, 8, 1) == RES_OK && buffer[0] == 0x55);
 
     // Reading a line sector by sector takes a single command.
+    sector_cache_use_cart_memory(NULL);
     commands = 0;
     for (LBA_t sector = 160; sector < 176; sector++) {
         assert(__wrap_disk_read(0, buffer, sector, 1) == RES_OK);
     }
     assert(commands == 1);
 
-    // A longer directory takes one small and then larger reads.
+    // A directory larger than the first level is read once, in blocks of 64 sectors.
     sector_cache_use_cart_memory(cartridge);
     __wrap_disk_initialize(0);
     commands = 0;
-    for (LBA_t sector = 160; sector < 304; sector++) {
-        assert(__wrap_disk_read(0, buffer, sector, 1) == RES_OK && memcmp(buffer, card[sector], SECTOR) == 0);
+    for (int i = 0; i < 3; i++) {
+        for (LBA_t sector = 0; sector < 320; sector++) {
+            assert(__wrap_disk_read(0, buffer, sector, 1) == RES_OK && memcmp(buffer, card[sector], SECTOR) == 0);
+        }
     }
-    assert(commands == 3);
+    assert(commands == 5);
 
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
