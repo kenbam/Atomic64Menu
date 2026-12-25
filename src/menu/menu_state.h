@@ -191,6 +191,7 @@ typedef struct {
         int32_t max_zoom_level;
         int32_t loaded_page;
         int32_t prefetched_page;
+        int32_t prefetch_failed_page;
         bool has_zoom_pages;
         bool loaded_zoom_asset;
         bool page_loading;

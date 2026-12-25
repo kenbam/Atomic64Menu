@@ -84,6 +84,7 @@ static void manual_deinit (menu_t *menu) {
     menu->manual.max_zoom_level = 1;
     menu->manual.loaded_page = -1;
     menu->manual.prefetched_page = -1;
+    menu->manual.prefetch_failed_page = -1;
     menu->manual.has_zoom_pages = false;
     menu->manual.loaded_zoom_asset = false;
     menu->manual.page_loading = false;
@@ -225,7 +226,7 @@ static void manual_maybe_start_prefetch (menu_t *menu) {
     }
 
     int target_page = manual_get_prefetch_candidate_page(menu);
-    if (target_page < 0 || target_page == menu->manual.current_page || target_page == menu->manual.prefetched_page) {
+    if (target_page < 0 || target_page == menu->manual.current_page || target_page == menu->manual.prefetched_page || target_page == menu->manual.prefetch_failed_page) {
         return;
     }
 
@@ -236,6 +237,7 @@ static void manual_maybe_start_prefetch (menu_t *menu) {
 
     surface_t *native_image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
     if (!native_image) {
+        menu->manual.prefetch_failed_page = target_page;
         return;
     }
 
