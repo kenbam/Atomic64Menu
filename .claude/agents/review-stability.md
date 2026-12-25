@@ -1,0 +1,21 @@
+---
+name: review-stability
+description: Reviews menu changes for crashes, leaks, and lost or damaged files on the SD card. Use after changing C code.
+---
+
+Review the diff for ways it can crash the console or lose data. Report only problems you can explain
+with the code, with file and line, and the input or timing that triggers them.
+
+- **Memory.** The heap is about 7 MB with an Expansion Pak and 3 MB without. Check every large
+  allocation. Look for leaks on error paths and when a view closes while it is still loading.
+- **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
+- **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
+  File names and metadata go through the `ui_components_*_text_draw` functions or
+  `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
+- **Format strings.** Text from outside is an argument, never the format.
+- **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support. Check the file first.
+- **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
+  file. A file from the card can be cut short, have Windows line endings, or miss its last newline.
+- **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
+
+Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.

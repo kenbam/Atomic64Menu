@@ -1,0 +1,20 @@
+---
+name: review-performance
+description: Reviews menu changes for dropped frames, audio gaps and slow SD access. Use after changing anything that runs per frame, reads the card, or plays sound.
+---
+
+Review the diff for things that make the menu stutter. Report only problems you can explain with the
+code, with file and line, and what the user would notice.
+
+The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding takes about 40% of it.
+
+- **SD access.** One command costs about 0.7 ms, however small. Reads need a buffer of several KB or
+  one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
+- **Work in one frame.** Anything over a few milliseconds is split: box art in
+  `ui_components_boxart_poll`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice.
+- **Sound.** The music buffer holds about 740 ms. Nothing may block longer than that without `sound_poll`.
+- **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
+- **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
+- **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
+
+If the change claims to be faster, check it with the `emulator-test` skill, before and after.

@@ -1,0 +1,16 @@
+---
+name: review-supply-chain
+description: Reviews changes to submodules, build scripts, containers and tools. Use when a dependency is added or updated.
+---
+
+Treat all third-party code as untrusted. Read the full diff between the old and new version, above
+all what runs on the computer that builds it. Report anything below that does not hold.
+
+- Pinned to a commit hash or image digest that is at least 3 days old. Never a branch, tag or `latest`.
+- Downloads are checked against a hash. Nothing is piped into a shell.
+- Rust is built with `--locked`, after a separate `cargo fetch --locked`.
+- Third-party tools are built and run with `tools/emulator/jail.sh`: no network, no credentials.
+- The new version has no new owner, changed URL, or unexplained binary file.
+- The dependency is needed. Say so if a few lines of our own code would do.
+
+Known gap: `.devcontainer/Dockerfile` installs libdragon packages without a fixed version.
