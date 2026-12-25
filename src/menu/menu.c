@@ -200,7 +200,7 @@ static void menu_deinit (menu_t *menu) {
 
     menu_bgm_deinit();
 
-    playtime_save(&menu->playtime);
+    playtime_save_if_dirty(&menu->playtime);
     playtime_free(&menu->playtime);
 
     screensaver_deinit();
