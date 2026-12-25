@@ -12,11 +12,16 @@
 #define SECTOR 512
 
 static uint8_t card[CARD_SECTORS][SECTOR];
-static uint8_t cartridge[16 * SECTOR];
+static uint8_t cartridge[128 * SECTOR];
 static int commands = 0;
 static bool fail_writes = false;
 
 #define PhysicalAddr(p) (((const uint8_t *)(p) >= cartridge && (const uint8_t *)(p) < cartridge + sizeof(cartridge)) ? 0x10000000u : 0u)
+
+#define FLASHCART_UTILS_H__
+static void pi_dma_read_data (void *src, void *dst, size_t length) {
+    memcpy(dst, src, length);
+}
 
 #include "flashcart/sector_cache.c"
 
@@ -48,7 +53,7 @@ static bool readable (LBA_t sector, UINT count) {
 }
 
 int main (void) {
-    static uint8_t buffer[32 * SECTOR];
+    static uint8_t buffer[200 * SECTOR] __attribute__((aligned(16)));
     srand(1);
     for (size_t i = 0; i < sizeof(card); i++) {
         ((uint8_t *)card)[i] = rand();
@@ -68,6 +73,10 @@ int main (void) {
             continue;
         }
 
+        sector_cache_use_cart_memory((rand() % 2) ? cartridge : NULL);
+        if (rand() % 20 == 0) {
+            count = 1 + rand() % 200;
+        }
         uint8_t *target = (count <= 16 && rand() % 10 == 0) ? cartridge : buffer;
         DRESULT result = __wrap_disk_read(0, target, sector, count);
         assert((result == RES_OK) == readable(sector, count));
@@ -82,9 +91,14 @@ int main (void) {
 
     // Reading a line sector by sector takes a single command.
     commands = 0;
-    for (LBA_t sector = 160; sector < 168; sector++) {
+    for (LBA_t sector = 160; sector < 176; sector++) {
         assert(__wrap_disk_read(0, buffer, sector, 1) == RES_OK);
     }
+    assert(commands == 1);
+
+    sector_cache_use_cart_memory(cartridge);
+    commands = 0;
+    assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
     return 0;
 }

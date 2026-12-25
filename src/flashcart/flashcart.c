@@ -14,10 +14,14 @@
 #include "utils/utils.h"
 #include "flashcart.h"
 #include "flashcart_utils.h"
+#include "sector_cache.h"
 #include "ed64/ed64_vseries.h"
 #include "ed64/ed64_xseries.h"
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
+
+/** Past the menu, and below the last MB that the USB debug code uses. */
+#define SC64_READ_BUFFER_ADDRESS    (0x13E00000)
 
 /** @brief Save sizes for different flashcart save types. */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
@@ -205,6 +209,10 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
         return FLASHCART_ERR_SD_CARD;
     }
 
+    if (cart_type == CART_SC) {
+        sector_cache_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
+    }
+
     return FLASHCART_OK;
 }
 
@@ -268,6 +276,8 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
         return FLASHCART_ERR_ARGS;
     }
 
+    sector_cache_use_cart_memory(NULL);
+
     cart_card_byteswap = byte_swap;
     err = flashcart->load_rom(rom_path, progress);
     cart_card_byteswap = false;
@@ -287,6 +297,8 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     if ((file_path == NULL) || ((file_offset % FS_SECTOR_SIZE) != 0)) {
         return FLASHCART_ERR_ARGS;
     }
+
+    sector_cache_use_cart_memory(NULL);
 
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
@@ -368,6 +380,8 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
         return FLASHCART_ERR_ARGS;
     }
 
+    sector_cache_use_cart_memory(NULL);
+
     return flashcart->load_64dd_ipl(ipl_path, progress);
 }
 
@@ -386,6 +400,8 @@ flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parame
     if ((disk_path == NULL) || (disk_parameters == NULL)) {
         return FLASHCART_ERR_ARGS;
     }
+
+    sector_cache_use_cart_memory(NULL);
 
     return flashcart->load_64dd_disk(disk_path, disk_parameters);
 }

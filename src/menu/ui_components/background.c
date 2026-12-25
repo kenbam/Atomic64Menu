@@ -65,8 +65,8 @@ static inline float fast_sinf(float x) {
 #define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
 
-#define CACHE_CHUNK_SIZE        (8 * 1024)
-#define CACHE_SLICE_US          (8000)
+#define CACHE_CHUNK_SIZE        (32 * 1024)     // A cluster of most cards, read in one command
+#define CACHE_SLICE_US          (5000)
 
 /**
  * @brief Image cache file being read or written a slice per frame.
@@ -664,9 +664,7 @@ static void prepare_background(component_background_t *c, bool darken) {
     c->image_display_list = rspq_block_end();
 }
 
-/**
- * @brief Free the image and its display list once the RDP is done with them.
- */
+/** Free the image and its display list. The previous frame may still be drawing them. */
 static void release_image(void) {
     if (!background->image) {
         return;

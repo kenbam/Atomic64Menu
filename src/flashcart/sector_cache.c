@@ -16,8 +16,12 @@
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 
-#define LINE_SECTORS    (8)
+#include "flashcart_utils.h"
+#include "sector_cache.h"
+
+#define LINE_SECTORS    (16)    // As many as libcart reads into RDRAM with one command
 #define LINE_COUNT      (16)
+#define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
 
 typedef struct {
     bool valid;
@@ -29,6 +33,7 @@ typedef struct {
 static line_t lines[LINE_COUNT];
 static uint8_t line_data[LINE_COUNT][LINE_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
 static uint32_t use_clock = 0;
+static BYTE *cart_memory = NULL;
 
 DSTATUS __real_disk_initialize (BYTE drive);
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
@@ -59,10 +64,35 @@ static uint8_t *line_get (BYTE drive, LBA_t first) {
     return lines[oldest].valid ? line_data[oldest] : NULL;
 }
 
+void sector_cache_use_cart_memory (void *memory) {
+    cart_memory = memory;
+}
+
+static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    while (count > 0) {
+        UINT length = SECTOR_CACHE_CART_MEMORY_SIZE / FF_MAX_SS;
+        if (length > count) {
+            length = count;
+        }
+        DRESULT result = __real_disk_read(drive, cart_memory, sector, length);
+        if (result != RES_OK) {
+            return result;
+        }
+        pi_dma_read_data(cart_memory, buffer, length * FF_MAX_SS);
+        buffer += length * FF_MAX_SS;
+        sector += length;
+        count -= length;
+    }
+    return RES_OK;
+}
+
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     // ROM files are read straight into the memory of the cartridge.
     bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
-    if (!in_rdram || count >= LINE_SECTORS) {
+    if (in_rdram && cart_memory && count > LINE_SECTORS && ((uintptr_t)buffer % 8) == 0) {
+        return read_through_cart(drive, buffer, sector, count);
+    }
+    if (!in_rdram || count >= DIRECT_SECTORS) {
         return __real_disk_read(drive, buffer, sector, count);
     }
 
