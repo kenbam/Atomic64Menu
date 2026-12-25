@@ -8,7 +8,7 @@ rom=$1; export CARD_IMG=$2; script=$3; out=$4; shift 4
 mkdir -p "$out" "$rig/shcache"
 cp "$script" "$out/script.txt"
 cp "$rom" "$out/menu.n64"
-export RIG_SCRIPT=$out/script.txt RIG_OUT=$out MESA_SHADER_CACHE_DIR=$rig/shcache LP_NUM_THREADS=2
+export RIG_SCRIPT=$out/script.txt RIG_OUT=$out MESA_SHADER_CACHE_DIR=$rig/shcache LP_NUM_THREADS=${RIG_RENDER_THREADS:-8}
 export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11
 VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1); export VK_ICD_FILENAMES
 for setting in "$@"; do export "${setting?}"; done
