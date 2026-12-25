@@ -84,11 +84,14 @@ static bool screensaver_mode_allowed(menu_mode_t mode) {
 }
 
 static screensaver_style_t screensaver_get_style(const menu_t *menu) {
+    if (screensaver.active) {
+        return screensaver.active_style;
+    }
     if (!menu) {
         return SCREENSAVER_STYLE_DVD;
     }
     if (menu->settings.screensaver_style == SCREENSAVER_STYLE_RANDOM) {
-        return screensaver.active ? screensaver.active_style : screensaver_pick_random_style();
+        return screensaver_pick_random_style();
     }
     if (menu->settings.screensaver_style == SCREENSAVER_STYLE_PIPES) {
         return SCREENSAVER_STYLE_PIPES;
@@ -139,6 +142,11 @@ static void screensaver_reset(menu_t *menu) {
 
 static void screensaver_activate(menu_t *menu) {
     screensaver_style_t style = screensaver_get_style(menu);
+    bool needs_zbuf = style == SCREENSAVER_STYLE_PIPES_GL || style == SCREENSAVER_STYLE_MYSTIFY_GL;
+    if (needs_zbuf && display_get_zbuf()->buffer == NULL) {
+        // Without memory for it, OpenGL would clear the memory at address 0 instead.
+        style = SCREENSAVER_STYLE_DVD;
+    }
     screensaver.active = true;
     screensaver.idle_ticks = 0;
     screensaver.last_ticks_us = get_ticks_us();
