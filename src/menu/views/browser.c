@@ -3003,7 +3003,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (browser_virtual_pak_recovery_active) {
         if (browser_virtual_pak_recovery_failed) {
-            ui_components_messagebox_draw(browser_virtual_pak_recovery_message);
+            ui_components_messagebox_draw("%s", browser_virtual_pak_recovery_message);
         } else {
             ui_components_loader_draw(0.0f, "Recovering virtual Pak...");
         }
