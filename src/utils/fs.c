@@ -17,6 +17,8 @@
 #include "../menu/path.h"
 #include "utils.h"
 
+#define INI_BUFFER_SIZE     (8 * 1024)
+
 /**
  * @brief Strip the file system prefix from a path.
  *
@@ -131,7 +133,9 @@ bool file_fill(char *path, uint8_t value) {
     setbuf(f, NULL);
 
     fseek(f, 0, SEEK_END);
-    size_t size = ftell(f);
+    long end = ftell(f);
+    size_t size = (end > 0) ? (size_t)end : 0;
+    error = (end < 0);
     fseek(f, 0, SEEK_SET);
 
     for (size_t i = 0; i < size; i += sizeof(buffer)) {
@@ -205,6 +209,9 @@ bool directory_create(char *path) {
     }
 
     char *directory = strdup(path);
+    if (!directory) {
+        return true;
+    }
     char *separator = strip_fs_prefix(directory);
 
     if (separator != directory) {
@@ -238,8 +245,13 @@ bool directory_create(char *path) {
 bool file_rename(const char *old_path, const char *new_path) {
     const char *old_fat = strip_fs_prefix((char *)old_path);
     const char *new_fat = strip_fs_prefix((char *)new_path);
-    f_unlink(new_fat);
-    return (f_rename(old_fat, new_fat) == FR_OK);
+    FRESULT result = f_rename(old_fat, new_fat);
+    if (result == FR_EXIST) {
+        // Only now is the old file known to exist, so the target can go.
+        f_unlink(new_fat);
+        result = f_rename(old_fat, new_fat);
+    }
+    return (result == FR_OK);
 }
 
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len) {
@@ -262,7 +274,6 @@ bool resolve_existing_rom_path(const char *storage_prefix, const char *current_p
     return false;
 }
 
-/* NOTE: Coupled to mini_t struct layout (accesses ini->path directly). */
 int mini_save_safe(void *opaque, int flags) {
     mini_t *ini = (mini_t *)opaque;
     if (!ini->path || strlen(ini->path) < 1) {
@@ -272,43 +283,43 @@ int mini_save_safe(void *opaque, int flags) {
     size_t path_len = strlen(ini->path);
     char *tmp_path = malloc(path_len + 5);
     if (!tmp_path) {
-        /* OOM fallback: direct write */
-        return mini_save(ini, flags);
+        return MINI_ACCESS_DENIED;
     }
     memcpy(tmp_path, ini->path, path_len);
     memcpy(tmp_path + path_len, ".tmp", 5);
 
-    /* Write to .tmp first */
-    char *orig_path = ini->path;
-    ini->path = tmp_path;
-    int result = mini_save(ini, flags);
-    ini->path = orig_path;
+    FILE *f = fopen(tmp_path, "w");
+    if (!f) {
+        free(tmp_path);
+        return MINI_ACCESS_DENIED;
+    }
+    // The default 1 KiB buffer costs one SD write per kilobyte.
+    setvbuf(f, NULL, _IOFBF, INI_BUFFER_SIZE);
+
+    // mini_save ignores write errors, so a full card would replace a good file with a cut one.
+    int result = mini_savef(ini, f, flags);
+    if (ferror(f)) {
+        result = MINI_ACCESS_DENIED;
+    }
+    if (fclose(f) != 0) {
+        result = MINI_ACCESS_DENIED;
+    }
 
     if (result != MINI_OK) {
-        /* .tmp write failed — remove partial file, fall back to direct write */
-        f_unlink(strip_fs_prefix(tmp_path));
-        free(tmp_path);
-        return mini_save(ini, flags);
+        remove(tmp_path);
+    } else if (!file_rename(tmp_path, ini->path)) {
+        // Keep the complete .tmp, the next load recovers from it.
+        result = MINI_ACCESS_DENIED;
     }
-
-    /* .tmp is good — atomic rename over the real file */
-    if (file_rename(tmp_path, ini->path)) {
-        free(tmp_path);
-        return MINI_OK;
-    }
-
-    /* Rename failed — fall back to direct write, clean up .tmp */
-    f_unlink(strip_fs_prefix(tmp_path));
     free(tmp_path);
-    return mini_save(ini, flags);
+    return result;
 }
 
-/* NOTE: Coupled to mini_t struct layout (sets ini->path on recovery). */
 void *mini_try_load_safe(const char *path) {
     mini_t *ini = mini_try_load(path);
 
     /* If the file was empty/missing, check for orphaned .tmp from interrupted save */
-    if (ini && ini->head && !ini->head->head) {
+    if (ini && mini_empty(ini)) {
         size_t path_len = strlen(path);
         char *tmp_path = malloc(path_len + 5);
         if (tmp_path) {
@@ -316,7 +327,7 @@ void *mini_try_load_safe(const char *path) {
             memcpy(tmp_path + path_len, ".tmp", 5);
             if (file_exists(tmp_path)) {
                 mini_t *recovered = mini_try_load(tmp_path);
-                if (recovered && recovered->head && recovered->head->head) {
+                if (recovered && !mini_empty(recovered)) {
                     /* .tmp has data — use it and rename over the real file */
                     free(recovered->path);
                     recovered->path = strdup(path);
