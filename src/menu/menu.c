@@ -257,7 +257,7 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_FAVORITE, .init = view_favorite_init, .show = view_favorite_display },
     { .id = MENU_MODE_HISTORY, .init = view_history_init, .show = view_history_display },
     { .id = MENU_MODE_PLAYTIME, .init = view_playtime_init, .show = view_playtime_display },
-    { .id = MENU_MODE_DATEL_CODE_EDITOR, .init = view_datel_code_editor_init, .show = view_datel_code_editor_display },
+    { .id = MENU_MODE_CHEATS, .init = view_cheats_init, .show = view_cheats_display },
     { .id = MENU_MODE_EXTRACT_FILE, .init = view_extract_file_init, .show = view_extract_file_display },
 };
 

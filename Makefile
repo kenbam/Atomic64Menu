@@ -55,7 +55,7 @@ SRCS = \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
 	menu/combo_disk_flow.c \
-	menu/datel_codes.c \
+	menu/cheat_list.c \
 	menu/disk_pairing.c \
 	menu/disk_info.c \
 	menu/fonts.c \
@@ -96,7 +96,7 @@ SRCS = \
 	menu/usb_comm.c \
 	menu/views/browser.c \
 	menu/views/credits.c \
-	menu/views/datel_code_editor.c \
+	menu/views/cheats.c \
 	menu/views/error.c \
 	menu/views/extract_file.c \
 	menu/views/fault.c \

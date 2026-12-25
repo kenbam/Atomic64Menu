@@ -22,37 +22,21 @@ Caveats:
 - `DE` codes are ignored.
 - Games that were developed using later versions of the libDragon SDK are not supported and are currently incompatible due to ipl3 clearing RDRAM.
 - The maximum number of cheat codes that will work is dependent on the available space in the N64 RAM (especially with game ROM's that use an Expansion Pak), exceeding them may cause unwanted side effects.
- - Whilst an experimental feature, the UI is currently hardcoded to limit the amount of codes to 64 (keeping it low allows us to collect caveats). This will be increased once enough feedback is collected.
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.
 
-### Enable Cheats
-Ensure you have a cheat file, then from the ROM info screen, press `R` to set `Use Cheats` to `Enabled`.
+### Choosing cheats
+Press `Start` on the page of a game. Turn cheats on and off with `A`, then press `Start` to play.
+The menu remembers the choice in the `.ini` file of the ROM. It never changes the cheat file.
 
-#### Datel Code Editor
-When within the ROM info screen, Press `R` and load the `Datel Code Editor`. Adjust the cheat codes as needed then press `A` to `Apply ROM with these cheats`.
+### Cheat files
+A cheat file is next to the ROM and has its name, with the extension `datel.txt`.
 
-> [!WARNING]
-> Any changes made in the code editor are totally volatile (i.e. not saved when returning to the current screen). Press `L|Z` to save them.
-
-
-#### Datel Cheat Files
-
-> [!TIP]
-> A good reference for cheat codes is: https://gamehacking.org and downloading ED64 text files, though note that usage may vary, as these may have been "corrupted" by the ability to use them in an in-accurate emulator.
-
-Cheat files should be contained in the same directory as the ROM, but with the file extension `datel.txt` (instead of the ROM extension).
-The files use the following content format (as aligned to text files made popular by the ED64):
-(one cheat per line).
-- An 8 character address, followed by a space, and then a 4 character value.
-- An optional description can be added after the value (with a preceding space).
-- A line that starts with `#` or `;` or `//` will be ignored as a comment (though will be lost if saved from the editor).
-- A line that starts with `:` (followed by a space) and then a valid cheat will be loaded, but disabled.
-
-> [!TIP]
-> All codes in the file are active by default. Use the Datel Code Editor to disable individual cheats (or prefix the line with `:` (followed by a space) in the file).
-
-> [!WARNING]
-> Incorrectly formatted files may cause unknown side effects.
+- A line is an 8 digit address, a space, a 4 digit value, a space, and the name of the cheat.
+- Further codes of the same cheat follow without a name, or repeat the name. An empty line ends a cheat.
+- Lines that start with `#`, `;` or `//` are comments.
+- A line that starts with `: ` is off until it is chosen in the menu.
+- Enabler codes, and cheats with "(M)" or "Must Be On" in their name, are not listed. The menu adds them when any cheat is on.
+- Up to 64 codes can be on at the same time.
 
 e.g. For Majoras Mask (USA):
 ```text
