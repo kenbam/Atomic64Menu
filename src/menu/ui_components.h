@@ -206,6 +206,16 @@ void ui_components_list_scrollbar_draw(int position, int items, int visible_item
 void ui_components_dialog_draw(int width, int height);
 
 /**
+ * @brief Escape text so rdpq_text can draw it. Color codes such as "^02" are kept.
+ *
+ * The functions below that take a format string already do this.
+ *
+ * @param text Text that may contain "$" or "^".
+ * @return char* Copy to free after use, or NULL if the text can be drawn as it is.
+ */
+char *ui_components_text_escape(const char *text);
+
+/**
  * @brief Draw a message box component.
  * 
  * @param fmt Format string for the message.

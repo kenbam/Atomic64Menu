@@ -1,0 +1,90 @@
+/**
+ * @file safe_file.c
+ * @brief Replace a file without losing the old one if power fails or the card is full
+ * @ingroup utils
+ */
+
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "fs.h"
+#include "safe_file.h"
+
+static char *get_tmp_path (const char *path) {
+    size_t length = strlen(path) + sizeof(".tmp");
+    char *tmp_path = malloc(length);
+    if (tmp_path) {
+        snprintf(tmp_path, length, "%s.tmp", path);
+    }
+    return tmp_path;
+}
+
+static bool has_contents (const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
+}
+
+FILE *safe_file_open (const char *path) {
+    char *tmp_path = get_tmp_path(path);
+    if (!tmp_path) {
+        return NULL;
+    }
+    // The leftover may be the only good copy, so put it back before writing over it.
+    safe_file_recover(path);
+    FILE *f = fopen(tmp_path, "wb");
+    free(tmp_path);
+    return f;
+}
+
+bool safe_file_commit (FILE *f, const char *path) {
+    bool ok = !ferror(f);
+    if (fflush(f)) {
+        ok = false;
+    }
+    if (fclose(f)) {
+        ok = false;
+    }
+
+    char *tmp_path = get_tmp_path(path);
+    if (!tmp_path) {
+        return false;
+    }
+    if (!ok) {
+        remove(tmp_path);
+    } else {
+        ok = file_rename(tmp_path, path);
+    }
+    free(tmp_path);
+    return ok;
+}
+
+void safe_file_discard (FILE *f, const char *path) {
+    fclose(f);
+    char *tmp_path = get_tmp_path(path);
+    if (tmp_path) {
+        remove(tmp_path);
+        free(tmp_path);
+    }
+}
+
+void safe_file_recover (const char *path) {
+    if (has_contents(path)) {
+        return;
+    }
+    char *tmp_path = get_tmp_path(path);
+    // The directory entry gets its size when the file is closed, so a non-empty leftover is complete.
+    if (tmp_path && has_contents(tmp_path)) {
+        file_rename(tmp_path, path);
+    }
+    free(tmp_path);
+}
+
+void safe_file_remove (const char *path) {
+    char *tmp_path = get_tmp_path(path);
+    if (tmp_path) {
+        remove(tmp_path);
+        free(tmp_path);
+    }
+    remove(path);
+}

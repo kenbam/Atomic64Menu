@@ -558,6 +558,52 @@ void ui_components_dialog_draw (int width, int height) {
     ui_components_box_draw(x0, y0, x1, y1, active_theme.dialog_bg);
 }
 
+static int hex_digit (char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// rdpq_text asserts on "$" or "^" without a valid font or style id, and file names can contain both.
+char *ui_components_text_escape (const char *text) {
+    if (!text[strcspn(text, "$^")]) {
+        return NULL;
+    }
+    char *escaped = malloc((strlen(text) * 2) + 1);
+    if (!escaped) {
+        return NULL;
+    }
+    char *out = escaped;
+    for (const char *in = text; *in; in++) {
+        bool is_style = in[0] == '^' && in[1] == '0' && hex_digit(in[2]) >= 0 && hex_digit(in[2]) <= STL_GRAY;
+        if (*in == '$' || (*in == '^' && !is_style)) {
+            *out++ = *in;
+        }
+        *out++ = *in;
+    }
+    *out = '\0';
+    return escaped;
+}
+
+static char *format_text (char *buffer, size_t size, int *nbytes, const char *fmt, va_list va) {
+    size_t length = size;
+    char *formatted = vasnprintf(buffer, &length, fmt, va);
+    if (!formatted) {
+        buffer[0] = '\0';
+        formatted = buffer;
+    }
+    char *escaped = ui_components_text_escape(formatted);
+    if (escaped) {
+        if (formatted != buffer) {
+            free(formatted);
+        }
+        formatted = escaped;
+    }
+    *nbytes = strlen(formatted);
+    return formatted;
+}
+
 /**
  * @brief Draw a message box with formatted text.
  * 
@@ -566,14 +612,12 @@ void ui_components_dialog_draw (int width, int height) {
  */
 void ui_components_messagebox_draw (char *fmt, ...) {
     char buffer[512];
-    size_t nbytes = sizeof(buffer);
+    int nbytes;
 
     va_list va;
     va_start(va, fmt);
-    char *formatted = vasnprintf(buffer, &nbytes, fmt, va);
+    char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
-
-    int paragraph_nbytes = nbytes;
 
     rdpq_paragraph_t *paragraph = rdpq_paragraph_build(&(rdpq_textparms_t) {
         .width = MESSAGEBOX_MAX_WIDTH,
@@ -582,7 +626,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         .valign = VALIGN_CENTER,
         .wrap = WRAP_WORD,
         .line_spacing = TEXT_LINE_SPACING_ADJUST,
-    }, FNT_DEFAULT, formatted, &paragraph_nbytes);
+    }, FNT_DEFAULT, formatted, &nbytes);
 
     if (formatted != buffer) {
         free(formatted);
@@ -628,11 +672,11 @@ void ui_components_text_draw_in_region (const ui_region_t *region, menu_font_sty
     }
 
     char buffer[2048];
-    size_t nbytes = sizeof(buffer);
+    int nbytes;
 
     va_list va;
     va_start(va, fmt);
-    char *formatted = vasnprintf(buffer, &nbytes, fmt, va);
+    char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
     rdpq_text_printn(
@@ -668,11 +712,11 @@ void ui_components_text_draw_in_region (const ui_region_t *region, menu_font_sty
  */
 void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...) {
     char buffer[1024];
-    size_t nbytes = sizeof(buffer);
+    int nbytes;
 
     va_list va;
     va_start(va, fmt);
-    char *formatted = vasnprintf(buffer, &nbytes, fmt, va);
+    char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
     rdpq_text_printn(
@@ -708,11 +752,11 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
  */
 void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...) {
     char buffer[256];
-    size_t nbytes = sizeof(buffer);
+    int nbytes;
 
     va_list va;
     va_start(va, fmt);
-    char *formatted = vasnprintf(buffer, &nbytes, fmt, va);
+    char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
     rdpq_text_printn(

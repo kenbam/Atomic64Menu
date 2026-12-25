@@ -117,29 +117,23 @@ bool disk_pairing_directory_has_match_recursive(const rom_info_t *rom_info, path
         return false;
     }
 
+    // Always read the directory to the end: stopping early leaks it.
+    bool found = false;
     while (result == 0) {
-        path_t *candidate = path_clone_push(directory, info.d_name);
-        if (!candidate) {
-            return false;
-        }
-
-        bool found = false;
-        if (info.d_type == DT_DIR) {
-            found = disk_pairing_directory_has_match_recursive(rom_info, candidate);
-        } else {
-            found = disk_pairing_path_matches_rom(rom_info, candidate);
-        }
-
-        path_free(candidate);
-
-        if (found) {
-            return true;
+        if (!found) {
+            path_t *candidate = path_clone_push(directory, info.d_name);
+            if (info.d_type == DT_DIR) {
+                found = disk_pairing_directory_has_match_recursive(rom_info, candidate);
+            } else {
+                found = disk_pairing_path_matches_rom(rom_info, candidate);
+            }
+            path_free(candidate);
         }
 
         result = dir_findnext(path_get(directory), &info);
     }
 
-    return false;
+    return found;
 }
 
 bool disk_pairing_resolve_configured_path(

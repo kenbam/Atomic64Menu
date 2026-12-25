@@ -74,7 +74,7 @@ static bool restore_controller_pak(int controller) {
 
     for (int bank = 0; bank < total_banks; bank++) {
         size_t bytesRead = fread(data, 1, CONTROLLERPAK_BANK_SIZE, fp);
-        if (bytesRead == 0 && ferror(fp)) {
+        if (ferror(fp)) {
             snprintf(failure_message, sizeof(failure_message), "Read error from dump file!");
             fclose(fp);
             free(data);

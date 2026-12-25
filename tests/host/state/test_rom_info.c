@@ -1,0 +1,123 @@
+#include <strings.h>
+#include <unistd.h>
+#include <sys/stat.h>
+
+#include "host.h"
+#include "libdragon.h"
+#include "menu/rom_info.h"
+#include "menu/rom_metadata.h"
+#include "utils/fs.h"
+
+void sound_poll (void) {}
+
+bool file_has_extensions (char *path, const char *extensions[]) {
+    char *ext = strrchr(path, '.');
+    for (int i = 0; ext && extensions[i]; i++) {
+        if (strcasecmp(ext + 1, extensions[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void write_rom (const char *path, const char *game_code, uint8_t version) {
+    uint8_t header[4096] = { 0x40, 0x12, 0x37, 0x80 };
+    memcpy(&header[0x20], "A TITLE FULL OF TEXT", 20);
+    memcpy(&header[0x3B], game_code, 4);
+    header[0x3F] = version;
+    header[0x10] = version + 1;
+    FILE *f = fopen(path, "wb");
+    CHECK(f && fwrite(header, 1, sizeof(header), f) == sizeof(header) && fclose(f) == 0);
+}
+
+static void test_lookup (void) {
+    mkdir("roms", 0755);
+    mkdir("roms/sub", 0755);
+    mkdir("menu", 0755);
+    char path[64];
+    for (int i = 0; i < 200; i++) {
+        snprintf(path, sizeof(path), "roms/game%d.z64", i);
+        char code[8];
+        snprintf(code, sizeof(code), "N%03d", i);
+        write_rom(path, code, 0);
+    }
+    write_rom("roms/sub/target.z64", "NXXE", 3);
+    write_file("roms/short.z64", "short");
+
+    char id[ROM_STABLE_ID_LENGTH], full_id[ROM_STABLE_ID_LENGTH], found[512];
+    CHECK(rom_info_get_stable_id_for_path("roms/sub/target.z64", id, sizeof(id)));
+    CHECK(strncmp(id, "NXXE-03-", 8) == 0);
+    CHECK(!rom_info_get_stable_id_for_path("roms/short.z64", full_id, sizeof(full_id)));
+
+    // The full loader gives the same ID.
+    static rom_info_t rom_info;
+    path_t *rom_path = path_create("roms/sub/target.z64");
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    CHECK(rom_info_get_stable_id(&rom_info, full_id, sizeof(full_id)) && strcmp(id, full_id) == 0);
+    path_free(rom_path);
+
+    CHECK(rom_info_resolve_stable_id_path("./", id, "roms/gone.z64", found, sizeof(found)));
+    CHECK(strcmp(found, "./roms/sub/target.z64") == 0);
+    CHECK(!rom_info_resolve_stable_id_path("./", "ZZZZ-00-0000000000000000", NULL, found, sizeof(found)));
+}
+
+static void test_config (void) {
+    static rom_info_t rom_info;
+    path_t *path = path_create("roms/sub/target.z64");
+
+    // Automatic is the default, so there is nothing to save.
+    CHECK(rom_config_override_save_type(path, &rom_info, SAVE_TYPE_AUTOMATIC) == ROM_OK);
+    CHECK(!file_exists("roms/sub/target.ini"));
+
+    CHECK(rom_config_override_save_type(path, &rom_info, SAVE_TYPE_SRAM_BANKED) == ROM_OK);
+    CHECK(rom_config_setting_set_cheats(path, &rom_info, true) == ROM_OK);
+    CHECK(rom_config_load(path, &rom_info) == ROM_OK);
+    CHECK(rom_info.settings.cheats_enabled && rom_info_get_save_type(&rom_info) == SAVE_TYPE_SRAM_BANKED);
+
+    // Another ROM without a config doesn't inherit the override.
+    path_t *other = path_create("roms/game1.z64");
+    CHECK(rom_config_load(other, &rom_info) == ROM_OK && !rom_info.boot_override.save);
+    rom_load_options_t options = { 0 };
+    CHECK(rom_config_load(path, &rom_info) == ROM_OK && rom_info.boot_override.save);
+    CHECK(rom_config_load_ex(other, &rom_info, &options) == ROM_OK && !rom_info.boot_override.save);
+    path_free(other);
+
+    // A full card keeps the old config.
+    fill_card("roms/sub/target.ini");
+    CHECK(rom_config_setting_set_virtual_pak_slot(path, &rom_info, 3) == ROM_ERR_SAVE_IO);
+    CHECK(rom_config_load(path, &rom_info) == ROM_OK);
+    CHECK(rom_info.settings.cheats_enabled && rom_info.settings.virtual_pak_slot == 1);
+    remove("roms/sub/target.ini.tmp");
+    path_free(path);
+}
+
+static void test_metadata (void) {
+    CHECK(system("mkdir -p menu/metadata/N/X/X/E") == 0);
+    write_file("menu/metadata/N/X/X/E/metadata.ini",
+        "garbage\n=\n[meta]\n[\nname = A Game\nplayers = 1-4\nrelease-date = 1998-01-01\n");
+    write_file("menu/metadata/N/X/X/E/trivia.txt", "Some trivia");
+    char path[128];
+    for (int i = 0; i < 60; i++) {
+        snprintf(path, sizeof(path), "menu/metadata/N/X/X/E/file%d.png", i);
+        write_file(path, "");
+    }
+    static rom_info_t rom_info;
+    path_t *rom_path = path_create("roms/sub/target.z64");
+    path_t *prefixed = path_create("X:/roms/sub/target.z64");
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    CHECK(symlink(".", "X:") == 0);
+    rom_metadata_load(prefixed, &rom_info, true);
+    CHECK(strcmp(rom_info.metadata.name, "A Game") == 0);
+    CHECK(rom_info.metadata.players_min == 1 && rom_info.metadata.players_max == 4);
+    CHECK(rom_info.metadata.release_year == 1998);
+    CHECK(strcmp(rom_info.metadata.trivia, "Some trivia") == 0);
+    path_free(rom_path);
+    path_free(prefixed);
+}
+
+int main (void) {
+    test_lookup();
+    test_config();
+    test_metadata();
+    return 0;
+}

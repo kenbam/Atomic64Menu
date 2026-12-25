@@ -5,10 +5,10 @@
  */
 
 #include <libdragon.h>
-#include <mini.c/src/mini.h>
 
 #include "bookkeeping.h"
 #include "utils/fs.h"
+#include "utils/ini_file.h"
 #include "path.h"
 
 static char *history_path = NULL;
@@ -57,9 +57,11 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
     char buf[64];
     for(uint16_t i = 0; i < count; i++) {
         snprintf(buf, sizeof(buf), "%d_primary_path", i);
+        path_free(list[i].primary_path);
         list[i].primary_path = path_create(mini_get_string(ini, group, buf, ""));
 
         snprintf(buf, sizeof(buf), "%d_secondary_path", i);
+        path_free(list[i].secondary_path);
         list[i].secondary_path = path_create(mini_get_string(ini, group, buf, ""));
 
         snprintf(buf, sizeof(buf), "%d_game_id", i);
@@ -67,6 +69,9 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
         
         snprintf(buf, sizeof(buf), "%d_type", i);
         list[i].bookkeeping_type = mini_get_int(ini, group, buf, BOOKKEEPING_TYPE_EMPTY);
+        if (list[i].bookkeeping_type != BOOKKEEPING_TYPE_ROM && list[i].bookkeeping_type != BOOKKEEPING_TYPE_DISK) {
+            list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMPTY;
+        }
         bookkeeping_item_fill_game_id(&list[i]);
     }
 }
@@ -80,11 +85,11 @@ void bookkeeping_load (bookkeeping_t *history) {
     if (!history_path) {
         return;
     }
-    if (!file_exists(history_path)) {
+
+    mini_t *bookkeeping_ini = ini_load(history_path);
+    if (!bookkeeping_ini && !file_exists(history_path)) {
         bookkeeping_save(&init);
     }
-
-    mini_t *bookkeeping_ini = mini_try_load_safe(history_path);
     bookkeeping_ini_load_list(history->history_items, HISTORY_COUNT, bookkeeping_ini, "history");
     bookkeeping_ini_load_list(history->favorite_items, FAVORITES_COUNT, bookkeeping_ini, "favorite");
 
@@ -132,7 +137,7 @@ void bookkeeping_save (bookkeeping_t *history) {
     bookkeeping_ini_save_list(history->history_items, HISTORY_COUNT, bookkeeping_ini, "history");
     bookkeeping_ini_save_list(history->favorite_items, FAVORITES_COUNT, bookkeeping_ini, "favorite");
 
-    mini_save_safe(bookkeeping_ini, MINI_FLAGS_SKIP_EMPTY_GROUPS);
+    ini_save(bookkeeping_ini);
     mini_free(bookkeeping_ini);    
 }
 

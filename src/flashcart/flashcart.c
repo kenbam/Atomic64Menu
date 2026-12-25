@@ -10,6 +10,7 @@
 #include <usb.h>
 
 #include "utils/fs.h"
+#include "utils/safe_file.h"
 #include "utils/utils.h"
 #include "flashcart.h"
 #include "flashcart_utils.h"
@@ -50,6 +51,15 @@ static bool dummy_has_feature (flashcart_features_t feature) {
         default:
             return false;
     }
+}
+
+/**
+ * @brief Dummy function to get the flashcart firmware version.
+ *
+ * @return flashcart_firmware_version_t A zeroed firmware version.
+ */
+static flashcart_firmware_version_t dummy_get_firmware_version (void) {
+    return (flashcart_firmware_version_t) { 0 };
 }
 
 /**
@@ -100,6 +110,7 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .init = dummy_init,
     .deinit = NULL,
     .has_feature = dummy_has_feature,
+    .get_firmware_version = dummy_get_firmware_version,
     .load_rom = dummy_load_rom,
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
@@ -221,11 +232,24 @@ bool flashcart_has_feature (flashcart_features_t feature) {
 }
 
 /**
+ * @brief Check whether the flashcart driver reports a firmware version.
+ *
+ * @return bool True if supported.
+ */
+bool flashcart_has_firmware_version (void) {
+    return (flashcart->get_firmware_version != NULL);
+}
+
+/**
  * @brief Get the firmware version of the flashcart.
  * 
  * @return flashcart_firmware_version_t The firmware version.
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void) {
+    if (!flashcart->get_firmware_version) {
+        return (flashcart_firmware_version_t) { 0 };
+    }
+
     return flashcart->get_firmware_version();
 }
 
@@ -267,6 +291,23 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
 
+static bool create_blank_save (const char *path, size_t size) {
+    FILE *f = safe_file_open(path);
+    if (!f) {
+        return false;
+    }
+    uint8_t blank[1024];
+    memset(blank, 0xFF, sizeof(blank));
+    for (size_t written = 0; written < size; written += sizeof(blank)) {
+        fwrite(blank, 1, MIN(size - written, sizeof(blank)), f);
+    }
+    return safe_file_commit(f, path);
+}
+
+size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
+    return (save_type < __FLASHCART_SAVE_TYPE_END) ? SAVE_SIZE[save_type] : 0;
+}
+
 /**
  * @brief Load a save file into the flashcart.
  * 
@@ -290,10 +331,8 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
     }
 
     if (!file_exists(save_path)) {
-        if (file_allocate(save_path, SAVE_SIZE[save_type])) {
-            return FLASHCART_ERR_LOAD;
-        }
-        if (file_fill(save_path, 0xFF)) {
+        safe_file_recover(save_path);
+        if (!file_exists(save_path) && !create_blank_save(save_path, SAVE_SIZE[save_type])) {
             return FLASHCART_ERR_LOAD;
         }
     }

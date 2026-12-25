@@ -142,7 +142,8 @@ static void check_accessories(int controller) {
         return;
     }
 
-    if (!mounted[controller]) {
+    // Mounting a corrupted pak takes several reads, so don't try again on every frame.
+    if (!mounted[controller] && !(was_present && corrupted[controller])) {
         corrupted[controller] = (mount_cpakfs(controller) < 0);
         if (!corrupted[controller]) {
             cpakfs_get_stats(controller, &stats_per_port[controller]);
@@ -169,16 +170,17 @@ static void check_accessories(int controller) {
 static void format_controller_pak () {
     snprintf(failure_message_note, sizeof(failure_message_note), " ");
     int res = cpakfs_format(controller_selected, false);
-    if (res < 0) {
-        snprintf(failure_message_note, sizeof(failure_message_note), "Unable to format Controller Pak on controller %d!\nError code: %d", controller_selected + 1, res);
-        error_message_displayed = true;
-    }
     reset_vars();
     cpakfs_unmount(controller_selected);
     mounted[controller_selected] = false;
     has_pak[controller_selected] = false;
     corrupted[controller_selected] = false; 
-    process_complete_format = true;
+    if (res < 0) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Unable to format Controller Pak on controller %d!\nError code: %d", controller_selected + 1, res);
+        error_message_displayed = true;
+    } else {
+        process_complete_format = true;
+    }
 }
 
 static void active_single_note_delete_message(menu_t *menu, void *arg) {
@@ -220,21 +222,15 @@ static void populate_list_cpakfs() {
     if (has_mem && !ctr_p_data_loop) {
         
         free_controller_pak_name_notes();
+        ctr_p_data_loop = true;
 
-        if (dir_findfirst(CPAK_MOUNT_ARRAY[controller_selected], &dir_entry) >= 0) {
-            
-            write_note_name_info_list(controller_selected, 0, dir_entry.d_name);
-
-            int i = 1;     
-            while(dir_findnext(CPAK_MOUNT_ARRAY[controller_selected], &dir_entry) == 0) {
-                
-                write_note_name_info_list(controller_selected, i, dir_entry.d_name);
-            
-                i++;
-                if (i >= MAX_NUM_NOTES) break;
-
-                ctr_p_data_loop = true;
+        int i = 0;
+        int result = dir_findfirst(CPAK_MOUNT_ARRAY[controller_selected], &dir_entry);
+        while (result == 0) {
+            if (i < MAX_NUM_NOTES) {
+                write_note_name_info_list(controller_selected, i++, dir_entry.d_name);
             }
+            result = dir_findnext(CPAK_MOUNT_ARRAY[controller_selected], &dir_entry);
         }
     }
 }
@@ -267,6 +263,7 @@ static void dump_complete_cpak(int port) {
         snprintf(failure_message_note, sizeof(failure_message_note), "Memory allocation failed!");
         error_message_displayed = true;
         fclose(fp);
+        remove(tmp_filename);
         return;
     }
 
@@ -277,6 +274,7 @@ static void dump_complete_cpak(int port) {
             error_message_displayed = true;
             free(bankbuf);
             fclose(fp);
+            remove(tmp_filename);
             return;
         }
 
@@ -286,6 +284,7 @@ static void dump_complete_cpak(int port) {
             error_message_displayed = true;
             free(bankbuf);
             fclose(fp);
+            remove(tmp_filename);
             return;
         }
     }
@@ -294,6 +293,7 @@ static void dump_complete_cpak(int port) {
     if (fclose(fp) != 0 || !file_rename(tmp_filename, complete_filename)) {
         snprintf(failure_message_note, sizeof(failure_message_note), "Failed to finalize file: %s", complete_filename);
         error_message_displayed = true;
+        remove(tmp_filename);
         return;
     }
     process_complete_full_dump = true;
@@ -328,7 +328,7 @@ static void dump_single_note(int _port, int16_t selected_index) {
         return;
     }
 
-    surface_t *d = display_try_get();
+    surface_t *d = display_get();
     rdpq_attach(d, NULL);
 
     ui_components_messagebox_draw(
@@ -349,16 +349,19 @@ static void dump_single_note(int _port, int16_t selected_index) {
         if (bytesWritten < bytesRead) {
             fclose(fSource);
             fclose(fDump);
+            remove(tmp_filename);
             snprintf(failure_message_note, sizeof(failure_message_note), "Write error while copying to destination!");
             error_message_displayed = true;
             return;
         }
     }
 
+    bool read_failed = ferror(fSource);
     fclose(fSource);
-    if (fclose(fDump) != 0 || !file_rename(tmp_filename, final_filename)) {
+    if (fclose(fDump) != 0 || read_failed || !file_rename(tmp_filename, final_filename)) {
         snprintf(failure_message_note, sizeof(failure_message_note), "Failed to finalize file: %s", final_filename);
         error_message_displayed = true;
+        remove(tmp_filename);
         return;
     }
     process_complete_note_dump = true;

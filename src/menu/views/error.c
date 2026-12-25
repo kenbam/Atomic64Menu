@@ -18,7 +18,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 
     if (menu->error_message) {
-        ui_components_messagebox_draw(menu->error_message);
+        ui_components_messagebox_draw("%s", menu->error_message);
     } else {
         ui_components_messagebox_draw("Unspecified error");
     }

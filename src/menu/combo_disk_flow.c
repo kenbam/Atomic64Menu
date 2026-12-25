@@ -157,34 +157,26 @@ static bool combo_disk_flow_find_single_compatible_recursive(
         return false;
     }
 
+    // Always read the directory to the end: stopping early leaks it.
+    bool ok = true;
     while (result == 0) {
-        path_t *candidate = path_clone_push(directory, info.d_name);
-        if (!candidate) {
-            return false;
-        }
-
-        if (info.d_type == DT_DIR) {
-            if (!combo_disk_flow_find_single_compatible_recursive(menu, candidate, resolved_path, resolved_len, match_count)) {
-                path_free(candidate);
-                return false;
+        if (ok && *match_count <= 1) {
+            path_t *candidate = path_clone_push(directory, info.d_name);
+            if (info.d_type == DT_DIR) {
+                ok = combo_disk_flow_find_single_compatible_recursive(menu, candidate, resolved_path, resolved_len, match_count);
+            } else if (disk_pairing_path_matches_rom(&menu->load.rom_info, candidate)) {
+                if (*match_count == 0) {
+                    snprintf(resolved_path, resolved_len, "%s", path_get(candidate));
+                }
+                (*match_count)++;
             }
-        } else if (disk_pairing_path_matches_rom(&menu->load.rom_info, candidate)) {
-            if (*match_count == 0) {
-                snprintf(resolved_path, resolved_len, "%s", path_get(candidate));
-            }
-            (*match_count)++;
-        }
-
-        path_free(candidate);
-
-        if (*match_count > 1) {
-            break;
+            path_free(candidate);
         }
 
         result = dir_findnext(path_get(directory), &info);
     }
 
-    return result >= -1;
+    return ok && result >= -1;
 }
 
 bool combo_disk_flow_is_applicable(const menu_t *menu) {

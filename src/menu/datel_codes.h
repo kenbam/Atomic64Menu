@@ -57,22 +57,27 @@ size_t generate_enabled_cheats_array(cheat_file_code_t *cheats_in, uint32_t *che
  */
 cheat_file_code_t *get_cheat_codes(void);
 
-/** * @brief Set the cheat codes.
- * 
- * @param cheats Pointer to the array of cheat codes.
- */
-void set_cheat_codes(cheat_file_code_t *cheats);
-
 /** * @brief Load cheats from a file.
  * 
  * @param path Path to the file containing cheat codes.
  */
 void load_cheats_from_file(char *path);
 
-/** * @brief Save cheats to a file.
- * 
- * @param path Path to the file where cheat codes should be saved.
+/**
+ * @brief Load cheats from a file, unless the current ones came from that file.
+ *
+ * Keeps changes made in the editor that weren't saved.
+ *
+ * @param path Path to the cheat file.
  */
-void save_cheats_to_file(char *path);
+void use_cheats_from_file(char *path);
+
+/**
+ * @brief Save cheats to a file.
+ *
+ * @param path Path to the cheat file.
+ * @return true if saved. On failure the old file is kept.
+ */
+bool save_cheats_to_file(char *path);
 
 #endif /* DATEL_CODES_H__ */

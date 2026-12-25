@@ -4,15 +4,17 @@
  * @ingroup menu
  */
 
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include <mini.c/src/mini.h>
 
 #include "../flashcart/flashcart.h"
 #include "../utils/hash.h"
 #include "playtime.h"
 #include "utils/fs.h"
+#include "utils/safe_file.h"
+
+#define PLAYTIME_ENTRIES_MAX 4096
 
 static char *playtime_path = NULL;
 
@@ -132,29 +134,34 @@ void playtime_free (playtime_db_t *db) {
     db->count = 0;
 }
 
-static void playtime_add_entry(playtime_db_t *db, const char *path, const char *game_id) {
-    if (db->count >= 4096) {
-        return;
+static bool playtime_grow(playtime_db_t *db, uint32_t count) {
+    if (count <= db->count) {
+        return true;
     }
-    playtime_entry_t *new_entries = realloc(db->entries, (db->count + 1) * sizeof(playtime_entry_t));
+    if (count > PLAYTIME_ENTRIES_MAX) {
+        return false;
+    }
+    playtime_entry_t *new_entries = realloc(db->entries, count * sizeof(playtime_entry_t));
     if (!new_entries) {
-        return;
+        return false;
     }
+    memset(&new_entries[db->count], 0, (count - db->count) * sizeof(playtime_entry_t));
     db->entries = new_entries;
-    playtime_entry_t *entry = &db->entries[db->count];
-    memset(entry, 0, sizeof(*entry));
-    entry->path = path ? strdup(path) : NULL;
-    if (game_id && game_id[0] != '\0') {
-        snprintf(entry->game_id, sizeof(entry->game_id), "%s", game_id);
+    db->count = count;
+    return true;
+}
+
+static playtime_entry_t *playtime_add_entry(playtime_db_t *db, const char *path, const char *game_id) {
+    if (!playtime_grow(db, db->count + 1)) {
+        return NULL;
     }
-    entry->total_seconds = 0;
-    entry->last_session_seconds = 0;
-    entry->last_played = 0;
-    entry->active_start = 0;
-    entry->play_count = 0;
-    entry->active = false;
-    entry->recent_sessions_count = 0;
-    db->count++;
+    playtime_entry_t *entry = &db->entries[db->count - 1];
+    playtime_entry_set_identity(entry, path, game_id);
+    if (!entry->path) {
+        db->count--;
+        return NULL;
+    }
+    return entry;
 }
 
 static void playtime_push_recent_session(playtime_entry_t *entry, uint64_t duration_seconds, int64_t ended_at) {
@@ -223,6 +230,58 @@ playtime_entry_t *playtime_get_if_cached (playtime_db_t *db, const char *path) {
     return NULL;
 }
 
+static uint64_t parse_seconds(const char *value) {
+    long long seconds = strtoll(value, NULL, 10);
+    return seconds > 0 ? (uint64_t)seconds : 0;
+}
+
+// The file is read line by line because mini.c searches all earlier keys for every key it adds.
+static void playtime_parse_line(playtime_db_t *db, char *line) {
+    line[strcspn(line, "\r\n")] = '\0';
+
+    char *field;
+    unsigned long index = strtoul(line, &field, 10);
+    if (field == line || *field != '_' || index >= PLAYTIME_ENTRIES_MAX) {
+        return;
+    }
+    field++;
+    char *value = strchr(field, '=');
+    if (!value || !playtime_grow(db, index + 1)) {
+        return;
+    }
+    *value++ = '\0';
+
+    playtime_entry_t *entry = &db->entries[index];
+    unsigned int session;
+    char session_field[16];
+    if (strcmp(field, "path") == 0) {
+        playtime_entry_set_identity(entry, value, NULL);
+    } else if (strcmp(field, "game_id") == 0) {
+        playtime_entry_set_identity(entry, NULL, value);
+    } else if (strcmp(field, "total") == 0) {
+        entry->total_seconds = parse_seconds(value);
+    } else if (strcmp(field, "last_session") == 0) {
+        entry->last_session_seconds = parse_seconds(value);
+    } else if (strcmp(field, "last_played") == 0) {
+        entry->last_played = strtoll(value, NULL, 10);
+    } else if (strcmp(field, "active_start") == 0) {
+        entry->active_start = strtoll(value, NULL, 10);
+    } else if (strcmp(field, "active") == 0) {
+        entry->active = strtol(value, NULL, 10) != 0;
+    } else if (strcmp(field, "play_count") == 0) {
+        entry->play_count = strtoul(value, NULL, 10);
+    } else if (strcmp(field, "recent_count") == 0) {
+        unsigned long recent_count = parse_seconds(value);
+        entry->recent_sessions_count = recent_count < PLAYTIME_RECENT_SESSIONS_MAX ? recent_count : PLAYTIME_RECENT_SESSIONS_MAX;
+    } else if (sscanf(field, "recent_%u_%15s", &session, session_field) == 2 && session < PLAYTIME_RECENT_SESSIONS_MAX) {
+        if (strcmp(session_field, "duration") == 0) {
+            entry->recent_sessions[session].duration_seconds = parse_seconds(value);
+        } else if (strcmp(session_field, "ended_at") == 0) {
+            entry->recent_sessions[session].ended_at = strtoll(value, NULL, 10);
+        }
+    }
+}
+
 void playtime_load (playtime_db_t *db) {
     if (!db || !playtime_path) {
         return;
@@ -230,131 +289,74 @@ void playtime_load (playtime_db_t *db) {
 
     playtime_free(db);
 
-    if (!file_exists(playtime_path)) {
-        playtime_save(db);
+    safe_file_recover(playtime_path);
+    FILE *f = fopen(playtime_path, "rb");
+    if (!f) {
+        if (!file_exists(playtime_path)) {
+            playtime_save(db);
+        }
+        return;
     }
-
-    mini_t *ini = mini_try_load_safe(playtime_path);
-    int64_t count = mini_get_int(ini, "stats", "count", 0);
-    if (count < 0) {
-        count = 0;
+    char line[1024];
+    while (fgets(line, sizeof(line), f)) {
+        playtime_parse_line(db, line);
     }
-    if (count > 4096) {
-        count = 4096;
-    }
+    fclose(f);
 
     bool migrated = false;
-    for (int64_t i = 0; i < count; i++) {
-        char key[64];
-        snprintf(key, sizeof(key), "%lld_path", (long long)i);
-        const char *path = mini_get_string(ini, "stats", key, "");
-        if (path == NULL || path[0] == '\0') {
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < db->count; i++) {
+        playtime_entry_t *entry = &db->entries[i];
+        if (!entry->path) {
             continue;
         }
-
-        snprintf(key, sizeof(key), "%lld_game_id", (long long)i);
-        const char *game_id = mini_get_string(ini, "stats", key, "");
-
-        playtime_add_entry(db, path, game_id);
-        playtime_entry_t *entry = &db->entries[db->count - 1];
-        if (entry->game_id[0] == '\0' && rom_info_get_stable_id_for_path(path, entry->game_id, sizeof(entry->game_id))) {
+        if (entry->game_id[0] == '\0' && rom_info_get_stable_id_for_path(entry->path, entry->game_id, sizeof(entry->game_id))) {
             migrated = true;
         }
-
-        snprintf(key, sizeof(key), "%lld_total", (long long)i);
-        int total_val = mini_get_int(ini, "stats", key, 0);
-        entry->total_seconds = (total_val > 0) ? (uint64_t)total_val : 0;
-
-        snprintf(key, sizeof(key), "%lld_last_session", (long long)i);
-        int last_session_val = mini_get_int(ini, "stats", key, 0);
-        entry->last_session_seconds = (last_session_val > 0) ? (uint64_t)last_session_val : 0;
-
-        snprintf(key, sizeof(key), "%lld_last_played", (long long)i);
-        entry->last_played = (int64_t)mini_get_int(ini, "stats", key, 0);
-
-        snprintf(key, sizeof(key), "%lld_active_start", (long long)i);
-        entry->active_start = (int64_t)mini_get_int(ini, "stats", key, 0);
-
-        snprintf(key, sizeof(key), "%lld_active", (long long)i);
-        entry->active = mini_get_int(ini, "stats", key, 0) ? true : false;
-
-        snprintf(key, sizeof(key), "%lld_play_count", (long long)i);
-        entry->play_count = (uint32_t)mini_get_int(ini, "stats", key, 0);
-
-        snprintf(key, sizeof(key), "%lld_recent_count", (long long)i);
-        int64_t recent_count = mini_get_int(ini, "stats", key, 0);
-        if (recent_count < 0) {
-            recent_count = 0;
-        }
-        if (recent_count > PLAYTIME_RECENT_SESSIONS_MAX) {
-            recent_count = PLAYTIME_RECENT_SESSIONS_MAX;
-        }
-        entry->recent_sessions_count = (uint32_t)recent_count;
-        for (uint32_t j = 0; j < entry->recent_sessions_count; j++) {
-            snprintf(key, sizeof(key), "%lld_recent_%u_duration", (long long)i, (unsigned int)j);
-            entry->recent_sessions[j].duration_seconds = (uint64_t)mini_get_int(ini, "stats", key, 0);
-            snprintf(key, sizeof(key), "%lld_recent_%u_ended_at", (long long)i, (unsigned int)j);
-            entry->recent_sessions[j].ended_at = (int64_t)mini_get_int(ini, "stats", key, 0);
-        }
+        db->entries[kept++] = *entry;
     }
-
-    mini_free(ini);
+    db->count = kept;
 
     if (migrated) {
         playtime_save(db);
     }
 }
 
-void playtime_save (playtime_db_t *db) {
+bool playtime_save (playtime_db_t *db) {
     if (!db || !playtime_path) {
-        return;
+        return false;
     }
 
-    mini_t *ini = mini_create(playtime_path);
+    db->dirty = true;
+    FILE *f = safe_file_open(playtime_path);
+    if (!f) {
+        return false;
+    }
 
-    mini_set_int(ini, "stats", "count", db->count);
-
+    fprintf(f, "[stats]\ncount=%" PRIu32 "\n", db->count);
     for (uint32_t i = 0; i < db->count; i++) {
-        char key[64];
+        unsigned int n = i;
         playtime_entry_t *entry = &db->entries[i];
-
-        snprintf(key, sizeof(key), "%u_path", (unsigned int)i);
-        mini_set_string(ini, "stats", key, entry->path ? entry->path : "");
-
-        snprintf(key, sizeof(key), "%u_game_id", (unsigned int)i);
-        mini_set_string(ini, "stats", key, entry->game_id);
-
-        snprintf(key, sizeof(key), "%u_total", (unsigned int)i);
-        mini_set_int(ini, "stats", key, (long long)entry->total_seconds);
-
-        snprintf(key, sizeof(key), "%u_last_session", (unsigned int)i);
-        mini_set_int(ini, "stats", key, (long long)entry->last_session_seconds);
-
-        snprintf(key, sizeof(key), "%u_last_played", (unsigned int)i);
-        mini_set_int(ini, "stats", key, (long long)entry->last_played);
-
-        snprintf(key, sizeof(key), "%u_active_start", (unsigned int)i);
-        mini_set_int(ini, "stats", key, (long long)entry->active_start);
-
-        snprintf(key, sizeof(key), "%u_active", (unsigned int)i);
-        mini_set_int(ini, "stats", key, entry->active ? 1 : 0);
-
-        snprintf(key, sizeof(key), "%u_play_count", (unsigned int)i);
-        mini_set_int(ini, "stats", key, (long long)entry->play_count);
-
-        snprintf(key, sizeof(key), "%u_recent_count", (unsigned int)i);
-        mini_set_int(ini, "stats", key, (long long)entry->recent_sessions_count);
+        fprintf(f, "%u_path=%s\n", n, entry->path ? entry->path : "");
+        fprintf(f, "%u_game_id=%s\n", n, entry->game_id);
+        fprintf(f, "%u_total=%" PRIu64 "\n", n, entry->total_seconds);
+        fprintf(f, "%u_last_session=%" PRIu64 "\n", n, entry->last_session_seconds);
+        fprintf(f, "%u_last_played=%" PRId64 "\n", n, entry->last_played);
+        fprintf(f, "%u_active_start=%" PRId64 "\n", n, entry->active_start);
+        fprintf(f, "%u_active=%d\n", n, entry->active ? 1 : 0);
+        fprintf(f, "%u_play_count=%" PRIu32 "\n", n, entry->play_count);
+        fprintf(f, "%u_recent_count=%" PRIu32 "\n", n, entry->recent_sessions_count);
         for (uint32_t j = 0; j < entry->recent_sessions_count; j++) {
-            snprintf(key, sizeof(key), "%u_recent_%u_duration", (unsigned int)i, (unsigned int)j);
-            mini_set_int(ini, "stats", key, (long long)entry->recent_sessions[j].duration_seconds);
-            snprintf(key, sizeof(key), "%u_recent_%u_ended_at", (unsigned int)i, (unsigned int)j);
-            mini_set_int(ini, "stats", key, (long long)entry->recent_sessions[j].ended_at);
+            fprintf(f, "%u_recent_%u_duration=%" PRIu64 "\n", n, (unsigned int)j, entry->recent_sessions[j].duration_seconds);
+            fprintf(f, "%u_recent_%u_ended_at=%" PRId64 "\n", n, (unsigned int)j, entry->recent_sessions[j].ended_at);
         }
     }
 
-    mini_save_safe(ini, MINI_FLAGS_SKIP_EMPTY_GROUPS);
-    mini_free(ini);
+    if (!safe_file_commit(f, playtime_path)) {
+        return false;
+    }
     db->dirty = false;
+    return true;
 }
 
 void playtime_save_if_dirty (playtime_db_t *db) {
@@ -392,7 +394,6 @@ void playtime_finalize_active (playtime_db_t *db, time_t now) {
                 break;
             }
         }
-        playtime_sc64_tracker_clear();
     }
 
     for (uint32_t i = 0; i < db->count; i++) {
@@ -418,8 +419,10 @@ void playtime_finalize_active (playtime_db_t *db, time_t now) {
         entry->active_start = 0;
     }
 
-    if (changed) {
-        playtime_save(db);
+    // Keep the time in the flashcart until it is on the card.
+    bool saved = !changed || playtime_save(db);
+    if (sc64_tracker_available && saved) {
+        playtime_sc64_tracker_clear();
     }
 }
 
@@ -433,8 +436,10 @@ void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
 
     playtime_entry_t *entry = playtime_get(db, path);
     if (!entry) {
-        playtime_add_entry(db, path, game_id);
-        entry = &db->entries[db->count - 1];
+        entry = playtime_add_entry(db, path, game_id);
+        if (!entry) {
+            return;
+        }
     } else {
         playtime_entry_set_identity(entry, path, game_id);
     }

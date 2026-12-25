@@ -80,6 +80,7 @@ SRCS = \
 	menu/screensaver_pipes_gl_render.c \
 	menu/screensaver_pipes_render.c \
 	menu/screensaver_pipes_state.c \
+	menu/emulator_save.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/virtual_pak.c \
@@ -116,7 +117,9 @@ SRCS = \
 	menu/views/cpak_dump_info.c \
 	menu/views/cpak_note_dump_info.c \
 	utils/cpakfs_utils.c \
-	utils/fs.c
+	utils/fs.c \
+	utils/ini_file.c \
+	utils/safe_file.c
 
 FONTS = \
 	Firple-Bold.ttf

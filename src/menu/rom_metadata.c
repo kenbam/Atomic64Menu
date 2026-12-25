@@ -62,10 +62,15 @@ static void dir_listing_scan(dir_listing_t *listing, const char *dir_path) {
     }
     dir_t info;
     int result = dir_findfirst(dir_path, &info);
-    while (result == 0 && listing->count < DIR_LISTING_MAX) {
+    // Always read to the end: stopping early leaks the open directory.
+    while (result == 0) {
         if (info.d_type != DT_DIR) {
-            snprintf(listing->names[listing->count], sizeof(listing->names[0]), "%s", info.d_name);
-            listing->count++;
+            if ((listing->count < DIR_LISTING_MAX) && (strlen(info.d_name) < sizeof(listing->names[0]))) {
+                strcpy(listing->names[listing->count++], info.d_name);
+            } else {
+                // The listing is incomplete, so the files have to be opened to find out if they exist.
+                listing->scanned = false;
+            }
         }
         result = dir_findnext(dir_path, &info);
     }
