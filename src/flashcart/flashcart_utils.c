@@ -5,10 +5,14 @@
  */
 
 #include <libdragon.h>
+#include <fatfs/ff.h>
+#include <fatfs/diskio.h>
 
 #include "flashcart_utils.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
+
+#define READ_MAX_SIZE   (128 * 1024)    // 256 sectors, a safe size for one SD command
 
 /**
  * @brief Perform a DMA read operation from the PI (Peripheral Interface).
@@ -50,6 +54,71 @@ void fatfs_fix_file_size (FIL *fil) {
     //       We are relying on direct transfer from SD to SDRAM without CPU intervention.
     //       Sending some extra bytes isn't an issue here.
     fil->obj.objsize = ALIGN(f_size(fil), FS_SECTOR_SIZE);
+}
+
+/** First sector of the cluster at `offset`, a cluster boundary inside the file. Moves the file position. */
+static FRESULT cluster_sector (FIL *fil, FSIZE_t offset, LBA_t *sector) {
+    FATFS *fs = fil->obj.fs;
+    // On the boundary itself FatFs still points to the previous cluster.
+    FRESULT result = f_lseek(fil, offset + 1);
+    if (result != FR_OK) {
+        return result;
+    }
+    if (fil->clust < 2 || fil->clust >= fs->n_fatent) {
+        return FR_INT_ERR;
+    }
+    *sector = fs->database + ((LBA_t)fs->csize * (fil->clust - 2));
+    return FR_OK;
+}
+
+FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
+    FATFS *fs = fil->obj.fs;
+    uint32_t cluster_size = fs->csize * FS_SECTOR_SIZE;
+    uint8_t *out = address;
+    FSIZE_t offset = f_tell(fil);
+    FRESULT result = FR_OK;
+
+    if (size > f_size(fil) - offset) {
+        size = f_size(fil) - offset;
+    }
+    *br = 0;
+
+    while (result == FR_OK && *br < size) {
+        UINT left = size - *br;
+        UINT length = cluster_size - (offset % cluster_size);
+
+        if (length < cluster_size || left < cluster_size) {
+            UINT read;
+            length = MIN(length, left);
+            result = f_read(fil, out, length, &read);
+            if (result == FR_OK && read != length) {
+                result = FR_INT_ERR;
+            }
+        } else {
+            LBA_t first, next;
+            result = cluster_sector(fil, offset, &first);
+            while (result == FR_OK && length + cluster_size <= MIN(left, READ_MAX_SIZE)) {
+                result = cluster_sector(fil, offset + length, &next);
+                if (next != first + (length / FS_SECTOR_SIZE)) {
+                    break;
+                }
+                length += cluster_size;
+            }
+            if (result == FR_OK && disk_read(fs->pdrv, out, first, length / FS_SECTOR_SIZE) != RES_OK) {
+                result = FR_DISK_ERR;
+            }
+            if (result == FR_OK) {
+                result = f_lseek(fil, offset + length);
+            }
+        }
+
+        if (result == FR_OK) {
+            offset += length;
+            out += length;
+            *br += length;
+        }
+    }
+    return result;
 }
 
 /**

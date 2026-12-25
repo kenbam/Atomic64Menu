@@ -49,6 +49,18 @@ void pi_dma_write_data (void *src, void *dst, size_t length);
 void fatfs_fix_file_size (FIL *fil);
 
 /**
+ * @brief Read from a file into cartridge memory with as few SD commands as possible.
+ *
+ * f_read sends a command per cluster, this one joins clusters that follow each other on the card.
+ *
+ * @param fil Open file.
+ * @param address Destination, a PI address.
+ * @param size Bytes to read.
+ * @param br Bytes that were read, fewer than `size` at the end of the file.
+ */
+FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br);
+
+/**
  * @brief Get the file sectors in the FAT filesystem.
  * 
  * @param path Path to the file.

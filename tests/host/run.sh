@@ -11,3 +11,12 @@ for test in tests/host/test_*.c; do
     "$out/$name"
     echo "ok $name"
 done
+
+# With the FatFs of libdragon instead of a mock.
+fatfs=${FATFS_DIR:-libdragon/src/fatfs}
+ln -s "$(realpath "$fatfs")" "$out/fatfs"
+gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
+    -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
+"$out/test_read_to_cart"
+echo "ok test_read_to_cart"
