@@ -119,7 +119,7 @@ static bool string_ends_with_ignore_case(const char *value, const char *suffix) 
 /** Poll audio if a loop outside of drawing has run for a while since the last poll. */
 static void browser_poll_audio(uint64_t *last_us) {
     if (get_ticks_us() - *last_us > 5000) {
-        sound_poll();
+        sound_poll_if_low();
         *last_us = get_ticks_us();
     }
 }
@@ -2498,7 +2498,7 @@ static void smart_scan_run (menu_t *menu) {
     smart_scan_status_t status;
     do {
         status = smart_scan_step();
-        sound_poll();
+        sound_poll_if_low();
     } while (status == SMART_SCAN_RUNNING && (get_ticks_us() - start_us) < SMART_SCAN_SLICE_US);
 
     if (status == SMART_SCAN_RUNNING) {

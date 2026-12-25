@@ -1094,7 +1094,7 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
                     snprintf(out, out_len, "%s", path_get(entry_path));
                     found = true;
                 }
-                sound_poll();
+                sound_poll_if_low();
             }
             path_free(entry_path);
         }

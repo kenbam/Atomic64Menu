@@ -1665,7 +1665,7 @@ static void deferred_init_tick(menu_t *menu) {
     }
     // Single sound_poll before each phase — safe here since we're between frames
     // (after rdpq_detach_show, before rdpq_attach).
-    sound_poll();
+    sound_poll_if_low();
 
     switch (deferred_init_phase) {
         case 0:

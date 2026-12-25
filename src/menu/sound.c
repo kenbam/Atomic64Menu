@@ -290,6 +290,15 @@ void sound_poll (void) {
 }
 
 /**
+ * @brief Mix music only if less than half of the ring is left.
+ */
+void sound_poll_if_low (void) {
+    if (ring_write - ring_read < RING_SAMPLES / 2) {
+        sound_poll();
+    }
+}
+
+/**
  * @brief Drop the music that was mixed but not heard yet.
  */
 void sound_music_flush (void) {

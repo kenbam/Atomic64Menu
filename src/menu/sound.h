@@ -63,9 +63,14 @@ void sound_play_effect(sound_effect_t sfx);
 void sound_deinit(void);
 
 /**
- * @brief Mix music ahead of time. Call it often, also inside long operations.
+ * @brief Mix music ahead of time. Call it once per frame and while waiting for the next one.
  */
 void sound_poll(void);
+
+/**
+ * @brief Keep the music going inside a long operation, without slowing it down more than needed.
+ */
+void sound_poll_if_low(void);
 
 /**
  * @brief Drop the music that was mixed but not heard yet.

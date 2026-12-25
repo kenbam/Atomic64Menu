@@ -299,7 +299,7 @@ void view_text_viewer_init (menu_t *menu) {
     const char *end = contents + length;
     while (next && next < end) {
         next = add_section(next, end);
-        sound_poll();
+        sound_poll_if_low();
     }
     free(contents);
     if (!next) {

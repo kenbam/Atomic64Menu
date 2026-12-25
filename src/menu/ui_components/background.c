@@ -236,7 +236,7 @@ static void save_surface_to_cache_file(const char *cache_path, surface_t *image)
         ok = (fwrite((uint8_t *)image->buffer + done, chunk, 1, f) == 1);
         done += chunk;
         if (!rdpq_is_attached()) {
-            sound_poll();
+            sound_poll_if_low();
         }
     }
     if (fclose(f) != 0 || !ok) {

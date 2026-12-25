@@ -13,7 +13,7 @@ static size_t mz_zip_file_write_callback(void *pOpaque, mz_uint64 ofs, const voi
     float progress = ofs / (float)st.m_uncomp_size;
     surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
     n = fwrite(pBuf, 1, n, (FILE *)pOpaque);
-    sound_poll();
+    sound_poll_if_low();
 
     if (d) {
         rdpq_attach(d, NULL);
