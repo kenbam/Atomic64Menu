@@ -75,6 +75,7 @@ typedef struct {
     FILE *file;           /**< NULL when idle. */
     bool saving;          /**< Writing background->image, otherwise reading into image. */
     bool darkened;        /**< Loaded pixels already have the dark overlay. */
+    bool is_main;         /**< Reading the user's own background. */
     surface_t *image;     /**< Image being read. */
     size_t done;          /**< Pixel bytes transferred so far. */
     char *path;           /**< File being written. */
@@ -88,6 +89,9 @@ typedef struct {
     char *cache_location;      /**< Path to the cache file location. */
     surface_t *image;          /**< Pointer to the loaded image surface. */
     rspq_block_t *image_display_list; /**< Display list for rendering the image. */
+    bool image_is_main;        /**< It is the user's own background, not one of a playlist. */
+    surface_t *main_image;     /**< The user's own background while a playlist shows another. */
+    rspq_block_t *main_display_list;
     bool visualizer_enabled;   /**< Draw animated visualizer instead of image. */
     int visualizer_style;      /**< Visualizer style enum. */
     int visualizer_intensity;  /**< 0=subtle,1=normal,2=full */
@@ -664,19 +668,44 @@ static void prepare_background(component_background_t *c, bool darken) {
     c->image_display_list = rspq_block_end();
 }
 
-/** Free the image and its display list. The previous frame may still be drawing them. */
-static void release_image(void) {
-    if (!background->image) {
+/** The previous frame may still be drawing the image. */
+static void free_image(surface_t **image, rspq_block_t **display_list) {
+    if (!*image) {
         return;
     }
     rspq_wait();
-    if (background->image_display_list) {
-        rspq_block_free(background->image_display_list);
+    if (*display_list) {
+        rspq_block_free(*display_list);
+        *display_list = NULL;
+    }
+    surface_free(*image);
+    free(*image);
+    *image = NULL;
+}
+
+static void release_image(void) {
+    free_image(&background->image, &background->image_display_list);
+}
+
+static void release_main_image(void) {
+    free_image(&background->main_image, &background->main_display_list);
+}
+
+/** Show another image. The user's own is kept if there is memory, to go back without reading the card. */
+static void set_image(surface_t *image, bool darken, bool is_main) {
+    if (is_main) {
+        release_main_image();
+    } else if (background->image && background->image_is_main && is_memory_expanded()) {
+        release_main_image();
+        background->main_image = background->image;
+        background->main_display_list = background->image_display_list;
+        background->image = NULL;
         background->image_display_list = NULL;
     }
-    surface_free(background->image);
-    free(background->image);
-    background->image = NULL;
+    release_image();
+    background->image = image;
+    background->image_is_main = is_main;
+    prepare_background(background, darken);
 }
 
 static void io_cancel(void) {
@@ -693,8 +722,8 @@ static void io_cancel(void) {
     memset(io, 0, sizeof(*io));
 }
 
-static void io_start_load(FILE *file, surface_t *image, bool darkened) {
-    background->io = (background_io_t){ .file = file, .image = image, .darkened = darkened };
+static void io_start_load(FILE *file, surface_t *image, bool darkened, bool is_main) {
+    background->io = (background_io_t){ .file = file, .image = image, .darkened = darkened, .is_main = is_main };
 }
 
 static void io_finish_save(bool ok) {
@@ -742,11 +771,10 @@ static void io_poll(void) {
         io->done += chunk;
         if (io->done == size) {
             bool darkened = io->darkened;
+            bool is_main = io->is_main;
             io->image = NULL;
             io_cancel();
-            release_image();
-            background->image = image;
-            prepare_background(background, !darkened);
+            set_image(image, !darkened, is_main);
         }
     }
 }
@@ -777,10 +805,21 @@ void ui_components_background_free(void) {
     if (background) {
         io_cancel();
         release_image();
+        release_main_image();
         free(background->cache_location);
         free(background);
         background = NULL;
     }
+}
+
+static void replace_image(surface_t *image, bool is_main) {
+    if (!background) {
+        surface_free(image);
+        free(image);
+        return;
+    }
+    io_cancel();
+    set_image(image, true, is_main);
 }
 
 /**
@@ -792,20 +831,11 @@ void ui_components_background_replace_image(surface_t *image) {
     if (background) {
         save_surface_to_cache_file(background->cache_location, image);
     }
-    ui_components_background_replace_image_temporary(image);
+    replace_image(image, true);
 }
 
 void ui_components_background_replace_image_temporary(surface_t *image) {
-    if (!background) {
-        surface_free(image);
-        free(image);
-        return;
-    }
-
-    io_cancel();
-    release_image();
-    background->image = image;
-    prepare_background(background, true);
+    replace_image(image, false);
 }
 
 /**
@@ -830,7 +860,7 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
         f = native_image_open_sidecar(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image);
     }
     if (f) {
-        io_start_load(f, image, false);
+        io_start_load(f, image, false, false);
         return true;
     }
 
@@ -843,7 +873,7 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     if (!f) {
         return false;
     }
-    io_start_load(f, image, true);
+    io_start_load(f, image, true, false);
     return true;
 }
 
@@ -886,12 +916,24 @@ void ui_components_background_reload_cache(void) {
     }
 
     io_cancel();
+    if (background->main_image) {
+        release_image();
+        background->image = background->main_image;
+        background->image_display_list = background->main_display_list;
+        background->image_is_main = true;
+        background->main_image = NULL;
+        background->main_display_list = NULL;
+        return;
+    }
+    if (background->image && background->image_is_main) {
+        return;
+    }
     surface_t *image = NULL;
     FILE *f = background->cache_location
         ? open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image)
         : NULL;
     if (f) {
-        io_start_load(f, image, false);
+        io_start_load(f, image, false, true);
     } else {
         release_image();
     }
