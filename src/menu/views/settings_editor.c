@@ -20,25 +20,25 @@ static const char *format_switch (bool state) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_loading_progress_bar_enabled_type (menu_t *menu, void *arg) {
     menu->settings.loading_progress_bar_enabled = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 #endif
 
 static void set_protected_entries_type (menu_t *menu, void *arg) {
     menu->settings.show_protected_entries = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 
     menu->browser.reload = true;
 }
 
 static void set_use_saves_folder_type (menu_t *menu, void *arg) {
     menu->settings.use_saves_folder = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_show_saves_folder_type (menu_t *menu, void *arg) {
     menu->settings.show_saves_folder = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 
     menu->browser.reload = true;
 }
@@ -46,13 +46,13 @@ static void set_show_saves_folder_type (menu_t *menu, void *arg) {
 static void set_soundfx_enabled_type (menu_t *menu, void *arg) {
     menu->settings.soundfx_enabled = (bool)(uintptr_t)(arg);
     sound_use_sfx(menu->settings.soundfx_enabled);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_bgm_enabled_type (menu_t *menu, void *arg) {
     menu->settings.bgm_enabled = (bool)(uintptr_t)(arg);
     menu->bgm_reload_requested = true;
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_menu_music_file_auto (menu_t *menu, void *arg) {
@@ -63,7 +63,7 @@ static void set_menu_music_file_auto (menu_t *menu, void *arg) {
     }
     menu->settings.bgm_file = strdup("");
     menu->bgm_reload_requested = true;
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void open_menu_music_picker (menu_t *menu, void *arg) {
@@ -101,42 +101,42 @@ static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
     }
     menu->settings.screensaver_logo_file = strdup("");
     menu->screensaver_logo_reload_requested = true;
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_style_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_style = (int)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_smooth_mode_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_smooth_mode = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_wait_seconds_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_wait_seconds = (uint16_t)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_margin_left_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_margin_left = (uint8_t)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_margin_right_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_margin_right = (uint8_t)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_margin_top_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_margin_top = (uint8_t)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_screensaver_margin_bottom_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_margin_bottom = (uint8_t)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void open_screensaver_logo_picker (menu_t *menu, void *arg) {
@@ -169,13 +169,13 @@ static void open_screensaver_logo_picker (menu_t *menu, void *arg) {
 static void set_text_panel_enabled_type (menu_t *menu, void *arg) {
     menu->settings.text_panel_enabled = (bool)(uintptr_t)(arg);
     ui_components_set_text_panel(menu->settings.text_panel_enabled, menu->settings.text_panel_alpha);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_text_panel_alpha_type (menu_t *menu, void *arg) {
     menu->settings.text_panel_alpha = (uint8_t)(uintptr_t)(arg);
     ui_components_set_text_panel(menu->settings.text_panel_enabled, menu->settings.text_panel_alpha);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_ui_theme_type(menu_t *menu, void *arg) {
@@ -186,7 +186,7 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
     }
     menu->settings.ui_theme = theme;
     ui_components_set_theme(menu->settings.ui_theme);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void open_background_picker (menu_t *menu, void *arg) {
@@ -219,7 +219,7 @@ static void open_virtual_pak_center(menu_t *menu, void *arg) {
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_use_rom_fast_reboot_enabled_type (menu_t *menu, void *arg) {
     menu->settings.rom_fast_reboot_enabled = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 #endif
 
@@ -227,51 +227,51 @@ static void set_background_visualizer_enabled_type (menu_t *menu, void *arg) {
     menu->settings.background_visualizer_enabled = (bool)(uintptr_t)(arg);
     ui_components_background_set_visualizer(menu->settings.background_visualizer_enabled);
     sound_bgm_meter_enable(menu->settings.background_visualizer_enabled);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_background_visualizer_style_type (menu_t *menu, void *arg) {
     menu->settings.background_visualizer_style = (int)(uintptr_t)(arg);
     ui_components_background_set_visualizer_style(menu->settings.background_visualizer_style);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_background_visualizer_intensity_type (menu_t *menu, void *arg) {
     menu->settings.background_visualizer_intensity = (int)(uintptr_t)(arg);
     ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_selected_row_shimmer_enabled_type (menu_t *menu, void *arg) {
     menu->settings.selected_row_shimmer_enabled = (bool)(uintptr_t)(arg);
     ui_components_set_selected_row_shimmer(menu->settings.selected_row_shimmer_enabled);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 #ifdef BETA_SETTINGS
 static void set_pal60_type (menu_t *menu, void *arg) {
     menu->settings.pal60_enabled = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_mod_pal60_compatibility_type (menu_t *menu, void *arg) {
     menu->settings.pal60_compatibility_mode = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 static void set_show_browser_file_extensions_type(menu_t *menu, void *arg) {
     menu->settings.show_browser_file_extensions = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
     menu->browser.reload = true;
 }
 
 static void set_show_browser_rom_tags_type (menu_t *menu, void *arg) {
     menu->settings.show_browser_rom_tags = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 static void set_rumble_enabled_type (menu_t *menu, void *arg) {
     menu->settings.rumble_enabled = (bool)(uintptr_t)(arg);
-    settings_save(&menu->settings);
+    settings_save_soon();
 }
 
 // static void set_use_default_settings (menu_t *menu, void *arg) {

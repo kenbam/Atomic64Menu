@@ -61,6 +61,11 @@ void settings_init (char *path) {
     settings_path = strdup(path);
 }
 
+#define SAVE_DELAY_US   (1000000)
+
+static bool save_pending = false;
+static uint64_t last_change_us;
+
 /** The file is there but could not be read, so it must not be replaced with defaults. */
 static bool load_failed = false;
 
@@ -164,7 +169,19 @@ void settings_load (settings_t *settings) {
     mini_free(ini);
 }
 
+void settings_save_soon (void) {
+    save_pending = true;
+    last_change_us = get_ticks_us();
+}
+
+void settings_poll (settings_t *settings, bool now) {
+    if (save_pending && (now || get_ticks_us() - last_change_us > SAVE_DELAY_US)) {
+        settings_save(settings);
+    }
+}
+
 void settings_save (settings_t *settings) {
+    save_pending = false;
     if (!settings_path || load_failed) {
         return;
     }
@@ -224,5 +241,6 @@ void settings_reset_to_defaults() {
     if (!settings_path) {
         return;
     }
+    save_pending = false;
     safe_file_remove(settings_path);
 }

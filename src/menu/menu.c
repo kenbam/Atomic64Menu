@@ -336,6 +336,8 @@ void menu_run (boot_params_t *boot_params) {
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
 
+        settings_poll(&menu->settings, menu->mode != MENU_MODE_SETTINGS_EDITOR);
+
         if (menu->screensaver_logo_reload_requested) {
             screensaver_logo_reload(menu);
             menu->screensaver_logo_reload_requested = false;

@@ -7,6 +7,7 @@
 #ifndef SETTINGS_H__
 #define SETTINGS_H__
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -133,6 +134,10 @@ void settings_init (char *path);
 void settings_load (settings_t *settings);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
+/** @brief Save a second after the last change, each save takes over ten SD commands */
+void settings_save_soon (void);
+/** @brief Do the save that settings_save_soon asked for when it is time, or right away if `now` is set */
+void settings_poll (settings_t *settings, bool now);
 /** @brief Reset settings to defaults */
 void settings_reset_to_defaults();
 
