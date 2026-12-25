@@ -11,7 +11,6 @@
 
 #define MENU_DIR_METADATA       "menu/metadata"
 #define MENU_DIR_CACHE          "menu/cache"
-#define MENU_DIR_CACHE_PLAYLISTS "menu/cache/playlists"
 #define MENU_DIR_CACHE_THUMBS   "menu/cache/thumbs"
 #define MENU_DIR_CACHE_PATCHED  "menu/cache/patched"
 #define MENU_DIR_MUSIC          "menu/music"
