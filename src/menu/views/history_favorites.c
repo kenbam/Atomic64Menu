@@ -416,7 +416,8 @@ static void draw_bookkeeping_list(void) {
         }
     }
 
-    int nbytes = strlen(buffer);
+    char *escaped = ui_components_text_escape(buffer);
+    const char *text = escaped ? escaped : buffer;
     rdpq_text_printn(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
@@ -429,9 +430,10 @@ static void draw_bookkeeping_list(void) {
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         list_y,
-        buffer,
-        nbytes
+        text,
+        strlen(text)
     );
+    free(escaped);
 }
 
 static void draw_playtime_leaderboard(void) {
@@ -513,7 +515,8 @@ static void draw_playtime_leaderboard(void) {
         }
     }
 
-    int nbytes = strlen(buffer);
+    char *escaped = ui_components_text_escape(buffer);
+    const char *text = escaped ? escaped : buffer;
     rdpq_text_printn(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
@@ -526,9 +529,10 @@ static void draw_playtime_leaderboard(void) {
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         list_y,
-        buffer,
-        nbytes
+        text,
+        strlen(text)
     );
+    free(escaped);
 }
 
 static void draw(menu_t *menu, surface_t *display) {

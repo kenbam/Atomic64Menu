@@ -612,14 +612,7 @@ static void draw_all_slots_tab(void) {
         );
     }
 
-    rdpq_text_printf(
-        &(rdpq_textparms_t){ .width = region.width, .height = region.height, .wrap = WRAP_WORD },
-        FNT_DEFAULT,
-        region.x,
-        region.y,
-        "%s",
-        body
-    );
+    virtual_pak_center_draw_body_text(STL_DEFAULT, body);
 }
 
 static void draw(menu_t *menu, surface_t *display) {
