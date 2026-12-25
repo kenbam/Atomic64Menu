@@ -129,6 +129,7 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 - Menu music file can be selected from `sd:/menu/music/`.
 - Menu BGM supports both `MP3` and `WAV64` (WAV64 preferred if selected/available).
 - `WAV64` (ADPCM) is recommended if you prioritize playback stability over file size.
+- `WAV64` files must come from the `audioconv64` of the libdragon version the menu is built with. The menu skips older files, so convert them again after a libdragon update.
 - Recommended menu MP3 settings for smooth playback:
   - `32 kHz`
   - `48 kbps` stereo (use `64 kbps` for denser tracks)
