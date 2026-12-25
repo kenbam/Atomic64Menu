@@ -60,7 +60,9 @@ Make sure that the remote target device (i.e. the one with the carts USB connect
 
 The following commands can then be run from the docker environment terminal:
 
-To upload and run the ROM (requires power toggle):
+To upload and run the ROM (requires power toggle). Turn the console off before uploading a ROM over 50 MB: the running menu
+keeps SD card data at the end of that memory, and could write a damaged copy back to the card.
+
 ```
 REMOTE=[THE_LAN_IP_ADDRESS]:9064 make run
 ```
