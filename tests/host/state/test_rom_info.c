@@ -58,6 +58,13 @@ static void test_lookup (void) {
 
     CHECK(rom_info_resolve_stable_id_path("./", id, "roms/gone.z64", found, sizeof(found)));
     CHECK(strcmp(found, "./roms/sub/target.z64") == 0);
+    // A hack has the game code of the original, but is another game.
+    write_rom("roms/hack.z64", "NXXE", 4);
+    write_rom("roms/sub/moved.z64", "NXXE", 5);
+    CHECK(rom_info_get_stable_id_for_path("roms/sub/moved.z64", id, sizeof(id)));
+    CHECK(rom_info_resolve_stable_id_path("./", id, "/old/moved.z64", found, sizeof(found)));
+    CHECK(strcmp(found, "./roms/sub/moved.z64") == 0);
+    CHECK(!rom_info_resolve_stable_id_path("./", "NXXE-99-0000000000000000", "/old/moved.z64", found, sizeof(found)));
     CHECK(!rom_info_resolve_stable_id_path("./", "ZZZZ-00-0000000000000000", NULL, found, sizeof(found)));
 }
 
