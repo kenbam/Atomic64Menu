@@ -11,6 +11,9 @@
 #include "fs.h"
 #include "safe_file.h"
 
+/** The default of 1 KB takes one SD command per KB. */
+#define WRITE_BUFFER_SIZE   (32 * 1024)
+
 static char *get_tmp_path (const char *path) {
     size_t length = strlen(path) + sizeof(".tmp");
     char *tmp_path = malloc(length);
@@ -33,6 +36,9 @@ FILE *safe_file_open (const char *path) {
     // The leftover may be the only good copy, so put it back before writing over it.
     safe_file_recover(path);
     FILE *f = fopen(tmp_path, "wb");
+    if (f) {
+        setvbuf(f, NULL, _IOFBF, WRITE_BUFFER_SIZE);
+    }
     free(tmp_path);
     return f;
 }
