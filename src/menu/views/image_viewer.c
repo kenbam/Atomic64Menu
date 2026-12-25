@@ -98,6 +98,7 @@ static void deinit (menu_t *menu) {
         if (image_set_as_background) {
             ui_components_background_replace_image(image);
         } else {
+            rspq_wait(); // The last frame may still be drawing it
             surface_free(image);
             free(image);
         }
