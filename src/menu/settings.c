@@ -104,7 +104,7 @@ void settings_load (settings_t *settings) {
     int screensaver_wait_seconds = mini_get_int(ini, "menu", "screensaver_wait_seconds", init.screensaver_wait_seconds);
     if (screensaver_wait_seconds < 5) screensaver_wait_seconds = 5;
     if (screensaver_wait_seconds > 300) screensaver_wait_seconds = 300;
-    settings->screensaver_wait_seconds = (uint8_t)screensaver_wait_seconds;
+    settings->screensaver_wait_seconds = (uint16_t)screensaver_wait_seconds;
     int margin_left = mini_get_int(ini, "menu", "screensaver_margin_left", init.screensaver_margin_left);
     int margin_right = mini_get_int(ini, "menu", "screensaver_margin_right", init.screensaver_margin_right);
     int margin_top = mini_get_int(ini, "menu", "screensaver_margin_top", init.screensaver_margin_top);

@@ -115,7 +115,7 @@ static void set_screensaver_smooth_mode_type (menu_t *menu, void *arg) {
 }
 
 static void set_screensaver_wait_seconds_type (menu_t *menu, void *arg) {
-    menu->settings.screensaver_wait_seconds = (uint8_t)(uintptr_t)(arg);
+    menu->settings.screensaver_wait_seconds = (uint16_t)(uintptr_t)(arg);
     settings_save(&menu->settings);
 }
 
@@ -637,7 +637,7 @@ static component_context_menu_t set_background_visualizer_enabled_type_context_m
 
 static int get_background_visualizer_style_current_selection (menu_t *menu) {
     int style = menu->settings.background_visualizer_style;
-    if (style < 0 || style > 2) {
+    if (style < 0 || style > 3) {
         return 0;
     }
     return style;
