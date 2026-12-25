@@ -1323,6 +1323,10 @@ static int compare_entry_reverse (const void *pa, const void *pb) {
     return compare_entry(pb, pa);
 }
 
+static int compare_entry_index (const void *pa, const void *pb) {
+    return ((const entry_t *) (pa))->index - ((const entry_t *) (pb))->index;
+}
+
 static void browser_apply_sort (menu_t *menu) {
     if ((menu->browser.entries <= 1) || (menu->browser.list == NULL)) {
         return;
@@ -1342,6 +1346,7 @@ static void browser_apply_sort (menu_t *menu) {
             break;
         case BROWSER_SORT_CUSTOM:
         default:
+            qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry_index);
             break;
     }
 
@@ -3196,6 +3201,10 @@ static bool load_directory (menu_t *menu) {
     dir_t info;
     int directory_capacity = 0;
 
+    if (menu->browser.playlist) {
+        // Playlists open in their own order, folders go back to the saved one.
+        menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
+    }
     if (menu->browser.playlist || playlist_override.active) {
         browser_restore_playlist_overrides(menu);
     }
@@ -3324,6 +3333,11 @@ static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len)
 }
 
 static bool reload_directory (menu_t *menu) {
+    if (menu->browser.playlist || menu->browser.archive) {
+        // The path is a file here, listing it as a folder fails.
+        return false;
+    }
+
     int selected = menu->browser.selected;
 
     if (load_directory(menu)) {
@@ -3333,6 +3347,9 @@ static bool reload_directory (menu_t *menu) {
     menu->browser.selected = selected;
     if (menu->browser.selected >= menu->browser.entries) {
         menu->browser.selected = menu->browser.entries - 1;
+    }
+    if (menu->browser.selected < 0 && menu->browser.entries > 0) {
+        menu->browser.selected = 0;
     }
     menu->browser.entry = menu->browser.selected >= 0 ? &menu->browser.list[menu->browser.selected] : NULL;
 
