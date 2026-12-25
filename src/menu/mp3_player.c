@@ -171,12 +171,15 @@ static void mp3player_calculate_duration (int samples) {
     int delay, padding;
 
     long data_size = (p->file_size - p->data_start);
-    if (mp3dec_check_vbrtag((const uint8_t *) (p->buffer_ptr), p->info.frame_bytes, &frames, &delay, &padding) > 0) {
+    if (mp3dec_check_vbrtag((const uint8_t *) (p->buffer_ptr), p->info.frame_bytes, &frames, &delay, &padding) > 0 && frames > 0) {
         p->duration = (frames * samples) / (float) (p->info.hz);
         p->bitrate = (data_size * 8) / p->duration;
     } else {
-        p->bitrate = p->info.bitrate_kbps * 1000;
-        p->duration = data_size / (p->bitrate / 8);
+        // A free format file has no bitrate in its header.
+        p->bitrate = p->info.bitrate_kbps
+            ? p->info.bitrate_kbps * 1000.0f
+            : (p->info.frame_bytes * 8.0f * p->info.hz) / samples;
+        p->duration = p->bitrate > 0 ? data_size / (p->bitrate / 8) : 0;
     }
 }
 
