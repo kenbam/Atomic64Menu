@@ -117,8 +117,52 @@ index 7ab97c2..284ed40 100644
      let now = utc.to_offset(local_offset);
  
      [
+diff --git a/src/device/cart/rom.rs b/src/device/cart/rom.rs
+index 3994201..05539c9 100644
+--- a/src/device/cart/rom.rs
++++ b/src/device/cart/rom.rs
+@@ -54,6 +54,9 @@ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u3
+         let mut data = read_cart_word(device, masked_address);
+         device::memory::masked_write_32(&mut data, value, mask);
+         for (i, item) in data.to_be_bytes().iter().enumerate() {
++            if crate::testrig::cart_write(&mut device.cart.rom, masked_address + i, *item) {
++                continue;
++            }
+             device
+                 .ui
+                 .storage
+@@ -84,14 +87,21 @@ pub fn dma_read(
+         cart_addr &= CART_MASK as u32;
+ 
+         for i in 0..length {
+-            device.ui.storage.saves.romsave.data.insert(
+-                cart_addr + i,
+-                *device
+-                    .rdram
+-                    .mem
+-                    .get((dram_addr + i) as usize ^ device.byte_swap)
+-                    .unwrap_or(&0),
+-            );
++            let value = *device
++                .rdram
++                .mem
++                .get((dram_addr + i) as usize ^ device.byte_swap)
++                .unwrap_or(&0);
++            if crate::testrig::cart_write(&mut device.cart.rom, (cart_addr + i) as usize, value) {
++                continue;
++            }
++            device
++                .ui
++                .storage
++                .saves
++                .romsave
++                .data
++                .insert(cart_addr + i, value);
+         }
+         ui::storage::schedule_save(device, ui::storage::SaveTypes::Romsave);
+     }
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..da512f3 100644
+index 3f97169..6576380 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
 @@ -32,11 +32,13 @@ pub struct Sc64 {
@@ -157,7 +201,7 @@ index 3f97169..da512f3 100644
                  match char::from_u32(value & mask).unwrap() {
                      'V' => {
                          // get version
-@@ -140,16 +147,10 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -140,16 +147,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      'i' => {
                          // sd card operation
                          match device.cart.sc64.regs[SC64_DATA1_REG] {
@@ -171,14 +215,15 @@ index 3f97169..da512f3 100644
 -                                    device.cart.sc64.regs[SC64_DATA1_REG]
 -                                )
 -                            }
-+                            0 | 1 | 4 | 5 => {}
++                            0 | 1 => {}
++                            op @ (4 | 5) => crate::testrig::set_byte_swap(op == 4),
 +                            // status: initialized, SDHC
 +                            2 => device.cart.sc64.regs[SC64_DATA1_REG] = 0b111,
 +                            _ => device.cart.sc64.failed = true,
                          }
                      }
                      'I' => {
-@@ -158,12 +159,29 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -158,12 +160,29 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      's' => {
                          format_sdcard(device);
@@ -209,7 +254,7 @@ index 3f97169..da512f3 100644
                          while i < length {
                              let data = u32::from_be_bytes(
                                  device
-@@ -190,12 +208,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -190,12 +209,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'S' => {
                          format_sdcard(device);
@@ -241,7 +286,7 @@ index 3f97169..da512f3 100644
                          while i < length {
                              let data = device::memory::data_read(
                                  device,
-@@ -369,10 +405,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -369,10 +406,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                          }
                      }
                      _ => {

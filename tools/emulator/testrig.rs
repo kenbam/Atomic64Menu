@@ -277,9 +277,7 @@ pub fn vi_field(device: &mut device::Device) {
                 rig.close();
                 device.cpu.running = false;
                 if std::env::var("RIG_DUMP_CART").is_ok() {
-                    let rom = &device.cart.rom;
-                    let bytes: Vec<u8> = (0..rom.len()).map(|i| rom[i ^ device.byte_swap]).collect();
-                    std::fs::write(rig.out.join("cart.bin"), bytes).unwrap();
+                    std::fs::write(rig.out.join("cart.bin"), &device.cart.rom).unwrap();
                 }
                 if let Ok(p) = std::env::var("RIG_SD_OUT") {
                     std::fs::write(p, &device.ui.storage.saves.sdcard.data).unwrap();
@@ -403,6 +401,27 @@ pub fn card_active() -> bool {
     CARD.is_some()
 }
 
+/// Writes to the cartridge memory of a flashcart. The emulator itself keeps written bytes in a map,
+/// which takes too much memory for a whole ROM.
+pub fn cart_write(rom: &mut Vec<u8>, address: usize, value: u8) -> bool {
+    if !card_active() {
+        return false;
+    }
+    if rom.len() <= address {
+        rom.resize(128 * 1024 * 1024, 0);
+    }
+    if let Some(byte) = rom.get_mut(address) {
+        *byte = value;
+    }
+    true
+}
+
+static BYTE_SWAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_byte_swap(on: bool) {
+    BYTE_SWAP.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn card_read(sector: u64, data: &mut [u8]) {
     use std::os::unix::fs::FileExt;
     let card = CARD.as_ref().unwrap().lock().unwrap();
@@ -411,6 +430,9 @@ pub fn card_read(sector: u64, data: &mut [u8]) {
         if let Some(s) = card.written.get(&(sector + i as u64)) {
             out.copy_from_slice(s);
         }
+    }
+    if BYTE_SWAP.load(std::sync::atomic::Ordering::Relaxed) {
+        data.chunks_exact_mut(2).for_each(|pair| pair.swap(0, 1));
     }
 }
 
