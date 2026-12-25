@@ -7,6 +7,7 @@
 #include <string.h>
 #include <libdragon.h>
 #include "cart_load.h"
+#include "emulator_save.h"
 #include "path.h"
 #include "rom_patch.h"
 #include "utils/fs.h"
@@ -250,9 +251,8 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_NES:
             path_push(path, "neon64bu.rom");
-             // Tested against https://themanbehindcurtain.blogspot.com/2017/12/small-neon64-hdmi-audio-fix.html
-             // Save states in newer versions might require a different save type.
-            save_type = FLASHCART_SAVE_TYPE_SRAM_BANKED;
+            // Neon64 v2 saves at 0x08010000, which banked SRAM doesn't map. v1.2 and v0.3 work with this type too.
+            save_type = FLASHCART_SAVE_TYPE_SRAM_1MBIT;
             break;
         case CART_LOAD_EMU_TYPE_SNES:
             path_push(path, "sodium64.z64");
@@ -291,7 +291,11 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
 
     path_free(path);
 
-    path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    if (menu->browser.entry->path) {
+        path = path_init(menu->storage_prefix, strip_fs_prefix(menu->browser.entry->path));
+    } else {
+        path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    }
 
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_SNES:
@@ -315,6 +319,12 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
             return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
         }
         path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    }
+
+    // Older versions of the menu and other menus made smaller saves for the same games.
+    if ((save_type != FLASHCART_SAVE_TYPE_NONE) && !emulator_save_grow(path_get(path), flashcart_get_save_size(save_type))) {
+        path_free(path);
+        return CART_LOAD_ERR_SAVE_LOAD_FAIL;
     }
 
     menu->flashcart_err = flashcart_load_save(path_get(path), save_type);

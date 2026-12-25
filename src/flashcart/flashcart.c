@@ -267,6 +267,10 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
 
+size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
+    return (save_type < __FLASHCART_SAVE_TYPE_END) ? SAVE_SIZE[save_type] : 0;
+}
+
 /**
  * @brief Load a save file into the flashcart.
  * 

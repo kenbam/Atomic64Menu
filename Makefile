@@ -78,6 +78,7 @@ SRCS = \
 	menu/screensaver_pipes_gl_render.c \
 	menu/screensaver_pipes_render.c \
 	menu/screensaver_pipes_state.c \
+	menu/emulator_save.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/virtual_pak.c \

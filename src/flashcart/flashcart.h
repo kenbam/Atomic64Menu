@@ -8,6 +8,7 @@
 #define FLASHCART_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /** @brief Flashcart error enumeration */
@@ -163,6 +164,14 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
  * @return flashcart_err_t Error code.
  */
 flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint32_t file_offset);
+
+/**
+ * @brief Get the save file size for a save type.
+ * 
+ * @param save_type The type of save.
+ * @return size_t Size in bytes, or 0 if there is no save.
+ */
+size_t flashcart_get_save_size (flashcart_save_type_t save_type);
 
 /**
  * @brief Load a save file onto the flashcart.

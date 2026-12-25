@@ -22,3 +22,4 @@ run test_ini_file
 run test_settings src/menu/settings.c
 run test_playtime src/menu/playtime.c
 run test_bookkeeping src/menu/bookkeeping.c src/menu/path.c
+run test_emulator_save src/menu/emulator_save.c
