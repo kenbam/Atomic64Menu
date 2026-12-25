@@ -5,6 +5,7 @@
  */
 
 #include <ctype.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +47,52 @@ static void read_text_file_to_buffer (const char *path, char *buffer, size_t buf
     fclose(file);
 }
 
+/** A text about the game in a file of its own. */
+typedef struct {
+    const char *key;            // In the [curated] section of metadata.ini, names another file
+    const char *default_file;   // NULL if the text only exists when metadata.ini names it
+    size_t offset;
+    size_t size;
+} text_field_t;
+
+#define TEXT_FIELD(key, field, file) \
+    { key, file, offsetof(rom_info_t, metadata.field), sizeof(((rom_info_t *)0)->metadata.field) }
+
+/** The key of the first one is in the [meta] section. */
+static const text_field_t text_fields[] = {
+    TEXT_FIELD("long-desc", long_desc, NULL),
+    TEXT_FIELD("description", long_desc, "description.txt"),
+    TEXT_FIELD("hook", hook, "hook.txt"),
+    TEXT_FIELD("why_play", why_play, "why_play.txt"),
+    TEXT_FIELD("vibe", vibe, "vibe.txt"),
+    TEXT_FIELD("notable", notable, "notable.txt"),
+    TEXT_FIELD("context", context, "context.txt"),
+    TEXT_FIELD("play_curator_note", play_curator_note, "play_curator_note.txt"),
+    TEXT_FIELD("tags", tags, "tags.txt"),
+    TEXT_FIELD("warnings", warnings, "warnings.txt"),
+    TEXT_FIELD("museum_card", museum_card, "museum_card.txt"),
+    TEXT_FIELD("trivia_museum", trivia_museum, "trivia_museum.txt"),
+    TEXT_FIELD("oddities", oddities, "oddities.txt"),
+    TEXT_FIELD("design_quirks", design_quirks, "design_quirks.txt"),
+    TEXT_FIELD("discovery_prompts", discovery_prompts, "discovery_prompts.txt"),
+    TEXT_FIELD("curator", curator, "curator.txt"),
+    TEXT_FIELD("museum", museum, "museum.txt"),
+    TEXT_FIELD("trivia", trivia, "trivia.txt"),
+    TEXT_FIELD("reception", reception, "reception.txt"),
+};
+
+#define TEXT_FIELD_COUNT    ((int)(sizeof(text_fields) / sizeof(text_fields[0])))
+#define TEXT_LONG_DESC      (0)
+#define TEXT_DESCRIPTION    (1)
+
+struct rom_metadata_loader_s {
+    path_t *directory;
+    rom_info_t *rom_info;
+    bool region_directory;      // The parent is for all regions
+    int next;                   // Next text to read
+    char files[TEXT_FIELD_COUNT][128];
+};
+
 /** Pre-scanned directory listing to avoid per-file stat() calls. */
 #define DIR_LISTING_MAX 48
 typedef struct {
@@ -83,28 +130,6 @@ static bool dir_listing_contains(const dir_listing_t *listing, const char *filen
         }
     }
     return false;
-}
-
-static void read_metadata_text_file_if_missing(path_t *directory, const dir_listing_t *listing,
-                                               bool enabled, const char *filename, char *buffer, size_t buffer_length) {
-    if (!enabled || (directory == NULL) || (filename == NULL) || (buffer == NULL) || (buffer_length == 0) || (buffer[0] != '\0')) {
-        return;
-    }
-    if (listing && listing->scanned && !dir_listing_contains(listing, filename)) {
-        return;
-    }
-
-    path_t *text_path = path_clone(directory);
-    path_push(text_path, (char *)filename);
-    read_text_file_to_buffer(path_get(text_path), buffer, buffer_length);
-    path_free(text_path);
-}
-
-static void read_metadata_mapped_text_if_missing(path_t *directory, const dir_listing_t *listing,
-                                                 bool enabled, const char *mapped_filename,
-                                                 const char *default_filename, char *buffer, size_t buffer_length) {
-    const char *filename = ((mapped_filename != NULL) && (mapped_filename[0] != '\0')) ? mapped_filename : default_filename;
-    read_metadata_text_file_if_missing(directory, listing, enabled, filename, buffer, buffer_length);
 }
 
 static char *trim_whitespace (char *string) {
@@ -315,10 +340,18 @@ static rom_esrb_age_rating_t parse_esrb_age_rating_from_value(const char *value)
     return ROM_ESRB_AGE_RATING_NONE;
 }
 
-static void load_rom_metadata_from_directory (path_t *directory, rom_info_t *rom_info, bool include_long_description) {
-    if ((directory == NULL) || (rom_info == NULL)) {
-        return;
+/** Remember the first file that metadata.ini names for a text. */
+static void set_text_file (rom_metadata_loader_t *loader, int field, const char *name) {
+    if (loader->files[field][0] == '\0') {
+        snprintf(loader->files[field], sizeof(loader->files[field]), "%s", name);
     }
+}
+
+static void load_metadata_ini (rom_metadata_loader_t *loader) {
+    path_t *directory = loader->directory;
+    rom_info_t *rom_info = loader->rom_info;
+    loader->next = TEXT_FIELD_COUNT;
+    memset(loader->files, 0, sizeof(loader->files));
 
     path_t *metadata_path = path_clone(directory);
     path_push(metadata_path, "metadata.ini");
@@ -330,25 +363,6 @@ static void load_rom_metadata_from_directory (path_t *directory, rom_info_t *rom
 
     bool in_meta_section = false;
     bool in_curated_section = false;
-    char long_desc_file[128] = {0};
-    char curated_description_file[128] = {0};
-    char hook_file[128] = {0};
-    char why_play_file[128] = {0};
-    char vibe_file[128] = {0};
-    char notable_file[128] = {0};
-    char context_file[128] = {0};
-    char play_curator_note_file[128] = {0};
-    char tags_file[128] = {0};
-    char warnings_file[128] = {0};
-    char museum_card_file[128] = {0};
-    char trivia_museum_file[128] = {0};
-    char oddities_file[128] = {0};
-    char design_quirks_file[128] = {0};
-    char discovery_prompts_file[128] = {0};
-    char curator_file[128] = {0};
-    char museum_file[128] = {0};
-    char trivia_file[128] = {0};
-    char reception_file[128] = {0};
     char line[512];
 
     while (fgets(line, sizeof(line), metadata_file) != NULL) {
@@ -391,43 +405,13 @@ static void load_rom_metadata_from_directory (path_t *directory, rom_info_t *rom
         lowercase_ascii(key);
 
         if (in_curated_section) {
-            if ((strcmp(key, "hook") == 0) && (hook_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(hook_file, sizeof(hook_file), "%s", value);
-            } else if ((strcmp(key, "why_play") == 0) && (why_play_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(why_play_file, sizeof(why_play_file), "%s", value);
-            } else if ((strcmp(key, "vibe") == 0) && (vibe_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(vibe_file, sizeof(vibe_file), "%s", value);
-            } else if ((strcmp(key, "notable") == 0) && (notable_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(notable_file, sizeof(notable_file), "%s", value);
-            } else if ((strcmp(key, "context") == 0) && (context_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(context_file, sizeof(context_file), "%s", value);
-            } else if ((strcmp(key, "play_curator_note") == 0) && (play_curator_note_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(play_curator_note_file, sizeof(play_curator_note_file), "%s", value);
-            } else if ((strcmp(key, "tags") == 0) && (tags_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(tags_file, sizeof(tags_file), "%s", value);
-            } else if ((strcmp(key, "warnings") == 0) && (warnings_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(warnings_file, sizeof(warnings_file), "%s", value);
-            } else if ((strcmp(key, "museum_card") == 0) && (museum_card_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(museum_card_file, sizeof(museum_card_file), "%s", value);
-            } else if ((strcmp(key, "trivia_museum") == 0) && (trivia_museum_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(trivia_museum_file, sizeof(trivia_museum_file), "%s", value);
-            } else if ((strcmp(key, "oddities") == 0) && (oddities_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(oddities_file, sizeof(oddities_file), "%s", value);
-            } else if ((strcmp(key, "design_quirks") == 0) && (design_quirks_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(design_quirks_file, sizeof(design_quirks_file), "%s", value);
-            } else if ((strcmp(key, "discovery_prompts") == 0) && (discovery_prompts_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(discovery_prompts_file, sizeof(discovery_prompts_file), "%s", value);
-            } else if ((strcmp(key, "curator") == 0) && (curator_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(curator_file, sizeof(curator_file), "%s", value);
-            } else if ((strcmp(key, "museum") == 0) && (museum_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(museum_file, sizeof(museum_file), "%s", value);
-            } else if ((strcmp(key, "trivia") == 0) && (trivia_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(trivia_file, sizeof(trivia_file), "%s", value);
-            } else if ((strcmp(key, "reception") == 0) && (reception_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(reception_file, sizeof(reception_file), "%s", value);
-            } else if (((strcmp(key, "full_description") == 0) || (strcmp(key, "description") == 0)) &&
-                       (curated_description_file[0] == '\0') && (value[0] != '\0')) {
-                snprintf(curated_description_file, sizeof(curated_description_file), "%s", value);
+            if (strcmp(key, "full_description") == 0) {
+                key = "description";
+            }
+            for (int i = TEXT_DESCRIPTION; i < TEXT_FIELD_COUNT; i++) {
+                if (strcmp(key, text_fields[i].key) == 0) {
+                    set_text_file(loader, i, value);
+                }
             }
             continue;
         }
@@ -463,8 +447,8 @@ static void load_rom_metadata_from_directory (path_t *directory, rom_info_t *rom
             rom_info->metadata.players_max = (int32_t)atoi(value);
         } else if ((strcmp(key, "short-desc") == 0) || (strcmp(key, "short_desc") == 0) || (strcmp(key, "summary") == 0)) {
             metadata_copy_if_empty(rom_info->metadata.short_desc, sizeof(rom_info->metadata.short_desc), value);
-        } else if ((strcmp(key, "long-desc") == 0) && (long_desc_file[0] == '\0') && (value[0] != '\0')) {
-            snprintf(long_desc_file, sizeof(long_desc_file), "%s", value);
+        } else if (strcmp(key, text_fields[TEXT_LONG_DESC].key) == 0) {
+            set_text_file(loader, TEXT_LONG_DESC, value);
         } else if (((strcmp(key, "age-rating") == 0) || (strcmp(key, "age_rating") == 0)) &&
                    (rom_info->metadata.age_rating < 0)) {
             int32_t parsed = parse_age_rating_from_value(value);
@@ -496,107 +480,128 @@ static void load_rom_metadata_from_directory (path_t *directory, rom_info_t *rom
 
     fclose(metadata_file);
 
-    // Pre-scan the directory once to avoid per-file stat() calls.
-    // One dir scan (~10-30ms) replaces ~18 individual fopen attempts (~90-180ms).
-    dir_listing_t listing = { .count = 0, .scanned = false };
-    if (include_long_description) {
-        dir_listing_scan(&listing, path_get(directory));
-    }
-
-    if (include_long_description &&
-        (rom_info->metadata.long_desc[0] == '\0') &&
-        (long_desc_file[0] != '\0')) {
-        if (!listing.scanned || dir_listing_contains(&listing, long_desc_file)) {
-            path_t *description_path = path_clone(directory);
-            path_push(description_path, long_desc_file);
-            read_text_file_to_buffer(path_get(description_path), rom_info->metadata.long_desc,
-                                     sizeof(rom_info->metadata.long_desc));
-            path_free(description_path);
+    for (int i = 0; i < TEXT_FIELD_COUNT; i++) {
+        if (text_fields[i].default_file) {
+            set_text_file(loader, i, text_fields[i].default_file);
         }
     }
-
-    // Common metadata fallback used by our generated sets.
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, curated_description_file, "description.txt",
-                                         rom_info->metadata.long_desc, sizeof(rom_info->metadata.long_desc));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, hook_file, "hook.txt",
-                                         rom_info->metadata.hook, sizeof(rom_info->metadata.hook));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, why_play_file, "why_play.txt",
-                                         rom_info->metadata.why_play, sizeof(rom_info->metadata.why_play));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, vibe_file, "vibe.txt",
-                                         rom_info->metadata.vibe, sizeof(rom_info->metadata.vibe));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, notable_file, "notable.txt",
-                                         rom_info->metadata.notable, sizeof(rom_info->metadata.notable));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, context_file, "context.txt",
-                                         rom_info->metadata.context, sizeof(rom_info->metadata.context));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, play_curator_note_file, "play_curator_note.txt",
-                                         rom_info->metadata.play_curator_note, sizeof(rom_info->metadata.play_curator_note));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, tags_file, "tags.txt",
-                                         rom_info->metadata.tags, sizeof(rom_info->metadata.tags));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, warnings_file, "warnings.txt",
-                                         rom_info->metadata.warnings, sizeof(rom_info->metadata.warnings));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, museum_card_file, "museum_card.txt",
-                                         rom_info->metadata.museum_card, sizeof(rom_info->metadata.museum_card));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, trivia_museum_file, "trivia_museum.txt",
-                                         rom_info->metadata.trivia_museum, sizeof(rom_info->metadata.trivia_museum));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, oddities_file, "oddities.txt",
-                                         rom_info->metadata.oddities, sizeof(rom_info->metadata.oddities));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, design_quirks_file, "design_quirks.txt",
-                                         rom_info->metadata.design_quirks, sizeof(rom_info->metadata.design_quirks));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, discovery_prompts_file, "discovery_prompts.txt",
-                                         rom_info->metadata.discovery_prompts, sizeof(rom_info->metadata.discovery_prompts));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, curator_file, "curator.txt",
-                                         rom_info->metadata.curator, sizeof(rom_info->metadata.curator));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, museum_file, "museum.txt",
-                                         rom_info->metadata.museum, sizeof(rom_info->metadata.museum));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, trivia_file, "trivia.txt",
-                                         rom_info->metadata.trivia, sizeof(rom_info->metadata.trivia));
-    read_metadata_mapped_text_if_missing(directory, &listing, include_long_description, reception_file, "reception.txt",
-                                         rom_info->metadata.reception, sizeof(rom_info->metadata.reception));
+    loader->next = 0;
 }
 
-void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_long_description) {
-    if ((rom_path == NULL) || (rom_info == NULL)) {
+/** Skip the texts without a file. One directory scan is cheaper than trying to open each. */
+static void find_text_files (rom_metadata_loader_t *loader) {
+    dir_listing_t *listing = malloc(sizeof(dir_listing_t));
+    if (!listing) {
         return;
     }
+    dir_listing_scan(listing, path_get(loader->directory));
+    for (int i = 0; listing->scanned && i < TEXT_FIELD_COUNT; i++) {
+        if (!dir_listing_contains(listing, loader->files[i])) {
+            loader->files[i][0] = '\0';
+        }
+    }
+    free(listing);
+}
 
+static void read_text (rom_metadata_loader_t *loader, int index) {
+    const text_field_t *field = &text_fields[index];
+    char *buffer = (char *)loader->rom_info + field->offset;
+    if (loader->files[index][0] == '\0' || buffer[0] != '\0') {
+        return;
+    }
+    path_t *path = path_clone_push(loader->directory, loader->files[index]);
+    read_text_file_to_buffer(path_get(path), buffer, field->size);
+    path_free(path);
+}
+
+/** Continue with the directory for all regions if the one of this region didn't say enough. */
+static bool use_parent_directory (rom_metadata_loader_t *loader) {
+    const rom_info_t *rom_info = loader->rom_info;
+    bool has_primary = (rom_info->metadata.name[0] != '\0') &&
+                       (rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0');
+    if (has_primary || !loader->region_directory) {
+        return false;
+    }
+    loader->region_directory = false;
+    path_pop(loader->directory);
+    load_metadata_ini(loader);
+    return true;
+}
+
+static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info) {
     char *full_path = path_get(rom_path);
-    if (full_path == NULL) {
-        return;
-    }
-
-    char *prefix_end = strstr(full_path, ":/");
-    if (prefix_end == NULL) {
-        return;
-    }
-
+    char *prefix_end = full_path ? strstr(full_path, ":/") : NULL;
     char prefix[16];
-    size_t prefix_length = (size_t)(prefix_end - full_path) + 2;
-    if (prefix_length >= sizeof(prefix)) {
-        return;
+    if (prefix_end == NULL || (size_t)(prefix_end - full_path) + 2 >= sizeof(prefix)) {
+        return NULL;
     }
+    snprintf(prefix, sizeof(prefix), "%.*s", (int)(prefix_end - full_path) + 2, full_path);
 
-    memcpy(prefix, full_path, prefix_length);
-    prefix[prefix_length] = '\0';
-
-    path_t *metadata_directory = path_init(prefix, MENU_DIR_METADATA);
+    path_t *directory = path_init(prefix, MENU_DIR_METADATA);
     for (size_t i = 0; i < 4; i++) {
         char component[2] = { rom_info->game_code[i], '\0' };
         if (component[0] == '\0') {
-            path_free(metadata_directory);
-            return;
+            path_free(directory);
+            return NULL;
         }
-        path_push(metadata_directory, component);
+        path_push(directory, component);
     }
+    return directory;
+}
 
-    load_rom_metadata_from_directory(metadata_directory, rom_info, include_long_description);
-
-    // Region-agnostic fallback — skip if region-specific already populated primary fields.
-    bool has_primary = (rom_info->metadata.name[0] != '\0') &&
-                       (rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0');
-    if (!has_primary) {
-        path_pop(metadata_directory);
-        load_rom_metadata_from_directory(metadata_directory, rom_info, include_long_description);
+rom_metadata_loader_t *rom_metadata_loader_start (path_t *rom_path, rom_info_t *rom_info) {
+    if ((rom_path == NULL) || (rom_info == NULL)) {
+        return NULL;
     }
+    rom_metadata_loader_t *loader = calloc(1, sizeof(rom_metadata_loader_t));
+    if (!loader) {
+        return NULL;
+    }
+    loader->rom_info = rom_info;
+    loader->region_directory = true;
+    loader->directory = get_metadata_directory(rom_path, rom_info);
+    if (!loader->directory) {
+        free(loader);
+        return NULL;
+    }
+    load_metadata_ini(loader);
+    return loader;
+}
 
-    path_free(metadata_directory);
+bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
+    if (!loader) {
+        return false;
+    }
+    if (loader->next == 0) {
+        find_text_files(loader);
+    }
+    while (loader->next < TEXT_FIELD_COUNT && loader->files[loader->next][0] == '\0') {
+        loader->next++;
+    }
+    if (loader->next < TEXT_FIELD_COUNT) {
+        read_text(loader, loader->next++);
+        return true;
+    }
+    return use_parent_directory(loader);
+}
+
+void rom_metadata_loader_free (rom_metadata_loader_t *loader) {
+    if (loader) {
+        path_free(loader->directory);
+        free(loader);
+    }
+}
+
+void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_long_description) {
+    rom_metadata_loader_t *loader = rom_metadata_loader_start(rom_path, rom_info);
+    if (!loader) {
+        return;
+    }
+    if (include_long_description) {
+        while (rom_metadata_loader_step(loader)) {
+        }
+    } else {
+        use_parent_directory(loader);
+    }
+    rom_metadata_loader_free(loader);
 }

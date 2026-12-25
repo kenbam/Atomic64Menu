@@ -21,6 +21,8 @@
 
 #include "../native_image.h"
 
+#define METADATA_SLICE_MS   (8)     // Per frame, one text can take longer on a slow card
+
 static bool show_extra_info_message = false;
 static component_boxart_t *boxart;
 static char *rom_filename = NULL;
@@ -29,6 +31,7 @@ static int details_max_scroll = 0;
 static rdpq_paragraph_t *details_layout = NULL;
 static bool boxart_retry_pending = false;
 static int deferred_init_phase = -1; // -1 = done, 0+ = pending phase
+static rom_metadata_loader_t *metadata_loader = NULL;
 static bool metadata_directory_cached = false;
 static bool metadata_directory_available = false;
 static char cached_metadata_directory[64];
@@ -1560,6 +1563,8 @@ static void load (menu_t *menu) {
 
 static void deinit (void) {
     deferred_init_phase = -1;
+    rom_metadata_loader_free(metadata_loader);
+    metadata_loader = NULL;
     ui_components_boxart_free(boxart);
     boxart = NULL;
     free_details_layout();
@@ -1664,11 +1669,24 @@ static void deferred_init_tick(menu_t *menu) {
 
     switch (deferred_init_phase) {
         case 0:
-            // Curated text files (descriptions, hooks, etc.) — ~30-80ms
-            rom_metadata_load(menu->load.rom_path, &menu->load.rom_info, true);
+            // Up to 18 text files, each at least one SD command
+            metadata_loader = rom_metadata_loader_start(menu->load.rom_path, &menu->load.rom_info);
             deferred_init_phase = 1;
             break;
-        case 1:
+        case 1: {
+            uint32_t start = TICKS_READ();
+            bool more;
+            do {
+                more = rom_metadata_loader_step(metadata_loader);
+            } while (more && TICKS_SINCE(start) < TICKS_FROM_MS(METADATA_SLICE_MS));
+            if (!more) {
+                rom_metadata_loader_free(metadata_loader);
+                metadata_loader = NULL;
+                deferred_init_phase = 2;
+            }
+            break;
+        }
+        case 2:
             boxart = ui_components_boxart_init(
                 menu->storage_prefix,
                 menu->load.rom_info.game_code,
@@ -1676,9 +1694,9 @@ static void deferred_init_tick(menu_t *menu) {
                 IMAGE_BOXART_FRONT
             );
             boxart_retry_pending = (boxart == NULL);
-            deferred_init_phase = 2;
+            deferred_init_phase = 3;
             break;
-        case 2:
+        case 3:
             // Save file check + manual check + build layout
             refresh_display_cache(menu);
             deferred_init_phase = -1;
@@ -1695,7 +1713,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     retry_boxart_load(menu);
 
     // Reads the card, so it has to happen before rdpq_attach().
-    if (details_layout == NULL) {
+    if (details_layout == NULL && deferred_init_phase < 0) {
         rebuild_details_layout(menu);
     }
 

@@ -94,7 +94,13 @@ static void test_config (void) {
 static void test_metadata (void) {
     CHECK(system("mkdir -p menu/metadata/N/X/X/E") == 0);
     write_file("menu/metadata/N/X/X/E/metadata.ini",
-        "garbage\n=\n[meta]\n[\nname = A Game\nplayers = 1-4\nrelease-date = 1998-01-01\n");
+        "garbage\n=\n[meta]\n[\nname = A Game\nplayers = 1-4\nrelease-date = 1998-01-01\n"
+        "long-desc = story.txt\n[curated]\nhook = my_hook.txt\nvibe =\ncontext = missing.txt\n");
+    write_file("menu/metadata/N/X/X/E/story.txt", "The story");
+    write_file("menu/metadata/N/X/X/E/description.txt", "Not this one");
+    write_file("menu/metadata/N/X/X/E/my_hook.txt", "A hook");
+    write_file("menu/metadata/N/X/X/E/hook.txt", "Not this one");
+    write_file("menu/metadata/N/X/X/E/vibe.txt", "A vibe");
     write_file("menu/metadata/N/X/X/E/trivia.txt", "Some trivia");
     char path[128];
     for (int i = 0; i < 60; i++) {
@@ -111,6 +117,21 @@ static void test_metadata (void) {
     CHECK(rom_info.metadata.players_min == 1 && rom_info.metadata.players_max == 4);
     CHECK(rom_info.metadata.release_year == 1998);
     CHECK(strcmp(rom_info.metadata.trivia, "Some trivia") == 0);
+    CHECK(strcmp(rom_info.metadata.long_desc, "The story") == 0);
+    CHECK(strcmp(rom_info.metadata.hook, "A hook") == 0);
+    CHECK(strcmp(rom_info.metadata.vibe, "A vibe") == 0);
+    CHECK(rom_info.metadata.context[0] == '\0' && rom_info.metadata.warnings[0] == '\0');
+
+    // Without a description the directory for all regions fills the gaps.
+    write_file("menu/metadata/N/X/X/E/metadata.ini", "[meta]\nname = A Game\n");
+    CHECK(remove("menu/metadata/N/X/X/E/description.txt") == 0);
+    write_file("menu/metadata/N/X/X/metadata.ini", "[meta]\nname = Other\ndeveloper = Someone\n");
+    write_file("menu/metadata/N/X/X/description.txt", "For all regions");
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    rom_metadata_load(prefixed, &rom_info, true);
+    CHECK(strcmp(rom_info.metadata.name, "A Game") == 0);
+    CHECK(strcmp(rom_info.metadata.developer, "Someone") == 0);
+    CHECK(strcmp(rom_info.metadata.long_desc, "For all regions") == 0);
     path_free(rom_path);
     path_free(prefixed);
 }
