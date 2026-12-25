@@ -19,6 +19,7 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "perf_trace.h"
 #include "playtime.h"
 #include "png_decoder.h"
 #include "screensaver.h"
@@ -284,6 +285,7 @@ void menu_run (boot_params_t *boot_params) {
     static uint32_t menu_frame_counter = 0;
     while (true) {
         menu_frame_counter++;
+        perf_trace_poll();
         surface_t *display = display_try_get();
 
         if (display != NULL) {

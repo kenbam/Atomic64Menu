@@ -26,6 +26,7 @@ N64_ROM_REGION = E
 # N64_CFLAGS += -DFEATURE_AUTOLOAD_ROM_ENABLED   # Auto-load ROM on boot
 # N64_CFLAGS += -DFEATURE_PATCHER_GUI_ENABLED     # ROM patch profile picker UI
 # N64_CFLAGS += -DBETA_SETTINGS                   # Show experimental settings (PAL60, rumble, etc.)
+# FEATURE_PERF_TRACE (make FLAGS=-DFEATURE_PERF_TRACE) logs heap use for soak tests
 
 N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
 
@@ -65,6 +66,7 @@ SRCS = \
 	menu/mp3_player.c \
 	menu/native_image.c \
 	menu/path.c \
+	menu/perf_trace.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
 	menu/rom_patch.c \

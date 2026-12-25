@@ -1,0 +1,37 @@
+/**
+ * @file perf_trace.c
+ * @brief Heap trace for automated soak tests, built only with FEATURE_PERF_TRACE
+ * @ingroup menu
+ */
+
+#ifdef FEATURE_PERF_TRACE
+
+#include <malloc.h>
+#include <libdragon.h>
+
+#include "perf_trace.h"
+
+#define PERF_TRACE_INTERVAL_MS  (5000)
+
+void perf_trace_poll(void) {
+    static uint32_t next_ms = 0;
+    static bool ready = false;
+    uint32_t now = get_ticks_ms();
+
+    if (!ready) {
+        debug_init_isviewer();
+        ready = true;
+    }
+    if (now < next_ms) {
+        return;
+    }
+    next_ms = now + PERF_TRACE_INTERVAL_MS;
+
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    struct mallinfo mi = mallinfo();
+    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d\n",
+        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost);
+}
+
+#endif
