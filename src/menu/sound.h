@@ -8,9 +8,9 @@
 #define SOUND_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
-#define SOUND_SFX_CHANNEL           (0) /**< Channel for sound effects */
-#define SOUND_MP3_PLAYER_CHANNEL    (2) /**< Channel for MP3 player sound */
+#define SOUND_MP3_PLAYER_CHANNEL    (0) /**< Mixer channel (and the next one) for music */
 
 
 /**
@@ -36,28 +36,9 @@ typedef struct {
 } sound_bgm_meter_t;
 
 /**
- * @brief Initialize the default sound system.
- * 
- * This function initializes the default sound system, setting up
- * necessary resources and configurations.
+ * @brief Initialize the sound system and load the sound effects.
  */
-void sound_init_default(void);
-
-/**
- * @brief Initialize the MP3 playback system.
- * 
- * This function initializes the MP3 playback system, preparing it
- * for playing MP3 files.
- */
-void sound_init_mp3_playback(void);
-
-/**
- * @brief Initialize the sound effects system.
- * 
- * This function initializes the sound effects system, setting up
- * necessary resources and configurations for playing sound effects.
- */
-void sound_init_sfx(void);
+void sound_init(void);
 
 /**
  * @brief Enable or disable sound effects.
@@ -82,15 +63,32 @@ void sound_play_effect(sound_effect_t sfx);
 void sound_deinit(void);
 
 /**
- * @brief Poll the sound system.
- * 
- * This function polls the sound system, updating its state as necessary.
+ * @brief Mix music ahead of time. Call it often, also inside long operations.
  */
 void sound_poll(void);
-void sound_bgm_meter_reset(void);
-void sound_bgm_meter_set(const sound_bgm_meter_t *meter);
+
+/**
+ * @brief Drop the music that was mixed but not heard yet. Call it when music stops or changes.
+ */
+void sound_music_flush(void);
+
+/**
+ * @brief Pause or resume the music without losing its position.
+ *
+ * @param hold True to pause, false to resume.
+ */
+void sound_music_hold(bool hold);
+
+/** @brief Number of times the music ran dry since boot. */
+uint32_t sound_get_underruns(void);
+
+/**
+ * @brief Measure the music that is being heard now.
+ *
+ * @param meter Output levels, normalized to 0.0 to 1.0.
+ * @return true if music is playing and the meter is enabled.
+ */
 bool sound_bgm_meter_get(sound_bgm_meter_t *meter);
 void sound_bgm_meter_enable(bool enabled);
-bool sound_bgm_meter_enabled(void);
 
 #endif /* SOUND_H__ */

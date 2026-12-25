@@ -20,6 +20,7 @@
 #include <minimp3/minimp3.h>
 
 #define SEEK_PREDECODE_FRAMES   (5)
+#define MP3_MAX_FRAME_SAMPLES   (MINIMP3_MAX_SAMPLES_PER_FRAME / 2)
 
 /** @brief MP3 File Information Structure. */
 typedef struct {
@@ -40,7 +41,8 @@ typedef struct {
     float duration; /**< Duration of the MP3 file */
     float bitrate; /**< Bitrate of the MP3 file */
 
-    mp3player_meter_t meter; /**< Most recent decoded meter values for visualizers */
+    bool loop; /**< Start again at the end of the file */
+    bool paused; /**< Playback is on hold */
 
     waveform_t wave; /**< Waveform structure for playback */
 } mp3player_t;
@@ -55,31 +57,47 @@ static void mp3player_reset_decoder (void) {
     p->seek_predecode_frames = 0;
     p->buffer_ptr = p->buffer;
     p->buffer_left = 0;
-    p->meter.peak_l = 0.0f;
-    p->meter.peak_r = 0.0f;
-    p->meter.avg_l = 0.0f;
-    p->meter.avg_r = 0.0f;
-    p->meter.valid = false;
 }
 
 /**
  * @brief Fill the buffer with data from the MP3 file.
  */
 static void mp3player_fill_buffer (void) {
-    if (feof(p->f)) {
+    if (feof(p->f) || p->buffer_left >= MAX_FREE_FORMAT_FRAME_SIZE) {
         return;
     }
 
-    if (p->buffer_left >= ALIGN(MAX_FREE_FORMAT_FRAME_SIZE, FS_SECTOR_SIZE)) {
-        return;
-    }
-
-    if ((p->buffer_ptr != p->buffer) && (p->buffer_left > 0)) {
+    if (p->buffer_ptr != p->buffer) {
         memmove(p->buffer, p->buffer_ptr, p->buffer_left);
         p->buffer_ptr = p->buffer;
     }
 
     p->buffer_left += fread(p->buffer + p->buffer_left, 1, sizeof(p->buffer) - p->buffer_left, p->f);
+}
+
+/**
+ * @brief Move past the frame that was just decoded.
+ *
+ * `frame_bytes` already includes `frame_offset`, the bytes skipped before the frame.
+ */
+static void mp3player_consume_frame (void) {
+    size_t used = p->info.frame_bytes;
+    if (used > p->buffer_left) {
+        used = p->buffer_left;
+    }
+    p->buffer_ptr += used;
+    p->buffer_left -= used;
+}
+
+/**
+ * @brief Go back to the first frame of the file.
+ */
+static bool mp3player_rewind (void) {
+    if (fseek(p->f, p->data_start, SEEK_SET)) {
+        return false;
+    }
+    mp3player_reset_decoder();
+    return true;
 }
 
 /**
@@ -92,68 +110,54 @@ static void mp3player_fill_buffer (void) {
  * @param seeking Indicates if seeking is in progress.
  */
 static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
+    bool rewound = false;
+
     while (wlen > 0) {
         mp3player_fill_buffer();
 
         int samples = mp3dec_decode_frame(&p->dec, p->buffer_ptr, p->buffer_left, p->decode_scratch, &p->info);
+        mp3player_consume_frame();
 
         if (samples > 0) {
-            p->buffer_ptr += p->info.frame_offset;
-            p->buffer_left -= p->info.frame_offset;
-
+            // A frame can differ from the first one, for example in a file made by joining others.
+            int channels = p->wave.channels;
             short *buffer = (short *) (samplebuffer_append(sbuf, samples));
-            memcpy(buffer, p->decode_scratch, (size_t)samples * (size_t)p->info.channels * sizeof(short));
-
-            // Only compute meter values when the visualizer is actively using them.
-            if (sound_bgm_meter_enabled() && samples > 0 && p->info.channels > 0) {
-                int channels = p->info.channels;
-                uint32_t sum_abs_l = 0;
-                uint32_t sum_abs_r = 0;
-                int16_t peak_l = 0;
-                int16_t peak_r = 0;
-
-                for (int i = 0; i < samples; i++) {
-                    int16_t s_l = buffer[i * channels];
-                    int16_t a_l = (s_l < 0) ? (int16_t)(-s_l) : s_l;
-                    if (a_l > peak_l) {
-                        peak_l = a_l;
-                    }
-                    sum_abs_l += (uint16_t)a_l;
-
-                    int16_t s_r = (channels > 1) ? buffer[i * channels + 1] : s_l;
-                    int16_t a_r = (s_r < 0) ? (int16_t)(-s_r) : s_r;
-                    if (a_r > peak_r) {
-                        peak_r = a_r;
-                    }
-                    sum_abs_r += (uint16_t)a_r;
-                }
-
-                const float inv_max = 1.0f / 32768.0f;
-                p->meter.peak_l = peak_l * inv_max;
-                p->meter.peak_r = peak_r * inv_max;
-                p->meter.avg_l = ((float)sum_abs_l / (float)samples) * inv_max;
-                p->meter.avg_r = ((float)sum_abs_r / (float)samples) * inv_max;
-                p->meter.valid = true;
-            }
 
             if (p->seek_predecode_frames > 0) {
                 p->seek_predecode_frames -= 1;
-                memset(buffer, 0, samples * sizeof(short) * p->info.channels);
+                memset(buffer, 0, samples * sizeof(short) * channels);
+            } else if (p->info.channels == channels) {
+                memcpy(buffer, p->decode_scratch, samples * sizeof(short) * channels);
+            } else {
+                for (int i = 0; i < samples; i++) {
+                    if (channels == 2) {
+                        buffer[i * 2] = buffer[i * 2 + 1] = p->decode_scratch[i];
+                    } else {
+                        buffer[i] = p->decode_scratch[i * 2];
+                    }
+                }
             }
 
             wlen -= samples;
+            rewound = false;
+            continue;
         }
 
-        p->buffer_ptr += p->info.frame_bytes;
-        p->buffer_left -= p->info.frame_bytes;
-
-        if (p->info.frame_bytes == 0) {
-            short *buffer = (short *) (samplebuffer_append(sbuf, wlen));
-
-            memset(buffer, 0, wlen * sizeof(short) * p->info.channels);
-
-            wlen = 0;
+        if (p->info.frame_bytes > 0) {
+            continue;
         }
+
+        if (p->loop && !rewound && !ferror(p->f) && mp3player_rewind()) {
+            rewound = true;
+            continue;
+        }
+
+        // Nothing left to decode. A broken tail counts as consumed so playback can finish.
+        p->buffer_left = 0;
+        int silence = (wlen < MP3_MAX_FRAME_SAMPLES) ? wlen : MP3_MAX_FRAME_SAMPLES;
+        short *buffer = (short *) (samplebuffer_append(sbuf, silence));
+        memset(buffer, 0, silence * sizeof(short) * p->wave.channels);
+        wlen -= silence;
     }
 }
 
@@ -212,7 +216,7 @@ mp3player_err_t mp3player_init (void) {
         .loop_len = WAVEFORM_MAX_LEN - 1,
         .read = mp3player_wave_read,
         .ctx = p,
-        .append_units = MINIMP3_MAX_SAMPLES_PER_FRAME / 2,
+        .append_units = MP3_MAX_FRAME_SAMPLES,
     };
 
     return MP3PLAYER_OK;
@@ -283,6 +287,7 @@ mp3player_err_t mp3player_load (char *path) {
 
             p->buffer_ptr += p->info.frame_offset;
             p->buffer_left -= p->info.frame_offset;
+            p->info.frame_bytes -= p->info.frame_offset;
 
             p->wave.channels = p->info.channels;
             p->wave.frequency = p->info.hz;
@@ -292,8 +297,10 @@ mp3player_err_t mp3player_load (char *path) {
             return MP3PLAYER_OK;
         }
 
-        p->buffer_ptr += p->info.frame_bytes;
-        p->buffer_left -= p->info.frame_bytes;
+        if (p->info.frame_bytes == 0) {
+            break;
+        }
+        mp3player_consume_frame();
     }
 
     if (fclose(p->f)) {
@@ -333,8 +340,9 @@ mp3player_err_t mp3player_process (void) {
         return MP3PLAYER_ERR_IO;
     }
 
-    if (mp3player_is_finished()) {
-        mp3player_stop();
+    // The mixed music still has to be heard, so do not flush it here.
+    if (mp3player_is_finished() && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+        mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
     }
 
     return MP3PLAYER_OK;
@@ -350,7 +358,7 @@ bool mp3player_is_playing (void) {
         return false;
     }
 
-    return mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
+    return !p->paused && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
 }
 
 /**
@@ -379,12 +387,13 @@ mp3player_err_t mp3player_play (void) {
     if (!p->loaded) {
         return MP3PLAYER_ERR_NO_FILE;
     }
+    if (p->paused) {
+        p->paused = false;
+        sound_music_hold(false);
+    }
     if (!mp3player_is_playing()) {
-        if (mp3player_is_finished()) {
-            if (fseek(p->f, p->data_start, SEEK_SET)) {
-                return MP3PLAYER_ERR_IO;
-            }
-            mp3player_reset_decoder();
+        if (mp3player_is_finished() && !mp3player_rewind()) {
+            return MP3PLAYER_ERR_IO;
         }
         mixer_ch_play(SOUND_MP3_PLAYER_CHANNEL, &p->wave);
     }
@@ -395,9 +404,14 @@ mp3player_err_t mp3player_play (void) {
  * @brief Stop the MP3 player.
  */
 void mp3player_stop (void) {
-    if (mp3player_is_playing()) {
+    if (p == NULL) {
+        return;
+    }
+    p->paused = false;
+    if (mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
         mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
     }
+    sound_music_flush();
 }
 
 /**
@@ -407,7 +421,8 @@ void mp3player_stop (void) {
  */
 mp3player_err_t mp3player_toggle (void) {
     if (mp3player_is_playing()) {
-        mp3player_stop();
+        p->paused = true;
+        sound_music_hold(true);
     } else {
         return mp3player_play();
     }
@@ -422,6 +437,15 @@ mp3player_err_t mp3player_toggle (void) {
 void mp3player_mute (bool mute) {
     float volume = mute ? 0.0f : 1.0f;
     mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, volume, volume);
+}
+
+/**
+ * @brief Start again at the end of the file instead of stopping.
+ */
+void mp3player_set_loop (bool loop) {
+    if (p != NULL) {
+        p->loop = loop;
+    }
 }
 
 /**
@@ -458,6 +482,8 @@ mp3player_err_t mp3player_seek (int seconds) {
 
     mp3player_reset_decoder();
     mp3player_fill_buffer();
+    sound_music_flush();
+    sound_music_hold(p->paused);
 
     if (ferror(p->f)) {
         return MP3PLAYER_ERR_IO;
@@ -525,13 +551,4 @@ float mp3player_get_progress (void) {
     long data_position = (data_consumed > (long)(p->data_start)) ? (data_consumed - (long)(p->data_start)) : 0;
 
     return data_position / (float) (data_size);
-}
-
-bool mp3player_get_meter (mp3player_meter_t *out) {
-    if ((p == NULL) || (out == NULL) || !p->meter.valid) {
-        return false;
-    }
-
-    *out = p->meter;
-    return true;
 }

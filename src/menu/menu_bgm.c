@@ -14,7 +14,6 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "mp3_player.h"
-#include "png_decoder.h"
 #include "sound.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -90,26 +89,17 @@ static char *menu_bgm_resolve_path (menu_t *menu, const char *file_name) {
     return resolved;
 }
 
-static bool menu_bgm_is_playing (void) {
-    switch (menu_bgm_backend) {
-        case MENU_BGM_BACKEND_MP3:
-            return mp3player_is_playing();
-        case MENU_BGM_BACKEND_WAV64:
-            return mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
-        default:
-            return false;
-    }
-}
-
 static void menu_bgm_stop_playback (void) {
     switch (menu_bgm_backend) {
         case MENU_BGM_BACKEND_MP3:
-            if (mp3player_is_playing()) {
-                mp3player_stop();
-            }
+            mp3player_stop();
             break;
         case MENU_BGM_BACKEND_WAV64:
-            mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
+            if (menu_bgm_wav64_started) {
+                mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
+                sound_music_flush();
+                menu_bgm_wav64_started = false;
+            }
             break;
         default:
             break;
@@ -165,7 +155,6 @@ static bool menu_bgm_load_wav64_file (menu_t *menu, const char *file_name) {
     wav64_set_loop(&menu_bgm_wav64, true);
     menu_bgm_wav64_open = true;
     menu_bgm_backend = MENU_BGM_BACKEND_WAV64;
-    sound_bgm_meter_reset();
     free(resolved);
     return true;
 }
@@ -270,23 +259,19 @@ void menu_bgm_poll (menu_t *menu) {
         if (menu_bgm_initialized) {
             menu_bgm_stop_playback();
         }
-        sound_bgm_meter_reset();
         return;
     }
 
-    bool decoder_busy = png_decoder_is_busy();
-    bool loading_or_booting =
+    bool music_not_allowed =
         (menu->mode == MENU_MODE_MUSIC_PLAYER) ||
         (menu->mode == MENU_MODE_MANUAL_VIEWER) ||
-        decoder_busy ||
         (menu->mode == MENU_MODE_BOOT) ||
         (menu->next_mode == MENU_MODE_BOOT);
 
-    if (loading_or_booting) {
+    if (music_not_allowed) {
         if (menu_bgm_initialized) {
             menu_bgm_stop_playback();
         }
-        sound_bgm_meter_reset();
         return;
     }
 
@@ -300,7 +285,6 @@ void menu_bgm_poll (menu_t *menu) {
 
     if (menu_bgm_backend == MENU_BGM_BACKEND_WAV64) {
         if (!menu_bgm_wav64_started) {
-            sound_init_default();
             wav64_play(&menu_bgm_wav64, SOUND_MP3_PLAYER_CHANNEL);
             mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, 0.8f, 0.8f);
             menu_bgm_wav64_started = true;
@@ -310,7 +294,7 @@ void menu_bgm_poll (menu_t *menu) {
 
     if (menu_bgm_backend == MENU_BGM_BACKEND_MP3) {
         if (!mp3player_is_playing()) {
-            sound_init_mp3_playback();
+            mp3player_set_loop(true);
             mp3player_mute(false);
             mp3player_err_t err = mp3player_play();
             if (err != MP3PLAYER_OK) {
@@ -324,16 +308,6 @@ void menu_bgm_poll (menu_t *menu) {
         if (err != MP3PLAYER_OK) {
             menu_bgm_error = true;
             debugf("Menu BGM disabled: playback error (%d)\n", err);
-        } else {
-            mp3player_meter_t m = {0};
-            if (mp3player_get_meter(&m)) {
-                sound_bgm_meter_t sm = {
-                    .peak_l = m.peak_l, .peak_r = m.peak_r,
-                    .avg_l = m.avg_l, .avg_r = m.avg_r,
-                    .valid = m.valid,
-                };
-                sound_bgm_meter_set(&sm);
-            }
         }
     }
 }
@@ -353,7 +327,6 @@ void menu_bgm_deinit (void) {
         menu_bgm_wav64_open = false;
     }
     menu_bgm_backend = MENU_BGM_BACKEND_NONE;
-    sound_bgm_meter_reset();
     menu_bgm_initialized = false;
     menu_bgm_loaded = false;
     menu_bgm_wav64_started = false;

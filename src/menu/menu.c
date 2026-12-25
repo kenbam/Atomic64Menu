@@ -80,8 +80,7 @@ static void menu_init (boot_params_t *boot_params) {
     dfs_init(DFS_DEFAULT_LOCATION);
 
     actions_init();
-    sound_init_default();
-    sound_init_sfx();
+    sound_init();
 
     hdmi_clear_game_id();
 

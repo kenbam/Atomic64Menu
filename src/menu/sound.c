@@ -2,78 +2,195 @@
  * @file sound.c
  * @brief Sound component implementation
  * @ingroup ui_components
+ *
+ * Music is mixed ahead of time into a ring, so a slow SD access does not interrupt it.
+ * Sound effects are added in the audio interrupt, so they are heard within two short
+ * audio buffers however full the ring is.
  */
 
+#include <malloc.h>
 #include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include <libdragon.h>
+
 #include "mp3_player.h"
 #include "sound.h"
 
-#define DEFAULT_FREQUENCY   (44100)
-#define NUM_BUFFERS         (8)
-#define NUM_CHANNELS        (16)
+#define OUTPUT_FREQUENCY    (44100)
+#define OUTPUT_GRANULARITY  (608)       // Samples in one audio buffer (about 14 ms)
+#define OUTPUT_LATENCY      (2.0f)      // In units of 40 ms, see audio_init()
+#define NUM_CHANNELS        (4)
 
-static wav64_t sfx_cursor, sfx_error, sfx_enter, sfx_exit, sfx_setting;
-static sound_bgm_meter_t bgm_meter = {0};
+#define RING_SAMPLES        (32768)     // About 740 ms, must be a power of two
+#define RING_CHUNK          (512)       // Largest block the RSP mixes in one go
+#define RING_CHUNKS_PER_POLL (8)        // At most 93 ms of music per call
+
+#define METER_SAMPLES       (512)
+
+#define SFX_VOICES          (3)
+#define SFX_COUNT           (SFX_SETTING + 1)
+
+typedef struct {
+    int16_t *samples;
+    int count;
+} sfx_t;
+
+typedef struct {
+    const sfx_t *sfx;
+    int pos;
+} sfx_voice_t;
+
+static const char *sfx_files[SFX_COUNT] = {
+    [SFX_CURSOR] = "rom:/cursorsound.wav",
+    [SFX_ERROR] = "rom:/error.wav",
+    [SFX_ENTER] = "rom:/enter.wav",
+    [SFX_EXIT] = "rom:/back.wav",
+    [SFX_SETTING] = "rom:/settings.wav",
+};
+
+static sfx_t sfx_bank[SFX_COUNT];
+static sfx_voice_t sfx_voices[SFX_VOICES];
+static int sfx_next_voice = 0;
+
+// One stereo sample per word. The RSP writes it by DMA and the CPU only ever reads it.
+static uint32_t *ring = NULL;
+static volatile uint32_t ring_read = 0;
+static volatile uint32_t ring_write = 0;
+static volatile bool music_held = false;
+static volatile uint32_t underruns = 0;
+
 static bool bgm_meter_enabled = false;
-
 static bool sound_initialized = false;
 static bool sfx_enabled = false;
 
-/**
- * @brief Reconfigure the sound system with the specified frequency.
- * 
- * @param frequency The audio frequency.
- */
-static void sound_reconfigure (int frequency) {
-    if ((frequency > 0) && (audio_get_frequency() != frequency)) {
-        
-        sound_deinit();
+static inline int16_t clamp16 (int32_t value) {
+    if (value > INT16_MAX) return INT16_MAX;
+    if (value < INT16_MIN) return INT16_MIN;
+    return (int16_t)value;
+}
 
-        audio_init(frequency, NUM_BUFFERS);
-        mixer_init(NUM_CHANNELS);
+static void mix_voice (sfx_voice_t *voice, short *out, int samples) {
+    int count = voice->sfx->count - voice->pos;
+    if (count > samples) {
+        count = samples;
+    }
+    const int16_t *in = voice->sfx->samples + voice->pos;
+    for (int i = 0; i < count; i++) {
+        int32_t s = in[i] >> 1;
+        out[i * 2] = clamp16(out[i * 2] + s);
+        out[i * 2 + 1] = clamp16(out[i * 2 + 1] + s);
+    }
+    voice->pos += count;
+    if (voice->pos >= voice->sfx->count) {
+        voice->sfx = NULL;
+    }
+}
 
-        // Attempt to initialize wav64 compression level 1
-        wav64_init_compression(1);
+/** Runs in the audio interrupt. `out` is uncached. */
+static void fill_buffer (short *out, size_t samples) {
+    uint32_t available = music_held ? 0 : (ring_write - ring_read);
+    uint32_t count = (available < samples) ? available : samples;
+    uint32_t start = ring_read & (RING_SAMPLES - 1);
+    uint32_t first = RING_SAMPLES - start;
+    if (first > count) {
+        first = count;
+    }
 
-        // Initialize MP3 player mixer
-        mp3player_mixer_init();
-        sound_initialized = true;
+    memcpy(out, &ring[start], first * sizeof(uint32_t));
+    memcpy(out + first * 2, ring, (count - first) * sizeof(uint32_t));
+    ring_read += count;
 
-        if (sfx_enabled) {
-            sound_init_sfx();
+    if (count < samples) {
+        memset(out + count * 2, 0, (samples - count) * sizeof(uint32_t));
+        if (count > 0) {
+            underruns++;
+        }
+    }
+
+    for (int i = 0; i < SFX_VOICES; i++) {
+        if (sfx_voices[i].sfx) {
+            mix_voice(&sfx_voices[i], out, samples);
         }
     }
 }
 
-/**
- * @brief Initialize the default sound system.
- */
-void sound_init_default (void) {
-    sound_reconfigure(DEFAULT_FREQUENCY);
+/** Load a mono 16-bit WAV file, without the silence around the sound. */
+static void sfx_load (sfx_t *sfx, const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return;
+    }
+
+    uint8_t header[12];
+    uint8_t chunk[8];
+    uint32_t size = 0;
+    bool found = fread(header, sizeof(header), 1, f) == 1 && memcmp(header, "RIFF", 4) == 0;
+    while (found && (found = fread(chunk, sizeof(chunk), 1, f) == 1)) {
+        size = chunk[4] | (chunk[5] << 8) | (chunk[6] << 16) | ((uint32_t)chunk[7] << 24);
+        if (memcmp(chunk, "data", 4) == 0) {
+            break;
+        }
+        found = fseek(f, size + (size & 1), SEEK_CUR) == 0;
+    }
+
+    int count = size / sizeof(int16_t);
+    int16_t *pcm = found ? malloc(size) : NULL;
+    if (!pcm || fread(pcm, sizeof(int16_t), count, f) != (size_t)count) {
+        free(pcm);
+        fclose(f);
+        return;
+    }
+    fclose(f);
+
+    int first = count, last = 0;
+    for (int i = 0; i < count; i++) {
+        pcm[i] = (int16_t)__builtin_bswap16((uint16_t)pcm[i]);
+        if (abs(pcm[i]) > 32) {
+            if (first == count) first = i;
+            last = i + 1;
+        }
+    }
+    if (last <= first) {
+        free(pcm);
+        return;
+    }
+
+    sfx->count = last - first;
+    memmove(pcm, pcm + first, sfx->count * sizeof(int16_t));
+    int16_t *trimmed = realloc(pcm, sfx->count * sizeof(int16_t));
+    sfx->samples = trimmed ? trimmed : pcm;
 }
 
 /**
- * @brief Initialize the sound system for MP3 playback.
+ * @brief Initialize the sound system.
  */
-void sound_init_mp3_playback (void) {
-    sound_reconfigure(mp3player_get_samplerate());
-}
+void sound_init (void) {
+    if (sound_initialized) {
+        return;
+    }
 
-/**
- * @brief Initialize the sound effects.
- */
-void sound_init_sfx (void) {
-    // Ensure SFX channel can play standard 44.1 kHz effects even if the
-    // global mixer/sample rate was reconfigured to a lower value for MP3.
-    mixer_ch_set_limits(SOUND_SFX_CHANNEL, 16, DEFAULT_FREQUENCY, 0);
-    mixer_ch_set_vol(SOUND_SFX_CHANNEL, 0.5f, 0.5f);
-    wav64_open(&sfx_cursor, "rom:/cursorsound.wav64");
-    wav64_open(&sfx_exit, "rom:/back.wav64");
-    wav64_open(&sfx_setting, "rom:/settings.wav64");
-    wav64_open(&sfx_enter, "rom:/enter.wav64");
-    wav64_open(&sfx_error, "rom:/error.wav64");
-    sfx_enabled = true;
+    audio_init(OUTPUT_FREQUENCY, OUTPUT_LATENCY);
+    mixer_init(NUM_CHANNELS);
+    audio_set_buffer_granularity(OUTPUT_GRANULARITY);
+    wav64_init_compression(1);
+    mp3player_mixer_init();
+
+    ring = memalign(16, RING_SAMPLES * sizeof(uint32_t));
+    assertf(ring, "Out of memory for the music buffer");
+    data_cache_hit_invalidate(ring, RING_SAMPLES * sizeof(uint32_t));
+    ring_read = ring_write = 0;
+    music_held = false;
+
+    for (int i = 0; i < SFX_COUNT; i++) {
+        sfx_load(&sfx_bank[i], sfx_files[i]);
+    }
+
+    sound_initialized = true;
+    audio_set_buffer_callback(fill_buffer);
+    audio_write_silence();
 }
 
 /**
@@ -81,7 +198,7 @@ void sound_init_sfx (void) {
  * 
  * @param state True to enable, false to disable.
  */
-void sound_use_sfx(bool state) {
+void sound_use_sfx (bool state) {
     sfx_enabled = state;
 }
 
@@ -90,95 +207,128 @@ void sound_use_sfx(bool state) {
  * 
  * @param sfx The sound effect to play.
  */
-void sound_play_effect(sound_effect_t sfx) {
-    if(sfx_enabled) {
-        switch (sfx) {
-            case SFX_CURSOR:
-                wav64_play(&sfx_cursor, SOUND_SFX_CHANNEL);
-                break;
-            case SFX_EXIT:
-                wav64_play(&sfx_exit, SOUND_SFX_CHANNEL);
-                break;
-            case SFX_SETTING:
-                wav64_play(&sfx_setting, SOUND_SFX_CHANNEL);
-                break;
-            case SFX_ENTER:
-                wav64_play(&sfx_enter, SOUND_SFX_CHANNEL);
-                break;
-            case SFX_ERROR:
-                wav64_play(&sfx_error, SOUND_SFX_CHANNEL);
-                break;
-            default:
-                break;
-        } 
+void sound_play_effect (sound_effect_t sfx) {
+    if (!sfx_enabled || !sound_initialized || (unsigned)sfx >= SFX_COUNT || !sfx_bank[sfx].samples) {
+        return;
     }
+
+    disable_interrupts();
+    sfx_voice_t *voice = NULL;
+    for (int i = 0; i < SFX_VOICES; i++) {
+        // Repeating a sound restarts it, so holding a direction does not get louder.
+        if (sfx_voices[i].sfx == &sfx_bank[sfx]) {
+            voice = &sfx_voices[i];
+        }
+    }
+    if (!voice) {
+        voice = &sfx_voices[sfx_next_voice];
+        sfx_next_voice = (sfx_next_voice + 1) % SFX_VOICES;
+    }
+    voice->sfx = &sfx_bank[sfx];
+    voice->pos = 0;
+    enable_interrupts();
 }
 
 /**
  * @brief Deinitialize the sound system.
  */
 void sound_deinit (void) {
-    if (sound_initialized) {
-        if (sfx_enabled) {
-            wav64_close(&sfx_cursor);
-            wav64_close(&sfx_exit);
-            wav64_close(&sfx_setting);
-            wav64_close(&sfx_enter);
-            wav64_close(&sfx_error);
+    if (!sound_initialized) {
+        return;
+    }
+    sound_initialized = false;
+
+    audio_set_buffer_callback(NULL);
+    audio_close();
+    mixer_close();
+
+    memset(sfx_voices, 0, sizeof(sfx_voices));
+    for (int i = 0; i < SFX_COUNT; i++) {
+        free(sfx_bank[i].samples);
+        sfx_bank[i] = (sfx_t){0};
+    }
+    free(ring);
+    ring = NULL;
+}
+
+/**
+ * @brief Mix music ahead of time. Call it often, also inside long operations.
+ */
+void sound_poll (void) {
+    if (!sound_initialized || music_held || !mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+        return;
+    }
+
+    for (int i = 0; i < RING_CHUNKS_PER_POLL; i++) {
+        if (RING_SAMPLES - (ring_write - ring_read) < RING_CHUNK) {
+            break;
         }
-        mixer_close();
-        audio_close();
-        sound_initialized = false;
+        uint32_t *chunk = &ring[ring_write & (RING_SAMPLES - 1)];
+        mixer_poll((int16_t *)chunk, RING_CHUNK);
+        data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
+        ring_write += RING_CHUNK;
     }
 }
 
 /**
- * @brief Poll the sound system to process audio playback.
+ * @brief Drop the music that was mixed but not heard yet.
  */
-void sound_poll (void) {
-    if (sound_initialized) {
-        
-        // Check whether one audio buffer is ready, otherwise wait for next
-        // frame to perform mixing.
-        mixer_try_play();
-    }
+void sound_music_flush (void) {
+    disable_interrupts();
+    ring_read = ring_write;
+    music_held = false;
+    enable_interrupts();
 }
 
-void sound_bgm_meter_reset(void) {
-    bgm_meter.peak_l = 0.0f;
-    bgm_meter.peak_r = 0.0f;
-    bgm_meter.avg_l = 0.0f;
-    bgm_meter.avg_r = 0.0f;
-    bgm_meter.valid = false;
+/**
+ * @brief Pause or resume the music without losing its position.
+ */
+void sound_music_hold (bool hold) {
+    music_held = hold;
 }
 
-void sound_bgm_meter_set(const sound_bgm_meter_t *meter) {
-    if (!bgm_meter_enabled) {
-        sound_bgm_meter_reset();
-        return;
-    }
-    if (!meter) {
-        sound_bgm_meter_reset();
-        return;
-    }
-    bgm_meter = *meter;
+/**
+ * @brief Number of times the music ran dry, for the performance trace.
+ */
+uint32_t sound_get_underruns (void) {
+    return underruns;
 }
 
-bool sound_bgm_meter_get(sound_bgm_meter_t *meter) {
-    if (!bgm_meter_enabled || !meter || !bgm_meter.valid) {
+/**
+ * @brief Measure the music that is being heard now.
+ */
+bool sound_bgm_meter_get (sound_bgm_meter_t *meter) {
+    if (!bgm_meter_enabled || !meter || !sound_initialized || music_held) {
         return false;
     }
-    *meter = bgm_meter;
+
+    uint32_t read = ring_read;
+    if (ring_write - read < METER_SAMPLES) {
+        return false;
+    }
+
+    int32_t peak_l = 0, peak_r = 0, sum_l = 0, sum_r = 0;
+    for (uint32_t i = 0; i < METER_SAMPLES; i++) {
+        uint32_t s = ring[(read + i) & (RING_SAMPLES - 1)];
+        int32_t l = abs((int16_t)(s >> 16));
+        int32_t r = abs((int16_t)(s & 0xFFFF));
+        if (l > peak_l) peak_l = l;
+        if (r > peak_r) peak_r = r;
+        sum_l += l;
+        sum_r += r;
+    }
+
+    const float scale = 1.0f / 32768.0f;
+    *meter = (sound_bgm_meter_t) {
+        .peak_l = peak_l * scale,
+        .peak_r = peak_r * scale,
+        .avg_l = sum_l * scale / METER_SAMPLES,
+        .avg_r = sum_r * scale / METER_SAMPLES,
+        .valid = true,
+    };
     return true;
 }
 
-void sound_bgm_meter_enable(bool enabled) {
+void sound_bgm_meter_enable (bool enabled) {
     bgm_meter_enabled = enabled;
-    if (!enabled) {
-        sound_bgm_meter_reset();
-    }
-}
-
-bool sound_bgm_meter_enabled(void) {
-    return bgm_meter_enabled;
 }

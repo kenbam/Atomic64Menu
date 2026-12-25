@@ -10,6 +10,7 @@
 #include <libdragon.h>
 
 #include "perf_trace.h"
+#include "sound.h"
 
 #define PERF_TRACE_INTERVAL_MS  (5000)
 
@@ -30,8 +31,9 @@ void perf_trace_poll(void) {
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
     struct mallinfo mi = mallinfo();
-    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d\n",
-        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost);
+    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d underruns=%lu\n",
+        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost,
+        (unsigned long)sound_get_underruns());
 }
 
 #endif
