@@ -96,7 +96,15 @@ int main (void) {
     }
     assert(commands == 1);
 
+    // A longer directory takes one small and then larger reads.
     sector_cache_use_cart_memory(cartridge);
+    __wrap_disk_initialize(0);
+    commands = 0;
+    for (LBA_t sector = 160; sector < 304; sector++) {
+        assert(__wrap_disk_read(0, buffer, sector, 1) == RES_OK && memcmp(buffer, card[sector], SECTOR) == 0);
+    }
+    assert(commands == 3);
+
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
