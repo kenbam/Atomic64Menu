@@ -16,53 +16,122 @@
 #define MAX_FILE_SIZE KiB(128)
 #define TEXT_VIEWER_CONTENT_WIDTH   (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define TEXT_VIEWER_CONTENT_HEIGHT  (LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2))
-#define TEXT_VIEWER_LAYOUT_HEIGHT   (4096)
+// rdpq_paragraph asserts at 2048 pixels, so long files are laid out in sections.
+#define TEXT_VIEWER_SECTION_HEIGHT  (2040)
+#define TEXT_VIEWER_SECTION_COST    (1600)
+#define TEXT_VIEWER_LINE_COST       (16)
 #define TEXT_VIEWER_SCROLL_STEP     (TEXT_VIEWER_CONTENT_HEIGHT / LIST_ENTRIES)
+
+/** @brief Part of the text */
+typedef struct {
+    rdpq_paragraph_t *paragraph; /**< Wrapped layout */
+    int y; /**< Position of the first line in the whole text */
+    int height; /**< Height of the wrapped lines */
+} text_section_t;
 
 /** @brief Text file structure */
 typedef struct {
-    FILE *f; /**< File pointer */
-    char *contents; /**< File contents */
-    size_t length; /**< File length */
+    text_section_t *sections; /**< Sections from top to bottom */
+    int section_count; /**< Number of sections */
+    float ascent; /**< Position of the first baseline in a section */
+    int height; /**< Height of the whole text */
     int lines; /**< Approximate number of wrapped display lines */
     int current_line; /**< Current wrapped display line */
-    int offset; /**< Pixel offset in the rendered paragraph */
+    int offset; /**< Pixel offset in the rendered text */
     int max_offset; /**< Maximum pixel offset */
     bool vertical_scroll_possible; /**< Flag indicating if vertical scroll is possible */
-    rdpq_paragraph_t *paragraph; /**< Prebuilt wrapped paragraph layout */
 } text_file_t;
 
 static text_file_t *text;
 
 static void recalculate_scroll_state (void) {
-    if (!text || !text->paragraph) {
-        return;
-    }
-
-    int total_height = text->paragraph->bbox.y1 - text->paragraph->bbox.y0;
-    if (total_height < TEXT_VIEWER_CONTENT_HEIGHT) {
-        total_height = TEXT_VIEWER_CONTENT_HEIGHT;
-    }
+    int total_height = MAX(text->height, TEXT_VIEWER_CONTENT_HEIGHT);
 
     text->max_offset = total_height - TEXT_VIEWER_CONTENT_HEIGHT;
-    if (text->max_offset < 0) {
-        text->max_offset = 0;
-    }
-
-    int step = TEXT_VIEWER_SCROLL_STEP > 0 ? TEXT_VIEWER_SCROLL_STEP : 1;
-    text->lines = (total_height + step - 1) / step;
-    if (text->lines < 1) {
-        text->lines = 1;
-    }
+    text->lines = (total_height + TEXT_VIEWER_SCROLL_STEP - 1) / TEXT_VIEWER_SCROLL_STEP;
     text->vertical_scroll_possible = (text->max_offset > 0);
+}
 
-    if (text->offset < 0) {
-        text->offset = 0;
+static const rdpq_textparms_t section_parms = {
+    .style_id = STL_DEFAULT,
+    .width = TEXT_VIEWER_CONTENT_WIDTH,
+    .height = TEXT_VIEWER_SECTION_HEIGHT,
+    .align = ALIGN_LEFT,
+    .valign = VALIGN_TOP,
+    .wrap = WRAP_WORD,
+    .line_spacing = TEXT_LINE_SPACING_ADJUST,
+};
+
+/**
+ * @brief Find where to split a line that is too long for one section.
+ *
+ * @param line Line longer than TEXT_VIEWER_SECTION_COST.
+ * @return int Length of the first part.
+ */
+static int split_long_line (const char *line) {
+    for (int length = TEXT_VIEWER_SECTION_COST; length > TEXT_VIEWER_SECTION_COST / 2; length--) {
+        if (line[length] == ' ') {
+            return length;
+        }
     }
-    if (text->offset > text->max_offset) {
-        text->offset = text->max_offset;
+    int length = TEXT_VIEWER_SECTION_COST;
+    while (length > TEXT_VIEWER_SECTION_COST - 4 && ((uint8_t)line[length] & 0xC0) == 0x80) {
+        length--;
     }
-    text->current_line = text->offset / step;
+    return length;
+}
+
+/**
+ * @brief Lay out the start of the text as a new section.
+ *
+ * @param contents Text to lay out.
+ * @param end End of the text.
+ * @return const char* First character after the section, or NULL if out of memory.
+ */
+static const char *add_section (const char *contents, const char *end) {
+    text_section_t *sections = realloc(text->sections, (text->section_count + 1) * sizeof(text_section_t));
+    if (!sections) {
+        return NULL;
+    }
+    text->sections = sections;
+
+    // The builder takes plain text, "^" and "$" have no special meaning.
+    rdpq_paragraph_builder_begin(&section_parms, FNT_DEFAULT, NULL);
+    int cost = 0;
+    while (contents < end && cost < TEXT_VIEWER_SECTION_COST) {
+        const char *newline = memchr(contents, '\n', end - contents);
+        int length = (newline ? newline : end) - contents;
+        const char *next = newline ? newline + 1 : end;
+        if (length > TEXT_VIEWER_SECTION_COST) {
+            length = split_long_line(contents);
+            next = contents + length;
+        }
+        if (cost > 0 && cost + length > TEXT_VIEWER_SECTION_COST) {
+            break;
+        }
+        cost += length + TEXT_VIEWER_LINE_COST;
+        if (length > 0 && contents[length - 1] == '\r') {
+            length--;
+        }
+        rdpq_paragraph_builder_span(contents, length);
+        rdpq_paragraph_builder_newline();
+        contents = next;
+    }
+
+    rdpq_paragraph_t *paragraph = rdpq_paragraph_builder_end();
+    rdpq_paragraph_t *trimmed = realloc(paragraph, sizeof(rdpq_paragraph_t) + (sizeof(rdpq_paragraph_char_t) * (paragraph->nchars + 1)));
+    if (trimmed) {
+        paragraph = trimmed;
+        paragraph->capacity = paragraph->nchars;
+    }
+
+    text_section_t *section = &text->sections[text->section_count++];
+    section->paragraph = paragraph;
+    section->y = text->height;
+    // Every section ends with a newline, so only the ascent of the next line is too much.
+    section->height = paragraph->advance_y - text->ascent;
+    text->height += section->height;
+    return contents;
 }
 
 /**
@@ -75,8 +144,7 @@ static void perform_vertical_scroll (int lines) {
         return;
     }
 
-    int step = TEXT_VIEWER_SCROLL_STEP > 0 ? TEXT_VIEWER_SCROLL_STEP : 1;
-    int next_offset = text->offset + (lines * step);
+    int next_offset = text->offset + (lines * TEXT_VIEWER_SCROLL_STEP);
     if (next_offset < 0) {
         next_offset = 0;
     }
@@ -85,7 +153,7 @@ static void perform_vertical_scroll (int lines) {
     }
 
     text->offset = next_offset;
-    text->current_line = text->offset / step;
+    text->current_line = text->offset / TEXT_VIEWER_SCROLL_STEP;
 }
 
 /**
@@ -119,14 +187,20 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw();
 
-    if (text && text->paragraph) {
+    if (text) {
         int x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
         int y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL;
         int clip_x1 = x + TEXT_VIEWER_CONTENT_WIDTH;
         int clip_y1 = y + TEXT_VIEWER_CONTENT_HEIGHT;
 
         rdpq_set_scissor(x, y, clip_x1, clip_y1);
-        rdpq_paragraph_render(text->paragraph, x, y - text->paragraph->bbox.y0 - text->offset);
+        for (int i = 0; i < text->section_count; i++) {
+            text_section_t *section = &text->sections[i];
+            int section_y = section->y - text->offset;
+            if (section->paragraph->nchars > 0 && section_y < TEXT_VIEWER_CONTENT_HEIGHT && section_y + section->height > 0) {
+                rdpq_paragraph_render(section->paragraph, x, y + section_y);
+            }
+        }
         rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
     }
 
@@ -148,18 +222,55 @@ static void draw (menu_t *menu, surface_t *d) {
  */
 static void deinit (void) {
     if (text) {
-        if (text->f) {
-            fclose(text->f);
+        for (int i = 0; i < text->section_count; i++) {
+            rdpq_paragraph_free(text->sections[i].paragraph);
         }
-        if (text->paragraph) {
-            rdpq_paragraph_free(text->paragraph);
-        }
-        if (text->contents) {
-            free(text->contents);
-        }
+        free(text->sections);
         free(text);
         text = NULL;
     }
+}
+
+/**
+ * @brief Read the selected file.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param length Length of the file.
+ * @return char* Contents without a terminator, or NULL after showing an error.
+ */
+static char *read_contents (menu_t *menu, size_t *length) {
+    path_t *path = NULL;
+    if (menu->browser.entry && menu->browser.entry->path) {
+        path = path_create(menu->browser.entry->path);
+    } else {
+        path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    }
+    FILE *f = fopen(path_get(path), "r");
+    path_free(path);
+    if (f == NULL) {
+        menu_show_error(menu, "Couldn't open text file");
+        return NULL;
+    }
+
+    char *contents = NULL;
+    struct stat st;
+    if (fstat(fileno(f), &st)) {
+        menu_show_error(menu, "Couldn't get text file size");
+    } else if (st.st_size <= 0) {
+        menu_show_error(menu, "Text file is empty");
+    } else if (st.st_size > MAX_FILE_SIZE) {
+        menu_show_error(menu, "Text file is too big to be displayed");
+    } else if ((contents = malloc(st.st_size)) == NULL) {
+        menu_show_error(menu, "Couldn't allocate memory for the text file contents");
+    } else if (fread(contents, st.st_size, 1, f) != 1) {
+        free(contents);
+        contents = NULL;
+        menu_show_error(menu, "Couldn't read text file contents");
+    } else {
+        *length = st.st_size;
+    }
+    fclose(f);
+    return contents;
 }
 
 /**
@@ -168,70 +279,30 @@ static void deinit (void) {
  * @param menu Pointer to the menu structure.
  */
 void view_text_viewer_init (menu_t *menu) {
+    size_t length;
+    char *contents = read_contents(menu, &length);
+    if (!contents) {
+        return;
+    }
+
     if ((text = calloc(1, sizeof(text_file_t))) == NULL) {
+        free(contents);
         return menu_show_error(menu, "Couldn't allocate memory for the text file");
     }
 
-    path_t *path = NULL;
-    if (menu->browser.entry && menu->browser.entry->path) {
-        path = path_create(menu->browser.entry->path);
-    } else {
-        path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    rdpq_paragraph_builder_begin(&section_parms, FNT_DEFAULT, NULL);
+    rdpq_paragraph_t *empty = rdpq_paragraph_builder_end();
+    text->ascent = empty->advance_y;
+    rdpq_paragraph_free(empty);
+
+    const char *next = contents;
+    const char *end = contents + length;
+    while (next && next < end) {
+        next = add_section(next, end);
+        sound_poll();
     }
-    text->f = fopen(path_get(path), "r");
-    path_free(path);
-
-    if (text->f == NULL) {
-        deinit();
-        return menu_show_error(menu, "Couldn't open text file");
-    }
-
-    struct stat st;
-    if (fstat(fileno(text->f), &st)) {
-        deinit();
-        return menu_show_error(menu, "Couldn't get text file size");
-    }
-    text->length = st.st_size;
-
-    if (text->length <= 0) {
-        deinit();
-        return menu_show_error(menu, "Text file is empty");
-    }
-
-    if (text->length > MAX_FILE_SIZE) {
-        deinit();
-        return menu_show_error(menu, "Text file is too big to be displayed");
-    }
-
-    if ((text->contents = malloc((text->length + 1) * sizeof(char))) == NULL) {
-        deinit();
-        return menu_show_error(menu, "Couldn't allocate memory for the text file contents");
-    }
-
-    if (fread(text->contents, text->length, 1, text->f) != 1) {
-        deinit();
-        return menu_show_error(menu, "Couldn't read text file contents");
-    }
-    text->contents[text->length] = '\0';
-
-    if (fclose(text->f)) {
-        deinit();
-        return menu_show_error(menu, "Couldn't close text file");
-    }
-    text->f = NULL;
-
-    int paragraph_nbytes = (int)text->length;
-    text->paragraph = rdpq_paragraph_build(&(rdpq_textparms_t) {
-        .style_id = STL_DEFAULT,
-        .width = TEXT_VIEWER_CONTENT_WIDTH,
-        .height = TEXT_VIEWER_LAYOUT_HEIGHT,
-        .align = ALIGN_LEFT,
-        .valign = VALIGN_TOP,
-        .wrap = WRAP_WORD,
-        .line_spacing = TEXT_LINE_SPACING_ADJUST,
-    }, FNT_DEFAULT, text->contents, &paragraph_nbytes);
-
-    if (!text->paragraph) {
+    free(contents);
+    if (!next) {
         deinit();
         return menu_show_error(menu, "Couldn't build text layout");
     }
