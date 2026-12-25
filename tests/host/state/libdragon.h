@@ -8,3 +8,12 @@
 #include <time.h>
 
 #define debugf(...) ((void)0)
+
+typedef int joypad_port_t;
+void joypad_poll (void);
+int cpak_probe_banks (joypad_port_t port);
+int cpak_read (joypad_port_t port, uint8_t bank, uint16_t address, void *buffer, size_t length);
+int cpak_write (joypad_port_t port, uint8_t bank, uint16_t address, const void *buffer, size_t length);
+int cpakfs_unmount (joypad_port_t port);
+int cpakfs_format (joypad_port_t port, bool keep);
+uint64_t get_ticks_us (void);
