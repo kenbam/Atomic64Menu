@@ -26,6 +26,8 @@
 #include "../menu_paths.h"
 #include "../sound.h"
 
+#define BROWSER_MAX_ENTRIES 16384
+
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
 static const char *disk_extensions[] = { "ndd", NULL };
@@ -1632,14 +1634,19 @@ static bool load_archive (menu_t *menu) {
     }
 
     menu->browser.archive = true;
-    menu->browser.entries = (int32_t)mz_zip_reader_get_num_files(&menu->browser.zip);
-    menu->browser.list = malloc(menu->browser.entries * sizeof(entry_t));
+    mz_uint file_count = mz_zip_reader_get_num_files(&menu->browser.zip);
+    if (file_count > BROWSER_MAX_ENTRIES) {
+        browser_list_free(menu);
+        return true;
+    }
+    menu->browser.list = calloc(file_count + 1, sizeof(entry_t));
     if (!menu->browser.list) {
         browser_list_free(menu);
         return true;
     }
 
-    for (int32_t i = 0; i < menu->browser.entries; i++) {
+    // Count entries as they are filled, browser_list_free frees that many.
+    for (int32_t i = 0; i < (int32_t)file_count; i++) {
         entry_t *entry = &menu->browser.list[i];
 
         mz_zip_archive_file_stat info;
@@ -1658,6 +1665,7 @@ static bool load_archive (menu_t *menu) {
         entry->type = ENTRY_TYPE_ARCHIVED;
         entry->size = info.m_uncomp_size;
         entry->index = i;
+        menu->browser.entries++;
     }
 
     if (menu->browser.entries > 0) {
@@ -2132,7 +2140,7 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     }
 
     int needed = menu->browser.entries + extra_entries;
-    if (needed < 0 || needed > 16384) {
+    if (needed < 0 || needed > BROWSER_MAX_ENTRIES) {
         return false;
     }
     if (*capacity >= needed) {
@@ -2142,7 +2150,7 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     int next_capacity = (*capacity > 0) ? *capacity : 16;
     while (next_capacity < needed) {
         next_capacity *= 2;
-        if (next_capacity > 16384) {
+        if (next_capacity > BROWSER_MAX_ENTRIES) {
             return false;
         }
     }

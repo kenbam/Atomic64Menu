@@ -195,6 +195,9 @@ static void ui_components_file_list_draw_internal(entry_t *list, const int *indi
         }
 
         file_list_layout = malloc(sizeof(rdpq_paragraph_t) + (sizeof(rdpq_paragraph_char_t) * total_length));
+        if (!file_list_layout) {
+            return;
+        }
         memset(file_list_layout, 0, sizeof(rdpq_paragraph_t));
         file_list_layout->capacity = total_length;
 
