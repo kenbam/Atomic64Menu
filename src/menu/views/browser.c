@@ -878,12 +878,12 @@ static bool load_archive (menu_t *menu) {
         menu->browser.entries++;
     }
 
+    browser_apply_sort(menu);
+
     if (menu->browser.entries > 0) {
         menu->browser.selected = 0;
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
-
-    browser_apply_sort(menu);
 
     return false;
 }
@@ -2302,12 +2302,12 @@ static bool load_directory (menu_t *menu) {
         return true;
     }
 
+    browser_apply_sort(menu);
+
     if (menu->browser.entries > 0) {
         menu->browser.selected = 0;
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
-
-    browser_apply_sort(menu);
 
     return false;
 }
