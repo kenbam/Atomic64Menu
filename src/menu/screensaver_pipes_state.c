@@ -461,7 +461,7 @@ void screensaver_pipes_init_state(screensaver_pipes_state_t *state) {
     state->active_color_index = 0;
     state->straight_run_remaining = 0;
     state->max_cells_target = SCREENSAVER_PIPES_MAX_CELLS;
-    state->frame_tick = 0;
+    state->ticks = 0.0f;
     state->traversed_cells = 0;
     state->segment_count = 0;
 }
@@ -483,7 +483,7 @@ void screensaver_pipes_activate(screensaver_pipes_state_t *state) {
     }
     state->segment_progress = 0.0f;
     state->reset_delay_s = 0.0f;
-    state->frame_tick = 0;
+    state->ticks = 0.0f;
     state->traversed_cells = 0;
     state->segment_count = 0;
     state->straight_run_remaining = 0;
@@ -518,5 +518,5 @@ void screensaver_pipes_step(screensaver_pipes_state_t *state, float dt) {
             break;
         }
     }
-    state->frame_tick++;
+    state->ticks += dt * 30.0f;
 }

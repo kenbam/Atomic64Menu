@@ -104,7 +104,7 @@ static color_t screensaver_color_lerp(color_t a, color_t b, float t) {
 }
 
 static color_t screensaver_get_palette_color(const screensaver_pipes_state_t *state, uint8_t color_index) {
-    float palette_time = state ? ((float)state->frame_tick * 0.0045f) : 0.0f;
+    float palette_time = state ? (state->ticks * 0.0045f) : 0.0f;
     int palette_count = (int)(sizeof(screensaver_palettes) / sizeof(screensaver_palettes[0]));
     int palette_index = ((int)floorf(palette_time)) % palette_count;
     int next_palette_index = (palette_index + 1) % palette_count;
@@ -169,7 +169,7 @@ static screensaver_vec3_t grid_to_world(float x, float y, float z) {
 }
 
 static void get_camera_angles(const screensaver_pipes_state_t *state, float *yaw, float *pitch) {
-    float t = state ? ((float)state->frame_tick * 0.011f) : 0.0f;
+    float t = state ? (state->ticks * 0.011f) : 0.0f;
     if (yaw) {
         *yaw = 0.88f + (sinf(t * 0.41f) * 0.46f);
     }

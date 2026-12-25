@@ -171,7 +171,7 @@ static void pipes_gl_set_projection(void) {
 }
 
 static void pipes_gl_set_camera(const screensaver_pipes_state_t *state) {
-    float t = state ? ((float)state->frame_tick * 0.0075f) : 0.0f;
+    float t = state ? (state->ticks * 0.0075f) : 0.0f;
     pipes_gl_vec3_t focus = pipes_gl_runtime.focus;
     pipes_gl_vec3_t anchor = pipes_gl_vec3_lerp((pipes_gl_vec3_t){0.0f, 0.0f, 0.0f}, focus, 0.12f);
     float orbit_radius = 7.25f;
@@ -202,7 +202,7 @@ static void pipes_gl_set_color4(const pipes_gl_color_t *color, float scale, floa
 }
 
 static pipes_gl_color_t pipes_gl_get_palette_color(const screensaver_pipes_state_t *state, uint8_t color_index) {
-    float palette_time = state ? ((float)state->frame_tick * 0.0045f) : 0.0f;
+    float palette_time = state ? (state->ticks * 0.0045f) : 0.0f;
     int palette_count = (int)(sizeof(pipes_gl_palettes) / sizeof(pipes_gl_palettes[0]));
     int palette_index = ((int)floorf(palette_time)) % palette_count;
     int next_palette_index = (palette_index + 1) % palette_count;
@@ -359,7 +359,7 @@ static void pipes_gl_draw_joint(
     float alpha
 ) {
     pipes_gl_color_t color = pipes_gl_get_palette_color(state, color_index);
-    float spin = (float)(state ? state->frame_tick : 0U);
+    float spin = state ? state->ticks : 0.0f;
 
     pipes_gl_set_color4(&color, color_scale, alpha);
     glPushMatrix();
@@ -372,7 +372,7 @@ static void pipes_gl_draw_joint(
 }
 
 static void pipes_gl_draw_room(const screensaver_pipes_state_t *state) {
-    float pulse = 0.55f + (0.08f * sinf((float)state->frame_tick * 0.03f));
+    float pulse = 0.55f + (0.08f * sinf(state->ticks * 0.03f));
 
     glColor4f(0.003f, 0.004f, 0.010f, 1.0f);
     glCallList(pipes_gl_room_list);

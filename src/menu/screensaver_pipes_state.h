@@ -32,7 +32,7 @@ typedef struct {
     uint8_t active_color_index;
     uint8_t straight_run_remaining;
     uint8_t max_cells_target;
-    uint32_t frame_tick;
+    float ticks;    // Animation time, 30 per second
     uint16_t traversed_cells;
     int segment_count;
     screensaver_pipe_segment_t segments[SCREENSAVER_PIPES_MAX_SEGMENTS];
