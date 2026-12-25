@@ -64,6 +64,13 @@ static bool restore_controller_pak_note(int controller) {
     int size = get_block_size_from_fs_path(cpak_note_path);
     //debugf("Size in blocks: %d\n", size);
 
+    if (size < 0) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Failed to read source file: %s\n", cpak_note_path);
+        fclose(fSource);
+        cpakfs_unmount(controller);
+        return false;
+    }
+
     if (size > free_blocks) {
         snprintf(failure_message_note, sizeof(failure_message_note), "Not enough space on Controller Pak in controller %d!\n(Required: %d / Available: %d)", controller + 1, size, free_blocks);
         fclose(fSource);
@@ -107,7 +114,7 @@ static bool restore_controller_pak_note(int controller) {
         return false;
     }
 
-    surface_t *d = display_try_get();
+    surface_t *d = display_get();
     rdpq_attach(d, NULL);
     
     ui_components_layout_draw();
@@ -116,22 +123,25 @@ static bool restore_controller_pak_note(int controller) {
 
     char buffer[4096];
     size_t bytesRead;
+    bool ok = true;
 
-    while ((bytesRead = fread(buffer, 1, sizeof(buffer), fSource)) > 0) {
-        size_t bytesWritten = fwrite(buffer, 1, bytesRead, fDestination);
-        if (bytesWritten < bytesRead) {
-            //debugf("Write error while copying to destination!\n");
-            fclose(fSource);
-            fclose(fDestination);
-            cpakfs_unmount(controller);
-            return false;
-        }
+    while (ok && (bytesRead = fread(buffer, 1, sizeof(buffer), fSource)) > 0) {
+        ok = fwrite(buffer, 1, bytesRead, fDestination) == bytesRead;
     }
+    ok = ok && !ferror(fSource);
 
     fclose(fSource);
-    fclose(fDestination);
+    ok = (fclose(fDestination) == 0) && ok;
+    if (!ok) {
+        remove(filename_note);
+    }
 
     cpakfs_unmount(controller);
+
+    if (!ok) {
+        snprintf(failure_message_note, sizeof(failure_message_note), "Failed to copy the note to the Controller Pak on controller %d!", controller + 1);
+        return false;
+    }
 
     snprintf(failure_message_note, sizeof(failure_message_note), "Note restored on controller %d!", controller + 1);
 
