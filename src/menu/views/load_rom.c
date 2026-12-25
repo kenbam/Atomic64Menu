@@ -82,6 +82,7 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
     char found_region = '\0';
     int found_priority = 99;
 
+    // Always read the directory to the end: stopping early leaks it.
     dir_t info;
     int result = dir_findfirst(path_get(path), &info);
     while (result == 0) {
@@ -92,14 +93,12 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
                 if (region == preferred_regions[i] && i < found_priority) {
                     found_region = region;
                     found_priority = i;
-                    if (i == 0) goto scan_done;
                     break;
                 }
             }
         }
         result = dir_findnext(path_get(path), &info);
     }
-scan_done:
 
     if (found_region != '\0') {
         char region_dir[4] = { found_region, '\0' };
@@ -295,7 +294,7 @@ static void scan_metadata_images(menu_t *menu) {
                 // Check for .nimg sidecar variant
                 size_t fname_len = strlen(filenames[i]);
                 size_t dname_len = strlen(info.d_name);
-                if (dname_len == fname_len + 5 - 4 /* .png -> .png.nimg */) {
+                if (dname_len == fname_len + 5 /* .png -> .png.nimg */) {
                     char sidecar_name[64];
                     snprintf(sidecar_name, sizeof(sidecar_name), "%s.nimg", filenames[i]);
                     if (strcasecmp(info.d_name, sidecar_name) == 0) {
@@ -1000,69 +999,6 @@ static bool get_save_file_path(menu_t *menu, char *out, size_t out_len) {
     return true;
 }
 
-static void format_save_health(char *out, size_t out_len, const char *save_path, size_t expected_size) {
-    if (!out || out_len == 0) {
-        return;
-    }
-    out[0] = '\0';
-
-    if (!save_path || save_path[0] == '\0') {
-        snprintf(out, out_len, "Unknown");
-        return;
-    }
-
-    path_t *path = path_create(save_path);
-    char *full_path = path_get(path);
-
-    if (!file_exists(full_path)) {
-        snprintf(out, out_len, "Missing (created on first load)");
-        path_free(path);
-        return;
-    }
-
-    int64_t actual_size = file_get_size(full_path);
-    if (actual_size < 0) {
-        snprintf(out, out_len, "Present (size unavailable)");
-        path_free(path);
-        return;
-    }
-
-    if (expected_size > 0 && (size_t)actual_size != expected_size) {
-        snprintf(out, out_len, "Size mismatch (%lld vs %u bytes)", (long long)actual_size, (unsigned int)expected_size);
-    } else {
-        snprintf(out, out_len, "OK");
-    }
-
-    path_free(path);
-}
-
-static void format_save_last_modified(char *out, size_t out_len, const char *save_path) {
-    if (!out || out_len == 0) {
-        return;
-    }
-    out[0] = '\0';
-
-    if (!save_path || save_path[0] == '\0') {
-        snprintf(out, out_len, "Unknown");
-        return;
-    }
-
-    struct stat st;
-    path_t *path = path_create(save_path);
-    int err = stat(path_get(path), &st);
-    path_free(path);
-    if (err != 0) {
-        snprintf(out, out_len, "Not created");
-        return;
-    }
-
-    time_t modified = st.st_mtime;
-    struct tm *time_info = localtime(&modified);
-    if (!time_info || strftime(out, out_len, "%m/%d %I:%M %p", time_info) == 0) {
-        snprintf(out, out_len, "Unknown");
-    }
-}
-
 static void format_recent_sessions (char *out, size_t out_len, const playtime_entry_t *pt) {
     if (out_len == 0) {
         return;
@@ -1345,7 +1281,7 @@ static void refresh_display_cache(menu_t *menu) {
     if (init_save_expected && get_save_file_path(menu, init_save_path, sizeof(init_save_path))) {
         // Single stat() for both health and modified checks (saves 2 redundant SD ops).
         struct stat save_st;
-        path_t *save_stat_path = path_create(init_save_path);
+        path_t *save_stat_path = path_init(menu->storage_prefix, init_save_path);
         bool save_stat_ok = (stat(path_get(save_stat_path), &save_st) == 0);
         path_free(save_stat_path);
 
@@ -1455,10 +1391,6 @@ static void draw (menu_t *menu, surface_t *d) {
             "%s\n",
             rom_filename
         );
-
-        if (details_layout == NULL) {
-            rebuild_details_layout(menu);
-        }
 
         int base_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
         int base_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL + 18;
@@ -1641,6 +1573,12 @@ static void deinit (void) {
 }
 
 
+// Without this, the next ROM opened from the browser would open this history or favorite item again.
+static void forget_bookkeeping_item (menu_t *menu) {
+    menu->load.load_history_id = -1;
+    menu->load.load_favorite_id = -1;
+}
+
 void view_load_rom_init (menu_t *menu) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
@@ -1662,8 +1600,10 @@ void view_load_rom_init (menu_t *menu) {
             path_free(menu->load.rom_path);
             if (menu->browser.entry && menu->browser.entry->path) {
                 menu->load.rom_path = path_create(menu->browser.entry->path);
-            } else {
+            } else if (menu->browser.entry) {
                 menu->load.rom_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+            } else {
+                menu->load.rom_path = NULL;
             }
         }
 
@@ -1677,18 +1617,20 @@ void view_load_rom_init (menu_t *menu) {
     }
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {
+        forget_bookkeeping_item(menu);
         menu_show_error(menu, "Couldn't locate ROM");
         return;
     }
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
 
-    // Phase 0 (init frame): header + database match + config only (~15-25ms)
+    // Header, database match, config and metadata.ini
     rom_load_options_t quick_opts = { .include_config = true, .include_long_description = false };
     rom_err_t err = rom_config_load_ex(menu->load.rom_path, &menu->load.rom_info, &quick_opts);
     if (err != ROM_OK) {
         path_free(menu->load.rom_path);
         menu->load.rom_path = NULL;
+        forget_bookkeeping_item(menu);
         menu_show_error(menu, convert_error_message(err));
         return;
     }
@@ -1715,17 +1657,12 @@ static void deferred_init_tick(menu_t *menu) {
 
     switch (deferred_init_phase) {
         case 0:
-            // Phase 1: metadata INI parse only (no text files) — ~15-25ms
-            rom_metadata_load(menu->load.rom_path, &menu->load.rom_info, false);
+            // Curated text files (descriptions, hooks, etc.) — ~30-80ms
+            rom_metadata_load(menu->load.rom_path, &menu->load.rom_info, true);
             deferred_init_phase = 1;
             break;
         case 1:
-            // Phase 2: curated text files (descriptions, hooks, etc.) — ~30-80ms
-            rom_metadata_load(menu->load.rom_path, &menu->load.rom_info, true);
-            deferred_init_phase = 2;
-            break;
-        case 2:
-            // Phase 3: resolve boxart directory + start async load
+            // Resolve boxart directory + start async load
             ui_components_boxart_prewarm_dir(
                 menu->storage_prefix,
                 menu->load.rom_info.game_code,
@@ -1746,10 +1683,10 @@ static void deferred_init_tick(menu_t *menu) {
                 );
             }
             boxart_retry_pending = (boxart == NULL);
-            deferred_init_phase = 3;
+            deferred_init_phase = 2;
             break;
-        case 3:
-            // Phase 4: save file check + manual check + build layout
+        case 2:
+            // Save file check + manual check + build layout
             refresh_display_cache(menu);
             deferred_init_phase = -1;
             break;
@@ -1764,6 +1701,11 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     process(menu);
     retry_boxart_load(menu);
 
+    // Reads the card, so it has to happen before rdpq_attach().
+    if (details_layout == NULL) {
+        rebuild_details_layout(menu);
+    }
+
     draw(menu, display);
 
     if (menu->load_pending.rom_file) {
@@ -1771,9 +1713,10 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         load(menu);
     }
 
-    if (menu->next_mode != MENU_MODE_LOAD_ROM && menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR) {
-        menu->load.load_history_id = -1;
-        menu->load.load_favorite_id = -1;
+    if (menu->next_mode != MENU_MODE_LOAD_ROM) {
+        if (menu->next_mode != MENU_MODE_DATEL_CODE_EDITOR) {
+            forget_bookkeeping_item(menu);
+        }
         deinit();
     }
 }
