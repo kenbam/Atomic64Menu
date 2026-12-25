@@ -1,3 +1,6 @@
+#include <stdlib.h>
+#include <string.h>
+
 #include "utils/fs.h"
 #include "views.h"
 
@@ -17,12 +20,15 @@ void view_startup_init (menu_t *menu) {
 
         if (menu->settings.rom_autoload_enabled && b_held.start) {
             menu->settings.rom_autoload_enabled = false;
-            menu->settings.rom_autoload_path = "";
-            menu->settings.rom_autoload_filename = "";
+            free(menu->settings.rom_autoload_path);
+            menu->settings.rom_autoload_path = strdup("");
+            free(menu->settings.rom_autoload_filename);
+            menu->settings.rom_autoload_filename = strdup("");
             settings_save(&menu->settings);
         }
     }
     if (menu->settings.rom_autoload_enabled) {
+        path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, menu->settings.rom_autoload_path);
         menu->load.rom_path = path_clone_push(menu->browser.directory, menu->settings.rom_autoload_filename);
         menu->load_pending.rom_file = true;
