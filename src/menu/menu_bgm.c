@@ -120,6 +120,10 @@ static mp3player_err_t menu_bgm_load_mp3_file (menu_t *menu, const char *file_na
     if (!resolved) {
         return MP3PLAYER_ERR_NO_FILE;
     }
+    if (!file_exists(resolved)) {
+        free(resolved);
+        return MP3PLAYER_ERR_NO_FILE;
+    }
 
     mp3player_err_t err = mp3player_load(resolved);
     free(resolved);
@@ -165,7 +169,18 @@ static mp3player_err_t menu_bgm_try_load_any (menu_t *menu, const char *file_nam
     }
 
     if (path_has_ext_ci(file_name, ".wav64")) {
-        return menu_bgm_load_wav64_file(menu, file_name) ? MP3PLAYER_OK : MP3PLAYER_ERR_NO_FILE;
+        if (menu_bgm_load_wav64_file(menu, file_name)) {
+            return MP3PLAYER_OK;
+        }
+        // The file it was converted from usually sits next to it.
+        char *mp3 = strdup(file_name);
+        if (!mp3) {
+            return MP3PLAYER_ERR_OUT_OF_MEM;
+        }
+        strcpy(mp3 + strlen(mp3) - strlen(".wav64"), ".mp3");
+        mp3player_err_t err = menu_bgm_load_mp3_file(menu, mp3);
+        free(mp3);
+        return err;
     }
     if (path_has_ext_ci(file_name, ".mp3")) {
         return menu_bgm_load_mp3_file(menu, file_name);
