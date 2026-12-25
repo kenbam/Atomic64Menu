@@ -64,6 +64,7 @@ static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
 static volatile uint32_t underruns = 0;
+static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
 
 static bool bgm_meter_enabled = false;
 static bool sound_initialized = false;
@@ -115,7 +116,7 @@ static void fill_buffer (short *out, size_t samples) {
 
     if (count < samples) {
         memset(dst + count * 2, 0, (samples - count) * sizeof(uint32_t));
-        if (count > 0) {
+        if (count > 0 && ring_read != fade_end) {
             underruns++;
         }
     }
@@ -324,6 +325,7 @@ void sound_music_fade_out (void) {
         ring_write = (start + FADE_SAMPLES) & ~(RING_CHUNK - 1);
     }
     uint32_t end = ring_write;
+    fade_end = end;
     enable_interrupts();
 
     if (end - start <= FADE_MARGIN) {
