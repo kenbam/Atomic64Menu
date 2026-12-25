@@ -1007,19 +1007,6 @@ static bool rom_identity_should_scan_dir(const char *dirname) {
     return true;
 }
 
-static size_t rom_identity_legacy_prefix_length(const char *game_id) {
-    if (!game_id || game_id[0] == '\0') {
-        return 0;
-    }
-
-    const char *dash = strchr(game_id, '-');
-    size_t len = dash ? (size_t)(dash - game_id) : strlen(game_id);
-    if (len > 4) {
-        len = 4;
-    }
-    return len;
-}
-
 static bool rom_identity_matches_candidate(const char *target_game_id, const char *candidate_game_id) {
     if (!target_game_id || !candidate_game_id || target_game_id[0] == '\0' || candidate_game_id[0] == '\0') {
         return false;
@@ -1029,12 +1016,10 @@ static bool rom_identity_matches_candidate(const char *target_game_id, const cha
         return true;
     }
 
-    size_t prefix_len = rom_identity_legacy_prefix_length(target_game_id);
-    if (prefix_len >= 3 && strncmp(candidate_game_id, target_game_id, prefix_len) == 0) {
-        return true;
-    }
-
-    return false;
+    // Old files only have the game code. A full ID has to match, hacks share the code of their original.
+    size_t length = strlen(target_game_id);
+    return !strchr(target_game_id, '-') && length >= 3 &&
+        strncmp(candidate_game_id, target_game_id, length < 4 ? length : 4) == 0;
 }
 
 static bool rom_info_read_header_prefix(const char *path, uint8_t *buf) {
