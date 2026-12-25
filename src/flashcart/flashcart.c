@@ -35,6 +35,21 @@ static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
     KiB(128),
 };
 
+char __real_usb_write (int type, const void *data, int size);
+
+static bool cart_memory_reserved = false;
+
+/** Debug output to USB goes through the last 8 MB of cartridge memory, where a large game has its data. */
+char __wrap_usb_write (int type, const void *data, int size) {
+    return cart_memory_reserved ? 0 : __real_usb_write(type, data, size);
+}
+
+/** From now on the cartridge memory belongs to the game. */
+static void reserve_cart_memory (void) {
+    cart_memory_reserved = true;
+    sector_cache_use_cart_memory(NULL);
+}
+
 /**
  * @brief Dummy initialization function for flashcart.
  * 
@@ -276,7 +291,7 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
         return FLASHCART_ERR_ARGS;
     }
 
-    sector_cache_use_cart_memory(NULL);
+    reserve_cart_memory();
 
     cart_card_byteswap = byte_swap;
     err = flashcart->load_rom(rom_path, progress);
@@ -298,7 +313,7 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
         return FLASHCART_ERR_ARGS;
     }
 
-    sector_cache_use_cart_memory(NULL);
+    reserve_cart_memory();
 
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
@@ -380,7 +395,7 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
         return FLASHCART_ERR_ARGS;
     }
 
-    sector_cache_use_cart_memory(NULL);
+    reserve_cart_memory();
 
     return flashcart->load_64dd_ipl(ipl_path, progress);
 }
@@ -401,7 +416,7 @@ flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parame
         return FLASHCART_ERR_ARGS;
     }
 
-    sector_cache_use_cart_memory(NULL);
+    reserve_cart_memory();
 
     return flashcart->load_64dd_disk(disk_path, disk_parameters);
 }
