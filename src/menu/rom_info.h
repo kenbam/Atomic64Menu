@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "path.h"
+#include "rom_mod.h"
 
 #define ROM_METADATA_NAME_LENGTH        96
 #define ROM_METADATA_AUTHOR_LENGTH      96
@@ -188,8 +189,7 @@ typedef struct {
 
     struct {
         bool cheats_enabled;        /**< Cheats enabled */
-        bool patches_enabled;       /**< Patches enabled */
-        char patch_profile[96];     /**< Selected patch manifest filename (e.g. default.ini) */
+        char mod[ROM_MOD_NAME_LENGTH]; /**< Mod to apply, or empty */
         char default_disk_path[ROM_CONFIG_PATH_LENGTH]; /**< Preferred 64DD combo disk path */
         bool virtual_pak_enabled;   /**< Use a virtual controller pak for this ROM */
         uint8_t virtual_pak_slot;   /**< Virtual controller pak slot (1-based) */
@@ -424,26 +424,11 @@ rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, boo
 /** @brief Search for games again that were not found before. Call it after adding a file to the card. */
 void rom_info_forget_missing (void);
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
 /**
- * @brief Set the patcher setting for the ROM.
- * 
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param enabled True to enable cheats, false to disable
- * @return rom_err_t Error code
- */
-rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled);
-
-/**
- * @brief Set the selected patch manifest profile for the ROM.
+ * @brief Choose the mod for the ROM.
  *
- * @param path Pointer to the path structure
- * @param rom_info Pointer to the ROM information structure
- * @param profile Manifest filename (empty string resets to auto/default)
- * @return rom_err_t Error code
+ * @param mod Name of the mod, or an empty string for none.
  */
-rom_err_t rom_config_setting_set_patch_profile (path_t *path, rom_info_t *rom_info, const char *profile);
-#endif // FEATURE_PATCHER_GUI_ENABLED
+rom_err_t rom_config_setting_set_mod (path_t *path, rom_info_t *rom_info, const char *mod);
 
 #endif // ROM_INFO_H__

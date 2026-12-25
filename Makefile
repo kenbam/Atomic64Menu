@@ -24,7 +24,6 @@ N64_ROM_REGION = E
 
 # Optional feature flags (uncomment to enable):
 # N64_CFLAGS += -DFEATURE_AUTOLOAD_ROM_ENABLED   # Auto-load ROM on boot
-# N64_CFLAGS += -DFEATURE_PATCHER_GUI_ENABLED     # ROM patch profile picker UI
 # N64_CFLAGS += -DBETA_SETTINGS                   # Show experimental settings (PAL60, rumble, etc.)
 # FEATURE_PERF_TRACE (make FLAGS=-DFEATURE_PERF_TRACE) logs heap use for soak tests
 
@@ -70,7 +69,7 @@ SRCS = \
 	menu/perf_trace.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
-	menu/rom_patch.c \
+	menu/rom_mod.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
 	menu/screensaver.c \

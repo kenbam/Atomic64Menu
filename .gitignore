@@ -16,6 +16,7 @@
 /tools/*
 !/tools/sc64/
 !/tools/emulator/
+!/tools/mods/
 /tools/sc64/*
 !/tools/sc64/metadata_fill_from_thegamesdb.py
 !/tools/sc64/metadata_fill_from_region_siblings.py

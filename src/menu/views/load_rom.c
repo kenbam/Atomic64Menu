@@ -562,114 +562,6 @@ static void set_autoload_type (menu_t *menu, void *arg) {
 }
 #endif
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static void set_patcher_option(menu_t *menu, void *arg) {
-    bool enabled = (bool)arg;
-    rom_config_setting_set_patches(menu->load.rom_path, &menu->load.rom_info, enabled);
-    refresh_display_text_only(menu);
-    menu->browser.reload = true;
-}
-
-static void append_manifest_name_unique(char names[][128], int *count, const char *name) {
-    if (!name || !name[0] || !names || !count) {
-        return;
-    }
-    for (int i = 0; i < *count; i++) {
-        if (strcasecmp(names[i], name) == 0) {
-            return;
-        }
-    }
-    if (*count >= 32) {
-        return;
-    }
-    snprintf(names[*count], 128, "%s", name);
-    (*count)++;
-}
-
-static void scan_patch_profiles_in_dir(path_t *dir_path, char names[][128], int *count) {
-    if (!dir_path || !directory_exists(path_get(dir_path))) {
-        return;
-    }
-    dir_t info;
-    int result = dir_findfirst(path_get(dir_path), &info);
-    while (result == 0) {
-        if ((info.d_type != DT_DIR) && file_has_extensions(info.d_name, (const char *[]){"ini", NULL})) {
-            append_manifest_name_unique(names, count, info.d_name);
-        }
-        result = dir_findnext(path_get(dir_path), &info);
-    }
-}
-
-static bool find_next_patch_profile(menu_t *menu, char *out, size_t out_len) {
-    char c0[2] = { menu->load.rom_info.game_code[0], '\0' };
-    char c1[2] = { menu->load.rom_info.game_code[1], '\0' };
-    char c2[2] = { menu->load.rom_info.game_code[2], '\0' };
-    char c3[2] = { menu->load.rom_info.game_code[3], '\0' };
-
-    char names[32][128];
-    int count = 0;
-
-    path_t *region_dir = path_init(menu->storage_prefix, "menu/patches");
-    path_push(region_dir, c0);
-    path_push(region_dir, c1);
-    path_push(region_dir, c2);
-    path_push(region_dir, c3);
-    scan_patch_profiles_in_dir(region_dir, names, &count);
-
-    path_t *global_dir = path_clone(region_dir);
-    path_pop(global_dir);
-    scan_patch_profiles_in_dir(global_dir, names, &count);
-
-    path_free(region_dir);
-    path_free(global_dir);
-
-    if (count <= 0) {
-        return false;
-    }
-
-    for (int i = 1; i < count; i++) {
-        char tmp[128];
-        snprintf(tmp, sizeof(tmp), "%s", names[i]);
-        int j = i - 1;
-        while (j >= 0 && strcasecmp(names[j], tmp) > 0) {
-            snprintf(names[j + 1], sizeof(names[j + 1]), "%s", names[j]);
-            j--;
-        }
-        snprintf(names[j + 1], sizeof(names[j + 1]), "%s", tmp);
-    }
-
-    const char *current = menu->load.rom_info.settings.patch_profile;
-    int current_idx = -1;
-    for (int i = 0; i < count; i++) {
-        if (current && current[0] && strcasecmp(names[i], current) == 0) {
-            current_idx = i;
-            break;
-        }
-    }
-
-    int next_idx = (current_idx + 1) % count;
-    snprintf(out, out_len, "%s", names[next_idx]);
-    return true;
-}
-
-static void set_next_patch_profile(menu_t *menu, void *arg) {
-    (void)arg;
-    char next_profile[128];
-    if (!find_next_patch_profile(menu, next_profile, sizeof(next_profile))) {
-        menu_show_error(menu, "No patch profiles found");
-        return;
-    }
-    rom_err_t err = rom_config_setting_set_patch_profile(menu->load.rom_path, &menu->load.rom_info, next_profile);
-    if (err != ROM_OK) {
-        menu_show_error(menu, convert_error_message(err));
-        return;
-    }
-    sound_play_effect(SFX_SETTING);
-    refresh_display_text_only(menu);
-    menu->browser.reload = true;
-}
-#endif
-
 static void add_favorite (menu_t *menu, void *arg) {
     bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
 }
@@ -802,15 +694,6 @@ static component_context_menu_t set_virtual_pak_options_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-static component_context_menu_t set_patcher_options_menu = { .list = {
-    { .text = "Enable", .action = set_patcher_option, .arg = (void *) (true)},
-    { .text = "Disable", .action = set_patcher_option, .arg = (void *) (false)},
-    { .text = "Next Profile", .action = set_next_patch_profile },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-#endif
-
 static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu_mode_t next_mode = (menu_mode_t) (arg);
     menu->next_mode = next_mode;
@@ -889,12 +772,9 @@ static component_context_menu_t options_context_menu = { .list = {
 #endif
     { .text = "Virtual Controller Pak", .submenu = &set_virtual_pak_options_menu },
     { .text = "Virtual Pak Center", .action = open_virtual_pak_center },
-    { .text = "Cheats", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
+    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
     { .text = "64DD Disk", .submenu = &set_64dd_disk_context_menu },
     { .text = "Open Manual", .action = open_manual },
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-    { .text = "Use Patches", .submenu = &set_patcher_options_menu },
-#endif
     { .text = "Add to favorites", .action = add_favorite },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -963,11 +843,7 @@ static bool get_save_file_path(menu_t *menu, char *out, size_t out_len) {
         return false;
     }
 
-    path_t *save_path = path_clone(menu->load.rom_path);
-    path_ext_replace(save_path, "sav");
-    if (menu->settings.use_saves_folder) {
-        path_push_subdir(save_path, SAVE_DIRECTORY_NAME);
-    }
+    path_t *save_path = cart_load_get_save_path(menu);
 
     snprintf(out, out_len, "%s", strip_fs_prefix(path_get(save_path)));
     path_free(save_path);
@@ -1166,8 +1042,7 @@ static void rebuild_details_layout(menu_t *menu) {
     append_detail_section(details, details_size, "Reception", menu->load.rom_info.metadata.reception);
     snprintf(details + strlen(details), details_size - strlen(details),
         "Cheats:\t\t\t%s\n"
-        "Patches:\t\t\t%s\n"
-        "Patch profile:\t\t%s\n"
+        "Mod:\t\t\t\t%s\n"
         "TV region:\t\t%s\n"
         "Expansion PAK:\t%s\n"
         "Rumble PAK:\t\t%s\n"
@@ -1183,8 +1058,7 @@ static void rebuild_details_layout(menu_t *menu) {
         "Last played:\t\t%s\n"
         "Recent sessions:\n%s\n",
         format_boolean_type(menu->load.rom_info.settings.cheats_enabled),
-        format_boolean_type(menu->load.rom_info.settings.patches_enabled),
-        (menu->load.rom_info.settings.patch_profile[0] != '\0') ? menu->load.rom_info.settings.patch_profile : "auto/default",
+        menu->load.rom_info.settings.mod[0] ? menu->load.rom_info.settings.mod : "None",
         format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)),
         format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak),
         format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak),
@@ -1390,13 +1264,14 @@ static void draw (menu_t *menu, surface_t *d) {
             "B: Back\n"
             ,
             combo_disk_flow_is_applicable(menu) ? "A: Load ROM / 64DD" :
+                menu->load.rom_info.settings.mod[0] ? "A: Play with mod" :
                 menu->load.rom_info.settings.cheats_enabled ? "A: Play with cheats" : "A: Play"
         );
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
-            "Start: Cheats | L: Extra Info\n"
+            "Start: Cheats & mods | L: Extra Info\n"
             "R: Adv. Options\n"
         );
 

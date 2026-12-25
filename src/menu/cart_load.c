@@ -9,7 +9,7 @@
 #include "cart_load.h"
 #include "emulator_save.h"
 #include "path.h"
-#include "rom_patch.h"
+#include "rom_mod.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
 
@@ -87,11 +87,23 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "Couldn't create saves subdirectory";
         case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "Mandatory Expansion Pak accessory was not found";
         case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart doesn't support required functionality";
-        case CART_LOAD_ERR_PATCH_FORMAT: return "ROM patch format is invalid or unsupported";
-        case CART_LOAD_ERR_PATCH_IO: return "ROM patch I/O error";
-        case CART_LOAD_ERR_PATCH_INCOMPATIBLE: return "ROM patch is incompatible with this ROM revision";
+        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the card";
+        case CART_LOAD_ERR_MOD_FAIL: return "The mod could not be read or is damaged";
         default: return "Unknown error [CART_LOAD]";
     }
+}
+
+path_t *cart_load_get_save_path (menu_t *menu) {
+    char extension[ROM_MOD_NAME_LENGTH + 4];
+    const char *mod = menu->load.rom_info.settings.mod;
+    snprintf(extension, sizeof(extension), "%s%ssav", mod, mod[0] ? "." : "");
+
+    path_t *path = path_clone(menu->load.rom_path);
+    path_ext_replace(path, extension);
+    if (menu->settings.use_saves_folder) {
+        path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    }
+    return path;
 }
 
 /**
@@ -102,51 +114,26 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
  * @return cart_load_err_t Error code.
  */
 cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
-    path_t *path = path_clone(menu->load.rom_path);
-    const char *rom_path_to_load = path_get(path);
-    char patched_rom_path[512];
-
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
 
-    if (menu->load.rom_info.settings.patches_enabled) {
-        rom_patch_result_t patch_result = rom_patch_prepare_launch(menu, path_get(path), patched_rom_path, sizeof(patched_rom_path));
-        switch (patch_result) {
-            case ROM_PATCH_OK:
-                rom_path_to_load = patched_rom_path;
-                byte_swap = false; // Patched cache files are always generated as .z64 big-endian.
-                break;
-            case ROM_PATCH_SKIPPED:
-                break;
-            case ROM_PATCH_INCOMPATIBLE:
-                path_free(path);
-                return CART_LOAD_ERR_PATCH_INCOMPATIBLE;
-            case ROM_PATCH_IO_ERROR:
-                path_free(path);
-                return CART_LOAD_ERR_PATCH_IO;
-            case ROM_PATCH_FORMAT_ERROR:
-                path_free(path);
-                return CART_LOAD_ERR_PATCH_FORMAT;
-            default:
-                path_free(path);
-                return CART_LOAD_ERR_PATCH_IO;
-        }
-    }
-
-    menu->flashcart_err = flashcart_load_rom((char *)rom_path_to_load, byte_swap, progress);
+    menu->flashcart_err = flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
     if (menu->flashcart_err != FLASHCART_OK) {
-        path_free(path);
         return CART_LOAD_ERR_ROM_LOAD_FAIL;
     }
 
-    path_ext_replace(path, "sav");
-    if (menu->settings.use_saves_folder) {
-        if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
-            path_free(path);
-            return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
+    const char *mod = menu->load.rom_info.settings.mod;
+    if (mod[0]) {
+        rom_mod_err_t err = rom_mod_apply(menu->storage_prefix, menu->load.rom_info.check_code, mod);
+        if (err != ROM_MOD_OK) {
+            return err == ROM_MOD_ERR_MISSING ? CART_LOAD_ERR_MOD_MISSING : CART_LOAD_ERR_MOD_FAIL;
         }
-        path_push_subdir(path, SAVE_DIRECTORY_NAME);
     }
+
+    if (menu->settings.use_saves_folder && save_type != FLASHCART_SAVE_TYPE_NONE && create_saves_subdirectory(menu->load.rom_path)) {
+        return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
+    }
+    path_t *path = cart_load_get_save_path(menu);
 
     menu->flashcart_err = flashcart_load_save(path_get(path), save_type);
     if (menu->flashcart_err != FLASHCART_OK) {

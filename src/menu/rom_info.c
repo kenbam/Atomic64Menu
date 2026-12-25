@@ -924,8 +924,7 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->boot_override.save = false;
     rom_info->boot_override.tv = false;
     rom_info->settings.cheats_enabled = false;
-    rom_info->settings.patches_enabled = false;
-    rom_info->settings.patch_profile[0] = '\0';
+    rom_info->settings.mod[0] = '\0';
     rom_info->settings.default_disk_path[0] = '\0';
     rom_info->settings.virtual_pak_enabled = false;
     rom_info->settings.virtual_pak_slot = 1;
@@ -941,13 +940,7 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = mini_get_bool(rom_config_ini, NULL, "cheats_enabled", false);
-        rom_info->settings.patches_enabled = mini_get_bool(rom_config_ini, NULL, "patches_enabled", false);
-        snprintf(
-            rom_info->settings.patch_profile,
-            sizeof(rom_info->settings.patch_profile),
-            "%s",
-            mini_get_string(rom_config_ini, NULL, "patch_profile", "")
-        );
+        snprintf(rom_info->settings.mod, sizeof(rom_info->settings.mod), "%s", mini_get_string(rom_config_ini, NULL, "mod", ""));
         snprintf(
             rom_info->settings.default_disk_path,
             sizeof(rom_info->settings.default_disk_path),
@@ -1378,22 +1371,10 @@ rom_err_t rom_config_setting_set_default_disk_path(path_t *path, rom_info_t *rom
     return save_rom_config_string_setting_to_file(path, NULL, "default_disk_path", rom_info->settings.default_disk_path, "");
 }
 
-#ifdef FEATURE_PATCHER_GUI_ENABLED
-rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled) {
-    rom_info->settings.patches_enabled = enabled;
-    return save_rom_config_setting_to_file(path, NULL, "patches_enabled", enabled, false);
+rom_err_t rom_config_setting_set_mod (path_t *path, rom_info_t *rom_info, const char *mod) {
+    snprintf(rom_info->settings.mod, sizeof(rom_info->settings.mod), "%s", mod);
+    return save_rom_config_string_setting_to_file(path, NULL, "mod", rom_info->settings.mod, "");
 }
-
-rom_err_t rom_config_setting_set_patch_profile (path_t *path, rom_info_t *rom_info, const char *profile) {
-    snprintf(
-        rom_info->settings.patch_profile,
-        sizeof(rom_info->settings.patch_profile),
-        "%s",
-        profile ? profile : ""
-    );
-    return save_rom_config_string_setting_to_file(path, NULL, "patch_profile", rom_info->settings.patch_profile, "");
-}
-#endif
 
 rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_options_t *options) {
     FILE *f;

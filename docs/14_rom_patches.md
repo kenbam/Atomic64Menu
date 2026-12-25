@@ -1,54 +1,21 @@
 [Return to the index](./00_index.md)
-## ROM Patches (Hacks, Fan Translations, etc.)
+## Mods and translations
 
-`main` now includes an experimental, opt-in patch pipeline for N64 ROM launch.
+The menu can change a game while it loads. The ROM on the SD card stays as it is, and only the changes take space.
 
-Current scope (MVP):
-- Only applies when per-ROM `Use Patches = On`.
-- Manifest-based lookup under `menu/patches/...`.
-- IPS patches can be applied at launch.
-- XDELTA manifests are supported via `prepatched_file` (pre-generated ROM artifact).
-- Strict compatibility checks via `expected_check_code` (recommended).
-- Non-destructive: output is cached to `menu/cache/patched/` and original ROM remains untouched.
+Press `Start` on the page of a game. Choose a mod with `A`, then press `Start` to play. The menu remembers the choice in the
+`.ini` file of the ROM. Each mod has its own save file, `<ROM name>.<mod name>.sav`.
 
-Directory layout:
-- `menu/patches/<category>/<id0>/<id1>/<region>/default.ini`
-- Optional fallback: `menu/patches/<category>/<id0>/<id1>/default.ini`
-- You can store multiple manifests (`*.ini`) in either directory.
-- Patch file is resolved relative to the manifest directory.
+### Adding a mod
+Apply the patch to your ROM on the PC with the tool its author recommends. Then make the file for the menu:
 
-Manifest example:
-```ini
-[patch]
-name = GoldenEye - Widescreen
-type = ips
-file = goldeneye_widescreen.ips
-; optional stack (applied in order):
-; file_1 = goldeneye_widescreen.ips
-; file_2 = goldeneye_fps_unlock.ips
+    python3 tools/mods/make_mod.py original.z64 patched.z64 "Name of the mod" D:/menu
 
-[compatibility]
-expected_check_code = 0x0123456789ABCDEF
-expected_game_code = NGEE
-expected_rom_size = 33554432
-```
+It goes to `menu/mods/<check code of the original ROM>/<name>.ips`. The folder makes sure that a mod is only offered for the
+ROM it was made for.
 
-Notes:
-- `type` can be `ips` or `xdelta`.
-- You can define either `file = ...` or a stack using `file_1`, `file_2`, etc.
-- For `xdelta`, `prepatched_file` must point to an already-built patched ROM.
-- For safety, byte-swapped/little-endian ROM files are rejected by this MVP path.
-- Example files are in `examples/patches/goldeneye/`.
-- A simple smoke-test patch (`unlock_all_levels.ips`) is included in `examples/patches/goldeneye/`.
-- Profile selection order:
-  - Selected ROM `patch_profile` from ROM `.ini` (if set),
-  - `default.ini`,
-  - first alphabetical `*.ini` in patch directory.
-For `xdelta` manifests:
-```ini
-[patch]
-name = Example Xdelta Patch
-type = xdelta
-file = mod.xdelta
-prepatched_file = mod_patched.z64
-```
+IPS patches work without the tool, if you put them in the right folder. The page `Extra Info` of a game shows its check code.
+
+### Limits
+- The patched ROM can have up to 64 MB minus 128 KB.
+- The save type and the CIC type of the original are used. Set them in the options of the ROM if a mod needs others.

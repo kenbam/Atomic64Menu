@@ -46,12 +46,10 @@ typedef enum {
     CART_LOAD_ERR_EXP_PAK_NOT_FOUND,
     /** @brief An unexpected response. */
     CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED,
-    /** @brief Patch manifest or file had invalid format. */
-    CART_LOAD_ERR_PATCH_FORMAT,
-    /** @brief Patch pipeline hit an I/O error. */
-    CART_LOAD_ERR_PATCH_IO,
-    /** @brief Patch is incompatible with the selected ROM build. */
-    CART_LOAD_ERR_PATCH_INCOMPATIBLE,
+    /** @brief The chosen mod does not exist. */
+    CART_LOAD_ERR_MOD_MISSING,
+    /** @brief The mod could not be applied. */
+    CART_LOAD_ERR_MOD_FAIL,
 } cart_load_err_t;
 
 /** @brief Cart load type enumeration */
@@ -77,6 +75,9 @@ typedef enum {
  * @return char* The human-readable error message.
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
+
+/** @brief Path of the save file of the chosen ROM. Each mod has its own. The caller frees it. */
+path_t *cart_load_get_save_path (menu_t *menu);
 
 /**
  * @brief Load an N64 ROM and its save data.
