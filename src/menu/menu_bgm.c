@@ -5,6 +5,7 @@
  */
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,6 +24,10 @@
 #define MENU_BGM_WAV64_FILE         "/menu/music/menu.wav64"
 #define MENU_BGM_WAV64_FILE_FALLBACK "/menu/music/bgm.wav64"
 
+/** Must match the version checked by wav64_open() and the levels enabled in sound.c. */
+#define WAV64_VERSION               10
+#define WAV64_MAX_COMPRESSION       1
+
 static bool menu_bgm_initialized = false;
 static bool menu_bgm_loaded = false;
 static bool menu_bgm_error = false;
@@ -37,14 +42,6 @@ static wav64_t menu_bgm_wav64;
 static bool menu_bgm_wav64_open = false;
 static bool menu_bgm_perf_pending = false;
 static bool menu_bgm_wav64_started = false;
-typedef struct {
-    waveform_t wave;
-    waveform_t *inner_wave;
-    WaveformRead inner_read;
-    WaveformStart inner_start;
-    void *inner_ctx;
-} menu_bgm_wav64_meter_wrap_t;
-static menu_bgm_wav64_meter_wrap_t menu_bgm_wav64_wrap;
 
 static bool path_has_ext_ci(const char *path, const char *ext) {
     if (!path || !ext) {
@@ -58,106 +55,19 @@ static bool path_has_ext_ci(const char *path, const char *ext) {
     return strcasecmp(path + (path_len - ext_len), ext) == 0;
 }
 
-static void menu_bgm_set_meter_from_pcm(const void *samples_ptr, int samples, int channels, int bits) {
-    if (!sound_bgm_meter_enabled()) {
-        return;
+// wav64_open() asserts on files it cannot play, such as those made by an older audioconv64.
+static bool menu_bgm_wav64_supported (const char *path) {
+    char head[6];
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
     }
-    if (!samples_ptr || samples <= 0 || channels <= 0) {
-        sound_bgm_meter_reset();
-        return;
-    }
-
-    sound_bgm_meter_t meter = {0};
-    if (bits == 16) {
-        const int16_t *buffer = (const int16_t *)samples_ptr;
-        uint32_t sum_abs_l = 0, sum_abs_r = 0;
-        int16_t peak_l = 0, peak_r = 0;
-        for (int i = 0; i < samples; i++) {
-            int16_t sl = buffer[i * channels];
-            int16_t al = (sl < 0) ? (int16_t)(-sl) : sl;
-            if (al > peak_l) peak_l = al;
-            sum_abs_l += (uint16_t)al;
-
-            int16_t sr = (channels > 1) ? buffer[i * channels + 1] : sl;
-            int16_t ar = (sr < 0) ? (int16_t)(-sr) : sr;
-            if (ar > peak_r) peak_r = ar;
-            sum_abs_r += (uint16_t)ar;
-        }
-        const float inv_max = 1.0f / 32768.0f;
-        meter.peak_l = peak_l * inv_max;
-        meter.peak_r = peak_r * inv_max;
-        meter.avg_l = ((float)sum_abs_l / (float)samples) * inv_max;
-        meter.avg_r = ((float)sum_abs_r / (float)samples) * inv_max;
-        meter.valid = true;
-    } else if (bits == 8) {
-        const int8_t *buffer = (const int8_t *)samples_ptr;
-        uint32_t sum_abs_l = 0, sum_abs_r = 0;
-        int16_t peak_l = 0, peak_r = 0;
-        for (int i = 0; i < samples; i++) {
-            int16_t sl = (int16_t)buffer[i * channels];
-            int16_t al = (sl < 0) ? (int16_t)(-sl) : sl;
-            if (al > peak_l) peak_l = al;
-            sum_abs_l += (uint16_t)al;
-            int16_t sr = (channels > 1) ? (int16_t)buffer[i * channels + 1] : sl;
-            int16_t ar = (sr < 0) ? (int16_t)(-sr) : sr;
-            if (ar > peak_r) peak_r = ar;
-            sum_abs_r += (uint16_t)ar;
-        }
-        const float inv_max = 1.0f / 128.0f;
-        meter.peak_l = peak_l * inv_max;
-        meter.peak_r = peak_r * inv_max;
-        meter.avg_l = ((float)sum_abs_l / (float)samples) * inv_max;
-        meter.avg_r = ((float)sum_abs_r / (float)samples) * inv_max;
-        meter.valid = true;
-    }
-
-    sound_bgm_meter_set(&meter);
-}
-
-static void menu_bgm_wav64_meter_start(void *ctx, samplebuffer_t *sbuf) {
-    menu_bgm_wav64_meter_wrap_t *w = (menu_bgm_wav64_meter_wrap_t *)ctx;
-    sound_bgm_meter_reset();
-    if (w && w->inner_start) {
-        waveform_t *saved_wave = sbuf ? sbuf->wave : NULL;
-        if (sbuf && w->inner_wave) {
-            sbuf->wave = w->inner_wave;
-        }
-        w->inner_start(w->inner_ctx, sbuf);
-        if (sbuf) {
-            sbuf->wave = saved_wave;
-        }
-    }
-}
-
-static void menu_bgm_wav64_meter_read(void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking) {
-    menu_bgm_wav64_meter_wrap_t *w = (menu_bgm_wav64_meter_wrap_t *)ctx;
-    if (!w || !w->inner_read) {
-        return;
-    }
-
-    int before_widx = sbuf->widx;
-    waveform_t *saved_wave = sbuf->wave;
-    if (w->inner_wave) {
-        sbuf->wave = w->inner_wave;
-    }
-    w->inner_read(w->inner_ctx, sbuf, wpos, wlen, seeking);
-    sbuf->wave = saved_wave;
-    int after_widx = sbuf->widx;
-    int appended = after_widx - before_widx;
-    if (appended <= 0) {
-        return;
-    }
-
-    int bps = 1 << SAMPLES_BPS_SHIFT(sbuf);
-    int channels = w->wave.channels > 0 ? w->wave.channels : 2;
-    int bits = (bps / (channels > 0 ? channels : 1)) * 8;
-    if (bits != 8 && bits != 16) {
-        return;
-    }
-
-    uint8_t *base = (uint8_t *)SAMPLES_PTR(sbuf);
-    void *ptr = base + (before_widx * bps);
-    menu_bgm_set_meter_from_pcm(ptr, appended, channels, bits);
+    bool ok = fread(head, 1, sizeof(head), f) == sizeof(head)
+        && memcmp(head, "WV64", 4) == 0
+        && head[4] == WAV64_VERSION
+        && head[5] >= 0 && head[5] <= WAV64_MAX_COMPRESSION;
+    fclose(f);
+    return ok;
 }
 
 static char *menu_bgm_resolve_path (menu_t *menu, const char *file_name) {
@@ -240,6 +150,12 @@ static bool menu_bgm_load_wav64_file (menu_t *menu, const char *file_name) {
         return false;
     }
 
+    if (!menu_bgm_wav64_supported(resolved)) {
+        debugf("Menu BGM: unsupported wav64, convert it again: %s\n", resolved);
+        free(resolved);
+        return false;
+    }
+
     wav64_open(&menu_bgm_wav64, resolved);
     if (menu_bgm_wav64.wave.read == NULL) {
         free(resolved);
@@ -247,16 +163,6 @@ static bool menu_bgm_load_wav64_file (menu_t *menu, const char *file_name) {
         return false;
     }
     wav64_set_loop(&menu_bgm_wav64, true);
-    memset(&menu_bgm_wav64_wrap, 0, sizeof(menu_bgm_wav64_wrap));
-    menu_bgm_wav64_wrap.wave = menu_bgm_wav64.wave;
-    menu_bgm_wav64_wrap.inner_wave = &menu_bgm_wav64.wave;
-    menu_bgm_wav64_wrap.inner_read = menu_bgm_wav64.wave.read;
-    menu_bgm_wav64_wrap.inner_start = menu_bgm_wav64.wave.start;
-    menu_bgm_wav64_wrap.inner_ctx = menu_bgm_wav64.wave.ctx;
-    menu_bgm_wav64_wrap.wave.start = menu_bgm_wav64_meter_start;
-    menu_bgm_wav64_wrap.wave.read = menu_bgm_wav64_meter_read;
-    menu_bgm_wav64_wrap.wave.ctx = &menu_bgm_wav64_wrap;
-    menu_bgm_wav64_wrap.wave.__uuid = 0;
     menu_bgm_wav64_open = true;
     menu_bgm_backend = MENU_BGM_BACKEND_WAV64;
     sound_bgm_meter_reset();
@@ -395,7 +301,7 @@ void menu_bgm_poll (menu_t *menu) {
     if (menu_bgm_backend == MENU_BGM_BACKEND_WAV64) {
         if (!menu_bgm_wav64_started) {
             sound_init_default();
-            mixer_ch_play(SOUND_MP3_PLAYER_CHANNEL, &menu_bgm_wav64_wrap.wave);
+            wav64_play(&menu_bgm_wav64, SOUND_MP3_PLAYER_CHANNEL);
             mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, 0.8f, 0.8f);
             menu_bgm_wav64_started = true;
         }
