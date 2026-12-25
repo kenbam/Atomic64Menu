@@ -16,6 +16,10 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support. Check the file first.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
   file. A file from the card can be cut short, have Windows line endings, or miss its last newline.
+- **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` says so. A read error must keep it.
+- **Cartridge memory.** On the SC64, `sector_cache.c` keeps card data at 0x13400000 while the menu runs. Anything that loads
+  into the cartridge goes through `flashcart_load_*`, which turns that off first.
+- **Timers.** `TICKS_SINCE` turns negative after 45 seconds. Use `get_ticks_us` for anything longer than a frame or two.
 - **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.

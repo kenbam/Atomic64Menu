@@ -267,6 +267,11 @@ pub fn vi_field(device: &mut device::Device) {
                 rig.finish_segment(now, "end".into());
                 rig.close();
                 device.cpu.running = false;
+                if std::env::var("RIG_DUMP_CART").is_ok() {
+                    let rom = &device.cart.rom;
+                    let bytes: Vec<u8> = (0..rom.len()).map(|i| rom[i ^ device.byte_swap]).collect();
+                    std::fs::write(rig.out.join("cart.bin"), bytes).unwrap();
+                }
                 if let Ok(p) = std::env::var("RIG_SD_OUT") {
                     std::fs::write(p, &device.ui.storage.saves.sdcard.data).unwrap();
                 }

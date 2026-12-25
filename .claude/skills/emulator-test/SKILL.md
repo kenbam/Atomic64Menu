@@ -31,6 +31,8 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_SD_READ_US` and `RIG_SD_WRITE_US` set the time per SD command, 700 and 3000 by default.
 - `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
+- `RIG_DUMP_CART=1` writes the cartridge memory to `cart.bin` at the end, to compare with the ROM that was launched.
+- `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
 
 ## Scripts
@@ -50,6 +52,9 @@ on Windows, without writing to it. ROMs are cut short, so games can be opened bu
 
 ## Limits
 
+- Real cards stall. `RIG_SD_SPIKE_EVERY=3 RIG_SD_SPIKE_US=20000` is close to a slow one.
+- Byte swapping of `.v64` files is ignored, so those games load but do not start.
+- The last line of a screenshot shows memory past the picture. The menu does not draw it.
 - SD times are estimates. Compare two builds, do not trust the absolute numbers.
 - The RSP runs each task at once, so timing bugs between the CPU and the RSP do not show up.
 - One emulator uses up to 2 GB of memory. Do not run several next to other heavy programs.
