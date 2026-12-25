@@ -63,15 +63,19 @@ static char * CPAK_PATH_NO_PRE = "/cpak_saves";
 static char * CPAK_NOTES_PATH = "sd:/cpak_saves/notes";
 static char * CPAK_NOTES_PATH_NO_PRE = "/cpak_saves/notes";
 
-static void reset_vars(){
-    has_mem = false;
-    corrupted_pak = false;
-    ctr_p_data_loop = false;
+static void close_dialogs(void) {
     show_complete_dump_confirm_message = false;
     show_single_note_dump_confirm_message = false;
     show_single_note_delete_confirm_message = false;
     show_format_controller_pak_confirm_message = false;
     show_complete_write_confirm_message = false;
+}
+
+static void reset_vars(){
+    has_mem = false;
+    corrupted_pak = false;
+    ctr_p_data_loop = false;
+    close_dialogs();
     start_complete_dump = false;
     start_single_note_dump = false;
     start_single_note_delete = false;
@@ -136,6 +140,8 @@ static void check_accessories(int controller) {
             ctr_p_data_loop = false;
         }
 
+        // They only react to buttons while there is a pak.
+        close_dialogs();
         has_mem       = false;
         corrupted_pak = false;
         memset(&cpakfs_stats, 0, sizeof(cpakfs_stats));
