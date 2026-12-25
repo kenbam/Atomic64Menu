@@ -12,7 +12,7 @@ void hdmi_clear_game_id (void) {
 }
 
 void hdmi_send_game_id (boot_params_t *boot_params) {
-    uint8_t rom_header[0x40] __attribute__((aligned(8))); // the header is 64 bytes long
+    uint8_t rom_header[0x40] __attribute__((aligned(16))); // a whole number of cache lines, the header is 64 bytes long
     uint32_t pi_address = ROM_ADDRESS;
 
     if (boot_params->device_type == BOOT_DEVICE_TYPE_64DD) {
