@@ -33,7 +33,7 @@ typedef struct {
  * @return int The character read, or -1 if no character is available.
  */
 static int usb_comm_get_char (void) {
-    char c;
+    unsigned char c;
 
     if (USBHEADER_GETSIZE(usb_poll()) <= 0) {
         return -1;
@@ -122,6 +122,12 @@ static void command_receive_file (menu_t *menu) {
         return usb_comm_send_error("Invalid file length argument\n");
     }
 
+    int remaining = atoi(length);
+
+    if (remaining < 0 || remaining > MAX_FILE_SIZE) {
+        return usb_comm_send_error("File size too big\n");
+    }
+
     path_t *path = path_init(menu->storage_prefix, buffer);
 
     if ((f = fopen(path_get(path), "wb")) == NULL) {
@@ -130,12 +136,6 @@ static void command_receive_file (menu_t *menu) {
     }
     setbuf(f, NULL);
     path_free(path);
-
-    int remaining = atoi(length);
-
-    if (remaining > MAX_FILE_SIZE) {
-        return usb_comm_send_error("File size too big\n");
-    }
 
     while (remaining > 0) {
         int block_size = MIN(remaining, sizeof(data));
