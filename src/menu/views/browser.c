@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <time.h>
 
+#include <fatfs/ff.h>
 #include <libdragon.h>
 
 #include "../cart_load.h"
@@ -25,6 +26,8 @@
 #include "../browser_search.h"
 #include "../menu_paths.h"
 #include "../sound.h"
+
+#define BROWSER_MAX_ENTRIES 16384
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
@@ -64,66 +67,6 @@ static bool browser_virtual_pak_recovery_snoozed = false;
 static char browser_virtual_pak_recovery_message[128];
 
 
-/*
- * ========================================================================
- * Playlist 3-tier cache architecture
- * ========================================================================
- *
- * Tier 1 — Memory LRU (playlist_mem_cache[])
- *   Up to PLAYLIST_MEM_CACHE_ENTRIES slots.  Stores parsed entry paths,
- *   playlist properties, and the content hash.  Hit cost: zero SD I/O.
- *   Eviction: least-recently-used tick counter.
- *
- * Tier 2 — Disk binary cache (sd:/menu/cache/playlists/pl_<hash>.cache)
- *   Written after a full M3U parse if the source file meets size/entry
- *   thresholds.  Format: fixed header, length-prefixed strings for props,
- *   then length-prefixed entry paths.  Validated by magic, version, and
- *   FNV-1a content hash of the source M3U bytes.
- *
- * Tier 3 — Full M3U parse
- *   Reads the .m3u/.m3u8 line by line, resolves relative paths, handles
- *   #EXTM3U directives (theme, bgm, bg, viz, grid, smart queries, etc.).
- *   Result is stored into tier 1 and optionally tier 2.
- *
- * Prewarm: on browser init the most-recently-used playlists (stored in
- * recent.txt) are loaded from tier 2 into tier 1 across idle frames to
- * give instant navigation to frequently visited playlists.
- *
- * Disk cache binary format (version 3):
- *   playlist_cache_header_t  (fixed 48-byte header)
- *   len-prefixed string      theme
- *   len-prefixed string      bgm
- *   len-prefixed string      bg
- *   len-prefixed string      screensaver_logo
- *   len-prefixed string[]    entry_count × entry paths
- *
- * Each len-prefixed string: uint32_t length, then `length` bytes (no NUL).
- * Length 0 means empty/NULL string; length > 65536 is rejected on read.
- */
-
-#define PLAYLIST_CACHE_MAGIC   (0x504C4331u)
-#define PLAYLIST_CACHE_VERSION (3u)
-#define PLAYLIST_CACHE_DIR     MENU_DIR_CACHE_PLAYLISTS
-#define PLAYLIST_RECENT_FILE   MENU_DIR_CACHE_PLAYLISTS "/recent.txt"
-#define PLAYLIST_MEM_CACHE_ENTRIES 6u
-#define PLAYLIST_RECENT_LIMIT  8u
-#define PLAYLIST_DISK_CACHE_MIN_SOURCE_BYTES 4096u
-#define PLAYLIST_DISK_CACHE_MIN_ENTRIES 96
-
-typedef struct {
-    uint32_t magic;
-    uint32_t version;
-    uint64_t source_size;
-    int64_t source_mtime;
-    uint64_t content_hash;
-    uint32_t entry_count;
-    int32_t viz_style;
-    int32_t viz_intensity;
-    int32_t text_panel_enabled;
-    int32_t text_panel_alpha;
-    int32_t grid_view_enabled;
-} playlist_cache_header_t;
-
 typedef struct {
     char *theme;
     char *bgm;
@@ -146,31 +89,6 @@ static void playlist_props_free(playlist_props_t *props) {
     free(props->screensaver_logo);
     *props = (playlist_props_t)PLAYLIST_PROPS_DEFAULT;
 }
-
-typedef struct {
-    bool valid;
-    uint32_t last_used_tick;
-    char *playlist_path;
-    uint64_t content_hash;
-    playlist_props_t props;
-    int entry_count;
-    char **entry_paths;
-} playlist_mem_cache_entry_t;
-
-static playlist_mem_cache_entry_t playlist_mem_cache[PLAYLIST_MEM_CACHE_ENTRIES];
-static uint32_t playlist_mem_cache_tick = 1;
-static bool playlist_active_loaded = false;
-static char playlist_active_path[512];
-static uint64_t playlist_active_content_hash = 0;
-static bool playlist_active_static = false;
-static playlist_props_t playlist_active_props = PLAYLIST_PROPS_DEFAULT;
-
-static char playlist_recent_file_path[512];
-static char playlist_recent_paths[PLAYLIST_RECENT_LIMIT][512];
-static int playlist_recent_count = 0;
-static int playlist_recent_prewarm_index = 0;
-static int playlist_recent_prewarm_cooldown = 0;
-static bool playlist_recent_loaded = false;
 
 static bool string_ends_with_ignore_case(const char *value, const char *suffix) {
     if (!value || !suffix) {
@@ -198,648 +116,11 @@ static bool string_ends_with_ignore_case(const char *value, const char *suffix) 
     return true;
 }
 
-static void browser_list_free(menu_t *menu);
-static bool playlist_append_rom_entry(menu_t *menu, const char *normalized_path, int *capacity);
-static bool playlist_prepend_text_entry(menu_t *menu, const char *entry_path, int *capacity);
-static char *playlist_find_context_text_path(path_t *playlist_path);
-static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extra_entries);
-static char *trim_line(char *line);
-static bool playlist_cache_read_string(FILE *f, char **out);
-static char *playlist_cache_build_path(menu_t *menu, const char *playlist_path);
-static bool playlist_should_use_disk_cache(size_t file_size, int entry_count);
-
-static void playlist_mem_cache_entry_clear(playlist_mem_cache_entry_t *entry) {
-    if (!entry) {
-        return;
-    }
-    free(entry->playlist_path);
-    playlist_props_free(&entry->props);
-    if (entry->entry_paths) {
-        for (int i = 0; i < entry->entry_count; i++) {
-            free(entry->entry_paths[i]);
-        }
-    }
-    free(entry->entry_paths);
-    memset(entry, 0, sizeof(*entry));
-}
-
-static void playlist_active_clear(void) {
-    playlist_active_loaded = false;
-    playlist_active_path[0] = '\0';
-    playlist_active_content_hash = 0;
-    playlist_active_static = false;
-    playlist_props_free(&playlist_active_props);
-}
-
-static void playlist_active_store(
-    const char *playlist_path, uint64_t content_hash, bool is_static,
-    const playlist_props_t *props
-) {
-    if (!playlist_path) {
-        playlist_active_clear();
-        return;
-    }
-    snprintf(playlist_active_path, sizeof(playlist_active_path), "%s", playlist_path);
-    playlist_active_content_hash = content_hash;
-    playlist_active_static = is_static;
-    playlist_props_free(&playlist_active_props);
-    playlist_active_props.theme = props->theme ? strdup(props->theme) : NULL;
-    playlist_active_props.bgm = props->bgm ? strdup(props->bgm) : NULL;
-    playlist_active_props.bg = props->bg ? strdup(props->bg) : NULL;
-    playlist_active_props.screensaver_logo = props->screensaver_logo ? strdup(props->screensaver_logo) : NULL;
-    playlist_active_props.viz_style = props->viz_style;
-    playlist_active_props.viz_intensity = props->viz_intensity;
-    playlist_active_props.text_panel_enabled = props->text_panel_enabled;
-    playlist_active_props.text_panel_alpha = props->text_panel_alpha;
-    playlist_active_props.grid_view = props->grid_view;
-    playlist_active_loaded = true;
-}
-
-static playlist_mem_cache_entry_t *playlist_mem_cache_find(const char *playlist_path, uint64_t content_hash) {
-    if (!playlist_path || !content_hash) {
-        return NULL;
-    }
-    for (size_t i = 0; i < PLAYLIST_MEM_CACHE_ENTRIES; i++) {
-        playlist_mem_cache_entry_t *entry = &playlist_mem_cache[i];
-        if (!entry->valid || !entry->playlist_path) {
-            continue;
-        }
-        if (strcmp(entry->playlist_path, playlist_path) != 0) {
-            continue;
-        }
-        if (entry->content_hash != content_hash) {
-            continue;
-        }
-        entry->last_used_tick = ++playlist_mem_cache_tick;
-        return entry;
-    }
-    return NULL;
-}
-
-static playlist_mem_cache_entry_t *playlist_mem_cache_alloc(void) {
-    playlist_mem_cache_entry_t *empty = NULL;
-    playlist_mem_cache_entry_t *oldest = &playlist_mem_cache[0];
-    for (size_t i = 0; i < PLAYLIST_MEM_CACHE_ENTRIES; i++) {
-        playlist_mem_cache_entry_t *entry = &playlist_mem_cache[i];
-        if (!entry->valid) {
-            empty = entry;
-            break;
-        }
-        if (entry->last_used_tick < oldest->last_used_tick) {
-            oldest = entry;
-        }
-    }
-
-    playlist_mem_cache_entry_t *slot = empty ? empty : oldest;
-    playlist_mem_cache_entry_clear(slot);
-    slot->valid = true;
-    slot->last_used_tick = ++playlist_mem_cache_tick;
-    return slot;
-}
-
-static bool playlist_mem_cache_store(
-    const char *playlist_path,
-    uint64_t content_hash,
-    const playlist_props_t *props,
-    const char * const *entry_paths,
-    int entry_count
-) {
-    if (!playlist_path || entry_count < 0) {
-        return false;
-    }
-
-    playlist_mem_cache_entry_t *entry = playlist_mem_cache_alloc();
-    if (!entry) {
-        return false;
-    }
-
-    entry->playlist_path = strdup(playlist_path);
-    entry->props.theme = props->theme ? strdup(props->theme) : NULL;
-    entry->props.bgm = props->bgm ? strdup(props->bgm) : NULL;
-    entry->props.bg = props->bg ? strdup(props->bg) : NULL;
-    entry->props.screensaver_logo = props->screensaver_logo ? strdup(props->screensaver_logo) : NULL;
-    entry->props.viz_style = props->viz_style;
-    entry->props.viz_intensity = props->viz_intensity;
-    entry->props.text_panel_enabled = props->text_panel_enabled;
-    entry->props.text_panel_alpha = props->text_panel_alpha;
-    entry->props.grid_view = props->grid_view;
-    entry->content_hash = content_hash;
-    entry->entry_count = entry_count;
-
-    if (!entry->playlist_path) {
-        playlist_mem_cache_entry_clear(entry);
-        return false;
-    }
-
-    if (entry_count > 0) {
-        entry->entry_paths = calloc((size_t)entry_count, sizeof(char *));
-        if (!entry->entry_paths) {
-            playlist_mem_cache_entry_clear(entry);
-            return false;
-        }
-        for (int i = 0; i < entry_count; i++) {
-            entry->entry_paths[i] = entry_paths[i] ? strdup(entry_paths[i]) : strdup("");
-            if (!entry->entry_paths[i]) {
-                playlist_mem_cache_entry_clear(entry);
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
-static bool playlist_mem_cache_try_load(
-    menu_t *menu,
-    const char *playlist_path,
-    uint64_t content_hash,
-    int *playlist_capacity,
-    playlist_props_t *props
-) {
-    if (!menu || !playlist_path) {
-        return false;
-    }
-
-    playlist_mem_cache_entry_t *entry = playlist_mem_cache_find(playlist_path, content_hash);
-    if (!entry) {
-        return false;
-    }
-
-    props->theme = entry->props.theme ? strdup(entry->props.theme) : NULL;
-    props->bgm = entry->props.bgm ? strdup(entry->props.bgm) : NULL;
-    props->bg = entry->props.bg ? strdup(entry->props.bg) : NULL;
-    props->screensaver_logo = entry->props.screensaver_logo ? strdup(entry->props.screensaver_logo) : NULL;
-    props->viz_style = entry->props.viz_style;
-    props->viz_intensity = entry->props.viz_intensity;
-    props->text_panel_enabled = entry->props.text_panel_enabled;
-    props->text_panel_alpha = entry->props.text_panel_alpha;
-    props->grid_view = entry->props.grid_view;
-
-    if (entry->entry_count > 0 && !browser_reserve_entry_capacity(menu, playlist_capacity, entry->entry_count)) {
-        playlist_props_free(props);
-        browser_list_free(menu);
-        menu->browser.playlist = true;
-        return false;
-    }
-
-    for (int i = 0; i < entry->entry_count; i++) {
-        if (!playlist_append_rom_entry(menu, entry->entry_paths[i], playlist_capacity)) {
-            playlist_props_free(props);
-            browser_list_free(menu);
-            menu->browser.playlist = true;
-            return false;
-        }
-    }
-
-    return true;
-}
-
-static void playlist_mem_cache_save(
-    menu_t *menu,
-    const char *playlist_path,
-    uint64_t content_hash,
-    const playlist_props_t *props
-) {
-    if (!menu || !playlist_path || !content_hash) {
-        return;
-    }
-
-    const char **entry_paths = calloc((size_t)menu->browser.entries, sizeof(char *));
-    if (!entry_paths && menu->browser.entries > 0) {
-        return;
-    }
-    for (int i = 0; i < menu->browser.entries; i++) {
-        entry_paths[i] = menu->browser.list[i].path ? menu->browser.list[i].path : "";
-    }
-
-    playlist_mem_cache_store(
-        playlist_path,
-        content_hash,
-        props,
-        entry_paths,
-        menu->browser.entries
-    );
-
-    free(entry_paths);
-}
-
-static void playlist_recent_init(menu_t *menu) {
-    if (!menu || playlist_recent_loaded) {
-        return;
-    }
-
-    playlist_recent_file_path[0] = '\0';
-    path_t *recent_path = path_init(menu->storage_prefix, PLAYLIST_RECENT_FILE);
-    if (!recent_path) {
-        return;
-    }
-    snprintf(playlist_recent_file_path, sizeof(playlist_recent_file_path), "%s", path_get(recent_path));
-    path_free(recent_path);
-
-    playlist_recent_count = 0;
-    FILE *f = fopen(playlist_recent_file_path, "rb");
-    if (f) {
-        char line[512];
-        while (playlist_recent_count < (int)PLAYLIST_RECENT_LIMIT && fgets(line, sizeof(line), f) != NULL) {
-            char *trimmed = trim_line(line);
-            if (!trimmed || trimmed[0] == '\0') {
-                continue;
-            }
-            snprintf(playlist_recent_paths[playlist_recent_count], sizeof(playlist_recent_paths[playlist_recent_count]), "%s", trimmed);
-            playlist_recent_count++;
-        }
-        fclose(f);
-    }
-
-    playlist_recent_prewarm_index = 0;
-    playlist_recent_prewarm_cooldown = 3;
-    playlist_recent_loaded = true;
-}
-
-static void playlist_recent_save(void) {
-    if (!playlist_recent_loaded || !playlist_recent_file_path[0]) {
-        return;
-    }
-
-    char tmp_path[sizeof(playlist_recent_file_path) + 4];
-    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", playlist_recent_file_path);
-
-    FILE *f = fopen(tmp_path, "wb");
-    if (!f) {
-        return;
-    }
-    for (int i = 0; i < playlist_recent_count; i++) {
-        if (playlist_recent_paths[i][0] == '\0') {
-            continue;
-        }
-        fprintf(f, "%s\n", playlist_recent_paths[i]);
-    }
-    fclose(f);
-
-    if (!file_rename(tmp_path, playlist_recent_file_path)) {
-        remove(tmp_path);
-    }
-}
-
-static void playlist_recent_remember(const char *playlist_path) {
-    if (!playlist_recent_loaded || !playlist_path || !playlist_path[0]) {
-        return;
-    }
-
-    int found = -1;
-    for (int i = 0; i < playlist_recent_count; i++) {
-        if (strcmp(playlist_recent_paths[i], playlist_path) == 0) {
-            found = i;
-            break;
-        }
-    }
-
-    if (found == 0) {
-        return;
-    }
-
-    int limit = playlist_recent_count;
-    if (found < 0 && limit < (int)PLAYLIST_RECENT_LIMIT) {
-        limit++;
-    }
-
-    for (int i = (found > 0) ? found : limit - 1; i > 0; i--) {
-        snprintf(playlist_recent_paths[i], sizeof(playlist_recent_paths[i]), "%s", playlist_recent_paths[i - 1]);
-    }
-    snprintf(playlist_recent_paths[0], sizeof(playlist_recent_paths[0]), "%s", playlist_path);
-    playlist_recent_count = limit;
-
-    playlist_recent_save();
-    playlist_recent_prewarm_index = 0;
-    playlist_recent_prewarm_cooldown = 3;
-}
-
-static bool playlist_mem_cache_prewarm_from_disk(menu_t *menu, const char *playlist_path) {
-    if (!menu || !playlist_path || !playlist_path[0]) {
-        return false;
-    }
-
-    char *cache_path = playlist_cache_build_path(menu, playlist_path);
-    if (!cache_path) {
-        return false;
-    }
-
-    FILE *f = fopen(cache_path, "rb");
-    free(cache_path);
-    if (!f) {
-        return false;
-    }
-
-    playlist_cache_header_t header = {0};
-    bool ok = (fread(&header, sizeof(header), 1, f) == 1);
-    ok = ok && (header.magic == PLAYLIST_CACHE_MAGIC);
-    ok = ok && (header.version == PLAYLIST_CACHE_VERSION);
-    ok = ok && (header.content_hash != 0);
-    ok = ok && (header.entry_count < 65536u);
-    if (!ok) {
-        fclose(f);
-        return false;
-    }
-
-    if (playlist_mem_cache_find(playlist_path, header.content_hash)) {
-        fclose(f);
-        return true;
-    }
-
-    playlist_props_t props = PLAYLIST_PROPS_DEFAULT;
-    char **entry_paths = NULL;
-
-    ok = playlist_cache_read_string(f, &props.theme) &&
-         playlist_cache_read_string(f, &props.bgm) &&
-         playlist_cache_read_string(f, &props.bg) &&
-         playlist_cache_read_string(f, &props.screensaver_logo);
-    if (ok) {
-        props.viz_style = header.viz_style;
-        props.viz_intensity = header.viz_intensity;
-        props.text_panel_enabled = header.text_panel_enabled;
-        props.text_panel_alpha = header.text_panel_alpha;
-        props.grid_view = header.grid_view_enabled;
-    }
-    if (ok && header.entry_count > 0) {
-        entry_paths = calloc((size_t)header.entry_count, sizeof(char *));
-        ok = (entry_paths != NULL);
-    }
-    for (uint32_t i = 0; ok && i < header.entry_count; i++) {
-        ok = playlist_cache_read_string(f, &entry_paths[i]) && entry_paths[i] != NULL;
-    }
-    fclose(f);
-
-    if (ok) {
-        const char * const *paths_const = (const char * const *)entry_paths;
-        ok = playlist_mem_cache_store(
-            playlist_path,
-            header.content_hash,
-            &props,
-            paths_const,
-            (int)header.entry_count
-        );
-    }
-
-    playlist_props_free(&props);
-    if (entry_paths) {
-        for (uint32_t i = 0; i < header.entry_count; i++) {
-            free(entry_paths[i]);
-        }
-    }
-    free(entry_paths);
-    return ok;
-}
-
-static void playlist_recent_prewarm_tick(menu_t *menu) {
-    if (!menu || !playlist_recent_loaded || playlist_recent_count <= 0) {
-        return;
-    }
-    if (playlist_recent_prewarm_index >= playlist_recent_count) {
-        return;
-    }
-    if (png_decoder_is_busy()) {
-        return;
-    }
-    if (playlist_recent_prewarm_cooldown > 0) {
-        playlist_recent_prewarm_cooldown--;
-        return;
-    }
-
-    const char *path = playlist_recent_paths[playlist_recent_prewarm_index];
-    if (path && path[0] != '\0') {
-        playlist_mem_cache_prewarm_from_disk(menu, path);
-    }
-    playlist_recent_prewarm_index++;
-    playlist_recent_prewarm_cooldown = 3;
-}
-
-static bool playlist_cache_write_string(FILE *f, const char *value) {
-    uint32_t len = (value && value[0] != '\0') ? (uint32_t)strlen(value) : 0;
-    if (fwrite(&len, sizeof(len), 1, f) != 1) {
-        return false;
-    }
-    if (len > 0 && fwrite(value, 1, len, f) != len) {
-        return false;
-    }
-    return true;
-}
-
-static bool playlist_cache_read_string(FILE *f, char **out) {
-    uint32_t len = 0;
-    if (out) {
-        *out = NULL;
-    }
-    if (fread(&len, sizeof(len), 1, f) != 1) {
-        return false;
-    }
-    if (len == 0) {
-        return true;
-    }
-    if (len > 65536u) {
-        return false;
-    }
-    char *value = calloc(1, (size_t)len + 1);
-    if (!value) {
-        return false;
-    }
-    if (fread(value, 1, len, f) != len) {
-        free(value);
-        return false;
-    }
-    if (out) {
-        *out = value;
-    } else {
-        free(value);
-    }
-    return true;
-}
-
-static char *playlist_cache_build_path(menu_t *menu, const char *playlist_path) {
-    if (!menu || !playlist_path || !playlist_path[0]) {
-        return NULL;
-    }
-
-    path_t *cache_dir = path_init(menu->storage_prefix, PLAYLIST_CACHE_DIR);
-    if (!cache_dir) {
-        return NULL;
-    }
-    if (directory_create(path_get(cache_dir))) {
-        path_free(cache_dir);
-        return NULL;
-    }
-
-    uint64_t hash = fnv1a64_str(playlist_path);
-    char file_name[40];
-    snprintf(file_name, sizeof(file_name), "pl_%016" PRIx64 ".cache", hash);
-    path_push(cache_dir, file_name);
-
-    char *out = strdup(path_get(cache_dir));
-    path_free(cache_dir);
-    return out;
-}
-
-static bool playlist_cache_try_load(
-    menu_t *menu,
-    const char *playlist_path,
-    uint64_t content_hash,
-    size_t file_size,
-    int *playlist_capacity,
-    playlist_props_t *props,
-    const char **cache_source
-) {
-    if (!menu || !playlist_path || !content_hash) {
-        return false;
-    }
-
-    if (playlist_mem_cache_try_load(
-            menu,
-            playlist_path,
-            content_hash,
-            playlist_capacity,
-            props)) {
-        if (cache_source) {
-            *cache_source = "memory";
-        }
-        return true;
-    }
-
-    if (!playlist_should_use_disk_cache(file_size, 0)) {
-        return false;
-    }
-
-    char *cache_path = playlist_cache_build_path(menu, playlist_path);
-    if (!cache_path) {
-        return false;
-    }
-
-    FILE *f = fopen(cache_path, "rb");
-    free(cache_path);
-    if (!f) {
-        return false;
-    }
-
-    playlist_cache_header_t header = {0};
-    bool ok = (fread(&header, sizeof(header), 1, f) == 1);
-    ok = ok && (header.magic == PLAYLIST_CACHE_MAGIC);
-    ok = ok && (header.version == PLAYLIST_CACHE_VERSION);
-    ok = ok && (header.content_hash == content_hash);
-    ok = ok && (header.entry_count < 65536u);
-    if (!ok) {
-        fclose(f);
-        return false;
-    }
-
-    props->viz_style = header.viz_style;
-    props->viz_intensity = header.viz_intensity;
-    props->text_panel_enabled = header.text_panel_enabled;
-    props->text_panel_alpha = header.text_panel_alpha;
-    props->grid_view = header.grid_view_enabled;
-
-    if (!playlist_cache_read_string(f, &props->theme) ||
-        !playlist_cache_read_string(f, &props->bgm) ||
-        !playlist_cache_read_string(f, &props->bg) ||
-        !playlist_cache_read_string(f, &props->screensaver_logo)) {
-        goto fail;
-    }
-
-    if (header.entry_count > 0 && !browser_reserve_entry_capacity(menu, playlist_capacity, (int)header.entry_count)) {
-        goto fail;
-    }
-
-    for (uint32_t i = 0; i < header.entry_count; i++) {
-        char *entry_path = NULL;
-        if (!playlist_cache_read_string(f, &entry_path) || !entry_path) {
-            free(entry_path);
-            goto fail;
-        }
-        if (!playlist_append_rom_entry(menu, entry_path, playlist_capacity)) {
-            free(entry_path);
-            goto fail;
-        }
-        free(entry_path);
-    }
-
-    fclose(f);
-    playlist_mem_cache_save(
-        menu,
-        playlist_path,
-        content_hash,
-        props
-    );
-    if (cache_source) {
-        *cache_source = "disk";
-    }
-    return true;
-
-fail:
-    fclose(f);
-    playlist_props_free(props);
-    browser_list_free(menu);
-    menu->browser.playlist = true;
-    return false;
-}
-
-static void playlist_cache_save(
-    menu_t *menu,
-    const char *playlist_path,
-    uint64_t content_hash,
-    size_t file_size,
-    const playlist_props_t *props
-) {
-    if (!menu || !playlist_path || !content_hash || menu->browser.entries < 0) {
-        return;
-    }
-
-    if (!playlist_should_use_disk_cache(file_size, menu->browser.entries)) {
-        return;
-    }
-
-    char *cache_path = playlist_cache_build_path(menu, playlist_path);
-    if (!cache_path) {
-        return;
-    }
-
-    FILE *f = fopen(cache_path, "wb");
-    free(cache_path);
-    if (!f) {
-        return;
-    }
-
-    playlist_cache_header_t header = {
-        .magic = PLAYLIST_CACHE_MAGIC,
-        .version = PLAYLIST_CACHE_VERSION,
-        .source_size = (uint64_t)file_size,
-        .source_mtime = 0,
-        .content_hash = content_hash,
-        .entry_count = (uint32_t)menu->browser.entries,
-        .viz_style = props->viz_style,
-        .viz_intensity = props->viz_intensity,
-        .text_panel_enabled = props->text_panel_enabled,
-        .text_panel_alpha = props->text_panel_alpha,
-        .grid_view_enabled = props->grid_view,
-    };
-
-    bool ok = (fwrite(&header, sizeof(header), 1, f) == 1);
-    ok = ok && playlist_cache_write_string(f, props->theme);
-    ok = ok && playlist_cache_write_string(f, props->bgm);
-    ok = ok && playlist_cache_write_string(f, props->bg);
-    ok = ok && playlist_cache_write_string(f, props->screensaver_logo);
-
-    for (int i = 0; ok && i < menu->browser.entries; i++) {
-        const char *entry_path = menu->browser.list[i].path ? menu->browser.list[i].path : "";
-        ok = playlist_cache_write_string(f, entry_path);
-    }
-
-    if (fclose(f) != 0) {
-        ok = false;
-    }
-
-    if (!ok) {
-        char *cache_path_retry = playlist_cache_build_path(menu, playlist_path);
-        if (cache_path_retry) {
-            remove(cache_path_retry);
-            free(cache_path_retry);
-        }
+/** Poll audio if a loop outside of drawing has run for a while since the last poll. */
+static void browser_poll_audio(uint64_t *last_us) {
+    if (get_ticks_us() - *last_us > 5000) {
+        sound_poll();
+        *last_us = get_ticks_us();
     }
 }
 
@@ -911,19 +192,64 @@ typedef struct {
     smart_playlist_sort_t sort;
 } smart_playlist_query_t;
 
+/** ROM that matched a smart playlist, with what it is sorted by. */
 typedef struct {
     char *path;
-    char *name;
-    char title[ROM_METADATA_NAME_LENGTH];
-    char publisher[ROM_METADATA_AUTHOR_LENGTH];
+    char *sort_key;
     int year;
-    uint32_t random_key;
-} smart_playlist_entry_t;
+} smart_playlist_match_t;
 
-static const smart_playlist_query_t *smart_playlist_sort_query = NULL;
+#define SMART_SCAN_MAX_DEPTH 7
+#define SMART_SCAN_SLICE_US 15000
 
-static char *normalize_path (const char *path);
+/**
+ * Search for a smart playlist, continued a slice per frame by view_browser_display.
+ * It opens every ROM under the search roots, which takes seconds on a full card.
+ */
+typedef struct {
+    path_t *playlist;
+    uint64_t content_hash;
+    smart_playlist_query_t query;
+    int next_root;
+    path_t *path;
+    int depth;
+    DIR dirs[SMART_SCAN_MAX_DEPTH];
+    rom_info_t rom_info;
+    smart_playlist_match_t *matches;
+    int count;
+    int capacity;
+} smart_scan_t;
+
+static smart_scan_t *smart_scan = NULL;
+
+#define SMART_RESULTS_SLOTS 4
+#define SMART_RESULTS_MAX_BYTES (256 * 1024)
+
+/** Finished search. Kept until a folder is reloaded, because files may have changed then. */
+typedef struct {
+    char *playlist_path;
+    uint64_t content_hash;
+    char **paths;
+    int count;
+    size_t bytes;
+    uint32_t last_used;
+} smart_results_t;
+
+static smart_results_t smart_results[SMART_RESULTS_SLOTS];
+static uint32_t smart_results_tick = 0;
+
+/** Contents of an M3U file. */
+typedef struct {
+    playlist_props_t props;
+    smart_playlist_query_t query;
+    char **paths;
+    int count;
+    int capacity;
+} playlist_t;
+
 static char *trim_line (char *line);
+static void smart_scan_cancel(void);
+static void smart_results_clear(void);
 static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len);
 static int random_candidate_compare_underplayed(const void *a, const void *b);
 static int random_candidate_compare_smart(const void *a, const void *b);
@@ -932,6 +258,7 @@ static char *browser_entry_path(menu_t *menu, int index);
 static bool path_is_favorite(menu_t *menu, const char *path);
 static int browser_pick_random_index(menu_t *menu);
 static bool browser_picker_is_active(menu_t *menu);
+static void browser_save_settings(menu_t *menu);
 static bool browser_is_picker_root(menu_t *menu);
 static void browser_close_picker(menu_t *menu, menu_mode_t next_mode);
 static bool browser_try_pick_menu_music_file(menu_t *menu);
@@ -942,17 +269,6 @@ static bool browser_64dd_picker_entry_visible(menu_t *menu, path_t *directory, d
 static void browser_restore_playlist_overrides(menu_t *menu);
 static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_t *props);
 static void browser_apply_playlist_overrides_deferred(menu_t *menu);
-static bool playlist_append_rom_entry(menu_t *menu, const char *normalized_path, int *capacity);
-static bool playlist_prepend_text_entry(menu_t *menu, const char *entry_path, int *capacity);
-static char *playlist_find_context_text_path(path_t *playlist_path);
-static bool playlist_append_rom_entry_unique(menu_t *menu, const char *normalized_path, int *capacity);
-static char *playlist_cache_build_path(menu_t *menu, const char *playlist_path);
-static bool playlist_cache_try_load(menu_t *menu, const char *playlist_path,
-    uint64_t content_hash, size_t file_size, int *playlist_capacity,
-    playlist_props_t *props, const char **cache_source);
-static void playlist_cache_save(menu_t *menu, const char *playlist_path,
-    uint64_t content_hash, size_t file_size, const playlist_props_t *props);
-
 typedef struct {
     bool active;
     bool theme_applied;
@@ -972,112 +288,13 @@ typedef struct {
     bool background_applied;
     bool background_loading;
     char *background_path;
-    bool background_deferred;
+    enum { BACKGROUND_IDLE, BACKGROUND_TRY_CACHE, BACKGROUND_TRY_DECODE } background_step;
     bool grid_view_applied;
     bool saved_grid_view_enabled;
     int deferred_heavy_frames;
 } playlist_override_state_t;
 
 static playlist_override_state_t playlist_override = {0};
-
-typedef struct {
-    int frames_left;
-    char line1[64];
-    char line2[128];
-} playlist_toast_t;
-
-typedef struct {
-    bool valid;
-    char source[12];
-    uint32_t open_ms;
-    uint32_t parse_ms;
-    uint32_t smart_ms;
-    uint32_t cache_save_ms;
-    uint32_t bg_cache_ms;
-    uint32_t bg_decode_queue_ms;
-    uint32_t bgm_reload_ms;
-    uint32_t logo_reload_ms;
-    int entries;
-} playlist_perf_t;
-
-static playlist_toast_t playlist_toast = {0};
-static playlist_perf_t playlist_perf = {0};
-
-static uint32_t elapsed_ms(uint64_t start_us) {
-    uint64_t now_us = get_ticks_us();
-    if (now_us <= start_us) {
-        return 0;
-    }
-    return (uint32_t)((now_us - start_us) / 1000ULL);
-}
-
-static void playlist_perf_reset(void) {
-    memset(&playlist_perf, 0, sizeof(playlist_perf));
-}
-
-static void playlist_toast_show_perf(menu_t *menu) {
-    if (!menu || !playlist_perf.valid) {
-        return;
-    }
-
-    const char *title = menu->browser.directory ? file_basename(path_get(menu->browser.directory)) : "Playlist";
-    snprintf(playlist_toast.line1, sizeof(playlist_toast.line1), "%s", title ? title : "Playlist");
-
-    char extra[48] = "";
-    if (playlist_perf.smart_ms > 0) {
-        snprintf(extra, sizeof(extra), " | smart %lums", (unsigned long)playlist_perf.smart_ms);
-    } else if (playlist_perf.parse_ms > 0) {
-        snprintf(extra, sizeof(extra), " | parse %lums", (unsigned long)playlist_perf.parse_ms);
-    }
-
-    snprintf(
-        playlist_toast.line2,
-        sizeof(playlist_toast.line2),
-        "%s %lums | %d entries%s",
-        playlist_perf.source[0] ? playlist_perf.source : "open",
-        (unsigned long)playlist_perf.open_ms,
-        playlist_perf.entries,
-        extra
-    );
-    playlist_toast.frames_left = 180;
-}
-
-static void playlist_perf_commit(menu_t *menu, const char *source, uint32_t open_ms, uint32_t parse_ms, uint32_t smart_ms, uint32_t cache_save_ms, int entries) {
-    playlist_perf.valid = true;
-    snprintf(playlist_perf.source, sizeof(playlist_perf.source), "%s", source ? source : "open");
-    playlist_perf.open_ms = open_ms;
-    playlist_perf.parse_ms = parse_ms;
-    playlist_perf.smart_ms = smart_ms;
-    playlist_perf.cache_save_ms = cache_save_ms;
-    playlist_perf.entries = entries;
-    playlist_perf.bgm_reload_ms = 0;
-    playlist_perf.logo_reload_ms = 0;
-    playlist_perf.bg_cache_ms = 0;
-    playlist_perf.bg_decode_queue_ms = 0;
-
-    debugf(
-        "Playlist perf: %s open=%lums parse=%lums smart=%lums cache_save=%lums entries=%d path=%s\n",
-        playlist_perf.source,
-        (unsigned long)playlist_perf.open_ms,
-        (unsigned long)playlist_perf.parse_ms,
-        (unsigned long)playlist_perf.smart_ms,
-        (unsigned long)playlist_perf.cache_save_ms,
-        playlist_perf.entries,
-        menu && menu->browser.directory ? path_get(menu->browser.directory) : "(null)"
-    );
-
-    playlist_toast_show_perf(menu);
-}
-
-static bool playlist_should_use_disk_cache(size_t file_size, int entry_count) {
-    if (file_size < PLAYLIST_DISK_CACHE_MIN_SOURCE_BYTES) {
-        return false;
-    }
-    if (entry_count > 0 && entry_count < PLAYLIST_DISK_CACHE_MIN_ENTRIES) {
-        return false;
-    }
-    return true;
-}
 
 static bool path_is_hidden (path_t *path) {
     char *stripped_path = strip_fs_prefix(path_get(path));
@@ -1321,6 +538,10 @@ static int compare_entry_reverse (const void *pa, const void *pb) {
     return compare_entry(pb, pa);
 }
 
+static int compare_entry_index (const void *pa, const void *pb) {
+    return ((const entry_t *) (pa))->index - ((const entry_t *) (pb))->index;
+}
+
 static void browser_apply_sort (menu_t *menu) {
     if ((menu->browser.entries <= 1) || (menu->browser.list == NULL)) {
         return;
@@ -1340,11 +561,11 @@ static void browser_apply_sort (menu_t *menu) {
             break;
         case BROWSER_SORT_CUSTOM:
         default:
+            qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry_index);
             break;
     }
 
     if (menu->browser.playlist) {
-        browser_grid_reset_meta_index(menu);
         browser_grid_clear();
     }
 
@@ -1551,7 +772,7 @@ static int browser_pick_random_index(menu_t *menu) {
 
     if (count == 0 && mode != RANDOM_MODE_ANY_GAME) {
         menu->settings.browser_random_mode = RANDOM_MODE_ANY_GAME;
-        settings_save(&menu->settings);
+        browser_save_settings(menu);
         free(candidates);
         return browser_pick_random_index(menu);
     }
@@ -1591,9 +812,7 @@ static int browser_pick_random_index(menu_t *menu) {
 }
 
 static void browser_list_free (menu_t *menu) {
-    browser_grid_reset_meta_index(menu);
     browser_grid_clear();
-    playlist_active_clear();
 
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
@@ -1620,9 +839,8 @@ void view_browser_deinit (menu_t *menu) {
         return;
     }
     browser_list_free(menu);
-    for (size_t i = 0; i < PLAYLIST_MEM_CACHE_ENTRIES; i++) {
-        playlist_mem_cache_entry_clear(&playlist_mem_cache[i]);
-    }
+    smart_scan_cancel();
+    smart_results_clear();
 }
 
 static bool load_archive (menu_t *menu) {
@@ -1634,14 +852,19 @@ static bool load_archive (menu_t *menu) {
     }
 
     menu->browser.archive = true;
-    menu->browser.entries = (int32_t)mz_zip_reader_get_num_files(&menu->browser.zip);
-    menu->browser.list = malloc(menu->browser.entries * sizeof(entry_t));
+    mz_uint file_count = mz_zip_reader_get_num_files(&menu->browser.zip);
+    if (file_count > BROWSER_MAX_ENTRIES) {
+        browser_list_free(menu);
+        return true;
+    }
+    menu->browser.list = calloc(file_count + 1, sizeof(entry_t));
     if (!menu->browser.list) {
         browser_list_free(menu);
         return true;
     }
 
-    for (int32_t i = 0; i < menu->browser.entries; i++) {
+    // Count entries as they are filled, browser_list_free frees that many.
+    for (int32_t i = 0; i < (int32_t)file_count; i++) {
         entry_t *entry = &menu->browser.list[i];
 
         mz_zip_archive_file_stat info;
@@ -1660,6 +883,7 @@ static bool load_archive (menu_t *menu) {
         entry->type = ENTRY_TYPE_ARCHIVED;
         entry->size = info.m_uncomp_size;
         entry->index = i;
+        menu->browser.entries++;
     }
 
     if (menu->browser.entries > 0) {
@@ -1695,10 +919,6 @@ static void playlist_background_callback (png_err_t err, surface_t *decoded_imag
     playlist_override.background_loading = false;
 
     if (err != PNG_OK) {
-        if (decoded_image) {
-            surface_free(decoded_image);
-            free(decoded_image);
-        }
         return;
     }
 
@@ -1709,38 +929,16 @@ static void playlist_background_callback (png_err_t err, surface_t *decoded_imag
     }
 
     ui_components_background_replace_image_temporary(decoded_image);
-    if (playlist_override.background_path) {
-        ui_components_background_save_temporary_cache(playlist_override.background_path);
-    }
+    ui_components_background_save_temporary_cache(playlist_override.background_path);
     playlist_override.background_applied = true;
 }
 
 void browser_playlist_perf_note_bgm_reload(uint32_t ms) {
-    playlist_perf.bgm_reload_ms = ms;
     debugf("Playlist perf: bgm reload=%lums\n", (unsigned long)ms);
 }
 
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms) {
-    playlist_perf.logo_reload_ms = ms;
     debugf("Playlist perf: screensaver logo reload=%lums\n", (unsigned long)ms);
-}
-
-static void playlist_toast_draw(void) {
-    if (playlist_toast.frames_left <= 0) {
-        return;
-    }
-
-    int x0 = 28;
-    int x1 = display_get_width() - 28;
-    int y0 = 46;
-    int y1 = y0 + 44;
-
-    ui_components_box_draw(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, 0xA8));
-    ui_components_border_draw(x0, y0, x1, y1);
-    rdpq_text_printf(&(rdpq_textparms_t){ .width = x1 - x0 - 12, .height = 18 },
-                     FNT_DEFAULT, x0 + 6, y0 + 6, "^%02X%s", STL_YELLOW, playlist_toast.line1);
-    rdpq_text_printf(&(rdpq_textparms_t){ .width = x1 - x0 - 12, .height = 18, .wrap = WRAP_ELLIPSES },
-                     FNT_DEFAULT, x0 + 6, y0 + 24, "%s", playlist_toast.line2);
 }
 
 static int playlist_theme_id_from_string(const char *value) {
@@ -1765,23 +963,7 @@ static int playlist_theme_id_from_string(const char *value) {
 }
 
 static char *playlist_resolve_path(menu_t *menu, path_t *playlist_dir, const char *raw_path) {
-    if (!menu || !playlist_dir || !raw_path || !raw_path[0]) {
-        return NULL;
-    }
-
-    path_t *resolved = NULL;
-    if (strstr(raw_path, ":/") != NULL) {
-        resolved = path_create(raw_path);
-    } else if (raw_path[0] == '/') {
-        resolved = path_init(menu->storage_prefix, (char *)raw_path);
-    } else {
-        resolved = path_clone(playlist_dir);
-        path_push(resolved, (char *)raw_path);
-    }
-
-    char *normalized = normalize_path(path_get(resolved));
-    path_free(resolved);
-    return normalized;
+    return path_resolve(menu->storage_prefix, path_get(playlist_dir), raw_path);
 }
 
 static void smart_playlist_query_init(smart_playlist_query_t *query) {
@@ -1969,12 +1151,7 @@ static void smart_playlist_title_from_rom_info(const rom_info_t *rom_info, char 
     out[len] = '\0';
 }
 
-static bool smart_playlist_matches(menu_t *menu, const smart_playlist_query_t *query, const char *rom_path, rom_info_t *rom_info, smart_playlist_entry_t *entry_out) {
-    (void)menu;
-    if (!query || !rom_path || !rom_info || !entry_out) {
-        return false;
-    }
-
+static bool smart_playlist_matches(const smart_playlist_query_t *query, const rom_info_t *rom_info) {
     char title[ROM_METADATA_NAME_LENGTH];
     smart_playlist_title_from_rom_info(rom_info, title, sizeof(title));
     const char *publisher = rom_info->metadata.author;
@@ -2058,21 +1235,6 @@ static bool smart_playlist_matches(menu_t *menu, const smart_playlist_query_t *q
         }
     }
 
-    memset(entry_out, 0, sizeof(*entry_out));
-    entry_out->path = strdup(rom_path);
-    if (!entry_out->path) {
-        return false;
-    }
-    entry_out->name = strdup(file_basename(entry_out->path));
-    if (!entry_out->name) {
-        free(entry_out->path);
-        entry_out->path = NULL;
-        return false;
-    }
-    snprintf(entry_out->title, sizeof(entry_out->title), "%s", title);
-    snprintf(entry_out->publisher, sizeof(entry_out->publisher), "%s", publisher);
-    entry_out->year = rom_info->metadata.release_year;
-    entry_out->random_key = random_entry_state = (random_entry_state * 1664525u) + 1013904223u;
     return true;
 }
 
@@ -2080,52 +1242,101 @@ static bool smart_playlist_query_needs_long_description(const smart_playlist_que
     return query && query->description_contains[0] != '\0';
 }
 
-static int smart_playlist_entry_compare(const void *a, const void *b, void *ctx) {
-    const smart_playlist_query_t *query = (const smart_playlist_query_t *)ctx;
-    const smart_playlist_entry_t *lhs = (const smart_playlist_entry_t *)a;
-    const smart_playlist_entry_t *rhs = (const smart_playlist_entry_t *)b;
+static int smart_playlist_compare_path(const void *a, const void *b) {
+    return strcmp(((const smart_playlist_match_t *)a)->path, ((const smart_playlist_match_t *)b)->path);
+}
 
-    if (query->sort == SMART_PLAYLIST_SORT_YEAR) {
-        if (lhs->year < rhs->year) return -1;
-        if (lhs->year > rhs->year) return 1;
-        return strcasecmp(lhs->title, rhs->title);
+static int smart_playlist_compare_key(const void *a, const void *b) {
+    const smart_playlist_match_t *lhs = (const smart_playlist_match_t *)a;
+    const smart_playlist_match_t *rhs = (const smart_playlist_match_t *)b;
+    if (lhs->year != rhs->year) {
+        return (lhs->year < rhs->year) ? -1 : 1;
     }
+    int cmp = strcasecmp(lhs->sort_key, rhs->sort_key);
+    return (cmp != 0) ? cmp : strcmp(lhs->path, rhs->path);
+}
+
+static void smart_playlist_match_free(smart_playlist_match_t *match) {
+    free(match->path);
+    free(match->sort_key);
+}
+
+static bool smart_playlist_match_init(
+    smart_playlist_match_t *match, const smart_playlist_query_t *query, const char *path, const rom_info_t *rom_info
+) {
+    char title[ROM_METADATA_NAME_LENGTH];
+    smart_playlist_title_from_rom_info(rom_info, title, sizeof(title));
+
+    char key[ROM_METADATA_AUTHOR_LENGTH + ROM_METADATA_NAME_LENGTH + 1];
     if (query->sort == SMART_PLAYLIST_SORT_PUBLISHER) {
-        int cmp = strcasecmp(lhs->publisher, rhs->publisher);
-        if (cmp != 0) return cmp;
-        return strcasecmp(lhs->title, rhs->title);
+        // \x01 sorts before any printable character, so a shorter publisher name comes first.
+        snprintf(key, sizeof(key), "%s\x01%s", rom_info->metadata.author, title);
+    } else {
+        snprintf(key, sizeof(key), "%s", title);
     }
-    if (query->sort == SMART_PLAYLIST_SORT_RANDOM) {
-        if (lhs->random_key < rhs->random_key) return -1;
-        if (lhs->random_key > rhs->random_key) return 1;
-        return 0;
-    }
-    return strcasecmp(lhs->title, rhs->title);
-}
 
-static int smart_playlist_entry_compare_wrapper(const void *a, const void *b) {
-    return smart_playlist_entry_compare(a, b, (void *)smart_playlist_sort_query);
-}
-
-static void smart_playlist_entry_free(smart_playlist_entry_t *entry) {
-    if (!entry) {
-        return;
-    }
-    free(entry->path);
-    free(entry->name);
-    memset(entry, 0, sizeof(*entry));
-}
-
-static bool playlist_has_path(menu_t *menu, const char *path) {
-    if (!menu || !path) {
+    match->path = strdup(path);
+    match->sort_key = strdup(key);
+    match->year = (query->sort == SMART_PLAYLIST_SORT_YEAR) ? rom_info->metadata.release_year : 0;
+    if (!match->path || !match->sort_key) {
+        smart_playlist_match_free(match);
         return false;
     }
-    for (int i = 0; i < menu->browser.entries; i++) {
-        if (menu->browser.list[i].path && strcmp(menu->browser.list[i].path, path) == 0) {
-            return true;
+    return true;
+}
+
+static void smart_results_free(smart_results_t *results) {
+    for (int i = 0; i < results->count; i++) {
+        free(results->paths[i]);
+    }
+    free(results->paths);
+    free(results->playlist_path);
+    memset(results, 0, sizeof(*results));
+}
+
+static void smart_results_clear(void) {
+    for (int i = 0; i < SMART_RESULTS_SLOTS; i++) {
+        smart_results_free(&smart_results[i]);
+    }
+}
+
+static smart_results_t *smart_results_find(const char *playlist_path, uint64_t content_hash) {
+    for (int i = 0; i < SMART_RESULTS_SLOTS; i++) {
+        smart_results_t *results = &smart_results[i];
+        if (results->playlist_path && results->content_hash == content_hash &&
+            strcmp(results->playlist_path, playlist_path) == 0) {
+            results->last_used = ++smart_results_tick;
+            return results;
         }
     }
-    return false;
+    return NULL;
+}
+
+/** Store a search result, dropping the least recently used ones to stay in budget. */
+static void smart_results_add(smart_results_t added) {
+    added.last_used = ++smart_results_tick;
+    while (true) {
+        size_t total = added.bytes;
+        smart_results_t *slot = NULL;
+        smart_results_t *oldest = NULL;
+        for (int i = 0; i < SMART_RESULTS_SLOTS; i++) {
+            smart_results_t *results = &smart_results[i];
+            if (!results->playlist_path) {
+                slot = results;
+                continue;
+            }
+            total += results->bytes;
+            if (!oldest || results->last_used < oldest->last_used) {
+                oldest = results;
+            }
+        }
+        // The new one always stays, whatever its size: opening the playlist needs it.
+        if (slot && (total <= SMART_RESULTS_MAX_BYTES || !oldest)) {
+            *slot = added;
+            return;
+        }
+        smart_results_free(oldest);
+    }
 }
 
 static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extra_entries) {
@@ -2134,7 +1345,7 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     }
 
     int needed = menu->browser.entries + extra_entries;
-    if (needed < 0 || needed > 16384) {
+    if (needed < 0 || needed > BROWSER_MAX_ENTRIES) {
         return false;
     }
     if (*capacity >= needed) {
@@ -2144,7 +1355,7 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     int next_capacity = (*capacity > 0) ? *capacity : 16;
     while (next_capacity < needed) {
         next_capacity *= 2;
-        if (next_capacity > 16384) {
+        if (next_capacity > BROWSER_MAX_ENTRIES) {
             return false;
         }
     }
@@ -2159,39 +1370,26 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     return true;
 }
 
-static bool playlist_append_rom_entry(menu_t *menu, const char *normalized_path, int *capacity) {
-    if (!menu || !normalized_path || !normalized_path[0]) {
+/** Append a ROM to the list. Takes ownership of path, also on failure. */
+static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
+    char *name = path ? strdup(file_basename(path)) : NULL;
+    if (!name || !browser_reserve_entry_capacity(menu, capacity, 1)) {
+        free(name);
+        free(path);
         return false;
     }
 
-    if (!browser_reserve_entry_capacity(menu, capacity, 1)) {
-        return false;
-    }
-
-    entry_t *entry = &menu->browser.list[menu->browser.entries++];
-    memset(entry, 0, sizeof(*entry));
-    entry->name = strdup(file_basename((char *)normalized_path));
-    entry->path = strdup(normalized_path);
-    if (!entry->name || !entry->path) {
-        free(entry->name);
-        free(entry->path);
-        memset(entry, 0, sizeof(*entry));
-        menu->browser.entries--;
-        return false;
-    }
-    entry->type = ENTRY_TYPE_ROM;
-    entry->size = -1;
-    entry->index = menu->browser.entries - 1;
-    playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, normalized_path);
-    entry->last_played = pt ? pt->last_played : 0;
+    playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, path);
+    menu->browser.list[menu->browser.entries] = (entry_t) {
+        .name = name,
+        .path = path,
+        .type = ENTRY_TYPE_ROM,
+        .size = -1,
+        .index = menu->browser.entries,
+        .last_played = playtime ? playtime->last_played : 0,
+    };
+    menu->browser.entries++;
     return true;
-}
-
-static bool playlist_append_rom_entry_unique(menu_t *menu, const char *normalized_path, int *capacity) {
-    if (playlist_has_path(menu, normalized_path)) {
-        return true;
-    }
-    return playlist_append_rom_entry(menu, normalized_path, capacity);
 }
 
 static bool playlist_prepend_text_entry(menu_t *menu, const char *entry_path, int *capacity) {
@@ -2265,145 +1463,153 @@ static char *playlist_find_context_text_path(path_t *playlist_path) {
     path_pop(dir);
     path_push(dir, context_name);
 
-    char *normalized = NULL;
-    if (file_exists(path_get(dir))) {
-        normalized = normalize_path(path_get(dir));
-    }
+    char *found = file_exists(path_get(dir)) ? strdup(path_get(dir)) : NULL;
     path_free(dir);
-    return normalized;
+    return found;
 }
 
-static bool smart_playlist_collect_dir(
-    menu_t *menu,
-    path_t *dir_path,
-    const smart_playlist_query_t *query,
-    smart_playlist_entry_t **entries,
-    int *count,
-    int *capacity,
-    int depth
-) {
-    if (!menu || !dir_path || !query || !entries || !count || !capacity || depth > 6) {
+static void smart_scan_cancel(void) {
+    if (!smart_scan) {
+        return;
+    }
+    while (smart_scan->depth > 0) {
+        f_closedir(&smart_scan->dirs[--smart_scan->depth]);
+    }
+    for (int i = 0; i < smart_scan->count; i++) {
+        smart_playlist_match_free(&smart_scan->matches[i]);
+    }
+    free(smart_scan->matches);
+    path_free(smart_scan->path);
+    path_free(smart_scan->playlist);
+    free(smart_scan);
+    smart_scan = NULL;
+}
+
+static bool smart_scan_start(menu_t *menu, const smart_playlist_query_t *query, uint64_t content_hash) {
+    smart_scan_cancel();
+    smart_scan = calloc(1, sizeof(*smart_scan));
+    if (!smart_scan) {
         return false;
     }
-    if (!directory_exists(path_get(dir_path))) {
-        return true;
+    smart_scan->playlist = path_clone(menu->browser.directory);
+    smart_scan->content_hash = content_hash;
+    smart_scan->query = *query;
+    if (smart_scan->query.root_count == 0) {
+        smart_playlist_add_root(&smart_scan->query, menu->storage_prefix);
     }
-
-    dir_t info;
-    int result = dir_findfirst(path_get(dir_path), &info);
-    while (result == 0) {
-        if (info.d_type == DT_DIR) {
-            if (smart_playlist_should_scan_dir(info.d_name)) {
-                path_t *subdir = path_clone_push(dir_path, info.d_name);
-                if (!subdir) {
-                    return false;
-                }
-                bool ok = smart_playlist_collect_dir(menu, subdir, query, entries, count, capacity, depth + 1);
-                path_free(subdir);
-                if (!ok) {
-                    return false;
-                }
-            }
-        } else if (file_has_extensions(info.d_name, n64_rom_extensions)) {
-            path_t *candidate_path = path_clone_push(dir_path, info.d_name);
-            if (!candidate_path) {
-                return false;
-            }
-            char *normalized = normalize_path(path_get(candidate_path));
-            path_free(candidate_path);
-            if (!normalized) {
-                return false;
-            }
-            path_t *rom_path = path_create(normalized);
-            rom_info_t *rom_info = calloc(1, sizeof(rom_info_t));
-            if (!rom_info) {
-                free(normalized);
-                path_free(rom_path);
-                return false;
-            }
-            rom_load_options_t load_options = {
-                .include_config = false,
-                .include_long_description = smart_playlist_query_needs_long_description(query),
-            };
-            sound_poll();
-            if (rom_path && rom_config_load_ex(rom_path, rom_info, &load_options) == ROM_OK) {
-                smart_playlist_entry_t candidate = {0};
-                if (smart_playlist_matches(menu, query, normalized, rom_info, &candidate)) {
-                    int needed = *count + 1;
-                    if (needed > 16384) {
-                        smart_playlist_entry_free(&candidate);
-                        continue;
-                    }
-                    if (*capacity < needed) {
-                        int next_capacity = (*capacity > 0) ? *capacity : 32;
-                        while (next_capacity < needed && next_capacity <= 16384) {
-                            next_capacity *= 2;
-                        }
-                        smart_playlist_entry_t *next = realloc(*entries, (size_t)next_capacity * sizeof(**entries));
-                        if (!next) {
-                            free(normalized);
-                            path_free(rom_path);
-                            free(rom_info);
-                            smart_playlist_entry_free(&candidate);
-                            return false;
-                        }
-                        *entries = next;
-                        *capacity = next_capacity;
-                    }
-                    (*entries)[*count] = candidate;
-                    (*count)++;
-                }
-            }
-            free(rom_info);
-            path_free(rom_path);
-            free(normalized);
-        }
-        result = dir_findnext(path_get(dir_path), &info);
-    }
-
     return true;
 }
 
-static int smart_playlist_entry_compare_path(const void *a, const void *b) {
-    const smart_playlist_entry_t *lhs = (const smart_playlist_entry_t *)a;
-    const smart_playlist_entry_t *rhs = (const smart_playlist_entry_t *)b;
-    const char *lhs_path = lhs->path ? lhs->path : "";
-    const char *rhs_path = rhs->path ? rhs->path : "";
-    return strcmp(lhs_path, rhs_path);
+static void smart_scan_enter_dir(void) {
+    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH &&
+        f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path))) == FR_OK) {
+        smart_scan->depth++;
+    } else if (smart_scan->depth > 0) {
+        path_pop(smart_scan->path);
+    }
 }
 
-static int smart_playlist_deduplicate_entries(smart_playlist_entry_t *entries, int count) {
-    if (!entries || count <= 1) {
-        return count;
+/** Check the ROM at the current path. Returns false when out of memory. */
+static bool smart_scan_check_rom(void) {
+    rom_load_options_t options = {
+        .include_config = false,
+        .include_long_description = smart_playlist_query_needs_long_description(&smart_scan->query),
+    };
+    memset(&smart_scan->rom_info, 0, sizeof(smart_scan->rom_info));
+    if (rom_config_load_ex(smart_scan->path, &smart_scan->rom_info, &options) != ROM_OK ||
+        !smart_playlist_matches(&smart_scan->query, &smart_scan->rom_info) ||
+        smart_scan->count >= BROWSER_MAX_ENTRIES) {
+        return true;
     }
 
-    qsort(entries, (size_t)count, sizeof(*entries), smart_playlist_entry_compare_path);
-
-    int write_index = 1;
-    for (int read_index = 1; read_index < count; read_index++) {
-        if (entries[read_index].path &&
-            entries[write_index - 1].path &&
-            strcmp(entries[write_index - 1].path, entries[read_index].path) == 0) {
-            smart_playlist_entry_free(&entries[read_index]);
-            continue;
+    if (smart_scan->count == smart_scan->capacity) {
+        int capacity = smart_scan->capacity ? smart_scan->capacity * 2 : 32;
+        smart_playlist_match_t *matches = realloc(smart_scan->matches, (size_t)capacity * sizeof(*matches));
+        if (!matches) {
+            return false;
         }
-        if (write_index != read_index) {
-            entries[write_index] = entries[read_index];
-            memset(&entries[read_index], 0, sizeof(entries[read_index]));
-        }
-        write_index++;
+        smart_scan->matches = matches;
+        smart_scan->capacity = capacity;
     }
-
-    return write_index;
+    if (!smart_playlist_match_init(
+            &smart_scan->matches[smart_scan->count], &smart_scan->query, path_get(smart_scan->path), &smart_scan->rom_info)) {
+        return false;
+    }
+    smart_scan->count++;
+    return true;
 }
 
-static void smart_playlist_sort_entries(smart_playlist_entry_t *entries, int count, const smart_playlist_query_t *query) {
-    if (!entries || count <= 1 || !query) {
-        return;
+typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_FAILED } smart_scan_status_t;
+
+/** Look at one folder entry. */
+static smart_scan_status_t smart_scan_step(void) {
+    if (smart_scan->depth == 0) {
+        if (smart_scan->next_root >= smart_scan->query.root_count) {
+            return SMART_SCAN_DONE;
+        }
+        path_free(smart_scan->path);
+        smart_scan->path = path_create(smart_scan->query.roots[smart_scan->next_root++]);
+        smart_scan_enter_dir();
+        return SMART_SCAN_RUNNING;
     }
-    smart_playlist_sort_query = query;
-    qsort(entries, (size_t)count, sizeof(*entries), smart_playlist_entry_compare_wrapper);
-    smart_playlist_sort_query = NULL;
+
+    FILINFO info;
+    DIR *dir = &smart_scan->dirs[smart_scan->depth - 1];
+    if (f_readdir(dir, &info) != FR_OK || info.fname[0] == '\0') {
+        f_closedir(dir);
+        if (--smart_scan->depth > 0) {
+            path_pop(smart_scan->path);
+        }
+    } else if (info.fattrib & AM_DIR) {
+        if (smart_playlist_should_scan_dir(info.fname)) {
+            path_push(smart_scan->path, info.fname);
+            smart_scan_enter_dir();
+        }
+    } else if (file_has_extensions(info.fname, n64_rom_extensions)) {
+        path_push(smart_scan->path, info.fname);
+        bool ok = smart_scan_check_rom();
+        path_pop(smart_scan->path);
+        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_FAILED;
+    }
+    return SMART_SCAN_RUNNING;
+}
+
+/** Sort the matches, drop the ones found under two roots and hand them to the results cache. */
+static bool smart_scan_store_results(void) {
+    smart_results_t results = {
+        .playlist_path = strdup(path_get(smart_scan->playlist)),
+        .content_hash = smart_scan->content_hash,
+        .paths = malloc(((size_t)smart_scan->count + 1) * sizeof(char *)),
+    };
+    if (!results.playlist_path || !results.paths) {
+        free(results.playlist_path);
+        free(results.paths);
+        return false;
+    }
+
+    smart_playlist_match_t *matches = smart_scan->matches;
+    int unique = 0;
+    if (smart_scan->count > 0) {
+        qsort(matches, (size_t)smart_scan->count, sizeof(*matches), smart_playlist_compare_path);
+        for (int i = 0; i < smart_scan->count; i++) {
+            if (unique > 0 && strcmp(matches[unique - 1].path, matches[i].path) == 0) {
+                smart_playlist_match_free(&matches[i]);
+            } else {
+                matches[unique++] = matches[i];
+            }
+        }
+        qsort(matches, (size_t)unique, sizeof(*matches), smart_playlist_compare_key);
+    }
+
+    for (int i = 0; i < unique; i++) {
+        results.paths[i] = matches[i].path;
+        results.bytes += strlen(matches[i].path) + 1 + sizeof(char *);
+        free(matches[i].sort_key);
+    }
+    results.count = unique;
+    smart_scan->count = 0;
+    smart_results_add(results);
+    return true;
 }
 
 static void playlist_parse_directive(menu_t *menu, path_t *playlist_dir, const char *line, playlist_props_t *props, smart_playlist_query_t *smart_query) {
@@ -2676,7 +1882,16 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
     free(playlist_override.pending_screensaver_logo_path);
     free(playlist_override.saved_screensaver_logo_file);
     memset(&playlist_override, 0, sizeof(playlist_override));
-    playlist_toast.frames_left = 0;
+}
+
+/** Save the settings without a screensaver logo that only belongs to the open playlist. */
+static void browser_save_settings(menu_t *menu) {
+    char *logo = menu->settings.screensaver_logo_file;
+    if (playlist_override.screensaver_logo_applied) {
+        menu->settings.screensaver_logo_file = playlist_override.saved_screensaver_logo_file;
+    }
+    settings_save(&menu->settings);
+    menu->settings.screensaver_logo_file = logo;
 }
 
 static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_t *props) {
@@ -2712,7 +1927,10 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
         playlist_override.theme_applied = true;
     }
 
-    if (want_bgm) {
+    // Restarting the track that already plays would only add a gap.
+    bool same_bgm = want_bgm && !menu->runtime_bgm_override_file && menu->settings.bgm_file &&
+        strcmp(menu->settings.bgm_file, strip_fs_prefix(props->bgm)) == 0;
+    if (want_bgm && !same_bgm) {
         free(playlist_override.pending_bgm_path);
         playlist_override.pending_bgm_path = strdup(props->bgm);
     }
@@ -2745,19 +1963,12 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
     if (want_bg) {
         free(playlist_override.background_path);
         playlist_override.background_path = strdup(props->bg);
-        playlist_override.background_deferred = (playlist_override.background_path != NULL);
+        playlist_override.background_step = playlist_override.background_path ? BACKGROUND_TRY_CACHE : BACKGROUND_IDLE;
     }
 
-    // Disabled for now: too intrusive during normal browsing.
-    (void)want_theme;
-    (void)want_bgm;
-    (void)want_bg;
-    (void)want_viz_style;
-    (void)want_viz_intensity;
-    if (playlist_override.pending_bgm_path || playlist_override.pending_screensaver_logo_path || playlist_override.background_deferred) {
+    if (playlist_override.pending_bgm_path || playlist_override.pending_screensaver_logo_path || playlist_override.background_path) {
         playlist_override.deferred_heavy_frames = 1;
     }
-    playlist_toast.frames_left = 0;
 }
 
 static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
@@ -2770,31 +1981,31 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
         return;
     }
 
-    if (playlist_override.background_deferred && playlist_override.background_path) {
-        uint64_t start_us = get_ticks_us();
+    if (playlist_override.pending_bgm_path) {
+        free(menu->runtime_bgm_override_file);
+        menu->runtime_bgm_override_file = playlist_override.pending_bgm_path;
+        playlist_override.pending_bgm_path = NULL;
+        menu->bgm_reload_requested = true;
+        playlist_override.bgm_applied = true;
+        return;
+    }
+
+    if (playlist_override.background_step == BACKGROUND_TRY_CACHE) {
         if (ui_components_background_load_temporary_cached(playlist_override.background_path)) {
             playlist_override.background_applied = true;
-            playlist_override.background_deferred = false;
-            playlist_perf.bg_cache_ms = elapsed_ms(start_us);
-            debugf("Playlist perf: background cache load=%lums path=%s\n", (unsigned long)playlist_perf.bg_cache_ms, playlist_override.background_path);
-            return;
+            playlist_override.background_step = BACKGROUND_IDLE;
+        } else {
+            playlist_override.background_step = BACKGROUND_TRY_DECODE;
         }
-        if (!png_decoder_is_busy()) {
-            start_us = get_ticks_us();
-            png_err_t err = png_decoder_start(
-                playlist_override.background_path,
-                640,
-                480,
-                playlist_background_callback,
-                NULL
-            );
-            if (err == PNG_OK) {
-                playlist_override.background_loading = true;
-                playlist_override.background_deferred = false;
-                playlist_perf.bg_decode_queue_ms = elapsed_ms(start_us);
-                debugf("Playlist perf: background decode queued=%lums path=%s\n", (unsigned long)playlist_perf.bg_decode_queue_ms, playlist_override.background_path);
-            }
-        }
+        return;
+    }
+
+    // The decoder may still be busy with boxart, wait for it.
+    if (playlist_override.background_step == BACKGROUND_TRY_DECODE && !png_decoder_is_busy()) {
+        png_err_t err = png_decoder_start(playlist_override.background_path, 640, 480, playlist_background_callback, NULL);
+        playlist_override.background_loading = (err == PNG_OK);
+        // A missing or broken file will not get better, do not try it again every frame.
+        playlist_override.background_step = BACKGROUND_IDLE;
         return;
     }
 
@@ -2817,378 +2028,198 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
         playlist_override.pending_screensaver_logo_path = NULL;
         return;
     }
-
-    if (playlist_override.pending_bgm_path) {
-        if (menu->runtime_bgm_override_file &&
-            strcmp(menu->runtime_bgm_override_file, playlist_override.pending_bgm_path) == 0) {
-            free(playlist_override.pending_bgm_path);
-            playlist_override.pending_bgm_path = NULL;
-            return;
-        }
-        free(menu->runtime_bgm_override_file);
-        menu->runtime_bgm_override_file = strdup(playlist_override.pending_bgm_path);
-        menu->bgm_reload_requested = true;
-        playlist_override.bgm_applied = (menu->runtime_bgm_override_file != NULL);
-        free(playlist_override.pending_bgm_path);
-        playlist_override.pending_bgm_path = NULL;
-    }
 }
 
-static bool smart_playlist_execute(menu_t *menu, smart_playlist_query_t *query, int *playlist_capacity) {
-    if (!query->enabled) {
-        return true;
+/** Read a whole M3U file. Returns NULL on any error. */
+static char *playlist_read_file(const char *path, size_t *size) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return NULL;
     }
+    setbuf(f, NULL);
 
-    smart_playlist_entry_t *generated = NULL;
-    int generated_count = 0;
-    int generated_capacity = 0;
-
-    if (query->root_count == 0) {
-        path_t *default_root = path_init(menu->storage_prefix, "/");
-        if (!default_root) {
-            return false;
+    char *text = NULL;
+    struct stat st;
+    if (fstat(fileno(f), &st) == 0 && st.st_size > 0 && st.st_size < 65536) {
+        *size = (size_t)st.st_size;
+        text = malloc(*size + 1);
+        if (text && fread(text, 1, *size, f) != *size) {
+            free(text);
+            text = NULL;
         }
-        smart_playlist_add_root(query, path_get(default_root));
-        path_free(default_root);
-    }
-
-    for (int i = 0; i < query->root_count; i++) {
-        path_t *root = path_create(query->roots[i]);
-        if (!root) {
-            continue;
-        }
-        bool ok = smart_playlist_collect_dir(menu, root, query, &generated, &generated_count, &generated_capacity, 0);
-        path_free(root);
-        if (!ok) {
-            for (int j = 0; j < generated_count; j++) {
-                smart_playlist_entry_free(&generated[j]);
-            }
-            free(generated);
-            return false;
+        if (text) {
+            text[*size] = '\0';
         }
     }
-
-    generated_count = smart_playlist_deduplicate_entries(generated, generated_count);
-    smart_playlist_sort_entries(generated, generated_count, query);
-    for (int i = 0; i < generated_count; i++) {
-        if (!playlist_append_rom_entry_unique(menu, generated[i].path, playlist_capacity)) {
-            for (int j = i; j < generated_count; j++) {
-                smart_playlist_entry_free(&generated[j]);
-            }
-            free(generated);
-            return false;
-        }
-        smart_playlist_entry_free(&generated[i]);
-    }
-    free(generated);
-    return true;
+    fclose(f);
+    return text;
 }
 
-static bool load_playlist (menu_t *menu) {
-    uint64_t open_start_us = get_ticks_us();
-    uint64_t parse_start_us = 0;
-    uint64_t smart_start_us = 0;
-    uint32_t parse_ms = 0;
-    uint32_t smart_ms = 0;
-    uint32_t cache_save_ms = 0;
-    const char *cache_source = NULL;
-    // Fast reuse: if we already have this playlist loaded, skip stat entirely.
-    if (playlist_active_loaded &&
-        playlist_active_static &&
-        menu->browser.playlist &&
-        menu->browser.entries > 0 &&
-        strcmp(playlist_active_path, path_get(menu->browser.directory)) == 0) {
-        playlist_perf_reset();
-        playlist_perf_commit(menu, "reuse", 0, 0, 0, 0, menu->browser.entries);
-        playlist_recent_remember(path_get(menu->browser.directory));
-        browser_apply_playlist_overrides(menu, &playlist_active_props);
-        return false;
+static void playlist_free(playlist_t *playlist) {
+    playlist_props_free(&playlist->props);
+    for (int i = 0; i < playlist->count; i++) {
+        free(playlist->paths[i]);
     }
+    free(playlist->paths);
+    memset(playlist, 0, sizeof(*playlist));
+}
 
-    playlist_perf_reset();
-
-    // Read entire m3u file in one SD card operation.
-    char *file_buf = NULL;
-    size_t file_size = 0;
-    {
-        FILE *f = fopen(path_get(menu->browser.directory), "rb");
-        if (f == NULL) {
-            return true;
-        }
-        fseek(f, 0, SEEK_END);
-        long flen = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        if (flen <= 0 || flen >= 65536) {
-            fclose(f);
-            return true;
-        }
-        file_buf = malloc((size_t)flen + 1);
-        if (!file_buf) {
-            fclose(f);
-            return true;
-        }
-        size_t nread = fread(file_buf, 1, (size_t)flen, f);
-        fclose(f);
-        file_buf[nread] = '\0';
-        file_size = nread;
-    }
-
-    uint64_t content_hash = fnv1a64_buf(file_buf, file_size);
-
-    browser_list_free(menu);
-    int playlist_capacity = 0;
-
-    menu->browser.playlist = true;
-
-    playlist_props_t props = PLAYLIST_PROPS_DEFAULT;
-
-    if (playlist_cache_try_load(
-            menu,
-            path_get(menu->browser.directory),
-            content_hash,
-            file_size,
-            &playlist_capacity,
-            &props,
-            &cache_source)) {
-        free(file_buf);
-        if (menu->browser.entries > 0) {
-            menu->browser.selected = 0;
-            menu->browser.entry = &menu->browser.list[menu->browser.selected];
-        }
-
-        menu->browser.sort_mode = BROWSER_SORT_CUSTOM;
-        browser_apply_sort(menu);
-
-        playlist_recent_remember(path_get(menu->browser.directory));
-        playlist_active_store(path_get(menu->browser.directory), content_hash, true, &props);
-        playlist_perf_commit(menu, cache_source ? cache_source : "cache", elapsed_ms(open_start_us), 0, 0, 0, menu->browser.entries);
-        if (props.grid_view) {
-            browser_grid_reset_meta_index(menu);
-        }
-        browser_apply_playlist_overrides(menu, &props);
-        char *playlist_context_path = playlist_find_context_text_path(menu->browser.directory);
-        if (playlist_context_path) {
-            playlist_prepend_text_entry(menu, playlist_context_path, &playlist_capacity);
-            free(playlist_context_path);
-        }
-
-        playlist_props_free(&props);
-            return false;
-    }
+/** Parse M3U text in place. Returns false when out of memory. */
+static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
+    *playlist = (playlist_t) { .props = PLAYLIST_PROPS_DEFAULT };
+    smart_playlist_query_init(&playlist->query);
 
     path_t *playlist_dir = path_clone(menu->browser.directory);
     path_pop(playlist_dir);
-    smart_playlist_query_t smart_query;
-    smart_playlist_query_init(&smart_query);
-    parse_start_us = get_ticks_us();
 
-    // Parse lines from memory buffer — no further SD card I/O.
-    char *buf_cursor = file_buf;
-    while (buf_cursor && *buf_cursor) {
-        char *line_start = buf_cursor;
-        char *eol = strchr(buf_cursor, '\n');
-        if (eol) {
-            *eol = '\0';
-            buf_cursor = eol + 1;
-        } else {
-            buf_cursor = NULL;
-        }
-        // Strip trailing \r for Windows-style line endings.
-        size_t line_len = strlen(line_start);
-        if (line_len > 0 && line_start[line_len - 1] == '\r') {
-            line_start[line_len - 1] = '\0';
-        }
-
-        char *trimmed = trim_line(line_start);
-        if (trimmed == NULL || trimmed[0] == '\0') {
-            continue;
-        }
-        if (trimmed[0] == '#') {
-            playlist_parse_directive(menu, playlist_dir, trimmed, &props, &smart_query);
-            continue;
-        }
-
-        path_t *entry_path = NULL;
-        if (strstr(trimmed, ":/") != NULL) {
-            entry_path = path_create(trimmed);
-        } else if (trimmed[0] == '/') {
-            entry_path = path_init(menu->storage_prefix, trimmed);
-        } else {
-            entry_path = path_clone(playlist_dir);
-            path_push(entry_path, trimmed);
-        }
-
-        char *normalized = normalize_path(path_get(entry_path));
-        if (!normalized) {
-            path_free(entry_path);
-            free(file_buf);
-            playlist_props_free(&props);
-            browser_list_free(menu);
-            path_free(playlist_dir);
-            return true;
-        }
-
-        if (!file_has_extensions(normalized, n64_rom_extensions)) {
-            free(normalized);
-            path_free(entry_path);
-            continue;
-        }
-
-        if (!playlist_append_rom_entry(menu, normalized, &playlist_capacity)) {
-            free(normalized);
-            path_free(entry_path);
-            free(file_buf);
-            playlist_props_free(&props);
-            browser_list_free(menu);
-            path_free(playlist_dir);
-            return true;
-        }
-        free(normalized);
-
-        path_free(entry_path);
+    // Editors on Windows like to put a byte order mark first.
+    if (strncmp(text, "\xEF\xBB\xBF", 3) == 0) {
+        text += 3;
     }
-    free(file_buf);
-    parse_ms = elapsed_ms(parse_start_us);
 
-    if (smart_query.enabled) {
-        smart_start_us = get_ticks_us();
-        if (!smart_playlist_execute(menu, &smart_query, &playlist_capacity)) {
-            playlist_props_free(&props);
-            browser_list_free(menu);
-            path_free(playlist_dir);
-            return true;
+    bool ok = true;
+    uint64_t audio_us = get_ticks_us();
+    while (ok && text && *text) {
+        char *line = text;
+        text = strchr(text, '\n');
+        if (text) {
+            *text++ = '\0';
         }
-        smart_ms = elapsed_ms(smart_start_us);
+        browser_poll_audio(&audio_us);
+
+        line = trim_line(line);
+        if (line[0] == '#') {
+            playlist_parse_directive(menu, playlist_dir, line, &playlist->props, &playlist->query);
+            continue;
+        }
+        if (!file_has_extensions(line, n64_rom_extensions)) {
+            continue;
+        }
+
+        char *path = playlist_resolve_path(menu, playlist_dir, line);
+        if (!path) {
+            continue;
+        }
+        if (playlist->count == playlist->capacity) {
+            int capacity = playlist->capacity ? playlist->capacity * 2 : 32;
+            char **paths = realloc(playlist->paths, (size_t)capacity * sizeof(char *));
+            if (!paths) {
+                free(path);
+                ok = false;
+                break;
+            }
+            playlist->paths = paths;
+            playlist->capacity = capacity;
+        }
+        playlist->paths[playlist->count++] = path;
+    }
+
+    path_free(playlist_dir);
+    if (!ok) {
+        playlist_free(playlist);
+    }
+    return ok;
+}
+
+/** Add the matches of a smart playlist that the M3U does not list itself. */
+static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, smart_results_t *results, int *capacity) {
+    if (playlist->query.sort == SMART_PLAYLIST_SORT_RANDOM) {
+        for (int i = results->count - 1; i > 0; i--) {
+            random_entry_state = (random_entry_state * 1664525u) + 1013904223u + (uint32_t)get_ticks();
+            int j = (int)((random_entry_state >> 8) % (uint32_t)(i + 1));
+            char *path = results->paths[i];
+            results->paths[i] = results->paths[j];
+            results->paths[j] = path;
+        }
+    }
+
+    const int listed = menu->browser.entries;
+    uint64_t audio_us = get_ticks_us();
+    // Leave room for the text entry that load_playlist puts on top.
+    for (int i = 0; i < results->count && menu->browser.entries < BROWSER_MAX_ENTRIES - 1; i++) {
+        bool duplicate = false;
+        for (int j = 0; j < listed && !duplicate; j++) {
+            duplicate = (strcmp(menu->browser.list[j].path, results->paths[i]) == 0);
+        }
+        if (!duplicate && !browser_append_rom(menu, strdup(results->paths[i]), capacity)) {
+            return false;
+        }
+        browser_poll_audio(&audio_us);
+    }
+    return true;
+}
+
+/**
+ * Open the M3U file at menu->browser.directory. For a smart playlist without
+ * results this only starts the search, and smart_scan is set on return.
+ *
+ * The current list stays in place unless the file was read and parsed.
+ */
+static bool load_playlist (menu_t *menu) {
+    uint64_t start_us = get_ticks_us();
+    const char *playlist_path = path_get(menu->browser.directory);
+
+    size_t size = 0;
+    char *text = playlist_read_file(playlist_path, &size);
+    if (!text) {
+        return true;
+    }
+    uint64_t content_hash = fnv1a64_buf(text, size);
+
+    playlist_t playlist;
+    bool parsed = playlist_parse(menu, text, &playlist);
+    free(text);
+    if (!parsed) {
+        return true;
+    }
+
+    smart_results_t *results = NULL;
+    if (playlist.query.enabled) {
+        results = smart_results_find(playlist_path, content_hash);
+        if (!results) {
+            bool started = smart_scan_start(menu, &playlist.query, content_hash);
+            playlist_free(&playlist);
+            return !started;
+        }
+    }
+
+    browser_list_free(menu);
+    menu->browser.playlist = true;
+
+    int capacity = 0;
+    bool ok = (playlist.count == 0) || browser_reserve_entry_capacity(menu, &capacity, playlist.count);
+    uint64_t audio_us = get_ticks_us();
+    for (int i = 0; ok && i < playlist.count; i++) {
+        ok = browser_append_rom(menu, playlist.paths[i], &capacity);
+        playlist.paths[i] = NULL;
+        browser_poll_audio(&audio_us);
+    }
+    ok = ok && (!results || playlist_append_results(menu, &playlist, results, &capacity));
+    if (!ok) {
+        playlist_free(&playlist);
+        browser_list_free(menu);
+        return true;
+    }
+
+    char *context_path = playlist_find_context_text_path(menu->browser.directory);
+    if (context_path) {
+        playlist_prepend_text_entry(menu, context_path, &capacity);
+        free(context_path);
     }
 
     if (menu->browser.entries > 0) {
         menu->browser.selected = 0;
-        menu->browser.entry = &menu->browser.list[menu->browser.selected];
+        menu->browser.entry = &menu->browser.list[0];
     }
 
-    // Preserve m3u order by default for playlist views.
+    // Playlists open in the order of the file.
     menu->browser.sort_mode = BROWSER_SORT_CUSTOM;
-    browser_apply_sort(menu);
+    browser_apply_playlist_overrides(menu, &playlist.props);
+    playlist_free(&playlist);
 
-    if (!smart_query.enabled) {
-        uint64_t cache_save_start_us = get_ticks_us();
-        playlist_mem_cache_save(
-            menu,
-            path_get(menu->browser.directory),
-            content_hash,
-            &props
-        );
-        playlist_cache_save(
-            menu,
-            path_get(menu->browser.directory),
-            content_hash,
-            file_size,
-            &props
-        );
-        playlist_recent_remember(path_get(menu->browser.directory));
-        cache_save_ms = elapsed_ms(cache_save_start_us);
-        playlist_active_store(path_get(menu->browser.directory), content_hash, true, &props);
-    } else {
-        playlist_active_clear();
-    }
-
-    playlist_perf_commit(menu, smart_query.enabled ? "smart" : "parse", elapsed_ms(open_start_us), parse_ms, smart_ms, cache_save_ms, menu->browser.entries);
-    char *playlist_context_path = playlist_find_context_text_path(menu->browser.directory);
-    if (playlist_context_path) {
-        playlist_prepend_text_entry(menu, playlist_context_path, &playlist_capacity);
-        free(playlist_context_path);
-    }
-
-    if (props.grid_view) {
-        browser_grid_reset_meta_index(menu);
-    }
-    browser_apply_playlist_overrides(menu, &props);
-    path_free(playlist_dir);
-    playlist_props_free(&props);
-
+    debugf("Playlist open: %lums, %ld entries, %s\n",
+        (unsigned long)((get_ticks_us() - start_us) / 1000), (long)menu->browser.entries, playlist_path);
     return false;
-}
-
-static char *normalize_path (const char *path) {
-    if (path == NULL) {
-        return NULL;
-    }
-
-    size_t path_len = strlen(path);
-    if (path_len >= 1024) {
-        return NULL;
-    }
-
-    const char *prefix_pos = strstr(path, ":/");
-    size_t prefix_len = 0;
-    if (prefix_pos != NULL) {
-        prefix_len = (size_t)(prefix_pos - path) + 2;
-    } else if (path[0] == '/') {
-        prefix_len = 1;
-    }
-
-    static char work[1024];
-    memcpy(work, path, path_len + 1);
-
-    static char *seg_ptrs[128];
-    size_t seg_count = 0;
-
-    char *cursor = work + prefix_len;
-    while (*cursor) {
-        while (*cursor == '/') {
-            cursor++;
-        }
-        if (*cursor == '\0') {
-            break;
-        }
-        char *seg = cursor;
-        while (*cursor && *cursor != '/') {
-            cursor++;
-        }
-        if (*cursor) {
-            *cursor++ = '\0';
-        }
-
-        if (strcmp(seg, ".") == 0 || strcmp(seg, "") == 0) {
-            continue;
-        }
-        if (strcmp(seg, "..") == 0) {
-            if (seg_count > 0) {
-                seg_count--;
-            }
-            continue;
-        }
-        if (seg_count < 128) {
-            seg_ptrs[seg_count++] = seg;
-        }
-    }
-
-    char *out = malloc(path_len + 2);
-    if (!out) {
-        return NULL;
-    }
-
-    size_t out_len = 0;
-    if (prefix_len > 0) {
-        memcpy(out, path, prefix_len);
-        out_len = prefix_len;
-    }
-
-    for (size_t i = 0; i < seg_count; i++) {
-        if (out_len > 0 && out[out_len - 1] != '/') {
-            out[out_len++] = '/';
-        }
-        size_t seg_len = strlen(seg_ptrs[i]);
-        memcpy(out + out_len, seg_ptrs[i], seg_len);
-        out_len += seg_len;
-    }
-
-    if (out_len == 0) {
-        out[out_len++] = '.';
-    }
-
-    out[out_len] = '\0';
-    return out;
 }
 
 static bool load_directory (menu_t *menu) {
@@ -3196,6 +2227,10 @@ static bool load_directory (menu_t *menu) {
     dir_t info;
     int directory_capacity = 0;
 
+    if (menu->browser.playlist) {
+        // Playlists open in their own order, folders go back to the saved one.
+        menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
+    }
     if (menu->browser.playlist || playlist_override.active) {
         browser_restore_playlist_overrides(menu);
     }
@@ -3203,10 +2238,12 @@ static bool load_directory (menu_t *menu) {
     browser_list_free(menu);
 
     path_t *path = path_clone(menu->browser.directory);
+    uint64_t audio_us = get_ticks_us();
 
     result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
+        browser_poll_audio(&audio_us);
         bool hide = false;
 
         if (!menu->settings.show_protected_entries) {
@@ -3324,6 +2361,12 @@ static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len)
 }
 
 static bool reload_directory (menu_t *menu) {
+    if (menu->browser.playlist || menu->browser.archive) {
+        // The path is a file here, listing it as a folder fails.
+        return false;
+    }
+
+    smart_results_clear();
     int selected = menu->browser.selected;
 
     if (load_directory(menu)) {
@@ -3333,6 +2376,9 @@ static bool reload_directory (menu_t *menu) {
     menu->browser.selected = selected;
     if (menu->browser.selected >= menu->browser.entries) {
         menu->browser.selected = menu->browser.entries - 1;
+    }
+    if (menu->browser.selected < 0 && menu->browser.entries > 0) {
+        menu->browser.selected = 0;
     }
     menu->browser.entry = menu->browser.selected >= 0 ? &menu->browser.list[menu->browser.selected] : NULL;
 
@@ -3460,9 +2506,47 @@ static bool push_playlist (menu_t *menu, char *playlist) {
         return true;
     }
 
+    if (smart_scan) {
+        // Keep showing the folder until the search is done.
+        path_free(menu->browser.directory);
+        menu->browser.directory = previous_directory;
+        return false;
+    }
+
     path_free(previous_directory);
 
     return false;
+}
+
+static void open_playlist (menu_t *menu, char *playlist) {
+    if (push_playlist(menu, playlist)) {
+        // The folder listing is still good if the file could not be read.
+        menu->browser.valid = (menu->browser.list != NULL);
+        menu_show_error(menu, "Couldn't open playlist");
+    }
+}
+
+/** Continue the smart playlist search, and open the playlist at the end. */
+static void smart_scan_run (menu_t *menu) {
+    uint64_t start_us = get_ticks_us();
+    smart_scan_status_t status;
+    do {
+        status = smart_scan_step();
+        sound_poll();
+    } while (status == SMART_SCAN_RUNNING && (get_ticks_us() - start_us) < SMART_SCAN_SLICE_US);
+
+    if (status == SMART_SCAN_RUNNING) {
+        return;
+    }
+    if (status == SMART_SCAN_FAILED || !smart_scan_store_results()) {
+        smart_scan_cancel();
+        menu_show_error(menu, "Not enough memory for this playlist");
+        return;
+    }
+    path_t *playlist = path_clone(smart_scan->playlist);
+    smart_scan_cancel();
+    open_playlist(menu, path_last_get(playlist));
+    path_free(playlist);
 }
 
 static void show_properties (menu_t *menu, void *arg) {
@@ -3508,7 +2592,7 @@ static void cycle_sort_mode (menu_t *menu, void *arg) {
     (void)arg;
     menu->browser.sort_mode = (browser_sort_t)(((int)menu->browser.sort_mode + 1) % 3);
     menu->settings.browser_sort_mode = (int)menu->browser.sort_mode;
-    settings_save(&menu->settings);
+    browser_save_settings(menu);
     browser_apply_sort(menu);
 }
 
@@ -3518,7 +2602,7 @@ static void set_random_mode(menu_t *menu, void *arg) {
         mode = RANDOM_MODE_ANY_GAME;
     }
     menu->settings.browser_random_mode = mode;
-    settings_save(&menu->settings);
+    browser_save_settings(menu);
 }
 
 static int get_random_mode_selection(menu_t *menu) {
@@ -3600,21 +2684,6 @@ static component_context_menu_t settings_context_menu = {
 };
 
 static void process (menu_t *menu) {
-    if (playlist_toast.frames_left > 0) {
-        playlist_toast.frames_left--;
-    }
-
-    if (playlist_override.active &&
-        playlist_override.background_path &&
-        !playlist_override.background_applied &&
-        !playlist_override.background_loading &&
-        !png_decoder_is_busy()) {
-        png_err_t err = png_decoder_start(playlist_override.background_path, 640, 480, playlist_background_callback, NULL);
-        if (err == PNG_OK) {
-            playlist_override.background_loading = true;
-        }
-    }
-
     component_context_menu_t *active_context_menu = &entry_context_menu;
     if (menu->browser.archive) {
         active_context_menu = &archive_context_menu;
@@ -3698,7 +2767,8 @@ static void process (menu_t *menu) {
         return;
     }
 
-    browser_grid_prepare(menu, moved_selection);
+    // Let the playlist background have the PNG decoder before the thumbnails queue up.
+    browser_grid_prepare(menu, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
 
     // Fail-safe: in empty directories/playlists, allow A or B to go up one level.
     if (menu->browser.entries == 0 &&
@@ -3732,10 +2802,7 @@ static void process (menu_t *menu) {
                 }
                 break;
             case ENTRY_TYPE_PLAYLIST:
-                if (push_playlist(menu, menu->browser.entry->name)) {
-                    menu->browser.valid = false;
-                    menu_show_error(menu, "Couldn't open playlist");
-                }
+                open_playlist(menu, menu->browser.entry->name);
                 break;
             case ENTRY_TYPE_ARCHIVED:
                 menu->next_mode = MENU_MODE_EXTRACT_FILE;
@@ -3930,7 +2997,9 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_context_menu_draw(&settings_context_menu);
     }
 
-    playlist_toast_draw();
+    if (smart_scan) {
+        ui_components_loader_draw(0.0f, "Searching library...");
+    }
 
     if (browser_virtual_pak_recovery_active) {
         if (browser_virtual_pak_recovery_failed) {
@@ -3944,7 +3013,6 @@ static void draw (menu_t *menu, surface_t *d) {
 }
 
 void view_browser_init (menu_t *menu) {
-    playlist_recent_init(menu);
     browser_virtual_pak_recovery_active = virtual_pak_has_pending_sync();
     browser_virtual_pak_recovery_failed = false;
     browser_virtual_pak_recovery_retry_cooldown = 0;
@@ -4029,10 +3097,20 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         return;
     }
 
+    if (smart_scan) {
+        if (menu->actions.back) {
+            sound_play_effect(SFX_EXIT);
+            smart_scan_cancel();
+        }
+        draw(menu, display);
+        if (smart_scan) {
+            smart_scan_run(menu);
+        }
+        return;
+    }
+
     process(menu);
 
     draw(menu, display);
     browser_apply_playlist_overrides_deferred(menu);
-    playlist_recent_prewarm_tick(menu);
-    browser_grid_prewarm_tick(menu);
 }

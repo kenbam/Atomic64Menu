@@ -12,7 +12,6 @@
 
 #include "browser_grid.h"
 #include "fonts.h"
-#include "png_decoder.h"
 #include "rom_info.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
@@ -23,20 +22,15 @@
 
 typedef struct {
     int entry_index;
-    char *entry_path;
     component_boxart_t *boxart;
-    bool boxart_resolved;
     uint32_t last_used_frame;
 } grid_thumb_slot_t;
 
-#define GRID_VISIBLE_SLOTS 12
-#define GRID_THUMB_SLOTS   25
-#define GRID_MAX_ENTRIES   64
+#define GRID_THUMB_SLOTS   24 /* this page and the next */
+#define GRID_PREPARE_US    10000
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
-static int8_t grid_entry_to_slot[GRID_MAX_ENTRIES];
 static entry_t *grid_slots_list = NULL;
-static bool grid_page_mem_warm_done = false;
 static uint32_t grid_frame_counter = 0;
 
 /* ======================================================================== */
@@ -55,14 +49,6 @@ static int grid_meta_index_count = 0;
 static entry_t *grid_meta_index_list = NULL;
 
 /* ======================================================================== */
-/* Incremental prewarm state                                                 */
-/* ======================================================================== */
-
-static int prewarm_next_index = -1;
-static int prewarm_total = 0;
-static int prewarm_cooldown = 0;
-
-/* ======================================================================== */
 /* View enabled / runtime override                                           */
 /* ======================================================================== */
 
@@ -78,21 +64,20 @@ static void grid_slots_clear(void) {
         if (grid_slots[i].boxart) {
             ui_components_boxart_free(grid_slots[i].boxart);
         }
-        free(grid_slots[i].entry_path);
         memset(&grid_slots[i], 0, sizeof(grid_slots[i]));
         grid_slots[i].entry_index = -1;
     }
-    memset(grid_entry_to_slot, -1, sizeof(grid_entry_to_slot));
     grid_slots_list = NULL;
-    grid_page_mem_warm_done = false;
     grid_frame_counter = 0;
 }
 
 static int grid_slot_find(int entry_index) {
-    if (entry_index < 0 || entry_index >= GRID_MAX_ENTRIES) {
-        return -1;
+    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
+        if (grid_slots[i].entry_index == entry_index) {
+            return i;
+        }
     }
-    return grid_entry_to_slot[entry_index];
+    return -1;
 }
 
 static int grid_slot_alloc(void) {
@@ -108,24 +93,13 @@ static int grid_slot_alloc(void) {
         }
     }
     if (best >= 0) {
-        int old_ei = grid_slots[best].entry_index;
-        if (old_ei >= 0 && old_ei < GRID_MAX_ENTRIES) {
-            grid_entry_to_slot[old_ei] = -1;
-        }
         if (grid_slots[best].boxart) {
             ui_components_boxart_free(grid_slots[best].boxart);
         }
-        free(grid_slots[best].entry_path);
         memset(&grid_slots[best], 0, sizeof(grid_slots[best]));
         grid_slots[best].entry_index = -1;
     }
     return best;
-}
-
-static void grid_slot_register(int entry_index, int slot_index) {
-    if (entry_index >= 0 && entry_index < GRID_MAX_ENTRIES) {
-        grid_entry_to_slot[entry_index] = (int8_t)slot_index;
-    }
 }
 
 static void grid_meta_index_clear(void) {
@@ -199,96 +173,25 @@ static bool grid_get_boxart_meta_by_index(menu_t *menu, int entry_index, char ga
     return true;
 }
 
-static bool grid_get_boxart_meta_by_index_cached_only(menu_t *menu, int entry_index, char game_code_out[4], char rom_title_out[21]) {
-    if (!menu || entry_index < 0 || entry_index >= menu->browser.entries) {
-        return false;
-    }
-    grid_meta_index_reset_for_current_list(menu);
-    if (!grid_meta_index || entry_index >= grid_meta_index_count) {
-        return false;
-    }
-
-    grid_meta_index_entry_t *idx = &grid_meta_index[entry_index];
-    if (!idx->attempted || !idx->loaded) {
-        return false;
-    }
-
-    memcpy(game_code_out, idx->game_code, 4);
-    memcpy(rom_title_out, idx->rom_title, 21);
-    return true;
-}
-
-static int grid_slot_prepare(menu_t *menu, int entry_index, bool memory_cache_only) {
-    if (!menu || entry_index < 0 || entry_index >= menu->browser.entries ||
-        entry_index >= GRID_MAX_ENTRIES) {
-        return -1;
-    }
-
+/** Find and load the boxart of one entry. Reads the ROM header and image from SD. */
+static void grid_slot_resolve(menu_t *menu, int entry_index) {
     entry_t *entry = &menu->browser.list[entry_index];
     if (entry->type != ENTRY_TYPE_ROM || !entry->path) {
-        return -1;
+        return;
     }
 
-    int si = grid_slot_find(entry_index);
-    if (si >= 0) {
-        grid_thumb_slot_t *slot = &grid_slots[si];
-        slot->last_used_frame = grid_frame_counter;
-        if (slot->boxart_resolved || memory_cache_only) {
-            return si;
-        }
-    } else {
-        if (memory_cache_only) {
-            char game_code[4];
-            char safe_title[21];
-            if (!grid_get_boxart_meta_by_index_cached_only(menu, entry_index, game_code, safe_title)) {
-                return -1;
-            }
-            si = grid_slot_alloc();
-            if (si < 0) return -1;
-            grid_thumb_slot_t *slot = &grid_slots[si];
-            slot->entry_index = entry_index;
-            slot->entry_path = strdup(entry->path);
-            slot->last_used_frame = grid_frame_counter;
-            slot->boxart = ui_components_boxart_init_grid_memory_cached(menu->storage_prefix, game_code, safe_title);
-            grid_slot_register(entry_index, si);
-            return si;
-        }
-        si = grid_slot_alloc();
-        if (si < 0) return -1;
-        grid_thumb_slot_t *slot = &grid_slots[si];
-        slot->entry_index = entry_index;
-        slot->entry_path = strdup(entry->path);
-        slot->last_used_frame = grid_frame_counter;
-        grid_slot_register(entry_index, si);
+    int si = grid_slot_alloc();
+    if (si < 0) {
+        return;
     }
+    grid_slots[si].entry_index = entry_index;
+    grid_slots[si].last_used_frame = grid_frame_counter;
 
-    grid_thumb_slot_t *slot = &grid_slots[si];
     char game_code[4];
     char safe_title[21];
-    bool have_meta = grid_get_boxart_meta_by_index(menu, entry_index, game_code, safe_title);
-    if (have_meta) {
-        if (slot->boxart) {
-            ui_components_boxart_free(slot->boxart);
-        }
-        slot->boxart = ui_components_boxart_init_grid(menu->storage_prefix, game_code, safe_title);
+    if (grid_get_boxart_meta_by_index(menu, entry_index, game_code, safe_title)) {
+        grid_slots[si].boxart = ui_components_boxart_init_grid(menu->storage_prefix, game_code, safe_title);
     }
-    slot->boxart_resolved = true;
-    return si;
-}
-
-static void grid_prewarm_start(menu_t *menu) {
-    prewarm_next_index = -1;
-    prewarm_total = 0;
-    if (!menu || !menu->browser.playlist || menu->browser.entries <= 0) {
-        return;
-    }
-    grid_meta_index_reset_for_current_list(menu);
-    if (!grid_meta_index) {
-        return;
-    }
-    prewarm_next_index = 0;
-    prewarm_total = menu->browser.entries;
-    prewarm_cooldown = 0;
 }
 
 /* ======================================================================== */
@@ -299,25 +202,24 @@ const char *browser_grid_display_name(const char *name, char *buffer, size_t buf
     if (!name || !buffer || buffer_size == 0) {
         return "";
     }
-    snprintf(buffer, buffer_size, "%s", name);
 
-    char *dot = strrchr(buffer, '.');
-    if (dot) {
-        *dot = '\0';
-    }
-
-    for (char *p = buffer; *p; p++) {
-        if (*p == '_') {
-            *p = ' ';
+    const char *dot = strrchr(name, '.');
+    size_t name_len = dot ? (size_t)(dot - name) : strlen(name);
+    size_t used = 0;
+    for (size_t i = 0; i < name_len; i++) {
+        char c = (name[i] == '_') ? ' ' : name[i];
+        if (c == ' ' && used > 0 && buffer[used - 1] == ' ') {
+            continue;
         }
-    }
-
-    for (char *p = buffer; *p; p++) {
-        if (*p == ' ' && p[1] == ' ') {
-            memmove(p, p + 1, strlen(p));
-            p--;
+        // The text renderer asserts on a lone ^ or $, doubling them prints one.
+        size_t need = (c == '^' || c == '$') ? 2 : 1;
+        if (used + need >= buffer_size) {
+            break;
         }
+        memset(&buffer[used], c, need);
+        used += need;
     }
+    buffer[used] = '\0';
     return buffer;
 }
 
@@ -352,36 +254,6 @@ bool browser_grid_get_enabled(void) {
 void browser_grid_clear(void) {
     grid_slots_clear();
     grid_meta_index_clear();
-    prewarm_next_index = -1;
-    prewarm_total = 0;
-    prewarm_cooldown = 0;
-}
-
-void browser_grid_reset_meta_index(menu_t *menu) {
-    grid_meta_index_clear();
-    grid_slots_clear();
-    if (menu) {
-        grid_prewarm_start(menu);
-    }
-}
-
-void browser_grid_prewarm_tick(menu_t *menu) {
-    if (prewarm_next_index < 0 || prewarm_next_index >= prewarm_total) {
-        return;
-    }
-    if (png_decoder_is_busy()) {
-        return;
-    }
-    if (prewarm_cooldown > 0) {
-        prewarm_cooldown--;
-        return;
-    }
-    char gc[4], title[21];
-    if (grid_get_boxart_meta_by_index(menu, prewarm_next_index, gc, title)) {
-        ui_components_boxart_prewarm_dir(menu->storage_prefix, gc, title);
-    }
-    prewarm_next_index++;
-    prewarm_cooldown = 2;
 }
 
 void browser_grid_draw(menu_t *menu) {
@@ -542,12 +414,9 @@ void browser_grid_prepare(menu_t *menu, bool defer_work) {
     }
 
     for (int i = 0; i < visible; i++) {
-        int ei = page_start + i;
-        int si = grid_slot_find(ei);
+        int si = grid_slot_find(page_start + i);
         if (si >= 0) {
             grid_slots[si].last_used_frame = grid_frame_counter;
-        } else {
-            grid_slot_prepare(menu, ei, true);
         }
     }
 
@@ -555,33 +424,17 @@ void browser_grid_prepare(menu_t *menu, bool defer_work) {
         return;
     }
 
-    int resolved = 0;
-    int sel_si = grid_slot_find(selected);
-    if (sel_si < 0 || !grid_slots[sel_si].boxart_resolved) {
-        grid_slot_prepare(menu, selected, false);
-        resolved++;
+    // Selected tile first, then the rest of this page, then the next page.
+    uint64_t start_us = get_ticks_us();
+    if (grid_slot_find(selected) < 0) {
+        grid_slot_resolve(menu, selected);
     }
-    for (int i = 0; i < visible && resolved < 2; i++) {
-        int ei = page_start + i;
-        if (ei == selected) continue;
-        int si = grid_slot_find(ei);
-        if (si < 0 || !grid_slots[si].boxart_resolved) {
-            grid_slot_prepare(menu, ei, false);
-            resolved++;
+    for (int ei = page_start; ei < page_start + (2 * page_size) && ei < entries; ei++) {
+        if ((get_ticks_us() - start_us) > GRID_PREPARE_US) {
+            return;
         }
-    }
-    if (resolved > 0) return;
-    int next_page_start = page_start + page_size;
-    if (next_page_start < entries) {
-        int next_visible = entries - next_page_start;
-        if (next_visible > page_size) next_visible = page_size;
-        for (int i = 0; i < next_visible; i++) {
-            int ei = next_page_start + i;
-            int si = grid_slot_find(ei);
-            if (si < 0 || !grid_slots[si].boxart_resolved) {
-                grid_slot_prepare(menu, ei, false);
-                return;
-            }
+        if (grid_slot_find(ei) < 0) {
+            grid_slot_resolve(menu, ei);
         }
     }
 }

@@ -25,8 +25,10 @@ static void path_resize (path_t *path, size_t min_length) {
     if (alignment != (PATH_CAPACITY_ALIGNMENT - 1)) {
         path->capacity += PATH_CAPACITY_ALIGNMENT - alignment;
     }
+    size_t root_offset = (path->buffer != NULL) ? (size_t)(path->root - path->buffer) : 0;
     path->buffer = realloc(path->buffer, (path->capacity + 1) * sizeof(char));
     assert(path->buffer != NULL);
+    path->root = path->buffer + root_offset;
 }
 
 /**
@@ -44,7 +46,6 @@ path_t *path_create (const char *string) {
     path_resize(path, strlen(string));
     memset(path->buffer, 0, path->capacity + 1);
     strcpy(path->buffer, string);
-    path->root = path->buffer;
     return path;
 }
 
@@ -176,7 +177,8 @@ void path_pop (path_t *path) {
  * @param string String to push to the path.
  */
 void path_push (path_t *path, char *string) {
-    if (path->buffer[strlen(path->buffer) - 1] != '/') {
+    size_t length = strlen(path->buffer);
+    if (length == 0 || path->buffer[length - 1] != '/') {
         path_append(path, "/");
     }
     if (string[0] == '/') {
@@ -270,4 +272,68 @@ bool path_are_match(path_t *left, path_t *right) {
     } else {
         return false;
     }
+}
+
+/** Longer paths cannot exist on the card, and FatFS copies them onto the stack. */
+#define PATH_RESOLVE_MAX 1024
+
+/**
+ * @brief Collapse repeated slashes, "." and ".." in place.
+ */
+static void path_normalize (char *path) {
+    char *prefix = strstr(path, ":/");
+    char *start = (prefix != NULL) ? prefix + 2 : ((path[0] == '/') ? path + 1 : path);
+    char *read = start;
+    char *write = start;
+
+    while (*read != '\0') {
+        size_t length = strcspn(read, "/");
+        if (length == 2 && read[0] == '.' && read[1] == '.') {
+            while (write > start && *--write != '/') {}
+        } else if (length > 0 && !(length == 1 && read[0] == '.')) {
+            if (write > start) {
+                *write++ = '/';
+            }
+            memmove(write, read, length);
+            write += length;
+        }
+        read += length;
+        read += strspn(read, "/");
+    }
+    *write = '\0';
+}
+
+/**
+ * @brief Resolve a path written in a playlist.
+ * 
+ * @param storage_prefix Storage prefix, such as "sd:/".
+ * @param base_dir Folder that relative paths start from.
+ * @param raw Path to resolve.
+ * @return char* Allocated path, or NULL if it is empty, too long or out of memory.
+ */
+char *path_resolve (const char *storage_prefix, const char *base_dir, const char *raw) {
+    const char *base = base_dir;
+    if (strstr(raw, ":/") != NULL) {
+        base = "";
+    } else if (raw[0] == '/') {
+        base = storage_prefix;
+    }
+
+    size_t base_length = strlen(base);
+    size_t raw_length = strlen(raw);
+    if (raw_length == 0 || base_length + raw_length + 1 >= PATH_RESOLVE_MAX) {
+        return NULL;
+    }
+
+    char *path = malloc(base_length + raw_length + 2);
+    if (path == NULL) {
+        return NULL;
+    }
+    memcpy(path, base, base_length);
+    if (base_length > 0) {
+        path[base_length++] = '/';
+    }
+    memcpy(path + base_length, raw, raw_length + 1);
+    path_normalize(path);
+    return path;
 }

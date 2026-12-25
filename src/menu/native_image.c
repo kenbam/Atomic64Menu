@@ -79,8 +79,16 @@ static char *native_image_make_sidecar_path(const char *source_path, const char 
     return path;
 }
 
-surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height) {
-    if (!path) {
+bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size) {
+    // Surfaces are uncached, but SD reads go through DMA and memcpy on cached addresses.
+    uint8_t *pixels = (uint8_t *)CachedAddr(image->buffer) + offset;
+    bool ok = (fread(pixels, 1, size, f) == size);
+    data_cache_hit_writeback_invalidate(pixels, size);
+    return ok;
+}
+
+FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image) {
+    if (!path || !out_image) {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
         return NULL;
     }
@@ -92,6 +100,7 @@ surface_t *native_image_load_rgba16_file(const char *path, int max_width, int ma
         native_image_set_last_error(NATIVE_IMAGE_ERR_OPEN_FAILED);
         return NULL;
     }
+    setbuf(f, NULL);
 
     uint8_t raw_header[sizeof(native_image_header_t)];
     if (fread(raw_header, sizeof(raw_header), 1, f) != 1) {
@@ -138,7 +147,28 @@ surface_t *native_image_load_rgba16_file(const char *path, int max_width, int ma
         return NULL;
     }
 
-    if (fread(image->buffer, expected_size, 1, f) != 1) {
+    *out_image = image;
+    return f;
+}
+
+FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image) {
+    char *sidecar_path = native_image_make_sidecar_path(source_path, sidecar_extension);
+    if (!sidecar_path) {
+        return NULL;
+    }
+    FILE *f = native_image_open(sidecar_path, max_width, max_height, image);
+    free(sidecar_path);
+    return f;
+}
+
+surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height) {
+    surface_t *image = NULL;
+    FILE *f = native_image_open(path, max_width, max_height, &image);
+    if (!f) {
+        return NULL;
+    }
+
+    if (!native_image_read_pixels(f, image, 0, (size_t)image->height * image->stride)) {
         surface_free(image);
         free(image);
         fclose(f);
