@@ -413,8 +413,8 @@ void mp3player_stop (void) {
     p->paused = false;
     if (mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
         mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
+        sound_music_fade_out();
     }
-    sound_music_flush();
 }
 
 /**

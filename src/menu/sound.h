@@ -68,9 +68,14 @@ void sound_deinit(void);
 void sound_poll(void);
 
 /**
- * @brief Drop the music that was mixed but not heard yet. Call it when music stops or changes.
+ * @brief Drop the music that was mixed but not heard yet.
  */
 void sound_music_flush(void);
+
+/**
+ * @brief Fade out what was mixed but not heard yet. Call it when music stops or changes.
+ */
+void sound_music_fade_out(void);
 
 /**
  * @brief Pause or resume the music without losing its position.

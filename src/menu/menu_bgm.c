@@ -97,7 +97,7 @@ static void menu_bgm_stop_playback (void) {
         case MENU_BGM_BACKEND_WAV64:
             if (menu_bgm_wav64_started) {
                 mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
-                sound_music_flush();
+                sound_music_fade_out();
                 menu_bgm_wav64_started = false;
             }
             break;

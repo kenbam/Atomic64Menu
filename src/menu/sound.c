@@ -27,6 +27,9 @@
 #define RING_SAMPLES        (32768)     // About 740 ms, must be a power of two
 #define RING_CHUNK          (512)       // Largest block the RSP mixes in one go
 
+#define FADE_SAMPLES        (12288)     // About 280 ms, a multiple of RING_CHUNK
+#define FADE_MARGIN         (1024)      // Left alone, the audio interrupt may be reading it
+
 #define METER_SAMPLES       (512)
 
 #define SFX_VOICES          (3)
@@ -269,10 +272,11 @@ void sound_poll (void) {
         return;
     }
 
-    // Decode one chunk while the ring is nearly full, and up to 8 as it runs empty,
-    // so that catching up is spread over several frames.
-    uint32_t free_samples = RING_SAMPLES - (ring_write - ring_read);
-    uint32_t chunks = 1 + free_samples / (RING_SAMPLES / 7);
+    // A frame at 60 fps plays about 1.5 chunks. Decoding is slow, so hurry only when the
+    // ring is about to run dry. The time left over between frames fills it up.
+    uint32_t filled = ring_write - ring_read;
+    uint32_t free_samples = RING_SAMPLES - filled;
+    uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : (filled < 16384) ? 2 : 1;
     if (chunks > free_samples / RING_CHUNK) {
         chunks = free_samples / RING_CHUNK;
     }
@@ -293,6 +297,42 @@ void sound_music_flush (void) {
     ring_read = ring_write;
     music_held = false;
     enable_interrupts();
+}
+
+/**
+ * @brief Fade out the music that was mixed already, so the next song can load meanwhile.
+ */
+void sound_music_fade_out (void) {
+    if (!sound_initialized || music_held) {
+        sound_music_flush();
+        return;
+    }
+
+    disable_interrupts();
+    uint32_t start = ring_read;
+    if (ring_write - start > FADE_SAMPLES) {
+        // The RSP writes whole chunks, so the end has to stay on a chunk boundary.
+        ring_write = (start + FADE_SAMPLES) & ~(RING_CHUNK - 1);
+    }
+    uint32_t end = ring_write;
+    enable_interrupts();
+
+    if (end - start <= FADE_MARGIN) {
+        return;
+    }
+    start += FADE_MARGIN;
+    int32_t step = (1 << 24) / (int32_t)(end - start);
+    int32_t gain = 1 << 24;
+    for (uint32_t i = start; i != end; i++) {
+        uint32_t s = ring[i & (RING_SAMPLES - 1)];
+        int32_t g = gain >> 12;
+        int32_t l = ((int16_t)(s >> 16) * g) >> 12;
+        int32_t r = ((int16_t)(s & 0xFFFF) * g) >> 12;
+        ring[i & (RING_SAMPLES - 1)] = ((uint32_t)l << 16) | (r & 0xFFFF);
+        gain -= step;
+    }
+    // A dirty cache line would overwrite what the RSP puts here later.
+    data_cache_hit_writeback_invalidate(ring, RING_SAMPLES * sizeof(uint32_t));
 }
 
 /**
