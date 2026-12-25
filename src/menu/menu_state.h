@@ -128,6 +128,7 @@ typedef struct {
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;
+    char *runtime_screensaver_logo_file;
 
     struct {
         bool go_up;

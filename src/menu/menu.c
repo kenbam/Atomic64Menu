@@ -208,6 +208,7 @@ static void menu_deinit (menu_t *menu) {
     path_free(menu->load.disk_slots.primary.disk_path);
     path_free(menu->load.rom_path);
     free(menu->runtime_bgm_override_file);
+    free(menu->runtime_screensaver_logo_file);
     view_t *current = menu_get_view(menu->mode);
     if (current && current->deinit) {
         current->deinit(menu);

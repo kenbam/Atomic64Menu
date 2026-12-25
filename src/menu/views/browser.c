@@ -258,7 +258,6 @@ static char *browser_entry_path(menu_t *menu, int index);
 static bool path_is_favorite(menu_t *menu, const char *path);
 static int browser_pick_random_index(menu_t *menu);
 static bool browser_picker_is_active(menu_t *menu);
-static void browser_save_settings(menu_t *menu);
 static bool browser_is_picker_root(menu_t *menu);
 static void browser_close_picker(menu_t *menu, menu_mode_t next_mode);
 static bool browser_try_pick_menu_music_file(menu_t *menu);
@@ -278,9 +277,7 @@ typedef struct {
     bool text_panel_applied;
     bool saved_text_panel_enabled;
     uint8_t saved_text_panel_alpha;
-    bool screensaver_logo_applied;
     char *pending_screensaver_logo_path;
-    char *saved_screensaver_logo_file;
     bool viz_style_applied;
     int saved_viz_style;
     bool viz_intensity_applied;
@@ -772,7 +769,7 @@ static int browser_pick_random_index(menu_t *menu) {
 
     if (count == 0 && mode != RANDOM_MODE_ANY_GAME) {
         menu->settings.browser_random_mode = RANDOM_MODE_ANY_GAME;
-        browser_save_settings(menu);
+        settings_save(&menu->settings);
         free(candidates);
         return browser_pick_random_index(menu);
     }
@@ -1858,11 +1855,9 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
     if (playlist_override.text_panel_applied) {
         ui_components_set_text_panel(playlist_override.saved_text_panel_enabled, playlist_override.saved_text_panel_alpha);
     }
-    if (playlist_override.screensaver_logo_applied) {
-        if (menu->settings.screensaver_logo_file) {
-            free(menu->settings.screensaver_logo_file);
-        }
-        menu->settings.screensaver_logo_file = playlist_override.saved_screensaver_logo_file ? strdup(playlist_override.saved_screensaver_logo_file) : strdup("");
+    if (menu->runtime_screensaver_logo_file) {
+        free(menu->runtime_screensaver_logo_file);
+        menu->runtime_screensaver_logo_file = NULL;
         menu->screensaver_logo_reload_requested = true;
     }
     if (playlist_override.viz_style_applied) {
@@ -1880,18 +1875,7 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
     free(playlist_override.background_path);
     free(playlist_override.pending_bgm_path);
     free(playlist_override.pending_screensaver_logo_path);
-    free(playlist_override.saved_screensaver_logo_file);
     memset(&playlist_override, 0, sizeof(playlist_override));
-}
-
-/** Save the settings without a screensaver logo that only belongs to the open playlist. */
-static void browser_save_settings(menu_t *menu) {
-    char *logo = menu->settings.screensaver_logo_file;
-    if (playlist_override.screensaver_logo_applied) {
-        menu->settings.screensaver_logo_file = playlist_override.saved_screensaver_logo_file;
-    }
-    settings_save(&menu->settings);
-    menu->settings.screensaver_logo_file = logo;
 }
 
 static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_t *props) {
@@ -1919,7 +1903,6 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
     playlist_override.saved_viz_intensity = menu->settings.background_visualizer_intensity;
     playlist_override.saved_text_panel_enabled = menu->settings.text_panel_enabled;
     playlist_override.saved_text_panel_alpha = menu->settings.text_panel_alpha;
-    playlist_override.saved_screensaver_logo_file = strdup(menu->settings.screensaver_logo_file ? menu->settings.screensaver_logo_file : "");
     playlist_override.saved_grid_view_enabled = browser_grid_get_enabled();
 
     if (want_theme) {
@@ -2010,22 +1993,15 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
     }
 
     if (playlist_override.pending_screensaver_logo_path) {
-        if (menu->settings.screensaver_logo_file &&
-            strcmp(menu->settings.screensaver_logo_file, playlist_override.pending_screensaver_logo_path) == 0) {
-            free(playlist_override.pending_screensaver_logo_path);
-            playlist_override.pending_screensaver_logo_path = NULL;
+        char *logo = playlist_override.pending_screensaver_logo_path;
+        playlist_override.pending_screensaver_logo_path = NULL;
+        if (menu->settings.screensaver_logo_file && strcmp(menu->settings.screensaver_logo_file, logo) == 0) {
+            free(logo);
             return;
         }
-        if (menu->settings.screensaver_logo_file) {
-            free(menu->settings.screensaver_logo_file);
-        }
-        menu->settings.screensaver_logo_file = strdup(playlist_override.pending_screensaver_logo_path);
-        if (menu->settings.screensaver_logo_file) {
-            menu->screensaver_logo_reload_requested = true;
-            playlist_override.screensaver_logo_applied = true;
-        }
-        free(playlist_override.pending_screensaver_logo_path);
-        playlist_override.pending_screensaver_logo_path = NULL;
+        free(menu->runtime_screensaver_logo_file);
+        menu->runtime_screensaver_logo_file = logo;
+        menu->screensaver_logo_reload_requested = true;
         return;
     }
 }
@@ -2592,7 +2568,7 @@ static void cycle_sort_mode (menu_t *menu, void *arg) {
     (void)arg;
     menu->browser.sort_mode = (browser_sort_t)(((int)menu->browser.sort_mode + 1) % 3);
     menu->settings.browser_sort_mode = (int)menu->browser.sort_mode;
-    browser_save_settings(menu);
+    settings_save(&menu->settings);
     browser_apply_sort(menu);
 }
 
@@ -2602,7 +2578,7 @@ static void set_random_mode(menu_t *menu, void *arg) {
         mode = RANDOM_MODE_ANY_GAME;
     }
     menu->settings.browser_random_mode = mode;
-    browser_save_settings(menu);
+    settings_save(&menu->settings);
 }
 
 static int get_random_mode_selection(menu_t *menu) {

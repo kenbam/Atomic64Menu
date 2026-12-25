@@ -246,8 +246,9 @@ void screensaver_dvd_logo_try_load(menu_t *menu, screensaver_dvd_state_t *state)
         return;
     }
 
-    if (menu->settings.screensaver_logo_file && menu->settings.screensaver_logo_file[0] != '\0') {
-        screensaver_dvd_logo_try_load_path(menu, state, menu->settings.screensaver_logo_file);
+    char *file = menu->runtime_screensaver_logo_file ? menu->runtime_screensaver_logo_file : menu->settings.screensaver_logo_file;
+    if (file && file[0] != '\0') {
+        screensaver_dvd_logo_try_load_path(menu, state, file);
     }
     if (!state->logo_loading && !state->logo_image) {
         state->logo_image = native_image_load_rgba16_file(SCREENSAVER_LOGO_ROM_FALLBACK, 1024, 1024);
