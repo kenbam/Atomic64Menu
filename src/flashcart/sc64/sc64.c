@@ -106,6 +106,7 @@ static flashcart_err_t load_to_flash (FIL *fil, void *address, size_t size, UINT
             return FLASHCART_ERR_INT;
         }
         if (f_read(fil, address, program_size, &bp) != FR_OK) {
+            sc64_ll_sd_byte_swap_off();     // See sc64_load_rom()
             return FLASHCART_ERR_LOAD;
         }
         if (sc64_ll_flash_wait_busy() != SC64_OK) {
