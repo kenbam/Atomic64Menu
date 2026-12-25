@@ -1467,7 +1467,7 @@ static void draw_loader_progress(float progress, const char *message) {
     // Loading must not wait for the screen, only the last step has to be seen.
     static uint32_t last_draw = 0;
     bool done = progress >= 1.0f;
-    if (!done && TICKS_SINCE(last_draw) < TICKS_FROM_MS(50)) {
+    if (!done && (uint32_t)TICKS_SINCE(last_draw) < (uint32_t)TICKS_FROM_MS(50)) {
         return;
     }
     surface_t *d = done ? display_get() : display_try_get();
