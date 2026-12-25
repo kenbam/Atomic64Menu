@@ -25,8 +25,10 @@ static void path_resize (path_t *path, size_t min_length) {
     if (alignment != (PATH_CAPACITY_ALIGNMENT - 1)) {
         path->capacity += PATH_CAPACITY_ALIGNMENT - alignment;
     }
+    size_t root_offset = (path->buffer != NULL) ? (size_t)(path->root - path->buffer) : 0;
     path->buffer = realloc(path->buffer, (path->capacity + 1) * sizeof(char));
     assert(path->buffer != NULL);
+    path->root = path->buffer + root_offset;
 }
 
 /**
@@ -44,7 +46,6 @@ path_t *path_create (const char *string) {
     path_resize(path, strlen(string));
     memset(path->buffer, 0, path->capacity + 1);
     strcpy(path->buffer, string);
-    path->root = path->buffer;
     return path;
 }
 
@@ -176,7 +177,8 @@ void path_pop (path_t *path) {
  * @param string String to push to the path.
  */
 void path_push (path_t *path, char *string) {
-    if (path->buffer[strlen(path->buffer) - 1] != '/') {
+    size_t length = strlen(path->buffer);
+    if (length == 0 || path->buffer[length - 1] != '/') {
         path_append(path, "/");
     }
     if (string[0] == '/') {
