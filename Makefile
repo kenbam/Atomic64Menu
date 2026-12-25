@@ -84,6 +84,7 @@ SRCS = \
 	menu/emulator_save.c \
 	menu/settings.c \
 	menu/sound.c \
+	menu/ui_clock.c \
 	menu/virtual_pak.c \
 	menu/ui_components/background.c \
 	menu/ui_components/boxart.c \

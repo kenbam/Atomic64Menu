@@ -1,12 +1,13 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "ui_clock.h"
 
 
-#define ACTIONS_REPEAT_DELAY    (8)
+#define ACTIONS_REPEAT_DELAY    (8)     // In ticks of the UI clock
 
 
-static int dir_repeat_delay;
+static uint32_t dir_held_ticks;
 static joypad_8way_t last_dir = JOYPAD_8WAY_NONE;
 
 
@@ -45,9 +46,13 @@ static void actions_update_direction (menu_t *menu) {
     joypad_8way_t final_dir = held_dir;
 
     if ((last_dir != held_dir) && (last_dir == JOYPAD_8WAY_NONE)) {
-        dir_repeat_delay = ACTIONS_REPEAT_DELAY;
-    } else if (dir_repeat_delay > 0) {
-        final_dir = JOYPAD_8WAY_NONE;
+        dir_held_ticks = 0;
+    } else {
+        // Repeats once per tick after the delay
+        dir_held_ticks += ui_clock_elapsed();
+        if (dir_held_ticks < ACTIONS_REPEAT_DELAY || ui_clock_elapsed() == 0) {
+            final_dir = JOYPAD_8WAY_NONE;
+        }
     }
 
     switch (final_dir) {
@@ -81,10 +86,6 @@ static void actions_update_direction (menu_t *menu) {
             menu->actions.go_down = true;
             menu->actions.go_right = true;
             break;
-    }
-
-    if (dir_repeat_delay > 0) {
-        dir_repeat_delay -= 1;
     }
 
     last_dir = held_dir;

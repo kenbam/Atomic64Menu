@@ -56,6 +56,7 @@ static inline float fast_sinf(float x) {
     return (float)sin_lut_256[idx] * (1.0f / 32767.0f);
 }
 #include "../sound.h"
+#include "../ui_clock.h"
 #include "constants.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -93,8 +94,7 @@ typedef struct {
     float vis_bars[14];        /**< Smoothed visualizer bar values. */
     float vis_trail_1[14];     /**< First trail buffer (recent). */
     float vis_caps[14];        /**< Peak hold caps. */
-    uint32_t vis_tick;         /**< Animation tick counter. */
-    uint32_t vis_frame_tick;   /**< Frame counter for visualizer throttling. */
+    uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
 } component_background_t;
 
@@ -128,7 +128,6 @@ static void visualizer_reset_state(component_background_t *c) {
     memset(c->vis_trail_1, 0, sizeof(c->vis_trail_1));
     memset(c->vis_caps, 0, sizeof(c->vis_caps));
     c->vis_tick = 0;
-    c->vis_frame_tick = 0;
 }
 
 static char *make_variant_cache_path(const char *base_cache_location, const char *source_path) {
@@ -314,7 +313,6 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
     float peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
-    c->vis_tick = (c->vis_tick + 1) & 0x7FFFu;
 
     const int bars = (int)(sizeof(c->vis_bars) / sizeof(c->vis_bars[0]));
     const int bar_w = 14;
@@ -355,25 +353,27 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
             target = 1.0f;
         }
 
-        // Immediate rise and quick release for minimal visual lag.
-        if (target > c->vis_bars[i]) {
-            c->vis_bars[i] = target;
-        } else {
-            c->vis_bars[i] = (c->vis_bars[i] * 0.58f) + (target * 0.42f);
-        }
-
-        // Trail buffers for a cheap WMP/Winamp-style persistence effect.
-        c->vis_trail_1[i] = (c->vis_trail_1[i] * 0.70f) + (c->vis_bars[i] * 0.30f);
-        // Peak hold cap with gradual fall.
-        if (c->vis_bars[i] >= c->vis_caps[i]) {
-            c->vis_caps[i] = c->vis_bars[i];
-        } else {
-            c->vis_caps[i] -= 0.018f;
-            if (c->vis_caps[i] < c->vis_bars[i]) {
-                c->vis_caps[i] = c->vis_bars[i];
+        if (ui_clock_elapsed() > 0) {
+            // Immediate rise and quick release for minimal visual lag.
+            if (target > c->vis_bars[i]) {
+                c->vis_bars[i] = target;
+            } else {
+                c->vis_bars[i] = (c->vis_bars[i] * 0.58f) + (target * 0.42f);
             }
-            if (c->vis_caps[i] < 0.0f) {
-                c->vis_caps[i] = 0.0f;
+
+            // Trail buffers for a cheap WMP/Winamp-style persistence effect.
+            c->vis_trail_1[i] = (c->vis_trail_1[i] * 0.70f) + (c->vis_bars[i] * 0.30f);
+            // Peak hold cap with gradual fall.
+            if (c->vis_bars[i] >= c->vis_caps[i]) {
+                c->vis_caps[i] = c->vis_bars[i];
+            } else {
+                c->vis_caps[i] -= 0.018f;
+                if (c->vis_caps[i] < c->vis_bars[i]) {
+                    c->vis_caps[i] = c->vis_bars[i];
+                }
+                if (c->vis_caps[i] < 0.0f) {
+                    c->vis_caps[i] = 0.0f;
+                }
             }
         }
 
@@ -431,7 +431,6 @@ static void draw_visualizer_pulse_wash(component_background_t *c) {
 
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
-    c->vis_tick = (c->vis_tick + 1) & 0x7FFFu;
 
     float energy = (peak * 0.75f) + (base * 0.25f);
     if (!have_meter) {
@@ -477,7 +476,6 @@ static void draw_visualizer_sunburst(component_background_t *c) {
 
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
-    c->vis_tick = (c->vis_tick + 1) & 0x7FFFu;
 
     float energy = (peak * 0.8f) + (base * 0.2f);
     if (!have_meter) {
@@ -544,7 +542,6 @@ static void draw_visualizer_oscilloscope(component_background_t *c) {
 
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
-    c->vis_tick = (c->vis_tick + 1) & 0x7FFFu;
 
     const int left = 26;
     const int right = DISPLAY_WIDTH - 26;
@@ -946,7 +943,7 @@ void ui_components_background_draw(void) {
     }
 
     if (background && background->visualizer_enabled) {
-        background->vis_frame_tick = (background->vis_frame_tick + 1) & 0x7FFFFFFFu;
+        background->vis_tick = ui_clock_ticks() & 0x7FFFu;
     }
 
     bool draw_visualizer = false;
@@ -960,7 +957,7 @@ void ui_components_background_draw(void) {
             if (background->visualizer_intensity <= 0) {
                 div += 1;
             }
-            if ((background->vis_frame_tick % (uint32_t)div) != 0) {
+            if ((background->vis_tick % (uint32_t)div) != 0) {
                 draw_visualizer = false;
             }
         }

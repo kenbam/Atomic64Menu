@@ -8,6 +8,7 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../ui_clock.h"
 #include "constants.h"
 
 /**
@@ -32,12 +33,10 @@ static menu_font_style_t selected_shimmer_style(void) {
     static const menu_font_style_t cycle[] = {
         STL_RED, STL_ORANGE, STL_YELLOW, STL_GREEN, STL_BLUE, STL_DEFAULT
     };
-    static uint32_t tick = 0;
     if (!selected_row_shimmer_enabled) {
         return STL_DEFAULT;
     }
-    tick++;
-    return cycle[(tick / 4) % (sizeof(cycle) / sizeof(cycle[0]))];
+    return cycle[(ui_clock_ticks() / 4) % (sizeof(cycle) / sizeof(cycle[0]))];
 }
 
 void ui_components_set_selected_row_shimmer(bool enabled) {

@@ -25,6 +25,7 @@
 #include "screensaver.h"
 #include "settings.h"
 #include "sound.h"
+#include "ui_clock.h"
 #include "usb_comm.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
@@ -38,8 +39,6 @@
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
 #define BACKGROUND_IMAGES_DIRECTORY "backgrounds"
-
-#define FPS_LIMIT                   (30.0f)
 
 static menu_t *menu;
 
@@ -138,7 +137,6 @@ static void menu_init (boot_params_t *boot_params) {
     if (menu->settings.pal60_enabled && get_tv_type() == TV_PAL) {
         vi_set_timing_preset(&VI_TIMING_PAL60);
     }
-    display_set_fps_limit(FPS_LIMIT);
 
     path_push(path, MENU_CUSTOM_FONT_FILE);
     fonts_init(path_get(path));
@@ -292,6 +290,7 @@ void menu_run (boot_params_t *boot_params) {
         surface_t *display = display_try_get();
 
         if (display != NULL) {
+            ui_clock_update();
             actions_update(menu);
             screensaver_update_state(menu);
             screensaver_apply_fps_limit(menu);

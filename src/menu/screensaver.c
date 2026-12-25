@@ -10,12 +10,14 @@
 #include "screensaver_pipes_gl_render.h"
 #include "screensaver_pipes_render.h"
 #include "screensaver_pipes_state.h"
+#include "ui_clock.h"
 
-#define SCREENSAVER_FPS_LIMIT    (30.0f)
+#define FPS_LIMIT                (60.0f)
+#define SCREENSAVER_FPS_LIMIT    (30.0f)     // Unless smooth mode is on
 
 typedef struct {
     bool active;
-    int idle_frames;
+    uint32_t idle_ticks;
     uint64_t last_ticks_us;
     screensaver_style_t active_style;
     screensaver_attract_state_t attract;
@@ -28,7 +30,7 @@ typedef struct {
 static int screensaver_fps_mode_applied = -1;
 static screensaver_state_t screensaver = {
     .active = false,
-    .idle_frames = 0,
+    .idle_ticks = 0,
     .last_ticks_us = 0,
     .active_style = SCREENSAVER_STYLE_DVD,
 };
@@ -120,7 +122,7 @@ static int screensaver_get_idle_seconds(const menu_t *menu) {
 }
 
 static void screensaver_reset(menu_t *menu) {
-    screensaver.idle_frames = 0;
+    screensaver.idle_ticks = 0;
     if (!screensaver.active) {
         return; // Called on every frame with input
     }
@@ -138,7 +140,7 @@ static void screensaver_reset(menu_t *menu) {
 static void screensaver_activate(menu_t *menu) {
     screensaver_style_t style = screensaver_get_style(menu);
     screensaver.active = true;
-    screensaver.idle_frames = 0;
+    screensaver.idle_ticks = 0;
     screensaver.last_ticks_us = get_ticks_us();
     screensaver.active_style = style;
     switch (style) {
@@ -201,24 +203,21 @@ void screensaver_update_state(menu_t *menu) {
     }
 
     if (!screensaver.active) {
-        screensaver.idle_frames++;
-        if (screensaver.idle_frames >= (screensaver_get_idle_seconds(menu) * (int)SCREENSAVER_FPS_LIMIT)) {
+        screensaver.idle_ticks += ui_clock_elapsed();
+        if (screensaver.idle_ticks >= (uint32_t)screensaver_get_idle_seconds(menu) * UI_CLOCK_RATE) {
             screensaver_activate(menu);
         }
     }
 }
 
 void screensaver_apply_fps_limit(menu_t *menu) {
-    int desired_mode = 0;
-    if (menu && screensaver.active && menu->settings.screensaver_smooth_mode) {
-        desired_mode = 1;
-    }
+    int desired_mode = !screensaver.active || menu->settings.screensaver_smooth_mode;
     if (desired_mode == screensaver_fps_mode_applied) {
         return;
     }
 
     screensaver_fps_mode_applied = desired_mode;
-    display_set_fps_limit(desired_mode ? 60.0f : SCREENSAVER_FPS_LIMIT);
+    display_set_fps_limit(desired_mode ? FPS_LIMIT : SCREENSAVER_FPS_LIMIT);
 }
 
 bool screensaver_is_active(void) {
