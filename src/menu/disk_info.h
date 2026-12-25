@@ -70,5 +70,12 @@ typedef struct {
  */
 disk_err_t disk_info_load (path_t *path, disk_info_t *disk_info);
 
+/**
+ * @brief Load only the region, type, ID and version, with a few reads.
+ *
+ * The rest of the structure is not enough to start the disk.
+ */
+disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info);
+
 
 #endif /* DISK_INFO_H__ */
