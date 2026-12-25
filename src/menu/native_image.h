@@ -3,6 +3,7 @@
 
 #include <libdragon.h>
 #include <stdbool.h>
+#include <stdio.h>
 
 typedef enum {
     NATIVE_IMAGE_OK = 0,
@@ -16,6 +17,24 @@ typedef enum {
     NATIVE_IMAGE_ERR_SIZE_MISMATCH,
     NATIVE_IMAGE_ERR_READ_DATA_FAILED,
 } native_image_error_t;
+
+/**
+ * @brief Read raw pixels into an image, starting at a byte offset in its buffer.
+ *
+ * The file must be unbuffered (setbuf NULL): stdio otherwise reads 1 KiB per SD
+ * command. Also writes the pixels back from the CPU cache.
+ *
+ * @return true on success, false on a short read
+ */
+bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size);
+
+/**
+ * @brief Open an image, check its header and allocate the surface.
+ *
+ * @param image Set to the new, still blank image. The caller owns it.
+ * @return The unbuffered file, positioned at the first pixel, or NULL.
+ */
+FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **image);
 
 surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height);
 surface_t *native_image_load_sidecar_rgba16(const char *source_path, const char *sidecar_extension, int max_width, int max_height);
