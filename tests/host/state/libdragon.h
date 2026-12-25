@@ -17,3 +17,13 @@ int cpak_write (joypad_port_t port, uint8_t bank, uint16_t address, const void *
 int cpakfs_unmount (joypad_port_t port);
 int cpakfs_format (joypad_port_t port, bool keep);
 uint64_t get_ticks_us (void);
+
+#include <dirent.h>
+typedef struct {
+    char d_name[256];
+    int d_type;
+    void *d_cookie;
+} dir_t;
+// Like the real ones, these leak unless the directory is read to the end.
+int dir_findfirst (const char *path, dir_t *dir);
+int dir_findnext (const char *path, dir_t *dir);

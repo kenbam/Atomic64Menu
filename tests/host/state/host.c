@@ -2,6 +2,7 @@
 #include <unistd.h>
 
 #include "host.h"
+#include "libdragon.h"
 #include "utils/fs.h"
 
 bool power_cut_before_rename;
@@ -48,4 +49,24 @@ bool file_exists (char *path) {
 bool file_rename (const char *old_path, const char *new_path) {
     remove(new_path);
     return !power_cut_before_rename && rename(old_path, new_path) == 0;
+}
+
+int dir_findnext (const char *path, dir_t *dir) {
+    struct dirent *entry;
+    do {
+        entry = readdir(dir->d_cookie);
+    } while (entry && entry->d_name[0] == '.');
+    if (!entry) {
+        closedir(dir->d_cookie);
+        dir->d_cookie = NULL;
+        return -1;
+    }
+    snprintf(dir->d_name, sizeof(dir->d_name), "%s", entry->d_name);
+    dir->d_type = entry->d_type;
+    return 0;
+}
+
+int dir_findfirst (const char *path, dir_t *dir) {
+    dir->d_cookie = opendir(path);
+    return dir->d_cookie ? dir_findnext(path, dir) : -2;
 }

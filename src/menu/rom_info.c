@@ -13,13 +13,15 @@
 #include <strings.h>
 
 #include <libdragon.h>
-#include <mini.c/src/mini.h>
 
 #include "boot/cic.h"
 #include "menu_paths.h"
 #include "rom_info.h"
 #include "rom_metadata.h"
+#include "sound.h"
 #include "utils/fs.h"
+#include "utils/ini_file.h"
+#include "utils/safe_file.h"
 
 
 #define SWAP_VARS(x0, x1)       { typeof(x0) tmp = (x0); (x0) = (x1); (x1) = (tmp); }
@@ -31,6 +33,7 @@
 
 #define CLOCK_RATE_DEFAULT      (0x0000000F)
 #define ROM_STABLE_ID_CACHE_SIZE (128)
+#define ROM_HEADER_PREFIX_SIZE  (64)
 
 
 /** @brief ROM File Information Structure. */
@@ -616,6 +619,11 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_alloc(const char *path) 
         return NULL;
     }
 
+    rom_stable_id_cache_entry_t *existing = rom_stable_id_cache_find(path);
+    if (existing) {
+        return existing;
+    }
+
     rom_stable_id_cache_entry_t *empty = NULL;
     rom_stable_id_cache_entry_t *oldest = &rom_stable_id_cache[0];
 
@@ -680,7 +688,8 @@ static rom_resolved_path_cache_entry_t *rom_resolved_path_cache_alloc(const char
         }
     }
 
-    rom_resolved_path_cache_entry_t *slot = empty ? empty : oldest;
+    rom_resolved_path_cache_entry_t *existing = rom_resolved_path_cache_find(stable_id);
+    rom_resolved_path_cache_entry_t *slot = existing ? existing : (empty ? empty : oldest);
     free(slot->path);
     memset(slot, 0, sizeof(*slot));
     snprintf(slot->stable_id, sizeof(slot->stable_id), "%s", stable_id);
@@ -911,6 +920,9 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->metadata.museum[0] = '\0';
     rom_info->metadata.trivia[0] = '\0';
     rom_info->metadata.reception[0] = '\0';
+    rom_info->boot_override.cic = false;
+    rom_info->boot_override.save = false;
+    rom_info->boot_override.tv = false;
     rom_info->settings.cheats_enabled = false;
     rom_info->settings.patches_enabled = false;
     rom_info->settings.patch_profile[0] = '\0';
@@ -924,11 +936,7 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
 
     path_ext_replace(rom_info_path, "ini");
 
-    mini_t *rom_config_ini = mini_load(path_get(rom_info_path));
-
-    rom_info->boot_override.cic = false;
-    rom_info->boot_override.save = false;
-    rom_info->boot_override.tv = false;
+    mini_t *rom_config_ini = ini_load(path_get(rom_info_path));
 
     if (rom_config_ini) {
         // general
@@ -1029,57 +1037,85 @@ static bool rom_identity_matches_candidate(const char *target_game_id, const cha
     return false;
 }
 
+static bool rom_info_read_header_prefix(const char *path, uint8_t *buf) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    setbuf(f, NULL);
+    bool ok = fread(buf, ROM_HEADER_PREFIX_SIZE, 1, f) == 1;
+    fclose(f);
+
+    uint32_t pi_config;
+    memcpy(&pi_config, buf, sizeof(pi_config));
+
+    if (pi_config == PI_CONFIG_LITTLE_ENDIAN) {
+        for (size_t i = 0; i < ROM_HEADER_PREFIX_SIZE; i += 4) {
+            SWAP_VARS(buf[i + 0], buf[i + 3]);
+            SWAP_VARS(buf[i + 1], buf[i + 2]);
+        }
+    } else if (pi_config == PI_CONFIG_BYTE_SWAPPED) {
+        for (size_t i = 0; i < ROM_HEADER_PREFIX_SIZE; i += 2) {
+            SWAP_VARS(buf[i + 0], buf[i + 1]);
+        }
+    }
+    return ok;
+}
+
+static void rom_info_format_stable_id(const char *raw_game_code, uint8_t version, uint64_t check_code, char *out, size_t out_len) {
+    char game_code[5];
+    for (int i = 0; i < 4; i++) {
+        unsigned char c = (unsigned char)raw_game_code[i];
+        game_code[i] = isprint(c) ? (char)c : '_';
+    }
+    game_code[4] = '\0';
+
+    snprintf(out, out_len, "%s-%02X-%016llX", game_code, (unsigned int)version, (unsigned long long)check_code);
+}
+
+static bool rom_info_read_stable_id(const char *path, char *out, size_t out_len) {
+    uint8_t buf[ROM_HEADER_PREFIX_SIZE] = {0};
+    if (!rom_info_read_header_prefix(path, buf)) {
+        return false;
+    }
+    uint64_t check_code;
+    memcpy(&check_code, &buf[0x10], sizeof(check_code));
+    rom_info_format_stable_id((const char *)&buf[0x3B], buf[0x3F], check_code, out, out_len);
+    return true;
+}
+
 static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, char *out, size_t out_len, int depth) {
     static const char *rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
 
-    if (!dir_path || !target_game_id || !out || out_len == 0 || depth > 6) {
-        return false;
-    }
-    if (!directory_exists(path_get(dir_path))) {
+    if (depth > 6) {
         return false;
     }
 
+    bool found = false;
     dir_t info;
     int result = dir_findfirst(path_get(dir_path), &info);
+    // Always read the directory to the end: stopping early leaks it.
     while (result == 0) {
-        path_t *candidate_path = path_clone_push(dir_path, info.d_name);
-        bool is_dir = false;
-        if (candidate_path) {
-            is_dir = (info.d_type == DT_DIR) || directory_exists(path_get(candidate_path));
-        }
-
-        if (is_dir) {
-            if (rom_identity_should_scan_dir(info.d_name) && candidate_path) {
-                path_t *subdir = candidate_path;
-                candidate_path = NULL;
-                if (subdir) {
-                    bool found = rom_identity_scan_dir(subdir, target_game_id, out, out_len, depth + 1);
-                    path_free(subdir);
-                    if (found) {
-                        path_free(candidate_path);
-                        return true;
-                    }
+        bool is_dir = (info.d_type == DT_DIR);
+        if (!found && (is_dir ? rom_identity_should_scan_dir(info.d_name) : file_has_extensions(info.d_name, rom_extensions))) {
+            path_t *entry_path = path_clone_push(dir_path, info.d_name);
+            if (is_dir) {
+                found = rom_identity_scan_dir(entry_path, target_game_id, out, out_len, depth + 1);
+            } else {
+                char game_id[ROM_STABLE_ID_LENGTH];
+                if (rom_info_read_stable_id(path_get(entry_path), game_id, sizeof(game_id)) &&
+                    rom_identity_matches_candidate(target_game_id, game_id)) {
+                    snprintf(out, out_len, "%s", path_get(entry_path));
+                    found = true;
                 }
+                sound_poll();
             }
-        } else if (file_has_extensions(info.d_name, rom_extensions)) {
-            path_t *candidate = candidate_path;
-            candidate_path = NULL;
-            if (candidate) {
-                char candidate_game_id[ROM_STABLE_ID_LENGTH] = {0};
-                if (rom_info_get_stable_id_for_path(path_get(candidate), candidate_game_id, sizeof(candidate_game_id)) &&
-                    rom_identity_matches_candidate(target_game_id, candidate_game_id)) {
-                    snprintf(out, out_len, "%s", path_get(candidate));
-                    path_free(candidate);
-                    return true;
-                }
-                path_free(candidate);
-            }
+            path_free(entry_path);
         }
-        path_free(candidate_path);
         result = dir_findnext(path_get(dir_path), &info);
     }
 
-    return false;
+    return found;
 }
 
 bool rom_info_get_stable_id(const rom_info_t *rom_info, char *out, size_t out_len) {
@@ -1087,21 +1123,7 @@ bool rom_info_get_stable_id(const rom_info_t *rom_info, char *out, size_t out_le
         return false;
     }
 
-    char game_code[5];
-    for (int i = 0; i < 4; i++) {
-        unsigned char c = (unsigned char)rom_info->game_code[i];
-        game_code[i] = isprint(c) ? (char)c : '_';
-    }
-    game_code[4] = '\0';
-
-    snprintf(
-        out,
-        out_len,
-        "%s-%02X-%016llX",
-        game_code,
-        (unsigned int)rom_info->version,
-        (unsigned long long)rom_info->check_code
-    );
+    rom_info_format_stable_id(rom_info->game_code, rom_info->version, rom_info->check_code, out, out_len);
     return true;
 }
 
@@ -1116,17 +1138,7 @@ bool rom_info_get_stable_id_for_path(const char *path, char *out, size_t out_len
         return true;
     }
 
-    path_t *rom_path = path_create(path);
-    if (!rom_path) {
-        return false;
-    }
-
-    rom_info_t rom_info = {0};
-    bool ok = (rom_config_load(rom_path, &rom_info) == ROM_OK) &&
-        rom_info_get_stable_id(&rom_info, out, out_len);
-    path_free(rom_path);
-
-    if (!ok) {
+    if (!rom_info_read_stable_id(path, out, out_len)) {
         return false;
     }
 
@@ -1206,109 +1218,49 @@ bool rom_info_resolve_stable_id_path(
     return found;
 }
 
-static rom_err_t save_rom_config_setting_to_file (path_t *path, const char *type, const char *id, int value, int default_value) {
-    path_t *rom_info_path = path_clone(path);
-
-    path_ext_replace(rom_info_path, "ini");
-
-    mini_t *rom_config_ini = mini_try_load(path_get(rom_info_path));
-
-    if (!rom_config_ini) {
-        path_free(rom_info_path);
-        return ROM_ERR_SAVE_IO;
-    }
-
-    int mini_err;
-
-    if (value == default_value) {
-        mini_err = mini_delete_value(rom_config_ini, type, id);
-    } else {
-        mini_err = mini_set_int(rom_config_ini, type, id, value);
-    }
-
-    if ((mini_err != MINI_OK) && (mini_err != MINI_VALUE_NOT_FOUND)) {
-        path_free(rom_info_path);
-        mini_free(rom_config_ini);
-        return ROM_ERR_SAVE_IO;
-    }
-
-    bool empty = mini_empty(rom_config_ini);
-
-    if (!empty) {
-        if (mini_save_safe(rom_config_ini, MINI_FLAGS_NONE) != MINI_OK) {
-            path_free(rom_info_path);
-            mini_free(rom_config_ini);
-            return ROM_ERR_SAVE_IO;
-        }
-    }
-
-    mini_free(rom_config_ini);
-
-    if (empty) {
-        if (remove(path_get(rom_info_path)) && (errno != ENOENT)) {
-            path_free(rom_info_path);
-            return ROM_ERR_SAVE_IO;
-        }
-    }
-
-    path_free(rom_info_path);
-
-    return ROM_OK;
-}
-
-__attribute__((unused))
 static rom_err_t save_rom_config_string_setting_to_file (path_t *path, const char *type, const char *id, const char *value, const char *default_value) {
     path_t *rom_info_path = path_clone(path);
-
     path_ext_replace(rom_info_path, "ini");
 
-    mini_t *rom_config_ini = mini_try_load(path_get(rom_info_path));
-
+    mini_t *rom_config_ini = ini_load(path_get(rom_info_path));
+    if (!rom_config_ini && !file_exists(path_get(rom_info_path))) {
+        rom_config_ini = mini_create(path_get(rom_info_path));
+    }
     if (!rom_config_ini) {
         path_free(rom_info_path);
         return ROM_ERR_SAVE_IO;
     }
 
-    const char *set_value = value ? value : "";
-    const char *set_default = default_value ? default_value : "";
-    int mini_err;
-
-    if (strcmp(set_value, set_default) == 0) {
-        mini_err = mini_delete_value(rom_config_ini, type, id);
+    bool ok = true;
+    if (strcmp(value, default_value) == 0) {
+        // It's fine if the value or its group isn't there.
+        mini_delete_value(rom_config_ini, type, id);
     } else {
-        mini_err = mini_set_string(rom_config_ini, type, id, set_value);
+        ok = mini_set_string(rom_config_ini, type, id, value) == MINI_OK;
     }
 
-    if ((mini_err != MINI_OK) && (mini_err != MINI_VALUE_NOT_FOUND)) {
-        path_free(rom_info_path);
-        mini_free(rom_config_ini);
-        return ROM_ERR_SAVE_IO;
-    }
-
-    bool empty = mini_empty(rom_config_ini);
-
-    if (!empty) {
-        if (mini_save_safe(rom_config_ini, MINI_FLAGS_NONE) != MINI_OK) {
-            path_free(rom_info_path);
-            mini_free(rom_config_ini);
-            return ROM_ERR_SAVE_IO;
+    if (ok) {
+        if (mini_empty(rom_config_ini)) {
+            safe_file_remove(path_get(rom_info_path));
+            ok = !file_exists(path_get(rom_info_path));
+        } else {
+            ok = ini_save(rom_config_ini);
         }
     }
 
     mini_free(rom_config_ini);
-
-    if (empty) {
-        if (remove(path_get(rom_info_path)) && (errno != ENOENT)) {
-            path_free(rom_info_path);
-            return ROM_ERR_SAVE_IO;
-        }
-    }
-
     path_free(rom_info_path);
 
-    return ROM_OK;
+    return ok ? ROM_OK : ROM_ERR_SAVE_IO;
 }
 
+static rom_err_t save_rom_config_setting_to_file (path_t *path, const char *type, const char *id, int value, int default_value) {
+    char value_text[16];
+    char default_text[16];
+    snprintf(value_text, sizeof(value_text), "%d", value);
+    snprintf(default_text, sizeof(default_text), "%d", default_value);
+    return save_rom_config_string_setting_to_file(path, type, id, value_text, default_text);
+}
 
 rom_cic_type_t rom_info_get_cic_type (rom_info_t *rom_info) {
     if (rom_info->boot_override.cic) {
@@ -1477,32 +1429,10 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
 }
 
 rom_err_t rom_info_read_quick (const char *path, char game_code_out[4], char title_out[21]) {
-    #define ROM_HEADER_PREFIX_SIZE 64
-    uint8_t buf[ROM_HEADER_PREFIX_SIZE];
+    uint8_t buf[ROM_HEADER_PREFIX_SIZE] = {0};
 
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return ROM_ERR_NO_FILE;
-    }
-    setbuf(f, NULL);
-    if (fread(buf, ROM_HEADER_PREFIX_SIZE, 1, f) != 1) {
-        fclose(f);
+    if (!rom_info_read_header_prefix(path, buf)) {
         return ROM_ERR_LOAD_IO;
-    }
-    fclose(f);
-
-    uint32_t pi_config;
-    memcpy(&pi_config, buf, sizeof(pi_config));
-
-    if (pi_config == PI_CONFIG_LITTLE_ENDIAN) {
-        for (size_t i = 0; i < ROM_HEADER_PREFIX_SIZE; i += 4) {
-            SWAP_VARS(buf[i + 0], buf[i + 3]);
-            SWAP_VARS(buf[i + 1], buf[i + 2]);
-        }
-    } else if (pi_config == PI_CONFIG_BYTE_SWAPPED) {
-        for (size_t i = 0; i < ROM_HEADER_PREFIX_SIZE; i += 2) {
-            SWAP_VARS(buf[i + 0], buf[i + 1]);
-        }
     }
 
     memcpy(title_out, &buf[0x20], 20);
@@ -1510,5 +1440,4 @@ rom_err_t rom_info_read_quick (const char *path, char game_code_out[4], char tit
     memcpy(game_code_out, &buf[0x3B], 4);
 
     return ROM_OK;
-    #undef ROM_HEADER_PREFIX_SIZE
 }
