@@ -11,13 +11,10 @@
 #include <sys/stat.h>
 #include <fatfs/ff.h>
 #include <libdragon.h>
-#include <mini.c/src/mini.h>
 
 #include "fs.h"
 #include "../menu/path.h"
 #include "utils.h"
-
-#define INI_BUFFER_SIZE     (8 * 1024)
 
 /**
  * @brief Strip the file system prefix from a path.
@@ -272,75 +269,4 @@ bool resolve_existing_rom_path(const char *storage_prefix, const char *current_p
         path_free(prefixed);
     }
     return false;
-}
-
-int mini_save_safe(void *opaque, int flags) {
-    mini_t *ini = (mini_t *)opaque;
-    if (!ini->path || strlen(ini->path) < 1) {
-        return MINI_INVALID_PATH;
-    }
-
-    size_t path_len = strlen(ini->path);
-    char *tmp_path = malloc(path_len + 5);
-    if (!tmp_path) {
-        return MINI_ACCESS_DENIED;
-    }
-    memcpy(tmp_path, ini->path, path_len);
-    memcpy(tmp_path + path_len, ".tmp", 5);
-
-    FILE *f = fopen(tmp_path, "w");
-    if (!f) {
-        free(tmp_path);
-        return MINI_ACCESS_DENIED;
-    }
-    // The default 1 KiB buffer costs one SD write per kilobyte.
-    setvbuf(f, NULL, _IOFBF, INI_BUFFER_SIZE);
-
-    // mini_save ignores write errors, so a full card would replace a good file with a cut one.
-    int result = mini_savef(ini, f, flags);
-    if (ferror(f)) {
-        result = MINI_ACCESS_DENIED;
-    }
-    if (fclose(f) != 0) {
-        result = MINI_ACCESS_DENIED;
-    }
-
-    if (result != MINI_OK) {
-        remove(tmp_path);
-    } else if (!file_rename(tmp_path, ini->path)) {
-        // Keep the complete .tmp, the next load recovers from it.
-        result = MINI_ACCESS_DENIED;
-    }
-    free(tmp_path);
-    return result;
-}
-
-void *mini_try_load_safe(const char *path) {
-    mini_t *ini = mini_try_load(path);
-
-    /* If the file was empty/missing, check for orphaned .tmp from interrupted save */
-    if (ini && mini_empty(ini)) {
-        size_t path_len = strlen(path);
-        char *tmp_path = malloc(path_len + 5);
-        if (tmp_path) {
-            memcpy(tmp_path, path, path_len);
-            memcpy(tmp_path + path_len, ".tmp", 5);
-            if (file_exists(tmp_path)) {
-                mini_t *recovered = mini_try_load(tmp_path);
-                if (recovered && !mini_empty(recovered)) {
-                    /* .tmp has data — use it and rename over the real file */
-                    free(recovered->path);
-                    recovered->path = strdup(path);
-                    mini_free(ini);
-                    file_rename(tmp_path, path);
-                    free(tmp_path);
-                    return recovered;
-                }
-                mini_free(recovered);
-            }
-            free(tmp_path);
-        }
-    }
-
-    return ini;
 }
