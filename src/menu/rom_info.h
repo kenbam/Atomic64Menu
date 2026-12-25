@@ -421,6 +421,9 @@ rom_err_t rom_config_override_tv_type(path_t *path, rom_info_t *rom_info, rom_tv
  */
 rom_err_t rom_config_setting_set_cheats (path_t *path, rom_info_t *rom_info, bool enabled);
 
+/** @brief Search for games again that were not found before. Call it after adding a file to the card. */
+void rom_info_forget_missing (void);
+
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 /**
  * @brief Set the patcher setting for the ROM.

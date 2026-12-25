@@ -1069,6 +1069,8 @@ static bool rom_info_read_stable_id(const char *path, char *out, size_t out_len)
     return true;
 }
 
+static bool rom_identity_scan_failed = false;
+
 /** Search for a ROM by its ID. Only files called `name` are opened, or all if it is NULL. */
 static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, const char *name, char *out, size_t out_len, int depth) {
     static const char *rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
@@ -1089,8 +1091,9 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
                 found = rom_identity_scan_dir(entry_path, target_game_id, name, out, out_len, depth + 1);
             } else if (!name || strcasecmp(info.d_name, name) == 0) {
                 char game_id[ROM_STABLE_ID_LENGTH];
-                if (rom_info_read_stable_id(path_get(entry_path), game_id, sizeof(game_id)) &&
-                    rom_identity_matches_candidate(target_game_id, game_id)) {
+                if (!rom_info_read_stable_id(path_get(entry_path), game_id, sizeof(game_id))) {
+                    rom_identity_scan_failed = true;
+                } else if (rom_identity_matches_candidate(target_game_id, game_id)) {
                     snprintf(out, out_len, "%s", path_get(entry_path));
                     found = true;
                 }
@@ -1099,6 +1102,9 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
             path_free(entry_path);
         }
         result = dir_findnext(path_get(dir_path), &info);
+    }
+    if (result != -1) {
+        rom_identity_scan_failed = true;
     }
 
     return found;
@@ -1150,10 +1156,14 @@ bool rom_info_get_stable_id_for_path_cached(const char *path, char *out, size_t 
     return false;
 }
 
-/** Games that a search of the whole card did not find. They are not searched for again until a restart. */
+/** Games that a search of the whole card did not find, so they are not searched for again. */
 #define ROM_MISSING_IDS     (8)
 static char rom_missing_ids[ROM_MISSING_IDS][ROM_STABLE_ID_LENGTH];
 static int rom_missing_next = 0;
+
+void rom_info_forget_missing (void) {
+    memset(rom_missing_ids, 0, sizeof(rom_missing_ids));
+}
 
 bool rom_info_resolve_stable_id_path(
     const char *storage_prefix,
@@ -1208,6 +1218,7 @@ bool rom_info_resolve_stable_id_path(
 
     // Most ROMs that moved kept their name. Finding out about any other opens every ROM on the card.
     const char *name = preferred_path ? strrchr(preferred_path, '/') : NULL;
+    rom_identity_scan_failed = false;
     bool found = name && rom_identity_scan_dir(root, game_id, name + 1, out, out_len, 0);
     if (!found) {
         found = rom_identity_scan_dir(root, game_id, NULL, out, out_len, 0);
@@ -1216,7 +1227,7 @@ bool rom_info_resolve_stable_id_path(
 
     if (found) {
         rom_resolved_path_cache_alloc(game_id, out);
-    } else {
+    } else if (!rom_identity_scan_failed) {
         snprintf(rom_missing_ids[rom_missing_next], sizeof(rom_missing_ids[0]), "%s", game_id);
         rom_missing_next = (rom_missing_next + 1) % ROM_MISSING_IDS;
     }

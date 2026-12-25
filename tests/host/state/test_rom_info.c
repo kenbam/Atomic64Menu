@@ -65,6 +65,25 @@ static void test_lookup (void) {
     CHECK(rom_info_resolve_stable_id_path("./", id, "/old/moved.z64", found, sizeof(found)));
     CHECK(strcmp(found, "./roms/sub/moved.z64") == 0);
     CHECK(!rom_info_resolve_stable_id_path("./", "NXXE-99-0000000000000000", "/old/moved.z64", found, sizeof(found)));
+
+    // roms/short.z64 can't be read, so it may be the missing game and the search is repeated.
+    write_rom("roms/a.z64", "NAAA", 1);
+    CHECK(rom_info_get_stable_id_for_path("roms/a.z64", id, sizeof(id)));
+    remove("roms/a.z64");
+    CHECK(!rom_info_resolve_stable_id_path("./", id, NULL, found, sizeof(found)));
+    write_rom("roms/a.z64", "NAAA", 1);
+    CHECK(rom_info_resolve_stable_id_path("./", id, NULL, found, sizeof(found)));
+
+    // A complete search is not repeated until a file is added.
+    remove("roms/short.z64");
+    write_rom("roms/b.z64", "NBBB", 1);
+    CHECK(rom_info_get_stable_id_for_path("roms/b.z64", id, sizeof(id)));
+    remove("roms/b.z64");
+    CHECK(!rom_info_resolve_stable_id_path("./", id, NULL, found, sizeof(found)));
+    write_rom("roms/b.z64", "NBBB", 1);
+    CHECK(!rom_info_resolve_stable_id_path("./", id, NULL, found, sizeof(found)));
+    rom_info_forget_missing();
+    CHECK(rom_info_resolve_stable_id_path("./", id, NULL, found, sizeof(found)));
     CHECK(!rom_info_resolve_stable_id_path("./", "ZZZZ-00-0000000000000000", NULL, found, sizeof(found)));
 }
 

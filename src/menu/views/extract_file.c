@@ -57,6 +57,7 @@ static void extract(menu_t *menu) {
                 menu_show_error(menu, "Failed to write the file. Is the SD card full?");
             } else {
                 utime(path_get(path), &mtime);
+                rom_info_forget_missing();
                 path_free(menu->browser.select_file);
                 menu->browser.select_file = path_clone(path);
                 menu->next_mode = MENU_MODE_BROWSER;
