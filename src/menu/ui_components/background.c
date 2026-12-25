@@ -674,7 +674,10 @@ static void release_image(void) {
     if (!background->image) {
         return;
     }
-    rspq_wait();
+    // While drawing, the last frame that used the image is already finished.
+    if (!rdpq_is_attached()) {
+        rspq_wait();
+    }
     if (background->image_display_list) {
         rspq_block_free(background->image_display_list);
         background->image_display_list = NULL;
