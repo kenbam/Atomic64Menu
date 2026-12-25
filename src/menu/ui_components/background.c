@@ -9,6 +9,7 @@
 #include <string.h>
 #include <inttypes.h>
 #include <math.h>
+#include <sys/stat.h>
 
 #include "../ui_components.h"
 #include "../native_image.h"
@@ -60,7 +61,24 @@ static inline float fast_sinf(float x) {
 #include "utils/hash.h"
 
 #define CACHE_METADATA_MAGIC    (0x424B4731)
+#define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
+
+#define CACHE_CHUNK_SIZE        (8 * 1024)
+#define CACHE_SLICE_US          (8000)
+
+/**
+ * @brief Image cache file being read or written a slice per frame.
+ */
+typedef struct {
+    FILE *file;           /**< NULL when idle. */
+    bool saving;          /**< Writing background->image, otherwise reading into image. */
+    bool darkened;        /**< Loaded pixels already have the dark overlay. */
+    surface_t *image;     /**< Image being read. */
+    size_t done;          /**< Pixel bytes transferred so far. */
+    char *path;           /**< File being written. */
+    uint32_t source_size; /**< Size of the PNG the written file was decoded from. */
+} background_io_t;
 
 /**
  * @brief Structure representing the background component.
@@ -77,6 +95,7 @@ typedef struct {
     float vis_caps[14];        /**< Peak hold caps. */
     uint32_t vis_tick;         /**< Animation tick counter. */
     uint32_t vis_frame_tick;   /**< Frame counter for visualizer throttling. */
+    background_io_t io;        /**< Cache read or write in progress. */
 } component_background_t;
 
 /**
@@ -86,7 +105,7 @@ typedef struct {
     uint32_t magic;    /**< Magic number for cache validation. */
     uint32_t width;    /**< Image width in pixels. */
     uint32_t height;   /**< Image height in pixels. */
-    uint32_t size;     /**< Image buffer size in bytes. */
+    uint32_t size;     /**< Image buffer size, or the source PNG size in a playlist background cache. */
 } cache_metadata_t;
 
 static component_background_t *background = NULL;
@@ -139,51 +158,55 @@ static char *make_variant_cache_path(const char *base_cache_location, const char
     return out;
 }
 
-static surface_t *load_surface_from_cache_file(const char *cache_path) {
-    if (!cache_path) {
-        return NULL;
-    }
+static size_t surface_size(const surface_t *image) {
+    return (size_t)image->height * image->stride;
+}
 
+/** @brief Size of the next transfer. Keeps every one after the first on a sector boundary. */
+static size_t next_chunk_size(size_t done, size_t total) {
+    size_t chunk = (done == 0) ? CACHE_CHUNK_SIZE - sizeof(cache_metadata_t) : CACHE_CHUNK_SIZE;
+    return (chunk < total - done) ? chunk : total - done;
+}
+
+/**
+ * @brief Open a cache file, check it and allocate the image.
+ *
+ * @param source_size Expected size of the source PNG, ignored for the main cache.
+ * @return File positioned at the first pixel, or NULL.
+ */
+static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t source_size, surface_t **out_image) {
     FILE *f = fopen(cache_path, "rb");
     if (!f) {
         return NULL;
     }
+    setbuf(f, NULL);
 
-    cache_metadata_t cache_metadata;
-    if (fread(&cache_metadata, sizeof(cache_metadata), 1, f) != 1) {
+    cache_metadata_t meta;
+    struct stat st;
+    if (fread(&meta, sizeof(meta), 1, f) != 1 || fstat(fileno(f), &st) != 0 || meta.magic != magic ||
+        meta.width == 0 || meta.width > DISPLAY_WIDTH || meta.height == 0 || meta.height > DISPLAY_HEIGHT) {
         fclose(f);
         return NULL;
     }
 
-    if (cache_metadata.magic != CACHE_METADATA_MAGIC || cache_metadata.width > DISPLAY_WIDTH || cache_metadata.height > DISPLAY_HEIGHT) {
+    uint32_t pixels_size = meta.width * meta.height * sizeof(uint16_t);
+    uint32_t expected = (magic == CACHE_METADATA_MAGIC) ? pixels_size : source_size;
+    if (meta.size != expected || st.st_size < (off_t)(sizeof(meta) + pixels_size)) {
         fclose(f);
         return NULL;
     }
 
     surface_t *image = calloc(1, sizeof(surface_t));
-    if (!image) {
-        fclose(f);
-        return NULL;
+    if (image) {
+        *image = surface_alloc(FMT_RGBA16, meta.width, meta.height);
     }
-    *image = surface_alloc(FMT_RGBA16, cache_metadata.width, cache_metadata.height);
-
-    if (image->buffer == NULL || cache_metadata.size != (image->height * image->stride)) {
-        if (image->buffer) {
-            surface_free(image);
-        }
+    if (!image || !image->buffer) {
         free(image);
         fclose(f);
         return NULL;
     }
-
-    if (fread(image->buffer, cache_metadata.size, 1, f) != 1) {
-        surface_free(image);
-        free(image);
-        image = NULL;
-    }
-
-    fclose(f);
-    return image;
+    *out_image = image;
+    return f;
 }
 
 static void save_surface_to_cache_file(const char *cache_path, surface_t *image) {
@@ -196,16 +219,26 @@ static void save_surface_to_cache_file(const char *cache_path, surface_t *image)
         return;
     }
 
+    size_t size = surface_size(image);
     cache_metadata_t cache_metadata = {
         .magic = CACHE_METADATA_MAGIC,
         .width = image->width,
         .height = image->height,
-        .size = (image->height * image->stride),
+        .size = size,
     };
 
-    fwrite(&cache_metadata, sizeof(cache_metadata), 1, f);
-    fwrite(image->buffer, cache_metadata.size, 1, f);
-    fclose(f);
+    bool ok = (fwrite(&cache_metadata, sizeof(cache_metadata), 1, f) == 1);
+    for (size_t done = 0; ok && done < size;) {
+        size_t chunk = next_chunk_size(done, size);
+        ok = (fwrite((uint8_t *)image->buffer + done, chunk, 1, f) == 1);
+        done += chunk;
+        if (!rdpq_is_attached()) {
+            sound_poll();
+        }
+    }
+    if (fclose(f) != 0 || !ok) {
+        remove(cache_path);
+    }
 }
 
 static uint8_t u8_clamp(int v) {
@@ -569,49 +602,27 @@ static void draw_visualizer_oscilloscope(component_background_t *c) {
 }
 
 /**
- * @brief Load background image from cache file if available.
- *
- * @param c Pointer to the background component structure.
- */
-static void load_from_cache(component_background_t *c) {
-    if (!c->cache_location) {
-        return;
-    }
-    c->image = load_surface_from_cache_file(c->cache_location);
-}
-
-/**
- * @brief Save background image to cache file.
- *
- * @param c Pointer to the background component structure.
- */
-static void save_to_cache(component_background_t *c) {
-    if (!c->cache_location || !c->image) {
-        return;
-    }
-    save_surface_to_cache_file(c->cache_location, c->image);
-}
-
-/**
  * @brief Prepare the background image for display (darken and center).
  *
  * @param c Pointer to the background component structure.
+ * @param darken False if the pixels already have the dark overlay.
  */
-static void prepare_background(component_background_t *c) {
+static void prepare_background(component_background_t *c, bool darken) {
     if (!c->image || c->image->width == 0 || c->image->height == 0) {
         return;
     }
 
-    // Darken the image
-    rdpq_attach(c->image, NULL);
-    rdpq_mode_push();
-        rdpq_set_mode_standard();
-        rdpq_set_prim_color(BACKGROUND_OVERLAY_COLOR);
-        rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-        rdpq_fill_rectangle(0, 0, c->image->width, c->image->height);
-    rdpq_mode_pop();
-    rdpq_detach();
+    if (darken) {
+        rdpq_attach(c->image, NULL);
+        rdpq_mode_push();
+            rdpq_set_mode_standard();
+            rdpq_set_prim_color(BACKGROUND_OVERLAY_COLOR);
+            rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+            rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+            rdpq_fill_rectangle(0, 0, c->image->width, c->image->height);
+        rdpq_mode_pop();
+        rdpq_detach();
+    }
 
     uint16_t image_center_x = (c->image->width / 2);
     uint16_t image_center_y = (c->image->height / 2);
@@ -657,12 +668,92 @@ static void prepare_background(component_background_t *c) {
 }
 
 /**
- * @brief Free the display list for the background image.
- *
- * @param arg Pointer to the display list (rspq_block_t *).
+ * @brief Free the image and its display list once the RDP is done with them.
  */
-static void display_list_free(void *arg) {
-    rspq_block_free((rspq_block_t *) (arg));
+static void release_image(void) {
+    if (!background->image) {
+        return;
+    }
+    rspq_wait();
+    if (background->image_display_list) {
+        rspq_block_free(background->image_display_list);
+        background->image_display_list = NULL;
+    }
+    surface_free(background->image);
+    free(background->image);
+    background->image = NULL;
+}
+
+static void io_cancel(void) {
+    background_io_t *io = &background->io;
+    if (io->file) {
+        // An unfinished write has no valid header, so the next load ignores it.
+        fclose(io->file);
+    }
+    if (io->image) {
+        surface_free(io->image);
+        free(io->image);
+    }
+    free(io->path);
+    memset(io, 0, sizeof(*io));
+}
+
+static void io_start_load(FILE *file, surface_t *image, bool darkened) {
+    background->io = (background_io_t){ .file = file, .image = image, .darkened = darkened };
+}
+
+static void io_finish_save(bool ok) {
+    background_io_t *io = &background->io;
+    cache_metadata_t meta = {
+        .magic = VARIANT_CACHE_MAGIC,
+        .width = background->image->width,
+        .height = background->image->height,
+        .size = io->source_size,
+    };
+    ok = ok && fseek(io->file, 0, SEEK_SET) == 0 && fwrite(&meta, sizeof(meta), 1, io->file) == 1;
+    ok = (fclose(io->file) == 0) && ok;
+    io->file = NULL;
+    if (!ok) {
+        remove(io->path);
+    }
+    io_cancel();
+}
+
+/**
+ * @brief Continue the cache read or write for a few milliseconds.
+ */
+static void io_poll(void) {
+    background_io_t *io = &background->io;
+    uint64_t start_us = get_ticks_us();
+
+    while (io->file && (get_ticks_us() - start_us) < CACHE_SLICE_US) {
+        surface_t *image = io->saving ? background->image : io->image;
+        size_t size = surface_size(image);
+        size_t chunk = next_chunk_size(io->done, size);
+
+        if (io->saving) {
+            bool ok = (fwrite((uint8_t *)image->buffer + io->done, chunk, 1, io->file) == 1);
+            io->done += chunk;
+            if (!ok || io->done == size) {
+                io_finish_save(ok);
+            }
+            continue;
+        }
+
+        if (!native_image_read_pixels(io->file, image, io->done, chunk)) {
+            io_cancel();
+            return;
+        }
+        io->done += chunk;
+        if (io->done == size) {
+            bool darkened = io->darkened;
+            io->image = NULL;
+            io_cancel();
+            release_image();
+            background->image = image;
+            prepare_background(background, !darkened);
+        }
+    }
 }
 
 /**
@@ -673,9 +764,14 @@ static void display_list_free(void *arg) {
 void ui_components_background_init(char *cache_location) {
     if (!background) {
         background = calloc(1, sizeof(component_background_t));
+        if (!background) {
+            return;
+        }
         background->cache_location = strdup(cache_location);
-        load_from_cache(background);
-        prepare_background(background);
+        ui_components_background_reload_cache();
+        while (background->io.file) {
+            io_poll();
+        }
     }
 }
 
@@ -684,18 +780,9 @@ void ui_components_background_init(char *cache_location) {
  */
 void ui_components_background_free(void) {
     if (background) {
-        if (background->image) {
-            surface_free(background->image);
-            free(background->image);
-            background->image = NULL;
-        }
-        if (background->image_display_list) {
-            rdpq_call_deferred(display_list_free, background->image_display_list);
-            background->image_display_list = NULL;
-        }
-        if (background->cache_location) {
-            free(background->cache_location);
-        }
+        io_cancel();
+        release_image();
+        free(background->cache_location);
         free(background);
         background = NULL;
     }
@@ -707,109 +794,112 @@ void ui_components_background_free(void) {
  * @param image Pointer to the new background image surface.
  */
 void ui_components_background_replace_image(surface_t *image) {
-    if (!background) {
-        return;
+    if (background) {
+        save_surface_to_cache_file(background->cache_location, image);
     }
-
-    if (background->image) {
-        surface_free(background->image);
-        free(background->image);
-        background->image = NULL;
-    }
-
-    if (background->image_display_list) {
-        rdpq_call_deferred(display_list_free, background->image_display_list);
-        background->image_display_list = NULL;
-    }
-
-    background->image = image;
-    save_to_cache(background);
-    prepare_background(background);
+    ui_components_background_replace_image_temporary(image);
 }
 
 void ui_components_background_replace_image_temporary(surface_t *image) {
     if (!background) {
+        surface_free(image);
+        free(image);
         return;
     }
 
-    if (background->image) {
-        surface_free(background->image);
-        free(background->image);
-        background->image = NULL;
-    }
-
-    if (background->image_display_list) {
-        rdpq_call_deferred(display_list_free, background->image_display_list);
-        background->image_display_list = NULL;
-    }
-
+    io_cancel();
+    release_image();
     background->image = image;
-    prepare_background(background);
+    prepare_background(background, true);
 }
 
+/**
+ * @brief Start loading a playlist background without decoding a PNG.
+ *
+ * The image appears once ui_components_background_draw has read all of it.
+ *
+ * @param source_path Path of the PNG or native image.
+ * @return false if only the PNG is available.
+ */
 bool ui_components_background_load_temporary_cached(const char *source_path) {
     if (!background || !background->cache_location || !source_path) {
         return false;
     }
+    io_cancel();
+
+    surface_t *image = NULL;
+    FILE *f = NULL;
+    if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
+        f = native_image_open(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image);
+    } else {
+        f = native_image_open_sidecar(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image);
+    }
+    if (f) {
+        io_start_load(f, image, false);
+        return true;
+    }
 
     char *cache_path = make_variant_cache_path(background->cache_location, source_path);
     if (!cache_path) {
         return false;
     }
-
-    surface_t *image = load_surface_from_cache_file(cache_path);
-    bool loaded_from_cache = (image != NULL);
-    if (!image) {
-        if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
-            image = native_image_load_rgba16_file(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-        } else {
-            image = native_image_load_sidecar_rgba16(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-        }
-        if (!image) {
-            free(cache_path);
-            return false;
-        }
-    }
-
-    ui_components_background_replace_image_temporary(image);
-    if (!loaded_from_cache) {
-        save_surface_to_cache_file(cache_path, background->image);
-    }
+    f = open_cache_file(cache_path, VARIANT_CACHE_MAGIC, (uint32_t)file_get_size((char *)source_path), &image);
     free(cache_path);
+    if (!f) {
+        return false;
+    }
+    io_start_load(f, image, true);
     return true;
 }
 
+/**
+ * @brief Start saving the current image as the cached copy of a playlist background PNG.
+ */
 void ui_components_background_save_temporary_cache(const char *source_path) {
     if (!background || !background->cache_location || !source_path || !background->image) {
         return;
     }
+    io_cancel();
 
     char *cache_path = make_variant_cache_path(background->cache_location, source_path);
-    if (!cache_path) {
+    FILE *f = cache_path ? fopen(cache_path, "wb") : NULL;
+    if (!f) {
+        free(cache_path);
         return;
     }
-    save_surface_to_cache_file(cache_path, background->image);
-    free(cache_path);
+
+    // The real header is written last, over this one.
+    cache_metadata_t blank = {0};
+    fwrite(&blank, sizeof(blank), 1, f);
+
+    background->io = (background_io_t){
+        .file = f,
+        .saving = true,
+        .path = cache_path,
+        .source_size = (uint32_t)file_get_size((char *)source_path),
+    };
+    // The RDP may still be darkening the pixels that get written.
+    rspq_wait();
 }
 
+/**
+ * @brief Go back to the user's own background.
+ */
 void ui_components_background_reload_cache(void) {
     if (!background) {
         return;
     }
 
-    if (background->image) {
-        surface_free(background->image);
-        free(background->image);
-        background->image = NULL;
+    io_cancel();
+    surface_t *image = NULL;
+    FILE *f = background->cache_location
+        ? open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image)
+        : NULL;
+    if (f) {
+        io_start_load(f, image, false);
+    } else {
+        release_image();
     }
-
-    if (background->image_display_list) {
-        rdpq_call_deferred(display_list_free, background->image_display_list);
-        background->image_display_list = NULL;
-    }
-
-    load_from_cache(background);
-    prepare_background(background);
 }
 
 void ui_components_background_set_visualizer(bool enabled) {
@@ -848,6 +938,10 @@ void ui_components_background_set_visualizer_intensity(int intensity) {
  * @brief Draw the background image or clear the screen if not available.
  */
 void ui_components_background_draw(void) {
+    if (background && background->io.file) {
+        io_poll();
+    }
+
     if (background && background->visualizer_enabled) {
         background->vis_frame_tick = (background->vis_frame_tick + 1) & 0x7FFFFFFFu;
     }

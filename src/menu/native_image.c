@@ -151,6 +151,16 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
     return f;
 }
 
+FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image) {
+    char *sidecar_path = native_image_make_sidecar_path(source_path, sidecar_extension);
+    if (!sidecar_path) {
+        return NULL;
+    }
+    FILE *f = native_image_open(sidecar_path, max_width, max_height, image);
+    free(sidecar_path);
+    return f;
+}
+
 surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height) {
     surface_t *image = NULL;
     FILE *f = native_image_open(path, max_width, max_height, &image);
