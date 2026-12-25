@@ -40,18 +40,26 @@ static void parse (mini_t *ini, char *text) {
     }
 }
 
-mini_t *ini_load (const char *path) {
-    safe_file_recover(path);
-
+static FILE *open_with_size (const char *path, long *size) {
     FILE *f = fopen(path, "rb");
+    *size = (f && fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    return f;
+}
+
+mini_t *ini_load (const char *path) {
+    long size = -1;
+    FILE *f = open_with_size(path, &size);
+    if (!f || size == 0) {
+        if (f) {
+            fclose(f);
+        }
+        safe_file_recover(path);
+        f = open_with_size(path, &size);
+    }
     if (!f) {
         return NULL;
     }
 
-    long size = -1;
-    if (fseek(f, 0, SEEK_END) == 0) {
-        size = ftell(f);
-    }
     char *text = (size >= 0 && size <= INI_MAX_SIZE) ? malloc(size + 1) : NULL;
     bool ok = text && fseek(f, 0, SEEK_SET) == 0 && fread(text, 1, size, f) == (size_t)size;
     fclose(f);
