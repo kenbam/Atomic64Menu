@@ -4,6 +4,7 @@
 #include "../sound.h"
 
 #include "utils/fs.h"
+#include "utils/safe_file.h"
 #include "views.h"
 
 static mz_zip_archive_file_stat st;
@@ -12,6 +13,7 @@ static size_t mz_zip_file_write_callback(void *pOpaque, mz_uint64 ofs, const voi
     float progress = ofs / (float)st.m_uncomp_size;
     surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
     n = fwrite(pBuf, 1, n, (FILE *)pOpaque);
+    sound_poll();
 
     if (d) {
         rdpq_attach(d, NULL);
@@ -35,12 +37,13 @@ static void extract(menu_t *menu) {
     path_pop(dir);
 
     if (file_exists(path_get(path))) {
+        path_free(menu->browser.select_file);
         menu->browser.select_file = path_clone(path);
         menu_show_error(menu, "File already exists");
     } else if (directory_create(path_get(dir))) {
         menu_show_error(menu, "Failed to create directory");
     } else {
-        FILE *file = fopen(path_get(path), "wb");
+        FILE *file = safe_file_open(path_get(path));
         if (file) {
             struct utimbuf mtime = { st.m_time, st.m_time };
             if (!mz_zip_reader_extract_to_callback(
@@ -48,12 +51,16 @@ static void extract(menu_t *menu) {
                 st.m_file_index,
                 mz_zip_file_write_callback,
                 file, 0)) {
+                safe_file_discard(file, path_get(path));
                 menu_show_error(menu, "Failed to extract file");
+            } else if (!safe_file_commit(file, path_get(path))) {
+                menu_show_error(menu, "Failed to write the file. Is the SD card full?");
+            } else {
+                utime(path_get(path), &mtime);
+                path_free(menu->browser.select_file);
+                menu->browser.select_file = path_clone(path);
+                menu->next_mode = MENU_MODE_BROWSER;
             }
-            fclose(file);
-            utime(path_get(path), &mtime);
-            menu->browser.select_file = path_clone(path);
-            menu->next_mode = MENU_MODE_BROWSER;
         } else {
             menu_show_error(menu, "Failed to create file");
         }
