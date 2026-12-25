@@ -204,8 +204,12 @@ static void load (menu_t *menu) {
     }
 }
 
-static void deinit (void) {
+static void deinit (menu_t *menu) {
     ui_components_boxart_free(boxart);
+    boxart = NULL;
+    // A path left here would be opened again instead of the next disk that is picked.
+    path_free(menu->load.disk_slots.primary.disk_path);
+    menu->load.disk_slots.primary.disk_path = NULL;
 }
 
 static bool load_rom(menu_t* menu, path_t* rom_path) {
@@ -229,7 +233,7 @@ static bool load_rom(menu_t* menu, path_t* rom_path) {
     return true;
 }
 
-void view_load_disk_init (menu_t *menu) {
+static bool open_disk (menu_t *menu) {
     bool use_preselected_disk = menu->load.disk_slots.primary.disk_path && path_has_value(menu->load.disk_slots.primary.disk_path);
     bool preserve_pending_disk_launch = use_preselected_disk && menu->load_pending.disk_file;
 
@@ -264,19 +268,20 @@ void view_load_disk_init (menu_t *menu) {
         // bounds validation
         if (item_id < 0 || item_id >= max_count) {
             menu_show_error(menu, "Invalid selection index");
-            return;
+            return false;
         }
         
         // Check if the slot is actually populated
         if (items[item_id].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || 
             !path_has_value(items[item_id].primary_path)) {
             menu_show_error(menu, "Selected item is empty or has no disk path");
-            return;
+            return false;
         }
 
+        path_free(menu->load.disk_slots.primary.disk_path);
         menu->load.disk_slots.primary.disk_path = path_clone(items[item_id].primary_path);
         if(!load_rom(menu, items[item_id].secondary_path)) {
-            return;  // load_rom handles its own error messages
+            return false;  // load_rom handles its own error messages
         }
     } else if (!use_preselected_disk) {
         // Existing browser path logic
@@ -291,7 +296,7 @@ void view_load_disk_init (menu_t *menu) {
     disk_err_t err = disk_info_load(menu->load.disk_slots.primary.disk_path, &menu->load.disk_slots.primary.disk_info);
     if (err != DISK_OK) {
         menu_show_error(menu, convert_disk_error_message(err));
-        return;
+        return false;
     }
     // load swap disks
     // disk_err_t err = disk_info_load(menu->load.disk_slots.slot[0].disk_path, &menu->load.disk_slots.slot[0].disk_info);
@@ -302,6 +307,15 @@ void view_load_disk_init (menu_t *menu) {
 
     ui_components_context_menu_init(&options_context_menu);
     boxart = ui_components_boxart_init(menu->storage_prefix, menu->load.disk_slots.primary.disk_info.id, NULL, IMAGE_BOXART_FRONT);
+    return true;
+}
+
+void view_load_disk_init (menu_t *menu) {
+    // After an error the display function doesn't run, so clean up here.
+    if (!open_disk(menu)) {
+        menu->load_pending.disk_file = false;
+        deinit(menu);
+    }
 }
 
 void view_load_disk_display (menu_t *menu, surface_t *display) {
@@ -315,6 +329,6 @@ void view_load_disk_display (menu_t *menu, surface_t *display) {
     }
 
     if (menu->next_mode != MENU_MODE_LOAD_DISK) {
-        deinit();
+        deinit(menu);
     }
 }
