@@ -38,6 +38,9 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
 
 FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image);
 
+/** @brief Write an RGBA16 image. A file at `path` is only replaced once the new one is complete. */
+bool native_image_save(const char *path, const surface_t *image);
+
 surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height);
 surface_t *native_image_load_sidecar_rgba16(const char *source_path, const char *sidecar_extension, int max_width, int max_height);
 bool native_image_sidecar_exists(const char *source_path, const char *sidecar_extension);

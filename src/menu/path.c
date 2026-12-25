@@ -55,7 +55,7 @@ path_t *path_create (const char *string) {
  * @param path Pointer to the path structure.
  * @param string String to append.
  */
-static void path_append (path_t *path, char *string) {
+static void path_append (path_t *path, const char *string) {
     size_t buffer_length = strlen(path->buffer);
     size_t string_length = strlen(string);
     size_t new_path_length = buffer_length + string_length;
@@ -72,7 +72,7 @@ static void path_append (path_t *path, char *string) {
  * @param string Initial path string.
  * @return path_t* Pointer to the initialized path structure.
  */
-path_t *path_init (const char *prefix, char *string) {
+path_t *path_init (const char *prefix, const char *string) {
     path_t *path = path_create(prefix);
     size_t prefix_length = strlen(prefix);
     if ((prefix_length > 0) && (prefix[prefix_length - 1] == '/')) {
@@ -116,7 +116,7 @@ path_t *path_clone (path_t *path) {
  * @param string String to push to the cloned path.
  * @return path_t* Pointer to the cloned and modified path structure.
  */
-path_t *path_clone_push (path_t *path, char *string) {
+path_t *path_clone_push (path_t *path, const char *string) {
     path_t *cloned = path_clone(path);
     path_push(cloned, string);
     return cloned;
@@ -176,7 +176,7 @@ void path_pop (path_t *path) {
  * @param path Pointer to the path structure.
  * @param string String to push to the path.
  */
-void path_push (path_t *path, char *string) {
+void path_push (path_t *path, const char *string) {
     size_t length = strlen(path->buffer);
     if (length == 0 || path->buffer[length - 1] != '/') {
         path_append(path, "/");
@@ -193,7 +193,7 @@ void path_push (path_t *path, char *string) {
  * @param path Pointer to the path structure.
  * @param string Subdirectory string to push to the path.
  */
-void path_push_subdir (path_t *path, char *string) {
+void path_push_subdir (path_t *path, const char *string) {
     char *file = path_last_get(path);
     char *tmp = alloca(strlen(file) + 1);
     strcpy(tmp, file);

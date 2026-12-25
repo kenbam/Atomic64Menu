@@ -343,20 +343,12 @@ static void retry_boxart_load (menu_t *menu) {
         return;
     }
 
-    boxart = ui_components_boxart_init_memory_cached(
+    boxart = ui_components_boxart_init(
         menu->storage_prefix,
         menu->load.rom_info.game_code,
         menu->load.rom_info.title,
         metadata_image_filename_cache[current_metadata_image_index]
     );
-    if (boxart == NULL) {
-        boxart = ui_components_boxart_init_async(
-            menu->storage_prefix,
-            menu->load.rom_info.game_code,
-            menu->load.rom_info.title,
-            metadata_image_filename_cache[current_metadata_image_index]
-        );
-    }
 
     if (boxart != NULL) {
         boxart_retry_pending = false;
@@ -757,8 +749,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
     // Find next available image from our cached list
     while (new_metadata_image_index != start_metadata_image_index) {
         if (metadata_image_available[new_metadata_image_index]) {
-            // Use async variant to avoid blocking SD I/O during carousel switch.
-            component_boxart_t *new_boxart = ui_components_boxart_init_async(
+            component_boxart_t *new_boxart = ui_components_boxart_init(
                 menu->storage_prefix,
                 menu->load.rom_info.game_code,
                 menu->load.rom_info.title,
@@ -1671,26 +1662,12 @@ static void deferred_init_tick(menu_t *menu) {
             deferred_init_phase = 1;
             break;
         case 1:
-            // Resolve boxart directory + start async load
-            ui_components_boxart_prewarm_dir(
-                menu->storage_prefix,
-                menu->load.rom_info.game_code,
-                menu->load.rom_info.title
-            );
-            boxart = ui_components_boxart_init_memory_cached(
+            boxart = ui_components_boxart_init(
                 menu->storage_prefix,
                 menu->load.rom_info.game_code,
                 menu->load.rom_info.title,
                 IMAGE_BOXART_FRONT
             );
-            if (boxart == NULL) {
-                boxart = ui_components_boxart_init_async(
-                    menu->storage_prefix,
-                    menu->load.rom_info.game_code,
-                    menu->load.rom_info.title,
-                    IMAGE_BOXART_FRONT
-                );
-            }
             boxart_retry_pending = (boxart == NULL);
             deferred_init_phase = 2;
             break;

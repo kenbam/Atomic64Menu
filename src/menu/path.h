@@ -34,7 +34,7 @@ path_t *path_create(const char *string);
  * @param string Initial path string
  * @return path_t* Pointer to the initialized path object
  */
-path_t *path_init(const char *prefix, char *string);
+path_t *path_init(const char *prefix, const char *string);
 
 /**
  * @brief Free a path object
@@ -58,7 +58,7 @@ path_t *path_clone(path_t *string);
  * @param string String to be pushed onto the cloned path
  * @return path_t* Pointer to the cloned and modified path object
  */
-path_t *path_clone_push(path_t *path, char *string);
+path_t *path_clone_push(path_t *path, const char *string);
 
 /**
  * @brief Get the string representation of a path
@@ -98,7 +98,7 @@ void path_pop(path_t *path);
  * @param path Path object
  * @param string String to be pushed onto the path
  */
-void path_push(path_t *path, char *string);
+void path_push(path_t *path, const char *string);
 
 /**
  * @brief Push a subdirectory onto the path
@@ -106,7 +106,7 @@ void path_push(path_t *path, char *string);
  * @param path Path object
  * @param string Subdirectory to be pushed onto the path
  */
-void path_push_subdir(path_t *path, char *string);
+void path_push_subdir(path_t *path, const char *string);
 
 /**
  * @brief Get the file extension from the path

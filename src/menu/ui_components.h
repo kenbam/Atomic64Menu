@@ -379,25 +379,25 @@ void ui_components_context_menu_draw(component_context_menu_t *cm);
  */
 typedef struct {
     bool loading; /**< Flag to indicate if the box art is loading */
-    surface_t *image; /**< Pointer to the box art image */
-    void *load_context; /**< Internal async load context (PNG decode callback data) */
+    surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
+    char *path; /**< Path of the PNG file */
 } component_boxart_t;
 
 /**
- * @brief Initialize the box art component.
+ * @brief Find the box art of a game and start loading it.
  * 
  * @param storage_prefix Prefix for the storage location.
  * @param game_code Game code for the box art.
  * @param rom_title Title of the ROM (may be NULL). If used, it is sanitized for filesystem safety.
  * @param current_image_view Current image view type.
- * @return Pointer to the initialized box art component.
+ * @return Pointer to the initialized box art component, or NULL when there is no image.
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
-component_boxart_t *ui_components_boxart_init_async(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
-component_boxart_t *ui_components_boxart_init_memory_cached(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
-component_boxart_t *ui_components_boxart_init_grid(const char *storage_prefix, const char *game_code, const char *rom_title);
-component_boxart_t *ui_components_boxart_init_grid_memory_cached(const char *storage_prefix, const char *game_code, const char *rom_title);
-void ui_components_boxart_prewarm_dir(const char *storage_prefix, const char *game_code, const char *rom_title);
+
+/**
+ * @brief Load the next waiting box art. Reads the SD card, so call it between frames.
+ */
+void ui_components_boxart_poll(void);
 
 /**
  * @brief Free the box art component resources.

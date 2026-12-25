@@ -190,7 +190,7 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
     char game_code[4];
     char safe_title[21];
     if (grid_get_boxart_meta_by_index(menu, entry_index, game_code, safe_title)) {
-        grid_slots[si].boxart = ui_components_boxart_init_grid(menu->storage_prefix, game_code, safe_title);
+        grid_slots[si].boxart = ui_components_boxart_init(menu->storage_prefix, game_code, safe_title, IMAGE_BOXART_FRONT);
     }
 }
 

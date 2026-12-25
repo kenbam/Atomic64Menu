@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#include <libdragon.h>
 #include <stdio.h>
 #include <libspng/spng/spng.h>
 #include "png_decoder.h"
@@ -24,7 +25,7 @@ typedef struct {
 } png_decoder_t;
 
 static png_decoder_t *decoder;
-static const int PNG_DECODER_ROWS_PER_POLL = 6;
+static const uint32_t PNG_DECODER_POLL_US = 4000;
 static void png_decoder_deinit (bool free_image);
 
 static png_err_t png_decoder_start_common (int max_width, int max_height, png_callback_t *callback, void *callback_data) {
@@ -286,14 +287,15 @@ float png_decoder_get_progress (void) {
 }
 
 /**
- * @brief Poll the PNG decoder to process the next row.
+ * @brief Decode rows for a few milliseconds.
  */
 void png_decoder_poll (void) {
     if (!decoder) {
         return;
     }
 
-    for (int row = 0; row < PNG_DECODER_ROWS_PER_POLL && decoder; row++) {
+    uint32_t start = TICKS_READ();
+    do {
         enum spng_errno err;
         struct spng_row_info row_info;
 
@@ -325,7 +327,7 @@ void png_decoder_poll (void) {
             png_decoder_deinit(true);
             return;
         }
-    }
+    } while (TICKS_SINCE(start) < (int32_t)TICKS_FROM_US(PNG_DECODER_POLL_US));
 }
 
 bool png_decoder_is_busy (void) {

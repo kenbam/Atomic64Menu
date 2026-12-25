@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,7 @@
 #include "utils/fs.h"
 
 #define NATIVE_IMAGE_MAGIC (0x4E494D47u)
+#define NATIVE_IMAGE_THUMBNAIL_MAGIC (0x42584154u) // Box art thumbnails of older menus
 #define NATIVE_IMAGE_MAX_DIM 1024
 
 typedef struct {
@@ -116,7 +118,7 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
         .size = native_image_read_be32(&raw_header[12]),
     };
 
-    bool invalid = (header.magic != NATIVE_IMAGE_MAGIC)
+    bool invalid = (header.magic != NATIVE_IMAGE_MAGIC && header.magic != NATIVE_IMAGE_THUMBNAIL_MAGIC)
         || (header.width == 0) || (header.height == 0)
         || (header.width > NATIVE_IMAGE_MAX_DIM) || (header.height > NATIVE_IMAGE_MAX_DIM)
         || (max_width > 0 && (int)header.width > max_width)
@@ -179,6 +181,34 @@ surface_t *native_image_load_rgba16_file(const char *path, int max_width, int ma
     fclose(f);
     native_image_set_last_error(NATIVE_IMAGE_OK);
     return image;
+}
+
+bool native_image_save(const char *path, const surface_t *image) {
+    char *temporary = NULL;
+    if (asprintf(&temporary, "%s.tmp", path) < 0) {
+        return false;
+    }
+
+    // The CPU is big endian, like the file.
+    native_image_header_t header = {
+        .magic = NATIVE_IMAGE_MAGIC,
+        .width = image->width,
+        .height = image->height,
+        .size = image->height * image->stride,
+    };
+    FILE *f = fopen(temporary, "wb");
+    bool ok = (f != NULL);
+    if (f) {
+        setbuf(f, NULL);
+        ok = fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(image->buffer, header.size, 1, f) == 1;
+        ok = (fclose(f) == 0) && ok;
+    }
+    ok = ok && file_rename(temporary, path);
+    if (!ok) {
+        remove(temporary);
+    }
+    free(temporary);
+    return ok;
 }
 
 surface_t *native_image_load_sidecar_rgba16(const char *source_path, const char *sidecar_extension, int max_width, int max_height) {

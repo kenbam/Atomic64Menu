@@ -301,6 +301,7 @@ void menu_run (boot_params_t *boot_params) {
                 menu_bgm_poll(menu);
                 sound_poll();
                 png_decoder_poll();
+                ui_components_boxart_poll();
                 usb_comm_poll(menu);
                 continue;
             }
@@ -346,6 +347,7 @@ void menu_run (boot_params_t *boot_params) {
         sound_poll();
 
         png_decoder_poll();
+        ui_components_boxart_poll();
 
         usb_comm_poll(menu);
     }
