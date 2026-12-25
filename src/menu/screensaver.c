@@ -120,9 +120,11 @@ static int screensaver_get_idle_seconds(const menu_t *menu) {
 }
 
 static void screensaver_reset(menu_t *menu) {
-    bool was_active = screensaver.active;
-    screensaver.active = false;
     screensaver.idle_frames = 0;
+    if (!screensaver.active) {
+        return; // Called on every frame with input
+    }
+    screensaver.active = false;
     screensaver.last_ticks_us = 0;
     screensaver.active_style = SCREENSAVER_STYLE_DVD;
     screensaver_attract_reset(&screensaver.attract);
@@ -130,9 +132,7 @@ static void screensaver_reset(menu_t *menu) {
     screensaver_gradient_reset(&screensaver.gradient);
     screensaver_mystify_reset(&screensaver.mystify);
     screensaver_pipes_reset(&screensaver.pipes);
-    if (was_active) {
-        screensaver_apply_fps_limit(menu);
-    }
+    screensaver_apply_fps_limit(menu);
 }
 
 static void screensaver_activate(menu_t *menu) {
