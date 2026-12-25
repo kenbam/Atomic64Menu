@@ -132,7 +132,8 @@ static void menu_init (boot_params_t *boot_params) {
         .interlaced = interlaced ? INTERLACE_HALF : INTERLACE_OFF,
     };
 
-    display_init(resolution, DEPTH_16_BPP, 2, GAMMA_NONE, interlaced ? FILTERS_DISABLED : FILTERS_RESAMPLE);
+    // With a third buffer, a late frame does not cost a second one.
+    display_init(resolution, DEPTH_16_BPP, is_memory_expanded() ? 3 : 2, GAMMA_NONE, interlaced ? FILTERS_DISABLED : FILTERS_RESAMPLE);
     // The PAL60 compatibility mode above reports NTSC, so this only applies without it.
     if (menu->settings.pal60_enabled && get_tv_type() == TV_PAL) {
         vi_set_timing_preset(&VI_TIMING_PAL60);
