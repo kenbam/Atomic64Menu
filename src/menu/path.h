@@ -150,4 +150,17 @@ bool path_has_value(path_t *path);
  */
 bool path_are_match(path_t *left, path_t *right);
 
+/**
+ * @brief Resolve a path written in a playlist
+ *
+ * Accepts a full path ("sd:/roms/a.z64"), one from the storage root
+ * ("/roms/a.z64") or one relative to a folder, and collapses "." and "..".
+ *
+ * @param storage_prefix Storage prefix, such as "sd:/"
+ * @param base_dir Folder that relative paths start from
+ * @param raw Path to resolve
+ * @return char* Allocated path, or NULL if it is empty, too long or out of memory
+ */
+char *path_resolve(const char *storage_prefix, const char *base_dir, const char *raw);
+
 #endif // PATH_H__

@@ -28,7 +28,57 @@ static void test_push_onto_empty(void) {
     path_free(path);
 }
 
+static void expect(const char *raw, const char *want) {
+    char *got = path_resolve("sd:/", "sd:/playlists/rpg", raw);
+    if (want == NULL) {
+        assert(got == NULL);
+    } else {
+        assert(got != NULL && strcmp(got, want) == 0);
+    }
+    free(got);
+}
+
+static void test_resolve(void) {
+    expect("a.z64", "sd:/playlists/rpg/a.z64");
+    expect("./sub//a.z64", "sd:/playlists/rpg/sub/a.z64");
+    expect("../../roms/a.z64", "sd:/roms/a.z64");
+    expect("../../../../../a.z64", "sd:/a.z64");
+    expect("/roms/./b/../a.z64", "sd:/roms/a.z64");
+    expect("/", "sd:/");
+    expect("sd:/roms//a.z64", "sd:/roms/a.z64");
+    expect("sd:/a/b/", "sd:/a/b");
+    expect("...", "sd:/playlists/rpg/...");
+    expect(".hidden/..x", "sd:/playlists/rpg/.hidden/..x");
+    expect("", NULL);
+
+    char *long_path = malloc(70000);
+    memset(long_path, 'a', 69999);
+    long_path[69999] = '\0';
+    expect(long_path, NULL);
+    free(long_path);
+}
+
+static void test_resolve_random(void) {
+    const char alphabet[] = "/.a:";
+    srand(1);
+    for (int i = 0; i < 200000; i++) {
+        char raw[16];
+        int length = rand() % 15 + 1;
+        for (int j = 0; j < length; j++) {
+            raw[j] = alphabet[rand() % 4];
+        }
+        raw[length] = '\0';
+        char *once = path_resolve("sd:/", "sd:/x/y", raw);
+        assert(once != NULL && strlen(once) <= strlen("sd:/x/y/") + (size_t)length);
+        // Anything up to ":/" counts as a storage prefix and is kept as is.
+        assert(strstr(raw, ":/") != NULL || strstr(once, "/../") == NULL);
+        free(once);
+    }
+}
+
 int main(void) {
+    test_resolve();
+    test_resolve_random();
     test_long_path_keeps_root();
     test_push_onto_empty();
     return 0;

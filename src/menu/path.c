@@ -273,3 +273,67 @@ bool path_are_match(path_t *left, path_t *right) {
         return false;
     }
 }
+
+/** Longer paths cannot exist on the card, and FatFS copies them onto the stack. */
+#define PATH_RESOLVE_MAX 1024
+
+/**
+ * @brief Collapse repeated slashes, "." and ".." in place.
+ */
+static void path_normalize (char *path) {
+    char *prefix = strstr(path, ":/");
+    char *start = (prefix != NULL) ? prefix + 2 : ((path[0] == '/') ? path + 1 : path);
+    char *read = start;
+    char *write = start;
+
+    while (*read != '\0') {
+        size_t length = strcspn(read, "/");
+        if (length == 2 && read[0] == '.' && read[1] == '.') {
+            while (write > start && *--write != '/') {}
+        } else if (length > 0 && !(length == 1 && read[0] == '.')) {
+            if (write > start) {
+                *write++ = '/';
+            }
+            memmove(write, read, length);
+            write += length;
+        }
+        read += length;
+        read += strspn(read, "/");
+    }
+    *write = '\0';
+}
+
+/**
+ * @brief Resolve a path written in a playlist.
+ * 
+ * @param storage_prefix Storage prefix, such as "sd:/".
+ * @param base_dir Folder that relative paths start from.
+ * @param raw Path to resolve.
+ * @return char* Allocated path, or NULL if it is empty, too long or out of memory.
+ */
+char *path_resolve (const char *storage_prefix, const char *base_dir, const char *raw) {
+    const char *base = base_dir;
+    if (strstr(raw, ":/") != NULL) {
+        base = "";
+    } else if (raw[0] == '/') {
+        base = storage_prefix;
+    }
+
+    size_t base_length = strlen(base);
+    size_t raw_length = strlen(raw);
+    if (raw_length == 0 || base_length + raw_length + 1 >= PATH_RESOLVE_MAX) {
+        return NULL;
+    }
+
+    char *path = malloc(base_length + raw_length + 2);
+    if (path == NULL) {
+        return NULL;
+    }
+    memcpy(path, base, base_length);
+    if (base_length > 0) {
+        path[base_length++] = '/';
+    }
+    memcpy(path + base_length, raw, raw_length + 1);
+    path_normalize(path);
+    return path;
+}
