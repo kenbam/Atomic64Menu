@@ -1461,9 +1461,16 @@ static void draw (menu_t *menu, surface_t *d) {
 }
 
 static void draw_loader_progress(float progress, const char *message) {
-    surface_t *d = display_get();
+    // Loading must not wait for the screen, only the last step has to be seen.
+    static uint32_t last_draw = 0;
+    bool done = progress >= 1.0f;
+    if (!done && TICKS_SINCE(last_draw) < TICKS_FROM_MS(50)) {
+        return;
+    }
+    surface_t *d = done ? display_get() : display_try_get();
 
     if (d) {
+        last_draw = TICKS_READ();
         rdpq_attach(d, NULL);
 
         ui_components_background_draw();
