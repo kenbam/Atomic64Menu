@@ -12,7 +12,6 @@
 #include <ctype.h>
 #include <stdint.h>
 
-#include <mini.c/src/mini.h>
 #include <libdragon.h>
 
 #include "menu_paths.h"
@@ -21,6 +20,7 @@
 #include "rom_patch.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "utils/ini_file.h"
 
 #define PATCHES_DIR "menu/patches"
 #define PATCH_CACHE_DIR MENU_DIR_CACHE_PATCHED
@@ -115,7 +115,7 @@ static bool copy_file(const char *src, const char *dst) {
 }
 
 static bool manifest_load(const char *manifest_path, patch_manifest_t *out) {
-    mini_t *ini = mini_load((char *)manifest_path);
+    mini_t *ini = ini_load(manifest_path);
     if (!ini) {
         return false;
     }
@@ -521,9 +521,11 @@ rom_patch_result_t rom_patch_prepare_launch(
         return ROM_PATCH_IO_ERROR;
     }
 
+    char raw_game_code[5];
+    memcpy(raw_game_code, menu->load.rom_info.game_code, 4);
+    raw_game_code[4] = '\0';
     char game_code[5];
-    memcpy(game_code, menu->load.rom_info.game_code, 4);
-    game_code[4] = '\0';
+    sanitize_token(raw_game_code, game_code, sizeof(game_code));
 
     char patch_token[96];
     sanitize_token(manifest_name, patch_token, sizeof(patch_token));
@@ -544,18 +546,26 @@ rom_patch_result_t rom_patch_prepare_launch(
     path_free(cache_dir);
 
     if (patch_type_ips) {
-        if (!file_exists(cache_rom_path)) {
-            if (!copy_file(source_rom_path, cache_rom_path)) {
-                remove(cache_rom_path);
+        // A smaller file was left by a power cut. It's rebuilt under another name until it's complete.
+        if (file_get_size(cache_rom_path) < file_get_size((char *)source_rom_path)) {
+            char tmp_path[sizeof(cache_rom_path) + 4];
+            snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", cache_rom_path);
+            if (!copy_file(source_rom_path, tmp_path)) {
+                remove(tmp_path);
                 path_free(manifest_dir);
                 return ROM_PATCH_IO_ERROR;
             }
             for (int i = 0; i < manifest.files_count; i++) {
-                if (!apply_ips(cache_rom_path, patch_paths[i])) {
-                    remove(cache_rom_path);
+                if (!apply_ips(tmp_path, patch_paths[i])) {
+                    remove(tmp_path);
                     path_free(manifest_dir);
                     return ROM_PATCH_FORMAT_ERROR;
                 }
+            }
+            if (!file_rename(tmp_path, cache_rom_path)) {
+                remove(tmp_path);
+                path_free(manifest_dir);
+                return ROM_PATCH_IO_ERROR;
             }
         }
         snprintf(out_rom_path, out_rom_path_len, "%s", cache_rom_path);
