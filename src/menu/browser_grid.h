@@ -18,11 +18,11 @@
 /**
  * @brief Prepare visible grid tiles for the current frame.
  *
- * Resolves boxart thumbnails for the current page.  When @p defer_work
- * is true only memory-cached thumbnails are used (no SD I/O).
+ * Resolves boxart thumbnails for the current page, then the next one, for
+ * about 10 ms per call.
  *
  * @param menu        Pointer to the menu structure.
- * @param defer_work  If true, skip heavy I/O this frame.
+ * @param defer_work  If true, skip SD I/O this frame.
  */
 void browser_grid_prepare(menu_t *menu, bool defer_work);
 
@@ -36,17 +36,6 @@ void browser_grid_prepare(menu_t *menu, bool defer_work);
  * @param menu  Pointer to the menu structure.
  */
 void browser_grid_draw(menu_t *menu);
-
-/**
- * @brief Background prewarm tick for grid meta-data.
- *
- * Reads a small number of ROM headers per frame so that boxart
- * directory lookups are ready before the user scrolls to them.
- * Call once per frame from the browser display function.
- *
- * @param menu  Pointer to the menu structure.
- */
-void browser_grid_prewarm_tick(menu_t *menu);
 
 /**
  * @brief Check whether the grid view is active for the current browser state.
@@ -67,22 +56,12 @@ bool browser_grid_is_enabled(menu_t *menu);
 void browser_grid_set_override(int override);
 
 /**
- * @brief Clear all grid state (thumbnail slots, meta index, prewarm).
+ * @brief Clear all grid state (thumbnail slots, meta index).
  *
  * Called when the browser list changes, on directory navigation,
  * or when the view mode is toggled.
  */
 void browser_grid_clear(void);
-
-/**
- * @brief Rebuild the meta index for the current browser list.
- *
- * Invalidates and reallocates the per-entry ROM header cache
- * when the browser list pointer or entry count has changed.
- *
- * @param menu  Pointer to the menu structure.
- */
-void browser_grid_reset_meta_index(menu_t *menu);
 
 /**
  * @brief Format an entry name for grid display.

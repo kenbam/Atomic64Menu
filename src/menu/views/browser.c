@@ -1344,7 +1344,6 @@ static void browser_apply_sort (menu_t *menu) {
     }
 
     if (menu->browser.playlist) {
-        browser_grid_reset_meta_index(menu);
         browser_grid_clear();
     }
 
@@ -1591,7 +1590,6 @@ static int browser_pick_random_index(menu_t *menu) {
 }
 
 static void browser_list_free (menu_t *menu) {
-    browser_grid_reset_meta_index(menu);
     browser_grid_clear();
     playlist_active_clear();
 
@@ -2962,9 +2960,6 @@ static bool load_playlist (menu_t *menu) {
         playlist_recent_remember(path_get(menu->browser.directory));
         playlist_active_store(path_get(menu->browser.directory), content_hash, true, &props);
         playlist_perf_commit(menu, cache_source ? cache_source : "cache", elapsed_ms(open_start_us), 0, 0, 0, menu->browser.entries);
-        if (props.grid_view) {
-            browser_grid_reset_meta_index(menu);
-        }
         browser_apply_playlist_overrides(menu, &props);
         char *playlist_context_path = playlist_find_context_text_path(menu->browser.directory);
         if (playlist_context_path) {
@@ -3099,9 +3094,6 @@ static bool load_playlist (menu_t *menu) {
         free(playlist_context_path);
     }
 
-    if (props.grid_view) {
-        browser_grid_reset_meta_index(menu);
-    }
     browser_apply_playlist_overrides(menu, &props);
     path_free(playlist_dir);
     playlist_props_free(&props);
@@ -4034,5 +4026,4 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     draw(menu, display);
     browser_apply_playlist_overrides_deferred(menu);
     playlist_recent_prewarm_tick(menu);
-    browser_grid_prewarm_tick(menu);
 }
