@@ -161,6 +161,13 @@ sc64_error_t sc64_ll_get_config(sc64_cfg_id_t cfg, uint32_t *value);
 sc64_error_t sc64_ll_set_config(sc64_cfg_id_t cfg, uint32_t value);
 
 /**
+ * @brief Stop swapping the bytes of what is read from the SD card.
+ *
+ * @return sc64_error_t Error code.
+ */
+sc64_error_t sc64_ll_sd_byte_swap_off(void);
+
+/**
  * @brief Get a persistent SC64 setting value.
  *
  * @param id Setting ID.

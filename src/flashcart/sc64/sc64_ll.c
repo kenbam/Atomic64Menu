@@ -32,6 +32,7 @@ typedef enum {
     CMD_ID_CONFIG_SET           = 'C',
     CMD_ID_SETTING_GET          = 'a',
     CMD_ID_SETTING_SET          = 'A',
+    CMD_ID_SD_CARD_OP           = 'i',
     CMD_ID_DISK_MAPPING_SET     = 'D',
     CMD_ID_WRITEBACK_PENDING    = 'w',
     CMD_ID_WRITEBACK_SD_INFO    = 'W',
@@ -127,6 +128,14 @@ sc64_error_t sc64_ll_set_config (sc64_cfg_id_t id, uint32_t value) {
     sc64_cmd_t cmd = {
         .id = CMD_ID_CONFIG_SET,
         .arg = { id, value }
+    };
+    return sc64_ll_execute_cmd(&cmd);
+}
+
+sc64_error_t sc64_ll_sd_byte_swap_off (void) {
+    sc64_cmd_t cmd = {
+        .id = CMD_ID_SD_CARD_OP,
+        .arg = { 0, 5 }
     };
     return sc64_ll_execute_cmd(&cmd);
 }
