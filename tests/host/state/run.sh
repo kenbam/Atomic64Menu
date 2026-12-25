@@ -20,3 +20,4 @@ run() {
 
 run test_ini_file
 run test_settings src/menu/settings.c
+run test_playtime src/menu/playtime.c
