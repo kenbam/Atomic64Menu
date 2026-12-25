@@ -1,0 +1,415 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index cdbc25b..95f82d2 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -67,7 +67,7 @@ cc = { version = "1.2", features = ["parallel"] }
+ 
+ [profile.release]
+ lto = "thin"
+-strip = true
++strip = false
+ 
+ [profile.release-with-debug]
+ inherits = "release"
+diff --git a/parallel-rdp/interface.cpp b/parallel-rdp/interface.cpp
+index b741e0d..e3edecc 100644
+--- a/parallel-rdp/interface.cpp
++++ b/parallel-rdp/interface.cpp
+@@ -10,6 +10,18 @@
+ #include <SDL3_ttf/SDL_ttf.h>
+ #include <cmath>
+ #include <map>
++#include <sstream>
++template <class... A> static std::string rig_format(const char *f, const A &...a) {
++  std::ostringstream o;
++  auto one = [&](const auto &v) {
++    while (*f && !(f[0] == '{' && f[1] == '}')) o << *f++;
++    if (*f) f += 2;
++    o << v;
++  };
++  (one(a), ...);
++  o << f;
++  return o.str();
++}
+ 
+ #ifdef _WIN32
+ extern "C" {
+@@ -365,7 +377,7 @@ bool sdl_event_filter(void *userdata, SDL_Event *event) {
+     case SDL_SCANCODE_F9:
+       display_challenge_indicator = !display_challenge_indicator;
+       rdp_onscreen_message(
+-          std::format("Challenge indicators: {}",
++          rig_format("Challenge indicators: {}",
+                       display_challenge_indicator ? "ON" : "OFF")
+               .c_str(),
+           MESSAGE_VERY_SHORT);
+@@ -1260,7 +1272,7 @@ static void rdp_set_fps_callback(void *userdata) {
+   }
+   fps_image = create_message_image(
+       wsi->get_device(), 0, achievement_challenge_indicator_font,
+-      std::format("FPS: {} VI/S: {}", data->fps, data->vis).c_str());
++      rig_format("FPS: {} VI/S: {}", data->fps, data->vis).c_str());
+   delete data;
+ }
+ 
+@@ -1312,7 +1324,7 @@ void achievement_challenge_indicator_remove(const char *achievement_title) {
+ 
+ void achievement_progress_add(const char *achievement_title,
+                               const char *progress) {
+-  std::string message = std::format("{}: {}", achievement_title, progress);
++  std::string message = rig_format("{}: {}", achievement_title, progress);
+   achievement_progress_indicator_image =
+       create_message_image(wsi->get_device(), 0, message_font, message.c_str());
+ }
+@@ -1324,7 +1336,7 @@ void achievement_progress_remove() {
+ void leaderboard_tracker_add(uint32_t id, const char *title,
+                              const char *display) {
+   if (title) {
+-    leaderboard_trackers[id] = std::format("{}: {}", title, display);
++    leaderboard_trackers[id] = rig_format("{}: {}", title, display);
+     update_challenge_indicator();
+   }
+ }
+diff --git a/src/device.rs b/src/device.rs
+index ced2472..fa38348 100644
+--- a/src/device.rs
++++ b/src/device.rs
+@@ -430,6 +430,8 @@ impl Device {
+                     usb_buffer: vec![],
+                     usb_read_type: 0,
+                     usb_read_size: 0,
++                    busy_until: 0,
++                    failed: false,
+                     usb_next_read: 0,
+                 },
+                 flashram: cart::sram::Flashram {
+diff --git a/src/device/ai.rs b/src/device/ai.rs
+index 32d4199..e41d789 100644
+--- a/src/device/ai.rs
++++ b/src/device/ai.rs
+@@ -101,6 +101,8 @@ fn fifo_push(device: &mut device::Device) {
+         device.ai.fifo[0].length = (device.ai.regs[AI_LEN_REG] & !7) as u64;
+         device.ai.fifo[0].duration = duration;
+         device.ai.regs[AI_STATUS_REG] |= AI_STATUS_BUSY;
++        let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG];
++        crate::testrig::audio_start(now, device.ai.freq);
+ 
+         do_dma(device);
+     }
+@@ -117,6 +119,7 @@ fn fifo_pop(device: &mut device::Device) {
+     } else {
+         device.ai.regs[AI_STATUS_REG] &= !AI_STATUS_BUSY;
+         device.ai.delayed_carry = false;
++        crate::testrig::audio_idle(device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG]);
+     }
+ }
+ 
+diff --git a/src/device/cart.rs b/src/device/cart.rs
+index 7ab97c2..284ed40 100644
+--- a/src/device/cart.rs
++++ b/src/device/cart.rs
+@@ -162,7 +162,7 @@ fn rtc_time(device: &device::Device) -> [u8; 8] {
+     let timestamp = device.cart.rtc_timestamp + device.vi.elapsed_time as i64;
+     let utc = time::OffsetDateTime::from_unix_timestamp(timestamp).unwrap();
+     let local_offset =
+-        time::UtcOffset::local_offset_at(utc).expect("could not determine local timezone offset");
++        time::UtcOffset::local_offset_at(utc).unwrap_or(time::UtcOffset::UTC);
+     let now = utc.to_offset(local_offset);
+ 
+     [
+diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
+index 3f97169..da512f3 100644
+--- a/src/device/cart/sc64.rs
++++ b/src/device/cart/sc64.rs
+@@ -32,11 +32,13 @@ pub struct Sc64 {
+     pub usb_buffer: Vec<u8>,
+     pub usb_read_type: u32,
+     pub usb_read_size: u32, // non-zero while a received packet is waiting to be read by 'm'
++    pub busy_until: u64,
++    pub failed: bool,
+     pub usb_next_read: u64, // COUNT at which the next received packet becomes visible
+ }
+ 
+ fn format_sdcard(device: &mut device::Device) {
+-    if device.ui.storage.saves.sdcard.data.is_empty() {
++    if !crate::testrig::card_active() && device.ui.storage.saves.sdcard.data.is_empty() {
+         device.ui.storage.saves.sdcard.data.resize(SDCARD_SIZE, 0);
+         let buf = std::io::Cursor::new(&mut device.ui.storage.saves.sdcard.data);
+         fatfs::format_volume(buf, fatfs::FormatVolumeOptions::new()).unwrap();
+@@ -54,7 +56,11 @@ pub fn read_regs(
+     }
+     let reg = (address & 0xFFFF) >> 2;
+     match reg as usize {
+-        SC64_SCR_REG | SC64_DATA0_REG | SC64_DATA1_REG => device.cart.sc64.regs[reg as usize],
++        SC64_SCR_REG => {
++            let busy = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] < device.cart.sc64.busy_until;
++            ((busy as u32) << 31) | ((device.cart.sc64.failed as u32) << 30)
++        }
++        SC64_DATA0_REG | SC64_DATA1_REG => device.cart.sc64.regs[reg as usize],
+         SC64_IDENTIFIER_REG => 0x53437632,
+         _ => panic!("unknown read reg {reg} address {address:#x}"),
+     }
+@@ -82,6 +88,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+         }
+         SC64_SCR_REG => {
+             if !device.cart.sc64.regs_locked {
++                device.cart.sc64.failed = false;
+                 match char::from_u32(value & mask).unwrap() {
+                     'V' => {
+                         // get version
+@@ -140,16 +147,10 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                     'i' => {
+                         // sd card operation
+                         match device.cart.sc64.regs[SC64_DATA1_REG] {
+-                            0 => { //Init SD card
+-                            }
+-                            1 => { //Deinit SD card
+-                            }
+-                            _ => {
+-                                panic!(
+-                                    "unknown sc64 sd card operation: {}",
+-                                    device.cart.sc64.regs[SC64_DATA1_REG]
+-                                )
+-                            }
++                            0 | 1 | 4 | 5 => {}
++                            // status: initialized, SDHC
++                            2 => device.cart.sc64.regs[SC64_DATA1_REG] = 0b111,
++                            _ => device.cart.sc64.failed = true,
+                         }
+                     }
+                     'I' => {
+@@ -158,12 +159,29 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                     }
+                     's' => {
+                         format_sdcard(device);
++                        let (busy, failed) = crate::testrig::sd_op(false, device.cart.sc64.regs[SC64_DATA1_REG] as u64);
++                        device.cart.sc64.busy_until = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + busy;
++                        if failed {
++                            device.cart.sc64.failed = true;
++                            device.cart.sc64.regs[SC64_DATA0_REG] = 5;
++                            return;
++                        }
+                         // read sd card
+                         let address = device.cart.sc64.regs[SC64_DATA0_REG] as u64 & 0x1FFFFFFF;
+-                        let offset = (device.cart.sc64.sector * 512) as usize;
++                        let offset = device.cart.sc64.sector as usize * 512;
+                         let length = (device.cart.sc64.regs[SC64_DATA1_REG] * 512) as usize;
+                         let mut i = 0;
+ 
++                        if crate::testrig::card_active() {
++                            let mut buf = vec![0; length];
++                            crate::testrig::card_read(device.cart.sc64.sector as u64, &mut buf);
++                            for (n, w) in buf.chunks_exact(4).enumerate() {
++                                let data = u32::from_be_bytes(w.try_into().unwrap());
++                                device::memory::data_write(device, address + n as u64 * 4, data, 0xFFFFFFFF, None);
++                            }
++                            return;
++                        }
++
+                         while i < length {
+                             let data = u32::from_be_bytes(
+                                 device
+@@ -190,12 +208,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                     }
+                     'S' => {
+                         format_sdcard(device);
++                        let (busy, failed) = crate::testrig::sd_op(true, device.cart.sc64.regs[SC64_DATA1_REG] as u64);
++                        device.cart.sc64.busy_until = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + busy;
++                        if failed {
++                            device.cart.sc64.failed = true;
++                            device.cart.sc64.regs[SC64_DATA0_REG] = 5;
++                            return;
++                        }
+                         // write sd card
+                         let address = device.cart.sc64.regs[SC64_DATA0_REG] as u64 & 0x1FFFFFFF;
+-                        let offset = (device.cart.sc64.sector * 512) as usize;
++                        let offset = device.cart.sc64.sector as usize * 512;
+                         let length = (device.cart.sc64.regs[SC64_DATA1_REG] * 512) as usize;
+                         let mut i = 0;
+ 
++                        if crate::testrig::card_active() {
++                            let mut buf = Vec::with_capacity(length);
++                            while i < length {
++                                let data = device::memory::data_read(device, address + i as u64, device::memory::AccessSize::Word, None);
++                                buf.extend_from_slice(&data.to_be_bytes());
++                                i += 4;
++                            }
++                            crate::testrig::card_write(device.cart.sc64.sector as u64, &buf);
++                            return;
++                        }
++
+                         while i < length {
+                             let data = device::memory::data_read(
+                                 device,
+@@ -369,10 +405,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                         }
+                     }
+                     _ => {
+-                        panic!(
+-                            "unknown sc64 command: {}",
+-                            char::from_u32(value & mask).unwrap()
+-                        )
++                        {
++                            // erase block size / settings: not modelled
++                            device.cart.sc64.failed = !matches!(value & mask, 0x70 | 0x50 | 0x44);
++                            device.cart.sc64.regs[SC64_DATA0_REG] = 0x20000;
++                        }
+                     }
+                 }
+             }
+diff --git a/src/device/events.rs b/src/device/events.rs
+index 5aba34e..9388191 100644
+--- a/src/device/events.rs
++++ b/src/device/events.rs
+@@ -17,7 +17,8 @@ pub const EVENT_TYPE_SAVE: usize = 12;
+ pub const EVENT_TYPE_NMI: usize = 13;
+ pub const EVENT_TYPE_VI_INTERRUPT: usize = 14;
+ pub const EVENT_TYPE_UPDATE_SCREEN: usize = 15;
+-pub const EVENT_TYPE_COUNT: usize = 16;
++pub const EVENT_TYPE_PROFILE: usize = 16;
++pub const EVENT_TYPE_COUNT: usize = 17;
+ 
+ #[derive(PartialEq, Copy, Clone, serde::Serialize, serde::Deserialize)]
+ pub struct Event {
+@@ -70,6 +71,7 @@ fn get_event_handler(name: usize) -> fn(&mut device::Device) {
+         EVENT_TYPE_NMI => device::exceptions::reset_event,
+         EVENT_TYPE_VI_INTERRUPT => device::vi::vertical_interrupt_event,
+         EVENT_TYPE_UPDATE_SCREEN => device::vi::update_screen,
++        EVENT_TYPE_PROFILE => profile_event,
+         _ => dummy_event,
+     }
+ }
+@@ -107,3 +109,9 @@ pub fn translate_events(device: &mut device::Device, old_count: u64, new_count:
+ pub fn dummy_event(_device: &mut device::Device) {
+     panic!("dummy event")
+ }
++
++pub fn profile_event(device: &mut device::Device) {
++    let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG];
++    crate::testrig::sample(now, device.cpu.pc as u32, device.cpu.gpr[31] as u32);
++    create_event(device, EVENT_TYPE_PROFILE, 9371);
++}
+diff --git a/src/device/is_viewer.rs b/src/device/is_viewer.rs
+index ef6464d..407bea8 100644
+--- a/src/device/is_viewer.rs
++++ b/src/device/is_viewer.rs
+@@ -24,6 +24,7 @@ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u3
+         );
+         if let Ok(data) = data {
+             print!("{}", data);
++            crate::testrig::isviewer(device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG], data);
+         }
+     } else {
+         let mut data = u32::from_be_bytes(
+diff --git a/src/device/vi.rs b/src/device/vi.rs
+index 593659b..86528c8 100644
+--- a/src/device/vi.rs
++++ b/src/device/vi.rs
+@@ -171,6 +171,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+         }
+         VI_ORIGIN_REG if changed != 0 && !netplay::in_rollback(device.netplay.as_ref()) => {
+             let _ = device.ui.video.fps_tx.as_ref().unwrap().send(true);
++            crate::testrig::origin_write(now, value);
+         }
+         _ => {}
+     }
+@@ -198,6 +199,7 @@ pub fn update_screen(device: &mut device::Device) {
+             .frame_counter
+             .is_multiple_of(device.ui.speed_limiter.limit_freq)
+         && device.ui.speed_limiter.enabled
++        && !*crate::testrig::ACTIVE
+     {
+         speed_limiter(device);
+     }
+@@ -230,6 +232,7 @@ pub fn update_screen(device: &mut device::Device) {
+ 
+ pub fn field_event(device: &mut device::Device) {
+     let start = device.cpu.next_event_count;
++    crate::testrig::vi_field(device);
+     if device.vi.regs[VI_V_SYNC_REG] & VI_V_MASK != 0
+         && let Some(playback) = &mut device.bk2_playback
+     {
+@@ -268,6 +271,9 @@ pub fn init(device: &mut device::Device) {
+     device.vi.regs[VI_V_INTR_REG] = VI_V_MASK;
+     device.vi.regs[VI_H_SYNC_REG] = 0x7ff;
+     schedule_field(device, device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG]);
++    if crate::testrig::profiling() {
++        device::events::create_event(device, device::events::EVENT_TYPE_PROFILE, 9371);
++    }
+ }
+ 
+ fn reset_pace_deadline(device: &mut device::Device) {
+diff --git a/src/lib.rs b/src/lib.rs
+index 4e51a1b..7571fc6 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -5,6 +5,7 @@ mod device;
+ mod netplay;
+ mod retroachievements;
+ mod savestates;
++mod testrig;
+ mod ui;
+ use clap::Parser;
+ #[cfg(target_os = "android")]
+diff --git a/src/ui/audio.rs b/src/ui/audio.rs
+index 6e73c6d..8fdcede 100644
+--- a/src/ui/audio.rs
++++ b/src/ui/audio.rs
+@@ -118,6 +118,17 @@ pub fn raise_audio_volume(ui: &mut ui::Ui) {
+ }
+ 
+ pub fn play_audio(device: &mut device::Device, dram_addr: usize, length: u64) {
++    if *crate::testrig::ACTIVE {
++        let samples: Vec<i16> = (0..length as usize / 2)
++            .map(|i| {
++                let a = dram_addr + i * 2;
++                let b = |o: usize| *device.rdram.mem.get((a + o) ^ device.byte_swap).unwrap_or(&0);
++                i16::from_be_bytes([b(0), b(1)])
++            })
++            .collect();
++        crate::testrig::audio(&samples);
++        return;
++    }
+     if device.ui.audio.audio_stream.is_null() {
+         return;
+     }
+diff --git a/src/ui/input.rs b/src/ui/input.rs
+index 34c6d92..9cecf34 100644
+--- a/src/ui/input.rs
++++ b/src/ui/input.rs
+@@ -384,6 +384,12 @@ fn handle_hotkeys(keys: u32, last_key_state: u32) {
+ }
+ 
+ pub fn get(ui: &mut ui::Ui, channel: usize) -> InputData {
++    if *crate::testrig::ACTIVE {
++        return InputData {
++            data: if channel == 0 { crate::testrig::input() } else { 0 },
++            pak_change_pressed: false,
++        };
++    }
+     handle_joystick_events(ui);
+ 
+     let profile_name = &ui.config.input.input_profile_binding[channel];
+diff --git a/src/ui/storage.rs b/src/ui/storage.rs
+index 0fe2469..0343678 100644
+--- a/src/ui/storage.rs
++++ b/src/ui/storage.rs
+@@ -276,7 +276,7 @@ pub fn load_saves(ui: &mut ui::Ui, netplay: &mut Option<netplay::Netplay>, cic_s
+         if let Ok(mempak) = mempak {
+             ui.storage.saves.mempak.data = mempak;
+         }
+-        let sdcard = std::fs::read(&ui.storage.paths.sdcard_file_path);
++        let sdcard = std::fs::read(std::env::var_os("RIG_SD").map_or(ui.storage.paths.sdcard_file_path.clone(), Into::into));
+         if let Ok(sdcard) = sdcard {
+             ui.storage.saves.sdcard.data = sdcard;
+         }
+@@ -476,6 +476,9 @@ pub fn write_saves(device: &mut device::Device) {
+ }
+ 
+ pub fn save_event(device: &mut device::Device) {
++    if *crate::testrig::ACTIVE {
++        return;
++    }
+     write_saves(device);
+ }
+ 

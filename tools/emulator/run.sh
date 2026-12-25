@@ -1,0 +1,21 @@
+#!/bin/bash
+# run.sh ROM CARD_IMAGE SCRIPT OUT_DIR [NAME=VALUE...]: runs a menu ROM and prints one line per segment.
+# The card image is never changed. Writes stay in memory.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+rig=${RIG_HOME:-$HOME/n64}
+rom=$1; export CARD_IMG=$2; script=$3; out=$4; shift 4
+mkdir -p "$out" "$rig/shcache"
+cp "$script" "$out/script.txt"
+cp "$rom" "$out/menu.n64"
+export RIG_SCRIPT=$out/script.txt RIG_OUT=$out MESA_SHADER_CACHE_DIR=$rig/shcache LP_NUM_THREADS=2
+export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11
+VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1); export VK_ICD_FILENAMES
+for setting in "$@"; do export "${setting?}"; done
+unset WAYLAND_DISPLAY PULSE_SERVER
+status=0
+timeout "${RIG_TIMEOUT:-1800}" "$here/jail.sh" xvfb-run -a -s "-screen 0 800x600x24" \
+    "$rig/gopher64/target/release/gopher64" "$out/menu.n64" > "$out/stdout.txt" 2>&1 || status=$?
+grep -aE "^SEG|panick|ssertion|xception" "$out/stdout.txt" | cut -c1-210 || true
+if ls "$out"/*.ppm > /dev/null 2>&1; then python3 "$here/ppm_to_png.py" "$out"/*.ppm; fi
+exit $status

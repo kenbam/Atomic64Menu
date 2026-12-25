@@ -1,0 +1,408 @@
+//! Headless test rig for flashcart menus: scripted input, SD latency, audio gap log, PC sampling.
+//! Enabled by setting RIG_SCRIPT. All timestamps are emulated milliseconds.
+use crate::device::{self, cop0::COP0_COUNT_REG};
+use std::io::Write;
+use std::sync::{LazyLock, Mutex};
+
+#[derive(Default)]
+struct Segment {
+    name: String,
+    start: u64,
+    flips: Vec<u64>,
+    gaps: Vec<(u64, u64)>,
+    sd_reads: u64,
+    sd_read_sectors: u64,
+    sd_writes: u64,
+    sd_write_sectors: u64,
+    sd_cycles: u64,
+    peak: i32,
+}
+
+#[derive(Clone)]
+enum Step {
+    Wait(u32),
+    Press(u32, u32),
+    Shot(String),
+    Mark(String),
+    Fuzz(u64, u32, u32),
+    Quit,
+}
+
+pub struct Rig {
+    steps: Vec<Step>,
+    pos: usize,
+    left: u32,
+    buttons: u32,
+    clock: u64,
+    fuzz: u64,
+    fuzz_left: u32,
+    fuzz_mask: u32,
+    seg: Segment,
+    out: std::path::PathBuf,
+    log: std::fs::File,
+    wav: std::io::BufWriter<std::fs::File>,
+    wav_bytes: u32,
+    prof: std::io::BufWriter<std::fs::File>,
+    last_origin: u32,
+    read_us: u64,
+    write_us: u64,
+    read_sector_ns: u64,
+    write_sector_ns: u64,
+    spike_every: u64,
+    spike_us: u64,
+    fail_every: u64,
+    ops: u64,
+    profiling: bool,
+}
+
+pub static RIG: LazyLock<Mutex<Option<Rig>>> = LazyLock::new(|| Mutex::new(Rig::new()));
+pub static ACTIVE: LazyLock<bool> = LazyLock::new(|| std::env::var("RIG_SCRIPT").is_ok());
+
+fn env_u64(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+fn button(name: &str) -> u32 {
+    name.split('+')
+        .map(|n| match n {
+            "R" => 1 << 0,
+            "L" => 1 << 1,
+            "D" => 1 << 2,
+            "U" => 1 << 3,
+            "START" => 1 << 4,
+            "Z" => 1 << 5,
+            "B" => 1 << 6,
+            "A" => 1 << 7,
+            "CR" => 1 << 8,
+            "CL" => 1 << 9,
+            "CD" => 1 << 10,
+            "CU" => 1 << 11,
+            "RT" => 1 << 12,
+            "LT" => 1 << 13,
+            _ => panic!("unknown button {n}"),
+        })
+        .sum()
+}
+
+fn parse(text: &str) -> Vec<Step> {
+    let mut out = vec![];
+    let mut stack: Vec<(usize, u32)> = vec![];
+    for line in text.lines() {
+        let t: Vec<&str> = line.split('#').next().unwrap().split_whitespace().collect();
+        let num = |i: usize, d: u32| t.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
+        match t.first().copied() {
+            None => {}
+            Some("wait") => out.push(Step::Wait(num(1, 1))),
+            // press BUTTONS [hold fields] [release fields]
+            Some("press") => {
+                out.push(Step::Press(button(t[1]), num(2, 4)));
+                out.push(Step::Press(0, num(3, 6)));
+            }
+            Some("shot") => out.push(Step::Shot(t[1].into())),
+            Some("mark") => out.push(Step::Mark(t[1..].join(" "))),
+            // fuzz SEED FIELDS [excluded buttons]
+            Some("fuzz") => out.push(Step::Fuzz(
+                num(1, 1) as u64,
+                num(2, 600),
+                t.get(3).map(|b| button(b)).unwrap_or(0),
+            )),
+            Some("repeat") => stack.push((out.len(), num(1, 1))),
+            Some("end") => {
+                let (from, n) = stack.pop().unwrap();
+                let body = out[from..].to_vec();
+                for _ in 1..n {
+                    out.extend(body.iter().cloned());
+                }
+            }
+            Some("quit") => out.push(Step::Quit),
+            Some(other) => panic!("unknown rig command {other}"),
+        }
+    }
+    out.push(Step::Quit);
+    out
+}
+
+impl Rig {
+    fn new() -> Option<Rig> {
+        let script = std::env::var("RIG_SCRIPT").ok()?;
+        let out = std::path::PathBuf::from(std::env::var("RIG_OUT").unwrap_or("rig-out".into()));
+        std::fs::create_dir_all(&out).unwrap();
+        let mut wav = std::io::BufWriter::new(std::fs::File::create(out.join("audio.wav")).unwrap());
+        wav.write_all(&[0; 44]).unwrap();
+        Some(Rig {
+            steps: parse(&std::fs::read_to_string(script).unwrap()),
+            pos: 0,
+            left: 0,
+            buttons: 0,
+            clock: 93750000,
+            fuzz: 1,
+            fuzz_left: 0,
+            fuzz_mask: 0,
+            seg: Segment { name: "boot".into(), ..Default::default() },
+            log: std::fs::File::create(out.join("events.log")).unwrap(),
+            wav,
+            wav_bytes: 0,
+            prof: std::io::BufWriter::new(std::fs::File::create(out.join("profile.bin")).unwrap()),
+            out,
+            last_origin: 0,
+            read_us: env_u64("RIG_SD_READ_US", 700),
+            write_us: env_u64("RIG_SD_WRITE_US", 3000),
+            read_sector_ns: env_u64("RIG_SD_READ_SECTOR_NS", 25000),
+            write_sector_ns: env_u64("RIG_SD_WRITE_SECTOR_NS", 60000),
+            spike_every: env_u64("RIG_SD_SPIKE_EVERY", 0),
+            spike_us: env_u64("RIG_SD_SPIKE_US", 100000),
+            fail_every: env_u64("RIG_SD_FAIL_EVERY", 0),
+            ops: 0,
+            profiling: env_u64("RIG_PROFILE", 0) != 0,
+        })
+    }
+
+    fn ms(&self, cycles: u64) -> f64 {
+        cycles as f64 * 1000.0 / self.clock as f64
+    }
+
+    fn finish_segment(&mut self, now: u64, next: String) {
+        let seg = std::mem::replace(&mut self.seg, Segment { name: next, start: now, ..Default::default() });
+        let secs = self.ms(now - seg.start) / 1000.0;
+        let mut d: Vec<f64> = seg.flips.windows(2).map(|w| self.ms(w[1] - w[0])).collect();
+        d.sort_by(f64::total_cmp);
+        let q = |p: f64| if d.is_empty() { 0.0 } else { d[((d.len() - 1) as f64 * p) as usize] };
+        let gap_ms: f64 = seg.gaps.iter().map(|g| self.ms(g.1)).sum();
+        let line = format!(
+            "SEG {:<28} t={:7.2}s fps={:5.1} frame p50={:5.1} p95={:6.1} max={:7.1}ms | audio gaps={:<3} {:8.1}ms peak={:<5} | sd rd={}({}KB) wr={}({}KB) busy={:.0}ms",
+            seg.name, secs, seg.flips.len() as f64 / secs.max(0.001), q(0.5), q(0.95), q(1.0),
+            seg.gaps.len(), gap_ms, seg.peak, seg.sd_reads, seg.sd_read_sectors / 2, seg.sd_writes, seg.sd_write_sectors / 2,
+            self.ms(seg.sd_cycles),
+        );
+        println!("{line}");
+        let _ = writeln!(self.log, "{line}");
+        let _ = std::io::stdout().flush();
+    }
+
+    fn close(&mut self) {
+        use std::io::Seek;
+        let n = self.wav_bytes;
+        let mut h = vec![];
+        h.extend(b"RIFF");
+        h.extend((n + 36).to_le_bytes());
+        h.extend(b"WAVEfmt ");
+        h.extend(16u32.to_le_bytes());
+        h.extend(1u16.to_le_bytes());
+        h.extend(2u16.to_le_bytes());
+        h.extend(44100u32.to_le_bytes());
+        h.extend((44100u32 * 4).to_le_bytes());
+        h.extend(4u16.to_le_bytes());
+        h.extend(16u16.to_le_bytes());
+        h.extend(b"data");
+        h.extend(n.to_le_bytes());
+        self.wav.flush().unwrap();
+        self.wav.seek(std::io::SeekFrom::Start(0)).unwrap();
+        self.wav.write_all(&h).unwrap();
+        self.wav.flush().unwrap();
+        self.prof.flush().unwrap();
+    }
+}
+
+fn screenshot(device: &device::Device, path: std::path::PathBuf) {
+    // Assumes the menu's 640x480 16bpp framebuffer.
+    let (w, h) = (640usize, 480usize);
+    let origin = (device.vi.regs[1] & 0xFFFFFF) as usize;
+    crate::ui::video::check_rdram_read(origin as u32, (w * h * 2) as u32);
+    let mut img = format!("P6 {w} {h} 255\n").into_bytes();
+    for i in 0..w * h {
+        let a = origin + i * 2;
+        let b = |o: usize| *device.rdram.mem.get((a + o) ^ device.byte_swap).unwrap_or(&0) as u16;
+        let p = (b(0) << 8) | b(1);
+        for s in [11, 6, 1] {
+            img.push((((p >> s) & 31) << 3) as u8);
+        }
+    }
+    std::fs::write(path, img).unwrap();
+}
+
+pub fn vi_field(device: &mut device::Device) {
+    let now = device.cpu.cop0.regs[COP0_COUNT_REG];
+    let mut guard = RIG.lock().unwrap();
+    let Some(rig) = guard.as_mut() else { return };
+    rig.clock = device.cpu.clock_rate;
+    if rig.fuzz_left > 0 {
+        rig.fuzz_left -= 1;
+        if rig.fuzz_left % 5 == 0 {
+            rig.fuzz ^= rig.fuzz << 13;
+            rig.fuzz ^= rig.fuzz >> 7;
+            rig.fuzz ^= rig.fuzz << 17;
+            let r = rig.fuzz >> 20;
+            // Weighted toward navigation, with releases in between.
+            rig.buttons = if r & 1 == 0 { 0 } else { 1 << ((r >> 1) % 14) } & !rig.fuzz_mask;
+        }
+        return;
+    }
+    if rig.left > 0 {
+        rig.left -= 1;
+        return;
+    }
+    loop {
+        let step = rig.steps.get(rig.pos).cloned().unwrap_or(Step::Quit);
+        rig.pos += 1;
+        match step {
+            Step::Wait(n) => {
+                rig.buttons = 0;
+                rig.left = n;
+                return;
+            }
+            Step::Press(b, n) => {
+                rig.buttons = b;
+                rig.left = n;
+                return;
+            }
+            Step::Shot(name) => screenshot(device, rig.out.join(format!("{name}.ppm"))),
+            Step::Mark(name) => rig.finish_segment(now, name),
+            Step::Fuzz(seed, n, mask) => {
+                rig.fuzz = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
+                rig.fuzz_left = n;
+                rig.fuzz_mask = mask;
+                return;
+            }
+            Step::Quit => {
+                rig.finish_segment(now, "end".into());
+                rig.close();
+                device.cpu.running = false;
+                if let Ok(p) = std::env::var("RIG_SD_OUT") {
+                    std::fs::write(p, &device.ui.storage.saves.sdcard.data).unwrap();
+                }
+                std::process::exit(0);
+            }
+        }
+    }
+}
+
+pub fn input() -> u32 {
+    RIG.lock().unwrap().as_ref().map_or(0, |r| r.buttons)
+}
+
+pub fn origin_write(now: u64, origin: u32) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        // Interlaced fields shift the origin by a line; only count real buffer flips.
+        if origin.abs_diff(rig.last_origin) > 0x2000 {
+            if let Some(&last) = rig.seg.flips.last() {
+                let (t, d) = (rig.ms(last), rig.ms(now - last));
+                if d > 60.0 {
+                    let _ = writeln!(rig.log, "SLOW at={t:.0} dur={d:.0} seg={}", rig.seg.name);
+                }
+            }
+            rig.seg.flips.push(now);
+        }
+        rig.last_origin = origin;
+    }
+}
+
+/// Returns (cycles the command stays busy, whether it fails).
+pub fn sd_op(write: bool, sectors: u64) -> (u64, bool) {
+    let mut guard = RIG.lock().unwrap();
+    let Some(rig) = guard.as_mut() else { return (0, false) };
+    rig.ops += 1;
+    let (base, per) = if write { (rig.write_us, rig.write_sector_ns) } else { (rig.read_us, rig.read_sector_ns) };
+    let mut us = base + sectors * per / 1000;
+    if rig.spike_every != 0 && rig.ops % rig.spike_every == 0 {
+        us += rig.spike_us;
+    }
+    let cycles = us * rig.clock / 1_000_000;
+    if write {
+        rig.seg.sd_writes += 1;
+        rig.seg.sd_write_sectors += sectors;
+    } else {
+        rig.seg.sd_reads += 1;
+        rig.seg.sd_read_sectors += sectors;
+    }
+    rig.seg.sd_cycles += cycles;
+    (cycles, rig.fail_every != 0 && rig.ops % rig.fail_every == 0)
+}
+
+pub fn audio(samples: &[i16]) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        for s in samples {
+            rig.wav.write_all(&s.to_le_bytes()).unwrap();
+            rig.seg.peak = rig.seg.peak.max((*s as i32).abs());
+        }
+        rig.wav_bytes += samples.len() as u32 * 2;
+    }
+}
+
+pub fn audio_gap(now: u64, cycles: u64, freq: u64) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        rig.seg.gaps.push((now, cycles));
+        let (t, d) = (rig.ms(now - cycles), rig.ms(cycles));
+        let _ = writeln!(rig.log, "GAP at={t:.1} dur={d:.2}");
+        let n = (cycles * freq / rig.clock).min(freq * 5) as usize * 4;
+        rig.wav.write_all(&vec![0; n]).unwrap();
+        rig.wav_bytes += n as u32;
+    }
+}
+
+pub fn profiling() -> bool {
+    RIG.lock().unwrap().as_ref().is_some_and(|r| r.profiling)
+}
+
+pub fn sample(now: u64, pc: u32, ra: u32) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        let t = (now * 1000 / rig.clock) as u32;
+        for v in [t, pc, ra] {
+            rig.prof.write_all(&v.to_le_bytes()).unwrap();
+        }
+    }
+}
+
+pub fn isviewer(now: u64, text: &str) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        let t = rig.ms(now);
+        let _ = writeln!(rig.log, "LOG {t:.1} {}", text.trim_end());
+    }
+}
+
+static IDLE_SINCE: Mutex<Option<u64>> = Mutex::new(None);
+
+pub fn audio_idle(now: u64) {
+    *IDLE_SINCE.lock().unwrap() = Some(now);
+}
+
+pub fn audio_start(now: u64, freq: u64) {
+    if let Some(t) = IDLE_SINCE.lock().unwrap().take() {
+        if now > t {
+            audio_gap(now, now - t, freq);
+        }
+    }
+}
+
+/// SD card image that is never modified: written sectors stay in memory.
+struct Card {
+    file: std::fs::File,
+    written: std::collections::HashMap<u64, [u8; 512]>,
+}
+
+static CARD: std::sync::LazyLock<Option<std::sync::Mutex<Card>>> = std::sync::LazyLock::new(|| {
+    let path = std::env::var_os("RIG_CARD")?;
+    let file = std::fs::File::open(path).expect("RIG_CARD");
+    Some(std::sync::Mutex::new(Card { file, written: Default::default() }))
+});
+
+pub fn card_active() -> bool {
+    CARD.is_some()
+}
+
+pub fn card_read(sector: u64, data: &mut [u8]) {
+    use std::os::unix::fs::FileExt;
+    let card = CARD.as_ref().unwrap().lock().unwrap();
+    card.file.read_exact_at(data, sector * 512).expect("card image read");
+    for (i, out) in data.chunks_exact_mut(512).enumerate() {
+        if let Some(s) = card.written.get(&(sector + i as u64)) {
+            out.copy_from_slice(s);
+        }
+    }
+}
+
+pub fn card_write(sector: u64, data: &[u8]) {
+    let mut card = CARD.as_ref().unwrap().lock().unwrap();
+    for (i, s) in data.chunks_exact(512).enumerate() {
+        card.written.insert(sector + i as u64, s.try_into().unwrap());
+    }
+}

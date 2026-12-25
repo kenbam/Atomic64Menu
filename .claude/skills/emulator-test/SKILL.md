@@ -1,0 +1,55 @@
+---
+name: emulator-test
+description: Build the menu and run it headless in an emulator with scripted input. Use to verify a change, measure frame rate, audio gaps and SD reads, take screenshots, find slow functions, or soak the screensavers.
+---
+
+# Testing the menu in the emulator
+
+Everything runs in WSL. `tools/emulator` holds the rig: gopher64 at a fixed commit, patched to take
+scripted input, delay SD access, and log frames and audio. Work files go to `~/n64`, or `$RIG_HOME`.
+
+## Setup
+
+`tools/emulator/setup.sh` downloads and builds the emulator. The build has no network access.
+It needs Rust, xvfb, SDL3 and Mesa's software Vulkan driver.
+
+The menu needs an SDK built from the `libdragon` submodule's commit. Set `N64_INST` to it.
+
+## Build and run
+
+    make -j12 sc64 FLAGS=-DFEATURE_PERF_TRACE
+    tools/emulator/run.sh output/sc64menu.n64 CARD_IMAGE tools/emulator/scripts/browse.txt ~/n64/out/browse
+
+`FEATURE_PERF_TRACE` logs the heap every 5 seconds. Build on the Linux file system, `/mnt` is slow.
+
+`run.sh` prints one line per segment: frame rate, frame times, audio gaps, SD reads and writes.
+The output folder has the log, the sound as `audio.wav`, and the screenshots.
+
+Settings go at the end of the command as `NAME=VALUE`:
+
+- `RIG_PROFILE=1` samples the CPU. Read it with `cpu_profile.py segments` or `cpu_profile.py slow`.
+- `RIG_SD_READ_US` and `RIG_SD_WRITE_US` set the time per SD command, 700 and 3000 by default.
+- `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
+- `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
+- `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
+
+## Scripts
+
+One command per line. Times are in fields, 60 per second.
+
+    wait 60             press D 4 8         (hold 4 fields, release 8)
+    mark NAME           press CL+Z          (starts a segment)
+    shot NAME           repeat 3 ... end
+    fuzz SEED 600 START (random buttons, never START)
+    quit
+
+## Card images
+
+The image is never changed, writes stay in memory. `copy_card.py D: B:/card.img` copies a real card
+on Windows, without writing to it. ROMs are cut short, so games can be opened but not started.
+
+## Limits
+
+- SD times are estimates. Compare two builds, do not trust the absolute numbers.
+- The RSP runs each task at once, so timing bugs between the CPU and the RSP do not show up.
+- One emulator uses up to 2 GB of memory. Do not run several next to other heavy programs.

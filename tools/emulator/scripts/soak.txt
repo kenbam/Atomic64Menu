@@ -1,0 +1,11 @@
+wait 900
+shot start
+repeat 15
+mark minute
+wait 3600
+end
+shot end
+press B
+wait 120
+shot menu
+quit

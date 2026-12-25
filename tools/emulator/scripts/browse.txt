@@ -1,0 +1,71 @@
+wait 600
+mark idle-music
+wait 600
+mark move
+repeat 12
+press D 4 8
+end
+repeat 12
+press U 4 8
+end
+repeat 6
+press D 4 8
+end
+mark open-usa
+press A
+wait 180
+shot usa
+mark scroll
+press D 240 10
+press D 240 10
+shot scrolled
+mark open-game
+press A
+wait 240
+shot game1
+mark back-game
+press B
+wait 60
+repeat 5
+mark game-loop
+press D 4 20
+press A
+wait 180
+press B
+wait 60
+end
+shot aftergames
+mark playlists
+press B
+wait 60
+press D 4 8
+press D 4 8
+press A
+wait 60
+press D 4 8
+press A
+wait 60
+shot pl-custom
+press A
+wait 300
+shot pl1
+mark pl-scroll
+press D 120 10
+press B
+wait 60
+press D 4 8
+mark pl2
+press A
+wait 300
+shot pl2
+press D 120 10
+press B
+wait 60
+press D 4 8
+mark pl3
+press A
+wait 300
+shot pl3
+press R 4 60
+shot opts
+quit
