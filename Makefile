@@ -235,6 +235,10 @@ check-libdragon:
 	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
 .PHONY: check-libdragon
 endif
+$(OBJS): | check-fatfs
+check-fatfs:
+	@sh tools/check_fatfs.sh "$(N64_AR)" "$(N64_GCCPREFIX_TRIPLET)readelf" "$(N64_LIBDIR)/libdragon.a"
+.PHONY: check-fatfs
 ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
 OBJS += $(BUILD_DIR)/menu/font_start_check.o
 $(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq

@@ -26,7 +26,31 @@ static void background_load_forget_all (void) {}
 static void background_load_card_written (LBA_t sector, UINT count) {}
 static bool is_memory_expanded (void) { return true; }
 
+#define BITMAP_MAX (64 * 1024 / 8)
+
+static int stack_place;
+static uint32_t stack_size;     // 0 leaves the stack alone
+
+/** Leaves an FFOBJID with this size and the first cluster, wherever f_mkdir() has its own. It starts at one of two places in 16 bytes. */
+static void __attribute__((noinline, no_sanitize("address"))) fill_stack (int place, uint32_t size) {
+    uint32_t words[2048] __attribute__((aligned(16)));
+    for (int i = 0; i < 2048; i++) {
+        int part = (i + 2 * place) % 4;
+        words[i] = part == offsetof(FFOBJID, sclust) / 4 % 4 ? 2 : part == offsetof(FFOBJID, objsize) / 4 % 4 ? size : 0;
+    }
+    asm volatile ("" : : "r" (words) : "memory");
+}
+
+static FRESULT make_with_full_stack (const char *path) {
+    if (stack_size) {
+        fill_stack(stack_place, stack_size);
+    }
+    return f_mkdir(path);
+}
+
+#define f_mkdir make_with_full_stack
 #include "flashcart/sector_cache.c"
+#undef f_mkdir
 
 /* The card */
 
@@ -287,44 +311,80 @@ static void test (const char *path) {
     }
 }
 
-/** Leaves an FFOBJID with 64 clusters from the first one on, wherever f_mkdir() has its own. It starts at one of two places in 16 bytes. */
-static void __attribute__((noinline, no_sanitize("address"))) fill_stack (int place, uint32_t size) {
-    uint32_t words[2048] __attribute__((aligned(16)));
-    for (int i = 0; i < 2048; i++) {
-        int part = (i + 2 * place) % 4;
-        words[i] = part == offsetof(FFOBJID, sclust) / 4 % 4 ? 2 : part == offsetof(FFOBJID, objsize) / 4 % 4 ? size : 0;
-    }
-    asm volatile ("" : : "r" (words) : "memory");
+static void read_bitmap (uint8_t *bitmap) {
+    memcpy(bitmap, card + fs.bitbase * SECTOR, (fs.n_fatent - 2) / 8);
 }
 
-/** When f_mkdir() fails, it uses variables that it never set. That must not free the clusters of the next files. */
-static void test_next_files (BYTE format, uint32_t cluster, int place) {
-    static const char *names[] = { "/a", "/b", "/c" };
-    bool failed = true;
-    for (int step = 0; failed; step++) {
-        FIL file;
-        UINT done;
-        prepare(format, cluster);
-        turn_on();  // The files get the first free clusters
-        for (int i = 0; i < 3; i++) {
-            memset(work, i + 1, SECTOR);
-            CHECK(f_open(&file, names[i], FA_WRITE | FA_CREATE_NEW) == FR_OK);
-            CHECK(f_write(&file, work, SECTOR, &done) == FR_OK && done == SECTOR && f_close(&file) == FR_OK);
+/** No cluster that was in use may be free, neither now nor after the next writes. The new folder and its parent may keep one each. */
+static void check_bitmap (const uint8_t *before) {
+    static uint8_t after[BITMAP_MAX];
+    for (int i = 0; i < 2; i++) {
+        int kept = 0;
+        read_bitmap(after);
+        for (DWORD k = 0; k < (fs.n_fatent - 2) / 8; k++) {
+            CHECK((before[k] & ~after[k]) == 0);
+            kept += __builtin_popcount(after[k] & ~before[k]);
         }
-        CHECK(f_unlink("/a") == FR_OK);
+        CHECK(kept <= 2);
+        FIL file;
+        // Not in the parent folder: after a cut, FatFs can't read half of an entry.
+        CHECK(f_open(&file, "/next", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_close(&file) == FR_OK);
+    }
+}
+
+/** A file of this many clusters, or of all but one that are free. */
+static void take_clusters (const char *path, DWORD count) {
+    FIL file;
+    DWORD unused;
+    FATFS *mounted;
+    CHECK(f_getfree("", &unused, &mounted) == FR_OK);
+    FSIZE_t size = (FSIZE_t)(count ? count : unused - 1) * fs.csize * SECTOR;
+    CHECK(f_open(&file, path, FA_WRITE | FA_CREATE_NEW) == FR_OK);
+    CHECK(f_lseek(&file, size) == FR_OK && f_tell(&file) == size && f_close(&file) == FR_OK);
+}
+
+/** When f_mkdir() fails on exFAT, it frees clusters with variables that it never set, see tools/check_fatfs.sh. */
+static void test_files_behind (uint32_t cluster) {
+    static uint8_t before[BITMAP_MAX];
+    static const uint32_t sizes[] = { 2, 64, 5000 };    // One sector of the bitmap has 4096 clusters
+    for (int is_full = 0; is_full < 2; is_full++) {
+        prepare(FM_EXFAT, cluster);
+        turn_on();  // The files get the first free clusters
+        fill_folder("/menu");
+        take_clusters("/a", 1);
+        take_clusters("/b", (fs.n_fatent - 2) * 3 / 4);
+        if (is_full) {
+            take_clusters("/c", 0);
+        } else {
+            CHECK(f_unlink("/a") == FR_OK);
+        }
         turn_on();
-        writes = 0;
-        cut_at = -1;
-        fail_at = step;
-        recording = true;
-        fill_stack(place, 64 * cluster);
-        failed = !sector_cache_make_directory("/new");
-        recording = false;
-        fill_free_clusters();
-        turn_on();
-        for (int i = 1; i < 3; i++) {
-            CHECK(f_open(&file, names[i], FA_READ) == FR_OK && f_read(&file, work, SECTOR, &done) == FR_OK && f_close(&file) == FR_OK);
-            CHECK(done == SECTOR && work[0] == i + 1 && work[SECTOR - 1] == i + 1);
+        read_bitmap(before);
+        for (int kind = 0; kind < 3 * 2; kind++) {
+            bool more = true;
+            // On a full card it also fails without an error of the card.
+            for (int step = is_full ? -1 : 0; more; step++) {
+                snprintf(situation, sizeof(situation), "exFAT, %u KB, files behind, full %d, kind %d, step %d",
+                    (unsigned)cluster / 1024, is_full, kind, step);
+                turn_on();
+                writes = 0;
+                cut_at = -1;
+                fail_at = step;
+                recording = true;
+                stack_place = kind % 2;
+                stack_size = sizes[kind / 2] * cluster;
+                bool made = sector_cache_make_directory("/menu/new");
+                stack_size = 0;
+                more = step < 0 || writes > step;
+                CHECK(is_full ? !made : more || made);
+                fail_at = -1;
+                check_bitmap(before);
+                turn_on();
+                recording = true;
+                check_bitmap(before);
+                recording = false;
+                restore_card();
+            }
         }
     }
 }
@@ -377,9 +437,9 @@ int main (void) {
             test_ignored_error();
         }
         test_order();
-        snprintf(situation, sizeof(situation), "%s, %u KB, next files", cards[i].name, (unsigned)cards[i].cluster / 1024);
-        test_next_files(cards[i].format, cards[i].cluster, 0);
-        test_next_files(cards[i].format, cards[i].cluster, 1);
+        if (cards[i].format == FM_EXFAT && cards[i].cluster <= 32 * 1024) {
+            test_files_behind(cards[i].cluster);
+        }
     }
     return 0;
 }

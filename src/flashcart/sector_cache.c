@@ -518,19 +518,9 @@ DRESULT __wrap_disk_ioctl (BYTE drive, BYTE command, void *buffer) {
     return __real_disk_ioctl(drive, command, buffer);
 }
 
-/** f_mkdir() gets its variables in the memory that this function used. */
-static void __attribute__((noinline)) clear_stack (void) {
-    uint32_t words[512];
-    memset(words, 0, sizeof(words));
-    asm volatile ("" : : "r" (words) : "memory");   // Or the compiler leaves it out
-}
-
 bool sector_cache_make_directory (const char *path) {
     empty.failed = false;
     empty.collecting = true;
-    // When f_mkdir() fails on exFAT, it frees its cluster with a size and a start that it never set. With zeros it frees nothing,
-    // with others also the clusters of the files behind it.
-    clear_stack();
     FRESULT result = f_mkdir(path);
     empty.collecting = false;
     write_collected();

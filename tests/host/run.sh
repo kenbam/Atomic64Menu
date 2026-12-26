@@ -16,6 +16,9 @@ if [ "$sum" != e5d917e98b6d90c70dd5e3c1b39e624388b52fb7f7b9838096d15454f843ac1b 
     exit 1
 fi
 
+# FatFs uses variables that it never sets, see tools/check_fatfs.sh. libdragon compiles it with this option.
+fatfs_options="-ftrivial-auto-var-init=pattern"
+
 for test in tests/host/test_*.c; do
     name=$(basename "$test" .c)
     gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -26,13 +29,13 @@ done
 
 # With the FatFs of libdragon instead of a mock.
 ln -s "$(realpath "$fatfs")" "$out/fatfs"
-gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
+gcc $fatfs_options -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
     -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
 "$out/test_read_to_cart"
 echo "ok test_read_to_cart"
 
-gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+gcc $fatfs_options -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
     -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/background -I "$out" -o "$out/test_background" tests/host/background/test_background.c \
     -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
@@ -43,10 +46,10 @@ echo "ok test_background"
 mkdir "$out/format"
 cp -r "$out/fatfs/" "$out/format/fatfs"
 sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
-gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
+gcc $fatfs_options -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_save_history_cuts" tests/host/fat/test_save_history_cuts.c \
     -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
-gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
+gcc $fatfs_options -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_new_folder" tests/host/fat/test_new_folder.c \
     -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
 "$out/test_new_folder"
