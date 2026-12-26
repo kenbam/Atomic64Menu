@@ -1299,6 +1299,13 @@ static void add_chosen_fact (const char *text) {
     }
 }
 
+/** Leaves the text alone if the game doesn't use one. */
+static void format_virtual_pak (menu_t *menu, char *out, size_t size) {
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        snprintf(out, size, "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
+    }
+}
+
 static void lay_out_facts (menu_t *menu, const char *players, const char *release_year) {
     const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
     char facts[512] = "";
@@ -1317,11 +1324,9 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         }
     );
     add_chosen_fact(menu->load.rom_info.settings.mod);
-    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
-        char pak[16];
-        snprintf(pak, sizeof(pak), "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
-        add_chosen_fact(pak);
-    }
+    char pak[16] = "";
+    format_virtual_pak(menu, pak, sizeof(pak));
+    add_chosen_fact(pak);
     if (facts[0]) {
         paragraph_builder_add_text(facts, strlen(facts));
     }
@@ -1682,12 +1687,15 @@ static void draw_buttons (menu_t *menu) {
     char played[80];
     snprintf(played, sizeof(played), "%s%s%s", cached_last_played_buf, cached_total_buf[0] ? ", " : "", cached_total_buf);
     update_buttons(menu);
+    char pak[16] = "";
+    format_virtual_pak(menu, pak, sizeof(pak));
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
         .title = page_title,
         .played = played,
         .sessions = short_sessions,
         .is_favorite = is_favorite,
+        .chosen = pak,
         .art = boxart ? boxart->image : NULL,
         .buttons = buttons.text,
         .button_count = buttons.count,

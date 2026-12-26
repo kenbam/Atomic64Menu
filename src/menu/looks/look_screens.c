@@ -156,15 +156,15 @@ static void format_facts (char *out, size_t size, const library_game_t *info) {
 }
 
 /** Title, facts and what the game is about, from the top of the box down. */
-static void draw_about (const box_t *box, const type_t *title, const char *name, const char *facts, const char *kind, const char *played, const char *hook) {
+static void draw_about (const box_t *box, const type_t *title, const char *name, const char *facts, const char *kind, const char *played, const char *chosen, const char *hook) {
     const look_t *look = look_active;
     int y = box->y, bottom = box->y + box->h;
     if (title && name[0]) {
         const type_t *fits = fitting(title, box->w, name);
         y += look_text_block(fits, title->color, box->x, y, box->w, box->h * 2 / 3, name) + look->fact_gap;
     }
-    const char *lines[] = { facts, kind, played };
-    for (int i = 0; i < 3; i++) {
+    const char *lines[] = { facts, kind, chosen, played };
+    for (int i = 0; i < 4; i++) {
         if (lines[i][0] && bottom - y > 20) {
             y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
         }
@@ -431,13 +431,13 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         const library_game_t *info = library_index_get(about.game);
         char facts[48];
         format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", about.detail,
+        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", about.detail, "",
             about.has_hook ? library_index_text(info->hook) : "");
     } else {
         char games[24];
         snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
         bool has_games = now->is_folder && folder.is_known && folder.count > 0;
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->detail, "");
+        draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->detail, "", "");
     }
     if (look->rest && count * height < list->h) {
         look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
@@ -586,7 +586,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
     int sessions = draw_sessions(&about, game->sessions);
     about.h -= sessions;
     played = sessions ? "" : played;
-    draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, hook);
+    draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
 
     const box_t *b = &look->buttons;
     int step = game->button_count ? MIN(b->h, BUTTONS_HEIGHT / game->button_count) : 0;

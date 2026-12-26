@@ -99,6 +99,7 @@ typedef struct {
     const char *played;     /**< "Played 3d ago, 12 h" */
     const char *sessions;   /**< The last ones, in lines with a date, a tab and the time */
     bool is_favorite;
+    const char *chosen;     /**< "Virtual pak 2" */
     const surface_t *art;   /**< NULL for the cover from the library */
     const char *const *buttons;
     int button_count, button_selected;
