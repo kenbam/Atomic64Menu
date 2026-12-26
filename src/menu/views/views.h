@@ -411,6 +411,9 @@ void view_discover_display(menu_t *menu, surface_t *display);
  */
 void view_discover_deinit(menu_t *menu);
 
+/** @brief False if there was not enough memory for it. */
+bool view_discover_is_open(void);
+
 /** @brief Open the page of a game of the library. B on it returns to the current view. */
 void discover_open_game(menu_t *menu, int game);
 

@@ -23,7 +23,7 @@ typedef struct {
     int item;                       // In the history or the favorites
     playtime_entry_t *playtime;     // NULL if the game was never played
     const char *path;
-    const char *title;              // NULL if the game is not in the library
+    int game;                       // In the library, or -1
 } game_t;
 
 static tab_t tab = TAB_HISTORY;
@@ -90,7 +90,7 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
         .item = item,
         .playtime = playtime,
         .path = path,
-        .title = library_index_find_title(path),
+        .game = library_index_find(path, 0),
     };
 }
 
@@ -232,7 +232,7 @@ static void process(menu_t *menu) {
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_right) {
         menu->next_mode = right[tab];
-        if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0) {
+        if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading()) {
             menu->next_mode = MENU_MODE_BROWSER;
         }
         sound_play_effect(SFX_CURSOR);
@@ -245,8 +245,8 @@ static void process(menu_t *menu) {
 }
 
 static void get_title(const game_t *game, char *out, size_t size) {
-    if (game->title) {
-        snprintf(out, size, "%s", game->title);
+    if (game->game >= 0) {
+        snprintf(out, size, "%s", library_index_text(library_index_get(game->game)->title));
     } else {
         game_name_from_file(file_basename((char *)game->path), out, size);
     }
@@ -268,6 +268,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     const game_t *game = &games[index];
     get_title(game, row->text, sizeof(row->text));
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
+    library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
         format_duration(row->detail, sizeof(row->detail), game->playtime->total_seconds);
         row->detail_style = STL_DEFAULT;

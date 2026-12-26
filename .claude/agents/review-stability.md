@@ -37,6 +37,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Folders.** Whatever lists files leaves out names that start with `._`. macOS puts them on every card.
 - **Kept lists.** The browser keeps folders in memory (`browser_history.c`), the results of smart playlists (`smart_results_clear`), and the page of the
   selected game (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
+- **Missing games.** The library can name files that are gone. Whatever suggests a game asks `library_check_is_missing`, and only a folder that was read to the end makes a game missing.
 - **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.

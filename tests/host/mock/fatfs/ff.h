@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_EXIST } FRESULT;
+typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
     return unlink(path) == 0 ? FR_OK : FR_NO_FILE;
@@ -44,7 +44,7 @@ typedef struct {
 static inline FRESULT f_opendir(DIR *dir, const char *path) {
     snprintf(dir->path, sizeof(dir->path), "card%s", path);
     dir->handle = opendir(dir->path);
-    return dir->handle ? FR_OK : FR_DISK_ERR;
+    return dir->handle ? FR_OK : errno == ENOENT ? FR_NO_PATH : FR_DISK_ERR;
 }
 
 static inline FRESULT f_readdir(DIR *dir, FILINFO *info) {

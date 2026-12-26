@@ -19,7 +19,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 1. **Navigating Files**:
     - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
     - Press the `A` Button to open a directory or load a supported file.
-    - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray. At the right is when you played it last. `R` and **File info** shows the name of the file.
+    - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray, and the folder when two rows would look the same. At the right is when you played it last. `R` and **File info** shows the name of the file.
     - Press `L` for a random game.
 
 2. **Performing File Operations**:
@@ -58,7 +58,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
         - **Forgotten favorites**: your favorites, and games with more than half an hour of playtime, that you have not played for two months.
     - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
     - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
-    - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file.
+    - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file. Games that are no longer on the card are not suggested.
     - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
 
 10. **Searching**:

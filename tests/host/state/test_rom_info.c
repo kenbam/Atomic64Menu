@@ -4,9 +4,12 @@
 
 #include "host.h"
 #include "libdragon.h"
+#include "menu/library_check.h"
 #include "menu/rom_info.h"
 #include "menu/rom_metadata.h"
 #include "utils/fs.h"
+
+bool library_check_is_missing (int game) { return false; }
 
 void sound_poll_if_low (void) {}
 

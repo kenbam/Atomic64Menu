@@ -16,6 +16,7 @@
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../fonts.h"
+#include "../library_check.h"
 #include "../library_index.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
@@ -2526,6 +2527,7 @@ static void delete_entry (menu_t *menu) {
         return;
     }
     disk_library_forget();
+    library_check_set_missing(path_get(path));
 
     path_free(path);
 
@@ -2730,6 +2732,9 @@ static void prepare_page (menu_t *menu) {
         view_load_rom_forget(menu);
         selected = entry;
         selected_at = ui_clock_ticks();
+    }
+    if (!grid_busy && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS) {
+        library_check_poll();
     }
     if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
         || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
@@ -2941,7 +2946,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_left) {
-        menu->next_mode = library_index_count() > 0 ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
+        menu->next_mode = library_index_count() > 0 || library_index_is_loading() ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
         sound_play_effect(SFX_CURSOR);
     }
 }
