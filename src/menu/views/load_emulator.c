@@ -23,7 +23,8 @@ static game_save_t game_save;
 static bool has_older_saves;
 static bool saves_on_request;
 static char played[96];
-static char problem[160];               // What is missing, empty if the game can start
+static char problem[160];               // What is missing, or empty
+static bool can_start;
 static component_boxart_t *boxart;
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
@@ -98,7 +99,7 @@ static void process (menu_t *menu) {
         return;
     }
 
-    if (menu->actions.enter && problem[0]) {
+    if (menu->actions.enter && !can_start) {
         sound_play_effect(SFX_ERROR);
     } else if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
@@ -129,9 +130,9 @@ static void draw (menu_t *menu, surface_t *d) {
             "\n"
             "\n"
             "%s game\n\n^%02X%s%s^%02X%s%s^%02X%s",
-            format_emulator_name(emu_type), STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT, played,
+            format_emulator_name(emu_type), can_start ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT, played,
             favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : "",
-            STL_GRAY, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame and choose Save. Do it before you\npress reset or turn the N64 off." : ""
+            STL_GRAY, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or turn it off." : ""
         );
         if (boxart) {
             ui_components_boxart_draw(boxart);
@@ -142,7 +143,7 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "^%02XA: Play\n"
             "^%02XB: Back",
-            problem[0] ? STL_GRAY : STL_DEFAULT, STL_DEFAULT
+            can_start ? STL_DEFAULT : STL_GRAY, STL_DEFAULT
         );
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
         ui_components_context_menu_draw(&options_menu);
@@ -206,6 +207,7 @@ void view_load_emulator_init (menu_t *menu) {
     has_older_saves = false;
     saves_on_request = false;
     problem[0] = '\0';
+    can_start = false;
 
     char *path = path_get(menu->load.emulated_path);
 
@@ -232,7 +234,7 @@ void view_load_emulator_init (menu_t *menu) {
 
     game_name_from_file(file_basename(path), title, sizeof(title));
     write_played(menu, path);
-    cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
+    can_start = !cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
     saves_on_request = is_saved_on_request(path);
 
     save_history_t history;

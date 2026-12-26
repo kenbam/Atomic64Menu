@@ -11,7 +11,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/fhoedemakers/smsplus64/releases) by Frank Hoedemakers | download it there. The file is `smsPlus64.z64` |
 
-The [setup tool](./10_getting_started_sd.md) asks for the emulators when it finds games for them on the card. `--emulators yes` gets them without asking. An emulator that you put on the card yourself stays. To change to the one of the tool, delete yours and run the tool with `--emulators yes`. Your saves work in both.
+The [setup tool](./10_getting_started_sd.md) asks for the emulators when it finds games for them on the card. `--emulators yes` gets them without asking. An emulator that you put on the card yourself stays. To change to the one of the tool, delete yours and run the tool with `--emulators yes`. Your saves work in both if yours is neon64 version 2 or any sodium64.
 
 Without the tool, unpack `emulators.zip` from the [releases](https://github.com/kenbam/N64FlashcartMenu/releases) and copy the folder `menu` in it to the card. All emulators are in `/menu/emulators`. `credits.txt` there says who made them, which version it is, and where the source is. If a file is missing, the page of the game says which one and where it goes.
 
@@ -21,8 +21,9 @@ Why the last two are missing in the download: every gb64 contains parts of Ninte
 ### NES
 - The homebrew games we tried run at full speed. If the chip in a cartridge is not known, you see "Unsupported mapper".
 - For a European game that runs too fast, hold `L` and `R` and choose **Reboot PAL**.
-- **Saving takes a step of its own.** Hold `L` and `R`, choose **Save** and wait for "Save ok!". Do this before you switch the console off or press reset, also after you saved in the game.
+- **Saving takes a step of its own.** Hold `L` and `R`, choose **Save** and wait for "Save ok!". Then wait 5 more seconds before you switch the console off, because the save still goes to the SD card. Do this also after you saved in the game.
 - `Z` is Select.
+- A save from an emulator on a PC doesn't work here. The game starts without it.
 
 ### SNES
 - The `C` buttons are A, B, X and Y as on the SNES. `A` is Start, `B` is Select, and `Start` opens the settings of the emulator.

@@ -504,9 +504,10 @@ bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t emu_typ
         path_free(path);
     }
     if (missing) {
-        snprintf(text, size, "The emulator needs two files from the console.\nCopy them to the SD card:\n/press-f/%s\n/press-f/%s", console_files[0], console_files[1]);
+        // Press F Ultra also looks in other places
+        snprintf(text, size, "If the game doesn't start, copy two files\nfrom the console to the SD card:\n/press-f/%s\n/press-f/%s", console_files[0], console_files[1]);
     }
-    return missing;
+    return false;
 }
 
 static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
