@@ -241,7 +241,10 @@ void settings_save (settings_t *settings) {
 }
 
 void settings_reset (settings_t *settings) {
+    // The saves stay where they are, so the menu has to look in the same place.
+    bool use_saves_folder = settings->use_saves_folder;
     read_settings(settings, NULL);
+    settings->use_saves_folder = use_saves_folder;
     settings->first_run = false;
     settings_save(settings);
 }
