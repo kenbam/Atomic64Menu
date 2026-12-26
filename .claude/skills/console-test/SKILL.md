@@ -31,6 +31,9 @@ the segment, with their steps and what reading the card took:
 
     LONG 46.8ms: build=1.6 page_settings=44.0 | card 0 reads 0.0ms, longest 0.0ms
 
+A line `PAD 1 pressed 0010 at 21340 ms` is a press on a real controller, so the script may have run in a menu that this press opened.
+The number is `joypad_buttons_t.raw`. Measure again after one of these.
+
 The names come from `remote_end_step`. Add calls to split a step further. A step that is slow without
 reads is often FatFs searching a big folder. `sound` and `usb` also contain waiting for the next frame.
 

@@ -225,7 +225,18 @@ static void note_long_frame (uint32_t us, uint32_t rdp_us) {
     }
 }
 
+/** Presses on the real controllers. A script can't know what they opened. */
+static void note_pads (void) {
+    JOYPAD_PORT_FOREACH (port) {
+        uint16_t raw = pad_get_buttons_pressed(port).raw;
+        if (raw && long_frames_length + 320 < (int)sizeof(long_frames)) {
+            long_frames_length += sprintf(long_frames + long_frames_length, "PAD %d pressed %04x at %lu ms\n", port + 1, raw, (unsigned long)get_ticks_ms());
+        }
+    }
+}
+
 void remote_update (void) {
+    note_pads();
     // The counters run at the speed of the RCP and are 24 bits wide.
     uint32_t rdp_us = (*DP_BUSY & 0xFFFFFF) / RCP_MHZ;
     segment.drawing_us += rdp_us;
