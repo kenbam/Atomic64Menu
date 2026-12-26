@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """check_in_game.py MENU_ROM CHEAT_FILES REPORT ROMS OUT [-j JOBS] [-m TEXT] [-n COUNT] [--keys FILE]
 
-REPORT and CHEAT_FILES come from make_cheat_files.py. Starts every ROM below ROMS that has a cheat file through the menu, in the emulator, with its most wanted cheats on. It
-presses Start and A for a minute, takes pictures, and checks that the game still draws at the end and did not crash. When it
-doesn't, it halves the cheats until it knows which one is to blame. Results go to OUT/results.jsonl. Run it again to continue.
+REPORT and CHEAT_FILES come from make_cheat_files.py. Starts every ROM below ROMS that has a cheat file through the menu, in the
+emulator, with its most wanted cheats on. It presses Start and A for a minute, takes pictures, and checks that the game still
+draws at the end and did not crash. When it doesn't, it halves the cheats until it knows which one is to blame. Results go to OUT/results.jsonl. Run it again to continue.
 --keys names a file with other key presses for some games: {"check code": ["wait 60", ...]}
 """
 import argparse
@@ -58,7 +58,7 @@ def most_wanted(cheats, count):
 
 
 def run(options, rom, check_code, cheats, keys, name):
-    """Returns (still draws, crashes, picture paths)."""
+    """Returns (still draws, or None if the emulator hung, crashes, picture paths, folder)."""
     folder = os.path.join(options.out, 'run-' + name)
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
@@ -72,7 +72,7 @@ def run(options, rom, check_code, cheats, keys, name):
     end = ['draw 1', 'mark last', 'wait 300', 'shot end', f'mem {first:08X} 16', 'quit']
     with open(script, 'w') as f:
         f.write('\n'.join(['wait 150', 'press B 4 20', 'press A 4 40', 'press A 4 90', 'mark launch', 'press A 4 60', *keys, *end]))
-    environment = dict(os.environ, RIG_TIMEOUT='300', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
+    environment = dict(os.environ, RIG_TIMEOUT='300' if 'draw 0' in keys else '900', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
     subprocess.run(['bash', os.path.join(EMULATOR, 'run.sh'), options.menu, image, script, folder, 'RIG_REAL_MEMSIZE=1'], env=environment,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # An emulator that hangs outlives its timeout
@@ -85,7 +85,7 @@ def run(options, rom, check_code, cheats, keys, name):
     shots = [os.path.join(folder, f'{shot}.ppm') for shot in [*(f'p{i}' for i in range(20)), 'end']]
     shots = [shot for shot in shots if os.path.exists(shot)]
     subprocess.run(['python3', os.path.join(EMULATOR, 'ppm_to_png.py'), *shots], check=False, stdout=subprocess.DEVNULL)
-    return bool(last) and float(last[1]) > 0, crashes, [shot[:-3] + 'png' for shot in shots], folder
+    return float(last[1]) > 0 if last else None, crashes, [shot[:-3] + 'png' for shot in shots], folder
 
 
 def blame(options, rom, check_code, cheats, keys, name):
@@ -108,12 +108,18 @@ def test(options, rom, path, check_code, keys):
     result = {'check_code': check_code, 'game': title, 'cheats': [cheat.name for cheat in cheats], 'to blame': []}
     try:
         draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
+        if draws is None and 'draw 0' in keys:
+            # Some games hang the emulator when it skips drawing
+            keys = [key for key in keys if not key.startswith('draw')]
+            draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
         for shot in shots:
             shutil.copyfile(shot, os.path.join(options.out, 'shots', f'{check_code}-{os.path.basename(shot)}'))
         shutil.rmtree(folder, ignore_errors=True)
         result.update(draws=draws, crashes=crashes[:3])
         if (not draws or crashes) and not options.no_blame:
             keys = [key for key in keys if not key.startswith(('shot', 'draw 1'))]
+            if not run(options, rom, check_code, [], keys, check_code)[0]:
+                raise ValueError('stops without cheats too')
             guilty = blame(options, rom, check_code, cheats, keys, check_code)
             result['to blame'] = [{'name': cheat.name, 'codes': cheat.codes} for cheat in guilty]
             result['without'] = run(options, rom, check_code, [cheat for cheat in cheats if cheat not in guilty] or cheats[:1], keys, check_code)[:2]
