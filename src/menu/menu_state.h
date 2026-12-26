@@ -16,6 +16,7 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
+#include "image_bands.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -204,7 +205,7 @@ typedef struct {
         bool loaded_zoomed;
         float pan_x;
         float pan_y;
-        surface_t *image;
+        image_bands_t *image;
         char title[ROM_METADATA_NAME_LENGTH];
     } manual;
 } menu_t;

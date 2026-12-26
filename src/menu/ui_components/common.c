@@ -9,27 +9,12 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../look.h"
 #include "constants.h"
 #include "utils/utils.h"
 
 static bool text_panel_enabled = true;
 static uint8_t text_panel_alpha = 112;
-
-typedef struct {
-    color_t border;
-    color_t progress_done;
-    color_t progress_bg;
-    color_t scrollbar_bg;
-    color_t scrollbar_inactive;
-    color_t scrollbar_position;
-    color_t dialog_bg;
-    color_t file_list_highlight;
-    color_t context_menu_highlight;
-    color_t tab_inactive_border;
-    color_t tab_active_border;
-    color_t tab_inactive_bg;
-    color_t tab_active_bg;
-} ui_theme_palette_t;
 
 static const ui_theme_palette_t ui_theme_palettes[] = {
     {
@@ -288,6 +273,11 @@ void ui_components_set_theme(int theme_id) {
     canvas_forget();
 }
 
+void ui_components_set_palette(const ui_theme_palette_t *palette) {
+    active_theme = *palette;
+    canvas_forget();
+}
+
 int ui_components_get_theme(void) {
     return active_theme_id;
 }
@@ -313,6 +303,9 @@ color_t ui_components_file_list_highlight_color(void) {
 }
 
 color_t ui_components_list_bar_color(bool selected) {
+    if (look_is_active() && selected) {
+        return active_theme.file_list_highlight;
+    }
     // Dark enough for white text.
     color_t color = active_theme.progress_done;
     int part = selected ? 3 : 2;
@@ -390,6 +383,10 @@ void ui_components_border_draw (int x0, int y0, int x1, int y1) {
 static int second_line_chars[2];    // Of the actions bar, on the left and on the right. The clock is between them.
 
 void ui_components_layout_draw_tabbed (void) {
+    if (look_is_active()) {
+        look_draw_frame(true);
+        return;
+    }
     second_line_chars[0] = second_line_chars[1] = 0;
     ui_components_text_panel_draw(VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS);
 
@@ -416,6 +413,10 @@ void ui_components_layout_draw_tabbed (void) {
  * @brief Draw the layout.
  */
 void ui_components_layout_draw (void) {
+    if (look_is_active()) {
+        look_draw_frame(false);
+        return;
+    }
     second_line_chars[0] = second_line_chars[1] = 0;
     ui_components_text_panel_draw(VISIBLE_AREA_Y0 + BORDER_THICKNESS);
 
@@ -480,6 +481,9 @@ void ui_components_loader_draw (float progress, const char *msg) {
     int x1 = LOADER_X + LOADER_WIDTH;
     int y1 = LOADER_Y + LOADER_HEIGHT;
 
+    if (look_is_active()) {
+        ui_components_dialog_draw(LOADER_WIDTH + 60, 124);
+    }
     ui_components_border_draw(x0, y0, x1, y1);
     ui_components_progressbar_draw(x0, y0, x1, y1, progress);
 
@@ -547,6 +551,10 @@ void ui_components_dialog_draw (int width, int height) {
     int x1 = DISPLAY_CENTER_X + (width / 2);
     int y1 = DISPLAY_CENTER_Y + (height / 2);
 
+    if (look_is_active()) {
+        look_draw_dialog((area_t) { x0, y0, x1, y1 });
+        return;
+    }
     ui_components_border_draw(x0, y0, x1, y1);
     ui_components_box_draw(x0, y0, x1, y1, active_theme.dialog_bg);
 }
@@ -612,7 +620,8 @@ void ui_components_messagebox_draw (char *fmt, ...) {
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
-    rdpq_paragraph_t *paragraph = rdpq_paragraph_build(&(rdpq_textparms_t) {
+    look_begin_dialog();
+    rdpq_paragraph_t *paragraph = fonts_build(&(rdpq_textparms_t) {
         .width = MESSAGEBOX_MAX_WIDTH,
         .height = VISIBLE_AREA_HEIGHT,
         .align = ALIGN_CENTER,
@@ -620,7 +629,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         .wrap = WRAP_WORD,
         .line_spacing = TEXT_LINE_SPACING_ADJUST,
         .disable_aa_fix = true,
-    }, FNT_DEFAULT, formatted, &nbytes);
+    }, formatted, nbytes);
 
     if (formatted != buffer) {
         free(formatted);
@@ -743,6 +752,10 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
 
 /** @brief Draw the title of a screen on one line. A name that is too long ends with "…". */
 void ui_components_title_draw (const char *text) {
+    if (look_is_active()) {
+        look_draw_title(text);
+        return;
+    }
     canvas_line(
         STL_YELLOW, ALIGN_CENTER,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL, VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
@@ -781,6 +794,13 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
+    if (look_is_active()) {
+        look_draw_actions(formatted);
+        if (formatted != buffer) {
+            free(formatted);
+        }
+        return;
+    }
     if (align != ALIGN_CENTER) {
         second_line_chars[align == ALIGN_RIGHT] = count_second_line_chars(formatted);
     }
@@ -810,6 +830,12 @@ void ui_components_actions_bar_clock_draw (time_t now) {
     char text[32];
     int longest = MAX(second_line_chars[0], second_line_chars[1]);
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
+    if (look_is_active()) {
+        if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
+            look_draw_status(text);
+        }
+        return;
+    }
     if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0
         && (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
@@ -825,6 +851,10 @@ void ui_components_actions_bar_clock_draw (time_t now) {
  * @param width Width of each tab.
  */
 void ui_components_tabs_draw(const char **text, int count, int selected, float width ) {
+    if (look_is_active()) {
+        look_draw_tabs(text, count, selected);
+        return;
+    }
     float starting_x = VISIBLE_AREA_X0;
 
     float x = starting_x;

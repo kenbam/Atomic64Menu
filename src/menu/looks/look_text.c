@@ -1,0 +1,198 @@
+/**
+ * @file look_text.c
+ * @brief Text of the looks. It is laid out once and kept.
+ * @ingroup menu
+ */
+
+#include <math.h>
+#include <string.h>
+
+#include "../canvas.h"
+#include "look_draw.h"
+#include "utils/utils.h"
+
+#define ENTRIES         (256)
+#define TRIES           (24)        // Places where a text can be. A screen has up to 100 texts.
+#define FREE_PER_FRAME  (4)
+#define KEEP_FRAMES     (120)
+#define TEXT_MAX        (400)
+#define LINE_MAX        (1200)      // libdragon stops at 2048 pixels
+#define LABEL_CHARS     (256)
+
+typedef struct {
+    uint32_t key;
+    uint32_t used;
+    rdpq_paragraph_t *text;
+    int width;          // Of a line with all of its text
+    bool is_cut;
+} entry_t_;
+
+static entry_t_ entries[ENTRIES];
+static uint32_t frame = 1;
+
+void look_text_free (bool all) {
+    frame++;
+    for (int i = 0; i < (all ? ENTRIES : FREE_PER_FRAME); i++) {
+        entry_t_ *it = &entries[((all ? 0 : frame * FREE_PER_FRAME) + i) % ENTRIES];
+        if (it->text && (all || frame - it->used > KEEP_FRAMES)) {
+            rdpq_paragraph_free(it->text);
+            *it = (entry_t_) { 0 };
+        }
+    }
+}
+
+/** Also the letters with accents, which toupper leaves alone. */
+static const char *change_case (const type_t *type, const char *text, char *out, size_t size) {
+    if (!type->upper) {
+        return text;
+    }
+    size_t i = 0;
+    for (; text[i] && i < size - 1; i++) {
+        uint8_t c = text[i];
+        bool accent = i > 0 && (uint8_t)text[i - 1] == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7;
+        out[i] = accent || (c >= 'a' && c <= 'z') ? c - 0x20 : c;
+    }
+    out[i] = '\0';
+    return out;
+}
+
+static rdpq_paragraph_t *lay_out (const type_t *type, int color, int width, int height, rdpq_textwrap_t wrap, const char *text, int length) {
+    const uint8_t *styles = fonts_set_page_styles(NULL);    // The color is what it says.
+    fonts_begin_font(FNT_LOOK + type->font, &(rdpq_textparms_t) {
+        .style_id = color, .width = width, .height = height, .wrap = wrap, .line_spacing = type->spacing, .disable_aa_fix = true,
+        .align = height ? type->align : ALIGN_LEFT,
+    });
+    fonts_add(color, text, length);
+    fonts_set_page_styles(styles);
+    return fonts_end();
+}
+
+static int count_letters (const char *text, int length) {
+    int count = 0;
+    for (int i = 0; i < length; i++) {
+        count += (uint8_t)text[i] > ' ' && (text[i] & 0xC0) != 0x80;
+    }
+    return count;
+}
+
+/** Words that don't fit any more are left out without a sign, so end with dots instead. */
+static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width, int height, const char *text, bool *is_cut) {
+    char shorter[TEXT_MAX + 4];
+    int length = strlen(text);
+    rdpq_paragraph_t *block = lay_out(type, color, width, height, WRAP_WORD, text, length);
+    int missing = count_letters(text, length) - block->nchars;
+    *is_cut = missing > 0;
+    for (int tries = 0; missing > 0 && tries < 12 && length > 1; tries++) {
+        length = MIN(length - 1, TEXT_MAX);
+        for (int skipped = 1; length > 1 && (skipped < missing || text[length] != ' '); length--) {
+            skipped++;
+        }
+        while (length > 1 && strchr(" ,.;:-", text[length - 1])) {
+            length--;
+        }
+        memcpy(shorter, text, length);
+        strcpy(shorter + length, "…");
+        rdpq_paragraph_free(block);
+        block = lay_out(type, color, width, height, WRAP_WORD, shorter, length + 3);
+        missing = count_letters(shorter, length + 3) - block->nchars;
+    }
+    return block;
+}
+
+static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text) {
+    char changed[TEXT_MAX];
+    uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (type->align * 7) + type->upper);
+    entry_t_ *oldest = NULL;
+    for (int i = 0; i < TRIES; i++) {
+        entry_t_ *it = &entries[(((key * 0x9E3779B1) >> 16) + i) % ENTRIES];
+        if (it->text && it->key == key) {
+            it->used = frame;
+            return it;
+        }
+        if (!oldest || (oldest->text && (!it->text || it->used < oldest->used))) {
+            oldest = it;
+        }
+    }
+    if (oldest->text) {
+        if (oldest->used == frame) {
+            return NULL;        // All of them are in this frame.
+        }
+        rdpq_paragraph_free(oldest->text);
+    }
+    text = change_case(type, text, changed, sizeof(changed));
+    bool is_cut = false;
+    rdpq_paragraph_t *block;
+    int full = 0;
+    if (height) {
+        block = lay_out_block(type, color, width, height, text, &is_cut);
+    } else {
+        block = lay_out(type, color, LINE_MAX, 0, WRAP_NONE, text, strlen(text));
+        full = block->nchars ? ceilf(block->bbox.x1) : 0;
+        if (full > width) {
+            is_cut = true;
+            rdpq_paragraph_free(block);
+            block = lay_out(type, color, width, 0, WRAP_ELLIPSES, text, strlen(text));
+        }
+    }
+    *oldest = (entry_t_) { .key = key, .used = frame, .text = block, .width = full, .is_cut = is_cut };
+    return oldest;
+}
+
+static void draw (const entry_t_ *it, float x, float y) {
+    if (it->text->nchars <= LABEL_CHARS) {
+        canvas_label(it->text, it->key, floorf(x + 0.5f), floorf(y + 0.5f));
+    } else {
+        canvas_paragraph(it->text, floorf(x + 0.5f), floorf(y + 0.5f), false);
+    }
+}
+
+int look_text (const type_t *type, int color, float x, float y, int width, const char *text) {
+    if (!text[0] || width <= 0) {
+        return 0;
+    }
+    const entry_t_ *it = get(type, color, width, 0, text);
+    if (!it) {
+        return 0;
+    }
+    int drawn = it->text->nchars ? ceilf(it->text->bbox.x1) : 0;
+    if (type->align != ALIGN_LEFT) {
+        x += type->align == ALIGN_CENTER ? (width - drawn) / 2 : width - drawn;
+    }
+    draw(it, x, y);
+    return drawn;
+}
+
+int look_text_note (const type_t *type, int color, float x, float y, int width, const char *text, const char *note) {
+    if (!note[0]) {
+        return look_text(type, color, x, y, width, text);
+    }
+    const type_t *small = &look_active->detail;
+    int note_width = look_text_width(small, note);
+    int gap = 8;
+    if (width - note_width - gap < width / 3) {
+        note_width = MAX(0, (width * 2 / 3) - gap);
+    }
+    int drawn = look_text(type, color, x, y, width - note_width - gap, text);
+    type_t left = *small;
+    left.align = ALIGN_LEFT;
+    return drawn + gap + look_text(&left, color == type->color ? small->color : color, x + drawn + gap, y, note_width + 1, note);
+}
+
+int look_text_block (const type_t *type, int color, float x, float y, int width, int height, const char *text) {
+    if (!text[0] || width <= 0 || height <= 0) {
+        return 0;
+    }
+    const entry_t_ *it = get(type, color, width, height, text);
+    if (!it) {
+        return 0;
+    }
+    if (x >= 0) {
+        draw(it, x, y);
+    }
+    return ceilf(it->text->bbox.y1);
+}
+
+int look_text_width (const type_t *type, const char *text) {
+    const entry_t_ *it = text[0] ? get(type, type->color, LINE_MAX, 0, text) : NULL;
+    return it ? it->width : 0;
+}

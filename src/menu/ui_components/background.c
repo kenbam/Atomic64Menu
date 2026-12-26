@@ -13,6 +13,7 @@
 #include <math.h>
 #include <sys/stat.h>
 
+#include "../look.h"
 #include "../ui_components.h"
 #include "../native_image.h"
 
@@ -1023,6 +1024,10 @@ bool ui_components_background_is_busy(void) {
  * @brief Draw the background image or clear the screen if not available.
  */
 void ui_components_background_draw(void) {
+    if (look_is_active()) {
+        look_draw_background();
+        return;
+    }
     if (background && background->visualizer_enabled) {
         background->vis_tick = ui_clock_ticks() & 0x7FFFu;
     }

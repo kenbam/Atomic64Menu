@@ -18,6 +18,7 @@
 #include "game_name.h"
 #include "game_viewer.h"
 #include "launch_scene.h"
+#include "look.h"
 #include "sound.h"
 #include "ui_components/constants.h"
 #include "utils/memory.h"
@@ -36,6 +37,7 @@
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define DRAWING_BYTES   (640 * 1024)    // For the drawings of the console and the picture of the cartridge
 #define DRIVE_BYTES     (160 * 1024)    // For the drawings of the drive and the disk
+#define MODEL_BYTES     (320 * 1024)    // For a model with its images, and the console
 #define PICTURE_WIDTH   (256)
 #define PICTURE_HEIGHT  (184)
 
@@ -81,6 +83,15 @@ static void set_camera (void) {
     scene3d_set_camera(view.down, display_get_width() / 2, view.center_y);
 }
 
+static bool made_room = false;      // In the memory of the look
+
+/** Before the models are made, or they would lie between the free pieces. begin() checks if it was enough. */
+static void make_room (size_t bytes) {
+    while (look_is_active() && !memory_is_free_in_pieces(bytes) && look_make_room()) {
+        made_room = true;
+    }
+}
+
 /** Take over the model of the viewer, at the same place on the screen. Its camera looks another way. */
 static bool take_from_viewer (item_t *item) {
     item->model = game_viewer_take_model(&item->start_kind, &item->start);
@@ -110,8 +121,8 @@ static void take_from_page (item_t *item, component_rect_t from) {
 
 static bool begin (const char *name) {
     // Without memory for a drawing, libdragon stops the menu.
-    if (!memory_is_free(disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES)) {
-        launch_scene_end();
+    if (!memory_is_free_in_pieces(disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES)) {
+        launch_scene_end(false);
         return false;
     }
     title = strdup(name);
@@ -125,8 +136,13 @@ static bool begin (const char *name) {
 }
 
 bool launch_scene_start (menu_t *menu, component_rect_t from) {
-    launch_scene_end();
-    if (!game_model_is_enabled(menu) || !console_model_init(false)) {
+    launch_scene_end(false);
+    if (!game_model_is_enabled(menu)) {
+        return false;
+    }
+    make_room(DRAWING_BYTES + MODEL_BYTES);
+    if (!console_model_init(false)) {
+        launch_scene_end(false);
         return false;
     }
     view = console_view;
@@ -135,7 +151,7 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
         set_camera();
         cartridge.model = game_model_create(menu);
         if (!cartridge.model) {
-            launch_scene_end();
+            launch_scene_end(false);
             return false;
         }
         take_from_page(&cartridge, from);
@@ -149,10 +165,15 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
 }
 
 bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_t from, const char *name, float cartridge_share) {
-    launch_scene_end();
+    launch_scene_end(false);
     disk.model = model;
-    if (!game_model_is_enabled(menu) || !console_model_init(true) || !drive_model_init()) {
-        launch_scene_end();
+    if (!game_model_is_enabled(menu)) {
+        launch_scene_end(false);
+        return false;
+    }
+    make_room(DRAWING_BYTES + DRIVE_BYTES + (2 * MODEL_BYTES));
+    if (!console_model_init(true) || !drive_model_init()) {
+        launch_scene_end(false);
         return false;
     }
     bool has_cartridge = cartridge_share > 0.0f;
@@ -161,7 +182,7 @@ bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_
     if (model || !take_from_viewer(&disk)) {
         set_camera();
         if (!model) {
-            launch_scene_end();
+            launch_scene_end(false);
             return false;
         }
         take_from_page(&disk, from);
@@ -169,7 +190,7 @@ bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_
     if (has_cartridge) {
         cartridge.model = game_model_create(menu);
         if (!cartridge.model) {
-            launch_scene_end();
+            launch_scene_end(false);
             return false;
         }
         // It comes from above, as it is
@@ -182,7 +203,7 @@ bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_
     return begin(name);
 }
 
-void launch_scene_end (void) {
+void launch_scene_end (bool starts_game) {
     if (running) {
         canvas_forget();    // It drew several frames without the canvas
     }
@@ -204,6 +225,10 @@ void launch_scene_end (void) {
     if (picture.buffer) {
         rspq_wait();
         surface_free(&picture);
+    }
+    if (made_room && !starts_game) {
+        made_room = false;
+        look_made_room();
     }
 }
 

@@ -131,16 +131,14 @@ void pak_ui_list_move (menu_t *menu, int count, int *selected) {
 
 static rdpq_paragraph_t *build_column (int first, int count, pak_ui_row_t row, bool right) {
     int width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
-    rdpq_paragraph_builder_begin(
+    fonts_begin(
         &(rdpq_textparms_t) {
             .width = right ? width : width - 155,
             .height = PAK_UI_ROWS * LINE_HEIGHT,
             .align = right ? ALIGN_RIGHT : ALIGN_LEFT,
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
-        },
-        FNT_DEFAULT,
-        NULL
+        }
     );
     for (int i = 0; i < count; i++) {
         char columns[2][160] = { "", "" };
@@ -148,9 +146,9 @@ static rdpq_paragraph_t *build_column (int first, int count, pak_ui_row_t row, b
         if (i > 0) {
             rdpq_paragraph_builder_newline();
         }
-        rdpq_paragraph_builder_span(columns[right], strlen(columns[right]));
+        fonts_add(STL_DEFAULT, columns[right], strlen(columns[right]));
     }
-    return rdpq_paragraph_builder_end();
+    return fonts_end();
 }
 
 void pak_ui_list_draw (int count, int selected, pak_ui_row_t row) {
