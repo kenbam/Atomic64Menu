@@ -167,7 +167,7 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     }
 
     canvas_set_clip(VISIBLE_AREA_X0, y, right, bottom);
-    menu_font_style_t selected_style = ui_components_selected_row_style(selected_shimmer_style());
+    menu_font_style_t selected_style = look_is_active() ? (menu_font_style_t)look_dialog_selected_style() : selected_shimmer_style();
     for (int i = 0; i < visible; i++) {
         list_row_t *row = &rows[i];
         bool is_selected = i == selected - first;
