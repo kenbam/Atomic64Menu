@@ -56,6 +56,10 @@ int config_names_start (const char *path) {
     return ++reading;
 }
 
+void config_names_forget (void) {
+    config_names_start("");
+}
+
 static void add_name (const char *name) {
     uint32_t hash;
     if (!folder[0] || !hash_name(name, &hash)) {

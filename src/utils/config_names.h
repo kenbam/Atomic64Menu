@@ -15,6 +15,9 @@
 /** @brief Forget everything, and start with a folder. Returns a number for the calls below, which do nothing after another start. */
 int config_names_start (const char *folder);
 
+/** @brief Forget everything, because any file may have been written. */
+void config_names_forget (void);
+
 /** @brief Add a file of the folder. Names that aren't settings files are ignored. */
 void config_names_add (int number, const char *name);
 
