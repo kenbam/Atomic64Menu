@@ -294,9 +294,9 @@ static void draw_case (const look_art_t *a) {
     float h = a->w * 0.72f, x = a->x - (a->w / 2), y = a->y - h;
     look_rect(look_area(x, y, a->w, h), RGBA32(228, 226, 220, 255));
     look_rect(look_area(x, y, a->w * 0.15f, h), look_color(-1, a->name));
-    area_t label = look_area(x + (a->w * 0.20f), y + (h * 0.14f), a->w * 0.75f, h * 0.66f);
+    area_t label = look_area(x + (a->w * 0.18f), y + (h * 0.12f), a->w * 0.79f, h * 0.76f);
     look_rect(label, paper);
-    look_text_block(&type, STL_DARK, label.x0 + 3, label.y0 + 4, label.x1 - label.x0 - 6, label.y1 - label.y0 - 4, a->name);
+    look_text_block(&type, STL_DARK, label.x0 + 1, label.y0 + 2, label.x1 - label.x0 - 2, label.y1 - label.y0 - 2, a->name);
 }
 
 /** Up to three of its games, the best one in front */
@@ -317,6 +317,11 @@ static void draw_folder (const look_art_t *a) {
     look_rect(look_area(x, y, a->w, h), blue);
     look_rect(look_area(x + (a->w * 0.46f), y - 5, a->w * 0.46f, 20), paper);
     look_rect(look_area(x, y + 14, a->w, h - 14), look_mix(blue, white, 0.14f));
+    static const type_t name = LOOK_TYPE(LABEL, STL_DARK, .align = ALIGN_CENTER, .spacing = -4), inside = LOOK_TYPE(LABEL, RED_INK, .align = ALIGN_CENTER);
+    area_t label = look_area(x + 14, y + 26, a->w - 28, h - 38);
+    look_rect(label, paper);
+    look_text_block(&name, STL_DARK, label.x0 + 2, label.y0 + 1, label.x1 - label.x0 - 4, 48, a->name);
+    look_text(&inside, RED_INK, label.x0 + 4, label.y1 - 5, label.x1 - label.x0 - 8, a->inside);
 }
 
 static void art (const look_art_t *a, look_screen_t screen) {
@@ -450,6 +455,32 @@ static void rest (area_t a) {
     look_text(&type, color, x - 90, y + 26, 180, card->text[1]);
 }
 
+/** A sign on the shelf with nothing in it */
+static void empty (const char *text, const char *advice) {
+    static const type_t type = LOOK_TYPE(NAME, RED_INK, .align = ALIGN_CENTER), small = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
+    const int x = 60, w = 344, y = 128;
+    int rows = MIN(3, 1 + (look_text_width(&type, text) / (w - 64))), h = 36 + (rows * 30) + (advice[0] ? 60 : 0);
+    look_rect((area_t) { x + 24, 52, x + 26, y }, string);
+    look_rect((area_t) { x + w - 26, 52, x + w - 24, y }, string);
+    draw_board((area_t) { x, y, x + w, y + h }, paper);
+    int used = look_text_block(&type, RED_INK, x + 16, y + 18, w - 32, (rows * 30) + 8, text);
+    look_text_block(&small, STL_DARK, x + 20, y + 18 + used + 8, w - 40, 56, advice);
+}
+
+/** Comes out of the counter after a game */
+static void slip (const char *text, float out) {
+    static const type_t head = LOOK_TYPE(BODY, RED_INK, .upper = true), time = LOOK_TYPE(BODY, STL_DARK), thanks = LOOK_TYPE(HAND, INK);
+    int x = 444, y = COUNTER_Y - lroundf(94 * out);
+    canvas_set_clip(x, 300, x + 164, COUNTER_Y);
+    look_rect((area_t) { x, y, x + 164, COUNTER_Y }, black);
+    look_rect((area_t) { x + 2, y + 2, x + 162, COUNTER_Y }, white);
+    look_text(&head, RED_INK, x + 12, y + 25, 142, "Returned");
+    look_rect((area_t) { x + 12, y + 32, x + 152, y + 34 }, RGBA32(176, 28, 32, 255));
+    look_text(&time, STL_DARK, x + 12, y + 55, 146, text);
+    look_text(&thanks, INK, x + 12, y + 81, 146, "Come again!");
+    canvas_reset_clip();
+}
+
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(BIG, STL_DARK, .align = ALIGN_CENTER);
     look_rect((area_t) { 340, 196, 420, 256 }, paper);
@@ -480,7 +511,7 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .empty = empty, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
