@@ -64,11 +64,15 @@ static void cover_free(void *arg) {
     free(arg);
 }
 
-static void grid_slot_free(grid_thumb_slot_t *slot) {
-    if (slot->cover) {
+void browser_grid_cover_free(surface_t *cover) {
+    if (cover) {
         // The frame that was just queued may still draw it.
-        rdpq_call_deferred(cover_free, slot->cover);
+        rdpq_call_deferred(cover_free, cover);
     }
+}
+
+static void grid_slot_free(grid_thumb_slot_t *slot) {
+    browser_grid_cover_free(slot->cover);
     if (slot->boxart) {
         ui_components_boxart_free(slot->boxart);
     }
@@ -267,6 +271,51 @@ static void draw_frame(int x0, int y0, int x1, int y1, color_t color) {
     rdpq_mode_pop();
 }
 
+void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const char *name, int x0, int y0, int width, int height, bool selected) {
+    int x1 = x0 + width;
+    int y1 = y0 + height;
+    if (cover) {
+        rdpq_mode_push();
+            rdpq_set_mode_copy(false);
+            rdpq_tex_blit(cover, x0 + (width - cover->width) / 2, y0 + (height - cover->height) / 2, NULL);
+        rdpq_mode_pop();
+    } else if (boxart && boxart->image) {
+        surface_t *img = boxart->image;
+        float sx = (float)width / (float)img->width;
+        float sy = (float)height / (float)img->height;
+        float s = (sx < sy) ? sx : sy;
+        int draw_w = (int)(img->width * s);
+        int draw_h = (int)(img->height * s);
+        if (draw_w < 1) draw_w = 1;
+        if (draw_h < 1) draw_h = 1;
+
+        rdpq_mode_push();
+            rdpq_set_mode_standard();
+            rdpq_mode_combiner(RDPQ_COMBINER_TEX);
+            rdpq_mode_filter(FILTER_BILINEAR);
+            rdpq_set_scissor(x0, y0, x1, y1);
+            rdpq_tex_blit(img, x0 + (width - draw_w) / 2, y0 + (height - draw_h) / 2, &(rdpq_blitparms_t){
+                .scale_x = s,
+                .scale_y = s,
+            });
+            rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+        rdpq_mode_pop();
+    } else {
+        rdpq_set_scissor(x0, y0, x1, y1);
+        rdpq_text_printf(&(rdpq_textparms_t){
+            .width = width, .height = height,
+            .align = ALIGN_CENTER, .valign = VALIGN_CENTER,
+            .wrap = WRAP_WORD,
+        }, FNT_DEFAULT, x0, y0, "%s", (boxart && boxart->loading) ? "..." : name);
+        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+    }
+
+    if (selected) {
+        draw_frame(x0 - 2, y0 - 2, x1 + 2, y1 + 2, RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
+        draw_frame(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, 0xFF));    // For white covers
+    }
+}
+
 void browser_grid_draw(menu_t *menu) {
     if (!menu) {
         return;
@@ -314,61 +363,16 @@ void browser_grid_draw(menu_t *menu) {
         int row = i / cols;
         int x0 = grid_x + col * (tile_w + gap_x);
         int y0 = grid_y + row * (tile_h + gap_y);
-        int x1 = x0 + tile_w;
         bool is_selected = (entry_index == selected);
 
         int si = grid_slot_find(entry_index);
         grid_thumb_slot_t *slot = (si >= 0) ? &grid_slots[si] : NULL;
-        if (slot && slot->cover) {
-            rdpq_mode_push();
-                rdpq_set_mode_copy(false);
-                rdpq_tex_blit(slot->cover, x0 + (tile_w - slot->cover->width) / 2, y0 + (tile_h - slot->cover->height) / 2, NULL);
-            rdpq_mode_pop();
-        } else if (slot && slot->boxart && slot->boxart->image) {
-            surface_t *img = slot->boxart->image;
-            float sx = (float)tile_w / (float)img->width;
-            float sy = (float)tile_h / (float)img->height;
-            float s = (sx < sy) ? sx : sy;
-            int draw_w = (int)(img->width * s);
-            int draw_h = (int)(img->height * s);
-            if (draw_w < 1) draw_w = 1;
-            if (draw_h < 1) draw_h = 1;
-            int draw_x = x0 + (tile_w - draw_w) / 2;
-            int draw_y = y0 + (tile_h - draw_h) / 2;
-
-            rdpq_mode_push();
-                rdpq_set_mode_standard();
-                rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-                rdpq_mode_filter(FILTER_BILINEAR);
-                rdpq_set_scissor(x0, y0, x1, y0 + tile_h);
-                rdpq_tex_blit(img, draw_x, draw_y, &(rdpq_blitparms_t){
-                    .scale_x = s,
-                    .scale_y = s,
-                });
-                rdpq_set_scissor(0, 0, screen_w, screen_h);
-            rdpq_mode_pop();
-        } else {
-            char name_buf[64];
-            const char *label;
-            if (slot && slot->boxart && slot->boxart->loading) {
-                label = "...";
-            } else {
-                entry_t *entry = &menu->browser.list[entry_index];
-                label = browser_grid_display_name(entry->name, name_buf, sizeof(name_buf));
-            }
-            rdpq_set_scissor(x0, y0, x1, y0 + tile_h);
-            rdpq_text_printf(&(rdpq_textparms_t){
-                .width = tile_w, .height = tile_h,
-                .align = ALIGN_CENTER, .valign = VALIGN_CENTER,
-                .wrap = WRAP_WORD,
-            }, FNT_DEFAULT, x0, y0, "%s", label);
-            rdpq_set_scissor(0, 0, screen_w, screen_h);
-        }
-
-        if (is_selected) {
-            draw_frame(x0 - 2, y0 - 2, x1 + 2, y0 + tile_h + 2, RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
-            draw_frame(x0, y0, x1, y0 + tile_h, RGBA32(0x00, 0x00, 0x00, 0xFF));    // For white covers
-        }
+        char name_buf[64];
+        browser_grid_draw_tile(
+            slot ? slot->cover : NULL, slot ? slot->boxart : NULL,
+            browser_grid_display_name(menu->browser.list[entry_index].name, name_buf, sizeof(name_buf)),
+            x0, y0, tile_w, tile_h, is_selected
+        );
     }
 
     entry_t *sel = (selected >= 0 && selected < entries) ? &menu->browser.list[selected] : NULL;

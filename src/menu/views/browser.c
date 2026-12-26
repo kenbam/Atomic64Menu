@@ -14,6 +14,7 @@
 
 #include "../cart_load.h"
 #include "../fonts.h"
+#include "../library_index.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
@@ -2571,10 +2572,10 @@ static void process (menu_t *menu) {
             } else if (menu->actions.go_down) {
                 menu->browser.selected += (menu->actions.go_fast ? page_size : grid_cols);
                 moved = true;
-            } else if (menu->actions.go_left) {
+            } else if (menu->actions.go_left && !menu->actions.go_fast) {
                 menu->browser.selected -= 1;
                 moved = true;
-            } else if (menu->actions.go_right) {
+            } else if (menu->actions.go_right && !menu->actions.go_fast) {
                 menu->browser.selected += 1;
                 moved = true;
             }
@@ -2709,11 +2710,11 @@ static void process (menu_t *menu) {
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
         sound_play_effect(SFX_SETTING);
-    } else if (!use_grid && menu->actions.go_right) {
+    } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_right) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
-    } else if (!use_grid && menu->actions.go_left) {
-        menu->next_mode = MENU_MODE_PLAYTIME;
+    } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_left) {
+        menu->next_mode = library_index_count() > 0 ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
         sound_play_effect(SFX_CURSOR);
     }
 }
@@ -2774,7 +2775,7 @@ static void draw (menu_t *menu, surface_t *d) {
             "%s%s\n"
             "^%02XB: Back^00 | ^%02XL: %s^00",
             menu->browser.entries == 0 ? "" : action,
-            use_grid ? "" : menu->browser.entries == 0 ? "◀ ▶: Tabs" : " | ◀ ▶: Tabs",
+            use_grid ? " | C◀ ▶: Tabs" : menu->browser.entries == 0 ? "◀ ▶: Tabs" : " | ◀ ▶: Tabs",
             path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
             menu->browser.entries > 1 ? STL_DEFAULT : STL_GRAY,
             "Random"

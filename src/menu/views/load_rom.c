@@ -806,6 +806,12 @@ static void start_with_disk (menu_t *menu) {
     menu->next_mode = MENU_MODE_LOAD_DISK;
 }
 
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+#define MORE_LIKE_THIS  (9)
+#else
+#define MORE_LIKE_THIS  (8)
+#endif
+
 static component_context_menu_t options_context_menu = { .list = {
     { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
     { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
@@ -818,6 +824,7 @@ static component_context_menu_t options_context_menu = { .list = {
     { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
     { .text = "Open Manual", .action = open_manual },
     { .text = "Add to favorites", .action = add_favorite },
+    [MORE_LIKE_THIS] = { .text = NULL, .action = discover_open_similar },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -1547,6 +1554,7 @@ void view_load_rom_init (menu_t *menu) {
     if (!menu->settings.rom_autoload_enabled) {
 #endif
         current_metadata_image_index = 0;
+        options_context_menu.list[MORE_LIKE_THIS].text = discover_has_similar(menu) ? "More like this" : NULL;
         ui_components_context_menu_init(&options_context_menu);
         // Defer heavy work (metadata, boxart, display cache) to first display frames
         deferred_init_phase = 0;

@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "menu_state.h"
+#include "ui_components.h"
 
 /**
  * @brief Prepare visible grid tiles for the current frame.
@@ -36,6 +37,18 @@ void browser_grid_prepare(menu_t *menu, bool defer_work);
  * @param menu  Pointer to the menu structure.
  */
 void browser_grid_draw(menu_t *menu);
+
+/**
+ * @brief Draw one cover.
+ *
+ * @param cover   Image from the cover pack, or NULL.
+ * @param boxart  Used without a cover, may be NULL.
+ * @param name    Shown when there is no image, with ^ and $ escaped.
+ */
+void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const char *name, int x0, int y0, int width, int height, bool selected);
+
+/** @brief Free an image from the cover pack once the last frame is drawn. May be NULL. */
+void browser_grid_cover_free(surface_t *cover);
 
 /** @brief Check whether there are games to show as covers here. */
 bool browser_grid_is_available(menu_t *menu);

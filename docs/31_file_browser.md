@@ -10,6 +10,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 - **Load files**: Load files from the file system.
 - **Extract files**: Extract files from ZIP archives.
 - **Switching tabs**: Switch between the file browser, favorites and history tabs.
+- **Discover**: Get suggestions of what to play.
 - **Playlist views**: Open `.m3u` playlists with fixed entries or metadata-driven smart rules.
 
 ### Usage Instructions
@@ -27,7 +28,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - Press the `Z` Button to display the menu.
 
 4. **Switching tabs**:
-    - Press the `C-Right` and `C-Left` Buttons to switch between the file browser, favorites and history tabs.
+    - Press the `C-Right` and `C-Left` Buttons to switch between the tabs. In a grid of covers this works too.
 
 5. **Extract files**:
     - Press the `A` Button on a ZIP file to open the archive.
@@ -43,6 +44,17 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 7. **Showing covers**:
     - Hold `Z` and press `C-Left` to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice.
     - The grid is fast when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the grid still works, but it reads each ROM and image separately.
+
+8. **Finding something to play**:
+    - The Discover tab shows rows of covers. `Up` and `Down` change the row, `Left` and `Right` the game, and `A` opens it.
+        - **Continue playing**: the games you played last.
+        - **Tonight**: four different games for the number of players that you choose with `R`. `L` picks others.
+        - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
+        - **Forgotten favorites**: your favorites, and games with more than half an hour of playtime, that you have not played for two months.
+    - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
+    - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
+    - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file.
+    - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in one.
 
 ### Tips
 
