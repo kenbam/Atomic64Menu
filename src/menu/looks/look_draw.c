@@ -15,6 +15,7 @@
 #include "../strips.h"
 #include "../cover_pack.h"
 #include "../library_index.h"
+#include "../menu.h"
 #include "../scene3d.h"
 #include "look_draw.h"
 #include "utils/memory.h"
@@ -191,7 +192,7 @@ void look_poll (menu_t *menu) {
     if (!look_active) {
         return;
     }
-    look_rows_poll();
+    look_rows_poll(!menu_is_tab(menu->mode));
     find_favorites(menu);
     cover_pack_open(menu->storage_prefix);
     if (color_count != library_index_count()) {
