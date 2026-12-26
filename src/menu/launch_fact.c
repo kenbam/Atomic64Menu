@@ -26,6 +26,8 @@
 static const char *facts = NULL;    // Until one was picked, or there is no time for any
 static unsigned int facts_turn;
 static rdpq_paragraph_t *fact = NULL;
+static rspq_block_t *drawing = NULL;    // Of the fact, for a scene
+static int drawn_y;
 static uint64_t started;
 static struct {
     const char *message;
@@ -75,10 +77,36 @@ void launch_fact_update (float progress, const char *message) {
     }
 }
 
-void launch_fact_draw (int title_y, bool has_note) {
+void launch_fact_draw (int title_y) {
     if (fact) {
-        canvas_paragraph(fact, TEXT_X, title_y + (has_note ? 42 : 24), false);
+        canvas_paragraph(fact, TEXT_X, title_y + 24, false);
     }
+}
+
+static void free_drawing (void *block) {
+    rspq_block_free(block);
+}
+
+static void forget_drawing (void) {
+    if (drawing) {
+        rdpq_call_deferred(free_drawing, drawing);
+        drawing = NULL;
+    }
+}
+
+void launch_fact_draw_scene (int title_y, bool has_note) {
+    if (!fact) {
+        return;
+    }
+    int y = title_y + (has_note ? 42 : 24);
+    if (!drawing || y != drawn_y) {
+        forget_drawing();
+        drawn_y = y;
+        rspq_block_begin();
+        rdpq_paragraph_render(fact, TEXT_X, y);
+        drawing = rspq_block_end();
+    }
+    rspq_block_run(drawing);
 }
 
 static void free_fact (void *paragraph) {
@@ -87,6 +115,7 @@ static void free_fact (void *paragraph) {
 
 void launch_fact_end (void) {
     facts = NULL;
+    forget_drawing();
     if (fact) {
         canvas_call_deferred(free_fact, fact);      // The last frame may still draw it
         fact = NULL;

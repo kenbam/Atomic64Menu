@@ -23,8 +23,11 @@ void launch_fact_begin (const char *text, unsigned int turn);
  */
 void launch_fact_update (float progress, const char *message);
 
-/** @brief Draw it below the title. `title_y` is the line of the title, `has_note` if there is a line below it. */
-void launch_fact_draw (int title_y, bool has_note);
+/** @brief Draw it below the title, between canvas_begin() and canvas_show(). `title_y` is the line of the title. */
+void launch_fact_draw (int title_y);
+
+/** @brief The same for a scene that draws at once. It takes the CPU next to no time. `has_note` if there is a line below the title. */
+void launch_fact_draw_scene (int title_y, bool has_note);
 
 void launch_fact_end (void);
 

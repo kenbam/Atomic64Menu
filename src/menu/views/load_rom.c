@@ -1868,7 +1868,7 @@ static void draw_loader_progress(float progress, const char *message) {
         ui_components_background_draw();
 
         ui_components_launch_draw(progress, message ? message : title, boxart ? boxart->image : NULL);
-        launch_fact_draw(LAUNCH_FACT_Y, false);
+        launch_fact_draw(LAUNCH_FACT_Y);
 
         canvas_show();
     }
