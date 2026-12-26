@@ -2,7 +2,7 @@
 # Questions and problems
 
 ### Does it work with my flashcart?
-Only with the SummerCart64. For another one, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
+Only with the SummerCart64. For another one, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
 
 ### Do I need an Expansion Pak?
 No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the

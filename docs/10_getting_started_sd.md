@@ -109,4 +109,4 @@ SD:\
 You can also skip the package and run `python tools/setup_card.py D:` right in the source folder.
 
 ## Another flashcart?
-This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
+This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
