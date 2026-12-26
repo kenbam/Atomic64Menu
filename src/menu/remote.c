@@ -24,7 +24,7 @@
 
 
 typedef struct {
-    char kind;                  // p, w, m, d or s
+    char kind;                  // p, w, m, d, s or l
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
@@ -212,6 +212,8 @@ void remote_update (void) {
             canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {
             send_picture(step->name);
+        } else if (step->kind == 'l') {
+            debugf("CARD %s\n", sector_cache_is_read_only() ? "locked" : "open");
         } else if (frame < step->frames + step->pause) {
             down.raw = frame < step->frames ? step->buttons.raw : 0;
             frame++;

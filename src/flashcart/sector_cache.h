@@ -7,6 +7,8 @@
 #ifndef SECTOR_CACHE_H__
 #define SECTOR_CACHE_H__
 
+#include <stdbool.h>
+
 /** Bytes of cartridge memory that sector_cache_use_cart_memory() needs. */
 #define SECTOR_CACHE_CART_MEMORY_SIZE   ((2 * 1024 + 64) * 1024)
 
@@ -43,5 +45,10 @@ extern sector_cache_times_t sector_cache_times;
  * FatFs is busy at that time, so it must not use the card.
  */
 void sector_cache_on_access (void (*step) (void));
+
+#ifdef FEATURE_PERF_TRACE
+/** @brief Whether tools/console marked the menu, so that it drops all writes and a test can't change the owner's card. */
+bool sector_cache_is_read_only (void);
+#endif
 
 #endif /* SECTOR_CACHE_H__ */

@@ -538,7 +538,6 @@ typedef struct {
 /** Hundreds of small rectangles, so they are one command for the canvas. */
 static void draw_scope(const void *arg, const area_t *part) {
     const scope_t *it = arg;
-    (void)part;
     rdpq_set_mode_fill(it->colors[0]);
     for (int lane = 0; lane < 4; lane++) {
         bool top = lane == 3;
@@ -553,7 +552,11 @@ static void draw_scope(const void *arg, const area_t *part) {
                 : fast_sinf((x * freq) + phase) * (0.45f + 0.25f * lane)
                     + fast_sinf((x * (freq * 0.47f)) - (phase * 1.7f)) * (0.25f + 0.10f * it->energy);
             int y = it->center_y + (int)(yv * (float)it->amp);
-            rdpq_fill_rectangle(prev_x, MIN(prev_y, y), it->left + x + 2, MAX(prev_y, y) + 2);
+            area_t line = { prev_x, MIN(prev_y, y), it->left + x + 2, MAX(prev_y, y) + 2 };
+            // The scissor isn't enough: in fill mode the console loses pixels of a rectangle that begins left of it.
+            if (area_intersect(&line, part)) {
+                rdpq_fill_rectangle(line.x0, line.y0, line.x1, line.y1);
+            }
             prev_x = it->left + x;
             prev_y = y;
         }
