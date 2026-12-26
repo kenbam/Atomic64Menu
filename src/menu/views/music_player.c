@@ -23,7 +23,7 @@
 static char *convert_error_message (mp3player_err_t err) {
     switch (err) {
         case MP3PLAYER_ERR_OUT_OF_MEM: return "There isn't enough memory to play this song.";
-        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged, a WAV64 above 48 kHz,\nor made by another version of audioconv64.";
+        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged or of a kind\nthat the menu can't play.";
         default: return "This song can't be read.\n\nCopy it to the SD card again.";
     }
 }

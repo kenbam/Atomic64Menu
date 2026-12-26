@@ -17,6 +17,8 @@ typedef struct {
     uint32_t size;
 } native_image_header_t;
 
+_Static_assert(sizeof(native_image_header_t) == NATIVE_IMAGE_HEADER_SIZE, "native_image_header_t");
+
 static native_image_error_t g_native_image_last_error = NATIVE_IMAGE_OK;
 
 static uint32_t native_image_read_be32(const uint8_t *p) {
@@ -89,7 +91,7 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
     return ok;
 }
 
-FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image) {
+FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image, async_file_t *async) {
     if (!path || !out_image) {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
         return NULL;
@@ -150,22 +152,25 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
     }
 
     *out_image = image;
+    if (async) {
+        async_file_open(async, f, path);
+    }
     return f;
 }
 
-FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image) {
+FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image, async_file_t *async) {
     char *sidecar_path = native_image_make_sidecar_path(source_path, sidecar_extension);
     if (!sidecar_path) {
         return NULL;
     }
-    FILE *f = native_image_open(sidecar_path, max_width, max_height, image);
+    FILE *f = native_image_open(sidecar_path, max_width, max_height, image, async);
     free(sidecar_path);
     return f;
 }
 
 surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height) {
     surface_t *image = NULL;
-    FILE *f = native_image_open(path, max_width, max_height, &image);
+    FILE *f = native_image_open(path, max_width, max_height, &image, NULL);
     if (!f) {
         return NULL;
     }

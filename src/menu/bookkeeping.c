@@ -9,6 +9,7 @@
 #include "bookkeeping.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
+#include "utils/safe_file.h"
 #include "path.h"
 
 static char *history_path = NULL;
@@ -100,31 +101,20 @@ void bookkeeping_load (bookkeeping_t *history) {
     mini_free(bookkeeping_ini);
 }
 
-/**
- * @brief Save a list of bookkeeping items to an INI file.
- * 
- * @param list Pointer to the list of bookkeeping items.
- * @param count Number of items in the list.
- * @param ini Pointer to the INI file structure.
- * @param group Name of the group in the INI file.
- */
-static void bookkeeping_ini_save_list(bookkeeping_item_t *list, uint16_t count, mini_t *ini, const char *group) {
-    char buf[64];
-    for(uint16_t i = 0; i < count; i++) {
-        snprintf(buf, sizeof(buf), "%d_primary_path", i);
-        path_t* path = list[i].primary_path;
-        mini_set_string(ini, group, buf, path != NULL ? path_get(path) : "");   
-
-        snprintf(buf, sizeof(buf), "%d_secondary_path", i);
-        path = list[i].secondary_path;
-        mini_set_string(ini, group, buf, path != NULL ? path_get(path) : "");   
-
-        snprintf(buf, sizeof(buf), "%d_game_id", i);
-        mini_set_string(ini, group, buf, list[i].game_id);
-
-        snprintf(buf, sizeof(buf), "%d_type", i);
-        mini_set_int(ini, group, buf, list[i].bookkeeping_type);           
+/** Written line by line because mini.c searches all earlier keys for every key it adds. An empty item is one that is not there. */
+static void save_list (const bookkeeping_item_t *list, int count, FILE *f, const char *group) {
+    fprintf(f, "[%s]\n", group);
+    for (int i = 0; i < count; i++) {
+        const bookkeeping_item_t *item = &list[i];
+        if (item->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) {
+            continue;
+        }
+        fprintf(f, "%d_primary_path=%s\n", i, item->primary_path ? path_get(item->primary_path) : "");
+        fprintf(f, "%d_secondary_path=%s\n", i, item->secondary_path ? path_get(item->secondary_path) : "");
+        fprintf(f, "%d_game_id=%s\n", i, item->game_id);
+        fprintf(f, "%d_type=%d\n", i, (int)item->bookkeeping_type);
     }
+    fprintf(f, "\n");
 }
 
 /**
@@ -136,13 +126,13 @@ void bookkeeping_save (bookkeeping_t *history) {
     if (!history_path || load_failed) {
         return;
     }
-    mini_t *bookkeeping_ini = mini_create(history_path);
-
-    bookkeeping_ini_save_list(history->history_items, HISTORY_COUNT, bookkeeping_ini, "history");
-    bookkeeping_ini_save_list(history->favorite_items, FAVORITES_COUNT, bookkeeping_ini, "favorite");
-
-    ini_save(bookkeeping_ini);
-    mini_free(bookkeeping_ini);    
+    FILE *f = safe_file_open(history_path);
+    if (!f) {
+        return;
+    }
+    save_list(history->history_items, HISTORY_COUNT, f, "history");
+    save_list(history->favorite_items, FAVORITES_COUNT, f, "favorite");
+    safe_file_commit(f, history_path);
 }
 
 /**
@@ -259,11 +249,12 @@ static void bookkeeping_move_items_up(bookkeeping_item_t *list, int start, int e
  * @param list Pointer to the list of bookkeeping items.
  * @param count Number of items in the list.
  * @param new_item Pointer to the new bookkeeping item.
+ * @return false if it is there already, so nothing has to be saved.
  */
-static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeeping_item_t *new_item) {
+static bool bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeeping_item_t *new_item) {
     // if it matches the top of the list already then nothing to do
     if(bookkeeping_item_match(&list[0], new_item)) {
-        return;
+        return false;
     }
 
     // if the top isn't empty then we need to move things around
@@ -284,6 +275,7 @@ static void bookkeeping_insert_top(bookkeeping_item_t *list, int count, bookkeep
     }
     
     bookkeeping_copy_item(new_item, &list[0]);
+    return true;
 }
 
 /**
@@ -302,8 +294,9 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
     };
     bookkeeping_item_fill_game_id(&new_item);
 
-    bookkeeping_insert_top(bookkeeping->history_items, HISTORY_COUNT, &new_item);
-    bookkeeping_save(bookkeeping);
+    if (bookkeeping_insert_top(bookkeeping->history_items, HISTORY_COUNT, &new_item)) {
+        bookkeeping_save(bookkeeping);
+    }
 }
 
 /**
@@ -322,8 +315,9 @@ void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, 
     };
     bookkeeping_item_fill_game_id(&new_item);
 
-    bookkeeping_insert_top(bookkeeping->favorite_items, FAVORITES_COUNT, &new_item);
-    bookkeeping_save(bookkeeping);
+    if (bookkeeping_insert_top(bookkeeping->favorite_items, FAVORITES_COUNT, &new_item)) {
+        bookkeeping_save(bookkeeping);
+    }
 }
 
 int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *primary_path, const char *game_id) {
