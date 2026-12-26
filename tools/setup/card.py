@@ -71,6 +71,17 @@ class SetupCard:
         self.count[result] += 1
         return result
 
+    def read(self, relative):
+        """Returns None if there is no such file. One that can't be read is not the same, so that nobody replaces it."""
+        try:
+            with open(self.path(relative), 'rb') as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise CardError(f'{relative} is on the card and can\'t be read ({error.strerror}). It was not changed.\n'
+                            'Check the card for errors. If the file stays like this, delete it and run this again.') from error
+
     def was_deleted(self, relative):
         """The user deleted a file of ours."""
         return relative in self.files and not os.path.exists(self.path(relative))

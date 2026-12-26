@@ -155,10 +155,7 @@ def find_menu(option):
 
 def write_menu(card, data):
     """Keeps the first menu of somebody else that was there."""
-    old = b''
-    with contextlib.suppress(OSError):
-        with open(card.path(MENU_FILE), 'rb') as f:
-            old = f.read()
+    old = card.read(MENU_FILE) or b''
     is_ours = old == data or zlib.crc32(old) == card.files.get(MENU_FILE)
     is_damaged = not is_ours and MENU_FILE in card.files and old[TITLE] == data[TITLE]
     is_foreign = bool(old) and not is_ours and not is_damaged
@@ -174,13 +171,11 @@ def write_menu(card, data):
     return {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
-def is_strange_pack(card, path):
+def is_strange_pack(card, data):
     """Somebody else packed these texts, and the menu can read them."""
     try:
-        with open(path, 'rb') as f:
-            data = f.read()
         text_pack.read_pack(data)
-    except (OSError, ValueError):
+    except ValueError:
         print(f'{TEXTS_FILE} is damaged or from an older version. It is made new.')
         card.files.pop(TEXTS_FILE, None)
         return False
@@ -188,8 +183,8 @@ def is_strange_pack(card, path):
 
 
 def write_texts(card, data):
-    path = card.path(TEXTS_FILE)
-    if os.path.exists(path) and is_strange_pack(card, path):
+    old = card.read(TEXTS_FILE)
+    if old is not None and is_strange_pack(card, old):
         print(f'{TEXTS_FILE} is not from this tool, so it stays. For the texts of this tool, delete it and run this again.')
         return
     card.write(TEXTS_FILE, data, generated=True)

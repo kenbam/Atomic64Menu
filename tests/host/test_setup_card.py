@@ -181,6 +181,25 @@ def test_second_run(test):
     assert read(test.path('sc64menu.n64')) == rom('NMEN', 10) and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
 
 
+def test_files_that_cannot_be_read(test):
+    """A menu or texts that are there and can't be read are not taken for missing ones."""
+    test.clear()
+    test.run()
+    real = open
+    for name in ('sc64menu.n64', 'menu/texts.pack'):
+        before = all_files(test.card)
+
+        def broken_open(path, *options, name=os.path.basename(name), **more):
+            if os.path.basename(str(path)) == name and str(path).startswith(test.card):
+                raise OSError(5, 'Input/output error')
+            return real(path, *options, **more)
+        card_module.open = broken_open
+        text = test.run(result=1)
+        del card_module.open
+        assert f"{name} is on the card and can't be read" in text and all_files(test.card) == before, text
+    test.clear()
+
+
 def test_damaged_files(test):
     """A file of this tool that the card damaged is made new, and never replaces the menu that was there first."""
     test.run('--pictures', test.pictures)
@@ -562,6 +581,7 @@ def main():
         test_downloads(test)
         test_manuals(test)
         test_menu_that_was_there(test)
+        test_files_that_cannot_be_read(test)
         test_damaged_pictures(test)
         test_unreadable_files(test)
         test_names(test)
