@@ -32,13 +32,13 @@ static bool search_focus_results = false;
 #define BROWSER_SEARCH_HEADER_X0   (VISIBLE_AREA_X0 + 10)
 #define BROWSER_SEARCH_HEADER_X1   (VISIBLE_AREA_X1 - 10)
 #define BROWSER_SEARCH_HEADER_Y0   (VISIBLE_AREA_Y0 + TAB_HEIGHT + 8)
-#define BROWSER_SEARCH_HEADER_Y1   (BROWSER_SEARCH_HEADER_Y0 + 228)
+#define BROWSER_SEARCH_HEADER_Y1   (BROWSER_SEARCH_HEADER_Y0 + 150)
 #define BROWSER_SEARCH_RESULTS_Y0  (BROWSER_SEARCH_HEADER_Y1 + 8)
 #define BROWSER_SEARCH_RESULTS_Y1  (LAYOUT_ACTIONS_SEPARATOR_Y - 8)
-#define BROWSER_SEARCH_RESULTS_X0  (VISIBLE_AREA_X0 + 8)
-#define BROWSER_SEARCH_RESULTS_X1  (VISIBLE_AREA_X1 - 8)
+#define BROWSER_SEARCH_RESULTS_X0  (VISIBLE_AREA_X0 + 10)
+#define BROWSER_SEARCH_RESULTS_X1  (VISIBLE_AREA_X1 - 10)
 #define BROWSER_SEARCH_LIST_X      (BROWSER_SEARCH_RESULTS_X0 + 10)
-#define BROWSER_SEARCH_LIST_Y0     (BROWSER_SEARCH_RESULTS_Y0 + 24)
+#define BROWSER_SEARCH_LIST_Y0     (BROWSER_SEARCH_RESULTS_Y0 + 8)
 #define BROWSER_SEARCH_LIST_Y1     (BROWSER_SEARCH_RESULTS_Y1 - 8)
 #define BROWSER_SEARCH_RESULT_ROW_H (19)
 
@@ -78,6 +78,10 @@ static void search_clear_matches(void) {
 
 bool browser_search_is_active(void) {
     return search_active;
+}
+
+bool browser_search_in_results(void) {
+    return search_focus_results;
 }
 
 void browser_search_reset_state(void) {
@@ -350,18 +354,11 @@ void browser_search_draw(menu_t *menu) {
     header_used += (size_t)snprintf(
         header_text + header_used,
         header_used < sizeof(header_text) ? sizeof(header_text) - header_used : 0,
-        "^%02XSearch^00\n"
-        "%s\n"
-        "^%02X%d result%s^00  R: %s  B/Start: Close\n"
-        "^%02X%s^00\n\n",
+        "^%02XSearch this folder:^00 %s_   ^%02X%d found^00\n\n",
         STL_GREEN,
-        search_query[0] != '\0' ? search_query : "Type to filter titles",
-        search_match_count > 0 ? STL_DEFAULT : STL_ORANGE,
-        search_match_count,
-        search_match_count == 1 ? "" : "s",
-        search_focus_results ? "Results" : "Keyboard",
-        STL_YELLOW,
-        search_focus_results ? "Results: Up/Down browse, A accept" : "Keyboard: D-pad move, A type"
+        search_query,
+        search_match_count > 0 ? STL_GRAY : STL_ORANGE,
+        search_match_count
     );
 
     for (int row = 0; row < KEYBOARD_ROWS; row++) {
@@ -374,7 +371,7 @@ void browser_search_draw(menu_t *menu) {
                 header_used < sizeof(header_text) ? sizeof(header_text) - header_used : 0,
                 "%s^%02X%s^00",
                 col == 0 ? "" : "  ",
-                selected ? STL_YELLOW : STL_GRAY,
+                selected ? STL_YELLOW : STL_DEFAULT,
                 key->label
             );
         }
@@ -389,14 +386,6 @@ void browser_search_draw(menu_t *menu) {
 
     ui_components_box_draw(BROWSER_SEARCH_RESULTS_X0, BROWSER_SEARCH_RESULTS_Y0, BROWSER_SEARCH_RESULTS_X1, BROWSER_SEARCH_RESULTS_Y1, RGBA32(0x05, 0x08, 0x12, 0xA8));
     ui_components_border_draw(BROWSER_SEARCH_RESULTS_X0, BROWSER_SEARCH_RESULTS_Y0, BROWSER_SEARCH_RESULTS_X1, BROWSER_SEARCH_RESULTS_Y1);
-    rdpq_text_printf(
-        &(rdpq_textparms_t){ .width = VISIBLE_AREA_WIDTH - 32, .height = 16, .wrap = WRAP_NONE },
-        FNT_DEFAULT,
-        VISIBLE_AREA_X0 + 16,
-        BROWSER_SEARCH_RESULTS_Y0 + 4,
-        "^%02XFiltered Results^00",
-        STL_YELLOW
-    );
 
     int visible_rows = (BROWSER_SEARCH_LIST_Y1 - BROWSER_SEARCH_LIST_Y0) / BROWSER_SEARCH_RESULT_ROW_H;
     if (visible_rows < 1) {
@@ -404,7 +393,7 @@ void browser_search_draw(menu_t *menu) {
     }
 
     if (search_match_count <= 0) {
-        ui_components_text_draw_in_region(&results_region, STL_ORANGE, "No matching entries in this list.");
+        ui_components_text_draw_in_region(&results_region, STL_ORANGE, "Nothing found.");
         return;
     }
 

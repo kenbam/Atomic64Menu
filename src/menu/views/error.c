@@ -4,11 +4,29 @@
 #include <string.h>
 
 static char error_message_buffer[512];
+static menu_mode_t return_mode;
+
+/** Where to go after an error in this screen. The page of a game may be what failed, so that goes back to its list. */
+static menu_mode_t get_return_mode (menu_t *menu) {
+    switch (menu->mode) {
+        case MENU_MODE_HISTORY:
+        case MENU_MODE_FAVORITE:
+        case MENU_MODE_PLAYTIME:
+        case MENU_MODE_SETTINGS_EDITOR:
+            return menu->mode;
+        case MENU_MODE_LOAD_ROM:
+        case MENU_MODE_LOAD_DISK:
+        case MENU_MODE_CHEATS:
+            return menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
+        default:
+            return MENU_MODE_BROWSER;
+    }
+}
 
 static void process (menu_t *menu) {
-    if (menu->actions.back) {
+    if (menu->actions.back || menu->actions.enter) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = return_mode;
     }
 }
 
@@ -26,7 +44,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "B: Back\n\n"
+        "A: OK\n\n"
     );
 
     rdpq_detach_show();
@@ -61,6 +79,9 @@ void view_error_display (menu_t *menu, surface_t *display) {
 
 void menu_show_error (menu_t *menu, char *error_message) {
     sound_play_effect(SFX_ERROR);
+    if (menu->mode != MENU_MODE_ERROR) {
+        return_mode = get_return_mode(menu);
+    }
     menu->next_mode = MENU_MODE_ERROR;
     if (error_message && error_message[0] != '\0') {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);

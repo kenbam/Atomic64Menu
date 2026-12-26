@@ -75,21 +75,21 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
 char *cart_load_convert_error_message (cart_load_err_t err) {
     switch (err) {
         case CART_LOAD_OK: return "Cart load OK";
-        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "Error occured during ROM loading";
-        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "Error occured during save loading";
-        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "Error occured during boot mode setting";
-        case CART_LOAD_ERR_64DD_PRESENT: return "64DD accessory is connected to the N64";
-        case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "Required 64DD IPL file was not found";
-        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "Error occurred during 64DD IPL loading";
-        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "Error occurred during 64DD disk loading";
-        case CART_LOAD_ERR_EMU_NOT_FOUND: return "Required emulator file was not found";
-        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "Error occurred during emulator ROM loading";
-        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "Error occurred during emulated ROM loading";
-        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "Couldn't create saves subdirectory";
-        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "Mandatory Expansion Pak accessory was not found";
-        case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart doesn't support required functionality";
-        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the card";
-        case CART_LOAD_ERR_MOD_FAIL: return "The mod could not be read or is damaged";
+        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
+        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file could not be read or created.\n\nThe card may be full.";
+        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart did not accept the start mode.";
+        case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to play disk images.";
+        case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
+        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "The 64DD system file could not be read.\n\nCopy it to the card again.";
+        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "This disk image is damaged or incomplete.\n\nCopy it to the card again.";
+        case CART_LOAD_ERR_EMU_NOT_FOUND: return "The emulator for this game is missing.\n\nIt belongs in /menu/emulators.";
+        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "The emulator could not be read from the card.\n\nCopy it to /menu/emulators again.";
+        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
+        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "The saves folder could not be created.\n\nThe card may be full.";
+        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs the Expansion Pak.";
+        case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart can't do this.";
+        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the card.\n\nPick another one in Cheats and mods.";
+        case CART_LOAD_ERR_MOD_FAIL: return "The mod could not be read or is damaged.\n\nCopy it to the card again.";
         default: return "Unknown error [CART_LOAD]";
     }
 }

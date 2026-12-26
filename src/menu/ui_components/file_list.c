@@ -166,13 +166,7 @@ static void ui_components_file_list_draw_internal(entry_t *list, const int *indi
     ui_components_list_scrollbar_draw(selected, entries, max_visible_entries);
 
     if (entries == 0) {
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "^%02X** empty directory **",
-            STL_GRAY
-        );
+        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
     } else {
         rdpq_paragraph_t *file_list_layout;
         rdpq_paragraph_t *layout;

@@ -97,6 +97,7 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
+    BROWSER_PICKER_BACKGROUND = 3,
 } browser_picker_t;
 
 typedef struct {
@@ -161,6 +162,7 @@ typedef struct {
         browser_sort_t sort_mode;
         browser_picker_t picker;
         path_t *picker_root;
+        path_t *picker_return_file;
         menu_mode_t picker_return_mode;
     } browser;
 

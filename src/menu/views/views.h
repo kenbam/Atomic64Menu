@@ -56,6 +56,18 @@ void view_browser_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  */
 void view_browser_deinit(menu_t *menu);
+
+/**
+ * @brief Let the player pick a file, then go back to the settings.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param picker What the file is for.
+ * @param directory Folder to start in, created if it is missing.
+ */
+void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory);
+
+/** @brief End view_browser_pick, for views that take the file themselves. */
+void view_browser_close_picker(menu_t *menu);
 void browser_playlist_perf_note_bgm_reload(uint32_t ms);
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms);
 

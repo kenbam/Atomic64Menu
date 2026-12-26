@@ -19,6 +19,9 @@
  */
 bool browser_search_is_active(void);
 
+/** @brief If the buttons move in the results instead of on the keyboard. */
+bool browser_search_in_results(void);
+
 /**
  * @brief Open the search overlay.
  *

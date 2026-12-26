@@ -23,6 +23,7 @@ typedef enum {
 
 static bookkeeping_tab_context_t tab_context = BOOKKEEPING_TAB_CONTEXT_NONE;
 static int selected_item = -1;
+static int last_selected[BOOKKEEPING_TAB_CONTEXT_NONE];     // Of each tab
 static bookkeeping_item_t *item_list;
 static uint16_t item_max = 0;
 static playtime_entry_t **playtime_ranked = NULL;
@@ -201,25 +202,6 @@ static bool item_index_valid(int index) {
     return ((uint16_t)index < item_max && item_list[index].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY);
 }
 
-static void item_reset_selected(menu_t *menu) {
-    (void)menu;
-    selected_item = -1;
-
-    if (tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME) {
-        if (playtime_ranked_count > 0) {
-            selected_item = 0;
-        }
-        return;
-    }
-
-    for (uint16_t i = 0; i < item_max; i++) {
-        if (item_list[i].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-            selected_item = i;
-            break;
-        }
-    }
-}
-
 static bool item_move_next() {
     int last = selected_item;
     do {
@@ -257,6 +239,18 @@ static bool item_move_previous() {
         }
     } while (true);
     return false;
+}
+
+/** Select the item, or the closest one before it if there is none. */
+static void item_select(int index) {
+    int last = tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME ? playtime_ranked_count - 1 : item_max - 1;
+    selected_item = index < last ? index : last;
+    while (selected_item >= 0 && !item_index_valid(selected_item)) {
+        selected_item--;
+    }
+    if (selected_item < 0) {
+        item_move_next();
+    }
 }
 
 static void process(menu_t *menu) {
@@ -323,7 +317,7 @@ static void process(menu_t *menu) {
             menu->load.load_favorite_id = -1;
         }
 
-        menu->load.back_mode = MENU_MODE_HISTORY;
+        menu->load.back_mode = tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE ? MENU_MODE_FAVORITE : MENU_MODE_HISTORY;
         if (item_list[selected_item].bookkeeping_type == BOOKKEEPING_TYPE_DISK) {
             menu->next_mode = MENU_MODE_LOAD_DISK;
             sound_play_effect(SFX_ENTER);
@@ -354,12 +348,23 @@ static void process(menu_t *menu) {
         sound_play_effect(SFX_CURSOR);
     } else if (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE && menu->actions.options && selected_item != -1) {
         bookkeeping_favorite_remove(&menu->bookkeeping, selected_item);
-        item_reset_selected(menu);
+        item_select(selected_item);
         sound_play_effect(SFX_SETTING);
     }
 }
 
+static void draw_empty(const char *text) {
+    ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", text);
+}
+
 static void draw_bookkeeping_list(void) {
+    if (selected_item < 0) {
+        draw_empty(tab_context == BOOKKEEPING_TAB_CONTEXT_HISTORY
+            ? "Games you start appear here."
+            : "No favorites yet.\n\nOpen a game, press R and choose Add to favorites.");
+        return;
+    }
+
     const int row_height = 38;
     const int list_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT + TEXT_OFFSET_VERTICAL;
     const int list_bottom = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
@@ -450,13 +455,7 @@ static void draw_bookkeeping_list(void) {
 
 static void draw_playtime_leaderboard(void) {
     if (playtime_ranked_count == 0) {
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "^%02XNo playtime data yet",
-            STL_GRAY
-        );
+        draw_empty("Games you have played appear here, the most played first.");
         return;
     }
 
@@ -567,35 +566,21 @@ static void draw(menu_t *menu, surface_t *display) {
         draw_bookkeeping_list();
     }
 
-    if (item_index_valid(selected_item)) {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "A: Game Details | B: Back\n\n"
-        );
-
-        if (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) {
-            ui_components_actions_bar_text_draw(
-                STL_DEFAULT,
-                ALIGN_RIGHT, VALIGN_TOP,
-                "R: Remove item\n\n"
-            );
-        }
-    }
-
-    if (!item_index_valid(selected_item)) {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "B: Back\n\n"
-        );
-    }
-
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "◀ Change Tab ▶\n\n"
+        ALIGN_LEFT, VALIGN_TOP,
+        "%s◀ ▶: Tabs\n"
+        "B: Back",
+        selected_item >= 0 ? "A: Open | " : ""
     );
+
+    if (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE && selected_item >= 0) {
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT,
+            ALIGN_RIGHT, VALIGN_TOP,
+            "R: Remove favorite\n"
+        );
+    }
 
     rdpq_detach_show();
 }
@@ -604,11 +589,12 @@ void view_favorite_init(menu_t *menu) {
     tab_context = BOOKKEEPING_TAB_CONTEXT_FAVORITE;
     item_list = menu->bookkeeping.favorite_items;
     item_max = FAVORITES_COUNT;
-    item_reset_selected(menu);
+    item_select(last_selected[tab_context]);
 }
 
 void view_favorite_display(menu_t *menu, surface_t *display) {
     process(menu);
+    last_selected[tab_context] = selected_item;
     draw(menu, display);
 }
 
@@ -616,22 +602,24 @@ void view_history_init(menu_t *menu) {
     tab_context = BOOKKEEPING_TAB_CONTEXT_HISTORY;
     item_list = menu->bookkeeping.history_items;
     item_max = HISTORY_COUNT;
-    item_reset_selected(menu);
+    item_select(last_selected[tab_context]);
 }
 
 void view_history_display(menu_t *menu, surface_t *display) {
     process(menu);
+    last_selected[tab_context] = selected_item;
     draw(menu, display);
 }
 
 void view_playtime_init(menu_t *menu) {
     tab_context = BOOKKEEPING_TAB_CONTEXT_PLAYTIME;
     playtime_list_rebuild(menu);
-    item_reset_selected(menu);
+    item_select(last_selected[tab_context]);
 }
 
 void view_playtime_display(menu_t *menu, surface_t *display) {
     process(menu);
+    last_selected[tab_context] = selected_item;
     draw(menu, display);
 
     if (menu->next_mode != MENU_MODE_PLAYTIME) {

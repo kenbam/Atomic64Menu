@@ -441,7 +441,7 @@ static const char *format_rom_destination_market (rom_destination_type_t market_
         case MARKET_ITALIAN: return "Italian";
         case MARKET_JAPANESE: return "Japanese";
         case MARKET_KOREAN: return "Korean";
-        case MARKET_CANADIAN: return "Canadaian (English & French)";
+        case MARKET_CANADIAN: return "Canadian (English & French)";
         case MARKET_SPANISH: return "Spanish";
         case MARKET_AUSTRALIAN: return "Australian (English)";
         case MARKET_SCANDINAVIAN: return "Scandinavian";
@@ -775,26 +775,39 @@ static void start_with_disk (menu_t *menu) {
     menu->next_mode = MENU_MODE_LOAD_DISK;
 }
 
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-#define MORE_LIKE_THIS  (9)
-#else
-#define MORE_LIKE_THIS  (8)
-#endif
-
 static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
-    { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
-    { .text = "Set TV Type", .submenu = &set_tv_type_context_menu },
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = "Set ROM to autoload", .action = set_autoload_type },
-#endif
-    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu },
-    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
-    { .text = "Open Manual", .action = open_manual },
     { .text = "Add to favorites", .action = add_favorite },
-    [MORE_LIKE_THIS] = { .text = NULL, .action = discover_open_similar },
+    { .text = "More like this", .action = discover_open_similar },
+    { .text = "Open manual", .action = open_manual },
+    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
+    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu },
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+    { .text = "Start with the console", .action = set_autoload_type },
+#endif
+    { .text = "TV type", .submenu = &set_tv_type_context_menu },
+    { .text = "Save type", .submenu = &set_save_type_context_menu },
+    { .text = "CIC type", .submenu = &set_cic_type_context_menu },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
+
+/** "More like this" is the second option. Without similar games it is taken out of the list. */
+static void show_more_like_this (bool wanted) {
+    typeof(&options_context_menu.list[0]) option = &options_context_menu.list[1];
+    bool shown = option->action == discover_open_similar;
+    if (wanted == shown) {
+        return;
+    }
+    int count = 1;      // With the end of the list
+    while (option[count - 1].text) {
+        count++;
+    }
+    if (wanted) {
+        memmove(option + 1, option, count * sizeof(*option));
+        *option = (typeof(*option)) { .text = "More like this", .action = discover_open_similar };
+    } else {
+        memmove(option, option + 1, (count - 1) * sizeof(*option));
+    }
+}
 
 static void format_duration (char *out, size_t out_len, uint64_t seconds) {
     uint64_t hrs = seconds / 3600;
@@ -1523,7 +1536,7 @@ void view_load_rom_init (menu_t *menu) {
     if (!menu->settings.rom_autoload_enabled) {
 #endif
         current_metadata_image_index = 0;
-        options_context_menu.list[MORE_LIKE_THIS].text = discover_has_similar(menu) ? "More like this" : NULL;
+        show_more_like_this(discover_has_similar(menu));
         ui_components_context_menu_init(&options_context_menu);
         // Defer heavy work (metadata, boxart, display cache) to first display frames
         deferred_init_phase = 0;
