@@ -97,10 +97,16 @@ static int compare_keys (const void *a, const void *b) {
     return (key > other) - (key < other);
 }
 
+/** Covers arrive one after the other, so cover_pack_wait() only has to know the last one. */
+static void start_dma (surface_t *image, uint32_t address, size_t size) {
+    dma_wait();
+    dma_read_raw_async(image->buffer, address, size);
+}
+
 /** Read pixels from the file. The last part is a DMA that runs while the menu draws. */
 static bool read_pixels (surface_t *image, uint32_t offset, size_t size) {
     if (offset % FS_SECTOR_SIZE == 0 && background_load_has(&load, offset, size)) {
-        dma_read_raw_async(image->buffer, load.address + offset, size);
+        start_dma(image, load.address + offset, size);
         return true;
     }
     if (fseek(file, offset, SEEK_SET) != 0) {
@@ -113,7 +119,7 @@ static bool read_pixels (surface_t *image, uint32_t offset, size_t size) {
     if (fread(transfer, 1, size, file) != size) {
         return false;
     }
-    dma_read_raw_async(image->buffer, (uintptr_t)transfer, size);
+    start_dma(image, (uintptr_t)transfer, size);
     return true;
 }
 
