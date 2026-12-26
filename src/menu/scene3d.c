@@ -7,6 +7,7 @@
 #include <math.h>
 
 #include "scene3d.h"
+#include "strips.h"
 #include "utils/utils.h"
 
 #define CAMERA_DISTANCE (4.5f)
@@ -367,6 +368,10 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
     int columns = (s1 - s0 + TILE_WIDTH - 1) / TILE_WIDTH;
     int rows = (t1 - t0 + TILE_HEIGHT - 1) / TILE_HEIGHT;
     vertex_t line[2][columns + 1];
+    bool plain = strips_can_draw(image);
+    if (plain) {
+        strips_begin(image, TILE_WIDTH + 1);
+    }
     for (int row = 0; row <= rows; row++) {
         vertex_t *now = line[row & 1], *above = line[(row & 1) ^ 1];
         int t = row == rows ? t1 : t0 + (row * TILE_HEIGHT);
@@ -400,8 +405,12 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
                 continue;
             }
             int left = now[column].s, top = above[0].t;
-            rdpq_tex_upload_sub(TILE0, image, NULL, left, top,
-                MIN((int)now[column + 1].s + 1, image->width), MIN(t + 1, image->height));
+            int right = MIN((int)now[column + 1].s + 1, image->width), bottom = MIN(t + 1, image->height);
+            if (plain) {
+                rdpq_load_tile(TILE0, left, top, right, bottom);
+            } else {
+                rdpq_tex_upload_sub(TILE0, image, NULL, left, top, right, bottom);
+            }
             rdpq_triangle(&format_image, (float *)&above[column], (float *)&above[column + 1], (float *)&now[column]);
             rdpq_triangle(&format_image, (float *)&now[column], (float *)&above[column + 1], (float *)&now[column + 1]);
         }

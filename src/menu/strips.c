@@ -15,8 +15,7 @@ bool strips_can_draw (const surface_t *image) {
         image->stride <= PIXELS_MAX * 2 && image->width * 2 <= TEXTURE_MEMORY / 2 && PhysicalAddr(image->buffer) % 8 == 0;
 }
 
-/** Returns how many lines fit. */
-static int begin (const surface_t *image, int width) {
+int strips_begin (const surface_t *image, int width) {
     int pitch = ((width * 2) + 7) & ~7;
     rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), FMT_RGBA16, image->stride / 2, image->height);
     rdpq_set_tile(TILE0, FMT_RGBA16, 0, pitch, NULL);
@@ -25,7 +24,7 @@ static int begin (const surface_t *image, int width) {
 
 void strips_copy (const surface_t *image, const area_t *area, int s, int t) {
     int width = area->x1 - area->x0;
-    int lines = begin(image, width);
+    int lines = strips_begin(image, width);
     for (int y = area->y0; y < area->y1; y += lines, t += lines) {
         int height = MIN(lines, area->y1 - y);
         rdpq_load_tile(TILE0, s, t, s + width, t + height);
@@ -35,7 +34,7 @@ void strips_copy (const surface_t *image, const area_t *area, int s, int t) {
 
 void strips_draw (const surface_t *image, float x0, float y0, float x1, float y1) {
     // The filter needs one more line.
-    int lines = begin(image, image->width) - 1;
+    int lines = strips_begin(image, image->width) - 1;
     float scale = (y1 - y0) / image->height;
     for (int t = 0; t < image->height; t += lines) {
         int end = MIN(t + lines, image->height);
