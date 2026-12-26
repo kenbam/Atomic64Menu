@@ -51,12 +51,13 @@ typedef struct {
 } tray_t;
 
 /** From the top down. */
-enum { TABS_AND_PAGE = LOOK_SCREENS, NOTHING, LAYOUTS };      // After look_screen_t
+enum { TABS_AND_PAGE = LOOK_SCREENS, SHELVES_ALONE, NOTHING, LAYOUTS };      // After look_screen_t
 static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
     [LOOK_PLAIN] = { { { 26, 20, 614, 404 }, 14, DARK } },
     [TABS_AND_PAGE] = { { { 30, 22, 574, 46 }, 12, DARK }, { { 26, 46, 614, 404 }, 14, DARK } },
     [LOOK_LIST] = { { { 30, 22, 574, 46 }, 12, DARK }, { { 422, 52, 614, 248 }, 14, WINDOW }, { { 26, 52, 408, 424 }, 14, DARK }, { { 422, 264, 614, 424 }, 14, DARK } },
     [LOOK_DISCOVER] = { { { 30, 22, 574, 46 }, 12, DARK }, { { 26, 52, 614, 206 }, 14, WINDOW }, { { 26, 214, 614, 368 }, 14, WINDOW }, { { 26, 376, 614, 424 }, 14, DARK } },
+    [SHELVES_ALONE] = { { { 26, 52, 614, 206 }, 14, WINDOW }, { { 26, 214, 614, 368 }, 14, WINDOW }, { { 26, 376, 614, 424 }, 14, DARK } },
     [LOOK_GAME] = { { { 26, 52, 290, 424 }, 14, WINDOW }, { { 304, 52, 614, 424 }, 14, DARK } },
 };
 
@@ -72,7 +73,7 @@ static struct {
 
 static int page = NOTHING;          // Of the last plain screen
 static int drawn;
-static bool has_page;
+static bool has_page, has_tabs;
 static float look_time, bar_y;
 static spring_t lamp;
 
@@ -518,12 +519,15 @@ static void add_details (int layout) {
             add_vents(433, 253, 6);
             add_contacts(434, 232, 14, 14);
             break;
+        case SHELVES_ALONE:
         case LOOK_GAME:
             for (int i = 0; i < 2; i++) {
                 add_vents(44, 28 + (i * 10), 8);
             }
             add_screw(297, 34);
-            add_contacts(50, 406, 18, 16);
+            if (layout == LOOK_GAME) {
+                add_contacts(50, 406, 18, 16);
+            }
             break;
         default:
             break;
@@ -534,10 +538,11 @@ static void background (look_screen_t screen) {
     move_colors();
     // The box keeps still while the color flows, which is enough to draw.
     look_time = shell.flow > 0.0f ? look_time : fmodf(look_time + look_dt, 1000.0f);
-    // Whether a plain screen has a page is only known when it is drawn, but it is mostly like in the last frame.
+    // Whether a plain screen has a page, or a screen has tabs, is only known when it is drawn, but it is mostly like in the last frame.
     page = has_page || screen != LOOK_PLAIN ? page : NOTHING;
     has_page = false;
-    int layout = screen == LOOK_PLAIN ? page : (int)screen;
+    int layout = screen == LOOK_PLAIN ? page : screen == LOOK_DISCOVER && !has_tabs ? SHELVES_ALONE : (int)screen;
+    has_tabs = false;
     draw_shell(layout);
     if (screen != LOOK_PLAIN) {
         add_details(layout);
@@ -578,6 +583,7 @@ static void panel (area_t area, look_panel_t kind) {
 /* What is selected, and the buttons */
 
 static void tab (area_t area, bool selected) {
+    has_tabs = true;
     if (selected) {
         add_gel(area, shade(shell_at(area.x0), 0.34f), white);
     }
@@ -759,6 +765,7 @@ static void music (const char *name, float progress, float turn) {
     static const type_t type = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER);
     look_art_t song = { .game = -1, .name = name };
     float up = fabsf(sinf(turn));
+    want_color(&song, DISPLAY_CENTER_X);
     look_text(&type, STL_DEFAULT, 50, 72, 540, name);
     add_contacts(DISPLAY_CENTER_X - 102, 262, 17, 16);
     add_shadow(DISPLAY_CENTER_X, 262, 220, 24, 220 - (int)(up * 90));
@@ -815,9 +822,9 @@ const look_t look_atomic = {
     .palette = {
         .border = { 208, 208, 220, 255 }, .progress_done = { 226, 40, 34, 255 }, .progress_bg = { 24, 20, 28, 255 },
         .scrollbar_bg = { 26, 22, 30, 255 }, .scrollbar_inactive = { 26, 22, 30, 255 }, .scrollbar_position = { 220, 220, 230, 255 },
-        .dialog_bg = { 30, 26, 34, 255 }, .file_list_highlight = { 96, 94, 110, 255 }, .context_menu_highlight = { 96, 94, 110, 255 },
+        .dialog_bg = { 30, 26, 34, 255 }, .file_list_highlight = { 84, 88, 92, 255 }, .context_menu_highlight = { 84, 88, 92, 255 },
         .tab_inactive_border = { 60, 58, 70, 255 }, .tab_active_border = { 230, 230, 240, 255 },
-        .tab_inactive_bg = { 30, 26, 34, 255 }, .tab_active_bg = { 96, 94, 110, 255 },
+        .tab_inactive_bg = { 30, 26, 34, 255 }, .tab_active_bg = { 84, 88, 92, 255 },
     },
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
