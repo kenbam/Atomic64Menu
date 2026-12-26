@@ -29,19 +29,25 @@ bool area_intersect (area_t *area, const area_t *other) {
     return area->x0 < area->x1 && area->y0 < area->y1;
 }
 
+/** How many pixels too many these two may cost together. What is in both is drawn twice, and so is everything that reaches into both. */
+static int extra_allowed (const damage_t *damage, const area_t *a, const area_t *b) {
+    area_t both = *a;
+    return EXTRA_PIXELS + (damage->is_joined ? (size(a) + size(b)) / (area_intersect(&both, b) ? 2 : 4) : 0);
+}
+
 void damage_add (damage_t *damage, area_t area) {
     while (true) {
         int best = -1;
         int best_extra = 0;
         for (int i = 0; i < damage->count; i++) {
             area_t joined = area_join(&damage->areas[i], &area);
-            int extra = size(&joined) - size(&damage->areas[i]) - size(&area);
+            int extra = size(&joined) - size(&damage->areas[i]) - size(&area) - extra_allowed(damage, &damage->areas[i], &area);
             if (best < 0 || extra < best_extra) {
                 best = i;
                 best_extra = extra;
             }
         }
-        if (best < 0 || (best_extra > EXTRA_PIXELS && damage->count < DAMAGE_AREAS_MAX)) {
+        if (best < 0 || (best_extra > 0 && damage->count < DAMAGE_AREAS_MAX)) {
             damage->areas[damage->count++] = area;
             return;
         }

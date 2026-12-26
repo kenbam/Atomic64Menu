@@ -380,7 +380,7 @@ static bool update_background (void) {
             return false;
         }
     }
-    damage_t damage;
+    damage_t damage = { .is_joined = false };   // Its parts don't overlap
     find_damage(&damage, &background_content, background_count);
     if (damage.count > 0) {
         rdpq_attach(&background, NULL);
@@ -485,7 +485,7 @@ void canvas_show (void) {
             content->buffer = target->buffer;
             content->known = false;
         }
-        damage_t damage;
+        damage_t damage = { .is_joined = true };
         find_damage(&damage, content, count);
         // The queue is short, and filling it directly means waiting for the RDP. The old block isn't used any more, like the buffer.
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
