@@ -711,7 +711,7 @@
   "description": "Six tracks and one kind of car, and it beats most of the racers on this console. The tracks are huge, with shortcuts through barns, ruins and a volcano. Some of them are slower than the road, but that is where the crates are. The Beetle slides in long easy curves. In Beetle Battle, up to four drive around an arena, shoot at each other and collect six ladybugs of different colors. Whoever has the set still has to reach the exit.",
   "hook": "The best game about a car nobody races.",
   "warnings": "Break crates for points: 50 to 70 of the 100 on a track earn you a continue, and all 100 open a new battle arena.",
-  "notable": "The last lap is not like the others. It leaves the loop and runs off to a finish you have not seen yet, and on one track there is a volcano on the way.",
+  "notable": "The last lap is not like the others. The barriers move, and the road leaves the loop for a finish you have not seen yet.",
   "trivia": "- It started out as Need for Speed 64. Then Electronic Arts made a deal with Volkswagen.\n? Australia got the same tracks with Holdens instead of Volkswagens. The ladybugs turned into little car badges.\n- A sequel was in the works without any Beetles, called Adventure Racing 2. It was canceled.\n+ The police Beetle has a siren, and the other drivers pull over for it.",
   "reception": "It sold a little over 320,000 copies in America, which was small for Electronic Arts. The producer blamed terrible box art and next to no advertising.",
   "tags": "racing\narcade\nexploration\nsecret-routes\nmultiplayer\nvolkswagen"
@@ -1062,7 +1062,7 @@
   "age": 6,
   "description": "Point the arrow, fire a bubble, match three. That is all, and you will still be there in an hour. The clever part is bouncing shots off the walls to cut down a whole bunch from above. There is a long set of puzzle boards for one player and a versus mode where your matches land on the other side. It is the plainest of the bubble games on this console, and the easiest to get into.",
   "hook": "One more bubble. Then bed.",
-  "notable": "After a win you choose the next opponent on a map that branches, so another evening can take another road.",
+  "notable": "The puzzle mode is a map of letters with five boards each. After every five you choose where to go next, so another evening can take another road.",
   "trivia": "- The PlayStation box shows moaning faces in blue balls, their eyes held open with sticks. This console got a nice one.\n? Two little dragons load the bubbles for you. The coin machines in America had a pair of hands instead.",
   "reception": "The other consoles had had it for almost two years, so Acclaim asked a budget price for it in 1998. The budget price was $50.",
   "tags": "arcade-port\nbubble-popper\ncompetitive-versus\npuzzle\nquick-session\nsingle-player\ntwo-player"
@@ -2053,7 +2053,7 @@
   "description": "Duke moves to third person and travels through time: a ruined New York, the Wild West and Victorian London, with guns to match. The shooting is good and the levels are full of detail. They are also long, with hidden keys, switches that blend into the wall, and no saving on the way, so a mistake at the end hurts. Find a hidden piece of the time machine in every level and you can visit one more place, the Titanic.",
   "hook": "Duke Nukem in the Wild West and Victorian London.",
   "warnings": "You cannot save in the middle of a level.",
-  "notable": "A door sometimes opens a good while after you have shot the last monster. Go back and look before you decide that you are stuck. With four players the view changes to first person.",
+  "notable": "Protective boots let you walk through the green slime, but they wear out. Cross it and do the sightseeing elsewhere. When you play against friends, the view changes to first person.",
   "trivia": "- Nintendo had made Duke clean up his first game on the console. This one has jokes about that.",
   "reception": "Next Generation advised people to stay well away from it. N64 Magazine gave it 90 percent.",
   "tags": "third-person shooter\ntime travel\nsplit-screen multiplayer\nduke nukem\npost-apocalyptic\nvictorian horror\nwild west"
@@ -2135,7 +2135,7 @@
   "description": "Motocross where the engine can overheat and landing matters. Tap the turbo, lean in the air, put both wheels down on the slope, and nudge a rival into the fence. There is a track editor, soccer on bikes, a huge desert with no walls, and the original NES game to unlock. Four can race. The people who made it looked closely at Wave Race, and it shows in the way a bike takes a bump.",
   "hook": "Hold the turbo until it steams.",
   "warnings": "Do the tutorial first. Turning and landing take practice.",
-  "notable": "The desert is made up at random and has no edge. The game remembers its dunes, so you can find a good one again.",
+  "notable": "The desert is made up at random and has no edge. The game remembers its dunes while you ride, so you can go back to a good one. The next time you play, it is a new desert.",
   "trivia": "- Europe waited more than a year for it. Nintendo was too busy making enough copies of Pokemon Stadium and Perfect Dark.\n- A cheat gives the riders big heads, as so many games did at the time.\n+ The first Excitebike is hidden in here, and next to it the same tracks in 3D.",
   "tags": "motocross\narcade-racer\nstunt-runs\ntrack-editor\ncouch-multiplayer\nnintendo-sports-era"
  },
@@ -2863,7 +2863,7 @@
   "description": "Doom with wands. A fighter, a cleric and a mage each get different weapons, and you open a door by pulling a switch in some other level that you visited an hour ago. You can look up and down and jump, which Doom does not let you do. You will get lost. The walls are blurry next to the PC. Up to four can play the whole thing together in split screen, with less detail and some stuttering. Bring a guide and two friends.",
   "hook": "Four-player co-op in a cursed castle.",
   "warnings": "The switch puzzles are obscure. Nobody will blame you for looking them up.",
-  "notable": "You find four weapons in the whole game, and which four depends on who you are. The fighter's first one is his fists, so beginners may want somebody else.",
+  "notable": "You find four weapons in the whole game, and which four depends on who you are. The first needs no mana. The last comes in three pieces, so pick up every odd bit of it that you see.",
   "trivia": "- Hexen is German for witches.\n- The PC had short films between the parts. There was no room for them here, so somebody wrote introductions instead.",
   "tags": "dark-fantasy\nfps\nclass-based\nhub-maps\nsplit-screen\nco-op\ndeathmatch\nn64-curio"
  },
@@ -2941,7 +2941,7 @@
   "description": "Australia did not get the Beetles. It got Holdens, fast sedans from Holden Special Vehicles, on the same tracks. There are six, all of them huge, with shortcuts through barns, ruins and a volcano. Some are slower than the road, but that is where the crates are. In the battle mode up to four drive around an arena, shoot at each other and collect six car badges. Whoever has the set still has to reach the exit.",
   "hook": "The Beetle game with Australian cars.",
   "warnings": "Break crates for points: 50 to 70 of the 100 on a track earn you a continue, and all 100 open a new battle arena.",
-  "notable": "The last lap is not like the others. It leaves the loop and runs off to a finish you have not seen yet, and on one track there is a volcano on the way.",
+  "notable": "The last lap is not like the others. The barriers move, and the road leaves the loop for a finish you have not seen yet.",
   "trivia": "? Everywhere else you collect ladybugs in the battle mode. Here they are the badges of the car maker.\n- It started out as Need for Speed 64. Then Electronic Arts made a deal with Volkswagen.\n- A sequel was in the works with other cars, called Adventure Racing 2. It was canceled.",
   "tags": "racing\narcade\nexploration\nsecret-routes\nmultiplayer\nvolkswagen"
  },
@@ -2963,7 +2963,7 @@
   "description": "You are a man who may be a clone, stuck under New York in a base full of monsters. When a fight starts, everything freezes while you choose: step back, jab to the head, suplex. Each arm and leg gains levels by itself, and you learn new moves by having them done to you. Between fights there are plain corridors and a very serious story. Konami never tried this again. It is slow and a bit ugly, and there is nothing else like it.",
   "hook": "A role-playing game where the spells are suplexes.",
   "warnings": "It saves only to a Controller Pak, and takes 53 pages, almost half of one. You save at the Life Stations.",
-  "notable": "Look in the options for a widescreen picture. Few games on this console have one.",
+  "notable": "Look at Resolution in the menu before you start. High Letterbox is a widescreen picture, and few games on this console have one.",
   "trivia": "? One Konami studio had made Metal Gear Solid. This is what another one came up with to compete.\n- It took three years, and most of the work went into the fights.\n+ The aliens behind all of this are about three feet tall.\n+ What the hero really wants is to be in time for a date, under the Christmas tree at the White House.",
   "reception": "N64 Magazine put it on the cover twice. GameSpot gave it 4.1 out of ten.",
   "tags": "action-rpg\nsci-fi\nalien-conspiracy\ngrappling-combat\nexperimental\nn64-curio"
@@ -3064,7 +3064,7 @@
   "description": "A whole Indiana Jones adventure, moved from the PC to the console at the very end of its life. You climb, swing on the whip, push blocks and shoot now and then, through seventeen long levels from Kazakhstan to a Pacific volcano. In between there is a raft, a jeep and a mine cart. It plays like Tomb Raider, for better and worse: Indy turns like a truck, and the jumping asks for exact footing. Good for patient people.",
   "hook": "Seventeen levels of whip and rope.",
   "warnings": "Better with the Expansion Pak. Save before you jump.",
-  "notable": "Pick up treasure as you go. Enough of it opens an extra level at the end.",
+  "notable": "Pick up treasure as you go. It buys supplies between levels and raises your IQ score, and 1,500 points open an extra level at the end.",
   "trivia": "? The first plan had UFOs in it. George Lucas said no, because he wanted them for a fourth film.\n- You fight Soviets because the designer had had enough of Nazis.\n- Europe was going to get it in March 2001, then a month later, then another month later. In September it was canceled.",
   "reception": "It averaged 71 percent, and it was hard to buy. You could order it from LucasArts or rent it at Blockbuster.",
   "tags": "action-adventure\nartifact-hunt\nn64-curio\npuzzle-heavy\nsingle-player"
@@ -3344,7 +3344,7 @@
   "description": "Two soldiers and their dog shoot giant ants across the galaxy, in levels as bright as a toy shop. Aiming takes over the stick and the camera is not kind, so give it an hour. After that the guns are superb, from the machine gun to homing rockets. The first half is a great shooter. Then the game tells you to go back and rescue every single Tribal, a kind of small bear, before you may see the end. Many people stop there.",
   "hook": "A great shooter that hides a very long errand.",
   "warnings": "Saving all the Tribals is required to finish. Start looking for them early.",
-  "notable": "A friend can take the second controller and be Floyd, a small robot who flies beside you and shoots.",
+  "notable": "A friend can take the second controller and be Floyd, a small robot who flies beside you and shoots. You have to find Floyd first, so co-op is not there at the start.",
   "trivia": "? The two heroes were children at first. Nintendo did not like to see children shoot that many ants, so they grew up.\n- In Japan it is called Star Twins, because the English name is too hard to say there.\n- The box seemed to promise something for the Expansion Pak. There is nothing, so Nintendo had stickers put on it.",
   "tags": "third-person shooter\naction-adventure\nsci-fi\nrare\nfour-player\nplanet-hopping"
  },
@@ -3532,9 +3532,9 @@
   "series": "Daikatana",
   "esrb": "M",
   "age": 17,
-  "description": "The shooter that was advertised with an insult and arrived years late. You go through four periods of history in 18 levels, with a different set of guns in each and a magic sword, the Daikatana. You also earn points to make yourself faster or stronger. The N64 version keeps the famously stupid helpers out of the fighting. It is also covered in fog, blurry, and dull to shoot in. It is worth twenty minutes to see what the shouting was about.",
+  "description": "The shooter that was advertised with an insult and arrived years late. You go through four periods of history in 18 levels, with a different set of guns in each. You also earn points to make yourself faster or stronger. The N64 version keeps the famously stupid helpers out of the fighting. It is also covered in fog, blurry, and dull to shoot in. It is worth twenty minutes to see what the shouting was about.",
   "hook": "Suck it down, slowly, in fog.",
-  "notable": "You go to Japan in 2455, Greece in 1200 BC, Norway in 560 and San Francisco in 2030, and leave your guns behind each time.",
+  "notable": "You go to Japan in 2455, Greece in 1200 BC, Norway in 560 and San Francisco in 2030. The sword in the title is no use to you until a boss fight near the end.",
   "trivia": "- An ad in 1997 told you, in ruder words, that John Romero was about to beat you. The game took three more years.\n- In America you could only rent it at first, and only at Blockbuster. Shops got it in November 2000.\n? On the PC two helpers followed you around and got themselves killed. Here they stay out of the fighting.\n- The Game Boy Color version is a dungeon game seen from above. It was never sold in America.",
   "tags": "first-person shooter\ntime travel\ncampaign curiosity\nalternate-history sci-fi\nsplit-screen multiplayer\nexpansion pak"
  },
@@ -3679,7 +3679,7 @@
   "age": 6,
   "description": "Nintendo's first basketball game for the console, and a good one. It is slower than NBA Courtside 2 and has fewer animations, but the shooting and the passing already feel right. You can make your own player and play a whole season. If you have the second one, there is little reason to come back, apart from the 1998 rosters.",
   "hook": "Kobe at nineteen, and the passing is good.",
-  "notable": "Look at the Chicago team for a man called Roster Player 98. He is remarkably good. Michael Jordan was not part of the league's deal, and nobody was allowed to say so.",
+  "notable": "Look at the Chicago team for a man called Roster Player #98. He stands in for Michael Jordan, who was not part of the deal.",
   "trivia": "- Kobe Bryant was 19 and in his second season when he got a game of his own.\n? Latrell Sprewell is missing. He was serving a ban of 68 games for choking his coach.\n- Nintendo bought a piece of the studio, Left Field, the month this came out. Excitebike 64 came out of that.",
   "tags": "sports\nbasketball\ncouch-multiplayer\nseason-mode\nlate-90s-nba\nlicensed\ncreate-a-player"
  },
@@ -3861,7 +3861,7 @@
   "age": 6,
   "description": "Madden with an arcade mode beside the serious one, hot routes, a play editor and franchise play. The arcade mode makes everybody faster and sillier, which is a good way in if you do not know football. In franchise mode you can leave the paperwork between seasons to the computer: signing, releasing and drafting players.",
   "hook": "Serious football, with a silly switch.",
-  "notable": "In the Madden Challenge you get points for odd jobs, such as a certain kind of pass or tackle. Spend an evening on it and look at who turns up to play you.",
+  "notable": "Switch on the Madden Challenge and you get points for odd jobs, such as a pass of more than 30 yards. Look under Challenge Codes now and then: enough points, and it gives you secret codes.",
   "trivia": "- Several people can own teams in the same league now. The year before, you had the whole franchise to yourself.",
   "tags": "american-football\ncouch-multiplayer\nfranchise-mode\nmadden-challenge\nnfl-license\nplay-editor\nsports-sim\nexpansion-pak-support"
  },
@@ -4211,7 +4211,7 @@
   "series": "Mario Party",
   "description": "Six boards with costumes to match, from pirates to a haunted wood, and items that let you ruin somebody on purpose. You can steal a star, challenge people to duels, or send Bowser after the leader. You carry one item at a time, so think before you use it. The last five turns count double and turn mean. Fifty turns is too long. Play twenty.",
   "hook": "The Mario Party to put on when nobody has played one.",
-  "notable": "The Bowser Bomb is the item to fear. It sends Bowser along the board, and whoever he lands on loses every coin.",
+  "notable": "The Bowser Bomb is the item to fear. At the end of the turn it sends Bowser along the board on three dice, and everybody in his path loses every coin.",
   "trivia": "- Everybody wants to name the new land after themselves, and that quarrel is the whole story.\n? No minigame makes you spin the stick any more. The first game had hurt too many hands.",
   "reception": "Electronic Gaming Monthly gave it 8.25 and Game Informer 5.25, for the same party."
  },
@@ -4720,7 +4720,7 @@
   "description": "Goemon has blue hair, a pipe and a giant robot of himself that fights to its own theme song. He crosses a cartoon Japan, talking to villagers, solving castle dungeons and learning odd skills, such as turning into a mermaid. It is half Zelda and half variety show, and it came out before Ocarina of Time. A laugh track plays at the jokes. The translation is strange and keeps the jokes. With a button you switch between four heroes, and each can do something the others can't.",
   "hook": "Zelda with a laugh track and a giant robot.",
   "warnings": "You need a Controller Pak with 16 free pages, or you cannot save at all. Save at inns. There is no saving inside castles, and the camera is awkward there.",
-  "notable": "Go to a fortune teller when you are lost. For a few coins you hear where to go next, more or less.",
+  "notable": "Go to a fortune teller when you are lost. He tells you where to go next, more or less, and now and then he shouts \"Plasma!\"",
   "trivia": "- Two of the songs are sung by the men who sang for Dragon Ball Z and Mazinger Z.\n? An American big band recorded the giant robot's song in 2018.\n- The Wise Man collects car magazines. In Japan they were a different kind of magazine.",
   "reception": "It sold about 141,000 copies in Japan and 55,000 in America.",
   "tags": "action-adventure\nsingle-player\nsurreal-comedy\ngiant-robot\njapanese-folklore\nn64-curio"
@@ -5066,7 +5066,7 @@
   "age": 6,
   "description": "Football with the rules taken out. Seven players a side, thirty yards for a first down, no penalties, and you may drop an elbow on the man after the play. You pick from a small set of plays and throw it deep. The clock stops between plays, so there is time to argue. Alone it gets old, because there are not many plays. Two people who know nothing about football can enjoy this tonight. For four, take Blitz 2000.",
   "hook": "Fifteen minutes of football with no referee.",
-  "notable": "Draw up your own plays, up to nine, and keep them on a Controller Pak. Some arcade machines of Blitz '99 had a slot for it, so you could walk in with your own playbook.",
+  "notable": "Draw up your own plays and keep them on a Controller Pak. Some arcade machines of Blitz '99 had a slot for it, so you could walk in with your own playbook.",
   "trivia": "? A week before the arcade launch, the football league saw it for the first time and offered Midway its money back.\n- To keep the license, Midway took out the blood. You may still hit a man after the whistle, but only for a moment.\n- It stops at two players on purpose. The makers thought four would get in each other's way, until the next one.",
   "reception": "It was the eighth best-selling game in America in its first month. Midway had spent eight million dollars making sure that people knew.",
   "tags": "sports\nfootball\narcade\nlocal-multiplayer\nquick-sessions\nlate-hits\nseason-mode\nplay-editor\nlicensed"
@@ -5392,7 +5392,7 @@
   "genre": "Action,Shooter,Third-Person,Sci-Fi",
   "description": "An airship on its way to stop an epidemic crashes at the foot of a strange tower, and somebody has to go in. Pick one of the crew, shoot what moves, find the key, walk back to the door. It is seen from behind like Tomb Raider and looks like Jules Verne with ray guns. You can cast spells and improve your weapons. The jumps are awkward, the camera looks the wrong way, and the rooms are a maze. This version was finished and never sold.",
   "hook": "A crashed airship and far too many locked doors.",
-  "notable": "Spells sit on the C buttons while you hold R. That part works well, so use them more than the gun.",
+  "notable": "Maxx, the engineer, can take a lot of hits but is poor at magic. The archbishop has the best magic and thin armor, and brings a bird that sometimes attacks for him.",
   "trivia": "- The people who made it came from a soccer game, Adidas Power Soccer.\n- Versions for America and for Europe were both done when it was canceled. The rights were sold on in 2020."
  },
  {
@@ -6310,7 +6310,7 @@
   "description": "Two discs of Resident Evil 2 squeezed onto one cartridge, films and all. You are Leon or Claire on a very bad night, in a police station with too many locked doors. Bullets are rare and every trip across the hall has a cost. The films are blurry. Almost everything else is here, and there are extra notes to find and a way to set how much blood you want. Finish it with one of them and the other's story opens, on the same night.",
   "hook": "Two compact discs in one gray box.",
   "warnings": "Turning is separate from walking. There is an easier control style in the options.",
-  "notable": "When you know the police station by heart, there is a mode that puts the things in other places.",
+  "notable": "Finish the game once and you get the Randomizer, which puts the things in other places. It is for people who know the police station by heart.",
   "trivia": "- Nine people did this in a year for a million dollars. Two compact discs became one cartridge of 64 megabytes.\n- The studio could choose between this and Spider-Man. It had just made a baseball game.\n? The police station is modeled on a public hall in Osaka.\n- The West got a harder game than Japan, so that you could not rent it once and be done with it.\n- Leon's first drawings were based on a bloodhound.",
   "reception": "IGN gave it 9.1 out of ten, and about 326,000 Americans bought it. The PlayStation version had sold more than that on its first weekend.",
   "tags": "survival-horror\nsingle-player\nzombies\npolice-station\nn64-port-showpiece\nscenario-replay"
@@ -6885,7 +6885,7 @@
   "description": "Kids on boards slide down a hill, go back up with a ski lift, and do it again until the laps are done. Along the way you buy weapons with coins: snowmen to roll people up in, rocks, a pan that flattens everybody. The gate at the lift is narrow, and that is where races are won and friendships suffer. It is as funny as Mario Kart, and harder.",
   "hook": "Fight for the ski lift.",
   "warnings": "Without a Controller Pak it forgets your boards and courses, and it wants a whole one for itself.",
-  "notable": "Everything costs 100 coins, a rocket or a dud. A trick on every jump pays for the next one.",
+  "notable": "A shop on the slope takes 100, and a single coin is worth exactly that. Tricks pay too, and the harder ones pay more. Without money the shop just stops you.",
   "trivia": "+ The sixth kid is a ninja. Win on all nine courses, and he joins.\n- Japan got a second version for the PlayStation in January 1999, called Snobow Kids Plus, and it stayed there.",
   "reception": "Everybody wrote that it was Mario Kart on snow, and most of them liked it.",
   "tags": "snowboarding\narcade-racing\nkart-like\nmultiplayer\ntrick-system\natlus-curio"
@@ -7149,7 +7149,7 @@
   "description": "The one good scene from the film, as a whole game. Podracers are two engines tied to a chair, and at full speed the canyon turns into a smear. Push the nose down to charge a boost, hold it until the engines catch fire, then repair while you steer. Prize money buys parts, new or used from a junkyard. There are twenty-odd tracks over eight worlds. It is easy to finish and very satisfying to do quickly.",
   "hook": "Six hundred miles an hour in a chair.",
   "warnings": "Runs without the Expansion Pak. With it, the textures are sharper.",
-  "notable": "Repairing slows you down, so do it straight after a boost or while you are in the air. A wreck puts you back on the track in one piece, which now and then is quicker.",
+  "notable": "Repairing slows you down, so do it just before a corner, where you would brake anyway. Badly hurt engines can't wait: repair just enough to stop the warning, and do the rest later.",
   "trivia": "- The name was Star Wars: Podracer. Then somebody turned out to own the word Pod.\n? They worked out how the pods move from a few short clips, and only saw at the very end how close they had come.\n- Two people who had led Shadows of the Empire started on this one as soon as that was done.",
   "reception": "Guinness lists 3.12 million copies sold over all machines, ahead of the Wipeout and F-Zero games in its table.",
   "tags": "racing\nfuturistic-racing\nstar-wars\nupgrade-heavy\nhigh-speed\nsplit-screen"
@@ -7171,7 +7171,7 @@
   "description": "You fly an X-wing, an A-wing or a snowspeeder over the ground, shoot what is attacking the people below, and get a medal if you were quick and careful. There are sixteen missions, nearly all between the first two films. Factor 5 got real voices and music that sounds like the films out of a cartridge. The land disappears in fog, and guarding slow convoys can annoy you. Getting to the end is not hard. Getting gold everywhere is.",
   "hook": "Bronze is easy. Try gold.",
   "warnings": "The Expansion Pak gives a sharper picture.",
-  "notable": "A medal looks at your time, your aim, how much you shot down and how many friends you saved.",
+  "notable": "A medal looks at five things: your time, your aim, how much you shot down, how many friends you saved and the bonuses you picked up. You have to be good enough at all five.",
   "trivia": "- A ship from The Phantom Menace was hidden in here half a year before the film. Most of the team didn't know.\n? The makers talked Nintendo into selling the Expansion Pak in shops, so that this game could be sharper.\n- The sound designer says that the effects he got from Lucasfilm were worse than the ones he had taken from VHS tapes.\n+ One of the ships is a Buick. It is modeled on the car of the man who made the sounds.",
   "reception": "Its producer said that it sold about a hundred times better than anybody had expected.",
   "tags": "star-wars\narcade-flight\nmedal-chase\noriginal-trilogy\nsingle-player"
@@ -7304,7 +7304,7 @@
   "description": "Bowser has taken Peach's castle, and you get it back one star at a time. Run around the halls, jump into a painting, and win a star however that course asks: beat a penguin down a slide, ride a carpet, throw a king around on top of a mountain. Seventy stars open the last fight. You can walk out of any course the moment it annoys you and try a different one. Mario himself is still the best part. He long-jumps, wall-kicks and triple-jumps so well that crossing the courtyard is fun.",
   "hook": "Still the best-feeling run and jump on the console.",
   "warnings": "The camera sticks in tight corners, and Tick Tock Clock and Rainbow Ride will punish you for it.",
-  "notable": "You choose a star from a short list, but nobody holds you to it. If you see the red coins first, take the red coins.",
+  "notable": "You choose a star from a short list, but most of them can be had in any order. If you see the red coins first, take the red coins.",
   "trivia": "? The rabbit in the castle basement is called MIPS, like the design of the console's processor. He was the first thing the team made run.\n- The ghosts hide their faces when you look at them. Shigeru Miyamoto says a director got the idea from his wife.\n- Luigi was going to play along in split screen. The console could not keep up, so he was left out.\n- Miyamoto hoped for as many as forty courses, and the version shown in 1995 had 32 of them planned. The castle has fifteen.\n- The big stretchy Mario face at the start grew out of a talking head that Nintendo had shown at a trade fair in 1993.\n- The sign in the courtyard is too blurry to read. Fans saw \"L is real 2401\" in it and looked for Luigi for years.\n- In July 2021 somebody paid $1.56 million for a sealed copy, the most anybody had ever paid for a video game.",
   "reception": "It was the best-selling game of 1996 in America, although it was only out for the last three months of the year. Nothing on this console sold more."
  },
@@ -7594,7 +7594,7 @@
   "series": "Tony Hawk's",
   "description": "Two minutes, a warehouse, and five things to do. Collect the letters S-K-A-T-E, smash the boxes, find the hidden tape, beat a score. You fail, start again, and an hour is gone. There is no manual yet, so combos are short and you ride for lines and gaps. The N64 version cuts the music down and blurs the textures. It plays the same.",
   "hook": "Two minutes at a time until midnight.",
-  "notable": "Two of the later levels are one long way down. You pass everything once, so know what you are looking for before you drop in.",
+  "notable": "Two of the levels, the Mall and Downhill Jam, are one long way down. Getting back up to something you missed is slow work, so know what you are looking for before you drop in.",
   "trivia": "- Activision offered Tony Hawk one large payment for his name. He asked for a share instead and earned far more.\n- The makers spent their lunch breaks at a bowling alley, playing Sega's Top Skater. They called it research.\n- Bruce Willis was the first skater. He was left over from the studio's last game, so they put him on a board.\n? Hidden tapes were an idea from Super Mario 64 and its stars."
  },
  {
@@ -7715,7 +7715,7 @@
   "age": 6,
   "description": "A rally game with weather that changes during a race and stages put together at random from pieces. The cars are real ones, such as the Ford Focus, and they have weight. Damage shows and matters, so you repair and change parts between stages. A co-driver calls the turns. Two can share a team in the championship, and four can race in the arcade mode. It is drier than the first Top Gear Rally, and better for anyone who found that one too soft.",
   "hook": "Harder and drier than the first one.",
-  "notable": "Try the training with the cones, even if you can drive. Some people like it better than the races. In those, a car that is hit too often stops for good.",
+  "notable": "Try the rally school, even if you can drive. There are up to five licenses with short tests against the clock, some of them in rain or snow. In one, ten cones hit and it is over.",
   "trivia": "- In the last weeks the team was working 16 to 18 hours a day.",
   "reception": "N64 Magazine gave it 90 percent. Four people at Famitsu in Japan gave it six out of ten each, more or less.",
   "tags": "racing\nrally\nsimulation\nweather\ndamage-model\nupgrade-economy\nmultiplayer"
@@ -7894,7 +7894,7 @@
   "description": "Turok without the walking around. It is an arena shooter: small maps, bots, medals and up to four people. The guns are as nasty as ever, and Monkey Tag turns one of you into a monkey for everybody to hunt. Alone you play a list of matches against the computer, once for each character, and that gets old. Two can go through that list together. With friends it is a good alternative when everybody is tired of GoldenEye.",
   "hook": "Turok without the jungle. Straight to the shooting.",
   "warnings": "Your progress is only kept on a Controller Pak.",
-  "notable": "You choose six weapons before a match, and there are only three kinds of ammunition. Take some of each, or you will all be hunting for the same box.",
+  "notable": "There are only three kinds of ammunition: bullets, energy and explosives. You can choose your own guns for each kind before a match. When one meter is empty, change to a gun of another kind.",
   "trivia": "- It is made of ideas for playing together that were not ready when Turok 2 had to be in the shops for Christmas.\n? On the first cartridges one medal cannot be won. Acclaim swapped them for gray ones, and told hardly anybody.\n- There is a medal for killing yourself.",
   "reception": "GamePro gave it five out of five, Next Generation two out of five.",
   "tags": "arena shooter\nsplit-screen\n4-player\nloadout-based\nbots\nsci-fi\nturok\ncouch-chaos"
@@ -8363,7 +8363,7 @@
   "description": "You are Jean-Luc, inside the captured control center of a laser satellite, and you fight with your back to a wall. Lean out, put the laser dot on somebody, shoot, get back. Cover shooting like this became normal years later, which makes playing it now slightly eerie. Guards are not bright and the rooms look alike. The tension of peeking around a corner still works. There are modes for four players too.",
   "hook": "Cover shooting, years before everybody did it.",
   "warnings": "The controls are slow and formal. Nobody runs and guns here.",
-  "notable": "Don't dawdle. The game looks at how long you take, and the story changes with it.",
+  "notable": "Don't dawdle. If you need more than five hours to stage 23, or more than six to stage 27, the satellite fires and the story changes. The pause screen shows your time.",
   "trivia": "? Hiding behind a corner and leaning out to shoot went from here to Kill Switch, and from there to Gears of War.\n- Koei was known for strategy games. This was one of its tries at something else, and so was Dynasty Warriors.\n- Your full name is Jean-Luc Cougar. The people you are after call themselves the Crying Lions."
  },
  {
@@ -8440,7 +8440,7 @@
   "description": "A serious GT racer from late in the console's life. You start with a poor team, place well, and get offered a drive by a better one. The cars are heavy and slide a long way, so brake early and steer into it. Their names are invented because there was no license, and the game looks better than almost any other racer here, even without the Expansion Pak. It takes an hour to stop spinning. After that it is the closest thing the N64 has to Gran Turismo.",
   "hook": "Brake earlier. No, earlier than that.",
   "warnings": "The computer drivers show no mercy, and bad results cost you standing.",
-  "notable": "Some teams cannot stand each other. Drive for one and the other will never hire you, so look around before you sign.",
+  "notable": "Some teams cannot stand each other. Drive for Eurospec and Lassiter will hold it against you. If you stay with one team, you build up loyalty and get at its better cars.",
   "trivia": "- The studio had made Top Gear Rally two years before.",
   "reception": "N64 Magazine gave it 91 percent. It had a hard time all the same, because Gran Turismo was out on the PlayStation and had real cars."
  },
@@ -8502,7 +8502,7 @@
   "description": "The last AKI wrestling game on the console, and the one people still build rosters for. The story mode branches, so losing a match sends you somewhere new instead of back to the start. You can fight up ladders, through tables and backstage, and create almost anyone in the editor. It slows down with four on screen. The grappling underneath is so well timed that nobody minds.",
   "hook": "Lose a match, and the story keeps going.",
   "warnings": "Some early cartridges are known for wiping their own saves. Back yours up now and then.",
-  "notable": "Set the match to Hardcore and you can throw the other man out of the ring, up the ramp and backstage. Weapons stay where you drop them, so carry a few back.",
+  "notable": "In a hardcore match you can take the fight backstage, to a locker room, a bar or a parking lot. Weapons stay where you drop them, but with four or five lying about the game slows down.",
   "trivia": "- A Game Boy version was canceled. The story it would have opened is still in here, and codes will get you in.\n? In the second European printing the saves are safe and the blood is gone.\n- Its director, Hideyuki Iwashita, was asked for advice twenty years later, for AEW: Fight Forever.",
   "reception": "The first cartridges wiped their own saves, and THQ exchanged them. The repaired ones are so rare that they sell for hundreds of dollars."
  },
@@ -8539,7 +8539,7 @@
   "series": "WWF",
   "description": "AKI's grappling system arrives in the WWF, with entrances, a big roster and a create-a-wrestler mode that kept people busy for months. Road to WrestleMania walks you through a year of shows and is a bit dry. The matches are great, especially cage and tag bouts with three friends. No Mercy, a year later, looks better and has more to do. Here you can design your own championship belts, up to eight of them, and make your friends fight for them.",
   "hook": "The Attitude Era with the right engine under it.",
-  "notable": "Turn the stick in a circle and your wrestler makes fun of the other one by copying his taunt.",
+  "notable": "Turn the stick in a circle, counterclockwise, and your wrestler makes fun of the other one by copying his taunt.",
   "trivia": "? In the commercial, The Rock tells Santa Claus where he can put his copies.\n- It came out five months before the show it is named after. The arena in it is from the year before.\n- Japan got it in September 2000. By then Japan had something better from the same people.",
   "reception": "It passed a million copies in about two months, before the year 2000 had properly started."
  },
