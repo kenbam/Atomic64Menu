@@ -1,0 +1,43 @@
+/**
+ * @file damage.h
+ * @brief Finding the parts of a picture that changed
+ * @ingroup menu
+ */
+
+#ifndef DAMAGE_H__
+#define DAMAGE_H__
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define DAMAGE_AREAS_MAX    (8)
+
+/** @brief Pixels from x0 and y0 up to but without x1 and y1. */
+typedef struct {
+    int16_t x0, y0, x1, y1;
+} area_t;
+
+/** @brief Something that was drawn. Equal hashes mean equal pixels. */
+typedef struct {
+    uint32_t hash;
+    area_t area;
+} drawn_t;
+
+typedef struct {
+    int count;
+    area_t areas[DAMAGE_AREAS_MAX];
+} damage_t;
+
+/** @brief The part that both have. Returns false if there is none. */
+bool area_intersect (area_t *area, const area_t *other);
+
+/** @brief The smallest area with both in it. */
+area_t area_join (const area_t *a, const area_t *b);
+
+/** @brief Add an area, joined with others where that costs few extra pixels. */
+void damage_add (damage_t *damage, area_t area);
+
+/** @brief Every pixel that can differ between two pictures drawn in this order is in one of the areas. */
+void damage_find (damage_t *damage, const drawn_t *before, int before_count, const drawn_t *after, int after_count);
+
+#endif /* DAMAGE_H__ */

@@ -45,7 +45,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -91,7 +91,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "B: Back"
     );
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 

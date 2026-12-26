@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 #include <inttypes.h>
 #include <math.h>
 #include <sys/stat.h>
@@ -61,6 +62,7 @@ static inline float fast_sinf(float x) {
 #include "utils/fs.h"
 #include "utils/hash.h"
 
+#define FREE_MEMORY_MIN         (512 * 1024)
 #define CACHE_METADATA_MAGIC    (0x424B4731)
 #define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
@@ -88,10 +90,8 @@ typedef struct {
 typedef struct {
     char *cache_location;      /**< Path to the cache file location. */
     surface_t *image;          /**< Pointer to the loaded image surface. */
-    rspq_block_t *image_display_list; /**< Display list for rendering the image. */
     bool image_is_main;        /**< It is the user's own background, not one of a playlist. */
     surface_t *main_image;     /**< The user's own background while a playlist shows another. */
-    rspq_block_t *main_display_list;
     bool visualizer_enabled;   /**< Draw animated visualizer instead of image. */
     int visualizer_style;      /**< Visualizer style enum. */
     int visualizer_intensity;  /**< 0=subtle,1=normal,2=full */
@@ -171,6 +171,13 @@ static size_t next_chunk_size(size_t done, size_t total) {
     return (chunk < total - done) ? chunk : total - done;
 }
 
+/** Without an Expansion Pak, a picture is worth less than what the rest of the menu needs. */
+static bool leaves_enough_memory(void) {
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    return heap.total - heap.used >= FREE_MEMORY_MIN;
+}
+
 /**
  * @brief Open a cache file, check it and allocate the image.
  *
@@ -203,7 +210,10 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
     if (image) {
         *image = surface_alloc(FMT_RGBA16, meta.width, meta.height);
     }
-    if (!image || !image->buffer) {
+    if (!image || !image->buffer || !leaves_enough_memory()) {
+        if (image) {
+            surface_free(image);
+        }
         free(image);
         fclose(f);
         return NULL;
@@ -304,20 +314,36 @@ static bool visualizer_get_meter(component_background_t *c, float *out_base, flo
     return have_meter;
 }
 
+static void clear(void) {
+    canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, BACKGROUND_EMPTY_COLOR);
+}
+
+/** In the middle, with black around it if it is smaller than the screen. */
+static void draw_image(const surface_t *image) {
+    int x0 = DISPLAY_CENTER_X - (image->width / 2);
+    int y0 = DISPLAY_CENTER_Y - (image->height / 2);
+    int x1 = x0 + image->width;
+    int y1 = y0 + image->height;
+    canvas_fill(0, 0, DISPLAY_WIDTH, y0, BACKGROUND_EMPTY_COLOR);
+    canvas_fill(0, y1, DISPLAY_WIDTH, DISPLAY_HEIGHT, BACKGROUND_EMPTY_COLOR);
+    canvas_fill(0, y0, x0, y1, BACKGROUND_EMPTY_COLOR);
+    canvas_fill(x1, y0, DISPLAY_WIDTH, y1, BACKGROUND_EMPTY_COLOR);
+    canvas_image(image, x0, y0, NULL);
+}
+
 static void draw_visualizer_bars_overlay(component_background_t *c) {
     if (!c) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        clear();
         return;
     }
 
-    if (!c->image_display_list) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+    if (!c->image) {
+        clear();
     }
 
     float base = 0.0f;
     float peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
-
 
     const int bars = (int)(sizeof(c->vis_bars) / sizeof(c->vis_bars[0]));
     const int bar_w = 14;
@@ -329,11 +355,10 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
     const int max_h = bottom - panel_top - 8;
 
     // Keep playlist/background image visible; darken only the visualizer strip.
-    ui_components_fill_begin();
-    ui_components_fill_rect(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, RGBA32(0x05, 0x08, 0x0C, vis_alpha_scale(c, 0x72)));
-    ui_components_fill_rect(0, panel_top - 4, DISPLAY_WIDTH, panel_top - 3, RGBA32(0xC8, 0xD8, 0xFF, vis_alpha_scale(c, 0x20)));
+        canvas_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, RGBA32(0x05, 0x08, 0x0C, vis_alpha_scale(c, 0x72)));
+    canvas_fill(0, panel_top - 4, DISPLAY_WIDTH, panel_top - 3, RGBA32(0xC8, 0xD8, 0xFF, vis_alpha_scale(c, 0x20)));
     for (int y = panel_top; y < bottom; y += 10) {
-        ui_components_fill_rect(0, y, DISPLAY_WIDTH, y + 1, RGBA32(0x0D, 0x13, 0x18, vis_alpha_scale(c, 0x20)));
+        canvas_fill(0, y, DISPLAY_WIDTH, y + 1, RGBA32(0x0D, 0x13, 0x18, vis_alpha_scale(c, 0x20)));
     }
 
     for (int i = 0; i < bars; i++) {
@@ -400,38 +425,37 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         color_t cap_col = hsv_to_rgba(hue + 0.15f, 0.55f, 1.00f, vis_alpha_scale(c, 0xF0));
 
         // Trail for persistence.
-        ui_components_fill_rect(x, y_t1, x + bar_w, bottom, trail1_col);
+        canvas_fill(x, y_t1, x + bar_w, bottom, trail1_col);
 
         // Outer bar body
-        ui_components_fill_rect(x, y, x + bar_w, bottom, RGBA32(0x14, 0x1D, 0x28, 0xD8));
+        canvas_fill(x, y, x + bar_w, bottom, RGBA32(0x14, 0x1D, 0x28, 0xD8));
 
         // Segmented rainbow fill.
         int fill_h = h - 2;
         int fill_top = bottom - 1 - fill_h;
         int split1 = fill_top + (fill_h / 2);
         int split2 = fill_top + ((fill_h * 4) / 5);
-        ui_components_fill_rect(x + 1, split1, x + bar_w - 1, bottom - 1, fill_hi);
-        ui_components_fill_rect(x + 1, split2, x + bar_w - 1, split1, fill_mid);
-        ui_components_fill_rect(x + 1, fill_top, x + bar_w - 1, split2, fill_lo);
+        canvas_fill(x + 1, split1, x + bar_w - 1, bottom - 1, fill_hi);
+        canvas_fill(x + 1, split2, x + bar_w - 1, split1, fill_mid);
+        canvas_fill(x + 1, fill_top, x + bar_w - 1, split2, fill_lo);
 
         // Peak cap (per-bar hold, not global peak).
         int cap_y = bottom - 2 - (int)(c->vis_caps[i] * max_h);
         if (cap_y < y) {
             cap_y = y;
         }
-        ui_components_fill_rect(x, cap_y - 1, x + bar_w, cap_y + 2, RGBA32(0x00, 0x00, 0x00, vis_alpha_scale(c, 0x50)));
-        ui_components_fill_rect(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
+        canvas_fill(x, cap_y - 1, x + bar_w, cap_y + 2, RGBA32(0x00, 0x00, 0x00, vis_alpha_scale(c, 0x50)));
+        canvas_fill(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
     }
-    ui_components_fill_end();
-}
+    }
 
 static void draw_visualizer_pulse_wash(component_background_t *c) {
     if (!c) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        clear();
         return;
     }
-    if (!c->image_display_list) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+    if (!c->image) {
+        clear();
     }
 
     float base = 0.0f, peak = 0.0f;
@@ -449,34 +473,32 @@ static void draw_visualizer_pulse_wash(component_background_t *c) {
     color_t wash_c = hsv_to_rgba(hue + 0.66f, 0.75f, 0.45f + 0.25f * energy, vis_alpha_scale(c, 16 + (int)(energy * 30.0f)));
 
     // Full-screen layered pulse wash (few large quads = cheap).
-    ui_components_fill_begin();
-    ui_components_fill_rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, RGBA32(0x03, 0x05, 0x08, vis_alpha_scale(c, 0x30)));
-    ui_components_fill_rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT / 2, wash_a);
-    ui_components_fill_rect(0, DISPLAY_HEIGHT / 2, DISPLAY_WIDTH, DISPLAY_HEIGHT, wash_b);
+        canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, RGBA32(0x03, 0x05, 0x08, vis_alpha_scale(c, 0x30)));
+    canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT / 2, wash_a);
+    canvas_fill(0, DISPLAY_HEIGHT / 2, DISPLAY_WIDTH, DISPLAY_HEIGHT, wash_b);
 
     int cx = DISPLAY_WIDTH / 2;
     int cy = DISPLAY_HEIGHT / 2;
     int spread = 70 + (int)(energy * 120.0f);
-    ui_components_fill_rect(cx - spread, cy - (18 + spread / 5), cx + spread, cy + (18 + spread / 5), wash_c);
-    ui_components_fill_rect(cx - (12 + spread / 4), cy - spread, cx + (12 + spread / 4), cy + spread, wash_a);
+    canvas_fill(cx - spread, cy - (18 + spread / 5), cx + spread, cy + (18 + spread / 5), wash_c);
+    canvas_fill(cx - (12 + spread / 4), cy - spread, cx + (12 + spread / 4), cy + spread, wash_a);
 
     // Moving color bands.
     for (int i = 0; i < 4; i++) {
         int band_h = 16 + (i * 6);
         int y = (int)((c->vis_tick * (2 + i) + i * 53) % (DISPLAY_HEIGHT + band_h)) - band_h;
         color_t band = hsv_to_rgba(hue + (float)i * 0.12f, 0.9f, 0.9f, vis_alpha_scale(c, 14 + (int)(energy * 24.0f)));
-        ui_components_fill_rect(0, y, DISPLAY_WIDTH, y + band_h, band);
+        canvas_fill(0, y, DISPLAY_WIDTH, y + band_h, band);
     }
-    ui_components_fill_end();
-}
+    }
 
 static void draw_visualizer_sunburst(component_background_t *c) {
     if (!c) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        clear();
         return;
     }
-    if (!c->image_display_list) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+    if (!c->image) {
+        clear();
     }
 
     float base = 0.0f, peak = 0.0f;
@@ -493,8 +515,7 @@ static void draw_visualizer_sunburst(component_background_t *c) {
     float hue = (float)((c->vis_tick * 3) % 512) / 512.0f;
 
     // Dim center field to help rays pop without killing background visibility.
-    ui_components_fill_begin();
-    ui_components_fill_rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, RGBA32(0x02, 0x03, 0x06, vis_alpha_scale(c, 0x16)));
+        canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, RGBA32(0x02, 0x03, 0x06, vis_alpha_scale(c, 0x16)));
 
     // Expanding pulse rings (axis-aligned rectangles).
     for (int r = 0; r < 3; r++) {
@@ -502,10 +523,10 @@ static void draw_visualizer_sunburst(component_background_t *c) {
         int radius = 20 + (phase % 180) + (int)(energy * 30.0f);
         int thick = 2 + r;
         color_t ring = hsv_to_rgba(hue + 0.08f * r, 0.85f, 0.95f, vis_alpha_scale(c, 18 + (int)(energy * 28.0f)));
-        ui_components_fill_rect(cx - radius, cy - radius, cx + radius, cy - radius + thick, ring);
-        ui_components_fill_rect(cx - radius, cy + radius - thick, cx + radius, cy + radius, ring);
-        ui_components_fill_rect(cx - radius, cy - radius, cx - radius + thick, cy + radius, ring);
-        ui_components_fill_rect(cx + radius - thick, cy - radius, cx + radius, cy + radius, ring);
+        canvas_fill(cx - radius, cy - radius, cx + radius, cy - radius + thick, ring);
+        canvas_fill(cx - radius, cy + radius - thick, cx + radius, cy + radius, ring);
+        canvas_fill(cx - radius, cy - radius, cx - radius + thick, cy + radius, ring);
+        canvas_fill(cx + radius - thick, cy - radius, cx + radius, cy + radius, ring);
     }
 
     // Cardinal and diagonal "rays" approximated with rectangles / stepped quads.
@@ -514,8 +535,8 @@ static void draw_visualizer_sunburst(component_background_t *c) {
     color_t ray2 = hsv_to_rgba(hue + 0.18f, 0.90f, 0.95f, vis_alpha_scale(c, 18 + (int)(energy * 30.0f)));
     color_t core = hsv_to_rgba(hue + 0.08f, 0.35f, 1.0f, vis_alpha_scale(c, 44 + (int)(energy * 70.0f)));
 
-    ui_components_fill_rect(cx - 10, cy - ray, cx + 10, cy + ray, ray1);
-    ui_components_fill_rect(cx - ray, cy - 8, cx + ray, cy + 8, ray1);
+    canvas_fill(cx - 10, cy - ray, cx + 10, cy + ray, ray1);
+    canvas_fill(cx - ray, cy - 8, cx + ray, cy + 8, ray1);
 
     for (int s = 0; s < 5; s++) {
         int step = 12 + s * 14;
@@ -523,26 +544,58 @@ static void draw_visualizer_sunburst(component_background_t *c) {
         if (width < 3) width = 3;
         int len = ray - (s * 18);
         if (len < 12) len = 12;
-        ui_components_fill_rect(cx + step, cy - step - width, cx + step + len/4, cy - step + width, ray2);
-        ui_components_fill_rect(cx - step - len/4, cy - step - width, cx - step, cy - step + width, ray2);
-        ui_components_fill_rect(cx + step, cy + step - width, cx + step + len/4, cy + step + width, ray2);
-        ui_components_fill_rect(cx - step - len/4, cy + step - width, cx - step, cy + step + width, ray2);
+        canvas_fill(cx + step, cy - step - width, cx + step + len/4, cy - step + width, ray2);
+        canvas_fill(cx - step - len/4, cy - step - width, cx - step, cy - step + width, ray2);
+        canvas_fill(cx + step, cy + step - width, cx + step + len/4, cy + step + width, ray2);
+        canvas_fill(cx - step - len/4, cy + step - width, cx - step, cy + step + width, ray2);
     }
 
     // Center orb pulse.
     int core_r = 12 + (int)(energy * 22.0f);
-    ui_components_fill_rect(cx - core_r - 2, cy - core_r - 2, cx + core_r + 2, cy + core_r + 2, RGBA32(0x00, 0x00, 0x00, vis_alpha_scale(c, 0x30)));
-    ui_components_fill_rect(cx - core_r, cy - core_r, cx + core_r, cy + core_r, core);
-    ui_components_fill_end();
+    canvas_fill(cx - core_r - 2, cy - core_r - 2, cx + core_r + 2, cy + core_r + 2, RGBA32(0x00, 0x00, 0x00, vis_alpha_scale(c, 0x30)));
+    canvas_fill(cx - core_r, cy - core_r, cx + core_r, cy + core_r, core);
+    }
+
+/** What the traces of the oscilloscope look like in this frame. */
+typedef struct {
+    uint32_t tick;
+    int left, width, center_y, amp;
+    float energy, peak;
+    color_t colors[4];      // The last one is the bright trace on top
+} scope_t;
+
+/** Hundreds of small rectangles, so they are one command for the canvas. */
+static void draw_scope(const void *arg, const area_t *part) {
+    const scope_t *it = arg;
+    (void)part;
+    rdpq_set_mode_fill(it->colors[0]);
+    for (int lane = 0; lane < 4; lane++) {
+        bool top = lane == 3;
+        rdpq_set_fill_color(it->colors[lane]);
+        float phase = (float)(it->tick * (2 + lane)) * 0.05f;
+        float freq = top ? 0.03f + 0.05f * it->energy : 0.025f + (0.010f * lane) + (0.03f * it->energy);
+        int prev_x = it->left;
+        int prev_y = it->center_y;
+        for (int x = 0; x < it->width; x += top ? 3 : 4) {
+            float yv = top
+                ? fast_sinf((x * freq) + ((float)it->tick * 0.12f)) * (0.65f + 0.30f * it->peak)
+                : fast_sinf((x * freq) + phase) * (0.45f + 0.25f * lane)
+                    + fast_sinf((x * (freq * 0.47f)) - (phase * 1.7f)) * (0.25f + 0.10f * it->energy);
+            int y = it->center_y + (int)(yv * (float)it->amp);
+            rdpq_fill_rectangle(prev_x, MIN(prev_y, y), it->left + x + 2, MAX(prev_y, y) + 2);
+            prev_x = it->left + x;
+            prev_y = y;
+        }
+    }
 }
 
 static void draw_visualizer_oscilloscope(component_background_t *c) {
     if (!c) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        clear();
         return;
     }
-    if (!c->image_display_list) {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+    if (!c->image) {
+        clear();
     }
 
     float base = 0.0f, peak = 0.0f;
@@ -554,66 +607,32 @@ static void draw_visualizer_oscilloscope(component_background_t *c) {
     const int amp = 14 + (int)(peak * 42.0f);
     const int width = right - left;
 
-    ui_components_fill_begin();
-    ui_components_fill_rect(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, RGBA32(0x03, 0x06, 0x0A, vis_alpha_scale(c, 0x58)));
-    ui_components_fill_rect(left, center_y, right, center_y + 1, RGBA32(0xB0, 0xD8, 0xFF, vis_alpha_scale(c, 0x26)));
+        canvas_fill(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, RGBA32(0x03, 0x06, 0x0A, vis_alpha_scale(c, 0x58)));
+    canvas_fill(left, center_y, right, center_y + 1, RGBA32(0xB0, 0xD8, 0xFF, vis_alpha_scale(c, 0x26)));
 
     float energy = peak * 0.75f + base * 0.25f;
     if (!have_meter) energy = 0.10f;
-    for (int lane = 0; lane < 3; lane++) {
-        int prev_x = left;
-        float phase = (float)(c->vis_tick * (2 + lane)) * 0.05f;
-        float freq = 0.025f + (0.010f * lane) + (0.03f * energy);
-        color_t col = hsv_to_rgba(((float)c->vis_tick / 180.0f) + lane * 0.08f, 0.9f, 1.0f, vis_alpha_scale(c, 0x30 + lane * 0x18));
-        int prev_y = center_y;
-        for (int x = 0; x < width; x += 4) {
-            float xf = (float)x;
-            float yv = fast_sinf((xf * freq) + phase) * (0.45f + 0.25f * lane)
-                     + fast_sinf((xf * (freq * 0.47f)) - (phase * 1.7f)) * (0.25f + 0.10f * energy);
-            int y = center_y + (int)(yv * (float)amp);
-            int draw_x = left + x;
-            int minx = prev_x < draw_x ? prev_x : draw_x;
-            int maxx = prev_x > draw_x ? prev_x : draw_x;
-            int miny = prev_y < y ? prev_y : y;
-            int maxy = prev_y > y ? prev_y : y;
-            ui_components_fill_rect(minx, miny, maxx + 2, maxy + 2, col);
-            prev_x = draw_x;
-            prev_y = y;
-        }
-    }
 
-    // Bright core trace on top.
-    int prev_x = left;
-    int prev_y = center_y;
-    color_t core = hsv_to_rgba((float)c->vis_tick / 160.0f, 0.35f, 1.0f, vis_alpha_scale(c, 0xCC));
-    for (int x = 0; x < width; x += 3) {
-        float xf = (float)x;
-        float yv = fast_sinf((xf * (0.03f + 0.05f * energy)) + ((float)c->vis_tick * 0.12f))
-                 * (0.65f + 0.30f * peak);
-        int y = center_y + (int)(yv * (float)amp);
-        int draw_x = left + x;
-        int minx = prev_x < draw_x ? prev_x : draw_x;
-        int maxx = prev_x > draw_x ? prev_x : draw_x;
-        int miny = prev_y < y ? prev_y : y;
-        int maxy = prev_y > y ? prev_y : y;
-        ui_components_fill_rect(minx, miny, maxx + 2, maxy + 2, core);
-        prev_x = draw_x;
-        prev_y = y;
+    scope_t scope = {
+        .tick = c->vis_tick, .left = left, .width = width, .center_y = center_y, .amp = amp,
+        .energy = energy, .peak = peak,
+    };
+    float hue = (float)c->vis_tick / 180.0f;
+    for (int lane = 0; lane < 3; lane++) {
+        scope.colors[lane] = hsv_to_rgba(hue + lane * 0.08f, 0.9f, 1.0f, vis_alpha_scale(c, 0x30 + lane * 0x18));
     }
-    ui_components_fill_end();
+    scope.colors[3] = hsv_to_rgba((float)c->vis_tick / 160.0f, 0.35f, 1.0f, vis_alpha_scale(c, 0xCC));
+    area_t area = { left, center_y - (amp * 2), right + 2, center_y + (amp * 2) + 2 };
+    canvas_custom(area, draw_scope, &scope, sizeof(scope));
 }
 
 /**
- * @brief Prepare the background image for display (darken and center).
+ * @brief Prepare the background image for display.
  *
  * @param c Pointer to the background component structure.
  * @param darken False if the pixels already have the dark overlay.
  */
 static void prepare_background(component_background_t *c, bool darken) {
-    if (!c->image || c->image->width == 0 || c->image->height == 0) {
-        return;
-    }
-
     if (darken) {
         rdpq_attach(c->image, NULL);
         rdpq_mode_push();
@@ -625,71 +644,26 @@ static void prepare_background(component_background_t *c, bool darken) {
         rdpq_mode_pop();
         rdpq_detach();
     }
-
-    uint16_t image_center_x = (c->image->width / 2);
-    uint16_t image_center_y = (c->image->height / 2);
-
-    // Prepare display list
-    rspq_block_begin();
-    rdpq_mode_push();
-        if ((c->image->width != DISPLAY_WIDTH) || (c->image->height != DISPLAY_HEIGHT)) {
-            rdpq_set_mode_fill(BACKGROUND_EMPTY_COLOR);
-        }
-        if (c->image->width != DISPLAY_WIDTH) {
-            rdpq_fill_rectangle(
-                0,
-                DISPLAY_CENTER_Y - image_center_y,
-                DISPLAY_CENTER_X - image_center_x,
-                DISPLAY_CENTER_Y + image_center_y
-            );
-            rdpq_fill_rectangle(
-                DISPLAY_CENTER_X + image_center_x - (c->image->width % 2),
-                DISPLAY_CENTER_Y - image_center_y,
-                DISPLAY_WIDTH,
-                DISPLAY_CENTER_Y + image_center_y
-            );
-        }
-        if (c->image->height != DISPLAY_HEIGHT) {
-            rdpq_fill_rectangle(
-                0,
-                0,
-                DISPLAY_WIDTH,
-                DISPLAY_CENTER_Y - image_center_y
-            );
-            rdpq_fill_rectangle(
-                0,
-                DISPLAY_CENTER_Y + image_center_y - (c->image->height % 2),
-                DISPLAY_WIDTH,
-                DISPLAY_HEIGHT
-            );
-        }
-        rdpq_set_mode_copy(false);
-        rdpq_tex_blit(c->image, DISPLAY_CENTER_X - image_center_x, DISPLAY_CENTER_Y - image_center_y, NULL);
-    rdpq_mode_pop();
-    c->image_display_list = rspq_block_end();
+    canvas_forget();
 }
 
 /** The previous frame may still be drawing the image. */
-static void free_image(surface_t **image, rspq_block_t **display_list) {
+static void free_image(surface_t **image) {
     if (!*image) {
         return;
     }
     rspq_wait();
-    if (*display_list) {
-        rspq_block_free(*display_list);
-        *display_list = NULL;
-    }
     surface_free(*image);
     free(*image);
     *image = NULL;
 }
 
 static void release_image(void) {
-    free_image(&background->image, &background->image_display_list);
+    free_image(&background->image);
 }
 
 static void release_main_image(void) {
-    free_image(&background->main_image, &background->main_display_list);
+    free_image(&background->main_image);
 }
 
 /** Show another image. The user's own is kept if there is memory, to go back without reading the card. */
@@ -699,9 +673,7 @@ static void set_image(surface_t *image, bool darken, bool is_main) {
     } else if (background->image && background->image_is_main && is_memory_expanded()) {
         release_main_image();
         background->main_image = background->image;
-        background->main_display_list = background->image_display_list;
         background->image = NULL;
-        background->image_display_list = NULL;
     }
     release_image();
     background->image = image;
@@ -927,14 +899,15 @@ void ui_components_background_reload_cache(void) {
     if (background->main_image) {
         release_image();
         background->image = background->main_image;
-        background->image_display_list = background->main_display_list;
         background->image_is_main = true;
         background->main_image = NULL;
-        background->main_display_list = NULL;
         return;
     }
     if (background->image && background->image_is_main) {
         return;
+    }
+    if (!is_memory_expanded()) {
+        release_image();    // There is no room for two
     }
     surface_t *image = NULL;
     FILE *f = background->cache_location
@@ -979,6 +952,10 @@ void ui_components_background_set_visualizer_intensity(int intensity) {
     background->visualizer_intensity = intensity;
 }
 
+bool ui_components_background_is_animated(void) {
+    return background && background->visualizer_enabled;
+}
+
 bool ui_components_background_is_busy(void) {
     return background && background->io.file;
 }
@@ -1008,8 +985,8 @@ void ui_components_background_draw(void) {
         }
     }
 
-    if (background && background->image_display_list) {
-        rspq_block_run(background->image_display_list);
+    if (background && background->image) {
+        draw_image(background->image);
         if (draw_visualizer) {
             switch (background->visualizer_style) {
                 case UI_BACKGROUND_VISUALIZER_PULSE_WASH:
@@ -1044,6 +1021,6 @@ void ui_components_background_draw(void) {
                 break;
         }
     } else {
-        rdpq_clear(BACKGROUND_EMPTY_COLOR);
+        clear();
     }
 }

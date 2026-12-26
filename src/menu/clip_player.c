@@ -12,6 +12,7 @@
 
 #include <libdragon.h>
 
+#include "canvas.h"
 #include "clip_player.h"
 #include "sound.h"
 #include "utils/utils.h"
@@ -129,6 +130,31 @@ void clip_player_poll (void) {
     }
 }
 
+typedef struct {
+    area_t area;
+    uint8_t *data;
+    uint32_t start;         // Another clip can use the same memory
+    int frame;              // And so can a later frame
+    int width, height;
+    int alpha;
+} picture_t;
+
+static void draw_picture (const void *arg, const area_t *part) {
+    const picture_t *it = arg;
+    surface_t surface = surface_make_linear(it->data + PALETTE_SIZE, FMT_CI8, it->width, it->height);
+    const area_t *area = &it->area;
+
+    rdpq_set_mode_standard();
+    rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_set_prim_color(RGBA32(0, 0, 0, it->alpha));
+    rdpq_fill_rectangle(area->x0, area->y0, area->x1, area->y1);
+    rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, TEX0), (0, 0, 0, PRIM)));
+    rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_tex_upload_tlut((uint16_t *)it->data, 0, PALETTE_COLORS);
+    rdpq_tex_blit(&surface, (area->x0 + area->x1 - it->width) / 2, (area->y0 + area->y1 - it->height) / 2, NULL);
+}
+
 void clip_player_draw (int x, int y, int width, int height) {
     if (!file || frame < 0) {
         return;
@@ -136,21 +162,31 @@ void clip_player_draw (int x, int y, int width, int height) {
 
     int elapsed_ms = TICKS_TO_MS(TICKS_SINCE(start));
     int left_ms = ((header.frame_count * 1000) / header.fps) - elapsed_ms;
-    int alpha = (MAX(0, MIN(FADE_MS, MIN(elapsed_ms, left_ms))) * 255) / FADE_MS;
-    uint8_t *data = chunks[shown] + ((frame % CHUNK_FRAMES) * FRAME_SIZE);
-    surface_t surface = surface_make_linear(data + PALETTE_SIZE, FMT_CI8, header.width, header.height);
+    picture_t picture = {
+        .area = { x, y, x + width, y + height },
+        .data = chunks[shown] + ((frame % CHUNK_FRAMES) * FRAME_SIZE),
+        .start = start,
+        .frame = frame,
+        .width = header.width,
+        .height = header.height,
+        .alpha = (MAX(0, MIN(FADE_MS, MIN(elapsed_ms, left_ms))) * 255) / FADE_MS,
+    };
+    canvas_custom(picture.area, draw_picture, &picture, sizeof(picture));
+}
 
-    rdpq_mode_push();
-        rdpq_set_mode_standard();
-        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-        rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-        rdpq_set_prim_color(RGBA32(0, 0, 0, alpha));
-        rdpq_fill_rectangle(x, y, x + width, y + height);
-        rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, TEX0), (0, 0, 0, PRIM)));
-        rdpq_mode_tlut(TLUT_RGBA16);
-        rdpq_tex_upload_tlut((uint16_t *)data, 0, PALETTE_COLORS);
-        rdpq_tex_blit(&surface, x + ((width - header.width) / 2), y + ((height - header.height) / 2), NULL);
-    rdpq_mode_pop();
+bool clip_player_is_open (void) {
+    return file != NULL;
+}
+
+bool clip_player_get_picture (surface_t *picture, uint16_t **palette) {
+    if (!file || chunk < 0) {
+        return false;
+    }
+    int in_chunk = frame < 0 ? CHUNK_FRAMES - 1 : frame % CHUNK_FRAMES;
+    uint8_t *data = chunks[shown] + (in_chunk * FRAME_SIZE);
+    *palette = (uint16_t *)data;
+    *picture = surface_make_linear(data + PALETTE_SIZE, FMT_CI8, header.width, header.height);
+    return true;
 }
 
 void clip_player_close (void) {
@@ -161,7 +197,7 @@ void clip_player_close (void) {
     for (int i = 0; i < 2; i++) {
         if (chunks[i]) {
             // The RDP may still draw from it.
-            rdpq_call_deferred(free, chunks[i]);
+            canvas_call_deferred(free, chunks[i]);
         }
         chunks[i] = NULL;
     }

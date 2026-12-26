@@ -1,0 +1,165 @@
+/**
+ * @file game_viewer.c
+ * @brief Shows the box or the cartridge of the open game on the whole screen, to turn it with the stick
+ * @ingroup menu
+ */
+
+#include <math.h>
+
+#include "game_viewer.h"
+#include "remote.h"
+#include "sound.h"
+
+#define OPEN_SECONDS    (0.28f)
+#define SWAP_SECONDS    (0.40f)
+#define TURN_SPEED      (3.6f)      // Radians per second with the stick at its end
+#define STICK_MAX       (75.0f)
+#define STICK_DEAD      (8)
+#define PITCH_MAX       (1.35f)
+#define CENTER_Y        (196.0f)
+#define FLOOR_Y         (-0.74f)
+#define HORIZON         (312)
+
+static game_model_t *model = NULL;
+static game_model_kind_t kind;
+static pose_t pose;
+static component_rect_t start;
+static float opened;                // From 0 to 1
+static float swapping;              // From 0 to 1 while the box becomes the cartridge or back
+static float yaw, pitch, yaw_speed, pitch_speed;
+static float idle_time;             // For a slow sway, so that the light moves over it
+static uint32_t last_frame;
+
+
+void game_viewer_open (menu_t *menu, component_rect_t from) {
+    game_viewer_close();
+    model = game_model_create(menu);
+    if (!model) {
+        return;
+    }
+    kind = GAME_MODEL_BOX;
+    start = from;
+    opened = 0.0f;
+    swapping = 1.0f;
+    yaw = pitch = yaw_speed = pitch_speed = 0.0f;
+    idle_time = 0.0f;
+    last_frame = TICKS_READ();
+}
+
+void game_viewer_close (void) {
+    game_model_free(model);
+    model = NULL;
+}
+
+bool game_viewer_is_open (void) {
+    return model != NULL;
+}
+
+game_model_t *game_viewer_take_model (game_model_kind_t *model_kind, pose_t *model_pose) {
+    game_model_t *taken = model;
+    *model_kind = kind;
+    *model_pose = pose;
+    model = NULL;
+    return taken;
+}
+
+static float clamp (float value, float low, float high) {
+    return fminf(high, fmaxf(low, value));
+}
+
+/** The stick, or the d-pad and the C buttons, from -1 to 1. */
+static void read_direction (float *x, float *y) {
+    *x = *y = 0.0f;
+    JOYPAD_PORT_FOREACH (port) {
+        joypad_inputs_t inputs = joypad_get_inputs(port);
+        joypad_buttons_t buttons = remote_get_buttons(port);
+        if (abs(inputs.stick_x) > STICK_DEAD || abs(inputs.stick_y) > STICK_DEAD) {
+            *x += inputs.stick_x / STICK_MAX;
+            *y += inputs.stick_y / STICK_MAX;
+        }
+        *x += (buttons.d_right || buttons.c_right) - (buttons.d_left || buttons.c_left);
+        *y += (buttons.d_up || buttons.c_up) - (buttons.d_down || buttons.c_down);
+    }
+    *x = clamp(*x, -1.0f, 1.0f);
+    *y = clamp(*y, -1.0f, 1.0f);
+}
+
+static void update (float seconds) {
+    float x, y;
+    read_direction(&x, &y);
+    // It follows the stick at once, and rolls on for a moment when it is released.
+    float grip = 1.0f - expf(-seconds * (x != 0.0f || y != 0.0f ? 14.0f : 3.0f));
+    yaw_speed += ((x * TURN_SPEED) - yaw_speed) * grip;
+    pitch_speed += ((-y * TURN_SPEED * 0.8f) - pitch_speed) * grip;
+    yaw += yaw_speed * seconds;
+    pitch = clamp(pitch + (pitch_speed * seconds), -PITCH_MAX, PITCH_MAX);
+
+    idle_time += seconds;
+    opened = fminf(1.0f, opened + (seconds / OPEN_SECONDS));
+    float before = swapping;
+    swapping = fminf(1.0f, swapping + (seconds / SWAP_SECONDS));
+    if (before < 0.5f && swapping >= 0.5f) {
+        kind = kind == GAME_MODEL_BOX ? GAME_MODEL_CARTRIDGE : GAME_MODEL_BOX;
+    }
+}
+
+static pose_t get_pose (void) {
+    float left = 1.0f - opened;
+    left = left * left * left;
+    float width, height;
+    game_model_get_box_size(model, &width, &height);
+    vec3_t from = scene3d_from_screen(start.x + (start.width / 2), start.y + (start.height / 2));
+    float from_scale = start.width > 0 ? start.width / (width * 240.0f) : 0.1f;
+    float bump = sinf(swapping * (float)M_PI);
+    // Edge on in the middle of the turn, where the change is not visible
+    float turn = swapping < 0.5f ? swapping * (float)M_PI : (swapping - 1.0f) * (float)M_PI;
+    // Turned a little, so that it looks solid right away
+    float sway = 0.09f * sinf(idle_time * 0.9f);
+    return scene3d_pose(yaw + turn - ((0.42f + sway) * (1.0f - left)), pitch + (0.10f * (1.0f - left)), 0.0f,
+        (vec3_t) { from.x * left, (from.y * left) + (0.06f * bump), from.z * left }, from_scale + ((1.0f - from_scale) * (1.0f - left)));
+}
+
+static void draw (surface_t *display) {
+    game_model_prepare(model);
+    color_t c = game_model_get_color(model);
+    #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
+    rdpq_attach(display, NULL);
+    scene3d_gradient(0, HORIZON, SHADE(0.04f), SHADE(0.42f));
+    scene3d_gradient(HORIZON, display_get_height(), SHADE(0.20f), SHADE(0.03f));
+    #undef SHADE
+
+    if (opened > 0.6f) {
+        scene3d_mirror(true, FLOOR_Y);
+        game_model_draw(model, kind, &pose);
+        scene3d_mirror(false, 0);
+    }
+    game_model_draw(model, kind, &pose);
+
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nA: Play | B: Back");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nStick: Turn | R: %s",
+        kind == GAME_MODEL_BOX ? "Cartridge" : "Box");
+    rdpq_detach_show();
+}
+
+void game_viewer_display (menu_t *menu, surface_t *display) {
+    uint32_t now = TICKS_READ();
+    float seconds = fminf(0.1f, TICKS_TO_US(now - last_frame) / 1000000.0f);
+    last_frame = now;
+
+    if (menu->actions.back) {
+        sound_play_effect(SFX_EXIT);
+        game_viewer_close();
+    } else if (menu->actions.enter) {
+        menu->load_pending.rom_file = true;
+    } else if (menu->actions.options && swapping >= 1.0f) {
+        swapping = 0.0f;
+        sound_play_effect(SFX_SETTING);
+    }
+    if (!model) {
+        return;
+    }
+    update(seconds);
+    scene3d_set_camera(GAME_VIEWER_CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
+    pose = get_pose();
+    draw(display);
+}

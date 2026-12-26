@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -11,6 +12,7 @@ typedef struct {
 } font_theme_t;
 
 static rdpq_font_t *default_font = NULL;
+static int line_height = 0;
 
 static const font_theme_t font_themes[] = {
     {
@@ -202,7 +204,7 @@ static bool font_is_supported (const char *path) {
 }
 
 static void load_default_font (char *custom_font_path) {
-    char *font_path = "rom:/Firple-Bold.font64";
+    char *font_path = is_memory_expanded() ? "rom:/Firple-Bold.font64" : "rom:/Firple-Bold-4MB.font64";
 
     if (custom_font_path && font_is_supported(custom_font_path)) {
         font_path = custom_font_path;
@@ -212,6 +214,15 @@ static void load_default_font (char *custom_font_path) {
     fonts_set_theme(0);
 
     rdpq_text_register_font(FNT_DEFAULT, default_font);
+
+    int length = 3;
+    rdpq_paragraph_t *lines = rdpq_paragraph_build(&(rdpq_textparms_t) { .height = 1000 }, FNT_DEFAULT, "A\nA", &length);
+    line_height = abs(lines->chars[1].y - lines->chars[0].y);
+    rdpq_paragraph_free(lines);
+}
+
+int fonts_get_line_height (void) {
+    return line_height;
 }
 
 

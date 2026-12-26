@@ -48,7 +48,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -76,20 +76,20 @@ static void draw (menu_t *menu, surface_t *d) {
         );
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void draw_progress (float progress) {
     surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
 
     if (d) {
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
         ui_components_launch_draw(progress, launch_title, NULL);
 
-        rdpq_detach_show();
+        canvas_show();
     }
 }
 

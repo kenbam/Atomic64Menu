@@ -183,7 +183,7 @@ static void process (menu_t *menu) {
  * @param d Pointer to the display surface.
  */
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -195,15 +195,15 @@ static void draw (menu_t *menu, surface_t *d) {
         int clip_x1 = x + TEXT_VIEWER_CONTENT_WIDTH;
         int clip_y1 = y + TEXT_VIEWER_CONTENT_HEIGHT;
 
-        rdpq_set_scissor(x, y, clip_x1, clip_y1);
+        canvas_set_clip(x, y, clip_x1, clip_y1);
         for (int i = 0; i < text->section_count; i++) {
             text_section_t *section = &text->sections[i];
             int section_y = section->y - text->offset;
             if (section->paragraph->nchars > 0 && section_y < TEXT_VIEWER_CONTENT_HEIGHT && section_y + section->height > 0) {
-                rdpq_paragraph_render(section->paragraph, x, y + section_y);
+                canvas_paragraph(section->paragraph, x, y + section_y, false);
             }
         }
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+        canvas_reset_clip();
     }
 
     ui_components_list_scrollbar_draw(text->current_line, text->lines, TEXT_VIEWER_LINES);
@@ -216,7 +216,7 @@ static void draw (menu_t *menu, surface_t *d) {
         text->vertical_scroll_possible ? STL_DEFAULT : STL_GRAY
     );
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 /**

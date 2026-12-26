@@ -42,13 +42,17 @@ extern const material_t scene3d_glossy;
 pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float scale);
 
 /** @brief Look down by this angle, with the center of the scene at this height on the screen. */
-void scene3d_set_camera (float down, float screen_y);
+void scene3d_set_camera (float down, float screen_x, float screen_y);
 
 /** @brief How everything that follows reflects the light. */
 void scene3d_set_material (const material_t *material);
 
+/** @brief How much a flat side faces the camera: 1 is head on, and below 0 it cannot be seen. */
+float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal);
+
 /** @brief Draw upside down below this height, fading out. As a reflection in a floor. */
 void scene3d_mirror (bool enabled, float floor_y);
+bool scene3d_is_mirrored (void);
 
 /** @brief Fill the screen with a gradient from `top` to `bottom` between two lines. */
 void scene3d_gradient (int y0, int y1, color_t top, color_t bottom);
@@ -66,8 +70,14 @@ void scene3d_begin_images (void);
  *         Without a normal, the color stays as it is, for things that glow. */
 void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color);
 
+/** @brief Upright, seen from the front, or from the back when z is negative. */
+void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float y1, float z, color_t color);
+
 /** @brief Draw the visible side of a curved surface. Seen from outside, rows go down and columns go right. */
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color);
+
+/** @brief The same with a color that changes from the first row to the last. */
+void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t first, color_t last);
 
 /** @brief Make the surface look smooth. */
 void scene3d_find_normals (surface_point_t *points, int columns, int rows);

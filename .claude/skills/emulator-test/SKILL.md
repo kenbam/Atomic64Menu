@@ -40,6 +40,7 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
 - `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
+- `RIG_4MB=1` before the command runs without an Expansion Pak. Do this before each release: a console without one has about 300 KB to spare.
 
 ## Scripts
 
@@ -80,6 +81,11 @@ At the end of the run, what is on each pak is in `pak1.bin` to `pak4.bin` in the
 
 To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change `pak1.bin` with
 `make_pak.py --add`, and put it in at the start of the next run. `card_state.py` makes a card image from the state.
+
+## Drawing
+
+`FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
+compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
 
 ## Card images
 

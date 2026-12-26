@@ -161,7 +161,7 @@ static void draw (surface_t *d) {
     menu_font_style_t style;
     pak_ui_reader_describe(status, sizeof(status), &style);
 
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
     ui_components_background_draw();
     ui_components_layout_draw();
 
@@ -190,7 +190,7 @@ static void draw (surface_t *d) {
     if (message[0]) {
         ui_components_messagebox_draw("%s\n\nA: Continue", message);
     }
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void run (menu_t *menu, task_t task) {

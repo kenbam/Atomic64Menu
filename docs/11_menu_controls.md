@@ -11,10 +11,8 @@ Press `START` in the file list for the search, the Controller Pak, the settings,
 #### Browser options
 Press `R` for more about the selected file: its details, sorting, the random button, the folder to start in, and delete. Delete asks first.
 
-#### Additional ROM information
-<!-- Could use a sample screenshot here -->
-Press either the `L` or `Z` button on the ROM information screen to open an additional window that will show additional information about the currently 
-selected ROM file, such as its endianness, regional variant, set clock rate, and much more.
+#### Pick up a game
+Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays and `B` goes back. This needs an Expansion Pak.
 
 ### 64DD-related
 

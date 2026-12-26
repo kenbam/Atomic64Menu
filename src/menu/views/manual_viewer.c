@@ -203,8 +203,7 @@ static bool manual_start_page_load (menu_t *menu) {
 
     menu->manual.image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
     if (!menu->manual.image) {
-        native_image_error_t native_err = native_image_get_last_error();
-        debugf("manual: native load failed for %s: %s\n", page_path, native_image_error_string(native_err));
+        debugf("manual: native load failed for %s: %s\n", page_path, native_image_error_string(native_image_get_last_error()));
         menu_show_error(menu, "This page of the manual can't be read.");
         return false;
     }
@@ -520,6 +519,25 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
     }
 }
 
+typedef struct {
+    surface_t image;
+    int page;               // Another page can use the same memory
+    float x, y, scale;
+    int src_x, src_y, src_width, src_height;
+} page_t;
+
+static void draw_page (const void *arg, const area_t *part) {
+    page_t it = *(const page_t *)arg;
+    // Copy mode can't scale, it leaves black lines between the strips.
+    if (it.scale == 1.0f) {
+        rdpq_set_mode_copy(false);
+    } else {
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+    }
+    draw_surface_region(&it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
+}
+
 static void draw_full_page (menu_t *menu, surface_t *display) {
     if (!menu->manual.image) {
         return;
@@ -548,20 +566,17 @@ static void draw_full_page (menu_t *menu, surface_t *display) {
     float draw_x = ((float)display->width - draw_w) * 0.5f;
     float draw_y = ((float)display->height - draw_h) * 0.5f;
 
-    rdpq_mode_push();
-        // Copy mode can't scale, it leaves black lines between the strips.
-        if (total_scale == 1.0f) {
-            rdpq_set_mode_copy(false);
-        } else {
-            rdpq_set_mode_standard();
-            rdpq_mode_filter(FILTER_BILINEAR);
-        }
-        draw_surface_region(menu->manual.image, draw_x, draw_y, src_x, src_y, src_width, src_height, total_scale);
-    rdpq_mode_pop();
+    page_t page = {
+        .image = *menu->manual.image,
+        .page = menu->manual.current_page,
+        .x = draw_x, .y = draw_y, .scale = total_scale,
+        .src_x = src_x, .src_y = src_y, .src_width = src_width, .src_height = src_height,
+    };
+    canvas_custom((area_t) { 0, 0, display->width, display->height }, draw_page, &page, sizeof(page));
 }
 
 static void draw (menu_t *menu, surface_t *display) {
-    rdpq_attach_clear(display, NULL);
+    canvas_begin(display);
 
     ui_components_background_draw();
 
@@ -592,7 +607,7 @@ static void draw (menu_t *menu, surface_t *display) {
         );
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static bool manual_open (menu_t *menu) {

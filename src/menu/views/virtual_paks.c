@@ -211,7 +211,7 @@ void view_virtual_paks_display (menu_t *menu, surface_t *display) {
         process_list(menu);
     }
 
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
     ui_components_layout_draw();
     if (pending) {
@@ -219,7 +219,7 @@ void view_virtual_paks_display (menu_t *menu, surface_t *display) {
     } else {
         draw_list();
     }
-    rdpq_detach_show();
+    canvas_show();
 
     if (pending && try_now) {
         try_now = false;

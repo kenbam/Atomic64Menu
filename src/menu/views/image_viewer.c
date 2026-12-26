@@ -64,7 +64,7 @@ static void process (menu_t *menu) {
 
 static void draw (menu_t *menu, surface_t *d) {
     if (!image) {
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
@@ -73,15 +73,13 @@ static void draw (menu_t *menu, surface_t *d) {
         if (hint_until_ms == 0) {
             hint_until_ms = get_ticks_ms() + HINT_MS;
         }
-        rdpq_attach_clear(d, NULL);
+        canvas_begin(d);
+        canvas_fill(0, 0, d->width, d->height, RGBA32(0x00, 0x00, 0x00, 0xFF));
 
         uint16_t x = (d->width / 2) - (image->width / 2);
         uint16_t y = (d->height / 2) - (image->height / 2);
 
-        rdpq_mode_push();
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(image, x, y, NULL);
-        rdpq_mode_pop();
+        canvas_image(image, x, y, NULL);
 
         if (show_message) {
             ui_components_messagebox_draw(
@@ -92,14 +90,11 @@ static void draw (menu_t *menu, surface_t *d) {
             ui_components_messagebox_draw("Saving the background...");
         } else if (get_ticks_ms() < hint_until_ms) {
             ui_components_box_draw(VISIBLE_AREA_X0, HINT_Y, VISIBLE_AREA_X1, HINT_Y + 28, RGBA32(0x00, 0x00, 0x00, 0xFF));
-            rdpq_text_print(
-                &(rdpq_textparms_t) { .width = VISIBLE_AREA_WIDTH, .align = ALIGN_CENTER },
-                FNT_DEFAULT, VISIBLE_AREA_X0, HINT_Y + 19, "A: Use as background        B: Back"
-            );
+            canvas_line(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, HINT_Y + 5, VISIBLE_AREA_WIDTH, "A: Use as background        B: Back", NULL);
         }
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void deinit (menu_t *menu) {

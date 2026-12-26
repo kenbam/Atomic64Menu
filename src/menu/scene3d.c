@@ -12,6 +12,7 @@
 #define CAMERA_DISTANCE (4.5f)
 #define FOCAL_LENGTH    (1080.0f)   // In pixels
 #define POINTS_MAX      (16)
+#define SMALL_AREA      (3000.0f)   // Twice the pixels of the first triangle
 #define TILE_WIDTH      (40)        // As much of an image as fits in the texture memory
 #define TILE_HEIGHT     (44)
 #define MIRROR_LIGHT    (0.30f)
@@ -21,6 +22,7 @@ typedef struct {
     float x, y;
     float shade[4];
     float s, t, inv_w;
+    bool hidden;        // Below the screen, or where the reflection has ended
 } vertex_t;
 
 static const rdpq_trifmt_t format_plain = { .pos_offset = 0, .shade_offset = 2, .tex_offset = -1, .z_offset = -1 };
@@ -33,7 +35,8 @@ const material_t scene3d_glossy = { .ambient = 0.34f, .diffuse = 0.72f, .shine =
 static material_t material;
 static float camera_sin = 0.0f;
 static float camera_cos = 1.0f;
-static float center_y = 240.0f;
+static float center_x = 320.0f, center_y = 240.0f;
+static float screen_height = 480.0f;
 static bool mirrored = false;
 static float mirror_y;
 
@@ -65,27 +68,34 @@ static vec3_t to_camera (vec3_t p) {
 }
 
 static void place (vertex_t *v, vec3_t world) {
+    v->hidden = false;
     if (mirrored) {
+        v->hidden = world.y - mirror_y > MIRROR_DEPTH;
         world.y = (2.0f * mirror_y) - world.y;
     }
     vec3_t p = to_camera(world);
     v->inv_w = 1.0f / (CAMERA_DISTANCE - p.z);
-    v->x = (display_get_width() / 2) + (p.x * FOCAL_LENGTH * v->inv_w);
+    v->x = center_x + (p.x * FOCAL_LENGTH * v->inv_w);
     v->y = center_y - (p.y * FOCAL_LENGTH * v->inv_w);
+    v->hidden = v->hidden || v->y > screen_height;
+}
+
+/** Twice the pixels of a triangle, negative when it is seen from behind. */
+static float get_area (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
+    float area = ((b->x - a->x) * (c->y - a->y)) - ((c->x - a->x) * (b->y - a->y));
+    return mirrored ? area : -area;
 }
 
 static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
-    float area = ((b->x - a->x) * (c->y - a->y)) - ((c->x - a->x) * (b->y - a->y));
-    return mirrored ? area > 0.0f : area < 0.0f;
+    return get_area(a, b, c) > 0.0f;
 }
 
 /** Light from one lamp at the top left, with a highlight that moves over the surface. */
 static void get_light (vec3_t world, vec3_t normal, float *diffuse, float *shine) {
     *diffuse = material.ambient + (material.diffuse * fmaxf(0.0f, dot(normal, light)));
     vec3_t eye = { -world.x, (CAMERA_DISTANCE * camera_sin) - world.y, (CAMERA_DISTANCE * camera_cos) - world.z };
-    vec3_t half = { eye.x, eye.y, eye.z };
     float scale = 1.0f / sqrtf(dot(eye, eye));
-    half = (vec3_t) { (half.x * scale) + light.x, (half.y * scale) + light.y, (half.z * scale) + light.z };
+    vec3_t half = { (eye.x * scale) + light.x, (eye.y * scale) + light.y, (eye.z * scale) + light.z };
     float h = fmaxf(0.0f, dot(normal, half)) / sqrtf(dot(half, half));
     for (int i = 0; i < material.sharpness; i++) {
         h *= h;
@@ -111,14 +121,31 @@ pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float 
     return pose;
 }
 
-void scene3d_set_camera (float down, float screen_y) {
+void scene3d_set_camera (float down, float screen_x, float screen_y) {
     camera_sin = sinf(down);
     camera_cos = cosf(down);
+    center_x = screen_x;
     center_y = screen_y;
+    screen_height = display_get_height();
 }
 
 void scene3d_set_material (const material_t *new_material) {
     material = *new_material;
+}
+
+float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal) {
+    vec3_t p = to_world(pose, point);
+    vec3_t n = rotate(pose, normal);
+    if (mirrored) {
+        p.y = (2.0f * mirror_y) - p.y;
+        n.y = -n.y;
+    }
+    vec3_t eye = { -p.x, (CAMERA_DISTANCE * camera_sin) - p.y, (CAMERA_DISTANCE * camera_cos) - p.z };
+    return dot(n, eye) / sqrtf(dot(eye, eye));
+}
+
+bool scene3d_is_mirrored (void) {
+    return mirrored;
 }
 
 void scene3d_mirror (bool enabled, float floor_y) {
@@ -175,26 +202,57 @@ void scene3d_begin_shadow (void) {
     rdpq_mode_dithering(DITHER_BAYER_BAYER);
 }
 
+typedef struct {
+    vertex_t v;
+    vec3_t world;
+    const vec3_t *normal;
+    color_t color;
+    bool lit;
+} grid_point_t;
+
+/** Many points are on the far side, so the light is computed when a point is needed. */
+static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_t *b, grid_point_t *c) {
+    if (!is_visible(&a->v, &b->v, &c->v) || (a->v.hidden && b->v.hidden && c->v.hidden)) {
+        return;
+    }
+    grid_point_t *points[3] = { a, b, c };
+    for (int i = 0; i < 3; i++) {
+        grid_point_t *p = points[i];
+        if (!p->lit) {
+            float diffuse = 1.0f, shine = 0.0f;
+            if (dot(*p->normal, *p->normal) > 0.0f) {
+                get_light(p->world, rotate(pose, *p->normal), &diffuse, &shine);
+            }
+            set_shade(&p->v, p->color, diffuse, shine);
+            p->lit = true;
+        }
+    }
+    rdpq_triangle(&format_plain, (float *)&a->v, (float *)&b->v, (float *)&c->v);
+}
+
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color) {
-    vertex_t line[2][columns];
+    scene3d_grid_fade(pose, points, columns, rows, color, color);
+}
+
+void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t first, color_t last) {
+    grid_point_t line[2][columns];
     for (int row = 0; row < rows; row++) {
-        vertex_t *now = line[row & 1], *above = line[(row & 1) ^ 1];
+        grid_point_t *now = line[row & 1], *above = line[(row & 1) ^ 1];
+        #define FADE(c) (first.c + (((last.c - first.c) * row) / (rows - 1)))
+        color_t color = RGBA32(FADE(r), FADE(g), FADE(b), FADE(a));
+        #undef FADE
         for (int i = 0; i < columns; i++) {
             const surface_point_t *p = &points[(row * columns) + i];
-            vec3_t world = to_world(pose, p->position);
-            float diffuse, shine;
-            get_light(world, rotate(pose, p->normal), &diffuse, &shine);
-            place(&now[i], world);
-            set_shade(&now[i], color, diffuse, shine);
+            now[i].world = to_world(pose, p->position);
+            now[i].normal = &p->normal;
+            now[i].color = color;
+            now[i].lit = false;
+            place(&now[i].v, now[i].world);
         }
         for (int i = 0; row > 0 && i < columns - 1; i++) {
             // Two tests, because one of the triangles can be empty
-            if (is_visible(&above[i], &now[i], &above[i + 1])) {
-                rdpq_triangle(&format_plain, (float *)&above[i], (float *)&now[i], (float *)&above[i + 1]);
-            }
-            if (is_visible(&above[i + 1], &now[i], &now[i + 1])) {
-                rdpq_triangle(&format_plain, (float *)&above[i + 1], (float *)&now[i], (float *)&now[i + 1]);
-            }
+            draw_grid_triangle(pose, &above[i], &now[i], &above[i + 1]);
+            draw_grid_triangle(pose, &above[i + 1], &now[i], &now[i + 1]);
         }
     }
 }
@@ -235,6 +293,41 @@ void scene3d_fan (const pose_t *pose, const surface_point_t *points, int count, 
     }
 }
 
+void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
+    vertex_t v[POINTS_MAX];
+    vec3_t world[POINTS_MAX];
+    bool hidden = true, small = false;
+    assert(count <= POINTS_MAX);
+    for (int i = 0; i < count; i++) {
+        world[i] = to_world(pose, points[i]);
+        place(&v[i], world[i]);
+        hidden = hidden && v[i].hidden;
+        if (i == 2) {
+            float area = get_area(&v[0], &v[1], &v[2]);
+            if (area <= 0.0f) {
+                return;
+            }
+            // The light is about the same everywhere on a small one.
+            small = area < SMALL_AREA;
+        }
+    }
+    if (hidden) {
+        return;
+    }
+    bool lit = dot(normal, normal) > 0.0f;
+    normal = rotate(pose, normal);
+    float diffuse = 1.0f, shine = 0.0f;
+    for (int i = 0; i < count; i++) {
+        if (lit && (i == 0 || !small)) {
+            get_light(world[i], normal, &diffuse, &shine);
+        }
+        set_shade(&v[i], color, diffuse, shine);
+    }
+    for (int i = 1; i < count - 1; i++) {
+        rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
+    }
+}
+
 void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t normal, color_t color) {
     vec3_t d = { b.x - a.x, b.y - a.y, b.z - a.z };
     vec3_t side = { (normal.y * d.z) - (normal.z * d.y), (normal.z * d.x) - (normal.x * d.z), (normal.x * d.y) - (normal.y * d.x) };
@@ -246,25 +339,11 @@ void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t n
     }, 4, normal, color);
 }
 
-void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
-    vertex_t v[POINTS_MAX];
-    assert(count <= POINTS_MAX);
-    bool lit = dot(normal, normal) > 0.0f;
-    normal = rotate(pose, normal);
-    for (int i = 0; i < count; i++) {
-        vec3_t world = to_world(pose, points[i]);
-        place(&v[i], world);
-        float diffuse = 1.0f, shine = 0.0f;
-        if (lit) {
-            get_light(world, normal, &diffuse, &shine);
-        }
-        set_shade(&v[i], color, diffuse, shine);
-    }
-    if (!is_visible(&v[0], &v[1], &v[2])) {
-        return;
-    }
-    for (int i = 1; i < count - 1; i++) {
-        rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
+void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float y1, float z, color_t color) {
+    if (z > 0) {
+        scene3d_polygon(pose, (vec3_t[]) { { x0, y0, z }, { x1, y0, z }, { x1, y1, z }, { x0, y1, z } }, 4, (vec3_t) { 0, 0, 1 }, color);
+    } else {
+        scene3d_polygon(pose, (vec3_t[]) { { x1, y0, z }, { x0, y0, z }, { x0, y1, z }, { x1, y1, z } }, 4, (vec3_t) { 0, 0, -1 }, color);
     }
 }
 
@@ -313,6 +392,9 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
         uint8_t level = fminf(255.0f, light_here * 255.0f);
         rdpq_set_prim_color(RGBA32(level, level, level, 255));
         for (int column = 0; column < columns; column++) {
+            if (above[column].hidden && above[column + 1].hidden && now[column].hidden && now[column + 1].hidden) {
+                continue;
+            }
             int left = now[column].s, top = above[0].t;
             rdpq_tex_upload_sub(TILE0, image, NULL, left, top,
                 MIN((int)now[column + 1].s + 1, image->width), MIN(t + 1, image->height));
@@ -325,7 +407,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
 vec3_t scene3d_from_screen (float x, float y) {
     const float scale = CAMERA_DISTANCE / FOCAL_LENGTH;
     float up = (center_y - y) * scale;
-    return (vec3_t) { (x - (display_get_width() / 2)) * scale, up * camera_cos, -up * camera_sin };
+    return (vec3_t) { (x - center_x) * scale, up * camera_cos, -up * camera_sin };
 }
 
 void scene3d_project (const pose_t *pose, vec3_t point, float *x, float *y) {

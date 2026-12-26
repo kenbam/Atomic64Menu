@@ -1,0 +1,98 @@
+/**
+ * @file damage.c
+ * @brief Finding the parts of a picture that changed
+ * @ingroup menu
+ */
+
+#include "damage.h"
+
+#define EXTRA_PIXELS    (2000)      // What setting up another area costs, about
+
+static int size (const area_t *area) {
+    return (area->x1 - area->x0) * (area->y1 - area->y0);
+}
+
+area_t area_join (const area_t *a, const area_t *b) {
+    return (area_t) {
+        .x0 = a->x0 < b->x0 ? a->x0 : b->x0,
+        .y0 = a->y0 < b->y0 ? a->y0 : b->y0,
+        .x1 = a->x1 > b->x1 ? a->x1 : b->x1,
+        .y1 = a->y1 > b->y1 ? a->y1 : b->y1,
+    };
+}
+
+bool area_intersect (area_t *area, const area_t *other) {
+    area->x0 = area->x0 > other->x0 ? area->x0 : other->x0;
+    area->y0 = area->y0 > other->y0 ? area->y0 : other->y0;
+    area->x1 = area->x1 < other->x1 ? area->x1 : other->x1;
+    area->y1 = area->y1 < other->y1 ? area->y1 : other->y1;
+    return area->x0 < area->x1 && area->y0 < area->y1;
+}
+
+void damage_add (damage_t *damage, area_t area) {
+    while (true) {
+        int best = -1;
+        int best_extra = 0;
+        for (int i = 0; i < damage->count; i++) {
+            area_t joined = area_join(&damage->areas[i], &area);
+            int extra = size(&joined) - size(&damage->areas[i]) - size(&area);
+            if (best < 0 || extra < best_extra) {
+                best = i;
+                best_extra = extra;
+            }
+        }
+        if (best < 0 || (best_extra > EXTRA_PIXELS && damage->count < DAMAGE_AREAS_MAX)) {
+            damage->areas[damage->count++] = area;
+            return;
+        }
+        // The larger area may now be close to another one.
+        area = area_join(&damage->areas[best], &area);
+        damage->areas[best] = damage->areas[--damage->count];
+    }
+}
+
+static bool is_same (const drawn_t *a, const drawn_t *b) {
+    return a->hash == b->hash && a->area.x0 == b->area.x0 && a->area.y0 == b->area.y0 &&
+        a->area.x1 == b->area.x1 && a->area.y1 == b->area.y1;
+}
+
+static int find (const drawn_t *wanted, const drawn_t *list, int first, int count) {
+    for (int i = first; i < count; i++) {
+        if (is_same(wanted, &list[i])) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void damage_find (damage_t *damage, const drawn_t *before, int before_count, const drawn_t *after, int after_count) {
+    // What is left out of the damage is in both lists in the same order, so it gives the same pixels.
+    int i = 0, j = 0;
+    while (i < before_count && j < after_count) {
+        if (is_same(&before[i], &after[j])) {
+            i++;
+            j++;
+            continue;
+        }
+        int in_before = find(&after[j], before, i + 1, before_count);
+        int in_after = find(&before[i], after, j + 1, after_count);
+        if (in_before >= 0 && (in_after < 0 || in_before - i <= in_after - j)) {
+            while (i < in_before) {
+                damage_add(damage, before[i++].area);
+            }
+        } else if (in_after >= 0) {
+            while (j < in_after) {
+                damage_add(damage, after[j++].area);
+            }
+        } else {
+            damage_add(damage, before[i++].area);
+            damage_add(damage, after[j++].area);
+        }
+    }
+    while (i < before_count) {
+        damage_add(damage, before[i++].area);
+    }
+    while (j < after_count) {
+        damage_add(damage, after[j++].area);
+    }
+}

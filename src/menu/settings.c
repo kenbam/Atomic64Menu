@@ -25,16 +25,13 @@ static settings_t init = {
     .ui_theme = 0,
     .text_panel_enabled = true,
     .text_panel_alpha = 112,
+    .objects_3d_enabled = true,
     .soundfx_enabled = false,
     .bgm_file = "",
     .screensaver_style = SCREENSAVER_STYLE_DVD,
     .screensaver_logo_file = "",
-    .screensaver_smooth_mode = false,
     .screensaver_wait_seconds = 30,
-    .screensaver_margin_left = 2,
-    .screensaver_margin_right = 0,
-    .screensaver_margin_top = 16,
-    .screensaver_margin_bottom = 16,
+    .screensaver_crt_border = false,
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     .rom_autoload_enabled = false,
     .rom_autoload_path = "",
@@ -110,34 +107,21 @@ void settings_load (settings_t *settings) {
         text_panel_alpha = 255;
     }
     settings->text_panel_alpha = (uint8_t)text_panel_alpha;
+    settings->objects_3d_enabled = mini_get_bool(ini, "menu", "objects_3d_enabled", init.objects_3d_enabled);
     settings->soundfx_enabled = mini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
     load_string(&settings->bgm_file, ini, "menu", "bgm_file", init.bgm_file);
     settings->screensaver_style = mini_get_int(ini, "menu", "screensaver_style", init.screensaver_style);
-    if (settings->screensaver_style < SCREENSAVER_STYLE_DVD || settings->screensaver_style > SCREENSAVER_STYLE_MYSTIFY_GL) {
+    if (settings->screensaver_style < SCREENSAVER_STYLE_DVD || settings->screensaver_style > SCREENSAVER_STYLE_MYSTIFY) {
         settings->screensaver_style = init.screensaver_style;
+    } else if (settings->screensaver_style == SCREENSAVER_STYLE_PIPES_OLD) {
+        settings->screensaver_style = SCREENSAVER_STYLE_PIPES;
     }
     load_string(&settings->screensaver_logo_file, ini, "menu", "screensaver_logo_file", init.screensaver_logo_file);
-    settings->screensaver_smooth_mode = mini_get_bool(ini, "menu", "screensaver_smooth_mode", init.screensaver_smooth_mode);
     int screensaver_wait_seconds = mini_get_int(ini, "menu", "screensaver_wait_seconds", init.screensaver_wait_seconds);
     if (screensaver_wait_seconds < 5) screensaver_wait_seconds = 5;
     if (screensaver_wait_seconds > 300) screensaver_wait_seconds = 300;
     settings->screensaver_wait_seconds = (uint16_t)screensaver_wait_seconds;
-    int margin_left = mini_get_int(ini, "menu", "screensaver_margin_left", init.screensaver_margin_left);
-    int margin_right = mini_get_int(ini, "menu", "screensaver_margin_right", init.screensaver_margin_right);
-    int margin_top = mini_get_int(ini, "menu", "screensaver_margin_top", init.screensaver_margin_top);
-    int margin_bottom = mini_get_int(ini, "menu", "screensaver_margin_bottom", init.screensaver_margin_bottom);
-    if (margin_left < 0) margin_left = 0;
-    if (margin_left > 64) margin_left = 64;
-    if (margin_right < 0) margin_right = 0;
-    if (margin_right > 64) margin_right = 64;
-    if (margin_top < 0) margin_top = 0;
-    if (margin_top > 64) margin_top = 64;
-    if (margin_bottom < 0) margin_bottom = 0;
-    if (margin_bottom > 64) margin_bottom = 64;
-    settings->screensaver_margin_left = (uint8_t)margin_left;
-    settings->screensaver_margin_right = (uint8_t)margin_right;
-    settings->screensaver_margin_top = (uint8_t)margin_top;
-    settings->screensaver_margin_bottom = (uint8_t)margin_bottom;
+    settings->screensaver_crt_border = mini_get_bool(ini, "menu", "screensaver_crt_border", init.screensaver_crt_border);
 
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     settings->rom_autoload_enabled = mini_get_bool(ini, "menu", "autoload_rom_enabled", init.rom_autoload_enabled);
@@ -204,16 +188,13 @@ void settings_save (settings_t *settings) {
     mini_set_int(ini, "menu", "ui_theme", settings->ui_theme);
     mini_set_bool(ini, "menu", "text_panel_enabled", settings->text_panel_enabled);
     mini_set_int(ini, "menu", "text_panel_alpha", settings->text_panel_alpha);
+    mini_set_bool(ini, "menu", "objects_3d_enabled", settings->objects_3d_enabled);
     mini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     mini_set_string(ini, "menu", "bgm_file", settings->bgm_file ? settings->bgm_file : "");
     mini_set_int(ini, "menu", "screensaver_style", settings->screensaver_style);
     mini_set_string(ini, "menu", "screensaver_logo_file", settings->screensaver_logo_file ? settings->screensaver_logo_file : "");
-    mini_set_bool(ini, "menu", "screensaver_smooth_mode", settings->screensaver_smooth_mode);
     mini_set_int(ini, "menu", "screensaver_wait_seconds", settings->screensaver_wait_seconds);
-    mini_set_int(ini, "menu", "screensaver_margin_left", settings->screensaver_margin_left);
-    mini_set_int(ini, "menu", "screensaver_margin_right", settings->screensaver_margin_right);
-    mini_set_int(ini, "menu", "screensaver_margin_top", settings->screensaver_margin_top);
-    mini_set_int(ini, "menu", "screensaver_margin_bottom", settings->screensaver_margin_bottom);
+    mini_set_bool(ini, "menu", "screensaver_crt_border", settings->screensaver_crt_border);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     mini_set_bool(ini, "menu", "autoload_rom_enabled", settings->rom_autoload_enabled);
     mini_set_string(ini, "autoload", "rom_path", settings->rom_autoload_path);
