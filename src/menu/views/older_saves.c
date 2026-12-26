@@ -9,6 +9,7 @@
 #include <libdragon.h>
 
 #include "../save_history.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "pak_ui.h"
@@ -65,6 +66,9 @@ static bool can_restore (void) {
 }
 
 static void process (menu_t *menu) {
+    if (asked) {
+        screensaver_keep_awake();
+    }
     if (message) {
         if (menu->actions.enter || menu->actions.back) {
             message = NULL;

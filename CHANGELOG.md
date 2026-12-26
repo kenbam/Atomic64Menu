@@ -22,6 +22,17 @@ built from latest commit on main branch.
 	- The search covers all games and their titles. The grid works in every folder and takes its covers from one file.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 
+	- "Start on" chooses the tab after turning on. After a game, that game is selected.
+	- `L` in the top folder picks a random game from the whole library.
+	- Games go in the favorites from every list, with `R`.
+
+- **Settings and menus**
+	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
+	- The menu of the `Start` button is shorter, and opens over every tab.
+	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself.
+	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
+	- A manual opens on the page where it was closed.
+
 - **Cheats, mods and 64DD**
 	- Cheats are chosen from a list and the game starts from there. The cheat engine is new and supports games with a 6101 CIC.
 	- The cheats people want most are at the top of the list, and the game page says what A starts.

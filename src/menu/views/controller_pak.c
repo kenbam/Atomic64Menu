@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "pak_ui.h"
 #include "views.h"
@@ -89,7 +90,7 @@ static void process (menu_t *menu) {
 
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.go_left || menu->actions.go_right) {
         pak_ui_reader_move(menu->actions.go_right ? 1 : -1);
         selected = 0;
@@ -244,6 +245,9 @@ void view_controller_pak_display (menu_t *menu, surface_t *display) {
     pak_ui_reader_poll();
     if (selected >= pak_ui_reader()->contents.count) {
         selected = 0;
+    }
+    if (asked || pak_ui_reader()->state == PAK_SLOT_READING) {
+        screensaver_keep_awake();
     }
     process(menu);
     draw(display);
