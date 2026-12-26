@@ -336,14 +336,14 @@ static void move_colors (void) {
 }
 
 /** The plastic of games without a cover, and of folders: the colors one could buy. */
-static color_t pick_color (int game, const char *name, bool has_cover, color_t color) {
+static color_t pick_color (int game, const char *name, color_t color) {
     static const color_t sold[] = {
         { 0, 140, 92, 255 }, { 0, 146, 206, 255 }, { 116, 56, 168, 255 }, { 236, 104, 16, 255 }, { 74, 78, 88, 255 }, { 218, 38, 70, 255 },
     };
     if (strstr(name, "Zelda")) {
         return gold;
     }
-    return has_cover ? color : sold[look_hash(name) % (sizeof(sold) / sizeof(sold[0]))];
+    return look_has_cover_color(game) ? color : sold[look_hash(name) % (sizeof(sold) / sizeof(sold[0]))];
 }
 
 static void want_color (const look_art_t *art, float x) {
@@ -352,7 +352,7 @@ static void want_color (const look_art_t *art, float x) {
         shell.wanted = shell.to;
         return;
     }
-    color_t color = pick_color(art->game, art->name, art->cover != NULL, art->color);
+    color_t color = pick_color(art->game, art->name, art->color);
     if (!is_same(color, shell.wanted)) {
         shell.wanted = color;
         shell.wait = shell.wanted_for < BUSY ? FLOW_WAIT_BUSY : FLOW_WAIT;
@@ -701,7 +701,7 @@ static void draw_label_text (area_t label, const char *name) {
 /** Without a cover: its name on the label of a see-through one. */
 static void draw_cartridge (const look_art_t *a, const char *label_text, float x, float y, float w, float light) {
     float h = w * 76 / 112;
-    color_t color = pick_color(a->game, a->name, false, a->color);
+    color_t color = pick_color(a->game, a->name, a->color);
     look_tint(look_image_get(CARTRIDGE), look_area(x - (w / 2), y - (h / 2), w, h), false, shade(color, 0.08f * light), look_mix(black, look_mix(color, white, 0.30f), light));
     color_t label_color = look_mix(black, paper, light);
     area_t label = look_area(x - (w * 0.335f), y - (h * 0.355f), w * 0.67f, h * 0.71f);
@@ -791,7 +791,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     bool is_dim = !selected && (t->y < selected_shelf_y || t->y > selected_shelf_y + 158);
     if (selected) {
         want_color(t, x);
-        color_t color = pick_color(t->game, t->name, t->cover != NULL, t->color);
+        color_t color = pick_color(t->game, t->name, t->color);
         look_light(look_image_get(GLOW), (area_t) { area.x0 - 30, area.y0 - 26, area.x1 + 30, area.y1 + 26 }, RGBA32(MIN(255, color.r + 70), MIN(255, color.g + 70), MIN(255, color.b + 70), 220));
     }
     if (!t->cover) {

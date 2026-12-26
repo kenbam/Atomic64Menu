@@ -245,6 +245,10 @@ void look_covers_trim (void) {
     }
 }
 
+bool look_has_cover_color (int game) {
+    return get_color(game) > NO_COVER;
+}
+
 color_t look_color (int game, const char *name) {
     static const color_t plain[] = {
         { 118, 74, 190, 255 }, { 44, 128, 196, 255 }, { 46, 148, 96, 255 }, { 206, 96, 40, 255 }, { 190, 48, 70, 255 }, { 96, 104, 124, 255 },

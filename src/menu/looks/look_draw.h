@@ -39,6 +39,9 @@ void look_covers_trim (void);
 /** @brief The color that stands out on the cover, or one made from the name. */
 color_t look_color (int game, const char *name);
 
+/** @brief Whether look_color() is the one of the cover, which is kept when the cover isn't. */
+bool look_has_cover_color (int game);
+
 /** @brief One of look_t.images, or NULL. */
 const surface_t *look_image_get (int index);
 
