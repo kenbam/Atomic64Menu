@@ -5,6 +5,7 @@
  */
 
 #include <stddef.h>
+#include <string.h>
 #include <libcart/cart.h>
 #include <libdragon.h>
 #include <usb.h>
@@ -41,6 +42,11 @@ static bool cart_memory_reserved = false;
 
 /** Debug output to USB goes through the last 8 MB of cartridge memory, where a large game has its data. */
 char __wrap_usb_write (int type, const void *data, int size) {
+    // libdragon prints this from an interrupt, possibly while the card is being read with the same registers.
+    static const char interrupt_text[] = "VI WARNING";
+    if (size > (int)sizeof(interrupt_text) && memcmp(data, interrupt_text, sizeof(interrupt_text) - 1) == 0) {
+        return 0;
+    }
     return cart_memory_reserved ? 0 : __real_usb_write(type, data, size);
 }
 
