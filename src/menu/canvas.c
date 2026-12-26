@@ -18,6 +18,8 @@
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
+#define COVERS_MAX          (24)        // Looked at for what they hide of the background
+#define COVER_PIXELS_MIN    (1000)
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
@@ -330,7 +332,15 @@ static void remember (content_t *content, int new_count) {
     memcpy(content->drawn, drawn, new_count * sizeof(drawn_t));
 }
 
+typedef struct {
+    surface_t image;
+    float x, y;
+    bool scaled;
+    rdpq_blitparms_t parms;
+} image_t;
+
 static void draw_fill (const void *arg, const area_t *part);
+static void draw_image (const void *arg, const area_t *part);
 
 /** The fill that is all one sees of the background in this area, or -1. It is much faster than copying the background. */
 static int find_plain_fill (const area_t *part, int background_count) {
@@ -346,18 +356,40 @@ static int find_plain_fill (const area_t *part, int background_count) {
     return -1;
 }
 
+static bool is_opaque (const command_t *command) {
+    return command->draw == draw_fill || (command->draw == draw_image && !((const image_t *)command->data)->scaled);
+}
+
+/** The background, except for what gets covered anyway, like behind the rows of a list. */
+static void draw_background (const area_t *part, int background_count, int last) {
+    area_t covers[COVERS_MAX];
+    int cover_count = 0;
+    for (int i = background_count; i < last && cover_count < COVERS_MAX; i++) {
+        area_t area = drawn[i].area;
+        if (is_opaque(&commands[i]) && area_intersect(&area, part) && (area.x1 - area.x0) * (area.y1 - area.y0) >= COVER_PIXELS_MIN) {
+            covers[cover_count++] = area;
+        }
+    }
+    area_t areas[DAMAGE_AREAS_MAX];
+    int area_count = damage_uncovered(*part, covers, cover_count, areas);
+    for (int i = 0; i < area_count; i++) {
+        const area_t *area = &areas[i];
+        int plain = find_plain_fill(area, background_count);
+        if (plain >= 0) {
+            run(&commands[plain], area, area);
+        } else {
+            rdpq_set_scissor(area->x0, area->y0, area->x1, area->y1);
+            copy_image(&background, 0, 0, area);
+        }
+    }
+}
+
 static void draw_damage (const damage_t *damage, int first, int last) {
     for (int i = 0; i < damage->count; i++) {
         const area_t *part = &damage->areas[i];
         check_recording();
         if (first > 0) {
-            int plain = find_plain_fill(part, first);
-            if (plain >= 0) {
-                run(&commands[plain], part, part);
-            } else {
-                rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
-                copy_image(&background, 0, 0, part);
-            }
+            draw_background(part, first, last);
         }
         for (int j = first; j < last; j++) {
             run(&commands[j], &drawn[j].area, part);
@@ -532,6 +564,27 @@ void canvas_forget (void) {
     background_content.known = false;
 }
 
+bool canvas_has_background (void) {
+    return background.buffer != NULL;
+}
+
+surface_t canvas_borrow_background (void) {
+    rspq_wait();
+    surface_t lent = background;
+    background = (surface_t) { 0 };
+    background_failed = true;
+    canvas_forget();
+    return lent;
+}
+
+void canvas_return_background (surface_t lent) {
+    rspq_wait();
+    surface_free(&background);
+    background = lent;
+    background_failed = false;
+    canvas_forget();
+}
+
 void canvas_keep_background (bool keep) {
     if (!keep) {
         rspq_wait();
@@ -662,13 +715,6 @@ void canvas_blend (int x0, int y0, int x1, int y1, color_t color) {
     canvas_custom((area_t) { x0, y0, x1, y1 }, draw_blend, &color, sizeof(color));
 }
 
-typedef struct {
-    surface_t image;
-    float x, y;
-    rdpq_blitparms_t parms;
-    bool scaled;
-} image_t;
-
 static void draw_image (const void *arg, const area_t *part) {
     const image_t *it = arg;
     if (!it->scaled) {
@@ -752,9 +798,16 @@ void canvas_end_picture (void) {
     picture.surface = NULL;
 }
 
-void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash) {
+/** Without the pixels that are still like in a fill with alpha 0. */
+static void draw_see_through (const void *arg, const area_t *part) {
+    const image_t *it = arg;
+    rdpq_set_mode_copy(true);
+    strips_copy(&it->image, part, part->x0 - it->x, part->y0 - it->y);
+}
+
+void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash, bool see_through) {
     area_t area = { x, y, x + surface->width, y + surface->height };
-    image_t *it = add(draw_image, &area, sizeof(image_t));
+    image_t *it = add(see_through ? draw_see_through : draw_image, &area, sizeof(image_t));
     if (it) {
         memset(it, 0, sizeof(*it));
         it->image = *surface;

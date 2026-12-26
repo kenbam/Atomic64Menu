@@ -69,20 +69,23 @@ static mp3player_err_t load_file (char *path) {
     return file_exists(path) ? mp3player_load(path) : MP3PLAYER_ERR_NO_FILE;
 }
 
+static mp3player_err_t open_player (void) {
+    mp3player_err_t err = player_open ? MP3PLAYER_OK : mp3player_init();
+    player_open = err == MP3PLAYER_OK;
+    return err;
+}
+
 static mp3player_err_t load_song (const menu_t *menu, const char *file) {
-    if (!player_open) {
-        mp3player_err_t err = mp3player_init();
-        if (err != MP3PLAYER_OK) {
-            return err;
-        }
-        player_open = true;
+    mp3player_err_t err = open_player();
+    if (err != MP3PLAYER_OK) {
+        return err;
     }
 
     char *path = path_resolve(menu->storage_prefix, menu->storage_prefix, file);
     if (!path) {
         return MP3PLAYER_ERR_NO_FILE;
     }
-    mp3player_err_t err = load_file(path);
+    err = load_file(path);
     char *extension = strrchr(path, '.');
     if (err != MP3PLAYER_OK && extension && strcasecmp(extension, ".wav64") == 0) {
         // The file it was converted from usually sits next to it.

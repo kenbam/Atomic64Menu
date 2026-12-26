@@ -93,7 +93,60 @@ static void test_areas (void) {
     assert(damage.count == 2);
 }
 
+static area_t random_area (void) {
+    return random_drawn().area;
+}
+
+static void test_random_covers (void) {
+    for (int step = 0; step < 100000; step++) {
+        area_t area = random_area(), covers[10], out[DAMAGE_AREAS_MAX];
+        int count = rand() % 11;
+        for (int i = 0; i < count; i++) {
+            covers[i] = random_area();
+        }
+        uint8_t seen[HEIGHT][WIDTH] = { 0 };
+        int found = damage_uncovered(area, covers, count, out);
+        assert(found <= DAMAGE_AREAS_MAX);
+        for (int i = 0; i < found; i++) {
+            assert(out[i].x0 < out[i].x1 && out[i].y0 < out[i].y1);
+            for (int y = out[i].y0; y < out[i].y1; y++) {
+                for (int x = out[i].x0; x < out[i].x1; x++) {
+                    assert(seen[y][x]++ == 0);
+                    assert(x >= area.x0 && x < area.x1 && y >= area.y0 && y < area.y1);
+                }
+            }
+        }
+        for (int i = 0; i < count; i++) {
+            for (int y = covers[i].y0; y < covers[i].y1; y++) {
+                memset(&seen[y][covers[i].x0], 1, covers[i].x1 - covers[i].x0);
+            }
+        }
+        for (int y = area.y0; y < area.y1; y++) {
+            for (int x = area.x0; x < area.x1; x++) {
+                assert(seen[y][x]);
+            }
+        }
+    }
+}
+
+static void test_list_covers (void) {
+    // A list with its selected row in the middle: a strip at each side, and the place of the selected row
+    area_t covers[14], out[DAMAGE_AREAS_MAX];
+    for (int i = 0; i < 14; i++) {
+        int y = i < 6 ? i * 24 : (i * 24) + 40;
+        covers[i] = (area_t) { 30 + (i % 3), y, 404 + (i % 3), y + 24 };
+    }
+    int found = damage_uncovered((area_t) { 20, 0, 430, 376 }, covers, 14, out);
+    int pixels = 0;
+    for (int i = 0; i < found; i++) {
+        pixels += size(&out[i]);
+    }
+    assert(found == 5 && pixels < (40 * 410) + (336 * 40));
+}
+
 int main (void) {
+    test_random_covers();
+    test_list_covers();
     test_no_change();
     test_areas();
     test_random_changes();

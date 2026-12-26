@@ -934,7 +934,7 @@ index ef6464d..407bea8 100644
      } else {
          let mut data = u32::from_be_bytes(
 diff --git a/src/device/memory.rs b/src/device/memory.rs
-index 7e6498a..44e3280 100644
+index 7e6498a..5fcb04a 100644
 --- a/src/device/memory.rs
 +++ b/src/device/memory.rs
 @@ -83,6 +83,29 @@ pub fn translate_address(
@@ -967,6 +967,51 @@ index 7e6498a..44e3280 100644
  // Uncached CPU write costs (n64-systembench: RDRAM U32W, RCP I/O W)
  fn write_cycles(phys_address: u64) -> u64 {
      match phys_address as usize {
+@@ -98,7 +121,7 @@ pub fn data_read(
+     access_size: AccessSize,
+     cached: Option<u64>,
+ ) -> u32 {
+-    if let Some(virt_address) = cached {
++    let value = if let Some(virt_address) = cached {
+         device::cache::dcache_read(device, virt_address, phys_address)
+     } else {
+         device.memory.memory_map_read[(phys_address >> 16) as usize](
+@@ -106,7 +129,11 @@ pub fn data_read(
+             phys_address,
+             access_size,
+         )
++    };
++    if phys_address < 0x400 {
++        crate::testrig::low_read(device, "CPU", phys_address as u32, value);
+     }
++    value
+ }
+ 
+ pub fn data_write(
+diff --git a/src/device/pi.rs b/src/device/pi.rs
+index dea4bf3..2c7f5c7 100644
+--- a/src/device/pi.rs
++++ b/src/device/pi.rs
+@@ -67,6 +67,9 @@ fn dma_read(device: &mut device::Device) {
+ 
+     // check RDP before PI reads from RDRAM
+     ui::video::check_rdram_read(dram_addr, length);
++    if dram_addr < 0x400 {
++        crate::testrig::low_read(device, "PI", dram_addr, length);
++    }
+ 
+     let cycles = (handler.read)(device, cart_addr, dram_addr, length);
+ 
+@@ -96,6 +99,9 @@ fn dma_write(device: &mut device::Device) {
+ 
+     // check RDP before PI writes to RDRAM
+     ui::video::check_rdram_write(dram_addr, length);
++    if cart_addr == 0x10001000 && length >= 0x100000 {
++        crate::testrig::low_start(device);
++    }
+ 
+     let cycles = (handler.write)(device, cart_addr, dram_addr, length);
+ 
 diff --git a/src/device/pif.rs b/src/device/pif.rs
 index e4da5cf..22ff5cd 100644
 --- a/src/device/pif.rs
@@ -1054,6 +1099,20 @@ index 090e301..8f9aa9e 100644
  pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u32) {
      let reg = (address & 0xFFFF) >> 2;
      if reg as usize == RI_SELECT_REG {
+diff --git a/src/device/rsp_interface.rs b/src/device/rsp_interface.rs
+index 2823aef..4be3321 100644
+--- a/src/device/rsp_interface.rs
++++ b/src/device/rsp_interface.rs
+@@ -185,6 +185,9 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
+         }
+     } else {
+         ui::video::check_rdram_read(dram_addr, dram_length);
++        if dram_addr < 0x400 {
++            crate::testrig::low_read(device, "RSP", dram_addr, dram_length);
++        }
+         let mut j = 0;
+         while j < count {
+             let mut i = 0;
 diff --git a/src/device/vi.rs b/src/device/vi.rs
 index 593659b..a098992 100644
 --- a/src/device/vi.rs

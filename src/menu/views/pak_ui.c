@@ -129,7 +129,7 @@ void pak_ui_list_move (menu_t *menu, int count, int *selected) {
     }
 }
 
-static rdpq_paragraph_t *build_column (int first, int count, pak_ui_row_t row, bool right) {
+static rdpq_paragraph_t *build_column (int first, int count, int selected, pak_ui_row_t row, bool right) {
     int width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
     fonts_begin(
         &(rdpq_textparms_t) {
@@ -146,7 +146,7 @@ static rdpq_paragraph_t *build_column (int first, int count, pak_ui_row_t row, b
         if (i > 0) {
             rdpq_paragraph_builder_newline();
         }
-        fonts_add(STL_DEFAULT, columns[right], strlen(columns[right]));
+        fonts_add(first + i == selected ? ui_components_selected_row_style(STL_DEFAULT) : STL_DEFAULT, columns[right], strlen(columns[right]));
     }
     return fonts_end();
 }
@@ -166,12 +166,12 @@ void pak_ui_list_draw (int count, int selected, pak_ui_row_t row) {
     int x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
     int y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL + (HEADING_LINES * LINE_HEIGHT);
 
-    rdpq_paragraph_t *left = build_column(first, visible, row, false);
-    rdpq_paragraph_t *right = build_column(first, visible, row, true);
+    rdpq_paragraph_t *left = build_column(first, visible, selected, row, false);
+    rdpq_paragraph_t *right = build_column(first, visible, selected, row, true);
     if (selected >= 0) {
         int height = (left->bbox.y1 - left->bbox.y0) / visible;
         int row_y = y + ((selected - first) * height);
-        ui_components_box_draw(VISIBLE_AREA_X0, row_y, VISIBLE_AREA_X1, row_y + height, ui_components_get_highlight_color());
+        ui_components_selected_row_draw(VISIBLE_AREA_X0, row_y, VISIBLE_AREA_X1, row_y + height);
     }
     canvas_paragraph(left, x, y, true);
     canvas_paragraph(right, x, y, true);

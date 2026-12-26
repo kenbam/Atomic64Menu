@@ -135,6 +135,12 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Mark the selected row of a list, in the way of the look. */
+void ui_components_selected_row_draw(int x0, int y0, int x1, int y1);
+
+/** @brief The style of a text in the selected row, which is dark on the light bar of some looks. */
+menu_font_style_t ui_components_selected_row_style(menu_font_style_t style);
+
 /** @brief Get themed color of the bars in a list. */
 color_t ui_components_list_bar_color(bool selected);
 
@@ -280,6 +286,12 @@ void ui_components_title_draw(const char *text);
  */
 void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
+/** @brief Show a short text instead of the date and time, for some seconds from when it is drawn first. */
+void ui_components_actions_bar_set_note(const char *text);
+
+/** @brief Draw this text on a screen of a look that has no date and time. Nothing if there is none. */
+void ui_components_actions_bar_note_draw(void);
+
 /** @brief Draw the date and time in the middle of the actions bar. Nothing without a clock. */
 void ui_components_actions_bar_clock_draw(time_t now);
 
@@ -308,6 +320,10 @@ void ui_components_background_remove(void);
 /** @brief Check once if the user's own background could not be saved. */
 bool ui_components_background_save_failed(void);
 bool ui_components_background_has_image(void);
+/** @brief Check if the user has a background on the card, even if it could not be loaded. */
+bool ui_components_background_exists(void);
+/** @brief Move the file of the user's own background to the pictures in `folder`. False if it is still in its place. */
+bool ui_components_background_move_to(const char *folder);
 /** @brief Check if the user's own background is shown, not one of a playlist. */
 bool ui_components_background_is_main(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);
@@ -398,9 +414,6 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
 /** @brief Show a letter next to the scroll bar of a list, to find something while it scrolls fast. `top` is the space above the list. */
 void ui_components_list_draw_letter(char letter, int top, int count, int selected);
 
-/** @brief Write how long ago something was, like "3d ago". Empty if `date` is 0. */
-void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_t now);
-
 /**
  * @brief Context menu structure.
  */
@@ -474,6 +487,9 @@ typedef struct component_boxart {
  * @return Pointer to the initialized box art component, or NULL when there is no image.
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+
+/** @brief After ui_components_boxart_init returned NULL: the card could not be read or the queue was full, so there may be an image. */
+bool ui_components_boxart_try_later(void);
 
 /**
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.

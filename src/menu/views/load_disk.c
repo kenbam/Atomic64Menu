@@ -68,9 +68,9 @@ static bookkeeping_item_t *moved_item;  // History or favorite with the old path
 static char *convert_disk_error_message (disk_err_t err) {
     switch (err) {
         case DISK_ERR_IO: return "This disk can't be read.\n\nCopy it to the SD card again.";
-        case DISK_ERR_NO_FILE: return "This disk is no longer on the SD card.";
+        case DISK_ERR_NO_FILE: return "This disk is no longer on the SD card.\n\nCopy it to the card to play it.";
         case DISK_ERR_INVALID: return "This disk is incomplete or damaged.\n\nCopy it to the SD card again.";
-        default: return "This disk can't be read.";
+        default: return "This disk can't be read.\n\nCopy it to the SD card again.";
     }
 }
 
@@ -755,7 +755,7 @@ void view_load_disk_init (menu_t *menu) {
         }
     }
     if (!menu->load.disk_path) {
-        menu_show_error(menu, "This disk can't be opened.");
+        menu_show_error(menu, "This disk can't be opened.\n\nCopy it to the SD card again.");
         deinit(menu);
         return;
     }

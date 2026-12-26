@@ -259,13 +259,13 @@ static bool start_current_page (menu_t *menu) {
     if (!started) {
         switch (native_image_get_last_error()) {
             case NATIVE_IMAGE_ERR_OPEN_FAILED:
-                menu_show_error(menu, "This page of the manual is missing.");
+                menu_show_error(menu, "This page of the manual is missing.\n\nCopy the manual to the SD card again.");
                 break;
             case NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED:
-                menu_show_error(menu, is_memory_expanded() ? "This page of the manual is too large." : "This manual needs the Expansion Pak.");
+                menu_show_error(menu, is_memory_expanded() ? "This page of the manual is too large.\n\nMake the manual again with smaller pages." : "This manual needs an Expansion Pak.");
                 break;
             default:
-                menu_show_error(menu, "This page of the manual can't be read.");
+                menu_show_error(menu, "This page of the manual can't be read.\n\nCopy the manual to the SD card again.");
                 break;
         }
     }
@@ -296,7 +296,7 @@ static void update_page (menu_t *menu) {
     if (!load_poll()) {
         unreadable_page = page;
         if (!shown) {
-            menu_show_error(menu, "This page of the manual can't be read.");
+            menu_show_error(menu, "This page of the manual can't be read.\n\nCopy the manual to the SD card again.");
         }
         return;
     }
@@ -653,7 +653,7 @@ static bool manual_open (menu_t *menu) {
     manual_reset_pan(menu);
 
     if (!menu->manual.directory) {
-        menu_show_error(menu, "The manual on the SD card is incomplete.");
+        menu_show_error(menu, "The manual on the SD card is incomplete.\n\nCopy it to the SD card again.");
         return false;
     }
 
@@ -662,7 +662,7 @@ static bool manual_open (menu_t *menu) {
     mini_t *ini = ini_load(path_get(manifest_path));
     path_free(manifest_path);
     if (!ini) {
-        menu_show_error(menu, "The manual on the SD card is incomplete.");
+        menu_show_error(menu, "The manual on the SD card is incomplete.\n\nCopy it to the SD card again.");
         return false;
     }
 
@@ -680,7 +680,7 @@ static bool manual_open (menu_t *menu) {
     mini_free(ini);
 
     if (menu->manual.page_count <= 0) {
-        menu_show_error(menu, "The manual on the SD card is incomplete.");
+        menu_show_error(menu, "The manual on the SD card is incomplete.\n\nCopy it to the SD card again.");
         return false;
     }
     if (menu->manual.current_page < 0) {
@@ -696,7 +696,7 @@ static bool manual_open (menu_t *menu) {
     menu->manual.pages_directory = path_clone(menu->manual.directory);
     path_push(menu->manual.pages_directory, (char *)pages_dir_name);
     if (!directory_exists(path_get(menu->manual.pages_directory))) {
-        menu_show_error(menu, "The manual on the SD card is incomplete.");
+        menu_show_error(menu, "The manual on the SD card is incomplete.\n\nCopy it to the SD card again.");
         return false;
     }
 

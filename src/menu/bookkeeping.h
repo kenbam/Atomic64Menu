@@ -18,6 +18,7 @@ typedef enum {
     BOOKKEEPING_TYPE_EMPTY, /**< Empty item */
     BOOKKEEPING_TYPE_ROM, /**< ROM item */
     BOOKKEEPING_TYPE_DISK, /**< Disk item */
+    BOOKKEEPING_TYPE_EMULATED, /**< Game for an emulator */
 } bookkeeping_item_types_t;
 
 /** @brief Bookkeeping item structure */
@@ -32,6 +33,7 @@ typedef struct {
 typedef struct {
     bookkeeping_item_t history_items[HISTORY_COUNT]; /**< History items */
     bookkeeping_item_t favorite_items[FAVORITES_COUNT]; /**< Favorite items */
+    uint32_t favorite_changes; /**< Counts the changes of the favorites since the start */
 } bookkeeping_t;
 
 /**
