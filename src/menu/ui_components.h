@@ -373,8 +373,8 @@ typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
  */
 void ui_components_list_draw(int top, int count, int selected, list_get_row_t get_row, void *arg);
 
-/** @brief Show a letter next to the scroll bar of a list, to find something while it scrolls fast. */
-void ui_components_list_draw_letter(char letter, int count, int selected);
+/** @brief Show a letter next to the scroll bar of a list, to find something while it scrolls fast. `top` is the space above the list. */
+void ui_components_list_draw_letter(char letter, int top, int count, int selected);
 
 /** @brief Write how long ago something was, like "3d ago". Empty if `date` is 0. */
 void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_t now);

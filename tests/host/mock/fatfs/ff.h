@@ -73,7 +73,7 @@ typedef struct {
 static inline FRESULT f_opendir(DIR *dir, const char *path) {
     snprintf(dir->path, sizeof(dir->path), "card%s", path);
     dir->handle = opendir(dir->path);
-    return dir->handle ? FR_OK : FR_DISK_ERR;
+    return dir->handle ? FR_OK : errno == ENOENT ? FR_NO_PATH : FR_DISK_ERR;
 }
 
 static inline FRESULT f_readdir(DIR *dir, FILINFO *info) {

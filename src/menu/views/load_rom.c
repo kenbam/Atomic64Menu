@@ -1509,7 +1509,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(menu, art_area);
+        game_viewer_open(game_model_create(menu), art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -2072,7 +2072,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         }
     }
     if (game_viewer_is_open()) {
-        game_viewer_display(menu, display);
+        menu->load_pending.rom_file = game_viewer_display(menu, display, NULL) || menu->load_pending.rom_file;
         shown = game_viewer_is_open();
     } else {
         process(menu);

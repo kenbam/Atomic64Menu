@@ -18,7 +18,7 @@ Press `R` for more about the selected file: add it to the favorites, show covers
 It starts on every screen, but not while the menu copies or reads something or asks before it deletes. Any button goes back, and does nothing else. In Attract Mode on a tab, `A` opens the game and left and right show another one. Manuals and texts wait at least five minutes.
 
 #### Pick up a game
-Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back. This needs an Expansion Pak.
+Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back. On the page of a 64DD disk it shows the box and the disk. This needs an Expansion Pak.
 
 ### 64DD-related
 

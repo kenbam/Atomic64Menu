@@ -63,6 +63,9 @@ SRCS = \
 	menu/clip_player.c \
 	menu/cartridge_model.c \
 	menu/console_model.c \
+	menu/console_parts.c \
+	menu/disk_model.c \
+	menu/drive_model.c \
 	menu/game_model.c \
 	menu/game_viewer.c \
 	menu/launch_scene.c \
@@ -79,6 +82,7 @@ SRCS = \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/hdmi.c \
+	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_roll.c \
 	menu/manual_pages.c \

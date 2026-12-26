@@ -28,6 +28,8 @@ int joybus_accessory_write (int port, uint16_t address, const uint8_t *data);
 uint32_t exception_reset_time (void);
 #define TICKS_READ() ((uint32_t)1)
 uint64_t get_ticks_us (void);
+typedef enum { RESET_COLD, RESET_WARM } reset_type_t;
+reset_type_t sys_reset_type (void);
 bool is_memory_expanded (void);
 
 #include <dirent.h>

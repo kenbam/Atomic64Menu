@@ -1,6 +1,6 @@
 /**
  * @file game_viewer.c
- * @brief Shows the box or the cartridge of the open game on the whole screen, to turn it with the stick
+ * @brief Shows the box and the cartridge or disk of the open game on the whole screen, to turn it with the stick
  * @ingroup menu
  */
 
@@ -31,12 +31,9 @@ static float idle_time;             // For a slow sway, so that the light moves 
 static uint32_t last_frame;
 
 
-void game_viewer_open (menu_t *menu, component_rect_t from) {
+void game_viewer_open (game_model_t *new_model, component_rect_t from) {
     game_viewer_close();
-    model = game_model_create(menu);
-    if (!model) {
-        return;
-    }
+    model = new_model;
     kind = GAME_MODEL_BOX;
     start = from;
     opened = 0.0f;
@@ -99,7 +96,7 @@ static void update (float seconds) {
     float before = swapping;
     swapping = fminf(1.0f, swapping + (seconds / SWAP_SECONDS));
     if (before < 0.5f && swapping >= 0.5f) {
-        kind = kind == GAME_MODEL_BOX ? GAME_MODEL_CARTRIDGE : GAME_MODEL_BOX;
+        kind = kind == GAME_MODEL_BOX ? game_model_get_content(model) : GAME_MODEL_BOX;
     }
 }
 
@@ -119,7 +116,7 @@ static pose_t get_pose (void) {
         (vec3_t) { from.x * left, (from.y * left) + (0.06f * bump), from.z * left }, from_scale + ((1.0f - from_scale) * (1.0f - left)));
 }
 
-static void draw (surface_t *display) {
+static void draw (surface_t *display, const char *message) {
     game_model_prepare(model);
     color_t c = game_model_get_color(model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
@@ -135,13 +132,16 @@ static void draw (surface_t *display) {
     }
     game_model_draw(model, kind, &pose);
 
+    if (message) {
+        ui_components_actions_bar_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", message);
+    }
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nA: Play | B: Back");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nStick: Turn | R: %s",
-        kind == GAME_MODEL_BOX ? "Cartridge" : "Box");
+        kind != GAME_MODEL_BOX ? "Box" : game_model_get_content(model) == GAME_MODEL_DISK ? "Disk" : "Cartridge");
     rdpq_detach_show();
 }
 
-void game_viewer_display (menu_t *menu, surface_t *display) {
+bool game_viewer_display (menu_t *menu, surface_t *display, const char *message) {
     uint32_t now = TICKS_READ();
     float seconds = fminf(0.1f, TICKS_TO_US(now - last_frame) / 1000000.0f);
     last_frame = now;
@@ -149,17 +149,16 @@ void game_viewer_display (menu_t *menu, surface_t *display) {
     if (menu->actions.back || menu->actions.look) {
         sound_play_effect(SFX_EXIT);
         game_viewer_close();
-    } else if (menu->actions.enter) {
-        menu->load_pending.rom_file = true;
     } else if (menu->actions.options && swapping >= 1.0f) {
         swapping = 0.0f;
         sound_play_effect(SFX_SETTING);
     }
     if (!model) {
-        return;
+        return false;
     }
     update(seconds);
     scene3d_set_camera(GAME_VIEWER_CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
     pose = get_pose();
-    draw(display);
+    draw(display, message);
+    return menu->actions.enter;
 }

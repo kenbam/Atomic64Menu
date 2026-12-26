@@ -354,28 +354,40 @@ path_t *cart_load_find_64dd_ipl (const char *storage_prefix, disk_region_t regio
     return path;
 }
 
-/**
- * @brief Load the 64DD IPL and the disks.
- * 
- * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
- */
-cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
+static float ipl_share;     // Of the time. The disks stay on the card, but the table of each takes about as long.
+
+static void draw_ipl_step (float progress) {
+    start_progress = progress * ipl_share;
+    draw_start(start_progress);
+}
+
+static void draw_table_step (float progress) {
+    start_progress = ipl_share + (progress * (1.0f - ipl_share));
+    draw_start(start_progress);
+}
+
+/** Runs inside FatFs. */
+static void draw_again (void) {
+    if (draw_start) {
+        draw_start(start_progress);
+    }
+}
+
+static cart_load_err_t load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
     cart_load_err_t err = cart_load_64dd_check();
     if (err != CART_LOAD_OK) {
         return err;
     }
 
+    sector_cache_on_access(draw_again);
     disk_slots_t *slots = &menu->load.disk_slots;
     path_t *path = cart_load_find_64dd_ipl(menu->storage_prefix, slots->slot[0].disk_info.region);
     if (!path) {
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
-    // As in begin_start. Making the tables of the disks takes longer than the music that is mixed already.
-    sound_music_fade_out();
-    menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
+    ipl_share = 1.0f / (1 + slots->count);
+    menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress ? draw_ipl_step : NULL);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_IPL_LOAD_FAIL;
@@ -391,12 +403,26 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         memcpy(disks[i].parameters.defect_tracks, disk_info->defect_tracks, sizeof(disks[i].parameters.defect_tracks));
     }
 
-    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress);
+    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress ? draw_table_step : NULL);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_DISK_LOAD_FAIL;
     }
 
     return CART_LOAD_OK;
+}
+
+/**
+ * @brief Load the 64DD IPL and the disks.
+ * 
+ * @param menu Pointer to the menu structure.
+ * @param progress Progress callback function.
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
+    begin_start(progress);
+    cart_load_err_t err = load_64dd_ipl_and_disks(menu, progress);
+    sector_cache_on_access(NULL);
+    return err;
 }
 
 static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_type) {

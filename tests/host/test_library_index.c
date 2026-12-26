@@ -8,20 +8,28 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static unsigned long long fake_time;
+#include "flaky_file.h"
+
+#define get_ticks_us() (fake_time += 100)
+
 #include "menu/path.c"
+#include "game_name.c"
 #include "library_index.c"
+#include "library_check.c"
 #include "discover_shelves.c"
 
 #define FILE_NAME   "menu/library.idx"
-#define COUNT       10
+#define COUNT       12
 #define NOW         1800000000
 #define DAY         (24 * 60 * 60)
 
-enum { KART_USA, KART_EU, RACER, SHOOTER, SHOOTER_2, PUZZLE, ZELDA, HACK, UNKNOWN, DISK };
+enum { KART_USA, KART_EU, RACER, SHOOTER, SHOOTER_2, PUZZLE, ZELDA, HACK, UNKNOWN, DISK, DISK_2, DISK_CODE };
 
 static const char *PATHS[COUNT] = {
     "USA/Kart (USA).z64", "EU/Kart (Europe).n64", "USA/Racer.z64", "USA/Shooter.z64", "USA/Shooter 2.z64",
     "USA/Puzzle.z64", "USA/Zelda.z64", "Hacks/Kart Hack.z64", "file.z64", "Disk.ndd",
+    "Disk 2.ndd", "NUD-EFZE-USA.ndd",
 };
 
 // The index is sorted by key, so tests translate between the names above and positions.
@@ -49,7 +57,7 @@ static void set_game (int name, uint32_t developer, uint32_t genres, int players
     *game = (library_game_t) {
         .key = path_make_key(PATHS[name]), .check_code = 0x100 + name, .path = add_text(PATHS[name]),
         .developer = developer, .genres = genres, .players_min = players ? 1 : 0, .players_max = players,
-        .suggest = suggest, .best = position[name], .is_disk = name == DISK,
+        .suggest = suggest, .best = position[name], .is_disk = name >= DISK,
     };
     memset(game->similar, 0xFF, sizeof(game->similar));
 }
@@ -78,6 +86,12 @@ static void make_index (void) {
     set_game(HACK, 0, racing, 4, 0);
     set_game(UNKNOWN, 0, 0, 0, 0);
     set_game(DISK, 0, 0, 1, 1);
+    set_game(DISK_2, 0, 0, 0, 0);
+    set_game(DISK_CODE, 0, 0, 0, 0);
+    file.games[position[DISK_2]].title = add_text("Expansion Kit");
+    file.games[position[DISK_CODE]].title = add_text("NUD-EFZE-USA");
+    memcpy(file.games[position[DISK_2]].game_code, "EFZE", 4);
+    memcpy(file.games[position[DISK_CODE]].game_code, "EFZE", 4);
     file.games[position[KART_USA]].similar[0] = position[RACER];
     file.games[position[KART_USA]].similar[1] = position[SHOOTER];
     file.header.text_size = (file.header.text_size + 4) & ~3;
@@ -107,7 +121,7 @@ static void test_file (void) {
     assert(library_index_find("sd:/usa/KART (usa).Z64", 0) == position[KART_USA]);
     assert(library_index_find("sd:/moved.z64", 0x100 + ZELDA) == position[ZELDA]);
     assert(library_index_find("sd:/other.z64", 0) == -1 && library_index_find("", 5) == -1);
-    assert(library_index_find_title("sd:/USA/Racer.z64") != NULL && library_index_find_title("sd:/other.z64") == NULL);
+    assert(strcmp(library_index_text(library_index_get(position[DISK_CODE])->title), "Expansion Kit") == 0);
 }
 
 /** The same path as the page of a game writes to the playtime. */
@@ -168,6 +182,122 @@ static bool shelf_is (shelf_t shelf, int count, const int *names) {
 
 static bool contains (shelf_t shelf, int name) {
     return shelf_contains(&shelf, position[name]);
+}
+
+static void test_tell_apart (void) {
+    char note[GAME_VERSION_LENGTH] = "";
+    for (int i = 0; i < COUNT; i++) {
+        file.games[i].title = file.games[i].path;
+    }
+    write_index(0);
+    assert(loads());
+    library_index_tell_apart(position[RACER], false, note, sizeof(note));
+    library_index_tell_apart(-1, false, note, sizeof(note));
+    assert(note[0] == '\0');
+
+    // The hack has the title and the version of the American one.
+    file.games[position[HACK]].title = file.games[position[KART_USA]].title = file.games[position[KART_EU]].title;
+    // The same file twice in a folder
+    file.games[position[SHOOTER_2]].title = file.games[position[SHOOTER]].title = add_text("Shoot");
+    file.header.text_size = (file.header.text_size + 4) & ~3;
+    write_index(0);
+    assert(loads());
+    library_index_tell_apart(position[HACK], false, note, sizeof(note));
+    assert(strcmp(note, "Hacks") == 0);
+    library_index_tell_apart(position[HACK], false, note, 9);
+    assert(strcmp(note, "Hacks, H") == 0);
+    strcpy(note, "Europe");
+    library_index_tell_apart(position[KART_EU], false, note, sizeof(note));
+    assert(strcmp(note, "Europe") == 0);
+    note[0] = '\0';
+    library_index_tell_apart(position[KART_USA], true, note, sizeof(note));
+    assert(note[0] == '\0');
+    library_index_tell_apart(position[SHOOTER], true, note, sizeof(note));
+    assert(strcmp(note, ".z64") == 0);
+    make_index();
+}
+
+static void add_file (const char *path) {
+    char full[128];
+    snprintf(full, sizeof(full), "card/%s", path);
+    FILE *f = fopen(full, "wb");
+    assert(f && fclose(f) == 0);
+}
+
+/** The Kart in the USA folder and the whole EU folder are gone. */
+/** Whatever can't be read when the menu starts is read later. */
+static void test_read_errors (void) {
+    write_index(0);
+    fail_every = 2;
+    assert(loads());
+    fail_every = 1;
+    assert(!loads() && library_index_is_loading());
+    for (int i = 0; i < 100; i++) {
+        assert(library_check_poll() && library_index_is_loading());
+    }
+    fail_every = 2;
+    for (int i = 0; library_index_is_loading(); i++) {
+        assert(i < 10);
+        fake_time += RETRY_MAX_US;
+        library_check_poll();
+    }
+    assert(library_index_count() == COUNT);
+
+    // A file that is damaged, too short or missing stays that way.
+    fail_every = 0;
+    write_index(sizeof(header_t) + 100);
+    assert(!loads() && !library_index_is_loading());
+    write_index(5);
+    assert(!loads() && !library_index_is_loading());
+    unlink(FILE_NAME);
+    assert(!loads() && !library_index_is_loading());
+}
+
+static void test_check (void) {
+    write_index(0);
+    assert(loads());
+    assert(mkdir("card", 0700) == 0 && mkdir("card/USA", 0700) == 0 && mkdir("card/Hacks", 0700) == 0);
+    add_file("USA/RACER.z64");  // The case does not matter
+    add_file("USA/Shooter.z64");
+    add_file("USA/Shooter 2.z64");
+    add_file("USA/Puzzle.z64");
+    add_file("USA/Zelda.z64");
+    add_file("Hacks/Kart Hack.z64");
+    add_file("Disk.ndd");
+    add_file("Disk 2.ndd");
+    add_file("NUD-EFZE-USA.ndd");
+    assert(!library_check_is_missing(position[KART_USA]));
+    int calls = 0;
+    while (!library_check_poll()) {
+        assert(++calls < 100);
+    }
+    for (int i = 0; i < COUNT; i++) {
+        assert(library_check_is_missing(position[i]) == (i == KART_USA || i == KART_EU || i == UNKNOWN));
+    }
+    assert(library_check_missing_count() == 3);
+    library_check_set_missing("sd:/USA/Zelda.z64");
+    library_check_set_missing("sd:/USA/Zelda.z64");
+    library_check_set_missing("sd:/something else");
+    library_check_set_there("sd:/USA/Zelda.z64");
+    assert(!library_check_is_missing(position[ZELDA]) && library_check_missing_count() == 3);
+    library_check_set_missing("sd:/USA/Zelda.z64");
+    assert(library_check_is_missing(position[ZELDA]) && library_check_missing_count() == 4);
+
+    played_t played[COUNT] = {0};
+    played[position[KART_USA]] = (played_t) { .last_played = 5, .seconds = 9999, .last_version = position[KART_EU] };
+    played[position[RACER]] = (played_t) { .last_played = 3, .seconds = 9999, .last_version = position[RACER] };
+    assert(SHELF_IS(discover_continue(played), RACER));
+    assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
+    for (uint32_t seed = 0; seed < 200; seed++) {
+        assert(!contains(discover_tonight(1, seed, NULL, NULL), ZELDA));
+        assert(!contains(discover_not_played(played, seed, NULL), ZELDA));
+    }
+
+    shelf_t shelf = { .count = 3, .games = { position[ZELDA], position[RACER], position[KART_USA] } };
+    shelf_t others = { .count = 2, .games = { position[RACER], position[PUZZLE] } };
+    assert(discover_replace_missing(&shelf, &others) && SHELF_IS(shelf, PUZZLE, RACER));
+    assert(!discover_replace_missing(&shelf, &others) && SHELF_IS(shelf, PUZZLE, RACER));
+    assert(system("rm -r card") == 0);
 }
 
 static void test_shelves (void) {
@@ -247,6 +377,9 @@ int main (void) {
     test_paths();
     test_damaged_files();
     test_shelves();
+    test_tell_apart();
+    test_read_errors();
+    test_check();
     unlink(FILE_NAME);
     library_index_load("");
     assert(rmdir("menu") == 0 && rmdir(dir) == 0);
