@@ -36,10 +36,10 @@ typedef enum {
     MENU_MODE_CREDITS,
     MENU_MODE_SETTINGS_EDITOR,
     MENU_MODE_RTC,
-    MENU_MODE_CONTROLLER_PAKFS,
-    MENU_MODE_VIRTUAL_PAK_CENTER,
-    MENU_MODE_CONTROLLER_PAK_DUMP_INFO,
-    MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO,
+    MENU_MODE_CONTROLLER_PAK,
+    MENU_MODE_VIRTUAL_PAKS,
+    MENU_MODE_PAK_BACKUPS,
+    MENU_MODE_PAK_FILE,
     MENU_MODE_FLASHCART,
     MENU_MODE_LOAD_ROM,
     MENU_MODE_LOAD_DISK,
@@ -114,7 +114,6 @@ typedef struct {
 typedef struct {
     menu_mode_t mode;
     menu_mode_t next_mode;
-    menu_mode_t utility_return_mode;
 
     const char *storage_prefix;
     settings_t settings;
@@ -126,6 +125,7 @@ typedef struct {
     flashcart_err_t flashcart_err;
 
     time_t current_time;
+    bool virtual_pak_later;             /**< The user doesn't want to put the saves back now */
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;

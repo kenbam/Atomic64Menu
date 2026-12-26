@@ -1,0 +1,80 @@
+/**
+ * @file pak_io.h
+ * @brief Read and write a real Controller Pak
+ * @ingroup menu
+ *
+ * A bank takes about two seconds. Music keeps playing meanwhile, and the progress callback draws.
+ */
+
+#ifndef PAK_IO_H__
+#define PAK_IO_H__
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum {
+    PAK_OK,
+    PAK_ERR_MISSING,            /**< No Controller Pak, or it was pulled out */
+    PAK_ERR_READ,
+    PAK_ERR_WRITE,
+    PAK_ERR_CHANGED,            /**< Another pak was put in */
+    PAK_ERR_TOO_SMALL,          /**< The data needs a pak with more banks */
+    PAK_ERR_NO_ROOM,            /**< Not enough free pages for a save */
+    PAK_ERR_MEMORY,
+    PAK_ERR_FILE_READ,
+    PAK_ERR_FILE_WRITE,
+    PAK_ERR_FILE_DAMAGED,
+    PAK_ERR_NOTE_DAMAGED,
+    PAK_ERR_IN_USE,             /**< It holds a virtual pak */
+    PAK_ERR_OTHER_PAK,          /**< The pak with the virtual pak isn't here, but another one is */
+    PAK_ERR_WAITING,            /**< A virtual pak can't start while another is on a pak */
+    PAK_ERR_NEEDS_PAK,          /**< A virtual pak needs a real one in controller 1 */
+} pak_err_t;
+
+/** @brief Called often while working. The message fits in the loader component. */
+typedef void (*pak_progress_t) (float progress, const char *message);
+
+/** @brief Get a sentence for the user. */
+const char *pak_error_text (pak_err_t err);
+
+/** @brief Check for a Controller Pak. A Rumble Pak or an empty slot is false. */
+bool pak_io_is_present (int port);
+
+/** @brief Right after power on it takes a moment until paks are found. Wait up to half a second for one. */
+void pak_io_wait_for_pak (void);
+
+/**
+ * @brief Read pages.
+ *
+ * @param port Controller, from 0.
+ * @param first First page, counted over all banks.
+ * @param count Number of pages.
+ * @param data Filled in.
+ * @param progress Optional.
+ * @param message Shown with the progress.
+ */
+pak_err_t pak_io_read (int port, int first, int count, uint8_t *data, pak_progress_t progress, const char *message);
+
+/** @brief When to write the first block of a pak. */
+typedef enum {
+    PAK_LABEL_FIRST,
+    PAK_LABEL_LAST,
+} pak_label_order_t;
+
+/**
+ * @brief Write whole banks and read them back. Blocks that are already right are skipped.
+ *
+ * @param port Controller, from 0.
+ * @param data What the pak should have.
+ * @param current What it has now.
+ * @param banks Number of banks in both.
+ * @param order If power is lost, this tells whether the first block still has the old contents.
+ * @param progress Optional.
+ * @param message Shown with the progress.
+ */
+pak_err_t pak_io_write (int port, const uint8_t *data, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message);
+
+/** @brief Count the banks a pak really has. Changes its first block for a moment. */
+pak_err_t pak_io_count_banks (int port, int *banks);
+
+#endif

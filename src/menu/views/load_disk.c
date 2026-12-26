@@ -15,6 +15,8 @@
 #include "../ui_components/constants.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
+#include "../virtual_pak.h"
+#include "pak_ui.h"
 #include "views.h"
 
 #define TITLE_HEIGHT    (54)
@@ -491,6 +493,11 @@ static bool load_game (menu_t *menu) {
         menu_show_error(menu, "The cartridge game could not be read");
         return false;
     }
+    pak_err_t pak_err = virtual_pak_prepare_launch(menu, pak_ui_progress);
+    if (pak_err != PAK_OK) {
+        menu_show_error(menu, (char *)pak_error_text(pak_err));
+        return false;
+    }
 
     // The 64DD tables use the cartridge memory after 32 MB, where a mod may have data. The disks expect the original game anyway.
     menu->load.rom_info.settings.mod[0] = '\0';
@@ -531,8 +538,16 @@ static void load (menu_t *menu) {
         menu_show_error(menu, convert_disk_error_message(disk_err));
         return;
     }
-    if (game && !load_game(menu)) {
-        return;
+    if (game) {
+        if (!load_game(menu)) {
+            return;
+        }
+    } else {
+        pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
+        if (pak_err != PAK_OK) {
+            menu_show_error(menu, (char *)pak_error_text(pak_err));
+            return;
+        }
     }
 
     progress_message = "Loading disk...";

@@ -581,13 +581,20 @@ static void add_favorite (menu_t *menu, void *arg) {
     bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
 }
 
-static void set_virtual_pak_enabled(menu_t *menu, void *arg) {
-    bool enabled = (arg != NULL);
+/** arg is the number of a virtual pak, or 0 for the player's own pak. */
+static void set_virtual_pak (menu_t *menu, void *arg) {
+    int number = (int)(intptr_t)arg;
     if (!menu->load.rom_info.features.controller_pak) {
         menu_show_error(menu, "This game doesn't use a Controller Pak");
         return;
     }
-    rom_err_t err = rom_config_setting_set_virtual_pak_enabled(menu->load.rom_path, &menu->load.rom_info, enabled);
+    rom_err_t err = ROM_OK;
+    if (number > 0) {
+        err = rom_config_setting_set_virtual_pak_slot(menu->load.rom_path, &menu->load.rom_info, number);
+    }
+    if (err == ROM_OK) {
+        err = rom_config_setting_set_virtual_pak_enabled(menu->load.rom_path, &menu->load.rom_info, number > 0);
+    }
     if (err != ROM_OK) {
         menu_show_error(menu, convert_error_message(err));
         return;
@@ -596,41 +603,8 @@ static void set_virtual_pak_enabled(menu_t *menu, void *arg) {
     refresh_display_text_only(menu);
 }
 
-static void set_next_virtual_pak_slot(menu_t *menu, void *arg) {
-    (void)arg;
-    if (!menu->load.rom_info.features.controller_pak) {
-        menu_show_error(menu, "This game doesn't use a Controller Pak");
-        return;
-    }
-    uint8_t next_slot = (uint8_t)(menu->load.rom_info.settings.virtual_pak_slot + 1);
-    if (next_slot < 1 || next_slot > 4) {
-        next_slot = 1;
-    }
-    rom_err_t err = rom_config_setting_set_virtual_pak_slot(menu->load.rom_path, &menu->load.rom_info, next_slot);
-    if (err != ROM_OK) {
-        menu_show_error(menu, convert_error_message(err));
-        return;
-    }
-    sound_play_effect(SFX_SETTING);
-    refresh_display_text_only(menu);
-}
-
-static void set_previous_virtual_pak_slot(menu_t *menu, void *arg) {
-    (void)arg;
-    if (!menu->load.rom_info.features.controller_pak) {
-        menu_show_error(menu, "This game doesn't use a Controller Pak");
-        return;
-    }
-    uint8_t prev_slot = (menu->load.rom_info.settings.virtual_pak_slot <= 1)
-        ? 4
-        : (uint8_t)(menu->load.rom_info.settings.virtual_pak_slot - 1);
-    rom_err_t err = rom_config_setting_set_virtual_pak_slot(menu->load.rom_path, &menu->load.rom_info, prev_slot);
-    if (err != ROM_OK) {
-        menu_show_error(menu, convert_error_message(err));
-        return;
-    }
-    sound_play_effect(SFX_SETTING);
-    refresh_display_text_only(menu);
+static int get_virtual_pak (menu_t *menu) {
+    return menu->load.rom_info.settings.virtual_pak_enabled ? menu->load.rom_info.settings.virtual_pak_slot : 0;
 }
 
 static void iterate_metadata_image(menu_t *menu, int direction) {
@@ -703,23 +677,18 @@ static component_context_menu_t set_tv_type_context_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t set_virtual_pak_options_menu = { .list = {
-    { .text = "Enable", .action = set_virtual_pak_enabled, .arg = (void *) (true)},
-    { .text = "Disable", .action = set_virtual_pak_enabled, .arg = (void *) (false)},
-    { .text = "Previous Slot", .action = set_previous_virtual_pak_slot },
-    { .text = "Next Slot", .action = set_next_virtual_pak_slot },
+static component_context_menu_t set_virtual_pak_menu = { .get_default_selection = get_virtual_pak, .list = {
+    { .text = "Use my own pak", .action = set_virtual_pak, .arg = (void *) (0) },
+    { .text = "Virtual pak 1", .action = set_virtual_pak, .arg = (void *) (1) },
+    { .text = "Virtual pak 2", .action = set_virtual_pak, .arg = (void *) (2) },
+    { .text = "Virtual pak 3", .action = set_virtual_pak, .arg = (void *) (3) },
+    { .text = "Virtual pak 4", .action = set_virtual_pak, .arg = (void *) (4) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu_mode_t next_mode = (menu_mode_t) (arg);
     menu->next_mode = next_mode;
-}
-
-static void open_virtual_pak_center(menu_t *menu, void *arg) {
-    (void)arg;
-    menu->utility_return_mode = MENU_MODE_LOAD_ROM;
-    menu->next_mode = MENU_MODE_VIRTUAL_PAK_CENTER;
 }
 
 static void manual_prepare_launch (menu_t *menu, path_t *manual_directory) {
@@ -819,8 +788,7 @@ static component_context_menu_t options_context_menu = { .list = {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { .text = "Set ROM to autoload", .action = set_autoload_type },
 #endif
-    { .text = "Virtual Controller Pak", .submenu = &set_virtual_pak_options_menu },
-    { .text = "Virtual Pak Center", .action = open_virtual_pak_center },
+    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu },
     { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
     { .text = "Open Manual", .action = open_manual },
     { .text = "Add to favorites", .action = add_favorite },
@@ -1113,8 +1081,8 @@ static void rebuild_details_layout(menu_t *menu) {
     append_detail_section(details, details_size, "Museum Trivia", menu->load.rom_info.metadata.trivia_museum);
     append_detail_section(details, details_size, "Oddities", menu->load.rom_info.metadata.oddities);
     if (menu->load.rom_info.features.controller_pak && menu->load.rom_info.settings.virtual_pak_enabled) {
-        append_detail_section(details, details_size, "Virtual Pak Note",
-            "Requires one real Controller Pak in controller 1. The menu swaps pak contents onto that physical pak before launch, so do not remove it while playing.");
+        append_detail_section(details, details_size, "Virtual Pak",
+            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the pak in.");
     }
     append_detail_section(details, details_size, "Design Quirks", menu->load.rom_info.metadata.design_quirks);
     append_detail_section(details, details_size, "Discovery Prompts", menu->load.rom_info.metadata.discovery_prompts);
@@ -1127,7 +1095,7 @@ static void rebuild_details_layout(menu_t *menu) {
     add_row(details, details_size, "Expansion Pak:", format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak));
     add_row(details, details_size, "Rumble Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak));
     add_row(details, details_size, "Transfer Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak));
-    add_row(details, details_size, "Virtual Pak:", virtual_pak);
+    add_row(details, details_size, "Controller Pak:", virtual_pak);
     add_row(details, details_size, "Save type:", format_rom_save_type(effective_save_type, supports_cpak));
     add_row(details, details_size, "Save backend:", format_save_backend(effective_save_type, supports_cpak));
     add_row(details, details_size, "Save writeback:", format_save_writeback_status(save_expected));
@@ -1407,10 +1375,9 @@ static void draw_progress (float progress) {
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
-    char virtual_pak_error[128];
-    virtual_pak_progress_callback_t virtual_pak_progress = draw_loader_progress;
-    if (!virtual_pak_prepare_launch(menu, virtual_pak_error, sizeof(virtual_pak_error), virtual_pak_progress)) {
-        menu_show_error(menu, virtual_pak_error);
+    pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_loader_progress);
+    if (pak_err != PAK_OK) {
+        menu_show_error(menu, (char *)pak_error_text(pak_err));
         return;
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED

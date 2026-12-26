@@ -14,3 +14,4 @@ bool file_is_broken (const char *path);     // nobody replaced it
 void fill_card (const char *path);          // makes every write to <path>.tmp fail
 
 extern bool power_cut_before_rename;        // file_rename removes the old file, then stops
+extern void (*rename_hook) (void);         // called before the old file goes and before the new one comes

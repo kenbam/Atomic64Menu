@@ -1,886 +1,634 @@
-#include <errno.h>
+/**
+ * @file virtual_pak.c
+ * @brief Controller Paks kept on the SD card, up to four for each game
+ * @ingroup menu
+ *
+ * While a real pak holds a virtual one, its first block has a marker, which games don't touch. The
+ * marker is written before anything else and removed after everything else. So whatever happens in
+ * between, a marked pak is the right one to put the player's saves on, and no other pak is.
+ */
+
 #include <inttypes.h>
-#include <libdragon.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include <libdragon.h>
+
+#include "menu_paths.h"
+#include "pak_backup.h"
+#include "pak_image.h"
 #include "path.h"
 #include "rom_info.h"
-#include "virtual_pak.h"
-#include "utils/hash.h"
-#include "utils/cpakfs_utils.h"
+#include "sound.h"
 #include "utils/fs.h"
+#include "utils/hash.h"
 #include "utils/ini_file.h"
+#include "utils/safe_file.h"
+#include "virtual_pak.h"
 
-#define VIRTUAL_PAK_DIRECTORY "/menu/virtual_paks"
-#define VIRTUAL_PAK_SESSION_FILE "/menu/virtual_pak_session.ini"
-#define VIRTUAL_PAK_CONTROLLER 0
-#define VIRTUAL_PAK_BANK_SIZE 32768
-#define VIRTUAL_PAK_LABEL_SIZE 32
-#define VIRTUAL_PAK_SLOT_MIN 1
-#define VIRTUAL_PAK_SLOT_MAX 4
+#define SESSION_FILE        "/menu/virtual_pak_session.ini"
+#define BACKUP_FILE         "_controller1_physical_backup.pak"
+#define TITLE_FILE          "title.txt"
+#define PORT                (0)
+#define PORT_COUNT          (4)
+#define MARKER_TEXT         "VIRTUAL PAK"
+
 typedef enum {
-    VIRTUAL_PAK_PHASE_NONE = 0,
-    VIRTUAL_PAK_PHASE_SLOT_LOADED = 1,
-    VIRTUAL_PAK_PHASE_RECOVERY_NEEDED = 2,
-    // The backup has to go back on the pak, and nothing on the pak needs saving first.
-    VIRTUAL_PAK_PHASE_RESTORE_BACKUP = 3,
-} virtual_pak_phase_t;
+    PHASE_NONE = 0,
+    PHASE_IN_GAME = 1,          // the pak has progress that isn't on the card yet
+    PHASE_IN_GAME_OLD = 2,      // the same, from older versions
+    PHASE_PUT_BACK = 3,         // only the player's own saves are left to put back
+} phase_t;
 
 typedef struct {
     bool active;
     int phase;
-    int controller;
-    uint8_t slot;
-    char game_id[ROM_STABLE_ID_LENGTH];
-    char rom_path[512];
+    virtual_pak_entry_t entry;
     char pak_path[512];
     char backup_path[512];
-    uint32_t session_token;
-    char slot_label_hex[(VIRTUAL_PAK_LABEL_SIZE * 2) + 1];
-} virtual_pak_session_t;
+    uint8_t marker[PAK_LABEL_SIZE];
+    bool has_marker;            // sessions of older versions don't
+    char backup_hash[20];
+} session_t;
 
-static char g_session_path[512];
-static char g_root_path[512];
+static char session_path[512];
+static char root_path[512];
+static char metadata_path[512];
 
-static void virtual_pak_refresh_accessory_state(void) {
-    joypad_poll();
+
+static void read_marker (const char *hex, session_t *session) {
+    session->has_marker = strlen(hex) == PAK_LABEL_SIZE * 2;
+    for (int i = 0; i < PAK_LABEL_SIZE && session->has_marker; i++) {
+        unsigned int value;
+        session->has_marker = sscanf(hex + (i * 2), "%2x", &value) == 1;
+        session->marker[i] = value;
+    }
 }
 
-static int virtual_pak_read_raw(int controller, uint8_t bank, uint16_t address, void *buffer, size_t length) {
-    int result = -1;
-    for (int attempt = 0; attempt < 3; attempt++) {
-        joypad_poll();
-        result = cpak_read((joypad_port_t)controller, bank, address, buffer, length);
-        if (result == (int)length) {
-            return result;
-        }
-    }
-    return result;
-}
-
-static int virtual_pak_write_raw(int controller, uint8_t bank, uint16_t address, const void *buffer, size_t length) {
-    int result = -1;
-    for (int attempt = 0; attempt < 3; attempt++) {
-        joypad_poll();
-        result = cpak_write((joypad_port_t)controller, bank, address, buffer, length);
-        if (result == (int)length) {
-            return result;
-        }
-    }
-    return result;
-}
-
-
-static void virtual_pak_hex_encode(const uint8_t *data, size_t len, char *out, size_t out_len) {
-    static const char hex[] = "0123456789ABCDEF";
-    if (!out || out_len == 0) {
-        return;
-    }
-    if (!data || out_len < (len * 2 + 1)) {
-        out[0] = '\0';
-        return;
-    }
-    for (size_t i = 0; i < len; i++) {
-        out[i * 2] = hex[(data[i] >> 4) & 0xF];
-        out[i * 2 + 1] = hex[data[i] & 0xF];
-    }
-    out[len * 2] = '\0';
-}
-
-static bool virtual_pak_hex_decode(const char *hex, uint8_t *out, size_t out_len) {
-    if (!hex || !out) {
-        return false;
-    }
-    size_t hex_len = strlen(hex);
-    if (hex_len != out_len * 2) {
-        return false;
-    }
-    for (size_t i = 0; i < out_len; i++) {
-        char hi = hex[i * 2];
-        char lo = hex[i * 2 + 1];
-        uint8_t v = 0;
-        if (hi >= '0' && hi <= '9') v = (uint8_t)((hi - '0') << 4);
-        else if (hi >= 'A' && hi <= 'F') v = (uint8_t)((hi - 'A' + 10) << 4);
-        else if (hi >= 'a' && hi <= 'f') v = (uint8_t)((hi - 'a' + 10) << 4);
-        else return false;
-        if (lo >= '0' && lo <= '9') v |= (uint8_t)(lo - '0');
-        else if (lo >= 'A' && lo <= 'F') v |= (uint8_t)(lo - 'A' + 10);
-        else if (lo >= 'a' && lo <= 'f') v |= (uint8_t)(lo - 'a' + 10);
-        else return false;
-        out[i] = v;
-    }
-    return true;
-}
-
-static bool virtual_pak_read_label_block(int controller, uint8_t *out, size_t out_len) {
-    if (!out || out_len < VIRTUAL_PAK_LABEL_SIZE || !has_cpak(controller)) {
-        return false;
-    }
-    return virtual_pak_read_raw(controller, 0, 0, out, VIRTUAL_PAK_LABEL_SIZE) == VIRTUAL_PAK_LABEL_SIZE;
-}
-
-static bool virtual_pak_file_hash(const char *path, uint64_t *out_hash) {
-    if (!path || !out_hash) {
-        return false;
-    }
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return false;
-    }
-    uint8_t buffer[512];
-    uint64_t h = FNV1A_64_OFFSET_BASIS;
-    bool ok = true;
-    while (true) {
-        size_t n = fread(buffer, 1, sizeof(buffer), f);
-        if (n > 0) {
-            h = fnv1a64_buf_update(h, buffer, n);
-        }
-        if (n < sizeof(buffer)) {
-            if (ferror(f)) {
-                ok = false;
-            }
-            break;
-        }
-    }
-    fclose(f);
-    if (!ok) {
-        return false;
-    }
-    *out_hash = h;
-    return true;
-}
-
-static bool virtual_pak_controller_hash(int controller, uint64_t *out_hash) {
-    if (!out_hash || !has_cpak(controller)) {
-        return false;
-    }
-    int banks = cpak_probe_banks(controller);
-    if (banks <= 0) {
-        return false;
-    }
-    uint8_t *bankbuf = malloc(VIRTUAL_PAK_BANK_SIZE);
-    if (!bankbuf) {
-        return false;
-    }
-    uint64_t h = FNV1A_64_OFFSET_BASIS;
-    bool ok = true;
-    for (int bank = 0; bank < banks; bank++) {
-        int rd = virtual_pak_read_raw(controller, (uint8_t)bank, 0, bankbuf, VIRTUAL_PAK_BANK_SIZE);
-        if (rd != VIRTUAL_PAK_BANK_SIZE) {
-            ok = false;
-            break;
-        }
-        h = fnv1a64_buf_update(h, bankbuf, VIRTUAL_PAK_BANK_SIZE);
-    }
-    free(bankbuf);
-    if (!ok) {
-        return false;
-    }
-    *out_hash = h;
-    return true;
-}
-
-static bool virtual_pak_verify_controller_matches_file(int controller, const char *path) {
-    uint64_t file_hash = 0;
-    uint64_t controller_hash = 0;
-    return virtual_pak_file_hash(path, &file_hash) &&
-        virtual_pak_controller_hash(controller, &controller_hash) &&
-        (file_hash == controller_hash);
-}
-
-static void virtual_pak_session_init(virtual_pak_session_t *session) {
-    if (!session) {
-        return;
-    }
+static void session_load (session_t *session) {
     memset(session, 0, sizeof(*session));
-    session->controller = VIRTUAL_PAK_CONTROLLER;
-    session->slot = VIRTUAL_PAK_SLOT_MIN;
-    session->phase = VIRTUAL_PAK_PHASE_NONE;
-}
-
-static void virtual_pak_session_load(virtual_pak_session_t *session) {
-    virtual_pak_session_init(session);
-    if (!session || !g_session_path[0]) {
-        return;
-    }
-
-    mini_t *ini = ini_load(g_session_path);
+    mini_t *ini = ini_load(session_path);
     if (!ini) {
         return;
     }
-
     session->active = mini_get_bool(ini, "session", "active", false);
-    session->phase = mini_get_int(ini, "session", "phase", VIRTUAL_PAK_PHASE_NONE);
-    session->controller = mini_get_int(ini, "session", "controller", VIRTUAL_PAK_CONTROLLER);
-    if (session->controller < 0 || session->controller > 3) {
-        session->controller = VIRTUAL_PAK_CONTROLLER;
-    }
-    int slot = mini_get_int(ini, "session", "slot", VIRTUAL_PAK_SLOT_MIN);
-    if (slot < VIRTUAL_PAK_SLOT_MIN) {
-        slot = VIRTUAL_PAK_SLOT_MIN;
-    } else if (slot > VIRTUAL_PAK_SLOT_MAX) {
-        slot = VIRTUAL_PAK_SLOT_MAX;
-    }
-    session->slot = (uint8_t)slot;
-    snprintf(session->game_id, sizeof(session->game_id), "%s", mini_get_string(ini, "session", "game_id", ""));
-    snprintf(session->rom_path, sizeof(session->rom_path), "%s", mini_get_string(ini, "session", "rom_path", ""));
+    session->phase = mini_get_int(ini, "session", "phase", PHASE_NONE);
+    session->entry.number = mini_get_int(ini, "session", "slot", 1);
+    snprintf(session->entry.game_id, sizeof(session->entry.game_id), "%s", mini_get_string(ini, "session", "game_id", ""));
+    snprintf(session->entry.title, sizeof(session->entry.title), "%s", mini_get_string(ini, "session", "title", session->entry.game_id));
     snprintf(session->pak_path, sizeof(session->pak_path), "%s", mini_get_string(ini, "session", "pak_path", ""));
     snprintf(session->backup_path, sizeof(session->backup_path), "%s", mini_get_string(ini, "session", "backup_path", ""));
-    session->session_token = (uint32_t)mini_get_int(ini, "session", "session_token", 0);
-    snprintf(session->slot_label_hex, sizeof(session->slot_label_hex), "%s", mini_get_string(ini, "session", "slot_label_hex", ""));
-
+    snprintf(session->backup_hash, sizeof(session->backup_hash), "%s", mini_get_string(ini, "session", "backup_hash", ""));
+    read_marker(mini_get_string(ini, "session", "marker", ""), session);
     mini_free(ini);
 }
 
-static bool virtual_pak_session_save(const virtual_pak_session_t *session) {
-    if (!session || !g_session_path[0]) {
-        return false;
-    }
-
-    mini_t *ini = mini_create(g_session_path);
+static bool session_save (const session_t *session) {
+    mini_t *ini = mini_create(session_path);
     if (!ini) {
         return false;
     }
+    char marker[(PAK_LABEL_SIZE * 2) + 1] = "";
+    for (int i = 0; i < PAK_LABEL_SIZE && session->has_marker; i++) {
+        snprintf(marker + (i * 2), 3, "%02X", session->marker[i]);
+    }
     mini_set_bool(ini, "session", "active", session->active);
     mini_set_int(ini, "session", "phase", session->phase);
-    mini_set_int(ini, "session", "controller", session->controller);
-    mini_set_int(ini, "session", "slot", session->slot);
-    mini_set_string(ini, "session", "game_id", session->game_id);
-    mini_set_string(ini, "session", "rom_path", session->rom_path);
+    mini_set_int(ini, "session", "slot", session->entry.number);
+    mini_set_string(ini, "session", "game_id", session->entry.game_id);
+    mini_set_string(ini, "session", "title", session->entry.title);
     mini_set_string(ini, "session", "pak_path", session->pak_path);
     mini_set_string(ini, "session", "backup_path", session->backup_path);
-    mini_set_int(ini, "session", "session_token", (int)session->session_token);
-    mini_set_string(ini, "session", "slot_label_hex", session->slot_label_hex);
+    mini_set_string(ini, "session", "backup_hash", session->backup_hash);
+    mini_set_string(ini, "session", "marker", marker);
     bool ok = ini_save(ini);
     mini_free(ini);
     return ok;
 }
 
-static void virtual_pak_session_clear(void) {
-    virtual_pak_session_t session;
-    virtual_pak_session_init(&session);
-    virtual_pak_session_save(&session);
+static pak_err_t session_end (void) {
+    session_t session = {0};
+    return session_save(&session) ? PAK_OK : PAK_ERR_FILE_WRITE;
 }
 
-static bool virtual_pak_ensure_parent_dir(const char *path) {
-    if (!path || !path[0]) {
-        return false;
-    }
-    path_t *dir = path_create(path);
-    path_pop(dir);
-    bool error = directory_create(path_get(dir));
-    path_free(dir);
-    return !error;
+static void hash_to_text (const uint8_t *data, int banks, char *out, size_t size) {
+    snprintf(out, size, "%016" PRIX64, fnv1a64_buf(data, banks * PAK_BANK_SIZE));
 }
 
-static bool virtual_pak_build_physical_backup_path(int controller, char *out, size_t out_len) {
-    if (!out || out_len == 0 || controller < 0 || controller > 3 || !g_root_path[0]) {
-        return false;
-    }
-
-    path_t *path = path_create(g_root_path);
-    char filename[64];
-    snprintf(filename, sizeof(filename), "_controller%d_physical_backup.pak", controller + 1);
-    path_push(path, filename);
-    snprintf(out, out_len, "%s", path_get(path));
+void virtual_pak_init (const char *storage_prefix) {
+    path_t *path = path_init(storage_prefix, SESSION_FILE);
+    snprintf(session_path, sizeof(session_path), "%s", path_get(path));
     path_free(path);
-    return true;
-}
-
-static bool virtual_pak_build_rescue_path(int controller, uint32_t session_token, char *out, size_t out_len) {
-    if (!out || out_len == 0 || controller < 0 || controller > 3 || !g_root_path[0]) {
-        return false;
-    }
-
-    path_t *path = path_create(g_root_path);
-    char filename[64];
-    snprintf(filename, sizeof(filename), "_controller%d_rescue_%08" PRIX32 ".pak", controller + 1, session_token);
-    path_push(path, filename);
-    snprintf(out, out_len, "%s", path_get(path));
+    path = path_init(storage_prefix, MENU_DIR_VIRTUAL_PAKS);
+    snprintf(root_path, sizeof(root_path), "%s", path_get(path));
     path_free(path);
-    return true;
+    path = path_init(storage_prefix, MENU_DIR_METADATA);
+    snprintf(metadata_path, sizeof(metadata_path), "%s", path_get(path));
+    path_free(path);
 }
 
-static void virtual_pak_status_init(virtual_pak_status_t *status) {
-    if (!status) {
-        return;
+bool virtual_pak_is_pending (virtual_pak_entry_t *entry) {
+    session_t session;
+    session_load(&session);
+    if (entry) {
+        *entry = session.entry;
     }
-    memset(status, 0, sizeof(*status));
-    status->controller = VIRTUAL_PAK_CONTROLLER;
-    status->slot = VIRTUAL_PAK_SLOT_MIN;
+    return session.active;
 }
 
-static bool virtual_pak_build_tmp_path(const char *path, const char *suffix, char *out, size_t out_len) {
-    if (!path || !suffix || !out || out_len == 0) {
+bool virtual_pak_owns_label (const uint8_t *label) {
+    if (memcmp(label, MARKER_TEXT, sizeof(MARKER_TEXT)) != 0) {
         return false;
     }
-    int n = snprintf(out, out_len, "%s%s", path, suffix);
-    return n > 0 && (size_t)n < out_len;
+    session_t session;
+    session_load(&session);
+    return session.active && session.has_marker && memcmp(label, session.marker, PAK_LABEL_SIZE) == 0;
 }
 
-static bool virtual_pak_patch_file_label(const char *path, const uint8_t *label, size_t len) {
-    if (!path || !label || len != VIRTUAL_PAK_LABEL_SIZE) {
-        return false;
+/** The backup can be of a pak that games would call broken, so it isn't checked like other files. */
+static pak_err_t load_backup (const session_t *session, uint8_t **data, int *banks) {
+    pak_err_t err = pak_file_load_raw(session->backup_path, data, banks);
+    if (err == PAK_OK && session->backup_hash[0]) {
+        char hash[sizeof(session->backup_hash)];
+        hash_to_text(*data, *banks, hash, sizeof(hash));
+        if (strcmp(hash, session->backup_hash) != 0) {
+            free(*data);
+            *data = NULL;
+            err = PAK_ERR_FILE_DAMAGED;
+        }
     }
-    FILE *f = fopen(path, "rb+");
-    if (!f) {
-        return false;
-    }
-    bool ok = fwrite(label, 1, len, f) == len;
-    return (fclose(f) == 0) && ok;
+    return err;
 }
 
-static void virtual_pak_report_progress(virtual_pak_progress_callback_t progress, float start, float end,
-                                        int index, int total, const char *message) {
-    if (!progress) {
-        return;
-    }
-    if (total <= 0) {
-        progress(end, message);
-        return;
-    }
-    float t = (float)index / (float)total;
-    progress(start + ((end - start) * t), message);
+static bool same_serial (const uint8_t *a, const uint8_t *b) {
+    const uint8_t *serial_a = pak_image_serial(a);
+    const uint8_t *serial_b = pak_image_serial(b);
+    return serial_a && serial_b && memcmp(serial_a, serial_b, 24) == 0;
 }
 
-static bool virtual_pak_dump_controller_to_file_ex(int controller, const char *out_path, char *error, size_t error_len,
-                                                   virtual_pak_progress_callback_t progress, float progress_start,
-                                                   float progress_end, const char *progress_message) {
-    if (error && error_len > 0) {
-        error[0] = '\0';
+/** Older versions had no marker. Their paks can only be told apart by serial number. */
+static bool is_old_session_pak (const session_t *session, const uint8_t *page, const uint8_t *backup) {
+    uint8_t *virtual_pak;
+    int banks;
+    if (session->phase == PHASE_PUT_BACK && same_serial(page, backup)) {
+        return true;
     }
-    if (!out_path || !out_path[0]) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Invalid backup path");
-        }
+    if (pak_file_load(session->pak_path, &virtual_pak, &banks) != PAK_OK) {
         return false;
     }
-    if (!has_cpak(controller)) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Controller Pak is no longer detected on controller %d", controller + 1);
-        }
-        return false;
+    bool same = same_serial(page, virtual_pak);
+    free(virtual_pak);
+    return same;
+}
+
+typedef enum {
+    PAK_IS_OTHER,
+    PAK_IS_RESTORED,        // it has the player's own saves, but maybe not their first block
+    PAK_IS_OURS,
+} pak_owner_t;
+
+static pak_err_t find_owner (const session_t *session, int port, const uint8_t *backup, pak_owner_t *owner) {
+    uint8_t page[PAK_PAGE_SIZE];
+    *owner = PAK_IS_OTHER;
+    pak_err_t err = pak_io_read(port, 0, 1, page, NULL, NULL);
+    if (err != PAK_OK) {
+        return err;
+    }
+    if (session->has_marker ? memcmp(page, session->marker, PAK_LABEL_SIZE) == 0 : is_old_session_pak(session, page, backup)) {
+        *owner = PAK_IS_OURS;
+    } else if (memcmp(page + PAK_LABEL_SIZE, backup + PAK_LABEL_SIZE, PAK_PAGE_SIZE - PAK_LABEL_SIZE) == 0) {
+        *owner = PAK_IS_RESTORED;
+    }
+    return PAK_OK;
+}
+
+/** Put what the game left on the pak on the card. */
+static pak_err_t save_virtual_pak (const session_t *session, uint8_t *data, int banks, time_t now) {
+    uint8_t *before;
+    int before_banks;
+    pak_err_t err = pak_file_load(session->pak_path, &before, &before_banks);
+    bool has_before = err == PAK_OK;
+    if (err != PAK_OK && err != PAK_ERR_FILE_DAMAGED && !file_is_missing(session->pak_path)) {
+        return err;
     }
 
-    cpakfs_unmount(controller);
-
-    int banks = cpak_probe_banks(controller);
-    if (banks <= 0) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Couldn't probe Controller Pak banks on controller %d", controller + 1);
-        }
-        return false;
-    }
-    if (!virtual_pak_ensure_parent_dir(out_path)) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Couldn't create virtual pak directory");
-        }
-        return false;
+    int used = pak_image_banks(data);
+    if (has_before) {
+        memcpy(data, before, PAK_LABEL_SIZE);
+    } else {
+        memset(data, 0, PAK_LABEL_SIZE);
     }
 
-    size_t path_len = strlen(out_path);
-    char *tmp_path = malloc(path_len + 5);
-    if (!tmp_path) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Out of memory creating backup path");
-        }
-        return false;
+    pak_contents_t *contents = malloc(sizeof(*contents));
+    if (!contents) {
+        err = PAK_ERR_MEMORY;
+    } else if (used > 0 && used <= banks && pak_image_list(data, contents)) {
+        bool same = has_before && used == before_banks && memcmp(data, before, used * PAK_BANK_SIZE) == 0;
+        err = same ? PAK_OK : pak_file_save(session->pak_path, data, used * PAK_BANK_SIZE);
+    } else {
+        // The game broke it. Keep the last good one, and this one next to the other backups.
+        char path[PAK_BACKUP_PATH_LENGTH];
+        err = pak_backup_new_path(NULL, "damaged by a game", now, path) ? pak_file_save(path, data, banks * PAK_BANK_SIZE) : PAK_ERR_FILE_WRITE;
     }
-    memcpy(tmp_path, out_path, path_len);
-    memcpy(tmp_path + path_len, ".tmp", 5);
+    free(contents);
+    free(before);
+    return err;
+}
 
-    FILE *f = fopen(tmp_path, "wb");
-    if (!f) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Couldn't open backup file for writing");
-        }
-        free(tmp_path);
-        return false;
+static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *backup, int banks, time_t now, pak_progress_t progress) {
+    uint8_t *data = malloc(banks * PAK_BANK_SIZE);
+    if (!data) {
+        return PAK_ERR_MEMORY;
     }
-
-    uint8_t *bankbuf = malloc(VIRTUAL_PAK_BANK_SIZE);
-    if (!bankbuf) {
-        if (error && error_len > 0) {
-            snprintf(error, error_len, "Out of memory allocating Controller Pak buffer");
-        }
-        fclose(f);
-        free(tmp_path);
-        return false;
+    pak_err_t err = pak_io_read(port, 0, banks * PAK_BANK_PAGES, data, progress, "Reading the Controller Pak");
+    if (err == PAK_OK && owner == PAK_IS_RESTORED &&
+        memcmp(data + PAK_LABEL_SIZE, backup + PAK_LABEL_SIZE, (banks * PAK_BANK_SIZE) - PAK_LABEL_SIZE) != 0) {
+        err = PAK_ERR_CHANGED;
     }
 
-    bool ok = true;
-    for (int bank = 0; bank < banks; bank++) {
-        virtual_pak_report_progress(progress, progress_start, progress_end, bank, banks, progress_message);
-        int rd = virtual_pak_read_raw(controller, (uint8_t)bank, 0, bankbuf, VIRTUAL_PAK_BANK_SIZE);
-        if (rd != VIRTUAL_PAK_BANK_SIZE) {
-            if (error && error_len > 0) {
-                snprintf(error, error_len, "Failed to read Controller Pak bank %d on controller %d (got %d bytes)", bank, controller + 1, rd);
+    if (err == PAK_OK && owner == PAK_IS_OURS && session->phase != PHASE_PUT_BACK &&
+        memcmp(data, backup, banks * PAK_BANK_SIZE) != 0) {
+        uint8_t label[PAK_LABEL_SIZE];
+        memcpy(label, data, sizeof(label));
+        err = save_virtual_pak(session, data, banks, now);
+        memcpy(data, label, sizeof(label));
+        if (err == PAK_OK) {
+            // From here on the pak is a mix, which must not be saved again.
+            session->phase = PHASE_PUT_BACK;
+            err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
+        }
+    }
+    if (err == PAK_OK) {
+        err = pak_io_write(port, backup, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
+    }
+    free(data);
+    return err == PAK_OK ? session_end() : err;
+}
+
+pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
+    session_t session;
+    session_load(&session);
+    if (!session.active) {
+        return PAK_OK;
+    }
+
+    uint8_t *backup;
+    int banks;
+    pak_err_t err = load_backup(&session, &backup, &banks);
+    if (err != PAK_OK) {
+        return err;
+    }
+
+    // A pak that was moved to another controller is still the same pak. Look for the marker first,
+    // because a copy of the player's own pak may be in another controller.
+    pak_err_t result = PAK_ERR_MISSING;
+    static const pak_owner_t order[] = { PAK_IS_OURS, PAK_IS_RESTORED };
+    for (int i = 0; i < 2 * PORT_COUNT; i++) {
+        int port = i % PORT_COUNT;
+        pak_owner_t owner;
+        if (!pak_io_is_present(port)) {
+            continue;
+        }
+        err = find_owner(&session, port, backup, &owner);
+        if (err == PAK_OK && owner == order[i / PORT_COUNT]) {
+            err = finish_with_pak(&session, port, owner, backup, banks, now, progress);
+            if (owner == PAK_IS_OURS || err != PAK_ERR_CHANGED) {
+                result = err;
+                break;
             }
-            ok = false;
-            break;
         }
-        if (fwrite(bankbuf, 1, VIRTUAL_PAK_BANK_SIZE, f) != VIRTUAL_PAK_BANK_SIZE) {
-            if (error && error_len > 0) {
-                snprintf(error, error_len, "Failed to write Controller Pak backup file");
-            }
-            ok = false;
-            break;
+        if (err != PAK_ERR_MISSING && result != PAK_ERR_READ) {
+            result = err == PAK_ERR_READ ? PAK_ERR_READ : PAK_ERR_OTHER_PAK;
         }
     }
-
-    free(bankbuf);
-
-    if (fclose(f)) {
-        if (ok && error && error_len > 0) {
-            snprintf(error, error_len, "Couldn't close Controller Pak backup file");
-        }
-        ok = false;
-    }
-
-    if (ok) {
-        ok = file_rename(tmp_path, out_path);
-        if (!ok && error && error_len > 0) {
-            snprintf(error, error_len, "Couldn't finalize Controller Pak backup file");
-        }
-    }
-    if (!ok) {
-        remove(tmp_path);
-    }
-    free(tmp_path);
-    if (ok) {
-        virtual_pak_report_progress(progress, progress_start, progress_end, banks, banks, progress_message);
-    }
-    return ok;
+    free(backup);
+    return result;
 }
 
-static bool virtual_pak_dump_controller_to_file(int controller, const char *out_path) {
-    return virtual_pak_dump_controller_to_file_ex(controller, out_path, NULL, 0, NULL, 0.0f, 0.0f, NULL);
+pak_err_t virtual_pak_give_up (time_t now, char *path, size_t path_length) {
+    session_t session;
+    session_load(&session);
+    path[0] = '\0';
+    if (!session.active) {
+        return PAK_OK;
+    }
+
+    safe_file_recover(session.backup_path);
+    if (!file_is_missing(session.backup_path)) {
+        // The next virtual pak would write over this file.
+        uint8_t *data;
+        int banks;
+        char new_path[PAK_BACKUP_PATH_LENGTH];
+        pak_err_t err = pak_file_load_raw(session.backup_path, &data, &banks);
+        if (err != PAK_OK) {
+            return err;
+        }
+        pak_contents_t *contents = malloc(sizeof(*contents));
+        if (contents) {
+            pak_image_list(data, contents);
+        }
+        bool named = pak_backup_new_path(contents, "own saves", now, new_path);
+        free(contents);
+        free(data);
+        if (!named || !file_rename(session.backup_path, new_path)) {
+            return PAK_ERR_FILE_WRITE;
+        }
+        snprintf(path, path_length, "%s", new_path);
+    }
+    return session_end();
 }
 
-static bool virtual_pak_restore_file_to_controller(int controller, const char *pak_path,
-                                                   virtual_pak_progress_callback_t progress, float progress_start,
-                                                   float progress_end, const char *progress_message) {
-    if (!pak_path || !pak_path[0] || !file_exists((char *)pak_path) || !has_cpak(controller)) {
+static bool make_entry (menu_t *menu, virtual_pak_entry_t *entry) {
+    const rom_info_t *rom_info = &menu->load.rom_info;
+    memset(entry, 0, sizeof(*entry));
+    entry->number = rom_info->settings.virtual_pak_slot;
+    if (!rom_info_get_stable_id(rom_info, entry->game_id, sizeof(entry->game_id)) &&
+        !rom_info_get_stable_id_for_path(path_get(menu->load.rom_path), entry->game_id, sizeof(entry->game_id))) {
         return false;
     }
-
-    cpakfs_unmount(controller);
-
-    FILE *f = fopen(pak_path, "rb");
-    if (!f) {
-        return false;
-    }
-
-    int banks_on_device = cpak_probe_banks(controller);
-    if (banks_on_device <= 0) {
-        fclose(f);
-        return false;
-    }
-
-    if (fseek(f, 0, SEEK_END) != 0) {
-        fclose(f);
-        return false;
-    }
-    long filesize = ftell(f);
-    rewind(f);
-
-    if (filesize <= 0 || (filesize % VIRTUAL_PAK_BANK_SIZE) != 0) {
-        fclose(f);
-        return false;
-    }
-
-    int total_banks = (int)(filesize / VIRTUAL_PAK_BANK_SIZE);
-    if (total_banks > banks_on_device) {
-        fclose(f);
-        return false;
-    }
-
-    uint8_t *bankbuf = malloc(VIRTUAL_PAK_BANK_SIZE);
-    if (!bankbuf) {
-        fclose(f);
-        return false;
-    }
-
-    bool ok = true;
-    for (int bank = 0; bank < total_banks; bank++) {
-        virtual_pak_report_progress(progress, progress_start, progress_end, bank, total_banks, progress_message);
-        size_t bytes_read = fread(bankbuf, 1, VIRTUAL_PAK_BANK_SIZE, f);
-        if (bytes_read != VIRTUAL_PAK_BANK_SIZE) {
-            ok = false;
-            break;
+    if (rom_info->metadata.name[0]) {
+        snprintf(entry->title, sizeof(entry->title), "%s", rom_info->metadata.name);
+    } else {
+        snprintf(entry->title, sizeof(entry->title), "%s", file_basename(path_get(menu->load.rom_path)));
+        char *extension = strrchr(entry->title, '.');
+        if (extension) {
+            *extension = '\0';
         }
-        int written = virtual_pak_write_raw(controller, (uint8_t)bank, 0, bankbuf, VIRTUAL_PAK_BANK_SIZE);
-        if (written != VIRTUAL_PAK_BANK_SIZE) {
-            ok = false;
-            break;
-        }
-    }
-
-    free(bankbuf);
-    fclose(f);
-    if (ok) {
-        virtual_pak_report_progress(progress, progress_start, progress_end, total_banks, total_banks, progress_message);
-    }
-    return ok;
-}
-
-static bool virtual_pak_dump_controller_to_slot_file(int controller, const char *slot_path, const uint8_t *slot_label, size_t slot_label_len) {
-    if (!slot_path || !slot_label || slot_label_len != VIRTUAL_PAK_LABEL_SIZE) {
-        return false;
-    }
-
-    char tmp_path[576];
-    if (!virtual_pak_build_tmp_path(slot_path, ".pending", tmp_path, sizeof(tmp_path))) {
-        return false;
-    }
-    if (!virtual_pak_dump_controller_to_file(controller, tmp_path) ||
-        !virtual_pak_verify_controller_matches_file(controller, tmp_path) ||
-        !virtual_pak_patch_file_label(tmp_path, slot_label, slot_label_len) ||
-        !file_rename(tmp_path, slot_path)) {
-        remove(tmp_path);
-        return false;
     }
     return true;
 }
 
-static bool virtual_pak_dump_controller_to_rescue(int controller, uint32_t session_token) {
-    char rescue_path[512];
-    if (!virtual_pak_build_rescue_path(controller, session_token, rescue_path, sizeof(rescue_path))) {
-        return false;
-    }
-    return virtual_pak_dump_controller_to_file(controller, rescue_path);
+void virtual_pak_get_path (const virtual_pak_entry_t *entry, char *path, size_t path_length) {
+    snprintf(path, path_length, "%s/%s/slot%02u.pak", root_path, entry->game_id, entry->number);
 }
 
-// The session is only cleared when the backup is back on the pak, so a failure is retried later.
-static bool virtual_pak_restore_backup(const virtual_pak_session_t *session) {
-    if (!virtual_pak_restore_file_to_controller(session->controller, session->backup_path, NULL, 0.0f, 0.0f, NULL) ||
-        !virtual_pak_verify_controller_matches_file(session->controller, session->backup_path)) {
-        return false;
-    }
-    virtual_pak_refresh_accessory_state();
-    virtual_pak_session_clear();
-    return true;
+static void get_title_path (const char *game_id, char *path, size_t path_length) {
+    snprintf(path, path_length, "%s/%s/%s", root_path, game_id, TITLE_FILE);
 }
 
-static bool virtual_pak_file_has_label(const char *path, const uint8_t *label) {
-    uint8_t file_label[VIRTUAL_PAK_LABEL_SIZE];
+/** Older versions didn't save titles. The metadata folder has the names of most games, by game code. */
+static bool load_metadata_title (const char *game_id, char *title, size_t title_length) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%c/%c/%c/%c/metadata.ini", metadata_path, game_id[0], game_id[1], game_id[2], game_id[3]);
     FILE *f = fopen(path, "rb");
     if (!f) {
         return false;
     }
-    bool matches = fread(file_label, 1, sizeof(file_label), f) == sizeof(file_label) &&
-        memcmp(file_label, label, sizeof(file_label)) == 0;
+    char line[256];
+    char name[sizeof(line)];
+    bool found = false;
+    while (!found && fgets(line, sizeof(line), f)) {
+        found = sscanf(line, " name = %255[^\r\n]", name) == 1;
+    }
     fclose(f);
-    return matches;
+    if (found) {
+        snprintf(title, title_length, "%s", name);
+    }
+    return found;
 }
 
-static bool virtual_pak_create_blank_file(int controller, const char *pak_path) {
-    if (!has_cpak(controller)) {
+static bool load_saved_title (const char *game_id, char *title, size_t title_length) {
+    char path[512];
+    get_title_path(game_id, path, sizeof(path));
+    FILE *f = fopen(path, "rb");
+    if (!f) {
         return false;
     }
-    cpakfs_unmount(controller);
-    if (cpakfs_format(controller, false) < 0) {
-        return false;
-    }
-    return virtual_pak_dump_controller_to_file(controller, pak_path);
+    size_t length = fread(title, 1, title_length - 1, f);
+    fclose(f);
+    title[length] = '\0';
+    return length > 0;
 }
 
-static bool virtual_pak_build_file_path(const rom_info_t *rom_info, const char *rom_path, uint8_t slot, char *out, size_t out_len) {
-    char game_id[ROM_STABLE_ID_LENGTH];
-    if (!rom_info || !out || out_len == 0 || slot < VIRTUAL_PAK_SLOT_MIN || slot > VIRTUAL_PAK_SLOT_MAX) {
-        return false;
+static void load_title (virtual_pak_entry_t *entry) {
+    if (!load_saved_title(entry->game_id, entry->title, sizeof(entry->title)) &&
+        (strlen(entry->game_id) < 4 || !load_metadata_title(entry->game_id, entry->title, sizeof(entry->title)))) {
+        snprintf(entry->title, sizeof(entry->title), "%s", entry->game_id);
     }
-    if (!rom_info_get_stable_id(rom_info, game_id, sizeof(game_id))) {
-        if (!rom_path || !rom_info_get_stable_id_for_path(rom_path, game_id, sizeof(game_id))) {
+}
+
+static void save_title (const virtual_pak_entry_t *entry) {
+    char saved[VIRTUAL_PAK_TITLE_LENGTH];
+    if (!load_saved_title(entry->game_id, saved, sizeof(saved)) || strcmp(saved, entry->title) != 0) {
+        char path[512];
+        get_title_path(entry->game_id, path, sizeof(path));
+        // Only the list shows it, so a failure doesn't matter.
+        pak_file_save(path, (const uint8_t *)entry->title, strlen(entry->title));
+    }
+}
+
+/** Load the virtual pak, or make a new one. */
+static pak_err_t load_virtual_pak (const session_t *session, uint8_t **data, int *banks) {
+    safe_file_recover(session->pak_path);
+    if (!file_is_missing(session->pak_path)) {
+        return pak_file_load(session->pak_path, data, banks);
+    }
+
+    char directory[512];
+    snprintf(directory, sizeof(directory), "%s/%s", root_path, session->entry.game_id);
+    *banks = 1;
+    *data = malloc(PAK_BANK_SIZE);
+    if (!*data) {
+        return PAK_ERR_MEMORY;
+    }
+    uint8_t serial[24];
+    pak_new_serial(serial);
+    pak_image_format(*data, 1, serial);
+    pak_err_t err = directory_create(directory) ? PAK_ERR_FILE_WRITE : pak_file_save(session->pak_path, *data, PAK_BANK_SIZE);
+    if (err != PAK_OK) {
+        free(*data);
+        *data = NULL;
+    }
+    return err;
+}
+
+static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int virtual_banks, pak_progress_t progress) {
+    uint8_t *own;
+    int banks;
+    pak_err_t err = pak_read_all(PORT, virtual_banks, &own, &banks, progress, "Saving what is on your pak");
+    if (err != PAK_OK) {
+        return err;
+    }
+
+    uint8_t *wanted = malloc(banks * PAK_BANK_SIZE);
+    err = wanted ? pak_file_save(session->backup_path, own, banks * PAK_BANK_SIZE) : PAK_ERR_MEMORY;
+    if (err == PAK_OK) {
+        hash_to_text(own, banks, session->backup_hash, sizeof(session->backup_hash));
+        memcpy(session->marker, MARKER_TEXT, sizeof(MARKER_TEXT));
+        uint8_t random[24];
+        pak_new_serial(random);
+        memcpy(session->marker + sizeof(MARKER_TEXT), random, PAK_LABEL_SIZE - sizeof(MARKER_TEXT));
+        session->has_marker = true;
+        session->phase = PHASE_PUT_BACK;
+        session->active = true;
+        // Saved before the pak changes, so a power cut from here on is noticed.
+        err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
+    }
+    if (err == PAK_OK) {
+        memcpy(wanted, own, banks * PAK_BANK_SIZE);
+        memcpy(wanted, virtual_pak, virtual_banks * PAK_BANK_SIZE);
+        memcpy(wanted, session->marker, PAK_LABEL_SIZE);
+        err = pak_io_write(PORT, wanted, own, banks, PAK_LABEL_FIRST, progress, "Loading the virtual pak");
+        if (err == PAK_OK) {
+            session->phase = PHASE_IN_GAME;
+            err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
+        }
+        if (err != PAK_OK) {
+            virtual_pak_finish(0, progress);
+        }
+    }
+    free(wanted);
+    free(own);
+    return err;
+}
+
+pak_err_t virtual_pak_finish_before_launch (time_t now, pak_progress_t progress) {
+    if (!virtual_pak_is_pending(NULL)) {
+        return PAK_OK;
+    }
+    pak_io_wait_for_pak();
+    pak_err_t err = virtual_pak_finish(now, progress);
+    return err == PAK_ERR_MISSING || err == PAK_ERR_OTHER_PAK ? PAK_OK : err;
+}
+
+pak_err_t virtual_pak_prepare_launch (menu_t *menu, pak_progress_t progress) {
+    if (!menu->load.rom_path) {
+        return PAK_OK;
+    }
+
+    // Without this, the next game would save on a pak that still belongs to the last one.
+    pak_err_t err = virtual_pak_finish_before_launch(menu->current_time, progress);
+    if (err != PAK_OK || !menu->load.rom_info.features.controller_pak || !menu->load.rom_info.settings.virtual_pak_enabled) {
+        return err;
+    }
+    if (virtual_pak_is_pending(NULL)) {
+        return PAK_ERR_WAITING;
+    }
+
+    pak_io_wait_for_pak();
+    if (!pak_io_is_present(PORT)) {
+        return PAK_ERR_NEEDS_PAK;
+    }
+
+    session_t session = {0};
+    if (!make_entry(menu, &session.entry)) {
+        return PAK_ERR_FILE_READ;
+    }
+    virtual_pak_get_path(&session.entry, session.pak_path, sizeof(session.pak_path));
+    snprintf(session.backup_path, sizeof(session.backup_path), "%s/%s", root_path, BACKUP_FILE);
+
+    uint8_t *virtual_pak;
+    int virtual_banks;
+    err = load_virtual_pak(&session, &virtual_pak, &virtual_banks);
+    if (err != PAK_OK) {
+        return err;
+    }
+    save_title(&session.entry);
+    err = put_on_pak(&session, virtual_pak, virtual_banks, progress);
+    free(virtual_pak);
+    return err;
+}
+
+void virtual_pak_describe (menu_t *menu, char *out, size_t out_len) {
+    if (!menu->load.rom_info.features.controller_pak) {
+        snprintf(out, out_len, "Not used by this game");
+    } else if (!menu->load.rom_info.settings.virtual_pak_enabled) {
+        snprintf(out, out_len, "Your own pak");
+    } else {
+        snprintf(out, out_len, "Virtual pak %u (needs a real pak in controller 1)", (unsigned)menu->load.rom_info.settings.virtual_pak_slot);
+    }
+}
+
+static int compare_entries (const void *a, const void *b) {
+    const virtual_pak_entry_t *first = a;
+    const virtual_pak_entry_t *second = b;
+    int order = strcasecmp(first->title, second->title);
+    order = order ? order : strcmp(first->game_id, second->game_id);
+    return order ? order : first->number - second->number;
+}
+
+typedef struct {
+    virtual_pak_entry_t *entries;
+    int count;
+    int capacity;
+} entry_list_t;
+
+static bool entry_list_add (entry_list_t *list, const virtual_pak_entry_t *entry) {
+    if (list->count == list->capacity) {
+        int capacity = list->capacity ? list->capacity * 2 : 16;
+        virtual_pak_entry_t *larger = realloc(list->entries, capacity * sizeof(virtual_pak_entry_t));
+        if (!larger) {
+            return false;
+        }
+        list->entries = larger;
+        list->capacity = capacity;
+    }
+    list->entries[list->count++] = *entry;
+    return true;
+}
+
+static bool find_games (entry_list_t *games) {
+    bool ok = true;
+    dir_t info;
+    // Read to the end, or the directory stays open.
+    for (int result = dir_findfirst(root_path, &info); result == 0; result = dir_findnext(root_path, &info)) {
+        if (ok && info.d_type == DT_DIR && strlen(info.d_name) < ROM_STABLE_ID_LENGTH) {
+            virtual_pak_entry_t game = {0};
+            memcpy(game.game_id, info.d_name, strlen(info.d_name) + 1);
+            ok = entry_list_add(games, &game);
+        }
+    }
+    return ok;
+}
+
+/** Add the virtual paks of a game. */
+static bool find_paks (entry_list_t *paks, virtual_pak_entry_t game) {
+    for (int number = 1; number <= VIRTUAL_PAK_COUNT; number++) {
+        char path[512];
+        game.number = number;
+        virtual_pak_get_path(&game, path, sizeof(path));
+        safe_file_recover(path);
+        if (file_is_missing(path)) {
+            continue;
+        }
+        if (!game.title[0]) {
+            load_title(&game);
+        }
+        if (!entry_list_add(paks, &game)) {
             return false;
         }
     }
-    path_t *path = path_create(g_root_path);
-    path_push(path, game_id);
-    char filename[32];
-    snprintf(filename, sizeof(filename), "slot%02u.pak", (unsigned)slot);
-    path_push(path, filename);
-    snprintf(out, out_len, "%s", path_get(path));
-    path_free(path);
     return true;
 }
 
-void virtual_pak_init(const char *storage_prefix) {
-    snprintf(g_root_path, sizeof(g_root_path), "%s", VIRTUAL_PAK_DIRECTORY);
-    path_t *session_path = path_init(storage_prefix, (char *)VIRTUAL_PAK_SESSION_FILE);
-    path_t *root_path = path_init(storage_prefix, (char *)VIRTUAL_PAK_DIRECTORY);
-    snprintf(g_session_path, sizeof(g_session_path), "%s", path_get(session_path));
-    snprintf(g_root_path, sizeof(g_root_path), "%s", path_get(root_path));
-    directory_create(path_get(root_path));
-    path_free(session_path);
-    path_free(root_path);
-}
-
-bool virtual_pak_has_pending_sync(void) {
-    virtual_pak_session_t session;
-    virtual_pak_session_load(&session);
-    return session.active;
-}
-
-void virtual_pak_force_clear_pending(void) {
-    virtual_pak_session_clear();
-}
-
-bool virtual_pak_get_status(virtual_pak_status_t *status) {
-    if (!status) {
-        return false;
-    }
-
-    virtual_pak_status_init(status);
-
-    virtual_pak_session_t session;
-    virtual_pak_session_load(&session);
-
-    status->session_active = session.active;
-    status->phase = session.phase;
-    status->controller = session.controller;
-    status->slot = session.slot;
-    status->session_token = session.session_token;
-
-    snprintf(status->game_id, sizeof(status->game_id), "%s", session.game_id);
-    snprintf(status->rom_path, sizeof(status->rom_path), "%s", session.rom_path);
-    snprintf(status->pak_path, sizeof(status->pak_path), "%s", session.pak_path);
-    snprintf(status->backup_path, sizeof(status->backup_path), "%s", session.backup_path);
-
-    if (session.active && session.controller >= 0 && session.controller <= 3 && session.session_token != 0) {
-        virtual_pak_build_rescue_path(session.controller, session.session_token, status->rescue_path, sizeof(status->rescue_path));
-    }
-
-    status->slot_file_exists = session.pak_path[0] && file_exists(session.pak_path);
-    status->backup_file_exists = session.backup_path[0] && file_exists(session.backup_path);
-    status->rescue_file_exists = status->rescue_path[0] && file_exists(status->rescue_path);
-
-    virtual_pak_refresh_accessory_state();
-    status->has_physical_pak = has_cpak(status->controller);
-    if (status->has_physical_pak) {
-        status->physical_bank_count = cpak_probe_banks(status->controller);
-        if (status->physical_bank_count < 0) {
-            status->physical_bank_count = 0;
+int virtual_pak_list (virtual_pak_entry_t **entries, pak_progress_t progress) {
+    entry_list_t games = {0};
+    entry_list_t paks = {0};
+    bool ok = find_games(&games);
+    for (int i = 0; ok && i < games.count; i++) {
+        sound_poll_if_low();
+        if (progress) {
+            progress((float)i / games.count, "Looking for virtual paks");
         }
+        ok = find_paks(&paks, games.entries[i]);
     }
-
-    return true;
+    free(games.entries);
+    if (!ok) {
+        free(paks.entries);
+        *entries = NULL;
+        return -1;
+    }
+    if (paks.count > 0) {
+        qsort(paks.entries, paks.count, sizeof(virtual_pak_entry_t), compare_entries);
+    }
+    *entries = paks.entries;
+    return paks.count;
 }
 
-void virtual_pak_try_sync_pending(void) {
-    virtual_pak_session_t session;
-    virtual_pak_session_load(&session);
-    if (!session.active || !session.pak_path[0]) {
-        return;
-    }
-    virtual_pak_refresh_accessory_state();
-    if (!has_cpak(session.controller)) {
-        return;
-    }
-    uint8_t current_label[VIRTUAL_PAK_LABEL_SIZE];
-    if (!virtual_pak_read_label_block(session.controller, current_label, sizeof(current_label))) {
-        return;
-    }
-
-    if (session.phase == VIRTUAL_PAK_PHASE_SLOT_LOADED || session.phase == VIRTUAL_PAK_PHASE_RESTORE_BACKUP) {
-        if (virtual_pak_verify_controller_matches_file(session.controller, session.backup_path)) {
-            virtual_pak_session_clear();
-            return;
-        }
-    }
-
-    if (session.phase == VIRTUAL_PAK_PHASE_RESTORE_BACKUP) {
-        // Don't write over a pak that isn't the one the backup came from. If the slot file was never
-        // finished the pak has a new, unknown label, so keep a copy of what's on it first.
-        if (virtual_pak_file_has_label(session.backup_path, current_label) ||
-            virtual_pak_file_has_label(session.pak_path, current_label) ||
-            (!file_exists(session.pak_path) &&
-             virtual_pak_dump_controller_to_rescue(session.controller, session.session_token))) {
-            virtual_pak_restore_backup(&session);
-        }
-        return;
-    }
-
-    uint8_t slot_label[VIRTUAL_PAK_LABEL_SIZE];
-    if (!virtual_pak_hex_decode(session.slot_label_hex, slot_label, sizeof(slot_label))) {
-        return;
-    }
-
-    if (session.phase == VIRTUAL_PAK_PHASE_SLOT_LOADED) {
-
-        if (memcmp(current_label, slot_label, sizeof(slot_label)) == 0 &&
-            virtual_pak_dump_controller_to_slot_file(session.controller, session.pak_path, slot_label, sizeof(slot_label))) {
-            // A half restored pak must not be saved to the slot again.
-            session.phase = VIRTUAL_PAK_PHASE_RESTORE_BACKUP;
-            if (virtual_pak_session_save(&session)) {
-                virtual_pak_restore_backup(&session);
-            }
-            return;
-        }
-
-        if (virtual_pak_dump_controller_to_rescue(session.controller, session.session_token)) {
-            session.phase = VIRTUAL_PAK_PHASE_RECOVERY_NEEDED;
-            virtual_pak_session_save(&session);
-        }
-        return;
-    }
-
-    if (session.phase == VIRTUAL_PAK_PHASE_RECOVERY_NEEDED) {
-        virtual_pak_dump_controller_to_rescue(session.controller, session.session_token);
-    }
-}
-
-bool virtual_pak_prepare_launch(menu_t *menu, char *error, size_t error_len, virtual_pak_progress_callback_t progress) {
-    if (error && error_len > 0) {
-        error[0] = '\0';
-    }
-    if (!menu || !menu->load.rom_path) {
-        return true;
-    }
-    if (!menu->load.rom_info.features.controller_pak || !menu->load.rom_info.settings.virtual_pak_enabled) {
-        return true;
-    }
-
-    if (progress) {
-        progress(0.05f, "Checking Controller Pak...");
-    }
-
-    #define SET_ERROR(fmt) do { if (error && error_len > 0) snprintf(error, error_len, fmt); } while (0)
-
-    virtual_pak_try_sync_pending();
-    if (virtual_pak_has_pending_sync()) {
-        SET_ERROR("Previous virtual pak session still needs recovery. Reinsert the same physical Controller Pak in controller 1 and return to menu.");
-        return false;
-    }
-
-    virtual_pak_refresh_accessory_state();
-    if (!has_cpak(VIRTUAL_PAK_CONTROLLER)) {
-        SET_ERROR("Virtual Controller Pak requires a real Controller Pak in controller 1. Leave it inserted while playing.");
-        return false;
-    }
-
-    char pak_path[512];
-    if (!virtual_pak_build_file_path(&menu->load.rom_info, path_get(menu->load.rom_path), menu->load.rom_info.settings.virtual_pak_slot, pak_path, sizeof(pak_path))) {
-        SET_ERROR("Couldn't build virtual pak path");
-        return false;
-    }
-
-    char backup_path[512];
-    if (!virtual_pak_build_physical_backup_path(VIRTUAL_PAK_CONTROLLER, backup_path, sizeof(backup_path))) {
-        SET_ERROR("Couldn't build Controller Pak backup path");
-        return false;
-    }
-    if (progress) {
-        progress(0.25f, "Backing up Controller Pak...");
-    }
-    if (!virtual_pak_dump_controller_to_file_ex(VIRTUAL_PAK_CONTROLLER, backup_path, error, error_len,
-                                                progress, 0.10f, 0.45f, "Backing up Controller Pak...")) {
-        return false;
-    }
-    if (!virtual_pak_verify_controller_matches_file(VIRTUAL_PAK_CONTROLLER, backup_path)) {
-        SET_ERROR("Physical Controller Pak backup verification failed");
-        return false;
-    }
-
-    // Saved before the pak is changed. Without it, the next launch after a power cut
-    // would back up a half written pak over the good backup.
-    virtual_pak_session_t session;
-    virtual_pak_session_init(&session);
-    session.active = true;
-    session.phase = VIRTUAL_PAK_PHASE_RESTORE_BACKUP;
-    session.controller = VIRTUAL_PAK_CONTROLLER;
-    session.slot = menu->load.rom_info.settings.virtual_pak_slot;
-    session.session_token = (uint32_t)get_ticks_us() ^ (uint32_t)fnv1a64_str(path_get(menu->load.rom_path));
-    snprintf(session.rom_path, sizeof(session.rom_path), "%s", path_get(menu->load.rom_path));
-    snprintf(session.pak_path, sizeof(session.pak_path), "%s", pak_path);
-    snprintf(session.backup_path, sizeof(session.backup_path), "%s", backup_path);
-    rom_info_get_stable_id(&menu->load.rom_info, session.game_id, sizeof(session.game_id));
-    if (!virtual_pak_session_save(&session)) {
-        SET_ERROR("Couldn't save the virtual pak session. Is the SD card full?");
-        return false;
-    }
-
-    if (progress) {
-        progress(0.50f, file_exists(pak_path) ? "Loading virtual Pak slot..." : "Creating virtual Pak slot...");
-    }
-    if (!file_exists(pak_path) && !virtual_pak_create_blank_file(VIRTUAL_PAK_CONTROLLER, pak_path)) {
-        virtual_pak_restore_backup(&session);
-        SET_ERROR("Couldn't create virtual pak slot on the physical Controller Pak");
-        return false;
-    }
-
-    if (progress) {
-        progress(0.72f, "Writing virtual Pak to controller 1...");
-    }
-    if (!virtual_pak_restore_file_to_controller(VIRTUAL_PAK_CONTROLLER, pak_path, progress, 0.55f, 0.88f,
-                                                "Writing virtual Pak to controller 1...")) {
-        virtual_pak_restore_backup(&session);
-        SET_ERROR("Couldn't load the virtual pak onto controller 1's physical Controller Pak");
-        return false;
-    }
-    if (progress) {
-        progress(0.90f, "Verifying virtual Pak...");
-    }
-    if (!virtual_pak_verify_controller_matches_file(VIRTUAL_PAK_CONTROLLER, pak_path)) {
-        virtual_pak_restore_backup(&session);
-        SET_ERROR("Virtual pak verification failed after loading controller 1");
-        return false;
-    }
-
-    uint8_t slot_label[VIRTUAL_PAK_LABEL_SIZE];
-    if (!virtual_pak_read_label_block(VIRTUAL_PAK_CONTROLLER, slot_label, sizeof(slot_label))) {
-        virtual_pak_restore_backup(&session);
-        SET_ERROR("Couldn't capture virtual pak recovery marker state");
-        return false;
-    }
-
-    session.phase = VIRTUAL_PAK_PHASE_SLOT_LOADED;
-    virtual_pak_hex_encode(slot_label, sizeof(slot_label), session.slot_label_hex, sizeof(session.slot_label_hex));
-    if (!virtual_pak_session_save(&session)) {
-        // Progress made in the game would be thrown away on return.
-        session.phase = VIRTUAL_PAK_PHASE_RESTORE_BACKUP;
-        virtual_pak_restore_backup(&session);
-        SET_ERROR("Couldn't save the virtual pak session. Is the SD card full?");
-        return false;
-    }
-
-    #undef SET_ERROR
-
-    virtual_pak_refresh_accessory_state();
-    if (progress) {
-        progress(1.0f, "Virtual Pak ready");
-    }
-    return true;
-}
-
-bool virtual_pak_describe(menu_t *menu, char *out, size_t out_len) {
-    if (!out || out_len == 0) {
-        return false;
-    }
-    out[0] = '\0';
-    if (!menu) {
-        return false;
-    }
-    if (!menu->load.rom_info.features.controller_pak) {
-        snprintf(out, out_len, "Not applicable");
-        return true;
-    }
-    if (!menu->load.rom_info.settings.virtual_pak_enabled) {
-        snprintf(out, out_len, "Off");
-        return true;
-    }
-
-    if (virtual_pak_has_pending_sync()) {
-        snprintf(out, out_len, "Needs sync (menu will try to recover)");
-        return true;
-    }
-
-    char pak_path[512];
-    if (virtual_pak_build_file_path(&menu->load.rom_info, menu->load.rom_path ? path_get(menu->load.rom_path) : NULL, menu->load.rom_info.settings.virtual_pak_slot, pak_path, sizeof(pak_path))) {
-        snprintf(out, out_len, "Slot %u (%s, requires physical pak)", (unsigned)menu->load.rom_info.settings.virtual_pak_slot, file_exists(pak_path) ? "ready" : "new");
-    } else {
-        snprintf(out, out_len, "Slot %u (requires physical pak)", (unsigned)menu->load.rom_info.settings.virtual_pak_slot);
-    }
-    return true;
+bool virtual_pak_delete (const virtual_pak_entry_t *entry) {
+    char path[512];
+    virtual_pak_get_path(entry, path, sizeof(path));
+    safe_file_remove(path);
+    return file_is_missing(path);
 }

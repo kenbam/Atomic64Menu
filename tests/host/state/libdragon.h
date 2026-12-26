@@ -10,12 +10,23 @@
 #define debugf(...) ((void)0)
 
 typedef int joypad_port_t;
+#define JOYPAD_PORT_COUNT 4
+typedef enum {
+    JOYPAD_ACCESSORY_TYPE_NONE,
+    JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK,
+    JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK,
+} joypad_accessory_type_t;
 void joypad_poll (void);
-int cpak_probe_banks (joypad_port_t port);
-int cpak_read (joypad_port_t port, uint8_t bank, uint16_t address, void *buffer, size_t length);
-int cpak_write (joypad_port_t port, uint8_t bank, uint16_t address, const void *buffer, size_t length);
-int cpakfs_unmount (joypad_port_t port);
-int cpakfs_format (joypad_port_t port, bool keep);
+joypad_accessory_type_t joypad_get_accessory_type (joypad_port_t port);
+bool cpak_supports_bankswitching (joypad_port_t port);
+
+#define JOYBUS_ACCESSORY_IO_STATUS_OK       0
+#define JOYBUS_ACCESSORY_IO_STATUS_NO_PAK   (-2)
+#define JOYBUS_ACCESSORY_IO_STATUS_BAD_CRC  (-3)
+int joybus_accessory_read (int port, uint16_t address, uint8_t *data);
+int joybus_accessory_write (int port, uint16_t address, const uint8_t *data);
+uint32_t exception_reset_time (void);
+#define TICKS_READ() ((uint32_t)1)
 uint64_t get_ticks_us (void);
 
 #include <dirent.h>

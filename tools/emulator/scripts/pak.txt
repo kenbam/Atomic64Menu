@@ -1,0 +1,80 @@
+# Backs up, erases and restores a pak, and changes paks. Needs RIG_CONTROLLERS=2 and, in the output
+# folder, a.pak and b.pak from make_pak.py.
+pak 1 a.pak
+pak 2 rumble
+wait 300
+press START 4 20
+press D 4 8
+press D 4 8
+mark open
+press A 4 60
+shot saves
+press D 4 10
+press D 4 10
+shot selected
+mark backup
+press A 4 420
+shot backed-up
+press A 4 20
+mark copy-save
+press RT 4 20
+shot options
+press D 4 8
+press A 4 420
+shot copied
+press A 4 20
+mark delete-save
+press RT 4 20
+press D 4 8
+press D 4 8
+press A 4 20
+shot delete-question
+press A 4 420
+shot deleted
+press A 4 60
+shot after-delete
+mark erase
+press RT 4 20
+press D 4 8
+press D 4 8
+press D 4 8
+press A 4 20
+shot erase-question
+press A 4 700
+shot erased
+press A 4 60
+shot empty
+mark restore
+press RT 4 20
+press A 4 30
+shot backups
+press A 4 60
+shot file
+press A 4 20
+shot restore-question
+press A 4 700
+shot restored
+press A 4 60
+press B 4 20
+press B 4 60
+shot after-restore
+mark other-paks
+pak 1 none
+wait 90
+shot no-pak
+press R 4 60
+shot rumble
+press R 4 30
+shot no-controller
+press L 4 20
+press L 4 20
+pak 1 b.pak
+wait 120
+shot other-pak
+mark pulled-out
+press A 4 30
+pak 1 none
+wait 60
+shot pulled-out
+press A 4 20
+quit

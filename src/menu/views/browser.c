@@ -22,6 +22,7 @@
 #include "../virtual_pak.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "pak_file.h"
 #include "views.h"
 #include "../browser_grid.h"
 #include "../browser_search.h"
@@ -60,12 +61,6 @@ static const char *hidden_root_paths[] = {
     "/.metadata_never_index",
     NULL,
 };
-
-static bool browser_virtual_pak_recovery_active = false;
-static bool browser_virtual_pak_recovery_failed = false;
-static int browser_virtual_pak_recovery_retry_cooldown = 0;
-static bool browser_virtual_pak_recovery_snoozed = false;
-static char browser_virtual_pak_recovery_message[128];
 
 
 typedef struct {
@@ -2402,6 +2397,13 @@ static void smart_scan_run (menu_t *menu) {
     path_free(playlist);
 }
 
+static void open_pak_file (menu_t *menu) {
+    const entry_t *entry = menu->browser.entry;
+    path_t *path = entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
+    pak_file_open(menu, path_get(path), entry->name, MENU_MODE_BROWSER);
+    path_free(path);
+}
+
 static void show_properties (menu_t *menu, void *arg) {
     menu->next_mode = menu->browser.entry->type == ENTRY_TYPE_ARCHIVED ? MENU_MODE_EXTRACT_FILE : MENU_MODE_FILE_INFO;
 }
@@ -2516,18 +2518,12 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu->next_mode = next_mode;
 }
 
-static void open_virtual_pak_center(menu_t *menu, void *arg) {
-    (void)arg;
-    menu->utility_return_mode = MENU_MODE_BROWSER;
-    menu->next_mode = MENU_MODE_VIRTUAL_PAK_CENTER;
-}
-
 static component_context_menu_t settings_context_menu = {
     .list = {
         { .text = "Search...", .action = browser_search_open },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
-        { .text = "Controller Pak manager", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAKFS) },
-        { .text = "Virtual Pak center", .action = open_virtual_pak_center },
+        { .text = "Controller Pak", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAK) },
+        { .text = "Virtual paks", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_VIRTUAL_PAKS) },
         { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
         { .text = "Time (RTC) settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
         { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
@@ -2692,7 +2688,11 @@ static void process (menu_t *menu) {
                 break;
 
             default:
-                menu->next_mode = MENU_MODE_FILE_INFO;
+                if (pak_file_is_pak(menu->browser.entry->name) || pak_file_is_note(menu->browser.entry->name)) {
+                    open_pak_file(menu);
+                } else {
+                    menu->next_mode = MENU_MODE_FILE_INFO;
+                }
                 break;
         }
     } else if (menu->actions.back && browser_is_picker_root(menu)) {
@@ -2833,25 +2833,10 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_loader_draw(0.0f, "Searching library...");
     }
 
-    if (browser_virtual_pak_recovery_active) {
-        if (browser_virtual_pak_recovery_failed) {
-            ui_components_messagebox_draw("%s", browser_virtual_pak_recovery_message);
-        } else {
-            ui_components_loader_draw(0.0f, "Recovering virtual Pak...");
-        }
-    }
-
     rdpq_detach_show();
 }
 
 void view_browser_init (menu_t *menu) {
-    browser_virtual_pak_recovery_active = virtual_pak_has_pending_sync();
-    browser_virtual_pak_recovery_failed = false;
-    browser_virtual_pak_recovery_retry_cooldown = 0;
-    browser_virtual_pak_recovery_snoozed = false;
-    snprintf(browser_virtual_pak_recovery_message, sizeof(browser_virtual_pak_recovery_message),
-        "Recovering virtual Pak...\n\nKeep the same physical Controller Pak inserted in controller 1.");
-
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
@@ -2864,6 +2849,12 @@ void view_browser_init (menu_t *menu) {
         } else {
             menu->browser.valid = true;
         }
+    }
+
+    if (menu->next_mode == MENU_MODE_BROWSER && !menu->virtual_pak_later && virtual_pak_is_pending(NULL)) {
+        // After a game: save the virtual pak and put the player's own saves back.
+        menu->next_mode = MENU_MODE_VIRTUAL_PAKS;
+        return;
     }
 
     if (menu->browser.select_file) {
@@ -2885,50 +2876,6 @@ void view_browser_init (menu_t *menu) {
 }
 
 void view_browser_display (menu_t *menu, surface_t *display) {
-    if (browser_virtual_pak_recovery_active) {
-        if (menu->actions.back) {
-            sound_play_effect(SFX_EXIT);
-            browser_virtual_pak_recovery_active = false;
-            browser_virtual_pak_recovery_failed = false;
-            browser_virtual_pak_recovery_snoozed = true;
-        } else if (menu->actions.options) {
-            sound_play_effect(SFX_ENTER);
-            menu->utility_return_mode = MENU_MODE_BROWSER;
-            menu->next_mode = MENU_MODE_VIRTUAL_PAK_CENTER;
-            return;
-        } else if (menu->actions.settings) {
-            sound_play_effect(SFX_ERROR);
-            virtual_pak_force_clear_pending();
-            browser_virtual_pak_recovery_active = false;
-            browser_virtual_pak_recovery_failed = false;
-            browser_virtual_pak_recovery_snoozed = true;
-        } else if (menu->actions.enter) {
-            browser_virtual_pak_recovery_retry_cooldown = 0;
-        }
-
-        draw(menu, display);
-
-        if (!browser_virtual_pak_recovery_active || browser_virtual_pak_recovery_snoozed) {
-            return;
-        }
-
-        if (browser_virtual_pak_recovery_retry_cooldown > 0) {
-            browser_virtual_pak_recovery_retry_cooldown--;
-        } else {
-            virtual_pak_try_sync_pending();
-            if (!virtual_pak_has_pending_sync()) {
-                browser_virtual_pak_recovery_active = false;
-                browser_virtual_pak_recovery_failed = false;
-                return;
-            }
-            browser_virtual_pak_recovery_failed = true;
-            browser_virtual_pak_recovery_retry_cooldown = 30;
-            snprintf(browser_virtual_pak_recovery_message, sizeof(browser_virtual_pak_recovery_message),
-                "Virtual Pak recovery needs the same physical Controller Pak in controller 1.\n\nA: Retry now  B: Continue for now  R: Open center  Start: Force clear");
-        }
-        return;
-    }
-
     if (smart_scan) {
         if (menu->actions.back) {
             sound_play_effect(SFX_EXIT);
