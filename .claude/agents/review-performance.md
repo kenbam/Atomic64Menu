@@ -10,7 +10,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 
 - **SD access.** One command costs about 0.7 ms, however small. A real card also stalls for 20-30 ms
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
-  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. Everything
+  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. More than 128 KB in one `async_file_read` stops the menu instead, so read it in parts. Everything
   else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
   Pages of manuals only go through `manual_cache.h`, which decides what stays in memory.
 - **Big folders.** Opening a file searches its folder from the start, 10 ms for 600 files even when all of it is cached, and
