@@ -96,6 +96,14 @@ shows if it copies its screen, as Yoshi's Story and Banjo-Kazooie do.
 The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
 a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
 
+## Memory without an Expansion Pak
+
+`scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
+right and the box art. `largest` in the `HEAP` lines is the largest piece of memory that is free:
+
+    RIG_4MB=1 tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/game_pages.txt ~/n64/out/pages
+    grep HEAP ~/n64/out/pages/stdout.txt
+
 ## Controller Paks
 
 `make_pak.py` makes a pak with saves, adds one like a game does, or lists them. A pak can have 1 to 62 banks.

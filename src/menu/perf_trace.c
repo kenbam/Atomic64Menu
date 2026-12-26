@@ -11,6 +11,7 @@
 
 #include "perf_trace.h"
 #include "sound.h"
+#include "utils/memory.h"
 
 #define PERF_TRACE_INTERVAL_MS  (5000)
 
@@ -31,8 +32,12 @@ void perf_trace_poll(void) {
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
     struct mallinfo mi = mallinfo();
-    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d underruns=%lu\n",
-        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost,
+    size_t largest = 0;
+    for (size_t step = 4 * 1024 * 1024; step >= 256; step /= 2) {
+        largest += memory_is_free(largest + step) ? step : 0;
+    }
+    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d largest=%d underruns=%lu\n",
+        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost, (int)largest,
         (unsigned long)sound_get_underruns());
 }
 
