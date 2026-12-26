@@ -20,6 +20,8 @@
 
 #define MAX_FILE_SIZE   (1024 * 1024)
 #define GROUP           "cheats"
+#define KEY_LENGTH      (sizeof("codes_") + 8)
+#define HASH_START      (2166136261u)
 
 /** Reads exactly `digits` hex digits. Codes with placeholders such as "XX" are not usable. */
 static bool parse_hex (const char **p, int digits, uint32_t *out) {
@@ -165,11 +167,14 @@ static void cut_stars (char *name) {
 static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
     bool enabler = true;
     bool button = false;
-    cheat->id = hash(2166136261u, cheat->name, strlen(cheat->name));
+    cheat->id = hash(HASH_START, cheat->name, strlen(cheat->name));
+    cheat->codes_id = HASH_START;
     for (int i = 0; i < cheat->code_count; i++) {
         const cheat_code_t *code = &codes[cheat->first_code + i];
         cheat->id = hash(cheat->id, &code->address, sizeof(code->address));
         cheat->id = hash(cheat->id, &code->value, sizeof(code->value));
+        cheat->codes_id = hash(cheat->codes_id, &code->address, sizeof(code->address));
+        cheat->codes_id = hash(cheat->codes_id, &code->value, sizeof(code->value));
         enabler = enabler && is_enabler_code(code);
         button = button || is_button_code(code);
     }
@@ -278,6 +283,19 @@ cheat_list_t *cheat_list_load (const char *path) {
     return list;
 }
 
+static void make_key (char key[KEY_LENGTH], const char *prefix, uint32_t id) {
+    snprintf(key, KEY_LENGTH, "%s%08lx", prefix, (unsigned long)id);
+}
+
+static bool has_codes_alone (const cheat_list_t *list, const cheat_t *cheat) {
+    for (int i = 0; i < list->count; i++) {
+        if (&list->cheats[i] != cheat && list->cheats[i].codes_id == cheat->codes_id) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     mini_t *ini = ini_load(ini_path);
     if (!ini) {
@@ -286,12 +304,16 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     // Without a choice, the marks in the cheat file count.
     if (mini_get_string(ini, GROUP, "chosen", NULL)) {
         for (int i = 0; i < list->count; i++) {
-            char key[12];
-            snprintf(key, sizeof(key), "%08lx", (unsigned long)list->cheats[i].id);
-            list->cheats[i].on = mini_get_bool(ini, GROUP, key, false);
-            if (list->cheats[i].on) {
+            cheat_t *cheat = &list->cheats[i];
+            char key[KEY_LENGTH];
+            make_key(key, "", cheat->id);
+            cheat->on = mini_get_bool(ini, GROUP, key, false);
+            if (cheat->on) {
                 // The same cheat can be in the file twice, once is enough.
                 mini_delete_value(ini, GROUP, key);
+            } else {
+                make_key(key, "codes_", cheat->codes_id);
+                cheat->on = mini_get_bool(ini, GROUP, key, false) && has_codes_alone(list, cheat);
             }
         }
     }
@@ -322,8 +344,10 @@ bool cheat_list_save_choice (const cheat_list_t *list, const char *ini_path) {
     clear_group(ini, GROUP);
     for (int i = 0; i < list->count; i++) {
         if (list->cheats[i].on) {
-            char key[12];
-            snprintf(key, sizeof(key), "%08lx", (unsigned long)list->cheats[i].id);
+            char key[KEY_LENGTH];
+            make_key(key, "", list->cheats[i].id);
+            mini_set_bool(ini, GROUP, key, true);
+            make_key(key, "codes_", list->cheats[i].codes_id);
             mini_set_bool(ini, GROUP, key, true);
             on++;
         }

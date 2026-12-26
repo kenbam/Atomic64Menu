@@ -119,6 +119,43 @@ int main (int argc, char **argv) {
     CHECK(twice->cheats[0].on && !twice->cheats[1].on);
     cheat_list_free(twice);
 
+    // A cheat with a corrected name stays on, unless another one has the same codes. With other codes it is off.
+    write_file("names.txt", "80100000 0001 Infinate Lifes\n80100001 0001\n\n80100002 0001 Jump\n\n80100003 0001 Speed\n\n: 80100004 0001 Off\n");
+    cheat_list_t *names = cheat_list_load("names.txt");
+    for (int i = 0; i < 3; i++) {
+        names->cheats[i].on = true;
+    }
+    CHECK(cheat_list_save_choice(names, "names.ini"));
+    cheat_list_free(names);
+    write_file("names.txt", "80100000 0001 Infinite Lives\n80100001 0001\n\n80100002 0001 Jump High\n\n80100002 0001 Jump Higher\n\n"
+        "80100003 0002 Speed\n\n80100004 0001 Still off\n");
+    names = cheat_list_load("names.txt");
+    cheat_list_load_choice(names, "names.ini");
+    CHECK(names->count == 5 && names->cheats[0].on);
+    for (int i = 1; i < 5; i++) {
+        CHECK(!names->cheats[i].on);
+    }
+    cheat_list_free(names);
+    // The name decides between two with the same codes
+    write_file("names.txt", "80100002 0001 Jump Higher\n\n80100002 0001 Jump\n");
+    names = cheat_list_load("names.txt");
+    cheat_list_load_choice(names, "names.ini");
+    CHECK(!names->cheats[0].on && names->cheats[1].on);
+    cheat_list_free(names);
+
+    // A choice from before that has no codes in it
+    char *choice = read_file("names.ini");
+    CHECK(strstr(choice, "chosen=3"));
+    for (char *codes_key; (codes_key = strstr(choice, "codes_"));) {
+        memcpy(codes_key, "other_", 6);
+    }
+    write_file("names.ini", choice);
+    free(choice);
+    names = cheat_list_load("names.txt");
+    cheat_list_load_choice(names, "names.ini");
+    CHECK(!names->cheats[0].on && names->cheats[1].on);
+    cheat_list_free(names);
+
     // All off is a choice too.
     list->cheats[1].on = false;
     CHECK(cheat_list_save_choice(list, "a.ini"));

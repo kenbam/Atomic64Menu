@@ -28,7 +28,8 @@ What the tool does with the lists:
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.
-- The choice of cheats in the `.ini` of a game is by name and codes. New files make it empty.
+- The menu remembers which cheats are on by name and codes, and finds one with a new name by its codes. Choices from before
+  December 26, 2026 have no codes in them, a new name turns these cheats off.
 
 ## After a change to `cheat_list.c` or `cheats.c`
 

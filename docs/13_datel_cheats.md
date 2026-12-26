@@ -29,6 +29,7 @@ Caveats:
 ### Choosing cheats
 Press `Start` on the page of a game. Turn cheats on and off with `A`, then press `Start` to play.
 The menu remembers the choice in the `.ini` file of the ROM. It never changes the cheat file.
+When a new cheat file has another name for the same cheat, the cheat stays on.
 
 - Cheats that are on come first. Then lives, health, ammo, time, money, unlocks and level select, then the rest from A to Z.
 - What a cheat changes, such as money or open levels, can stay in your save when the game saves. The menu keeps the last 8 versions
@@ -58,7 +59,7 @@ Lists on the web often mix the codes for all versions of a game. A code for anot
 cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
 Download that folder as `Cheats` first. The result goes to `out`, with the folders of the card. Copy it over the card if you like it.
 `tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top.
-It replaces the cheats that were turned on, so choose them again.
+A cheat that is on stays on if the new file has the same codes for it.
 
 ### Examples
 These are for the versions named here. For Majoras Mask (USA):

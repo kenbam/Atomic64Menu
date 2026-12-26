@@ -21,6 +21,7 @@ typedef struct {
 typedef struct {
     const char *name;
     uint32_t id;        /**< Made from the name and the codes, so it survives edits of the file */
+    uint32_t codes_id;  /**< Made from the codes only, to find it again with another name */
     int first_code;
     int code_count;
     bool on;
@@ -56,7 +57,11 @@ cheat_list_t *cheat_list_load (const char *path);
  */
 void cheat_list_sort (cheat_list_t *list);
 
-/** @brief Turn on the cheats that were on when the game was started last. */
+/**
+ * @brief Turn on the cheats that were on when the game was started last.
+ *
+ * A cheat with a new name is found by its codes, if it is the only one with them.
+ */
 void cheat_list_load_choice (cheat_list_t *list, const char *ini_path);
 
 /**
