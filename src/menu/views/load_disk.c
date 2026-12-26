@@ -11,6 +11,7 @@
 #include "../game_name.h"
 #include "../game_viewer.h"
 #include "../launch_scene.h"
+#include "../library_index.h"
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
@@ -90,6 +91,16 @@ static const char *region_name (char code) {
     }
 }
 
+/** As in the list of the files. */
+static void get_disk_name (const char *path, char *out, size_t size) {
+    const char *title = library_index_find_title(path);
+    if (title) {
+        snprintf(out, size, "%s", title);
+    } else {
+        game_name_from_file(file_basename((char *)path), out, size);
+    }
+}
+
 static void set_game (const char *path) {
     path_t *found = path ? path_create(path) : NULL;    // `path` may be the current one
     path_free(game);
@@ -123,7 +134,7 @@ static void load_metadata (menu_t *menu) {
     }
     memcpy(info->game_code, disk.id, sizeof(info->game_code));
     rom_metadata_load(menu->load.disk_path, info, false);
-    if (info->metadata.name[0]) {
+    if (info->metadata.name[0] && !library_index_find_title(path_get(menu->load.disk_path))) {
         snprintf(disk_title, sizeof(disk_title), "%s", info->metadata.name);
     }
     snprintf(disk_description, sizeof(disk_description), "%s", info->metadata.short_desc);
@@ -191,6 +202,7 @@ static void find_disk (menu_t *menu) {
     }
     path_free(menu->load.disk_path);
     menu->load.disk_path = path_create(found);
+    get_disk_name(found, disk_title, sizeof(disk_title));
     disk_err_t err = disk_info_load_label(menu->load.disk_path, &disk);
     if (err != DISK_OK) {
         menu_show_error(menu, convert_disk_error_message(err));
@@ -423,7 +435,7 @@ static void draw_details (menu_t *menu) {
     if (set_count > 0) {
         append(text, sizeof(text), "Disks:\n");
         for (int i = 0; i <= set_count; i++) {
-            game_name_from_file(file_basename(path_get(i == 0 ? menu->load.disk_path : set[i - 1])), name, sizeof(name));
+            get_disk_name(path_get(i == 0 ? menu->load.disk_path : set[i - 1]), name, sizeof(name));
             append(text, sizeof(text), "%d. %s\n", i + 1, name);
         }
         append(text, sizeof(text), "^%02XTo change disks while playing, press the button on the cartridge to eject, and again to insert the next one.^%02X\n\n",
@@ -748,7 +760,7 @@ void view_load_disk_init (menu_t *menu) {
         return;
     }
 
-    game_name_from_file(file_basename(path_get(menu->load.disk_path)), disk_title, sizeof(disk_title));
+    get_disk_name(path_get(menu->load.disk_path), disk_title, sizeof(disk_title));
     is_favorite = find_favorite(menu) >= 0;
     disk_library_retry_after_error();
 
