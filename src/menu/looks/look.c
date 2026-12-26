@@ -193,7 +193,7 @@ bool look_use (int number, int theme) {
 }
 
 void look_begin_screen (look_screen_t which) {
-    next_screen = which;
+    next_screen = which == LOOK_GRID && look_active && !look_active->grid_tile ? LOOK_PLAIN : which;
 }
 
 bool look_is_screen (look_screen_t which) {
@@ -629,7 +629,7 @@ void look_draw_status (const char *text) {
 }
 
 void look_draw_note (const char *text) {
-    if (look_active->slip && screen != LOOK_PLAIN) {
+    if (look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
         snprintf(slip_text, sizeof(slip_text), "%s", text);
         wants_slip = true;
         return;
