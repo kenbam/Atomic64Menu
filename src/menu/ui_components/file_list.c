@@ -14,6 +14,7 @@
 #define LIST_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define LIST_WIDTH      (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (2 * TEXT_MARGIN_HORIZONTAL))
 #define DETAIL_GAP      (12)
+#define CHAR_WIDTH      (9)     // All characters of the default font are as wide
 
 static bool selected_row_shimmer_enabled = true;
 
@@ -50,6 +51,31 @@ void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_
     } else {
         snprintf(out, size, "%dmo ago", days / 30);
     }
+}
+
+static int count_chars(const char *text) {
+    int count = 0;
+    for (; *text; text++) {
+        count += (*text & 0xC0) != 0x80;
+    }
+    return count;
+}
+
+/** Shorten the text so that the note fits behind it. The start of a name is enough to know the game, not the version. */
+static void make_room_for_note(list_row_t *row, int max_chars) {
+    int room = max_chars - count_chars(row->note) - 3;
+    if (!row->note[0] || room < max_chars / 2 || count_chars(row->text) <= room + 1) {
+        return;
+    }
+    char *end = row->text;
+    while (room > 0 || (*end & 0xC0) == 0x80) {
+        room -= (*end & 0xC0) != 0x80;
+        end++;
+    }
+    while (end > row->text && end[-1] == ' ') {
+        end--;
+    }
+    snprintf(end, sizeof(row->text) - (end - row->text), "…");
 }
 
 /** Build one column of text. Rows without text stay empty. Returns NULL if all are. */
@@ -106,7 +132,11 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     }
 
     for (int i = 0; i < visible; i++) {
-        rows[i] = (list_row_t) { .style = STL_DEFAULT, .detail_style = STL_GRAY };
+        // Clearing the whole row takes a measurable part of the frame.
+        rows[i].text[0] = rows[i].note[0] = rows[i].detail[0] = '\0';
+        rows[i].style = STL_DEFAULT;
+        rows[i].detail_style = STL_GRAY;
+        rows[i].bar = 0;
         get_row(arg, first + i, &rows[i]);
     }
 
@@ -120,6 +150,9 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
         if (details->chars[i].x - DETAIL_GAP < names_width) {
             names_width = details->chars[i].x - DETAIL_GAP;
         }
+    }
+    for (int i = 0; i < visible; i++) {
+        make_room_for_note(&rows[i], names_width / CHAR_WIDTH);
     }
     rdpq_paragraph_t *names = build_column(rows, visible, selected - first, false, &(rdpq_textparms_t) {
         .width = names_width, .height = DISPLAY_HEIGHT, .wrap = WRAP_ELLIPSES, .disable_aa_fix = true,
