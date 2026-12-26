@@ -549,7 +549,13 @@ static void draw_full_page (menu_t *menu, surface_t *display) {
     float draw_y = ((float)display->height - draw_h) * 0.5f;
 
     rdpq_mode_push();
-        rdpq_set_mode_copy(false);
+        // Copy mode can't scale, it leaves black lines between the strips.
+        if (total_scale == 1.0f) {
+            rdpq_set_mode_copy(false);
+        } else {
+            rdpq_set_mode_standard();
+            rdpq_mode_filter(FILTER_BILINEAR);
+        }
         draw_surface_region(menu->manual.image, draw_x, draw_y, src_x, src_y, src_width, src_height, total_scale);
     rdpq_mode_pop();
 }
