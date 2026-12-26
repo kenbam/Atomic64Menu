@@ -7,6 +7,7 @@
 #ifdef FEATURE_PERF_TRACE
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -17,6 +18,7 @@
 #include "pad.h"
 #include "remote.h"
 #include "sound.h"
+#include "utils/utils.h"
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
@@ -41,6 +43,13 @@ static int frame = 0;           // Of the first step
 static uint32_t frame_start = 0;
 static joypad_buttons_t down;
 static joypad_buttons_t pressed;
+
+/** Of the real controllers, since the last mark */
+static struct {
+    uint16_t buttons;           // All that were down
+    uint32_t first_ms;
+    int stick_x, stick_y;       // The furthest from the center
+} pads[JOYPAD_PORT_COUNT];
 
 /** What happened since the last mark. */
 static struct {
@@ -153,6 +162,30 @@ static void print_steps (int frames) {
     }
 }
 
+/** What the real controllers did. A script can't know what they opened. */
+static void note_pads (void) {
+    JOYPAD_PORT_FOREACH (port) {
+        joypad_buttons_t buttons = pad_get_buttons(port);
+        joypad_inputs_t inputs = joypad_get_inputs(port);
+        if (buttons.raw && !pads[port].buttons) {
+            pads[port].first_ms = get_ticks_ms();
+        }
+        pads[port].buttons |= buttons.raw;
+        pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
+        pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
+    }
+}
+
+static void print_pads (void) {
+    JOYPAD_PORT_FOREACH (port) {
+        if (joypad_is_connected(port) || pads[port].buttons) {
+            debugf("PAD %d buttons %04x at %lu ms, stick %d %d\n", port + 1, pads[port].buttons,
+                (unsigned long)pads[port].first_ms, pads[port].stick_x, pads[port].stick_y);
+        }
+    }
+    memset(pads, 0, sizeof(pads));
+}
+
 static void end_segment (const char *next) {
     // The 32-bit counter only lasts 91 seconds.
     uint32_t ms = get_ticks_ms() - segment.start_ms;
@@ -162,6 +195,7 @@ static void end_segment (const char *next) {
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
         (unsigned long)(sound_get_underruns() - segment.underruns));
     print_steps(frames);
+    print_pads();
     for (char *line = strtok(long_frames, "\n"); line; line = strtok(NULL, "\n")) {
         debugf("%s\n", line);
     }
@@ -225,16 +259,6 @@ static void note_long_frame (uint32_t us, uint32_t rdp_us) {
     }
 }
 
-/** Presses on the real controllers. A script can't know what they opened. */
-static void note_pads (void) {
-    JOYPAD_PORT_FOREACH (port) {
-        uint16_t raw = pad_get_buttons_pressed(port).raw;
-        if (raw && long_frames_length + 320 < (int)sizeof(long_frames)) {
-            long_frames_length += sprintf(long_frames + long_frames_length, "PAD %d pressed %04x at %lu ms\n", port + 1, raw, (unsigned long)get_ticks_ms());
-        }
-    }
-}
-
 void remote_update (void) {
     note_pads();
     // The counters run at the speed of the RCP and are 24 bits wide.
@@ -279,6 +303,7 @@ void remote_update (void) {
         frame = 0;
         first = (first + 1) % STEPS_MAX;
         if (--count == 0) {
+            print_pads();
             debugf("REMOTE done\n");
         }
     }
