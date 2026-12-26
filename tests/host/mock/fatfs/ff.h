@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+typedef uint8_t BYTE;
 typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
@@ -24,6 +25,25 @@ static inline FRESULT f_rename(const char *from, const char *to) {
     return rename(from, to) == 0 ? FR_OK : FR_DISK_ERR;
 }
 
+static inline FRESULT f_mkdir(const char *path) {
+    return mkdir(path, 0777) == 0 ? FR_OK : errno == EEXIST ? FR_EXIST : FR_DISK_ERR;
+}
+
+// Two names never lead to the same data here.
+#define FA_READ     0x01
+#define FA_WRITE    0x02
+#define FA_CREATE_NEW   0x04
+typedef struct {
+    struct { uint64_t objsize; uint32_t sclust; BYTE stat; } obj;
+    BYTE flag;
+} FIL;
+static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) { return FR_NO_FILE; }
+static inline FRESULT f_close(FIL *file) { return FR_OK; }
+typedef unsigned int UINT;
+static inline uint64_t f_size(FIL *file) { return 0; }
+static inline FRESULT f_lseek(FIL *file, uint64_t offset) { return FR_DISK_ERR; }
+static inline FRESULT f_write(FIL *file, const void *data, UINT length, UINT *written) { return FR_DISK_ERR; }
+
 // Folders are read from "card" in the current one.
 #define AM_HID  0x02
 #define AM_SYS  0x04
@@ -34,6 +54,15 @@ typedef struct {
     uint8_t fattrib;
     char fname[256];
 } FILINFO;
+
+static inline FRESULT f_stat(const char *path, FILINFO *info) {
+    struct stat st;
+    if (stat(path, &st) != 0) {
+        return errno == ENOENT ? FR_NO_FILE : FR_DISK_ERR;
+    }
+    *info = (FILINFO) { .fsize = st.st_size, .fattrib = S_ISDIR(st.st_mode) ? AM_DIR : 0 };
+    return FR_OK;
+}
 
 typedef struct {
     DIR *handle;

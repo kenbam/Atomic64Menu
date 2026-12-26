@@ -43,6 +43,7 @@ static bool search_active = false;
 static bool in_results = false;
 static char query[24];
 static uint64_t next_keys = 0;          // Which letters lead to a game, see name_match_key()
+static menu_mode_t return_mode = MENU_MODE_BROWSER;
 static int key_row = 0;
 static int key_column = 0;
 
@@ -290,9 +291,18 @@ void browser_search_close(void) {
     known_count = 0;
 }
 
-void browser_search_open(menu_t *menu, void *arg) {
-    (void)arg;
+/** Back to the tab it was opened from. The browser closes it then, after drawing it once more. */
+static void leave(menu_t *menu) {
+    if (return_mode == MENU_MODE_BROWSER) {
+        browser_search_close();
+    } else {
+        menu->next_mode = return_mode;
+    }
+}
+
+void browser_search_open(menu_t *menu, menu_mode_t opened_from) {
     search_active = true;
+    return_mode = opened_from;
     in_results = false;
     query[0] = '\0';
     key_row = 0;
@@ -357,7 +367,7 @@ static void process_keyboard(menu_t *menu) {
             query[length - 1] = '\0';
             find_results(menu);
         } else {
-            browser_search_close();
+            leave(menu);
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.enter || menu->actions.options || (menu->actions.go_down && !move_to_row(1))) {
@@ -380,7 +390,7 @@ bool browser_search_process(menu_t *menu) {
         return false;
     }
     if (menu->actions.settings) {
-        browser_search_close();
+        leave(menu);
         sound_play_effect(SFX_EXIT);
     } else if (in_results) {
         return process_results(menu);

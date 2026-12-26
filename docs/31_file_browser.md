@@ -20,15 +20,15 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
     - Press the `A` Button to open a directory or load a supported file.
     - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray, and the folder when two rows would look the same. At the right is when you played it last. `R` and **File info** shows the name of the file.
-    - Press `L` for a random game.
+    - Press `L` for a random game. In the top folder it is one of the whole library.
 
 2. **Performing File Operations**:
     - Highlight the file or directory you want to operate on.
     - Press the `R` Button to open the operations menu.
-    - Select the desired operation (delete, show properties, set as default, extract) and follow the on-screen prompts.
+    - Select the desired operation (add to the favorites, sort, set as the folder to start in, delete, show the details, extract) and follow the on-screen prompts.
 
 3. **Viewing Settings menu**:
-    - Press the `Start` Button to display the menu. It works on all tabs.
+    - Press the `Start` Button to display the menu. It opens over the current tab, and what you open from it goes back there.
 
 4. **Switching tabs**:
     - Press `Left` and `Right` to switch between the tabs. In a grid of covers use `C-Left` and `C-Right`.

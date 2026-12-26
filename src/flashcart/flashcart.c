@@ -345,6 +345,30 @@ size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
     return (save_type < __FLASHCART_SAVE_TYPE_END) ? SAVE_SIZE[save_type] : 0;
 }
 
+static flashcart_err_t load_save_file (char *path, size_t size) {
+    int64_t actual;
+    file_state_t state = safe_file_check(path, &actual, NULL);
+    // A save that can't be read now must not be replaced by a blank one.
+    if (state == FILE_ERROR) {
+        return FLASHCART_ERR_LOAD;
+    }
+    if (state == FILE_MISSING || actual == 0) {
+        if (!create_blank_save(path, size)) {
+            return FLASHCART_ERR_LOAD;
+        }
+        actual = file_get_size(path);
+    }
+    if (actual != (int64_t)size) {
+        return FLASHCART_ERR_LOAD;
+    }
+
+    flashcart_err_t err = flashcart->load_save(path);
+    if (err != FLASHCART_OK || !flashcart->set_save_writeback) {
+        return err;
+    }
+    return flashcart->set_save_writeback(path);
+}
+
 /**
  * @brief Load a save file into the flashcart.
  * 
@@ -367,26 +391,10 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
         return FLASHCART_OK;
     }
 
-    if (!file_exists(save_path)) {
-        safe_file_recover(save_path);
-        if (!file_exists(save_path) && !create_blank_save(save_path, SAVE_SIZE[save_type])) {
-            return FLASHCART_ERR_LOAD;
-        }
+    if ((err = load_save_file(save_path, SAVE_SIZE[save_type])) != FLASHCART_OK) {
+        flashcart->set_save_type(FLASHCART_SAVE_TYPE_NONE);
     }
-
-    if (file_get_size(save_path) != SAVE_SIZE[save_type]) {
-        return FLASHCART_ERR_LOAD;
-    }
-
-    if ((err = flashcart->load_save(save_path)) != FLASHCART_OK) {
-        return err;
-    }
-
-    if (!flashcart->set_save_writeback) {
-        return FLASHCART_OK;
-    }
-
-    return flashcart->set_save_writeback(save_path);
+    return err;
 }
 
 /**

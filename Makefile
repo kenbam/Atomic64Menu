@@ -55,6 +55,7 @@ SRCS = \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
+	menu/cheat_order.c \
 	menu/clip_player.c \
 	menu/cartridge_model.c \
 	menu/console_model.c \
@@ -70,11 +71,14 @@ SRCS = \
 	menu/discover_shelves.c \
 	menu/canvas.c \
 	menu/damage.c \
+	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_check.c \
 	menu/library_index.c \
+	menu/library_roll.c \
+	menu/manual_pages.c \
 	menu/menu.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
@@ -101,10 +105,15 @@ SRCS = \
 	menu/screensaver_mystify.c \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
+	menu/save_history.c \
+	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \
+	menu/start_menu.c \
+	menu/start_tab.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
+	menu/pak_file_name.c \
 	menu/pak_image.c \
 	menu/pak_io.c \
 	menu/virtual_pak.c \
@@ -119,6 +128,7 @@ SRCS = \
 	menu/ui_components/launch.c \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
+	menu/views/background_picker.c \
 	menu/views/browser.c \
 	menu/views/credits.c \
 	menu/views/cheats.c \
@@ -133,6 +143,7 @@ SRCS = \
 	menu/views/virtual_paks.c \
 	menu/views/manual_viewer.c \
 	menu/views/load_disk.c \
+	menu/views/load_failure.c \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \
@@ -142,6 +153,7 @@ SRCS = \
 	menu/views/rtc.c \
 	menu/views/flashcart_info.c \
 	menu/views/controller_pak.c \
+	menu/views/older_saves.c \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \

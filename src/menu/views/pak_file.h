@@ -21,7 +21,7 @@ bool pak_file_is_note (const char *name);
  * @brief Show a file.
  *
  * @param path The file. Its extension says what is in it.
- * @param title Shown on the screen.
+ * @param title Shown on the screen. NULL makes one from the name of the file.
  * @param return_mode Where to go back to.
  */
 void pak_file_open (menu_t *menu, const char *path, const char *title, menu_mode_t return_mode);
