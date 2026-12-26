@@ -292,13 +292,17 @@ static void make_row_pictures (int width, int height) {
     if (row_pictures[0].picture.buffer) {
         return;
     }
-    if (heap.total - heap.used < (ROW_PICTURES * width * height * 2) + ROW_MEMORY_MIN) {
-        if (frames_without_list > 1) {
+    // Next to rows of text there is only the cover of the selected game.
+    bool text_only = look_active->has_text_rows;
+    int count = text_only ? MIN(ROW_PICTURES, (look_active->list.h / height) + 2) : ROW_PICTURES;
+    int needed = (count * width * height * 2) + (text_only ? COVERS_KEEP_FREE + (64 * 1024) : ROW_MEMORY_MIN);
+    if (heap.total - heap.used < needed) {
+        if (text_only || frames_without_list > 1) {
             look_covers_trim();     // Those of the last screen. The memory is free in the next frame.
         }
         return;
     }
-    for (int i = 0; i < ROW_PICTURES; i++) {
+    for (int i = 0; i < count; i++) {
         row_pictures[i].picture = surface_alloc(FMT_RGBA16, width, height);
     }
 }
@@ -313,14 +317,14 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     for (int i = 0; i < ROW_PICTURES && !it; i++) {
         row_picture_t *slot = &row_pictures[i];
         it = slot->picture.buffer && slot->key == key ? slot : NULL;
-        oldest = slot->used < oldest->used ? slot : oldest;
+        oldest = slot->picture.buffer && slot->used < oldest->used ? slot : oldest;
     }
     float x = row->x, y = row->y;
     // With the cover in the picture, the cover itself isn't needed any more.
-    bool has_cover = (it && it->has_cover) || look_cover(text->game);
+    bool has_cover = !look_active->has_text_rows && ((it && it->has_cover) || look_cover(text->game));
     static uint32_t last_new = 0;
     // One of them in a frame if it can wait.
-    uint16_t color = color_to_packed16(look_color(text->game, text->text));
+    uint16_t color = look_active->has_text_rows ? 0 : color_to_packed16(look_color(text->game, text->text));
     if (it && last_new == row_frame) {
         has_cover = it->has_cover;
         color = it->color;

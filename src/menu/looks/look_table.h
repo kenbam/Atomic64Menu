@@ -87,6 +87,7 @@ typedef struct {
     int dialog_selected_color;
     /** Behind the rows of a list, if it is one color. Then they are kept as pictures, which makes scrolling much faster. */
     color_t row_ground;
+    bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
