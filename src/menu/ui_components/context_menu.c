@@ -129,6 +129,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     cm = get_current_submenu(cm);
 
+    look_begin_dialog();
     fonts_begin(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH,
@@ -153,7 +154,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     for (int i = 0; i < cm->row_count; i++) {
         const char *text = cm->list[i].text;
-        fonts_add(STL_DEFAULT, text, strlen(text));
+        fonts_add(i == cm->row_selected ? look_dialog_selected_style() : STL_DEFAULT, text, strlen(text));
         if (cm->list[i + 1].text != NULL) {
             rdpq_paragraph_builder_newline();
         }

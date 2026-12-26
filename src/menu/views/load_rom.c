@@ -1096,7 +1096,7 @@ static void paragraph_builder_add_text(const char *text, size_t length) {
         text += is_heading;
         size_t line_length = (line_end ? line_end : end) - text;
         if (line_length > 0) {
-            fonts_add(is_heading ? STL_YELLOW : STL_DEFAULT, text, line_length);
+            fonts_add(look_page_style(is_heading ? STL_YELLOW : STL_DEFAULT), text, line_length);
         }
         if (!line_end) {
             break;
@@ -1268,22 +1268,22 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         paragraph_builder_add_text(facts, strlen(facts));
     }
     if (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED && !is_memory_expanded()) {
-        fonts_add(STL_ORANGE, "Needs Expansion Pak", 19);
+        fonts_add(look_page_style(STL_ORANGE), "Needs Expansion Pak", 19);
         rdpq_paragraph_builder_newline();
     }
-    fonts_add(STL_GRAY, cached_last_played_buf, strlen(cached_last_played_buf));
+    fonts_add(look_page_style(STL_GRAY), cached_last_played_buf, strlen(cached_last_played_buf));
     if (cached_total_buf[0]) {
         rdpq_paragraph_builder_newline();
-        fonts_add(STL_GRAY, cached_total_buf, strlen(cached_total_buf));
+        fonts_add(look_page_style(STL_GRAY), cached_total_buf, strlen(cached_total_buf));
     }
     if (find_favorite(menu) >= 0) {
         rdpq_paragraph_builder_newline();
-        fonts_add(STL_GREEN, "Favorite", 8);
+        fonts_add(look_page_style(STL_GREEN), "Favorite", 8);
     }
     const char *mod = menu->load.rom_info.settings.mod;
     if (mod[0]) {
         rdpq_paragraph_builder_newline();
-        fonts_add(STL_YELLOW, mod, strlen(mod));
+        fonts_add(look_page_style(STL_YELLOW), mod, strlen(mod));
     }
     facts_layout = fonts_end();
 }
@@ -1425,8 +1425,27 @@ static void rebuild_details_layout(menu_t *menu) {
     }
 }
 
+/** For the page of a look: "Dec 12", a tab, "1 h 40 min". */
+static char short_sessions[96];
+
+static void format_short_sessions (const playtime_entry_t *pt) {
+    short_sessions[0] = '\0';
+    for (uint32_t i = 0; pt && i < pt->recent_sessions_count && i < 3; i++) {
+        time_t ended = pt->recent_sessions[i].ended_at;
+        struct tm *tm = localtime(&ended);
+        char month[8], length[20];
+        if (!tm || strftime(month, sizeof(month), "%b", tm) == 0) {
+            continue;
+        }
+        format_duration(length, sizeof(length), pt->recent_sessions[i].duration_seconds);
+        size_t used = strlen(short_sessions);
+        snprintf(short_sessions + used, sizeof(short_sessions) - used, "%s %d\t%s\n", month, tm->tm_mday, length);
+    }
+}
+
 static void refresh_save_info(menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
+    format_short_sessions(pt);
     if (pt) {
         char total[24];
         format_duration(total, sizeof(total), pt->total_seconds);
@@ -1575,6 +1594,7 @@ static void draw_buttons (menu_t *menu) {
         .game = library_game,
         .title = page_title,
         .played = played,
+        .sessions = short_sessions,
         .is_favorite = is_favorite,
         .art = boxart ? boxart->image : NULL,
         .buttons = buttons.text,

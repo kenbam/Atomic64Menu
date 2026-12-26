@@ -189,6 +189,7 @@ FILESYSTEM = \
 # because some names are reserved for the original files.
 LOOK_FONTS = \
 	store21:PassionOne-Bold:21 \
+	store26:PassionOne-Bold:26 \
 	store30:PassionOne-Bold:30 \
 	label16:AlfaSlabOne-Regular:16 \
 	pen24:GochiHand-Regular:24

@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "../browser_grid.h"
+#include "../bookkeeping.h"
 #include "../canvas.h"
 #include "../cover_pack.h"
 #include "../library_index.h"
@@ -141,10 +142,32 @@ static void load_cover (int game) {
     }
 }
 
+/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
+static int favorites[FAVORITES_COUNT];
+static int favorite_count = 0;
+
+static void find_favorites (const menu_t *menu) {
+    static int at = 0;
+    const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[at];
+    favorites[at] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
+    at = (at + 1) % FAVORITES_COUNT;
+    favorite_count = MAX(favorite_count, at);
+}
+
+bool look_is_favorite (int game) {
+    for (int i = 0; game >= 0 && i < favorite_count; i++) {
+        if (favorites[i] == game) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void look_poll (menu_t *menu) {
     if (!look_active) {
         return;
     }
+    find_favorites(menu);
     cover_pack_open(menu->storage_prefix);
     if (!colors) {
         color_count = library_index_count();

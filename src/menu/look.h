@@ -49,6 +49,18 @@ typedef enum {
 /** @brief Call it before ui_components_background_draw if the next screen isn't a plain one. */
 void look_begin_screen (look_screen_t screen);
 
+/** @brief The style on a plain page, for text that is laid out before the page is drawn. */
+int look_page_style (int style);
+
+/** @brief Call it before the message box of an error. */
+void look_begin_error (void);
+
+/** @brief Call it before the text of a dialog is laid out. */
+void look_begin_dialog (void);
+
+/** @brief The style of the selected choice in a dialog. */
+int look_dialog_selected_style (void);
+
 /** @brief Whether the components should draw a list, shelves or a game in the way of the look. */
 bool look_is_screen (look_screen_t screen);
 
@@ -65,6 +77,7 @@ typedef struct {
     int game;               /**< In the library, or -1 */
     const char *title;
     const char *played;     /**< "Played 3d ago, 12 h" */
+    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time */
     bool is_favorite;
     const surface_t *art;   /**< NULL for the cover from the library */
     const char *const *buttons;

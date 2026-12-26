@@ -181,6 +181,7 @@ static void draw (menu_t *menu, surface_t *display) {
     ui_components_layout_draw();
 
     canvas_fill(PANEL_X0, VISIBLE_AREA_Y0 + 8, PANEL_X1, LAYOUT_ACTIONS_SEPARATOR_Y - 6, PANEL_COLOR);
+    fonts_set_page_styles(NULL);    // This panel is always dark.
     for (int i = 0; i < 3; i++) {
         canvas_fill(PANEL_X0 + 6, TITLE_Y + 2 + (i * 6), PANEL_X0 + 170, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
         canvas_fill(PANEL_X1 - 170, TITLE_Y + 2 + (i * 6), PANEL_X1 - 6, TITLE_Y + 5 + (i * 6), GOLD_COLOR);

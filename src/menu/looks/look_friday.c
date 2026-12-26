@@ -4,12 +4,14 @@
  * @ingroup menu
  */
 
+#include <math.h>
+
 #include "../canvas.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
-enum { BODY, BIG, LABEL, HAND };
-enum { INK = STL_DARK + 1, RED_INK, COLORS };
+enum { BODY, BIG, LABEL, HAND, NAME };
+enum { INK = STL_DARK + 1, RED_INK, GREEN_INK, BROWN_INK, GRAY_INK, COLORS };
 enum { WOOD, GLOW };
 
 #define COUNTER_Y   (424)
@@ -129,6 +131,39 @@ static void draw_spine (const void *data, const area_t *clip) {
     }
 }
 
+typedef struct {
+    float x, y, size;
+} star_t;
+
+/** A round gold sticker with a star. */
+static void draw_star (const void *data, const area_t *clip) {
+    const star_t *it = data;
+    float r = it->size / 2, points[10][2];
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_mode_antialias(AA_STANDARD);
+    rdpq_set_prim_color(RGBA32(255, 220, 60, 255));
+    float middle[2] = { it->x, it->y };
+    for (int i = 0; i < 16; i++) {
+        float a = i * (float)M_PI / 8, b = (i + 1) * (float)M_PI / 8;
+        rdpq_triangle(&TRIFMT_FILL, middle, (float[]) { it->x + (r * cosf(a)), it->y + (r * sinf(a)) }, (float[]) { it->x + (r * cosf(b)), it->y + (r * sinf(b)) });
+    }
+    rdpq_set_prim_color(RGBA32(170, 30, 36, 255));
+    for (int i = 0; i < 10; i++) {
+        float a = ((i / 5.0f) - 0.5f) * (float)M_PI, d = r * (i & 1 ? 0.34f : 0.80f);
+        points[i][0] = it->x + (d * cosf(a));
+        points[i][1] = it->y + (d * sinf(a));
+    }
+    for (int i = 0; i < 10; i++) {
+        rdpq_triangle(&TRIFMT_FILL, middle, points[i], points[(i + 1) % 10]);
+    }
+}
+
+static void draw_sticker (float x, float y, float size) {
+    star_t it = { floorf(x), floorf(y), size };
+    canvas_custom(look_area(it.x - (size / 2) - 1, it.y - (size / 2) - 1, size + 2, size + 2), draw_star, &it, sizeof(it));
+}
+
 /** A box that lies on its side: the spine, and a strip of the cover. The selected one is pulled out. */
 static void row (look_row_t *r) {
     float pull = PULL * r->out;
@@ -138,6 +173,7 @@ static void row (look_row_t *r) {
         look_rect(look_area(r->x + pull, r->y, 90, r->h), blue);
         look_rect(look_area(r->x + pull, r->y + 4, r->w, r->h - 5), r->selected ? yellow : paper);
         r->color = STL_DARK;
+        r->detail_color = GRAY_INK;
         r->text_right += pull;
         return;
     }
@@ -156,13 +192,21 @@ static void row (look_row_t *r) {
     r->text_right = right - 10;
     if (r->bar > 0) {
         // The time on a price sticker
-        look_rect(look_area(right - 92, r->y + 3, 86, r->h - 7), RGBA32(150, 30, 40, 255));
+        look_rect(look_area(right - 92, r->y + 3, 86, r->h - 7), yellow);
+        r->detail_color = STL_DARK;
+        r->detail_right = right - 14;
+        r->text_right = right - 100;
     } else if (cover) {
         int strip = MIN(cover->width, r->selected ? 92 : 72), edge = r->selected ? 2 : 0;
         area_t a = { it.area.x1 - edge - strip, it.area.y0 + 2, it.area.x1 - edge, it.area.y1 - 2 };
         canvas_image_part(cover, a, (cover->width - strip) / 2, cover->height / 3);
         r->text_right = a.x0 - 8;
         r->hide_detail = true;
+    }
+    if (r->is_favorite) {
+        float left = r->text_right + 8;
+        draw_sticker(left - 14, r->y + (r->h / 2), 19);
+        r->text_right = left - 28;
     }
     r->color = look_luma(color) > 0.52f ? STL_DARK : STL_DEFAULT;
 }
@@ -186,12 +230,43 @@ static void panel (area_t a, look_panel_t kind) {
             look_rect(a, blue);
             break;
         case PANEL_PAGE:
-            look_rect((area_t) { a.x0 - 4, a.y0 - 2, a.x1 + 4, a.y1 + 2 }, blue);
-            look_rect(a, RGBA32(24, 14, 30, 255));
+            // The membership card
+            look_glass((area_t) { a.x0 + 2, a.y0 + 4, a.x1 + 5, a.y1 + 5 }, RGBA32(0, 0, 0, 130));
+            look_rect(a, paper);
             break;
+        case PANEL_ERROR: {
+            static const type_t type = LOOK_TYPE(BIG, STL_DARK, .align = ALIGN_CENTER, .upper = true);
+            draw_strings((area_t) { a.x0, a.y0 - 46, a.x1, a.y1 }, 24);
+            look_rect((area_t) { a.x0 - 8, a.y0 - 46, a.x1 + 8, a.y1 + 8 }, RGBA32(20, 16, 20, 255));
+            look_rect((area_t) { a.x0 - 2, a.y0 - 40, a.x1 + 2, a.y1 + 2 }, yellow);
+            look_text(&type, STL_DARK, a.x0, a.y0 - 6, a.x1 - a.x0, "Sorry!");
+            break;
+        }
         case PANEL_ACTIONS:
             draw_plank((area_t) { 0, a.y0 - 2, 640, 480 }, 0.6f);
             break;
+    }
+}
+
+/** The sign over the shelves of the store */
+static void sign (const char *genre, bool is_favorite) {
+    type_t type = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true);
+    static const type_t pick = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER, .upper = true);
+    if (genre[0]) {
+        if (look_text_width(&type, genre) > 260) {
+            type.font = NAME;
+        }
+        int half = MAX(114, MIN(140, (look_text_width(&type, genre) / 2) + 12));
+        area_t board = { 170 - half, 40, 170 + half, 80 };
+        draw_strings(board, 24);
+        draw_board(board, blue);
+        look_text(&type, STL_DEFAULT, board.x0 + 8, 71, board.x1 - board.x0 - 16, genre);
+    }
+    if (is_favorite) {
+        area_t label = { 96, 98, 244, 122 };
+        look_rect(label, yellow);
+        look_text(&pick, STL_DARK, label.x0 + 26, label.y1 - 5, label.x1 - label.x0 - 32, "Staff pick");
+        draw_sticker(label.x0 + 2, 110, 40);
     }
 }
 
@@ -250,37 +325,42 @@ static void letter (char c) {
 
 const look_t look_friday = {
     .name = "Friday Night",
-    .fonts = { "store21", "store30", "label16", "pen24" },
+    .fonts = { "store21", "store30", "label16", "pen24", "store26" },
     .colors = {
         [STL_DEFAULT] = { 255, 255, 255, 255 }, [STL_GREEN] = { 130, 236, 130, 255 }, [STL_BLUE] = { 150, 200, 255, 255 },
         [STL_YELLOW] = { 255, 214, 64, 255 }, [STL_ORANGE] = { 255, 160, 60, 255 }, [STL_RED] = { 255, 110, 100, 255 },
         [STL_GRAY] = { 196, 184, 190, 255 }, [STL_DARK] = { 22, 18, 24, 255 }, [INK] = { 36, 52, 120, 255 }, [RED_INK] = { 176, 28, 32, 255 },
+        [GREEN_INK] = { 20, 100, 44, 255 }, [BROWN_INK] = { 150, 70, 0, 255 }, [GRAY_INK] = { 104, 90, 84, 255 },
     },
     .color_count = COLORS,
+    .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
+    .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK,
     .images = { "wood", "glow" },
     .palette = {
-        .border = { 250, 206, 40, 255 }, .progress_done = { 250, 206, 40, 255 }, .progress_bg = { 60, 30, 40, 255 },
-        .scrollbar_bg = { 50, 34, 52, 255 }, .scrollbar_inactive = { 50, 34, 52, 255 }, .scrollbar_position = { 250, 206, 40, 255 },
-        .dialog_bg = { 52, 62, 134, 255 }, .file_list_highlight = { 176, 28, 32, 255 }, .context_menu_highlight = { 176, 28, 32, 255 },
+        .border = { 52, 62, 134, 255 }, .progress_done = { 250, 206, 40, 255 }, .progress_bg = { 120, 84, 60, 255 },
+        .scrollbar_bg = { 206, 190, 152, 255 }, .scrollbar_inactive = { 246, 236, 206, 255 }, .scrollbar_position = { 176, 28, 32, 255 },
+        .dialog_bg = { 52, 62, 134, 255 }, .file_list_highlight = { 250, 206, 40, 255 }, .context_menu_highlight = { 250, 206, 40, 255 },
         .tab_inactive_border = { 52, 62, 134, 255 }, .tab_active_border = { 250, 206, 40, 255 },
-        .tab_inactive_bg = { 52, 62, 134, 255 }, .tab_active_bg = { 176, 28, 32, 255 },
+        .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .actions_y = 433,
-    .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
+    .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,
     .game_art = { 170, 408, 250, 340 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
-    .fact_gap = 2, .body_gap = 4,
+    .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
-    .page_title = LOOK_TYPE(BODY, STL_YELLOW),
+    .page_title = LOOK_TYPE(NAME, RED_INK),
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .tab_selected_color = STL_DARK,
     .title = LOOK_TYPE(LABEL, STL_DARK, .spacing = -4), .big_title = LOOK_TYPE(BIG, STL_DARK, .spacing = -8),
-    .row_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_text = LOOK_TYPE(BODY, STL_DEFAULT), .detail = LOOK_TYPE(BODY, STL_GRAY),
+    .row_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_text = LOOK_TYPE(NAME, STL_DEFAULT), .detail = LOOK_TYPE(BODY, STL_GRAY),
     .heading = LOOK_TYPE(LABEL, STL_DARK), .heading_selected_color = STL_DARK,
     .fact = LOOK_TYPE(BODY, RED_INK), .body = LOOK_TYPE(HAND, INK, .spacing = -5),
+    .session = LOOK_TYPE(BODY, RED_INK, .upper = true),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
     .bar_stiffness = 640, .bar_damping = 33,
 };

@@ -94,7 +94,7 @@ static uint32_t hash_words (uint32_t hash, const void *bytes, size_t size) {
 typedef struct {
     area_t clip;
     int16_t x, y, width;
-    uint8_t style, align;
+    uint8_t style, note_style, align;
     int16_t note;               // Where it starts in the text, 0 for none
     char text[];
 } line_t;
@@ -250,8 +250,8 @@ static void draw_line (const void *arg, const area_t *part) {
     fonts_add(it->style, it->text, strlen(it->text));
     if (it->note) {
         const char *note = it->text + it->note;
-        fonts_add(STL_GRAY, "  ", 2);
-        fonts_add(STL_GRAY, note, strlen(note));
+        fonts_add(it->note_style, "  ", 2);
+        fonts_add(it->note_style, note, strlen(note));
     }
     rdpq_paragraph_t *line = fonts_end();
     batch_text(line, it->x, it->y, &it->clip, part);
@@ -434,6 +434,7 @@ void canvas_show (void) {
         before_show = NULL;
         function();
     }
+    fonts_set_page_styles(NULL);
     if (immediate) {
         reset_scissor();
         rdpq_detach_show();
@@ -690,6 +691,18 @@ static void draw_text (const void *arg, const area_t *part) {
     rdpq_paragraph_free(text);
 }
 
+/** The styles are in the text as "^" and two digits. */
+static void set_page_styles (text_t *it) {
+    it->parms.style_id = fonts_page_style(it->parms.style_id);
+    for (char *at = it->text; (at = strchr(at, '^')) != NULL;) {
+        if (at[1] == '0' && at[2] >= '0' && at[2] < '0' + FONTS_PAGE_STYLES) {
+            at[1] = "0123456789ABCDEF"[fonts_page_style(at[2] - '0') >> 4];
+            at[2] = "0123456789ABCDEF"[fonts_page_style(at[2] - '0') & 15];
+        }
+        at += at[1] ? 2 : 1;
+    }
+}
+
 void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *text, int length) {
     if (parms->width <= 0 || parms->height <= 0) {
         canvas_paragraph(fonts_build(parms, text, length), x, y, true);
@@ -705,6 +718,7 @@ void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *t
         it->length = length;
         memcpy(it->text, text, length);
         it->text[length] = '\0';
+        set_page_styles(it);
         finish(0);
     }
 }
@@ -715,7 +729,7 @@ void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int
     area_t area = { x - TEXT_MARGIN, y - TEXT_MARGIN, x + width + TEXT_MARGIN, y + fonts_get_line_height() + TEXT_MARGIN };
     line_t *it = length + note_length > 0 ? add(draw_line, &area, sizeof(line_t) + length + note_length + 2) : NULL;
     if (it) {
-        *it = (line_t) { .clip = has_clip ? clip : screen(), .x = x, .y = y, .width = width, .style = style, .align = align };
+        *it = (line_t) { .clip = has_clip ? clip : screen(), .x = x, .y = y, .width = width, .style = fonts_page_style(style), .note_style = fonts_page_style(STL_GRAY), .align = align };
         memcpy(it->text, text, length + 1);
         if (note_length > 0) {
             it->note = length + 1;

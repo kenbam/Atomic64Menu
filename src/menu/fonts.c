@@ -312,6 +312,16 @@ static struct {
     int16_t column[2];          // The tab stop for the next column, and the end of the list
 } building;
 
+static const uint8_t *page_styles = NULL;
+
+void fonts_set_page_styles (const uint8_t *styles) {
+    page_styles = styles;
+}
+
+int fonts_page_style (int style) {
+    return page_styles && style < FONTS_PAGE_STYLES ? page_styles[style] : style;
+}
+
 void fonts_begin_font (int font, const rdpq_textparms_t *parms) {
     building.parms = *parms;
     building.font = font;
@@ -344,6 +354,7 @@ static uint32_t next_character (const char **text, const char *end) {
 }
 
 void fonts_add (int style, const char *text, int length) {
+    style = fonts_page_style(style);
     rdpq_paragraph_builder_style(style);
     if (building.font == FNT_DEFAULT) {
         rdpq_paragraph_builder_span(text, length);

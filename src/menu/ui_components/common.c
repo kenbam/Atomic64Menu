@@ -302,6 +302,9 @@ color_t ui_components_file_list_highlight_color(void) {
 }
 
 color_t ui_components_list_bar_color(bool selected) {
+    if (look_is_active() && selected) {
+        return active_theme.file_list_highlight;
+    }
     // Dark enough for white text.
     color_t color = active_theme.progress_done;
     int part = selected ? 3 : 2;
@@ -609,6 +612,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
+    look_begin_dialog();
     rdpq_paragraph_t *paragraph = fonts_build(&(rdpq_textparms_t) {
         .width = MESSAGEBOX_MAX_WIDTH,
         .height = VISIBLE_AREA_HEIGHT,

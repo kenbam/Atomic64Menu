@@ -72,6 +72,9 @@ void look_light (const surface_t *image, area_t area, color_t color);
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);
 
+/** @brief Whether the game is one of the favorites. Known a moment after the look was loaded. */
+bool look_is_favorite (int game);
+
 /** @brief At the right of the controls, instead of the clock. */
 void look_draw_position (int selected, int count);
 

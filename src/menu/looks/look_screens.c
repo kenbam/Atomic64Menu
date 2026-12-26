@@ -141,12 +141,12 @@ static void clip_to_list (void) {
 static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     const look_t *look = look_active;
     const type_t *type = row->selected ? &look->row_selected_text : &look->row_text;
-    float base = row->y + (row->h / 2) + look->row_base;
+    float base = row->y + (row->h / 2) + (row->selected && look->row_selected_base ? look->row_selected_base : look->row_base);
     int right = row->text_right;
     if (text->detail[0] && !row->hide_detail) {
         int width = look_text_width(&look->detail, text->detail) + 1;
-        look_text(&look->detail, row->selected ? row->color : look->detail.color, right - width, base, width, text->detail);
-        right -= width + 12;
+        look_text(&look->detail, row->detail_color, (row->detail_right ? row->detail_right : right) - width, row->y + (row->h / 2) + look->row_base, width, text->detail);
+        right -= row->detail_right ? 0 : width + 12;
     }
     int width = right - row->text_x;
     float slide = 0.0f;
@@ -222,6 +222,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .moves = fabsf(scroll.speed) > 20.0f,
             .text_x = list->x + look->row_indent, .text_right = list->x + list->w - look->row_indent,
             .color = on ? look->row_selected_color : look->row_text.color,
+            .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
         };
         if (look->row) {
             look->row(&row);
@@ -304,18 +305,52 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
     }
 }
 
+/** The last play sessions, at the end of the box. Returns their height. */
+static int draw_sessions (const box_t *box, const char *sessions) {
+    const look_t *look = look_active;
+    int count = 0;
+    for (const char *at = sessions; (at = strchr(at, '\n')) != NULL; at++) {
+        count++;
+    }
+    count = MIN(count, box->h > 200 ? 2 : 1);
+    if (!look->session_height || count == 0) {
+        return 0;
+    }
+    int height = (count * look->session_height) + 8, y = box->y + box->h - height;
+    look_rect((area_t) { box->x, y, box->x + box->w, y + 2 }, look->colors[look->session.color]);
+    type_t right = look->session;
+    right.align = ALIGN_RIGHT;
+    for (int i = 0; i < count; i++) {
+        char date[16], length[24];
+        size_t date_length = strcspn(sessions, "\t"), time_length = strcspn(sessions + date_length + 1, "\n");
+        snprintf(date, sizeof(date), "%.*s", (int)date_length, sessions);
+        snprintf(length, sizeof(length), "%.*s", (int)time_length, sessions + date_length + 1);
+        sessions += date_length + time_length + 2;
+        // Stamped by hand
+        int base = y + ((i + 1) * look->session_height) + (i & 1 ? 2 : 0);
+        look_text(&look->session, look->session.color, box->x + 2, base, box->w / 2, date);
+        look_text(&right, look->session.color, box->x + (box->w / 2), base - (i & 1), (box->w / 2) - 2, length);
+    }
+    return height;
+}
+
 component_rect_t look_draw_game (const look_game_t *game) {
     const look_t *look = look_active;
     char facts[48] = "", kind[128] = "";
-    const char *hook = "";
+    const char *hook = "", *played = game->played;
+    char genre[24] = "";
     if (game->game >= 0) {
         const library_game_t *info = library_index_get(game->game);
         const char *genres = library_index_text(info->genres), *developer = library_index_text(info->developer);
         format_facts(facts, sizeof(facts), info);
-        snprintf(kind, sizeof(kind), "%s%s%s", genres, genres[0] && developer[0] ? " by " : "", developer);
+        snprintf(genre, sizeof(genre), "%.*s", (int)strcspn(genres, ",/"), genres);
+        snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
         hook = library_index_text(info->hook);
     }
     step_motion(game->game, 1);
+    if (look->sign) {
+        look->sign(genre, game->is_favorite);
+    }
     draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     draw_about_panel(&look->game_about);
     const box_t *big = &look->game_title;
@@ -326,7 +361,11 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text_block(fits, STL_DARK, big->x + 3, y + 3, big->w, big->h, game->title);
         look_text_block(fits, look->big_title.color, big->x, y, big->w, big->h, game->title);
     }
-    draw_about(&look->game_about, big->w ? NULL : &look->big_title, game->title, facts, kind, game->played, hook);
+    box_t about = look->game_about;
+    int sessions = draw_sessions(&about, game->sessions);
+    about.h -= sessions;
+    played = sessions ? "" : played;
+    draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, hook);
 
     const box_t *b = &look->buttons;
     int step = game->button_count ? MIN(b->h, BUTTONS_HEIGHT / game->button_count) : 0;
