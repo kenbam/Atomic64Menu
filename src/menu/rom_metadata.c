@@ -90,7 +90,7 @@ struct rom_metadata_loader_s {
     game_texts_place_t place;
     char directory[GAME_TEXTS_PATH_SIZE];   // Of the current place, or empty
     game_texts_t *pack;                     // Of the current place, or NULL
-    enum { STAGE_OPEN, STAGE_INI, STAGE_TEXTS } stage;
+    enum { STAGE_OPEN, STAGE_PACK, STAGE_INI, STAGE_TEXTS } stage;
     int next;                               // Next text to read
     bool may_be_file[TEXT_FIELD_COUNT];     // Otherwise it can only be in the pack
     bool found[TEXT_FIELD_COUNT];           // An empty file means that there is no text
@@ -555,10 +555,10 @@ static bool needs_more (const rom_metadata_loader_t *loader) {
     return is_mine || rom_info->metadata.name[0] == '\0' || !has_description;
 }
 
-/** Find the next place with texts. After a read error there is none, because a hack would get the texts of its original. */
+/** Find the next place with texts, without reading them. After a read error there is none, because a hack would get the texts of its original. */
 static bool open_place (rom_metadata_loader_t *loader) {
     while (loader->place < GAME_TEXTS_PLACES) {
-        if (!game_texts_open(loader->prefix, loader->rom_info->game_code, loader->rom_info->check_code, loader->place, loader->directory, &loader->pack)) {
+        if (!game_texts_start(loader->prefix, loader->rom_info->game_code, loader->rom_info->check_code, loader->place, loader->directory, &loader->pack)) {
             return false;
         }
         if (loader->directory[0] || loader->pack) {
@@ -570,7 +570,7 @@ static bool open_place (rom_metadata_loader_t *loader) {
 }
 
 static bool close_place (rom_metadata_loader_t *loader) {
-    free(loader->pack);
+    game_texts_free(loader->pack);
     loader->pack = NULL;
     loader->stage = STAGE_OPEN;
     loader->next = 0;
@@ -610,8 +610,16 @@ bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
         return false;
     }
     if (loader->stage == STAGE_OPEN) {
+        bool is_open = open_place(loader);
+        loader->stage = loader->pack ? STAGE_PACK : STAGE_INI;
+        return is_open;
+    }
+    if (loader->stage == STAGE_PACK) {
+        if (game_texts_continue(&loader->pack)) {
+            return true;
+        }
         loader->stage = STAGE_INI;
-        return open_place(loader);
+        return loader->pack;
     }
     if (loader->stage == STAGE_INI) {
         load_ini(loader);
@@ -632,7 +640,7 @@ bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
 
 void rom_metadata_loader_free (rom_metadata_loader_t *loader) {
     if (loader) {
-        free(loader->pack);
+        game_texts_free(loader->pack);
         free(loader);
     }
 }
@@ -646,10 +654,10 @@ void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_lon
         while (rom_metadata_loader_step(loader)) {
         }
     } else {
-        while (open_place(loader)) {
-            load_ini(loader);
-            if (!close_place(loader)) {
-                break;
+        bool is_read = false;
+        while (!is_read && rom_metadata_loader_step(loader)) {
+            if (loader->stage == STAGE_TEXTS) {
+                is_read = !close_place(loader);
             }
         }
     }
