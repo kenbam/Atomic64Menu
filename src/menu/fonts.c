@@ -5,6 +5,7 @@
 #include <libdragon.h>
 
 #include "canvas.h"
+#include "font_start.h"
 #include "fonts.h"
 #include "line_layout.h"
 #include "menu_files.h"
@@ -16,30 +17,6 @@
 typedef struct {
     color_t style[7];
 } font_theme_t;
-
-/** The start of rdpq_font_t, which libdragon keeps to itself. */
-typedef struct {
-    char magic[3];
-    uint8_t version;
-    uint32_t type;
-    int32_t metrics[5];
-    uint16_t ellipsis[4];
-    uint32_t num_ranges, num_glyphs, num_atlases, num_kerning, num_styles;
-    struct {
-        color_t color, outline_color;
-        void *custom, *custom_arg;
-    } style;
-    void *ranges, *sparse_range;
-    const font_glyph_t *glyphs;
-    void *kerning_ranges;
-    const struct {
-        const sprite_t *sprite;
-        uint32_t size;
-        rspq_block_t *upload;
-    } *atlases;
-} font_start_t;
-
-#define FONT_VERSION    (11)
 
 static rdpq_font_t *default_font = NULL;
 static const font_glyph_t *default_glyphs = NULL;

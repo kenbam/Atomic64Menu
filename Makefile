@@ -216,8 +216,15 @@ OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
 
-# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test
 LIBDRAGON_DIR ?= libdragon
+ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
+OBJS += $(BUILD_DIR)/menu/font_start_check.o
+$(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
+else
+$(warning No source of libdragon in '$(LIBDRAGON_DIR)', so the build doesn't compare its fonts. Set LIBDRAGON_DIR)
+endif
+
+# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test
 ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
