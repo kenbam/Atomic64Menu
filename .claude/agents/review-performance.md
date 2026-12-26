@@ -24,6 +24,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
   so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
+- **Work that can wait.** Covers and the page of the selected game are only prepared if `menu_frame_has_time`. A single
+  file opened in a folder of 600 costs 16 ms of CPU time in FatFs, so do one per frame. Change settings with
+  `settings_save_soon`: writing them takes over 100 ms.
 - **Memory on 4 MB.** About 650 KB are free after the start. What is only kept to be faster checks `memory_is_free`
   and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
   heap for each opened game splits the memory until no cover fits any more.
