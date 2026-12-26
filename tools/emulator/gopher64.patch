@@ -12,7 +12,7 @@ index cdbc25b..95f82d2 100644
  [profile.release-with-debug]
  inherits = "release"
 diff --git a/parallel-rdp/interface.cpp b/parallel-rdp/interface.cpp
-index b741e0d..e3edecc 100644
+index b741e0d..c068c44 100644
 --- a/parallel-rdp/interface.cpp
 +++ b/parallel-rdp/interface.cpp
 @@ -10,6 +10,18 @@
@@ -43,7 +43,29 @@ index b741e0d..e3edecc 100644
                        display_challenge_indicator ? "ON" : "OFF")
                .c_str(),
            MESSAGE_VERY_SHORT);
-@@ -1260,7 +1272,7 @@ static void rdp_set_fps_callback(void *userdata) {
+@@ -1075,6 +1087,11 @@ void rdp_translate_busy_until(uint64_t old_count, uint64_t new_count) {
+   rdp_device.busy_until = new_count + remaining;
+ }
+ 
++// Set by the test rig to leave out drawing, which takes most of the time.
++extern "C" {
++int rig_skip_draw = 0;
++}
++
+ uint64_t rdp_process_commands(uint64_t now) {
+   uint64_t interrupt_timer = 0;
+ 
+@@ -1132,7 +1149,8 @@ uint64_t rdp_process_commands(uint64_t now) {
+       return interrupt_timer;
+     }
+ 
+-    if (command >= 8)
++    bool draws = command < 0x10 || command == 0x24 || command == 0x25 || command == 0x36;
++    if (command >= 8 && !(draws && rig_skip_draw))
+       processor->enqueue_command(cmd_length * 2,
+                                  &rdp_device.cmd_data[2 * rdp_device.cmd_cur]);
+ 
+@@ -1260,7 +1278,7 @@ static void rdp_set_fps_callback(void *userdata) {
    }
    fps_image = create_message_image(
        wsi->get_device(), 0, achievement_challenge_indicator_font,
@@ -52,7 +74,7 @@ index b741e0d..e3edecc 100644
    delete data;
  }
  
-@@ -1312,7 +1324,7 @@ void achievement_challenge_indicator_remove(const char *achievement_title) {
+@@ -1312,7 +1330,7 @@ void achievement_challenge_indicator_remove(const char *achievement_title) {
  
  void achievement_progress_add(const char *achievement_title,
                                const char *progress) {
@@ -61,7 +83,7 @@ index b741e0d..e3edecc 100644
    achievement_progress_indicator_image =
        create_message_image(wsi->get_device(), 0, message_font, message.c_str());
  }
-@@ -1324,7 +1336,7 @@ void achievement_progress_remove() {
+@@ -1324,7 +1342,7 @@ void achievement_progress_remove() {
  void leaderboard_tracker_add(uint32_t id, const char *title,
                               const char *display) {
    if (title) {
@@ -71,10 +93,18 @@ index b741e0d..e3edecc 100644
    }
  }
 diff --git a/src/device.rs b/src/device.rs
-index ced2472..fa38348 100644
+index ced2472..2768903 100644
 --- a/src/device.rs
 +++ b/src/device.rs
-@@ -430,6 +430,8 @@ impl Device {
+@@ -385,6 +385,7 @@ impl Device {
+                 },
+                 gpr: [0; 32],
+                 clock_rate: 0,
++                watch: u64::MAX,
+                 pc: 0xBFC00000,
+                 pc_phys: 0,
+                 llbit: false,
+@@ -430,6 +431,8 @@ impl Device {
                      usb_buffer: vec![],
                      usb_read_type: 0,
                      usb_read_size: 0,
@@ -302,6 +332,422 @@ index 3f97169..6576380 100644
                      }
                  }
              }
+diff --git a/src/device/cop0.rs b/src/device/cop0.rs
+index 749a6c1..6848f33 100644
+--- a/src/device/cop0.rs
++++ b/src/device/cop0.rs
+@@ -19,7 +19,7 @@ pub const COP0_EPC_REG: usize = 14;
+ const COP0_PREVID_REG: usize = 15;
+ const COP0_CONFIG_REG: usize = 16;
+ pub const COP0_LLADDR_REG: usize = 17;
+-//const COP0_WATCHLO_REG: usize = 18;
++pub const COP0_WATCHLO_REG: usize = 18;
+ //const COP0_WATCHHI_REG: usize = 19;
+ pub const COP0_XCONTEXT_REG: usize = 20;
+ //const COP0_UNUSED_21: usize = 21;
+@@ -50,7 +50,7 @@ pub const COP0_CAUSE_EXCCODE_MOD: u64 = 1 << 2;
+ pub const COP0_CAUSE_EXCCODE_TLBL: u64 = 2 << 2;
+ pub const COP0_CAUSE_EXCCODE_TLBS: u64 = 3 << 2;
+ pub const COP0_CAUSE_EXCCODE_ADEL: u64 = 4 << 2;
+-//const COP0_CAUSE_EXCCODE_ADES: u64 = 5 << 2;
++pub const COP0_CAUSE_EXCCODE_ADES: u64 = 5 << 2;
+ pub const COP0_CAUSE_EXCCODE_SYS: u64 = 8 << 2;
+ pub const COP0_CAUSE_EXCCODE_BP: u64 = 9 << 2;
+ pub const COP0_CAUSE_EXCCODE_RI: u64 = 10 << 2;
+@@ -58,6 +58,7 @@ pub const COP0_CAUSE_EXCCODE_CPU: u64 = 11 << 2;
+ pub const COP0_CAUSE_EXCCODE_OV: u64 = 12 << 2;
+ pub const COP0_CAUSE_EXCCODE_TR: u64 = 13 << 2;
+ pub const COP0_CAUSE_EXCCODE_FPE: u64 = 15 << 2;
++pub const COP0_CAUSE_EXCCODE_WATCH: u64 = 23 << 2;
+ pub const COP0_CAUSE_IP2: u64 = 1 << 10;
+ pub const COP0_CAUSE_IP4: u64 = 1 << 12;
+ pub const COP0_CAUSE_IP7: u64 = 1 << 15;
+@@ -230,6 +231,19 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
+         data,
+         device.cpu.cop0.reg_write_masks[index as usize],
+     );
++    if index as usize == COP0_WATCHLO_REG {
++        let watch = device.cpu.cop0.regs[COP0_WATCHLO_REG];
++        device.cpu.watch = if watch & 3 != 0 {
++            watch & 0x1FFFFFF8
++        } else {
++            u64::MAX
++        };
++        crate::testrig::watch(
++            device.cpu.cop0.regs[COP0_COUNT_REG],
++            watch as u32,
++            device.cpu.pc as u32,
++        );
++    }
+     device::exceptions::check_pending_interrupts(device);
+ }
+ 
+diff --git a/src/device/cop1.rs b/src/device/cop1.rs
+index 1fe4cbb..535e405 100644
+--- a/src/device/cop1.rs
++++ b/src/device/cop1.rs
+@@ -37,13 +37,12 @@ pub fn lwc1(device: &mut device::Device, opcode: u32) {
+         return unusable(device, opcode);
+     }
+ 
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[device::cpu_instructions::rs(opcode) as usize].wrapping_add(
+             device::cpu_instructions::se16(device::cpu_instructions::imm(opcode) as i16),
+         ),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 4);
+     if err {
+         return;
+     }
+@@ -61,13 +60,12 @@ pub fn ldc1(device: &mut device::Device, opcode: u32) {
+         return unusable(device, opcode);
+     }
+ 
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[device::cpu_instructions::rs(opcode) as usize].wrapping_add(
+             device::cpu_instructions::se16(device::cpu_instructions::imm(opcode) as i16),
+         ),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 8);
+     if err {
+         return;
+     }
+@@ -96,13 +94,12 @@ pub fn swc1(device: &mut device::Device, opcode: u32) {
+         return unusable(device, opcode);
+     }
+ 
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[device::cpu_instructions::rs(opcode) as usize].wrapping_add(
+             device::cpu_instructions::se16(device::cpu_instructions::imm(opcode) as i16),
+         ),
+-        device::memory::AccessType::Write,
+-    );
++        device::memory::AccessType::Write, 4);
+     if err {
+         return;
+     }
+@@ -115,13 +112,12 @@ pub fn sdc1(device: &mut device::Device, opcode: u32) {
+         return unusable(device, opcode);
+     }
+ 
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[device::cpu_instructions::rs(opcode) as usize].wrapping_add(
+             device::cpu_instructions::se16(device::cpu_instructions::imm(opcode) as i16),
+         ),
+-        device::memory::AccessType::Write,
+-    );
++        device::memory::AccessType::Write, 8);
+     if err {
+         return;
+     }
+diff --git a/src/device/cpu.rs b/src/device/cpu.rs
+index 07aedb0..c953b5b 100644
+--- a/src/device/cpu.rs
++++ b/src/device/cpu.rs
+@@ -35,6 +35,7 @@ pub struct Cpu {
+     pub llbit: bool,
+     pub overclock: bool,
+     pub clock_rate: u64,
++    pub watch: u64, // watched doubleword, u64::MAX when off
+     #[serde(skip, default = "savestates::default_instructions")]
+     pub instrs: [fn(&mut device::Device, u32); 64],
+     #[serde(skip, default = "savestates::default_instructions")]
+diff --git a/src/device/cpu_instructions.rs b/src/device/cpu_instructions.rs
+index 6496c9b..c6bca25 100644
+--- a/src/device/cpu_instructions.rs
++++ b/src/device/cpu_instructions.rs
+@@ -236,7 +236,7 @@ pub fn ldl(device: &mut device::Device, opcode: u32) {
+     let mask = bits_below_mask(8 * n);
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Read);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Read, 1);
+     if err {
+         return;
+     }
+@@ -271,7 +271,7 @@ pub fn ldr(device: &mut device::Device, opcode: u32) {
+     };
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Read);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Read, 1);
+     if err {
+         return;
+     }
+@@ -295,11 +295,10 @@ pub fn ldr(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lb(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 1);
+     if err {
+         return;
+     }
+@@ -314,11 +313,10 @@ pub fn lb(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lh(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 2);
+     if err {
+         return;
+     }
+@@ -342,7 +340,7 @@ pub fn lwl(device: &mut device::Device, opcode: u32) {
+     let mask = bits_below_mask(8 * n) as u32;
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Read);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Read, 1);
+     if err {
+         return;
+     }
+@@ -360,11 +358,10 @@ pub fn lwl(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lw(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 4);
+     if err {
+         return;
+     }
+@@ -378,11 +375,10 @@ pub fn lw(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lbu(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 1);
+     if err {
+         return;
+     }
+@@ -397,11 +393,10 @@ pub fn lbu(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lhu(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 2);
+     if err {
+         return;
+     }
+@@ -427,7 +422,7 @@ pub fn lwr(device: &mut device::Device, opcode: u32) {
+     };
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Read);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Read, 1);
+     if err {
+         return;
+     }
+@@ -445,11 +440,10 @@ pub fn lwr(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lwu(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 4);
+     if err {
+         return;
+     }
+@@ -463,11 +457,10 @@ pub fn lwu(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn sb(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Write,
+-    );
++        device::memory::AccessType::Write, 1);
+     if err {
+         return;
+     }
+@@ -484,11 +477,10 @@ pub fn sb(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn sh(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Write,
+-    );
++        device::memory::AccessType::Write, 2);
+     if err {
+         return;
+     }
+@@ -516,7 +508,7 @@ pub fn swl(device: &mut device::Device, opcode: u32) {
+     };
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Write);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Write, 1);
+     if err {
+         return;
+     }
+@@ -532,11 +524,10 @@ pub fn swl(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn sw(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Write,
+-    );
++        device::memory::AccessType::Write, 4);
+     if err {
+         return;
+     }
+@@ -562,7 +553,7 @@ pub fn sdl(device: &mut device::Device, opcode: u32) {
+     };
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Write);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Write, 1);
+     if err {
+         return;
+     }
+@@ -587,7 +578,7 @@ pub fn sdr(device: &mut device::Device, opcode: u32) {
+     let mask = bits_above_mask(8 * (7 - n));
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Write);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Write, 1);
+     if err {
+         return;
+     }
+@@ -612,7 +603,7 @@ pub fn swr(device: &mut device::Device, opcode: u32) {
+     let mask = bits_above_mask(8 * (3 - n)) as u32;
+ 
+     let (mut phys_address, cached, err) =
+-        device::memory::translate_address(device, addr, device::memory::AccessType::Write);
++        device::memory::translate_data(device, addr, device::memory::AccessType::Write, 1);
+     if err {
+         return;
+     }
+@@ -745,11 +736,10 @@ pub fn cache(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn ll(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 4);
+     if err {
+         return;
+     }
+@@ -765,11 +755,10 @@ pub fn ll(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn lld(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 8);
+     if err {
+         return;
+     }
+@@ -794,11 +783,10 @@ pub fn lld(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn ld(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Read,
+-    );
++        device::memory::AccessType::Read, 8);
+     if err {
+         return;
+     }
+@@ -821,11 +809,10 @@ pub fn ld(device: &mut device::Device, opcode: u32) {
+ 
+ pub fn sc(device: &mut device::Device, opcode: u32) {
+     if device.cpu.llbit {
+-        let (phys_address, cached, err) = device::memory::translate_address(
++        let (phys_address, cached, err) = device::memory::translate_data(
+             device,
+             device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-            device::memory::AccessType::Write,
+-        );
++            device::memory::AccessType::Write, 4);
+         if err {
+             return;
+         }
+@@ -845,11 +832,10 @@ pub fn sc(device: &mut device::Device, opcode: u32) {
+ 
+ pub fn scd(device: &mut device::Device, opcode: u32) {
+     if device.cpu.llbit {
+-        let (phys_address, cached, err) = device::memory::translate_address(
++        let (phys_address, cached, err) = device::memory::translate_data(
+             device,
+             device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-            device::memory::AccessType::Write,
+-        );
++            device::memory::AccessType::Write, 8);
+         if err {
+             return;
+         }
+@@ -875,11 +861,10 @@ pub fn scd(device: &mut device::Device, opcode: u32) {
+ }
+ 
+ pub fn sd(device: &mut device::Device, opcode: u32) {
+-    let (phys_address, cached, err) = device::memory::translate_address(
++    let (phys_address, cached, err) = device::memory::translate_data(
+         device,
+         device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16)),
+-        device::memory::AccessType::Write,
+-    );
++        device::memory::AccessType::Write, 8);
+     if err {
+         return;
+     }
 diff --git a/src/device/events.rs b/src/device/events.rs
 index 5aba34e..9388191 100644
 --- a/src/device/events.rs
@@ -334,6 +780,56 @@ index 5aba34e..9388191 100644
 +    crate::testrig::sample(now, device.cpu.pc as u32, device.cpu.gpr[31] as u32);
 +    create_event(device, EVENT_TYPE_PROFILE, 9371);
 +}
+diff --git a/src/device/exceptions.rs b/src/device/exceptions.rs
+index e510345..b4c0cee 100644
+--- a/src/device/exceptions.rs
++++ b/src/device/exceptions.rs
+@@ -92,6 +92,32 @@ pub fn address_error_exception(device: &mut device::Device, address: u64) {
+     exception_general(device, 0x180)
+ }
+ 
++pub fn data_address_error_exception(device: &mut device::Device, address: u64, write: bool) {
++    let cause = if write {
++        device::cop0::COP0_CAUSE_EXCCODE_ADES
++    } else {
++        device::cop0::COP0_CAUSE_EXCCODE_ADEL
++    };
++    set_exception_cause(device, cause);
++    device.cpu.cop0.regs[device::cop0::COP0_BADVADDR_REG] = address;
++
++    exception_general(device, 0x180)
++}
++
++/// VR4300 manual 6.4.17: raised before a load or store of the doubleword in WatchLo,
++/// held back while EXL or ERL is set, never by CACHE.
++pub fn watch_exception(device: &mut device::Device, write: bool) -> bool {
++    let enabled = device.cpu.cop0.regs[device::cop0::COP0_WATCHLO_REG] & if write { 1 } else { 2 };
++    let status = device.cpu.cop0.regs[device::cop0::COP0_STATUS_REG];
++    if enabled == 0 || status & (device::cop0::COP0_STATUS_EXL | device::cop0::COP0_STATUS_ERL) != 0
++    {
++        return false;
++    }
++    set_exception_cause(device, device::cop0::COP0_CAUSE_EXCCODE_WATCH);
++    exception_general(device, 0x180);
++    true
++}
++
+ pub fn tlb_miss_exception(
+     device: &mut device::Device,
+     address: u64,
+@@ -173,6 +199,12 @@ pub fn reset_event(device: &mut device::Device) {
+ }
+ 
+ fn exception_general(device: &mut device::Device, vector_offset: u32) {
++    crate::testrig::exception(
++        device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG],
++        device.cpu.cop0.regs[device::cop0::COP0_CAUSE_REG] as u32,
++        device.cpu.pc as u32,
++        device.cpu.cop0.regs[device::cop0::COP0_BADVADDR_REG] as u32,
++    );
+     if device.cpu.cop0.regs[device::cop0::COP0_STATUS_REG] & device::cop0::COP0_STATUS_EXL == 0 {
+         device.cpu.cop0.regs[device::cop0::COP0_EPC_REG] = device.cpu.pc;
+         if device::cpu::in_delay_slot(device) {
 diff --git a/src/device/is_viewer.rs b/src/device/is_viewer.rs
 index ef6464d..407bea8 100644
 --- a/src/device/is_viewer.rs
@@ -346,8 +842,114 @@ index ef6464d..407bea8 100644
          }
      } else {
          let mut data = u32::from_be_bytes(
+diff --git a/src/device/memory.rs b/src/device/memory.rs
+index 7e6498a..44e3280 100644
+--- a/src/device/memory.rs
++++ b/src/device/memory.rs
+@@ -83,6 +83,29 @@ pub fn translate_address(
+     )
+ }
+ 
++/// Address translation for loads and stores: also raises address errors and watch exceptions.
++#[inline(always)]
++pub fn translate_data(
++    device: &mut device::Device,
++    address: u64,
++    access_type: AccessType,
++    size: u64,
++) -> (u64, Option<u64>, bool) {
++    let write = access_type == AccessType::Write;
++    if address & (size - 1) != 0 {
++        device::exceptions::data_address_error_exception(device, address, write);
++        return (0, None, true);
++    }
++    let result = translate_address(device, address, access_type);
++    if !result.2
++        && result.0 & !7 == device.cpu.watch
++        && device::exceptions::watch_exception(device, write)
++    {
++        return (0, None, true);
++    }
++    result
++}
++
+ // Uncached CPU write costs (n64-systembench: RDRAM U32W, RCP I/O W)
+ fn write_cycles(phys_address: u64) -> u64 {
+     match phys_address as usize {
+diff --git a/src/device/rdram.rs b/src/device/rdram.rs
+index e8f6740..e2d0fc0 100644
+--- a/src/device/rdram.rs
++++ b/src/device/rdram.rs
+@@ -195,6 +195,10 @@ pub fn init(device: &mut device::Device) {
+ 
+     retroachievements::set_rdram(device.rdram.mem.as_ptr(), device.rdram.size as usize);
+ 
++    if std::env::var("RIG_REAL_MEMSIZE").is_ok() {
++        return init_ri(device);
++    }
++
+     // hack, skip RDRAM initialization
+     device
+         .rdram
+@@ -210,6 +214,10 @@ pub fn init(device: &mut device::Device) {
+         .unwrap_or(&mut [0; 4])
+         .copy_from_slice(&device.rdram.size.to_ne_bytes());
+ 
++    init_ri(device);
++}
++
++fn init_ri(device: &mut device::Device) {
+     device.ri.regs[device::ri::RI_MODE_REG] = 0x0e;
+     device.ri.regs[device::ri::RI_CONFIG_REG] = 0x40;
+ }
+diff --git a/src/device/ri.rs b/src/device/ri.rs
+index 090e301..8f9aa9e 100644
+--- a/src/device/ri.rs
++++ b/src/device/ri.rs
+@@ -28,6 +28,7 @@ pub fn read_regs(
+             if !device.ri.ram_init {
+                 device::cop0::add_cycles(device, device.cpu.clock_rate / 2); // hack, simulate RDRAM initialization
+                 device.ri.ram_init = true;
++                store_memory_size(device);
+             }
+             0x14 // hack, skip RDRAM initialization
+         }
+@@ -36,6 +37,33 @@ pub fn read_regs(
+     }
+ }
+ 
++/// What the retail IPL3 does after it sized the RDRAM. The x105 and x106 one stores it at 0x3F0.
++/// The first boot is the menu, whose IPL3 stores nothing.
++fn store_memory_size(device: &mut device::Device) {
++    static BOOTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++    if BOOTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0
++        || std::env::var("RIG_REAL_MEMSIZE").is_err()
++    {
++        return;
++    }
++    // Marks the upper half, to see what a game leaves alone.
++    if std::env::var("RIG_FILL").is_ok() && device.rdram.mem.len() == 0x800000 {
++        for (i, b) in device.rdram.mem[0x400000..].iter_mut().enumerate() {
++            if !(0x300000..0x340000).contains(&i) {
++                *b = 0xA5;
++            }
++        }
++    }
++    // Where the other ones jump to the game with jr $t1, both x105 and x106 differ.
++    let late = ![466, 472, 475, 476].iter().any(|i| {
++        let w = u32::from_ne_bytes(device.rsp.mem[i * 4..i * 4 + 4].try_into().unwrap());
++        w == 0x01200008 || w.swap_bytes() == 0x01200008
++    });
++    let at = if late { 0x3F0 } else { 0x318 };
++    let size = device.rdram.size.to_ne_bytes();
++    device.rdram.mem[at..at + 4].copy_from_slice(&size);
++}
++
+ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u32) {
+     let reg = (address & 0xFFFF) >> 2;
+     if reg as usize == RI_SELECT_REG {
 diff --git a/src/device/vi.rs b/src/device/vi.rs
-index 593659b..86528c8 100644
+index 593659b..8d00f1d 100644
 --- a/src/device/vi.rs
 +++ b/src/device/vi.rs
 @@ -171,6 +171,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
@@ -358,7 +960,18 @@ index 593659b..86528c8 100644
          }
          _ => {}
      }
-@@ -198,6 +199,7 @@ pub fn update_screen(device: &mut device::Device) {
+@@ -182,7 +183,9 @@ pub fn update_screen(device: &mut device::Device) {
+     if !in_rollback {
+         // Weave serrated output in the renderer even if the guest counter is progressive.
+         ui::video::set_register(VI_CURRENT_REG as u32, device.vi.scanout_field as u32);
+-        ui::video::render_frame();
++        if !crate::testrig::skip_draw() {
++            ui::video::render_frame();
++        }
+     }
+ 
+     let (speed_limiter_toggled, paused) = ui::video::check_callback(device);
+@@ -198,6 +201,7 @@ pub fn update_screen(device: &mut device::Device) {
              .frame_counter
              .is_multiple_of(device.ui.speed_limiter.limit_freq)
          && device.ui.speed_limiter.enabled
@@ -366,7 +979,7 @@ index 593659b..86528c8 100644
      {
          speed_limiter(device);
      }
-@@ -230,6 +232,7 @@ pub fn update_screen(device: &mut device::Device) {
+@@ -230,6 +234,7 @@ pub fn update_screen(device: &mut device::Device) {
  
  pub fn field_event(device: &mut device::Device) {
      let start = device.cpu.next_event_count;
@@ -374,7 +987,7 @@ index 593659b..86528c8 100644
      if device.vi.regs[VI_V_SYNC_REG] & VI_V_MASK != 0
          && let Some(playback) = &mut device.bk2_playback
      {
-@@ -268,6 +271,9 @@ pub fn init(device: &mut device::Device) {
+@@ -268,6 +273,9 @@ pub fn init(device: &mut device::Device) {
      device.vi.regs[VI_V_INTR_REG] = VI_V_MASK;
      device.vi.regs[VI_H_SYNC_REG] = 0x7ff;
      schedule_field(device, device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG]);

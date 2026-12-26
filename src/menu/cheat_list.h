@@ -10,8 +10,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** Codes that can be on at the same time, without the ones a game always needs. */
-#define CHEAT_LIST_MAX_CODES    (64)
+/** Codes that can be on at the same time, as many as the cheat engine takes. */
+#define CHEAT_LIST_MAX_CODES    (512)
 
 typedef struct {
     uint32_t address;
@@ -24,21 +24,21 @@ typedef struct {
     int first_code;
     int code_count;
     bool on;
-    bool required;      /**< Makes the other cheats work. Used when any of them is on, and not shown */
 } cheat_t;
 
 typedef struct {
     char *text;         /**< Contents of the file, holds the names */
-    cheat_t *cheats;    /**< The required ones come last */
-    int count;          /**< Without the required ones */
-    int required_count;
+    cheat_t *cheats;
+    int count;
     cheat_code_t *codes;
 } cheat_list_t;
 
 /**
  * @brief Read a cheat file: lines of "ADDRESS VALUE Name", further codes of a cheat follow without a name.
  *
- * @return The list, or NULL if there is no such file, or it can't be read or has no codes.
+ * Leaves out enabler codes, and cheats for the button of a GameShark.
+ *
+ * @return The list, or NULL if there is no such file, or it can't be read or has no cheats.
  */
 cheat_list_t *cheat_list_load (const char *path);
 

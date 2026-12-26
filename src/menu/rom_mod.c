@@ -172,5 +172,13 @@ int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_
     if (count > 1) {
         qsort(*names, count, sizeof(**names), compare_names);
     }
+    // A mod can be there as a patch and as a complete ROM.
+    int unique = 0;
+    for (int i = 0; i < count; i++) {
+        if (unique == 0 || strcmp((*names)[i], (*names)[unique - 1]) != 0) {
+            memmove((*names)[unique++], (*names)[i], sizeof(**names));
+        }
+    }
+    count = unique;
     return count;
 }

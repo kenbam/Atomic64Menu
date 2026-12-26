@@ -101,7 +101,12 @@ static void actions_update_buttons (menu_t *menu) {
         }
     }
 
-    if (pressed.z && menu->actions.go_left && menu->actions.go_fast) {
+    bool z_held = false;
+    JOYPAD_PORT_FOREACH (i) {
+        z_held = z_held || joypad_get_buttons_held(i).z;
+    }
+
+    if (z_held && menu->actions.go_left && menu->actions.go_fast) {
         menu->actions.toggle_view = true;
     } else if (pressed.a) {
         menu->actions.enter = true;

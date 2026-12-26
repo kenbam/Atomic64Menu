@@ -101,6 +101,8 @@ def check_code(path):
         data = bytearray(f.read(0x18))
     if data[:4] == b'\x37\x80\x40\x12':
         data[0::2], data[1::2] = data[1::2], data[0::2]
+    elif data[:4] == b'\x40\x12\x37\x80':
+        data[0::4], data[1::4], data[2::4], data[3::4] = data[3::4], data[2::4], data[1::4], data[0::4]
     return data[0x10:0x18].hex().upper()
 
 

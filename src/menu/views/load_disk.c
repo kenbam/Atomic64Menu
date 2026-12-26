@@ -492,6 +492,9 @@ static bool load_game (menu_t *menu) {
         return false;
     }
 
+    // The 64DD tables use the cartridge memory after 32 MB, where a mod may have data. The disks expect the original game anyway.
+    menu->load.rom_info.settings.mod[0] = '\0';
+
     progress_message = "Loading game...";
     cart_load_err_t err = cart_load_n64_rom_and_save(menu, draw_progress);
     if (err != CART_LOAD_OK) {
