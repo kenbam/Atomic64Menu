@@ -17,7 +17,8 @@
 typedef enum {
     ROW_CONTINUE,
     ROW_EXIT,
-    ROW_MESSAGE,
+    ROW_MESSAGE_1 = 3,
+    ROW_MESSAGE_2,
 } row_t;
 
 /** @brief TV type of the console, written by the menu. The game may have been started with another one. */
@@ -29,13 +30,17 @@ static void draw_rows (row_t selected) {
     screen_draw_text(ROW_EXIT, (selected == ROW_EXIT) ? "> EXIT TO MENU" : "  EXIT TO MENU");
 }
 
+static void draw_message (const char *line_1, const char *line_2) {
+    screen_draw_text(ROW_MESSAGE_1, line_1);
+    screen_draw_text(ROW_MESSAGE_2, line_2);
+}
+
 /** Only returns if the game has to stay. */
 static void try_to_exit (void) {
-    screen_draw_text(ROW_MESSAGE, "SAVING YOUR GAME...");
-    if (!cart_wait_for_save()) {
-        screen_draw_text(ROW_MESSAGE, "STILL SAVING. TRY AGAIN.");
+    if (cart_is_saving()) {
+        draw_message("THE GAME IS STILL SAVING.", "CONTINUE AND WAIT A BIT.");
     } else if (!cart_select_menu()) {
-        screen_draw_text(ROW_MESSAGE, "THE CART DID NOT ANSWER.");
+        draw_message("THE CART DID NOT ANSWER.", "CONTINUE AND TRY AGAIN.");
     } else {
         menu_start(config);
     }
@@ -45,6 +50,8 @@ static void run (void) {
     row_t selected = ROW_CONTINUE;
     uint32_t held = BUTTON_ANY;
     draw_rows(selected);
+    // Only the save on the cartridge can be asked for
+    draw_message("DO NOT EXIT WHILE THE GAME", "SAVES TO A CONTROLLER PAK.");
 
     while (true) {
         wait_ms(POLL_MS);
@@ -77,7 +84,8 @@ void panel_main (void) {
     uint32_t watch = READ_C0(C0_WATCH_LO);
     WRITE_C0(C0_WATCH_LO, 0);
 
-    if (screen_open()) {
+    // In the middle of a save, leaving would keep half of it. The stub tries again while the buttons are held.
+    if (!cart_is_saving() && screen_open()) {
         run();
         screen_close();
         controller_wait_for_release();

@@ -18,9 +18,8 @@
 
 #define COMMAND_TIMEOUT_MS      (1000)
 #define SWITCH_OFF_TRIES        (5)
-// The SC64 waits a second after the last change, then writes up to 128 KiB
-#define SAVE_TIMEOUT_MS         (10000)
-#define SAVE_POLL_MS            (20)
+// The SC64 takes 200 ms to erase FlashRAM and only counts it as a change of the save afterwards
+#define FLASHRAM_ERASE_MS       (250)
 
 
 static bool pi_wait (void) {
@@ -98,13 +97,14 @@ void cart_load_screen (uint32_t memory, size_t size) {
     }
 }
 
-bool cart_wait_for_save (void) {
-    uint32_t start = ticks();
-    while (!timed_out(start, SAVE_TIMEOUT_MS)) {
-        if (sc64_command(SC64_COMMAND_WRITEBACK_PENDING, 0, 0) && !cart_read(SC64_REG_DATA_0)) {
+bool cart_is_saving (void) {
+    for (int i = 0; i < 2; i++) {
+        if (i > 0) {
+            wait_ms(FLASHRAM_ERASE_MS);
+        }
+        if (!sc64_command(SC64_COMMAND_WRITEBACK_PENDING, 0, 0) || cart_read(SC64_REG_DATA_0)) {
             return true;
         }
-        wait_ms(SAVE_POLL_MS);
     }
     return false;
 }

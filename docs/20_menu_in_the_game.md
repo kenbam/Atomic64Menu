@@ -4,8 +4,12 @@
 Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
 
 - **Continue** goes on with the game. `B` does the same.
-- **Exit to menu** waits until your save is on the SD card, then starts the menu, as the reset button would.
-  If the save isn't written after 10 seconds, the panel says so and the game stays.
+- **Exit to menu** starts the menu, as the reset button would.
+
+While the game saves, the panel doesn't open, because leaving then would keep half a save. It takes about a second until the
+save is on the SD card. Keep holding the buttons, and the panel opens after that.
+
+A real Controller Pak can't be checked, so don't exit while a game saves to one.
 
 This needs a SummerCart64 and an Expansion Pak.
 

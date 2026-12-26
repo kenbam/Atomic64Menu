@@ -20,8 +20,12 @@ bool cart_store_screen(uint32_t memory, size_t size);
 /** @brief Copy the lines back. */
 void cart_load_screen(uint32_t memory, size_t size);
 
-/** @brief Wait until the SC64 has written the saved game to the SD card. */
-bool cart_wait_for_save(void);
+/**
+ * @brief Check if the game changed its save a moment ago, or the SC64 still has to write it to the SD card.
+ *
+ * Games save in many steps, with controller reads in between. Also true if the SC64 doesn't answer.
+ */
+bool cart_is_saving(void);
 
 /** @brief Put the bootloader back in place of the game, as a reset does. */
 bool cart_select_menu(void);

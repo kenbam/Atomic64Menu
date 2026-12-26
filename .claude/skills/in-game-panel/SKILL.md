@@ -30,7 +30,10 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
    and `changed_words` has to be empty.
 3. Look at the pictures it puts side by side. Look at games with 3D scenes, Banjo-Kazooie most of all: its copy protection
    breaks the perspective instead of stopping the game.
-4. `RIG_WRITEBACK_MS=100000` is a card that never finishes a save. The panel has to say so and stay open.
+4. Saves: hold the buttons from before a save until after it. The log has `SAVE changes` and `SAVE on card`. The panel has to stay
+   shut in between, and the save on the card has to be the same as without the panel. Paper Mario saves right after a new file
+   gets its name. With `RIG_WRITEBACK_MS=100000` the panel never opens.
+5. `slow 1500` in the script makes the SC64 answer too late. There may be no line `SC64 IGNORED`, and the game goes on.
 
 The emulator can't show wrong cache handling, reads during a cartridge transfer, or a busy RSP. Those need the console.
 

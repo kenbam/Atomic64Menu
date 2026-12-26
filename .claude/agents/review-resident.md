@@ -16,7 +16,9 @@ The in-game-panel skill says where everything is.
 - **Memory.** Only the addresses in `layout.h`, which has the only copy. Nothing at or above 0x13FE0000, the save is there.
   Never change a word listed in `src/boot/ipl3_words.h`, games check them. Both handlers end with `check_ipl3_words`.
 - **Forbidden.** Writing to the SD card or to the save, the flash memory of the SC64, firmware updates, USB.
-- **Leaving.** Only after the SC64 reports that the save is written. Never when it doesn't answer.
+- **Saving.** Games save in many steps. The panel only opens when the SC64 reports nothing left to write, and never when it
+  doesn't answer. It asks again before it leaves.
+- **Commands.** The SC64 ignores a command while another one runs. Wait for the earlier one, and fail if it doesn't end.
 - **Off means off.** A game without the panel starts with the same code path and the same memory as before.
 - **Tested list.** A new entry needs a run on a console, said in the commit.
 - **Origin.** No code from the save state fork without a note. No checked-in machine code.
