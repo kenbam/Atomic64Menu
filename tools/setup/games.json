@@ -72,7 +72,7 @@
   "description": "A board game about bringing up Tamagotchis. You roll, feed your pet and see what it turns into. It is gentle and mostly luck, and it is a dull board game underneath. The pets are sweet. Not easy to follow without reading Japanese.",
   "hook": "Raise an egg, roll a die.",
   "warnings": "In Japanese.",
-  "notable": "A sleeping pet sits out your turn. Keep it fed, clean up after it and tell it off now and then, or somebody else's egg gets ahead.",
+  "notable": "You can look after your pet once in each turn. If it talks back, tell it off, and in time it stops. Keep it healthy: a sick one never rolls more than a three.",
   "trivia": "- Hudson made this in 1997. A year later it had Mario Party ready, again with four players, a board and minigames.\n- Bandai, who makes the plastic eggs, had put nothing on this console before."
  },
  {
@@ -290,7 +290,7 @@
   "genre": "Sports,Traditional,Tennis",
   "description": "Plain tennis with a few real players of the time, Michael Chang first of all. You can play singles, doubles, a tournament or a world tour with eleven stops. There is also a mode where the ball leaves bombs, which is good for one evening. Running about feels sticky, so start toward the ball early. Until Mario Tennis it was the only tennis for the console in American shops.",
   "hook": "Tennis for people who object to Mario.",
-  "notable": "In the bomb game, every spot where the ball lands gets a bomb, and stepping on one knocks you flat. The computer players keep forgetting where they are. Special shots can be switched on too, and some go through a hole in the air.",
+  "notable": "In the bomb game, every spot where the ball lands gets a bomb, and being caught by one knocks you flat for a few seconds. Special shots can be switched on too. You earn them by winning points.",
   "trivia": "- The French box has Yannick Noah's name on it, so in France this is Yannick Noah All Star Tennis '99."
  },
  {
@@ -586,7 +586,6 @@
   "description": "Bass fishing by Visco with a real maker's lures. You read the lake, cast, twitch the lure and wait. It is a Japanese cousin of the American bass games, which are easier to live with.",
   "hook": "124 lures, six lakes, much patience.",
   "warnings": "In Japanese.",
-  "notable": "You pick spots from a menu and never steer the boat. Above the water it is a photograph on a wall, and your lure can hit it. Under the water it is lovely.",
   "trivia": "- A Dreamcast version followed in December 2000. That one works with a fishing rod instead of a controller."
  },
  {
@@ -626,7 +625,7 @@
   "age": 6,
   "description": "Walk along dull streets as the Batman of the future, a young man named Terry, and hit clowns until they stop. You can change between a few suits, and in practice you wear the one that protects you best. There are very few moves, and the levels all look alike. You can finish it in a few hours.",
   "hook": "The cartoon deserved better.",
-  "notable": "Forget the weapons and kick. It is the best thing this Batman can do.",
+  "notable": "Don't count on the gadgets. One reviewer found that the suits and weapons did no more damage than ordinary punches and kicks.",
   "trivia": "- In Europe the cartoon and the game are called Batman of the Future.\n- At the trade fair in 2000 the English of the press papers was so bad that IGN wrote about it.\n- Electronic Gaming Monthly put the PlayStation version on its list of the ten worst games it ever had to review.",
   "reception": "N64 Magazine gave it 16 percent. The Official Nintendo Magazine, in the same country, gave it 66.",
   "tags": "action\nlicensed\nbrawler\nbatman\nbatman-beyond\nsingle-player\nsuperhero"
@@ -730,7 +729,7 @@
   "age": 6,
   "description": "Snowboarding and skiing down a small set of mountains. It is a plain racer with slippery turns and few tricks, and there is not much of it. 1080 Snowboarding is far better at everything except skis. That is the reason to try it.",
   "hook": "The one with skis.",
-  "notable": "Skis and boards handle nearly the same. The difference is in the timing of the tricks, so take whichever looks better to you.",
+  "notable": "Skis and boards handle nearly the same. The snowboarder gets a spin move, which hardly helps, so take whichever looks better to you.",
   "trivia": "- In Japan it is called Snow Speeder and came out the day after Christmas 1998. America waited until October 2000.",
   "tags": "sports\nwinter sports\nskiing\nsnowboarding\narcade racing\n2-player"
  },
@@ -1345,7 +1344,7 @@
   "description": "Plain Japanese baseball, made by Genki for Imagineer. It is simple to get into and it does nothing special. The Powerful Pro games are better in every way.",
   "hook": "The other baseball game.",
   "warnings": "In Japanese.",
-  "notable": "You can make a player and try to get him hired. If no team wants him, that is the end of him, and you start again with somebody new.",
+  "notable": "The draft lets you sign two rookies. Two of the made-up players in it are modeled on Daisuke Matsuzaka and Koji Uehara, who were rookies in 1999.",
   "trivia": "- The first King came out in December 1996 and was the first baseball game on the console."
  },
  {
@@ -1576,7 +1575,7 @@
   "genre": "Sports,Traditional,Golf,Arcade",
   "description": "You start as a kid on the junior tour and work your way up to beating Tiger Woods. You swing with the analog stick, put spin on the ball, and pick up trick balls along the way, such as one that bounces on anything. The stick swing is the good idea, and later golf games made it normal. The rest is thinner than Mario Golf.",
   "hook": "Tiger Woods with power-ups and a stick swing.",
-  "notable": "You can still put spin on the ball after you have hit it. Free camera has a setting called Head Pump that blows up your golfer's head, and it stays that way for the round."
+  "notable": "You can still put spin on the ball after you have hit it, forward or back, while it is in the air."
  },
  {
   "codes": {
@@ -2092,7 +2091,7 @@
   "description": "Take WWF Attitude, change the wrestlers to ECW's and add barbed wire. That is the game. You get more than forty of them, Tajiri, Rob Van Dam and Tommy Dreamer included, and the same memorize-the-buttons move system. Turn on barbed wire and it replaces the ropes. Turn on deathmatch and there are weapons about. ECW fans have very few other options. Everybody else should play an AKI game.",
   "hook": "WWF Attitude wearing an ECW shirt.",
   "warnings": "Bad language and blood throughout.",
-  "notable": "You can make women in the editor from the first minute. In Acclaim's WWF games they had to be unlocked. Everything else you may remember from there, down to the statistics after the match.",
+  "notable": "You can make men or women in the editor. After a match there are two screens of statistics, and they count everything down to your taunts.",
   "trivia": "- It carries a Mature rating, which was unusual for a wrestling game.\n- Acclaim had just lost the WWF license. It had an engine, it needed wrestlers, and ECW had wrestlers.\n- One man, Joey Styles, does all the talking. In 1997 he had called a whole live pay-per-view by himself.",
   "reception": "With all its versions together it sold more than 600,000 copies in about a month. Most reviewers wrote that they had played it before, under another name."
  },
@@ -2780,7 +2779,7 @@
   "description": "A pet game from the last months of the console in Japan. You choose cages, food and training for your hamsters, praise them or scold them, and enter them in contests. The prize money goes into better cages. There are a great many menus, and all of them are in Japanese in a fancy typeface that even translation apps have trouble with.",
   "hook": "Look after a hamster.",
   "warnings": "In Japanese, with a lot of text. You will not get far without reading it.",
-  "notable": "How you treat them shows. A hamster grows up loving or bad-tempered, and it takes that along to the races and the beauty contests.",
+  "notable": "How you treat them shows. A hamster grows up loving or bad-tempered. Teach it a trick before you think of a beauty contest, because without one it cannot enter.",
   "trivia": "- The series began with ferrets and moved on to hamsters.\n- Out of the same studio came Flying Dragon, in which small men hit each other very hard."
  },
  {
@@ -3021,7 +3020,7 @@
   "genre": "Driving,Racing,On-foot",
   "description": "Bouncy heads race up towers. You roll, jump and throw a grapple at the ledge above, or grapple the leader and pull yourself past. Each world is ten towers, and each has shortcuts to learn. It is a strange idea that works, and it gets fast once you trust the grapple. There are a great many towers, and after a while they do feel alike. Four players make it mean and funny.",
   "hook": "A race where the track goes straight up.",
-  "notable": "The third world is so dark that you can hardly see the metal ledges, which cannot be grappled. The computer players see them fine.",
+  "notable": "Armored floors throw your grapple back. Look for the piece of the ledge above you that is not metal, and go up there.",
   "trivia": "- The publisher turned the idea down as drawings. Two weeks later there was something to play, and then it said yes.\n- Iggy is an iguana because the studio was called Iguana. Before he had his name on it, it was Wrecking Balls.\n? The grapple comes from Bionic Commando, a game from 1988."
  },
  {
@@ -3221,7 +3220,7 @@
   "description": "Club soccer from the 1997 J.League season, by Hudson. The players look like cartoon figures with big heads. It is light and simple, closer to an arcade game than to a simulation, and the ball flies about a little loosely. Two people can enjoy it without knowing a single club.",
   "hook": "Cartoon soccer with the Japanese clubs of 1997.",
   "warnings": "In Japanese. A match is easy to start.",
-  "notable": "Look for Red vs Blue. The two of you pick teams from every player in the league, one by one as in a schoolyard, or let a lucky dip decide."
+  "notable": "The J.League mode takes five hours or more. For one evening, play a single match or go straight to the penalty shootout."
  },
  {
   "codes": {
@@ -3236,8 +3235,7 @@
   "genre": "Sports,Traditional,Soccer,Sim",
   "description": "EA's first N64 soccer game with Japanese clubs in it. Under the shirts it is FIFA 64, heavy and slow. It is interesting for the clubs and for how early it is. For good J.League soccer, use Perfect Striker.",
   "hook": "FIFA 64 goes to Japan.",
-  "warnings": "Fan translation into English.",
-  "notable": "It can do three things that FIFA 64 cannot: show you the score, tell you who has the ball, and bring on a substitute."
+  "warnings": "Fan translation into English."
  },
  {
   "codes": {
@@ -3252,8 +3250,7 @@
   "genre": "Sports,Traditional,Soccer,Sim",
   "description": "You are the manager of a J.League club. Pick the squad, draw the tactics, plan the month and watch the match go wrong in 3D. During play you can shout simple orders, such as attack through the middle or slow down. For anything else you have to stop the match. There is no playing, and everything is in text. Only for people who can read it.",
   "hook": "Watch your plan fail.",
-  "warnings": "Text-heavy, in Japanese.",
-  "notable": "You plan the month like an office job: training camp, a day for the fans, vaccinations, a trip to a shrine to pray for a win. Come lower than twelfth, or run out of healthy players, and you are fired."
+  "warnings": "Text-heavy, in Japanese."
  },
  {
   "codes": {
@@ -3374,7 +3371,7 @@
   "description": "Konami's soccer with the clubs of the 1999 J.League. The match is the one from ISS 98 with few changes: quick, precise, and built on passing. Your teammates are slow to follow you into the box. Easy to recommend to anybody who likes ISS 98 and wants other shirts.",
   "hook": "ISS in J.League shirts.",
   "warnings": "In Japanese. A match is easy to start.",
-  "notable": "There is a career mode in here where you are one player with one job. It is full of text. The same mode is in ISS 2000 in English, so go there for that and come here for the clubs.",
+  "notable": "There is a career mode in here where you are one player: you train, talk to the manager and go shopping. It is full of text. The European ISS 2000 has it in English. The American one does not have it at all.",
   "trivia": "- The crowd sings a different song for each club. When the game went abroad as ISS 2000, the songs were taken out."
  },
  {
@@ -3392,7 +3389,7 @@
   "description": "Konami's first N64 soccer game, with Japanese clubs. In the West it became International Superstar Soccer 64. Quick passes, players with weight, and a lot of ways to play, for up to four people. It is one of the best things from the console's first year, and the easiest way to have a real soccer match tonight. The clubs have their real names here.",
   "hook": "ISS 64, with the J.League's real clubs.",
   "warnings": "In Japanese. A match is easy to start.",
-  "notable": "There are sixteen scenarios, each one a match that is already under way and needs saving. The score and the clock tell you all you have to know.",
+  "notable": "Try the scenarios. Each one is a match that is already under way and needs saving. The score and the clock tell you all you have to know.",
   "trivia": "- It came out six months after the console did, and it was the first soccer game for it anywhere.",
   "reception": "N64 Magazine in Britain had an imported copy and gave it 89 percent. It then got to play FIFA 64, which was quite a comedown."
  },
@@ -3426,7 +3423,6 @@
   "description": "The first Powerful Pro Baseball for the N64. Players are round dolls without legs, and the game under them is a careful simulation of the Japanese league. The pitcher picks a spot and a curve, and the batter moves a cursor. Fielders are quick and catch nearly everything, so expect low scores. In Success mode you raise one player as in a role-playing game, choosing between training and rest. That needs Japanese.",
   "hook": "Dolls without legs play serious baseball.",
   "warnings": "In Japanese. An ordinary match can be managed without it.",
-  "notable": "Here the batter gets no hint where the ball will end up. From number 5 on there is a marker for it. If you cannot hit a thing, try a later one before you blame yourself.",
   "trivia": "- One of these round fellows left baseball for a while and drove a kart in Konami Krazy Racers.\n- Its Success mode has a cast of its own characters, and some of them keep turning up in the series."
  },
  {
@@ -3443,7 +3439,7 @@
   "description": "Powerful Pro from 1998: round dolls with no legs, and a cursor you have to bring to the ball. The computer catches and fields for you if you like, so you can care about pitching and batting only. In Success mode you raise a player at one of three high schools. All of that is text. For a simple match with a friend, language hardly matters.",
   "hook": "The 1998 one, with school days to live through.",
   "warnings": "In Japanese. An ordinary match can be managed without it.",
-  "notable": "A marker now shows where the pitch is going to arrive, and for a beginner that is all the difference. There are also matches already under way that you have to rescue.",
+  "notable": "In Success mode, Powerful High is the easy school to finish with. At Akatonbo High the baseball club is closed down if you have not won a match by the fall of your second year.",
   "trivia": "- By then Japan had a whole shelf of baseball games for this console. America, where the sport comes from, still had none.",
   "reception": "No N64 game sold better in Japan in March 1998, although this one only came out on the 26th."
  },
@@ -3632,7 +3628,7 @@
   "age": 6,
   "description": "You are the gunner in an attack craft over Mars, and it flies itself. Move the cursor, shoot everything, and pray at the bosses. Up to four can shoot at once. It is a rail shooter in the old arcade way, plain-looking and quite hard. It is over quickly.",
   "hook": "Somebody else flies. You shoot.",
-  "notable": "Each level begins with a choice of routes, so the second time through can look different. Bosses have one spot that flashes when you hit it.",
+  "notable": "Each stage begins with a choice of paths, and on the way you can shoot an arrow to take another one. So the second time through can look different.",
   "trivia": "? The story takes well over a hundred years to explain why there is a helicopter on Mars. By then the planet has oceans and trees.",
   "reception": "N64 Magazine gave it 42 percent. It was a light gun game, the magazine said, and nobody had made a light gun.",
   "tags": "rail-shooter\nsci-fi\nmars\nfour-player\nco-op\nn64-curio"
@@ -3654,7 +3650,7 @@
   "age": 13,
   "description": "Boxing with 25 big names, from Ali and Sugar Ray Leonard to De La Hoya. You jab, throw hooks, guard and get tired. There is a career mode where you make your own boxer and move up, and a Slugfest mode where one super punch can end it. It is more serious than Ready 2 Rumble, and slower. Swings are slow to answer the button.",
   "hook": "Ali against anybody you like.",
-  "notable": "If the buttons are too many, there is a simple control scheme: you keep hitting A, and your boxer picks the punch. In a career, clean and clever boxing earns more points than a lucky knockout.",
+  "notable": "A and B are your left and right jabs, R turns them into hooks and Z blocks. That is enough to start with. In a career you get points for your punches, and points move you up the ranks.",
   "trivia": "? A rapper named O made the single In the Game for it. If you bought the record, you got a coupon for the game.\n- In Germany the box says Box Champions 2000.",
   "reception": "GamePro printed two reviews of it by the same person. One calls it a contender with full marks for fun. The other says the controls deserve half marks.",
   "tags": "sports\nboxing\narcade-boxing\nhead-to-head\ncreate-a-boxer\nlegends"
@@ -3975,8 +3971,7 @@
   "genre": "Miscellaneous,Mahjong",
   "description": "Japanese mahjong for one player against three from the console, made by the team behind Koei's Mahjong Taikai games. You draw a tile, drop a tile, and try to be the first with four sets and a pair. It is the real thing with the full Japanese rules. The game where you clear pairs of tiles off a pile is another one.",
   "hook": "Four walls, thirteen tiles.",
-  "warnings": "In Japanese, and it expects you to know the rules.",
-  "notable": "The tiles are placed by the hand of a skeleton, very slowly. You can switch it off."
+  "warnings": "In Japanese, and it expects you to know the rules."
  },
  {
   "codes": {
@@ -4005,10 +4000,10 @@
   "date": "Dec 20, 1996",
   "players": "1",
   "genre": "Miscellaneous,Mahjong",
-  "description": "The first mahjong game on the console, out in Japan in December 1996. You play four-handed Japanese mahjong against three opponents from the console. There are tournaments to enter. If you want to try one of the mahjong games here, try this one: the screen is clearer than in Mahjong 64, and it helps you.",
+  "description": "The first mahjong game on the console, out in Japan in December 1996. You play four-handed Japanese mahjong against three opponents from the console. There are tournaments to enter. If you want to try mahjong on the N64, try this one: the screen is clearer than in Mahjong 64.",
   "hook": "Konami deals the tiles.",
   "warnings": "In Japanese, and it expects you to know the rules.",
-  "notable": "When somebody drops a tile you could use, the game tells you. For learners that is worth more than any manual.",
+  "notable": "If you are new to it, leave the tiles that the others throw away. Calling one opens your hand, and an open hand is worth fewer points.",
   "trivia": "- Konami put out a soccer game for the console on the same day, five days before Christmas 1996."
  },
  {
@@ -4283,7 +4278,7 @@
   "description": "Eighteen holes at Augusta, by T&E Soft, who also made Waialae. You set your feet, time the swing and watch the slopes on the greens. It is quiet, slow and exact. The course is the star. For golfers, it is the more famous of the two from this studio.",
   "hook": "Walk Augusta on your own.",
   "warnings": "Fan translation into English. The commentary is still in Japanese.",
-  "notable": "Putt as if the ball were an egg. Anything past the first few marks on the power bar sends it off the other side of the green.",
+  "notable": "Turn on Easy Shot and you only have to set the power. When a yellow mark shows up on the meter, stop there and the distance is right. Putting takes practice.",
   "trivia": "- In Japan it is called Harukanaru Augusta, Faraway Augusta.\n- T&E Soft had already made a Faraway Augusta in 1991, so its people knew where the trees were."
  },
  {
@@ -4358,7 +4353,7 @@
   "description": "Mickey's Speedway USA as it was sold in Japan. The Weasels have taken Pluto, and Mickey and his friends race karts across the United States to get him back. It drives a lot like Mario Kart 64. Minnie and Daisy are the easy ones to begin with, Goofy and Pete the hard ones. Up to four can race, or pop each other's balloons in a battle.",
   "hook": "Rare's mouse kart racer, in Japanese.",
   "warnings": "In Japanese.",
-  "notable": "The first ten Mickey rings you pick up make you faster, the way coins do in Mario Kart."
+  "notable": "Each of the first ten tokens you pick up raises your top speed a little, so collect them early in the race."
  },
  {
   "codes": {
@@ -4516,7 +4511,7 @@
   "age": 6,
   "description": "A Formula One game by Ubi Soft with 17 tracks, 11 teams and 22 drivers. The arcade handling lets you throw the car about. In the simulation you spin if one wheel touches the grass, and what you do on the setup screen matters. Two can race on a split screen. It is for people who like to set up their own gears.",
   "hook": "Formula One, with everything but the names.",
-  "notable": "Ask for the arcade handling before you ask for anything else. The computer drivers do not look where you are, so do not try to hold them up in a bend.",
+  "notable": "The names of the drivers are almost right, and you can change them, so put that in order first. The career starts you in an ordinary car, and winning races gets you a better one.",
   "trivia": "- It had a license from the Monaco car club and one for the sponsors on the cars, but none for the drivers. Their names are nearly right.",
   "tags": "formula-one\nsim-racing\ncareer-mode\nsplit-screen\nwet-weather"
  },
@@ -4536,7 +4531,7 @@
   "age": 6,
   "description": "Monopoly with 3D pieces walking round the board. The rules are complete, trading takes some patience with the menus, and up to four people can play without anybody stealing from the bank. The little animations are slow after the first game, so turn them off. It is Monopoly. You know whether you want that.",
   "hook": "The bank cannot be robbed.",
-  "notable": "Start with the properties already dealt out. The computer hardly ever trades, so otherwise nobody gets a full set and you walk in circles.",
+  "notable": "Pick the Short Game. The bank deals everybody three properties to start with, which you do have to pay for, and a hotel takes three houses on each lot, not four.",
   "trivia": "? The iron laughs when you pay rent.",
   "tags": "board-game\nhot-seat\nparty-night\nturn-based\nlicensed"
  },
@@ -4554,7 +4549,7 @@
   "series": "Monster Truck Madness",
   "description": "Monster trucks race across open country, and as long as you touch the checkpoints you can drive straight over the hill between them. That part is fun. The steering is wild, and the trucks bounce about like balloons. Real ones such as Bigfoot and Grave Digger are here, next to trucks made up for wrestlers. The racing wears thin soon. The battle games with four people are the reason to keep it.",
   "hook": "The road is only a suggestion.",
-  "notable": "There is soccer with a giant ball, and hockey, both played with monster trucks. You can start them alone, but then nobody turns up on the other side.",
+  "notable": "There is soccer with a giant ball, and hockey with a giant truck tire for a puck, both played with monster trucks. A match lasts five minutes, and a tie goes to sudden death.",
   "trivia": "? It was advertised during WCW wrestling, and the wrestler Kevin Nash was in one of the commercials."
  },
  {
@@ -4571,7 +4566,7 @@
   "series": "Monster Truck Madness",
   "description": "Big trucks, soft suspension, open courses. You race cross-country between checkpoints and may take any line you like, or you play the battle games, such as king of the hill. Bigfoot, Grave Digger and several wrestling trucks are here. The steering is vague. In Summit Rumble you earn points for every second on top of the hill and lose fifty when you are pushed off. There is also soccer, hockey and tag.",
   "hook": "Shove Grave Digger off a hill with three friends.",
-  "notable": "Look for the power-up that lets you fly. The truck steers better in the air than it ever does on the ground.",
+  "notable": "Look for the Hover power-up. The wheels fold away under the truck, and you can fly for a short while.",
   "trivia": "- The people who moved it over from the PC did the same for Tony Hawk soon after.\n- Microsoft published it on the PC. For this console it left the job to Rockstar."
  },
  {
@@ -4673,7 +4668,7 @@
   "age": 6,
   "description": "An arcade racer in the style of Sega Rally, with some cars that are happy on road and others on dirt. Each track splits, and the two ways suit different cars. That is the good idea in it. There are only three main tracks, and you have seen all of it in an hour. The driving is good: tires, brakes and gears can all be changed to suit the ground. Win everything and there is a night race against one hidden rival.",
   "hook": "Road car or dirt car? Pick your fork.",
-  "notable": "Do not trust the labels. The track marked easy is the hardest of the three. A car called the Kingroader will help with the other two.",
+  "notable": "On the second track the dirt roads are the hard part, and they also save you a lot of distance. The third track is the narrowest and the hardest, and it has a hidden shortcut.",
   "trivia": "- At a Tokyo show in April 1997 the publisher had a tiny booth and a very big crowd.",
   "reception": "N64 Magazine gave the Japanese cartridge 81 percent. A few months later the British one got 71, and the magazine explained that the first score was for being early.",
   "tags": "racing\narcade-racing\nsplit-screen\ntuning\nbranching-tracks\nmixed-surface"
@@ -4782,7 +4777,7 @@
   "age": 6,
   "description": "NASCAR 99 with the drivers and cars of the 1999 season, on 19 real tracks. You qualify, adjust, race and stop for fuel. It is not exciting to watch. Doing it well for thirty laps is satisfying in a quiet way. It saves a season after any race, if you have a Controller Pak.",
   "hook": "Turn left again, with newer names.",
-  "notable": "The crashes are the big news. Cars roll over now, and they come out of it with more dents than in NASCAR 99.",
+  "notable": "Look at Damage in the options before a long race. With On, a wreck puts you out. With Limited, you press the gas and the car is repaired.",
   "trivia": "? Richard Petty is in it as a legend and his grandson Adam as a young driver. Adam was the fourth Petty to race.",
   "tags": "racing\nstock-car\nsimulation\nlicensed-season\nsplit-screen\npit-strategy\nrumble"
  },
@@ -5120,7 +5115,6 @@
   "series": "NFL Blitz",
   "description": "The last Blitz on the console, with 2001-02 rosters. Seven on a side, thirty yards for a first down, and you may flatten somebody after the whistle. Very little is different from Blitz 2000 or 2001, so the choice comes down to which players you want. It came out right at the end of the console's life, and you could only get it at Blockbuster, the video store. It is also the last football game for the N64.",
   "hook": "Blitz, one more time, for the 2001 season.",
-  "notable": "What is special about it is that something is missing. The minigames from Blitz 2001 are gone, so for those, load that one.",
   "trivia": "- No other console got a Special Edition of NFL Blitz."
  },
  {
@@ -5159,7 +5153,7 @@
   "age": 6,
   "description": "There is a lot to set up here: a salary cap you can switch off, trades and free agents, your own teams, players and playbooks, and old Super Bowls to replay with a different ending. Then the match begins, and that is the weaker half. It looks sharp, but the game from the year before plays better. So does Madden 2000 from the same autumn. Take this one if you like the paperwork.",
   "hook": "A good menu with a football game attached.",
-  "notable": "The new passing lets you aim ahead of your man or behind him. It comes switched off, and that is a hint. Leave it off for the first match.",
+  "notable": "Pin-Point Passing lets you decide how hard you throw and exactly where the ball goes. Once you have chosen your man, pull the stick back for a lob or push it forward for a bullet.",
   "reception": "N64 Magazine had given the one before it 90 percent. A year later, this one got 60.",
   "tags": "american-football\ncustom-playbooks\nhistoric-scenarios\nnfl-license\nsports-sim\n4-player"
  },
@@ -5201,7 +5195,7 @@
   "age": 6,
   "description": "High resolution football that made people stop and look in 1998. The running game is good, because you can see the holes open. You can play famous Super Bowls again, with a short history of each one, or set up your own situation: the score, the clock, the place on the field. Players, teams, uniforms and plays can all be made from nothing. Up to four can play.",
   "hook": "You can see the gap before it closes.",
-  "notable": "Stay for halftime. There is a show.",
+  "notable": "Follow the lines of the play diagram, above all when you run. The manual warns that if you leave them you are liable to run smack into a defender.",
   "trivia": "? The Cleveland Browns are in it. In 1998 there were no Cleveland Browns, but they had promised to come back.\n- Dedric Ward gave advice on it. He caught passes for the New York Jets, so he had seen a playbook.",
   "tags": "american-football\ncouch-multiplayer\nhistorical-scenarios\nnfl-license\nplaybook-tinkering\nsports-sim"
  },
@@ -5285,7 +5279,7 @@
   "age": 6,
   "description": "Breakaway 98 with new rosters, the new team from Nashville and little else. The season is still the best thing in it: wins earn you points, and you spend them on coaches, training and doctors for your players. There was hardly a reason to buy it a year later. There is no reason not to pick it over the first one now.",
   "hook": "The same heavy hockey, newer names.",
-  "notable": "The menu lets you go back to last year's teams. So both games are on this cartridge, and you can leave the other one alone.",
+  "notable": "The puck glows red and leaves a trail, so you always know where it is. In the air it hardly has a shadow, so you have to guess where it comes down.",
   "tags": "sports\nice-hockey\nsim\nmanagement\ncouch-versus"
  },
  {
@@ -5448,7 +5442,7 @@
   "description": "A Midway arcade racer with trucks, mud and nitro. You bounce over the desert, hit people off the road, collect cash and spend it on a better truck. It is short, ugly and choppy. Rush and Cruis'n World are both better ways to spend the evening.",
   "hook": "Win cash, buy a better truck, bounce on.",
   "warnings": "The upgrades are also gone when you switch off.",
-  "notable": "The first truck cannot win. Spend the cash you find on the track, and stay with one truck, because the upgrades are gone when you change it.",
+  "notable": "Your truck is too slow to win at first. Pick up cash and buy speed and acceleration. Careful on the upgrade screen: the wrong button ends the game, and the upgrades go with it.",
   "trivia": "? The studio behind it made Hogwarts Legacy 25 years later.\n- In the arcade it stood in the same cabinet as Cruis'n World and San Francisco Rush.",
   "tags": "racing\narcade-port\noff-road\nsplit-screen\nupgrade-loop\nmidway"
  },
@@ -5492,7 +5486,7 @@
   "age": 6,
   "description": "Gretzky 98 wearing national colors for the Nagano Games. It was the same game sold a third time, and reviewers said so loudly. Years later nobody minds. It is fast, silly hockey between countries for up to four people. Load it for a medal round.",
   "hook": "Gretzky's game in a flag.",
-  "notable": "The rules come set to strict. Turn them down in the options first, and you get the hockey you came for.",
+  "notable": "Setup has two ways to play. Arcade is three against three, with no rules and no penalties. Simulation has all the rules, up to five a side, and a setting that turns the penalties off again.",
   "trivia": "? This was Treyarch's first job. Six years later the same studio let you swing through New York in Spider-Man 2.\n- Gretzky's name is gone from Gretzky's game. The rink is larger too, because Olympic ice is.",
   "reception": "IGN gave it zero out of ten. The whole review said that there would be a real one when Midway made a new game.",
   "tags": "sports\nhockey\nolympics\ninternational-teams\nmultiplayer\narcade-sim\nquick-sessions\ncurio"
@@ -5511,7 +5505,7 @@
   "description": "You raise small monsters and send them out into the world, where they meet others and fight them. Feeding, training and care decide how they grow. The fights can be left to the computer. It is slow and in Japanese, and it is one of the least known games on this console.",
   "hook": "Raise it, then let it fight.",
   "warnings": "In Japanese.",
-  "notable": "You never leave your village. The monsters travel over the map while you watch, so learn where the fast-forward is.",
+  "notable": "You never leave your village. The monsters travel over the map while you watch, so hold R to speed things up.",
   "trivia": "- The title means Please, Monsters.\n? On your tenth birthday you are given an egg. After that there are 500 kinds of creature to find.\n- The same small company made the card game with Alice in Wonderland."
  },
  {
@@ -5565,7 +5559,7 @@
   "players": "1",
   "genre": "Action",
   "series": "Paperboy",
-  "description": "The arcade paper round, rebuilt as 3D neighborhoods you can ride around freely. Throw papers at your customers' porches, smash the windows of everybody else, and keep out of the way of whatever lives there. The open streets lose the best thing about the original, which was that you could never stop. It becomes a hunt for the last mailbox. Some of the later places are pleasantly mad, and it is over quickly.",
+  "description": "The arcade paper round, rebuilt as 3D neighborhoods. Throw papers at your customers' porches, smash the windows of everybody else, and keep out of the way of whatever lives there. Easy Street is still a fixed loop. From Middle Road on you ride where you like and turn around for a missed house, which costs the game the best thing about the original: you could never stop. Some of the later places are pleasantly mad, and it is over quickly.",
   "hook": "Deliver the news. Break some windows.",
   "notable": "Hold R or Z, and an arrow shows where the paper will go.",
   "trivia": "? The first arcade version had giant snails, ducks in suits and scientists at the piano. People who tried it did not like it.\n- Paperboy began as a drawing on a cocktail napkin.\n- You steered the arcade machine with a bicycle handlebar. It was built from the controls of Star Wars."
@@ -5789,7 +5783,7 @@
   "age": 6,
   "description": "Snowmobiles jump down snowy tracks and you do tricks for speed. Winning gets you a better sled. It is quick, simple and bright, with not much sense of weight. It is a small budget game, and fine for half an hour. Hardly any other game on this console has snowmobiles.",
   "hook": "Snowmobiles, for a change.",
-  "notable": "On the cross-country tracks you can hold the gas, bounce off everything and still do well. On the stadium tracks one touch of the wall throws you off.",
+  "notable": "Look for the shortcuts. The tracks are big, and there is usually more than one way to the finish.",
   "trivia": "- A French company sold the PC version cheaply in 2001, as SnowCross.",
   "tags": "racing\narcade-racing\nsnowmobile\ntrick-system\nmultiplayer\nlicensed\nn64-curio"
  },
@@ -5827,7 +5821,7 @@
   "age": 6,
   "description": "Rangers walk around a small city, zap robots and rescue civilians, then climb into the big machine for the last fight. It is stiff, foggy and easy. A child who loves this one season of the show will enjoy it for a day. The giant robot parts are the best it has.",
   "hook": "Zap, zap, giant robot.",
-  "notable": "When you are driving, bump into the other cars. They start to spin and float up into the sky until they are gone.",
+  "notable": "The road drives like an ice rink, so steer early. Some of the cars in your way are the ones you have to rescue, and it is easy to bump into them.",
   "trivia": "- The PlayStation game with the same name is another game by another studio.",
   "tags": "licensed\npower-rangers\nmission-based\nmegazord\ntwo-player\nn64-curio"
  },
@@ -5864,7 +5858,7 @@
   "genre": "Sports,Traditional,Soccer,Sim",
   "description": "You manage an English football club. Buy, sell, choose a team, build a stand and set the price of the tickets. Then you watch the match, change the tactics and shout. There is no playing. It needs a lot of reading in menus with a stick, and it is absorbing for people who like tables. All four English divisions of 1999 are in it.",
   "hook": "Sack the goalkeeper. Build a stand.",
-  "notable": "The game suggests that you begin with a club from the Third Division. Take the advice. Nobody down there expects anything of you yet.",
+  "notable": "Look at your squad every time you sit down to play. The game likes to rearrange it when your back is turned.",
   "trivia": "? This very English game was made in Madrid. Dinamic had been doing the same for Spanish soccer since 1992.\n- Kevin Keegan put his name to it. He was managing England at the time and could have used the practice."
  },
  {
@@ -5912,7 +5906,6 @@
   "description": "Puyo Puyo with a sun. Drop colored pairs, join four, build chains, and drown the other player in clear blobs. In this one, sun blobs turn up when an attack is canceled, and clearing them inside a chain makes your own attack bigger. So the fight can swing late. The funny talking scenes between rounds are lost if you do not read Japanese.",
   "hook": "Build a chain. Ruin somebody.",
   "warnings": "In Japanese. The rules need no reading.",
-  "notable": "Two colors look alike to you? Change them in the options, one by one, or go all the way to gray and play by shape.",
   "trivia": "- San is Japanese for three, and this is the third one. There is also a sun in it.\n- Dr. Robotnik's Mean Bean Machine was Puyo Puyo as well, with Sonic's enemies painted on.\n- It was a success in the arcades first, among the five that earned the most in Japan early in 1997."
  },
  {
@@ -6329,7 +6322,7 @@
   "age": 13,
   "description": "Race motorbikes and hit the other riders with chains and pipes. It is fast, and the roads are full of traffic. Prize money buys a better bike. The police want it too, and if you can't pay the fine, the game is over. Up to four can race on one screen, and there is a mode where you are the police. It is ugly, and nobody cares when somebody goes over the handlebars. Alone it is only half the fun.",
   "hook": "Hit your friend with a chain at 100 miles an hour.",
-  "notable": "Push your weapon into somebody's front wheel. You lose the weapon and he loses the bike. In one of the games for several people, running over pedestrians is all there is to do.",
+  "notable": "Push your weapon into somebody's spokes. You lose the weapon and he loses the bike. There is also a hunt for several people, and whoever runs over the most pedestrians wins.",
   "trivia": "- It looks this plain on purpose. The team wanted lots of riders and a steady speed, and paid with everything else.\n? Cory Ondrejka, who led the programming, went on to help invent Second Life.",
   "tags": "racing\nvehicular-combat\nmotorcycles\nsplit-screen\nparty-chaos\nlicensed-soundtrack"
  },
@@ -6367,7 +6360,7 @@
   "description": "A role-playing game with collected robots, in the way of Pokemon. You grow small machines from seeds, train them in minigames, and sail between islands to beat the next boss. Looking after them is most of the work. It is all in Japanese, so it is hard to follow without it.",
   "hook": "Breed robots at sea and send them to fight.",
   "warnings": "Text-heavy, in Japanese.",
-  "notable": "Clean the ship now and then. If you don't, rats come and eat the robots that are still growing.",
+  "notable": "Clean the ship now and then. If you don't, something may come to eat what you are growing, and you have to fight it off in a minigame.",
   "trivia": "? Your fighters grow in a flower bed, on board a ship that looks like a fish.\n- The Ponkottsu in the title means something like a piece of junk.\n- Caramel is a legendary robot in parts. The parts are somewhere across the seven seas."
  },
  {
@@ -6544,7 +6537,7 @@
   "description": "Shogi with the name of the champion Yoshiharu Habu on it. It was one of the first three games ever sold for the console, next to Super Mario 64 and Pilotwings 64. Shogi is Japanese chess, with one large difference: a piece you capture changes sides, and you can put it back on the board as your own. The pieces have Japanese characters on them, so learn those first.",
   "hook": "On sale the same day as Super Mario 64.",
   "warnings": "In Japanese, and it expects you to know the rules.",
-  "notable": "One mode gives you ten seconds for each move. When you have had enough, sit back and watch famous old matches.",
+  "notable": "There is a class for beginners. When you have had enough, look through the records of Habu's own matches.",
   "trivia": "- In 1996 Habu held all seven big titles of shogi at the same time, which no one had done before him.\n- Of the three games on the first day, this was the one that could save to a Controller Pak.",
   "reception": "For every hundred consoles sold in Japan on the first day, one of these went along."
  },
@@ -6726,7 +6719,7 @@
   "description": "The second New Japan game from Yuke's, out at Christmas 1998, with more wrestlers and a nicer show around them. Four can play: single matches, tag teams, elimination, or everybody in one ring. Virtual Pro Wrestling 2 came a year later and has better grappling. If you want the New Japan men themselves, this is the one.",
   "hook": "New Japan, second round.",
   "warnings": "In Japanese.",
-  "notable": "Don't skip the entrances. Everybody has his music and something special to wear for the walk to the ring. You can also move holds from one man to another.",
+  "notable": "Wrestler Shuffle mixes the moves of two wrestlers into a new one. You can save him and use him in every mode.",
   "trivia": "? In 2005 its makers, Yuke's, bought more than half of New Japan. They owned the wrestlers they used to draw."
  },
  {
@@ -6743,7 +6736,7 @@
   "description": "New Japan Pro Wrestling with its real men of 1998. It is made by Yuke's, who later made the SmackDown games, and you can see the start of those here. It is slower than AKI's games: a match builds up, and the big moves come at the end. Up to four can play, and it is better with company. The second game has more in it.",
   "hook": "Early SmackDown, in Japan.",
   "warnings": "In Japanese.",
-  "notable": "Watch the ring as well as the men. The floor gives when somebody lands, and the wrestlers stand there breathing between holds.",
+  "notable": "Every time you do a move, the screen shows you the buttons for it. So try things out and read along.",
   "trivia": "? It came out on January 4, 1998. New Japan holds its biggest show on that date every year, in the Tokyo Dome.\n- Yuke's is the founder's nickname from high school. His first name was Yukinori."
  },
  {
@@ -6775,8 +6768,7 @@
   "genre": "Miscellaneous,Board Games",
   "description": "Shogi, which is Japanese chess, in an arcade cabinet. The hardware was close to the N64, and that is how it ended up here. You play against one computer opponent after another, each stronger than the last, and always against the clock. In the arcade you chose the pieces with a panel of nine buttons. For people who already know the rules.",
   "hook": "Speed shogi from the arcade.",
-  "warnings": "Fan translation of an arcade game.",
-  "notable": "A coin buys three minutes on the clock. If you are still thinking when they are gone, it wants another coin."
+  "warnings": "Fan translation of an arcade game."
  },
  {
   "codes": {
@@ -7064,7 +7056,7 @@
   "description": "The Old Course at St. Andrews in Scotland, and nothing else. This was the first golf game for the console, from November 1996, and it looks it. The real course is flat, open to the wind and full of deep bunkers, and it has hardly any trees. Golfers will know every hole. Others will wonder where the rest of the game is.",
   "hook": "The oldest course, in the oldest graphics.",
   "warnings": "Fan translation into English.",
-  "notable": "Pull the stick back as far as you want to hit, and push it forward when the red circle is at its smallest. A grid on the green shows the slopes. It helps less than you would hope.",
+  "notable": "Pull the stick back, and push it forward when the red circle is at its smallest. For a putt, pull it about half way. Most of the greens are flat.",
   "trivia": "- The Japanese know it as The Glory of St. Andrews. You swing with the stick: back, then forward."
  },
  {
@@ -7337,7 +7329,7 @@
   "description": "A strategy game with robots from many different cartoons, all in one story. You move your squads on a map, turn by turn, and choose the attacks. At the start you pick one of four heroes. Two belong to the realistic robots and two to the super robots, and that decides which story you get. It branches again later, depending on what you do in certain missions. Everything is text. For people who read Japanese and know their robots.",
   "hook": "Rival robot cartoons in one very long war.",
   "warnings": "Text-heavy, in Japanese.",
-  "notable": "Put two robots next to each other and they may attack as a pair, for more damage. No game in the series had that before.",
+  "notable": "Two of your robots can attack the same enemy together, for more damage.",
   "trivia": "- With a Transfer Pak you can train a robot on the Game Boy and send it back stronger. That was meant to help children.\n- The writer asked for a darker story than usual, and got it."
  },
  {
@@ -7374,7 +7366,7 @@
   "age": 6,
   "description": "Stadium motocross on the sixteen real tracks of the 1999 season. The dirt wears into ruts as the race goes on. You nearly have to stop for the bends, so brake early. In beginner handling invisible walls keep you on the track. Pro is faster and leaving the track costs you. If the racing is too dry for you, try the freestyle mode, where one or two people do stunts against the clock. An Expansion Pak makes the picture sharper.",
   "hook": "Indoor motocross for people who care about ruts.",
-  "notable": "Drive into the others. They fly off and you hardly notice, which is not how the sport works and is a great help.",
+  "notable": "Z or L is the clutch, and it helps in the bends. If you get stuck off the track, the top C button puts you back on it.",
   "trivia": "? The two men talking are David Bailey and Art Eckman, who did the same job on ESPN."
  },
  {
@@ -7556,7 +7548,7 @@
   "description": "You get a map, a building full of hostages, and as long as you like to think. Draw a route for each team, then lead one of them in and see how much of the plan survives. Everybody dies from one good shot, and nobody comes back. The buildings are small and blurry, and most of the fights are over before you have seen who started them. It is a thinking game that happens to have guns in it.",
   "hook": "The same raid, bought in France.",
   "warnings": "One bullet can end it. Don't send a team in before you have looked at the map.",
-  "notable": "On the easy setting you can skip the planning and just go. Two can share the screen and work together.",
+  "notable": "Two can share the screen and play through the campaign together. A mission often takes only minutes once the plan is right. Until then you may play it many times.",
   "trivia": "- Saffire could not simply convert the PC game. They built the whole thing again for this console.\n- Before Rainbow Six the same studio made Politika, a computer game in the manner of Risk."
  },
  {
@@ -7949,7 +7941,7 @@
   "series": "V-Rally",
   "description": "A tough rally game with a lot of stages in eight places, from England to Indonesia. It wants more practice than an arcade racer, and going flat out seldom works. A co-driver calls the corners and is sometimes wrong, so watch the road too. Rain, snow, asphalt and gravel all grip differently. Set up the car before you start, and slow down more than you want to.",
   "hook": "Lift off the gas. That bend is sharper than it looks.",
-  "notable": "The championship sends you out alone, as real rallies do. A setting called V-Rally puts the other cars on the road with you.",
+  "notable": "Arcade mode puts three hard drivers on the road with you. For a proper rally, race against the clock and the times the others have set.",
   "trivia": "- The V stands for Virtual.\n- America knew the PlayStation original as Need for Speed: V-Rally. It had nothing to do with Need for Speed.\n? Ari Vatanen, a former world champion, told the makers how a car should slide and how it should crash."
  },
  {
@@ -8024,7 +8016,7 @@
   "genre": "Miscellaneous,Board Games",
   "description": "Chess, with a ladder of computer opponents and a tutorial that starts from nothing. Play on a flat board, or in 3D, where captures are acted out as small cartoon fights. You will switch those off after ten minutes. The higher levels take their time to think and will beat most people. As an opponent it is a decent one.",
   "hook": "The only chess on the shelf, and it can teach you.",
-  "notable": "Set it to play against itself and watch, or let it think without a limit. On the top level a move can take hours.",
+  "notable": "Set it to play against itself and watch. With Meditation on, it also thinks while you do, for hours or even days if you leave it.",
   "trivia": "? A student began the program in 1989. At its first tournament it came second to last, yet drew with one of the best.\n- One reason for that result was a mistake in the rule for taking a pawn in passing.\n- Titus, who sold this, is better known for Superman."
  },
  {
@@ -8043,7 +8035,7 @@
   "age": 6,
   "description": "Pool by people who cared about how balls behave. You line up the cue yourself, choose where to strike the ball, and stroke with the stick. Spin and cushions do what they should, so practice here carries over to a real table a little. Eight-ball, nine-ball, straight pool, rotation and several others are included. There are no characters and not much of a room. That is fine. You came to play pool.",
   "hook": "Real pool physics, no nonsense around them.",
-  "notable": "Free style lets you put the balls wherever you want, and it has a whole list of trick shots you can load and try.",
+  "notable": "There is a big library of trick shots. The game lays out the balls for you, and all you have to do is get the aim and the speed right.",
   "trivia": "- The PC box promised that your real pool would get better, or you got your money back.\n- Physicists helped to test it, and so did professional players."
  },
  {
@@ -8094,7 +8086,7 @@
   "description": "The Japanese cousin of WCW vs. nWo: World Tour. It has the same early AKI grappling with more wrestlers from Japanese leagues under changed names, and some WCW people beside them. Its sequel does all of it better. Come for the masks and the roster.",
   "hook": "World Tour with a Japanese roster.",
   "warnings": "In Japanese.",
-  "notable": "You get marks after every match. You can also dress everybody: there are 126 costumes, and you choose the colors.",
+  "notable": "You get a score after every match. You can also change what the wrestlers wear.",
   "trivia": "- It came out less than a month after World Tour with far more wrestlers in it, and America was not told.\n? Hulk Hogan wears black knee pads here. They should be red."
  },
  {
@@ -8232,7 +8224,7 @@
   "series": "WCW",
   "description": "Electronic Arts took over the WCW license and started from scratch, with new controls. This one is quick and arcade-like, with simple grapples, and the fights can leave the ring and go backstage. It has the arenas of all twelve big WCW shows of the year and the sets of three television shows. It is easy to pick up, which is the best thing about it. If you want something with more to learn, take Revenge.",
   "hook": "Fast WCW wrestling, with a door to the back rooms.",
-  "notable": "Go backstage. There are 13 rooms back there, restrooms included. The weapons are far too strong, and now and then somebody is waiting for you.",
+  "notable": "Go backstage in a match without a count-out. There are 13 rooms back there, bathrooms included, all with things to use as weapons. Now and then somebody is waiting for you.",
   "trivia": "- Codes were read out on television, on Monday Nitro, so that you could play the next big show in advance.\n? Tony Schiavone keeps talking to Bobby Heenan. Heenan did not fit on the cartridge, so nobody answers.\n- Chris Jericho is in it. By then he worked for the other side, and he is in their game of that year too."
  },
  {
@@ -8252,7 +8244,7 @@
   "description": "The other WCW game from THQ, ported from the PlayStation. Moves come from tapping button sequences, and you can get far by just being quick. World Tour and Revenge have grappling with more to learn. It has a big roster, fewer moves than on the PlayStation, and wrestlers who shuffle politely into place to be thrown. Four people can only play in the battle royal, where the picture gets slow.",
   "hook": "The WCW game to play last.",
   "warnings": "To unlock everything you have to win the tournament 48 times.",
-  "notable": "You start with sixteen wrestlers and can win 48 more. One of the rings looks like a pool table, and the wrestlers on it are tiny.",
+  "notable": "You start with sixteen wrestlers and can win 48 more. Finish the tournament with one of them and somebody new turns up.",
   "trivia": "- It says Nitro on the box, but the wrestlers are the ones from the sequel, Thunder.\n+ Some of the men you can win were never on television. They worked at THQ."
  },
  {
@@ -8397,7 +8389,7 @@
   "description": "You look after Josette, a robot girl who does not know what anything is. You reach her through a robot bird: you point at things, she tries them, and you tell her yes or no. Bit by bit she learns to live on an island of people. It is hand-drawn and lovely, and closer to raising a child than to playing. There is a great deal to read.",
   "hook": "Teach a robot girl what a flower is.",
   "warnings": "All text, in Japanese. Fans have made an English version.",
-  "notable": "Show her a film before she goes out. It puts her in a mood, and some jobs go better in the right one.",
+  "notable": "If Josette loses her temper and won't cooperate, try winning her back with a 3D pudding. N64 Magazine passed that tip on in 1997.",
   "trivia": "- It was sold with a memory card of its own, with a picture from the game on it.\n- A PlayStation version with more animation was announced in 1997 and never came.",
   "reception": "Like the first one, for the Super Nintendo, it was only sold in Japan."
  },
@@ -8478,7 +8470,7 @@
   "age": 6,
   "description": "War Zone with a longer menu. There are more wrestlers, more match types, full entrances and a mode for putting on your own pay-per-view, with a name, an arena and the matches you want. The fighting is as before: you grab somebody and enter a sequence of buttons, so look up your man's moves first. You can create wrestlers with their own music, nickname and crowd chants. Saving needs a Controller Pak.",
   "hook": "Book your own pay-per-view, then star in it.",
-  "notable": "You start your career at shows without cameras and work your way up to the big nights. Everybody has his own entrance and says something.",
+  "notable": "You start your career at shows without cameras and work your way up to the big nights. Everybody has a full entrance of his own.",
   "trivia": "- Owen Hart died in an accident at a show in May 1999. The game was put off, and it opens with his name.\n- Matt and Jeff Hardy did the moves for the animators. They are not in the game themselves.\n? The crowd can chant \"J.R.'s boy\". That is Steve Williams, whose story on TV was over before the game was done."
  },
  {
@@ -8518,7 +8510,7 @@
   "description": "Acclaim's first WWF game on the console. Moves come from button combinations, as in a fighting game, so you will spend time in the pause menu looking up how to do a chokeslam. In exchange you get good likenesses and an early create-a-wrestler mode that is fun to be silly in. There is a lot of 1998 in here. For actual matches, WrestleMania 2000 has aged better.",
   "hook": "Stone Cold in his prime, moves by memory test.",
   "warnings": "Keep the move list close.",
-  "notable": "The Royal Rumble and the Gauntlet are only on the N64. In a Rumble with four people nobody has time to look at the move list.",
+  "notable": "In a Royal Rumble pinning is no use. You have to throw the others over the top rope. In the Gauntlet six wrestlers come at you, one after the other.",
   "trivia": "- Ten people made the N64 version, and ten others the one for the PlayStation.\n? Some of it came out of a hockey game, NHL Breakaway.",
   "reception": "The PlayStation version was the eighth best-selling game of 1998 in America."
  },
