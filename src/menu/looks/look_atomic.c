@@ -816,7 +816,7 @@ const look_t look_atomic = {
     .colors = {
         [STL_DEFAULT] = { 255, 255, 255, 255 }, [STL_GREEN] = { 140, 240, 150, 255 }, [STL_BLUE] = { 160, 212, 255, 255 },
         [STL_YELLOW] = { 255, 212, 72, 255 }, [STL_ORANGE] = { 255, 172, 84, 255 }, [STL_RED] = { 255, 140, 130, 255 },
-        [STL_GRAY] = { 206, 204, 214, 255 }, [STL_DARK] = { 26, 16, 26, 255 }, [QUIET] = { 206, 204, 214, 255 },
+        [STL_GRAY] = { 156, 154, 168, 255 }, [STL_DARK] = { 26, 16, 26, 255 }, [QUIET] = { 206, 204, 214, 255 },
     },
     .color_count = COLORS,
     .images = { "shell", "parts", "cartridge", "glow" },
