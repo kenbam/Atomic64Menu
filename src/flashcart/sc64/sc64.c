@@ -231,7 +231,10 @@ static int disks_done;
 static int disks_count;
 
 static void disk_progress (float progress) {
-    disks_progress((disks_done + progress) / disks_count);
+    float done = (disks_done + progress) / disks_count;
+    if (done < 1.0f) {
+        disks_progress(done);
+    }
 }
 
 /**
@@ -623,6 +626,9 @@ static flashcart_err_t sc64_load_64dd_disks (flashcart_disk_t *disks, int count,
         }
     }
 
+    if (progress) {
+        progress(1.0f);
+    }
     return FLASHCART_OK;
 }
 
