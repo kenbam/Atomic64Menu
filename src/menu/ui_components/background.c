@@ -849,6 +849,7 @@ void ui_components_background_hide(void) {
         finish_main_save();
         io_cancel();
         set_image(NULL, false, false);
+        background->load_failed = false;
     }
 }
 
@@ -868,6 +869,10 @@ bool ui_components_background_load_failed(void) {
 
 bool ui_components_background_has_image(void) {
     return background && background->image;
+}
+
+bool ui_components_background_is_main(void) {
+    return ui_components_background_has_image() && background->image_is_main;
 }
 
 /**

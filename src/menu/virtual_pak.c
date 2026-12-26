@@ -568,7 +568,7 @@ void virtual_pak_describe (menu_t *menu, char *out, size_t out_len) {
     } else if (!menu->load.rom_info.settings.virtual_pak_enabled) {
         snprintf(out, out_len, "Your own pak");
     } else {
-        snprintf(out, out_len, "Virtual pak %u (needs a real pak in controller 1)", (unsigned)menu->load.rom_info.settings.virtual_pak_slot);
+        snprintf(out, out_len, "Virtual pak %u (needs a real Controller Pak in controller 1)", (unsigned)menu->load.rom_info.settings.virtual_pak_slot);
     }
 }
 

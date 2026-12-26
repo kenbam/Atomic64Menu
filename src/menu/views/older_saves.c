@@ -128,7 +128,7 @@ static void draw (surface_t *d) {
         );
     }
     if (message) {
-        ui_components_messagebox_draw("%s\n\nA: Continue", message);
+        ui_components_messagebox_draw("%s\n\nA: OK", message);
     }
     canvas_show();
 }
@@ -145,16 +145,16 @@ static void run (menu_t *menu) {
             message = "Done. The game goes on from this save.";
             break;
         case SAVE_HISTORY_ERR_KEEP:
-            message = "Nothing was changed.\n\nThe save you have now could not be kept first. The card may be full. If it is not, let a PC check the card for errors.";
+            message = "Nothing was changed.\n\nThe save you have now couldn't be kept first. The SD card may be full. If it is not, let a PC check it for errors.";
             break;
         case SAVE_HISTORY_ERR_DAMAGED:
             message = "Nothing was changed.\n\nThis older save can't be read.";
             break;
         case SAVE_HISTORY_ERR_WRITE:
-            message = "Nothing was changed.\n\nThe older save could not be written.";
+            message = "Nothing was changed.\n\nThe older save couldn't be written.";
             break;
         case SAVE_HISTORY_ERR_UNSURE:
-            message = "Putting the older save back could not be finished.\n\n"
+            message = "Putting the older save back couldn't be finished.\n\n"
                 "The save in use now may be incomplete or missing. The older one is still in this list, so try again.";
             break;
     }
