@@ -8,6 +8,8 @@ description: Build the menu and run it headless in an emulator with scripted inp
 Everything runs in WSL. `tools/emulator` holds the rig: gopher64 at a fixed commit, patched to take
 scripted input, delay SD access, and log frames and audio. Work files go to `~/n64`, or `$RIG_HOME`.
 
+A change that somebody can see needs pictures of every screen and state, in all looks, for `.claude/agents/review-design.md` before it is merged.
+
 ## Setup
 
 `tools/emulator/setup.sh` downloads and builds the emulator. The build has no network access.

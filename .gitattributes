@@ -1,6 +1,11 @@
 * text=auto eol=crlf
 # These are all bash scripts and should use lf
 *.sh text eol=lf
+# With CRLF, Linux does not start them
+*.py text eol=lf
+# C code reads these in the tests
+tests/host/texts/* text eol=lf
+tests/host/cheat_programs/* text eol=lf
 *.yml text eol=lf
 *.patch text eol=lf
 tests/host/texts/*.txt text eol=lf

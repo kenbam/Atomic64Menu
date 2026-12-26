@@ -37,6 +37,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Two looks for the whole menu, Friday Night and Atomic. 13 color themes, background pictures, visualizers, and your own music.
 	- Five screensavers: 3D Pipes, Attract Mode, Living Gradient, Mystify, and DVD Logo. Attract Mode asks now and then which game is in the box.
 	- Up to 60 fps.
+	- Hold `Z` while you turn the N64 on for a safe start, if a look, a picture or a song stops the menu.
 
 - **Setting up a card**
 	- `setup_card.py` prepares a card on Windows, macOS or Linux. It copies the menu, texts for about 400 games, playlists, and box art if you want it. After you add games, run it again. It leaves alone what you changed.
