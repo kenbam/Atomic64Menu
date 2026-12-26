@@ -1,0 +1,24 @@
+wait 700
+press CL 3 60
+press CL 3 150
+mark pages
+press A 3 300
+shot page1
+press B 3 120
+press D 3 60
+press A 3 300
+shot page2
+press B 3 120
+press D 3 60
+press A 3 300
+shot page3
+press B 3 120
+press R 3 60
+press A 3 300
+shot page4
+press B 3 120
+press R 3 60
+press A 3 300
+shot page5
+mark end
+quit
