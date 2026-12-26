@@ -38,7 +38,7 @@ void rom_metadata_load(path_t *rom_path, rom_info_t *rom_info, bool include_long
 typedef struct rom_metadata_loader_s rom_metadata_loader_t;
 
 /**
- * @brief Load metadata.ini and prepare to read the texts.
+ * @brief Find the directory with the texts. metadata.ini and the texts follow in the steps.
  *
  * @param rom_path  Path to the ROM file
  * @param rom_info  Receives the texts, has to outlive the loader
