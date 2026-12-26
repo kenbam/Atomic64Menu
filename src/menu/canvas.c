@@ -608,7 +608,8 @@ void canvas_show (void) {
             content->buffer = target->buffer;
             content->known = false;
         }
-        damage_t damage = { .is_joined = true };
+        // Without a kept background a larger area also costs the background in it.
+        damage_t damage = { .is_joined = background.buffer != NULL };
         find_damage(&damage, content, count);
         // While the color behind everything changes, a background would only be drawn to be copied once.
         area_t all = screen();
