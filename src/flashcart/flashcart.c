@@ -156,14 +156,14 @@ static flashcart_t *flashcart = &((flashcart_t) {
 char *flashcart_convert_error_message (flashcart_err_t err) {
     switch (err) {
         case FLASHCART_OK: return "No error";
-        case FLASHCART_ERR_OUTDATED: return "Outdated flashcart firmware";
-        case FLASHCART_ERR_SD_CARD: return "Error during SD card initialization";
-        case FLASHCART_ERR_BBFS: return "Error during iQue NAND initialization";
+        case FLASHCART_ERR_OUTDATED: return "The firmware of the flashcart is too old.";
+        case FLASHCART_ERR_SD_CARD: return "The SD card can't be read.";
+        case FLASHCART_ERR_BBFS: return "The memory of the iQue can't be read.";
         case FLASHCART_ERR_ARGS: return "Invalid argument passed to flashcart function";
-        case FLASHCART_ERR_LOAD: return "Error during loading data into flashcart";
-        case FLASHCART_ERR_INT: return "Internal flashcart error";
+        case FLASHCART_ERR_LOAD: return "The flashcart can't load the menu data.";
+        case FLASHCART_ERR_INT: return "The flashcart reported an error.";
         case FLASHCART_ERR_FUNCTION_NOT_SUPPORTED: return "Flashcart doesn't support this function";
-        default: return "Unknown flashcart error";
+        default: return "The flashcart doesn't answer.";
     }
 }
 
