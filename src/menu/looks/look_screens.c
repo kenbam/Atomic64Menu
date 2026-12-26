@@ -14,6 +14,7 @@
 #include "utils/utils.h"
 
 #define ROW_PICTURES    (20)
+#define NEW_ROWS_MAX    (4)         // Pictures of rows made in a frame, at about 1.6 ms each
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
@@ -308,6 +309,7 @@ typedef struct {
 
 static row_picture_t row_pictures[ROW_PICTURES];
 static uint32_t row_frame = 0;
+static int new_rows = 0;                // Pictures made for them in this frame
 static int frames_without_list = 0;
 
 int look_rows_memory (void) {
@@ -363,7 +365,7 @@ static void make_row_pictures (int width, int height) {
     }
 }
 
-/** Returns false if it has to be drawn the normal way. */
+/** Returns false if it has to be drawn the normal way. After a jump, some rows only show a frame or two later. */
 static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     if (!look_active->row_ground.a) {
         return false;
@@ -390,6 +392,9 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         it = it ? it : oldest;
         if (it->used == row_frame) {
             return false;
+        }
+        if (it->picture.buffer && it->key != key && new_rows++ >= NEW_ROWS_MAX) {
+            return true;
         }
         if (!it->picture.buffer || !canvas_begin_picture(&it->picture)) {
             return false;
@@ -498,6 +503,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (look->row_ground.a) {
         make_row_pictures(list->w, height);
     }
+    // The first frame of a list has the whole screen to draw.
+    new_rows = frames_without_list > 1 ? NEW_ROWS_MAX : 0;
     frames_without_list = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
