@@ -91,6 +91,10 @@ bool cover_pack_is_missing (void) {
     return missing;
 }
 
+bool cover_pack_is_gone (void) {
+    return opened && !pack_path[0];
+}
+
 bool cover_pack_is_unreadable (void) {
     return errors > MAX_ERRORS;
 }

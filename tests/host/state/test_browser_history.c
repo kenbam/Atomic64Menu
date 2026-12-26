@@ -2,7 +2,6 @@
 #include "menu/browser_history.h"
 
 static bool expanded = true;
-static const entry_t *forgotten;
 
 bool is_memory_expanded (void) {
     return expanded;
@@ -11,9 +10,6 @@ bool is_memory_expanded (void) {
 void folder_list_forget (void) {
 }
 
-void browser_grid_forget (const entry_t *list) {
-    forgotten = list;
-}
 
 /** Every entry has a name of 99 characters. */
 static browser_screen_t make_screen (int entries, int selected) {
@@ -56,7 +52,6 @@ int main (void) {
     browser_screen_t first = make_screen(3, 1);
     browser_history_put("sd:/a", first);
     put("sd:/a", 3, 2);
-    CHECK(forgotten == first.list);
     CHECK(take("sd:/a") == 2 && take("sd:/a") == -1);
 
     // The way back stays, however many other folders were opened.

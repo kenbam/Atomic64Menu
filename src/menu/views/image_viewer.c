@@ -4,6 +4,7 @@
 #include "../sound.h"
 #include "../ui_components/constants.h"
 
+#include "../look.h"
 #include "../native_image.h"
 #include "../png_decoder.h"
 #include "utils/fs.h"
@@ -15,7 +16,7 @@
 
 
 static bool show_message;
-static bool image_waiting;          // Until the decoder is done with a cover
+static bool image_waiting;          // Until the decoder is done with a cover, or there is more memory
 static bool image_loading;
 static bool image_set_as_background;
 static surface_t *image;
@@ -26,8 +27,19 @@ static char *convert_error_message (png_err_t err) {
     switch (err) {
         case PNG_ERR_OUT_OF_MEM: return "There is not enough memory to show this picture.\n\nMake it smaller.";
         case PNG_ERR_NO_FILE: return "This picture can't be opened.\n\nCopy it to the SD card again.";
+        case PNG_ERR_READ: return "The SD card couldn't be read.\n\nOpen the picture again.";
         default: return "This picture can't be shown.\n\nUse a PNG of 640 x 480 or smaller.";
     }
+}
+
+/** Try again with the memory of the covers and the look. */
+static void decoder_failed (menu_t *menu, png_err_t err) {
+    if (err == PNG_ERR_OUT_OF_MEM && look_make_room()) {
+        image_waiting = true;
+        return;
+    }
+    look_made_room();
+    menu_show_error(menu, convert_error_message(err));
 }
 
 static void image_callback (png_err_t err, surface_t *decoded_image, void *callback_data) {
@@ -37,7 +49,7 @@ static void image_callback (png_err_t err, surface_t *decoded_image, void *callb
     image = decoded_image;
 
     if (err != PNG_OK) {
-        menu_show_error(menu, convert_error_message(err));
+        decoder_failed(menu, err);
     }
 }
 
@@ -110,7 +122,7 @@ static void start_decoder (menu_t *menu) {
     if (err == PNG_OK) {
         image_loading = true;
     } else {
-        menu_show_error(menu, convert_error_message(err));
+        decoder_failed(menu, err);
     }
 }
 
@@ -122,16 +134,17 @@ static void deinit (menu_t *menu) {
     if (image) {
         if (image_set_as_background && view_background_picker_keep_own(menu, true)) {
             path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-            ui_components_background_replace_image(image);
             settings_set_string(&menu->settings.background_file, strip_fs_prefix(path_get(path)));
+            settings_save(&menu->settings);     // First, so that they never name an older picture
             path_free(path);
-            settings_save_soon();
+            ui_components_background_replace_image(image);
         } else {
             rspq_wait(); // The last frame may still be drawing it
             surface_free(image);
             free(image);
         }
     }
+    look_made_room();
 }
 
 

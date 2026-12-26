@@ -68,7 +68,7 @@ Playlist support (M3U):
 
 Playlist personalization:
 * Per-playlist theme/background/music.
-* Per-playlist view mode (list/grid).
+* A playlist can open as a list or as a grid, until you choose with `Z`.
 * Per-playlist description text.
 * Per-playlist screensaver logo and visualizer settings.
 * Per-playlist text panel/alpha and immersion profile behavior.
@@ -139,9 +139,8 @@ Visualizer system (experimental):
 * Playlist-level visualizer overrides.
 * Still beta; performance and smoothness vary by scene and track.
 
-Grid view for playlists (experimental):
-* Boxart grid mode with caching/prefetch.
-* Ongoing perf tuning; behavior can vary with SD speed and metadata state.
+Covers:
+* `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime.
 
 Additional branch-level additions:
 * Datel cheat files support and cleaner cheat-sidecar handling in browser.

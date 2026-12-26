@@ -189,6 +189,11 @@ static void find_disk (menu_t *menu) {
         return;
     }
     const char *found = disk_library_find_moved_disk(path_get(menu->load.disk_path));
+    if (!found && file_is_missing(path_get(menu->load.disk_path)) && (back_mode == MENU_MODE_HISTORY || back_mode == MENU_MODE_FAVORITE || back_mode == MENU_MODE_PLAYTIME)) {
+        view_history_say_missing();
+        menu->next_mode = back_mode;
+        return;
+    }
     if (!found) {
         char message[512];
         snprintf(message, sizeof(message), "This disk is no longer on the SD card:\n%s", strip_fs_prefix(path_get(menu->load.disk_path)));

@@ -478,6 +478,7 @@ typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */
+    bool try_again; /**< The card could not be read, or there was not enough memory */
 } component_boxart_t;
 
 /**
@@ -493,6 +494,22 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64
 
 /** @brief After ui_components_boxart_init returned NULL: the card could not be read or the queue was full, so there may be an image. */
 bool ui_components_boxart_try_later(void);
+
+/**
+ * @brief Find the box art of a game for an emulator and start loading it.
+ *
+ * It has the name of the game: `Game.png` next to `Game.nes`, or /menu/metadata/nes/Game.png.
+ *
+ * @param places Where to look, some of BOXART_PLACES. Looking for a file reads the whole folder, so the grid looks in one per frame.
+ */
+component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path, int places);
+
+#define BOXART_NEXT_TO_GAME     (3)     /**< The PNG and its .nimg */
+#define BOXART_IN_METADATA      (12)
+#define BOXART_PLACES           (BOXART_NEXT_TO_GAME | BOXART_IN_METADATA)
+
+/** @brief Whether another image can wait to be loaded. Without room, ui_components_boxart_init finds none. */
+bool ui_components_boxart_has_room(void);
 
 /**
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.
