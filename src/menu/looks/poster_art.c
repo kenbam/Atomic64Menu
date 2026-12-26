@@ -16,10 +16,12 @@
 #include "look_draw.h"
 #include "poster_art.h"
 #include "poster_type.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define PIXELS_MAX      (17800)     // Of a cover. The large picture takes 142 KB.
 #define LARGE_SIZE      (PIXELS_MAX * 4 * 2)
+#define KEEP_FREE       (160 * 1024)
 #define WIDTH_MAX       (160)
 #define WAIT_SECONDS    (0.35f)     // Everything else has stopped, and no frame that is still being drawn has the last picture
 #define RETRY_SECONDS   (5.0f)
@@ -133,7 +135,9 @@ static const surface_t *get_large (const surface_t *cover, uint32_t source, bool
         return NULL;
     }
     if (large.row == 0) {
-        memory = memory ? memory : memalign(16, LARGE_SIZE);
+        if (!memory && memory_is_free(LARGE_SIZE + KEEP_FREE)) {
+            memory = memalign(16, LARGE_SIZE);
+        }
         if (!memory) {
             large.wait = -RETRY_SECONDS;
             return NULL;
