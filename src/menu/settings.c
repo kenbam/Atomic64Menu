@@ -28,6 +28,7 @@ static settings_t init = {
     .text_panel_alpha = 112,
     .objects_3d_enabled = true,
     .soundfx_enabled = false,
+    .background_file = "",
     .bgm_file = "",
     .screensaver_style = SCREENSAVER_STYLE_DVD,
     .screensaver_logo_file = "",
@@ -68,12 +69,16 @@ static uint64_t last_change_us;
 /** The file is there but could not be read, so it must not be replaced with defaults. */
 static bool load_failed = false;
 
-static void load_string (char **setting, mini_t *ini, const char *group, const char *id, const char *fallback) {
-    char *value = strdup(mini_get_string(ini, group, id, fallback));
-    if (value) {
+void settings_set_string (char **setting, const char *value) {
+    char *copy = strdup(value);
+    if (copy) {
         free(*setting);
-        *setting = value;
+        *setting = copy;
     }
+}
+
+static void load_string (char **setting, mini_t *ini, const char *group, const char *id, const char *fallback) {
+    settings_set_string(setting, mini_get_string(ini, group, id, fallback));
 }
 
 /** Without a file, everything gets its default. */
@@ -104,6 +109,7 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     settings->text_panel_alpha = (uint8_t)text_panel_alpha;
     settings->objects_3d_enabled = mini_get_bool(ini, "menu", "objects_3d_enabled", init.objects_3d_enabled);
     settings->soundfx_enabled = mini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
+    load_string(&settings->background_file, ini, "menu", "background_file", init.background_file);
     load_string(&settings->bgm_file, ini, "menu", "bgm_file", init.bgm_file);
     settings->screensaver_style = mini_get_int(ini, "menu", "screensaver_style", init.screensaver_style);
     if (settings->screensaver_style < SCREENSAVER_STYLE_DVD || settings->screensaver_style > SCREENSAVER_STYLE_MYSTIFY) {
@@ -199,6 +205,7 @@ void settings_save (settings_t *settings) {
     mini_set_int(ini, "menu", "text_panel_alpha", settings->text_panel_alpha);
     mini_set_bool(ini, "menu", "objects_3d_enabled", settings->objects_3d_enabled);
     mini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
+    mini_set_string(ini, "menu", "background_file", settings->background_file);
     mini_set_string(ini, "menu", "bgm_file", settings->bgm_file ? settings->bgm_file : "");
     mini_set_int(ini, "menu", "screensaver_style", settings->screensaver_style);
     mini_set_string(ini, "menu", "screensaver_logo_file", settings->screensaver_logo_file ? settings->screensaver_logo_file : "");

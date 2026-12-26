@@ -295,15 +295,22 @@ void ui_components_background_init(char *cache_location);
  */
 void ui_components_background_free(void);
 
-/**
- * @brief Replace the background image.
- * 
- * @param image New background image.
- * @return false if it could not be saved. It is shown anyway, until the console is turned off.
- */
-bool ui_components_background_replace_image(surface_t *image);
+/** @brief Show another background from now on. It is saved in the next frames, see ui_components_background_save_failed. */
+void ui_components_background_replace_image(surface_t *image);
+/** @brief Show another background until ui_components_background_reload_cache. */
 void ui_components_background_replace_image_temporary(surface_t *image);
+/** @brief Make the temporary background the user's own. */
+void ui_components_background_keep(void);
+/** @brief Show no picture until ui_components_background_reload_cache. */
+void ui_components_background_hide(void);
+/** @brief Show no picture from now on. */
+void ui_components_background_remove(void);
+/** @brief Check once if the user's own background could not be saved. */
+bool ui_components_background_save_failed(void);
+bool ui_components_background_has_image(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);
+/** @brief Check if the last one couldn't be read to the end. */
+bool ui_components_background_load_failed(void);
 void ui_components_background_save_temporary_cache(const char *source_path);
 void ui_components_background_reload_cache(void);
 

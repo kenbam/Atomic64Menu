@@ -422,10 +422,6 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     menu->next_mode = MENU_MODE_BROWSER;
 }
 
-void view_browser_close_picker (menu_t *menu) {
-    browser_close_picker(menu, menu->browser.picker_return_mode);
-}
-
 static bool browser_try_pick_menu_music_file(menu_t *menu) {
     if (!menu || menu->browser.picker != BROWSER_PICKER_MENU_BGM || !menu->browser.entry) {
         return false;
@@ -448,10 +444,7 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
         menu_show_error(menu, "This song can't be played");
         return true;
     }
-    if (menu->settings.bgm_file) {
-        free(menu->settings.bgm_file);
-    }
-    menu->settings.bgm_file = strdup(strip_fs_prefix(entry_path));
+    settings_set_string(&menu->settings.bgm_file, strip_fs_prefix(entry_path));
     free(entry_path);
     menu->bgm_reload_requested = true;
     settings_save(&menu->settings);
@@ -476,10 +469,7 @@ static bool browser_try_pick_screensaver_logo_file(menu_t *menu) {
         menu_show_error(menu, "Failed to resolve file path");
         return true;
     }
-    if (menu->settings.screensaver_logo_file) {
-        free(menu->settings.screensaver_logo_file);
-    }
-    menu->settings.screensaver_logo_file = strdup(strip_fs_prefix(entry_path));
+    settings_set_string(&menu->settings.screensaver_logo_file, strip_fs_prefix(entry_path));
     free(entry_path);
     menu->screensaver_logo_reload_requested = true;
     settings_save(&menu->settings);
@@ -3092,6 +3082,9 @@ void view_browser_init (menu_t *menu) {
 void view_browser_display (menu_t *menu, surface_t *display) {
     if (confirm_delete || smart_scan) {
         screensaver_keep_awake();
+    }
+    if (ui_components_background_save_failed()) {
+        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
     }
     if (smart_scan) {
         if (menu->actions.back) {

@@ -120,6 +120,7 @@ SRCS = \
 	menu/ui_components/launch.c \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
+	menu/views/background_picker.c \
 	menu/views/browser.c \
 	menu/views/credits.c \
 	menu/views/cheats.c \

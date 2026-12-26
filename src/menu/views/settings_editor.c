@@ -60,10 +60,7 @@ static void set_bgm_enabled_type (menu_t *menu, void *arg) {
 static void set_menu_music_file_auto (menu_t *menu, void *arg) {
     (void)arg;
 
-    if (menu->settings.bgm_file) {
-        free(menu->settings.bgm_file);
-    }
-    menu->settings.bgm_file = strdup("");
+    settings_set_string(&menu->settings.bgm_file, "");
     menu->bgm_reload_requested = true;
     settings_save_soon();
 }
@@ -75,10 +72,7 @@ static void open_menu_music_picker (menu_t *menu, void *arg) {
 static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
     (void)arg;
 
-    if (menu->settings.screensaver_logo_file) {
-        free(menu->settings.screensaver_logo_file);
-    }
-    menu->settings.screensaver_logo_file = strdup("");
+    settings_set_string(&menu->settings.screensaver_logo_file, "");
     menu->screensaver_logo_reload_requested = true;
     settings_save_soon();
 }
@@ -134,7 +128,7 @@ static void preview_text_panel_alpha (menu_t *menu, void *arg) {
 }
 
 static void open_background_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_BACKGROUND, "/menu/backgrounds");
+    menu->next_mode = MENU_MODE_BACKGROUND_PICKER;
 }
 
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -598,8 +592,7 @@ static component_context_menu_t set_start_on_context_menu = {
 }};
 
 static void set_default_directory_top (menu_t *menu, void *arg) {
-    free(menu->settings.default_directory);
-    menu->settings.default_directory = strdup("/");
+    settings_set_string(&menu->settings.default_directory, "/");
     settings_save_soon();
 }
 
@@ -621,6 +614,19 @@ static const char *get_clock (menu_t *menu) {
     static char text[24];
     struct tm *now = menu->current_time >= 0 ? localtime(&menu->current_time) : NULL;
     return now && strftime(text, sizeof(text), "%b %d, %I:%M %p", now) > 0 ? text : "No clock";
+}
+
+static const char *get_background (menu_t *menu) {
+    static char name[40];
+    const char *file = menu->settings.background_file;
+    if (!ui_components_background_has_image()) {
+        return "None";
+    }
+    if (!file || !file[0]) {
+        return "Your own";
+    }
+    snprintf(name, sizeof(name), "%.*s", (int)strcspn(file, "."), file);
+    return name;
 }
 
 static const char *get_music_file (menu_t *menu) {
@@ -682,7 +688,7 @@ typedef struct {
 static const setting_t settings[] = {
     { .name = "Appearance" },
     { "Theme", .options = &set_ui_theme_context_menu },
-    { "Background picture", .action = open_background_picker },
+    { "Background picture", .action = open_background_picker, .get_value = get_background },
     { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu },
     { "Darken strength", .options = &set_text_panel_alpha_context_menu, .is_needed = needs_text_panel },
     { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu },
@@ -791,14 +797,12 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
         const char *value = setting->get_value(menu);
         return value ? value : "";
     }
-    if (!setting->options) {
-        return "Choose...";
-    }
     return setting->options->list[setting->options->get_default_selection(menu)].text;
 }
 
 static void reset_settings (menu_t *menu) {
     settings_reset(&menu->settings);
+    ui_components_background_remove();
     menu_apply_settings(menu);
     if (!menu->browser.playlist) {
         menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
@@ -924,6 +928,9 @@ void view_settings_init (menu_t *menu) {
 }
 
 void view_settings_display (menu_t *menu, surface_t *display) {
+    if (ui_components_background_save_failed()) {
+        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+    }
     update_shown(menu);
     process(menu);
     update_shown(menu);

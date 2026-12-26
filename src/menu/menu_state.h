@@ -54,7 +54,8 @@ typedef enum {
     MENU_MODE_SIMILAR,
     MENU_MODE_CHEATS,
     MENU_MODE_EXTRACT_FILE,
-    MENU_MODE_MANUAL_VIEWER
+    MENU_MODE_MANUAL_VIEWER,
+    MENU_MODE_BACKGROUND_PICKER
 } menu_mode_t;
 
 /** @brief File entry type enumeration */
@@ -99,7 +100,6 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
-    BROWSER_PICKER_BACKGROUND = 3,
 } browser_picker_t;
 
 typedef struct {
