@@ -64,6 +64,14 @@ void library_index_get_path (int game, const char *storage_prefix, char *path, s
 int library_index_find (const char *path, uint64_t check_code);
 
 /**
+ * @brief Find the version of a game to play by its code, in any region.
+ *
+ * @param codes One game code, or more with commas between them, such as "CLBE,NLBP". What follows a space is ignored.
+ * @return Index of a game that is on the card, or -1.
+ */
+int library_index_find_code (const char *codes);
+
+/**
  * @brief Add the folder to the note of a game when another game has the same title and version.
  *
  * Two of them in the same folder get their file extension.

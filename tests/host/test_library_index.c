@@ -369,6 +369,30 @@ static void test_shelves (void) {
     path_free(bookkeeping.favorite_items[5].primary_path);
 }
 
+/** After test_check(), so that it is known which games are there. */
+static void test_find_code (void) {
+    memcpy(file.games[position[KART_USA]].game_code, "NKTE", 4);
+    memcpy(file.games[position[KART_EU]].game_code, "NKTP", 4);
+    memcpy(file.games[position[HACK]].game_code, "NKTE", 4);
+    memcpy(file.games[position[RACER]].game_code, "NRCE", 4);
+    file.games[position[KART_USA]].hook = file.games[position[KART_EU]].hook = 1;
+    write_index(0);
+    assert(loads());
+    library_check_set_there(PATHS[RACER]);
+    library_check_set_there(PATHS[KART_USA]);
+    library_check_set_there(PATHS[KART_EU]);
+    library_check_set_there(PATHS[HACK]);
+    assert(library_index_find_code("NKTE") == position[KART_USA] && library_index_find_code("nktj") == position[KART_USA]);
+    // Another code for the same game, and a name after the code
+    assert(library_index_find_code("NXXE,NRCE Racer") == position[RACER]);
+    assert(library_index_find_code("NXXE NRCE") == -1 && library_index_find_code("NKT") == -1 && library_index_find_code("") == -1);
+    // The European version when the American one is gone, then the hack
+    library_check_set_missing(PATHS[KART_USA]);
+    assert(library_index_find_code("NKTE") == position[KART_EU]);
+    library_check_set_missing(PATHS[KART_EU]);
+    assert(library_index_find_code("NKTE") == position[HACK]);
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -380,6 +404,7 @@ int main (void) {
     test_tell_apart();
     test_read_errors();
     test_check();
+    test_find_code();
     unlink(FILE_NAME);
     library_index_load("");
     assert(rmdir("menu") == 0 && rmdir(dir) == 0);

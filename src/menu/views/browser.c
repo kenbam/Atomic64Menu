@@ -50,6 +50,7 @@
 #define PLAYLIST_MAX_BYTES      (4 * 1024 * 1024)
 #define PLAYLIST_MAX_LINE       (1200)
 #define PLAYLIST_READ_BUFFER    (32 * 1024)
+#define GAME_DIRECTIVE          "#SC64_GAME="    // A game by its code, wherever it is on the card
 #define PLAYLIST_NO_MEMORY      "Not enough memory for this playlist"
 #define MEMORY_RESERVE          (64 * 1024)     // For drawing, music and the page of a game
 #define MEMORY_CHECK_ENTRIES    (64)
@@ -1764,11 +1765,13 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
         bool has_mark = first_line && strncmp(buffer, "\xEF\xBB\xBF", 3) == 0;
         first_line = false;
         char *line = trim_line(buffer + (has_mark ? 3 : 0));
-        if (line[0] == '#') {
+        bool is_code = strncasecmp(line, GAME_DIRECTIVE, strlen(GAME_DIRECTIVE)) == 0;
+        if (line[0] == '#' && !is_code) {
             playlist_parse_directive(menu, playlist_dir, line, &playlist->props, &playlist->query);
             continue;
         }
-        if (!file_has_extensions(line, n64_rom_extensions)) {
+        int game = is_code ? library_index_find_code(line + strlen(GAME_DIRECTIVE)) : -1;
+        if (is_code ? game < 0 : !file_has_extensions(line, n64_rom_extensions)) {
             continue;
         }
 
@@ -1781,7 +1784,8 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
             error = PLAYLIST_NO_MEMORY;
             break;
         }
-        char *path = playlist_resolve_path(menu, playlist_dir, line);
+        char *path = is_code ? path_resolve(menu->storage_prefix, menu->storage_prefix, library_index_text(library_index_get(game)->path))
+            : playlist_resolve_path(menu, playlist_dir, line);
         if (!path) {
             continue;
         }
@@ -2669,6 +2673,15 @@ static void draw_letter (menu_t *menu, int top) {
     }
 }
 
+static const char *get_empty_text (menu_t *menu) {
+    if (menu->browser.playlist) {
+        return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
+            : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
+    }
+    return path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
+        ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.";
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
@@ -2705,8 +2718,7 @@ static void draw (menu_t *menu, surface_t *d) {
         draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
-            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
-                ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.");
+            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", get_empty_text(menu));
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
         draw_letter(menu, 0);

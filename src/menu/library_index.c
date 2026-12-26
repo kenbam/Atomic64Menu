@@ -275,6 +275,38 @@ int library_index_find (const char *path, uint64_t check_code) {
     return -1;
 }
 
+/** The first three letters are the same in all regions. */
+static bool has_one_of (const library_game_t *game, const char *codes) {
+    while (strcspn(codes, ", \t") == sizeof(game->game_code)) {
+        if (strncasecmp(game->game_code, codes, 3) == 0) {
+            return true;
+        }
+        codes += sizeof(game->game_code);
+        if (*codes++ != ',') {
+            break;
+        }
+    }
+    return false;
+}
+
+int library_index_find_code (const char *codes) {
+    int found = -1;
+    int found_score = -1;
+    for (int i = 0; i < game_count; i++) {
+        const library_game_t *game = &games[i];
+        if (game->is_disk || !has_one_of(game, codes) || library_check_is_missing(i)) {
+            continue;
+        }
+        // A hack has the code of the original, but no line about it.
+        int score = (game->hook != 0 ? 2 : 0) + (game->best == i ? 1 : 0);
+        if (score > found_score) {
+            found = i;
+            found_score = score;
+        }
+    }
+    return found;
+}
+
 static int find_twins (int game) {
     const char *path = library_index_text(games[game].path);
     const char *name = strrchr(path, '/');
