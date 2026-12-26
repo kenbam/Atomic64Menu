@@ -32,7 +32,7 @@ Open a terminal in the unpacked folder `N64 menu`. On Windows, right-click in th
 It asks up to three questions:
 
 - **Box art, about 42 MB. Download it?** This is a download of its own, and nothing else needs it. Without it, games show a plain picture. `SOURCES.csv` in it says where each picture comes from. The pictures belong to the publishers of the games.
-- **Large pictures of the boxes for the 3D view, about 173 MB?** With these you can pick up a box and read the back.
+- **Large pictures of the boxes for the 3D view, about 170 MB?** With these you can pick up a box and read the back.
 - **Add some playlists?** See [Playlists](./20_playlists.md) for what they are.
 
 If a download fails, the rest is set up all the same. Run the tool again to try once more.
