@@ -110,6 +110,12 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
     return fail_writes ? RES_ERROR : RES_OK;
 }
 
+static int steps = 0;
+
+static void count_step (void) {
+    steps++;
+}
+
 static bool readable (LBA_t sector, UINT count) {
     return sector + count <= CARD_SECTORS && !(sector <= BAD_SECTOR && BAD_SECTOR < sector + count);
 }
@@ -255,5 +261,13 @@ int main (void) {
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
+
+    // The mixer reads songs, and nothing may be drawn meanwhile.
+    sector_cache_on_access(count_step);
+    assert(__wrap_disk_read(0, buffer, 8, 1) == RES_OK && __wrap_disk_write(0, buffer, 8, 1) == RES_OK && steps == 2);
+    sector_cache_hold_step(true);
+    assert(__wrap_disk_read(0, buffer, 8, 1) == RES_OK && __wrap_disk_write(0, buffer, 8, 1) == RES_OK && steps == 2);
+    sector_cache_hold_step(false);
+    assert(__wrap_disk_read(0, buffer, 8, 1) == RES_OK && steps == 3);
     return 0;
 }
