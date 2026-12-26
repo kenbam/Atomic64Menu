@@ -394,7 +394,7 @@ static void draw_actions (void) {
 
 void look_draw_background (void) {
     uint32_t now = TICKS_READ();
-    look_dt = fminf(0.05f, TICKS_DISTANCE(last_ticks, now) / (float)TICKS_PER_SECOND);
+    look_dt = fmaxf(0.0f, fminf(0.05f, TICKS_DISTANCE(last_ticks, now) / (float)TICKS_PER_SECOND));     // Negative after a pause of 46 seconds
     last_ticks = now;
     screen = next_screen;
     next_screen = LOOK_PLAIN;
