@@ -20,11 +20,15 @@ built from latest commit on main branch.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. The grid works in every folder and takes its covers from one file.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first.
+	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`. It works without an Expansion Pak too, with coarser covers.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
 	- Games for emulators are in the history and have a playtime. They also start from the favorites. An older menu drops them from the favorites and the history.
+	- The page of a game for an emulator shows a cover, and `R` adds the game to the favorites.
+	- Games that are no longer on the card are gray in the history, the favorites and the playtime. `A` offers to remove them.
+	- "Start in folder" is chosen from the folders of the card.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
@@ -36,6 +40,8 @@ built from latest commit on main branch.
 	- Errors say what happened and what to do.
 	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
+	- `L` on the page of a game opens its manual. `A` reads it page by page, as wide as the screen. The music goes on, pages turn without waiting, and it works without an Expansion Pak.
+	- A manual is one small file. `tools/manuals/make_manuals.py` makes it from a PDF, a CBZ or a folder of pictures, and finds the game by the name.
 	- A manual opens on the page where it was closed.
 
 - **Cheats, mods and 64DD**

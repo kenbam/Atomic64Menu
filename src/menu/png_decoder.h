@@ -23,6 +23,7 @@ typedef enum {
     PNG_ERR_OUT_OF_MEM,   /**< Out of memory error */
     PNG_ERR_NO_FILE,      /**< No file found error */
     PNG_ERR_BAD_FILE,     /**< Bad file error */
+    PNG_ERR_READ,         /**< The card could not be read */
 } png_err_t;
 
 /**

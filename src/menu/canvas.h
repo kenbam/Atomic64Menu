@@ -99,8 +99,8 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
  *
  * @param area Nothing outside of it is drawn.
  * @param draw Gets a copy of the data and the part of the area to draw. It has to set the RDP mode.
- *             In fill mode, only draw rectangles inside of that part. The scissor isn't enough: the console
- *             leaves out most of a rectangle that begins left of it. Emulators don't show this.
+ *             In fill and copy mode, only draw rectangles inside of that part. The scissor isn't enough: the console
+ *             leaves out most of a rectangle that begins left of it. In copy mode the RDP hangs. Emulators don't show this.
  * @param data Has to differ when the pixels differ.
  */
 typedef void canvas_draw_t (const void *data, const area_t *clip);

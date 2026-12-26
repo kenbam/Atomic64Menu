@@ -153,6 +153,8 @@ def read_playlists(card):
     for name, path in names.items():
         with open(path, encoding='utf-8-sig', errors='replace') as f:
             lines = [line.strip().replace('\\', '/') for line in f]
+        if '# Made by make_manuals.py' in lines:
+            continue        # It has every game with a manual
         lists[name] = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
     return lists
 
