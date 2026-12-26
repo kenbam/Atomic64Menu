@@ -92,10 +92,10 @@ static void draw_key (const void *data, const area_t *clip) {
     int edges = it->round ? sizeof(round_edge) : sizeof(soft_edge);
     rdpq_set_mode_fill(it->color);
     for (int i = 0; i < edges; i++) {
-        rdpq_fill_rectangle(a->x0 + edge[i], a->y0 + i, a->x1 - edge[i], a->y0 + i + 1);
-        rdpq_fill_rectangle(a->x0 + edge[i], a->y1 - i - 1, a->x1 - edge[i], a->y1 - i);
+        look_fill(a->x0 + edge[i], a->y0 + i, a->x1 - edge[i], a->y0 + i + 1, it->color, clip);
+        look_fill(a->x0 + edge[i], a->y1 - i - 1, a->x1 - edge[i], a->y1 - i, it->color, clip);
     }
-    rdpq_fill_rectangle(a->x0, a->y0 + edges, a->x1, a->y1 - edges);
+    look_fill(a->x0, a->y0 + edges, a->x1, a->y1 - edges, it->color, clip);
 }
 
 static void key (area_t area, color_t color, bool round) {
@@ -109,28 +109,23 @@ typedef struct {
     bool selected, moves;
 } spine_t;
 
-static void fill (int x0, int y0, int x1, int y1, color_t color) {
-    rdpq_set_fill_color(color);
-    rdpq_fill_rectangle(x0, y0, x1, y1);
-}
-
 static void draw_spine (const void *data, const area_t *clip) {
     const spine_t *it = data;
     int x0 = it->area.x0, y0 = it->area.y0, x1 = it->area.x1, y1 = it->area.y1;
     rdpq_set_mode_fill(it->color);
     if (it->selected) {
-        fill(x0, y0, x1, y1, white);
+        look_fill(x0, y0, x1, y1, white, clip);
         x0 += 2;
         y0 += 2;
         x1 -= 2;
         y1 -= 2;
     }
-    fill(x0, y0, x1, y1, it->color);
-    fill(x0, y0, x0 + 20, y1, look_mix(it->color, black, 0.45f));
-    fill(x0 + 7, y0 + 5, x0 + 13, y1 - 5, look_mix(it->color, white, 0.75f));
+    look_fill(x0, y0, x1, y1, it->color, clip);
+    look_fill(x0, y0, x0 + 20, y1, look_mix(it->color, black, 0.45f), clip);
+    look_fill(x0 + 7, y0 + 5, x0 + 13, y1 - 5, look_mix(it->color, white, 0.75f), clip);
     if (!it->moves) {
-        fill(x0, y0, x1, y0 + 2, look_mix(it->color, white, it->selected ? 0.75f : 0.45f));
-        fill(x0, y1 - 2, x1, y1, look_mix(it->color, black, 0.55f));
+        look_fill(x0, y0, x1, y0 + 2, look_mix(it->color, white, it->selected ? 0.75f : 0.45f), clip);
+        look_fill(x0, y1 - 2, x1, y1, look_mix(it->color, black, 0.55f), clip);
     }
 }
 

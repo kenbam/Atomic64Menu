@@ -13,6 +13,7 @@
 #include "utils/utils.h"
 
 #define ROW_PICTURES    (20)
+#define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define ROW_MEMORY_MIN  (1024 * 1024)
 #define ROWS_MAX        (24)
 #define TILES           (4)         // In a shelf
@@ -24,6 +25,7 @@
 
 static spring_t scroll, bar, turn, lift, kick;
 static float still_for;             // Seconds since the selection changed
+static int still_frames;
 static int last_selected = -1, last_key = -2;
 static int top;
 
@@ -44,6 +46,7 @@ static const type_t *fitting (const type_t *large, int width, const char *text) 
 /** `key` is different for each thing that can be selected. */
 static void step_motion (int key, int step) {
     still_for += look_dt;
+    still_frames++;
     if (key != last_key) {
         bool calm = still_for > CALM_SECONDS;
         turn = (spring_t) { .value = calm ? 1.0f : 0.0f, .started = true };
@@ -51,6 +54,7 @@ static void step_motion (int key, int step) {
         kick.speed += calm ? step * 5.0f : 0.0f;
         last_key = key;
         still_for = 0.0f;
+        still_frames = 0;
     }
     look_step(&turn, 0.0f, 180, 18);
     look_step(&lift, 1.0f, 420, 26);
@@ -225,10 +229,18 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
 typedef struct {
     surface_t picture;
     uint32_t key, used;
+    bool has_cover;
 } row_picture_t;
 
 static row_picture_t row_pictures[ROW_PICTURES];
 static uint32_t row_frame = 0;
+static int frames_without_list = 0;
+
+void look_rows_poll (void) {
+    if (++frames_without_list == ROW_KEEP_FRAMES) {
+        look_rows_free();
+    }
+}
 
 void look_rows_free (void) {
     for (int i = 0; i < ROW_PICTURES; i++) {
@@ -241,10 +253,9 @@ static uint32_t get_row_key (const list_row_t *text, bool is_favorite) {
     uint32_t key = look_hash(text->text);
     key = (key * 31) + look_hash(text->note);
     key = (key * 31) + look_hash(text->detail);
-    key = (key * 31) + color_to_packed32(look_color(text->game, text->text));
     key = (key * 31) + (uint32_t)(text->bar * 1000) + 1;
     key = (key * 31) + text->game;
-    return (key * 31) + (text->is_folder ? 1 : 0) + (is_favorite ? 2 : 0) + (look_cover(text->game) ? 4 : 0) + (text->bar > 0 ? 8 : 0);
+    return (key * 31) + (text->is_folder ? 1 : 0) + (is_favorite ? 2 : 0) + (text->bar > 0 ? 4 : 0);
 }
 
 /** Returns false if it has to be drawn the normal way. */
@@ -260,8 +271,10 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         oldest = slot->used < oldest->used ? slot : oldest;
     }
     float x = row->x, y = row->y;
-    if (!it) {
-        it = oldest;
+    // With the cover in the picture, the cover itself isn't needed any more.
+    bool has_cover = (it && it->has_cover) || look_cover(text->game);
+    if (!it || it->has_cover != has_cover) {
+        it = it ? it : oldest;
         if (it->used == row_frame) {
             return false;
         }
@@ -277,6 +290,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
             return false;
         }
         it->key = key;
+        it->has_cover = has_cover;
         canvas_fill(0, 0, row->w, row->h, look_active->row_ground);
         row->text_x -= x;
         row->text_right -= x;
@@ -289,7 +303,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         canvas_end_picture();
     }
     it->used = row_frame;
-    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key);
+    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover);
     return true;
 }
 
@@ -339,6 +353,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         look->selection(look_area(list->x, list->y + bar.value - from, list->w, height), bar.speed);
     }
     row_frame++;
+    frames_without_list = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger.
     for (int i = first; i <= last + 1; i++) {
@@ -380,7 +395,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         const library_game_t *info = library_index_get(now->game);
         char facts[48];
         format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail, library_index_text(info->hook));
+        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail,
+            still_frames < 2 ? "" : library_index_text(info->hook));     // Not all of the text in one frame
     } else {
         char games[24];
         snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");

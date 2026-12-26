@@ -75,6 +75,12 @@ void look_box (const surface_t *cover, color_t color, float x, float y, float wi
 /** @brief Free the pictures of the rows. The RSP has to be done with them. */
 void look_rows_free (void);
 
+/** @brief In a drawing function, in fill mode: the part of the rectangle that is in the clip. See canvas_custom(). */
+void look_fill (int x0, int y0, int x1, int y1, color_t color, const area_t *clip);
+
+/** @brief Free the pictures of the rows if there was no list for a while. */
+void look_rows_poll (void);
+
 /** @brief Whether the game is one of the favorites. Known a moment after the look was loaded. */
 bool look_is_favorite (int game);
 

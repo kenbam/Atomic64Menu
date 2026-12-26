@@ -18,7 +18,7 @@
 #include "look_draw.h"
 #include "utils/utils.h"
 
-#define COVERS              (26)
+#define COVERS              (16)
 #define FREE_MEMORY_MIN     (768 * 1024)    // Other things need memory too
 #define NO_COVER            (1)
 
@@ -133,6 +133,17 @@ static void load_cover (int game) {
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
     if (heap.total - heap.used < FREE_MEMORY_MIN) {
+        // Another one has to go first. Its memory is free after this frame.
+        cover_t *oldest = NULL;
+        for (int i = 0; i < COVERS; i++) {
+            if (covers[i].image && covers[i].used + 2 < frame && (!oldest || covers[i].used < oldest->used)) {
+                oldest = &covers[i];
+            }
+        }
+        if (oldest) {
+            browser_grid_cover_free(oldest->image);
+            oldest->image = NULL;
+        }
         return;
     }
     // The read goes on while the next frame is drawn.
@@ -187,6 +198,7 @@ void look_poll (menu_t *menu) {
         wanted = -1;
     }
     frame++;
+    look_rows_poll();
     look_text_free(false);
 }
 
@@ -216,6 +228,14 @@ area_t look_area (float x, float y, float w, float h) {
 
 void look_rect (area_t a, color_t color) {
     canvas_fill(a.x0, a.y0, a.x1, a.y1, color);
+}
+
+void look_fill (int x0, int y0, int x1, int y1, color_t color, const area_t *clip) {
+    area_t area = { x0, y0, x1, y1 };
+    if (area_intersect(&area, clip)) {
+        rdpq_set_fill_color(color);
+        rdpq_fill_rectangle(area.x0, area.y0, area.x1, area.y1);
+    }
 }
 
 void look_glass (area_t a, color_t color) {
@@ -272,7 +292,7 @@ typedef struct {
 
 static void draw_gradient (const void *data, const area_t *clip) {
     const gradient_t *it = data;
-    scene3d_gradient(it->y0, it->y1, it->top, it->bottom);
+    scene3d_gradient_part(it->y0, it->y1, it->top, it->bottom, clip);
 }
 
 void look_gradient (area_t area, color_t top, color_t bottom) {
