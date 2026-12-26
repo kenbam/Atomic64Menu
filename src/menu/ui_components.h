@@ -492,6 +492,25 @@ typedef struct component_boxart {
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
 
+/** @brief The same in steps, because each one can read the card. */
+typedef struct {
+    uint64_t check_code;
+    char game_code[4];
+    char title[21];
+    file_image_type_t image;
+    int step;
+    char *directory;
+    bool failed;
+} boxart_search_t;
+
+/** @brief Start to look for an image. Go on until it is found, or cancel it. */
+void ui_components_boxart_search_start(boxart_search_t *search, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t image);
+
+/** @brief Returns false when it is done, with the image in `boxart` if there is one. */
+bool ui_components_boxart_search_continue(boxart_search_t *search, const char *storage_prefix, component_boxart_t **boxart);
+
+void ui_components_boxart_search_cancel(boxart_search_t *search);
+
 /** @brief After ui_components_boxart_init returned NULL: the card could not be read or the queue was full, so there may be an image. */
 bool ui_components_boxart_try_later(void);
 

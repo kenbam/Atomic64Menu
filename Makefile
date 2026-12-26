@@ -116,6 +116,7 @@ SRCS = \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
+	menu/pad.c \
 	menu/remote.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
@@ -131,6 +132,7 @@ SRCS = \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
+	menu/save_retry.c \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \

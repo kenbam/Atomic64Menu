@@ -151,11 +151,11 @@ bool look_has_made_room (void) {
 }
 
 void look_made_room (void) {
+    if (room_made > 0) {
+        canvas_keep_background(true);       // First, because it needs the largest piece
+    }
     if (room_made == 2 && look_active) {
         load_images(look_active);
-    }
-    if (room_made > 0) {
-        canvas_keep_background(true);
     }
     room_made = 0;
 }

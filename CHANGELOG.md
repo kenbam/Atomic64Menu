@@ -15,12 +15,13 @@ built from latest commit on main branch.
 	- On the SummerCart64, a game is already loaded while its page is open. Covers, pictures, previews and pages of manuals are read while the menu goes on.
 
 - **Sound**
+	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
 	- Music keeps playing through slow SD access, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. When one game is left, it is selected and `A` opens it.
 	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`. It works without an Expansion Pak too, with coarser covers.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
@@ -39,6 +40,7 @@ built from latest commit on main branch.
 	- Looks other than "Classic" need an Expansion Pak.
 
 - **Settings and menus**
+	- A short press counts even while the menu is busy.
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
 	- Dates and times look the same on every screen, like "Dec 5, 4:03 AM" and "1h 40m".
@@ -57,6 +59,9 @@ built from latest commit on main branch.
 	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
 	- An `.ips` file next to its game can be used from the menu.
 	- After a read error the game can be tried again right away.
+	- If the SD card is missing or stops working, the menu says so and what to do, and goes on by itself if the card only stopped for a moment. After taking the card out, turn the N64 off and on.
+	- A change that can't be saved is tried again, and the menu says if it can't be saved at all.
+	- The menu says when settings, history or playtime can't be read and so aren't saved. The time of the last game is kept until they can.
 	- 64DD disks start without pairing them with a game by hand, and the start is about 0.3 seconds faster per disk.
 
 - **3D**

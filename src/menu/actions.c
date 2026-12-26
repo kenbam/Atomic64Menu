@@ -1,6 +1,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "pad.h"
 #include "remote.h"
 #include "ui_clock.h"
 
@@ -125,6 +126,7 @@ void actions_init (void) {
     JOYPAD_PORT_FOREACH (port) {
         joypad_set_rumble_active(port, false);
     }
+    pad_init();
 }
 
 bool actions_any (const menu_t *menu) {
@@ -156,7 +158,7 @@ void actions_ignore_until_released (menu_t *menu) {
 }
 
 void actions_update (menu_t *menu) {
-    joypad_poll();
+    pad_update();
     remote_update();
 
     actions_clear(menu);
