@@ -347,6 +347,7 @@ void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const 
             .width = width, .height = height,
             .align = ALIGN_CENTER, .valign = VALIGN_CENTER,
             .wrap = WRAP_WORD,
+            .disable_aa_fix = true,
         }, FNT_DEFAULT, x0, y0, "%s", (boxart && boxart->loading) ? "..." : name);
         rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
     }

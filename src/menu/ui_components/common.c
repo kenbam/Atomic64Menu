@@ -626,6 +626,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         .valign = VALIGN_CENTER,
         .wrap = WRAP_WORD,
         .line_spacing = TEXT_LINE_SPACING_ADJUST,
+        .disable_aa_fix = true,
     }, FNT_DEFAULT, formatted, &nbytes);
 
     if (formatted != buffer) {
@@ -696,6 +697,7 @@ void ui_components_text_draw_in_region (const ui_region_t *region, menu_font_sty
             .valign = VALIGN_TOP,
             .wrap = WRAP_WORD,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         FNT_DEFAULT,
         region->x,
@@ -736,6 +738,7 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
             .valign = valign,
             .wrap = WRAP_WORD,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
@@ -776,6 +779,7 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
             .valign = valign,
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
@@ -852,7 +856,8 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
         .width = width,
         .height = 24,
         .align = ALIGN_CENTER,
-        .wrap = WRAP_NONE
+        .wrap = WRAP_NONE,
+        .disable_aa_fix = true,
     };
     x = starting_x;
     for(int i=0;i< count;i++) {
@@ -907,7 +912,8 @@ void ui_component_value_editor(const char **header_text, const char **value_text
         .width = field_width,
         .height = 24,
         .align = ALIGN_CENTER,
-        .wrap = WRAP_NONE
+        .wrap = WRAP_NONE,
+        .disable_aa_fix = true,
     };
     x = starting_x;
     for(int i=0;i< count;i++) {

@@ -354,6 +354,7 @@ static void draw_text (menu_font_style_t style, rdpq_align_t align, int y, int x
     const char *shown = escaped ? escaped : text;
     rdpq_text_printn(&(rdpq_textparms_t) {
         .style_id = style, .width = width, .height = 24, .align = align, .wrap = WRAP_ELLIPSES,
+        .disable_aa_fix = true,
     }, FNT_DEFAULT, x, y, shown, strlen(shown));
     free(escaped);
 }
