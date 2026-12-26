@@ -11,6 +11,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Darken behind text, Darken strength | A dark area over the background picture, so that text is easy to read. |
 | Shimmer on selected row | A moving light on the selected file. |
 | Visualizer, style, strength | Moves with the music behind the menu. |
+| 3D boxes and cartridges | `Z` on the page of a game shows its box in 3D, and a cartridge goes into the console while a game loads. Off starts games up to half a second sooner. Only shown with an Expansion Pak. |
 | Sound effects | Off at first. See [sound](./40_sound.md). |
 | Music, Music file | MP3 or WAV64 from `/menu/music`. Automatic plays `menu` or `bgm` from that folder. |
 | Screensaver, Screensaver starts after | The kind of screensaver, and how long without a button press. |
