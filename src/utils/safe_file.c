@@ -6,7 +6,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "fs.h"
 #include "safe_file.h"
@@ -23,19 +22,19 @@ static char *get_tmp_path (const char *path) {
     return tmp_path;
 }
 
-static bool has_contents (const char *path) {
-    struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0;
-}
-
 FILE *safe_file_open (const char *path) {
     char *tmp_path = get_tmp_path(path);
     if (!tmp_path) {
         return NULL;
     }
     // The leftover may be the only good copy, so put it back before writing over it.
-    safe_file_recover(path);
-    FILE *f = fopen(tmp_path, "wb");
+    FILE *f = NULL;
+    if (safe_file_check(path, NULL, NULL) != FILE_ERROR) {
+        file_state_t state = file_get_state(tmp_path, NULL);
+        if (state == FILE_FOUND || (state == FILE_MISSING && file_create(tmp_path))) {
+            f = fopen(tmp_path, "wb");
+        }
+    }
     if (f) {
         setvbuf(f, NULL, _IOFBF, WRITE_BUFFER_SIZE);
     }
@@ -57,7 +56,7 @@ bool safe_file_commit (FILE *f, const char *path) {
         return false;
     }
     if (!ok) {
-        remove(tmp_path);
+        file_delete(tmp_path);
     } else {
         ok = file_rename(tmp_path, path);
     }
@@ -69,25 +68,67 @@ void safe_file_discard (FILE *f, const char *path) {
     fclose(f);
     char *tmp_path = get_tmp_path(path);
     if (tmp_path) {
-        remove(tmp_path);
+        file_delete(tmp_path);
         free(tmp_path);
     }
 }
 
-bool safe_file_recover (const char *path) {
+/** Returns the state of the file afterwards. */
+static file_state_t recover (const char *path, int64_t *size, bool *recovered, bool *leftover) {
+    *size = 0;
+    *recovered = *leftover = false;
     char *tmp_path = get_tmp_path(path);
+    if (!tmp_path) {
+        return FILE_ERROR;
+    }
     // The directory entry gets its size when the file is closed, so a non-empty leftover is complete.
-    // Looking for it first takes one search of the directory in the usual case.
-    bool recovered = tmp_path && has_contents(tmp_path) && !has_contents(path) && file_rename(tmp_path, path);
+    int64_t tmp_size;
+    file_state_t tmp_state = file_get_state(tmp_path, &tmp_size);
+    file_state_t state = file_get_state(path, size);
+    bool has_contents = state == FILE_FOUND && *size > 0;
+
+    if (state != FILE_ERROR && !has_contents && tmp_state == FILE_ERROR) {
+        // The leftover may be the only good copy.
+        state = FILE_ERROR;
+    } else if (tmp_state == FILE_FOUND && has_contents) {
+        *leftover = true;
+        if (!file_drop_second_name(tmp_path, path)) {
+            state = FILE_ERROR;
+        }
+    } else if (tmp_state == FILE_FOUND && tmp_size > 0 && state != FILE_ERROR) {
+        *recovered = file_rename(tmp_path, path);
+        state = *recovered ? file_get_state(path, size) : FILE_ERROR;
+    }
     free(tmp_path);
+    return state;
+}
+
+file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover) {
+    int64_t found_size;
+    bool recovered, found_leftover;
+    file_state_t state = recover(path, &found_size, &recovered, &found_leftover);
+    if (size) {
+        *size = found_size;
+    }
+    if (leftover) {
+        *leftover = found_leftover;
+    }
+    return state;
+}
+
+bool safe_file_recover (const char *path) {
+    int64_t size;
+    bool recovered, leftover;
+    recover(path, &size, &recovered, &leftover);
     return recovered;
 }
 
 void safe_file_remove (const char *path) {
     char *tmp_path = get_tmp_path(path);
     if (tmp_path) {
-        remove(tmp_path);
+        file_drop_second_name(tmp_path, path);
+        file_delete(tmp_path);
         free(tmp_path);
     }
-    remove(path);
+    file_delete(path);
 }

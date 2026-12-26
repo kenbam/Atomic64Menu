@@ -13,11 +13,13 @@
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../virtual_pak.h"
+#include "load_failure.h"
 #include "pak_ui.h"
 #include "views.h"
 
@@ -342,6 +344,10 @@ static void request_start (void) {
 }
 
 static void process (menu_t *menu) {
+    if (load_failure_is_shown()) {
+        start_requested = load_failure_process(menu) == LOAD_FAILURE_RETRY;
+        return;
+    }
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = back_mode;
@@ -396,7 +402,7 @@ static void draw_details (menu_t *menu) {
 
     append(text, sizeof(text), "^%02X%s", STL_GRAY,
         disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" :
-        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk for developers");
+        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk");
     if (is_favorite) {
         append(text, sizeof(text), "   ^%02XFavorite", STL_GREEN);
     }
@@ -434,6 +440,25 @@ static void draw_details (menu_t *menu) {
     ui_components_text_draw_in_region(&region, STL_DEFAULT, "%s", text);
 }
 
+static void draw_actions (const menu_t *menu) {
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_LEFT, VALIGN_TOP,
+        "^%02XA: Start^%02X\n"
+        "B: Back\n",
+        problem[0] ? STL_GRAY : STL_DEFAULT, STL_DEFAULT
+    );
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_RIGHT, VALIGN_TOP,
+        "%s\n"
+        "%sR: %s\n",
+        has_other_game ? "L: Other copy of the game" : "",
+        game_model_is_enabled(menu) ? "Z: Pick up | " : "",
+        is_favorite ? "Remove from favorites" : "Add to favorites"
+    );
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
@@ -448,26 +473,15 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back\n");
     } else {
         draw_details(menu);
-
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "^%02XA: Start^%02X\n"
-            "B: Back\n",
-            problem[0] ? STL_GRAY : STL_DEFAULT, STL_DEFAULT
-        );
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_RIGHT, VALIGN_TOP,
-            "%s\n"
-            "%sR: %s\n",
-            has_other_game ? "L: Other copy of the game" : "",
-            game_model_is_enabled(menu) ? "Z: Pick up | " : "",
-            is_favorite ? "Remove from favorites" : "Add to favorites"
-        );
+        if (!load_failure_is_shown()) {
+            draw_actions(menu);
+        }
 
         if (boxart != NULL) {
             ui_components_boxart_draw(boxart);
+        }
+        if (load_failure_is_shown()) {
+            load_failure_draw();
         }
     }
 
@@ -551,13 +565,13 @@ static bool load_game (menu_t *menu) {
 
     rom_load_options_t options = { .include_config = true, .include_long_description = false };
     if (rom_config_load_ex(menu->load.rom_path, &menu->load.rom_info, &options) != ROM_OK) {
-        menu_show_error(menu, "The cartridge game of this disk can't be read.\n\nCopy it to the SD card again.");
+        load_failure_show("The cartridge game of this disk can't be read.\n\nCopy it to the SD card again.", true);
         return false;
     }
     start_scene(menu, GAME_SHARE);
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
-        menu_show_error(menu, (char *)pak_error_text(pak_err));
+        load_failure_show(pak_error_text(pak_err), true);
         return false;
     }
 
@@ -566,9 +580,10 @@ static bool load_game (menu_t *menu) {
 
     cart_load_err_t err = cart_load_n64_rom_and_save(menu, draw_game_progress);
     if (err != CART_LOAD_OK) {
-        menu_show_error(menu, cart_load_convert_error_message(err));
+        load_failure_show_cart_error(err);
         return false;
     }
+    cart_load_draw_end();
     return true;
 }
 
@@ -594,9 +609,10 @@ static void set_boot_params (menu_t *menu) {
 }
 
 static void load (menu_t *menu) {
+    menu->flashcart_err = FLASHCART_OK;
     disk_err_t disk_err = fill_slots(menu);
     if (disk_err != DISK_OK) {
-        menu_show_error(menu, convert_disk_error_message(disk_err));
+        load_failure_show(convert_disk_error_message(disk_err), true);
         return;
     }
     progress_done = 0.0f;
@@ -609,7 +625,7 @@ static void load (menu_t *menu) {
         start_scene(menu, 0.0f);
         pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, draw_pak_progress);
         if (pak_err != PAK_OK) {
-            menu_show_error(menu, (char *)pak_error_text(pak_err));
+            load_failure_show(pak_error_text(pak_err), true);
             return;
         }
     }
@@ -618,7 +634,8 @@ static void load (menu_t *menu) {
     if (err != CART_LOAD_OK) {
         // The game alone may be set to start after a reset.
         flashcart_set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU);
-        menu_show_error(menu, cart_load_convert_error_message(err));
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+        load_failure_show_cart_error(err);
         return;
     }
 
@@ -675,6 +692,7 @@ static bool open_bookkeeping_item (menu_t *menu) {
 }
 
 void view_load_disk_init (menu_t *menu) {
+    load_failure_reset();
     step = STEP_METADATA;
     problem[0] = '\0';
     needed_code[0] = '\0';
@@ -723,6 +741,9 @@ void view_load_disk_init (menu_t *menu) {
 }
 
 void view_load_disk_display (menu_t *menu, surface_t *display) {
+    if ((step != STEP_READY || start_requested) && !problem[0]) {
+        screensaver_keep_awake();   // It would stop the search
+    }
     prepare(menu);
     bool shown = false;
     if (menu->next_mode == MENU_MODE_LOAD_DISK) {
@@ -744,6 +765,12 @@ void view_load_disk_display (menu_t *menu, surface_t *display) {
     if (start_requested && step == STEP_READY && !problem[0] && menu->next_mode == MENU_MODE_LOAD_DISK) {
         start_requested = false;
         load(menu);
+        if (menu->next_mode == MENU_MODE_LOAD_DISK) {
+            // It failed. The page says why.
+            game_viewer_close();
+            launch_scene_end();
+            in_3d = false;
+        }
     }
 
     if (menu->next_mode != MENU_MODE_LOAD_DISK) {

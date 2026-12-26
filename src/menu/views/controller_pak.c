@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "pak_ui.h"
 #include "views.h"
@@ -89,7 +90,7 @@ static void process (menu_t *menu) {
 
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.go_left || menu->actions.go_right) {
         pak_ui_reader_move(menu->actions.go_right ? 1 : -1);
         selected = 0;
@@ -131,7 +132,7 @@ static void draw_question (void) {
         );
     } else if (asked == TASK_ERASE) {
         ui_components_messagebox_draw(
-            "Erase the pak in controller %d?\n\n"
+            "Erase the Controller Pak in controller %d?\n\n"
             "This deletes %s. The Controller Pak is backed up to the SD card first.\n\n"
             "A: Erase        B: Cancel",
             reader->port + 1, pak_ui_count_saves(reader->contents.count)
@@ -188,7 +189,7 @@ static void draw (surface_t *d) {
     ui_components_context_menu_draw(&options_menu);
     draw_question();
     if (message[0]) {
-        ui_components_messagebox_draw("%s\n\nA: Continue", message);
+        ui_components_messagebox_draw("%s\n\nA: OK", message);
     }
     canvas_show();
 }
@@ -244,6 +245,9 @@ void view_controller_pak_display (menu_t *menu, surface_t *display) {
     pak_ui_reader_poll();
     if (selected >= pak_ui_reader()->contents.count) {
         selected = 0;
+    }
+    if (asked || pak_ui_reader()->state == PAK_SLOT_READING) {
+        screensaver_keep_awake();
     }
     process(menu);
     draw(display);

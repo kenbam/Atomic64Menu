@@ -3,7 +3,6 @@
 #include "settings.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
-#include "utils/safe_file.h"
 
 
 static char *settings_path = NULL;
@@ -16,6 +15,9 @@ static settings_t init = {
     .pal60_compatibility_mode = true,
     .force_progressive_scan = false,
     .show_protected_entries = false,
+    .start_on = START_ON_DISCOVER,
+    .last_tab = 0,
+    .emulator_game = "",
     .default_directory = "/",
     .use_saves_folder = true,
     .show_saves_folder = false,
@@ -27,6 +29,7 @@ static settings_t init = {
     .text_panel_alpha = 112,
     .objects_3d_enabled = true,
     .soundfx_enabled = false,
+    .background_file = "",
     .bgm_file = "",
     .screensaver_style = SCREENSAVER_STYLE_DVD,
     .screensaver_logo_file = "",
@@ -67,31 +70,30 @@ static uint64_t last_change_us;
 /** The file is there but could not be read, so it must not be replaced with defaults. */
 static bool load_failed = false;
 
-static void load_string (char **setting, mini_t *ini, const char *group, const char *id, const char *fallback) {
-    char *value = strdup(mini_get_string(ini, group, id, fallback));
-    if (value) {
+void settings_set_string (char **setting, const char *value) {
+    char *copy = strdup(value);
+    if (copy) {
         free(*setting);
-        *setting = value;
+        *setting = copy;
     }
 }
 
-void settings_load (settings_t *settings) {
-    if (!settings_path) {
-        return;
-    }
+static void load_string (char **setting, mini_t *ini, const char *group, const char *id, const char *fallback) {
+    settings_set_string(setting, mini_get_string(ini, group, id, fallback));
+}
 
-    mini_t *ini = ini_load(settings_path);
-    load_failed = !ini && !file_is_missing(settings_path);
-    if (!ini) {
-        settings_save(&init);
-    }
-
+/** Without a file, everything gets its default. */
+static void read_settings (settings_t *settings, mini_t *ini) {
     settings->schema_revision = mini_get_int(ini, "menu", "schema_revision", init.schema_revision);
     settings->first_run = mini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled = mini_get_bool(ini, "menu", "pal60", init.pal60_enabled); // TODO: consider changing file setting name
     settings->pal60_compatibility_mode = mini_get_bool(ini, "menu", "pal60_compatibility_mode", init.pal60_compatibility_mode);
     settings->force_progressive_scan = mini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
     settings->show_protected_entries = mini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
+    // Whoever used the menu before the setting existed started in the files.
+    settings->start_on = mini_get_int(ini, "menu", "start_on", ini ? START_ON_LAST_TAB : init.start_on);
+    settings->last_tab = mini_get_int(ini, "menu", "last_tab", init.last_tab);
+    load_string(&settings->emulator_game, ini, "menu", "emulator_game", init.emulator_game);
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
@@ -109,6 +111,7 @@ void settings_load (settings_t *settings) {
     settings->text_panel_alpha = (uint8_t)text_panel_alpha;
     settings->objects_3d_enabled = mini_get_bool(ini, "menu", "objects_3d_enabled", init.objects_3d_enabled);
     settings->soundfx_enabled = mini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
+    load_string(&settings->background_file, ini, "menu", "background_file", init.background_file);
     load_string(&settings->bgm_file, ini, "menu", "bgm_file", init.bgm_file);
     settings->screensaver_style = mini_get_int(ini, "menu", "screensaver_style", init.screensaver_style);
     if (settings->screensaver_style < SCREENSAVER_STYLE_DVD || settings->screensaver_style > SCREENSAVER_STYLE_MYSTIFY) {
@@ -151,7 +154,19 @@ void settings_load (settings_t *settings) {
     }
     settings->selected_row_shimmer_enabled = mini_get_bool(ini, "menu_beta_flag", "selected_row_shimmer_enabled", init.selected_row_shimmer_enabled);
     settings->rumble_enabled = mini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
+}
 
+void settings_load (settings_t *settings) {
+    if (!settings_path) {
+        return;
+    }
+
+    mini_t *ini = ini_load(settings_path);
+    load_failed = !ini && !file_is_missing(settings_path);
+    if (!ini) {
+        settings_save(&init);
+    }
+    read_settings(settings, ini);
     mini_free(ini);
 }
 
@@ -179,6 +194,9 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu", "pal60_compatibility_mode", settings->pal60_compatibility_mode);
     mini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
     mini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
+    mini_set_int(ini, "menu", "start_on", settings->start_on);
+    mini_set_int(ini, "menu", "last_tab", settings->last_tab);
+    mini_set_string(ini, "menu", "emulator_game", settings->emulator_game);
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
@@ -190,6 +208,7 @@ void settings_save (settings_t *settings) {
     mini_set_int(ini, "menu", "text_panel_alpha", settings->text_panel_alpha);
     mini_set_bool(ini, "menu", "objects_3d_enabled", settings->objects_3d_enabled);
     mini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
+    mini_set_string(ini, "menu", "background_file", settings->background_file);
     mini_set_string(ini, "menu", "bgm_file", settings->bgm_file ? settings->bgm_file : "");
     mini_set_int(ini, "menu", "screensaver_style", settings->screensaver_style);
     mini_set_string(ini, "menu", "screensaver_logo_file", settings->screensaver_logo_file ? settings->screensaver_logo_file : "");
@@ -221,10 +240,11 @@ void settings_save (settings_t *settings) {
     mini_free(ini);
 }
 
-void settings_reset_to_defaults() {
-    if (!settings_path) {
-        return;
-    }
-    save_pending = false;
-    safe_file_remove(settings_path);
+void settings_reset (settings_t *settings) {
+    // The saves stay where they are, so the menu has to look in the same place.
+    bool use_saves_folder = settings->use_saves_folder;
+    read_settings(settings, NULL);
+    settings->use_saves_folder = use_saves_folder;
+    settings->first_run = false;
+    settings_save(settings);
 }

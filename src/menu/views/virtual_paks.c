@@ -9,6 +9,7 @@
 
 #include <libdragon.h>
 
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../virtual_pak.h"
 #include "pak_file.h"
@@ -83,8 +84,7 @@ static void process_pending (menu_t *menu) {
 
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->virtual_pak_later = true;
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.options) {
         ask_give_up = true;
         sound_play_effect(SFX_SETTING);
@@ -117,7 +117,7 @@ static void process_list (menu_t *menu) {
         }
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.enter && count > 0) {
         char path[512];
         char title[128];
@@ -180,7 +180,7 @@ static void draw_list (void) {
         );
     }
     if (message[0]) {
-        ui_components_messagebox_draw("%s\n\nA: Continue", message);
+        ui_components_messagebox_draw("%s\n\nA: OK", message);
     }
 }
 
@@ -205,6 +205,9 @@ void view_virtual_paks_deinit (menu_t *menu) {
 }
 
 void view_virtual_paks_display (menu_t *menu, surface_t *display) {
+    if (ask_delete || ask_give_up) {
+        screensaver_keep_awake();
+    }
     if (pending) {
         process_pending(menu);
     } else {
@@ -227,7 +230,7 @@ void view_virtual_paks_display (menu_t *menu, surface_t *display) {
         last_error = virtual_pak_finish(menu->current_time, pak_ui_progress);
         if (last_error == PAK_OK) {
             sound_play_effect(SFX_ENTER);
-            menu->next_mode = MENU_MODE_BROWSER;
+            menu->next_mode = menu->tab;
         } else {
             sound_play_effect(SFX_ERROR);
         }

@@ -43,6 +43,32 @@ static void pi_dma_write_data (void *src, void *dst, size_t length) {
     memcpy(rom + address, src, length);
 }
 
+static char renamed_to[256];
+static const char *existing = "";
+
+static char *file_basename (char *path) {
+    return strrchr(path, '/') + 1;
+}
+
+static int64_t file_get_size (char *path) {
+    return -1;
+}
+
+static bool directory_create (char *path) {
+    assert(strcmp(path, "sd:/menu/mods/0123456789ABCDEF") == 0);
+    return false;
+}
+
+static bool file_is_missing (const char *path) {
+    return strcmp(path, existing) != 0;
+}
+
+static bool file_rename (const char *old_path, const char *new_path) {
+    assert(strcmp(old_path, "sd:/A/My Hack.ips") == 0);
+    strcpy(renamed_to, new_path);
+    return true;
+}
+
 static bool file_exists (char *path) {
     return strcmp(path, "sd:/menu/mods/0123456789ABCDEF/Full.z64") == 0;
 }
@@ -57,11 +83,20 @@ static void put (uint32_t value, int bytes) {
     }
 }
 
+static float last_progress;
+
+static void note_progress (float progress) {
+    assert(progress >= last_progress && progress <= 1.0f);
+    last_progress = progress;
+}
+
 static rom_mod_err_t run (void) {
     static uint8_t data[PAGE_SIZE] __attribute__((aligned(16)));
     page_t page = { .data = data };
+    long size = ftell(file);
     rewind(file);
-    rom_mod_err_t err = apply(file, &page);
+    last_progress = 0.0f;
+    rom_mod_err_t err = apply(file, &page, size, note_progress);
     fclose(file);
     return err;
 }
@@ -127,6 +162,15 @@ int main (void) {
     free(path);
     assert(!rom_mod_get_rom_path("sd:/", 0x0123456789ABCDEF, "zelda"));
     free(names);
-    assert(rom_mod_apply("/nowhere/", 1, "x") == ROM_MOD_ERR_MISSING);
+
+    rom_mod_name_t name;
+    assert(rom_mod_add("sd:/", 0x0123456789ABCDEF, "sd:/A/My Hack.ips", name));
+    assert(strcmp(name, "My Hack") == 0 && strcmp(renamed_to, "sd:/menu/mods/0123456789ABCDEF/My Hack.ips") == 0);
+    existing = renamed_to;
+    assert(!rom_mod_add("sd:/", 0x0123456789ABCDEF, "sd:/A/My Hack.ips", name));
+    // The complete ROM of the same mod
+    existing = "sd:/menu/mods/0123456789ABCDEF/My Hack.z64";
+    assert(!rom_mod_add("sd:/", 0x0123456789ABCDEF, "sd:/A/My Hack.ips", name));
+    assert(rom_mod_apply("/nowhere/", 1, "x", NULL) == ROM_MOD_ERR_MISSING);
     return 0;
 }

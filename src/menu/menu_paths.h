@@ -15,5 +15,6 @@
 #define MENU_DIR_MUSIC          "menu/music"
 #define MENU_DIR_BACKGROUND     "menu/background"
 #define MENU_DIR_VIRTUAL_PAKS   "menu/virtual_paks"
+#define MENU_DIR_SAVE_HISTORY   "menu/save_history"
 
 #endif

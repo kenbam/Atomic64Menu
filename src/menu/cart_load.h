@@ -11,6 +11,7 @@
 #include "flashcart/flashcart.h"
 #include "menu_state.h"
 #include "rom_info.h"
+#include "save_history.h"
 
 #ifndef SAVE_DIRECTORY_NAME
 #define SAVE_DIRECTORY_NAME "saves"
@@ -24,6 +25,7 @@ typedef enum {
     CART_LOAD_ERR_ROM_LOAD_FAIL,
     /** @brief Failed to load the save correctly. */
     CART_LOAD_ERR_SAVE_LOAD_FAIL,
+    CART_LOAD_ERR_SAVE_UNFINISHED,
     /** @brief Failed to set the next boot mode. */
     CART_LOAD_ERR_BOOT_MODE_FAIL,
     /** @brief The 64DD is available for use. */
@@ -76,8 +78,17 @@ typedef enum {
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
 
+/** @brief Draw the end of the progress. Until then the progress goes on whenever the menu reads or writes the card. */
+void cart_load_draw_end (void);
+
 /** @brief Path of the save file of the chosen ROM. Each mod has its own. The caller frees it. */
 path_t *cart_load_get_save_path (menu_t *menu);
+
+/** @brief Describe the save of the chosen ROM for save_history.h. Returns false if it has none. */
+bool cart_load_get_save (menu_t *menu, game_save_t *save);
+
+/** @brief The same for the game that is selected in the browser and runs in an emulator. */
+bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save);
 
 /**
  * @brief Load an N64 ROM and its save data.

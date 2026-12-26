@@ -53,9 +53,6 @@ static void process (menu_t *menu) {
             show_message = false;
             image_set_as_background = true;
             menu->next_mode = MENU_MODE_BROWSER;
-            if (menu->browser.picker == BROWSER_PICKER_BACKGROUND) {
-                view_browser_close_picker(menu);
-            }
         } else {
             show_message = true;
         }
@@ -87,8 +84,6 @@ static void draw (menu_t *menu, surface_t *d) {
                 "Use this picture as background?\n\n"
                 "A: Use        B: Cancel"
             );
-        } else if (image_set_as_background) {
-            ui_components_messagebox_draw("Saving the background...");
         } else if (get_ticks_ms() < hint_until_ms) {
             ui_components_box_draw(VISIBLE_AREA_X0, HINT_Y, VISIBLE_AREA_X1, HINT_Y + 28, RGBA32(0x00, 0x00, 0x00, 0xFF));
             canvas_line(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, HINT_Y + 5, VISIBLE_AREA_WIDTH, "A: Use as background        B: Back", NULL);
@@ -120,9 +115,9 @@ static void deinit (menu_t *menu) {
 
     if (image) {
         if (image_set_as_background) {
-            if (!ui_components_background_replace_image(image)) {
-                menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
-            }
+            ui_components_background_replace_image(image);
+            settings_set_string(&menu->settings.background_file, menu->browser.entry->name);
+            settings_save_soon();
         } else {
             rspq_wait(); // The last frame may still be drawing it
             surface_free(image);

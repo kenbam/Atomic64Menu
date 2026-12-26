@@ -3,7 +3,9 @@
 
 static void free_strings (settings_t *settings) {
     free(settings->default_directory);
+    free(settings->emulator_game);
     free(settings->bgm_file);
+    free(settings->background_file);
     free(settings->screensaver_logo_file);
 }
 
@@ -16,17 +18,18 @@ int main (void) {
 
     // First boot creates the file with defaults.
     settings_load(&settings);
-    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30);
+    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30 && settings.start_on == START_ON_DISCOVER);
     char *text = read_file("config.ini");
     CHECK(text && strstr(text, "screensaver_wait_seconds=30\n"));
     free(text);
 
     // 5 minutes doesn't fit in 8 bits. Loading twice doesn't leak the strings.
     settings.first_run = false;
+    settings_set_string(&settings.emulator_game, "sd:/NES/Game.nes");
     settings.screensaver_wait_seconds = 300;
     settings_save(&settings);
     settings_load(&settings);
-    CHECK(settings.screensaver_wait_seconds == 300);
+    CHECK(settings.screensaver_wait_seconds == 300 && strcmp(settings.emulator_game, "sd:/NES/Game.nes") == 0);
 
     // Several changes in a row are saved once, a second after the last or when asked.
     char *before = read_file("config.ini");
@@ -61,6 +64,8 @@ int main (void) {
     settings_load(&settings);
     CHECK(settings.screensaver_style == SCREENSAVER_STYLE_PIPES && !settings.screensaver_crt_border);
     CHECK(settings.screensaver_wait_seconds == 90);
+    // Nothing changes by itself for somebody who used the menu before.
+    CHECK(settings.start_on == START_ON_LAST_TAB && settings.last_tab == 0);
     settings_save(&settings);
     char *rewritten = read_file("config.ini");
     CHECK(!strstr(rewritten, "screensaver_margin") && !strstr(rewritten, "smooth_mode"));
@@ -74,9 +79,14 @@ int main (void) {
     settings_load(&settings);
     CHECK(!settings.first_run && settings.screensaver_wait_seconds == 300);
 
-    settings_reset_to_defaults();
+    // The defaults count at once, and a later save doesn't bring the old values back.
+    settings.use_saves_folder = false;
+    settings_reset(&settings);
+    CHECK(!settings.use_saves_folder);
+    CHECK(settings.screensaver_wait_seconds == 30 && strcmp(settings.default_directory, "/") == 0);
+    settings_save(&settings);
     settings_load(&settings);
-    CHECK(settings.first_run);
+    CHECK(settings.screensaver_wait_seconds == 30 && !settings.first_run);
 
     // A file that can't be read is not replaced with defaults.
     break_file("config.ini");

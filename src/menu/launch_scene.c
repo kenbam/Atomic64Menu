@@ -18,6 +18,7 @@
 #include "game_viewer.h"
 #include "launch_scene.h"
 #include "sound.h"
+#include "ui_components/constants.h"
 #include "utils/utils.h"
 
 #define FRAME_MS        (24)        // Between two frames, for loading
@@ -27,6 +28,10 @@
 #define HOVER           (12.0f)     // Between the cartridge and the slot, in millimeters
 #define DISK_HOVER      (DRIVE_FRONT_Z - DRIVE_SLOT_Z + 2.0f)
 #define DISK_INSIDE_Z   (DRIVE_SLOT_Z + 1.0f - (DISK_LENGTH / 2))
+#define TITLE_Y         (380)       // Below the console
+#define DISK_TITLE_Y    (416)       // Below the disk
+#define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
+#define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define PICTURE_WIDTH   (256)
 #define PICTURE_HEIGHT  (184)
 
@@ -55,6 +60,7 @@ static view_t view;
 static item_t cartridge;
 static item_t disk;
 static char *title = NULL;
+static char *mod = NULL;            // Below the title
 static float disk_start;            // The progress at which the disk goes in
 static uint64_t started;            // In milliseconds. Copying a large pak takes longer than a tick counter lasts.
 static uint64_t last_frame;
@@ -125,6 +131,7 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     }
     game_model_load_images(cartridge.model);
     const char *name = menu->load.rom_info.metadata.name;
+    mod = strdup(menu->load.rom_info.settings.mod);
     return begin(name[0] ? name : path_last_get(menu->load.rom_path));
 }
 
@@ -177,6 +184,8 @@ void launch_scene_end (void) {
     cartridge = disk = (item_t) { 0 };
     free(title);
     title = NULL;
+    free(mod);
+    mod = NULL;
     console_model_free();
     drive_model_free();
     if (picture.buffer) {
@@ -317,12 +326,9 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     if (disk.model && t < 1.0f) {
         rspq_block_run(disk_drawing);
     }
-    if (disk.model) {
-        // The disk is where the name of a cartridge game would be.
-        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s\n%s", title ? title : "", message ? message : "");
-    } else {
-        ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM, "%s\n%s", title ? title : "", message ? message : "");
-    }
+    int title_y = disk.model ? DISK_TITLE_Y : TITLE_Y;
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, TEXT_X, title_y, TEXT_WIDTH, title ? title : "", NULL);
+    canvas_line(message ? STL_DEFAULT : STL_YELLOW, ALIGN_CENTER, TEXT_X, title_y + 20, TEXT_WIDTH, message ? message : mod ? mod : "", NULL);
     draw_percent(&console, progress);
     rdpq_detach_show();
 }
@@ -353,11 +359,7 @@ void launch_scene_draw_waiting (const char *message) {
 
 void launch_scene_draw_progress (float progress) {
     bool last = progress >= 1.0f;
-    if (running && !loading) {
-        // Nothing mixes the music while the game loads.
-        loading = true;
-        sound_music_fade_out();
-    }
+    loading = true;
     // The game starts right after the end, so the click has to come a little earlier.
     if (progress >= 0.85f && !clicked) {
         clicked = true;
