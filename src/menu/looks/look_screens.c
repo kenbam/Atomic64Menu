@@ -831,6 +831,10 @@ component_rect_t look_draw_game (const look_game_t *game) {
         snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : look->game_name ? genre : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
         hook = library_index_text(info->hook);
     }
+    // Opened from the grid, its cover was never loaded for the library.
+    if (game->game >= 0 && game->art && !game->is_photo && surface_get_format(game->art) == FMT_RGBA16) {
+        look_learn_color(game->game, game->art);
+    }
     step_motion(game->game, 1);
     if (look->sign) {
         look->sign(genre, game->is_favorite);

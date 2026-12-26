@@ -659,7 +659,7 @@ static void color_from_tile (const look_grid_tile_t *tile, float shown_for) {
         index = tile->index;
         image = tile->image;
         bool has_color = image && !tile->is_folder && surface_get_format(image) == FMT_RGBA16;
-        color = has_color ? look_image_color(image) : look_color(-1, tile->name);
+        color = has_color ? look_learn_color(tile->game, image) : look_color(-1, tile->name);
     }
     want_color(color, image || !tile->is_loading || shown_for > 0.4f);
 }
