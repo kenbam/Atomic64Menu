@@ -23,6 +23,7 @@ run test_settings src/menu/settings.c
 run test_playtime src/menu/playtime.c
 run test_bookkeeping src/menu/bookkeeping.c src/menu/path.c
 run test_emulator_save src/menu/emulator_save.c
+run test_pak_image src/menu/pak_image.c
 # The simulated power cuts jump out of functions, which leaks.
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak src/menu/virtual_pak.c src/menu/path.c
 run test_rom_info src/menu/rom_info.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c

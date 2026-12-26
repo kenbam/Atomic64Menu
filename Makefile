@@ -85,6 +85,7 @@ SRCS = \
 	menu/settings.c \
 	menu/sound.c \
 	menu/ui_clock.c \
+	menu/pak_image.c \
 	menu/virtual_pak.c \
 	menu/ui_components/background.c \
 	menu/ui_components/boxart.c \
