@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "disk_info.h"
 #include "utils/fs.h"
@@ -22,6 +23,8 @@
 
 #define SYSTEM_DATA_LBA_COUNT               (8)
 #define DISK_ID_LBA_COUNT                   (2)
+
+#define DISK_IMAGE_SIZE                     (64931840)
 
 #define DEV_SYSTEM_DATA_SECTOR_LENGTH       (192)
 #define RETAIL_SYSTEM_DATA_SECTOR_LENGTH    (232)
@@ -96,6 +99,26 @@ static bool verify_system_data_lba (uint8_t *buffer) {
     );
 }
 
+/** Get the region from the start of a system data LBA. */
+static bool get_region (const uint8_t *buffer, disk_region_t *region, int *sector_length) {
+    switch ((uint32_t)GET_U32(&buffer[0])) {
+        case REGION_ID_DEVELOPMENT:
+            *region = DISK_REGION_DEVELOPMENT;
+            *sector_length = DEV_SYSTEM_DATA_SECTOR_LENGTH;
+            return true;
+        case REGION_ID_JAPANESE:
+            *region = DISK_REGION_JAPANESE;
+            *sector_length = RETAIL_SYSTEM_DATA_SECTOR_LENGTH;
+            return true;
+        case REGION_ID_USA:
+            *region = DISK_REGION_USA;
+            *sector_length = RETAIL_SYSTEM_DATA_SECTOR_LENGTH;
+            return true;
+        default:
+            return false;
+    }
+}
+
 /**
  * @brief Set the defect tracks for the disk.
  * 
@@ -154,6 +177,7 @@ static void update_bad_system_area_lbas (disk_info_t *disk_info) {
  */
 static disk_err_t load_and_verify_system_data_lba (FILE *f, disk_info_t *disk_info) {
     uint8_t buffer[SYSTEM_AREA_LBA_LENGTH];
+    disk_region_t region;
     int sector_length;
 
     bool valid_system_data_lba_found = false;
@@ -165,26 +189,15 @@ static disk_err_t load_and_verify_system_data_lba (FILE *f, disk_info_t *disk_in
             return DISK_ERR_IO;
         }
 
-        switch (GET_U32(&buffer[0])) {
-            case REGION_ID_DEVELOPMENT:
-                disk_info->region = DISK_REGION_DEVELOPMENT;
-                sector_length = DEV_SYSTEM_DATA_SECTOR_LENGTH;
-                break;
-            case REGION_ID_JAPANESE:
-                disk_info->region = DISK_REGION_JAPANESE;
-                sector_length = RETAIL_SYSTEM_DATA_SECTOR_LENGTH;
-                break;
-            case REGION_ID_USA:
-                disk_info->region = DISK_REGION_USA;
-                sector_length = RETAIL_SYSTEM_DATA_SECTOR_LENGTH;
-                break;
-            default:
-                disk_info->bad_system_area_lbas[lba] = true;
-                continue;
+        if (!get_region(buffer, &region, &sector_length)) {
+            disk_info->bad_system_area_lbas[lba] = true;
+            continue;
         }
 
         if (verify_system_area_lba(buffer, sector_length) && verify_system_data_lba(buffer) && set_defect_tracks(buffer, disk_info)) {
             valid_system_data_lba_found = true;
+            // Only from a valid copy: an empty one starts like a development disk.
+            disk_info->region = region;
             disk_info->disk_type = (buffer[5] & 0x0F);
         } else {
             disk_info->bad_system_area_lbas[lba] = true;
@@ -225,6 +238,68 @@ static disk_err_t load_and_verify_disk_id_lba (FILE *f, disk_info_t *disk_info) 
     return valid_disk_id_lba_found ? DISK_OK : DISK_ERR_INVALID;
 }
 
+/** Open a disk image. A short one would leave part of the disk mapped to whatever was in memory. */
+static FILE *open_image (path_t *path, disk_err_t *err) {
+    struct stat st;
+    if (stat(path_get(path), &st) != 0) {
+        *err = DISK_ERR_NO_FILE;
+        return NULL;
+    }
+    if (st.st_size < DISK_IMAGE_SIZE) {
+        *err = DISK_ERR_INVALID;
+        return NULL;
+    }
+    FILE *f = fopen(path_get(path), "rb");
+    *err = f ? DISK_OK : DISK_ERR_NO_FILE;
+    if (f) {
+        setbuf(f, NULL);
+    }
+    return f;
+}
+
+static bool read_sector (FILE *f, int lba, uint8_t *buffer) {
+    return fseek(f, SYSTEM_AREA_LBA_LENGTH * lba, SEEK_SET) == 0 && fread(buffer, FS_SECTOR_SIZE, 1, f) == 1;
+}
+
+disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info) {
+    // Retail disks have a copy in the first one, development disks in the second.
+    static const int lbas[] = { 0, 2 };
+    uint8_t buffer[FS_SECTOR_SIZE] __attribute__((aligned(16)));
+    disk_err_t err;
+
+    memset(disk_info, 0, sizeof(*disk_info));
+    FILE *f = open_image(path, &err);
+    if (!f) {
+        return err;
+    }
+
+    bool found = false;
+    for (int i = 0; i < 2 && !found; i++) {
+        int sector_length;
+        if (!read_sector(f, lbas[i], buffer)) {
+            err = DISK_ERR_IO;
+            break;
+        }
+        found = get_region(buffer, &disk_info->region, &sector_length) && verify_system_data_lba(buffer) &&
+            memcmp(buffer, &buffer[sector_length], sector_length) == 0;
+        disk_info->disk_type = buffer[5] & 0x0F;
+    }
+    if (found && !read_sector(f, disk_id_lbas[1], buffer)) {
+        err = DISK_ERR_IO;
+    }
+    fclose(f);
+    if (err != DISK_OK) {
+        return err;
+    }
+    if (!found || memcmp(buffer, &buffer[SYSTEM_AREA_SECTOR_LENGTH], SYSTEM_AREA_SECTOR_LENGTH) != 0) {
+        // One of the copies is damaged, so look at all of them.
+        return disk_info_load(path, disk_info);
+    }
+    memcpy(disk_info->id, buffer, sizeof(disk_info->id));
+    disk_info->version = buffer[4];
+    return DISK_OK;
+}
+
 /**
  * @brief Load the disk information from the specified path.
  * 
@@ -233,17 +308,14 @@ static disk_err_t load_and_verify_disk_id_lba (FILE *f, disk_info_t *disk_info) 
  * @return disk_err_t Error code.
  */
 disk_err_t disk_info_load (path_t *path, disk_info_t *disk_info) {
-    FILE *f;
     disk_err_t err;
 
-    for (int i = 0; i < SYSTEM_AREA_LBA_COUNT; i++) {
-        disk_info->bad_system_area_lbas[i] = false;
-    }
+    memset(disk_info, 0, sizeof(*disk_info));
 
-    if ((f = fopen(path_get(path), "rb")) == NULL) {
-        return DISK_ERR_NO_FILE;
+    FILE *f = open_image(path, &err);
+    if (!f) {
+        return err;
     }
-    setbuf(f, NULL);
     if ((err = load_and_verify_system_data_lba(f, disk_info)) != DISK_OK) {
         fclose(f);
         return err;

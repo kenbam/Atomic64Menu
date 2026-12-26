@@ -78,6 +78,11 @@ static int bookkeeping_compute_start_index(int selected_logical, int visible_ent
 }
 
 
+static bool is_disk_path(const char *path) {
+    static const char *extensions[] = { "ndd", NULL };
+    return path && file_has_extensions((char *)path, extensions);
+}
+
 static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
     if (!menu || !entry) {
         return false;
@@ -287,7 +292,13 @@ static void process(menu_t *menu) {
     } else if (menu->actions.enter && item_index_valid(selected_item)) {
         if (tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME) {
             playtime_entry_t *entry = playtime_ranked[selected_item];
-            if (entry && resolve_playtime_entry_path(menu, entry) && entry->path) {
+            if (entry && is_disk_path(entry->path)) {
+                path_free(menu->load.disk_path);
+                menu->load.disk_path = path_create(entry->path);
+                menu->load.back_mode = MENU_MODE_PLAYTIME;
+                menu->next_mode = MENU_MODE_LOAD_DISK;
+                sound_play_effect(SFX_ENTER);
+            } else if (entry && resolve_playtime_entry_path(menu, entry) && entry->path) {
                 if (menu->load.rom_path) {
                     path_free(menu->load.rom_path);
                 }

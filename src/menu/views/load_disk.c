@@ -1,43 +1,105 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../bookkeeping.h"
 #include "../cart_load.h"
 #include "../disk_info.h"
-#include "boot/boot.h"
+#include "../disk_library.h"
+#include "../disk_match.h"
+#include "../disk_pairs.h"
+#include "../playtime.h"
+#include "../rom_info.h"
+#include "../rom_metadata.h"
 #include "../sound.h"
+#include "../ui_components/constants.h"
+#include "boot/boot.h"
+#include "utils/fs.h"
 #include "views.h"
-#include "../bookkeeping.h"
 
+#define TITLE_HEIGHT    (54)
+
+/** One of these per frame, some take many frames. */
+typedef enum {
+    STEP_FIND_DISK,     // Only when the disk is not where it was
+    STEP_METADATA,
+    STEP_CHECK,
+    STEP_KNOWN_GAME,
+    STEP_FIND_GAME,
+    STEP_FIND_GAME_ANYWHERE,
+    STEP_FIND_SET,
+    STEP_READY,
+} step_t;
+
+static step_t step;
+static bool start_requested;
+static menu_mode_t back_mode;
+static char problem[256];               // What is missing, empty if the disk can start
+
+static disk_info_t disk;
+static char disk_title[ROM_METADATA_NAME_LENGTH];
+static char disk_description[ROM_METADATA_SHORT_DESC_LENGTH];
 static component_boxart_t *boxart;
-static char *disk_filename;
+
+static char needed_code[5];             // Game code of the cartridge game, empty if there is none
+static char needed_title[64];
+static path_t *game;                    // NULL until it is found
+static bool has_other_game;
+
+static path_t *set[DISK_SET_MAX - 1];   // The disks after this one
+static int set_count;
+static bool search_done;                // Everything on the card is known
+
+static bookkeeping_item_t *moved_item;  // History or favorite with the old path of the disk
+
 
 static char *convert_disk_error_message (disk_err_t err) {
     switch (err) {
-        case DISK_ERR_IO: return "I/O error during loading 64DD disk information";
-        case DISK_ERR_NO_FILE: return "Couldn't open 64DD disk file";
-        case DISK_ERR_INVALID: return "Invalid 64DD disk file";
-        default: return "Unknown disk info load error";
+        case DISK_ERR_IO: return "The disk image could not be read.\nIs the SD card okay?";
+        case DISK_ERR_NO_FILE: return "The disk image could not be opened";
+        case DISK_ERR_INVALID: return "This is not a complete 64DD disk image.\nIt has to be an .ndd file of 64,931,840 bytes.";
+        default: return "Unknown disk error";
     }
 }
 
-static char *convert_rom_error_message (rom_err_t err) {
-    switch (err) {
-        case ROM_ERR_LOAD_IO: return "I/O error during loading ROM information and/or options";
-        case ROM_ERR_SAVE_IO: return "I/O error during storing ROM options";
-        case ROM_ERR_NO_FILE: return "Couldn't open ROM file";
-        default: return "Unknown ROM info load error";
+/** Copy the file name without its extension, and without region and other tags if `short_name` is set. */
+static void copy_name (char *out, size_t size, const char *path, bool short_name) {
+    snprintf(out, size, "%s", file_basename((char *)path));
+    char *end = strrchr(out, '.');
+    if (end && end != out) {
+        *end = '\0';
+    }
+    if (short_name) {
+        for (char *c = out + 1; out[0] && *c; c++) {
+            if (c[0] == ' ' && (c[1] == '(' || c[1] == '[')) {
+                *c = '\0';
+                break;
+            }
+        }
     }
 }
 
-static char *format_disk_region (disk_region_t region) {
-    switch (region) {
-        case DISK_REGION_DEVELOPMENT: return "Development";
-        case DISK_REGION_JAPANESE: return "Japan";
-        case DISK_REGION_USA: return "USA";
-        default: return "Unknown";
+static const char *region_name (char code) {
+    switch (code) {
+        case 'J': return " (Japan)";
+        case 'E': return " (USA)";
+        default: return "";
     }
 }
 
+static void set_game (const char *path) {
+    path_t *found = path ? path_create(path) : NULL;    // `path` may be the current one
+    path_free(game);
+    game = found;
+}
+
+/** Once the user has pressed A, smooth music is all that counts. */
+static int waiting_budget (void) {
+    return start_requested ? DISK_LIBRARY_HURRY_US : DISK_LIBRARY_WAITING_US;
+}
 
 static void add_favorite (menu_t *menu, void *arg) {
-    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.disk_slots.primary.disk_path, menu->load.rom_path, BOOKKEEPING_TYPE_DISK);
+    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.disk_path, game, BOOKKEEPING_TYPE_DISK);
 }
 
 static component_context_menu_t options_context_menu = { .list = {
@@ -46,285 +108,546 @@ static component_context_menu_t options_context_menu = { .list = {
 }};
 
 
+static void load_metadata (menu_t *menu) {
+    rom_info_t *info = disk.id[0] ? calloc(1, sizeof(rom_info_t)) : NULL;
+    if (!info) {
+        return;
+    }
+    memcpy(info->game_code, disk.id, sizeof(info->game_code));
+    rom_metadata_load(menu->load.disk_path, info, false);
+    if (info->metadata.name[0]) {
+        snprintf(disk_title, sizeof(disk_title), "%s", info->metadata.name);
+    }
+    snprintf(disk_description, sizeof(disk_description), "%s", info->metadata.short_desc);
+    free(info);
+
+    boxart = ui_components_boxart_init(menu->storage_prefix, 0, disk.id, NULL, IMAGE_BOXART_FRONT);
+}
+
+/** Check everything apart from the cartridge game. */
+static void check_requirements (menu_t *menu) {
+    switch (cart_load_64dd_check()) {
+        case CART_LOAD_OK:
+            break;
+        case CART_LOAD_ERR_64DD_PRESENT:
+            snprintf(problem, sizeof(problem), "A 64DD drive is connected to the console. Disconnect it to use disks from the SD card.");
+            return;
+        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND:
+            snprintf(problem, sizeof(problem), "64DD disks need an Expansion Pak. Turn the console off to insert one.");
+            return;
+        default:
+            snprintf(problem, sizeof(problem), "This flashcart can't run 64DD disks.");
+            return;
+    }
+
+    path_t *ipl_path = cart_load_find_64dd_ipl(menu->storage_prefix, disk.region);
+    if (!ipl_path) {
+        const disk_ipl_t *ipl = disk_match_ipl(disk.region);
+        snprintf(problem, sizeof(problem),
+            "The %s 64DD IPL is missing. It is the startup program of the drive. Put it on the SD card as\n/menu/64ddipl/%s",
+            ipl->name, ipl->file_name);
+    }
+    path_free(ipl_path);
+}
+
+static void after_game (void) {
+    step = disk_match_has_set(&disk) ? STEP_FIND_SET : STEP_READY;
+}
+
+static void find_disk (menu_t *menu) {
+    if (!disk_library_poll(menu->storage_prefix, DISK_LIBRARY_WAITING_US)) {
+        return;
+    }
+    const char *found = disk_library_find_moved_disk(path_get(menu->load.disk_path));
+    if (!found) {
+        char message[512];
+        snprintf(message, sizeof(message), "This disk is no longer on the SD card:\n%s", strip_fs_prefix(path_get(menu->load.disk_path)));
+        menu_show_error(menu, message);
+        return;
+    }
+
+    path_free(menu->load.disk_path);
+    menu->load.disk_path = path_create(found);
+    if (moved_item) {
+        path_free(moved_item->primary_path);
+        moved_item->primary_path = path_create(found);
+        bookkeeping_save(&menu->bookkeeping);
+    }
+    disk_err_t err = disk_info_load_label(menu->load.disk_path, &disk);
+    if (err != DISK_OK) {
+        menu_show_error(menu, convert_disk_error_message(err));
+        return;
+    }
+    step = STEP_METADATA;
+}
+
+/** The game may be known from the history, its own page, or the last time. */
+static void find_known_game (menu_t *menu) {
+    if (!disk_match_game_code(&disk, needed_code)) {
+        after_game();
+        return;
+    }
+    const char *title = disk_match_game_title(needed_code);
+    snprintf(needed_title, sizeof(needed_title), "%s%s", title ? title : needed_code, region_name(needed_code[3]));
+
+    if (!game) {
+        set_game(disk_pairs_get_game(path_get(menu->load.disk_path)));
+    }
+    if (game && disk_library_game_fits(path_get(game), &disk)) {
+        after_game();
+        return;
+    }
+    set_game(NULL);
+    step = STEP_FIND_GAME;
+}
+
+static void find_game (menu_t *menu) {
+    if (disk_library_poll(menu->storage_prefix, waiting_budget()) || disk_library_has_perfect_game(&disk)) {
+        set_game(disk_library_find_game(&disk));
+        if (game) {
+            after_game();
+        } else {
+            step = STEP_FIND_GAME_ANYWHERE;
+        }
+    }
+}
+
+static void find_game_anywhere (menu_t *menu) {
+    if (!disk_library_poll_all_roms(menu->storage_prefix, &disk, waiting_budget())) {
+        return;
+    }
+    set_game(disk_library_find_game(&disk));
+    if (!game && !problem[0]) {
+        snprintf(problem, sizeof(problem),
+            "This disk only works together with the cartridge game %s, which is not on the SD card. Put its ROM in any folder.",
+            needed_title);
+    }
+    after_game();
+}
+
+static void clear_set (void) {
+    for (int i = 0; i < set_count; i++) {
+        path_free(set[i]);
+    }
+    set_count = 0;
+}
+
+static void update_set (menu_t *menu) {
+    const char *paths[DISK_SET_MAX - 1];
+    clear_set();
+    set_count = disk_library_find_set(path_get(menu->load.disk_path), &disk, paths, DISK_SET_MAX - 1);
+    for (int i = 0; i < set_count; i++) {
+        set[i] = path_create(paths[i]);
+    }
+}
+
+static void find_set (menu_t *menu) {
+    search_done = disk_library_poll(menu->storage_prefix, waiting_budget());
+    if (search_done || disk_library_likely_folders_done()) {
+        update_set(menu);
+        if (search_done || set_count > 0) {
+            step = STEP_READY;
+        }
+    }
+}
+
+/** There may be another copy of the game, or a disk in an unusual folder. */
+static void finish_search (menu_t *menu) {
+    if (search_done || !(game || disk_match_has_set(&disk))) {
+        return;
+    }
+    search_done = disk_library_poll(menu->storage_prefix, DISK_LIBRARY_BACKGROUND_US);
+    has_other_game = game && disk_library_next_game(&disk, path_get(game)) != NULL;
+    if (search_done && disk_match_has_set(&disk)) {
+        update_set(menu);
+    }
+}
+
+static void prepare (menu_t *menu) {
+    switch (step) {
+        case STEP_FIND_DISK:
+            find_disk(menu);
+            break;
+        case STEP_METADATA:
+            load_metadata(menu);
+            step = STEP_CHECK;
+            break;
+        case STEP_CHECK:
+            check_requirements(menu);
+            step = STEP_KNOWN_GAME;
+            break;
+        case STEP_KNOWN_GAME:
+            find_known_game(menu);
+            break;
+        case STEP_FIND_GAME:
+            find_game(menu);
+            break;
+        case STEP_FIND_GAME_ANYWHERE:
+            find_game_anywhere(menu);
+            break;
+        case STEP_FIND_SET:
+            find_set(menu);
+            break;
+        case STEP_READY:
+            finish_search(menu);
+            break;
+    }
+}
+
+
 static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_context_menu)) {
         return;
     }
 
-    if (menu->actions.enter) {
-        menu->load_pending.disk_file = true;
-        menu->load.combined_disk_rom = false;
-    } else if (menu->actions.lz_context && menu->load.rom_path) {
-        menu->load_pending.disk_file = true;
-        menu->load.combined_disk_rom = true;
-        sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.back) {
+    if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
+        menu->next_mode = back_mode;
+    } else if (step == STEP_FIND_DISK) {
+        return;
+    } else if (menu->actions.enter) {
+        if (problem[0]) {
+            sound_play_effect(SFX_ERROR);
+        } else {
+            start_requested = true;
+        }
+    } else if (menu->actions.lz_context && has_other_game) {
+        const char *next = disk_library_next_game(&disk, path_get(game));
+        if (next) {
+            set_game(next);
+            sound_play_effect(SFX_SETTING);
+        }
     } else if (menu->actions.options) {
         ui_components_context_menu_show(&options_context_menu);
         sound_play_effect(SFX_SETTING);
     }
 }
 
+static void append (char *text, size_t size, const char *format, ...) {
+    size_t length = strlen(text);
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text + length, size - length, format, args);
+    va_end(args);
+}
+
+static void append_status (char *text, size_t size) {
+    if (problem[0]) {
+        append(text, size, "^%02X%s", STL_RED, problem);
+    } else if (step == STEP_FIND_GAME || step == STEP_FIND_GAME_ANYWHERE) {
+        append(text, size, "^%02XLooking for %s%s%s", STL_YELLOW, needed_title,
+            step == STEP_FIND_GAME_ANYWHERE ? " in every ROM on the SD card..." : "...",
+            start_requested ? "\nThe disk starts when it is found." : "");
+    } else if (step == STEP_FIND_SET) {
+        append(text, size, "^%02XLooking for the other disks...", STL_YELLOW);
+    } else if (step == STEP_READY) {
+        append(text, size, "^%02XReady to start", STL_GREEN);
+    } else {
+        append(text, size, "^%02XGetting ready...", STL_YELLOW);
+    }
+    append(text, size, "^%02X\n\n", STL_DEFAULT);
+}
+
+static void draw_details (menu_t *menu) {
+    char text[2048];
+    char name[256];
+    text[0] = '\0';
+
+    append(text, sizeof(text), "^%02X%s", STL_GRAY,
+        disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" :
+        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk for development drives");
+    if (disk.id[0]) {
+        append(text, sizeof(text), ", %.4s", disk.id);
+    }
+    append(text, sizeof(text), "^%02X\n\n", STL_DEFAULT);
+
+    append_status(text, sizeof(text));
+
+    if (game) {
+        copy_name(name, sizeof(name), path_get(game), false);
+        append(text, sizeof(text), "Cartridge game:\n%s\n\n", name);
+    }
+
+    if (set_count > 0) {
+        append(text, sizeof(text), "Disks:\n");
+        for (int i = 0; i <= set_count; i++) {
+            copy_name(name, sizeof(name), path_get(i == 0 ? menu->load.disk_path : set[i - 1]), true);
+            append(text, sizeof(text), "%d. %s\n", i + 1, name);
+        }
+        append(text, sizeof(text), "^%02XTo change disks while playing, press the button on the cartridge to eject, and again to insert the next one.^%02X\n\n",
+            STL_GRAY, STL_DEFAULT);
+    }
+
+    if (disk_description[0]) {
+        append(text, sizeof(text), "%s\n\n", disk_description);
+    }
+
+    if (disk.disk_type != DISK_TYPE_6 && !problem[0]) {
+        append(text, sizeof(text), "^%02XThe game saves into the disk file on the SD card. Let it finish saving before you turn the console off.", STL_GRAY);
+    }
+
+    ui_region_t region = ui_components_content_region_get(false, TITLE_HEIGHT, 0);
+    if (boxart) {
+        region.width = BOXART_X - 12 - region.x;
+    }
+    ui_components_text_draw_in_region(&region, STL_DEFAULT, "%s", text);
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
+    ui_components_layout_draw();
 
-    if (menu->load_pending.disk_file) {
-        ui_components_loader_draw(0.0f, "Loading disk...");
+    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s", disk_title);
+
+    if (step == STEP_FIND_DISK) {
+        ui_region_t region = ui_components_content_region_get(false, TITLE_HEIGHT, 0);
+        ui_components_text_draw_in_region(&region, STL_YELLOW, "The disk was moved. Looking for it...");
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back\n");
     } else {
-        ui_components_layout_draw();
-
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "64DD disk information\n"
-            "\n"
-            "%s",
-            disk_filename
-        );
-
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\n"
-            "%s%s\n",
-            menu->load.rom_path ? "Loaded ROM:\t" : "",
-            menu->load.rom_path ? path_last_get(menu->load.rom_path) : ""
-        );
-
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\n\n\n"
-            "Description:\n\t%s\n",
-            "None."
-        );
-
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n\n\n\n\n\n\n\n\n\n\n\n"
-            " Region:\t\t%s\n"
-            " Unique ID:\t%.4s\n"
-            " Version:\t%hhu\n"
-            " Disk type:\t%d\n"
-            "\n"
-            ,
-            format_disk_region(menu->load.disk_slots.primary.disk_info.region),
-            menu->load.disk_slots.primary.disk_info.id,
-            menu->load.disk_slots.primary.disk_info.version,
-            menu->load.disk_slots.primary.disk_info.disk_type
-        );
+        draw_details(menu);
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Load and run 64DD disk\n"
-            "B: Back\n"
+            "^%02XA: Start^%02X\n"
+            "B: Back\n",
+            problem[0] ? STL_GRAY : STL_DEFAULT, STL_DEFAULT
         );
-
-        if (menu->load.rom_path) {
-            ui_components_actions_bar_text_draw(
-                STL_DEFAULT,
-                ALIGN_RIGHT, VALIGN_TOP,
-                "L: Load with ROM\n"
-                "  R:       Options\n"
-            );
-        } else {
-            ui_components_actions_bar_text_draw(
-                STL_DEFAULT,
-                ALIGN_RIGHT, VALIGN_TOP,
-                "\n"
-                "R:   Options\n"
-            );
-        }
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT,
+            ALIGN_RIGHT, VALIGN_TOP,
+            "%s\n"
+            "R: Options\n",
+            has_other_game ? "L: Other copy of the game" : ""
+        );
 
         if (boxart != NULL) {
             ui_components_boxart_draw(boxart);
         }
-
-        ui_components_context_menu_draw(&options_context_menu);
     }
+
+    ui_components_context_menu_draw(&options_context_menu);
 
     rdpq_detach_show();
 }
 
+static const char *progress_message;
+
 static void draw_progress (float progress) {
-    surface_t *d = (progress >= 1.0f) ? display_get() : display_try_get();
+    // Loading must not wait for the screen, only the last step has to be seen.
+    static uint32_t last_draw = 0;
+    bool done = progress >= 1.0f;
+    if (!done && (uint32_t)TICKS_SINCE(last_draw) < (uint32_t)TICKS_FROM_MS(50)) {
+        return;
+    }
+    surface_t *d = done ? display_get() : display_try_get();
 
     if (d) {
+        last_draw = TICKS_READ();
         rdpq_attach(d, NULL);
-
         ui_components_background_draw();
-        
-        ui_components_loader_draw(progress, "Loading 64DD disk...");
-
+        ui_components_loader_draw(progress, progress_message);
         rdpq_detach_show();
     }
 }
 
-static void load (menu_t *menu) {
-    cart_load_err_t err;
+static void clear_slots (menu_t *menu) {
+    disk_slots_t *slots = &menu->load.disk_slots;
+    for (int i = 0; i < slots->count; i++) {
+        path_free(slots->slot[i].disk_path);
+    }
+    *slots = (disk_slots_t) {0};
+}
 
-    if (menu->load.rom_path && menu->load.combined_disk_rom) {
-        err = cart_load_n64_rom_and_save(menu, draw_progress);
-        if (err != CART_LOAD_OK) {
-            menu_show_error(menu, cart_load_convert_error_message(err));
-            return;
+/** Put the disk and the ones it is swapped with into the slots. */
+static disk_err_t fill_slots (menu_t *menu) {
+    disk_slots_t *slots = &menu->load.disk_slots;
+    clear_slots(menu);
+    disk_err_t err = disk_info_load(menu->load.disk_path, &slots->slot[0].disk_info);
+    if (err != DISK_OK) {
+        return err;
+    }
+    slots->slot[0].disk_path = path_clone(menu->load.disk_path);
+    slots->count = 1;
+    for (int i = 0; i < set_count; i++) {
+        disk_slot_entry_t *slot = &slots->slot[slots->count];
+        // A damaged one is only left out, this disk can start without it.
+        if (disk_info_load(set[i], &slot->disk_info) == DISK_OK && slot->disk_info.region == disk.region) {
+            slot->disk_path = path_clone(set[i]);
+            slots->count++;
         }
     }
+    return DISK_OK;
+}
 
-    err = cart_load_64dd_ipl_and_disk(menu, draw_progress);
+static bool load_game (menu_t *menu) {
+    path_free(menu->load.rom_path);
+    menu->load.rom_path = path_clone(game);
+
+    rom_load_options_t options = { .include_config = true, .include_long_description = false };
+    if (rom_config_load_ex(menu->load.rom_path, &menu->load.rom_info, &options) != ROM_OK) {
+        menu_show_error(menu, "The cartridge game could not be read");
+        return false;
+    }
+
+    progress_message = "Loading game...";
+    cart_load_err_t err = cart_load_n64_rom_and_save(menu, draw_progress);
     if (err != CART_LOAD_OK) {
+        menu_show_error(menu, cart_load_convert_error_message(err));
+        return false;
+    }
+    return true;
+}
+
+static void set_boot_params (menu_t *menu) {
+    boot_params_t *params = menu->boot_params;
+    params->cheat_list = NULL;
+
+    if (!game) {
+        params->device_type = BOOT_DEVICE_TYPE_64DD;
+        params->tv_type = BOOT_TV_TYPE_NTSC;
+        params->detect_cic_seed = true;
+        return;
+    }
+
+    params->device_type = BOOT_DEVICE_TYPE_ROM;
+    params->detect_cic_seed = rom_info_get_cic_seed(&menu->load.rom_info, &params->cic_seed);
+    switch (rom_info_get_tv_type(&menu->load.rom_info)) {
+        case ROM_TV_TYPE_PAL: params->tv_type = BOOT_TV_TYPE_PAL; break;
+        case ROM_TV_TYPE_NTSC: params->tv_type = BOOT_TV_TYPE_NTSC; break;
+        case ROM_TV_TYPE_MPAL: params->tv_type = BOOT_TV_TYPE_MPAL; break;
+        default: params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
+    }
+}
+
+static void load (menu_t *menu) {
+    disk_err_t disk_err = fill_slots(menu);
+    if (disk_err != DISK_OK) {
+        menu_show_error(menu, convert_disk_error_message(disk_err));
+        return;
+    }
+    if (game && !load_game(menu)) {
+        return;
+    }
+
+    progress_message = "Loading disk...";
+    cart_load_err_t err = cart_load_64dd_ipl_and_disks(menu, draw_progress);
+    if (err != CART_LOAD_OK) {
+        // The game alone may be set to start after a reset.
+        flashcart_set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU);
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;
     }
 
-    bookkeeping_history_add(&menu->bookkeeping, menu->load.disk_slots.primary.disk_path, menu->load.rom_path, BOOKKEEPING_TYPE_DISK);
-    menu->next_mode = MENU_MODE_BOOT;
-
-    if (menu->load.combined_disk_rom) {
-        menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
-        menu->boot_params->detect_cic_seed = rom_info_get_cic_seed(&menu->load.rom_info, &menu->boot_params->cic_seed);
-        switch (rom_info_get_tv_type(&menu->load.rom_info)) {
-            case ROM_TV_TYPE_PAL: menu->boot_params->tv_type = BOOT_TV_TYPE_PAL; break;
-            case ROM_TV_TYPE_NTSC: menu->boot_params->tv_type = BOOT_TV_TYPE_NTSC; break;
-            case ROM_TV_TYPE_MPAL: menu->boot_params->tv_type = BOOT_TV_TYPE_MPAL; break;
-            default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
-        }
-        menu->boot_params->cheat_list = NULL;
-    } else {
-        menu->boot_params->device_type = BOOT_DEVICE_TYPE_64DD;
-        menu->boot_params->tv_type = BOOT_TV_TYPE_NTSC;
-        menu->boot_params->detect_cic_seed = true;
-        menu->boot_params->cheat_list = NULL;
+    const char *disk_path = path_get(menu->load.disk_path);
+    if (game) {
+        disk_pairs_set(disk_path, path_get(game));
+        playtime_mark_played(&menu->playtime, path_get(game), menu->current_time);
     }
+    playtime_start_session(&menu->playtime, disk_path, menu->current_time);
+    bookkeeping_history_add(&menu->bookkeeping, menu->load.disk_path, game, BOOKKEEPING_TYPE_DISK);
+
+    set_boot_params(menu);
+    menu->next_mode = MENU_MODE_BOOT;
 }
 
 static void deinit (menu_t *menu) {
     ui_components_boxart_free(boxart);
     boxart = NULL;
+    set_game(NULL);
+    clear_set();
+    clear_slots(menu);
     // A path left here would be opened again instead of the next disk that is picked.
-    path_free(menu->load.disk_slots.primary.disk_path);
-    menu->load.disk_slots.primary.disk_path = NULL;
+    path_free(menu->load.disk_path);
+    menu->load.disk_path = NULL;
 }
 
-static bool load_rom(menu_t* menu, path_t* rom_path) {
-    if(path_has_value(rom_path)) {
-        if (menu->load.rom_path) {
-            path_free(menu->load.rom_path);
-            menu->load.rom_path = NULL;
-        }
+/** Take the disk, and the game if there is one, from the history or the favorites. */
+static bool open_bookkeeping_item (menu_t *menu) {
+    int history = menu->load.load_history_id;
+    int favorite = menu->load.load_favorite_id;
+    menu->load.load_history_id = -1;
+    menu->load.load_favorite_id = -1;
 
-        menu->load.rom_path = path_clone(rom_path);
-
-        rom_err_t err = rom_config_load(rom_path, &menu->load.rom_info);
-        if (err != ROM_OK) {
-            path_free(menu->load.rom_path);
-            menu->load.rom_path = NULL;
-            menu_show_error(menu, convert_rom_error_message(err));
-            return false;
-        }        
+    bookkeeping_item_t *item = NULL;
+    if (history >= 0 && history < HISTORY_COUNT) {
+        item = &menu->bookkeeping.history_items[history];
+    } else if (favorite >= 0 && favorite < FAVORITES_COUNT) {
+        item = &menu->bookkeeping.favorite_items[favorite];
     }
-
-    return true;
-}
-
-static bool open_disk (menu_t *menu) {
-    bool use_preselected_disk = menu->load.disk_slots.primary.disk_path && path_has_value(menu->load.disk_slots.primary.disk_path);
-    bool preserve_pending_disk_launch = use_preselected_disk && menu->load_pending.disk_file;
-
-    if (menu->load.disk_slots.primary.disk_path && !use_preselected_disk) {
-        path_free(menu->load.disk_slots.primary.disk_path);
-        menu->load.disk_slots.primary.disk_path = NULL;
-    }
-
-    if (!preserve_pending_disk_launch) {
-        menu->load_pending.disk_file = false;
-    }
-
-    if(menu->load.load_history_id != -1 || menu->load.load_favorite_id != -1) {
-        bookkeeping_item_t* items;
-        int item_id = -1;
-        int max_count = 0;
-
-        if(menu->load.load_history_id != -1) {
-            item_id = menu->load.load_history_id;
-            items = menu->bookkeeping.history_items;
-            max_count = HISTORY_COUNT;
-        } else if (menu->load.load_favorite_id != -1) {
-            item_id = menu->load.load_favorite_id;
-            items = menu->bookkeeping.favorite_items;
-            max_count = FAVORITES_COUNT;
-        }
-
-        // Reset IDs
-        menu->load.load_history_id = -1;
-        menu->load.load_favorite_id = -1;
-
-        // bounds validation
-        if (item_id < 0 || item_id >= max_count) {
-            menu_show_error(menu, "Invalid selection index");
-            return false;
-        }
-        
-        // Check if the slot is actually populated
-        if (items[item_id].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || 
-            !path_has_value(items[item_id].primary_path)) {
-            menu_show_error(menu, "Selected item is empty or has no disk path");
-            return false;
-        }
-
-        path_free(menu->load.disk_slots.primary.disk_path);
-        menu->load.disk_slots.primary.disk_path = path_clone(items[item_id].primary_path);
-        if(!load_rom(menu, items[item_id].secondary_path)) {
-            return false;  // load_rom handles its own error messages
-        }
-    } else if (!use_preselected_disk) {
-        // Existing browser path logic
-        if (menu->browser.entry && menu->browser.entry->path) {
-            menu->load.disk_slots.primary.disk_path = path_create(menu->browser.entry->path);
-        } else {
-            menu->load.disk_slots.primary.disk_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-        }
-    }
-
-    disk_filename = path_last_get(menu->load.disk_slots.primary.disk_path);
-    disk_err_t err = disk_info_load(menu->load.disk_slots.primary.disk_path, &menu->load.disk_slots.primary.disk_info);
-    if (err != DISK_OK) {
-        menu_show_error(menu, convert_disk_error_message(err));
+    if (!item || !path_has_value(item->primary_path)) {
         return false;
     }
-    // load swap disks
-    // disk_err_t err = disk_info_load(menu->load.disk_slots.slot[0].disk_path, &menu->load.disk_slots.slot[0].disk_info);
-    // if (err != DISK_OK) {
-    //     menu_show_error(menu, convert_disk_error_message(err));
-    //     return;
-    // }
 
-    ui_components_context_menu_init(&options_context_menu);
-    boxart = ui_components_boxart_init(menu->storage_prefix, 0, menu->load.disk_slots.primary.disk_info.id, NULL, IMAGE_BOXART_FRONT);
+    path_free(menu->load.disk_path);
+    menu->load.disk_path = path_clone(item->primary_path);
+    if (path_has_value(item->secondary_path)) {
+        set_game(path_get(item->secondary_path));
+    }
+    moved_item = item;
     return true;
 }
 
 void view_load_disk_init (menu_t *menu) {
-    // After an error the display function doesn't run, so clean up here.
-    if (!open_disk(menu)) {
-        menu->load_pending.disk_file = false;
+    step = STEP_METADATA;
+    problem[0] = '\0';
+    needed_code[0] = '\0';
+    disk_description[0] = '\0';
+    has_other_game = false;
+    search_done = false;
+    moved_item = NULL;
+
+    // The page of a game starts it with its disk.
+    start_requested = menu->load_pending.disk_file;
+    back_mode = start_requested ? MENU_MODE_LOAD_ROM : menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
+    menu->load_pending.disk_file = false;
+    if (start_requested && menu->load.rom_path) {
+        set_game(path_get(menu->load.rom_path));
+    }
+
+    if (menu->load.load_history_id != -1 || menu->load.load_favorite_id != -1) {
+        open_bookkeeping_item(menu);
+    } else if (!menu->load.disk_path && menu->browser.entry) {
+        if (menu->browser.entry->path) {
+            menu->load.disk_path = path_create(menu->browser.entry->path);
+        } else {
+            menu->load.disk_path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+        }
+    }
+    if (!menu->load.disk_path) {
+        menu_show_error(menu, "The disk image could not be opened");
+        deinit(menu);
+        return;
+    }
+
+    copy_name(disk_title, sizeof(disk_title), path_get(menu->load.disk_path), false);
+    ui_components_context_menu_init(&options_context_menu);
+    disk_library_retry_after_error();
+
+    if (file_is_missing(path_get(menu->load.disk_path))) {
+        step = STEP_FIND_DISK;
+        return;
+    }
+    disk_err_t err = disk_info_load_label(menu->load.disk_path, &disk);
+    if (err != DISK_OK) {
+        menu_show_error(menu, convert_disk_error_message(err));
+        // After an error the display function doesn't run, so clean up here.
         deinit(menu);
     }
 }
 
 void view_load_disk_display (menu_t *menu, surface_t *display) {
-    process(menu);
+    prepare(menu);
+    if (menu->next_mode == MENU_MODE_LOAD_DISK) {
+        process(menu);
+    }
 
     draw(menu, display);
 
-    if (menu->load_pending.disk_file) {
-        menu->load_pending.disk_file = false;
+    if (start_requested && step == STEP_READY && !problem[0] && menu->next_mode == MENU_MODE_LOAD_DISK) {
+        start_requested = false;
         load(menu);
     }
 

@@ -59,6 +59,7 @@ A game that shows one plain color may just be slow to start: look at its picture
 ## Limits
 
 - Real cards stall. `RIG_SD_SPIKE_EVERY=3 RIG_SD_SPIKE_US=20000` is close to a slow one.
+- There is no 64DD. A disk can be checked up to its start: what is loaded, and the commands sent to the cartridge.
 - The last line of a screenshot shows memory past the picture. The menu does not draw it.
 - SD times are estimates. Compare two builds, do not trust the absolute numbers.
 - The RSP runs each task at once, so timing bugs between the CPU and the RSP do not show up.

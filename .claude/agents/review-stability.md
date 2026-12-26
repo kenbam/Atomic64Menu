@@ -19,6 +19,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` says so. A read error must keep it.
 - **Cartridge memory.** On the SC64, `sector_cache.c` keeps card data at 0x13400000 while the menu runs. Anything that loads
   into the cartridge goes through `flashcart_load_*`, which turns that off first.
+- **64DD disks.** The SC64 writes to the sectors in the table of a mapped disk. A table that is incomplete or left over
+  from another disk damages other files, so check the size of the image first.
 - **Timers.** `TICKS_SINCE` turns negative after 45 seconds. Use `get_ticks_us` for anything longer than a frame or two.
 - **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 

@@ -1,6 +1,7 @@
 #include <miniz.h>
 #include <miniz_zip.h>
 #include <sys/utime.h>
+#include "../disk_library.h"
 #include "../sound.h"
 
 #include "utils/fs.h"
@@ -58,6 +59,7 @@ static void extract(menu_t *menu) {
             } else {
                 utime(path_get(path), &mtime);
                 rom_info_forget_missing();
+                disk_library_forget();
                 path_free(menu->browser.select_file);
                 menu->browser.select_file = path_clone(path);
                 menu->next_mode = MENU_MODE_BROWSER;
