@@ -62,7 +62,7 @@ done
 for job in $jobs; do wait "$job"; done
 echo "ok test_save_history_cuts"
 
-gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-comment -fsanitize=address,undefined -fno-sanitize-recover=all \
+gcc $fatfs_options -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-comment -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c \
     -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
 jobs=""
