@@ -17,6 +17,7 @@
 #include "game_type.h"
 #include "library_check.h"
 #include "library_index.h"
+#include "menu_files.h"
 #include "path.h"
 #include "rom_info.h"
 #include "screensaver_attract.h"
@@ -482,7 +483,7 @@ static void draw_text(bool can_open) {
 
 bool screensaver_attract_start(menu_t *menu) {
     // Without the Expansion Pak there is no room for covers.
-    if (!is_memory_expanded()) {
+    if (!is_memory_expanded() || !menu_files_are_there()) {
         return false;
     }
     cover_pack_open(menu->storage_prefix);

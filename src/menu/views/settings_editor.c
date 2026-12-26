@@ -7,6 +7,7 @@
 #include "../screensaver.h"
 #include "../sound.h"
 #include "../look.h"
+#include "../menu_files.h"
 #include "../settings.h"
 #include "../path.h"
 #include "../time_text.h"
@@ -123,8 +124,12 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
 
 static void use_look (menu_t *menu, int look) {
     if (!look_use(look, menu->settings.ui_theme)) {
-        menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
-        look = 0;
+        if (menu_files_are_there()) {
+            menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
+            look = 0;
+        } else {
+            menu_show_error(menu, "Turn the N64 off and on to use this look.\n\nA game that didn't start has replaced its files.");
+        }
     }
     menu->settings.look = look;
 }
@@ -921,19 +926,16 @@ static void draw (menu_t *menu, surface_t *d) {
     int rows = shown_count - first < ROWS ? shown_count - first : ROWS;
 
     int highlight_y = LIST_Y + ((selected - first) * ROW_HEIGHT);
-    ui_components_box_draw(
-        VISIBLE_AREA_X0 + BORDER_THICKNESS, highlight_y,
-        SCROLLBAR_X - 4, highlight_y + ROW_HEIGHT,
-        ui_components_file_list_highlight_color()
-    );
+    ui_components_selected_row_draw(VISIBLE_AREA_X0 + BORDER_THICKNESS, highlight_y, SCROLLBAR_X - 4, highlight_y + ROW_HEIGHT);
 
     for (int i = first; i < first + rows; i++) {
         int y = LIST_Y + ((i - first) * ROW_HEIGHT);
         if (is_heading(shown[i])) {
             canvas_line(STL_YELLOW, ALIGN_LEFT, HEADING_X, y, VALUE_X - HEADING_X, shown[i]->name, NULL);
         } else {
-            canvas_line(STL_DEFAULT, ALIGN_LEFT, NAME_X, y, VALUE_X - NAME_X - 10, shown[i]->name, NULL);
-            canvas_line(STL_BLUE, ALIGN_LEFT, VALUE_X, y, SCROLLBAR_X - 8 - VALUE_X, get_value(menu, shown[i]), NULL);
+            bool on = i == selected;
+            canvas_line(on ? ui_components_selected_row_style(STL_DEFAULT) : STL_DEFAULT, ALIGN_LEFT, NAME_X, y, VALUE_X - NAME_X - 10, shown[i]->name, NULL);
+            canvas_line(on ? ui_components_selected_row_style(STL_BLUE) : STL_BLUE, ALIGN_LEFT, VALUE_X, y, SCROLLBAR_X - 8 - VALUE_X, get_value(menu, shown[i]), NULL);
         }
     }
 

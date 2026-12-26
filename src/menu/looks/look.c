@@ -8,7 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../browser_grid.h"
 #include "../canvas.h"
+#include "../menu_files.h"
+#include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
 #include "look_draw.h"
@@ -21,7 +24,7 @@
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
-static const look_t *const looks[] = { NULL, &look_friday };
+static const look_t *const looks[] = { NULL, &look_friday, &look_atomic };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
 
@@ -47,7 +50,7 @@ static bool is_error = false;           // The next dialog
 static action_t actions[ACTIONS_MAX];
 static int action_count;
 #define ACTION_GAP  (6)             // At least. There are 5 more pixels behind each text.
-static char status[40], short_status[16];
+static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
 
@@ -93,6 +96,9 @@ static void unload (void) {
 
 /** sprite_load() stops the menu when the memory is full, so try it first. A look has to work without its pictures. */
 static void load_images (const look_t *look) {
+    if (!menu_files_are_there()) {
+        return;
+    }
     for (int i = 0; i < LOOK_IMAGES_MAX && look->images[i]; i++) {
         if (sprites[i]) {
             continue;
@@ -113,7 +119,9 @@ static void load_images (const look_t *look) {
 
 bool look_make_room (void) {
     if (room_made == 0) {
-        canvas_keep_background(false);      // Waits for the RSP
+        browser_grid_clear();
+        while (ui_components_boxart_forget_oldest());
+        canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -147,6 +155,9 @@ bool look_use (int number, int theme) {
     const look_t *look = number > 0 && look_can_change() ? looks[number] : NULL;
     if (look && look == look_active) {
         return true;
+    }
+    if (look && !menu_files_are_there()) {
+        return false;
     }
     unload();
     if (look) {
@@ -253,16 +264,10 @@ static void draw_actions (void) {
     int y = screen == LOOK_PLAIN ? LAYOUT_ACTIONS_SEPARATOR_Y + 10 : look_active->actions_y;
     int all = measure_actions();
     char last[40];
-    snprintf(last, sizeof(last), "%d of %d", last_position, last_position);
+    snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
     int status_width = status[0] ? look_text_width(&type, has_status ? last : status) + 12 : 0;
     if (has_status && rows == 1) {
         // What one can do is worth more than the position.
-        if (all + status_width > right - left) {
-            char widest[16];
-            snprintf(widest, sizeof(widest), "%d/%d", last_position, last_position);
-            strcpy(status, short_status);
-            status_width = look_text_width(&type, widest) + 12;
-        }
         for (int i = 0; i < action_count && all + status_width > right - left; i++) {
             if (strcmp(actions[i].text, "Tabs") == 0) {
                 action_count--;
@@ -394,7 +399,7 @@ void look_draw_frame (bool tabbed) {
 void look_draw_title (const char *text) {
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
-    look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21, VISIBLE_AREA_WIDTH - 24, text);
+    look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21 - look_active->title_rise, VISIBLE_AREA_WIDTH - 24, text);
 }
 
 void look_draw_dialog (area_t area) {
@@ -404,6 +409,10 @@ void look_draw_dialog (area_t area) {
     draw_panel(area, is_error ? PANEL_ERROR : PANEL_DIALOG);
     set_dialog_styles();
     is_error = false;
+}
+
+bool look_has_selection (void) {
+    return look_active && look_active->selection;
 }
 
 void look_draw_selection (area_t area) {
@@ -485,8 +494,7 @@ void look_draw_status (const char *text) {
 }
 
 void look_draw_position (int selected, int count) {
-    snprintf(status, sizeof(status), "%d of %d", selected + 1, count);
-    snprintf(short_status, sizeof(short_status), "%d/%d", selected + 1, count);
+    snprintf(status, sizeof(status), "%d/%d", selected + 1, count);
     last_position = count;
     has_status = true;
 }

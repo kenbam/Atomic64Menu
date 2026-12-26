@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../look.h"
 #include "../png_decoder.h"
 #include "../sound.h"
 #include "../ui_clock.h"
@@ -80,7 +81,7 @@ static void picture_decoded (png_err_t err, surface_t *image, void *data) {
         ui_components_background_replace_image_temporary(image);
         return;
     }
-    if (err == PNG_ERR_OUT_OF_MEM && !made_room) {
+    if (err == PNG_ERR_OUT_OF_MEM && (look_make_room() || !made_room)) {
         ui_components_background_hide();
         made_room = true;
         shown = -1;
@@ -181,13 +182,13 @@ static void draw (surface_t *d) {
     for (int i = first; i <= count && i < first + ROWS; i++) {
         int y = LIST_Y + ((i - first) * ROW_HEIGHT);
         if (i == selected) {
-            canvas_fill(VISIBLE_AREA_X0 + 4, y, PANEL_X1 - 12, y + ROW_HEIGHT, ui_components_file_list_highlight_color());
+            ui_components_selected_row_draw(VISIBLE_AREA_X0 + 4, y, PANEL_X1 - 12, y + ROW_HEIGHT);
         }
         char name[32] = "None";
         if (i > 0) {
             snprintf(name, sizeof(name), "%.*s", (int)(strrchr(names[i - 1], '.') - names[i - 1]), names[i - 1]);
         }
-        canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, PANEL_WIDTH - 28, name, NULL);
+        canvas_line(i == selected ? ui_components_selected_row_style(STL_DEFAULT) : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, PANEL_WIDTH - 28, name, NULL);
     }
     if (count + 1 > ROWS) {
         ui_components_scrollbar_draw(PANEL_X1 - 8, LIST_Y, 4, ROWS * ROW_HEIGHT, selected, count + 1, ROWS);
@@ -247,4 +248,5 @@ void view_background_picker_deinit (menu_t *menu) {
     }
     free(names);
     names = NULL;
+    look_made_room();
 }

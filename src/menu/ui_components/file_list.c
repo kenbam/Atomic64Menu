@@ -132,8 +132,7 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     bool has_scrollbar = count > visible;
     int right = VISIBLE_AREA_X1 - (has_scrollbar ? LIST_SCROLLBAR_WIDTH : 0);
     if (selected >= 0) {
-        ui_components_box_draw(VISIBLE_AREA_X0, y + ((selected - first) * row_height), right,
-            y + ((selected - first + 1) * row_height), ui_components_file_list_highlight_color());
+        ui_components_selected_row_draw(VISIBLE_AREA_X0, y + ((selected - first) * row_height), right, y + ((selected - first + 1) * row_height));
     }
     for (int i = 0; i < visible; i++) {
         int width = rows[i].bar * (right - VISIBLE_AREA_X0);
@@ -147,7 +146,7 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     }
 
     canvas_set_clip(VISIBLE_AREA_X0, y, right, bottom);
-    menu_font_style_t selected_style = selected_shimmer_style();
+    menu_font_style_t selected_style = ui_components_selected_row_style(selected_shimmer_style());
     for (int i = 0; i < visible; i++) {
         list_row_t *row = &rows[i];
         bool is_selected = i == selected - first;

@@ -27,6 +27,7 @@ void launch_scene_draw_waiting (const char *message);
 /** @brief How deep the cartridge and the disk are in their slots, is how much is loaded. */
 void launch_scene_draw_progress (float progress);
 
-void launch_scene_end (void);
+/** @brief `starts_game` if there is nothing more to show, and the pictures of the look don't have to come back. */
+void launch_scene_end (bool starts_game);
 
 #endif
