@@ -13,12 +13,14 @@
 
 #include "clip_player.h"
 #include "cover_pack.h"
+#include "facts.h"
 #include "fonts.h"
 #include "library_check.h"
 #include "library_index.h"
 #include "menu_files.h"
 #include "path.h"
 #include "rom_info.h"
+#include "rom_metadata.h"
 #include "screensaver_attract.h"
 #include "screensaver_random.h"
 #include "sound.h"
@@ -34,6 +36,14 @@
 #define BACK_START          (5.5f)      /**< When the box turns to its back */
 #define BACK_END            (14.0f)
 #define CLIP_OPEN           (4.6f)      /**< It starts to play 1.2 seconds later */
+#define ARRIVED             (1.2f)      /**< The box and all of the text are there */
+#define GAMES_PER_QUESTION  (3)
+#define QUESTION_LONGEST    (12.0f)     /**< To read it */
+#define QUESTION_LENGTH     (180)
+#define THINK_SECONDS       (3.0f)
+#define ANSWER_SECONDS      (1.1f)      /**< The box turns around once and has its cover */
+#define UNKNOWN_WIDTH       (32)
+#define UNKNOWN_HEIGHT      (23)
 #define TEXT_START          (0.6f)
 #define TEXT_SECONDS        (0.6f)      /**< Until all of the text can be seen */
 #define TEXT_WIDTH          (VISIBLE_AREA_WIDTH)
@@ -68,6 +78,10 @@ typedef struct {
 
 static struct {
     float time;
+    float clock;            // As time, but it doesn't wait for the answer
+    float asking;           // Seconds since the box arrived without its cover
+    float answer_at;        // In the same seconds, or 0 if there is no question
+    rdpq_paragraph_t *question;
     float leaving;          // Seconds since the box started to fly away, or 0
     float side;             // Where the box comes from, 1 or -1
     bool wants_next;
@@ -86,6 +100,8 @@ static uint64_t recent[RECENT_GAMES];
 static int recent_next = 0;
 static vec3_t stars[STARS];
 static sprite_t *button = NULL;
+static surface_t unknown;           // The front of a box before the answer
+static int games_until_question = 1;
 
 /* The games */
 
@@ -99,6 +115,9 @@ static void free_game(void) {
     path_free(game.path);
     if (game.text) {
         rdpq_paragraph_free(game.text);
+    }
+    if (game.question) {
+        rdpq_paragraph_free(game.question);
     }
     if (game.cover) {
         cover_pack_wait(game.cover);
@@ -148,6 +167,28 @@ static void make_text(const char *title, const char *hook, int year, const char 
     game.text = rdpq_paragraph_builder_end();
 }
 
+/** A fact that doesn't name the game, and the box shows what it is after a while. */
+static void ask(const char *storage_prefix, const library_game_t *info) {
+    if (--games_until_question > 0 || !unknown.buffer || !(game.cover || game.boxart)) {
+        return;
+    }
+    char *text = malloc(FACTS_TEXT_LENGTH);
+    char fact[FACT_LENGTH];
+    if (text && rom_metadata_read_text(storage_prefix, info->check_code, info->game_code, "trivia.txt", text, FACTS_TEXT_LENGTH)
+        && facts_pick(text, random_int(100), QUESTION_LONGEST, QUESTION_LENGTH, library_index_text(info->title), fact)) {
+        rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
+            .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD,
+        }, FNT_DEFAULT, NULL);
+        add_text(STL_YELLOW, "Which game is this?");
+        rdpq_paragraph_builder_newline();
+        add_text(STL_DEFAULT, fact);
+        game.question = rdpq_paragraph_builder_end();
+        game.answer_at = facts_get_seconds(fact) + THINK_SECONDS;
+        games_until_question = GAMES_PER_QUESTION;
+    }
+    free(text);
+}
+
 static bool was_recent(const char *path) {
     uint64_t key = path_make_key(path);
     for (int i = 0; i < RECENT_GAMES; i++) {
@@ -169,6 +210,12 @@ static void load_library_game(menu_t *menu, const library_game_t *info) {
     if (!game.cover && !info->is_disk) {
         game.boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
     }
+    ask(menu->storage_prefix, info);
+}
+
+/** While the box turns around, its back hides the change. */
+static bool is_answered(void) {
+    return game.asking >= game.answer_at + (ANSWER_SECONDS / 2);
 }
 
 static int get_weight(int i) {
@@ -423,12 +470,15 @@ static void draw_box(const placement_t *at, float width, float height, const sur
 
 static void draw_game(void) {
     const surface_t *cover = get_cover();
-    if (cover && !game.color_known) {
+    if (game.question && !is_answered()) {
+        cover = &unknown;
+    } else if (cover && !game.color_known) {
         cover_pack_wait(cover);
         game.color = get_edge_color(cover);
         game.color_known = true;
     }
-    float width = cover ? cover->width / PIXELS_PER_UNIT : 1.38f, height = cover ? cover->height / PIXELS_PER_UNIT : 0.97f;
+    bool has_cover = cover && cover != &unknown;
+    float width = has_cover ? cover->width / PIXELS_PER_UNIT : 1.38f, height = has_cover ? cover->height / PIXELS_PER_UNIT : 0.97f;
     float shrink = fminf(1.0f, fminf(1.38f / width, 1.06f / height));
     width *= shrink;
     height *= shrink;
@@ -445,10 +495,13 @@ static void draw_game(void) {
     } else {
         turned = 2.0f * smooth((game.time - BACK_START) / (2.5f * TURN_SECONDS));
     }
-    float yaw = ((float)M_PI * turned) + ((0.38f - (0.24f * back)) * fm_sinf(game.time * 0.8f)) + (game.side * 3.5f * (out - in));
+    if (game.question) {
+        turned += 2.0f * smooth((game.asking - game.answer_at) / ANSWER_SECONDS);
+    }
+    float yaw = ((float)M_PI * turned) + ((0.38f - (0.24f * back)) * fm_sinf(game.clock * 0.8f)) + (game.side * 3.5f * (out - in));
     placement_t at = {
         .cos = fm_cosf(yaw), .sin = fm_sinf(yaw), .floor = (height / 2) + FLOOR_GAP,
-        .position = { game.side * 4.5f * (in - out), 0.02f * fm_sinf(game.time * 1.7f), CAMERA_DISTANCE + (3.0f * (in + out)) },
+        .position = { game.side * 4.5f * (in - out), 0.02f * fm_sinf(game.clock * 1.7f), CAMERA_DISTANCE + (3.0f * (in + out)) },
     };
     at.mirrored = true;
     draw_box(&at, width, height, cover);
@@ -458,7 +511,9 @@ static void draw_game(void) {
 
 /** How much of the text can be seen, 0 to 1. */
 static float get_text_shown(void) {
-    return smooth((game.time - TEXT_START) / TEXT_SECONDS) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
+    // It closes and opens again when the box shows its cover.
+    float change = game.question ? fabsf(game.asking - game.answer_at - (ANSWER_SECONDS / 2)) * 2.0f / ANSWER_SECONDS : 1.0f;
+    return smooth((game.time - TEXT_START) / TEXT_SECONDS) * smooth(change) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
 }
 
 static void draw_text(bool can_open) {
@@ -469,15 +524,31 @@ static void draw_text(bool can_open) {
     // It opens from the middle.
     int half = (DISPLAY_WIDTH / 2) * shown;
     rdpq_set_scissor((DISPLAY_WIDTH / 2) - half, 0, (DISPLAY_WIDTH / 2) + half, DISPLAY_HEIGHT);
-    rdpq_paragraph_render(game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
+    rdpq_paragraph_render(game.question && !is_answered() ? game.question : game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
     rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     if (can_open && button && shown == 1.0f) {
         rdpq_set_mode_standard();
         rdpq_mode_combiner(RDPQ_COMBINER_TEX);
         rdpq_mode_alphacompare(1);
-        rdpq_sprite_blit(button, VISIBLE_AREA_X1 - 76, VISIBLE_AREA_Y0 + 4, NULL);
-        rdpq_text_print(NULL, FNT_DEFAULT, VISIBLE_AREA_X1 - 42, VISIBLE_AREA_Y0 + 23, "Open");
+        bool asks = game.question && !is_answered();
+        int x = VISIBLE_AREA_X1 - (asks ? 94 : 76);
+        rdpq_sprite_blit(button, x, VISIBLE_AREA_Y0 + 4, NULL);
+        rdpq_text_print(NULL, FNT_DEFAULT, x + 34, VISIBLE_AREA_Y0 + 23, asks ? "Answer" : "Open");
     }
+}
+
+/** A question mark as large as the box. */
+static void draw_unknown(void) {
+    unknown = surface_alloc(FMT_RGBA16, UNKNOWN_WIDTH, UNKNOWN_HEIGHT);
+    if (!unknown.buffer) {
+        return;
+    }
+    rdpq_attach(&unknown, NULL);
+    rdpq_clear(RGBA32(0x30, 0x38, 0x48, 0xFF));
+    rdpq_text_print(&(rdpq_textparms_t){
+        .style_id = STL_YELLOW, .width = UNKNOWN_WIDTH, .height = UNKNOWN_HEIGHT, .align = ALIGN_CENTER, .valign = VALIGN_CENTER,
+    }, FNT_DEFAULT, 0, 0, "?");
+    rdpq_detach();
 }
 
 bool screensaver_attract_start(menu_t *menu) {
@@ -486,7 +557,9 @@ bool screensaver_attract_start(menu_t *menu) {
         return false;
     }
     cover_pack_open(menu->storage_prefix);
+    draw_unknown();
     if (!pick_game(menu)) {
+        surface_free(&unknown);
         return false;
     }
     button = sprite_load("rom:/attract_a_button.sprite");
@@ -498,6 +571,10 @@ bool screensaver_attract_start(menu_t *menu) {
 
 void screensaver_attract_stop(void) {
     free_game();
+    if (unknown.buffer) {
+        rspq_wait();
+        surface_free(&unknown);
+    }
     if (button) {
         rspq_wait();
         sprite_free(button);
@@ -510,6 +587,12 @@ void screensaver_attract_next(void) {
 }
 
 void screensaver_attract_open(menu_t *menu) {
+    if (game.question && !is_answered()) {
+        if (game.asking > 0.0f) {
+            game.answer_at = fminf(game.answer_at, game.asking);
+        }
+        return;
+    }
     // The text tells which game it is.
     if (!game.path || get_text_shown() <= 0.0f || file_is_missing(path_get(game.path))) {
         return;
@@ -530,7 +613,12 @@ void screensaver_attract_open(menu_t *menu) {
 }
 
 void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool can_open) {
-    game.time += dt;
+    game.clock += dt;
+    if (game.question && game.time >= ARRIVED && game.asking < game.answer_at + ANSWER_SECONDS) {
+        game.asking += dt;
+    } else {
+        game.time += dt;
+    }
     if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
         game.leaving += dt;
     }

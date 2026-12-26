@@ -551,6 +551,28 @@ path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_c
     return directory;
 }
 
+bool rom_metadata_read_text (const char *storage_prefix, uint64_t check_code, const char game_code[4], const char *file, char *text, size_t size) {
+    text[0] = '\0';
+    path_t *directory = rom_metadata_own_directory(storage_prefix, check_code);
+    if (!directory) {
+        char name[16];
+        snprintf(name, sizeof(name), "%c/%c/%c/%c", game_code[0], game_code[1], game_code[2], game_code[3]);
+        directory = path_init(storage_prefix, MENU_DIR_METADATA);
+        path_push(directory, name);
+    }
+    path_push(directory, (char *)file);
+    read_text_file_to_buffer(path_get(directory), text, size);
+    if (!text[0]) {
+        // For all regions
+        path_pop(directory);
+        path_pop(directory);
+        path_push(directory, (char *)file);
+        read_text_file_to_buffer(path_get(directory), text, size);
+    }
+    path_free(directory);
+    return text[0] != '\0';
+}
+
 /** Returns the directory for the game code, and in `own` the one of this exact ROM if it exists. */
 static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info, path_t **own) {
     char *full_path = path_get(rom_path);
