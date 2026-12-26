@@ -67,7 +67,7 @@ static const vec3_t ahead = { 0, 0, 1 };
 static shape_t *shape = NULL;
 // Nothing of the console moves but the flaps, so the rest is computed once.
 static rspq_block_t *back_drawing = NULL;
-static rspq_block_t *front_drawing[2] = { NULL, NULL };
+static rspq_block_t *front_drawing = NULL;
 
 
 static float smooth (float t) {
@@ -220,11 +220,9 @@ void console_model_free (void) {
         rspq_block_free(back_drawing);
         back_drawing = NULL;
     }
-    for (int i = 0; i < 2; i++) {
-        if (front_drawing[i]) {
-            rspq_block_free(front_drawing[i]);
-            front_drawing[i] = NULL;
-        }
+    if (front_drawing) {
+        rspq_block_free(front_drawing);
+        front_drawing = NULL;
     }
     free(shape);
     shape = NULL;
@@ -325,7 +323,7 @@ static void draw_foot_side (const pose_t *pose, int side) {
     scene3d_grid(pose, &lines[2 * 5], 5, 2, rubber_color);
 }
 
-static void draw_face (const pose_t *pose, float on) {
+static void draw_face (const pose_t *pose) {
     surface_point_t face[4 * FACE_COLUMNS];
     for (int i = 0; i < FACE_COLUMNS; i++) {
         float x = -FACE_X + (i * 2 * FACE_X / (FACE_COLUMNS - 1)), top = height_at(x, FRONT_Z - EDGE);
@@ -362,15 +360,6 @@ static void draw_face (const pose_t *pose, float on) {
         gloss[7 + i] = (surface_point_t) { { x * 0.95f, 44.0f + (2.5f * s * s), z + 0.6f }, { 0, 0, 0 } };
     }
     scene3d_grid_fade(pose, gloss, 7, 2, RGBA32(0x3C, 0x3D, 0x45, 0xFF), RGBA32(0x0C, 0x0C, 0x0F, 0xFF));
-    // The light
-    float glow = 0.25f + (0.75f * on);
-    surface_point_t light[13] = { { { 0, 13.0f, z + 0.3f }, { 0, 0, 0 } } };
-    for (int i = 0; i < 12; i++) {
-        float a = i * (float)M_PI / 6;
-        light[i + 1].position = (vec3_t) { 6.5f * cosf(a), 13.0f + (2.3f * sinf(a)), z + 0.3f };
-        light[i + 1].normal = (vec3_t) { 0, 0, 0 };
-    }
-    scene3d_fan(pose, light, 13, RGBA32((int)(255 * glow), (int)(210 * on), (int)(200 * on), 0xFF), RGBA32((int)(230 * glow), (int)(20 * on), (int)(24 * on), 0xFF));
 }
 
 /** A line on the top through points of x and z. */
@@ -400,7 +389,7 @@ static void button (const pose_t *pose, float x, float z, float straight) {
     oval(pose, x, z - 0.6f, 8.6f, straight, RGBA32(0x46, 0x46, 0x4A, 0xFF));
 }
 
-static void draw_details (const pose_t *pose, float on) {
+static void draw_details (const pose_t *pose) {
     // Air holes along the front of the slot
     for (int i = 0; i < 20; i++) {
         float x = -51.6f + (i * 5.3f), s = x / 56.0f, z0 = -20.5f, z1 = z0 + 8.5f + (6.0f * (1.0f - (s * s)));
@@ -419,8 +408,21 @@ static void draw_details (const pose_t *pose, float on) {
     vec3_t u[4] = { on_top(-5.8f, 11.4f), on_top(5.8f, 11.4f), on_top(5.8f, 8.8f), on_top(-5.8f, 8.8f) };
     quad(pose, u[0], u[1], u[2], u[3], up, charcoal);
 
-    // The reset button, and the power switch in its longer well
     button(pose, 73, 36, 5.0f);
+}
+
+/** The light at the front, and the power switch in its long well. */
+static void draw_power (const pose_t *pose, float on) {
+    const float front_z = FACE_Z + 0.2f;
+    float glow = 0.25f + (0.75f * on);
+    surface_point_t light[13] = { { { 0, 13.0f, front_z + 0.3f }, { 0, 0, 0 } } };
+    for (int i = 0; i < 12; i++) {
+        float a = i * (float)M_PI / 6;
+        light[i + 1].position = (vec3_t) { 6.5f * cosf(a), 13.0f + (2.3f * sinf(a)), front_z + 0.3f };
+        light[i + 1].normal = (vec3_t) { 0, 0, 0 };
+    }
+    scene3d_fan(pose, light, 13, RGBA32((int)(255 * glow), (int)(210 * on), (int)(200 * on), 0xFF), RGBA32((int)(230 * glow), (int)(20 * on), (int)(24 * on), 0xFF));
+
     float z = 41.0f - (9.0f * on);
     oval(pose, -73, 36, 9.6f, 9.5f, gap_color);
     oval(pose, -73, 36, 8.7f, 9.5f, RGBA32(0x2A, 0x2A, 0x2D, 0xFF));
@@ -490,10 +492,10 @@ static void draw_flaps (const pose_t *pose, float open) {
     }
 }
 
-static void draw_front (const pose_t *pose, float on) {
+static void draw_front (const pose_t *pose) {
     scene3d_begin_plain();
     scene3d_set_material(&plastic);
-    draw_face(pose, on);
+    draw_face(pose);
     draw_foot(pose, -FOOT_X);
     draw_foot(pose, FOOT_X);
     draw_foot_side(pose, -1);
@@ -511,7 +513,8 @@ static void draw_front (const pose_t *pose, float on) {
     scene3d_set_material(&edge_plastic);
     scene3d_grid(pose, shape->front_edge, FRONT_EDGE, EDGE_ROWS, charcoal);
     scene3d_set_material(&plastic);
-    draw_details(pose, on);
+    draw_details(pose);
+    draw_power(pose, 0.0f);
 }
 
 void console_model_draw_behind (const pose_t *pose, float open) {
@@ -527,10 +530,15 @@ void console_model_draw_behind (const pose_t *pose, float open) {
 }
 
 void console_model_draw_front (const pose_t *pose, bool on) {
-    if (!front_drawing[on]) {
+    if (!front_drawing) {
         rspq_block_begin();
-        draw_front(pose, on ? 1.0f : 0.0f);
-        front_drawing[on] = rspq_block_end();
+        draw_front(pose);
+        front_drawing = rspq_block_end();
     }
-    rspq_block_run(front_drawing[on]);
+    rspq_block_run(front_drawing);
+    if (on) {
+        scene3d_begin_plain();
+        scene3d_set_material(&plastic);
+        draw_power(pose, 1.0f);
+    }
 }
