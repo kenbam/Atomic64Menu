@@ -96,6 +96,10 @@ void look_rows_poll (bool is_page);
 
 /** @brief Whether the game is one of the favorites. Known a moment after the look was loaded. */
 bool look_is_favorite (int game);
+/** @brief How much of the lower end of list_about the note covers now */
+int look_slip_height (void);
+/** @brief Put the note away, somebody goes on */
+void look_take_slip (void);
 /** @brief How often a game was started */
 int look_play_count (void);
 

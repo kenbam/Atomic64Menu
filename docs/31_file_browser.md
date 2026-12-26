@@ -32,7 +32,7 @@ The setup tool makes this file too. Run it again after adding games or box art.
 ## Search
 Press `Start` and choose **Search...**. Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
 
-Only letters that lead to a game are lit, and the cursor skips the others. Press `R` to go down to the games it found. Games you have played and favorites come first,
+Only letters that lead to a game are lit, and the cursor skips the others. Press `R` to go down to the games it found. When only one is left, it is selected and `A` opens it. Games you have played and favorites come first,
 then games for the region of your console.
 
 ## Discover

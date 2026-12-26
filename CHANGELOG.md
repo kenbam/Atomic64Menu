@@ -6,7 +6,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **Find a game**
 	- Discover suggests what to play: the last game, four games for tonight, games you never started, and favorites you forgot. It counts the controllers that are plugged in.
-	- The search covers the whole card and matches while you type.
+	- The search covers the whole card and matches while you type. When one game is left, it is selected and `A` opens it.
 	- Folders are lists with clean names, or grids of covers.
 	- History, favorites and playtime. They stay with a game when you move or rename its file.
 	- `L` picks a random game.
@@ -31,6 +31,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- The last 8 versions of every save are kept, and an older one can be put back.
 	- Controller Paks can be backed up and restored, whole or one save at a time. A game can have a virtual pak on the card.
 	- A power cut or a full card keeps the old file.
+	- If the SD card stops working, the menu says so and goes on if the card comes back.
 
 - **How it looks and sounds**
 	- Two looks for the whole menu, Friday Night and Atomic. 13 color themes, background pictures, visualizers, and your own music.

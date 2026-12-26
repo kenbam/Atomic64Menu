@@ -158,6 +158,14 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     canvas_reset_clip();
 }
 
+void ui_components_list_draw_empty(const char *text) {
+    if (look_is_screen(LOOK_LIST)) {
+        look_draw_empty(text);
+    } else {
+        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", text);
+    }
+}
+
 void ui_components_list_draw_letter(char letter, int top, int count, int selected) {
     if (look_is_screen(LOOK_LIST)) {
         look_draw_letter(letter);

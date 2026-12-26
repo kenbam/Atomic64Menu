@@ -386,7 +386,7 @@ static void draw(menu_t *menu, surface_t *display) {
 
     canvas_begin(display);
     bool is_grid = game_count > 0 && list_view_is_grid(menu);
-    if (game_count > 0 && !is_grid) {
+    if (!is_grid) {
         look_begin_screen(LOOK_LIST);
     }
     ui_components_background_draw();
@@ -394,7 +394,7 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_layout_draw_tabbed();
 
     if (game_count == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", empty[tab]);
+        ui_components_list_draw_empty(empty[tab]);
     }
     if (is_grid) {
         browser_grid_list_t grid = get_grid(menu);
