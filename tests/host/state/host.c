@@ -62,6 +62,16 @@ char *strip_fs_prefix (char *path) {
     return found ? found + 1 : path;
 }
 
+bool file_has_extensions (char *path, const char *extensions[]) {
+    char *ext = strrchr(path, '.');
+    for (int i = 0; ext && extensions[i]; i++) {
+        if (strcasecmp(ext + 1, extensions[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool file_exists (char *path) {
     return file_get_state(path, NULL) == FILE_FOUND;
 }

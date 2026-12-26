@@ -76,7 +76,7 @@ static void use_patch (menu_t *menu) {
     rom_info_t *rom_info = &menu->load.rom_info;
     rom_mod_name_t name;
     if (rom_config_load_header(game, rom_info) != ROM_OK) {
-        menu_show_error(menu, "The game can't be read.");
+        menu_show_error(menu, "The game can't be read.\n\nCopy it to the SD card again.");
         return;
     }
     if (!rom_mod_add(menu->storage_prefix, rom_info->check_code, path_get(patch), name)) {
@@ -85,7 +85,7 @@ static void use_patch (menu_t *menu) {
     }
     menu->browser.reload = true;
     if (rom_config_setting_set_mod(game, rom_info, name) != ROM_OK) {
-        menu_show_error(menu, "Couldn't save the choice. Is the SD card full?");
+        menu_show_error(menu, ERROR_TEXT_CARD_FULL);
         return;
     }
     sound_play_effect(SFX_ENTER);
@@ -141,7 +141,7 @@ void view_file_info_init (menu_t *menu) {
 
     if (stat(path_get(path), &st)) {
         path_free(path);
-        menu_show_error(menu, "This file can't be read.");
+        menu_show_error(menu, "This file can't be read.\n\nCopy it to the SD card again.");
         return;
     }
     info = (file_info_t){

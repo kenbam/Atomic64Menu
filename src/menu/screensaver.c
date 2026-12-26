@@ -5,6 +5,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "canvas.h"
 #include "look.h"
 #include "menu.h"
 #include "menu_files.h"
@@ -91,7 +92,8 @@ static void screensaver_reset(void) {
 
 /** A screen can hold much memory, like the 3D box, and it stays while the screensaver runs. */
 static bool has_memory_for(screensaver_style_t style) {
-    int needed = style == SCREENSAVER_STYLE_PIPES ? 700 * 1024
+    // 3D Pipes borrows the background for its 600 KB of depth.
+    int needed = style == SCREENSAVER_STYLE_PIPES ? (canvas_has_background() ? 86 : 700) * 1024
         : style == SCREENSAVER_STYLE_ATTRACT ? 256 * 1024
         : style == SCREENSAVER_STYLE_GRADIENT ? 16 * 1024 : 0;
     heap_stats_t heap;

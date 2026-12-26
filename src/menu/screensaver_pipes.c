@@ -14,6 +14,7 @@
 
 #include <libdragon.h>
 
+#include "canvas.h"
 #include "screensaver_pipes.h"
 #include "screensaver_random.h"
 
@@ -126,6 +127,7 @@ static const material_t materials[] = {
 #define METALS      (4)
 
 static surface_t depth_buffer;
+static bool depth_is_borrowed = false;     // From the background of the menu
 static uint16_t *gloss;                 // What a sphere looks like: light in the intensity, shine in the alpha
 
 static struct {
@@ -664,7 +666,9 @@ bool screensaver_pipes_start(void) {
     if (!is_memory_expanded()) {
         return false;
     }
-    depth_buffer = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
+    depth_is_borrowed = canvas_has_background();
+    depth_buffer = depth_is_borrowed ? canvas_borrow_background()
+        : surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
     news = malloc(NEWS_MAX * sizeof(news_t));
     if (!depth_buffer.buffer || !news || !make_gloss()) {
         screensaver_pipes_stop();
@@ -682,7 +686,13 @@ bool screensaver_pipes_start(void) {
 
 void screensaver_pipes_stop(void) {
     rspq_wait();
-    surface_free(&depth_buffer);
+    if (depth_is_borrowed) {
+        canvas_return_background(depth_buffer);
+        depth_is_borrowed = false;
+        depth_buffer = (surface_t) { 0 };
+    } else {
+        surface_free(&depth_buffer);
+    }
     free(news);
     news = NULL;
     if (gloss) {

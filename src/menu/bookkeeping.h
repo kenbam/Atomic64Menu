@@ -18,6 +18,7 @@ typedef enum {
     BOOKKEEPING_TYPE_EMPTY, /**< Empty item */
     BOOKKEEPING_TYPE_ROM, /**< ROM item */
     BOOKKEEPING_TYPE_DISK, /**< Disk item */
+    BOOKKEEPING_TYPE_EMULATED, /**< Game for an emulator */
 } bookkeeping_item_types_t;
 
 /** @brief Bookkeeping item structure */
