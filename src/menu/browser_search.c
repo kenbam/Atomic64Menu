@@ -16,6 +16,7 @@
 #include "fonts.h"
 #include "game_name.h"
 #include "library_index.h"
+#include "look.h"
 #include "name_match.h"
 #include "sound.h"
 #include "ui_components.h"
@@ -271,7 +272,8 @@ static void draw_keyboard(void) {
     }
     columns[KEY_COLUMNS - 1] = 0;
 
-    if (!in_results) {
+    bool has_bar = !in_results && look_has_selection();
+    if (!in_results && !has_bar) {
         int x = KEYS_X + (key_column * KEY_WIDTH);
         int y = KEYS_Y + (key_row * KEY_HEIGHT);
         ui_components_box_draw(x - 14, y - 2, x + 23, y + KEY_HEIGHT - 2, ui_components_list_bar_color(true));
@@ -280,6 +282,16 @@ static void draw_keyboard(void) {
         .style_id = in_results ? STL_GRAY : STL_DEFAULT, .height = DISPLAY_HEIGHT, .tabstops = columns,
         .line_spacing = KEY_HEIGHT - 18, .disable_aa_fix = true,
     }, KEYS_X, KEYS_Y, text, length - 1);
+
+    if (has_bar) {
+        // It covers the key, which comes again in the color for it.
+        float x = KEYS_X + (key_column * KEY_WIDTH);
+        float y = KEYS_Y + (key_row * KEY_HEIGHT);
+        look_draw_selection((area_t) { x - 14, y - 2, x + 23, y + KEY_HEIGHT - 2 });
+        canvas_text(&(rdpq_textparms_t) {
+            .style_id = look_dialog_selected_style(), .width = KEY_WIDTH, .height = KEY_HEIGHT, .disable_aa_fix = true,
+        }, x, y, &keys[key_row][key_column], 1);
+    }
 }
 
 void browser_search_draw(menu_t *menu) {
