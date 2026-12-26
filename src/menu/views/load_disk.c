@@ -334,8 +334,8 @@ static component_rect_t get_art_area (void) {
     return (component_rect_t) { x, y, width, height };
 }
 
-static game_model_t *create_model (menu_t *menu) {
-    return game_model_create_disk(menu, &disk, disk_title, disk_description);
+static game_model_t *create_model (menu_t *menu, bool with_scans) {
+    return game_model_create_disk(menu, &disk, disk_title, disk_description, with_scans);
 }
 
 /** What is missing is said on the page, behind the viewer. */
@@ -363,7 +363,7 @@ static void process (menu_t *menu) {
         request_start();
     } else if (menu->actions.look && game_model_is_enabled(menu) && step > STEP_METADATA) {
         sound_play_effect(SFX_PICKUP);
-        game_viewer_open(create_model(menu), get_art_area());
+        game_viewer_open(create_model(menu, true), get_art_area());
     } else if (menu->actions.lz_context && has_other_game) {
         const char *next = disk_library_next_game(&disk, path_get(game));
         if (next) {
@@ -572,7 +572,7 @@ static disk_err_t fill_slots (menu_t *menu) {
 }
 
 static void start_scene (menu_t *menu, float cartridge_share) {
-    game_model_t *model = game_viewer_is_open() || !game_model_is_enabled(menu) ? NULL : create_model(menu);
+    game_model_t *model = game_viewer_is_open() || !game_model_is_enabled(menu) ? NULL : create_model(menu, false);
     in_3d = launch_scene_start_disk(menu, model, get_art_area(), disk_title, cartridge_share);
 }
 
