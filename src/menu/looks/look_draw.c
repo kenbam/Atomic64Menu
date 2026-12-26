@@ -81,7 +81,7 @@ uint32_t look_hash (const char *text) {
 }
 
 /** The color that stands out most: the fullest of 12 hues, weighted by how strong it is. */
-static color_t find_color (const surface_t *image) {
+color_t look_image_color (const surface_t *image) {
     float sum[12][4] = { 0 };
     // American boxes all have the same red strip at the right
     int right = image->width > image->height ? image->width * 3 / 4 : image->width - 4;
@@ -261,7 +261,7 @@ void look_poll (menu_t *menu) {
             cover_pack_wait(covers[i].image);
             covers[i].ready = true;
             if (colors && !colors[covers[i].game]) {
-                colors[covers[i].game] = color_to_packed16(find_color(covers[i].image));
+                colors[covers[i].game] = color_to_packed16(look_image_color(covers[i].image));
             }
         }
     }

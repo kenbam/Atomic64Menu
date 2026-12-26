@@ -167,7 +167,7 @@ void ui_components_list_draw_empty(const char *text) {
 }
 
 void ui_components_list_draw_letter(char letter, int top, int count, int selected) {
-    if (look_is_screen(LOOK_LIST)) {
+    if (look_is_screen(LOOK_LIST) || (look_is_screen(LOOK_GRID) && look_draws_whole_grid())) {
         look_draw_letter(letter);
         return;
     }

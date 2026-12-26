@@ -275,10 +275,14 @@ static bool is_gone(void *arg, int index) {
 
 static void get_row(void *arg, int index, list_row_t *row);
 
+static int get_grid_game(void *arg, int index) {
+    return games[index].game;
+}
+
 static browser_grid_list_t get_grid(menu_t *menu) {
     return (browser_grid_list_t) {
         .id = games, .count = game_count, .selected = selected,
-        .get_row = get_row, .get_path = get_grid_path, .is_gone = is_gone, .arg = menu,
+        .get_row = get_row, .get_path = get_grid_path, .is_gone = is_gone, .get_game = get_grid_game, .arg = menu,
     };
 }
 

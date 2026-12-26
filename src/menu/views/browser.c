@@ -2432,10 +2432,15 @@ static bool has_picture (void *arg, int index) {
     return false;
 }
 
+static int get_grid_game (void *arg, int index) {
+    entry_t *entry = &((menu_t *)arg)->browser.list[index];
+    return browser_entry_is_game(entry) ? entry->game : -1;
+}
+
 static browser_grid_list_t get_grid (menu_t *menu) {
     return (browser_grid_list_t) {
         .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
-        .get_row = browser_entry_get_row, .get_path = get_grid_path,
+        .get_row = browser_entry_get_row, .get_path = get_grid_path, .get_game = get_grid_game,
         .has_picture = menu->browser.playlist ? NULL : has_picture, .arg = menu,
     };
 }

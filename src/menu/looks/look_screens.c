@@ -522,9 +522,13 @@ void look_draw_grid_tile (const look_grid_tile_t *tile, bool over) {
     look_active->grid_tile(tile, over);
 }
 
+bool look_draws_whole_grid (void) {
+    return look_active->draws_whole_grid;
+}
+
 void look_draw_grid_position (int selected, int count, int page, int pages) {
     look_draw_position(selected, count);
-    if (pages > 1) {
+    if (pages > 1 && !look_active->draws_whole_grid) {
         const box_t *grid = &look_active->grid;
         ui_components_scrollbar_draw(VISIBLE_AREA_X1 - 5, grid->y, 5, grid->h * 3 - 4, page, pages, 1);
     }

@@ -150,12 +150,19 @@ typedef struct {
     component_rect_t place;     /**< Of the tile */
     component_rect_t cover;     /**< Without a width if there is none. A folder has four of them in one picture. */
     bool is_folder, is_selected, is_loading;
+    /* For looks that draw the cover too */
+    const surface_t *image;     /**< NULL if there is none */
+    int index;                  /**< In the list */
+    int game;                   /**< In the library, or -1 */
+    bool is_gone;               /**< No longer on the card */
 } look_grid_tile_t;
 
 /** @brief Where a tile stands. The selected one is `grow` wider. */
 component_rect_t look_get_grid_place (int column, int row, int width, int height, int grow);
-/** @brief The parts of a tile behind the cover, or the ones over it. The caller draws the cover. */
+/** @brief The parts of a tile behind the cover, or the ones over it. The caller draws the cover, unless look_draws_whole_grid(). */
 void look_draw_grid_tile (const look_grid_tile_t *tile, bool over);
+/** @brief Whether the look does all of it: the covers and the letter while scrolling fast */
+bool look_draws_whole_grid (void);
 void look_draw_grid_position (int selected, int count, int page, int pages);
 
 #endif /* LOOK_H__ */

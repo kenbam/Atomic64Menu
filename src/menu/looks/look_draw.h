@@ -39,6 +39,9 @@ void look_covers_trim (void);
 /** @brief The color that stands out on the cover, or one made from the name. */
 color_t look_color (int game, const char *name);
 
+/** @brief The same for a picture that is not from the library. It takes about a millisecond. */
+color_t look_image_color (const surface_t *image);
+
 /** @brief One of look_t.images, or NULL. */
 const surface_t *look_image_get (int index);
 

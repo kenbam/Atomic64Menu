@@ -135,6 +135,7 @@ typedef struct {
     bool has_steady_rows;               /**< The selected row of a plain list doesn't shimmer */
     bool name_only_in_row;              /**< The text next to the list doesn't start with the name again */
     void (*grid_tile) (const look_grid_tile_t *tile, bool over);    /**< See look_draw_grid_tile(). Default: the grid is a plain screen */
+    bool draws_whole_grid;             /**< grid_tile draws the cover too, and is only called with over = false. There is no scroll bar, and `letter` is used. */
 
     /* Places */
     int16_t tab_drop;                   /**< The selected tab comes down from this far above */
