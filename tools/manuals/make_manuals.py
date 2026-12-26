@@ -320,7 +320,8 @@ class Library:
     def choose(self, games, name):
         """Of the versions of a game, one from the region of the manual."""
         wanted = regions(name)
-        return min(games, key=lambda g: (g.hack, bool(wanted) and g.code[3] not in wanted, g.preference()))
+        # A translation has the code of the region it is made for, but can be another game with the same name.
+        return min(games, key=lambda g: (g.hack, bool(wanted) and g.code[3] not in wanted, '[T-' in g.stem, g.preference()))
 
     def find(self, name):
         """Returns the game with this name, and if there is none, similar ones."""
