@@ -33,7 +33,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 #define PAPER           (12)        // White around the art, both sides
 #define BAND            (48)        // The ground changes its color in bands from the top down
 #define SWAP_SECONDS    (0.13f)
-#define SWAP_WAIT       (0.12f)     // While scrolling, the color stays
+#define SWAP_WAIT       (0.20f)     // While scrolling, the color stays. With the time above, there are at most 3 changes per second.
 
 static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(16, 8, 16, 255), charcoal = RGBA32(56, 48, 64, 255);
 
