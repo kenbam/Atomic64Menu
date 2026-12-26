@@ -33,6 +33,19 @@ typedef bool random_game_path_t(menu_t *menu, int row, char *path, size_t size);
  */
 int random_game_choose(menu_t *menu, int rows, random_game_path_t *get_path, int avoid);
 
+#define RANDOM_GAME_BUSY    (-2)
+
+/**
+ * @brief The same for a long list, a part per call.
+ *
+ * @param part How many rows to look at.
+ * @return RANDOM_GAME_BUSY until all of them were looked at.
+ */
+int random_game_choose_part(menu_t *menu, int rows, random_game_path_t *get_path, int avoid, int part);
+
+/** @brief Forget the parts so far. */
+void random_game_cancel(void);
+
 /** @brief A random number, other ones after each start. */
 uint32_t random_number(uint32_t limit);
 
