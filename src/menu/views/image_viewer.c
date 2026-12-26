@@ -117,10 +117,10 @@ static void deinit (menu_t *menu) {
     if (image) {
         if (image_set_as_background && view_background_picker_keep_own(menu, true)) {
             path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-            ui_components_background_replace_image(image);
             settings_set_string(&menu->settings.background_file, strip_fs_prefix(path_get(path)));
+            settings_save(&menu->settings);     // First, so that they never name an older picture
             path_free(path);
-            settings_save_soon();
+            ui_components_background_replace_image(image);
         } else {
             rspq_wait(); // The last frame may still be drawing it
             surface_free(image);
