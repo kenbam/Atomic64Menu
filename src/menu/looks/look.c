@@ -29,6 +29,7 @@ static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
+static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
 static int tab_count, tab_selected;
@@ -45,7 +46,7 @@ static bool is_error = false;           // The next dialog
 
 static action_t actions[ACTIONS_MAX];
 static int action_count;
-static char status[40];
+static char status[40], short_status[8];
 static bool has_status = false;       // The clock can't have the place
 
 int look_count (void) {
@@ -68,6 +69,16 @@ const surface_t *look_image_get (int index) {
     return images[index].buffer ? &images[index] : NULL;
 }
 
+static void free_images (void) {
+    for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
+        if (sprites[i]) {
+            sprite_free(sprites[i]);
+        }
+        sprites[i] = NULL;
+        images[i] = (surface_t) { 0 };
+    }
+}
+
 static void unload (void) {
     // The old look has to be gone before the new one needs the memory.
     rspq_wait();
@@ -77,19 +88,16 @@ static void unload (void) {
     look_text_free(true);
     look_covers_free();
     look_rows_free();
-    for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
-        if (sprites[i]) {
-            sprite_free(sprites[i]);
-        }
-        sprites[i] = NULL;
-        images[i] = (surface_t) { 0 };
-    }
+    free_images();
     look_active = NULL;
 }
 
 /** sprite_load() stops the menu when the memory is full, so try it first. A look has to work without its pictures. */
 static void load_images (const look_t *look) {
     for (int i = 0; i < LOOK_IMAGES_MAX && look->images[i]; i++) {
+        if (sprites[i]) {
+            continue;
+        }
         char path[48];
         snprintf(path, sizeof(path), "rom:/%s.sprite", look->images[i]);
         FILE *file = fopen(path, "rb");
@@ -104,8 +112,43 @@ static void load_images (const look_t *look) {
     }
 }
 
+bool look_make_room (void) {
+    if (room_made == 0) {
+        canvas_keep_background(false);      // Waits for the RSP
+        if (look_active && look_active->close) {
+            look_active->close();
+        }
+        look_text_free(true);
+        look_covers_free();
+        look_rows_free();
+        room_made = 1;
+        return true;
+    }
+    if (room_made == 1 && look_active) {
+        rspq_wait();
+        free_images();
+        canvas_forget();
+        room_made = 2;
+        return true;
+    }
+    return false;
+}
+
+void look_made_room (void) {
+    if (room_made == 2 && look_active) {
+        load_images(look_active);
+    }
+    if (room_made > 0) {
+        canvas_keep_background(true);
+    }
+    room_made = 0;
+}
+
 bool look_use (int number, int theme) {
-    const look_t *look = number > 0 && number < look_count() && look_can_change() ? looks[number] : NULL;
+    if (number < 0 || number >= look_count()) {
+        number = 0;     // From the settings of a newer menu
+    }
+    const look_t *look = number > 0 && look_can_change() ? looks[number] : NULL;
     if (look && look == look_active) {
         return true;
     }
@@ -202,12 +245,16 @@ static void draw_actions (void) {
     }
     int rows = screen == LOOK_PLAIN ? 2 : 1;
     int y = screen == LOOK_PLAIN ? LAYOUT_ACTIONS_SEPARATOR_Y + 10 : look_active->actions_y;
+    int all = 0;
+    for (int i = 0; i < action_count; i++) {
+        all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
+    }
     int status_width = status[0] ? look_text_width(&type, status) + 12 : 0;
+    if (has_status && rows == 1 && all + status_width > right - left) {
+        strcpy(status, short_status);
+        status_width = look_text_width(&type, status) + 12;
+    }
     if (rows == 2) {
-        int all = 0;
-        for (int i = 0; i < action_count; i++) {
-            all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
-        }
         // Not a second row for a clock alone
         if (all <= right - left) {
             rows = 1;
@@ -445,5 +492,6 @@ void look_draw_status (const char *text) {
 
 void look_draw_position (int selected, int count) {
     snprintf(status, sizeof(status), "%d of %d", selected + 1, count);
+    snprintf(short_status, sizeof(short_status), "%d", selected + 1);
     has_status = true;
 }

@@ -491,7 +491,7 @@ static void draw_look (menu_t *menu) {
 
 static void draw (menu_t *menu, surface_t *display) {
     canvas_begin(display);
-    if (selected_game() >= 0) {
+    if (pages[current_page].count > 0) {
         look_begin_screen(LOOK_DISCOVER);
     }
     ui_components_background_draw();
@@ -505,6 +505,7 @@ static void draw (menu_t *menu, surface_t *display) {
     if (look_is_screen(LOOK_DISCOVER)) {
         draw_look(menu);
         draw_actions();
+        start_menu_draw();
         canvas_show();
         return;
     }

@@ -327,8 +327,9 @@ static void draw(menu_t *menu, surface_t *display) {
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "Start: Search, settings\n%s",
-        selected < 0 ? "" : tab == TAB_FAVORITES ? "R: Remove..."
-            : favorites_has(menu, games[selected].path) ? "R: Remove favorite" : "R: Add to favorites"
+        selected < 0 ? "" : tab == TAB_FAVORITES ? (look_is_active() ? "R: Remove" : "R: Remove...")
+            : favorites_has(menu, games[selected].path) ? (look_is_active() ? "R: Unfavorite" : "R: Remove favorite")
+            : look_is_active() ? "R: Favorite" : "R: Add to favorites"
     );
     ui_components_actions_bar_clock_draw(menu->current_time);
     start_menu_draw();

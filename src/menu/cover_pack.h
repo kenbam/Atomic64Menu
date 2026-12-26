@@ -30,6 +30,9 @@ void cover_pack_poll (void);
  */
 surface_t *cover_pack_load (const char *rom_path);
 
+/** @brief Whether the pack has a cover for this game. If it does and it can't be loaded, one can try again. */
+bool cover_pack_has (const char *rom_path);
+
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);
 

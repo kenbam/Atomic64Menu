@@ -80,8 +80,10 @@ SRCS = \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/hdmi.c \
+	menu/image_bands.c \
 	menu/library_index.c \
 	menu/library_roll.c \
+	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
