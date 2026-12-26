@@ -20,7 +20,7 @@
 #define SPACE           (13)
 #define LINE_GAP        (5)
 #define WORDS_MAX       (12)
-#define KEPT            (8)
+#define KEPT            (24)        // Discover without covers has 13 names
 
 // Order and widths are from assets/look/letters.sh
 static const char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&'!.,:-?()/+";
