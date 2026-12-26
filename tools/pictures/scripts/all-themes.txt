@@ -1,0 +1,122 @@
+#sheet all-themes 3 Classic Solarized Gruvbox CRT_Green Retrowave Nord Dracula Amber_Terminal Ocean_Teal Monokai One_Dark Tokyo_Night Catppuccin
+# The settings open on the row that was used last
+wait 400
+repeat 4
+press D 3 10
+end
+press A 3 120
+repeat 2
+press D 3 10
+end
+wait 60
+shot classic
+press START 3 40
+press D 3 10
+press A 3 80
+press D 3 20
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot solarized
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot gruvbox
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot crt_green
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot retrowave
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot nord
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot dracula
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot amber_terminal
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot ocean_teal
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot monokai
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot one_dark
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot tokyo_night
+press START 3 40
+press D 3 10
+press A 3 80
+press A 3 30
+press D 3 30
+press A 3 60
+press B 3 60
+wait 60
+shot catppuccin
+quit

@@ -4,7 +4,9 @@
 Each file in scripts/ is a run of the emulator rig (see tools/emulator). "shot NAME" becomes NAME.webp, and what is between
 "record NAME" and the next "record" becomes a clip that repeats. The number after NAME is how many fields apart
 the pictures are. It has to be even, because the odd and even fields of an interlaced picture differ. After it, "hold 1" keeps the last
-picture for a second, and "first 60" starts the clip at 60 percent of its length, for browsers that show only the first picture. Lines that start with "#! " are settings for config.ini.
+picture for a second, and "first 60" starts the clip at 60 percent of its length, for browsers that show only the first picture. Lines that start with "#! " are settings for config.ini,
+in [menu] or with a section as in "#! menu_beta_flag.background_visualizer_enabled=1". "#sheet NAME 3 One Two_words" puts the shots
+one, two_words and so on into one picture, 3 in a row, with their names.
 CARD_IMAGE is from make_card.py. The menu needs FLAGS=-DFEATURE_PERF_TRACE. With NAMEs, only these scripts run.
 "setup" only runs by name, with an image of a card with a few games that comes fresh from tools/setup_card.py.
 """
@@ -18,6 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMAGES = os.environ.get('PICTURES_OUT', f'{HERE}/../../docs/images')
+FONT = f'{HERE}/../../assets/fonts/Firple-Bold.ttf'
 CROP = 'crop=640:474:0:0'       # The last lines of a picture are memory that is not on the screen
 FIELDS_PER_SECOND = 60000 / 1001
 
@@ -45,8 +48,24 @@ def prepare_clip(run, name, every, options):
     return f'{run}/clip-{name}-%04d.ppm'
 
 
+def make_sheet(run, name, columns, titles):
+    for i, title in enumerate(titles):
+        text = f"drawtext=fontfile={FONT}:text='{title.replace('_', ' ')}':fontcolor=white:fontsize=18:x=(w-text_w)/2:y=230"
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{run}/{title.lower()}.ppm', '-vf', f'{CROP},scale=300:222:flags=area,pad=308:256:4:4,{text}',
+                        f'{run}/tile-{name}-{i:02}.png'], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{run}/tile-{name}-%02d.png', '-vf', f'tile={columns}x{-(-len(titles) // columns)}',
+                    '-frames:v', '1', '-c:v', 'libwebp', '-quality', '85', f'{IMAGES}/{name}.webp'], check=True)
+
+
 def convert(run, script):
+    in_sheets = set()
+    for name, columns, titles in re.findall(r'^#sheet (\S+) (\d+) (.+)', script, re.M):
+        make_sheet(run, name, int(columns), titles.split())
+        in_sheets |= set(titles.lower().split())
+        yield name
     for name in re.findall(r'^shot (\S+)', script, re.M):
+        if name in in_sheets:
+            continue
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{run}/{name}.ppm', '-vf', CROP, '-c:v', 'libwebp', '-lossless', '1',
                         '-compression_level', '6', f'{IMAGES}/{name}.webp'], check=True)
         yield name
@@ -70,9 +89,14 @@ def main():
                 continue
             with open(path) as f:
                 script = f.read().replace('\r', '')
-            settings = {'first_run': '0', 'start_on': '1', 'screensaver_wait_seconds': '300', **dict(re.findall(r'^#! (\w+)=(.*)', script, re.M))}
+            settings = {'first_run': '0', 'start_on': '1', 'screensaver_wait_seconds': '300', **dict(re.findall(r'^#! ([\w.]+)=(.*)', script, re.M))}
+            sections = {'menu': {}}
+            for key, value in settings.items():
+                section, _, key = key.rpartition('.')
+                sections.setdefault(section or 'menu', {})[key] = value
             with open(f'{work}/config.ini', 'w') as f:
-                f.write('[menu]\n' + ''.join(f'{key}={value}\n' for key, value in settings.items()))
+                for section, values in sections.items():
+                    f.write(f'[{section}]\n' + ''.join(f'{key}={value}\n' for key, value in values.items()))
             subprocess.run(['mcopy', '-o', '-i', card, f'{work}/config.ini', '::/menu/config.ini'], check=True)
             run = f'{work}/{name}'
             os.makedirs(run)
