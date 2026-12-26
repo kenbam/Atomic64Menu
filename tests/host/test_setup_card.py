@@ -16,12 +16,14 @@ import zipfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import setup_card                                       # noqa: E402
+import card as card_module                              # noqa: E402
 import game_texts                                       # noqa: E402
 import games                                            # noqa: E402
 import manuals                                          # noqa: E402
 import make_games_file                                  # noqa: E402
 import text_pack                                        # noqa: E402
-from card import ALLOWED, SetupCard                     # noqa: E402
+from card import ALLOWED, CardError, SetupCard          # noqa: E402
+from save_file import save_file                         # noqa: E402
 from make_cover_pack import key, read_pack              # noqa: E402
 from make_games_file import group, read_game, write_json    # noqa: E402
 from pictures import write_png                          # noqa: E402
@@ -176,6 +178,166 @@ def test_second_run(test):
     assert read(test.path('sc64menu.n64')) == rom('NMEN', 10) and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8)
 
 
+def test_damaged_files(test):
+    """A file of this tool that the card damaged is made new, and never replaces the menu that was there first."""
+    test.run('--pictures', test.pictures)
+    good = all_files(test.card)
+    for name in ('sc64menu.n64', 'menu/library.idx', 'menu/covers.pack', 'menu/texts.pack'):
+        write(test.path(name), good[name][:100] + bytes([good[name][100] ^ 1]) + good[name][101:])
+        text = test.run('--pictures', test.pictures)
+        assert all_files(test.card) == good, (name, text)
+        assert ('The menu is updated.' in text) == (name == 'sc64menu.n64'), text
+    # A pixel of a cover, which the next run would take over
+    write(test.path('menu/covers.pack'), good['menu/covers.pack'][:-600] + b'?' + good['menu/covers.pack'][-599:])
+    test.run('--pictures', test.pictures)
+    assert all_files(test.card) == good
+
+    # Whether the user changed a playlist or the card did, nobody knows. So it is named, and can be had again.
+    name = 'Playlists/Surprise Me.m3u'
+    write(test.path(name), good[name][:-1] + b'?')
+    text = test.run('--pictures', test.pictures)
+    assert name in text and '--playlists yes' in text and read(test.path(name)) != good[name]
+    os.remove(test.path(name))
+    test.run('--pictures', test.pictures)
+    assert not os.path.exists(test.path(name))
+    test.run('--pictures', test.pictures, '--playlists', 'yes')
+    assert read(test.path(name)) == good[name]
+    os.remove(test.path('Playlists/Start Here.m3u'))
+
+
+def test_menu_that_was_there(test):
+    """The same menu, copied by hand before the first run, is no menu of somebody else later."""
+    test.clear()
+    write(test.path('sc64menu.n64'), read(test.menu))
+    assert 'is up to date' in test.run()
+    write(test.menu, rom('NMEN', 11))
+    assert 'is updated' in test.run() and not os.path.exists(test.path('menu/sc64menu-before.n64'))
+    test.clear()
+
+
+def test_damaged_pictures(test):
+    """One bad picture costs only itself."""
+    test.clear()
+    good = read(f'{test.pictures}/N/K/T/E/boxart_front.png')
+    bad = {'empty': b'', 'no size': good[:8] + good[33:], 'cut': good[:60], 'no pixels': good[:33], 'zero': good[:16] + bytes(8) + good[24:],
+           'text': b'hello', 'pixels': good[:60] + bytes(20) + good[80:]}
+    for number, data in enumerate(bad.values()):
+        write(test.path(f'{number}.z64'), rom('NKTE', 100 + number))
+        write(test.path(f'menu/metadata/rom/{100 + number:016X}/boxart_front.png'), data)
+    write(test.path('Tetris [!].z64'), rom('NTTE', 2))
+    text = test.run('--pictures', test.pictures)
+    assert 'Done.' in text and key('Tetris [!].z64') in read_pack(read(test.path('menu/covers.pack'))) and os.path.exists(test.path('menu/library.idx'))
+    for number in range(len(bad)):
+        assert f'{100 + number:016X}/boxart_front.png' in text, (number, text)
+
+    # In a folder and in a zip of the user
+    folder = os.path.join(test.root, 'bad pictures')
+    for name, data in bad.items():
+        write(f'{folder}/{name}.png', data)
+        write(test.path(f'{name}.z64'), rom('ZZ' + name[:1].upper() + 'Z', len(name)))
+    assert 'Done.' in test.run('--pictures', folder)
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, 'w') as target:
+        for region in 'EP':
+            target.writestr(f'metadata/N/T/T/{region}/boxart_front.png', good)
+    normal, first = packed.getvalue(), packed.getvalue().index(b'PK\1\2')
+    for place, value in ((8, 1), (10, 99)):      # Has a password, is packed in an unknown way
+        data = bytearray(normal)
+        data[first + place] = data[place - 2] = value
+        write(f'{test.root}/bad.zip', bytes(data))
+        for path in ('menu/metadata/N', 'menu/setup.json'):
+            shutil.rmtree(test.path(path)) if os.path.isdir(test.path(path)) else os.path.exists(test.path(path)) and os.remove(test.path(path))
+        text = test.run('--pictures', f'{test.root}/bad.zip')
+        assert 'Done.' in text and 'Left out menu/metadata/N/T/T/E/boxart_front.png' in text, text
+    test.clear()
+
+
+def test_unreadable_files(test):
+    """A game that can't be read, or has a name the menu can't show, is named and left out."""
+    test.clear()
+    write(test.path('good.z64'), rom('NKTE'))
+    write(test.path('sector.z64'), rom('NTTE', 2))
+    write(test.path('disk.ndd'), b'')
+    write(test.path('name \udcff.z64'), rom('NTTE', 3))
+    real = open
+
+    def broken_open(path, *options, **more):
+        if os.path.basename(str(path)) in ('sector.z64', 'disk.ndd', 'metadata.ini'):
+            raise OSError(5, 'Input/output error')
+        return real(path, *options, **more)
+    write(test.path('menu/metadata/N/K/T/E/metadata.ini'), b'[meta]\nname=Never read\n')
+    modules = [sys.modules[name] for name in ('setup_card', 'make_cover_pack', 'make_library_index', 'game_texts')]
+    for module in modules:
+        module.open = broken_open
+    text = test.run('--pictures', test.pictures)
+    for module in modules:
+        del module.open
+    index = read(test.path('menu/library.idx'))
+    assert 'Done.' in text and "can't be read" in text and 'sector.z64' in text and 'name \udcff.z64' in text and 'disk.ndd' in text
+    assert struct.unpack_from('>H', index, 6)[0] == 1 and b'good.z64' in index and b'sector' not in index
+    assert read_pack(read(test.path('menu/covers.pack'))).keys() == {key('good.z64')}
+    # On a terminal that knows only a few characters
+    result = subprocess.run([sys.executable, setup_card.__file__, test.card, '--folder', '--menu', test.menu], check=False, capture_output=True,
+                            env={**os.environ, 'PYTHONIOENCODING': 'ascii'})
+    assert result.returncode == 0 and b'Done.' in result.stdout, result.stderr
+    test.clear()
+
+
+def test_names(test):
+    """The title of a homebrew game becomes the name of a folder."""
+    card = SetupCard(test.card)
+    for title in ('C:foo', 'a\\b', 'what?', 'a*', '"a"', '<a>', 'a|b', 'dot.', 'space ', '..', '.', '', 'nul', 'Com1.x', 'a\nb'):
+        for write_file in (card.write, card.put):
+            try:
+                write_file(f'menu/metadata/homebrew/{title}/boxart_front.png', b'')
+                raise AssertionError(title)
+            except ValueError:
+                pass
+    assert not os.listdir(test.card)
+    test.clear()
+    write(test.path('demo.z64'), rom('NEDE', 3, title=b'C:foo'))
+    write(test.path('fine.z64'), rom('NEDE', 4, title=b'Null. Demo'))
+    for title in ('C:foo', 'Null. Demo'):
+        with contextlib.suppress(OSError):
+            write(f'{test.root}/titles/homebrew/{title}/boxart_front.png', write_png([[(9, 9, 9)] * 9] * 9))
+    packed = f'{test.root}/titles.zip'
+    with zipfile.ZipFile(packed, 'w') as target:
+        for title in ('C:foo', 'Null. Demo'):
+            target.writestr(f'metadata/homebrew/{title}/boxart_front.png', write_png([[(9, 9, 9)] * 9] * 9))
+    text = test.run('--pictures', packed)
+    assert 'Left out menu/metadata/homebrew/C:foo' in text and os.path.exists(test.path('menu/metadata/homebrew/Null. Demo/boxart_front.png'))
+    test.clear()
+
+
+def test_interrupted_file(test):
+    replace = os.replace
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    os.replace = stop
+    with contextlib.suppress(KeyboardInterrupt):
+        save_file(test.path('a'), b'new')
+    os.replace = replace
+    assert not os.listdir(test.card)
+
+
+def test_right_disk(test):
+    """The disk of the computer is refused, a card with folders of the same names is not."""
+    for name in ('etc', 'System', 'Windows', 'Users'):
+        os.makedirs(test.path(name))
+    originals = os.path.ismount, card_module.file_system, card_module.disk_of
+    os.path.ismount, card_module.file_system = lambda path: True, lambda path: 'exfat'
+    try:
+        card_module.check(os.path.expanduser('~'))
+        raise AssertionError('the home folder is no card')
+    except CardError as error:
+        assert 'a disk of this computer' in str(error)
+    card_module.disk_of = lambda path: 'card' if path == test.card else 'computer'
+    card_module.check(test.card)
+    os.path.ismount, card_module.file_system, card_module.disk_of = originals
+    test.clear()
+
+
 def test_stopped(test):
     """Whatever file it stops at, running it again gives the same card as one run."""
     test.run('--pictures', test.pictures)
@@ -264,7 +426,11 @@ def test_downloads(test):
 
     both = ('menu/metadata', 'menu/boxes.pack')
     check(test.run(), *both)
-    check(test.run('--pictures', 'no'), *both)
+    text = test.run('--pictures', 'no')
+    check(text, *both)
+    assert 'No box art, as you chose. --pictures yes gets it.' in text and '--boxes' not in text
+    text = test.run('--boxes', 'no')
+    assert 'No large pictures of the boxes, as you chose. --boxes yes gets them.' in text and '\nNo box art. --pictures yes gets it.' in text
     text = test.run('--pictures', 'yes', '--boxes', 'yes')      # Nothing there
     assert text.count('could not be downloaded') == 2 and text.count('goes on without it') == 2
     check(text, *both)
@@ -275,7 +441,12 @@ def test_downloads(test):
         assert text.count('is not the expected file') == 2
         check(text, *both)
 
-    write(f'{server}/releases/download/1/{pictures.PICTURES}', files[pictures.PICTURES])
+    for name, data in files.items():
+        write(f'{server}/releases/download/1/{name}', data)
+    before = all_files(test.root)
+    text = test.run('--pictures', 'yes', '--boxes', 'yes', '--dry-run')
+    assert text.count('would be downloaded') == 2 and all_files(test.root) == before
+    os.remove(f'{server}/releases/download/1/{pictures.BOXES}')
     check(test.run('--pictures', 'yes', '--boxes', 'yes'), 'menu/boxes.pack')
     assert read(test.path('menu/metadata/N/K/T/E/boxart_front.png')) == red
     assert read(test.path('menu/metadata/rom/00000000000000D5/boxart_front.png')) == blue
@@ -294,8 +465,10 @@ def test_downloads(test):
     assert 'could not' not in test.run('--pictures', 'yes', '--boxes', 'yes')
     write(test.path('menu/boxes.pack'), b'Mine')
     os.remove(test.path('menu/setup.json'))
+    assert 'boxes.pack is damaged or not from this tool' in test.run('--boxes', 'yes') and read(test.path('menu/boxes.pack')) == b'Mine'
+    os.remove(test.path('menu/boxes.pack'))
     test.run('--boxes', 'yes')
-    assert read(test.path('menu/boxes.pack')) == b'Mine'
+    assert read(test.path('menu/boxes.pack')) == files[pictures.BOXES]
     assert 'not a zip file' in test.run('--pictures', test.menu, result=1)
     test.clear()
 
@@ -368,10 +541,17 @@ def main():
         test_games_file(test, root)
         test_releases(root)
         test_second_run(test)
+        test_damaged_files(test)
         test_stopped(test)
         test_full_card(test)
         test_downloads(test)
         test_manuals(test)
+        test_menu_that_was_there(test)
+        test_damaged_pictures(test)
+        test_unreadable_files(test)
+        test_names(test)
+        test_interrupted_file(test)
+        test_right_disk(test)
 
 
 if __name__ == '__main__':

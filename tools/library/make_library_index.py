@@ -15,7 +15,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
-from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
+from make_cover_pack import Card, has_readable_name, key, name_on_card, read_header, walk_games     # noqa: E402
 from game_texts import GameTexts      # noqa: E402
 from save_file import save_file       # noqa: E402
 
@@ -112,11 +112,15 @@ class Game:
 def find_games(card, root):
     card.texts = GameTexts(card.find)
     games = []
-    for folder, folders, files in os.walk(root):
-        folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
-        for name in sorted(files):
-            if name.lower().endswith(GAMES) and not name.startswith('.') and name.lower() not in MENU_FILES:
-                games.append(Game(card, root, os.path.relpath(os.path.join(folder, name), root)))
+    for relative in walk_games(root):
+        if os.path.basename(relative).lower() in MENU_FILES:
+            continue
+        try:
+            if not has_readable_name(relative):
+                raise OSError('its name has characters that are not UTF-8')
+            games.append(Game(card, root, relative))
+        except OSError as error:
+            print(f'Left out {relative}: {error.strerror or error}', file=sys.stderr)
     return games
 
 
@@ -143,8 +147,12 @@ def read_playlists(card):
                         names.setdefault(f'{folder}/{name}'.lower(), os.path.join(root, folder, name))
     lists = {}
     for name, path in names.items():
-        with open(path, encoding='utf-8-sig', errors='replace') as f:
-            lines = [line.strip().replace('\\', '/') for line in f]
+        try:
+            with open(path, encoding='utf-8-sig', errors='replace') as f:
+                lines = [line.strip().replace('\\', '/') for line in f]
+        except OSError as error:
+            print(f'Left out {path}: {error.strerror}', file=sys.stderr)
+            continue
         if '# Made by make_manuals.py' in lines:
             continue        # It has every game with a manual
         keys = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
@@ -236,6 +244,7 @@ def main():
     parser.add_argument('-o', '--output')
     parser.add_argument('-v', '--verbose', action='store_true', help='print every game')
     arguments = parser.parse_args()
+    sys.stdout.reconfigure(errors='replace')
 
     games, similar = build(arguments.card, arguments.overlay)
     if arguments.verbose:

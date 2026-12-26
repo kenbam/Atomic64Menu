@@ -125,8 +125,12 @@ class GameTexts:
         path = self.find(f'{folder}/{name}') if folder else None
         if not path or not os.path.isfile(path):
             return None
-        with open(path, encoding='utf-8', errors='replace') as f:
-            return f.read()
+        try:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                return f.read()
+        except OSError as error:
+            print(f'Left out {path}: {error.strerror}', file=sys.stderr)
+            return None
 
     def collect(self, places):
         """Returns the facts from these places, until there is a name and a description. The player's folder may only have one text."""

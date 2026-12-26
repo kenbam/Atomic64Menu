@@ -26,7 +26,7 @@ import project64                                                                
 from card import CardError, SetupCard, check, find_cards                                # noqa: E402
 from cheat_codes import write_list                                                       # noqa: E402
 from make_cheat_files import clean                                                      # noqa: E402
-from make_cover_pack import GAMES, SKIP, Card, find_covers, key, read_header, read_pack, write_pack    # noqa: E402
+from make_cover_pack import GAMES, SKIP, Card, find_covers, has_readable_name, key, read_header, read_pack, write_pack    # noqa: E402
 from download import DownloadError                                                      # noqa: E402
 import text_pack                                                                        # noqa: E402
 from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
@@ -54,9 +54,9 @@ class Library:
     """What is on the card. Nothing is opened for writing here."""
 
     def __init__(self, root):
-        self.roms, self.disks, self.not_roms, self.archives = [], [], [], []
+        self.roms, self.disks, self.not_roms, self.archives, self.unreadable = [], [], [], [], []
         self.emulated = collections.Counter()
-        for folder, folders, names in os.walk(root):
+        for folder, folders, names in os.walk(root, onerror=lambda error: self.unreadable.append(os.path.relpath(error.filename, root))):
             folders[:] = sorted(name for name in folders if name.lower() not in SKIP and not name.startswith('.'))
             for name in sorted(names):
                 self.add(root, os.path.join(folder, name), os.path.splitext(name)[1].lower())
@@ -68,12 +68,18 @@ class Library:
         name = os.path.basename(path)
         if name.startswith('.') or relative.lower() in MENU_FILES:
             return
-        if kind in DISKS:
+        if kind in GAMES and not has_readable_name(relative):
+            self.unreadable.append(relative)
+        elif kind in DISKS:
             self.disks.append(relative)
         elif kind in GAMES:
-            code, title, check_code = read_header(path)
-            with open(path, 'rb') as f:
-                is_rom = f.read(2) in FIRST_BYTES
+            try:
+                code, title, check_code = read_header(path)
+                with open(path, 'rb') as f:
+                    is_rom = f.read(2) in FIRST_BYTES
+            except OSError:
+                self.unreadable.append(relative)
+                return
             if is_rom:
                 self.roms.append(Rom(relative, code, title, check_code))
             else:
@@ -110,7 +116,8 @@ def ask(question):
     while True:
         try:
             answer = input(f'{question} (y/n) ').strip().lower()
-        except EOFError:
+        except EOFError:        # NUL looks like a terminal on Windows
+            print()
             return None
         if answer[:1] in ('y', 'n'):
             return answer[0] == 'y'
@@ -146,30 +153,29 @@ def find_menu(option):
 
 
 def write_menu(card, data):
-    """Keeps another menu that was there."""
-    path = card.path(MENU_FILE)
-    if os.path.exists(path):
-        with open(path, 'rb') as f:
-            old = f.read()
-        if old == data:
-            return 'is up to date'
-        if zlib.crc32(old) != card.files.get(MENU_FILE):
-            card.put(OLD_MENU_FILE, old)
-            card.write(MENU_FILE, data, generated=True)
-            return f'replaces another one, which is now {OLD_MENU_FILE}'
-        card.write(MENU_FILE, data, generated=True)
-        return 'is updated'
-    card.write(MENU_FILE, data, generated=True)
-    return 'is on the card'
+    """Keeps the first menu of somebody else that was there. After that it could be a damaged one of ours."""
+    path, old = card.path(MENU_FILE), None
+    if os.path.exists(path) and not os.path.exists(card.path(OLD_MENU_FILE)):
+        with contextlib.suppress(OSError):
+            with open(path, 'rb') as f:
+                old = f.read()
+        if old == data or old is not None and zlib.crc32(old) == card.files.get(MENU_FILE):
+            old = None
+    if old is not None:
+        card.put(OLD_MENU_FILE, old)
+    result = card.write(MENU_FILE, data, generated=True)
+    if old is not None:
+        return f'replaces another one, which is now {OLD_MENU_FILE}'
+    return {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
 def is_strange_pack(card, path):
     """Somebody else packed these texts, and the menu can read them."""
-    with open(path, 'rb') as f:
-        data = f.read()
     try:
+        with open(path, 'rb') as f:
+            data = f.read()
         text_pack.read_pack(data)
-    except ValueError:
+    except (OSError, ValueError):
         print(f'{TEXTS_FILE} is damaged or from an older version. It is made new.')
         card.files.pop(TEXTS_FILE, None)
         return False
@@ -194,8 +200,16 @@ def wants(card, name, option, question, default=False):
     return default if card.state[name] is None else card.state[name]
 
 
-def download(name):
+def without(card, name, option, what):
+    chosen = option == 'no' or card.state.get(name) is False
+    print(f'No {what}{", as you chose" if chosen else ""}. --{name} yes gets {"it" if name == "pictures" else "them"}.')
+
+
+def download(card, name):
     """Returns the path, or None. Nothing else needs the pictures, so the setup goes on without them."""
+    if card.dry_run and not picture_data.is_downloaded(name):
+        print(f'{name} would be downloaded ({megabytes(picture_data.size_of_download(name))}). It is not in the numbers below.')
+        return None
     try:
         return picture_data.download(name, lambda done, size: show(f'Downloading {name}: {done * 100 // size}%'))
     except DownloadError as error:
@@ -210,7 +224,10 @@ def choose_pictures(card, option):
     if option not in (None, 'yes', 'no'):
         return picture_data.open_folder_or_zip(option)
     size = megabytes(picture_data.size_of_download(picture_data.PICTURES))
-    path = wants(card, 'pictures', option, f'\nBox art, about {size}. Download it?') and download(picture_data.PICTURES)
+    if not wants(card, 'pictures', option, f'\nBox art, about {size}. Download it?'):
+        without(card, 'pictures', option, 'box art')
+        return None
+    path = download(card, picture_data.PICTURES)
     return picture_data.ZipPictures(path) if path else None
 
 
@@ -237,31 +254,34 @@ def write_boxes(card, option):
     """One file with large pictures of the boxes. Another one that is there already stays."""
     size = picture_data.size_of_download(picture_data.BOXES)
     path = card.path(BOXES_FILE)
-    there = os.path.exists(path)
-    if there and (BOXES_FILE not in card.files or os.path.getsize(path) == size) or card.was_deleted(BOXES_FILE) and not option:
+    if os.path.exists(path):
+        if os.path.getsize(path) == size:       # Checking what is in it would take minutes on a slow card
+            return
+        if card.read_checksum(path) != card.files.get(BOXES_FILE):
+            print(f'{BOXES_FILE} is damaged or not from this tool, so it stays. For the one of this tool, delete it and add --boxes yes.')
+            return
+    if card.was_deleted(BOXES_FILE) and not option:
         return
     if not wants(card, 'boxes', option, f'Large pictures of the boxes for the 3D view, with backs and sides, about {megabytes(size)}. Download them too?'):
-        return
-    if card.dry_run:
-        print(f'{BOXES_FILE} would be downloaded ({megabytes(size)}).')
+        without(card, 'boxes', option, 'large pictures of the boxes')
         return
     if card.free() < card.needed([size]):
         print('The card is nearly full, so the large pictures of the boxes are left out.')
         return
-    source = download(picture_data.BOXES)
+    source = download(card, picture_data.BOXES)
     if source:
         with open(source, 'rb') as f:
             card.write(BOXES_FILE, f.read())
 
 
-def write_playlists(card, roms):
-    """The menu finds the games in them itself. A playlist that the user deleted stays away, and one without any game waits."""
+def write_playlists(card, roms, again):
+    """The menu finds the games in them itself. One without any game waits, and one that the user deleted stays away, unless it is wanted `again`."""
     owned = {rom.code[:3] for rom in roms}
     for folder in (os.path.join(HERE, 'playlists'), os.path.join(HERE, '..', 'playlists', 'examples')):
         if os.path.isdir(folder):
             for name in sorted(os.listdir(folder)):
                 relative = f'Playlists/{name}'
-                if name.endswith('.m3u') and not card.was_deleted(relative):
+                if name.endswith('.m3u') and (again or not card.was_deleted(relative)):
                     with open(os.path.join(folder, name), 'rb') as f:
                         data = f.read()
                     named = {code[:3] for codes in re.findall(r'#SC64_GAME=([\w,]+)', data.decode()) for code in codes.split(',')}
@@ -284,8 +304,11 @@ def write_cheats(card, roms, folder):
             continue
         cheats = clean(project64.convert(known[rom.check_code][1])[0], rom.code, collections.Counter())
         if cheats:
-            card.write(path, write_list(cheats).encode())
-            count += 1
+            try:
+                card.write(path, write_list(cheats).encode())
+                count += 1
+            except ValueError as error:
+                print(f'Left out {path}: {error}')
     if not card.dry_run:
         print(f'Cheats for {plural(count, "more game")}.')
 
@@ -332,7 +355,7 @@ def write_pictures(card, files):
             show(f'Writing pictures: {done * 100 // len(files)}%')
         try:
             card.write(path, read())
-        except (ValueError, zlib.error) as error:
+        except ValueError as error:
             print(f'Left out {path}: {error}')
     if len(files) >= 20:
         end_line()
@@ -343,14 +366,14 @@ def load_cover(root, relative):
 
 
 def write_covers(card):
-    """Covers whose picture did not change are taken from the old file, because making them takes a while."""
+    """Covers whose picture did not change are taken from the old file, because making them takes a while.
+    Returns the games without a cover, and the pictures that can't be read."""
     reader = Card([card.root])
     remembered, old = card.state.get('covers', {}), {}
-    try:
-        with open(card.path('menu/covers.pack'), 'rb') as f:
-            old = read_pack(f.read())
-    except OSError:
-        pass
+    with contextlib.suppress(OSError):
+        if card.read_checksum(card.path('menu/covers.pack')) == card.files.get('menu/covers.pack'):
+            with open(card.path('menu/covers.pack'), 'rb') as f:
+                old = read_pack(f.read())
 
     wanted, checksums = {}, {}
     load, reader.load = reader.load, lambda relative: relative if reader.find(relative) else None
@@ -360,7 +383,12 @@ def write_covers(card):
         wanted.setdefault(relative, []).append(value)
     covers, new = {}, []
     for relative in wanted:
-        checksums[relative] = card.read_checksum(reader.find(relative))
+        try:
+            checksums[relative] = card.read_checksum(reader.find(relative))
+        except OSError as error:
+            print(f'Left out {relative}: {error.strerror}')
+            covers[relative] = None
+            continue
         checksum, value = remembered.get(relative, (None, '0'))
         if checksum == checksums[relative] and int(value, 16) in old:
             covers[relative] = old[int(value, 16)]
@@ -380,8 +408,7 @@ def write_covers(card):
     pack = {value: covers[relative] for value, relative in found.items() if covers[relative]}
     card.state['covers'] = {relative: (checksums[relative], f'{wanted[relative][0]:x}') for relative in wanted if covers[relative]}
     card.write('menu/covers.pack', write_pack(pack), generated=True)
-    missing += [card.path(relative) for relative in wanted if not covers[relative]]
-    return missing
+    return missing, [relative for relative in wanted if not covers[relative]]
 
 
 def print_list(title, names, hint=''):
@@ -397,6 +424,7 @@ def print_list(title, names, hint=''):
 
 
 def print_missing(card, library, unknown, without_cover):
+    print_list('These can\'t be read, or have a name that the menu can\'t show. Try to copy them to the card again:', library.unreadable)
     print_list('No description for these. They work all the same, and show the name of the file:', unknown)
     print_list('No cover for these:', without_cover, f'You can add your own: {DOCS}/19_gamepak_boxart.md')
     print_list('These are not N64 games, or are damaged:', library.not_roms)
@@ -437,7 +465,7 @@ def set_up(card, options):
     if source and options.pictures in (None, 'yes') or options.boxes:
         write_boxes(card, options.boxes)
     if playlists:
-        write_playlists(card, library.roms)
+        write_playlists(card, library.roms, options.playlists == 'yes')
     if options.cheats:
         write_cheats(card, library.roms, options.cheats)
 
@@ -445,9 +473,10 @@ def set_up(card, options):
         print(f'This was a test. It would write {plural(card.count["new"] + card.count["updated"], "file")} ({megabytes(card.bytes)}), '
               'and make the list of games and the small covers. Nothing was changed.')
         return
-    without_cover = []
+    without_cover, damaged = [], []
     if library.roms or library.disks:
-        without_cover = [os.path.basename(path) for path in write_covers(card) if not path.lower().endswith(DISKS)]
+        without_cover, damaged = write_covers(card)
+        without_cover = [os.path.basename(path) for path in without_cover if not path.lower().endswith(DISKS)]
         try:
             index = write_index(*build(card.root, []))
         except ValueError as error:
@@ -459,9 +488,11 @@ def set_up(card, options):
             except DownloadError as error:
                 print(f'\n{error}')
     print(f'{plural(card.count["new"], "new file")}, {card.count["updated"]} updated, {card.count["same"]} unchanged.')
-    print_list('You changed these, so they stay as they are:', card.kept)
-    broken = {os.path.basename(path).lower() for path in library.not_roms} | set(MENU_FILES)
+    print_list('These were changed or are not from this tool, so they stay as they are:', card.kept,
+               'For the ones of this tool, delete them and run this again. For playlists, add --playlists yes.')
+    broken = {os.path.basename(path).lower() for path in library.not_roms + library.unreadable} | set(MENU_FILES)
     print_missing(card, library, unknown, [name for name in without_cover if name.lower() not in broken])
+    print_list('These pictures are damaged. Delete them and run this again:', damaged)
     print('\nDone. Eject the card, put it in the SummerCart64 and turn the console on.')
 
 
@@ -505,6 +536,7 @@ def main():
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(errors='replace')
     result = main()
     if len(sys.argv) == 1 and sys.stdin.isatty():
         with contextlib.suppress(EOFError):
