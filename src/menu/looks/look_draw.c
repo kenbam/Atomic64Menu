@@ -170,11 +170,24 @@ static void load_cover (int game) {
 static int favorites[FAVORITES_COUNT];
 static int favorite_count = 0;      // How many of them were looked up
 
-/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
+static void find_favorite (const menu_t *menu, int i) {
+    const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[i];
+    favorites[i] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
+}
+
+/** One of them in each frame, as the library can change too. All of them after a change, so that it is seen at once. */
 static void find_favorites (const menu_t *menu) {
     static int at = 0;
-    const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[at];
-    favorites[at] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
+    static uint32_t changes = 0;
+    if (changes != menu->bookkeeping.favorite_changes) {
+        changes = menu->bookkeeping.favorite_changes;
+        for (int i = 0; i < FAVORITES_COUNT; i++) {
+            find_favorite(menu, i);
+        }
+        favorite_count = FAVORITES_COUNT;
+        return;
+    }
+    find_favorite(menu, at);
     favorite_count = MAX(favorite_count, at + 1);
     at = (at + 1) % FAVORITES_COUNT;
 }

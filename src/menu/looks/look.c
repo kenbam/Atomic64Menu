@@ -53,6 +53,7 @@ static int action_count;
 static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
+static bool is_clock = false;
 
 int look_count (void) {
     return sizeof(looks) / sizeof(looks[0]);
@@ -245,6 +246,34 @@ static int measure_actions (void) {
     return all;
 }
 
+static void remove_action (const char *text) {
+    for (int i = 0; i < action_count; i++) {
+        if (strcmp(actions[i].text, text) == 0) {
+            action_count--;
+            memmove(&actions[i], &actions[i + 1], (action_count - i) * sizeof(actions[0]));
+            return;
+        }
+    }
+}
+
+/** Of the widest time, so that the clock doesn't come and go with the digits. */
+static int get_clock_width (const type_t *type) {
+    static const look_t *measured = NULL;
+    static int width;
+    if (measured != look_active) {
+        measured = look_active;
+        width = 0;
+        for (int i = 0; i < 20; i++) {
+            char text[] = "00/00 00:00 AM";
+            for (char *c = text; *c; c++) {
+                *c = *c == '0' ? '0' + (i % 10) : *c == 'A' && i >= 10 ? 'P' : *c;
+            }
+            width = MAX(width, look_text_width(type, text));
+        }
+    }
+    return width;
+}
+
 static void draw_actions (void) {
     if (!look_active) {
         return;
@@ -265,23 +294,24 @@ static void draw_actions (void) {
     int all = measure_actions();
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
-    int status_width = status[0] ? look_text_width(&type, has_status ? last : status) + 12 : 0;
+    int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status ? last : status) + 12;
     if (has_status && rows == 1) {
-        // What one can do is worth more than the position.
-        for (int i = 0; i < action_count && all + status_width > right - left; i++) {
-            if (strcmp(actions[i].text, "Tabs") == 0) {
-                action_count--;
-                memmove(&actions[i], &actions[i + 1], (action_count - i) * sizeof(actions[0]));
-                all = measure_actions();
-            }
+        if (all + status_width > right - left) {
+            remove_action("Random");
+            all = measure_actions();
         }
         status_width = all + status_width > right - left ? 0 : status_width;
+        if (all > right - left) {
+            remove_action("Tabs");
+        }
     }
     if (rows == 2) {
-        // Not a second row for a clock alone
-        if (all <= right - left) {
+        // Not a second row for a clock alone, but for any other text
+        if (all + status_width <= right - left) {
             rows = 1;
-            status_width = all + status_width <= right - left ? status_width : 0;
+        } else if (is_clock && all <= right - left) {
+            rows = 1;
+            status_width = 0;
         }
     }
     int first = 0;
@@ -452,15 +482,28 @@ static void add_action (const char *text, size_t length) {
         text++;
         length--;
     }
+    while (length > 0 && text[length - 1] == ' ') {
+        length--;
+    }
     if (length == 0 || action_count == ACTIONS_MAX) {
         return;
     }
     action_t *action = &actions[action_count];
     char plain[ACTION_CHARS + 12];
     action->is_off = copy_plain(plain, sizeof(plain), text, length);
+    // "◀ Controller 1 ▶" is chosen with left and right.
+    size_t arrow = strlen("◀ "), end = strlen(plain);
+    if (end > 2 * arrow && end - (2 * arrow) < sizeof(action->text) && strncmp(plain, "◀ ", arrow) == 0 && strcmp(&plain[end - arrow], " ▶") == 0) {
+        strcpy(action->key, "◀ ▶");
+        snprintf(action->text, sizeof(action->text), "%.*s", (int)(end - (2 * arrow)), &plain[arrow]);
+        action->order = 10;
+        action_count++;
+        return;
+    }
     char *colon = strstr(plain, ": ");
     if (!colon || colon - plain >= (int)sizeof(action->key)) {
         if (!has_status) {
+            is_clock = false;
             snprintf(status, sizeof(status), "%.39s", plain);
         }
         return;
@@ -489,6 +532,7 @@ void look_draw_actions (const char *text) {
 
 void look_draw_status (const char *text) {
     if (!has_status) {
+        is_clock = true;
         snprintf(status, sizeof(status), "%s", text);
     }
 }
@@ -496,5 +540,6 @@ void look_draw_status (const char *text) {
 void look_draw_position (int selected, int count) {
     snprintf(status, sizeof(status), "%d/%d", selected + 1, count);
     last_position = count;
+    is_clock = false;
     has_status = true;
 }
