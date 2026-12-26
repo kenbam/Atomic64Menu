@@ -1098,10 +1098,10 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
                     snprintf(out, out_len, "%s", path_get(entry_path));
                     found = true;
                 }
-                sound_poll_if_low();
             }
             path_free(entry_path);
         }
+        sound_poll_if_low();
         result = dir_findnext(path_get(dir_path), &info);
     }
     if (result != -1) {
