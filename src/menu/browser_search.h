@@ -15,8 +15,8 @@
 
 bool browser_search_is_active(void);
 
-/** @brief Start a new search. An action of a context menu. */
-void browser_search_open(menu_t *menu, void *arg);
+/** @brief Start a new search. Closing it goes to `opened_from`, or shows the files again if that is the browser. */
+void browser_search_open(menu_t *menu, menu_mode_t opened_from);
 
 /** @brief Stop searching. Call it before the list of the browser changes. */
 void browser_search_close(void);

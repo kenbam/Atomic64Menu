@@ -12,15 +12,21 @@
 
 #include "actions.h"
 #include "canvas.h"
+#include "cover_pack.h"
 #include "boot/boot.h"
 #include "disk_pairs.h"
 #include "flashcart/flashcart.h"
+#include "flashcart/rom_preload.h"
 #include "fonts.h"
 #include "hdmi.h"
 #include "library_index.h"
+#include "look.h"
+#include "menu_files.h"
+#include "manual_pages.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "mp3_player.h"
 #include "heartbeat.h"
 #include "perf_trace.h"
 #include "remote.h"
@@ -29,6 +35,7 @@
 #include "screensaver.h"
 #include "settings.h"
 #include "sound.h"
+#include "start_tab.h"
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
@@ -42,6 +49,7 @@
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_ROM_LOAD_HISTORY_FILE  "history.ini"
 #define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
+#define MENU_MANUAL_PAGES_FILE      "manual_pages.ini"
 #define MENU_ROM_PLAYTIME_FILE      "playtime.ini"
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
@@ -57,6 +65,46 @@ extern int __boot_tvtype;
 /* -- */
 
 static bool interlaced = true;
+static bool look_failed = false;
+
+#ifdef TEST_LOOK_SWITCHES
+/** For tests: switch the look every few frames. The page of a game keeps its text, so nothing can switch while it is open or read ahead. */
+static void test_look_switches (void) {
+    static int frames = 0, switches = 0;
+    if (menu->mode != MENU_MODE_LOAD_ROM && switches < TEST_LOOK_SWITCHES && ++frames % 9 == 0) {
+        heap_stats_t heap;
+        view_load_rom_forget(menu);
+        sys_get_heap_stats(&heap);
+        bool done = look_use(++switches % look_count(), menu->settings.ui_theme);
+        debugf("LOOK switch %d: %s, %d bytes were used\n", switches, done ? "ok" : "failed", heap.used);
+    }
+}
+#endif
+
+void menu_apply_settings (menu_t *menu) {
+    settings_t *settings = &menu->settings;
+    if (settings->ui_theme < 0 || settings->ui_theme >= ui_components_theme_count()) {
+        settings->ui_theme = 0;
+    }
+    // Sets the theme too
+    if (!look_use(settings->look, settings->ui_theme)) {
+        settings->look = 0;
+        look_failed = look_can_change();
+    }
+    ui_components_set_text_panel(settings->text_panel_enabled, settings->text_panel_alpha);
+    ui_components_background_set_visualizer(settings->background_visualizer_enabled);
+    ui_components_background_set_visualizer_style(settings->background_visualizer_style);
+    ui_components_background_set_visualizer_intensity(settings->background_visualizer_intensity);
+    sound_bgm_meter_enable(settings->background_visualizer_enabled);
+    ui_components_set_selected_row_shimmer(settings->selected_row_shimmer_enabled);
+    sound_use_sfx(settings->soundfx_enabled);
+    if (settings->browser_sort_mode < BROWSER_SORT_CUSTOM || settings->browser_sort_mode > BROWSER_SORT_ZA) {
+        settings->browser_sort_mode = BROWSER_SORT_AZ;
+    }
+    if (settings->browser_random_mode < 0 || settings->browser_random_mode > 4) {
+        settings->browser_random_mode = 0;
+    }
+}
 
 /**
  * @brief Initialize the menu system.
@@ -71,6 +119,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     menu->mode = MENU_MODE_NONE;
     menu->next_mode = MENU_MODE_STARTUP;
+    menu->tab = MENU_MODE_BROWSER;
 
     menu->flashcart_err = flashcart_init(&menu->storage_prefix);
     if (menu->flashcart_err != FLASHCART_OK) {
@@ -83,6 +132,7 @@ static void menu_init (boot_params_t *boot_params) {
     rspq_init();
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
+    menu_files_init();
 
     actions_init();
     sound_init();
@@ -96,12 +146,6 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
-    int max_theme = ui_components_theme_count() - 1;
-    if (menu->settings.ui_theme < 0 || menu->settings.ui_theme > max_theme) {
-        menu->settings.ui_theme = 0;
-    }
-    ui_components_set_theme(menu->settings.ui_theme);
-    ui_components_set_text_panel(menu->settings.text_panel_enabled, menu->settings.text_panel_alpha);
     path_pop(path);
 
     path_push(path, MENU_ROM_LOAD_HISTORY_FILE);
@@ -115,11 +159,15 @@ static void menu_init (boot_params_t *boot_params) {
     disk_pairs_init(path_get(path));
     path_pop(path);
 
+    path_push(path, MENU_MANUAL_PAGES_FILE);
+    manual_pages_init(path_get(path));
+    path_pop(path);
+
     path_push(path, MENU_ROM_PLAYTIME_FILE);
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    playtime_finalize_active(&menu->playtime, menu->current_time);
+    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
@@ -153,18 +201,24 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_push(path, MENU_CUSTOM_FONT_FILE);
     fonts_init(path_get(path));
+#ifdef TEST_LOOK
+    menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
+    menu->settings.start_on = START_ON_FILES;
+#endif
+    if (!look_use(menu->settings.look, menu->settings.ui_theme)) {
+        menu->settings.look = 0;
+        look_failed = look_can_change();
+    }
     path_pop(path);
 
     path_push(path, MENU_CACHE_DIRECTORY);
     directory_create(path_get(path));
     path_push(path, BACKGROUND_CACHE_FILE);
     ui_components_background_init(path_get(path));
-    ui_components_background_set_visualizer(menu->settings.background_visualizer_enabled);
-    ui_components_background_set_visualizer_style(menu->settings.background_visualizer_style);
-    ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
-    sound_bgm_meter_enable(menu->settings.background_visualizer_enabled);
-    ui_components_set_selected_row_shimmer(menu->settings.selected_row_shimmer_enabled);
     path_pop(path);
+
+    // After fonts_init, which gives the text its first colors.
+    menu_apply_settings(menu);
 
     screensaver_logo_try_load(menu);
     path_pop(path);
@@ -174,18 +228,10 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_free(path);
 
-    sound_use_sfx(menu->settings.soundfx_enabled);
-
     menu->browser.directory = path_init(menu->storage_prefix, menu->settings.default_directory);
     if (!directory_exists(path_get(menu->browser.directory))) {
         path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, "/");
-    }
-    if (menu->settings.browser_sort_mode < BROWSER_SORT_CUSTOM || menu->settings.browser_sort_mode > BROWSER_SORT_ZA) {
-        menu->settings.browser_sort_mode = BROWSER_SORT_AZ;
-    }
-    if (menu->settings.browser_random_mode < 0 || menu->settings.browser_random_mode > 4) {
-        menu->settings.browser_random_mode = 0;
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
@@ -256,6 +302,7 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_MUSIC_PLAYER, .init = view_music_player_init, .show = view_music_player_display },
     { .id = MENU_MODE_CREDITS, .init = view_credits_init, .show = view_credits_display },
     { .id = MENU_MODE_SETTINGS_EDITOR, .init = view_settings_init, .show = view_settings_display },
+    { .id = MENU_MODE_BACKGROUND_PICKER, .init = view_background_picker_init, .show = view_background_picker_display, .deinit = view_background_picker_deinit },
     { .id = MENU_MODE_RTC, .init = view_rtc_init, .show = view_rtc_display },
     { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display },
     { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
@@ -292,11 +339,23 @@ static view_t *menu_get_view (menu_mode_t id) {
     return NULL;
 }
 
+bool menu_is_tab (menu_mode_t mode) {
+    return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY || mode == MENU_MODE_FAVORITE
+        || mode == MENU_MODE_PLAYTIME || mode == MENU_MODE_DISCOVER;
+}
+
 /**
  * @brief Run the menu system.
  * 
  * @param boot_params Pointer to the boot parameters structure.
  */
+static uint32_t frame_start = 0;
+static int frames_without_time = 0;
+
+bool menu_frame_has_time (void) {
+    return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
@@ -306,27 +365,36 @@ void menu_run (boot_params_t *boot_params) {
         perf_trace_poll();
         heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
+        remote_end_step("wait");
 
         if (display != NULL) {
+            frame_start = TICKS_READ();
+            frames_without_time++;
             ui_clock_update();
             actions_update(menu);
             bool was_asleep = screensaver_is_active();
             screensaver_update_state(menu);
             if (was_asleep && !screensaver_is_active()) {
                 // The press only ends the screensaver.
-                memset(&menu->actions, 0, sizeof(menu->actions));
+                actions_ignore_until_released(menu);
             }
 
             if (screensaver_is_active()) {
                 screensaver_draw(menu, display);
                 canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
+                if (menu->mode == MENU_MODE_MUSIC_PLAYER) {
+                    mp3player_process();
+                }
                 menu_bgm_poll(menu);
                 sound_poll();
                 png_decoder_poll();
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
+                if (!rom_preload_poll()) {
+                    cover_pack_poll();
+                }
                 remote_end_frame();
                 continue;
             }
@@ -340,8 +408,13 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            remote_end_step("view");
+            look_poll(menu);
+            remote_end_step("look");
+            start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
+                remote_stop_before_game();
                 break;
             }
 
@@ -350,18 +423,34 @@ void menu_run (boot_params_t *boot_params) {
                 if (prev_view && prev_view->deinit) {
                     prev_view->deinit(menu);
                 }
+                remote_end_step("deinit");
                 menu->mode = menu->next_mode;
+                if (menu_is_tab(menu->mode) && menu->browser.picker == BROWSER_PICKER_NONE) {
+                    menu->tab = menu->mode;
+                }
 
                 view_t *next_view = menu_get_view(menu->next_mode);
                 if (next_view && next_view->init) {
                     next_view->init(menu);
                 }
+                remote_end_step("init");
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
 
-        settings_poll(&menu->settings, menu->mode != MENU_MODE_SETTINGS_EDITOR);
+        if (look_failed && menu->mode == MENU_MODE_BROWSER) {
+            look_failed = false;
+            menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
+        }
+#ifdef TEST_LOOK_SWITCHES
+        test_look_switches();
+#endif
+
+        static bool in_settings = false;
+        bool left_settings = in_settings && menu->mode != MENU_MODE_SETTINGS_EDITOR;
+        in_settings = menu->mode == MENU_MODE_SETTINGS_EDITOR;
+        settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
 
         if (menu->screensaver_logo_reload_requested) {
             screensaver_logo_reload(menu);
@@ -369,17 +458,31 @@ void menu_run (boot_params_t *boot_params) {
         } else {
             screensaver_logo_try_load(menu);
         }
+        remote_end_step("settings");
 
         menu_bgm_poll(menu);
+        remote_end_step("music");
 
         sound_poll();
+        remote_end_step("sound");
 
         png_decoder_poll();
+        remote_end_step("png");
         ui_components_background_poll();
-        ui_components_boxart_poll();
+        remote_end_step("background");
+        if (menu_frame_has_time()) {
+            ui_components_boxart_poll();
+            frames_without_time = 0;
+        }
+        remote_end_step("boxart");
 
         usb_comm_poll(menu);
+        remote_end_step("usb");
         if (display != NULL) {
+            // Last, while the CPU has nothing to do. The game comes first.
+            if (!rom_preload_poll()) {
+                cover_pack_poll();
+            }
             remote_end_frame();
         }
     }

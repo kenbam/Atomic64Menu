@@ -28,6 +28,9 @@ void browser_history_put (const char *path, browser_screen_t screen);
 /** @brief Get the list of a folder back, and ownership of it. Returns false if it was not kept. */
 bool browser_history_take (const char *path, browser_screen_t *screen);
 
+/** @brief Returns true if the list of a folder was kept. */
+bool browser_history_has (const char *path);
+
 /** @brief Forget everything. Call it when files on the card may have changed, or after an error. */
 void browser_history_clear (void);
 

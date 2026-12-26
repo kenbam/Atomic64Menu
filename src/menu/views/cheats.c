@@ -5,6 +5,7 @@
  */
 
 #include "../cheat_list.h"
+#include "../game_name.h"
 #include "../rom_mod.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -133,7 +134,7 @@ static void toggle (menu_t *menu) {
     } else {
         cheat_t *cheat = &cheats->cheats[row];
         if (!cheat->on && cheat_list_codes_on(cheats) + cheat->code_count > CHEAT_LIST_MAX_CODES) {
-            notice = "That's all the Genie can hold. Turn something off first.";
+            notice = "No more cheats fit. Turn one off first.";
             sound_play_effect(SFX_ERROR);
             return;
         }
@@ -270,6 +271,7 @@ static void draw (menu_t *menu, surface_t *display) {
     ui_components_layout_draw();
 
     canvas_fill(PANEL_X0, VISIBLE_AREA_Y0 + 8, PANEL_X1, LAYOUT_ACTIONS_SEPARATOR_Y - 6, PANEL_COLOR);
+    fonts_set_page_styles(NULL);    // This panel is always dark.
     for (int i = 0; i < 3; i++) {
         canvas_fill(PANEL_X0 + 6, TITLE_Y + 2 + (i * 6), PANEL_X0 + 170, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
         canvas_fill(PANEL_X1 - 170, TITLE_Y + 2 + (i * 6), PANEL_X1 - 6, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
@@ -277,8 +279,10 @@ static void draw (menu_t *menu, surface_t *display) {
 
     canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_WIDTH, page == PAGE_MODS ? "M O D S" : "G A M E   G E N I E", NULL);
 
-    const char *name = menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : path_last_get(menu->load.rom_path);
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_WIDTH - 24, name, NULL);
+    const char *name = menu->load.rom_info.metadata.name;
+    char file_name[GAME_NAME_LENGTH];
+    game_name_from_file(path_last_get(menu->load.rom_path), file_name, sizeof(file_name));
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_WIDTH - 24, name[0] ? name : file_name, NULL);
 
     if (row_count(page) == 0) {
         canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, VISIBLE_AREA_Y0 + 180, PANEL_WIDTH - 24, notice, NULL);
@@ -362,6 +366,7 @@ void view_cheats_init (menu_t *menu) {
     }
     if (count_cheats_on() > 0 && mod_is_rebuilt(menu)) {
         turn_cheats_off();
+        hint = "Cheats don't work with this mod. They are off now.";
     }
 
     bool mods_first = !cheats || (chosen_mod >= 0 && count_cheats_on() == 0);
@@ -369,7 +374,7 @@ void view_cheats_init (menu_t *menu) {
     selected[PAGE_CHEATS] = 0;
     selected[PAGE_MODS] = chosen_mod >= 0 ? chosen_mod : 0;
     if (row_count(page) == 0) {
-        notice = is_memory_expanded() ? "There are no cheats or mods for this game on the card." : "Cheats need the Expansion Pak.";
+        notice = is_memory_expanded() ? "There are no cheats or mods for this game on the SD card." : "Cheats need an Expansion Pak.";
     }
 }
 

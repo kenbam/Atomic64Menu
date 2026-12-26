@@ -1,0 +1,54 @@
+/**
+ * @file async_file.h
+ * @brief Reads parts of an open file into RDRAM while the menu goes on
+ * @ingroup flashcart
+ *
+ * With a flashcart that can't do this, or a file in many pieces, the read happens at once.
+ */
+
+#ifndef ASYNC_FILE_H__
+#define ASYNC_FILE_H__
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include <fatfs/ff.h>
+
+#include "background_read.h"
+
+typedef struct {
+    FILE *file;
+    bool in_background;
+    FIL fil;
+    background_read_t read;
+    uint32_t offset;        /**< What is being read, to do it again after a launch that failed */
+    uint32_t size;
+    void *out;
+} async_file_t;
+
+/**
+ * @brief Prepare to read from a file.
+ *
+ * @param async Doesn't need to be initialized.
+ * @param file The open file, without a buffer. It stays open and belongs to the caller.
+ * @param path Path of the same file.
+ */
+void async_file_open (async_file_t *async, FILE *file, const char *path);
+
+/**
+ * @brief Start to read. An earlier read of the same file is forgotten.
+ *
+ * @param out Aligned to 16 bytes. The CPU must not use it before the read is done.
+ * @param size A multiple of 16 bytes, or up to the end of a buffer.
+ * @return false if it has to wait. Try again in the next frame.
+ */
+bool async_file_read (async_file_t *async, uint32_t offset, void *out, uint32_t size);
+
+/** @brief Continue the read. */
+background_read_state_t async_file_poll (async_file_t *async);
+
+/** @brief Forget the read. Call this before the file is closed or the memory freed. */
+void async_file_cancel (async_file_t *async);
+
+#endif /* ASYNC_FILE_H__ */

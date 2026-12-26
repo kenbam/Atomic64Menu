@@ -23,9 +23,9 @@ static void look_up (menu_t *menu, entry_t *entry) {
     if (entry->looked_up) {
         return;
     }
-    entry->looked_up = true;
+    entry->looked_up = !library_index_is_loading();
     path_t *path = entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
-    entry->title = library_index_find_title(path_get(path));
+    entry->game = library_index_find(path_get(path), 0);
     playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, path_get(path));
     entry->last_played = playtime ? playtime->last_played : 0;
     path_free(path);
@@ -37,8 +37,8 @@ void browser_entry_get_title (menu_t *menu, entry_t *entry, char *out, size_t si
         return;
     }
     look_up(menu, entry);
-    if (entry->title) {
-        snprintf(out, size, "%s", entry->title);
+    if (entry->game >= 0) {
+        snprintf(out, size, "%s", library_index_text(library_index_get(entry->game)->title));
     } else {
         game_name_from_file(entry->name, out, size);
     }
@@ -46,7 +46,7 @@ void browser_entry_get_title (menu_t *menu, entry_t *entry, char *out, size_t si
 
 bool browser_entry_is_in_library (menu_t *menu, entry_t *entry) {
     look_up(menu, entry);
-    return entry->title != NULL;
+    return entry->game >= 0;
 }
 
 static menu_font_style_t get_style (entry_type_t type) {
@@ -71,8 +71,11 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
     entry_t *entry = &menu->browser.list[index];
     browser_entry_get_title(menu, entry, row->text, sizeof(row->text));
     row->style = get_style(entry->type);
+    row->is_folder = entry->type == ENTRY_TYPE_DIR || entry->type == ENTRY_TYPE_PLAYLIST;
     if (browser_entry_is_game(entry)) {
+        row->game = entry->game;
         game_name_get_version(entry->name, row->note, sizeof(row->note));
+        library_index_tell_apart(entry->game, !entry->path, row->note, sizeof(row->note));
         ui_components_list_format_date(row->detail, sizeof(row->detail), entry->last_played, menu->current_time);
     } else if (entry->type == ENTRY_TYPE_DIR) {
         strcpy(row->detail, "Folder");

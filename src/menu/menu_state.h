@@ -16,6 +16,7 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
+#include "image_bands.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -55,7 +56,8 @@ typedef enum {
     MENU_MODE_SIMILAR,
     MENU_MODE_CHEATS,
     MENU_MODE_EXTRACT_FILE,
-    MENU_MODE_MANUAL_VIEWER
+    MENU_MODE_MANUAL_VIEWER,
+    MENU_MODE_BACKGROUND_PICKER
 } menu_mode_t;
 
 /** @brief File entry type enumeration */
@@ -84,8 +86,8 @@ typedef struct {
     entry_type_t type;
     int64_t size;
     int32_t index;
-    bool looked_up;         /**< If title and last_played are known, see browser_entry.c */
-    const char *title;      /**< From the library, NULL if the game is not in it */
+    bool looked_up;         /**< If game and last_played are known, see browser_entry.c */
+    int32_t game;           /**< In the library, -1 if it is not there */
     time_t last_played;
 } entry_t;
 
@@ -100,7 +102,6 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
-    BROWSER_PICKER_BACKGROUND = 3,
 } browser_picker_t;
 
 typedef struct {
@@ -118,6 +119,7 @@ typedef struct {
 typedef struct {
     menu_mode_t mode;
     menu_mode_t next_mode;
+    menu_mode_t tab;                    /**< The tab that was open last. What Start opens goes back to it. */
 
     const char *storage_prefix;
     settings_t settings;
@@ -129,7 +131,7 @@ typedef struct {
     flashcart_err_t flashcart_err;
 
     time_t current_time;
-    bool virtual_pak_later;             /**< The user doesn't want to put the saves back now */
+    bool after_game;                    /**< A game ran before this start of the menu */
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;
@@ -141,6 +143,7 @@ typedef struct {
         bool go_left;
         bool go_right;
         bool go_fast;
+        bool repeated;                  /**< The direction is held down, this is not a new press */
 
         bool enter;
         bool back;
@@ -197,16 +200,12 @@ typedef struct {
         int32_t zoom_level;
         int32_t max_zoom_level;
         int32_t loaded_page;
-        int32_t prefetched_page;
-        int32_t prefetch_failed_page;
+        int32_t load_count;
         bool has_zoom_pages;
-        bool loaded_zoom_asset;
-        bool page_loading;
-        bool prefetch_loading;
+        bool loaded_zoomed;
         float pan_x;
         float pan_y;
-        surface_t *image;
-        surface_t *prefetch_image;
+        image_bands_t *image;
         char title[ROM_METADATA_NAME_LENGTH];
     } manual;
 } menu_t;

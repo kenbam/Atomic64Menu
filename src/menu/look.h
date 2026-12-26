@@ -1,0 +1,125 @@
+/**
+ * @file look.h
+ * @brief Looks: other fonts, colors, shapes and places for the whole menu
+ *
+ * The views don't know which look is active. The shared components (ui_components.h) ask here, and
+ * draw as before while no look is active (Classic). A look is a table and some drawing functions,
+ * see looks/look_table.h.
+ *
+ * @ingroup menu
+ */
+
+#ifndef LOOK_H__
+#define LOOK_H__
+
+#include <libdragon.h>
+
+#include "menu_state.h"
+#include "ui_components.h"
+
+/** @brief The number of looks with Classic, which is 0. */
+int look_count (void);
+const char *look_name (int look);
+
+/** @brief Without an Expansion Pak there is only Classic. */
+bool look_can_change (void);
+
+/**
+ * @brief Switch to another look at once.
+ *
+ * @param theme The colors of Classic.
+ * @return false if it can't be loaded. Then the menu has Classic, like always without an Expansion Pak.
+ */
+bool look_use (int look, int theme);
+
+/** @brief Whether any look but Classic is active. */
+bool look_is_active (void);
+
+/** @brief Call it after each frame: loads the covers that were missing in it. */
+void look_poll (menu_t *menu);
+
+/**
+ * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
+ *
+ * Try again after each call. The first one frees what comes back by itself, the next one also the pictures of the look.
+ *
+ * @return false if there is nothing left to free.
+ */
+bool look_make_room (void);
+
+/** @brief The memory isn't needed any more. */
+void look_made_room (void);
+
+typedef enum {
+    LOOK_PLAIN,         /**< All other screens: a page, with tabs or a title, and the controls */
+    LOOK_LIST,          /**< A list of games, with the selected one next to it */
+    LOOK_DISCOVER,      /**< Shelves */
+    LOOK_GAME,          /**< The page of a game */
+    LOOK_SCREENS
+} look_screen_t;
+
+/** @brief Call it before ui_components_background_draw if the next screen isn't a plain one. */
+void look_begin_screen (look_screen_t screen);
+
+/** @brief The style on a plain page, for text that is laid out before the page is drawn. */
+int look_page_style (int style);
+
+/** @brief The selected entry of the next list is this folder. */
+void look_set_folder (const char *directory, const char *name);
+
+/** @brief The song that plays, between the title and the bar with the time. Returns false if the look has nothing for it. */
+bool look_draw_music (const char *name, float progress, bool is_playing);
+
+/** @brief Call it before the message box of an error. */
+void look_begin_error (void);
+
+/** @brief Call it before the text of a dialog is laid out. */
+void look_begin_dialog (void);
+
+/** @brief The style of the selected choice in a dialog. */
+int look_dialog_selected_style (void);
+
+/** @brief Whether the components should draw a list, shelves or a game in the way of the look. */
+bool look_is_screen (look_screen_t screen);
+
+/** @brief A row of Discover */
+typedef struct {
+    char title[96];
+    const uint16_t *games;     /**< In the library */
+    int count, selected;
+} look_shelf_t;
+
+/** @brief The rows on the screen, which start with `first` */
+void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected);
+
+/** @brief For the page of a game. Texts can be empty, but not NULL. */
+typedef struct {
+    int game;               /**< In the library, or -1 */
+    const char *title;
+    const char *played;     /**< "Played 3d ago, 12 h" */
+    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time */
+    bool is_favorite;
+    const char *chosen;     /**< "Virtual pak 2" */
+    const surface_t *art;   /**< NULL for the cover from the library */
+    bool is_photo;          /**< The art is not the front of the box */
+    const char *const *buttons;
+    int button_count, button_selected;
+} look_game_t;
+
+/** @brief Returns where the art is, for what starts from there. */
+component_rect_t look_draw_game (const look_game_t *game);
+
+/* For the components. Only while a look is active. */
+void look_draw_background (void);
+void look_draw_frame (bool tabbed);
+void look_draw_tabs (const char **names, int count, int selected);
+void look_draw_title (const char *text);
+void look_draw_dialog (area_t area);
+void look_draw_selection (area_t area);
+/** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
+void look_draw_actions (const char *text);
+void look_draw_status (const char *text);
+void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
+void look_draw_letter (char letter);
+
+#endif /* LOOK_H__ */

@@ -16,6 +16,7 @@
 
 #include <libdragon.h>
 
+#include "menu_files.h"
 #include "mp3_player.h"
 #include "sound.h"
 
@@ -26,6 +27,8 @@
 
 #define RING_SAMPLES        (32768)     // About 740 ms, must be a power of two
 #define RING_CHUNK          (512)       // Largest block the RSP mixes in one go
+
+#define START_SAMPLES       (8192)      // About 190 ms. The first frames of the menu are slow
 
 #define FADE_SAMPLES        (12288)     // About 280 ms, a multiple of RING_CHUNK
 #define FADE_MARGIN         (1024)      // Left alone, the audio interrupt may be reading it
@@ -56,6 +59,7 @@ static const char *sfx_files[SFX_COUNT] = {
 };
 
 static sfx_t sfx_bank[SFX_COUNT];
+static sfx_t sfx_other[SFX_COUNT];         // Used in place of the others, if they are there
 static sfx_voice_t sfx_voices[SFX_VOICES];
 static int sfx_next_voice = 0;
 static int16_t mix_buffer[OUTPUT_GRANULARITY * 2] __attribute__((aligned(16)));
@@ -65,6 +69,7 @@ static uint32_t *ring = NULL;
 static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
+static volatile bool starting = false;       // The ring was empty and gets START_SAMPLES before it is heard
 static volatile uint32_t underruns = 0;
 static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
 
@@ -97,7 +102,7 @@ static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
 
 /** Runs in the audio interrupt. `out` is uncached, so sound effects are mixed in a cached buffer. */
 static void fill_buffer (short *out, size_t samples) {
-    uint32_t available = music_held ? 0 : (ring_write - ring_read);
+    uint32_t available = (music_held || starting) ? 0 : (ring_write - ring_read);
     uint32_t count = (available < samples) ? available : samples;
     uint32_t start = ring_read & (RING_SAMPLES - 1);
     uint32_t first = RING_SAMPLES - start;
@@ -135,7 +140,7 @@ static void fill_buffer (short *out, size_t samples) {
 
 /** Load a mono 16-bit WAV file, without the silence around the sound. */
 static void sfx_load (sfx_t *sfx, const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = menu_files_are_there() ? fopen(path, "rb") : NULL;
     if (!f) {
         return;
     }
@@ -180,6 +185,31 @@ static void sfx_load (sfx_t *sfx, const char *path) {
     sfx->samples = trimmed ? trimmed : pcm;
 }
 
+void sound_use_effects (const char *set) {
+    static const char *used_set = NULL;
+    if (!sound_initialized || set == used_set) {
+        return;
+    }
+    used_set = set;
+    for (int i = 0; i < SFX_COUNT; i++) {
+        disable_interrupts();
+        for (int j = 0; j < SFX_VOICES; j++) {
+            if (sfx_voices[j].sfx == &sfx_other[i]) {
+                sfx_voices[j].sfx = NULL;
+            }
+        }
+        int16_t *old = sfx_other[i].samples;
+        sfx_other[i] = (sfx_t) { 0 };
+        enable_interrupts();
+        free(old);
+        if (set) {
+            char path[48];
+            snprintf(path, sizeof(path), "rom:/%s_%s", set, sfx_files[i] + strlen("rom:/"));
+            sfx_load(&sfx_other[i], path);
+        }
+    }
+}
+
 /**
  * @brief Initialize the sound system.
  */
@@ -199,6 +229,7 @@ void sound_init (void) {
     data_cache_hit_invalidate(ring, RING_SAMPLES * sizeof(uint32_t));
     ring_read = ring_write = 0;
     music_held = false;
+    starting = false;
 
     for (int i = 0; i < SFX_COUNT; i++) {
         // Two of them are only for the 3D scenes, which need the Expansion Pak.
@@ -230,12 +261,13 @@ void sound_play_effect (sound_effect_t sfx) {
     if (!sfx_enabled || !sound_initialized || (unsigned)sfx >= SFX_COUNT || !sfx_bank[sfx].samples) {
         return;
     }
+    const sfx_t *sound = sfx_other[sfx].samples ? &sfx_other[sfx] : &sfx_bank[sfx];
 
     disable_interrupts();
     sfx_voice_t *voice = NULL;
     for (int i = 0; i < SFX_VOICES; i++) {
         // Repeating a sound restarts it, so holding a direction does not get louder.
-        if (sfx_voices[i].sfx == &sfx_bank[sfx]) {
+        if (sfx_voices[i].sfx == sound) {
             voice = &sfx_voices[i];
         }
     }
@@ -243,7 +275,7 @@ void sound_play_effect (sound_effect_t sfx) {
         voice = &sfx_voices[sfx_next_voice];
         sfx_next_voice = (sfx_next_voice + 1) % SFX_VOICES;
     }
-    voice->sfx = &sfx_bank[sfx];
+    voice->sfx = sound;
     voice->pos = 0;
     enable_interrupts();
 }
@@ -274,13 +306,20 @@ void sound_deinit (void) {
  * @brief Mix music ahead of time. Call it often, also inside long operations.
  */
 void sound_poll (void) {
-    if (!sound_initialized || music_held || !mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+    if (!sound_initialized || music_held) {
+        return;
+    }
+    if (!mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+        starting = false;   // A song can be shorter than START_SAMPLES
         return;
     }
 
     // A frame at 60 fps plays about 1.5 chunks. Decoding is slow, so hurry only when the
     // ring is about to run dry. The time left over between frames fills it up.
     uint32_t filled = ring_write - ring_read;
+    if (filled == 0) {
+        starting = true;
+    }
     uint32_t free_samples = RING_SAMPLES - filled;
     uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : (filled < 16384) ? 2 : 1;
     if (chunks > free_samples / RING_CHUNK) {
@@ -298,13 +337,16 @@ void sound_poll (void) {
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
         ring_write += RING_CHUNK;
     }
+    if (ring_write - ring_read >= START_SAMPLES) {
+        starting = false;
+    }
 }
 
 /**
- * @brief Mix music only if less than half of the ring is left.
+ * @brief Mix music only if less than half of the ring is left, and not after it was faded out.
  */
 void sound_poll_if_low (void) {
-    if (ring_write - ring_read < RING_SAMPLES / 2) {
+    if (ring_write != fade_end && ring_write - ring_read < RING_SAMPLES / 2) {
         sound_poll();
     }
 }
@@ -316,6 +358,7 @@ void sound_music_flush (void) {
     disable_interrupts();
     ring_read = ring_write;
     music_held = false;
+    starting = false;
     enable_interrupts();
 }
 
@@ -323,7 +366,7 @@ void sound_music_flush (void) {
  * @brief Fade out the music that was mixed already, so the next song can load meanwhile.
  */
 void sound_music_fade_out (void) {
-    if (!sound_initialized || music_held) {
+    if (!sound_initialized || music_held || starting) {
         sound_music_flush();
         return;
     }

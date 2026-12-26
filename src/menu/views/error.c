@@ -1,5 +1,6 @@
 #include "views.h"
 #include "../browser_history.h"
+#include "../look.h"
 #include "../sound.h"
 #include <stdio.h>
 #include <string.h>
@@ -15,6 +16,10 @@ static menu_mode_t get_return_mode (menu_t *menu) {
         case MENU_MODE_PLAYTIME:
         case MENU_MODE_SETTINGS_EDITOR:
             return menu->mode;
+        case MENU_MODE_DISCOVER:
+        case MENU_MODE_SIMILAR:
+            // Not if it failed to open, that would repeat forever.
+            return view_discover_is_open() ? menu->mode : MENU_MODE_BROWSER;
         case MENU_MODE_LOAD_ROM:
         case MENU_MODE_LOAD_DISK:
         case MENU_MODE_CHEATS:
@@ -36,6 +41,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
+    look_begin_error();
     ui_components_messagebox_draw("%s\n\nA: OK", menu->error_message ? menu->error_message : "Something went wrong.");
 
     canvas_show();
@@ -76,6 +82,7 @@ void menu_show_error (menu_t *menu, char *error_message) {
         return_mode = get_return_mode(menu);
     }
     menu->next_mode = MENU_MODE_ERROR;
+    flashcart_launch_failed();      // If that is the error
     if (error_message && error_message[0] != '\0') {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);
         menu->error_message = error_message_buffer;

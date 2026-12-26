@@ -10,6 +10,7 @@
 #define LIBRARY_INDEX_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define LIBRARY_SIMILAR     (8)
@@ -34,8 +35,14 @@ typedef struct {
     uint16_t similar[LIBRARY_SIMILAR];  /**< Most similar first, LIBRARY_NO_GAME after the last */
 } library_game_t;
 
-/** @brief Read the file. Without a good one, the library is empty. */
+/** @brief Read the file. Without a good one, the library is empty. After many read errors, library_check_poll() reads the rest later. */
 void library_index_load (const char *storage_prefix);
+
+/** @brief There were read errors, and the library is empty until the rest of the file is read. */
+bool library_index_is_loading (void);
+
+/** @brief Read a part of the rest. Returns false after a read error. */
+bool library_index_continue (void);
 
 /** @brief Number of games, 0 without the file. */
 int library_index_count (void);
@@ -43,6 +50,9 @@ int library_index_count (void);
 const library_game_t *library_index_get (int game);
 
 const char *library_index_text (uint32_t offset);
+
+/** @brief Full path of a game, written as in the playtime and the favorites. The storage prefix ends in a slash. */
+void library_index_get_path (int game, const char *storage_prefix, char *path, size_t size);
 
 /**
  * @brief Find a game.
@@ -53,7 +63,18 @@ const char *library_index_text (uint32_t offset);
  */
 int library_index_find (const char *path, uint64_t check_code);
 
-/** @brief Title of the game at a path, NULL if it is not known. Stays valid. */
-const char *library_index_find_title (const char *path);
+/**
+ * @brief Add the folder to the note of a game when another game has the same title and version.
+ *
+ * Two of them in the same folder get their file extension.
+ *
+ * @param game Index of the game, or -1.
+ * @param one_folder All rows of the list are from the same folder.
+ * @param note Text from game_name_get_version().
+ */
+void library_index_tell_apart (int game, bool one_folder, char *note, size_t size);
+
+/** @brief Compare the games with the title of this one again, after it was added or turned out to be missing. */
+void library_index_forget_twins (int game);
 
 #endif /* LIBRARY_INDEX_H__ */

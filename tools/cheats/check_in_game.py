@@ -29,6 +29,7 @@ WANTED = [re.compile(text, re.I) for text in (
     r'infinite.*(time|timer)|stop.*(time|clock)', r'infinite.*(money|cash|coin|rupee|nitro|boost|turbo)|(max|lots).*(money|cash|coin)', r'\b(all|everything|unlock)', r'infinite|max|always')]
 MASH = ['START', 'A', 'A', 'START', 'A', 'A', 'A']
 PICTURES = 8
+HUNG_SECONDS = 30
 NOT_FIRST = re.compile(r'Player [2-4]|File [B-D2-4]|\bbeta\b|unused|press|multi|vs\b|zero|always the|invisible|enem|opponent|cpu', re.I)
 lock = threading.Lock()
 
@@ -57,6 +58,26 @@ def most_wanted(cheats, count):
     return out or cheats[:1]
 
 
+def stop_when_hung(process, command):
+    """Waits for the process, and kills everything with this command line when it hardly uses the CPU anymore."""
+    before = None
+    while True:
+        try:
+            process.wait(HUNG_SECONDS)
+            return
+        except subprocess.TimeoutExpired:
+            used = 0
+            for pid in subprocess.run(['pgrep', '-f', command], stdout=subprocess.PIPE, text=True, check=False).stdout.split():
+                try:
+                    with open(f'/proc/{pid}/stat') as f:
+                        used += sum(map(int, f.read().rsplit(')', 1)[1].split()[11:13])) / os.sysconf('SC_CLK_TCK')
+                except OSError:
+                    pass
+            if before is not None and used - before < HUNG_SECONDS / 15:
+                subprocess.run(['pkill', '-KILL', '-f', command], check=False)
+            before = used
+
+
 def run(options, rom, check_code, cheats, keys, name):
     """Returns (still draws, or None if the emulator hung, crashes, picture paths, folder)."""
     folder = os.path.join(options.out, 'run-' + name)
@@ -72,16 +93,18 @@ def run(options, rom, check_code, cheats, keys, name):
     end = ['draw 1', 'mark last', 'wait 300', 'shot end', f'mem {first:08X} 16', 'quit']
     with open(script, 'w') as f:
         f.write('\n'.join(['wait 150', 'press B 4 20', 'press A 4 40', 'press A 4 90', 'mark launch', 'press A 4 60', *keys, *end]))
-    environment = dict(os.environ, RIG_TIMEOUT='300' if 'draw 0' in keys else '900', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
-    subprocess.run(['bash', os.path.join(EMULATOR, 'run.sh'), options.menu, image, script, folder, 'RIG_REAL_MEMSIZE=1'], env=environment,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    # An emulator that hangs outlives its timeout
-    subprocess.run(['pkill', '-KILL', '-f', re.escape(os.path.join(folder, 'menu.n64'))], check=False)
+    environment = dict(os.environ, RIG_TIMEOUT='1800', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
+    emulator = subprocess.Popen(['bash', os.path.join(EMULATOR, 'run.sh'), options.menu, image, script, folder, 'RIG_REAL_MEMSIZE=1'],
+                                env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    stop_when_hung(emulator, re.escape(os.path.join(folder, 'menu.n64')))
     with open(os.path.join(folder, 'events.log'), errors='replace') as f:
         log = f.read()
     # 23 is the watch of the cheat engine, 0 to 2 and 8 to 11 are normal in games
     crashes = [line for line in re.findall(r'^EXC.*', log, re.M) if not re.search(r'code[= ]*23\b', line)]
     last = re.search(r'^SEG last .*?fps= *([\d.]+)', log, re.M)
+    if not last and 'draw 0' in keys:
+        # Some games hang the emulator when it skips drawing
+        return run(options, rom, check_code, cheats, [key for key in keys if not key.startswith('draw')], name)
     shots = [os.path.join(folder, f'{shot}.ppm') for shot in [*(f'p{i}' for i in range(20)), 'end']]
     shots = [shot for shot in shots if os.path.exists(shot)]
     subprocess.run(['python3', os.path.join(EMULATOR, 'ppm_to_png.py'), *shots], check=False, stdout=subprocess.DEVNULL)
@@ -108,10 +131,6 @@ def test(options, rom, path, check_code, keys):
     result = {'check_code': check_code, 'game': title, 'cheats': [cheat.name for cheat in cheats], 'to blame': []}
     try:
         draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
-        if draws is None and 'draw 0' in keys:
-            # Some games hang the emulator when it skips drawing
-            keys = [key for key in keys if not key.startswith('draw')]
-            draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
         for shot in shots:
             shutil.copyfile(shot, os.path.join(options.out, 'shots', f'{check_code}-{os.path.basename(shot)}'))
         shutil.rmtree(folder, ignore_errors=True)

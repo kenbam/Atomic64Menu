@@ -25,11 +25,17 @@ void canvas_begin (surface_t *display);
 /** @brief Use instead of rdpq_detach_show. */
 void canvas_show (void);
 
+/** @brief Call this at the start of the next canvas_show, to draw what comes last. Only once. */
+void canvas_before_show (void (*function) (void));
+
 /** @brief What was drawn so far rarely changes. With enough memory it is kept as one picture. */
 void canvas_end_background (void);
 
 /** @brief The way things look changed: draw everything again. */
 void canvas_forget (void);
+
+/** @brief Between two frames: give back the 600 KB with the background, or allow to use them again. */
+void canvas_keep_background (bool keep);
 
 /** @brief Call it after each frame, for the ones that were drawn without a canvas. */
 void canvas_check_frame (const surface_t *display);
@@ -49,6 +55,9 @@ void canvas_blend (int x0, int y0, int x1, int y1, color_t color);
 /** @brief An opaque image, without scaling if parms is NULL. */
 void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparms_t *parms);
 
+/** @brief As much of an image as fits in the area, from this position in it. Without scaling. */
+void canvas_image_part (const surface_t *image, area_t area, int s, int t);
+
 /** @brief As rdpq_text_printn with the menu's font. */
 void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *text, int length);
 
@@ -63,10 +72,21 @@ void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int
 void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_after);
 
 /**
+ * @brief Laid-out text of a look, up to 256 characters. The caller keeps it until after canvas_show.
+ *
+ * It is drawn together with the text before and after it.
+ *
+ * @param hash Differs when the text or its font differ.
+ */
+void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, float y);
+
+/**
  * @brief Any other drawing.
  *
  * @param area Nothing outside of it is drawn.
  * @param draw Gets a copy of the data and the part of the area to draw. It has to set the RDP mode.
+ *             In fill mode, only draw rectangles inside of that part. The scissor isn't enough: the console
+ *             leaves out most of a rectangle that begins left of it. Emulators don't show this.
  * @param data Has to differ when the pixels differ.
  */
 typedef void canvas_draw_t (const void *data, const area_t *clip);
@@ -76,5 +96,22 @@ void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t s
 /** @brief For tests: draw every pixel of every frame. */
 extern bool canvas_draws_everything;
 #endif
+
+/**
+ * @brief Draw into a picture in place of the screen, up to canvas_end_picture.
+ *
+ * For something that is expensive to draw and shown in many frames. Call it between canvas_begin and canvas_show.
+ *
+ * @return false if there is no room to do it now
+ */
+bool canvas_begin_picture (surface_t *picture);
+void canvas_end_picture (void);
+
+/**
+ * @brief Show such a picture.
+ *
+ * @param hash What is in it. The pixels can't be compared, because the RDP may not have drawn them yet.
+ */
+void canvas_picture (const surface_t *picture, int x, int y, uint32_t hash);
 
 #endif /* CANVAS_H__ */

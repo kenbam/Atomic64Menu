@@ -43,6 +43,13 @@ typedef struct {
 void sound_init(void);
 
 /**
+ * @brief Use other sound effects, or NULL for the normal ones.
+ *
+ * @param set Beginning of the names of the files, up to the "_". The normal ones are used in place of missing files.
+ */
+void sound_use_effects (const char *set);
+
+/**
  * @brief Enable or disable sound effects.
  * 
  * @param enable True to enable sound effects, false to disable.
@@ -71,6 +78,8 @@ void sound_poll(void);
 
 /**
  * @brief Keep the music going inside a long operation, without slowing it down more than needed.
+ *
+ * After sound_music_fade_out() it stays silent until the next sound_poll().
  */
 void sound_poll_if_low(void);
 

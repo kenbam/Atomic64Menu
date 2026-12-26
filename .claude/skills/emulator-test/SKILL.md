@@ -62,12 +62,25 @@ One command per line. Times are in fields, 60 per second.
 
 `press R` is the d-pad. The R button is `RT`.
 
+## Reads in the background
+
+A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
+state. The log has a line `SC64 IGNORED` for each register that was written while a command ran. That is always a bug.
+
 ## Cheats
 
 The log has a line for each exception that a game should not cause (`EXC`), with the code, and for each
 change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the exception vector. Expect one
 for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
 cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
+
+After a change to `cheat_engine.S`, `python3 tools/cheats/check_handler.py MENU_ROM ROMS OUT` starts the games that check the memory
+behind the exception vectors, without cheats and with one that changes nothing. Look at the pictures too: Banjo-Kazooie only
+loses its 3D when a word is wrong. If a game stops or looks broken with any cheat, search its code for reads from 0x130 to 0x300
+and add the word as an `ipl3_word`.
+
+The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
+a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
 
 ## Controller Paks
 
@@ -86,6 +99,7 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
 compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
+It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
 
 ## Card images
 

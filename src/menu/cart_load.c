@@ -11,6 +11,8 @@
 #include "emulator_save.h"
 #include "path.h"
 #include "rom_mod.h"
+#include "sound.h"
+#include "flashcart/sector_cache.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/utils.h"
@@ -22,6 +24,42 @@
 #define EMU_LOCATION            "/menu/emulators"
 #endif
 #define EMULATED_ROM_ID_BYTES   (4096)
+#define GAME_SHARE              (0.8f)      // The saves are the rest of the progress
+#define SAVE_STEP_MS            (12)
+
+static flashcart_progress_callback_t *draw_start = NULL;
+static float start_progress;
+
+static void draw_game_step (float progress) {
+    start_progress = progress * GAME_SHARE;
+    draw_start(start_progress);
+}
+
+/** Runs inside FatFs. Nobody knows how long the saves take, so this gets slower and never reaches the end. */
+static void draw_save_step (void) {
+    static uint32_t last = 0;
+    if (draw_start && (uint32_t)TICKS_SINCE(last) >= (uint32_t)TICKS_FROM_MS(SAVE_STEP_MS)) {
+        start_progress += (0.97f - start_progress) * 0.03f;
+        draw_start(start_progress);
+        last = TICKS_READ();
+    }
+}
+
+/** Returns what draws the progress of the game. */
+static flashcart_progress_callback_t *begin_start (flashcart_progress_callback_t *progress) {
+    // Nothing mixes the music while the game loads.
+    sound_music_fade_out();
+    draw_start = progress;
+    start_progress = 0.0f;
+    return progress ? draw_game_step : NULL;
+}
+
+void cart_load_draw_end (void) {
+    sector_cache_on_access(NULL);
+    if (draw_start) {
+        draw_start(1.0f);
+    }
+}
 
 /**
  * @brief Check if the 64DD is connected.
@@ -77,25 +115,33 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
 char *cart_load_convert_error_message (cart_load_err_t err) {
     switch (err) {
         case CART_LOAD_OK: return "Cart load OK";
-        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file could not be read or created.\n\nThe card may be full. If it is not, let a PC check the card for errors.";
-        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Power was lost while an older save was put back. The save in use now may be incomplete.\n\n"
-            "Open Older saves and put one back, or try to start the game again.";
-        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart did not accept the start mode.";
-        case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to play disk images.";
+        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game can't be read from the SD card.\n\nCopy it to the SD card again.";
+        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file can't be read or created.\n\nThe SD card may be full. If it is not, let a PC check it for errors.";
+        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
+            "Open Older saves and put one back, or try to start the game again.\n\n"
+            "If this comes back, let a PC check the SD card for errors.";
+        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart didn't accept the way to start.";
+        case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
-        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "The 64DD system file could not be read.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "This disk image is damaged or incomplete.\n\nCopy it to the card again.";
+        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "The 64DD system file can't be read.\n\nCopy it to the SD card again.";
+        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "This disk is damaged or incomplete.\n\nCopy it to the SD card again.";
         case CART_LOAD_ERR_EMU_NOT_FOUND: return "The emulator for this game is missing.\n\nIt belongs in /menu/emulators.";
-        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "The emulator could not be read from the card.\n\nCopy it to /menu/emulators again.";
-        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "The saves folder could not be created.\n\nThe card may be full.";
-        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs the Expansion Pak.";
+        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "The emulator can't be read from the SD card.\n\nCopy it to /menu/emulators again.";
+        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "The game can't be read from the SD card.\n\nCopy it to the SD card again.";
+        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "The saves folder can't be created.\n\nThe SD card may be full.";
+        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs an Expansion Pak.";
         case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart can't do this.";
-        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the card.\n\nPick another one in Cheats and mods.";
-        case CART_LOAD_ERR_MOD_FAIL: return "The mod could not be read or is damaged.\n\nCopy it to the card again.";
-        default: return "Unknown error [CART_LOAD]";
+        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the SD card.\n\nChoose another one in Cheats and mods.";
+        case CART_LOAD_ERR_MOD_FAIL: return "The mod can't be read or is damaged.\n\nCopy it to the SD card again.";
+        default: return "Something went wrong.";
     }
+}
+
+char *cart_load_get_rom_file (menu_t *menu, bool *byte_swap) {
+    const char *mod = menu->load.rom_info.settings.mod;
+    char *mod_rom = mod[0] ? rom_mod_get_rom_path(menu->storage_prefix, menu->load.rom_info.check_code, mod) : NULL;
+    *byte_swap = !mod_rom && menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP;
+    return mod_rom ? mod_rom : strdup(path_get(menu->load.rom_path));
 }
 
 path_t *cart_load_get_save_path (menu_t *menu) {
@@ -149,13 +195,14 @@ static flashcart_save_type_t get_mod_save_type (const rom_info_t *rom_info, flas
 }
 
 static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
-    bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
 
     const char *mod = menu->load.rom_info.settings.mod;
-    char *mod_rom = mod[0] ? rom_mod_get_rom_path(menu->storage_prefix, menu->load.rom_info.check_code, mod) : NULL;
+    bool byte_swap;
+    char *file = cart_load_get_rom_file(menu, &byte_swap);
 
-    int64_t patch_size = mod[0] && !mod_rom ? rom_mod_get_patch_size(menu->storage_prefix, menu->load.rom_info.check_code, mod) : 0;
+    bool complete = file && strcmp(file, path_get(menu->load.rom_path)) != 0;   // Of a mod
+    int64_t patch_size = mod[0] && !complete ? rom_mod_get_patch_size(menu->storage_prefix, menu->load.rom_info.check_code, mod) : 0;
     if (progress && patch_size > 0) {
         float rom_size = file_get_size(path_get(menu->load.rom_path));
         load_progress = progress;
@@ -163,10 +210,8 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
     }
     flashcart_progress_callback_t *patching = progress && patch_size > 0 ? patch_progress : NULL;
 
-    menu->flashcart_err = mod_rom ? flashcart_load_rom(mod_rom, false, progress) :
-        flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, patching ? rom_progress : progress);
-    bool complete = mod_rom != NULL;
-    free(mod_rom);
+    menu->flashcart_err = flashcart_load_rom(file, byte_swap, patching ? rom_progress : progress);
+    free(file);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_ROM_LOAD_FAIL;
     }
@@ -185,6 +230,7 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
         save_type = get_mod_save_type(&menu->load.rom_info, save_type);
     }
 
+    sector_cache_on_access(draw_save_step);
     if (menu->settings.use_saves_folder && save_type != FLASHCART_SAVE_TYPE_NONE && create_saves_subdirectory(menu->load.rom_path)) {
         return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
@@ -229,12 +275,13 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
  * @brief Load an N64 ROM and its save file.
  *
  * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
+ * @param progress Progress callback function. Call cart_load_draw_end() after success.
  * @return cart_load_err_t Error code.
  */
 cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
-    cart_load_err_t err = load_n64_rom_and_save(menu, progress);
+    cart_load_err_t err = load_n64_rom_and_save(menu, begin_start(progress));
     if (err != CART_LOAD_OK) {
+        sector_cache_on_access(NULL);
         // The flashcart must not write to the save of a game that doesn't start.
         flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
     }
@@ -307,26 +354,40 @@ path_t *cart_load_find_64dd_ipl (const char *storage_prefix, disk_region_t regio
     return path;
 }
 
-/**
- * @brief Load the 64DD IPL and the disks.
- * 
- * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
- */
-cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
+static float ipl_share;     // Of the time. The disks stay on the card, but the table of each takes about as long.
+
+static void draw_ipl_step (float progress) {
+    start_progress = progress * ipl_share;
+    draw_start(start_progress);
+}
+
+static void draw_table_step (float progress) {
+    start_progress = ipl_share + (progress * (1.0f - ipl_share));
+    draw_start(start_progress);
+}
+
+/** Runs inside FatFs. */
+static void draw_again (void) {
+    if (draw_start) {
+        draw_start(start_progress);
+    }
+}
+
+static cart_load_err_t load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
     cart_load_err_t err = cart_load_64dd_check();
     if (err != CART_LOAD_OK) {
         return err;
     }
 
+    sector_cache_on_access(draw_again);
     disk_slots_t *slots = &menu->load.disk_slots;
     path_t *path = cart_load_find_64dd_ipl(menu->storage_prefix, slots->slot[0].disk_info.region);
     if (!path) {
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
-    menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
+    ipl_share = 1.0f / (1 + slots->count);
+    menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress ? draw_ipl_step : NULL);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_IPL_LOAD_FAIL;
@@ -342,12 +403,26 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         memcpy(disks[i].parameters.defect_tracks, disk_info->defect_tracks, sizeof(disks[i].parameters.defect_tracks));
     }
 
-    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress);
+    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress ? draw_table_step : NULL);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_DISK_LOAD_FAIL;
     }
 
     return CART_LOAD_OK;
+}
+
+/**
+ * @brief Load the 64DD IPL and the disks.
+ * 
+ * @param menu Pointer to the menu structure.
+ * @param progress Progress callback function.
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
+    begin_start(progress);
+    cart_load_err_t err = load_64dd_ipl_and_disks(menu, progress);
+    sector_cache_on_access(NULL);
+    return err;
 }
 
 static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_type) {
@@ -405,17 +480,8 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
     return ok;
 }
 
-/**
- * @brief Load an emulator and its ROM.
- * 
- * @param menu Pointer to the menu structure.
- * @param emu_type The type of emulator to load.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
- */
-cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
-
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
@@ -471,6 +537,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
     }
 
+    sector_cache_on_access(draw_save_step);
     path_ext_replace(path, "sav");
     if (menu->settings.use_saves_folder) {
         if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
@@ -504,4 +571,20 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     path_free(path);
 
     return CART_LOAD_OK;
+}
+
+/**
+ * @brief Load an emulator and its ROM.
+ * 
+ * @param menu Pointer to the menu structure.
+ * @param emu_type The type of emulator to load.
+ * @param progress Progress callback function. Call cart_load_draw_end() after success.
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+    cart_load_err_t err = load_emulator_and_save(menu, emu_type, begin_start(progress));
+    if (err != CART_LOAD_OK) {
+        sector_cache_on_access(NULL);
+    }
+    return err;
 }

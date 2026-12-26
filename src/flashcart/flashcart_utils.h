@@ -32,6 +32,9 @@ typedef enum {
  */
 void pi_dma_read_data (void *src, void *dst, size_t length);
 
+/** @brief The same without waiting. Nothing may touch `dst` before dma_wait(). */
+void pi_dma_read_data_start (void *src, void *dst, size_t length);
+
 /**
  * @brief Perform a DMA write operation to the PI (Peripheral Interface).
  * 
@@ -61,14 +64,26 @@ void fatfs_fix_file_size (FIL *fil);
 FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br);
 
 /**
+ * @brief Find a part of a file on the card. Moves the file position.
+ *
+ * @param fil Open file.
+ * @param offset Start of a sector inside the file.
+ * @param size How many bytes to look for.
+ * @param sector First sector on the card.
+ * @param length Bytes that follow each other on the card from there, `size` at most.
+ */
+FRESULT fatfs_find_sectors (FIL *fil, FSIZE_t offset, UINT size, LBA_t *sector, UINT *length);
+
+/**
  * @brief Get the file sectors in the FAT filesystem.
  * 
  * @param path Path to the file.
  * @param address Pointer to store the address of the file sectors.
  * @param address_type The type of address (memory or PI).
  * @param max_sectors Maximum number of sectors.
+ * @param progress Called while a long list is written, or NULL.
  * @return true if successful, false otherwise.
  */
-bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t address_type, uint32_t max_sectors);
+bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t address_type, uint32_t max_sectors, void (*progress) (float progress));
 
 #endif /* FLASHCART_UTILS_H__ */

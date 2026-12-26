@@ -1,5 +1,6 @@
 #include "../menu_bgm.h"
 #include "../mp3_player.h"
+#include "../look.h"
 #include "../sound.h"
 #include "../fonts.h"
 #include "../ui_components/constants.h"
@@ -22,7 +23,7 @@
 static char *convert_error_message (mp3player_err_t err) {
     switch (err) {
         case MP3PLAYER_ERR_OUT_OF_MEM: return "There isn't enough memory to play this song.";
-        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged, a WAV64 above 48 kHz,\nor made by another version of audioconv64.";
+        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged or of a kind\nthat the menu can't play.";
         default: return "This song can't be read.\n\nCopy it to the SD card again.";
     }
 }
@@ -95,9 +96,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_seekbar_draw(mp3player_get_progress());
 
-    ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
-
-    draw_levels();
+    if (!look_draw_music(song_name, mp3player_get_progress(), mp3player_is_playing())) {
+        ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
+        draw_levels();
+    }
 
     float duration = mp3player_get_duration();
     char played[16];
