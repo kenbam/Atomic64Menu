@@ -16,7 +16,7 @@ Any folders and any file names are fine, and so are `.z64`, `.n64` and `.v64` fi
 Nobody can give you the games. This project has none, and no links to any.
 
 ## 3. Get the package
-The package is `n64-menu.zip`. It has the menu, the setup tool, the texts for the games, and some playlists. There is no download yet, so [make it from the source](#make-the-package-yourself) for now. Unpack it anywhere on the computer.
+Download `n64-menu.zip` from the [latest release](../../../releases/latest) and unpack it anywhere on the computer. It has the menu, the setup tool, the texts for the games, and some playlists.
 
 ## 4. Run the setup tool
 The tool needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
