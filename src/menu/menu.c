@@ -70,6 +70,7 @@ extern int __boot_tvtype;
 
 static bool interlaced = true;
 static bool look_failed = false;
+static const char *font_error = NULL;
 static bool told_safe_start = false;
 static bool told_unreadable = false;
 
@@ -238,7 +239,7 @@ static void menu_init (boot_params_t *boot_params) {
     }
 
     path_push(path, MENU_CUSTOM_FONT_FILE);
-    fonts_init(menu->safe_start ? NULL : path_get(path));
+    font_error = fonts_init(menu->safe_start ? NULL : path_get(path));
 #ifdef TEST_LOOK
     menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
     menu->settings.start_on = START_ON_FILES;
@@ -528,6 +529,10 @@ void menu_run (boot_params_t *boot_params) {
             told_safe_start = true;
             menu_show_message(menu, "Safe start: without your look, music and pictures.\n\nIf one of them stopped the menu, choose another one in the settings first. Then turn the N64 off and on.");
             ui_components_actions_bar_set_note("Safe start");
+        }
+        if (font_error && menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
+            menu_show_error(menu, font_error);
+            font_error = NULL;
         }
         if (look_failed && menu->mode == MENU_MODE_BROWSER) {
             look_failed = false;
