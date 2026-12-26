@@ -34,7 +34,7 @@
 #define FADE_SAMPLES        (12288)     // About 280 ms, a multiple of RING_CHUNK
 #define FADE_MARGIN         (1024)      // Left alone, the audio interrupt may be reading it
 
-#define CARD_WORK_WAIT_POLLS (20)       // Longest wait, so that the work gets done in any case
+#define CARD_WORK_WAIT_POLLS (4)        // Longest wait for a step. A background has 75, so 5 s in all
 
 #define METER_SAMPLES       (512)
 
