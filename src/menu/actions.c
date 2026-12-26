@@ -1,6 +1,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "pad.h"
 #include "remote.h"
 #include "ui_clock.h"
 
@@ -26,7 +27,6 @@ static void actions_clear (menu_t *menu) {
     menu->actions.options = false;
     menu->actions.settings = false;
     menu->actions.lz_context = false;
-    menu->actions.toggle_view = false;
     menu->actions.look = false;
 }
 
@@ -106,18 +106,7 @@ static void actions_update_buttons (menu_t *menu) {
         }
     }
 
-    // Z and C-Left in any order. The other actions of C-Left must not happen then, also when it repeats.
-    bool grid_buttons = false;
-    JOYPAD_PORT_FOREACH (i) {
-        joypad_buttons_t down = remote_get_buttons(i);
-        grid_buttons = grid_buttons || (down.z && down.c_left);
-    }
-
-    if (grid_buttons) {
-        menu->actions.go_left = false;
-        menu->actions.go_fast = false;
-        menu->actions.toggle_view = pressed.z || pressed.c_left;
-    } else if (pressed.a) {
+    if (pressed.a) {
         menu->actions.enter = true;
     } else if (pressed.b) {
         menu->actions.back = true;
@@ -137,6 +126,7 @@ void actions_init (void) {
     JOYPAD_PORT_FOREACH (port) {
         joypad_set_rumble_active(port, false);
     }
+    pad_init();
 }
 
 bool actions_any (const menu_t *menu) {
@@ -150,7 +140,6 @@ bool actions_any (const menu_t *menu) {
         menu->actions.options ||
         menu->actions.settings ||
         menu->actions.lz_context ||
-        menu->actions.toggle_view ||
         menu->actions.look;
 }
 
@@ -169,7 +158,7 @@ void actions_ignore_until_released (menu_t *menu) {
 }
 
 void actions_update (menu_t *menu) {
-    joypad_poll();
+    pad_update();
     remote_update();
 
     actions_clear(menu);

@@ -24,11 +24,13 @@
 #include "look.h"
 #include "menu_files.h"
 #include "manual_pages.h"
+#include "manuals.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
 #include "mp3_player.h"
 #include "heartbeat.h"
+#include "pad.h"
 #include "perf_trace.h"
 #include "remote.h"
 #include "playtime.h"
@@ -179,6 +181,7 @@ static void menu_init (boot_params_t *boot_params) {
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
+    manuals_init(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
     save_history_init(menu->storage_prefix);
@@ -298,6 +301,7 @@ static void menu_deinit (menu_t *menu) {
     rdpq_close();
     rspq_close();
     rtc_close();
+    pad_close();
     timer_close();
     joypad_close();
 
@@ -452,6 +456,8 @@ void menu_run (boot_params_t *boot_params) {
                 break;
             }
 
+            bool was_tab = menu_is_tab(menu->mode);
+            bool is_new = menu->mode != menu->next_mode;
             while (menu->mode != menu->next_mode) {
                 view_t *prev_view = menu_get_view(menu->mode);
                 if (prev_view && prev_view->deinit) {
@@ -468,6 +474,9 @@ void menu_run (boot_params_t *boot_params) {
                     next_view->init(menu);
                 }
                 remote_end_step("init");
+            }
+            if (is_new && !(was_tab && menu_is_tab(menu->mode))) {
+                pad_forget();       // A second press must not start the game on a page that nobody has seen
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
@@ -537,6 +546,7 @@ void menu_run (boot_params_t *boot_params) {
         remote_end_step("usb");
         if (display != NULL) {
             // Last, while the CPU has nothing to do. The game comes first.
+            view_manual_viewer_poll(menu);
             if (!rom_preload_poll()) {
                 cover_pack_poll();
             }

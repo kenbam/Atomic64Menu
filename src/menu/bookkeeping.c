@@ -271,6 +271,14 @@ static void bookkeeping_move_items_up(bookkeeping_item_t *list, int start, int e
     } while(true);
 }
 
+static void remove_item(bookkeeping_t *bookkeeping, bookkeeping_item_t *list, int count, int selection) {
+    if (list[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
+        bookkeeping_move_items_up(list, selection, count - 1);
+        bookkeeping_clear_item(&list[count - 1], false);
+        bookkeeping_save(bookkeeping);
+    }
+}
+
 /**
  * @brief Insert a bookkeeping item at the top of the list.
  * 
@@ -369,10 +377,10 @@ int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *pr
  * @param selection Index of the item to remove.
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
-    if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        bookkeeping_move_items_up(bookkeeping->favorite_items, selection, FAVORITES_COUNT - 1);
-        bookkeeping_clear_item(&bookkeeping->favorite_items[FAVORITES_COUNT - 1], false);
-        bookkeeping->favorite_changes++;
-        bookkeeping_save(bookkeeping);
-    }
+    remove_item(bookkeeping, bookkeeping->favorite_items, FAVORITES_COUNT, selection);
+    bookkeeping->favorite_changes++;
+}
+
+void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection) {
+    remove_item(bookkeeping, bookkeeping->history_items, HISTORY_COUNT, selection);
 }

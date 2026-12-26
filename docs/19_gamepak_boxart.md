@@ -56,6 +56,23 @@ The `.png` file itself is not strictly required if the matching `.png.nimg` file
 
 **Warning**: Excluding the region ID may show a box art of the wrong region.
 
+#### All backs and sides in one file
+`sd:/menu/boxes.pack` has the back, the top and the sides of many boxes in one file. Copying it takes minutes, thousands of small images take hours.
+
+- Z on a game page shows the box in 3D. It takes the large pictures from this file.
+- The game page takes its smaller pictures from there, if the game has none in `sd:/menu/metadata/`.
+- Sides without a picture get the color of the edge of the front, with the title on the spine.
+
+Make it on a PC, from a folder with PNGs named as above (`N/G/E/E/boxart_back.png`). 680 pixels wide or more looks best:
+
+`python tools/covers/make_box_pack.py scans -o D:/menu/boxes.pack`
+
+- It needs only Python. Run it again with more scans to add games and pictures to the file.
+- A game needs `boxart_back.png`, the other sides are optional. With `boxart_front.png`, the 3D box has a sharper front too.
+- The front still needs its own image in `sd:/menu/metadata/`, or the menu does not look for the game in the file.
+- The menu checks every picture when it loads it. A side that looks as if it had no picture can come from an interrupted copy, so copy the file again. Always eject the card before you pull it.
+- Text has to be readable without turning the image. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
+
 #### Iterating through game art images
 When added, extra images will be used if available in this order:
 - `boxart_back.png`

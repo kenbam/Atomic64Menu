@@ -14,6 +14,7 @@
 
 #include "canvas.h"
 #include "flashcart/sector_cache.h"
+#include "pad.h"
 #include "remote.h"
 #include "sound.h"
 
@@ -282,13 +283,13 @@ void remote_stop_before_game (void) {
 }
 
 joypad_buttons_t remote_get_buttons (joypad_port_t port) {
-    joypad_buttons_t buttons = joypad_get_buttons(port);
+    joypad_buttons_t buttons = pad_get_buttons(port);
     buttons.raw |= port == JOYPAD_PORT_1 ? down.raw : 0;
     return buttons;
 }
 
 joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port) {
-    joypad_buttons_t buttons = joypad_get_buttons_pressed(port);
+    joypad_buttons_t buttons = pad_get_buttons_pressed(port);
     buttons.raw |= port == JOYPAD_PORT_1 ? pressed.raw : 0;
     return buttons;
 }
@@ -301,7 +302,7 @@ joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes) {
         if (c ? down.c_left : down.d_left) return JOYPAD_8WAY_LEFT;
         if (c ? down.c_right : down.d_right) return JOYPAD_8WAY_RIGHT;
     }
-    return joypad_get_direction(port, axes);
+    return pad_get_direction(port, axes);
 }
 
 #endif

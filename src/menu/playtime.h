@@ -66,6 +66,8 @@ void playtime_start_session(playtime_db_t *db, const char *path, time_t now);
 void playtime_mark_played(playtime_db_t *db, const char *path, time_t now);
 playtime_entry_t *playtime_get(playtime_db_t *db, const char *path);
 playtime_entry_t *playtime_get_if_cached(playtime_db_t *db, const char *path);
+/** @brief Forget a game. Pointers to other entries are no longer valid. */
+void playtime_remove(playtime_db_t *db, playtime_entry_t *entry);
 void playtime_free(playtime_db_t *db);
 
 #endif /* PLAYTIME_H__ */

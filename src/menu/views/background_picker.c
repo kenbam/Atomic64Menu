@@ -112,6 +112,7 @@ static void picture_decoded (png_err_t err, surface_t *image, void *data) {
         return;
     }
     problem = err == PNG_ERR_OUT_OF_MEM ? (is_memory_expanded() ? "Not enough memory" : "Needs Expansion Pak")
+        : err == PNG_ERR_READ ? "Can't be read"
         : "Not a PNG of 640x480";
     take_when_shown = false;
 }
@@ -187,17 +188,17 @@ static void take (menu_t *menu) {
         ui_components_background_reload_cache();
         return;
     }
-    if (selected == 0) {
-        ui_components_background_remove();
-    } else {
-        ui_components_background_keep();
-    }
     char file[sizeof(FOLDER) + 256] = "";
     if (selected > 0) {
         snprintf(file, sizeof(file), FOLDER "%s", names[selected - first_picture()]);
     }
     settings_set_string(&menu->settings.background_file, file);
-    settings_save_soon();
+    settings_save(&menu->settings);     // First, so that they never name an older picture
+    if (selected == 0) {
+        ui_components_background_remove();
+    } else {
+        ui_components_background_keep();
+    }
 }
 
 static void process (menu_t *menu) {

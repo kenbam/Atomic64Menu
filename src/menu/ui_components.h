@@ -8,6 +8,7 @@
 #define UI_COMPONENTS_H__
 
 #include <libdragon.h>
+#include "box_pack.h"
 #include "canvas.h"
 #include "menu_state.h"
 #include "fonts.h"
@@ -28,6 +29,11 @@ typedef enum {
     IMAGE_BOXART_RIGHT,    /**< Boxart image from the right side */
     IMAGE_GAMEPAK_FRONT,   /**< GamePak image from the front */
     IMAGE_GAMEPAK_BACK,    /**< GamePak image from the back */
+    IMAGE_BOX_FRONT,       /**< Larger scans of all sides, for the 3D box only */
+    IMAGE_BOX_BACK,
+    IMAGE_BOX_TOP,
+    IMAGE_BOX_LEFT,
+    IMAGE_BOX_RIGHT,
     IMAGE_THUMBNAIL,       /**< File image thumbnail */
     IMAGE_TYPE_END         /**< List end marker */
 } file_image_type_t;
@@ -411,6 +417,9 @@ typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
  */
 void ui_components_list_draw(int top, int count, int selected, list_get_row_t get_row, void *arg);
 
+/** @brief Say why a list is empty. What to do about it comes after an empty line. */
+void ui_components_list_draw_empty(const char *text);
+
 /** @brief Show a letter next to the scroll bar of a list, to find something while it scrolls fast. `top` is the space above the list. */
 void ui_components_list_draw_letter(char letter, int top, int count, int selected);
 
@@ -475,7 +484,19 @@ typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */
+    bool is_scan; /**< A side of the 3D box, always from the pack */
+    bool is_packed; /**< From the pack of boxes */
+    box_pack_entry_t packed; /**< Where it is there */
+    bool try_again; /**< The card could not be read, or there was not enough memory */
 } component_boxart_t;
+
+/**
+ * @brief Look for an image in the pack of boxes, see box_pack.h.
+ *
+ * @param directory The one with the images of the game
+ * @param entry Only valid after FILE_FOUND, may be NULL
+ */
+file_state_t ui_components_boxart_find_packed(const char *storage_prefix, const char *directory, file_image_type_t view, box_pack_entry_t *entry);
 
 /**
  * @brief Find the box art of a game and start loading it.
@@ -488,8 +509,43 @@ typedef struct component_boxart {
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
 
+/** @brief The same in steps, because each one can read the card. */
+typedef struct {
+    uint64_t check_code;
+    char game_code[4];
+    char title[21];
+    file_image_type_t image;
+    int step;
+    char *directory;
+    bool failed;
+} boxart_search_t;
+
+/** @brief Start to look for an image. Go on until it is found, or cancel it. */
+void ui_components_boxart_search_start(boxart_search_t *search, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t image);
+
+/** @brief Returns false when it is done, with the image in `boxart` if there is one. */
+bool ui_components_boxart_search_continue(boxart_search_t *search, const char *storage_prefix, component_boxart_t **boxart);
+
+void ui_components_boxart_search_cancel(boxart_search_t *search);
+
 /** @brief After ui_components_boxart_init returned NULL: the card could not be read or the queue was full, so there may be an image. */
 bool ui_components_boxart_try_later(void);
+
+/**
+ * @brief Find the box art of a game for an emulator and start loading it.
+ *
+ * It has the name of the game: `Game.png` next to `Game.nes`, or /menu/metadata/nes/Game.png.
+ *
+ * @param places Where to look, some of BOXART_PLACES. Looking for a file reads the whole folder, so the grid looks in one per frame.
+ */
+component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path, int places);
+
+#define BOXART_NEXT_TO_GAME     (3)     /**< The PNG and its .nimg */
+#define BOXART_IN_METADATA      (12)
+#define BOXART_PLACES           (BOXART_NEXT_TO_GAME | BOXART_IN_METADATA)
+
+/** @brief Whether another image can wait to be loaded. Without room, ui_components_boxart_init finds none. */
+bool ui_components_boxart_has_room(void);
 
 /**
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.

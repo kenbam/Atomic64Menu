@@ -5,10 +5,12 @@
  */
 
 #include <libdragon.h>
+#include <errno.h>
 #include <stdio.h>
 #include <libspng/spng/spng.h>
 #include "png_decoder.h"
 #include "utils/fs.h"
+#include "utils/utils.h"
 
 /** @brief PNG File Information Structure. */
 typedef struct {
@@ -16,6 +18,7 @@ typedef struct {
     spng_ctx *ctx; /**< SPNG context */
     struct spng_ihdr ihdr; /**< SPNG image header */
     surface_t *image; /**< Image surface */
+    const surface_t *spare; /**< For the image if there is no other memory, not freed here */
     uint8_t *row_buffer; /**< Row buffer */
     int decoded_rows; /**< Number of decoded rows */
     png_callback_t *callback; /**< Callback function */
@@ -27,6 +30,10 @@ typedef struct {
 static png_decoder_t *decoder;
 static const uint32_t PNG_DECODER_POLL_US = 4000;
 static void png_decoder_deinit (bool free_image);
+
+static png_err_t bad_file (void) {
+    return decoder->f && ferror(decoder->f) ? PNG_ERR_READ : PNG_ERR_BAD_FILE;
+}
 
 static png_err_t png_decoder_start_common (int max_width, int max_height, png_callback_t *callback, void *callback_data) {
     size_t image_size;
@@ -42,18 +49,21 @@ static png_err_t png_decoder_start_common (int max_width, int max_height, png_ca
     }
 
     if (spng_decoded_image_size(decoder->ctx, SPNG_FMT_RGB8, &image_size) != SPNG_OK) {
+        png_err_t err = bad_file();
         png_decoder_deinit(false);
-        return PNG_ERR_BAD_FILE;
+        return err;
     }
 
     if (spng_decode_image(decoder->ctx, NULL, image_size, SPNG_FMT_RGB8, SPNG_DECODE_PROGRESSIVE) != SPNG_OK) {
+        png_err_t err = bad_file();
         png_decoder_deinit(false);
-        return PNG_ERR_BAD_FILE;
+        return err;
     }
 
     if (spng_get_ihdr(decoder->ctx, &decoder->ihdr) != SPNG_OK) {
+        png_err_t err = bad_file();
         png_decoder_deinit(false);
-        return PNG_ERR_BAD_FILE;
+        return err;
     }
 
     decoder->image = calloc(1, sizeof(surface_t));
@@ -63,6 +73,11 @@ static png_err_t png_decoder_start_common (int max_width, int max_height, png_ca
     }
 
     *decoder->image = surface_alloc(FMT_RGBA16, decoder->ihdr.width, decoder->ihdr.height);
+    size_t stride = ALIGN(decoder->ihdr.width * sizeof(uint16_t), 8);
+    if (decoder->image->buffer == NULL && decoder->spare != NULL && decoder->spare->buffer != NULL
+        && stride * decoder->ihdr.height <= decoder->spare->stride * decoder->spare->height) {
+        *decoder->image = surface_make(decoder->spare->buffer, FMT_RGBA16, decoder->ihdr.width, decoder->ihdr.height, stride);
+    }
     if (decoder->image->buffer == NULL) {
         png_decoder_deinit(true);
         return PNG_ERR_OUT_OF_MEM;
@@ -205,6 +220,10 @@ static void png_decoder_deinit (bool free_image) {
  * @return png_err_t Error code.
  */
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data) {
+    return png_decoder_start_with(path, max_width, max_height, NULL, callback, callback_data);
+}
+
+png_err_t png_decoder_start_with (char *path, int max_width, int max_height, const surface_t *spare, png_callback_t *callback, void *callback_data) {
     if (decoder != NULL) {
         return PNG_ERR_BUSY;
     }
@@ -213,10 +232,13 @@ png_err_t png_decoder_start (char *path, int max_width, int max_height, png_call
     if (decoder == NULL) {
         return PNG_ERR_OUT_OF_MEM;
     }
+    decoder->spare = spare;
 
+    errno = 0;
     if ((decoder->f = fopen(path, "rb")) == NULL) {
+        png_err_t err = errno == ENOENT ? PNG_ERR_NO_FILE : PNG_ERR_READ;
         png_decoder_deinit(false);
-        return PNG_ERR_NO_FILE;
+        return err;
     }
 
     setbuf(decoder->f, NULL);
@@ -300,7 +322,7 @@ void png_decoder_poll (void) {
         struct spng_row_info row_info;
 
         if ((err = spng_get_row_info(decoder->ctx, &row_info)) != SPNG_OK) {
-            decoder->callback(PNG_ERR_BAD_FILE, NULL, decoder->callback_data);
+            decoder->callback(bad_file(), NULL, decoder->callback_data);
             png_decoder_deinit(true);
             return;
         }
@@ -323,7 +345,7 @@ void png_decoder_poll (void) {
             png_decoder_deinit(false);
             return;
         } else if (err != SPNG_OK) {
-            decoder->callback(PNG_ERR_BAD_FILE, NULL, decoder->callback_data);
+            decoder->callback(bad_file(), NULL, decoder->callback_data);
             png_decoder_deinit(true);
             return;
         }

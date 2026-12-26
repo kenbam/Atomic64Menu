@@ -10,8 +10,13 @@ with the code, with file and line, and the input or timing that triggers them.
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
+- **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
+- **Buttons.** Views read `menu->actions`. The buttons of the controllers come from `pad.h`, which notes every press between two frames. `joypad_get_buttons_pressed` misses presses, because a timer polls too.
+  After work that stops the menu for long, call `pad_forget` before the result is shown. Otherwise an old press closes it.
+- **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
+- **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
-  Recording a block without memory stops the menu, so check `memory_is_free` before a large one.
+  Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.

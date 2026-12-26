@@ -102,8 +102,13 @@ def main():
         ([(0x8033B21D, 1)], 'NSM', None),
         ([(0x50000402, 1), (0xD0100000, 1), (0x80100000, 1)], 'NSM', 'repeats something other than a write'),
         ([(0xD0100000, 1)], 'NSM', 'incomplete'),
-        ([(0x817FCB0C, 1)], 'NSM', 'in memory the game does not see'),
-        ([(0x817FCB0C, 1)], 'NDO', None),
+        ([(0x81400000, 1), (0x81100000, 1)], 'NSM', None),
+        ([(0x85300000, 1)], 'NSM', None),
+        ([(0x81800000, 1)], 'NSM', 'past the end of the memory'),
+        ([(0x807C5C00, 1)], 'NSM', 'in the cheat engine'),
+        ([(0x807C5C00, 1)], 'NDO', None),
+        ([(0x80000180, 1)], 'NSM', 'in the exception vectors'),
+        ([(0xF1700000, 1)], 'NSM', 'in the part that starts the cheat engine'),
         ([(0x50006402, 1), (0x81100000, 1)], 'NDO', 'too large'),
         ([(0x04100000, 1)], 'NSM', 'code type without support'),
     ):
@@ -129,7 +134,10 @@ def main():
         checked = os.path.join(folder, 'checked.json')
         with open(checked, 'w') as f:
             json.dump({'0000000000000001': {'leave_out': [[[0x80100050, 1]]]}, '0000000000000003': {'add': [{'name': 'A', 'codes': [[0x80100000, 2]]}]}}, f)
-        subprocess.run([sys.executable, '-B', os.path.join(TOOLS, 'make_cheat_files.py'), card, database, out, '--checked', checked], check=True, stdout=subprocess.DEVNULL)
+        tool = [sys.executable, '-B', os.path.join(TOOLS, 'make_cheat_files.py'), card, database]
+        assert subprocess.run([*tool, os.path.join(out, '..', 'card')], stderr=subprocess.DEVNULL).returncode == 2
+        report = os.path.join(folder, 'report.tsv')
+        subprocess.run([*tool, out, '--checked', checked, '--report', report], check=True, stdout=subprocess.DEVNULL)
 
         assert names_and_codes(os.path.join(out, 'USA', 'One.datel.txt')) == {
             'All 120 Stars, File A': [(0x80207723, 1)], 'Infinite Lives': [(0x8033B21D, 0x64)], 'Back Zone, 2 players': [(0x80100000, 1), (0x80100001, 2)],
@@ -139,6 +147,14 @@ def main():
         assert names_and_codes(os.path.join(out, 'USA', 'Two.datel.txt')) == {'Infinite Lives': [(0x8033B2CD, 0x64)]}
         assert names_and_codes(os.path.join(out, 'USA', 'Three.datel.txt')) == {'A': [(0x80100000, 2)]}
         assert not os.path.exists(os.path.join(out, 'USA', 'Four.datel.txt'))
+
+        # Without a result no game gets a file, and the old list of Three stays on the card
+        results = os.path.join(folder, 'results.jsonl')
+        open(results, 'w').close()
+        choose = [sys.executable, '-B', os.path.join(TOOLS, 'choose_cheats.py'), out, report, os.path.join(folder, 'chosen'), '--results', results]
+        printed = subprocess.run(choose, check=True, stdout=subprocess.PIPE, text=True).stdout
+        assert printed.splitlines()[1:] == ['  USA/Three (not tested)'], printed
+        assert not os.path.exists(os.path.join(folder, 'chosen'))
 
 
 if __name__ == '__main__':

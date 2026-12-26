@@ -13,6 +13,7 @@
 
 #include "actions.h"
 #include "browser_entry.h"
+#include "browser_grid.h"
 #include "browser_search.h"
 #include "discover_shelves.h"
 #include "fonts.h"
@@ -23,12 +24,14 @@
 #include "name_match.h"
 #include "sound.h"
 #include "time_text.h"
+#include "ui_clock.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "utils/fs.h"
 #include "views/views.h"
 
 #define SEARCH_US       (4000)      // Per frame
+#define DOUBLE_TICKS    (12)
 #define KEY_ROWS        (3)
 #define KEY_COLUMNS     (12)
 #define KEY_WIDTH       (44)
@@ -45,7 +48,9 @@ static const char keys[KEY_ROWS][KEY_COLUMNS + 1] = { "ABCDEFGHIJKL", "MNOPQRSTU
 
 static bool search_active = false;
 static bool in_results = false;
+static bool was_typed = false;          // The last search was for one more letter
 static char query[24];
+static uint32_t left_at = 0;            // When the only game was selected, 0 if it was not
 static uint64_t next_keys = 0;          // Which letters lead to a game, see name_match_key()
 
 /** A search takes a few frames in a large library. The last results stay until it is done. */
@@ -262,6 +267,16 @@ static void leave_dead_key(void) {
     }
 }
 
+/** Whether only one game is left, perhaps in several versions. */
+static bool is_one_game(void) {
+    for (int i = 1; i < result_count; i++) {
+        if (results[0] < 0 || results[i] < 0 || library_index_get(results[i])->best != library_index_get(results[0])->best) {
+            return false;
+        }
+    }
+    return result_count > 0;
+}
+
 /** Sort by rank, the games the player knows first. */
 static void show_results(void) {
     int candidates = ranked_games + ranked_entries;
@@ -288,7 +303,9 @@ static void show_results(void) {
     free(ranks);
     ranks = NULL;
     selected = next_selected < result_count ? next_selected : result_count > 0 ? result_count - 1 : 0;
-    in_results = in_results && result_count > 0;
+    left_at = !in_results && was_typed && is_one_game() ? ui_clock_ticks() : 0;
+    in_results = result_count > 0 && (in_results || left_at);
+    was_typed = false;
     next_keys = found_keys;
     leave_dead_key();
 }
@@ -360,9 +377,11 @@ static void leave(menu_t *menu) {
 }
 
 void browser_search_open(menu_t *menu, menu_mode_t opened_from) {
+    browser_grid_leave(NULL);
     search_active = true;
     return_mode = opened_from;
     in_results = false;
+    was_typed = false;
     query[0] = '\0';
     key_row = 0;
     key_column = 0;
@@ -395,14 +414,23 @@ static bool open_result(menu_t *menu) {
     return false;
 }
 
+static void process_keyboard(menu_t *menu);
+
 static bool process_results(menu_t *menu) {
     int steps = menu->actions.go_fast ? 10 : 1;
+    if (menu->actions.enter && left_at && ui_clock_ticks() - left_at < DOUBLE_TICKS) {
+        return true;        // The second one of a double letter
+    }
     if (menu->actions.enter) {
         return open_result(menu);
     }
-    if (menu->actions.back || menu->actions.options || (menu->actions.go_up && selected == 0)) {
+    if (menu->actions.back || menu->actions.options || (menu->actions.go_up && selected == 0)
+        || (menu->actions.go_down && result_count == 1)) {
         in_results = false;
         sound_play_effect(menu->actions.back ? SFX_EXIT : SFX_CURSOR);
+    } else if (menu->actions.go_left || menu->actions.go_right) {
+        in_results = false;     // To type on, after the only game was selected
+        process_keyboard(menu);
     } else if (menu->actions.go_up) {
         selected = selected > steps ? selected - steps : 0;
         sound_play_effect(SFX_CURSOR);
@@ -419,11 +447,13 @@ static void process_keyboard(menu_t *menu) {
     if (menu->actions.enter && can_type) {
         query[length] = keys[key_row][key_column];
         query[length + 1] = '\0';
+        was_typed = true;
         start_search(menu, 0);
         sound_play_effect(SFX_ENTER);
     } else if (menu->actions.back) {
         if (length > 0) {
             query[length - 1] = '\0';
+            was_typed = false;
             start_search(menu, 0);
         } else {
             leave(menu);

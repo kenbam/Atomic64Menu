@@ -1,0 +1,97 @@
+#include <assert.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <fatfs/ff.h>
+
+static unsigned long long fake_time;
+static bool open_fails, read_fails;
+
+static FRESULT test_opendir (DIR *dir, const char *path) {
+    return open_fails ? FR_DISK_ERR : f_opendir(dir, path);
+}
+
+static FRESULT test_readdir (DIR *dir, FILINFO *info) {
+    return read_fails ? FR_DISK_ERR : f_readdir(dir, info);
+}
+
+#define get_ticks_us()  (fake_time += 100)
+#define f_opendir       test_opendir
+#define f_readdir       test_readdir
+
+char *strip_fs_prefix (char *path) {
+    char *found = strstr(path, ":/");
+    return found ? found + 1 : path;
+}
+
+#include "game_check.c"
+
+static void check_all (void) {
+    for (int i = 0; i < 10000 && !game_check_poll(); i++) {}
+    assert(game_check_poll());
+}
+
+static void create (const char *path) {
+    FILE *f = fopen(path, "w");
+    assert(f);
+    fclose(f);
+}
+
+int main (void) {
+    char folder[] = "/tmp/game_check_XXXXXX";
+    assert(mkdtemp(folder) && chdir(folder) == 0);
+    mkdir("card", 0777);
+    mkdir("card/USA", 0777);
+    mkdir("card/USA/Folder.z64", 0777);
+    create("card/top.z64");
+    create("card/USA/Kart.z64");
+    create("card/USA/Mario.nes");
+    for (int i = 0; i < 100; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "card/USA/%d.z64", i);
+        create(path);
+    }
+
+    // Nothing is missing while the card can't be read.
+    int kart = game_check_add("sd:/USA/kart.Z64"), gone = game_check_add("sd:/USA/Gone.z64");
+    open_fails = true;
+    check_all();
+    assert(!game_check_is_missing(gone));
+    open_fails = false;
+    read_fails = true;
+    fake_time += RETRY_US;
+    check_all();
+    assert(!game_check_is_missing(gone) && !is_open);
+    read_fails = false;
+    check_all();        // Not again at once
+    assert(!game_check_is_missing(gone));
+    fake_time += RETRY_US;
+
+    // In the middle of the folder, another game of it comes.
+    assert(!game_check_poll() && is_open);
+    int mario = game_check_add("/USA/Mario.nes");
+    int top = game_check_add("sd:/top.z64"), top_gone = game_check_add("sd:/other.z64");
+    int no_folder = game_check_add("sd:/EU/Kart.z64"), is_folder = game_check_add("sd:/USA/Folder.z64");
+    int strange = game_check_add("no slash.z64");
+    assert(game_check_add("sd:/usa/Kart.z64") == kart);
+    check_all();
+    assert(!game_check_is_missing(kart) && !game_check_is_missing(mario) && !game_check_is_missing(top) && !game_check_is_missing(strange));
+    assert(game_check_is_missing(gone) && game_check_is_missing(top_gone) && game_check_is_missing(no_folder) && game_check_is_missing(is_folder));
+    assert(!game_check_is_missing(-1));
+
+    create("card/USA/Gone.z64");
+    unlink("card/USA/Kart.z64");
+    game_check_forget();
+    assert(!game_check_is_missing(gone) && !game_check_is_missing(kart));
+    check_all();
+    assert(!game_check_is_missing(gone) && game_check_is_missing(kart));
+
+    for (int i = 0; i < count; i++) {
+        free(games[i].path);
+    }
+    free(games);
+    return system("rm -rf card") != 0;
+}

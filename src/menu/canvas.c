@@ -534,24 +534,25 @@ static void draw_damage (const damage_t *damage, int first, int last) {
     }
 }
 
-static bool update_background (void) {
-    if (background_count == 0 || canvas_draws_everything) {
-        return false;
-    }
-    if (!background.buffer) {
-        if (background_failed || !is_memory_expanded()) {
-            return false;
-        }
+static bool allocate_background (void) {
+    if (!background.buffer && !background_failed && is_memory_expanded()) {
+        background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
+        background_failed = !background.buffer;
         if (!copy_mode) {
             rspq_block_begin();
             rdpq_set_mode_copy(false);
             copy_mode = rspq_block_end();
         }
-        background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
-        background_failed = !background.buffer;
-        if (background_failed) {
-            return false;
-        }
+    }
+    return background.buffer != NULL;
+}
+
+static bool update_background (void) {
+    if (background_count == 0 || canvas_draws_everything) {
+        return false;
+    }
+    if (!allocate_background()) {
+        return false;
     }
     damage_t damage;
     find_damage(&damage, &background_content, background_count);
@@ -746,6 +747,7 @@ void canvas_keep_background (bool keep) {
 #ifdef CANVAS_WITHOUT_BACKGROUND
     background_failed = true;
 #endif
+    allocate_background();      // Now, before something small takes a part of the memory
     canvas_forget();
 }
 

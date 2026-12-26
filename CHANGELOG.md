@@ -16,20 +16,31 @@ built from latest commit on main branch.
 
 - **Sound**
 	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
-	- Music keeps playing through slow SD access, and sound effects play right away.
+	- Music keeps playing through slow SD access, also while a new background is saved, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. The grid works in every folder and takes its covers from one file.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. When one game is left, it is selected and `A` opens it.
+	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`. It works without an Expansion Pak too, with coarser covers.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
 	- Games for emulators are in the history and have a playtime. They also start from the favorites. An older menu drops them from the favorites and the history.
+	- The page of a game for an emulator shows a cover, and `R` adds the game to the favorites.
+	- Games that are no longer on the card are gray in the history, the favorites and the playtime. `A` offers to remove them.
+	- "Start in folder" is chosen from the folders of the card.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
+- **Looks**
+	- "Look" in the settings changes how the whole menu looks, sounds and moves. "Classic" is the menu as it was.
+	- "Friday Night" is a rental store: games are boxes on a shelf, and a slip says how long you played.
+	- "Atomic" is the see-through plastic of the later consoles, and its color goes with the game.
+	- Looks other than "Classic" need an Expansion Pak.
+
 - **Settings and menus**
+	- A short press counts even while the menu is busy.
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
 	- Dates and times look the same on every screen, like "Dec 5, 4:03 AM" and "1h 40m".
@@ -37,6 +48,8 @@ built from latest commit on main branch.
 	- Errors say what happened and what to do.
 	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
+	- `L` on the page of a game opens its manual. `A` reads it page by page, as wide as the screen. The music goes on, pages turn without waiting, and it works without an Expansion Pak.
+	- A manual is one small file. `tools/manuals/make_manuals.py` makes it from a PDF, a CBZ or a folder of pictures, and finds the game by the name.
 	- A manual opens on the page where it was closed.
 
 - **Cheats, mods and 64DD**
@@ -53,6 +66,7 @@ built from latest commit on main branch.
 
 - **3D**
 	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
+	- The 3D box shows scans of its back, top and sides from one file, `menu/boxes.pack` (`tools/covers/make_box_pack.py`). Sides without a scan take their colors from the front.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 
 - **Saves and Controller Paks**

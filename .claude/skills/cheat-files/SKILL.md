@@ -19,16 +19,31 @@ sorted by the check codes in the header of the ROM, so they are the source.
    in `best_games.txt`, chosen by hand. The others get up to 12 cheats, the most wanted first. Cheats that change what the game
    saves say so in their name.
 4. Run the emulator check below with CHOSEN, then `choose_cheats.py` again with `--results RESULTS/results.jsonl`. Now only games
-   that passed get a file. Look at the pictures, then copy these files over the card.
+   that passed get a file. It prints the games whose old list stays on the card, decide about each of them. Look at the pictures, then copy these files over the card.
 
 What the tool does with the lists:
 
-- Leaves out what `src/boot/cheats.c` can't run (GameShark button, addresses above 4 MB, too large for the engine). When the
-  engine learns a new code type, update `cheat_codes.py` with it.
+- Leaves out what `src/boot/cheats.c` can't run (GameShark button, writes into the cheat engine, too large for it). The menu marks
+  such cheats with "Can't run". `problem()` in `cheat_codes.py` and `cheats_get_size()` have the same rules, change both.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.
-- The choice of cheats in the `.ini` of a game is by name and codes. New files make it empty.
+- The menu remembers which cheats are on by name and codes, and finds one with a new name by its codes. Choices from before
+  December 26, 2026 have no codes in them, a new name turns these cheats off.
+
+## Correct the names
+
+`tools/cheats/spelling.txt` has all corrections, for new files and old ones. Names of people, places and things need a source: the
+text in the ROM or the database. For the old lists that stay on a card:
+
+1. `python tools/cheats/correct_names.py LISTS OUT changes.tsv`, then read `changes.tsv`. It changes names and nothing else.
+2. `python3 tests/host/cheat_programs/compare.py --names LISTS OUT` must say that 0 files differ.
+
+## After a change to `cheat_list.c` or `cheats.c`
+
+`python3 tests/host/cheat_programs/compare.py OLD NEW FILES` runs the code of two source trees on cheat files and prints every
+cheat whose program for the engine differs. Get OLD with `git archive`. Run it over the lists of the card and those in `OUT`, and
+have a reason for each line it prints. `cheat_codes.py` has to follow the same rules, `tests/host/test_cheat_lines.py` checks that.
 
 ## A ROM that no database knows
 

@@ -15,6 +15,8 @@ void sound_poll_if_low(void) { polls++; }
 
 #include "menu/path.c"
 #include "utils/fs.c"
+
+void sound_fill(void) {}
 #define fread count_fread
 #include "menu/disk_info.c"
 #undef fread

@@ -21,9 +21,9 @@
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
-#define SLIDE_WAIT      (0.8f)
+#define SLIDE_WAIT      (1.5f)
 #define SLIDE_SPEED     (40.0f)
-#define SLIDE_END       (1.0f)
+#define SLIDE_END       (1.5f)
 #define BUTTONS_MAX     (5)
 #define BUTTONS_HEIGHT  (130)
 
@@ -80,10 +80,11 @@ static struct {
     char path[256];
     bool is_wanted, is_known;
     int count, best[LOOK_PILE];
+    int items;              // Files and folders, -1 if not known
     int library;            // The number of games in the library when it was counted
 } folder;
 
-void look_set_folder (const char *directory, const char *name) {
+void look_set_folder (const char *directory, const char *name, int count) {
     const char *start = strchr(directory, ':');
     start = start ? start + 1 : directory;
     start += *start == '/';
@@ -97,6 +98,7 @@ void look_set_folder (const char *directory, const char *name) {
         strcpy(folder.path, path);
         folder.is_known = false;
     }
+    folder.items = count;
     folder.is_wanted = true;
 }
 
@@ -126,6 +128,17 @@ static void look_into_folder (void) {
     folder.library = library_index_count();
 }
 
+/** What is in the folder: "12 games", or empty while it isn't known */
+static const char *describe_folder (void) {
+    static char text[24];
+    int count = folder.is_known && folder.count > 0 ? folder.count : folder.items;
+    if (!folder.is_known || count < 0) {
+        return "";
+    }
+    snprintf(text, sizeof(text), count == 0 ? "Empty" : "%d %s%s", count, folder.count > 0 ? "game" : "item", count == 1 ? "" : "s");
+    return text;
+}
+
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
@@ -133,7 +146,7 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     cover = cover ? cover : look_cover(game);
     float width = art_width(place, cover);
     look_art_t it = {
-        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder,
+        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
     };
     int pile = 0;
@@ -168,6 +181,7 @@ static surface_t crop_photo (const surface_t *image) {
         if (area.x1 - area.x0 < 8 || area.y1 - area.y0 < 8) {
             area = (area_t) { 0, 0, image->width, image->height };
         }
+        area.y0 = ALIGN(area.y0, 4);     // The RDP needs an address that is a multiple of 8, whatever the width
         last.buffer = image->buffer;
         last.width = image->width;
         last.height = image->height;
@@ -215,6 +229,13 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
     }
     const char *lines[] = { facts, kind, chosen, played };
     for (int i = 0; i < 4; i++) {
+        if (lines[i] == kind && hook[0]) {
+            // The hook is more fun than who made it, if there isn't room for both.
+            int rows = 1 + (look_text_width(&look->body, hook) / (box->w * 0.88f)), kind_rows = 1 + (look_text_width(&look->fact, kind) / box->w);
+            if (y + (kind_rows * 24) + look->body_gap + (rows * 25) > bottom) {
+                continue;
+            }
+        }
         if (lines[i][0] && bottom - y > 20) {
             y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
         }
@@ -238,12 +259,12 @@ static float scroll_to (int count, int selected, float row, float height) {
 
 /** How far a long name has moved to the left, so that one can read its end. */
 static float get_slide (int hidden) {
-    float at = still_for - SLIDE_WAIT;
-    if (hidden <= 0 || at < 0.0f) {
+    if (hidden <= 0) {
         return 0.0f;
     }
-    at = fmodf(at, SLIDE_WAIT + (hidden / SLIDE_SPEED) + SLIDE_END);
-    return fminf(hidden, at * SLIDE_SPEED);
+    // It rests at both ends, every time.
+    float at = fmodf(still_for, SLIDE_WAIT + (hidden / SLIDE_SPEED) + SLIDE_END) - SLIDE_WAIT;
+    return fmaxf(0.0f, fminf(hidden, at * SLIDE_SPEED));
 }
 
 static void clip_rows (void) {
@@ -443,6 +464,25 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     return rows;
 }
 
+void look_draw_empty (const char *text) {
+    const look_t *look = look_active;
+    const char *gap = strstr(text, "\n\n");
+    char first[80];
+    snprintf(first, sizeof(first), "%.*s", gap ? (int)(gap - text) : (int)strlen(text), text);
+    const char *advice = gap ? gap + 2 : "";
+    if (look->empty) {
+        look->empty(first, advice);
+        return;
+    }
+    type_t type = look->title;
+    type.align = ALIGN_CENTER;
+    const box_t *list = &look->list;
+    int y = list->y + (list->h / 3);
+    y += look_text_block(&type, type.color, list->x + 24, y, list->w - 48, 90, first) + 10;
+    type.font = look->fact.font;
+    look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
+}
+
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
     const look_t *look = look_active;
     const box_t *list = &look->list;
@@ -556,6 +596,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (has_about) {
         draw_about_panel(&look->list_about);
     }
+    box_t about_box = look->list_about;
+    about_box.h -= look_slip_height();
     // The text comes after the rest: the title one frame later, and the hook after that.
     static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } about = { .game = -1 };
     if (now->game < 0 || about.game < 0 || about.game >= library_index_count() || still_frames > 0) {
@@ -567,16 +609,11 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         const library_game_t *info = library_index_get(about.game);
         char facts[48];
         format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", about.detail, "",
+        draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", about.detail, "",
             about.has_hook ? library_index_text(info->hook) : "");
     } else if (has_about) {
-        char inside[32] = "";
-        if (is_menu) {
-            snprintf(inside, sizeof(inside), "%s", look->menu_folder ? look->menu_folder : "Files of this menu");
-        } else if (folder.is_known && folder.count > 0) {
-            snprintf(inside, sizeof(inside), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
-        }
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
+        const char *inside = !is_menu ? describe_folder() : look->menu_folder ? look->menu_folder : "Files of this menu";
+        draw_about(&about_box, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
     }
     if (look->rest && count * height < list->h) {
         look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
@@ -663,6 +700,9 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
 /** The last play sessions, at the end of the box. Returns their height. */
 static int draw_sessions (const box_t *box, const char *sessions) {
     const look_t *look = look_active;
+    if (!sessions) {
+        return 0;
+    }
     int count = 0;
     for (const char *at = sessions; (at = strchr(at, '\n')) != NULL; at++) {
         count++;
@@ -700,8 +740,9 @@ static int draw_sessions (const box_t *box, const char *sessions) {
 component_rect_t look_draw_game (const look_game_t *game) {
     const look_t *look = look_active;
     char facts[48] = "", kind[128] = "";
-    const char *hook = "", *played = game->played;
-    char genre[24] = "";
+    const char *hook = game->text ? game->text : "", *played = game->played;
+    char genre[24];
+    snprintf(genre, sizeof(genre), "%s", game->genre ? game->genre : "");
     if (game->game >= 0) {
         const library_game_t *info = library_index_get(game->game);
         const char *genres = library_index_text(info->genres), *developer = library_index_text(info->developer);

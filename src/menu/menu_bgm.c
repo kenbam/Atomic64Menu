@@ -134,7 +134,6 @@ void menu_bgm_poll (menu_t *menu) {
 
     bool allowed = menu->settings.bgm_enabled &&
         menu->mode != MENU_MODE_MUSIC_PLAYER &&
-        menu->mode != MENU_MODE_MANUAL_VIEWER &&
         menu->mode != MENU_MODE_FAULT &&
         menu->mode != MENU_MODE_BOOT &&
         menu->next_mode != MENU_MODE_BOOT;

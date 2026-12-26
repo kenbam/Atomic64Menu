@@ -23,6 +23,7 @@ typedef enum {
     PNG_ERR_OUT_OF_MEM,   /**< Out of memory error */
     PNG_ERR_NO_FILE,      /**< No file found error */
     PNG_ERR_BAD_FILE,     /**< Bad file error */
+    PNG_ERR_READ,         /**< The card could not be read */
 } png_err_t;
 
 /**
@@ -49,6 +50,13 @@ typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *call
  * @return png_err_t Error code indicating the result of the start operation.
  */
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data);
+
+/**
+ * @brief The same with memory for the image, in case there is no other piece that is large enough.
+ *
+ * @param spare Stays with the caller and has to last as long as the image, which may be in it. Can be empty.
+ */
+png_err_t png_decoder_start_with (char *path, int max_width, int max_height, const surface_t *spare, png_callback_t *callback, void *callback_data);
 
 /**
  * @brief Start decoding a PNG already loaded into memory.

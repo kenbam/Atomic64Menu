@@ -154,6 +154,13 @@ void playtime_free (playtime_db_t *db) {
     db->count = 0;
 }
 
+void playtime_remove (playtime_db_t *db, playtime_entry_t *entry) {
+    playtime_entry_free(entry);
+    db->count--;
+    memmove(entry, entry + 1, (&db->entries[db->count] - entry) * sizeof(*entry));
+    db->dirty = true;
+}
+
 static bool playtime_grow(playtime_db_t *db, uint32_t count) {
     if (count <= db->count) {
         return true;
