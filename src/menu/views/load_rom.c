@@ -80,6 +80,7 @@ static char *details_text = NULL;   // Not NULL while there is more to lay out
 static char *details_rest;
 static rdpq_paragraph_t *facts_layout = NULL;   // What a player wants to know first, above the box art
 static bool boxart_retry_pending = false;
+static bool page_is_open = false;
 static path_t *page_rom = NULL;     // The page is for this ROM, whether it is open or only prepared
 /** What to load next for the page. Each step is short, so that the browser can prepare the page of the selected game. */
 static enum {
@@ -1966,6 +1967,7 @@ void view_load_rom_stop_clip (void) {
 }
 
 static void deinit (menu_t *menu) {
+    page_is_open = false;
     clip_player_close();
     rom_preload_cancel();
     game_viewer_close();
@@ -2098,6 +2100,12 @@ void view_load_rom_forget (menu_t *menu) {
     rom_filename = NULL;
 }
 
+void view_load_rom_free_prepared (void) {
+    if (!page_is_open) {
+        close_page();
+    }
+}
+
 void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
     static uint64_t selected = 0;
     static uint32_t selected_at = 0;
@@ -2204,6 +2212,7 @@ void view_load_rom_init (menu_t *menu) {
         menu_show_error(menu, "This game is no longer on the SD card.");
         return;
     }
+    page_is_open = true;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
 
