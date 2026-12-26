@@ -2797,7 +2797,12 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
-    ui_components_tabs_common_draw(0);
+    if (browser_picker_is_active(menu)) {
+        canvas_line(STL_YELLOW, ALIGN_LEFT, VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL, VISIBLE_AREA_Y0 + 1, VISIBLE_AREA_WIDTH / 2,
+            menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo", NULL);
+    } else {
+        ui_components_tabs_common_draw(0);
+    }
 
     ui_components_layout_draw_tabbed();
 
