@@ -17,6 +17,7 @@
 #define SC64_COMMAND_WRITEBACK_PENDING  'w'
 
 #define COMMAND_TIMEOUT_MS      (1000)
+#define SWITCH_OFF_TRIES        (5)
 // The SC64 waits a second after the last change, then writes up to 128 KiB
 #define SAVE_TIMEOUT_MS         (10000)
 #define SAVE_POLL_MS            (20)
@@ -44,26 +45,40 @@ static bool cart_write (uint32_t address, uint32_t value) {
     return pi_wait();
 }
 
-/** The result is only valid if the command worked. */
-static bool sc64_command (char id, uint32_t arg_0, uint32_t arg_1, uint32_t *result) {
-    if (!cart_write(SC64_REG_DATA_0, arg_0) || !cart_write(SC64_REG_DATA_1, arg_1) || !cart_write(SC64_REG_STATUS, id)) {
-        return false;
-    }
+static bool sc64_wait (void) {
     uint32_t start = ticks();
-    uint32_t status;
-    while ((status = cart_read(SC64_REG_STATUS)) & SC64_STATUS_BUSY) {
+    while (cart_read(SC64_REG_STATUS) & SC64_STATUS_BUSY) {
         if (timed_out(start, COMMAND_TIMEOUT_MS)) {
             return false;
         }
     }
-    if (result) {
-        *result = cart_read(SC64_REG_DATA_0);
+    return true;
+}
+
+/** The results are in the data registers. */
+static bool sc64_command (char id, uint32_t arg_0, uint32_t arg_1) {
+    // While an earlier command runs, the SC64 ignores a new one, and the end of the earlier one looks like an answer
+    if (!sc64_wait()) {
+        return false;
     }
-    return !(status & SC64_STATUS_ERROR);
+    if (!cart_write(SC64_REG_DATA_0, arg_0) || !cart_write(SC64_REG_DATA_1, arg_1) || !cart_write(SC64_REG_STATUS, id)) {
+        return false;
+    }
+    return sc64_wait() && !(cart_read(SC64_REG_STATUS) & SC64_STATUS_ERROR);
+}
+
+/** Tries for longer, because a command to switch it on may still run. */
+static bool switch_off (sc64_cfg_id_t id) {
+    for (int i = 0; i < SWITCH_OFF_TRIES; i++) {
+        if (sc64_command(SC64_COMMAND_CONFIG_SET, id, false)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool cart_store_screen (uint32_t memory, size_t size) {
-    bool stored = sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true, NULL);
+    bool stored = sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true);
     if (stored) {
         cpu_io_write(&PI->MADDR, memory);
         cpu_io_write(&PI->PADDR, SCREEN_CART_ADDRESS);
@@ -71,7 +86,7 @@ bool cart_store_screen (uint32_t memory, size_t size) {
         stored = pi_wait();
     }
     // Also after a failure, the answer may have come too late
-    return sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, false, NULL) && stored;
+    return switch_off(CFG_ID_ROM_WRITE_ENABLE) && stored;
 }
 
 void cart_load_screen (uint32_t memory, size_t size) {
@@ -86,8 +101,7 @@ void cart_load_screen (uint32_t memory, size_t size) {
 bool cart_wait_for_save (void) {
     uint32_t start = ticks();
     while (!timed_out(start, SAVE_TIMEOUT_MS)) {
-        uint32_t pending;
-        if (sc64_command(SC64_COMMAND_WRITEBACK_PENDING, 0, 0, &pending) && !pending) {
+        if (sc64_command(SC64_COMMAND_WRITEBACK_PENDING, 0, 0) && !cart_read(SC64_REG_DATA_0)) {
             return true;
         }
         wait_ms(SAVE_POLL_MS);
@@ -97,12 +111,12 @@ bool cart_wait_for_save (void) {
 
 bool cart_select_menu (void) {
     // The game may have been set to start again after a reset
-    if (!sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_BOOT_MODE, BOOT_MODE_MENU, NULL)) {
+    if (!sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_BOOT_MODE, BOOT_MODE_MENU)) {
         return false;
     }
-    if (!sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_BOOTLOADER_SWITCH, true, NULL)) {
+    if (!sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_BOOTLOADER_SWITCH, true)) {
         // The answer may have come too late, and the game needs its ROM
-        sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_BOOTLOADER_SWITCH, false, NULL);
+        switch_off(CFG_ID_BOOTLOADER_SWITCH);
         return false;
     }
     return true;
