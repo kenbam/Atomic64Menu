@@ -57,3 +57,5 @@ Not possible:
 
 NPDE Perfect Dark: keeps its own variables where the panel's code would be.
 NFUE Conker's Bad Fur Day: 64 MB, no room.
+NQ8E NFL Quarterback Club 98: writes over the code at 0x80000360. Opening the panel crashes it.
+NBSE All-Star Baseball 99: writes over the same code.
