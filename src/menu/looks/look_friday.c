@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "../canvas.h"
+#include "../player_tile.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -360,6 +361,23 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     }
 }
 
+/** A membership card */
+static void player (const look_player_t *p) {
+    static const type_t name = LOOK_TYPE(HAND, INK, .align = ALIGN_CENTER);
+    bool is_small = p->h < PLAYER_TILE_HEIGHT;
+    int x0 = p->x + 2, y0 = p->y - (p->selected ? 8 : 0), x1 = x0 + p->w - 4, y1 = y0 + p->h, line = y0 + (is_small ? 46 : 68);
+    look_glass((area_t) { x0 + 4, y0 + 4, x1 + (p->selected ? 9 : 4), y1 + (p->selected ? 9 : 4) }, RGBA32(0, 0, 0, 90));
+    if (p->selected) {
+        look_rect((area_t) { x0 - 6, y0 - 6, x1 + 6, y1 + 6 }, tray);
+        look_rect((area_t) { x0 - 4, y0 - 4, x1 + 4, y1 + 4 }, yellow);
+    }
+    look_rect((area_t) { x0, y0, x1, y1 }, tray);
+    look_rect((area_t) { x0 + 2, y0 + 2, x1 - 2, line }, p->color);
+    look_rect((area_t) { x0 + 2, line + 2, x1 - 2, y1 - 2 }, white);
+    player_letter_draw((x0 + x1) / 2, (y0 + 2 + line) / 2, is_small ? 5 : 8, p->name, p->is_new);
+    look_text(&name, INK, x0 + 3, y1 - (is_small ? 12 : 14), x1 - x0 - 6, p->name);
+}
+
 typedef struct {
     float x, y, tape, turn;
 } reel_t;
@@ -480,7 +498,7 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
+    .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,

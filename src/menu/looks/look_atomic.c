@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "../canvas.h"
+#include "../player_tile.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "utils/utils.h"
@@ -346,19 +347,22 @@ static color_t pick_color (int game, const char *name, bool has_cover, color_t c
     return has_cover ? color : sold[look_hash(name) % (sizeof(sold) / sizeof(sold[0]))];
 }
 
-static void want_color (const look_art_t *art, float x) {
-    if (!art->cover && is_same(art->color, RGBA32(96, 100, 116, 255))) {
-        // Its cover is still being read. The color of the last game isn't wanted any more.
-        shell.wanted = shell.to;
-        return;
-    }
-    color_t color = pick_color(art->game, art->name, art->cover != NULL, art->color);
+static void want_plain_color (color_t color, float x) {
     if (!is_same(color, shell.wanted)) {
         shell.wanted = color;
         shell.wait = shell.wanted_for < BUSY ? FLOW_WAIT_BUSY : FLOW_WAIT;
         shell.wanted_for = 0.0f;
     }
     shell.wanted_origin = x;
+}
+
+static void want_color (const look_art_t *art, float x) {
+    if (!art->cover && is_same(art->color, RGBA32(96, 100, 116, 255))) {
+        // Its cover is still being read. The color of the last game isn't wanted any more.
+        shell.wanted = shell.to;
+        return;
+    }
+    want_plain_color(pick_color(art->game, art->name, art->cover != NULL, art->color), x);
 }
 
 /* Parts on the shell */
@@ -805,6 +809,30 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     }
 }
 
+/** The whole console takes the color of the player. */
+static void player (const look_player_t *p) {
+    static const type_t name = LOOK_TYPE(BODY, QUIET, .align = ALIGN_CENTER);
+    area_t area = { p->x, p->y, p->x + p->w, p->y + p->h };
+    float light = p->selected || !p->is_named ? 1.0f : 0.62f;
+    color_t color = look_mix(black, p->color, light), top = look_mix(black, look_mix(p->color, white, 0.45f), light);
+    int middle = p->y + (p->h / 3);
+    if (p->selected || !p->is_named) {
+        want_plain_color(p->is_new ? smoke : p->color, p->x + (p->w / 2.0f));
+    }
+    look_gradient((area_t) { area.x0 + 2, area.y0, area.x1 - 2, middle }, top, color);
+    look_gradient((area_t) { area.x0 + 2, middle, area.x1 - 2, area.y1 }, color, look_mix(color, black, 0.32f));
+    // Corners that are a little round
+    look_gradient((area_t) { area.x0, area.y0 + 2, area.x0 + 2, area.y1 - 2 }, top, color);
+    look_gradient((area_t) { area.x1 - 2, area.y0 + 2, area.x1, area.y1 - 2 }, top, color);
+    if (p->selected) {
+        add_part(&ring, (area_t) { area.x0 - 7, area.y0 - 7, area.x1 + 7, area.y1 + 7 }, 12, black, white);
+    }
+    player_letter_draw(p->x + (p->w / 2), p->y + (p->h / 2), p->h < PLAYER_TILE_HEIGHT ? 8 : 10, p->name, p->is_new);
+    if (p->is_named) {
+        look_text(&name, p->selected ? STL_DEFAULT : QUIET, p->x - 6, p->y + p->h + 25, p->w + 12, p->name);
+    }
+}
+
 /** A drop of gel at the bar */
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(HUGE, STL_DARK, .align = ALIGN_CENTER);
@@ -833,7 +861,7 @@ const look_t look_atomic = {
     .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .has_text_rows = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter,
+    .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .letter = letter,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .row_indent = 15, .row_base = 6,
