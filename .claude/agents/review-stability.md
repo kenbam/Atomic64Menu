@@ -17,6 +17,12 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
   file. A file from the card can be cut short, have Windows line endings, or miss its last newline.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` says so. A read error must keep it.
+- **Game saves.** Only `save_history_restore` replaces a save file, because it copies the present one first. Whatever starts a
+  game with a save calls `save_history_keep` before `flashcart_load_save`, and starts the game even if that fails. A copy gets its
+  final name when it is created. Losing power during a rename can leave two names for the same data, and deleting one damages
+  the other, so call `file_drop_second_name` first. Try changes with `tests/host/fat/test_save_history_cuts.c`.
+- **Damaged folders.** On exFAT, `stat`, `remove` and `dir_findfirst` stop the console on half of an entry. For files that a
+  power cut can hit, use `directory_read` and `file_delete`.
 - **Controller Paks.** They hold real saves. Go through `pak_io.h`, which checks that the same pak is still in. Change a
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls

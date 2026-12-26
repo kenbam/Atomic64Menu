@@ -32,6 +32,7 @@
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
+#include "save_history.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -125,6 +126,7 @@ static void menu_init (boot_params_t *boot_params) {
     library_index_load(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
+    save_history_init(menu->storage_prefix);
   
     if (menu->settings.pal60_compatibility_mode) { // hardware VI mods that dont really understand the output
         tv_type = get_tv_type();
@@ -259,6 +261,7 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_RTC, .init = view_rtc_init, .show = view_rtc_display },
     { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display },
     { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
+    { .id = MENU_MODE_OLDER_SAVES, .init = view_older_saves_init, .show = view_older_saves_display },
     { .id = MENU_MODE_PAK_BACKUPS, .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
     { .id = MENU_MODE_PAK_FILE, .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
     { .id = MENU_MODE_FLASHCART, .init = view_flashcart_info_init, .show = view_flashcart_info_display },

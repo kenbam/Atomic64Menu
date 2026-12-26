@@ -12,6 +12,7 @@
 #include "path.h"
 #include "rom_mod.h"
 #include "utils/fs.h"
+#include "utils/hash.h"
 #include "utils/utils.h"
 
 #ifndef DDIPL_LOCATION
@@ -20,6 +21,7 @@
 #ifndef EMU_LOCATION
 #define EMU_LOCATION            "/menu/emulators"
 #endif
+#define EMULATED_ROM_ID_BYTES   (4096)
 
 /**
  * @brief Check if the 64DD is connected.
@@ -107,6 +109,20 @@ path_t *cart_load_get_save_path (menu_t *menu) {
     return path;
 }
 
+bool cart_load_get_save (menu_t *menu, game_save_t *save) {
+    bool has_mod = menu->load.rom_info.settings.mod[0] != '\0';
+    flashcart_save_type_t type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
+    if (type == FLASHCART_SAVE_TYPE_NONE && !has_mod) {
+        return false;
+    }
+    // A mod can need another save type, which is only known once it is loaded.
+    save->size = has_mod ? 0 : flashcart_get_save_size(type);
+    path_t *path = cart_load_get_save_path(menu);
+    bool ok = save_history_set_path(save, path_get(path)) && rom_info_get_stable_id(&menu->load.rom_info, save->game, sizeof(save->game));
+    path_free(path);
+    return ok;
+}
+
 /**
  * @brief Load an N64 ROM and its save file.
  * 
@@ -153,6 +169,12 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
         return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
     path_t *path = cart_load_get_save_path(menu);
+
+    game_save_t save;
+    if (save_type != FLASHCART_SAVE_TYPE_NONE && cart_load_get_save(menu, &save)) {
+        save.size = flashcart_get_save_size(save_type);
+        save_history_keep(&save, menu->current_time);   // The game starts without a copy too
+    }
 
     menu->flashcart_err = flashcart_load_save(path_get(path), save_type);
     if (menu->flashcart_err != FLASHCART_OK) {
@@ -288,6 +310,61 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
     return CART_LOAD_OK;
 }
 
+static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_type) {
+    switch (emu_type) {
+        // Neon64 v2 saves at 0x08010000, which banked SRAM doesn't map. v1.2 and v0.3 work with this type too.
+        case CART_LOAD_EMU_TYPE_NES: return FLASHCART_SAVE_TYPE_SRAM_1MBIT;
+        case CART_LOAD_EMU_TYPE_SNES: return FLASHCART_SAVE_TYPE_SRAM_256KBIT;
+        // TODO: Saves might be less problematic by using the FAKE type.
+        case CART_LOAD_EMU_TYPE_GAMEBOY: return FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
+        case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: return FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
+        default: return FLASHCART_SAVE_TYPE_NONE;
+    }
+}
+
+static path_t *get_emulated_rom_path (menu_t *menu) {
+    if (menu->browser.entry->path) {
+        return path_init(menu->storage_prefix, strip_fs_prefix(menu->browser.entry->path));
+    }
+    return path_clone_push(menu->browser.directory, menu->browser.entry->name);
+}
+
+/** These games have no header that is the same for all systems, so take the size and the start of the file. */
+static bool get_emulated_rom_id (const char *path, char *out, size_t size) {
+    uint8_t *start = malloc(EMULATED_ROM_ID_BYTES);
+    FILE *f = start ? fopen(path, "rb") : NULL;
+    bool ok = false;
+    if (f) {
+        setbuf(f, NULL);
+        size_t length = fread(start, 1, EMULATED_ROM_ID_BYTES, f);
+        int64_t file_size = file_get_size((char *)path);
+        ok = !ferror(f) && length > 0 && file_size > 0;
+        fclose(f);
+        if (ok) {
+            snprintf(out, size, "%lld-%016llX", (long long)file_size, (unsigned long long)fnv1a64_buf(start, length));
+        }
+    }
+    free(start);
+    return ok;
+}
+
+bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save) {
+    flashcart_save_type_t type = get_emulator_save_type(emu_type);
+    if (type == FLASHCART_SAVE_TYPE_NONE) {
+        return false;
+    }
+    save->size = flashcart_get_save_size(type);
+    path_t *path = get_emulated_rom_path(menu);
+    bool ok = get_emulated_rom_id(path_get(path), save->game, sizeof(save->game));
+    path_ext_replace(path, "sav");
+    if (menu->settings.use_saves_folder) {
+        path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    }
+    ok = ok && save_history_set_path(save, path_get(path));
+    path_free(path);
+    return ok;
+}
+
 /**
  * @brief Load an emulator and its ROM.
  * 
@@ -299,37 +376,28 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
 cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
 
-    flashcart_save_type_t save_type = FLASHCART_SAVE_TYPE_NONE;
+    flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
 
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_NES:
             path_push(path, "neon64bu.rom");
-            // Neon64 v2 saves at 0x08010000, which banked SRAM doesn't map. v1.2 and v0.3 work with this type too.
-            save_type = FLASHCART_SAVE_TYPE_SRAM_1MBIT;
             break;
         case CART_LOAD_EMU_TYPE_SNES:
             path_push(path, "sodium64.z64");
-            save_type = FLASHCART_SAVE_TYPE_SRAM_256KBIT;
             break;
         case CART_LOAD_EMU_TYPE_GAMEBOY:
             path_push(path, "gb.v64");
-            // TODO: Saves might be less problematic by using the FAKE type.
-            save_type = FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
             break;
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
             path_push(path, "gbc.v64");
-            // TODO: Saves might be less problematic by using the FAKE type.
-            save_type = FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
             break;
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
             path_push(path, "smsPlus64.z64");
-            save_type = FLASHCART_SAVE_TYPE_NONE;
             break;
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
             path_push(path, "Press-F.z64");
-            save_type = FLASHCART_SAVE_TYPE_NONE;
             break;
     }
 
@@ -346,11 +414,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
 
     path_free(path);
 
-    if (menu->browser.entry->path) {
-        path = path_init(menu->storage_prefix, strip_fs_prefix(menu->browser.entry->path));
-    } else {
-        path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    }
+    path = get_emulated_rom_path(menu);
 
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_SNES:
@@ -380,6 +444,11 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     if ((save_type != FLASHCART_SAVE_TYPE_NONE) && !emulator_save_grow(path_get(path), flashcart_get_save_size(save_type))) {
         path_free(path);
         return CART_LOAD_ERR_SAVE_LOAD_FAIL;
+    }
+
+    game_save_t save;
+    if (cart_load_get_emulator_save(menu, emu_type, &save)) {
+        save_history_keep(&save, menu->current_time);   // The game starts without a copy too
     }
 
     menu->flashcart_err = flashcart_load_save(path_get(path), save_type);

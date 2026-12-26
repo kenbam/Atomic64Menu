@@ -110,6 +110,7 @@ static char cached_recent_sessions_buf[512];
 static char cached_save_problem_buf[96];
 static char cached_save_modified_buf[32];
 static bool cached_has_manual = false;
+static game_save_t game_save;       // Set when the options open
 
 static void refresh_display_cache(menu_t *menu);
 static void refresh_display_text_only(menu_t *menu);
@@ -868,6 +869,15 @@ static void add_option (const char *text, void (*action) (menu_t *menu, void *ar
     options_menu.list[row + 1].text = NULL;
 }
 
+static bool find_older_saves (menu_t *menu) {
+    save_history_t history;
+    return cart_load_get_save(menu, &game_save) && save_history_list(&game_save, &history);
+}
+
+static void open_older_saves (menu_t *menu, void *arg) {
+    older_saves_open(menu, &game_save, page_title, MENU_MODE_LOAD_ROM);
+}
+
 static void refresh_manual_info(menu_t *menu);
 
 static void open_options (menu_t *menu) {
@@ -885,6 +895,9 @@ static void open_options (menu_t *menu) {
     if (disk_path) {
         // Otherwise Start opens them
         add_option("Cheats and mods", set_menu_next_mode, (void *) (MENU_MODE_CHEATS), NULL);
+    }
+    if (find_older_saves(menu)) {
+        add_option("Older saves", open_older_saves, NULL, NULL);
     }
     if (menu->load.rom_info.features.controller_pak) {
         add_option("Controller Pak ▶", NULL, NULL, &set_virtual_pak_menu);
