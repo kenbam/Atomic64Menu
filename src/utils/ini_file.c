@@ -50,11 +50,11 @@ mini_t *ini_load (const char *path) {
     long size = -1;
     FILE *f = open_with_size(path, &size);
     if (!f || size == 0) {
+        bool empty = f;
         if (f) {
             fclose(f);
         }
-        safe_file_recover(path);
-        f = open_with_size(path, &size);
+        f = (safe_file_recover(path) || empty) ? open_with_size(path, &size) : NULL;
     }
     if (!f) {
         return NULL;

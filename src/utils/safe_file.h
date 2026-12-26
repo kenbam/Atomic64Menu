@@ -21,8 +21,8 @@ bool safe_file_commit (FILE *f, const char *path);
 /** @brief Close the file and throw it away. */
 void safe_file_discard (FILE *f, const char *path);
 
-/** @brief Put back a finished "<path>.tmp" if power was lost before it could be swapped in. */
-void safe_file_recover (const char *path);
+/** @brief Put back a finished "<path>.tmp" if power was lost before it could be swapped in. Returns true if it did. */
+bool safe_file_recover (const char *path);
 
 /** @brief Delete the file and any leftover "<path>.tmp" that would bring it back. */
 void safe_file_remove (const char *path);
