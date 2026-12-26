@@ -1631,7 +1631,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
-                "ROM INFORMATION\n"
+                "ROM information\n"
                 "\n"
                 "Endianness: %s\n"
                 "Title: %.20s\n"
