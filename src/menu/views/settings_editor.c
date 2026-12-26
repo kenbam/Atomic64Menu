@@ -122,6 +122,14 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
     settings_save_soon();
 }
 
+static void preview_theme (menu_t *menu, void *arg) {
+    ui_components_set_theme((int)(uintptr_t)arg);
+}
+
+static void preview_text_panel_alpha (menu_t *menu, void *arg) {
+    ui_components_set_text_panel(true, (uint8_t)(uintptr_t)arg);
+}
+
 static void open_background_picker (menu_t *menu, void *arg) {
     view_browser_pick(menu, BROWSER_PICKER_BACKGROUND, "/menu/backgrounds");
 }
@@ -156,6 +164,14 @@ static void set_selected_row_shimmer_enabled_type (menu_t *menu, void *arg) {
     menu->settings.selected_row_shimmer_enabled = (bool)(uintptr_t)(arg);
     ui_components_set_selected_row_shimmer(menu->settings.selected_row_shimmer_enabled);
     settings_save_soon();
+}
+
+static void preview_visualizer_style (menu_t *menu, void *arg) {
+    ui_components_background_set_visualizer_style((int)(uintptr_t)arg);
+}
+
+static void preview_visualizer_intensity (menu_t *menu, void *arg) {
+    ui_components_background_set_visualizer_intensity((int)(uintptr_t)arg);
 }
 
 #ifdef BETA_SETTINGS
@@ -360,6 +376,7 @@ static int get_text_panel_alpha_current_selection (menu_t *menu) {
 
 static component_context_menu_t set_text_panel_alpha_context_menu = {
     .get_default_selection = get_text_panel_alpha_current_selection,
+    .preview = preview_text_panel_alpha,
     .list = {
         {.text = "Very Low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(48) },
         {.text = "Low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(80) },
@@ -379,6 +396,7 @@ static int get_ui_theme_current_selection(menu_t *menu) {
 
 static component_context_menu_t set_ui_theme_context_menu = {
     .get_default_selection = get_ui_theme_current_selection,
+    .preview = preview_theme,
     .list = {
         {.text = "Classic", .action = set_ui_theme_type, .arg = (void *)(uintptr_t)(0) },
         {.text = "Solarized", .action = set_ui_theme_type, .arg = (void *)(uintptr_t)(1) },
@@ -506,6 +524,7 @@ static int get_background_visualizer_style_current_selection (menu_t *menu) {
 
 static component_context_menu_t set_background_visualizer_style_context_menu = {
     .get_default_selection = get_background_visualizer_style_current_selection,
+    .preview = preview_visualizer_style,
     .list = {
         {.text = "Bars", .action = set_background_visualizer_style_type, .arg = (void *)(uintptr_t)(0) },
         {.text = "Pulse Wash", .action = set_background_visualizer_style_type, .arg = (void *)(uintptr_t)(1) },
@@ -522,6 +541,7 @@ static int get_background_visualizer_intensity_current_selection (menu_t *menu) 
 
 static component_context_menu_t set_background_visualizer_intensity_context_menu = {
     .get_default_selection = get_background_visualizer_intensity_current_selection,
+    .preview = preview_visualizer_intensity,
     .list = {
         {.text = "Subtle", .action = set_background_visualizer_intensity_type, .arg = (void *)(uintptr_t)(0) },
         {.text = "Normal", .action = set_background_visualizer_intensity_type, .arg = (void *)(uintptr_t)(1) },
