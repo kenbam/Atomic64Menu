@@ -34,6 +34,7 @@ static int shown;               // The row in the background, -1 while it is the
 static uint32_t selected_at;
 static bool decoding;
 static bool take_when_shown;
+static bool made_room;          // The picture before it is gone already
 static const char *problem;     // Of the selected picture
 
 static int compare_names (const void *a, const void *b) {
@@ -77,6 +78,13 @@ static void picture_decoded (png_err_t err, surface_t *image, void *data) {
     decoding = false;
     if (err == PNG_OK) {
         ui_components_background_replace_image_temporary(image);
+        return;
+    }
+    if (err == PNG_ERR_OUT_OF_MEM && !made_room) {
+        ui_components_background_hide();
+        made_room = true;
+        shown = -1;
+        selected_at = ui_clock_ticks();     // The picture is freed after this frame
         return;
     }
     problem = err == PNG_ERR_OUT_OF_MEM ? (is_memory_expanded() ? "Not enough memory" : "Needs Expansion Pak")
@@ -153,6 +161,7 @@ static void process (menu_t *menu) {
             selected_at = ui_clock_ticks();
             shown = -1;
             problem = NULL;
+            made_room = false;
             take_when_shown = false;
             sound_play_effect(SFX_CURSOR);
         }
@@ -202,6 +211,7 @@ void view_background_picker_init (menu_t *menu) {
     selected = 0;
     decoding = false;
     take_when_shown = false;
+    made_room = false;
     problem = NULL;
     read_names(menu);
     if (ui_components_background_has_image()) {
@@ -211,7 +221,7 @@ void view_background_picker_init (menu_t *menu) {
             }
         }
     }
-    shown = selected;       // Also "None" with an unknown picture: that one stays until the cursor moves
+    shown = selected > 0 || !ui_components_background_has_image() ? selected : -1;
 }
 
 void view_background_picker_display (menu_t *menu, surface_t *display) {
