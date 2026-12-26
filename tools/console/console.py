@@ -67,7 +67,7 @@ def run(script, out, timeout=120):
     console = subprocess.Popen([DEPLOYER, "debug", "--isv", "0x03FF0000", "--no-writeback"], cwd=out,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf8", errors="replace", bufsize=1)
-    done = threading.Event()
+    done, locked = threading.Event(), threading.Event()
 
     def read():
         with open(os.path.join(out, "log.txt"), "w", encoding="utf8") as log:
@@ -76,6 +76,8 @@ def run(script, out, timeout=120):
                 log.flush()
                 if SHOWN.search(line):
                     print(line.rstrip()[:170], flush=True)
+                if "CARD locked" in line:
+                    locked.set()
                 if "REMOTE done" in line:
                     done.set()
 
@@ -83,6 +85,11 @@ def run(script, out, timeout=120):
     time.sleep(2)
     steps = read_script(script)
     try:
+        if not os.environ.get("CARD_WRITES"):
+            console.stdin.write("step lock\n")
+            done.wait(timeout)
+            if not locked.is_set():
+                sys.exit("This build could change the card. Build it from a newer version, or set CARD_WRITES=1.")
         for i in range(0, len(steps), STEPS_AT_ONCE):
             done.clear()
             for step in steps[i:i + STEPS_AT_ONCE]:

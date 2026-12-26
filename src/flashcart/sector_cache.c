@@ -48,6 +48,9 @@ static uint8_t *more_line_data = NULL;  // For the lines after that, with an Exp
 static int line_count = LINE_COUNT_4MB;
 static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
+#ifdef FEATURE_PERF_TRACE
+static bool read_only = false;
+#endif
 
 DSTATUS __real_disk_initialize (BYTE drive);
 static void (*on_access) (void) = NULL;
@@ -60,6 +63,10 @@ static uint8_t *line_buffer (int index) {
 }
 
 DSTATUS __wrap_disk_initialize (BYTE drive) {
+#ifdef FEATURE_PERF_TRACE
+    // A game that is loaded later overwrites the mark.
+    read_only |= io_read(READ_ONLY_MARK) == 0x52454144 && io_read(READ_ONLY_MARK + 4) == 0x4F4E4C59;    // READONLY
+#endif
     if (!more_line_data && is_memory_expanded()) {
         more_line_data = memalign(16, (LINE_COUNT - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
         line_count = more_line_data ? LINE_COUNT : LINE_COUNT_4MB;
@@ -205,10 +212,15 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     return result;
 }
 
+#ifdef FEATURE_PERF_TRACE
+bool sector_cache_is_read_only (void) {
+    return read_only;
+}
+#endif
+
 static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
 #ifdef FEATURE_PERF_TRACE
-    // tools/console puts this mark behind the menu, so that a test can't change the owner's card.
-    if (io_read(READ_ONLY_MARK) == 0x52454144 && io_read(READ_ONLY_MARK + 4) == 0x4F4E4C59) {   // READONLY
+    if (sector_cache_is_read_only()) {
         return RES_OK;
     }
 #endif
