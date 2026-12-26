@@ -350,12 +350,7 @@ static bool process (menu_t *menu) {
 }
 
 static void draw_text (menu_font_style_t style, rdpq_align_t align, int y, int x, int width, const char *text) {
-    char *escaped = ui_components_text_escape(text);
-    const char *shown = escaped ? escaped : text;
-    rdpq_text_printn(&(rdpq_textparms_t) {
-        .style_id = style, .width = width, .height = 24, .align = align, .wrap = WRAP_ELLIPSES,
-    }, FNT_DEFAULT, x, y, shown, strlen(shown));
-    free(escaped);
+    canvas_line(style, align, x, y, width, text);
 }
 
 static void format_played (char *out, size_t size, const played_t *game, time_t now) {
@@ -463,7 +458,7 @@ static void draw_actions (void) {
 }
 
 static void draw (menu_t *menu, surface_t *display) {
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
     if (current_page == 0) {
         ui_components_tabs_common_draw(4);
@@ -489,7 +484,7 @@ static void draw (menu_t *menu, surface_t *display) {
     }
     draw_actions();
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 /** Load the page of the selected game, so that it opens at once. */

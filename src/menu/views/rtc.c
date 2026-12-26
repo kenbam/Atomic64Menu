@@ -156,7 +156,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -231,7 +231,7 @@ static void draw (menu_t *menu, surface_t *d) {
         rtc_ui_component_editdatetime_draw(rtc_tm, editing_field_type);
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 

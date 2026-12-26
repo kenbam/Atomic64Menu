@@ -329,7 +329,7 @@ bool browser_search_process(menu_t *menu) {
 
 void browser_search_draw(menu_t *menu) {
     (void)menu;
-    rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+    canvas_reset_clip();
     char header_text[1536];
     char results_text[2048];
     results_text[0] = '\0';

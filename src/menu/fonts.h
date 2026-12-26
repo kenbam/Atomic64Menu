@@ -53,4 +53,7 @@ void fonts_set_theme(int theme_id);
 /** @brief Return the number of font themes. Must match ui_components_theme_count(). */
 int fonts_theme_count(void);
 
+/** @brief Height of a line of text in pixels. */
+int fonts_get_line_height(void);
+
 #endif /* FONTS_H__ */

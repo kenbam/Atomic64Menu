@@ -1332,7 +1332,7 @@ static void draw_art (void) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -1356,14 +1356,14 @@ static void draw (menu_t *menu, surface_t *d) {
         int clip_y0 = base_y;
         int clip_y1 = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
 
-        rdpq_set_scissor(base_x, clip_y0, base_x + text_width, clip_y1);
+        canvas_set_clip(base_x, clip_y0, base_x + text_width, clip_y1);
         for (int i = 0; i < details_count; i++) {
             int y = base_y - details_scroll + details_layout[i].y;
             if (y < clip_y1 && y + details_layout[i].height > clip_y0) {
-                rdpq_paragraph_render(details_layout[i].part, base_x, y + details_ascent);
+                canvas_paragraph(details_layout[i].part, base_x, y + details_ascent, false);
             }
         }
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+        canvas_reset_clip();
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
@@ -1421,7 +1421,7 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 #endif
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void draw_loader_progress(float progress, const char *message) {
@@ -1435,13 +1435,13 @@ static void draw_loader_progress(float progress, const char *message) {
 
     if (d) {
         last_draw = TICKS_READ();
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
         ui_components_loader_draw(progress, message ? message : "Loading ROM...");
 
-        rdpq_detach_show();
+        canvas_show();
     }
 }
 

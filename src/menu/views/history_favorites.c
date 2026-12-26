@@ -439,7 +439,7 @@ static void draw_bookkeeping_list(void) {
 
     char *escaped = ui_components_text_escape(buffer);
     const char *text = escaped ? escaped : buffer;
-    rdpq_text_printn(
+    canvas_text(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
             .height = list_height,
@@ -448,7 +448,6 @@ static void draw_bookkeeping_list(void) {
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_OFFSET_VERTICAL,
         },
-        FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         list_y,
         text,
@@ -532,7 +531,7 @@ static void draw_playtime_leaderboard(void) {
 
     char *escaped = ui_components_text_escape(buffer);
     const char *text = escaped ? escaped : buffer;
-    rdpq_text_printn(
+    canvas_text(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
             .height = list_height,
@@ -541,7 +540,6 @@ static void draw_playtime_leaderboard(void) {
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_OFFSET_VERTICAL,
         },
-        FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         list_y,
         text,
@@ -551,7 +549,7 @@ static void draw_playtime_leaderboard(void) {
 }
 
 static void draw(menu_t *menu, surface_t *display) {
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
 
     if (tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME) {
@@ -586,7 +584,7 @@ static void draw(menu_t *menu, surface_t *display) {
         );
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 /** Path of the selected game, NULL if it is a disk or nothing is selected. */

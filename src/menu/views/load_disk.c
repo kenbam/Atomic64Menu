@@ -396,7 +396,7 @@ static void draw_details (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
     ui_components_layout_draw();
@@ -432,7 +432,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_context_menu_draw(&options_context_menu);
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static const char *progress_message;
@@ -448,10 +448,10 @@ static void draw_progress (float progress) {
 
     if (d) {
         last_draw = TICKS_READ();
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
         ui_components_background_draw();
         ui_components_loader_draw(progress, progress_message);
-        rdpq_detach_show();
+        canvas_show();
     }
 }
 

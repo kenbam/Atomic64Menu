@@ -81,6 +81,11 @@ At the end of the run, what is on each pak is in `pak1.bin` to `pak4.bin` in the
 To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change `pak1.bin` with
 `make_pak.py --add`, and put it in at the start of the next run. `card_state.py` makes a card image from the state.
 
+## Drawing
+
+`FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
+compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
+
 ## Card images
 
 The image is never changed, writes stay in memory. `copy_card.py D: B:/card.img` copies a real card

@@ -62,21 +62,19 @@ static void process (menu_t *menu) {
 
 static void draw (menu_t *menu, surface_t *d) {
     if (!image) {
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
         ui_components_loader_draw(png_decoder_get_progress(), "Loading image...");
     } else {
-        rdpq_attach_clear(d, NULL);
+        canvas_begin(d);
+    canvas_fill(0, 0, d->width, d->height, RGBA32(0, 0, 0, 255));
 
         uint16_t x = (d->width / 2) - (image->width / 2);
         uint16_t y = (d->height / 2) - (image->height / 2);
 
-        rdpq_mode_push();
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(image, x, y, NULL);
-        rdpq_mode_pop();
+        canvas_image(image, x, y, NULL);
 
         if (show_message) {
             ui_components_messagebox_draw(
@@ -89,7 +87,7 @@ static void draw (menu_t *menu, surface_t *d) {
         }
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void deinit (menu_t *menu) {

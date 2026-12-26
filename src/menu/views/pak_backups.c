@@ -82,7 +82,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
     ui_components_background_draw();
     ui_components_layout_draw();
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "RESTORE FROM THE SD CARD\n");
@@ -92,7 +92,7 @@ static void draw (surface_t *d) {
         ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "There are no backups yet.");
     }
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back", count > 0 ? "A: Open" : "");
-    rdpq_detach_show();
+    canvas_show();
 }
 
 void view_pak_backups_init (menu_t *menu) {

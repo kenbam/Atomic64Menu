@@ -283,6 +283,7 @@ void ui_components_set_theme(int theme_id) {
     active_theme_id = theme_id;
     active_theme = ui_theme_palettes[theme_id];
     fonts_set_theme(theme_id);
+    canvas_forget();
 }
 
 int ui_components_get_theme(void) {
@@ -323,24 +324,7 @@ color_t ui_components_context_menu_highlight_color(void) {
  * @param color The color of the box.
  */
 void ui_components_box_draw (int x0, int y0, int x1, int y1, color_t color) {
-    rdpq_mode_push();
-        rdpq_set_mode_fill(color);
-        rdpq_fill_rectangle(x0, y0, x1, y1);
-    rdpq_mode_pop();
-}
-
-void ui_components_fill_begin (void) {
-    rdpq_mode_push();
-    rdpq_set_mode_fill(RGBA32(0, 0, 0, 0));
-}
-
-void ui_components_fill_rect (int x0, int y0, int x1, int y1, color_t color) {
-    rdpq_set_fill_color(color);
-    rdpq_fill_rectangle(x0, y0, x1, y1);
-}
-
-void ui_components_fill_end (void) {
-    rdpq_mode_pop();
+    canvas_fill(x0, y0, x1, y1, color);
 }
 
 /**
@@ -353,13 +337,10 @@ void ui_components_fill_end (void) {
  * @param color The color of the border.
  */
 static void ui_components_border_draw_internal (int x0, int y0, int x1, int y1, color_t color) {
-    rdpq_mode_push();
-        rdpq_set_mode_fill(color);
-        rdpq_fill_rectangle(x0 - BORDER_THICKNESS, y0 - BORDER_THICKNESS, x1 + BORDER_THICKNESS, y0);
-        rdpq_fill_rectangle(x0 - BORDER_THICKNESS, y1, x1 + BORDER_THICKNESS, y1 + BORDER_THICKNESS);
-        rdpq_fill_rectangle(x0 - BORDER_THICKNESS, y0, x0, y1);
-        rdpq_fill_rectangle(x1, y0, x1 + BORDER_THICKNESS, y1);
-    rdpq_mode_pop();
+    canvas_fill(x0 - BORDER_THICKNESS, y0 - BORDER_THICKNESS, x1 + BORDER_THICKNESS, y0, color);
+    canvas_fill(x0 - BORDER_THICKNESS, y1, x1 + BORDER_THICKNESS, y1 + BORDER_THICKNESS, color);
+    canvas_fill(x0 - BORDER_THICKNESS, y0, x0, y1, color);
+    canvas_fill(x1, y0, x1 + BORDER_THICKNESS, y1, color);
 }
 
 static void ui_components_text_panel_draw (int y0) {
@@ -374,14 +355,7 @@ static void ui_components_text_panel_draw (int y0) {
         return;
     }
 
-    // Fill mode ignores alpha blending. Use standard mode + blender for proper translucency.
-    rdpq_mode_push();
-        rdpq_set_mode_standard();
-        rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-        rdpq_set_prim_color(RGBA32(0x00, 0x00, 0x00, text_panel_alpha));
-        rdpq_fill_rectangle(x0, y0, x1, y1);
-    rdpq_mode_pop();
+    canvas_blend(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, text_panel_alpha));
 }
 
 void ui_components_set_text_panel (bool enabled, uint8_t alpha) {
@@ -421,6 +395,9 @@ void ui_components_layout_draw_tabbed (void) {
         LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS,
         active_theme.border
     );
+    if (!ui_components_background_is_animated()) {
+        canvas_end_background();
+    }
 }
 
 /**
@@ -442,6 +419,9 @@ void ui_components_layout_draw (void) {
         LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS,
         active_theme.border
     );
+    if (!ui_components_background_is_animated()) {
+        canvas_end_background();
+    }
 }
 
 /**
@@ -637,17 +617,15 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         paragraph->bbox.y1 - paragraph->bbox.y0 + MESSAGEBOX_MARGIN
     );
 
-    rdpq_paragraph_render(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0);
-
-    rdpq_paragraph_free(paragraph);
+    canvas_paragraph(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0, true);
 }
 
 void ui_components_messagebox_show (char *text) {
     surface_t *display = display_get();
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
     ui_components_messagebox_draw("%s", text);
-    rdpq_detach_show();
+    canvas_show();
 }
 
 ui_region_t ui_components_content_region_get(bool tabbed, int top_padding, int bottom_padding) {
@@ -687,7 +665,7 @@ void ui_components_text_draw_in_region (const ui_region_t *region, menu_font_sty
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
-    rdpq_text_printn(
+    canvas_text(
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = region->width,
@@ -697,7 +675,6 @@ void ui_components_text_draw_in_region (const ui_region_t *region, menu_font_sty
             .wrap = WRAP_WORD,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
         },
-        FNT_DEFAULT,
         region->x,
         region->y,
         formatted,
@@ -727,7 +704,7 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
-    rdpq_text_printn(
+    canvas_text(
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
@@ -737,7 +714,6 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
             .wrap = WRAP_WORD,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
         },
-        FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
         formatted,
@@ -767,7 +743,7 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
-    rdpq_text_printn(
+    canvas_text(
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
@@ -777,7 +753,6 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
         },
-        FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
         formatted,
@@ -856,13 +831,7 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
     };
     x = starting_x;
     for(int i=0;i< count;i++) {
-        rdpq_text_print(
-            &tab_textparms,
-            FNT_DEFAULT,
-            x,
-            y,
-            text[i]
-        );
+        canvas_text(&tab_textparms, x, y, text[i], strlen(text[i]));
         x += width;
     }
 }
@@ -911,21 +880,8 @@ void ui_component_value_editor(const char **header_text, const char **value_text
     };
     x = starting_x;
     for(int i=0;i< count;i++) {
-        rdpq_text_print(
-            &value_textparms,
-            FNT_DEFAULT,
-            x,
-            y,
-            header_text[i]
-        );
-
-        rdpq_text_print(
-            &value_textparms,
-            FNT_DEFAULT,
-            x,
-            y + 24,
-            value_text[i]
-        );
+        canvas_text(&value_textparms, x, y, header_text[i], strlen(header_text[i]));
+        canvas_text(&value_textparms, x, y + 24, value_text[i], strlen(value_text[i]));
         x += field_width;
     }
 

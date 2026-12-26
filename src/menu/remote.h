@@ -11,7 +11,7 @@
 
 #include <libdragon.h>
 
-/** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator. */
+/** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator, or draw all/changes. */
 void remote_add_step (const char *line);
 
 /** @brief Go one frame further. Call it once per frame after joypad_poll. */

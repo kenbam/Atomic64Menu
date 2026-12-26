@@ -74,7 +74,7 @@ static void cover_free(void *arg) {
 void browser_grid_cover_free(surface_t *cover) {
     if (cover) {
         // The frame that was just queued may still draw it.
-        rdpq_call_deferred(cover_free, cover);
+        canvas_call_deferred(cover_free, cover);
     }
 }
 
@@ -303,23 +303,17 @@ void browser_grid_leave_to_game(menu_t *menu) {
 }
 
 static void draw_frame(int x0, int y0, int x1, int y1, color_t color) {
-    rdpq_mode_push();
-        rdpq_set_mode_fill(color);
-        rdpq_fill_rectangle(x0, y0, x1, y0 + 2);
-        rdpq_fill_rectangle(x0, y1 - 2, x1, y1);
-        rdpq_fill_rectangle(x0, y0 + 2, x0 + 2, y1 - 2);
-        rdpq_fill_rectangle(x1 - 2, y0 + 2, x1, y1 - 2);
-    rdpq_mode_pop();
+    canvas_fill(x0, y0, x1, y0 + 2, color);
+    canvas_fill(x0, y1 - 2, x1, y1, color);
+    canvas_fill(x0, y0 + 2, x0 + 2, y1 - 2, color);
+    canvas_fill(x1 - 2, y0 + 2, x1, y1 - 2, color);
 }
 
 void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const char *name, int x0, int y0, int width, int height, bool selected) {
     int x1 = x0 + width;
     int y1 = y0 + height;
     if (cover) {
-        rdpq_mode_push();
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(cover, x0 + (width - cover->width) / 2, y0 + (height - cover->height) / 2, NULL);
-        rdpq_mode_pop();
+        canvas_image(cover, x0 + (width - cover->width) / 2, y0 + (height - cover->height) / 2, NULL);
     } else if (boxart && boxart->image) {
         surface_t *img = boxart->image;
         float sx = (float)width / (float)img->width;
@@ -330,25 +324,24 @@ void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const 
         if (draw_w < 1) draw_w = 1;
         if (draw_h < 1) draw_h = 1;
 
-        rdpq_mode_push();
-            rdpq_set_mode_standard();
-            rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-            rdpq_mode_filter(FILTER_BILINEAR);
-            rdpq_set_scissor(x0, y0, x1, y1);
-            rdpq_tex_blit(img, x0 + (width - draw_w) / 2, y0 + (height - draw_h) / 2, &(rdpq_blitparms_t){
-                .scale_x = s,
-                .scale_y = s,
-            });
-            rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
-        rdpq_mode_pop();
+        canvas_set_clip(x0, y0, x1, y1);
+        canvas_image(img, x0 + (width - draw_w) / 2, y0 + (height - draw_h) / 2, &(rdpq_blitparms_t){
+            .scale_x = s,
+            .scale_y = s,
+        });
+        canvas_reset_clip();
     } else {
-        rdpq_set_scissor(x0, y0, x1, y1);
-        rdpq_text_printf(&(rdpq_textparms_t){
+        canvas_set_clip(x0, y0, x1, y1);
+        const char *text = (boxart && boxart->loading) ? "..." : name;
+        char *escaped = ui_components_text_escape(text);
+        text = escaped ? escaped : text;
+        canvas_text(&(rdpq_textparms_t){
             .width = width, .height = height,
             .align = ALIGN_CENTER, .valign = VALIGN_CENTER,
             .wrap = WRAP_WORD,
-        }, FNT_DEFAULT, x0, y0, "%s", (boxart && boxart->loading) ? "..." : name);
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+        }, x0, y0, text, strlen(text));
+        free(escaped);
+        canvas_reset_clip();
     }
 
     if (selected) {
@@ -362,8 +355,6 @@ void browser_grid_draw(menu_t *menu) {
         return;
     }
 
-    const int screen_w = display_get_width();
-    const int screen_h = display_get_height();
     const int cols = 4;
     const int rows = 3;
     const int page_size = cols * rows;
@@ -429,7 +420,7 @@ void browser_grid_draw(menu_t *menu) {
 
     entry_t *sel = (selected >= 0 && selected < entries) ? &menu->browser.list[selected] : NULL;
     char caption_buf[128];
-    rdpq_set_scissor(x0_area, header_y, x1_area, header_y + header_h);
+    canvas_set_clip(x0_area, header_y, x1_area, header_y + header_h);
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
@@ -448,7 +439,7 @@ void browser_grid_draw(menu_t *menu) {
         (selected / page_size) + 1,
         (entries + page_size - 1) / page_size
     );
-    rdpq_set_scissor(0, 0, screen_w, screen_h);
+    canvas_reset_clip();
 
     if (moving) {
         ui_components_image_draw_scaled(moving, selected_area);

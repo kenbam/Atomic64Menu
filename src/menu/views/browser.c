@@ -2865,7 +2865,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -2979,7 +2979,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_loader_draw(0.0f, "Searching library...");
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 void view_browser_init (menu_t *menu) {

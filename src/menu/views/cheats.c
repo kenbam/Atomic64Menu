@@ -13,7 +13,6 @@
 
 #define ROWS            (15)
 #define ROW_HEIGHT      (19)
-#define TEXT_HEIGHT     (32)    /**< One line. Text is not drawn if its line is higher than this */
 #define PANEL_X0        (VISIBLE_AREA_X0 + 12)
 #define PANEL_X1        (VISIBLE_AREA_X1 - 12)
 #define TITLE_Y         (VISIBLE_AREA_Y0 + 14)
@@ -138,19 +137,6 @@ static void process (menu_t *menu) {
     }
 }
 
-static void text_draw (int x, int y, int width, rdpq_align_t align, menu_font_style_t style, const char *text) {
-    rdpq_paragraph_builder_begin(
-        &(rdpq_textparms_t) { .width = width, .height = TEXT_HEIGHT, .align = align, .wrap = WRAP_ELLIPSES },
-        FNT_DEFAULT,
-        NULL
-    );
-    rdpq_paragraph_builder_style(style);
-    rdpq_paragraph_builder_span(text, strlen(text));
-    rdpq_paragraph_t *layout = rdpq_paragraph_builder_end();
-    rdpq_paragraph_render(layout, x, y);
-    rdpq_paragraph_free(layout);
-}
-
 static void draw_list (void) {
     int first = selected - (ROWS / 2);
     if (first > row_count() - ROWS) {
@@ -161,27 +147,25 @@ static void draw_list (void) {
     }
     int rows = (row_count() - first < ROWS) ? row_count() - first : ROWS;
 
-    ui_components_fill_begin();
     for (int i = 0; i < rows; i++) {
         int y = LIST_Y + (i * ROW_HEIGHT);
         if (first + i == selected) {
-            ui_components_fill_rect(PANEL_X0 + 6, y, PANEL_X1 - 20, y + ROW_HEIGHT, ROW_COLOR);
-            ui_components_fill_rect(PANEL_X0 + 6, y, PANEL_X0 + 9, y + ROW_HEIGHT, GOLD_COLOR);
+            canvas_fill(PANEL_X0 + 6, y, PANEL_X1 - 20, y + ROW_HEIGHT, ROW_COLOR);
+            canvas_fill(PANEL_X0 + 6, y, PANEL_X0 + 9, y + ROW_HEIGHT, GOLD_COLOR);
         }
         bool on = row_is_on(first + i);
-        ui_components_fill_rect(PANEL_X0 + 16, y + 4, PANEL_X0 + 28, y + 16, on ? GOLD_COLOR : DARK_GOLD_COLOR);
-        ui_components_fill_rect(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
+        canvas_fill(PANEL_X0 + 16, y + 4, PANEL_X0 + 28, y + 16, on ? GOLD_COLOR : DARK_GOLD_COLOR);
+        canvas_fill(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
     }
-    ui_components_fill_end();
 
     for (int i = 0; i < rows; i++) {
         int row = first + i;
         bool is_mod = row < mod_count;
         menu_font_style_t style = row_is_on(row) ? STL_YELLOW : ((row == selected) ? STL_DEFAULT : (is_mod ? STL_BLUE : STL_GRAY));
         const char *name = is_mod ? mods[row] : cheats->cheats[row - mod_count].name;
-        text_draw(TEXT_X, LIST_Y + (i * ROW_HEIGHT) + 1, PANEL_X1 - (is_mod ? 70 : 26) - TEXT_X, ALIGN_LEFT, style, name);
+        canvas_line(style, ALIGN_LEFT, TEXT_X, LIST_Y + (i * ROW_HEIGHT) + 1, PANEL_X1 - (is_mod ? 70 : 26) - TEXT_X, name);
         if (is_mod) {
-            text_draw(PANEL_X1 - 66, LIST_Y + (i * ROW_HEIGHT) + 1, 40, ALIGN_RIGHT, STL_BLUE, "MOD");
+            canvas_line(STL_BLUE, ALIGN_RIGHT, PANEL_X1 - 66, LIST_Y + (i * ROW_HEIGHT) + 1, 40, "MOD");
         }
     }
 
@@ -191,28 +175,26 @@ static void draw_list (void) {
 }
 
 static void draw (menu_t *menu, surface_t *display) {
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
 
     ui_components_background_draw();
     ui_components_layout_draw();
 
-    ui_components_fill_begin();
-    ui_components_fill_rect(PANEL_X0, VISIBLE_AREA_Y0 + 8, PANEL_X1, LAYOUT_ACTIONS_SEPARATOR_Y - 6, PANEL_COLOR);
+    canvas_fill(PANEL_X0, VISIBLE_AREA_Y0 + 8, PANEL_X1, LAYOUT_ACTIONS_SEPARATOR_Y - 6, PANEL_COLOR);
     for (int i = 0; i < 3; i++) {
-        ui_components_fill_rect(PANEL_X0 + 6, TITLE_Y + 2 + (i * 6), PANEL_X0 + 170, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
-        ui_components_fill_rect(PANEL_X1 - 170, TITLE_Y + 2 + (i * 6), PANEL_X1 - 6, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
+        canvas_fill(PANEL_X0 + 6, TITLE_Y + 2 + (i * 6), PANEL_X0 + 170, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
+        canvas_fill(PANEL_X1 - 170, TITLE_Y + 2 + (i * 6), PANEL_X1 - 6, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
     }
-    ui_components_fill_end();
 
-    text_draw(PANEL_X0, TITLE_Y, PANEL_X1 - PANEL_X0, ALIGN_CENTER, STL_YELLOW, "G A M E   G E N I E");
+    canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_X1 - PANEL_X0, "G A M E   G E N I E");
 
     const char *name = menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : path_last_get(menu->load.rom_path);
-    text_draw(PANEL_X0 + 12, TITLE_Y + 25, PANEL_X1 - PANEL_X0 - 24, ALIGN_CENTER, STL_DEFAULT, name);
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_X1 - PANEL_X0 - 24, name);
 
     if (row_count() == 0) {
-        text_draw(PANEL_X0 + 12, LIST_Y + 110, PANEL_X1 - PANEL_X0 - 24, ALIGN_CENTER, STL_DEFAULT, notice);
+        canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, LIST_Y + 110, PANEL_X1 - PANEL_X0 - 24, notice);
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back");
-        rdpq_detach_show();
+        canvas_show();
         return;
     }
 
@@ -245,7 +227,7 @@ static void draw (menu_t *menu, surface_t *display) {
         ui_components_messagebox_draw("%s", notice);
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void deinit (void) {

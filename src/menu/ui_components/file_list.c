@@ -14,7 +14,7 @@
 /**
  * @brief Icon string for directory entries in the file list.
  */
-static const char *directory_icon = "[DIR] ";
+static const char *directory_icon = "[DIR]";
 // static const char *archive_icon = "[Zip] ";
 // static const char *rom_icon = "[Rom] ";
 // static const char *disk_icon = "[Disk] ";
@@ -23,6 +23,9 @@ static const char *directory_icon = "[DIR] ";
 // static const char *image_icon = "[Png] ";
 // static const char *save_icon = "[Save] ";
 // static const char *other_icon = "[?] ";
+
+#define NAME_WIDTH              (FILE_LIST_MAX_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
+#define SECOND_COLUMN_WIDTH     (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2) - NAME_WIDTH)
 
 static bool selected_row_shimmer_enabled = true;
 static playtime_db_t *file_list_playtime_db = NULL;
@@ -115,6 +118,23 @@ static int format_last_played(char *buffer, size_t buf_size, const entry_t *entr
     return snprintf(buffer, buf_size, "%lldmo ago", (long long)(delta / (86400 * 30)));
 }
 
+static menu_font_style_t entry_style(const entry_t *entry) {
+    switch (entry->type) {
+        case ENTRY_TYPE_DIR: return STL_YELLOW;
+        case ENTRY_TYPE_ROM:
+        case ENTRY_TYPE_DISK:
+        case ENTRY_TYPE_EMULATOR:
+        case ENTRY_TYPE_ARCHIVED: return STL_DEFAULT;
+        case ENTRY_TYPE_SAVE: return STL_GREEN;
+        case ENTRY_TYPE_IMAGE:
+        case ENTRY_TYPE_MUSIC: return STL_BLUE;
+        case ENTRY_TYPE_TEXT:
+        case ENTRY_TYPE_PLAYLIST:
+        case ENTRY_TYPE_ARCHIVE: return STL_ORANGE;
+        default: return STL_GRAY;
+    }
+}
+
 /**
  * @brief Draw the file list UI component.
  *
@@ -168,162 +188,36 @@ static void ui_components_file_list_draw_internal(entry_t *list, const int *indi
     if (entries == 0) {
         ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
     } else {
-        rdpq_paragraph_t *file_list_layout;
-        rdpq_paragraph_t *layout;
+        int line_height = fonts_get_line_height();
+        int highlight_y = list_y + ((selected - starting_position) * line_height);
 
-        size_t name_lengths[LIST_ENTRIES];
-        size_t total_length = 1;
-
-        for (int i = 0; i < LIST_ENTRIES; i++) {
-            int entry_index = starting_position + i;
-
-            if (i >= visible_entries || entry_index >= entries) {
-                name_lengths[i] = 0;
-            } else {
-                int source_index = indices ? indices[entry_index] : entry_index;
-                size_t length = strlen(list[source_index].name);
-                name_lengths[i] = length;
-                total_length += length;
-            }
-        }
-
-        file_list_layout = malloc(sizeof(rdpq_paragraph_t) + (sizeof(rdpq_paragraph_char_t) * total_length));
-        if (!file_list_layout) {
-            return;
-        }
-        memset(file_list_layout, 0, sizeof(rdpq_paragraph_t));
-        file_list_layout->capacity = total_length;
-
-        rdpq_paragraph_builder_begin(
-            &(rdpq_textparms_t) {
-                .width = FILE_LIST_MAX_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-                .height = list_height,
-                .wrap = WRAP_ELLIPSES,
-                .line_spacing = TEXT_LINE_SPACING_ADJUST,
-            },
-            FNT_DEFAULT,
-            file_list_layout
-        );
-
-        for (int i = 0; i < visible_entries; i++) {
-            int entry_index = starting_position + i;
-            int source_index = indices ? indices[entry_index] : entry_index;
-            entry_t *entry = &list[source_index];
-
-            menu_font_style_t style;
-
-            switch (entry->type) {
-                case ENTRY_TYPE_DIR: style = STL_YELLOW; break;
-                case ENTRY_TYPE_ROM: style = STL_DEFAULT; break;
-                case ENTRY_TYPE_DISK: style = STL_DEFAULT; break;
-                case ENTRY_TYPE_EMULATOR: style = STL_DEFAULT; break;
-                case ENTRY_TYPE_SAVE: style = STL_GREEN; break;
-                case ENTRY_TYPE_IMAGE: style = STL_BLUE; break;
-                case ENTRY_TYPE_MUSIC: style = STL_BLUE; break;
-                case ENTRY_TYPE_TEXT: style = STL_ORANGE; break;
-                case ENTRY_TYPE_PLAYLIST: style = STL_ORANGE; break;
-                case ENTRY_TYPE_OTHER: style = STL_GRAY; break;
-                case ENTRY_TYPE_ARCHIVE: style = STL_ORANGE; break;
-                case ENTRY_TYPE_ARCHIVED: style = STL_DEFAULT; break;
-                default: style = STL_GRAY; break;
-            }
-
-            if (entry_index == selected) {
-                rdpq_paragraph_builder_style(shimmer_style);
-            } else {
-                rdpq_paragraph_builder_style(style);
-            }
-
-            rdpq_paragraph_builder_span(entry->name, name_lengths[i]);
-
-            if ((i + 1) >= visible_entries) {
-                break;
-            }
-
-            rdpq_paragraph_builder_newline();
-        }
-
-        layout = rdpq_paragraph_builder_end();
-
-        int lines = layout->nlines > 0 ? layout->nlines : visible_entries;
-        if (lines < 1) {
-            lines = 1;
-        }
-        int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / lines;
-        if (highlight_height < 1) {
-            highlight_height = nominal_row_height;
-        }
-        int selected_row = selected - starting_position;
-        if (selected_row < 0) {
-            selected_row = 0;
-        } else if (selected_row >= lines) {
-            selected_row = lines - 1;
-        }
-        int highlight_y = list_y + (selected_row * highlight_height);
-
-        rdpq_set_scissor(list_x, list_y, VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL, list_bottom);
+        canvas_set_clip(list_x, list_y, VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL, list_bottom);
         ui_components_box_draw(
             FILE_LIST_HIGHLIGHT_X,
             highlight_y,
             FILE_LIST_HIGHLIGHT_X + FILE_LIST_HIGHLIGHT_WIDTH,
-            highlight_y + highlight_height,
+            highlight_y + line_height,
             ui_components_file_list_highlight_color()
         );
 
-        rdpq_paragraph_render(
-            layout,
-            list_x,
-            list_y
-        );
-
-        rdpq_paragraph_free(layout);
-
-        rdpq_paragraph_builder_begin(
-            &(rdpq_textparms_t) {
-                .width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-                .height = list_height,
-                .align = ALIGN_RIGHT,
-                .wrap = WRAP_ELLIPSES,
-                .line_spacing = TEXT_LINE_SPACING_ADJUST,
-            },
-            FNT_DEFAULT,
-            NULL
-        );
-
-        char second_col[20];
-
         for (int i = 0; i < visible_entries; i++) {
             int entry_index = starting_position + i;
-            int source_index = indices ? indices[entry_index] : entry_index;
-            entry_t *entry = &list[source_index];
+            entry_t *entry = &list[indices ? indices[entry_index] : entry_index];
+            int y = list_y + (i * line_height);
+            bool is_selected = entry_index == selected;
 
-            if (entry_index == selected) {
-                rdpq_paragraph_builder_style(shimmer_style);
-            } else {
-                rdpq_paragraph_builder_style(STL_DEFAULT);
-            }
-
+            // Playlists typically have unknown entry sizes; last-played is higher-value.
+            char second_col[20];
             if (entry->type != ENTRY_TYPE_DIR) {
-                // Playlists typically have unknown entry sizes; last-played is higher-value.
-                rdpq_paragraph_builder_span(second_col, format_last_played(second_col, sizeof(second_col), entry));
+                format_last_played(second_col, sizeof(second_col), entry);
             }
-            else {
-                rdpq_paragraph_builder_span(directory_icon, 5);
-            }
-
-            if ((i + 1) >= visible_entries) {
-                break;
-            }
-
-            rdpq_paragraph_builder_newline();
+            canvas_line(is_selected ? shimmer_style : entry_style(entry), ALIGN_LEFT, list_x, y, NAME_WIDTH, entry->name);
+            canvas_line(
+                is_selected ? shimmer_style : STL_DEFAULT, ALIGN_RIGHT, list_x + NAME_WIDTH, y, SECOND_COLUMN_WIDTH,
+                entry->type == ENTRY_TYPE_DIR ? directory_icon : second_col
+            );
         }
-
-        layout = rdpq_paragraph_builder_end();
-
-        rdpq_paragraph_render(layout, list_x, list_y);
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
-
-        rdpq_paragraph_free(layout);
+        canvas_reset_clip();
     }
 }
 
