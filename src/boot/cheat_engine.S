@@ -336,11 +336,11 @@ cheat_stub_end:
 cheat_early:
     mfc0 $k0, C0_CAUSE
     andi $k0, $k0, CAUSE_EXC_MASK
-    beqz $k0, early_timer
-    lui $k1, 0x8000
 
     # A store to the watched address while the watch is on would raise it again after the eret
+    beqz $k0, early_timer       # may only change $k0, the game may not have a handler yet
     mtc0 $zero, C0_WATCH_LO
+    lui $k1, 0x8000
     mfc0 $k0, C0_STATUS
     ori $k0, $k0, STATUS_IE_IM7
     xori $k0, $k0, STATUS_IE_IM7
