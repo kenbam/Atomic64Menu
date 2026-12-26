@@ -22,6 +22,9 @@ with the code, with file and line, and the input or timing that triggers them.
   file. Pictures and other large files go to a `.tmp` first, then `file_rename`. A file from the card can be cut short, have Windows line endings, or miss its last newline.
 - **SD errors.** `f_readdir` ends a folder with an empty name. Any other result than `FR_OK` is an error, and what was read up to then is not kept. After a read error, FatFs refuses every read of that file until it is opened again.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` or `safe_file_check()` says so. A read error must keep it.
+- **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
+- **Leaving a view.** Views clean up in their display function when `next_mode` is another view. Code outside a view sets `next_mode` and lets the view run once more. It never changes `menu->mode`.
+- **Playtime.** The flashcart keeps the seconds of the last game until `playtime.ini` has them, with the same `tracker` line. A game only starts a new count when that is done. The one exception is a game that is in neither the list nor the newest history entry: its time waits until the same game starts, and is lost if another one starts first.
 - **Game saves.** Only `save_history_restore` replaces a save file, because it keeps the present one first. Before that it reads the
   copy, since a name with the right checksum proves nothing. Whatever starts a game with a save calls `save_history_keep` before
   `flashcart_load_save`, and starts the game even if that fails, but not when it returns `SAVE_KEEP_UNFINISHED`. A marker file only says

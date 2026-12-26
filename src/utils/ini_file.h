@@ -15,9 +15,6 @@
 /** @brief Load an ini file. Returns NULL if it doesn't exist or can't be read. */
 mini_t *ini_load (const char *path);
 
-/** @brief Load an ini file, or return an empty one if it can't be loaded. */
-mini_t *ini_load_or_create (const char *path);
-
 /** @brief Save to the path the ini was loaded from. On failure the old file is kept. */
 bool ini_save (const mini_t *ini);
 
