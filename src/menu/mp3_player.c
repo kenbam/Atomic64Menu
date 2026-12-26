@@ -60,7 +60,7 @@ static mp3player_t *p = NULL;
 /**
  * @brief Reset the MP3 decoder.
  */
-static void mp3player_reset_decoder (void) {
+static void mp3player_reset_decoder (mp3player_t *p) {
     mp3dec_init(&p->dec);
     p->seek_predecode_frames = 0;
     p->buffer_ptr = p->buffer;
@@ -70,7 +70,7 @@ static void mp3player_reset_decoder (void) {
 /**
  * @brief Fill the buffer with data from the MP3 file.
  */
-static void mp3player_fill_buffer (void) {
+static void mp3player_fill_buffer (mp3player_t *p) {
     if (feof(p->f) || p->buffer_left >= MAX_FREE_FORMAT_FRAME_SIZE) {
         return;
     }
@@ -104,7 +104,7 @@ static bool mp3player_rewind (void) {
     if (fseek(p->f, p->data_start, SEEK_SET)) {
         return false;
     }
-    mp3player_reset_decoder();
+    mp3player_reset_decoder(p);
     return true;
 }
 
@@ -121,7 +121,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
     bool rewound = false;
 
     while (wlen > 0) {
-        mp3player_fill_buffer();
+        mp3player_fill_buffer(p);
 
         int samples = mp3dec_decode_frame(&p->dec, p->buffer_ptr, p->buffer_left, p->decode_scratch, &p->info);
         mp3player_consume_frame();
@@ -172,9 +172,10 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
 /**
  * @brief Calculate the duration of the MP3 file.
  * 
+ * @param p The player.
  * @param samples Number of samples.
  */
-static void mp3player_calculate_duration (int samples) {
+static void mp3player_calculate_duration (mp3player_t *p, int samples) {
     uint32_t frames;
     int delay, padding;
 
@@ -214,7 +215,7 @@ mp3player_err_t mp3player_init (void) {
         return MP3PLAYER_ERR_OUT_OF_MEM;
     }
 
-    mp3player_reset_decoder();
+    mp3player_reset_decoder(p);
 
     return MP3PLAYER_OK;
 }
@@ -238,7 +239,7 @@ static mp3player_err_t load_wav64 (const char *path) {
     return MP3PLAYER_OK;
 }
 
-static mp3player_err_t load_mp3 (const char *path) {
+static mp3player_err_t load_mp3 (mp3player_t *p, const char *path) {
     if ((p->f = fopen(path, "rb")) == NULL) {
         return MP3PLAYER_ERR_IO;
     }
@@ -261,11 +262,11 @@ static mp3player_err_t load_mp3 (const char *path) {
         .append_units = MP3_MAX_FRAME_SAMPLES,
     };
 
-    mp3player_reset_decoder();
+    mp3player_reset_decoder(p);
 
     size_t probed = 0;
     while (probed < PROBE_BYTES_MAX && !(feof(p->f) && p->buffer_left == 0)) {
-        mp3player_fill_buffer();
+        mp3player_fill_buffer(p);
 
         if (ferror(p->f)) {
             fclose(p->f);
@@ -278,7 +279,7 @@ static mp3player_err_t load_mp3 (const char *path) {
                 fclose(p->f);
                 return MP3PLAYER_ERR_IO;
             }
-            mp3player_reset_decoder();
+            mp3player_reset_decoder(p);
             continue;
         }
 
@@ -293,7 +294,7 @@ static mp3player_err_t load_mp3 (const char *path) {
             p->wave.channels = p->info.channels;
             p->wave.frequency = p->info.hz;
 
-            mp3player_calculate_duration(samples);
+            mp3player_calculate_duration(p, samples);
 
             return MP3PLAYER_OK;
         }
@@ -310,6 +311,30 @@ static mp3player_err_t load_mp3 (const char *path) {
     }
 
     return MP3PLAYER_ERR_INVALID_FILE;
+}
+
+mp3player_err_t mp3player_check (char *path) {
+    if (file_has_extensions(path, wav64_extensions)) {
+        return wav64_file_check(path);
+    }
+    mp3player_t *other = calloc(1, sizeof(*other));
+    if (!other) {
+        return MP3PLAYER_ERR_OUT_OF_MEM;
+    }
+    mp3player_err_t err = load_mp3(other, path);
+    if (err == MP3PLAYER_OK) {
+        fclose(other->f);
+    }
+    free(other);
+    return err;
+}
+
+char *mp3player_error_text (mp3player_err_t err) {
+    switch (err) {
+        case MP3PLAYER_ERR_OUT_OF_MEM: return "There is not enough memory to play this song.\n\nTurn the N64 off and on again.";
+        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged or of a kind\nthat the menu can't play.";
+        default: return "This song can't be read.\n\nCopy it to the SD card again.";
+    }
 }
 
 /**
@@ -334,7 +359,7 @@ mp3player_err_t mp3player_load (char *path) {
     if (!path_copy) {
         return MP3PLAYER_ERR_OUT_OF_MEM;
     }
-    err = is_wav64 ? load_wav64(path) : load_mp3(path);
+    err = is_wav64 ? load_wav64(path) : load_mp3(p, path);
     if (err != MP3PLAYER_OK) {
         free(path_copy);
         return err;
@@ -530,8 +555,8 @@ mp3player_err_t mp3player_seek (int seconds) {
         return MP3PLAYER_ERR_IO;
     }
 
-    mp3player_reset_decoder();
-    mp3player_fill_buffer();
+    mp3player_reset_decoder(p);
+    mp3player_fill_buffer(p);
     sound_music_flush();
     sound_music_hold(p->paused);
 

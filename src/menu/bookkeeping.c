@@ -7,6 +7,7 @@
 #include <libdragon.h>
 
 #include "bookkeeping.h"
+#include "game_type.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
@@ -72,8 +73,12 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
         
         snprintf(buf, sizeof(buf), "%d_type", i);
         list[i].bookkeeping_type = mini_get_int(ini, group, buf, BOOKKEEPING_TYPE_EMPTY);
-        if (list[i].bookkeeping_type != BOOKKEEPING_TYPE_ROM && list[i].bookkeeping_type != BOOKKEEPING_TYPE_DISK) {
+        if (list[i].bookkeeping_type > BOOKKEEPING_TYPE_EMULATED) {
             list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMPTY;
+        } else if (list[i].bookkeeping_type == BOOKKEEPING_TYPE_ROM && game_type_is_emulated(path_get(list[i].primary_path))) {
+            // Favorites were saved like this before.
+            list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMULATED;
+            list[i].game_id[0] = '\0';
         }
         bookkeeping_item_fill_game_id(&list[i]);
     }
@@ -333,6 +338,7 @@ void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, 
     bookkeeping_item_fill_game_id(&new_item);
 
     if (bookkeeping_insert_top(bookkeeping->favorite_items, FAVORITES_COUNT, &new_item)) {
+        bookkeeping->favorite_changes++;
         bookkeeping_save(bookkeeping);
     }
 }
@@ -360,6 +366,7 @@ void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
     if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
         bookkeeping_move_items_up(bookkeeping->favorite_items, selection, FAVORITES_COUNT - 1);
         bookkeeping_clear_item(&bookkeeping->favorite_items[FAVORITES_COUNT - 1], false);
+        bookkeeping->favorite_changes++;
         bookkeeping_save(bookkeeping);
     }
 }

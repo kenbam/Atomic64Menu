@@ -21,11 +21,14 @@
 /** @brief Set the storage. Call once at startup. */
 void pak_backup_init (const char *storage_prefix);
 
-/** @brief Get the folder with backups of whole paks. */
-const char *pak_backup_directory (void);
-
-/** @brief Get the folder with copies of single saves. */
-const char *pak_backup_notes_directory (void);
+/**
+ * @brief Get a folder with backups. Earlier versions of the menu had other ones, and their files stay there.
+ *
+ * @param index From 0.
+ * @param of_notes Set if it has copies of single saves.
+ * @return const char* NULL after the last folder.
+ */
+const char *pak_backup_get_folder (int index, bool *of_notes);
 
 /**
  * @brief Write a file, read it back, and only then replace the old one.

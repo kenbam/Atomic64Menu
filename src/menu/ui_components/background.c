@@ -16,6 +16,7 @@
 #include "../look.h"
 #include "../ui_components.h"
 #include "../native_image.h"
+#include "../own_background.h"
 
 /** Fast sine approximation via 256-entry LUT. Input in radians, output in [-1, 1]. */
 static const int16_t sin_lut_256[256] = {
@@ -107,6 +108,7 @@ typedef struct {
     float vis_caps[14];        /**< Peak hold caps. */
     uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
+    bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
     bool save_failed;          /**< The user's own background is not on the card. */
     bool load_failed;          /**< The last temporary background can't be read. */
 } component_background_t;
@@ -688,6 +690,9 @@ static void io_finish_save(bool ok) {
         // The old one stays until the new one is complete.
         ok = file_rename(io->path, background->cache_location);
     }
+    if (io->is_main) {
+        background->main_exists = ok || !file_is_missing(background->cache_location);
+    }
     if (!ok) {
         remove(io->path);
         background->save_failed = background->save_failed || io->is_main;
@@ -764,6 +769,7 @@ void ui_components_background_init(char *cache_location) {
             return;
         }
         background->cache_location = strdup(cache_location);
+        background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
         while (background->io.file) {
             io_poll();
@@ -843,6 +849,7 @@ void ui_components_background_keep(void) {
     if (asprintf(&path, "%s.tmp", background->cache_location) < 0) {
         path = NULL;
     }
+    background->main_exists = true;
     io_start_save(path, true, 0);
 }
 
@@ -863,12 +870,23 @@ void ui_components_background_hide(void) {
     }
 }
 
+bool ui_components_background_move_to(const char *folder) {
+    if (!background || !background->cache_location) {
+        return true;
+    }
+    finish_main_save();
+    bool moved = own_background_move(background->cache_location, folder);
+    background->main_exists = background->main_exists && !moved;
+    return moved;
+}
+
 void ui_components_background_remove(void) {
     if (background) {
         ui_components_background_hide();
         release_main_image();
         if (background->cache_location) {
             remove(background->cache_location);
+            background->main_exists = false;
         }
     }
 }
@@ -879,6 +897,10 @@ bool ui_components_background_load_failed(void) {
 
 bool ui_components_background_has_image(void) {
     return background && background->image;
+}
+
+bool ui_components_background_exists(void) {
+    return background && background->main_exists;
 }
 
 bool ui_components_background_is_main(void) {
@@ -904,6 +926,18 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     async_file_t async;
     surface_t *image = NULL;
     FILE *f = NULL;
+    if (string_ends_with(source_path, OWN_BACKGROUND_EXTENSION)) {
+        bool darkened = true;
+        f = open_cache_file(source_path, DARK_CACHE_MAGIC, 0, &image, &async);
+        if (!f) {
+            darkened = false;
+            f = open_cache_file(source_path, CACHE_METADATA_MAGIC, 0, &image, &async);
+        }
+        if (f) {
+            io_start_load(f, &async, image, darkened, false);
+        }
+        return f != NULL;
+    }
     if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
         f = native_image_open(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
     } else {

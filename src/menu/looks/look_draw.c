@@ -17,13 +17,16 @@
 #include "../library_index.h"
 #include "../menu.h"
 #include "../scene3d.h"
+#include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
 #define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
-#define COVER_BYTES         (KiB(32))
+#define COVER_BYTES         (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
+#define OTHER_BYTES         (KiB(160))      // With less, other things make room for a cover
+#define FREE_BYTES_MIN      (KiB(96))       // With less, no cover is loaded
 #define NO_COVER            (1)
 
 typedef struct {
@@ -130,6 +133,10 @@ surface_t *look_cover (int game) {
     return NULL;
 }
 
+bool look_covers_are_loading (void) {
+    return wanted >= 0 && !cover_pack_is_unreadable();
+}
+
 static void load_cover (int game) {
     cover_t *slot = &covers[0];
     for (int i = 0; i < COVERS && slot->image; i++) {
@@ -157,12 +164,21 @@ static void load_cover (int game) {
         if (oldest) {
             browser_grid_cover_free(oldest->image);
             oldest->image = NULL;
+            return;
         }
-        return;
+        if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
+            if (ui_components_boxart_forget_oldest()) {
+                return;
+            }
+            view_load_rom_free_prepared();
+            if (!memory_is_free(COVER_BYTES + FREE_BYTES_MIN)) {
+                return;
+            }
+        }
     }
     // The read goes on while the next frame is drawn.
     *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(library_index_text(library_index_get(game)->path)) };
-    if (!slot->image && colors && !cover_pack_is_waiting() && memory_is_free(COVER_BYTES)) {
+    if (!slot->image && colors && cover_pack_is_missing()) {
         colors[game] = NO_COVER;
     }
 }
@@ -170,11 +186,24 @@ static void load_cover (int game) {
 static int favorites[FAVORITES_COUNT];
 static int favorite_count = 0;      // How many of them were looked up
 
-/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
+static void find_favorite (const menu_t *menu, int i) {
+    const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[i];
+    favorites[i] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
+}
+
+/** One of them in each frame, as the library can change too. All of them after a change, so that it is seen at once. */
 static void find_favorites (const menu_t *menu) {
     static int at = 0;
-    const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[at];
-    favorites[at] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
+    static uint32_t changes = 0;
+    if (changes != menu->bookkeeping.favorite_changes) {
+        changes = menu->bookkeeping.favorite_changes;
+        for (int i = 0; i < FAVORITES_COUNT; i++) {
+            find_favorite(menu, i);
+        }
+        favorite_count = FAVORITES_COUNT;
+        return;
+    }
+    find_favorite(menu, at);
     favorite_count = MAX(favorite_count, at + 1);
     at = (at + 1) % FAVORITES_COUNT;
 }
@@ -188,12 +217,31 @@ bool look_is_favorite (int game) {
     return false;
 }
 
+static int play_count = 0;
+
+int look_play_count (void) {
+    return play_count;
+}
+
+static void count_plays (const playtime_db_t *playtime) {
+    static uint32_t entries = 0;
+    if (entries == playtime->count) {
+        return;
+    }
+    entries = playtime->count;
+    play_count = 0;
+    for (uint32_t i = 0; i < entries; i++) {
+        play_count += playtime->entries[i].play_count;
+    }
+}
+
 void look_poll (menu_t *menu) {
     if (!look_active) {
         return;
     }
     look_rows_poll(!menu_is_tab(menu->mode));
     find_favorites(menu);
+    count_plays(&menu->playtime);
     cover_pack_open(menu->storage_prefix);
     if (color_count != library_index_count()) {
         // The numbers of the games are different now.

@@ -170,7 +170,7 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time);
+    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time, &menu->after_game_seconds);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);

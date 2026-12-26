@@ -134,6 +134,7 @@ typedef struct {
 
     time_t current_time;
     bool after_game;                    /**< A game ran before this start of the menu */
+    uint32_t after_game_seconds;        /**< How long */
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;
@@ -180,6 +181,7 @@ typedef struct {
         rom_info_t rom_info;
         path_t *disk_path;          /**< Disk to open, NULL for the selected file of the browser */
         disk_slots_t disk_slots;
+        path_t *emulated_path;      /**< Game to open for an emulator */
         int32_t load_history_id;
         int32_t load_favorite_id;
         menu_mode_t back_mode;

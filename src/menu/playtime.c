@@ -403,7 +403,8 @@ void playtime_save_if_dirty (playtime_db_t *db) {
     }
 }
 
-bool playtime_finalize_active (playtime_db_t *db, time_t now) {
+bool playtime_finalize_active (playtime_db_t *db, time_t now, uint32_t *session) {
+    *session = 0;
     if (!db || now < 0) {
         return false;
     }
@@ -428,6 +429,7 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
                 }
                 entry->total_seconds += (uint64_t)seconds;
                 entry->last_session_seconds = (uint64_t)seconds;
+                *session = active ? seconds : 0;     // What to say about the game that just ended
                 entry->last_played = (int64_t)now;
                 playtime_push_recent_session(entry, (uint64_t)seconds, (int64_t)now);
                 changed = true;
@@ -450,6 +452,7 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
                 uint64_t delta = (uint64_t)(now - entry->active_start);
                 entry->total_seconds += delta;
                 entry->last_session_seconds = delta;
+                *session = delta;
                 playtime_push_recent_session(entry, delta, (int64_t)now);
                 changed = true;
             }

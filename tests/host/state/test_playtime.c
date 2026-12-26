@@ -2,6 +2,7 @@
 #include "host.h"
 #include "menu/playtime.h"
 
+static uint32_t session;    // seconds of the game that just ended
 static uint32_t tracker[4]; // active, ROM hash, seconds; indexed by setting id
 
 flashcart_err_t flashcart_get_setting_u32 (uint32_t id, uint32_t *value) {
@@ -49,7 +50,7 @@ static void test_unreadable_list (void) {
     // The menu starts and can't read the list. Its own time doesn't count, and neither does a game started now.
     break_file("playtime.ini");
     playtime_load(&db);
-    CHECK(playtime_finalize_active(&db, 1700000200));
+    CHECK(playtime_finalize_active(&db, 1700000200, &session));
     time_passes(1000);
     playtime_start_session(&db, "sd:/b=c.z64", 1700000300);
     time_passes(2000);
@@ -59,12 +60,12 @@ static void test_unreadable_list (void) {
     remove("playtime.ini");
     write_file("playtime.ini", list);
     playtime_load(&db);
-    playtime_finalize_active(&db, 1700000400);
+    playtime_finalize_active(&db, 1700000400, &session);
     CHECK(db.entries[0].total_seconds == 150 && db.entries[1].total_seconds == 7);
     CHECK(tracker[1] == 0 && tracker[2] == 0 && tracker[3] == 0);
     time_passes(1000);
     playtime_load(&db);
-    CHECK(!playtime_finalize_active(&db, 1700000500) && db.entries[0].total_seconds == 150);
+    CHECK(!playtime_finalize_active(&db, 1700000500, &session) && db.entries[0].total_seconds == 150);
     free(list);
     playtime_free(&db);
 }
@@ -78,24 +79,24 @@ static void test_late_save (void) {
     time_passes(50);
     playtime_load(&db);
     fill_card("playtime.ini");
-    playtime_finalize_active(&db, 1700000200);
+    playtime_finalize_active(&db, 1700000200, &session);
     time_passes(1000);
     CHECK(tracker[3] == 50 && db.entries[0].total_seconds == 150);
     playtime_save_if_dirty(&db);
     CHECK(tracker[2] == 0 && tracker[3] == 0);
     playtime_load(&db);
-    CHECK(!playtime_finalize_active(&db, 1700000300) && db.entries[0].total_seconds == 150);
+    CHECK(!playtime_finalize_active(&db, 1700000300, &session) && db.entries[0].total_seconds == 150);
 
     // Or the next game starts first
     playtime_start_session(&db, "sd:/a.z64", 1700000400);
     time_passes(5);
     playtime_load(&db);
     fill_card("playtime.ini");
-    playtime_finalize_active(&db, 1700000500);
+    playtime_finalize_active(&db, 1700000500, &session);
     playtime_start_session(&db, "sd:/b=c.z64", 1700000600);
     time_passes(20);
     playtime_load(&db);
-    playtime_finalize_active(&db, 1700000700);
+    playtime_finalize_active(&db, 1700000700, &session);
     CHECK(db.entries[0].total_seconds == 155 && db.entries[1].total_seconds == 27);
     playtime_free(&db);
     remove("playtime.ini");
@@ -128,12 +129,13 @@ int main (void) {
     tracker[3] = 50;
     fill_card("playtime.ini");
     playtime_load(&db);
-    playtime_finalize_active(&db, 1700000200);
+    playtime_finalize_active(&db, 1700000200, &session);
     CHECK(tracker[3] == 50);
     playtime_load(&db);
     CHECK(db.entries[0].total_seconds == 100);
-    CHECK(!playtime_finalize_active(&db, 1700000200));  // The game was before the start that could not save it
-    CHECK(!playtime_finalize_active(&db, 1700000200));
+    CHECK(!playtime_finalize_active(&db, 1700000200, &session));  // The game was before the start that could not save it
+    CHECK(!playtime_finalize_active(&db, 1700000200, &session));
+    CHECK(session == 0);
     playtime_load(&db);
     CHECK(tracker[1] == 0 && db.entries[0].total_seconds == 150);
 
@@ -146,7 +148,7 @@ int main (void) {
     tracker[1] = 1;
     tracker[2] = 5;
     tracker[3] = 50;
-    playtime_finalize_active(&db, 1700000300);
+    playtime_finalize_active(&db, 1700000300, &session);
     CHECK(tracker[1] == 0 && tracker[2] == 5 && tracker[3] == 50);
     tracker[2] = tracker[3] = 0;
     remove("playtime.ini");

@@ -63,6 +63,17 @@ int main (void) {
     bookkeeping_load(&books);
     CHECK(books.history_items[0].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY);
 
+    // A game for an emulator keeps its type. Favorites of an earlier version have the type of an N64 game.
+    path_t *nes = path_create("sd:/NES/c.nes");
+    bookkeeping_history_add(&books, nes, NULL, BOOKKEEPING_TYPE_EMULATED);
+    path_free(nes);
+    bookkeeping_load(&books);
+    CHECK(books.history_items[0].bookkeeping_type == BOOKKEEPING_TYPE_EMULATED);
+    CHECK(strcmp(path_get(books.history_items[0].primary_path), "sd:/NES/c.nes") == 0);
+    write_file("history.ini", "[favorite]\n0_primary_path=sd:/a.GB\n0_game_id=ABCD-00-0000000000000000\n0_type=1\n");
+    bookkeeping_load(&books);
+    CHECK(books.favorite_items[0].bookkeeping_type == BOOKKEEPING_TYPE_EMULATED && books.favorite_items[0].game_id[0] == '\0');
+
     free_list(books.history_items, HISTORY_COUNT);
     free_list(books.favorite_items, FAVORITES_COUNT);
     return 0;

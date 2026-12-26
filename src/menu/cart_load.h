@@ -78,6 +78,9 @@ typedef enum {
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
 
+/** @brief Name of the file of an emulator in /menu/emulators. */
+const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type);
+
 /**
  * @brief Path of the file that is loaded for the chosen ROM. That can be a mod.
  *

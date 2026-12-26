@@ -82,6 +82,8 @@ SRCS = \
 	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
+	menu/game_type.c \
+	menu/time_text.c \
 	menu/hdmi.c \
 	menu/image_bands.c \
 	menu/library_check.c \
@@ -106,6 +108,7 @@ SRCS = \
 	menu/mp3_player.c \
 	menu/name_match.c \
 	menu/native_image.c \
+	menu/own_background.c \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
