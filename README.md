@@ -101,6 +101,8 @@ The third look is **Classic**. It has 13 color themes, background pictures, and 
 | --- | --- |
 | <img src="docs/images/themes.webp" alt="The settings. The colors of the menu change while the cursor moves through the names of the themes."> | <img src="docs/images/music.webp" alt="The music player with a waveform and the position in the song."> |
 
+<p align="center"><img src="docs/images/all-themes.webp" width="640" alt="The same list of games in all 13 color themes, each with its name."></p>
+
 Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract Mode with boxes from your library, Living Gradient, Mystify, and DVD Logo.
 
 | 3D Pipes | Attract Mode |
