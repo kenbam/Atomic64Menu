@@ -4,9 +4,13 @@
  * @ingroup menu
  */
 
+#include <stddef.h>
+
 #include "damage.h"
 
 #define EXTRA_PIXELS    (2000)      // What setting up another area costs, about
+#define BANDS_MAX       (DAMAGE_AREAS_MAX / 2)
+#define BAND_EXTRA_PIXELS   (400)
 
 static int size (const area_t *area) {
     return (area->x1 - area->x0) * (area->y1 - area->y0);
@@ -95,4 +99,63 @@ void damage_find (damage_t *damage, const drawn_t *before, int before_count, con
     while (j < after_count) {
         damage_add(damage, after[j++].area);
     }
+}
+
+/** A part of the height, where everything from x0 up to x1 is covered. */
+typedef struct {
+    int y0, y1, x0, x1;
+} band_t;
+
+static void add_band (band_t *bands, int *count, band_t band) {
+    band_t *last = *count > 0 ? &bands[*count - 1] : NULL;
+    if (last) {
+        int x0 = band.x0 > last->x0 ? band.x0 : last->x0, x1 = band.x1 < last->x1 ? band.x1 : last->x1;
+        x1 = x1 > x0 ? x1 : x0;
+        int extra = ((last->x1 - last->x0 - (x1 - x0)) * (last->y1 - last->y0)) + ((band.x1 - band.x0 - (x1 - x0)) * (band.y1 - band.y0));
+        if (extra <= BAND_EXTRA_PIXELS || *count == BANDS_MAX) {
+            *last = (band_t) { last->y0, band.y1, x0, x1 };
+            return;
+        }
+    }
+    bands[(*count)++] = band;
+}
+
+int damage_uncovered (area_t area, const area_t *covers, int count, area_t *out) {
+    band_t bands[BANDS_MAX];
+    int band_count = 0;
+    for (int y = area.y0; y < area.y1;) {
+        // Up to the next edge the same areas cover it.
+        band_t band = { y, area.y1, area.x0, area.x0 };
+        for (int i = 0; i < count; i++) {
+            const area_t *cover = &covers[i];
+            if (cover->y0 > y) {
+                band.y1 = cover->y0 < band.y1 ? cover->y0 : band.y1;
+            } else if (cover->y1 > y) {
+                band.y1 = cover->y1 < band.y1 ? cover->y1 : band.y1;
+                int x0 = cover->x0 > area.x0 ? cover->x0 : area.x0, x1 = cover->x1 < area.x1 ? cover->x1 : area.x1;
+                if (x1 - x0 > band.x1 - band.x0) {
+                    band.x0 = x0;
+                    band.x1 = x1;
+                }
+            }
+        }
+        add_band(bands, &band_count, band);
+        y = band.y1;
+    }
+
+    int found = 0;
+    for (int i = 0; i < band_count; i++) {
+        const band_t *band = &bands[i];
+        if (band->x0 >= band->x1) {
+            out[found++] = (area_t) { area.x0, band->y0, area.x1, band->y1 };
+            continue;
+        }
+        if (band->x0 > area.x0) {
+            out[found++] = (area_t) { area.x0, band->y0, band->x0, band->y1 };
+        }
+        if (band->x1 < area.x1) {
+            out[found++] = (area_t) { band->x1, band->y0, area.x1, band->y1 };
+        }
+    }
+    return found;
 }
