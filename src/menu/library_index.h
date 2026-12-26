@@ -44,7 +44,7 @@ typedef struct {
     uint32_t series;
     uint8_t month;          /**< When it came out, 1 to 12, or 0 if unknown */
     uint8_t day;            /**< 1 to 31, or 0 if unknown */
-    uint16_t flags;         /**< LIBRARY_DEVELOPER_UNKNOWN: library_game_t has the publisher in its place */
+    uint16_t flags;         /**< LIBRARY_DEVELOPER_UNKNOWN: library_game_t has the publisher in its place. The other bits are free. */
 } library_facts_t;
 
 /** @brief Read the file. Without a good one, the library is empty. After many read errors, library_check_poll() reads the rest later. */

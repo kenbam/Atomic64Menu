@@ -17,13 +17,14 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
 from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
 from game_texts import GameTexts      # noqa: E402
+from save_file import save_file       # noqa: E402
 
 # Same as in library_index.c
-MAGIC = 0x4C494232      # "LIB2"
+MAGIC = 0x4C494231      # "LIB1"
 SIMILAR = 8
 RECORD = struct.Struct('>QQIIIIIHH4sBBBB' + 'H' * SIMILAR)
 FACTS = struct.Struct('>IIIBBH')
-HEADER = struct.Struct('>IIII')
+HEADER = struct.Struct('>IHHII')
 NONE = 0xFFFF
 DEVELOPER_UNKNOWN = 1
 
@@ -196,7 +197,7 @@ def write_index(games, similar):
     checksum = 0x811C9DC5
     for word, in struct.iter_unpack('>I', body):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
-    return HEADER.pack(MAGIC, len(games), len(strings), checksum) + body
+    return HEADER.pack(MAGIC, FACTS.size, len(games), len(strings), checksum) + body
 
 
 def build(card_root, overlays):
@@ -239,9 +240,7 @@ def main():
 
     output = arguments.output or os.path.join(arguments.card, 'menu', 'library.idx')
     data = write_index(games, similar)
-    with open(output + '.tmp', 'wb') as f:
-        f.write(data)
-    os.replace(output + '.tmp', output)
+    save_file(output, data)
     print(f'{output}: {len(games)} games, {sum(g.best is g for g in games)} without other versions, {len(data)} bytes')
     for game in games:
         if not game.known:

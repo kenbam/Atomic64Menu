@@ -30,7 +30,7 @@ def rom(code, check_code, order='big'):
 
 
 def read(data):
-    magic, count, text_size, checksum = tool.HEADER.unpack_from(data)
+    magic, facts_size, count, text_size, checksum = tool.HEADER.unpack_from(data)
     assert magic == tool.MAGIC and len(data) == 16 + (64 + 16) * count + text_size
     texts = data[16 + (64 + 16) * count:]
     text = lambda offset: texts[offset:texts.index(b'\0', offset)].decode()  # noqa: E731

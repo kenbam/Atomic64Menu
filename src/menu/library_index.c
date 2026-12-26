@@ -4,6 +4,7 @@
  * @ingroup menu
  *
  * The file has a header, the games sorted by key, the facts in the same order, and the texts. All numbers are big endian.
+ * A newer tool can write more after the facts of each game. This menu skips it.
  */
 
 #include <errno.h>
@@ -19,16 +20,17 @@
 #include "utils/hash.h"
 
 #define INDEX_FILE      "menu/library.idx"
-#define INDEX_MAGIC     (0x4C494232)    /**< "LIB2" */
-#define OLD_INDEX_MAGIC (0x4C494231)    /**< "LIB1" has no facts */
+#define INDEX_MAGIC     (0x4C494231)    /**< "LIB1" */
 #define MAX_GAMES       (8192)
+#define MAX_FACTS_SIZE  (64)
 #define MAX_TEXT_SIZE   (1024 * 1024)
 #define CHUNK_SIZE      (32 * 1024)
 #define MAX_ERRORS      (8)             /**< When the menu starts. After that, the rest is read while it runs. */
 
 typedef struct {
     uint32_t magic;
-    uint32_t count;
+    uint16_t facts_size;    /**< Of one game. 0 in the files of older tools, which have none. */
+    uint16_t count;
     uint32_t text_size;
     uint32_t checksum;      /**< Of everything after the header */
 } header_t;
@@ -36,7 +38,8 @@ typedef struct {
 _Static_assert(sizeof(library_game_t) == 64 && sizeof(library_facts_t) == 16, "Same size as in the file");
 
 static library_game_t *games = NULL;    // The texts follow in the same allocation
-static const library_facts_t *facts = NULL;     // NULL if the file has none
+static const uint8_t *facts = NULL;     // NULL if the file has none
+static size_t facts_size = 0;
 static const char *texts = NULL;
 static int game_count = 0;
 
@@ -53,12 +56,8 @@ static uint32_t get_checksum (const uint32_t *words, size_t count) {
     return checksum;
 }
 
-static bool has_facts (const header_t *header) {
-    return header->magic == INDEX_MAGIC;
-}
-
 static size_t texts_offset (const header_t *header) {
-    return header->count * (sizeof(library_game_t) + (has_facts(header) ? sizeof(library_facts_t) : 0));
+    return header->count * (sizeof(library_game_t) + header->facts_size);
 }
 
 static bool facts_are_valid (const library_facts_t *entry, const header_t *header) {
@@ -122,7 +121,9 @@ static bool read_part (void *data, size_t size) {
 }
 
 static bool header_is_valid (const header_t *header) {
-    return (header->magic == INDEX_MAGIC || header->magic == OLD_INDEX_MAGIC) && header->count > 0 && header->count <= MAX_GAMES
+    bool facts_fit = header->facts_size == 0 || (header->facts_size >= sizeof(library_facts_t)
+        && header->facts_size <= MAX_FACTS_SIZE && header->facts_size % sizeof(uint32_t) == 0);
+    return header->magic == INDEX_MAGIC && facts_fit && header->count > 0 && header->count <= MAX_GAMES
         && header->text_size > 0 && header->text_size <= MAX_TEXT_SIZE && header->text_size % sizeof(uint32_t) == 0;
 }
 
@@ -186,14 +187,15 @@ static void finish_loading (size_t size) {
     for (uint32_t i = 0; valid && i < header->count; i++) {
         valid = game_is_valid(&loading.games[i], header);
     }
-    const library_facts_t *loaded_facts = has_facts(header) ? (const library_facts_t *)&loading.games[header->count] : NULL;
+    const uint8_t *loaded_facts = header->facts_size ? (const uint8_t *)&loading.games[header->count] : NULL;
     for (uint32_t i = 0; valid && loaded_facts && i < header->count; i++) {
-        valid = facts_are_valid(&loaded_facts[i], header);
+        valid = facts_are_valid((const library_facts_t *)&loaded_facts[i * header->facts_size], header);
     }
     if (valid) {
         games = loading.games;
         game_count = header->count;
         facts = loaded_facts;
+        facts_size = header->facts_size;
         texts = (const char *)games + texts_offset(header);
         loading.games = NULL;
         name_disks();
@@ -264,7 +266,7 @@ const library_game_t *library_index_get (int game) {
 }
 
 const library_facts_t *library_index_get_facts (int game) {
-    return facts ? &facts[game] : NULL;
+    return facts ? (const library_facts_t *)&facts[game * facts_size] : NULL;
 }
 
 const char *library_index_text (uint32_t offset) {

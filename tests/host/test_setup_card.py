@@ -92,7 +92,7 @@ def test_first_run(test):
         write(test.path(name), data)
     before = all_files(test.card)
     text = test.run('--pictures', test.pictures, '--dry-run')
-    assert 'Nothing was changed' in text and all_files(test.card) == before
+    assert 'Nothing was changed' in text and 'is on the card' not in text and all_files(test.card) == before
 
     text = test.run('--pictures', test.pictures, '--cheats', test.cheats)
     after = all_files(test.card)
@@ -109,7 +109,7 @@ def test_first_run(test):
     assert struct.unpack_from('>II', after['menu/metadata/N/T/T/E/boxart_front.png'], 16) == (158, 105)
     covers = read_pack(after['menu/covers.pack'])
     assert covers.keys() == {key(name) for name in own if name.endswith(('z64', 'v64', 'n64')) and name.split('/')[0] != 'Homebrew'}
-    assert after['menu/library.idx'][:4] == b'LIB2' and 'Playlists/Start Here.m3u' in after
+    assert after['menu/library.idx'][:6] == b'LIB1\0\x10' and 'Playlists/Start Here.m3u' in after
     assert 'Playlists/Surprise Me.m3u' in after and 'Playlists/Story Night.m3u' not in after     # None of its games
     # Only the copy has no cheats yet.
     assert b'8033B21D 0064' in after['New Folder/kart copy.datel.txt'] and 'Pok\u00e9mon/K\u00e4rt (Japan).datel.txt' not in after
@@ -131,13 +131,13 @@ def test_second_run(test):
     assert read(test.path('Playlists/Couch Party Night.m3u')) == b'/kart.z64\n' and not os.path.exists(test.path('Playlists/Start Here.m3u'))
     assert key('later.z64') in read_pack(read(test.path('menu/covers.pack')))
 
-    # Texts that somebody else packed are kept.
+    # Texts that somebody else packed stay, until the user deletes the file.
     ours, packed = read(test.path('menu/texts.pack')), text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Packed.'}})
-    for number, name in enumerate(('menu/texts-before.pack', 'menu/texts-before-2.pack')):
-        write(test.path('menu/texts.pack'), packed)
-        assert name in test.run()
-        assert read(test.path(name)) == packed and read(test.path('menu/texts.pack')) == ours
-    assert 'texts-before' not in test.run()
+    write(test.path('menu/texts.pack'), packed)
+    for _ in range(2):
+        assert 'texts.pack is not from this tool' in test.run() and read(test.path('menu/texts.pack')) == packed
+    os.remove(test.path('menu/texts.pack'))
+    assert 'texts.pack' not in test.run() and read(test.path('menu/texts.pack')) == ours
 
     # Another menu is kept once, a newer one replaces ours.
     write(test.path('sc64menu.n64'), rom('NOLD', 8))
@@ -157,9 +157,10 @@ def test_stopped(test):
 
     def stopping_put(card, relative, data):
         nonlocal left
-        left -= 1
-        if left == 0 and relative != 'menu/setup.json':
-            raise KeyboardInterrupt
+        if relative != 'menu/setup.json':
+            left -= 1
+            if left == 0:
+                raise KeyboardInterrupt
         put(card, relative, data)
     SetupCard.put = stopping_put
     for stop in range(1, 9):

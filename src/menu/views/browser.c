@@ -1234,9 +1234,7 @@ static bool smart_scan_ask_library(void) {
     #define COPY(field, text) strlcpy(rom_info->metadata.field, library_index_text(text), sizeof(rom_info->metadata.field))
     COPY(name, game->title);
     COPY(author, facts->publisher);
-    if (!(facts->flags & LIBRARY_DEVELOPER_UNKNOWN)) {
-        COPY(developer, game->developer);
-    }
+    COPY(developer, facts->flags & LIBRARY_DEVELOPER_UNKNOWN ? 0 : game->developer);
     COPY(genre, facts->genres);
     COPY(series, facts->series);
     #undef COPY
