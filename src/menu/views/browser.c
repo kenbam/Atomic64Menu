@@ -2262,6 +2262,7 @@ static bool load_directory (menu_t *menu) {
 
 static bool reload_directory (menu_t *menu) {
     browser_history_clear();
+    smart_results_clear();
     view_load_rom_forget(menu);
 
     if (menu->browser.playlist || menu->browser.archive) {
@@ -2269,7 +2270,6 @@ static bool reload_directory (menu_t *menu) {
         return false;
     }
 
-    smart_results_clear();
     int selected = menu->browser.selected;
 
     if (load_directory(menu)) {
@@ -2376,7 +2376,9 @@ static bool select_file (menu_t *menu, path_t *file) {
         return true;
     }
 
+    // The file may be new, for example extracted from an archive.
     browser_history_clear();
+    smart_results_clear();
     path_free(menu->browser.directory);
     menu->browser.directory = path_clone(target_file);
     path_pop(menu->browser.directory);
