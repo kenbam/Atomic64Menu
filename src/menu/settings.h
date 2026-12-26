@@ -153,7 +153,7 @@ void settings_init (char *path);
 void settings_load (settings_t *settings);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
-/** @brief Save a second after the last change or button. It takes about 100 ms, a scrolling list would stop. */
+/** @brief Save a second after the last change or button, 5 seconds after the change at the latest. A scrolling list stops for about 100 ms. */
 void settings_save_soon (void);
 /** @brief Change a text. Without memory it stays as it was. */
 void settings_set_string (char **setting, const char *value);

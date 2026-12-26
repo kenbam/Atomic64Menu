@@ -43,7 +43,7 @@ int main (void) {
     reset_type = RESET_COLD;
     settings_load(&settings);
     CHECK(settings.tonight_players == 0);
-    settings_poll(&settings, true);
+    settings_poll(&settings, false, true);
     reset_type = RESET_WARM;
     settings_load(&settings);
     CHECK(settings.tonight_players == 0);
@@ -68,6 +68,20 @@ int main (void) {
     now_us += 200000;
     settings_poll(&settings, false, false);
     char *after = read_file("config.ini");
+    // Someone who never stops pressing buttons
+    settings.screensaver_wait_seconds = 90;
+    settings_save_soon();
+    for (int i = 0; i < 49; i++) {
+        now_us += 100000;
+        settings_poll(&settings, true, false);
+    }
+    CHECK(file_is("config.ini", after));
+    now_us += 200000;
+    settings_poll(&settings, true, false);
+    CHECK(!file_is("config.ini", after));
+    settings.screensaver_wait_seconds = 300;
+    settings_save(&settings);
+    CHECK(file_is("config.ini", after));
     CHECK(strcmp(before, after) != 0);
     settings.soundfx_enabled = !settings.soundfx_enabled;
     settings_save_soon();
