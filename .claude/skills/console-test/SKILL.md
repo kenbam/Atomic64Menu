@@ -44,7 +44,8 @@ It stops when a game is loaded, because the memory belongs to the game then.
 - `console.py` marks the ROM, and a test build then drops all writes to the card. Only set `CARD_WRITES=1` for a test
   of saving that uses its own files.
 - Never write the firmware of the SC64. Ask first before changing files on its card.
-- Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
+- Don't start games from the card. `A` means Play on the page of a game, in the 3D view, and `Start` on the cheats screen, so run a new
+  script in the emulator first and look at every picture. It adds to the owner's play time and history. If a test needs a start, save
   `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
 - Back up a Controller Pak before a test writes to it.
 - `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.
