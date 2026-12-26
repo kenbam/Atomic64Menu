@@ -154,6 +154,17 @@ static void test_cut_save (void) {
         CHECK(db.entries[0].total_seconds == 150);
     }
 
+    // A damaged line doesn't stand for a session.
+    write_file("playtime.ini", "[stats]\ncount=1\ntracker=0000000a\n0_path=sd:/a.z64\n0_game_id=ID-a.z64\n0_total=100\n");
+    tracker[1] = 0;
+    tracker[2] = 10;
+    tracker[3] = 0;
+    playtime_load(&db);
+    playtime_finalize_active(&db, NULL, 1700000350, &session);
+    CHECK(tracker[2] == 10 && db.count == 1 && db.entries[0].total_seconds == 100);
+    db.entries[0].total_seconds = 150;
+    CHECK(playtime_save(&db));
+
     // The same game for the same time is a new session.
     playtime_start_session(&db, "sd:/a.z64", 1700000400);
     time_passes(50);

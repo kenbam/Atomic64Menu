@@ -271,7 +271,12 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
     line[strcspn(line, "\r\n")] = '\0';
 
     // Older versions of the menu skip this line.
-    if (sscanf(line, "tracker=%" SCNx32 " %" SCNu32, &counted_hash, &counted_seconds) == 2) {
+    if (strncmp(line, "tracker=", 8) == 0) {
+        uint32_t rom_hash, seconds;
+        if (sscanf(line + 8, "%" SCNx32 " %" SCNu32, &rom_hash, &seconds) == 2) {
+            counted_hash = rom_hash;
+            counted_seconds = seconds;
+        }
         return;
     }
 
