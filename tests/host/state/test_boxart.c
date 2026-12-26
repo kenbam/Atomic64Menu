@@ -19,6 +19,9 @@ typedef enum {
     IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_BACK,
 } file_image_type_t;
 typedef struct { char *path; surface_t *image; bool loading, try_again; } component_boxart_t;
+typedef struct {
+    uint64_t check_code; char game_code[4], title[21]; file_image_type_t image; int step; char *directory; bool failed;
+} boxart_search_t;
 typedef struct { int x, y, width, height; } component_rect_t;
 typedef struct { int unused; } async_file_t;
 typedef enum { BACKGROUND_READ_RUNNING, BACKGROUND_READ_DONE, BACKGROUND_READ_ERROR } background_read_state_t;
