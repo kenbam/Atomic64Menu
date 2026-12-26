@@ -109,14 +109,18 @@ static void draw (menu_t *menu, surface_t *d) {
 
         ui_components_title_draw(title);
 
+        // neon64 only saves on request
+        bool needs_save_by_hand = emu_type == CART_LOAD_EMU_TYPE_NES && !problem[0];
+
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "%s game\n\n^%02X%s%s^%02X%s%s",
+            "%s game\n\n^%02X%s%s^%02X%s%s^%02X%s",
             format_emulator_name(emu_type), STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT, played,
-            favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : ""
+            favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : "",
+            STL_GRAY, needs_save_by_hand ? "\n\nTo keep your progress, hold L and R\nin the game and choose Save before\nyou turn the N64 off." : ""
         );
         if (boxart) {
             ui_components_boxart_draw(boxart);
