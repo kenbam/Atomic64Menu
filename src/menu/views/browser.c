@@ -27,6 +27,7 @@
 #include "../browser_history.h"
 #include "../browser_search.h"
 #include "../menu_paths.h"
+#include "../read_ahead.h"
 #include "../sound.h"
 #include "../ui_clock.h"
 
@@ -2648,13 +2649,16 @@ static void prepare_page (menu_t *menu) {
         selected_at = ui_clock_ticks();
     }
     if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
+        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
         return;
     }
 
     char *path = browser_entry_path(menu, menu->browser.selected);
     if (path) {
-        view_load_rom_prepare(menu, path);
+        // The browser has just read the directory itself, except for the games of a playlist.
+        if (!entry->path || read_ahead_directory(path)) {
+            view_load_rom_prepare(menu, path);
+        }
         free(path);
     }
 }
