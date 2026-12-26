@@ -26,6 +26,7 @@ static char *convert_error_message (png_err_t err) {
     switch (err) {
         case PNG_ERR_OUT_OF_MEM: return "There is not enough memory to show this picture.\n\nMake it smaller.";
         case PNG_ERR_NO_FILE: return "This picture can't be opened.\n\nCopy it to the SD card again.";
+        case PNG_ERR_READ: return "The SD card couldn't be read.\n\nOpen the picture again.";
         default: return "This picture can't be shown.\n\nUse a PNG of 640 x 480 or smaller.";
     }
 }
