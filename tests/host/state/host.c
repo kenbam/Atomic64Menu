@@ -110,3 +110,5 @@ int dir_findfirst (const char *path, dir_t *dir) {
     dir->d_cookie = opendir(path);
     return dir->d_cookie ? dir_findnext(path, dir) : -2;
 }
+
+void sound_poll_if_low (void) {}
