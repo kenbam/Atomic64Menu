@@ -20,6 +20,7 @@
 #include "flashcart/sector_cache.h"
 #include "fonts.h"
 #include "hdmi.h"
+#include "game_texts.h"
 #include "library_index.h"
 #include "look.h"
 #include "menu_files.h"
@@ -69,6 +70,7 @@ extern int __boot_tvtype;
 
 static bool interlaced = true;
 static bool look_failed = false;
+static bool told_safe_start = false;
 static bool told_unreadable = false;
 
 #ifdef TEST_LOOK_SWITCHES
@@ -85,21 +87,26 @@ static void test_look_switches (void) {
 }
 #endif
 
+static bool use_look (menu_t *menu) {
+    return look_use(menu->safe_start ? 0 : menu->settings.look, menu->safe_start ? 0 : menu->settings.ui_theme);
+}
+
 void menu_apply_settings (menu_t *menu) {
     settings_t *settings = &menu->settings;
     if (settings->ui_theme < 0 || settings->ui_theme >= ui_components_theme_count()) {
         settings->ui_theme = 0;
     }
     // Sets the theme too
-    if (!look_use(settings->look, settings->ui_theme)) {
+    if (!use_look(menu)) {
         settings->look = 0;
         look_failed = look_can_change();
     }
     ui_components_set_text_panel(settings->text_panel_enabled, settings->text_panel_alpha);
-    ui_components_background_set_visualizer(settings->background_visualizer_enabled);
+    bool visualizer = settings->background_visualizer_enabled && !menu->safe_start;
+    ui_components_background_set_visualizer(visualizer);
     ui_components_background_set_visualizer_style(settings->background_visualizer_style);
     ui_components_background_set_visualizer_intensity(settings->background_visualizer_intensity);
-    sound_bgm_meter_enable(settings->background_visualizer_enabled);
+    sound_bgm_meter_enable(visualizer);
     ui_components_set_selected_row_shimmer(settings->selected_row_shimmer_enabled);
     sound_use_sfx(settings->soundfx_enabled);
     if (settings->browser_sort_mode < BROWSER_SORT_CUSTOM || settings->browser_sort_mode > BROWSER_SORT_ZA) {
@@ -108,6 +115,17 @@ void menu_apply_settings (menu_t *menu) {
     if (settings->browser_random_mode < 0 || settings->browser_random_mode > 4) {
         settings->browser_random_mode = 0;
     }
+}
+
+/** START is taken by the autoload. */
+static bool is_z_held (void) {
+    joypad_poll();
+    JOYPAD_PORT_FOREACH (port) {
+        if (joypad_get_buttons(port).z) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -132,14 +150,22 @@ static void menu_init (boot_params_t *boot_params) {
     }
 
     joypad_init();
+    // Before anything that the player put on the card is read
+    menu->safe_start = is_z_held();
     timer_init();
     rtc_init();
     rspq_init();
     rdpq_init();
+#ifdef RDP_CHECK
+    rdpq_debug_start();
+#endif
     dfs_init(DFS_DEFAULT_LOCATION);
     menu_files_init();
 
     actions_init();
+    if (menu->safe_start) {
+        actions_ignore_until_released(menu);
+    }
     sound_init();
 
     hdmi_clear_game_id();
@@ -177,15 +203,19 @@ static void menu_init (boot_params_t *boot_params) {
         menu->current_time, &menu->after_game_seconds);
     path_pop(path);
 
-    library_index_load(menu->storage_prefix);
+    if (!menu->safe_start) {
+        library_index_load(menu->storage_prefix);
+        game_texts_init(menu->storage_prefix);
+    }
     manuals_init(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
     save_history_init(menu->storage_prefix);
   
+    bool pal60 = menu->settings.pal60_enabled && !menu->safe_start;     // Not every TV shows it
     if (menu->settings.pal60_compatibility_mode) { // hardware VI mods that dont really understand the output
         tv_type = get_tv_type();
-        if (tv_type == TV_PAL && menu->settings.pal60_enabled) {
+        if (tv_type == TV_PAL && pal60) {
             // HACK: Set TV type to NTSC, so PAL console would output 60 Hz signal instead.
             __boot_tvtype = (int)TV_NTSC;
         }
@@ -203,17 +233,17 @@ static void menu_init (boot_params_t *boot_params) {
     // With a third buffer, a late frame does not cost a second one.
     display_init(resolution, DEPTH_16_BPP, is_memory_expanded() ? 3 : 2, GAMMA_NONE, interlaced ? FILTERS_DISABLED : FILTERS_RESAMPLE);
     // The PAL60 compatibility mode above reports NTSC, so this only applies without it.
-    if (menu->settings.pal60_enabled && get_tv_type() == TV_PAL) {
+    if (pal60 && get_tv_type() == TV_PAL) {
         vi_set_timing_preset(&VI_TIMING_PAL60);
     }
 
     path_push(path, MENU_CUSTOM_FONT_FILE);
-    fonts_init(path_get(path));
+    fonts_init(menu->safe_start ? NULL : path_get(path));
 #ifdef TEST_LOOK
     menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
     menu->settings.start_on = START_ON_FILES;
 #endif
-    if (!look_use(menu->settings.look, menu->settings.ui_theme)) {
+    if (!use_look(menu)) {
         menu->settings.look = 0;
         look_failed = look_can_change();
     }
@@ -222,7 +252,7 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_CACHE_DIRECTORY);
     directory_create(path_get(path));
     path_push(path, BACKGROUND_CACHE_FILE);
-    ui_components_background_init(path_get(path));
+    ui_components_background_init(path_get(path), !menu->safe_start);
     path_pop(path);
 
     // After fonts_init, which gives the text its first colors.
@@ -236,14 +266,17 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_free(path);
 
-    menu->browser.directory = path_init(menu->storage_prefix, menu->settings.default_directory);
+    menu->browser.directory = path_init(menu->storage_prefix, menu->safe_start ? "/" : menu->settings.default_directory);
     if (!directory_exists(path_get(menu->browser.directory))) {
         path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, "/");
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
-    debugf("N64FlashcartMenu debugging...\n");
+    debugf("%s starts\n", MENU_NAME);
+#ifdef RDP_CHECK
+    debugf("RDP_CHECK is on\n");
+#endif
 }
 
 typedef const struct {
@@ -427,7 +460,7 @@ void menu_run (boot_params_t *boot_params) {
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
-                if (!rom_preload_poll()) {
+                if (!rom_preload_poll() && !menu->safe_start) {
                     cover_pack_poll();
                 }
                 remote_end_frame();
@@ -491,6 +524,11 @@ void menu_run (boot_params_t *boot_params) {
                 menu_show_error(menu, "The time of your last game can't be saved.\n\nThe SD card may be full or write-protected. Until it works, games you start aren't counted.");
             }
         }
+        if (menu->safe_start && !told_safe_start && menu->mode == MENU_MODE_BROWSER && menu->next_mode == menu->mode) {
+            told_safe_start = true;
+            menu_show_message(menu, "Safe start: without your look, music and pictures.\n\nIf one of them stopped the menu, choose another one in the settings first. Then turn the N64 off and on.");
+            ui_components_actions_bar_set_note("Safe start");
+        }
         if (look_failed && menu->mode == MENU_MODE_BROWSER) {
             look_failed = false;
             menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
@@ -537,7 +575,7 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             // Last, while the CPU has nothing to do. The game comes first.
             view_manual_viewer_poll(menu);
-            if (!rom_preload_poll()) {
+            if (!rom_preload_poll() && !menu->safe_start) {
                 cover_pack_poll();
             }
             remote_end_frame();

@@ -73,6 +73,7 @@ static inline float fast_sinf(float x) {
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
 
 #define CACHE_CHUNK_SIZE        (32 * 1024)     // A cluster of most cards, read in one command
+#define SAVE_CHUNK_SIZE         (8 * 1024)      // One command. A slice can only end between two of these
 #define CACHE_SLICE_US          (5000)
 #define IMAGE_HEADER_SIZE       (NATIVE_IMAGE_HEADER_SIZE)     // cache_metadata_t is equally long
 
@@ -87,6 +88,7 @@ typedef struct {
     bool darkened;        /**< Loaded pixels already have the dark overlay. */
     bool is_main;         /**< It is the user's own background. */
     surface_t *image;     /**< Image being read. */
+    int waited;           /**< See sound_allows_card_work. */
     size_t done;          /**< Pixel bytes transferred so far. */
     char *path;           /**< File being written. For the user's own background, it gets the real name at the end. */
     uint32_t source_size; /**< Size of the PNG the written file was decoded from. */
@@ -108,6 +110,7 @@ typedef struct {
     float vis_caps[14];        /**< Peak hold caps. */
     uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
+    bool use_own;              /**< False after a safe start: the user's own background is never read. */
     bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
     bool save_failed;          /**< The user's own background is not on the card. */
     bool load_failed;          /**< The last temporary background can't be read. */
@@ -177,8 +180,8 @@ static size_t surface_size(const surface_t *image) {
 }
 
 /** @brief Size of the next transfer. Keeps every one after the first on a sector boundary. */
-static size_t next_chunk_size(size_t done, size_t total) {
-    size_t chunk = (done == 0) ? CACHE_CHUNK_SIZE - sizeof(cache_metadata_t) : CACHE_CHUNK_SIZE;
+static size_t next_chunk_size(size_t done, size_t total, size_t chunk_size) {
+    size_t chunk = (done == 0) ? chunk_size - sizeof(cache_metadata_t) : chunk_size;
     return (chunk < total - done) ? chunk : total - done;
 }
 
@@ -702,17 +705,21 @@ static void io_finish_save(bool ok) {
 
 /**
  * @brief Continue the cache read or write for a few milliseconds.
+ * @param now Somebody waits for the end of the save: write in large blocks, also while the music needs the time.
  */
-static void io_poll(void) {
+static void io_poll(bool now) {
     background_io_t *io = &background->io;
     uint64_t start_us = get_ticks_us();
 
     while (io->file && (get_ticks_us() - start_us) < CACHE_SLICE_US) {
         surface_t *image = io->saving ? background->image : io->image;
         size_t size = surface_size(image);
-        size_t chunk = next_chunk_size(io->done, size);
+        size_t chunk = next_chunk_size(io->done, size, io->saving && !now ? SAVE_CHUNK_SIZE : CACHE_CHUNK_SIZE);
 
         if (io->saving) {
+            if (!now && !sound_allows_card_work(&io->waited)) {
+                return;
+            }
             bool ok = (fwrite((uint8_t *)image->buffer + io->done, chunk, 1, io->file) == 1);
             io->done += chunk;
             if (!ok || io->done == size) {
@@ -747,13 +754,14 @@ static void io_poll(void) {
 /** The file is still being written from the image that is about to go. */
 static void finish_main_save(void) {
     while (background->io.file && background->io.saving && background->io.is_main) {
-        io_poll();
+        io_poll(true);
+        sound_poll_if_low();
     }
 }
 
 void ui_components_background_poll(void) {
     if (background && background->io.file) {
-        io_poll();
+        io_poll(false);
     }
 }
 
@@ -761,18 +769,20 @@ void ui_components_background_poll(void) {
  * @brief Initialize the background component and load from cache.
  *
  * @param cache_location Path to the cache file location.
+ * @param use_own Whether to show the user's own background.
  */
-void ui_components_background_init(char *cache_location) {
+void ui_components_background_init(char *cache_location, bool use_own) {
     if (!background) {
         background = calloc(1, sizeof(component_background_t));
         if (!background) {
             return;
         }
         background->cache_location = strdup(cache_location);
+        background->use_own = use_own;
         background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
         while (background->io.file) {
-            io_poll();
+            io_poll(true);
         }
     }
 }
@@ -829,6 +839,9 @@ static void io_start_save(char *path, bool is_main, uint32_t source_size) {
 }
 
 void ui_components_background_replace_image(surface_t *image) {
+    if (background) {
+        background->use_own = true;
+    }
     replace_image(image, true);
     ui_components_background_keep();
 }
@@ -845,6 +858,7 @@ void ui_components_background_keep(void) {
     io_cancel();
     release_main_image();
     background->image_is_main = true;
+    background->use_own = true;
     char *path = NULL;
     if (asprintf(&path, "%s.tmp", background->cache_location) < 0) {
         path = NULL;
@@ -1000,7 +1014,7 @@ void ui_components_background_reload_cache(void) {
     surface_t *image = NULL;
     bool darkened = true;
     FILE *f = NULL;
-    if (background->cache_location) {
+    if (background->cache_location && background->use_own) {
         f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
         if (!f) {
             darkened = false;

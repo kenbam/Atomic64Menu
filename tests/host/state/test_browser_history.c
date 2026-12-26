@@ -13,10 +13,11 @@ void folder_list_forget (void) {
 
 /** Every entry has a name of 99 characters. */
 static browser_screen_t make_screen (int entries, int selected) {
-    browser_screen_t screen = { calloc(entries, sizeof(entry_t)), entries, selected, BROWSER_SORT_ZA };
+    browser_screen_t screen = { calloc(entries, sizeof(entry_t)), NULL, entries, selected, BROWSER_SORT_ZA };
+    char name[100] = { 0 };
+    memset(name, 'x', 99);
     for (int i = 0; i < entries; i++) {
-        screen.list[i].name = calloc(1, 100);
-        memset(screen.list[i].name, 'x', 99);
+        screen.list[i].name = name_blocks_add(&screen.names, name);
         screen.list[i].path = (i % 2) ? strdup("sd:/x") : NULL;
     }
     return screen;
@@ -35,7 +36,7 @@ static int take (const char *path) {
     int selected = screen.selected;
     CHECK(screen.sort_mode == BROWSER_SORT_ZA && screen.list[selected].name[98] == 'x');
     browser_screen_free(&screen);
-    CHECK(!screen.list && !screen.entries);
+    CHECK(!screen.list && !screen.names && !screen.entries);
     return selected;
 }
 

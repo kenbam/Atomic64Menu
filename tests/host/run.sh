@@ -45,10 +45,22 @@ done
 for job in $jobs; do wait "$job"; done
 echo "ok test_save_history_cuts"
 
+python3 tests/host/test_projects_used.py
+echo "ok test_projects_used"
 python3 tests/host/test_make_library_index.py
 echo "ok test_make_library_index"
+python3 tests/host/test_text_pack.py
+echo "ok test_text_pack"
+python3 tests/host/test_cheat_lines.py
+echo "ok test_cheat_lines"
 python3 tests/host/test_make_cheat_files.py
 echo "ok test_make_cheat_files"
+python3 tests/host/test_setup_card.py
+echo "ok test_setup_card"
+python3 tests/host/test_make_box_pack.py
+echo "ok test_make_box_pack"
+python3 tests/host/test_correct_names.py
+echo "ok test_correct_names"
 python3 tests/host/test_make_manuals.py
 echo "ok test_make_manuals"
 python3 tests/host/test_choose_cheats.py

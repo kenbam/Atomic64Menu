@@ -4,7 +4,7 @@
 REPORT comes from make_cheat_files.py, CHEAT_FILES from choose_cheats.py. Starts every ROM below ROMS that has a cheat file
 through the menu, in the emulator, with all of its cheats on. It presses Start and A for a minute, takes pictures, and checks that
 the game still draws at the end and did not crash. When it doesn't, it halves the cheats until it knows which one is to blame.
-Results go to OUT/results.jsonl. Run it again to continue.
+Results go to OUT/results.jsonl. Run it again to continue, and to try the lists that changed.
 --keys names a file with other key presses for some games: {"check code": ["wait 60", ...]}
 """
 import argparse
@@ -93,6 +93,17 @@ def run(options, rom, check_code, cheats, keys, name):
     return float(last[1]) > 0 if last else None, crashes, [shot[:-3] + 'png' for shot in shots], folder
 
 
+def tried(cheats):
+    return [{'name': cheat.name, 'codes': cheat.codes} for cheat in cheats]
+
+
+def done_already(path, result):
+    """Whether every cheat that is in the list now was on in this test."""
+    with open(path, encoding='utf-8') as f:
+        now = {cheat.key() for cheat in read_list(f.read())}
+    return now <= {tuple(map(tuple, cheat['codes'])) for cheat in result['cheats'] + result['to blame']}
+
+
 def blame(options, rom, check_code, cheats, keys, name):
     """The cheats that stop the game, found by halves."""
     if len(cheats) == 1:
@@ -118,7 +129,7 @@ def test(options, rom, path, check_code, keys):
     with open(path, encoding='utf-8') as f:
         cheats = read_list(f.read())
     title = os.path.splitext(os.path.basename(path))[0].replace('.datel', '')
-    result = {'check_code': check_code, 'game': title, 'cheats': [cheat.name for cheat in cheats], 'to blame': [], 'passed': False}
+    result = {'check_code': check_code, 'game': title, 'cheats': tried(cheats), 'to blame': [], 'passed': False}
     try:
         draws, crashes = run_with_pictures(options, rom, check_code, cheats, keys)
         result.update(draws=draws, crashes=crashes[:3], passed=bool(draws and not crashes))
@@ -127,12 +138,12 @@ def test(options, rom, path, check_code, keys):
             if not run(options, rom, check_code, [], blind, check_code)[0]:
                 raise ValueError('stops without cheats too')
             guilty = blame(options, rom, check_code, cheats, blind, check_code)
-            result['to blame'] = [{'name': cheat.name, 'codes': cheat.codes} for cheat in guilty]
+            result['to blame'] = tried(guilty)
+            result['cheats'] = tried(cheat for cheat in cheats if cheat not in guilty)
             innocent = [cheat for cheat in cheats if cheat not in guilty]
             if guilty and innocent:
                 draws, crashes = run_with_pictures(options, rom, check_code, innocent, keys)
                 result['passed'] = bool(draws and not crashes)
-                result['cheats'] = [cheat.name for cheat in innocent]
             shutil.rmtree(os.path.join(options.out, 'run-' + check_code), ignore_errors=True)
     except (OSError, subprocess.CalledProcessError, ValueError) as e:
         result['error'] = str(e)
@@ -157,18 +168,20 @@ def main():
     if options.keys:
         with open(options.keys) as f:
             keys = json.load(f)
-    done = set()
+    done = {}
     if os.path.exists(os.path.join(options.out, 'results.jsonl')):
         with open(os.path.join(options.out, 'results.jsonl')) as f:
-            done = {json.loads(line)['check_code'] for line in f}
+            done = {result['check_code']: result for result in map(json.loads, f)}
     rom_of = {code: os.path.join(options.roms, rom) for rom, code, _ in roms(options.roms)}
     jobs = []
     with open(options.report, encoding='utf-8') as f:
         for row in csv.DictReader(f, delimiter='\t'):
             code, path = row['check code'], os.path.join(options.cheats, row['ROM'] + '.datel.txt')
-            if code not in done and code in rom_of and options.match.lower() in row['ROM'].lower() and os.path.exists(path):
-                done.add(code)
-                jobs.append((rom_of[code], path, code, keys.get(code) or default_keys()))
+            if code not in rom_of or options.match.lower() not in row['ROM'].lower() or not os.path.exists(path):
+                continue
+            if code not in done or not done_already(path, done[code]):
+                rom = rom_of.pop(code)      # Once, also when the ROM is there twice
+                jobs.append((rom, path, code, keys.get(code) or default_keys()))
     with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
         for future in [pool.submit(test, options, *job) for job in jobs]:
             future.result()

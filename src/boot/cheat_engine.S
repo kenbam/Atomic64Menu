@@ -76,6 +76,8 @@ boot_writes:
     beqz $t5, boot_writes_done
     lw $t6, 4($t4)
     sb $t6, 0($t5)
+    srl $t5, $t5, 2             # cache with an odd address is an error on the console, not in emulators
+    sll $t5, $t5, 2
     sync_line 0, $t5
     b boot_writes
     addiu $t4, $t4, 8

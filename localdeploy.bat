@@ -12,7 +12,7 @@ echo:
 echo:
 :: Load the ROM
 echo Loading ROM...
-%~dp0tools\sc64\sc64deployer upload %~dp0output\N64FlashcartMenu.n64
+%~dp0tools\sc64\sc64deployer upload %~dp0output\menu.n64
 
 echo:
 echo:

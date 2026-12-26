@@ -8,6 +8,7 @@
 #define UI_COMPONENTS_H__
 
 #include <libdragon.h>
+#include "box_pack.h"
 #include "canvas.h"
 #include "menu_state.h"
 #include "fonts.h"
@@ -28,6 +29,11 @@ typedef enum {
     IMAGE_BOXART_RIGHT,    /**< Boxart image from the right side */
     IMAGE_GAMEPAK_FRONT,   /**< GamePak image from the front */
     IMAGE_GAMEPAK_BACK,    /**< GamePak image from the back */
+    IMAGE_BOX_FRONT,       /**< Larger scans of all sides, for the 3D box only */
+    IMAGE_BOX_BACK,
+    IMAGE_BOX_TOP,
+    IMAGE_BOX_LEFT,
+    IMAGE_BOX_RIGHT,
     IMAGE_THUMBNAIL,       /**< File image thumbnail */
     IMAGE_TYPE_END         /**< List end marker */
 } file_image_type_t;
@@ -302,8 +308,9 @@ void ui_components_actions_bar_clock_draw(time_t now);
  * @brief Initialize the background component.
  * 
  * @param cache_location Location of the cache.
+ * @param use_own Show the user's own background. Without it, there is none until the user chooses one.
  */
-void ui_components_background_init(char *cache_location);
+void ui_components_background_init(char *cache_location, bool use_own);
 
 /**
  * @brief Free the background component resources.
@@ -481,8 +488,19 @@ typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */
+    bool is_scan; /**< A side of the 3D box, always from the pack */
+    bool is_packed; /**< From the pack of boxes */
+    box_pack_entry_t packed; /**< Where it is there */
     bool try_again; /**< The card could not be read, or there was not enough memory */
 } component_boxart_t;
+
+/**
+ * @brief Look for an image in the pack of boxes, see box_pack.h.
+ *
+ * @param directory The one with the images of the game
+ * @param entry Only valid after FILE_FOUND, may be NULL
+ */
+file_state_t ui_components_boxart_find_packed(const char *storage_prefix, const char *directory, file_image_type_t view, box_pack_entry_t *entry);
 
 /**
  * @brief Find the box art of a game and start loading it.

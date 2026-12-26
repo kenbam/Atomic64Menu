@@ -5,7 +5,9 @@
 #include <libdragon.h>
 
 #include "canvas.h"
+#include "font_start.h"
 #include "fonts.h"
+#include "line_layout.h"
 #include "menu_files.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
@@ -17,7 +19,9 @@ typedef struct {
 } font_theme_t;
 
 static rdpq_font_t *default_font = NULL;
+static const font_glyph_t *default_glyphs = NULL;
 static int line_height = 0;
+static int colors_version = 0;
 static float default_ascent, default_height;    // Of one line, without the space to the next
 
 static rdpq_font_t *look_fonts[FONTS_LOOK_MAX];
@@ -200,6 +204,7 @@ void fonts_set_theme(int theme_id) {
     for (int i = 0; i <= STL_GRAY; i++) {
         rdpq_font_style(default_font, i, &((rdpq_fontstyle_t){ .color = font_themes[theme_id].style[i] }));
     }
+    colors_version++;
 }
 
 // rdpq_font_load() asserts on fonts compressed by an older mkfont.
@@ -214,6 +219,26 @@ static bool font_is_supported (const char *path) {
     return memcmp(head, "FNT\x0B", 4) == 0 || memcmp(head, "DCA5", 4) == 0;
 }
 
+static const font_glyph_t *find_glyphs (const rdpq_font_t *font) {
+    const font_start_t *start = (const void *)font;
+    if (start->version != FONT_VERSION) {
+        return NULL;
+    }
+    // Compare a few with what libdragon says, in case the struct is different in another version of it.
+    for (const char *c = "Ag0"; *c; c++) {
+        rdpq_font_gmetrics_t metrics;
+        int index = rdpq_font_get_glyph_index(font, *c);
+        if (index < 0 || !rdpq_font_get_glyph_metrics(font, *c, &metrics)) {
+            return NULL;
+        }
+        const font_glyph_t *glyph = &start->glyphs[index];
+        if (glyph->advance != metrics.xadvance || glyph->x0 != metrics.x0 || glyph->y0 != metrics.y0 || glyph->x1 != metrics.x1 || glyph->y1 != metrics.y1) {
+            return NULL;
+        }
+    }
+    return start->glyphs;
+}
+
 static void load_default_font (char *custom_font_path) {
     char *font_path = is_memory_expanded() ? "rom:/Firple-Bold.font64" : "rom:/Firple-Bold-4MB.font64";
 
@@ -222,8 +247,9 @@ static void load_default_font (char *custom_font_path) {
     }
 
     default_font = rdpq_font_load(font_path);
-    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF) }));
+    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF), .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
     fonts_set_theme(0);
+    default_glyphs = find_glyphs(default_font);
 
     rdpq_text_register_font(FNT_DEFAULT, default_font);
 
@@ -231,6 +257,18 @@ static void load_default_font (char *custom_font_path) {
     rdpq_paragraph_t *lines = rdpq_paragraph_build(&(rdpq_textparms_t) { .height = 1000 }, FNT_DEFAULT, "A\nA", &length);
     line_height = abs(lines->chars[1].y - lines->chars[0].y);
     rdpq_paragraph_free(lines);
+}
+
+const font_glyph_t *fonts_get_glyphs (void) {
+    return default_glyphs;
+}
+
+bool fonts_loads_each_glyph (int atlas) {
+    return !default_glyphs || ((const font_start_t *)default_font)->atlases[atlas].sprite->hslices == 0;
+}
+
+int fonts_get_colors_version (void) {
+    return colors_version;
 }
 
 int fonts_get_line_height (void) {
@@ -278,6 +316,7 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
     if (!files) {
         return true;
     }
+    line_layout_free();     // Only for the default font
     assertf(count <= FONTS_LOOK_MAX, "Too many fonts");
     if (!menu_files_are_there()) {
         return false;
@@ -303,6 +342,7 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
             .color = colors[style], .outline_color = is_dark ? RGBA32(0xF6, 0xEC, 0xCE, 0xFF) : RGBA32(0, 0, 0, 0xFF),
         }));
     }
+    colors_version++;
     measure(FNT_LOOK, &look_ascent, &look_height, &look_line_height);
     int pitch;
     measure(FNT_DEFAULT, &default_ascent, &default_height, &pitch);

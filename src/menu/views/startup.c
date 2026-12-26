@@ -29,7 +29,7 @@ void view_startup_init (menu_t *menu) {
             settings_save(&menu->settings);
         }
     }
-    if (menu->settings.rom_autoload_enabled) {
+    if (menu->settings.rom_autoload_enabled && !menu->safe_start) {
         path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, menu->settings.rom_autoload_path);
         menu->load.rom_path = path_clone_push(menu->browser.directory, menu->settings.rom_autoload_filename);
