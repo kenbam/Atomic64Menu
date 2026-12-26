@@ -2650,10 +2650,9 @@ static void draw_actions (menu_t *menu, bool use_grid) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "%s%s\n"
+        "%sC◀ ▶: Tabs\n"
         "^%02XB: Back^00 | ^%02XL: Random^00",
         get_open_text(menu),
-        use_grid ? "C◀ ▶: Tabs" : "◀ ▶: Tabs",
         path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
         rolls_library(menu) || has_games(menu) ? STL_DEFAULT : STL_GRAY
     );

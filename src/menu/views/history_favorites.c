@@ -318,7 +318,7 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "%s◀ ▶: Tabs\n"
+        "%sC◀ ▶: Tabs\n"
         "B: Back",
         selected >= 0 ? "A: Open | " : ""
     );
