@@ -2729,6 +2729,8 @@ static void process (menu_t *menu) {
     } else if (menu->actions.options && menu->browser.entry) {
         open_file_menu(menu);
         sound_play_effect(SFX_SETTING);
+    } else if (browser_picker_is_active(menu)) {
+        return;     // A file is chosen for the settings, B goes back there
     } else if (menu->actions.settings) {
         start_menu_open(menu);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_right) {
@@ -2754,8 +2756,7 @@ static const char *get_open_text (menu_t *menu) {
         return "";
     }
     switch (menu->browser.entry->type) {
-        case ENTRY_TYPE_MUSIC: return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "A: Choose | " : "A: Play | ";
-        case ENTRY_TYPE_IMAGE: return menu->browser.picker == BROWSER_PICKER_SCREENSAVER_LOGO ? "A: Choose | " : "A: Open | ";
+        case ENTRY_TYPE_MUSIC: return "A: Play | ";
         case ENTRY_TYPE_ROM_CHEAT:
         case ENTRY_TYPE_ROM_PATCH:
         case ENTRY_TYPE_SAVE:
@@ -2766,6 +2767,12 @@ static const char *get_open_text (menu_t *menu) {
 
 static void draw_actions (menu_t *menu, bool use_grid) {
     int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
+    if (browser_picker_is_active(menu)) {
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back",
+            !menu->browser.entry ? "" : menu->browser.entry->type == ENTRY_TYPE_DIR ? "A: Open" : "A: Choose");
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\n^%02XR: Options^00", entry_style);
+        return;
+    }
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
