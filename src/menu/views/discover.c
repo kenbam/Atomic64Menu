@@ -28,9 +28,11 @@
 #define ROW_HEIGHT      (TEXT_HEIGHT + COVER_PACK_HEIGHT + 9)
 #define INFO_Y          (LAYOUT_ACTIONS_SEPARATOR_Y - 3 - (3 * TEXT_HEIGHT))
 #define INFO_WIDTH      ((COLUMNS * (COVER_PACK_WIDTH + TILE_GAP)) - TILE_GAP)
+#define FACTS_WIDTH     (180)
+#define HISTORY_WIDTH   (240)
 
 #define COVER_SLOTS     (20)    // The visible ones, the next row, and the next covers in this row
-#define LOAD_US         (10000)
+#define LOAD_US         (4000)      // The last cover of a frame can still be a slow read
 #define PAGES_MAX       (8)
 
 typedef enum {
@@ -70,6 +72,7 @@ static int tonight_players = 1;
 
 static slot_t slots[COVER_SLOTS];
 static uint32_t frame = 0;
+static bool just_opened = false;    // Opening a page reads the card, so covers wait one frame
 
 
 static row_t *selected_row (void) {
@@ -405,11 +408,11 @@ static void draw_info (menu_t *menu, int game) {
     char kind[128];
     snprintf(kind, sizeof(kind), "%s%s%s", genres, genres[0] && developer[0] ? " by " : "", developer);
 
-    draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH - 160, library_index_text(info->title));
-    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y, TILE_X + INFO_WIDTH - 155, 155, facts);
+    draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH - FACTS_WIDTH - TILE_GAP, library_index_text(info->title));
+    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y, TILE_X + INFO_WIDTH - FACTS_WIDTH, FACTS_WIDTH, facts);
     draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y + TEXT_HEIGHT, TILE_X, INFO_WIDTH, library_index_text(info->hook));
-    draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X, INFO_WIDTH - 200, kind);
-    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X + INFO_WIDTH - 195, 195, history);
+    draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X, INFO_WIDTH - HISTORY_WIDTH - TILE_GAP, kind);
+    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X + INFO_WIDTH - HISTORY_WIDTH, HISTORY_WIDTH, history);
 }
 
 static void format_row_title (char *out, size_t size, const row_t *row) {
@@ -500,6 +503,7 @@ static void open_page (menu_t *menu) {
         slots[i].game = -1;
     }
     cover_pack_open(menu->storage_prefix);
+    just_opened = true;
     free(played);
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
     if (!played) {
@@ -526,9 +530,10 @@ void view_discover_display (menu_t *menu, surface_t *display) {
     if (!played) {
         return;
     }
-    if (!process(menu)) {
+    if (!process(menu) && !just_opened) {
         prepare_covers(menu);
     }
+    just_opened = false;
     draw(menu, display);
 }
 
