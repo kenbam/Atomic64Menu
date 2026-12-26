@@ -44,8 +44,12 @@
 #define QUESTION_LENGTH     (165)     /**< Fits in two lines */
 #define THINK_SECONDS       (3.0f)
 #define ANSWER_SECONDS      (1.1f)      /**< The box turns around once and has its cover */
-#define UNKNOWN_WIDTH       (32)
-#define UNKNOWN_HEIGHT      (23)
+#define UNKNOWN_WIDTH       (1.38f)     /**< Of a box before the answer */
+#define UNKNOWN_HEIGHT      (0.97f)
+#define UNKNOWN_COLOR       RGBA32(0x50, 0x58, 0x68, 0xFF)
+#define MARK_RADIUS         (0.15f)     /**< Of the question mark */
+#define MARK_LINE           (0.045f)    /**< Half as wide as its line */
+#define MARK_Y              (-0.13f)
 #define TEXT_START          (0.6f)
 #define TEXT_SECONDS        (0.6f)      /**< Until all of the text can be seen */
 #define TEXT_WIDTH          (VISIBLE_AREA_WIDTH)
@@ -85,6 +89,7 @@ static struct {
     float answer_at;        // In the same seconds, or 0 if there is no question
     const library_game_t *may_ask;  // Its clue is read a frame after the cover
     rdpq_paragraph_t *question;
+    bool is_american;       // Their boxes have a red strip
     float leaving;          // Seconds since the box started to fly away, or 0
     float side;             // Where the box comes from, 1 or -1
     bool wants_next;
@@ -103,7 +108,6 @@ static uint64_t recent[RECENT_GAMES];
 static int recent_next = 0;
 static vec3_t stars[STARS];
 static sprite_t *button = NULL;
-static surface_t unknown;           // The front of a box before the answer
 static int games_until_question = 1;
 
 /* The games */
@@ -195,22 +199,21 @@ static void make_text(const char *title, const char *hook, int year, const char 
 
 /** A fact that doesn't name the game, and the box shows what it is after a while. */
 static void ask(const char *storage_prefix, const library_game_t *info) {
-    if (--games_until_question > 0 || !unknown.buffer || !(game.cover || game.boxart)) {
+    if (--games_until_question > 0 || !(game.cover || game.boxart)) {
         return;
     }
     char *text = malloc(FACTS_TEXT_LENGTH);
     char fact[FACT_LENGTH];
     if (text && game_text_read(storage_prefix, info->game_code, info->check_code, "trivia.txt", text, FACTS_TEXT_LENGTH)
         && facts_pick(text, random_int(100), QUESTION_LONGEST, QUESTION_LENGTH, library_index_text(info->title), fact)) {
-        rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
-            .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD,
-        }, FNT_DEFAULT, NULL);
+        begin_text();
         add_text(STL_YELLOW, "Which game is this?");
         rdpq_paragraph_builder_newline();
         add_text(STL_DEFAULT, fact);
         game.question = rdpq_paragraph_builder_end();
         game.answer_at = facts_get_seconds(fact) + THINK_SECONDS;
         games_until_question = GAMES_PER_QUESTION;
+        game.is_american = info->game_code[3] == 'E';
     }
     free(text);
 }
@@ -317,7 +320,7 @@ static bool pick_game(menu_t *menu) {
         recent_next = (recent_next + 1) % RECENT_GAMES;
     }
     game.side = side > 0.0f ? -1.0f : 1.0f;
-    game.color = RGBA32(0x50, 0x58, 0x68, 0xFF);
+    game.color = UNKNOWN_COLOR;
     return found;
 }
 
@@ -460,7 +463,56 @@ static void set_mode(bool textured) {
     rdpq_set_env_color(RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
 }
 
-static void draw_box(const placement_t *at, float width, float height, const surface_t *cover) {
+/** One piece of the line of the question mark, from the last point to this one. */
+static void draw_mark_piece(vertex_t *line, const placement_t *at, float x, float y, float across_x, float across_y) {
+    vec3_t front = { 0, 0, -1 }, normal = place_direction(at, front);
+    vertex_t last[2] = { line[0], line[1] };
+    float z = BOX_DEPTH / -2;
+    line[0] = make_vertex(at, (vec3_t){ x + (across_x * MARK_LINE), y + (across_y * MARK_LINE), z }, normal, 0, 0);
+    line[1] = make_vertex(at, (vec3_t){ x - (across_x * MARK_LINE), y - (across_y * MARK_LINE), z }, normal, 0, 0);
+    if (last[0].inv_w > 0.0f) {
+        rdpq_triangle(&TRIFMT_SHADE, &last[0].x, &last[1].x, &line[0].x);
+        rdpq_triangle(&TRIFMT_SHADE, &line[0].x, &last[1].x, &line[1].x);
+    }
+}
+
+/** The front of a box that doesn't say which game it is. */
+static void draw_unknown(const placement_t *at, float width, float height) {
+    vec3_t front = { 0, 0, -1 }, normal = place_direction(at, front), middle = place(at, (vec3_t){ 0, 0, BOX_DEPTH / -2 });
+    if ((normal.x * middle.x) + (normal.y * middle.y) + (normal.z * middle.z) >= 0.0f) {
+        return;
+    }
+    float z = BOX_DEPTH / -2, x = 0.0f, y = MARK_Y;
+    if (game.is_american) {
+        float strip = 0.17f * width, left = (width / 2) - strip;
+        rdpq_set_prim_color(RGBA32(0xC8, 0x18, 0x20, 0xFF));
+        draw_face(at, (vec3_t){ left, height / -2, z }, (vec3_t){ strip, 0, 0 }, (vec3_t){ 0, height, 0 }, front, NULL);
+        // Where the age rating is
+        rdpq_set_prim_color(RGBA32(0xE8, 0xE8, 0xE8, 0xFF));
+        draw_face(at, (vec3_t){ left + (0.25f * strip), 0.32f * height, z }, (vec3_t){ 0.5f * strip, 0, 0 }, (vec3_t){ 0, 0.12f * height, 0 }, front, NULL);
+        x = strip / -2;
+    }
+
+    rdpq_set_prim_color(fonts_get_color(STL_YELLOW));
+    vertex_t line[2] = {0};
+    const float step = (float)M_PI / 12;
+    for (int i = 0; i <= 16; i++) {     // From the left over the top
+        float angle = (float)M_PI + (step * i);
+        float across_x = fm_cosf(angle), across_y = fm_sinf(angle);
+        draw_mark_piece(line, at, x + (MARK_RADIUS * across_x), y + (MARK_RADIUS * across_y), across_x, across_y);
+    }
+    for (int i = 1; i <= 4; i++) {      // And back to the middle
+        float angle = ((float)M_PI * 4 / 3) - (step * i);
+        float across_x = -fm_cosf(angle), across_y = -fm_sinf(angle);
+        draw_mark_piece(line, at, x + (MARK_RADIUS * (1.0f - across_x)), y + (MARK_RADIUS * (1.732f - across_y)), across_x, across_y);
+    }
+    draw_mark_piece(line, at, x, y + (2.0f * MARK_RADIUS), 1, 0);
+    line[0].inv_w = 0.0f;
+    draw_mark_piece(line, at, x, y + (2.45f * MARK_RADIUS), 1, 0);
+    draw_mark_piece(line, at, x, y + (2.45f * MARK_RADIUS) + (2 * MARK_LINE), 1, 0);
+}
+
+static void draw_box(const placement_t *at, float width, float height, const surface_t *cover, color_t color) {
     float x = width / 2, y = height / 2, z = BOX_DEPTH / 2;
     vec3_t across = { width, 0, 0 }, back_across = { -width, 0, 0 }, down = { 0, height, 0 }, deep = { 0, 0, BOX_DEPTH };
     surface_t clip;
@@ -468,7 +520,7 @@ static void draw_box(const placement_t *at, float width, float height, const sur
     bool has_clip = clip_player_get_picture(&clip, &palette);
 
     set_mode(false);
-    rdpq_set_prim_color(game.color);
+    rdpq_set_prim_color(color);
     draw_face(at, (vec3_t){ -x, -y, -z }, deep, down, (vec3_t){ -1, 0, 0 }, NULL);
     draw_face(at, (vec3_t){ x, -y, -z }, deep, down, (vec3_t){ 1, 0, 0 }, NULL);
     draw_face(at, (vec3_t){ -x, -y, -z }, across, deep, (vec3_t){ 0, -1, 0 }, NULL);
@@ -476,6 +528,9 @@ static void draw_box(const placement_t *at, float width, float height, const sur
     draw_face(at, (vec3_t){ x, -y, z }, back_across, down, (vec3_t){ 0, 0, 1 }, NULL);
     if (!cover) {
         draw_face(at, (vec3_t){ -x, -y, -z }, across, down, (vec3_t){ 0, 0, -1 }, NULL);
+        if (game.question) {
+            draw_unknown(at, width, height);
+        }
     }
 
     set_mode(true);
@@ -497,14 +552,14 @@ static void draw_box(const placement_t *at, float width, float height, const sur
 static void draw_game(void) {
     const surface_t *cover = get_cover();
     if (game.question && !is_answered()) {
-        cover = &unknown;
+        cover = NULL;
     } else if (cover && !game.color_known) {
         cover_pack_wait(cover);
         game.color = get_edge_color(cover);
         game.color_known = true;
     }
-    bool has_cover = cover && cover != &unknown;
-    float width = has_cover ? cover->width / PIXELS_PER_UNIT : 1.38f, height = has_cover ? cover->height / PIXELS_PER_UNIT : 0.97f;
+    color_t color = cover ? game.color : UNKNOWN_COLOR;     // The real one would be a hint
+    float width = cover ? cover->width / PIXELS_PER_UNIT : UNKNOWN_WIDTH, height = cover ? cover->height / PIXELS_PER_UNIT : UNKNOWN_HEIGHT;
     float shrink = fminf(1.0f, fminf(1.38f / width, 1.06f / height));
     width *= shrink;
     height *= shrink;
@@ -530,9 +585,9 @@ static void draw_game(void) {
         .position = { game.side * 4.5f * (in - out), 0.02f * fm_sinf(game.clock * 1.7f), CAMERA_DISTANCE + (3.0f * (in + out)) },
     };
     at.mirrored = true;
-    draw_box(&at, width, height, cover);
+    draw_box(&at, width, height, cover, color);
     at.mirrored = false;
-    draw_box(&at, width, height, cover);
+    draw_box(&at, width, height, cover, color);
 }
 
 /** How much of the text can be seen, 0 to 1. */
@@ -563,30 +618,13 @@ static void draw_text(bool can_open) {
     }
 }
 
-/** A question mark as large as the box. */
-static void draw_unknown(void) {
-    unknown = surface_alloc(FMT_RGBA16, UNKNOWN_WIDTH, UNKNOWN_HEIGHT);
-    if (!unknown.buffer) {
-        return;
-    }
-    rdpq_attach(&unknown, NULL);
-    rdpq_clear(RGBA32(0x30, 0x38, 0x48, 0xFF));
-    rdpq_text_print(&(rdpq_textparms_t){
-        .style_id = STL_YELLOW, .width = UNKNOWN_WIDTH, .height = UNKNOWN_HEIGHT, .align = ALIGN_CENTER, .valign = VALIGN_CENTER,
-    }, FNT_DEFAULT, 0, 0, "?");
-    rdpq_detach();
-}
-
 bool screensaver_attract_start(menu_t *menu) {
     // Without the Expansion Pak there is no room for covers.
     if (!is_memory_expanded() || !menu_files_are_there()) {
         return false;
     }
     cover_pack_open(menu->storage_prefix);
-    draw_unknown();
     if (!pick_game(menu)) {
-        rspq_wait();        // It may still draw into it
-        surface_free(&unknown);
         return false;
     }
     button = sprite_load("rom:/attract_a_button.sprite");
@@ -598,10 +636,6 @@ bool screensaver_attract_start(menu_t *menu) {
 
 void screensaver_attract_stop(void) {
     free_game();
-    if (unknown.buffer) {
-        rspq_wait();
-        surface_free(&unknown);
-    }
     if (button) {
         rspq_wait();
         sprite_free(button);
