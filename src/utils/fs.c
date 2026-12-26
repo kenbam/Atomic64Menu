@@ -314,6 +314,10 @@ bool file_drop_second_name(const char *name, const char *keep) {
     const char *name_fat = strip_fs_prefix((char *)name);
     FIL file;
     FRESULT result = f_open(&file, name_fat, FA_READ | FA_WRITE);
+    bool read_only = result == FR_DENIED;
+    if (read_only) {
+        result = f_open(&file, name_fat, FA_READ);
+    }
     if (result != FR_OK) {
         return result == FR_NO_FILE || result == FR_NO_PATH;
     }
@@ -324,6 +328,10 @@ bool file_drop_second_name(const char *name, const char *keep) {
         same = file.obj.sclust != 0 && file.obj.sclust == other.obj.sclust;
         f_close(&other);
     } else if (result != FR_NO_FILE && result != FR_NO_PATH) {
+        f_close(&file);
+        return false;
+    }
+    if (same && read_only) {
         f_close(&file);
         return false;
     }

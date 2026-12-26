@@ -692,7 +692,7 @@ static const char *get_clock (menu_t *menu) {
 
 static const char *get_background (menu_t *menu) {
     static char name[40];
-    const char *file = menu->settings.background_file;
+    const char *file = view_background_picker_get_file(menu);
     if (!ui_components_background_exists()) {
         return "None";
     }
@@ -886,7 +886,7 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
 }
 
 static void reset_settings (menu_t *menu) {
-    if (!view_background_picker_keep_own(menu, false)) {
+    if (!view_background_picker_keep_own(menu)) {
         return;
     }
     settings_reset(&menu->settings);
@@ -1019,7 +1019,7 @@ void view_settings_init (menu_t *menu) {
 
 void view_settings_display (menu_t *menu, surface_t *display) {
     if (ui_components_background_save_failed()) {
-        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full.");
     }
     update_shown(menu);
     process(menu);

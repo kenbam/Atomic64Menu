@@ -413,14 +413,24 @@ void view_background_picker_display(menu_t *menu, surface_t *display);
 void view_background_picker_deinit(menu_t *menu);
 
 /**
- * @brief Call it before another background, or none, takes the place of the one in use.
+ * @brief Call it before the background in use is removed.
  *
  * Keeps the one in use as "Your own" if it could not be chosen again otherwise.
  *
- * @param in_any_folder A PNG outside of /menu/backgrounds is enough to choose it again.
  * @return false if it could not be kept. Then leave it in use.
  */
-bool view_background_picker_keep_own(menu_t *menu, bool in_any_folder);
+bool view_background_picker_keep_own(menu_t *menu);
+
+/**
+ * @brief Make the picture that is shown the user's own background. The old one is kept like above.
+ *
+ * @param file The picture, without the prefix of the card.
+ * @param in_any_folder A PNG outside of /menu/backgrounds is enough to choose the old one again.
+ */
+void view_background_picker_use(menu_t *menu, const char *file, bool in_any_folder);
+
+/** @brief The file of the background in use, also while it is being saved. */
+const char *view_background_picker_get_file(menu_t *menu);
 
 /** @brief Whether the open folder or playlist has something to show as covers. */
 bool view_browser_can_be_grid(menu_t *menu);
