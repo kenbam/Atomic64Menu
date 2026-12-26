@@ -388,7 +388,7 @@ static void replace_missing_images (game_model_t *model, bool drop_scans) {
         return;     // The shape is not known yet
     }
     bool is_wide = get_ratio(model) > 1.0f;
-    bool has_title = is_wide ? model->sides[SIDE_TOP] != NULL : model->sides[SIDE_LEFT] && model->sides[SIDE_RIGHT];
+    bool has_title = is_wide ? model->sides[SIDE_TOP] != NULL : model->sides[SIDE_LEFT] || model->sides[SIDE_RIGHT];
     bool has_front = get_image(model->front) || model->sides[SIDE_FRONT];
     if (!has_title || !has_front) {
         add_drawing(model, &model->spine, SPINE_WIDTH, SPINE_HEIGHT);
@@ -462,8 +462,19 @@ static void draw_title (const game_model_t *model, const pose_t *pose, float x, 
     }
 }
 
+/** The side to take the image from when this one has none. */
+static side_t get_opposite (side_t side) {
+    switch (side) {
+        case SIDE_LEFT: return SIDE_RIGHT;
+        case SIDE_RIGHT: return SIDE_LEFT;
+        case SIDE_BOTTOM: return SIDE_TOP;
+        default: return side;
+    }
+}
+
 static const surface_t *get_side (const game_model_t *model, side_t side, bool is_wide) {
-    const surface_t *scan = get_image(model->sides[side]);
+    const component_boxart_t *own = model->sides[side];
+    const surface_t *scan = get_image(own ? own : model->sides[get_opposite(side)]);
     if (scan) {
         return scan;
     }
@@ -492,6 +503,15 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
         }
         vec3_t *c = corners[i];
         c[3] = (vec3_t) { c[1].x + c[2].x - c[0].x, c[1].y + c[2].y - c[0].y, c[1].z + c[2].z - c[0].z };
+        side_t other = get_opposite(i);
+        if ((i == SIDE_LEFT || i == SIDE_RIGHT) && !model->sides[i] && get_image(model->sides[other])) {
+            // The left side starts at the top of the box, and the right one at the bottom. Turned, the image is upright on both.
+            vec3_t first = c[0], second = c[1];
+            c[0] = c[3];
+            c[3] = first;
+            c[1] = c[2];
+            c[2] = second;
+        }
     }
 
     scene3d_begin_plain();

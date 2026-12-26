@@ -67,6 +67,7 @@ To make the file from your own scans, put them in folders named as above (`N/G/E
 
 - It needs only Python. Run it again with more scans to add games and pictures to the file.
 - A game needs `boxart_back.png`, and the other sides are optional. With `boxart_front.png`, the 3D box has a sharper front too.
+- If only the left or only the right side has a picture, the 3D box shows it on both. The bottom always shows the picture of the top.
 - The front still needs its own picture in `menu/metadata`, or the menu does not look for the game in the file.
 - A side that looks as if it had no picture can come from an interrupted copy. Copy the file again, and always eject the card before you pull it out.
 - Text has to be readable without turning the picture. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
