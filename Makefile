@@ -90,6 +90,7 @@ SRCS = \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \
+	menu/folder_list.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \

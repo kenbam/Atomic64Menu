@@ -60,8 +60,8 @@ int main (void) {
     mini_free(ini);
     // Saving tells the browser that the game has settings now, no matter who saves.
     CHECK(mkdir("games", 0777) == 0);
-    config_names_start("games");
-    config_names_finish();
+    int number = config_names_start("games");
+    config_names_finish(number);
     CHECK(config_names_is_missing("games/new.ini"));
     ini = mini_create("games/new.ini");
     mini_set_string(ini, NULL, "cheats_enabled", "1");

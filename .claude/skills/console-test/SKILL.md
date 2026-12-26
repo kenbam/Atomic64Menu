@@ -26,6 +26,16 @@ Each `mark` ends a segment and prints a line:
 At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
 two thirds of it costs 7 ms, and a page of text 8 ms.
 
+A frame of more than 21 ms prints its steps, and what reading the card took:
+
+    LONG 46.8ms: build=1.6 page_settings=44.0 | card 0 reads 0.0ms, longest 0.0ms
+
+The names come from `remote_end_step`. Add calls to split a step further. A step that is slow without
+reads is often FatFs searching a big folder. `sound` and `usb` also contain waiting for the next frame.
+
+A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
+with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
+
 ## When the console goes silent
 
 Silence over USB is no proof of a hang: the test tool may have stopped listening, or a message was lost.

@@ -198,4 +198,12 @@ bool file_overwrite(const char *path, size_t offset, const void *data, size_t le
  */
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len);
 
+/** @brief Close a directory of dir_findfirst() that was not read to the end, given its d_cookie. */
+void directory_close (void *cookie);
+
+/** @brief What macOS leaves next to each file. Opening one that is named like a ROM hangs the console. */
+static inline bool is_macos_leftover (const char *name) {
+    return name[0] == '.' && name[1] == '_';
+}
+
 #endif // UTILS_FS_H__

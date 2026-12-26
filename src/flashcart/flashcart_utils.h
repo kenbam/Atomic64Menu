@@ -32,6 +32,9 @@ typedef enum {
  */
 void pi_dma_read_data (void *src, void *dst, size_t length);
 
+/** @brief The same without waiting. Nothing may touch `dst` before dma_wait(). */
+void pi_dma_read_data_start (void *src, void *dst, size_t length);
+
 /**
  * @brief Perform a DMA write operation to the PI (Peripheral Interface).
  * 
