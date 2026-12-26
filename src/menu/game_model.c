@@ -10,21 +10,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cartridge_model.h"
 #include "fonts.h"
 #include "game_model.h"
+#include "png_decoder.h"
 #include "ui_components.h"
 #include "utils/utils.h"
 
 #define BOX_DEPTH       (0.26f)
 #define BOX_AREA        (1.72f)     // Width times height, so boxes of any shape look equally large
-
-#define CART_X          (0.74f)     // Half of the width
-#define CART_Y          (CARTRIDGE_HEIGHT / 2)
-#define CART_Z          (0.12f)
-#define CART_BEVEL      (0.045f)
-#define LABEL_X         (0.52f)
-#define LABEL_TOP       (0.40f)
-#define LABEL_BOTTOM    (-0.335f)
 
 #define BACK_WIDTH      (316)
 #define BACK_HEIGHT     (224)
@@ -34,6 +28,8 @@
 struct game_model {
     component_boxart_t *front;
     component_boxart_t *back;
+    component_boxart_t *cartridge;  // A scan of the front
+    cartridge_look_t look;
     surface_t back_text;        // For games without a picture of the back
     surface_t spine;
     char *title;
@@ -56,6 +52,8 @@ game_model_t *game_model_create (menu_t *menu) {
     model->color = gray;
     model->front = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_FRONT);
     model->back = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_BACK);
+    model->cartridge = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_GAMEPAK_FRONT);
+    model->look.shell = cartridge_model_get_shell(rom->game_code);
 
     const char *file = menu->load.rom_path ? path_last_get(menu->load.rom_path) : "";
     model->title = strdup(rom->metadata.name[0] ? rom->metadata.name : file);
@@ -87,6 +85,7 @@ void game_model_free (game_model_t *model) {
     }
     ui_components_boxart_free(model->front);
     ui_components_boxart_free(model->back);
+    ui_components_boxart_free(model->cartridge);
     free(model->title);
     free(model->facts);
     free(model->blurb);
@@ -94,7 +93,16 @@ void game_model_free (game_model_t *model) {
     rdpq_call_deferred(free_surfaces, model);
 }
 
-/** The average of the colorful parts, not too dark or bright for plastic. */
+void game_model_load_images (game_model_t *model) {
+    uint32_t start = TICKS_READ();
+    while (((model->front && model->front->loading) || (model->cartridge && model->cartridge->loading)) &&
+        TICKS_SINCE(start) < TICKS_FROM_MS(60)) {
+        ui_components_boxart_poll();
+        png_decoder_poll();
+    }
+}
+
+/** The average of the colorful parts, not too dark or bright. */
 static color_t find_color (const surface_t *image) {
     float sum[3] = { 1.0f, 1.0f, 1.0f };
     for (int y = 2; y < image->height; y += 4) {
@@ -153,6 +161,11 @@ void game_model_prepare (game_model_t *model) {
         model->has_color = true;
         model->drawn = false;
     }
+    if (!model->look.scan && model->cartridge && model->cartridge->image) {
+        model->look.scan = model->cartridge->image;
+        model->look.shell = cartridge_model_find_shell(model->look.scan);
+    }
+    model->look.cover = model->front ? model->front->image : NULL;
     if (model->drawn) {
         return;
     }
@@ -195,6 +208,15 @@ static void rectangle (const pose_t *pose, float x0, float y0, float x1, float y
     }
 }
 
+/** Games without a cover have their name on the front. */
+static void draw_title (const game_model_t *model, const pose_t *pose, float x, float z) {
+    if (model->spine.buffer) {
+        float y = x * SPINE_HEIGHT / SPINE_WIDTH;
+        scene3d_image(pose, (vec3_t[]) { { -x, y, z }, { x, y, z }, { -x, -y, z } }, (vec3_t) { 0, 0, 1 },
+            &model->spine, 0, 0, SPINE_WIDTH, SPINE_HEIGHT);
+    }
+}
+
 static void draw_box (game_model_t *model, const pose_t *pose) {
     const surface_t *front = model->front ? model->front->image : NULL;
     const surface_t *back = model->back ? model->back->image : model->back_text.buffer ? &model->back_text : NULL;
@@ -222,6 +244,9 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
     if (front) {
         scene3d_image(pose, (vec3_t[]) { { -x, y, z }, { x, y, z }, { -x, -y, z } }, (vec3_t) { 0, 0, 1 }, front, 0, 0, front->width, front->height);
     }
+    if (!front) {
+        draw_title(model, pose, x, z);
+    }
     if (back) {
         int top, bottom;
         find_picture(back, &top, &bottom);
@@ -232,90 +257,18 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
     }
 }
 
-static void draw_cartridge (game_model_t *model, const pose_t *pose) {
-    // The outline, counterclockwise from the bottom left. The front is a little smaller, for the slanted edge.
-    static const float outline[][2] = {
-        { -CART_X, -CART_Y }, { CART_X, -CART_Y }, { CART_X, 0.30f }, { CART_X - 0.05f, 0.43f },
-        { CART_X - 0.17f, CART_Y }, { -CART_X + 0.17f, CART_Y }, { -CART_X + 0.05f, 0.43f }, { -CART_X, 0.30f },
-    };
-    const int count = sizeof(outline) / sizeof(outline[0]);
-    const float side_z = CART_Z - CART_BEVEL;
-    color_t color = model->color, dark = mix(color, 0.62f), black = RGBA32(0x14, 0x14, 0x16, 0xFF);
-    vec3_t front[count], back[count];
-
-    for (int i = 0; i < count; i++) {
-        float x = outline[i][0] * (1.0f - (CART_BEVEL / CART_X)), y = outline[i][1];
-        y = i < 2 ? y : y * (1.0f - (CART_BEVEL / CART_Y));
-        front[i] = (vec3_t) { x, y, CART_Z };
-        back[count - 1 - i] = (vec3_t) { x, y, -CART_Z };
-    }
-
-    scene3d_begin_plain();
-    for (int i = 0; i < count; i++) {
-        int next = (i + 1) % count;
-        float ax = outline[i][0], ay = outline[i][1], bx = outline[next][0], by = outline[next][1];
-        float length = sqrtf(((bx - ax) * (bx - ax)) + ((by - ay) * (by - ay)));
-        vec3_t normal = { (by - ay) / length, (ax - bx) / length, 0 };
-        vec3_t slant = { normal.x * 0.7f, normal.y * 0.7f, 0.714f };
-        scene3d_polygon(pose, (vec3_t[]) { { ax, ay, side_z }, { ax, ay, -side_z }, { bx, by, -side_z }, { bx, by, side_z } }, 4, normal, i == 0 ? black : color);
-        if (i == 0) {
-            continue;   // Open at the bottom
-        }
-        vec3_t f0 = front[i], f1 = front[next], b0 = back[count - 1 - i], b1 = back[count - 1 - next];
-        scene3d_polygon(pose, (vec3_t[]) { f0, { ax, ay, side_z }, { bx, by, side_z }, f1 }, 4, slant, color);
-        slant.z = -slant.z;
-        scene3d_polygon(pose, (vec3_t[]) { b1, { bx, by, -side_z }, { ax, ay, -side_z }, b0 }, 4, slant, color);
-    }
-
-    // Contacts
-    const float gold_y = -CART_Y - 0.001f;
-    for (int i = 0; i < 12; i++) {
-        float x = -0.50f + (i * 0.0875f);
-        scene3d_polygon(pose, (vec3_t[]) { { x, gold_y, -0.03f }, { x + 0.05f, gold_y, -0.03f }, { x + 0.05f, gold_y, 0.03f }, { x, gold_y, 0.03f } },
-            4, (vec3_t) { 0, -1, 0 }, RGBA32(0xF0, 0xC0, 0x50, 0xFF));
-    }
-
-    scene3d_polygon(pose, front, count, (vec3_t) { 0, 0, 1 }, color);
-    scene3d_polygon(pose, back, count, (vec3_t) { 0, 0, -1 }, color);
-
-    // Grooves to hold it by, and a frame around the label
-    const float over = CART_Z + 0.002f;
-    for (int side = -1; side <= 1; side += 2) {
-        for (int i = 0; i < 6; i++) {
-            float y = -0.42f + (i * 0.115f);
-            float x0 = side < 0 ? -0.665f : 0.575f;
-            rectangle(pose, x0, y, x0 + 0.09f, y + 0.045f, over, dark);
-        }
-    }
-    rectangle(pose, -LABEL_X - 0.02f, LABEL_BOTTOM - 0.02f, LABEL_X + 0.02f, LABEL_TOP + 0.02f, over, dark);
-
-    // The back: a plate and two screws
-    rectangle(pose, -0.42f, -0.20f, 0.42f, 0.30f, -over, dark);
-    for (int side = -1; side <= 1; side += 2) {
-        float x = side * 0.56f;
-        rectangle(pose, x - 0.035f, -0.035f, x + 0.035f, 0.035f, -over, black);
-        rectangle(pose, x - 0.02f, -0.02f, x + 0.02f, 0.02f, -over, RGBA32(0xA0, 0xA0, 0xA8, 0xFF));
-    }
-
-    const surface_t *label = model->front ? model->front->image : NULL;
-    if (!label) {
-        rectangle(pose, -LABEL_X, LABEL_BOTTOM, LABEL_X, LABEL_TOP, over, RGBA32(0xD8, 0xD8, 0xD0, 0xFF));
-        return;
-    }
-    // Upright covers lose a part at the bottom
-    float ratio = (2 * LABEL_X) / (LABEL_TOP - LABEL_BOTTOM);
-    int width = label->width, height = MIN(label->height, (int)(width / ratio));
-    width = MIN(width, (int)(height * ratio));
-    int s0 = (label->width - width) / 2, t0 = (label->height - height) / 4;
-    scene3d_begin_images();
-    scene3d_image(pose, (vec3_t[]) { { -LABEL_X, LABEL_TOP, over }, { LABEL_X, LABEL_TOP, over }, { -LABEL_X, LABEL_BOTTOM, over } },
-        (vec3_t) { 0, 0, 1 }, label, s0, t0, s0 + width, t0 + height);
-}
-
 void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t *pose) {
     if (kind == GAME_MODEL_BOX) {
+        scene3d_set_material(&scene3d_glossy);
         draw_box(model, pose);
     } else {
-        draw_cartridge(model, pose);
+        pose_t real_size = *pose;
+        real_size.scale *= CARTRIDGE_SCALE;
+        // The middle of the cartridge is at the position
+        vec3_t *p = &real_size.position;
+        p->x -= pose->rotation[0][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+        p->y -= pose->rotation[1][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+        p->z -= pose->rotation[2][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+        cartridge_model_draw(&real_size, &model->look);
     }
 }
