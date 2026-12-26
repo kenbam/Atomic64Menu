@@ -138,6 +138,13 @@ def test_second_run(test):
         assert 'texts.pack is not from this tool' in test.run() and read(test.path('menu/texts.pack')) == packed
     os.remove(test.path('menu/texts.pack'))
     assert 'texts.pack' not in test.run() and read(test.path('menu/texts.pack')) == ours
+    # A damaged one, one of an older version, and one of this tool that it doesn't remember are made new.
+    for damaged in (b'', b'TXT1' + ours[4:], ours[:-1]):
+        write(test.path('menu/texts.pack'), damaged)
+        assert 'is made new' in test.run() and read(test.path('menu/texts.pack')) == ours
+    write(test.path('menu/texts.pack'), text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Older.'}}, text_pack.FROM_SETUP))
+    os.remove(test.path('menu/setup.json'))
+    assert 'texts.pack' not in test.run() and read(test.path('menu/texts.pack')) == ours
 
     # Another menu is kept once, a newer one replaces ours.
     write(test.path('sc64menu.n64'), rom('NOLD', 8))

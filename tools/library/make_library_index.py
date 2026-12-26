@@ -25,6 +25,7 @@ SIMILAR = 8
 RECORD = struct.Struct('>QQIIIIIHH4sBBBB' + 'H' * SIMILAR)
 FACTS = struct.Struct('>IIIBBH')
 HEADER = struct.Struct('>IHHII')
+MAX_GAMES, MAX_TEXTS = 8192, 1 << 20
 NONE = 0xFFFF
 DEVELOPER_UNKNOWN = 1
 
@@ -193,6 +194,8 @@ def write_index(games, similar):
             *indexes, *[NONE] * (SIMILAR - len(indexes)))
         facts += FACTS.pack(text(game.genre), text(game.publisher), text(game.series), *game.month_day, 0 if game.has_developer else DEVELOPER_UNKNOWN)
     strings.extend(bytes(-len(strings) % 4 or 4))
+    if len(games) > MAX_GAMES or len(strings) > MAX_TEXTS:
+        raise ValueError(f'There are {len(games)} games, and the menu can list {MAX_GAMES} with {MAX_TEXTS} bytes of names. It would show none.')
     body = bytes(records + facts + strings)
     checksum = 0x811C9DC5
     for word, in struct.iter_unpack('>I', body):
@@ -239,8 +242,12 @@ def main():
                   + ('' if game.best is game else f' | see {game.best.path}') + f' | {", ".join(o.title for o in others)}')
 
     output = arguments.output or os.path.join(arguments.card, 'menu', 'library.idx')
-    data = write_index(games, similar)
-    save_file(output, data)
+    try:
+        data = write_index(games, similar)
+        os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
+        save_file(output, data)
+    except (ValueError, OSError) as error:
+        sys.exit(f'{output}: {error}')
     print(f'{output}: {len(games)} games, {sum(g.best is g for g in games)} without other versions, {len(data)} bytes')
     for game in games:
         if not game.known:

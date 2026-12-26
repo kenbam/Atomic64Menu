@@ -48,7 +48,7 @@ def write_card(card, code, names, first):
             write(f'{card}/{place}/hook.txt', name)
     if pack:
         with open(f'{card}/menu/texts.pack', 'wb') as f:
-            f.write(text_pack.write_pack(pack, first))
+            f.write(text_pack.write_pack(pack, 2 | first))
 
 
 def for_pc(data):

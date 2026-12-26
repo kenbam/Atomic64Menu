@@ -53,4 +53,4 @@ def texts(game):
 
 def pack(games):
     """The file for all games, so that a game that is added later has its texts already."""
-    return text_pack.write_pack({text_pack.code_key(code): texts(game) for code, game in games.by_code.items()})
+    return text_pack.write_pack({text_pack.code_key(code): texts(game) for code, game in games.by_code.items()}, text_pack.FROM_SETUP)

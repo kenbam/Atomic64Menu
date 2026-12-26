@@ -1,13 +1,19 @@
 """Writes files so that losing power or pulling the card leaves the old or the new one."""
+import contextlib
 import os
 
 
 def save_file(path, data):
-    with open(path + '.tmp', 'wb') as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(path + '.tmp', path)
+    try:
+        with open(path + '.tmp', 'wb') as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(path + '.tmp', path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(path + '.tmp')
+        raise
     sync_folder(os.path.dirname(os.path.abspath(path)))
 
 

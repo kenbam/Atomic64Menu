@@ -70,14 +70,7 @@ class SetupCard:
             return
         path = self.path(relative)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        try:
-            save_file(path, data)
-        except OSError:
-            try:
-                os.remove(path + '.tmp')
-            except OSError:
-                pass
-            raise
+        save_file(path, data)
 
     def save_state(self):
         self.put(STATE_FILE, json.dumps(self.state, separators=(',', ':'), sort_keys=True).encode())

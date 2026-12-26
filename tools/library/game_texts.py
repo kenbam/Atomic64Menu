@@ -104,7 +104,7 @@ class GameTexts:
             with open(path, 'rb') as f:
                 data = f.read()
             try:
-                self.pack, self.first = text_pack.read_pack(data), text_pack.comes_first(data)
+                self.pack, self.first = text_pack.read_pack(data), text_pack.pack_flags(data) & text_pack.COMES_FIRST
             except ValueError as error:     # The menu ignores it too
                 print(f'{path}: {error}', file=sys.stderr)
 

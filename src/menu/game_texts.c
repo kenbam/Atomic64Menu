@@ -30,7 +30,7 @@ typedef struct {
     uint32_t magic;
     uint32_t count;
     uint32_t checksum;      /**< Of the flags and the games */
-    uint32_t flags;         /**< COMES_FIRST or 0 */
+    uint32_t flags;         /**< COMES_FIRST. The others are for the tools. */
 } header_t;
 
 /** The key is the four letters of the game code, or the check code of one exact ROM. */
@@ -82,7 +82,7 @@ static void load_games (FILE *file) {
         if (games_are_valid(&header, entries)) {
             games = entries;
             game_count = header.count;
-            comes_first = header.flags == COMES_FIRST;
+            comes_first = header.flags & COMES_FIRST;
             return;
         }
         is_missing = true;

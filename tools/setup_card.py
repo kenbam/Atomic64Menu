@@ -26,6 +26,7 @@ from card import CardError, SetupCard, check, find_cards                        
 from cheat_codes import write_list                                                       # noqa: E402
 from make_cheat_files import clean                                                      # noqa: E402
 from make_cover_pack import GAMES, SKIP, Card, find_covers, key, read_header, read_pack, write_pack    # noqa: E402
+import text_pack                                                                        # noqa: E402
 from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
 
 TEXTS_FILE = 'menu/texts.pack'
@@ -157,10 +158,22 @@ def write_menu(card, data):
     return 'is on the card'
 
 
+def is_strange_pack(card, path):
+    """Somebody else packed these texts, and the menu can read them."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        text_pack.read_pack(data)
+    except ValueError:
+        print(f'{TEXTS_FILE} is damaged or from an older version. It is made new.')
+        card.files.pop(TEXTS_FILE, None)
+        return False
+    return not text_pack.pack_flags(data) & text_pack.FROM_SETUP
+
+
 def write_texts(card, data):
-    """Texts that somebody else packed stay."""
     path = card.path(TEXTS_FILE)
-    if os.path.exists(path) and card.files.get(TEXTS_FILE) != card.read_checksum(path) != zlib.crc32(data):
+    if os.path.exists(path) and is_strange_pack(card, path):
         print(f'{TEXTS_FILE} is not from this tool, so it stays. For the texts of this tool, delete it and run this again.')
         return
     card.write(TEXTS_FILE, data, generated=True)
@@ -376,7 +389,11 @@ def set_up(card, options):
     without_cover = []
     if library.roms or library.disks:
         without_cover = [os.path.basename(path) for path in write_covers(card) if not path.lower().endswith(DISKS)]
-        card.write('menu/library.idx', write_index(*build(card.root, [])), generated=True)
+        try:
+            index = write_index(*build(card.root, []))
+        except ValueError as error:
+            raise CardError(str(error)) from error
+        card.write('menu/library.idx', index, generated=True)
     print(f'{plural(card.count["new"], "new file")}, {card.count["updated"]} updated, {card.count["same"]} unchanged.')
     print_list('You changed these, so they stay as they are:', card.kept)
     broken = {os.path.basename(path).lower() for path in library.not_roms} | set(MENU_FILES)

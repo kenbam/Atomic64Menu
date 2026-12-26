@@ -20,9 +20,10 @@ def write(path, data):
         f.write(data.encode() if isinstance(data, str) else data)
 
 
-def run(*arguments, result=0):
+def run(*arguments, result=0, says=''):
     done = subprocess.run([sys.executable, os.path.join(TOOLS, 'text_pack.py'), *arguments], capture_output=True, check=False)
-    assert done.returncode == result, done.stderr.decode()
+    assert done.returncode == result and b'Traceback' not in done.stderr, done.stderr.decode()
+    assert says in (done.stdout + done.stderr).decode(), (done.stdout + done.stderr).decode()
 
 
 with tempfile.TemporaryDirectory() as root:
@@ -86,10 +87,30 @@ with tempfile.TemporaryDirectory() as root:
     for name, text in (('hook.txt', b'Kept.'), ('trivia.txt', b'Pok\xe9mon'), ('notable.txt', b''), ('reception.txt', b'\xef\xbb\xbfGood.\r\n')):
         write(f'{root}/one/N/X/X/E/{name}', text)
     write(f'{root}/two/N/X/X/E/hook.txt', 'Wins.')
-    run(f'{root}/one', f'{root}/two', '-o', f'{root}/two.pack', '--delete')
-    assert sorted(os.listdir(f'{root}/one/N/X/X/E')) == ['hook.txt', 'notable.txt', 'trivia.txt'] and os.listdir(f'{root}/two') == []
+    write(f'{root}/two/N/X/X/E/reception.txt', 'Good.')
+    write(f'{root}/two/N/X/X/E/notable.txt', 'Wins too.')
+    # Again and again, also when a run stopped before it deleted the second copy of a text.
+    for _ in range(3):
+        run(f'{root}/one', f'{root}/two', '-o', f'{root}/two.pack', '--delete', says='5 stay' if _ == 0 else '')
+        assert sorted(os.listdir(f'{root}/one/N/X/X/E')) == ['hook.txt', 'notable.txt', 'trivia.txt']
+        assert sorted(os.listdir(f'{root}/two/N/X/X/E')) == ['hook.txt', 'notable.txt']
+        write(f'{root}/two/N/X/X/E/reception.txt', 'Good.')
     with open(f'{root}/two.pack', 'rb') as f:
-        assert text_pack.read_pack(f.read()) == {text_pack.code_key('NXXE'): {'hook.txt': 'Wins.', 'trivia.txt': 'Pok\u00e9mon', 'reception.txt': 'Good.'}}
+        assert text_pack.read_pack(f.read()) == {text_pack.code_key('NXXE'): {'hook.txt': 'Wins.', 'trivia.txt': 'Pok\u00e9mon', 'reception.txt': 'Good.', 'notable.txt': 'Wins too.'}}
+
+    # What goes wrong is said in one line.
+    run(f'{root}/one', f'{root}/one/', '-o', f'{root}/two.pack', '--delete', result=1, says='twice')
+    run(f'{root}/none', '-o', f'{root}/two.pack', result=1, says='no folder')
+    run(f'{root}/one', '-o', f'{root}/new/folder/one.pack')
+    run(f'{root}/one', '-o', f'{root}/one', result=1, says="can't be read or written")
+    write(f'{root}/long/N/X/X/E/hook.txt', 'x' * 70000)
+    run(f'{root}/long', '-o', f'{root}/long.pack', '--delete', result=1, says='The texts for NXXE are 70')
+    assert not os.path.exists(f'{root}/long.pack') and os.path.exists(f'{root}/long/N/X/X/E/hook.txt')
+    try:
+        text_pack.write_pack({key: {'hook.txt': 'x'} for key in range(1, 8194)})
+        raise AssertionError('too many games')
+    except ValueError:
+        pass
 
     # Only folders inside the given one are removed.
     write(f'{root}/folder/Metadata copy/N/X/X/E/hook.txt', 'Gone.')
