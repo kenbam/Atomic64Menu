@@ -247,7 +247,7 @@ static void load_default_font (char *custom_font_path) {
     }
 
     default_font = rdpq_font_load(font_path);
-    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF) }));
+    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF), .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
     fonts_set_theme(0);
     default_glyphs = find_glyphs(default_font);
 
@@ -336,7 +336,11 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
         look_font_count = i + 1;
     }
     for (int style = 0; style < color_count; style++) {
-        rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){ .color = colors[style] }));
+        // Dark text is on something bright, where the black edge of this font would fill the letters.
+        bool is_dark = colors[style].r + colors[style].g + colors[style].b < 384;
+        rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){
+            .color = colors[style], .outline_color = is_dark ? RGBA32(0xF6, 0xEC, 0xCE, 0xFF) : RGBA32(0, 0, 0, 0xFF),
+        }));
     }
     colors_version++;
     measure(FNT_LOOK, &look_ascent, &look_height, &look_line_height);

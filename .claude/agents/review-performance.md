@@ -10,7 +10,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 
 - **SD access.** One command costs about 0.7 ms, however small. A real card also stalls for 20-30 ms
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
-  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. Everything
+  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. More than 128 KB in one `async_file_read` stops the menu instead, so read it in parts. Everything
   else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
   Pages of manuals only go through `manual_cache.h`, which decides what stays in memory.
 - **Big folders.** Opening a file searches its folder from the start, 10 ms for 600 files even when all of it is cached, and
@@ -26,6 +26,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   games that may be missing in `library_check.c`.
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
+  Work that writes one block per frame and can wait asks `sound_allows_card_work` first. No block is larger than 8 KB.
 - **What `sound_poll` waits for.** `mixer_poll` uses the high priority queue of the RSP and waits for it. The RSP can't switch while a drawing
   command waits for the RDP, so the CPU waits for the drawing: 3 ms per frame in a held scroll, and up to 7 ms in one call. The sound is often blamed for
   a slow picture. Handing over the mix and collecting it in the next frame saves 1.5 ms of CPU time per frame, but then the RSP may

@@ -16,12 +16,12 @@ built from latest commit on main branch.
 
 - **Sound**
 	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
-	- Music keeps playing through slow SD access, and sound effects play right away.
+	- Music keeps playing through slow SD access, also while a new background is saved, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. When one game is left, it is selected and `A` opens it.
 	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`. It works without an Expansion Pak too, with coarser covers.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
@@ -33,7 +33,14 @@ built from latest commit on main branch.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
+- **Looks**
+	- "Look" in the settings changes how the whole menu looks, sounds and moves. "Classic" is the menu as it was.
+	- "Friday Night" is a rental store: games are boxes on a shelf, and a slip says how long you played.
+	- "Atomic" is the see-through plastic of the later consoles, and its color goes with the game.
+	- Looks other than "Classic" need an Expansion Pak.
+
 - **Settings and menus**
+	- A short press counts even while the menu is busy.
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
 	- Dates and times look the same on every screen, like "Dec 5, 4:03 AM" and "1h 40m".
@@ -59,6 +66,7 @@ built from latest commit on main branch.
 
 - **3D**
 	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
+	- The 3D box shows scans of its back, top and sides from one file, `menu/boxes.pack` (`tools/covers/make_box_pack.py`). Sides without a scan take their colors from the front.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 
 - **Saves and Controller Paks**
