@@ -19,6 +19,9 @@ typedef enum {
 
 typedef struct game_model game_model_t;
 
+/** @brief 3D needs the Expansion Pak, and can be turned off in the settings. */
+bool game_model_is_enabled (const menu_t *menu);
+
 /** @brief Prepare the models of the game that is open. Images that are not loaded yet follow. */
 game_model_t *game_model_create (menu_t *menu);
 void game_model_free (game_model_t *model);

@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "canvas.h"
 #include "cartridge_model.h"
 #include "console_model.h"
 #include "fonts.h"
@@ -40,8 +41,7 @@ static surface_t picture;           // The cartridge over the slot. From there o
 
 bool launch_scene_start (menu_t *menu, component_rect_t from) {
     launch_scene_end();
-    // The lists of points take 28 KB, and the scene has no simpler version for small consoles.
-    if (!is_memory_expanded() || !console_model_init()) {
+    if (!game_model_is_enabled(menu) || !console_model_init()) {
         return false;
     }
     model = game_viewer_take_model(&start_kind, &start_pose);
@@ -72,6 +72,9 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
 }
 
 void launch_scene_end (void) {
+    if (model) {
+        canvas_forget();    // It drew several frames without the canvas
+    }
     game_model_free(model);
     model = NULL;
     free(title);

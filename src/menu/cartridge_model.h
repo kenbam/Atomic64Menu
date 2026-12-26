@@ -24,6 +24,10 @@ color_t cartridge_model_get_shell (const char game_code[4]);
 /** @brief The color of the plastic in a scan. */
 color_t cartridge_model_find_shell (const surface_t *scan);
 
+/** @brief Call it before drawing. False without enough memory. */
+bool cartridge_model_init (void);
+void cartridge_model_free (void);
+
 void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look);
 
 #endif

@@ -7,6 +7,7 @@
  */
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cartridge_model.h"
@@ -40,8 +41,7 @@ static const struct {
     { 0x1C1C1E, "N2M N3T NAR NAY NCE NFG NJQ NPU NR6 NRK NRO NRW NSY NT2 NTK NW4 NWI NWQ NWX NZO" },   // Black
 };
 
-static surface_point_t half[ROWS * COLUMNS];
-static bool half_ready = false;
+static surface_point_t *half = NULL;
 
 
 color_t cartridge_model_get_shell (const char game_code[4]) {
@@ -88,7 +88,6 @@ static void make_half (void) {
         }
     }
     scene3d_find_normals(half, COLUMNS, ROWS);
-    half_ready = true;
 }
 
 static color_t shade (color_t c, float amount) {
@@ -262,10 +261,23 @@ static void draw_reflection (const pose_t *pose, const pose_t *back, color_t she
     rectangle(pose, -LABEL_X, LABEL_BOTTOM, LABEL_X, top, z, label);
 }
 
-void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
-    if (!half_ready) {
+bool cartridge_model_init (void) {
+    if (!half) {
+        half = malloc(ROWS * COLUMNS * sizeof(*half));
+        if (!half) {
+            return false;
+        }
         make_half();
     }
+    return true;
+}
+
+void cartridge_model_free (void) {
+    free(half);
+    half = NULL;
+}
+
+void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     pose_t back = *pose;
     for (int i = 0; i < 3; i++) {
         back.rotation[i][0] = -back.rotation[i][0];

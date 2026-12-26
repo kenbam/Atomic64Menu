@@ -1417,7 +1417,7 @@ static void process (menu_t *menu) {
 
     if (menu->actions.enter) {
         menu->load_pending.rom_file = true;
-    } else if (menu->actions.look && menu->settings.objects_3d_enabled && page_step == PAGE_DONE) {
+    } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
         game_viewer_open(menu, art_area);
@@ -1533,7 +1533,7 @@ static void draw (menu_t *menu, surface_t *d) {
             "Start: %s\n"
             "%sR: Options\n",
             disk_path ? "Play with 64DD disk" : "Cheats and mods",
-            menu->settings.objects_3d_enabled ? "Z: Pick up | " : ""
+            game_model_is_enabled(menu) ? "Z: Pick up | " : ""
         );
 
         if (has_other_image()) {
@@ -1621,7 +1621,7 @@ static void draw_pak_progress (float progress, const char *message) {
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
-    in_3d = menu->settings.objects_3d_enabled && launch_scene_start(menu, art_area);
+    in_3d = launch_scene_start(menu, art_area);
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));

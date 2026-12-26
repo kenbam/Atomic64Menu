@@ -44,9 +44,17 @@ struct game_model {
 static const color_t gray = RGBA32(0x70, 0x72, 0x78, 0xFF);
 
 
+bool game_model_is_enabled (const menu_t *menu) {
+    return menu->settings.objects_3d_enabled && is_memory_expanded();
+}
+
 game_model_t *game_model_create (menu_t *menu) {
+    if (!cartridge_model_init()) {
+        return NULL;
+    }
     game_model_t *model = calloc(1, sizeof(*model));
     if (!model) {
+        cartridge_model_free();
         return NULL;
     }
     const rom_info_t *rom = &menu->load.rom_info;
@@ -64,11 +72,9 @@ game_model_t *game_model_create (menu_t *menu) {
         rom->metadata.genre) < 0) {
         model->facts = NULL;
     }
-    if (is_memory_expanded()) {
-        model->spine = surface_alloc(FMT_RGBA16, SPINE_WIDTH, SPINE_HEIGHT);
-        if (!model->back) {
-            model->back_text = surface_alloc(FMT_RGBA16, BACK_WIDTH, BACK_HEIGHT);
-        }
+    model->spine = surface_alloc(FMT_RGBA16, SPINE_WIDTH, SPINE_HEIGHT);
+    if (!model->back) {
+        model->back_text = surface_alloc(FMT_RGBA16, BACK_WIDTH, BACK_HEIGHT);
     }
     return model;
 }
@@ -90,6 +96,7 @@ void game_model_free (game_model_t *model) {
     free(model->title);
     free(model->facts);
     free(model->blurb);
+    cartridge_model_free();
     // The last frame may still draw them.
     rdpq_call_deferred(free_surfaces, model);
 }

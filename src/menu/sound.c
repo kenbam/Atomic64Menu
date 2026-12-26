@@ -201,7 +201,10 @@ void sound_init (void) {
     music_held = false;
 
     for (int i = 0; i < SFX_COUNT; i++) {
-        sfx_load(&sfx_bank[i], sfx_files[i]);
+        // Two of them are only for the 3D scenes, which need the Expansion Pak.
+        if (is_memory_expanded() || (i != SFX_INSERT && i != SFX_PICKUP)) {
+            sfx_load(&sfx_bank[i], sfx_files[i]);
+        }
     }
 
     sound_initialized = true;

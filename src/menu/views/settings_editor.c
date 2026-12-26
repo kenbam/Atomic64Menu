@@ -644,6 +644,10 @@ static const char *get_screensaver_logo (menu_t *menu) {
     return file && file[0] ? file_basename((char *)file) : "DVD logo";
 }
 
+static bool needs_objects_3d (menu_t *menu) {
+    return is_memory_expanded();
+}
+
 static bool needs_text_panel (menu_t *menu) {
     return menu->settings.text_panel_enabled;
 }
@@ -677,7 +681,7 @@ static const setting_t settings[] = {
     { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu },
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
-    { "3D boxes and cartridges", .options = &set_objects_3d_context_menu },
+    { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
     { "Sound effects", .options = &set_soundfx_enabled_type_context_menu },
     { "Music", .options = &set_bgm_enabled_type_context_menu },
     { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file, .is_needed = needs_music },
