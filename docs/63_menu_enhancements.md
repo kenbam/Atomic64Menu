@@ -114,7 +114,7 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 - ROM details include improved metadata display (description, publisher/rating coverage when available in metadata).
 - Boxart fallback logic improves art coverage across regions / metadata entries.
 - ROM details also show save backend and save file health information.
-- Native manual packages can be launched from ROM details via `Open Manual`.
+- [Scanned manuals](./21_game_manuals.md) open with `L` on the page of a game.
 
 ### Backgrounds, Themes, and Text Overlay
 - Theme presets can be selected in Menu Settings.

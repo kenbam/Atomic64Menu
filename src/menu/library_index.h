@@ -64,6 +64,26 @@ void library_index_get_path (int game, const char *storage_prefix, char *path, s
 int library_index_find (const char *path, uint64_t check_code);
 
 /**
+ * @brief Find games below a folder, the best suggestions last. Each title counts once.
+ *
+ * @param folder Path with or without the storage prefix.
+ * @return How many there are in `found`, at most `count`.
+ */
+int library_index_find_in_folder (const char *folder, uint16_t *found, int count);
+
+/** @brief The folders in another folder that have games in them or further down. */
+typedef struct {
+    uint32_t *names;    /**< Hashes, sorted. For the caller to free. */
+    int count;
+} library_folders_t;
+
+/** @brief Look through the library once for all folders in `folder`. */
+library_folders_t library_index_find_folders (const char *folder);
+
+/** @brief Whether a folder has games. `name` is its name without a path. */
+bool library_folders_have (const library_folders_t *folders, const char *name);
+
+/**
  * @brief Add the folder to the note of a game when another game has the same title and version.
  *
  * Two of them in the same folder get their file extension.

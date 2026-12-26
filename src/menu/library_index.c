@@ -6,6 +6,7 @@
  * The file has a header, the games sorted by key, and the texts. All numbers are big endian.
  */
 
+#include <ctype.h>
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -273,6 +274,90 @@ int library_index_find (const char *path, uint64_t check_code) {
         }
     }
     return -1;
+}
+
+/** The paths of the library have no storage prefix. */
+static const char *skip_prefix (const char *folder) {
+    const char *prefix = strstr(folder, ":/");
+    folder = prefix ? prefix + 2 : folder;
+    return folder + (folder[0] == '/');
+}
+
+static uint32_t hash_name (const char *name, size_t length) {
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < length; i++) {
+        hash = (hash ^ (uint8_t)tolower((unsigned char)name[i])) * 16777619u;
+    }
+    return hash;
+}
+
+static int compare_hashes (const void *a, const void *b) {
+    uint32_t left = *(const uint32_t *)a, right = *(const uint32_t *)b;
+    return (left > right) - (left < right);
+}
+
+library_folders_t library_index_find_folders (const char *folder) {
+    library_folders_t folders = { .names = malloc(game_count * sizeof(uint32_t)) };
+    folder = skip_prefix(folder);
+    size_t length = strlen(folder);
+    while (length > 0 && folder[length - 1] == '/') {
+        length--;
+    }
+    for (int i = 0; folders.names && i < game_count; i++) {
+        const char *path = texts + games[i].path;
+        if (length > 0) {
+            if (strncasecmp(path, folder, length) != 0 || path[length] != '/') {
+                continue;
+            }
+            path += length + 1;
+        }
+        const char *end = strchr(path, '/');
+        uint32_t hash = end ? hash_name(path, end - path) : 0;
+        if (end && (folders.count == 0 || folders.names[folders.count - 1] != hash)) {
+            folders.names[folders.count++] = hash;
+        }
+    }
+    if (folders.count > 1) {
+        qsort(folders.names, folders.count, sizeof(uint32_t), compare_hashes);
+    }
+    return folders;
+}
+
+bool library_folders_have (const library_folders_t *folders, const char *name) {
+    uint32_t hash = hash_name(name, strlen(name));
+    return folders->count > 0 && bsearch(&hash, folders->names, folders->count, sizeof(uint32_t), compare_hashes);
+}
+
+int library_index_find_in_folder (const char *folder, uint16_t *found, int count) {
+    folder = skip_prefix(folder);
+    size_t length = strlen(folder);
+    int used = 0;
+    for (int i = 0; i < game_count; i++) {
+        const char *path = texts + games[i].path;
+        if (strncasecmp(path, folder, length) != 0 || path[length] != '/') {
+            continue;
+        }
+        int place = 0;
+        while (place < used && games[found[place]].title != games[i].title) {
+            place++;
+        }
+        if (place == used && used < count) {
+            memmove(&found[1], found, used * sizeof(*found));
+            used++;
+            place = 0;
+        } else {
+            place = place < used ? place : 0;
+            if (games[found[place]].suggest >= games[i].suggest) {
+                continue;
+            }
+        }
+        while (place + 1 < used && games[found[place + 1]].suggest < games[i].suggest) {
+            found[place] = found[place + 1];
+            place++;
+        }
+        found[place] = i;
+    }
+    return used;
 }
 
 static int find_twins (int game) {
