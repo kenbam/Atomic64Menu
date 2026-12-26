@@ -9,6 +9,7 @@
 
 #include "../canvas.h"
 #include "../library_index.h"
+#include "list_window.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -175,10 +176,8 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
 
 static float scroll_to (int count, int selected, float row, float height) {
     int visible = height / row;
-    top = selected < top + 2 ? selected - 2 : top;
-    top = selected > top + visible - 3 ? selected - visible + 3 : top;
-    top = MAX(0, MIN(top, count - visible));
-    if (fabsf(scroll.value - (top * row)) > height) {
+    top = list_window_top(top, count, selected, visible);
+    if (fabsf(scroll.value - (top * row)) > list_window_lag(visible) * row) {
         scroll.started = false;
         bar.started = false;
     }
@@ -322,7 +321,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
 }
 
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
-    static list_row_t rows[ROWS_MAX];
+    static list_row_t rows[LIST_WINDOW_ROWS];
     const look_t *look = look_active;
     const box_t *list = &look->list;
     if (count <= 0) {
@@ -333,9 +332,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     float from = scroll_to(count, selected, height, list->h);
     look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
 
-    int first = MAX(0, (int)((from + 2) / height)), last = MIN(count - 1, (int)((from + list->h - 3) / height));
-    first = MIN(first, selected);
-    last = MIN(MAX(last, selected), first + ROWS_MAX - 1);
+    int first, last;
+    list_window_get(from, height, list->h, count, selected, &first, &last);
     for (int i = first; i <= last; i++) {
         list_row_t *row = &rows[i - first];
         row->text[0] = row->note[0] = row->detail[0] = '\0';

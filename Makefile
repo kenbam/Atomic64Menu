@@ -79,6 +79,7 @@ SRCS = \
 	menu/library_index.c \
 	menu/library_roll.c \
 	menu/looks/look.c \
+	menu/looks/list_window.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_screens.c \
