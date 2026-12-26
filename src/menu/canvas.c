@@ -9,7 +9,7 @@
 
 #include "canvas.h"
 
-#define COMMANDS_MAX        (192)
+#define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (16)
