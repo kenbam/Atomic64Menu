@@ -2527,13 +2527,32 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void cycle_sort_mode (menu_t *menu, void *arg) {
-    (void)arg;
-    menu->browser.sort_mode = (browser_sort_t)(((int)menu->browser.sort_mode + 1) % 3);
-    menu->settings.browser_sort_mode = (int)menu->browser.sort_mode;
-    settings_save(&menu->settings);
+static void set_sort_mode (menu_t *menu, void *arg) {
+    menu->browser.sort_mode = (browser_sort_t)(uintptr_t)arg;
+    if (!menu->browser.playlist) {
+        menu->settings.browser_sort_mode = (int)menu->browser.sort_mode;
+        settings_save(&menu->settings);
+    }
     browser_apply_sort(menu);
 }
+
+static int get_sort_mode_selection (menu_t *menu) {
+    switch (menu->browser.sort_mode) {
+        case BROWSER_SORT_ZA: return 1;
+        case BROWSER_SORT_CUSTOM: return 2;
+        default: return 0;
+    }
+}
+
+static component_context_menu_t sort_context_menu = {
+    .get_default_selection = get_sort_mode_selection,
+    .list = {
+        { .text = "A to Z", .action = set_sort_mode, .arg = (void *)(uintptr_t)BROWSER_SORT_AZ },
+        { .text = "Z to A", .action = set_sort_mode, .arg = (void *)(uintptr_t)BROWSER_SORT_ZA },
+        { .text = "Original order", .action = set_sort_mode, .arg = (void *)(uintptr_t)BROWSER_SORT_CUSTOM },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
 
 static void set_random_mode(menu_t *menu, void *arg) {
     int mode = (int)(intptr_t)arg;
@@ -2569,7 +2588,7 @@ static component_context_menu_t random_mode_context_menu = {
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
-        { .text = "Next sorting", .action = cycle_sort_mode },
+        { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         { .text = "Start in this folder", .action = set_default_directory },
         { .text = "Delete...", .action = ask_to_delete },
@@ -2580,7 +2599,7 @@ static component_context_menu_t entry_context_menu = {
 static component_context_menu_t playlist_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
-        { .text = "Next sorting", .action = cycle_sort_mode },
+        { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -2590,7 +2609,7 @@ static component_context_menu_t archive_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
         { .text = "Extract", .action = extract_entry },
-        { .text = "Next sorting", .action = cycle_sort_mode },
+        { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
