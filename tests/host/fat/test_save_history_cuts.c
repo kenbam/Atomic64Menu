@@ -166,6 +166,16 @@ void sound_fill (void) {}
 
 /* The tests */
 
+/** SHARE=1/4 runs every fourth group of tests, from the second on. A group starts with a new card. */
+static bool in_share (void) {
+    static int group = 0;
+    int share = 0, shares = 1;
+    if (getenv("SHARE")) {
+        CHECK(sscanf(getenv("SHARE"), "%d/%d", &share, &shares) == 2 && share >= 0 && share < shares);
+    }
+    return group++ % shares == share;
+}
+
 static const char *game_name;
 static char game_path[80];
 static bool exfat;
@@ -604,6 +614,7 @@ static void test_outage (BYTE format) {
     uint64_t copies = read_copies();
     copies &= ~(1ull << read_copy(history.count - 1));      // The oldest may go
     for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        if (!in_share()) continue;
         for (int step = 0;; step++) {
             snprintf(situation, sizeof(situation), "outage of %d from %d, size %zu, cluster %d", lengths[i], step, size, cluster);
             turn_on();
@@ -669,8 +680,8 @@ int main (void) {
             snprintf(game_path, sizeof(game_path), "sd:/games/%s", game_name);
             CHECK(save_history_set_path(&game, game_path));
             for (int fault = 0; fault < FAULTS; fault++) {
-                prepare(format, 9, 0);
-                if (n == 1) {
+                if (n == 1 && in_share()) {
+                    prepare(format, 9, 0);
                     test_keep(fault);
                 }
                 // The name of the save and of its replacement can be in two sectors of the directory.
@@ -678,12 +689,13 @@ int main (void) {
                 for (int fillers = 0; fillers < positions; fillers += n == 1 ? 1 : 5) {
                     stop_twice = n == 1 && fillers == 0;
                     for (int present = -2; present < 1; present++) {
+                        if (!in_share()) continue;
                         prepare(format, 9, fillers);
                         test_restore(fault, present == 0 ? 20 : present);
                     }
                 }
             }
-            if (exfat && cluster > SECTOR) {
+            if (exfat && cluster > SECTOR && in_share()) {
                 test_unreadable();
                 test_damaged_folder();
             }
@@ -691,8 +703,10 @@ int main (void) {
         if (stride == 1) {
             test_outage(format);
         }
-        prepare(format, 9, 0);
-        test_full_card();
+        if (in_share()) {
+            prepare(format, 9, 0);
+            test_full_card();
+        }
     }
     printf("%d folders damaged by a cut without a save to replace\n", damaged_folders);
     printf("%d put-backs stopped halfway, and then once more\n", stopped);
