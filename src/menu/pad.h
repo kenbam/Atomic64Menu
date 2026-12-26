@@ -9,10 +9,10 @@
 
 #include <libdragon.h>
 
-/** @brief Start to read the controllers in every picture of the TV. */
+/** @brief Start to note what is pressed, after timer_init() and joypad_init(). */
 void pad_init (void);
 
-/** @brief Stop it, before joypad_close(). */
+/** @brief Stop it, before timer_close() and joypad_close(). */
 void pad_close (void);
 
 /** @brief Go on to the next change. Call it once per frame. */

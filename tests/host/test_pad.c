@@ -21,7 +21,6 @@ typedef struct {
 } menu_t;
 
 static joypad_buttons_t held[JOYPAD_PORT_COUNT], polled[JOYPAD_PORT_COUNT];
-static void (*interrupt)(void *);
 static int off = 0;
 static uint64_t ms = 0;
 
@@ -38,8 +37,16 @@ static void joypad_set_rumble_active(joypad_port_t port, bool active) { }
 static void disable_interrupts(void) { off++; }
 static void enable_interrupts(void) { assert(off-- > 0); }
 static uint64_t get_ticks_ms(void) { return ms; }
-static void vi_install_vblank_handler(void (*handler)(void *), void *arg) { interrupt = handler; }
-static void vi_uninstall_vblank_handler(void (*handler)(void *), void *arg) { assert(handler == interrupt); interrupt = NULL; }
+#define TICKS_FROM_MS(ms)   (ms)
+#define TF_CONTINUOUS       1
+typedef struct { void (*callback)(int); } timer_link_t;
+static timer_link_t the_timer;
+static timer_link_t *new_timer(int ticks, int flags, void (*callback)(int)) {
+    assert(ticks <= 16 && flags == TF_CONTINUOUS);
+    the_timer.callback = callback;
+    return &the_timer;
+}
+static void delete_timer(timer_link_t *timer) { timer->callback = NULL; }
 
 #include "pad.c"
 #include "actions.c"
@@ -52,7 +59,7 @@ uint32_t ui_clock_elapsed(void) { return ticks; }
 static void wait(int pictures) {
     for (int i = 0; i < pictures; i++) {
         ms += 17;
-        interrupt(NULL);
+        the_timer.callback(0);
     }
 }
 
@@ -164,6 +171,6 @@ int main(void) {
     run(2);
 
     pad_close();
-    assert(!interrupt);
+    assert(!the_timer.callback);
     return 0;
 }

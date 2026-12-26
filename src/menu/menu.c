@@ -286,8 +286,8 @@ static void menu_deinit (menu_t *menu) {
     rdpq_close();
     rspq_close();
     rtc_close();
-    timer_close();
     pad_close();
+    timer_close();
     joypad_close();
 
     flashcart_deinit();

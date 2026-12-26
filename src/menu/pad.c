@@ -3,8 +3,8 @@
  * @brief The buttons of the controllers, with every press between two frames
  * @ingroup menu
  *
- * A frame can take longer than a short press. The interrupt of the picture notes every change, and each
- * frame of the menu gets one of them.
+ * A frame can take longer than a short press. A timer notes every change, and each frame of the menu gets
+ * one of them.
  */
 
 #include <string.h>
@@ -12,6 +12,7 @@
 #include "pad.h"
 
 #define CHANGES_MAX     (16)
+#define POLL_MS         (10)        // libdragon reads the controllers once per picture of the TV
 #define TOO_OLD_MS      (1000)      // Whoever pressed then has pressed again, or meant another screen
 
 typedef struct {
@@ -26,14 +27,15 @@ static struct {
     state_t state;
     uint32_t ms;
 } changes[CHANGES_MAX];
-static volatile int first = 0;
-static volatile int count = 0;
+static timer_link_t *timer = NULL;
+static int first = 0;
+static int count = 0;
 static state_t newest;              // The last one that was noted
 static state_t now, before;         // In this frame and in the one before
 
 
-/** Runs in the interrupt of the picture, or with interrupts off. */
-static void note_change (void *arg) {
+/** Runs with interrupts off. */
+static void note_change (void) {
     joypad_poll();
     state_t state = { 0 };
     JOYPAD_PORT_FOREACH (port) {
@@ -54,6 +56,10 @@ static void note_change (void *arg) {
     changes[last].ms = get_ticks_ms();
 }
 
+static void on_timer (int overflow) {
+    note_change();
+}
+
 void pad_init (void) {
     disable_interrupts();
     first = count = 0;
@@ -63,17 +69,18 @@ void pad_init (void) {
     }
     before = newest = now;
     enable_interrupts();
-    vi_install_vblank_handler(note_change, NULL);
+    timer = new_timer(TICKS_FROM_MS(POLL_MS), TF_CONTINUOUS, on_timer);
 }
 
 void pad_close (void) {
-    vi_uninstall_vblank_handler(note_change, NULL);
+    delete_timer(timer);
+    timer = NULL;
 }
 
 void pad_update (void) {
     before = now;
     disable_interrupts();
-    note_change(NULL);      // What was read since the last interrupt
+    note_change();          // What was read since the timer
     while (count > 1 && (uint32_t)get_ticks_ms() - changes[first].ms > TOO_OLD_MS) {
         first = (first + 1) % CHANGES_MAX;
         count--;
