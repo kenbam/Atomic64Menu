@@ -3,6 +3,7 @@
 
 static void free_strings (settings_t *settings) {
     free(settings->default_directory);
+    free(settings->emulator_game);
     free(settings->bgm_file);
     free(settings->background_file);
     free(settings->screensaver_logo_file);
@@ -24,10 +25,11 @@ int main (void) {
 
     // 5 minutes doesn't fit in 8 bits. Loading twice doesn't leak the strings.
     settings.first_run = false;
+    settings_set_string(&settings.emulator_game, "sd:/NES/Game.nes");
     settings.screensaver_wait_seconds = 300;
     settings_save(&settings);
     settings_load(&settings);
-    CHECK(settings.screensaver_wait_seconds == 300);
+    CHECK(settings.screensaver_wait_seconds == 300 && strcmp(settings.emulator_game, "sd:/NES/Game.nes") == 0);
 
     // Several changes in a row are saved once, a second after the last or when asked.
     char *before = read_file("config.ini");

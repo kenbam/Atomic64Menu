@@ -39,6 +39,11 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 }
 
 
+static path_t *get_game_path (menu_t *menu) {
+    return menu->browser.entry->path ? path_create(menu->browser.entry->path)
+        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+}
+
 static void process (menu_t *menu) {
     if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
@@ -115,6 +120,11 @@ static void load (menu_t *menu) {
         return;
     }
 
+    path_t *path = get_game_path(menu);
+    settings_set_string(&menu->settings.emulator_game, path_get(path));
+    settings_save(&menu->settings);
+    path_free(path);
+
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH;
@@ -127,12 +137,7 @@ void view_load_emulator_init (menu_t *menu) {
     menu->load_pending.emulator_file = false;
     has_older_saves = false;
 
-    path_t *path = NULL;
-    if (menu->browser.entry && menu->browser.entry->path) {
-        path = path_create(menu->browser.entry->path);
-    } else {
-        path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    }
+    path_t *path = get_game_path(menu);
 
     if (file_has_extensions(path_get(path), emu_nes_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_NES;
