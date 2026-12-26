@@ -34,6 +34,7 @@
 #include "views.h"
 #include "../browser_entry.h"
 #include "../browser_grid.h"
+#include "../cover_pack.h"
 #include "../browser_history.h"
 #include "../browser_search.h"
 #include "../menu.h"
@@ -2283,26 +2284,44 @@ static void add_row (const char *text, void (*action) (menu_t *, void *), compon
     file_menu.list[row].submenu = submenu;
 }
 
-static bool get_grid_game (void *arg, int index, char *path, size_t size) {
-    return get_game_path(arg, index, path, size);
+static grid_file_t get_grid_path (void *arg, int index, char *path, size_t size) {
+    menu_t *menu = arg;
+    if (menu->browser.list[index].type != ENTRY_TYPE_DIR) {
+        return get_game_path(menu, index, path, size) ? GRID_GAME : GRID_FILE;
+    }
+    char *folder = browser_entry_path(menu, index);
+    snprintf(path, size, "%s", folder ? folder : "");
+    free(folder);
+    return folder ? GRID_FOLDER : GRID_FILE;
 }
 
-/** Mostly games, or the way to them. Songs and other files have more to read than to look at. */
+static bool has_covers (menu_t *menu, int index) {
+    uint16_t game;
+    char path[512];
+    return browser_entry_is_game(&menu->browser.list[index])
+        || (!cover_pack_is_gone() && get_grid_path(menu, index, path, sizeof(path)) == GRID_FOLDER && library_index_find_in_folder(path, &game, 1) > 0);
+}
+
+/** At least half of the entries have something to look at. The others are better in a list. */
 bool view_browser_can_be_grid (menu_t *menu) {
     static const entry_t *list = NULL;
     static int entries = 0;
     static bool result = false;
+    static bool no_pack = false;
+    static int library = 0;
     if (browser_picker_is_active(menu) || menu->browser.archive || browser_search_is_active()) {
         return false;
     }
-    if (list != menu->browser.list || entries != menu->browser.entries) {
+    if (list != menu->browser.list || entries != menu->browser.entries || no_pack != cover_pack_is_gone() || library != library_index_count()) {
+        no_pack = cover_pack_is_gone();
+        library = library_index_count();
         list = menu->browser.list;
         entries = menu->browser.entries;
         int fitting = 0;
         for (int i = 0; i < entries; i++) {
-            fitting += browser_entry_is_game(&list[i]) || list[i].type == ENTRY_TYPE_DIR || list[i].type == ENTRY_TYPE_PLAYLIST;
+            fitting += has_covers(menu, i);
         }
-        result = fitting * 2 > entries;
+        result = fitting > 0 && fitting * 2 >= entries;
     }
     return result;
 }
@@ -2341,7 +2360,7 @@ static bool grid_busy = false;
 static browser_grid_list_t get_grid (menu_t *menu) {
     return (browser_grid_list_t) {
         .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
-        .get_row = browser_entry_get_row, .get_game = get_grid_game, .arg = menu,
+        .get_row = browser_entry_get_row, .get_path = get_grid_path, .arg = menu,
     };
 }
 

@@ -275,6 +275,40 @@ int library_index_find (const char *path, uint64_t check_code) {
     return -1;
 }
 
+int library_index_find_in_folder (const char *folder, uint16_t *found, int count) {
+    const char *prefix = strstr(folder, ":/");
+    folder = prefix ? prefix + 2 : folder;
+    folder += folder[0] == '/';
+    size_t length = strlen(folder);
+    int used = 0;
+    for (int i = 0; i < game_count; i++) {
+        const char *path = texts + games[i].path;
+        if (strncasecmp(path, folder, length) != 0 || path[length] != '/') {
+            continue;
+        }
+        int place = 0;
+        while (place < used && games[found[place]].title != games[i].title) {
+            place++;
+        }
+        if (place == used && used < count) {
+            memmove(&found[1], found, used * sizeof(*found));
+            used++;
+            place = 0;
+        } else {
+            place = place < used ? place : 0;
+            if (games[found[place]].suggest >= games[i].suggest) {
+                continue;
+            }
+        }
+        while (place + 1 < used && games[found[place + 1]].suggest < games[i].suggest) {
+            found[place] = found[place + 1];
+            place++;
+        }
+        found[place] = i;
+    }
+    return used;
+}
+
 static int find_twins (int game) {
     const char *path = library_index_text(games[game].path);
     const char *name = strrchr(path, '/');

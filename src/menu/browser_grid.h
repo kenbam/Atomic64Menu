@@ -13,13 +13,19 @@
 #include "menu_state.h"
 #include "ui_components.h"
 
+typedef enum {
+    GRID_FILE,                  /**< Shown with its name */
+    GRID_GAME,
+    GRID_FOLDER,
+} grid_file_t;
+
 typedef struct {
     const void *id;             /**< Another one for another list. See also browser_grid_refresh(). */
     int count;
     int selected;
     list_get_row_t get_row;
-    /** The full path of a game that can have a cover. False for all other files. */
-    bool (*get_game)(void *arg, int index, char *path, size_t size);
+    /** The full path of a game or folder. Not needed for a GRID_FILE. */
+    grid_file_t (*get_path)(void *arg, int index, char *path, size_t size);
     /** Whether a game is no longer on the card. May be NULL. */
     bool (*is_gone)(void *arg, int index);
     void *arg;                  /**< For all three */

@@ -264,9 +264,9 @@ static void remove_game(menu_t *menu) {
     }
 }
 
-static bool get_grid_game(void *arg, int index, char *path, size_t size) {
+static grid_file_t get_grid_path(void *arg, int index, char *path, size_t size) {
     snprintf(path, size, "%s", games[index].path);
-    return true;
+    return GRID_GAME;
 }
 
 static bool is_gone(void *arg, int index) {
@@ -278,7 +278,7 @@ static void get_row(void *arg, int index, list_row_t *row);
 static browser_grid_list_t get_grid(menu_t *menu) {
     return (browser_grid_list_t) {
         .id = games, .count = game_count, .selected = selected,
-        .get_row = get_row, .get_game = get_grid_game, .is_gone = is_gone, .arg = menu,
+        .get_row = get_row, .get_path = get_grid_path, .is_gone = is_gone, .arg = menu,
     };
 }
 

@@ -87,6 +87,10 @@ bool cover_pack_is_missing (void) {
     return missing;
 }
 
+bool cover_pack_is_gone (void) {
+    return opened && !pack_path[0];
+}
+
 static bool is_too_early (int error_count, uint64_t last_error) {
     return error_count > 0 && get_ticks_us() - last_error < (uint64_t)RETRY_US << (error_count - 1);
 }
