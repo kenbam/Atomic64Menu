@@ -38,7 +38,6 @@ void sim_insert (int port, int banks) {
 }
 
 void joypad_poll (void) {}
-void sound_poll_if_low (void) {}
 uint32_t exception_reset_time (void) { return 0; }
 uint64_t get_ticks_us (void) { static uint64_t now; return now += 1000; }
 joypad_accessory_type_t joypad_get_accessory_type (joypad_port_t port) { return sim[port].type; }

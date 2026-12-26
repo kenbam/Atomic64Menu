@@ -11,8 +11,6 @@
 
 bool library_check_is_missing (int game) { return false; }
 
-void sound_poll_if_low (void) {}
-
 bool file_has_extensions (char *path, const char *extensions[]) {
     char *ext = strrchr(path, '.');
     for (int i = 0; ext && extensions[i]; i++) {

@@ -2837,7 +2837,8 @@ static void draw (menu_t *menu, surface_t *d) {
         draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
-            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
+            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
+                ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.");
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
         draw_letter(menu, 0);

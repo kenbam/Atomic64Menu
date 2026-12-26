@@ -18,7 +18,9 @@ static uint64_t fake_time = 1;
 bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size) {
     return fread((uint8_t *)image->buffer + offset, 1, size, f) == size;
 }
-#define NATIVE_IMAGE_H__
+#define MENU_NATIVE_IMAGE_H__
+#define BACKGROUND_LOAD_H__
+#define ROM_PRELOAD_H__
 
 static uint8_t transfer_memory[64 * 1024];
 static bool has_transfer_memory = false;
@@ -27,8 +29,49 @@ void *sector_cache_get_transfer_memory(void) {
     return has_transfer_memory ? transfer_memory : NULL;
 }
 
+// The first `loaded` bytes of the pack are in cartridge memory.
+#define CARTRIDGE 0x13000000
+static uint8_t cartridge[4096];
+static bool can_load = false;
+static uint32_t loaded = 0;
+static bool background_fails = false;
+typedef struct { bool active; uint32_t address; uint32_t end; } background_load_t;
+
+static bool background_read_is_available(void) {
+    return can_load;
+}
+
+static uint32_t rom_preload_reserve(uint32_t size) {
+    return CARTRIDGE;
+}
+
+static bool background_load_open(background_load_t *load, const char *path, uint32_t address, uint32_t start, uint32_t end, bool byte_swap) {
+    FILE *f = fopen(path, "rb");
+    assert(f && address == CARTRIDGE && start == 0 && end % 512 == 0);
+    loaded = fread(cartridge, 1, sizeof(cartridge), f);
+    fclose(f);
+    *load = (background_load_t) { true, address, end };
+    return true;
+}
+
+static void background_load_forget(background_load_t *load) {
+    loaded = 0;
+    load->end = 0;
+    load->active = false;
+}
+
+static void background_load_poll(background_load_t *load) {
+    if (background_fails) {
+        background_load_forget(load);
+    }
+}
+
+static bool background_load_has(const background_load_t *load, uint32_t offset, uint32_t size) {
+    return load->address && offset + size <= loaded;
+}
+
 static void dma_read_raw_async(void *ram_address, uintptr_t pi_address, unsigned long length) {
-    memcpy(ram_address, (void *)pi_address, length);
+    memcpy(ram_address, pi_address < 0x20000000 ? cartridge + (pi_address - CARTRIDGE) : (void *)pi_address, length);
 }
 
 static void dma_wait(void) {
@@ -63,7 +106,7 @@ static void write_pack(uint32_t magic, uint32_t count, int width) {
     assert(fclose(f) == 0);
 }
 
-static int load(const char *path) {
+static int load_cover(const char *path) {
     surface_t *image = cover_pack_load(path);
     if (!image) {
         return 0;
@@ -83,7 +126,7 @@ static void reopen(void) {
 static int load_later(const char *path) {
     int value;
     int tries = 0;
-    while ((value = load(path)) == 0 && cover_pack_is_waiting()) {
+    while ((value = load_cover(path)) == 0 && cover_pack_is_waiting()) {
         assert(++tries < 1000);
         fake_time += RETRY_US;
     }
@@ -104,9 +147,44 @@ static void test_read_errors(void) {
     reopen();
     assert(load_later(PATHS[0]) == 0);
     fail_every = 0;
-    assert(load(PATHS[0]) == 0);        // Too early
+    assert(load_cover(PATHS[0]) == 0);        // Too early
     fake_time += 100 * 1000000;
-    assert(load(PATHS[0]) == 1 && load("/other.z64") == 0 && !cover_pack_is_waiting());
+    assert(load_cover(PATHS[0]) == 1 && load_cover("/other.z64") == 0 && !cover_pack_is_waiting());
+}
+
+static void test_background_errors(void) {
+    can_load = background_fails = true;
+    reopen();
+    assert(load_cover(PATHS[0]) == 1 && loaded > 0);
+    cover_pack_poll();
+    assert(loaded == 0 && load_cover(PATHS[0]) == 1);     // From the card
+    background_fails = false;
+    cover_pack_poll();
+    assert(loaded == 0);                // Too early
+    fake_time += RETRY_US;
+    cover_pack_poll();
+    assert(loaded > 0);
+
+    // The card fails, and only the first cover is in cartridge memory.
+    loaded = 1024;
+    fail_every = 1;
+    assert(load_cover(PATHS[1]) == 0 && cover_pack_is_waiting());
+    assert(load_cover(PATHS[0]) == 1 && !cover_pack_is_waiting());
+    assert(load_cover("/other.z64") == 0 && !cover_pack_is_waiting());
+    assert(load_later(PATHS[1]) == 0);
+    fail_every = 0;
+    assert(load_cover(PATHS[1]) == 2);
+
+    // It stops after a few times.
+    background_fails = true;
+    for (int i = 0; i < 100; i++) {
+        fake_time += 100 * 1000000;
+        cover_pack_poll();
+    }
+    background_fails = false;
+    cover_pack_poll();
+    assert(loaded == 0 && load_cover(PATHS[2]) == 3);
+    can_load = false;
 }
 
 int main(void) {
@@ -114,33 +192,49 @@ int main(void) {
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
 
     reopen(); // No pack
-    assert(load(PATHS[0]) == 0);
+    assert(load_cover(PATHS[0]) == 0);
 
     write_pack(PACK_MAGIC, COUNT, 8);
     reopen();
     for (int i = 0; i < 2 * COUNT; i++) {
         has_transfer_memory = i >= COUNT;
-        assert(load(PATHS[i % COUNT]) == i % COUNT + 1);
+        assert(load_cover(PATHS[i % COUNT]) == i % COUNT + 1);
     }
-    assert(load("sd:/n64 - usa/f-zero x (usa).Z64") == 1);
-    assert(load("/other.z64") == 0);
+    assert(load_cover("sd:/n64 - usa/f-zero x (usa).Z64") == 1);
+    assert(load_cover("/other.z64") == 0);
+
+    // Covers come from cartridge memory as soon as they are there, and from the card before.
+    can_load = true;
+    reopen();
+    assert(load_cover(PATHS[0]) == 1);
+    loaded = 512 * 2 + 160;
+    memset(cartridge + 512, 9, 512);
+    int from_cartridge = 0;
+    for (int i = 0; i < COUNT; i++) {
+        int value = load_cover(PATHS[i]);
+        assert(value == i + 1 || value == 9);
+        from_cartridge += value == 9;
+    }
+    assert(from_cartridge == 1);
+    can_load = false;
     test_read_errors();
+    test_background_errors();
 
     assert(truncate("menu/covers.pack", 512 * COUNT + 100) == 0);
     reopen();
-    assert(load(PATHS[0]) == 1 && load(PATHS[COUNT - 1]) == 0);
+    assert(load_cover(PATHS[0]) == 1 && load_cover(PATHS[COUNT - 1]) == 0);
 
     write_pack(PACK_MAGIC, COUNT, COVER_PACK_WIDTH + 1);
     reopen();
-    assert(load(PATHS[0]) == 0);
+    assert(load_cover(PATHS[0]) == 0);
 
     write_pack(0, COUNT, 8);
     reopen();
-    assert(load(PATHS[0]) == 0);
+    assert(load_cover(PATHS[0]) == 0);
 
     write_pack(PACK_MAGIC, 0xFFFFFFFF, 8);
     reopen();
-    assert(load(PATHS[0]) == 0);
+    assert(load_cover(PATHS[0]) == 0);
 
     cover_pack_close();
     unlink("menu/covers.pack");

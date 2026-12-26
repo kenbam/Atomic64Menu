@@ -16,6 +16,8 @@
 #include <libdragon.h>
 
 #include "cover_pack.h"
+#include "flashcart/background_load.h"
+#include "flashcart/rom_preload.h"
 #include "flashcart/sector_cache.h"
 #include "native_image.h"
 #include "path.h"
@@ -27,6 +29,7 @@
 #define MAX_COVERS      (16384)
 #define RETRY_US        (100000)        /**< After a read error. Doubles each time. */
 #define MAX_ERRORS      (6)             /**< In a row, about 6 seconds */
+#define MAX_LOAD_SIZE   (24 * 1024 * 1024)      /**< The rest of the cartridge memory is for the next game */
 
 typedef struct {
     uint32_t magic;
@@ -47,6 +50,10 @@ static cover_t *covers = NULL;          // The index, NULL until it is needed
 static uint32_t cover_count = 0;
 static int errors = 0;                  // In a row
 static uint64_t failed_at = 0;
+static bool waiting = false;            // For the last cover
+static background_load_t load;                  // The whole file, into cartridge memory
+static int load_errors = 0;
+static uint64_t load_failed_at = 0;
 static const surface_t *last_loaded = NULL;     // Only this one can still be on its way
 
 void cover_pack_open (const char *storage_prefix) {
@@ -72,7 +79,28 @@ static bool note_failure (void) {
 }
 
 bool cover_pack_is_waiting (void) {
-    return errors > 0 && errors <= MAX_ERRORS;
+    return waiting;
+}
+
+static bool is_too_early (int error_count, uint64_t last_error) {
+    return error_count > 0 && get_ticks_us() - last_error < (uint64_t)RETRY_US << (error_count - 1);
+}
+
+static void note_load_error (void) {
+    load_errors++;
+    load_failed_at = get_ticks_us();
+}
+
+static void start_background_load (void) {
+    static uint32_t memory = 0;
+    static uint32_t memory_size = 0;
+    if (!memory) {
+        memory_size = MIN(ALIGN(file_get_size(pack_path), KiB(64)), MAX_LOAD_SIZE);
+        memory = background_read_is_available() ? rom_preload_reserve(memory_size) : 0;
+    }
+    if (memory && !background_load_open(&load, pack_path, memory, 0, memory_size, false)) {
+        note_load_error();
+    }
 }
 
 static void give_up (void) {
@@ -102,6 +130,7 @@ static bool open_pack (void) {
             }
             if (fread(covers, sizeof(*covers), header.count, file) == header.count) {
                 cover_count = header.count;
+                start_background_load();
                 return true;
             }
             free(covers);
@@ -114,14 +143,39 @@ static bool open_pack (void) {
     return false;
 }
 
+/** Starts again after a read error. */
+void cover_pack_poll (void) {
+    if (load.active) {
+        background_load_poll(&load);
+        if (load.end == 0) {
+            note_load_error();
+        }
+    } else if (load_errors > 0 && load_errors <= MAX_ERRORS && !is_too_early(load_errors, load_failed_at)) {
+        start_background_load();
+    }
+}
+
 static int compare_keys (const void *a, const void *b) {
     uint64_t key = *(const uint64_t *)a;
     uint64_t other = ((const cover_t *)b)->key;
     return (key > other) - (key < other);
 }
 
-/** Read pixels from the current position in the file. The last part is a DMA that runs while the menu draws. */
-static bool read_pixels (surface_t *image, size_t size) {
+/** Covers arrive one after the other, so cover_pack_wait() only has to know the last one. */
+static void start_dma (surface_t *image, uintptr_t address, size_t size) {
+    dma_wait();
+    dma_read_raw_async(image->buffer, address, size);
+}
+
+/** Read pixels from the file. The last part is a DMA that runs while the menu draws. */
+static bool read_pixels (surface_t *image, uint32_t offset, size_t size, bool in_cartridge) {
+    if (in_cartridge) {
+        start_dma(image, load.address + offset, size);
+        return true;
+    }
+    if (fseek(file, offset, SEEK_SET) != 0) {
+        return false;
+    }
     void *transfer = sector_cache_get_transfer_memory();
     if (!transfer) {
         return native_image_read_pixels(file, image, 0, size);
@@ -129,45 +183,52 @@ static bool read_pixels (surface_t *image, size_t size) {
     if (fread(transfer, 1, size, file) != size) {
         return false;
     }
-    dma_read_raw_async(image->buffer, (uintptr_t)transfer, size);
+    start_dma(image, (uintptr_t)transfer, size);
     return true;
 }
 
-static bool must_wait (void) {
-    return errors > 0 && get_ticks_us() - failed_at < (uint64_t)RETRY_US << (errors - 1);
+/** Whether the file can be read now. */
+static bool prepare_file (void) {
+    bool ready = !is_too_early(errors, failed_at) && open_pack();
+    waiting = !ready && errors > 0 && errors <= MAX_ERRORS;
+    return ready;
 }
 
 surface_t *cover_pack_load (const char *rom_path) {
-    if (!pack_path[0] || must_wait() || !open_pack()) {
+    waiting = false;
+    if (!pack_path[0] || (!covers && !prepare_file())) {
         return NULL;
     }
     uint64_t key = path_make_key(rom_path);
     const cover_t *cover = bsearch(&key, covers, cover_count, sizeof(*covers), compare_keys);
     if (!cover || cover->width == 0 || cover->height == 0 || cover->width > COVER_PACK_WIDTH || cover->height > COVER_PACK_HEIGHT) {
-        errors = 0;
-        return NULL;
-    }
-
-    surface_t *image = malloc(sizeof(*image));
-    if (!image) {
-        errors = 0;
         return NULL;
     }
     // Whole sectors, as they are in the file. Reading a part of the last one takes a second command.
     int stride = cover->width * sizeof(uint16_t);
     int size = ALIGN(cover->height * stride, FS_SECTOR_SIZE);
+    bool in_cartridge = cover->offset % FS_SECTOR_SIZE == 0 && background_load_has(&load, cover->offset, size);
+    if (!in_cartridge && !prepare_file()) {
+        return NULL;
+    }
+
+    surface_t *image = malloc(sizeof(*image));
+    if (!image) {
+        return NULL;
+    }
     *image = surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
     image->height = cover->height;
-    bool loaded = image->buffer && fseek(file, cover->offset, SEEK_SET) == 0 && read_pixels(image, size);
+    bool loaded = image->buffer && read_pixels(image, cover->offset, size, in_cartridge);
     if (!loaded) {
         if (!image->buffer || !note_failure() || errors > MAX_ERRORS) {
             errors = 0;     // Go on with the next cover
         }
+        waiting = errors > 0;
         surface_free(image);
         free(image);
         return NULL;
     }
-    errors = 0;
+    errors = in_cartridge ? errors : 0;
     last_loaded = image;
     return image;
 }
@@ -180,6 +241,7 @@ void cover_pack_wait (const surface_t *cover) {
 }
 
 void cover_pack_close (void) {
+    background_load_forget(&load);
     if (file) {
         fclose(file);
     }
@@ -188,6 +250,8 @@ void cover_pack_close (void) {
     covers = NULL;
     cover_count = 0;
     errors = 0;
+    load_errors = 0;
+    waiting = false;
     opened = false;
     pack_path[0] = '\0';
 }
