@@ -21,6 +21,10 @@ uint8_t cic_get_seed (cic_type_t cic_type) {
 
 #define MEMORY_SIZE (0x800000)
 
+static const writable_t all_memory = { .end = MEMORY_SIZE, .engine = MEMORY_SIZE, .engine_end = MEMORY_SIZE };
+static const writable_t half_memory = { .end = MEMORY_SIZE / 2, .engine = 0x7C5C00, .engine_end = 0x7D5C00 };
+static const writable_t *writable = &all_memory;
+
 static uint8_t engine_memory[MEMORY_SIZE];
 static uint8_t model_memory[MEMORY_SIZE];
 static uint32_t program[0x4000];
@@ -87,6 +91,7 @@ static void model (const uint32_t *codes) {
         while (codes[0] >> 26 == 0xD0 >> 2) {
             uint8_t *p = at(model_memory, 0x80000000 | (codes[0] & 0x7FFFFF));
             bool wide = codes[0] & (1 << 24), differs = codes[0] & (1 << 25);
+            active &= !(codes[0] & 0x800000);
             uint32_t now = wide ? ((p[0] << 8) | p[1]) : p[0];
             bool equal = now == (codes[1] & (wide ? 0xFFFF : 0xFF));
             active &= equal != differs;
@@ -105,9 +110,10 @@ static void model (const uint32_t *codes) {
         }
         uint32_t type = codes[0] >> 24;
         if (active && (type == 0x80 || type == 0x81 || type == 0xA0 || type == 0xA1)) {
-            uint32_t address = codes[0] & 0x7FFFFF, value = codes[1];
+            uint32_t address = codes[0] & 0xFFFFFF, value = codes[1];
             for (int i = 0; i < count; i++, address += step, value += increment) {
-                if (address < 0x300) {
+                uint32_t last = address + (type & 1);
+                if (address < 0x300 || last >= writable->end || (last >= writable->engine && address < writable->engine_end)) {
                     continue;
                 }
                 if (type & 1) {
@@ -127,7 +133,7 @@ static size_t run_and_compare (const uint32_t *codes) {
     const uint32_t *list = codes;
     cheat_t cheat;
     while (cheats_get_next(&list, &cheat)) {
-        emit_cheat(&code, cheat, &list);
+        emit_cheat(&code, writable, cheat, &list);
     }
     memcpy(model_memory, engine_memory, sizeof(model_memory));
     run(program, code.next);
@@ -163,6 +169,22 @@ static void test_known_codes (void) {
     assert(run_and_compare((uint32_t[]) { 0x50000402, 1, 0, 0 }) == 0);
 }
 
+/** What the game doesn't see, and the memory of the engine, are left alone. */
+static void test_limits (void) {
+    writable = &half_memory;
+    assert(run_and_compare((uint32_t[]) { 0x80400000, 1, 0x813FFFFF, 1, 0xA17C5C00, 1, 0x80900000, 1, 0x81FFFFFF, 1, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0xD0900000, 0, 0x80100000, 1, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0x803FFFFF, 1, 0x813FFFFE, 1, 0, 0 }) == 6);
+    // A repeater that runs over the end writes the part in front of it
+    assert(run_and_compare((uint32_t[]) { 0x50000401, 0, 0x803FFFFE, 1, 0, 0 }) == 6);
+
+    static const writable_t inside = { .end = MEMORY_SIZE, .engine = 0x5FAE00, .engine_end = 0x5FB000 };
+    writable = &inside;
+    assert(run_and_compare((uint32_t[]) { 0x805FAE00, 1, 0x815FADFF, 1, 0x805FAFFF, 1, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0x805FADFF, 1, 0x805FB000, 1, 0, 0 }) == 6);
+    writable = &all_memory;
+}
+
 static void test_random_codes (void) {
     static const uint8_t types[] = {
         0x80, 0x81, 0x80, 0x81, 0xA0, 0xA1, 0xD0, 0xD1, 0xD2, 0xD3, 0xD0, 0xD1, 0x50, 0x88, 0x89, 0x58, 0xB0, 0x00,
@@ -195,7 +217,7 @@ static void test_no_space (void) {
         const uint32_t *list = codes;
         cheat_t cheat;
         while (cheats_get_next(&list, &cheat)) {
-            emit_cheat(&code, cheat, &list);
+            emit_cheat(&code, writable, cheat, &list);
         }
         size_t size = code.next - program;
         assert(size == 0 || size == 3 || size == 22 || size == 25);
@@ -206,6 +228,7 @@ static void test_no_space (void) {
 
 int main (void) {
     test_known_codes();
+    test_limits();
     test_random_codes();
     test_no_space();
     return 0;

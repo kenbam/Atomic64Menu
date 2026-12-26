@@ -49,6 +49,13 @@ typedef struct {
     uint32_t *end;
 } code_t;
 
+/** @brief Memory that cheats may write to. The rest is not there for the game, or has the cheat engine in it. */
+typedef struct {
+    uint32_t end;
+    uint32_t engine;
+    uint32_t engine_end;
+} writable_t;
+
 #define IS_WIDTH_16(t) ((t) & (1 << 0))
 #define IS_CONDITION_NOT_EQUAL(t) ((t) & (1 << 1))
 
@@ -143,7 +150,7 @@ static bool cheats_get_next (const uint32_t **list, cheat_t *cheat) {
     (*list) += 2;
 
     cheat->type = (address >> 24);
-    cheat->address = (address & 0x007FFFFF) | 0x80000000;
+    cheat->address = (address & 0x00FFFFFF) | 0x80000000;
     cheat->value = value;
 
     if ((cheat->type & 0xF0) == 0xA0) {
@@ -182,8 +189,11 @@ static const special_game_t *cheats_find_special_game (void) {
     return NULL;
 }
 
-static bool is_vector_page (uint32_t address) {
-    return (address & 0x1FFFFFFF) < (VECTORS_END & 0x1FFFFFFF);
+static bool can_write (const writable_t *writable, uint8_t type, uint32_t address) {
+    uint32_t start = address & 0x1FFFFFFF;
+    uint32_t end = start + (IS_WIDTH_16(type) ? 2 : 1);
+    return (start >= (VECTORS_END & 0x1FFFFFFF)) && (end <= writable->end) &&
+        ((end <= writable->engine) || (start >= writable->engine_end));
 }
 
 static void emit (code_t *code, uint32_t instruction) {
@@ -234,10 +244,11 @@ static void emit_condition (code_t *code, const cheat_t *condition, uint32_t **b
  * @brief Write the code for one cheat: conditions, an optional repeater, and what to write.
  *
  * @param code Where to write the code.
+ * @param writable What the cheat may write to. Other writes are skipped.
  * @param cheat The first code of the cheat.
  * @param list Position in the cheat list, moved behind the cheat.
  */
-static void emit_cheat (code_t *code, cheat_t cheat, const uint32_t **list) {
+static void emit_cheat (code_t *code, const writable_t *writable, cheat_t cheat, const uint32_t **list) {
     uint32_t *start = code->next;
     uint32_t *branches[MAX_CONDITIONS * 2];
     int branch_count = 0;
@@ -250,7 +261,8 @@ static void emit_cheat (code_t *code, cheat_t cheat, const uint32_t **list) {
     // Conditions apply to the next code only, so several in a row all have to be true
     while (IS_TYPE_CONDITIONAL(cheat.type)) {
         bool odd = IS_WIDTH_16(cheat.type) && (cheat.address & 1);
-        if ((conditions == MAX_CONDITIONS) || (odd && IS_CONDITION_NOT_EQUAL(cheat.type))) {
+        bool memory = (cheat.address & 0x00FFFFFF) < MEMORY_SIZE_EXPANSION_PAK;
+        if (!memory || (conditions == MAX_CONDITIONS) || (odd && IS_CONDITION_NOT_EQUAL(cheat.type))) {
             supported = false;
         } else {
             emit_condition(code, &cheat, branches, &branch_count);
@@ -273,7 +285,7 @@ static void emit_cheat (code_t *code, cheat_t cheat, const uint32_t **list) {
 
     if (supported && (count > 0) && IS_TYPE_WRITE(cheat.type)) {
         for (int i = 0; i < count; i++) {
-            if (!is_vector_page(cheat.address)) {
+            if (can_write(writable, cheat.type, cheat.address)) {
                 emit_write(code, cheat.type, cheat.address, cheat.value);
             }
             cheat.address += step;
@@ -338,6 +350,15 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
     uint32_t engine_address = game ? game->address : ENGINE_ADDRESS_DEFAULT;
     uint32_t engine_max_size = game ? game->size : CHEATS_MAX_ENGINE_SIZE;
 
+    uint32_t memory_size = expansion_pak ? MEMORY_SIZE_EXPANSION_PAK : MEMORY_SIZE_NO_EXPANSION_PAK;
+    uint32_t engine_start = engine_address & 0x1FFFFFFF;
+    writable_t writable = { .end = memory_size, .engine = engine_start, .engine_end = engine_start + engine_max_size };
+    // The patcher does these, and is not done with itself yet
+    writable_t boot_writable = writable;
+    if (expansion_pak) {
+        boot_writable.end = CHEAT_PATCHER_ADDRESS & 0x1FFFFFFF;
+    }
+
     uint32_t *engine = (uint32_t *)(CHEAT_ENGINE_SOURCE);
     code = (code_t) { .next = engine, .end = engine + ((engine_max_size / sizeof(uint32_t)) - ENGINE_TAIL) };
     emit(&code, CHEAT_ENGINE_MARK);
@@ -348,14 +369,14 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
     while (cheats_get_next(&list, &cheat)) {
         switch (cheat.type) {
             case SPECIAL_WRITE_SHORT_ON_BOOT:
-                if (!is_vector_page(cheat.address) && (boot_write + 1 < boot_write_end)) {
+                if (can_write(&boot_writable, cheat.type, cheat.address) && (boot_write + 1 < boot_write_end)) {
                     *boot_write++ = (cheat_boot_write_t) { .address = cheat.address, .value = cheat.value >> 8 };
                     *boot_write++ = (cheat_boot_write_t) { .address = cheat.address + 1, .value = cheat.value };
                 }
                 break;
 
             case SPECIAL_WRITE_BYTE_ON_BOOT:
-                if (!is_vector_page(cheat.address) && (boot_write < boot_write_end)) {
+                if (can_write(&boot_writable, cheat.type, cheat.address) && (boot_write < boot_write_end)) {
                     *boot_write++ = (cheat_boot_write_t) { .address = cheat.address, .value = cheat.value };
                 }
                 break;
@@ -368,7 +389,7 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
                 break;
 
             default:
-                emit_cheat(&code, cheat, &list);
+                emit_cheat(&code, &writable, cheat, &list);
                 break;
         }
     }
@@ -387,7 +408,7 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
     }
     bool spare = (engine_size <= CHEATS_MAX_SPARE_SIZE);
 
-    params->memory_size = expansion_pak ? MEMORY_SIZE_EXPANSION_PAK : MEMORY_SIZE_NO_EXPANSION_PAK;
+    params->memory_size = memory_size;
     params->engine_size = engine_size;
     params->spare_size = spare ? engine_size : 0;
 
