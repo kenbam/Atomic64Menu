@@ -1449,13 +1449,18 @@ static bool smart_scan_start(menu_t *menu, const smart_playlist_query_t *query, 
     return true;
 }
 
-static void smart_scan_enter_dir(void) {
-    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH &&
-        f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path))) == FR_OK) {
+/** Returns false if the card can't be read. A folder that doesn't exist is skipped. */
+static bool smart_scan_enter_dir(void) {
+    FRESULT result = FR_NO_PATH;
+    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH) {
+        result = f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path)));
+    }
+    if (result == FR_OK) {
         smart_scan->depth++;
     } else if (smart_scan->depth > 0) {
         path_pop(smart_scan->path);
     }
+    return result == FR_OK || result == FR_NO_PATH || result == FR_NO_FILE || result == FR_INVALID_NAME;
 }
 
 /** Check the ROM at the current path. Returns false when out of memory. */
@@ -1488,7 +1493,7 @@ static bool smart_scan_check_rom(void) {
     return true;
 }
 
-typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_FAILED } smart_scan_status_t;
+typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_NO_MEMORY, SMART_SCAN_READ_ERROR } smart_scan_status_t;
 
 /** Look at one folder entry. */
 static smart_scan_status_t smart_scan_step(void) {
@@ -1498,13 +1503,15 @@ static smart_scan_status_t smart_scan_step(void) {
         }
         path_free(smart_scan->path);
         smart_scan->path = path_create(smart_scan->query.roots[smart_scan->next_root++]);
-        smart_scan_enter_dir();
-        return SMART_SCAN_RUNNING;
+        return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
     }
 
     FILINFO info;
     DIR *dir = &smart_scan->dirs[smart_scan->depth - 1];
-    if (f_readdir(dir, &info) != FR_OK || info.fname[0] == '\0') {
+    if (f_readdir(dir, &info) != FR_OK) {
+        return SMART_SCAN_READ_ERROR;
+    }
+    if (info.fname[0] == '\0') {
         f_closedir(dir);
         if (--smart_scan->depth > 0) {
             path_pop(smart_scan->path);
@@ -1512,13 +1519,13 @@ static smart_scan_status_t smart_scan_step(void) {
     } else if (info.fattrib & AM_DIR) {
         if (smart_playlist_should_scan_dir(info.fname)) {
             path_push(smart_scan->path, info.fname);
-            smart_scan_enter_dir();
+            return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
         }
     } else if (file_has_extensions(info.fname, n64_rom_extensions) && !is_macos_leftover(info.fname)) {
         path_push(smart_scan->path, info.fname);
         bool ok = smart_scan_check_rom();
         path_pop(smart_scan->path);
-        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_FAILED;
+        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_NO_MEMORY;
     }
     return SMART_SCAN_RUNNING;
 }
@@ -2454,7 +2461,12 @@ static void smart_scan_run (menu_t *menu) {
     if (status == SMART_SCAN_RUNNING) {
         return;
     }
-    if (status == SMART_SCAN_FAILED || !smart_scan_store_results()) {
+    if (status == SMART_SCAN_READ_ERROR) {
+        smart_scan_cancel();
+        menu_show_error(menu, "The SD card couldn't be read.\n\nOpen the playlist again.");
+        return;
+    }
+    if (status == SMART_SCAN_NO_MEMORY || !smart_scan_store_results()) {
         smart_scan_cancel();
         menu_show_error(menu, "Not enough memory for this playlist");
         return;
