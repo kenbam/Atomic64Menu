@@ -105,12 +105,8 @@ static void free_game(void) {
 }
 
 static void add_text(int style, const char *text) {
-    // The text renderer stops at a stray $ or ^.
-    char *escaped = ui_components_text_escape(text);
-    const char *shown = escaped ? escaped : text;
     rdpq_paragraph_builder_style(style);
-    rdpq_paragraph_builder_span(shown, strlen(shown));
-    free(escaped);
+    rdpq_paragraph_builder_span(text, strlen(text));
 }
 
 static void make_text(const char *title, const char *hook, int year, const char *genres, int players_min, int players_max) {
