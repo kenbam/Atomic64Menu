@@ -23,6 +23,7 @@ enum Step {
     Wait(u32),
     Press(u32, u32),
     Shot(String),
+    Record(String, u32),
     Mark(String),
     Fuzz(u64, u32, u32),
     Mem(u32, u32),
@@ -44,6 +45,9 @@ pub struct Rig {
     fuzz: u64,
     fuzz_left: u32,
     fuzz_mask: u32,
+    record: String,
+    record_every: u32,
+    recorded: u32,
     seg: Segment,
     out: std::path::PathBuf,
     log: std::fs::File,
@@ -98,6 +102,11 @@ fn button(name: &str) -> u32 {
             "CU" => 1 << 11,
             "RT" => 1 << 12,
             "LT" => 1 << 13,
+            // The stick, X80 or Y-80
+            _ if n.starts_with(['X', 'Y']) => {
+                let value = n[1..].parse::<i8>().expect("stick position") as u8 as u32;
+                value << if n.starts_with('X') { 16 } else { 24 }
+            }
             _ => panic!("unknown button {n}"),
         })
         .sum()
@@ -118,6 +127,8 @@ fn parse(text: &str) -> Vec<Step> {
                 out.push(Step::Press(0, num(3, 6)));
             }
             Some("shot") => out.push(Step::Shot(t[1].into())),
+            // record NAME [every N fields]: writes pictures NAME-0000 and on, until a record without a name
+            Some("record") => out.push(Step::Record(t.get(1).copied().unwrap_or("").into(), num(2, 2))),
             Some("mark") => out.push(Step::Mark(t[1..].join(" "))),
             // fuzz SEED FIELDS [excluded buttons]
             Some("fuzz") => out.push(Step::Fuzz(
@@ -186,6 +197,9 @@ impl Rig {
             fuzz: 1,
             fuzz_left: 0,
             fuzz_mask: 0,
+            record: String::new(),
+            record_every: 0,
+            recorded: 0,
             seg: Segment { name: "boot".into(), ..Default::default() },
             log: std::fs::File::create(out.join("events.log")).unwrap(),
             wav,
@@ -329,6 +343,12 @@ pub fn vi_field(device: &mut device::Device) {
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
     rig.clock = device.cpu.clock_rate;
+    if !rig.record.is_empty() {
+        if rig.recorded % rig.record_every == 0 {
+            screenshot(device, rig.out.join(format!("{}-{:04}.ppm", rig.record, rig.recorded / rig.record_every)));
+        }
+        rig.recorded += 1;
+    }
     if rig.fuzz_left > 0 {
         rig.fuzz_left -= 1;
         if rig.fuzz_left % 5 == 0 {
@@ -360,6 +380,7 @@ pub fn vi_field(device: &mut device::Device) {
                 return;
             }
             Step::Shot(name) => screenshot(device, rig.out.join(format!("{name}.ppm"))),
+            Step::Record(name, every) => (rig.record, rig.record_every, rig.recorded) = (name, every, 0),
             Step::Mark(name) => rig.finish_segment(now, name),
             Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
             Step::PakFail(every) => PAKS.lock().unwrap().fail_every = every,
