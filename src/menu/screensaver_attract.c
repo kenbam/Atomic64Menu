@@ -166,7 +166,7 @@ static void make_text(const char *title, const char *hook, int year, const char 
     if (year > 0) {
         snprintf(released, sizeof(released), "%d", year);
     }
-    if (players_min > 0 && players_min != players_max) {
+    if (players_max > 0 && players_min > 0 && players_min != players_max) {
         snprintf(players, sizeof(players), "%d-%d players", players_min, players_max);
     } else if (players_max > 0) {
         snprintf(players, sizeof(players), "%d player%s", players_max, players_max > 1 ? "s" : "");
