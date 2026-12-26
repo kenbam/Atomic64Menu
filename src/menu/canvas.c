@@ -31,6 +31,7 @@ typedef struct {
     bool known;
     int count;
     drawn_t drawn[COMMANDS_MAX];
+    rspq_block_t *block;                // How it was drawn
 } content_t;
 
 static surface_t *target = NULL;        // Only while noting down
@@ -349,6 +350,8 @@ void canvas_show (void) {
         bool has_background = update_background();
         content_t *content = find_content(target->buffer);
         if (!content) {
+            // The display was opened again. The block can still be in use for the buffer that had this place.
+            rspq_wait();
             content = &contents[next_content];
             next_content = (next_content + 1) % BUFFERS_MAX;
             content->buffer = target->buffer;
@@ -356,9 +359,17 @@ void canvas_show (void) {
         }
         damage_t damage;
         find_damage(&damage, content, count);
-        rdpq_attach(target, NULL);
+        // The queue is short, and filling it directly means waiting for the RDP. The old block isn't used any more, like the buffer.
+        // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
+        if (content->block) {
+            rspq_block_free(content->block);
+        }
+        rspq_block_begin();
         draw_damage(&damage, has_background ? background_count : 0, count);
         reset_scissor();
+        content->block = rspq_block_end();
+        rdpq_attach(target, NULL);
+        rspq_block_run(content->block);
 #ifdef CANVAS_CHECK
         check();
 #endif
