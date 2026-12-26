@@ -877,10 +877,6 @@ static void playlist_background_callback (png_err_t err, surface_t *decoded_imag
     playlist_override.background_applied = true;
 }
 
-void browser_playlist_perf_note_bgm_reload(uint32_t ms) {
-    debugf("Playlist perf: bgm reload=%lums\n", (unsigned long)ms);
-}
-
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms) {
     debugf("Playlist perf: screensaver logo reload=%lums\n", (unsigned long)ms);
 }

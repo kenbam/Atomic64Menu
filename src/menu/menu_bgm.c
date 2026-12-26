@@ -16,7 +16,6 @@
 #include "mp3_player.h"
 #include "sound.h"
 #include "utils/fs.h"
-#include "views/views.h"
 #include "wav64_file.h"
 
 #define MENU_BGM_MP3_FILE           "/menu/music/menu.mp3"
@@ -36,7 +35,6 @@ typedef enum {
 static menu_bgm_backend_t menu_bgm_backend = MENU_BGM_BACKEND_NONE;
 static wav64_t menu_bgm_wav64;
 static bool menu_bgm_wav64_open = false;
-static bool menu_bgm_perf_pending = false;
 static bool menu_bgm_wav64_started = false;
 
 static bool path_has_ext_ci(const char *path, const char *ext) {
@@ -218,10 +216,6 @@ static void menu_bgm_init (menu_t *menu) {
             menu_bgm_loaded = true;
             menu_bgm_initialized = true;
             menu_bgm_init_step = -1;
-            if (menu_bgm_perf_pending) {
-                browser_playlist_perf_note_bgm_reload(0);
-                menu_bgm_perf_pending = false;
-            }
             return;
         }
         if (err != MP3PLAYER_ERR_NO_FILE) {
@@ -238,17 +232,12 @@ static void menu_bgm_init (menu_t *menu) {
     // Exhausted all candidates
     menu_bgm_initialized = true;
     menu_bgm_init_step = -1;
-    if (menu_bgm_perf_pending) {
-        browser_playlist_perf_note_bgm_reload(0);
-        menu_bgm_perf_pending = false;
-    }
 }
 
 void menu_bgm_poll (menu_t *menu) {
     if (menu->bgm_reload_requested) {
         menu_bgm_deinit();
         menu->bgm_reload_requested = false;
-        menu_bgm_perf_pending = true;
         menu_bgm_init_step = 0;
     }
 
@@ -328,7 +317,6 @@ void menu_bgm_deinit (void) {
     menu_bgm_loaded = false;
     menu_bgm_wav64_started = false;
     menu_bgm_error = false;
-    menu_bgm_perf_pending = false;
 }
 
 void menu_bgm_request_reload (void) {
