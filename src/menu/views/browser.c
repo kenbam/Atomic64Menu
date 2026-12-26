@@ -493,6 +493,7 @@ static browser_screen_t browser_get_screen (menu_t *menu) {
 }
 
 static void browser_list_reset (menu_t *menu) {
+    browser_grid_refresh();
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
     }
