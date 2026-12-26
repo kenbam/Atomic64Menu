@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "canvas.h"
+#include "remote.h"
 
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
@@ -342,6 +343,7 @@ void canvas_begin (surface_t *display) {
 }
 
 void canvas_show (void) {
+    remote_end_step("build");
     if (immediate) {
         reset_scissor();
         rdpq_detach_show();
@@ -370,6 +372,7 @@ void canvas_show (void) {
         content->block = rspq_block_end();
         rdpq_attach(target, NULL);
         rspq_block_run(content->block);
+        remote_end_step("draw");
 #ifdef CANVAS_CHECK
         check();
 #endif

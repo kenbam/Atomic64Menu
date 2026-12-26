@@ -6,6 +6,7 @@
 #include "../disk_pairs.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
+#include "../remote.h"
 #include "../rom_info.h"
 #include "../sound.h"
 #include "../ui_clock.h"
@@ -1707,13 +1708,12 @@ static rom_err_t start_page (menu_t *menu) {
     return err;
 }
 
-static void continue_page (menu_t *menu) {
-    sound_poll_if_low();
-
+/** One step. Returns true if it needs another one of the same kind. */
+static bool run_page_step (menu_t *menu) {
     switch (page_step) {
         case PAGE_FAILED:
         case PAGE_DONE:
-            return;
+            return true;
         case PAGE_SETTINGS:
             rom_config_load_settings(menu->load.rom_path, &menu->load.rom_info);
             break;
@@ -1723,7 +1723,7 @@ static void continue_page (menu_t *menu) {
         case PAGE_TEXTS:
             // Up to 18 text files, each at least one SD command
             if (rom_metadata_loader_step(metadata_loader)) {
-                return;
+                return true;
             }
             rom_metadata_loader_free(metadata_loader);
             metadata_loader = NULL;
@@ -1753,15 +1753,33 @@ static void continue_page (menu_t *menu) {
             if (!details_text) {
                 write_details_text(menu);
                 if (details_text) {
-                    return;
+                    return true;
                 }
             }
             if (lay_out_next_part()) {
-                return;
+                return true;
             }
             break;
     }
-    page_step++;
+    return false;
+}
+
+static void continue_page (menu_t *menu) {
+    static const char *const names[] = {
+        [PAGE_SETTINGS] = "page_settings", [PAGE_METADATA] = "page_metadata", [PAGE_TEXTS] = "page_texts",
+        [PAGE_IMAGE] = "page_image", [PAGE_OTHER_IMAGE] = "page_other_image", [PAGE_SAVE] = "page_save",
+        [PAGE_MANUAL] = "page_manual", [PAGE_LAYOUT] = "page_layout",
+    };
+    if (page_step == PAGE_FAILED || page_step == PAGE_DONE) {
+        return;
+    }
+    sound_poll_if_low();
+    remote_end_step("other");
+    bool again = run_page_step(menu);
+    remote_end_step(names[page_step]);
+    if (!again) {
+        page_step++;
+    }
 }
 
 static bool page_is_for (const char *path) {
@@ -1775,7 +1793,9 @@ void view_load_rom_prepare (menu_t *menu, const char *path) {
     }
     path_free(menu->load.rom_path);
     menu->load.rom_path = path_create(path);
+    remote_end_step("other");
     start_page(menu);
+    remote_end_step("page_header");
 }
 
 void view_load_rom_forget (menu_t *menu) {

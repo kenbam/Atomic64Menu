@@ -304,6 +304,7 @@ void menu_run (boot_params_t *boot_params) {
         menu_frame_counter++;
         perf_trace_poll();
         surface_t *display = display_try_get();
+        remote_end_step("wait");
 
         if (display != NULL) {
             ui_clock_update();
@@ -339,6 +340,7 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            remote_end_step("view");
 
             if (menu->mode == MENU_MODE_BOOT) {
                 break;
@@ -349,12 +351,14 @@ void menu_run (boot_params_t *boot_params) {
                 if (prev_view && prev_view->deinit) {
                     prev_view->deinit(menu);
                 }
+                remote_end_step("deinit");
                 menu->mode = menu->next_mode;
 
                 view_t *next_view = menu_get_view(menu->next_mode);
                 if (next_view && next_view->init) {
                     next_view->init(menu);
                 }
+                remote_end_step("init");
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
@@ -368,16 +372,23 @@ void menu_run (boot_params_t *boot_params) {
         } else {
             screensaver_logo_try_load(menu);
         }
+        remote_end_step("settings");
 
         menu_bgm_poll(menu);
+        remote_end_step("music");
 
         sound_poll();
+        remote_end_step("sound");
 
         png_decoder_poll();
+        remote_end_step("png");
         ui_components_background_poll();
+        remote_end_step("background");
         ui_components_boxart_poll();
+        remote_end_step("boxart");
 
         usb_comm_poll(menu);
+        remote_end_step("usb");
         if (display != NULL) {
             remote_end_frame();
         }

@@ -13,11 +13,13 @@
 #include <usb.h>
 
 #include "canvas.h"
+#include "flashcart/sector_cache.h"
 #include "remote.h"
 #include "sound.h"
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
+#define PARTS_MAX       (24)
 #define RCP_MHZ         (RCP_FREQUENCY / 1000000)
 
 
@@ -50,6 +52,14 @@ static struct {
     uint32_t pipe_us;           // The RDP was drawing, and not waiting for commands or memory
     uint32_t underruns;
 } segment = { .name = "boot" };
+
+/** Time since the last frame started. */
+static struct {
+    const char *name;
+    uint32_t us;
+} parts[PARTS_MAX];
+static int part_count = 0;
+static uint32_t part_start = 0;
 
 static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
@@ -131,6 +141,36 @@ void remote_end_frame (void) {
     }
 }
 
+void remote_end_step (const char *name) {
+    uint32_t now = TICKS_READ();
+    int i = 0;
+    while (i < part_count && parts[i].name != name) {
+        i++;
+    }
+    if (i < PARTS_MAX) {
+        if (i == part_count) {
+            parts[part_count++].us = 0;
+        }
+        parts[i].name = name;
+        parts[i].us += TICKS_TO_US(now - part_start);
+    }
+    part_start = now;
+}
+
+static void print_long_frame (uint32_t us) {
+    char text[256];
+    int length = 0;
+    for (int i = 0; i < part_count && length < (int)sizeof(text); i++) {
+        if (parts[i].us >= 500) {
+            length += snprintf(text + length, sizeof(text) - length, " %s=%.1f", parts[i].name, parts[i].us / 1000.0f);
+        }
+    }
+    if (length > 0) {
+        debugf("LONG %.1fms:%s | card %d reads %.1fms, longest %.1fms\n", us / 1000.0f, text,
+            sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
+    }
+}
+
 void remote_update (void) {
     // The counters run at the speed of the RCP and are 24 bits wide.
     segment.drawing_us += (*DP_BUSY & 0xFFFFFF) / RCP_MHZ;
@@ -141,10 +181,17 @@ void remote_update (void) {
     if (segment.last_frame) {
         uint32_t us = TICKS_TO_US(TICKS_SINCE(segment.last_frame));
         segment.longest_us = us > segment.longest_us ? us : segment.longest_us;
-        segment.late += us > (get_tv_type() == TV_PAL ? 25000 : 21000);
+        bool is_late = us > (get_tv_type() == TV_PAL ? 25000 : 21000);
+        segment.late += is_late;
+        if (is_late) {
+            print_long_frame(us);
+        }
         segment.frames++;
     }
     segment.last_frame = TICKS_READ();
+    part_count = 0;
+    memset(&sector_cache_times, 0, sizeof(sector_cache_times));
+    part_start = segment.last_frame;
 
     joypad_buttons_t before = down;
     down.raw = 0;
