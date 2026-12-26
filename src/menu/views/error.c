@@ -22,6 +22,7 @@ static menu_mode_t get_return_mode (menu_t *menu) {
             return view_discover_is_open() ? menu->mode : MENU_MODE_BROWSER;
         case MENU_MODE_LOAD_ROM:
         case MENU_MODE_LOAD_DISK:
+        case MENU_MODE_LOAD_EMULATOR:
         case MENU_MODE_CHEATS:
             return menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
         default:

@@ -437,13 +437,6 @@ static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_ty
     }
 }
 
-static path_t *get_emulated_rom_path (menu_t *menu) {
-    if (menu->browser.entry->path) {
-        return path_init(menu->storage_prefix, strip_fs_prefix(menu->browser.entry->path));
-    }
-    return path_clone_push(menu->browser.directory, menu->browser.entry->name);
-}
-
 /** These games have no header that is the same for all systems, so take the size and the start of the file. */
 static bool get_emulated_rom_id (const char *path, char *out, size_t size) {
     uint8_t *start = malloc(EMULATED_ROM_ID_BYTES);
@@ -469,7 +462,7 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
         return false;
     }
     save->size = flashcart_get_save_size(type);
-    path_t *path = get_emulated_rom_path(menu);
+    path_t *path = path_clone(menu->load.emulated_path);
     bool ok = get_emulated_rom_id(path_get(path), save->game, sizeof(save->game));
     path_ext_replace(path, "sav");
     if (menu->settings.use_saves_folder) {
@@ -520,7 +513,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
 
     path_free(path);
 
-    path = get_emulated_rom_path(menu);
+    path = path_clone(menu->load.emulated_path);
 
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_SNES:

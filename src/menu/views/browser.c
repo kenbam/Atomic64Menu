@@ -2547,6 +2547,10 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_LOAD_DISK;
                 break;
             case ENTRY_TYPE_EMULATOR:
+                path_free(menu->load.emulated_path);
+                menu->load.emulated_path = menu->browser.entry->path ? path_create(menu->browser.entry->path)
+                    : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+                menu->load.back_mode = MENU_MODE_BROWSER;
                 menu->next_mode = MENU_MODE_LOAD_EMULATOR;
                 break;
             case ENTRY_TYPE_IMAGE:

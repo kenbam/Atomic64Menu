@@ -40,18 +40,13 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 }
 
 
-static path_t *get_game_path (menu_t *menu) {
-    return menu->browser.entry->path ? path_create(menu->browser.entry->path)
-        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
-}
-
 static void process (menu_t *menu) {
     if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->load.back_mode;
     } else if (menu->actions.options && has_older_saves) {
         sound_play_effect(SFX_ENTER);
         older_saves_open(menu, &game_save, title, MENU_MODE_LOAD_EMULATOR);
@@ -120,10 +115,8 @@ static void load (menu_t *menu) {
         return;
     }
 
-    path_t *path = get_game_path(menu);
-    settings_set_string(&menu->settings.emulator_game, path_get(path));
-    settings_save(&menu->settings);
-    path_free(path);
+    playtime_start_session(&menu->playtime, path_get(menu->load.emulated_path), menu->current_time);
+    bookkeeping_history_add(&menu->bookkeeping, menu->load.emulated_path, NULL, BOOKKEEPING_TYPE_EMULATED);
     cart_load_draw_end();
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
@@ -137,28 +130,30 @@ void view_load_emulator_init (menu_t *menu) {
     menu->load_pending.emulator_file = false;
     has_older_saves = false;
 
-    path_t *path = get_game_path(menu);
+    char *path = path_get(menu->load.emulated_path);
 
-    if (file_has_extensions(path_get(path), emu_nes_rom_extensions)) {
+    if (file_is_missing(path)) {
+        menu_show_error(menu, "This game is no longer on the SD card.");
+        return;
+    }
+    if (file_has_extensions(path, emu_nes_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_NES;
-    } else if (file_has_extensions(path_get(path), emu_snes_rom_extensions)) {
+    } else if (file_has_extensions(path, emu_snes_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_SNES;
-    } else if (file_has_extensions(path_get(path), emu_gameboy_rom_extensions)) {
+    } else if (file_has_extensions(path, emu_gameboy_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_GAMEBOY;
-    } else if (file_has_extensions(path_get(path), emu_gameboy_color_rom_extensions)) {
+    } else if (file_has_extensions(path, emu_gameboy_color_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_GAMEBOY_COLOR;
-    } else if (file_has_extensions(path_get(path), emu_sega_8bit_rom_extensions)) {
+    } else if (file_has_extensions(path, emu_sega_8bit_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT;
-    } else if (file_has_extensions(path_get(path), emu_fairchild_channelf_rom_extensions)) {
+    } else if (file_has_extensions(path, emu_fairchild_channelf_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF;
     } else {
         menu_show_error(menu, "This game can't be played here.");
-        path_free(path);
         return;
     }
 
-    game_name_from_file(file_basename(path_get(path)), title, sizeof(title));
-    path_free(path);
+    game_name_from_file(file_basename(path), title, sizeof(title));
 
     save_history_t history;
     has_older_saves = cart_load_get_emulator_save(menu, emu_type, &game_save) && save_history_list(&game_save, &history);

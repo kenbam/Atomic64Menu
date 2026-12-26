@@ -5,6 +5,7 @@
 #include "../bookkeeping.h"
 #include "../fonts.h"
 #include "../game_name.h"
+#include "../game_type.h"
 #include "../favorites.h"
 #include "../library_index.h"
 #include "../look.h"
@@ -41,11 +42,6 @@ static struct {
 static bool open_selected = false;     // In the playtime list
 static bool confirm_remove = false;
 
-
-static bool is_disk_path(const char *path) {
-    static const char *extensions[] = { "ndd", NULL };
-    return path && file_has_extensions((char *)path, extensions);
-}
 
 static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
     if (!menu || !entry) {
@@ -158,15 +154,25 @@ void view_history_select(const char *path) {
     }
 }
 
+static void open_emulated_game(menu_t *menu, const char *path) {
+    path_free(menu->load.emulated_path);
+    menu->load.emulated_path = path_create(path);
+    menu->load.back_mode = menu->mode;
+    menu->next_mode = MENU_MODE_LOAD_EMULATOR;
+    sound_play_effect(SFX_ENTER);
+}
+
 /** Finding a game that moved can take seconds, so this comes after drawing. */
 static void open_playtime_entry(menu_t *menu) {
     playtime_entry_t *entry = games[selected].playtime;
-    if (is_disk_path(entry->path)) {
+    if (game_type_is_disk(entry->path)) {
         path_free(menu->load.disk_path);
         menu->load.disk_path = path_create(entry->path);
         menu->load.back_mode = MENU_MODE_PLAYTIME;
         menu->next_mode = MENU_MODE_LOAD_DISK;
         sound_play_effect(SFX_ENTER);
+    } else if (game_type_is_emulated(entry->path)) {
+        open_emulated_game(menu, entry->path);
     } else if (resolve_playtime_entry_path(menu, entry) && entry->path) {
         if (menu->load.rom_path) {
             path_free(menu->load.rom_path);
@@ -185,6 +191,10 @@ static void open_playtime_entry(menu_t *menu) {
 
 static void open_item(menu_t *menu) {
     int item = games[selected].item;
+    if (get_items(menu)[item].bookkeeping_type == BOOKKEEPING_TYPE_EMULATED) {
+        open_emulated_game(menu, games[selected].path);
+        return;
+    }
     menu->load.load_favorite_id = tab == TAB_FAVORITES ? item : -1;
     menu->load.load_history_id = tab == TAB_HISTORY ? item : -1;
     menu->load.back_mode = menu->mode;
@@ -358,7 +368,7 @@ static void show(menu_t *menu, surface_t *display) {
         open_playtime_entry(menu);
     }
 
-    bool is_rom = selected >= 0 && !is_disk_path(games[selected].path);
+    bool is_rom = selected >= 0 && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
     view_load_rom_prepare_selected(menu, is_rom ? games[selected].path : NULL);
 
     if (menu->next_mode != menu->mode) {

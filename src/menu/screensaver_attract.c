@@ -14,6 +14,7 @@
 #include "clip_player.h"
 #include "cover_pack.h"
 #include "fonts.h"
+#include "game_type.h"
 #include "library_check.h"
 #include "library_index.h"
 #include "path.h"
@@ -208,7 +209,7 @@ static bool pick_from_history(menu_t *menu) {
         } else if (menu->bookkeeping.favorite_items[entry].bookkeeping_type == BOOKKEEPING_TYPE_ROM) {
             found = path_get(menu->bookkeeping.favorite_items[entry].primary_path);
         }
-        if (!found || !found[0] || was_recent(found)) {
+        if (!found || !found[0] || game_type_is_emulated(found) || was_recent(found)) {
             continue;
         }
         reads++;

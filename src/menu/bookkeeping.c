@@ -7,6 +7,7 @@
 #include <libdragon.h>
 
 #include "bookkeeping.h"
+#include "game_type.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
@@ -70,8 +71,12 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
         
         snprintf(buf, sizeof(buf), "%d_type", i);
         list[i].bookkeeping_type = mini_get_int(ini, group, buf, BOOKKEEPING_TYPE_EMPTY);
-        if (list[i].bookkeeping_type != BOOKKEEPING_TYPE_ROM && list[i].bookkeeping_type != BOOKKEEPING_TYPE_DISK) {
+        if (list[i].bookkeeping_type > BOOKKEEPING_TYPE_EMULATED) {
             list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMPTY;
+        } else if (list[i].bookkeeping_type == BOOKKEEPING_TYPE_ROM && game_type_is_emulated(path_get(list[i].primary_path))) {
+            // Favorites were saved like this before.
+            list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMULATED;
+            list[i].game_id[0] = '\0';
         }
         bookkeeping_item_fill_game_id(&list[i]);
     }

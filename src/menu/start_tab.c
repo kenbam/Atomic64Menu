@@ -40,11 +40,7 @@ static void select_game (menu_t *menu, const char *path) {
 /** Discover needs nothing, the last game is always its first one. */
 static void select_last_game (menu_t *menu) {
     const bookkeeping_item_t *last = &menu->bookkeeping.history_items[0];
-    if (menu->settings.emulator_game[0] != '\0') {
-        select_game(menu, menu->settings.emulator_game);
-        settings_set_string(&menu->settings.emulator_game, "");
-        settings_save(&menu->settings);
-    } else if (menu->after_game && last->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(last->primary_path)) {
+    if (menu->after_game && last->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(last->primary_path)) {
         select_game(menu, path_get(last->primary_path));
     }
 }
