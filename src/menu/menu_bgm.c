@@ -18,6 +18,7 @@
 #include "utils/fs.h"
 
 #define PLAYLIST_LINGER_MS  (1500)      // The song of a closed playlist goes on this long
+#define RETRY_MS            (5000)      // After a read error
 
 static const char *default_songs[] = {
     "/menu/music/menu.wav64",
@@ -32,6 +33,7 @@ static bool player_open = false;
 static bool searching = true;
 static uint64_t search_at_ms = 0;
 static size_t next_choice = 0;
+static bool read_failed = false;        // During the search
 static bool from_playlist = false;      // The song that is loaded
 
 /** The songs to try, best first. */
@@ -47,6 +49,7 @@ static void start_search (uint32_t delay_ms) {
     searching = true;
     search_at_ms = get_ticks_ms() + delay_ms;
     next_choice = 0;
+    read_failed = false;
 }
 
 static void close_player (void) {
@@ -106,12 +109,16 @@ static void find_song (const menu_t *menu) {
             searching = false;
         } else if (err != MP3PLAYER_ERR_NO_FILE) {
             debugf("Menu music: can't play %s (%d)\n", file, err);
+            read_failed |= err != MP3PLAYER_ERR_INVALID_FILE;
         }
         return;
     }
 
     close_player();
     searching = false;
+    if (read_failed) {
+        start_search(RETRY_MS);
+    }
 }
 
 void menu_bgm_poll (menu_t *menu) {
@@ -148,6 +155,7 @@ void menu_bgm_poll (menu_t *menu) {
     if (err != MP3PLAYER_OK) {
         debugf("Menu music: stopped by an error (%d)\n", err);
         close_player();
+        start_search(RETRY_MS);
     }
 }
 
