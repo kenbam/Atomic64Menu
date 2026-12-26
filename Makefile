@@ -43,6 +43,7 @@ SRCS = \
 	flashcart/async_file.c \
 	flashcart/background_load.c \
 	flashcart/background_read.c \
+	flashcart/file_seek.c \
 	flashcart/flashcart_utils.c \
 	flashcart/ed64/ed64_vseries.c \
 	flashcart/ed64/ed64_xseries.c \

@@ -68,16 +68,19 @@ run_fatfs() {
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"
+    compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
+    "$out/test_async_file"
+    echo "ok test_async_file"
 }
 
-# The menu never formats a card, but some tests do.
+# compile_with_format TEST [OPTION...]: the menu never formats a card, but some tests do.
 compile_with_format() {
     if [ ! -d "$out/format" ]; then
         mkdir "$out/format"
         cp -r "$fatfs" "$out/format/fatfs"
         sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
     fi
-    gcc $fatfs_checks -O1 -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
+    gcc $fatfs_checks -O1 "${@:2}" -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
         -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
 }
 
