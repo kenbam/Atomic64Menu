@@ -22,6 +22,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **64DD disks.** The SC64 writes to the sectors in the table of a mapped disk. A table that is incomplete or left over
   from another disk damages other files, so check the size of the image first.
 - **Timers.** `TICKS_SINCE` turns negative after 45 seconds. Use `get_ticks_us` for anything longer than a frame or two.
+- **Kept lists.** The browser keeps folders in memory (`browser_history.c`) and the page of the selected game
+  (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
 - **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.
