@@ -3,8 +3,8 @@
  * @brief Atomic: a see-through console with its circuit board. The plastic takes the color of the selected game.
  * @ingroup menu
  *
- * The shell is one picture with 256 shades and a palette for each kind of glass. How to draw it is kept for each page,
- * so a new color only takes new palettes, and the shell can melt from one color into the next with a step in each frame.
+ * The shell is one picture with 256 shades. The trays of a page are drawn into a copy of it, which all has the same palette.
+ * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in each frame.
  */
 
 #include <malloc.h>
@@ -24,7 +24,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 
 #define STRIP           (16)
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
-#define CHUNK_LINES     (32)            // On the screen. The picture has half of them.
+#define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
 #define MELT_WAIT       (0.12f)         // Until the color follows a single step
 #define MELT_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
@@ -33,7 +33,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define SHINE_SPEED     (420.0f)
 #define SHINE_EVERY     (9.0f)
 #define LIGHTS          (6)             // The brightest one
-#define PALETTES        (48)
+#define PALETTES        (24)
 #define TRAYS_MAX       (4)
 #define KEEP_FREE       (256 * 1024)    // For the rest of the menu
 #define TRAY_RADIUS     (14)
@@ -41,7 +41,9 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(0, 0, 0, 255);
 static const color_t gold = RGBA32(216, 160, 30, 255), smoke = RGBA32(74, 78, 88, 255), paper = RGBA32(240, 238, 232, 255);
 
-typedef enum { PLASTIC, WINDOW, DARK, GLASSES } glass_t;
+typedef enum { PLASTIC, WINDOW, DARK } glass_t;
+/** How bright the shell is behind it: a part of the brightness, and what is added */
+static const struct { uint8_t part, more; } glasses[] = { { 255, 0 }, { 148, 0 }, { 51, 14 } };
 
 typedef struct {
     area_t area;                // At even lines
@@ -83,8 +85,8 @@ static color_t shade (color_t base, float v) {
     return v < middle ? look_mix(deep, base, v / middle) : look_mix(base, white, fminf(1.0f, (v - middle) * 2.1f));
 }
 
-/** The shades behind this glass. They are kept, because a color is used for many strips and frames. */
-static uint16_t *get_palette (color_t base, glass_t glass, int light) {
+/** All shades of a color. They are kept, because a color is used for many strips and frames. */
+static uint16_t *get_palette (color_t base, int light) {
     static uint16_t *pool = NULL;
     static struct { uint32_t key, used; } palettes[PALETTES];
     static uint32_t uses = 0;
@@ -94,7 +96,7 @@ static uint16_t *get_palette (color_t base, glass_t glass, int light) {
             return NULL;
         }
     }
-    uint32_t key = (color_to_packed32(base) & 0xFFFFFF00) | (glass << 4) | light | 0x80;
+    uint32_t key = (color_to_packed32(base) & 0xFFFFFF00) | light | 0x80;
     int oldest = 0;
     for (int i = 0; i < PALETTES; i++) {
         if (palettes[i].key == key) {
@@ -107,9 +109,9 @@ static uint16_t *get_palette (color_t base, glass_t glass, int light) {
     palettes[oldest].used = ++uses;
     uint16_t *palette = &pool[oldest * 256];
     // In 1/65536, with the same result as shade()
-    const float scale = glass == DARK ? 0.20f : glass == WINDOW ? 0.58f : 1.0f, more = light * 0.055f;
-    const int step = (1.0f + more) * scale * 65536 / 255, middle = 150 * 65536 / 255;
-    int v = ((more * 0.25f * scale) + (glass == DARK ? 0.055f : 0.0f)) * 65536;
+    const float more = light * 0.055f;
+    const int step = (1.0f + more) * 65536 / 255, middle = 150 * 65536 / 255;
+    int v = more * 0.25f * 65536;
     const color_t deep = shade(base, 0.0f);
     for (int i = 0; i < 256; i++, v += step) {
         bool lit = v > middle;
@@ -133,136 +135,113 @@ static int round_edge (int radius, float line) {
     return up <= 0.0f ? 0 : lroundf(radius - sqrtf((radius * radius) - (up * up)));
 }
 
-static void set_mode (const surface_t *image) {
-    rdpq_mode_begin();
-        rdpq_set_mode_copy(false);      // Each line twice, at four pixels in a clock
-        rdpq_mode_tlut(TLUT_RGBA16);
-    rdpq_mode_end();
-    rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), FMT_CI8, image->stride, image->height);
-    rdpq_set_tile(TILE0, FMT_CI8, 0, CHUNK_WIDTH, NULL);
+static void set_picture (const surface_t *image, tex_format_t format) {
+    rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), format, image->stride, image->height);
+    rdpq_set_tile(TILE0, format, 0, CHUNK_WIDTH, NULL);
 }
 
-/** A part of the shell. Wide chunks, because each line of a rectangle takes the RDP as long as many pixels. */
-static void draw_pane (int x0, int y0, int x1, int y1, const area_t *clip, int *loaded) {
-    x0 = MAX(x0, clip->x0);
-    x1 = MIN(x1, clip->x1);
-    y0 = MAX(y0, clip->y0);
-    y1 = MIN(y1, clip->y1);
-    for (int y = y0, below; y < y1; y = below) {
-        int row = y / CHUNK_LINES;
-        below = MIN(y1, (row + 1) * CHUNK_LINES);
-        for (int x = x0, next; x < x1; x = next) {
-            int column = x / CHUNK_WIDTH, chunk = (row * 16) + column;
-            next = MIN(x1, (column + 1) * CHUNK_WIDTH);
-            if (*loaded != chunk) {
-                *loaded = chunk;
-                rdpq_load_tile(TILE0, column * CHUNK_WIDTH, row * CHUNK_LINES / 2, (column + 1) * CHUNK_WIDTH, (row + 1) * CHUNK_LINES / 2);
-            }
-            rdpq_texture_rectangle_scaled(TILE0, x, y, next, below, x, y / 2.0f, next, below / 2.0f);
+/** A part of the picture, each line `scale` times. Wide chunks, because each line of a rectangle takes the RDP as long as many pixels. */
+static void draw_pane (area_t a, int scale) {
+    const int lines = CHUNK_LINES * scale;
+    for (int y = a.y0, below; y < a.y1; y = below) {
+        int t = y / lines * CHUNK_LINES;
+        below = MIN(a.y1, (y / lines + 1) * lines);
+        for (int x = a.x0, next; x < a.x1; x = next) {
+            int s = x / CHUNK_WIDTH * CHUNK_WIDTH;
+            next = MIN(a.x1, s + CHUNK_WIDTH);
+            rdpq_load_tile(TILE0, s, t, s + CHUNK_WIDTH, t + CHUNK_LINES);
+            rdpq_texture_rectangle_scaled(TILE0, x, y, next, below, x, (float)y / scale, next, (float)below / scale);
         }
     }
 }
 
-/** Everything between the trays, and what is under their corners. */
-static void draw_plastic (int layout, const area_t *clip, int *loaded) {
-    const tray_t *first = trays[layout], *end = first + TRAYS_MAX;
-    for (int y0 = 0, y1; y0 < DISPLAY_HEIGHT; y0 = y1) {
-        y1 = (y0 / CHUNK_LINES + 1) * CHUNK_LINES;
-        for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
-            int from = tray->area.y0 + tray->radius, to = tray->area.y1 - tray->radius;
-            y1 = from > y0 ? MIN(y1, from) : to > y0 ? MIN(y1, to) : y1;
-        }
-        for (int x0 = 0, x1; x0 < DISPLAY_WIDTH; x0 = x1) {
-            const tray_t *over = NULL;
-            x1 = DISPLAY_WIDTH;
-            for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
-                if (y0 >= tray->area.y0 + tray->radius && y1 <= tray->area.y1 - tray->radius && x0 < tray->area.x1) {
-                    over = x0 >= tray->area.x0 ? tray : over;
-                    x1 = MIN(x1, x0 >= tray->area.x0 ? tray->area.x1 : tray->area.x0);
-                }
-            }
-            if (!over) {
-                draw_pane(x0, y0, x1, y1, clip, loaded);
-            }
-        }
+/** The picture with the trays of a page */
+static struct {
+    surface_t image;
+    int layout;
+    rspq_block_t *whole;        // Draws all of it
+} baked;
+
+static void free_baked (void) {
+    if (baked.whole) {
+        rspq_block_free(baked.whole);
     }
+    if (baked.image.buffer) {
+        free_uncached(baked.image.buffer);
+    }
+    memset(&baked, 0, sizeof(baked));
 }
 
-/** The palette is already loaded. */
-static void draw_glass (const surface_t *image, int layout, glass_t glass, const area_t *clip) {
+static void bake_pane (glass_t glass, int x0, int y0, int x1, int y1) {
+    int part = glasses[glass].part, more = glasses[glass].more;
+    rdpq_set_prim_color(RGBA32(part, part, part, 255));
+    rdpq_set_env_color(RGBA32(more, more, more, 255));
+    draw_pane((area_t) { x0, y0 / 2, x1, y1 / 2 }, 1);
+}
+
+static void bake (int layout) {
     static const uint8_t corner[] = { 0, 2, 4, 8, TRAY_RADIUS };     // The light on the edge covers the steps.
-    int loaded = -1;
-    set_mode(image);
-    if (glass == PLASTIC) {
-        draw_plastic(layout, clip, &loaded);
+    const surface_t *image = look_image_get(SHELL);
+    if (!image || (baked.image.buffer && baked.layout == layout)) {
         return;
     }
+    if (!baked.image.buffer) {
+        const size_t bytes = image->width * image->height;
+        void *pixels = memory_is_free(KEEP_FREE + bytes) ? malloc_uncached_aligned(64, bytes) : NULL;
+        if (!pixels) {
+            return;
+        }
+        baked.image = surface_make(pixels, FMT_CI8, image->width, image->height, image->width);
+        rspq_block_begin();
+            set_picture(&baked.image, FMT_CI8);
+            draw_pane((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 2);
+        baked.whole = rspq_block_end();
+    }
+    baked.layout = layout;
+    rdpq_attach(&baked.image, NULL);
+    rdpq_mode_begin();
+        rdpq_set_mode_standard();       // Copying into 8 bits leaves out every second pixel.
+        rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, 1)));
+        rdpq_mode_dithering(DITHER_NONE_NONE);
+    rdpq_mode_end();
+    set_picture(image, FMT_I8);
+    bake_pane(PLASTIC, 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     for (const tray_t *tray = trays[layout]; tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
         const area_t a = tray->area;
-        if (tray->glass != glass) {
-            continue;
-        }
         for (int i = 0; i < 4; i++) {
             int from = corner[i], to = MIN(corner[i + 1], tray->radius);
             int edge = round_edge(tray->radius, (from + to) / 2.0f);
-            draw_pane(a.x0 + edge, a.y0 + from, a.x1 - edge, a.y0 + to, clip, &loaded);
-            draw_pane(a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from, clip, &loaded);
+            bake_pane(tray->glass, a.x0 + edge, a.y0 + from, a.x1 - edge, a.y0 + to);
+            bake_pane(tray->glass, a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from);
         }
-        draw_pane(a.x0, a.y0 + tray->radius, a.x1, a.y1 - tray->radius, clip, &loaded);
+        bake_pane(tray->glass, a.x0, a.y0 + tray->radius, a.x1, a.y1 - tray->radius);
     }
-}
-
-/** How to draw all of the shell, without the palettes. */
-static struct {
-    const void *image;
-    rspq_block_t *glass[GLASSES];
-} kept[LAYOUTS];
-
-static void keep_layout (int layout) {
-    const surface_t *image = look_image_get(SHELL);
-    if (!image || kept[layout].image == image->buffer || !memory_is_free(KEEP_FREE)) {
-        return;
-    }
-    const area_t clip = { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT };
-    for (glass_t glass = PLASTIC; glass < GLASSES; glass++) {
-        if (kept[layout].glass[glass]) {
-            rdpq_call_deferred((void (*)(void *))rspq_block_free, kept[layout].glass[glass]);
-        }
-        rspq_block_begin();
-        draw_glass(image, layout, glass, &clip);
-        kept[layout].glass[glass] = rspq_block_end();
-    }
-    kept[layout].image = image->buffer;
+    rdpq_detach();
 }
 
 static void draw_strip (const void *data, const area_t *clip) {
     const strip_t *strip = data;
-    const surface_t *image = look_image_get(SHELL);
-    bool is_whole = clip->x0 == 0 && clip->y0 == 0 && clip->x1 == DISPLAY_WIDTH && clip->y1 == DISPLAY_HEIGHT;
-    // Light only falls on the plastic.
-    for (glass_t glass = PLASTIC; glass < (strip->light ? WINDOW : GLASSES); glass++) {
-        uint16_t *palette = image ? get_palette(strip->color, glass, strip->light) : NULL;
-        if (!palette) {
-            static const float plain[GLASSES] = { 0.34f, 0.18f, 0.10f };
-            color_t color = shade(strip->color, plain[glass]);
-            rdpq_set_mode_fill(color);
-            for (const tray_t *tray = trays[strip->layout]; glass != PLASTIC && tray < &trays[strip->layout][TRAYS_MAX] && tray->radius; tray++) {
-                if (tray->glass == glass) {
-                    look_fill(tray->area.x0, tray->area.y0, tray->area.x1, tray->area.y1, color, clip);
-                }
-            }
-            if (glass == PLASTIC) {
-                look_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, color, clip);
-            }
-            continue;
+    uint16_t *palette = baked.image.buffer ? get_palette(strip->color, strip->light) : NULL;
+    if (!palette) {
+        color_t color = shade(strip->color, 0.34f);
+        rdpq_set_mode_fill(color);
+        look_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, color, clip);
+        for (const tray_t *tray = trays[strip->layout]; tray < &trays[strip->layout][TRAYS_MAX] && tray->radius; tray++) {
+            look_fill(tray->area.x0, tray->area.y0, tray->area.x1, tray->area.y1, shade(strip->color, tray->glass == DARK ? 0.10f : 0.18f), clip);
         }
-        rdpq_tex_upload_tlut(palette, 0, 256);
-        if (is_whole && kept[strip->layout].image == image->buffer) {
-            rspq_block_run(kept[strip->layout].glass[glass]);
-            rdpq_sync_pipe();       // Back to the own buffer, like in draw_whole of the canvas
-        } else {
-            draw_glass(image, strip->layout, glass, clip);
-        }
+        return;
+    }
+    rdpq_mode_begin();
+        rdpq_set_mode_copy(false);      // Four pixels in a clock
+        rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_mode_end();
+    rdpq_tex_upload_tlut(palette, 0, 256);
+    if (clip->x0 == 0 && clip->y0 == 0 && clip->x1 == DISPLAY_WIDTH && clip->y1 == DISPLAY_HEIGHT) {
+        rspq_block_run(baked.whole);
+        rdpq_sync_pipe();       // Back to the own buffer, like in draw_whole of the canvas
+    } else {
+        set_picture(&baked.image, FMT_CI8);
+        draw_pane(*clip, 2);
     }
 }
 
@@ -277,7 +256,7 @@ static void add_strip (int layout, int x0, int x1, int y0, int y1, int light) {
 
 static void draw_shell (int layout) {
     drawn = layout;
-    keep_layout(layout);
+    bake(layout);
     add_strip(layout, 0, DISPLAY_WIDTH, 0, DISPLAY_HEIGHT, 0);
     if (shell.shine <= 0.0f) {
         return;
@@ -287,10 +266,14 @@ static void draw_shell (int layout) {
         int light = t > 0.0f ? lroundf(t * t * (3.0f - (2.0f * t)) * LIGHTS / 2) : 0;
         int done = 0;
         for (const tray_t *tray = trays[layout]; light > 0 && tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
-            // Without what is on the trays, which would be drawn again too
-            if (x >= tray->area.x0 + tray->radius && x + STRIP <= tray->area.x1 - tray->radius) {
-                add_strip(layout, x, x + STRIP, done, tray->area.y0, light);
-                done = tray->area.y1;
+            // The light only falls on the plastic. What is on the trays would be drawn again too.
+            const area_t a = tray->area;
+            if (x + STRIP > a.x0 && x < a.x1) {
+                add_strip(layout, x, x + STRIP, done, a.y0, light);
+                if (x < a.x0 || x + STRIP > a.x1) {
+                    add_strip(layout, x < a.x0 ? x : a.x1, x < a.x0 ? a.x0 : x + STRIP, a.y0, a.y1, light);
+                }
+                done = a.y1;
             }
         }
         if (light > 0) {
@@ -436,6 +419,7 @@ static void draw_part (const void *data, const area_t *clip) {
     const int cx = p->corner_s ? it->corner : 0, cy = p->corner_t ? it->corner : 0;
     const int x[] = { a->x0, a->x0 + cx, a->x1 - cx, a->x1 }, y[] = { a->y0, a->y0 + cy, a->y1 - cy, a->y1 };
     const int s[] = { 0, p->corner_s, p->w - p->corner_s, p->w }, t[] = { 0, p->corner_t, p->h - p->corner_t, p->h };
+    const int cut = p->corner_s == frame.corner_s ? cx * 5 / 16 : 0;
     for (int row = 0; row < 3; row++) {
         int from = it->is_upside_down ? 2 - row : row;
         int height = t[from + 1] - t[from];
@@ -449,8 +433,13 @@ static void draw_part (const void *data, const area_t *clip) {
                 rdpq_load_tile(TILE0, p->s, p->t + t[from], p->s + p->w, p->t + t[from] + height);
                 is_loaded = true;
             }
-            rdpq_texture_rectangle_scaled(TILE0, x[column], y[row], x[column + 1], y[row + 1],
-                p->s + s[column], p->t + t[it->is_upside_down ? from + 1 : from], p->s + s[column + 1], p->t + t[it->is_upside_down ? from : from + 1]);
+            // A blended pixel is slow, so the long sides leave out their inner part, where nothing is to be seen.
+            const int left = row == 1 && column == 2 ? cut : 0, right = row == 1 && column == 0 ? cut : 0;
+            const int above = column == 1 && row == 2 ? cut : 0, below = column == 1 && row == 0 ? cut : 0;
+            const float scale_s = cut ? (float)p->corner_s / cx : 0.0f, scale_t = cut ? (it->is_upside_down ? -1.0f : 1.0f) * p->corner_t / cy : 0.0f;
+            rdpq_texture_rectangle_scaled(TILE0, x[column] + left, y[row] + above, x[column + 1] - right, y[row + 1] - below,
+                p->s + s[column] + (left * scale_s), p->t + t[it->is_upside_down ? from + 1 : from] + (above * scale_t),
+                p->s + s[column + 1] - (right * scale_s), p->t + t[it->is_upside_down ? from : from + 1] - (below * scale_t));
         }
     }
 }
@@ -862,7 +851,7 @@ const look_t look_atomic = {
     .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .is_background_fast = true, .has_text_rows = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter, .free = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .row_indent = 15, .row_base = 6,

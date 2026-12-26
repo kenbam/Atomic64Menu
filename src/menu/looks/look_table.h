@@ -112,6 +112,7 @@ typedef struct {
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */
     void (*letter) (char letter);                           /**< While scrolling fast */
+    void (*free) (void);                                    /**< What it made from its pictures. The RDP is done with it. */
 
     /* Places */
     int16_t tab_drop;                   /**< The selected tab comes down from this far above */

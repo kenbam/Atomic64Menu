@@ -77,6 +77,9 @@ const surface_t *look_image_get (int index) {
 }
 
 static void free_images (void) {
+    if (look_active && look_active->free) {
+        look_active->free();
+    }
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
