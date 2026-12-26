@@ -8,7 +8,8 @@ import os
 import re
 import sys
 
-from games import FACTS, HERE, TEXTS
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
+from games import FACTS, HERE, TEXTS     # noqa: E402
 
 NUMBERS = ('year', 'age')
 ONLY_THIS_CARD = re.compile(r'\b(on|of) (this|the|your|my) card\b|\bis on here\b|[A-Za-z]:\\|\bsd:/', re.I)
@@ -31,6 +32,7 @@ def read_game(folder):
         elif '=' in line and section == 'meta':
             name, value = line.split('=', 1)
             facts.setdefault(name.strip(), value.strip())
+    facts.setdefault('author', facts.get('publisher', ''))
     game = {fact: facts[name] for fact, name in FACTS.items() if facts.get(name) and fact != 'hook'}
     game.update({name: int(game[name]) for name in NUMBERS if game.get(name, '').isdigit()})
     game.update({text: found for text, (_, name) in TEXTS.items() if (found := read_text(os.path.join(folder, name)))})

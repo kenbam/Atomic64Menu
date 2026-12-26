@@ -12,13 +12,14 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import setup_card                                       # noqa: E402
+import text_pack                                        # noqa: E402
 from card import ALLOWED, SetupCard                     # noqa: E402
 from make_cover_pack import key, read_pack              # noqa: E402
 from make_games_file import group, read_game, write_json    # noqa: E402
 from pictures import write_png                          # noqa: E402
 
 KART = {'name': 'Kart', 'publisher': 'Nintendo', 'developer': 'Nintendo', 'year': 1996, 'players': '1-4', 'genre': 'Racing',
-        'hook': 'Go fast.', 'description': 'Karts go around a track.', 'trivia': '- One.\n- Two.'}
+        'hook': 'Go fast.', 'description': 'Karts go around a track.', 'trivia': '- One.\n- Two.', 'date': 'Dec 14, 1996'}
 GAMES = [{'codes': {'NKTE': {}, 'NKTJ': {'year': 1997}}, **KART},
          {'codes': {'NTTE': {}}, 'name': 'Tetris', 'genre': 'Puzzle', 'hook': 'Blocks.', 'description': 'Blocks fall.'}]
 CHEATS = '[00000000-00000001-C:45]\nName=Kart (U)\n\n$Infinite\\Lives\n8033B21D 0064\n'
@@ -99,8 +100,10 @@ def test_first_run(test):
     assert all(ALLOWED.fullmatch(name) for name in after.keys() - own.keys())
     assert '5 games found' in text and 'broken.z64' in text and 'games.zip' in text and 'neon64bu.rom (for 1 game)' in text
     assert text.count('Demo.z64') == 2      # No description and no cover
-    assert b'release-year = 1996' in after['menu/metadata/N/K/T/E/metadata.ini'] and after['menu/metadata/N/K/T/E/trivia.txt'] == b'- One.\n- Two.\n'
-    assert b'release-year = 1997' in after['menu/metadata/N/K/T/J/metadata.ini']
+    texts = text_pack.read_pack(after['menu/texts.pack'])
+    kart = text_pack.find(texts, 'NKTE')
+    assert 'release-year = 1996' in kart['metadata.ini'] and 'release-date = Dec 14, 1996' in kart['metadata.ini'] and kart['trivia.txt'] == '- One.\n- Two.'
+    assert 'release-year = 1997' in text_pack.find(texts, 'NKTJ')['metadata.ini'] and len(texts) == 3
     # The picture of the American version also goes to the Japanese one, and a large one is made smaller.
     assert after['menu/metadata/N/K/T/J/boxart_front.png'] == read(f'{test.pictures}/N/K/T/E/boxart_front.png')
     assert struct.unpack_from('>II', after['menu/metadata/N/T/T/E/boxart_front.png'], 16) == (158, 105)
@@ -122,8 +125,9 @@ def test_second_run(test):
     write(test.path('Playlists/Couch Party Night.m3u'), b'/kart.z64\n')
     os.remove(test.path('Playlists/Start Here.m3u'))
     write(test.path('later.z64'), rom('NKTE', 7))
+    write(test.path('menu/metadata/N/K/T/E/boxart_front.png'), read(f'{test.pictures}/Tetris [!].png'))
     text = test.run('--pictures', test.pictures)
-    assert read(test.path('menu/metadata/N/K/T/E/hook.txt')) == b'My own words.\n' and 'menu/metadata/N/K/T/E/hook.txt' in text
+    assert read(test.path('menu/metadata/N/K/T/E/hook.txt')) == b'My own words.\n' and 'menu/metadata/N/K/T/E/boxart_front.png' in text
     assert read(test.path('Playlists/Couch Party Night.m3u')) == b'/kart.z64\n' and not os.path.exists(test.path('Playlists/Start Here.m3u'))
     assert key('later.z64') in read_pack(read(test.path('menu/covers.pack')))
 
@@ -140,6 +144,7 @@ def test_stopped(test):
     """Whatever file it stops at, running it again gives the same card as one run."""
     test.run('--pictures', test.pictures)
     expected = all_files(test.card)
+    own = ('Playlists/Mine.m3u', 'menu/metadata/N/K/T/E/hook.txt', 'menu/metadata/N/K/T/E/boxart_front.png')
     put, left = SetupCard.put, 0
 
     def stopping_put(card, relative, data):
@@ -149,9 +154,9 @@ def test_stopped(test):
             raise KeyboardInterrupt
         put(card, relative, data)
     SetupCard.put = stopping_put
-    for stop in range(1, 20, 2):
+    for stop in range(1, 9):
         for name in expected:
-            if name.startswith(('menu/metadata/', 'menu/setup.json', 'menu/library.idx', 'menu/covers.pack', 'Playlists/')) and name != 'Playlists/Mine.m3u':
+            if name.startswith(('menu/metadata/', 'menu/setup.json', 'menu/library.idx', 'menu/texts.pack', 'menu/covers.pack', 'Playlists/')) and name not in own:
                 os.remove(test.path(name))
         left = stop
         assert 'Nothing is broken' in test.run('--pictures', test.pictures, result=1)
@@ -160,7 +165,7 @@ def test_stopped(test):
         # The playlists that were deleted above are not known to be deleted, because setup.json is gone too.
         now = all_files(test.card)
         assert now.keys() >= expected.keys() and not [name for name in now if name.endswith('.tmp')], now.keys() ^ expected.keys()
-        assert all(now[name] == data for name, data in expected.items() if name.startswith('menu/metadata/') and 'hook' not in name)
+        assert all(now[name] == data for name, data in expected.items() if name.startswith(('menu/metadata/', 'menu/texts.pack')))
     SetupCard.put = put
 
 
@@ -174,7 +179,7 @@ def test_full_card(test):
     assert {name for name in after if after[name] != before.get(name)} <= {'menu/setup.json'}
     SetupCard.free = lambda card: 1_300_000
     assert 'nearly full' in test.run('--pictures', test.pictures)
-    assert os.path.exists(test.path('menu/metadata/N/K/T/E/metadata.ini')) and not os.path.exists(test.path('menu/metadata/N/K/T/E/boxart_front.png'))
+    assert os.path.exists(test.path('menu/texts.pack')) and not os.path.exists(test.path('menu/metadata/N/K/T/E/boxart_front.png'))
     SetupCard.free = free
 
 
@@ -190,10 +195,13 @@ def test_names_of_macos():
     assert key('Pok\u0065\u0301mon.z64') != key('Pok\u00e9mon.z64')
 
 
-def test_games_file(test):
+def test_games_file(test, root):
     """The file that is made from a finished card has the same games again."""
-    found = {'NKTE': read_game(test.path('menu/metadata/N/K/T/E')), 'NKTJ': read_game(test.path('menu/metadata/N/K/T/J')),
-             'NTTE': read_game(test.path('menu/metadata/N/T/T/E'))}
+    found, texts = {}, text_pack.read_pack(read(test.path('menu/texts.pack')))
+    for code in ('NKTE', 'NKTJ', 'NTTE'):
+        for name, text in text_pack.find(texts, code).items():
+            write(f'{root}/texts/{code}/{name}', text.encode())
+        found[code] = read_game(f'{root}/texts/{code}')
     assert json.loads(write_json(group(found))) == GAMES
 
 
@@ -204,7 +212,7 @@ def main():
         test_names_of_macos()
         test_empty_card(test)
         test_first_run(test)
-        test_games_file(test)
+        test_games_file(test, root)
         test_second_run(test)
         test_stopped(test)
         test_full_card(test)

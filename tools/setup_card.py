@@ -230,29 +230,26 @@ def wants_playlists(card, option):
     return card.state.get('playlists', True)
 
 
-def fit(card, texts, pictures, roms):
+def fit(card, pack, pictures, roms):
     """Leaves out pictures if the card is nearly full. Returns the pictures and what to say."""
-    new_texts = [len(data) for path, data in texts.items() if not os.path.exists(card.path(path))]
-    needed = card.needed(new_texts) + 1_000_000
+    needed = card.needed([len(pack)]) + 1_000_000
     fronts = {path: read for path, read in pictures.items() if path.endswith('/boxart_front.png')}
-    pack = 40_000 * len(roms)
+    covers = 40_000 * len(roms)
     free = card.free()
     for choice, note in ((pictures, ''), (fronts, 'The card is nearly full, so only the fronts of the boxes are copied.'),
                          ({}, 'The card is nearly full, so no pictures are copied.')):
         new = [path for path in choice if not os.path.exists(card.path(path))]
-        if needed + card.needed([40_000] * len(new)) + (pack if choice else 0) <= free:
+        if needed + card.needed([40_000] * len(new)) + (covers if choice else 0) <= free:
             return choice, note
     raise CardError(f'The card is full. This needs {megabytes(needed)} more. Delete something, or move a few games to another card.')
 
 
-def write_all(card, files, what):
-    done = 0
-    for path, content in files.items():
-        done += 1
+def write_pictures(card, files):
+    for done, (path, read) in enumerate(files.items(), 1):
         if done % 20 == 0:
-            show(f'Writing {what}: {done * 100 // len(files)}%')
+            show(f'Writing pictures: {done * 100 // len(files)}%')
         try:
-            card.write(path, content() if callable(content) else content)
+            card.write(path, read())
         except (ValueError, zlib.error) as error:
             print(f'Left out {path}: {error}')
     if len(files) >= 20:
@@ -336,18 +333,13 @@ def set_up(card, options):
     print(plural(len(library.roms), 'game') + ' found.')
 
     known = game_data.Games()
-    texts, unknown = {}, []
-    for rom in library.roms:
-        game = known.find(rom.code) if game_data.has_code(rom.code) else None
-        if game:
-            texts.update(game_data.files(rom.code, game))
-        else:
-            unknown.append(rom.name)
+    pack = game_data.pack(known)
+    unknown = [rom.name for rom in library.roms if not game_data.has_code(rom.code) or not known.find(rom.code)]
 
     menu = find_menu(options.menu)
     source = choose_pictures(card, options.pictures) if library.roms else None
     playlists = wants_playlists(card, options.playlists)
-    pictures, note = fit(card, texts, find_pictures(source, library.roms), library.roms)
+    pictures, note = fit(card, pack, find_pictures(source, library.roms), library.roms)
     if note:
         print(note)
 
@@ -356,8 +348,8 @@ def set_up(card, options):
         print(f'The menu {write_menu(card, menu)}.')
     elif not os.path.exists(card.path(MENU_FILE)):
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
-    write_all(card, texts, 'descriptions')
-    write_all(card, pictures, 'pictures')
+    card.write('menu/texts.pack', pack, generated=True)
+    write_pictures(card, pictures)
     if playlists:
         write_playlists(card, library.roms)
     if options.cheats:

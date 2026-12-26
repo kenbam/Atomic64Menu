@@ -9,7 +9,8 @@ import subprocess
 import sys
 import zipfile
 
-import games as game_data
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
+import games as game_data     # noqa: E402
 
 REPOSITORY = os.path.join(game_data.HERE, '..', '..')
 TOP = 'N64 menu'
@@ -60,8 +61,7 @@ def find_files():
     if not os.path.exists(menu) or not known.by_code:
         sys.exit('output/sc64menu.n64 or tools/setup/games.json is missing.')
     files[f'{TOP}/setup/games.json'] = os.path.join(game_data.HERE, 'games.json')
-    for code, game in known.by_code.items():
-        files.update((f'{PLAIN}/{path}', content) for path, content in game_data.files(code, game).items())
+    files[f'{PLAIN}/menu/texts.pack'] = game_data.pack(known)
     return files
 
 

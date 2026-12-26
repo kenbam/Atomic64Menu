@@ -1,13 +1,15 @@
-"""What is known about each game (games.json), and the files for it in menu/metadata."""
+"""What is known about each game (games.json), and its texts for menu/texts.pack."""
 import json
 import os
+
+import text_pack
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REGIONS = 'EPJUA'       # The order in which the menu looks for another region
 # The texts of a game page. Each is a file of its own on the card.
 TEXTS = {'description': ('long-desc', 'curated_description.txt'), 'hook': ('hook', 'hook.txt'), 'warnings': ('warnings', 'warnings.txt'),
-         'notable': ('notable', 'notable.txt'), 'trivia': ('trivia', 'trivia.txt'), 'reception': ('reception', 'reception.txt')}
-FACTS = {'name': 'name', 'publisher': 'author', 'developer': 'developer', 'year': 'release-year', 'players': 'players', 'genre': 'genre',
+         'notable': ('notable', 'notable.txt'), 'trivia': ('trivia', 'trivia.txt'), 'reception': ('reception', 'reception.txt'), 'tags': ('tags', 'tags.txt')}
+FACTS = {'name': 'name', 'publisher': 'author', 'developer': 'developer', 'year': 'release-year', 'date': 'release-date', 'players': 'players', 'genre': 'genre',
          'series': 'series', 'esrb': 'esrb', 'age': 'age-rating', 'hook': 'short-desc'}
 
 
@@ -39,13 +41,16 @@ def folder(code):
     return 'menu/metadata/' + '/'.join(code)
 
 
-def files(code, game):
-    """Returns the files of a game as {path: content}."""
+def texts(game):
+    """Returns the texts of a game as {name: text}, with the names that they would have in menu/metadata."""
     lines = ['[meta]'] + [f'{name} = {game[fact]}' for fact, name in FACTS.items() if game.get(fact)]
-    texts = [text for text in TEXTS if game.get(text)]
-    if 'description' in texts:
+    found = [text for text in TEXTS if game.get(text)]
+    if 'description' in found:
         lines.append(f'long-desc = {TEXTS["description"][1]}')
-    lines += ['', '[curated]'] + [f'{TEXTS[text][0]} = {TEXTS[text][1]}' for text in texts if text != 'description']
-    result = {f'{folder(code)}/metadata.ini': '\n'.join(lines) + '\n'}
-    result.update((f'{folder(code)}/{TEXTS[text][1]}', game[text] + '\n') for text in texts)
-    return {path: content.encode() for path, content in result.items()}
+    lines += ['', '[curated]'] + [f'{TEXTS[text][0]} = {TEXTS[text][1]}' for text in found if text != 'description']
+    return {text_pack.INI: '\n'.join(lines), **{TEXTS[text][1]: game[text] for text in found}}
+
+
+def pack(games):
+    """The file for all games, so that a game that is added later has its texts already."""
+    return text_pack.write_pack({text_pack.code_key(code): texts(game) for code, game in games.by_code.items()})
