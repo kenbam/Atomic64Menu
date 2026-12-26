@@ -4,7 +4,9 @@
  * @ingroup ui_components
  */
 
+#include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "../ui_components.h"
 #include "../utils/fs.h"
@@ -33,34 +35,44 @@ static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", 
  */
 static const char *format_file_type(char *name, file_info_t *info) {
     if (info->directory) {
-        return "";
+        return "Folder";
     } if (file_has_extensions(name, n64_rom_extensions)) {
-        return " Type: N64 ROM\n";
+        return "N64 game";
     } else if (file_has_extensions(name, text_extensions)) {
-        return " Type: Text file\n";
+        return "Text file";
     } else if (file_has_extensions(name, config_extensions)) {
-        return " Type: Config file\n";
+        return "Settings file";
     } else if (file_has_extensions(name, save_extensions)) {
-        return " Type: N64 save\n";
+        return "N64 save";
     } else if (file_has_extensions(name, patch_extensions)) {
-        return " Type: ROM patch\n";
+        return "Mod for a game";
     } else if (file_has_extensions(name, archive_extensions)) {
-        return " Type: Archive\n";
+        return "ZIP or other archive";
     } else if (file_has_extensions(name, image_extensions)) {
-        return " Type: Image file\n";
+        return "Picture";
     } else if (file_has_extensions(name, music_extensions)) {
-        return " Type: Music file\n";
+        return "Music";
     } else if (file_has_extensions(name, controller_pak_extensions)) {
-        return " Type: Controller Pak backup\n";
+        return "Controller Pak backup";
     } else if (file_has_extensions(name, controller_pak_note_extensions)) {
-        return " Type: Controller Pak save\n";
+        return "Controller Pak save";
     } 
     else if (file_has_extensions(name, emulator_extensions)) {
-        return " Type: Emulator ROM file\n";
+        return "Game for another console";
     } else if (file_has_extensions(name, cheat_extensions)) {
-        return " Type: Cheats file\n";
+        return "Cheats";
     }
-    return " Type: Unknown file\n";
+    return "Unknown";
+}
+
+static void format_size (char *out, size_t out_len, uint32_t size) {
+    if (size < 1024) {
+        snprintf(out, out_len, "%lu bytes", (unsigned long)size);
+    } else if (size < 1024 * 1024) {
+        snprintf(out, out_len, "%lu KB", (unsigned long)((size + 1023) / 1024));
+    } else {
+        snprintf(out, out_len, "%.1f MB", size / (1024.0f * 1024.0f));
+    }
 }
 
 /**
@@ -74,57 +86,30 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
         return;
     }
 
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "ENTRY INFORMATION\n"
-        "\n"
-        "%s",
-        filename
-    );
+    ui_components_title_draw(filename);
 
-    const char *file_type = format_file_type(filename, info);
-    const char *file_mode = info->directory ? "Directory" : "File";
-    const char *file_access = info->encrypted ? "(Encrypted)" : info->writeable ? "" : "(Read only)";
-    if (info->compressed > 0) {
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            " Size: %d bytes\n"
-            " Compressed: %d bytes\n"
-            " Attributes: %s %s\n"
-            "%s"
-            " Modified: %s"
-            " CRC32: %08X",
-            info->size,
-            info->compressed,
-            file_mode,
-            file_access,
-            file_type,
-            ctime(&info->mtime),
-            info->crc32
-        );
-    } else {
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "\n"
-            "\n"
-            "\n"
-            "\n"
-            " Size: %d bytes\n"
-            " Attributes: %s %s\n"
-            "%s"
-            " Modified: %s",
-            info->size,
-            file_mode,
-            file_access,
-            file_type,
-            ctime(&info->mtime)
-        );
+    char text[256];
+    char size[24];
+    char date[32] = "Unknown";
+    size_t length = snprintf(text, sizeof(text), "Type:      %s\n", format_file_type(filename, info));
+    if (!info->directory) {
+        format_size(size, sizeof(size), info->size);
+        length += snprintf(text + length, sizeof(text) - length, "Size:      %s\n", size);
     }
+    if (info->compressed > 0) {
+        format_size(size, sizeof(size), info->compressed);
+        length += snprintf(text + length, sizeof(text) - length, "Packed:    %s\n", size);
+    }
+    struct tm *time_info = localtime(&info->mtime);
+    if (time_info) {
+        strftime(date, sizeof(date), "%b %d, %Y, %I:%M %p", time_info);
+    }
+    length += snprintf(text + length, sizeof(text) - length, "Changed:   %s\n", date);
+    if (info->encrypted) {
+        snprintf(text + length, sizeof(text) - length, "\nThis file has a password and can't be extracted.");
+    } else if (!info->writeable) {
+        snprintf(text + length, sizeof(text) - length, "\nThis file is write protected.");
+    }
+
+    ui_components_main_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\n\n%s", text);
 }

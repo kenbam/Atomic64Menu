@@ -21,7 +21,7 @@ static size_t mz_zip_file_write_callback(void *pOpaque, mz_uint64 ofs, const voi
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, "Extracting file...");  
+        ui_components_loader_draw(progress, "Extracting...");  
 
         rdpq_detach_show();
     }
@@ -40,9 +40,9 @@ static void extract(menu_t *menu) {
     if (file_exists(path_get(path))) {
         path_free(menu->browser.select_file);
         menu->browser.select_file = path_clone(path);
-        menu_show_error(menu, "File already exists");
+        menu_show_error(menu, "This file was already extracted.");
     } else if (directory_create(path_get(dir))) {
-        menu_show_error(menu, "Failed to create directory");
+        menu_show_error(menu, "The folder can't be created.\n\nThe SD card may be full.");
     } else {
         FILE *file = safe_file_open(path_get(path));
         if (file) {
@@ -53,9 +53,9 @@ static void extract(menu_t *menu) {
                 mz_zip_file_write_callback,
                 file, 0)) {
                 safe_file_discard(file, path_get(path));
-                menu_show_error(menu, "Failed to extract file");
+                menu_show_error(menu, "The archive is damaged.\n\nCopy it to the SD card again.");
             } else if (!safe_file_commit(file, path_get(path))) {
-                menu_show_error(menu, "Failed to write the file. Is the SD card full?");
+                menu_show_error(menu, "The file can't be written.\n\nThe SD card may be full.");
             } else {
                 utime(path_get(path), &mtime);
                 rom_info_forget_missing();
@@ -65,7 +65,7 @@ static void extract(menu_t *menu) {
                 menu->next_mode = MENU_MODE_BROWSER;
             }
         } else {
-            menu_show_error(menu, "Failed to create file");
+            menu_show_error(menu, "The file can't be written.\n\nThe SD card may be full.");
         }
     }
 
@@ -89,7 +89,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 
     if (menu->load_pending.extract_file) {
-        ui_components_loader_draw(0.0f, "Extracting file...");
+        ui_components_loader_draw(0.0f, "Extracting...");
     } else {
         ui_components_layout_draw();
 
@@ -118,7 +118,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            st.m_is_supported ? "A: Extract\nB: Exit" : "\nB: Exit"
+            st.m_is_supported ? "A: Extract\nB: Back" : "\nB: Back"
         );
     }
 
@@ -128,7 +128,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_extract_file_init (menu_t *menu) {
     if (!mz_zip_reader_file_stat(&menu->browser.zip, menu->browser.entry->index, &st)) {
-        menu_show_error(menu, "Couldn't obtain archived file information");
+        menu_show_error(menu, "The archive can't be read.\n\nCopy it to the SD card again.");
     }
 }
 

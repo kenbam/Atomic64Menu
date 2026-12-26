@@ -133,7 +133,7 @@ static rdpq_paragraph_t *build_column (int first, int count, pak_ui_row_t row, b
     int width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
     rdpq_paragraph_builder_begin(
         &(rdpq_textparms_t) {
-            .width = right ? width : width - 110,
+            .width = right ? width : width - 155,
             .height = PAK_UI_ROWS * LINE_HEIGHT,
             .align = right ? ALIGN_RIGHT : ALIGN_LEFT,
             .wrap = WRAP_ELLIPSES,
