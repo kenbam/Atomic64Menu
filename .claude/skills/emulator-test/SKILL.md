@@ -32,6 +32,8 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
 - `RIG_DUMP_CART=1` writes the cartridge memory to `cart.bin` at the end, to compare with the ROM that was launched.
+- `RIG_REAL_MEMSIZE=1` stores the memory size only when the game's own IPL3 does. Set it for games started with cheats.
+- `RIG_FILL=1` with that fills the upper 4 MB with 0xA5 when a game starts. What is still 0xA5 in a `dump` later is memory the game leaves alone.
 - `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
 
@@ -43,7 +45,19 @@ One command per line. Times are in fields, 60 per second.
     mark NAME           press CL+Z          (starts a segment)
     shot NAME           repeat 3 ... end
     fuzz SEED 600 START (random buttons, never START)
+    mem 8018EDEC 8      (logs memory as the CPU sees it)
+    poke 80000358 00    (writes one byte)
+    dump NAME           (writes all of the RDRAM to NAME.ram)
+    draw 0              (leaves out drawing until draw 1, much faster, but it hangs Paper Mario and Majora's Mask)
+    reset               (presses the reset button)
     quit
+
+## Cheats
+
+The log has a line for each exception that a game should not cause (`EXC`), with the code, and for each
+change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the exception vector. Expect one
+for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
+cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
 
 ## Card images
 

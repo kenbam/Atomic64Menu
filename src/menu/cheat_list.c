@@ -80,12 +80,24 @@ static bool contains (const char *text, const char *word) {
     return false;
 }
 
-/** Codes that only prepare the game or the cheat engine. */
-static bool is_setup_code (const cheat_code_t *code) {
+/** Codes that only prepare a GameShark, or the game for one. The cheat engine does that itself, and one for another revision can crash the game. */
+static bool is_enabler_code (const cheat_code_t *code) {
     switch (code->address >> 24) {
-        case 0x20: case 0xCC: case 0xDE: case 0xEE: case 0xF0: case 0xF1: case 0xFF: return true;
+        case 0xCC: case 0xDE: case 0xEE: case 0xFF: return true;
+        case 0xF0: case 0xF1: return code->value == 0x2400;
         default: return false;
     }
+}
+
+static bool is_enabler_name (const char *name) {
+    return contains(name, "must be on") || contains(name, "enable code") || contains(name, "master code") || contains(name, "(M)")
+        || (contains(name, "enabler") && !contains(name, "use "));
+}
+
+/** Codes for the button on a GameShark. */
+static bool is_button_code (const cheat_code_t *code) {
+    uint8_t type = code->address >> 24;
+    return type == 0x88 || type == 0x89 || type == 0xA8 || type == 0xA9;
 }
 
 static uint32_t hash (uint32_t value, const void *data, size_t size) {
@@ -96,17 +108,19 @@ static uint32_t hash (uint32_t value, const void *data, size_t size) {
     return value;
 }
 
-static void finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
-    bool setup = true;
+/** Returns false for a cheat that is not worth showing. */
+static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
+    bool enabler = true;
+    bool button = false;
     cheat->id = hash(2166136261u, cheat->name, strlen(cheat->name));
     for (int i = 0; i < cheat->code_count; i++) {
         const cheat_code_t *code = &codes[cheat->first_code + i];
         cheat->id = hash(cheat->id, &code->address, sizeof(code->address));
         cheat->id = hash(cheat->id, &code->value, sizeof(code->value));
-        setup = setup && is_setup_code(code);
+        enabler = enabler && is_enabler_code(code);
+        button = button || is_button_code(code);
     }
-    cheat->required = setup || contains(cheat->name, "must be on") || contains(cheat->name, "enable code")
-        || contains(cheat->name, "enabler") || contains(cheat->name, "(M)");
+    return !enabler && !button && !is_enabler_name(cheat->name);
 }
 
 static char *read_text (const char *path) {
@@ -183,23 +197,19 @@ cheat_list_t *cheat_list_load (const char *path) {
         codes++;
     }
 
-    // The required ones go last, the others keep their order.
-    cheat_t *required = malloc((total + 1) * sizeof(*required));
-    if (total == 0 || !required) {
-        free(required);
+    int codes_on = 0;
+    for (int i = 0; i < total; i++) {
+        if (finish_cheat(&list->cheats[i], list->codes)) {
+            cheat = &list->cheats[list->count++];
+            *cheat = list->cheats[i];
+            codes_on += cheat->on ? cheat->code_count : 0;
+            cheat->on = cheat->on && codes_on <= CHEAT_LIST_MAX_CODES;
+        }
+    }
+    if (list->count == 0) {
         cheat_list_free(list);
         return NULL;
     }
-    for (int i = 0; i < total; i++) {
-        finish_cheat(&list->cheats[i], list->codes);
-        if (list->cheats[i].required) {
-            required[list->required_count++] = list->cheats[i];
-        } else {
-            list->cheats[list->count++] = list->cheats[i];
-        }
-    }
-    memcpy(&list->cheats[list->count], required, list->required_count * sizeof(*required));
-    free(required);
     return list;
 }
 
@@ -270,18 +280,15 @@ uint32_t *cheat_list_build (const cheat_list_t *list) {
     if (codes == 0) {
         return NULL;
     }
-    for (int i = 0; i < list->required_count; i++) {
-        codes += list->cheats[list->count + i].code_count;
-    }
 
     uint32_t *out = malloc((codes + 1) * 2 * sizeof(*out));
     if (!out) {
         return NULL;
     }
     uint32_t *p = out;
-    for (int i = 0; i < list->required_count + list->count; i++) {
-        const cheat_t *cheat = &list->cheats[(i + list->count) % (list->count + list->required_count)];
-        if (cheat->on || cheat->required) {
+    for (int i = 0; i < list->count; i++) {
+        const cheat_t *cheat = &list->cheats[i];
+        if (cheat->on) {
             for (int j = 0; j < cheat->code_count; j++) {
                 *p++ = list->codes[cheat->first_code + j].address;
                 *p++ = list->codes[cheat->first_code + j].value;

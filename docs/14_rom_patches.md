@@ -19,5 +19,6 @@ IPS patches and patched `.z64` ROMs work without the tool, if you put them in th
 
 ### Limits
 - An IPS patch can change the first 64 MB minus 128 KB.
-- The CIC type of the original is used, and its save type unless the header of the mod names one. Set them in the options of
-  the ROM if a mod needs others.
+- The save type of the original is used, unless the header of the mod names one. Set it in the options of the ROM if a mod
+  needs another.
+- A game that starts with a 64DD disk runs without mods.

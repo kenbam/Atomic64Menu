@@ -24,6 +24,8 @@
 !/tools/sc64/metadata_fill_from_thegamesdb.py
 !/tools/sc64/metadata_fill_from_region_siblings.py
 
+__pycache__
+
 # Ignore any N64 ROM
 **/*.n64
 **/*.v64

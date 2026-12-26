@@ -1534,6 +1534,7 @@ void view_load_rom_init (menu_t *menu) {
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {
         forget_bookkeeping_item(menu);
+        menu->load_pending.rom_file = false;
         menu_show_error(menu, "Couldn't locate ROM");
         return;
     }
@@ -1547,6 +1548,7 @@ void view_load_rom_init (menu_t *menu) {
         path_free(menu->load.rom_path);
         menu->load.rom_path = NULL;
         forget_bookkeeping_item(menu);
+        menu->load_pending.rom_file = false;
         menu_show_error(menu, convert_error_message(err));
         return;
     }
