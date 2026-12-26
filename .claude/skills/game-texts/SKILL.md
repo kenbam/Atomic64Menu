@@ -35,9 +35,9 @@ version or hack that shares its code with another game. Its `metadata.ini` keeps
 - `hook.txt` (60): works alone in a list, without the name. `short-desc` in `metadata.ini` is the same text, change both.
 - `curated_description.txt` (420, never over 520): what you do, what is wrong with it, who it is for.
 - `notable.txt` (260): one thing you can use tonight that the description does not say.
-- `trivia.txt` (140 per line): one fact per line, best first. Each works alone on a loading screen. The line starts with
+- `trivia.txt` (140 per line): one fact per line, best first. Each works alone, under the back of the box. The line starts with
   - `- `: a normal fact.
-  - `+ `: a spoiler, for the page of the game only.
+  - `+ `: a spoiler, for the page of the game only. `text_pack.py` puts it after the others.
   - `? `: also a clue for "Which game is this?". It points at this game without its name, its characters or its series.
 - `warnings.txt` (170): saving, camera, language, extra hardware.
 - `reception.txt` (260): something that happened, or a number with a point.

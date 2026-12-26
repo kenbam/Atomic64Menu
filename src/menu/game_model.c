@@ -25,6 +25,7 @@
 // Whole tiles of the texture memory, as the scans
 #define BACK_WIDTH      (320)
 #define BACK_HEIGHT     (220)
+#define BACK_CHARS      (32)        // On one line of its text
 #define SPINE_WIDTH     (320)
 #define SPINE_HEIGHT    (44)
 #define SPINE_MARK      (40)        // The corner with the logo
@@ -147,7 +148,7 @@ game_model_t *game_model_create (menu_t *menu, bool with_scans) {
     model->title = strdup(rom->metadata.name[0] ? rom->metadata.name : file);
     const char *blurb = rom->metadata.hook[0] ? rom->metadata.hook : rom->metadata.short_desc;
     model->blurb = strdup(blurb[0] ? blurb : rom->metadata.long_desc);
-    char genre[sizeof(rom->metadata.genre) + 32];
+    char genre[BACK_CHARS + 1];
     rom_metadata_format_list(genre, sizeof(genre), rom->metadata.genre);
     if (asprintf(&model->facts, "%s%s%s", rom->metadata.author, rom->metadata.author[0] && genre[0] ? "\n" : "", genre) < 0) {
         model->facts = NULL;
