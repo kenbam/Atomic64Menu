@@ -53,14 +53,12 @@ static void update_levels (void) {
 
 /** The sound of the last two seconds, moving to the left. */
 static void draw_levels (void) {
-    ui_components_fill_begin();
     for (int i = 0; i < LEVELS; i++) {
         int height = 2 + (int)(levels[i] * LEVEL_HEIGHT);
         height = height > LEVEL_HEIGHT ? LEVEL_HEIGHT : height;
         int x = SEEKBAR_X + SEEKBAR_WIDTH - ((i + 1) * LEVEL_STEP);
-        ui_components_fill_rect(x, LEVEL_Y - height, x + LEVEL_STEP - 3, LEVEL_Y + height, PROGRESSBAR_DONE_COLOR);
+        canvas_fill(x, LEVEL_Y - height, x + LEVEL_STEP - 3, LEVEL_Y + height, PROGRESSBAR_DONE_COLOR);
     }
-    ui_components_fill_end();
 }
 
 
@@ -89,7 +87,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -106,10 +104,9 @@ static void draw (menu_t *menu, surface_t *d) {
     char total[16];
     format_time(played, sizeof(played), duration * mp3player_get_progress());
     format_time(total, sizeof(total), duration);
-    rdpq_textparms_t parms = { .style_id = STL_DEFAULT, .width = SEEKBAR_WIDTH, .align = ALIGN_LEFT };
-    rdpq_text_print(&parms, FNT_DEFAULT, SEEKBAR_X, TIME_Y, played);
-    parms.align = ALIGN_RIGHT;
-    rdpq_text_print(&parms, FNT_DEFAULT, SEEKBAR_X, TIME_Y, total);
+    // TIME_Y is the baseline.
+    canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_LEFT }, SEEKBAR_X, TIME_Y, played, strlen(played));
+    canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_RIGHT }, SEEKBAR_X, TIME_Y, total, strlen(total));
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
@@ -125,7 +122,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "◀ ▶: Rewind and forward"
     );
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void deinit (menu_t *menu) {

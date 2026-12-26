@@ -57,6 +57,7 @@ SRCS = \
 	menu/cheat_list.c \
 	menu/clip_player.c \
 	menu/cartridge_model.c \
+	menu/config_names.c \
 	menu/console_model.c \
 	menu/game_model.c \
 	menu/game_viewer.c \
@@ -68,6 +69,8 @@ SRCS = \
 	menu/disk_match.c \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
+	menu/canvas.c \
+	menu/damage.c \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/hdmi.c \
@@ -173,6 +176,7 @@ DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
+	$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64 \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
@@ -187,6 +191,13 @@ $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 $(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
 	@echo "    [FONT] $@"
 	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(FILESYSTEM_DIR) "$<"
+
+# Without the Japanese letters, which take too much memory for a console without an Expansion Pak.
+$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64: $(ASSETS_DIR)/fonts/Firple-Bold.ttf $(ASSETS_DIR)/fonts/charset_4mb.txt $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
+	@echo "    [FONT] $@"
+	@mkdir -p $(BUILD_DIR)/font_4mb
+	@$(N64_MKFONT) --compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset_4mb.txt --ellipsis 2026,1 -o $(BUILD_DIR)/font_4mb "$<"
+	@mv $(BUILD_DIR)/font_4mb/Firple-Bold.font64 $@
 
 $(FILESYSTEM_DIR)/%.wav: $(ASSETS_DIR)/sounds/%.wav
 	@echo "    [AUDIO] $@"

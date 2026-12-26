@@ -1481,7 +1481,7 @@ static void draw_art (void) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -1500,17 +1500,17 @@ static void draw (menu_t *menu, surface_t *d) {
         int clip_y0 = base_y;
         int clip_y1 = base_y + (TEXT_LINES * LINE_HEIGHT);
 
-        rdpq_set_scissor(base_x, clip_y0, base_x + text_width, clip_y1);
+        canvas_set_clip(base_x, clip_y0, base_x + text_width, clip_y1);
         for (int i = 0; i < details_count; i++) {
             int y = base_y - details_scroll + details_layout[i].y;
             if (y < clip_y1 && y + details_layout[i].height > clip_y0) {
-                rdpq_paragraph_render(details_layout[i].part, base_x, y + details_ascent);
+                canvas_paragraph(details_layout[i].part, base_x, y + details_ascent, false);
             }
         }
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+        canvas_reset_clip();
 
         if (facts_layout) {
-            rdpq_paragraph_render(facts_layout, BOXART_X, TEXT_Y - facts_layout->bbox.y0);
+            canvas_paragraph(facts_layout, BOXART_X, TEXT_Y - facts_layout->bbox.y0, false);
         }
         if (details_max_scroll > 0) {
             int height = details_max_scroll + (TEXT_LINES * LINE_HEIGHT);
@@ -1578,7 +1578,7 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 #endif
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void draw_loader_progress(float progress, const char *message) {
@@ -1592,13 +1592,13 @@ static void draw_loader_progress(float progress, const char *message) {
 
     if (d) {
         last_draw = TICKS_READ();
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
         ui_components_launch_draw(progress, message ? message : page_title, boxart ? boxart->image : NULL);
 
-        rdpq_detach_show();
+        canvas_show();
     }
 }
 
@@ -1838,6 +1838,20 @@ static void forget_bookkeeping_item (menu_t *menu) {
     menu->load.load_favorite_id = -1;
 }
 
+/** The game starts without its page, but the loading screen needs its name and box art. */
+static void prepare_launch (menu_t *menu) {
+    set_page_title(menu);
+    if (!boxart) {
+        boxart = ui_components_boxart_init(
+            menu->storage_prefix,
+            menu->load.rom_info.check_code,
+            menu->load.rom_info.game_code,
+            menu->load.rom_info.title,
+            IMAGE_BOXART_FRONT
+        );
+    }
+}
+
 void view_load_rom_init (menu_t *menu) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
@@ -1897,6 +1911,9 @@ void view_load_rom_init (menu_t *menu) {
         menu->load_pending.rom_file = false;
         menu_show_error(menu, convert_error_message(err));
         return;
+    }
+    if (menu->load_pending.rom_file) {
+        prepare_launch(menu);
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {

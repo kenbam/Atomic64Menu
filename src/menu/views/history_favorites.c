@@ -284,7 +284,7 @@ static void draw(menu_t *menu, surface_t *display) {
         "Games you have played appear here, the most played first.",
     };
 
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
     ui_components_tabs_common_draw(1 + tab);
     ui_components_layout_draw_tabbed();
@@ -315,7 +315,7 @@ static void draw(menu_t *menu, surface_t *display) {
         ui_components_messagebox_draw("Remove %s from the favorites?\n\nA: Remove   B: Cancel", title);
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void init(menu_t *menu, tab_t new_tab) {

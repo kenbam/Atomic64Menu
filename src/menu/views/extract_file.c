@@ -17,13 +17,13 @@ static size_t mz_zip_file_write_callback(void *pOpaque, mz_uint64 ofs, const voi
     sound_poll_if_low();
 
     if (d) {
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
         ui_components_loader_draw(progress, "Extracting...");  
 
-        rdpq_detach_show();
+        canvas_show();
     }
 
     return n;
@@ -84,7 +84,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -122,7 +122,7 @@ static void draw (menu_t *menu, surface_t *d) {
         );
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 

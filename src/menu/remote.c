@@ -12,6 +12,7 @@
 #include <libdragon.h>
 #include <usb.h>
 
+#include "canvas.h"
 #include "remote.h"
 #include "sound.h"
 
@@ -21,7 +22,7 @@
 
 
 typedef struct {
-    char kind;                  // p, w, m or s
+    char kind;                  // p, w, m, d or s
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
@@ -151,6 +152,8 @@ void remote_update (void) {
         step_t *step = &steps[first];
         if (step->kind == 'm') {
             end_segment(step->name);
+        } else if (step->kind == 'd') {
+            canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {
             send_picture(step->name);
         } else if (frame < step->frames + step->pause) {

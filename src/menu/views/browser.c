@@ -13,6 +13,7 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
+#include "../config_names.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../fonts.h"
@@ -2150,10 +2151,12 @@ static bool load_directory (menu_t *menu) {
     path_t *path = path_clone(menu->browser.directory);
     uint64_t audio_us = get_ticks_us();
 
+    config_names_start(path_get(path));
     result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
         browser_poll_audio(&audio_us);
+        config_names_add(info.d_name);
         // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
         bool hide = strncmp(info.d_name, "._", 2) == 0;
 
@@ -2242,6 +2245,7 @@ static bool load_directory (menu_t *menu) {
         browser_list_free(menu);
         return true;
     }
+    config_names_finish();
 
     browser_apply_sort(menu);
 
@@ -2628,8 +2632,8 @@ static component_context_menu_t settings_context_menu = {
         { .text = "Search...", .action = browser_search_open },
         { .text = "Controller Pak", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAK) },
         { .text = "Virtual paks", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_VIRTUAL_PAKS) },
-        { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
-        { .text = "Time (RTC) settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
+        { .text = "Settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
+        { .text = "Date and time", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
         { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
         { .text = "Flashcart information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
         { .text = "N64 information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
@@ -2955,7 +2959,7 @@ static void draw_actions (menu_t *menu, bool use_grid) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -3013,7 +3017,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_loader_draw(0.0f, "Searching library...");
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 void view_browser_open_menu (menu_t *menu) {

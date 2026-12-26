@@ -8,6 +8,7 @@
 #define UI_COMPONENTS_H__
 
 #include <libdragon.h>
+#include "canvas.h"
 #include "menu_state.h"
 #include "fonts.h"
 #include "game_name.h"
@@ -66,13 +67,6 @@ typedef struct {
  * @param color Color of the box.
  */
 void ui_components_box_draw(int x0, int y0, int x1, int y1, color_t color);
-
-/** Enter batched fill mode (one mode push, many rects). */
-void ui_components_fill_begin(void);
-/** Draw a filled rectangle while in batched fill mode. */
-void ui_components_fill_rect(int x0, int y0, int x1, int y1, color_t color);
-/** Exit batched fill mode (one mode pop). */
-void ui_components_fill_end(void);
 
 /**
  * @brief Draw a border component.
@@ -333,6 +327,9 @@ void ui_components_set_selected_row_shimmer(bool enabled);
 
 /** @brief Read or save an image a bit further. Call it between frames, it uses the SD card. */
 void ui_components_background_poll(void);
+
+/** @brief Check if the visualizer is on. */
+bool ui_components_background_is_animated(void);
 
 /** @brief Check if an image is being read or saved. */
 bool ui_components_background_is_busy(void);

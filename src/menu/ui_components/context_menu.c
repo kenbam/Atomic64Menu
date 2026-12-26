@@ -182,9 +182,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
         ui_components_context_menu_highlight_color()
     );
 
-    rdpq_paragraph_render(layout, VISIBLE_AREA_X0, VISIBLE_AREA_Y0);
-
-    rdpq_paragraph_free(layout);
+    canvas_paragraph(layout, VISIBLE_AREA_X0, VISIBLE_AREA_Y0, true);
 
     if (top->hide_pending) {
         top->hide_pending = false;

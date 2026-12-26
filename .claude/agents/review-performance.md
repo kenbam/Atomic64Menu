@@ -15,6 +15,11 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
+- **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
+  `rdpq_*` directly is wrong, except inside a `canvas_custom` function. What such a function draws has to follow from
+  its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
+  so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
+  `canvas_call_deferred`, never directly.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,

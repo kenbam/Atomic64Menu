@@ -803,7 +803,7 @@ static void draw_column (menu_font_style_t style, int x, int width, const char *
     if (escaped) {
         text = escaped;
     }
-    rdpq_text_printn(
+    canvas_text(
         &(rdpq_textparms_t) {
             .style_id = style,
             .width = width,
@@ -811,13 +811,13 @@ static void draw_column (menu_font_style_t style, int x, int width, const char *
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_OFFSET_VERTICAL,
         },
-        FNT_DEFAULT, x, LIST_Y, text, strlen(text)
+        x, LIST_Y, text, strlen(text)
     );
     free(escaped);
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
     ui_components_layout_draw();
@@ -861,7 +861,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_messagebox_draw("Reset all settings?\n\nA: Reset   B: Cancel");
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 void view_settings_init (menu_t *menu) {

@@ -1,0 +1,39 @@
+#include <assert.h>
+#include <stdio.h>
+
+#include "config_names.c"
+
+int main (void) {
+    assert(!config_names_is_missing("sd:/N64/A.ini"));
+
+    config_names_start("sd:/N64");
+    config_names_add("Zelda (USA).z64");
+    config_names_add("Zelda (USA).ini");
+    config_names_add("Mario.INI.tmp");
+    // Until the folder is complete, nobody knows.
+    assert(!config_names_is_missing("sd:/N64/A.ini"));
+    config_names_finish();
+    assert(config_names_is_missing("sd:/N64/A.ini"));
+    assert(!config_names_is_missing("sd:/N64/zelda (usa).ini"));
+    assert(!config_names_is_missing("sd:/N64/Mario.ini"));
+    assert(!config_names_is_missing("sd:/N64/Sub/A.ini") && !config_names_is_missing("sd:/A.ini") && !config_names_is_missing("sd:/N6/A.ini"));
+
+    config_names_written("sd:/N64/A.ini");
+    config_names_written("sd:/Other/B.ini");
+    assert(!config_names_is_missing("sd:/N64/A.ini") && config_names_is_missing("sd:/N64/B.ini"));
+
+    config_names_start("sd:/");
+    config_names_finish();
+    assert(config_names_is_missing("sd:/A.ini") && !config_names_is_missing("sd:/N64/B.ini"));
+
+    // Too many to remember
+    config_names_start("sd:/N64");
+    for (int i = 0; i < 300; i++) {
+        char name[16];
+        snprintf(name, sizeof(name), "%d.ini", i);
+        config_names_add(name);
+    }
+    config_names_finish();
+    assert(!config_names_is_missing("sd:/N64/A.ini"));
+    return 0;
+}

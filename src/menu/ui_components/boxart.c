@@ -95,7 +95,7 @@ static surface_t *image_retain (surface_t *image) {
 static void image_release (surface_t *image) {
     if (image && --((shared_image_t *)image)->references == 0) {
         // The frame that was just queued may still draw it.
-        rdpq_call_deferred(image_free, image);
+        canvas_call_deferred(image_free, image);
     }
 }
 
@@ -482,8 +482,5 @@ void ui_components_boxart_draw (component_boxart_t *b) {
     int x, y, width, height;
     ui_components_boxart_get_area(b, &x, &y, &width, &height);
 
-    rdpq_mode_push();
-        rdpq_set_mode_copy(false);
-        rdpq_tex_blit(b->image, x, y, NULL);
-    rdpq_mode_pop();
+    canvas_image(b->image, x, y, NULL);
 }

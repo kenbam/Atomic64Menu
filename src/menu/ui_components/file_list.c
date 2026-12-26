@@ -14,7 +14,6 @@
 #define LIST_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define LIST_WIDTH      (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (2 * TEXT_MARGIN_HORIZONTAL))
 #define DETAIL_GAP      (12)
-#define CHAR_WIDTH      (9.2f)  // All characters of the default font are as wide, a bit less than this
 
 static bool selected_row_shimmer_enabled = true;
 
@@ -78,42 +77,14 @@ static void make_room_for_note(list_row_t *row, int max_chars) {
     snprintf(end, sizeof(row->text) - (end - row->text), "…");
 }
 
-/** Build one column of text. Rows without text stay empty. Returns NULL if all are. */
-static rdpq_paragraph_t *build_column(const list_row_t *rows, int count, int selected, bool details, const rdpq_textparms_t *parms) {
-    menu_font_style_t selected_style = selected_shimmer_style();
-    int chars = 0;
-    rdpq_paragraph_builder_begin(parms, FNT_DEFAULT, NULL);
-    for (int i = 0; i < count; i++) {
-        const list_row_t *row = &rows[i];
-        const char *text = details ? row->detail : row->text;
-        if (i > 0) {
-            rdpq_paragraph_builder_newline();
-        }
-        rdpq_paragraph_builder_style(i == selected ? selected_style : details ? row->detail_style : row->style);
-        rdpq_paragraph_builder_span(text, strlen(text));
-        chars += strlen(text);
-        if (!details && row->note[0]) {
-            rdpq_paragraph_builder_style(STL_GRAY);
-            rdpq_paragraph_builder_span("  ", 2);
-            rdpq_paragraph_builder_span(row->note, strlen(row->note));
-        }
-    }
-    rdpq_paragraph_t *column = rdpq_paragraph_builder_end();
-    if (chars == 0) {
-        rdpq_paragraph_free(column);
-        return NULL;
-    }
-    return column;
-}
-
 void ui_components_list_draw(int top, int count, int selected, list_get_row_t get_row, void *arg) {
-    static int row_height = 18;     // Of the default font. Measured in every frame, for the next one.
     static list_row_t rows[LIST_ENTRIES];
 
     if (count <= 0) {
         return;
     }
 
+    int row_height = fonts_get_line_height();
     int y = (top ? top : VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS) + 2;
     int bottom = LAYOUT_ACTIONS_SEPARATOR_Y;
     int visible = (bottom - y) / row_height;
@@ -140,23 +111,12 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
         get_row(arg, first + i, &rows[i]);
     }
 
-    // Invisible pixels behind the text are only needed with anti-aliasing, and cost as much as visible ones.
-    rdpq_paragraph_t *details = build_column(rows, visible, selected - first, true, &(rdpq_textparms_t) {
-        .width = LIST_WIDTH, .height = DISPLAY_HEIGHT, .align = ALIGN_RIGHT, .wrap = WRAP_ELLIPSES, .disable_aa_fix = true,
-    });
-    int names_width = LIST_WIDTH;
-    for (int i = 0; details && i < details->nchars; i++) {
-        // The bounding box can't be used, it starts at 0 when a row is empty.
-        if (details->chars[i].x - DETAIL_GAP < names_width) {
-            names_width = details->chars[i].x - DETAIL_GAP;
-        }
-    }
+    int detail_chars = 0;
     for (int i = 0; i < visible; i++) {
-        make_room_for_note(&rows[i], names_width / CHAR_WIDTH);
+        int chars = count_chars(rows[i].detail);
+        detail_chars = chars > detail_chars ? chars : detail_chars;
     }
-    rdpq_paragraph_t *names = build_column(rows, visible, selected - first, false, &(rdpq_textparms_t) {
-        .width = names_width, .height = DISPLAY_HEIGHT, .wrap = WRAP_ELLIPSES, .disable_aa_fix = true,
-    });
+    int text_width = LIST_WIDTH - (detail_chars ? (detail_chars * FONT_CHAR_WIDTH) + DETAIL_GAP : 0);
 
     bool has_scrollbar = count > visible;
     int right = VISIBLE_AREA_X1 - (has_scrollbar ? LIST_SCROLLBAR_WIDTH : 0);
@@ -164,31 +124,28 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
         ui_components_box_draw(VISIBLE_AREA_X0, y + ((selected - first) * row_height), right,
             y + ((selected - first + 1) * row_height), ui_components_file_list_highlight_color());
     }
-    ui_components_fill_begin();
     for (int i = 0; i < visible; i++) {
         int width = rows[i].bar * (right - VISIBLE_AREA_X0);
         if (width > 0) {
-            ui_components_fill_rect(VISIBLE_AREA_X0, y + (i * row_height) + 1, VISIBLE_AREA_X0 + width,
+            canvas_fill(VISIBLE_AREA_X0, y + (i * row_height) + 1, VISIBLE_AREA_X0 + width,
                 y + ((i + 1) * row_height) - 1, ui_components_list_bar_color(i == selected - first));
         }
     }
-    ui_components_fill_end();
     if (has_scrollbar) {
         ui_components_scrollbar_draw(LIST_SCROLLBAR_X, y - 2, LIST_SCROLLBAR_WIDTH, bottom - y + 2, selected, count, visible);
     }
 
-    rdpq_set_scissor(VISIBLE_AREA_X0, y, right, bottom);
-    if (names) {
-        rdpq_paragraph_render(names, LIST_X, y);
-        int measured = visible > 1 ? (int)(names->bbox.y1 - names->bbox.y0 - 1) / visible : row_height;
-        row_height = measured > 0 ? measured : row_height;
-        rdpq_paragraph_free(names);
+    canvas_set_clip(VISIBLE_AREA_X0, y, right, bottom);
+    menu_font_style_t selected_style = selected_shimmer_style();
+    for (int i = 0; i < visible; i++) {
+        list_row_t *row = &rows[i];
+        bool is_selected = i == selected - first;
+        int row_y = y + (i * row_height);
+        make_room_for_note(row, text_width / FONT_CHAR_WIDTH);
+        canvas_line(is_selected ? selected_style : row->style, ALIGN_LEFT, LIST_X, row_y, text_width, row->text, row->note);
+        canvas_line(is_selected ? selected_style : row->detail_style, ALIGN_RIGHT, LIST_X, row_y, LIST_WIDTH, row->detail, NULL);
     }
-    if (details) {
-        rdpq_paragraph_render(details, LIST_X, y);
-        rdpq_paragraph_free(details);
-    }
-    rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
+    canvas_reset_clip();
 }
 
 void ui_components_list_draw_letter(char letter, int count, int selected) {
@@ -198,7 +155,7 @@ void ui_components_list_draw_letter(char letter, int count, int selected) {
     int x = VISIBLE_AREA_X1 - LIST_SCROLLBAR_WIDTH - width - 4;
     int y = top + (count > 1 ? (LAYOUT_ACTIONS_SEPARATOR_Y - top - height) * selected / (count - 1) : 0);
     ui_components_box_draw(x, y, x + width, y + height, ui_components_list_bar_color(true));
-    rdpq_text_printn(&(rdpq_textparms_t) {
+    canvas_text(&(rdpq_textparms_t) {
         .width = width, .height = height, .align = ALIGN_CENTER, .valign = VALIGN_CENTER, .disable_aa_fix = true,
-    }, FNT_DEFAULT, x, y, &letter, 1);
+    }, x, y, &letter, 1);
 }

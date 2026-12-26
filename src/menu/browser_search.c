@@ -243,9 +243,9 @@ static void get_row(void *arg, int index, list_row_t *row) {
 }
 
 static void draw_text(menu_font_style_t style, rdpq_align_t align, int y, const char *text) {
-    rdpq_text_printn(&(rdpq_textparms_t) {
+    canvas_text(&(rdpq_textparms_t) {
         .style_id = style, .width = TEXT_WIDTH, .height = 24, .align = align, .disable_aa_fix = true,
-    }, FNT_DEFAULT, TEXT_X, y, text, strlen(text));
+    }, TEXT_X, y, text, strlen(text));
 }
 
 static void draw_keyboard(void) {
@@ -266,10 +266,10 @@ static void draw_keyboard(void) {
         int y = KEYS_Y + (key_row * KEY_HEIGHT);
         ui_components_box_draw(x - 14, y - 2, x + 23, y + KEY_HEIGHT - 2, ui_components_list_bar_color(true));
     }
-    rdpq_text_printn(&(rdpq_textparms_t) {
+    canvas_text(&(rdpq_textparms_t) {
         .style_id = in_results ? STL_GRAY : STL_DEFAULT, .height = DISPLAY_HEIGHT, .tabstops = columns,
         .line_spacing = KEY_HEIGHT - 18, .disable_aa_fix = true,
-    }, FNT_DEFAULT, KEYS_X, KEYS_Y, text, length - 1);
+    }, KEYS_X, KEYS_Y, text, length - 1);
 }
 
 void browser_search_draw(menu_t *menu) {
