@@ -27,9 +27,6 @@ static kept_screen_t kept[MAX_SCREENS];
 static uint32_t added_count = 0;
 
 void browser_screen_free (browser_screen_t *screen) {
-    for (int32_t i = 0; i < screen->entries; i++) {
-        free(screen->list[i].path);
-    }
     free(screen->list);
     name_blocks_free(&screen->names);
     *screen = (browser_screen_t) { 0 };
