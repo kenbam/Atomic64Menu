@@ -668,8 +668,13 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look->sign(genre, game->is_favorite);
     }
     component_rect_t photo = { 0 };
-    if (game->is_photo && game->art) {
+    surface_t cropped;
+    if (game->is_photo && game->art && !look->game_name) {
         photo = draw_photo(&look->game_art, game->art);
+    } else if (game->is_photo && game->art) {
+        // The name is printed over the art, so a picture gets the same place.
+        cropped = crop_photo(game->art);
+        draw_art(&look->game_art, game->game, game->title, false, &cropped, LOOK_GAME);
     } else {
         draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     }
