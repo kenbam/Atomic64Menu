@@ -455,7 +455,7 @@ static void draw_view (const void *arg, const area_t *part) {
         view->screen_y = part->y0;
         view->width = part->x1 - part->x0;
         view->height = part->y1 - part->y0;
-        rdpq_set_mode_copy(false);
+        canvas_set_copy_mode(part, false);
     }
     if (it.old) {
         draw_old(&it, scaled);

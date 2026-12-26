@@ -181,6 +181,7 @@ static surface_t crop_photo (const surface_t *image) {
         if (area.x1 - area.x0 < 8 || area.y1 - area.y0 < 8) {
             area = (area_t) { 0, 0, image->width, image->height };
         }
+        area.y0 = ALIGN(area.y0, 4);     // The RDP needs an address that is a multiple of 8, whatever the width
         last.buffer = image->buffer;
         last.width = image->width;
         last.height = image->height;

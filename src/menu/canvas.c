@@ -8,14 +8,23 @@
 #include <string.h>
 
 #include "canvas.h"
+#include "image_copy.h"
+#include "line_layout.h"
 #include "remote.h"
 #include "strips.h"
+#include "text_batch.h"
 #include "utils/memory.h"
 
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
+#define RAW_SIZE            (24 * 1024) // For one frame. What doesn't fit is drawn by libdragon, which takes longer
+#define RAW_SIZE_LOOK       (8 * 1024)  // Only the background, since libdragon draws the text of a look
+#ifndef BLOCKS_MAX                      // Tests make it smaller
+#define BLOCKS_MAX          (32)        // For one frame
+#endif
+#define SENDINGS_MAX        (128)
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
@@ -38,7 +47,10 @@ typedef struct {
     bool known;
     int count;
     drawn_t drawn[COMMANDS_MAX];
-    rspq_block_t *block;                // How it was drawn
+    rspq_block_t *blocks[BLOCKS_MAX];   // How it was drawn
+    int block_count;
+    void *raw;                          // Commands for the RDP that go with the blocks, NULL without memory for it
+    int raw_size, raw_used;
 } content_t;
 
 static surface_t *target = NULL;        // Only while noting down
@@ -52,11 +64,23 @@ static uint8_t data[DATA_SIZE] __attribute__((aligned(8)));
 static size_t data_used = 0;
 
 static content_t contents[BUFFERS_MAX];
-static content_t *recording = NULL;     // Whose block is being recorded
+static content_t *drawing = NULL;       // What is drawn in blocks
+static bool recording = false;
+static bool memory_is_short = false;    // The rest of the frame is drawn directly
+
+/** What the RSP gets when all of the frame is ready. While the RDP draws, everything else takes much longer. */
+static struct {
+    rspq_block_t *block;
+    void *raw;                          // To run after the block, or NULL
+    int raw_size;
+    area_t part;                        // Where it draws
+} sendings[SENDINGS_MAX];
+static int sending_count = 0;
 static int next_content = 0;
 
 static content_t background_content;
 static surface_t background;
+static rspq_block_t *copy_mode = NULL;
 #ifdef CANVAS_WITHOUT_BACKGROUND
 static bool background_failed = true;
 #else
@@ -116,6 +140,21 @@ typedef struct {
     char text[];
 } line_t;
 
+static area_t lines_clip;       // Of the lines in text_batch.h, which are in the default font
+static area_t lines_visible;
+static bool lines_need_libdragon;
+
+static void end_recording (void) {
+    if (recording) {
+        recording = false;
+        assertf(sending_count < SENDINGS_MAX, "Too much to send");
+        rspq_block_t *block = rspq_block_end();
+        drawing->blocks[drawing->block_count++] = block;
+        sendings[sending_count].block = block;
+        sendings[sending_count++].raw = NULL;
+    }
+}
+
 /** Characters of lines that were noted down one after the other. They are drawn together. */
 static struct {
     area_t clip;
@@ -170,18 +209,27 @@ static void render (rdpq_paragraph_t *text, float x, float y) {
     }
 }
 
-/** Draw what was recorded. Everything after this is drawn directly. */
-static void end_recording (void) {
-    static uint64_t nothing[2] __attribute__((aligned(16))) = { 0xC000000000000000, 0xC000000000000000 };
-    if (recording) {
-        data_cache_hit_writeback(nothing, sizeof(nothing));
-        recording->block = rspq_block_end();
+static void send (void) {
+    end_recording();
+    if (rdpq_get_attached() == NULL) {
         rdpq_attach(target, NULL);
-        rspq_block_run(recording->block);
-        // Until another buffer is used, the RSP puts the next commands into the free end of the block, even after it was freed.
-        rdpq_exec(nothing, sizeof(nothing));
-        recording = NULL;
     }
+    for (int i = 0; i < sending_count; i++) {
+        if (sendings[i].raw) {
+            const area_t *part = &sendings[i].part;
+            // Copies begin at the part already, see canvas_set_copy_mode()
+            rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
+        }
+        rspq_block_run(sendings[i].block);
+        if (sendings[i].raw) {
+            rdpq_exec(sendings[i].raw, sendings[i].raw_size);
+        }
+    }
+    sending_count = 0;
+    // libdragon doesn't know what the raw commands used.
+    rdpq_sync_pipe();
+    rdpq_sync_tile();
+    rdpq_sync_load();
 }
 
 /**
@@ -189,13 +237,60 @@ static void end_recording (void) {
  * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
  */
 static void check_recording (void) {
-    if (recording && !memory_is_free(BLOCK_RESERVE)) {
-        end_recording();
+    if (!drawing || memory_is_short) {
+        return;
+    }
+    if (!memory_is_free(BLOCK_RESERVE) || (!recording && drawing->block_count == BLOCKS_MAX)) {
+        memory_is_short = true;
+        send();
+    } else if (!recording) {
+        if (sending_count >= SENDINGS_MAX - 1) {
+            send();
+        }
+        rspq_block_begin();
+        recording = true;
     }
 }
 
+/** Room for commands that run after everything until now, NULL if libdragon has to draw. */
+static void *add_raw (int size) {
+    if (!drawing || !drawing->raw || drawing->raw_used + size > drawing->raw_size) {
+        return NULL;
+    }
+    end_recording();
+    return drawing->raw + drawing->raw_used;
+}
+
+static void add_sending (rspq_block_t *block, void *raw, int size, const area_t *part) {
+    if (sending_count >= SENDINGS_MAX - 1) {      // end_recording() needs one
+        send();
+    }
+    sendings[sending_count].block = block;
+    sendings[sending_count].raw = raw;
+    sendings[sending_count].raw_size = size;
+    sendings[sending_count++].part = *part;
+    drawing->raw_used += size;
+}
+
+/** Returns false if libdragon has to draw the batch. */
+static bool put_batch (void) {
+    void *raw = lines_need_libdragon ? NULL : add_raw(text_batch_count() * TEXT_BATCH_CHAR_BYTES);
+    if (!raw) {
+        return false;
+    }
+    text_run_t runs[TEXT_RUNS_MAX];
+    int count = text_batch_put(raw, runs);
+    for (int i = 0; i < count; i++) {
+        add_sending(runs[i].setup, runs[i].commands, runs[i].size, &lines_visible);
+    }
+    if (memory_is_short) {
+        send();
+    }
+    return count > 0;
+}
+
 /** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
-static void draw_batch (void) {
+static void draw_paragraphs (void) {
     static rdpq_paragraph_t *sorted = NULL;
     if (batch.count == 0) {
         return;
@@ -225,10 +320,22 @@ static void draw_batch (void) {
     batch.key_count = 0;
 }
 
+static void draw_batch (void) {
+    if (text_batch_count() > 0 && !put_batch()) {
+        check_recording();
+        rdpq_set_scissor(lines_visible.x0, lines_visible.y0, lines_visible.x1, lines_visible.y1);
+        text_batch_draw();
+    }
+    draw_paragraphs();
+}
+
 /** Draw it later, with the lines before and after it. */
 static void batch_text (const rdpq_paragraph_t *line, int x, int y, const area_t *clip, const area_t *part) {
     int count = line->nchars < BATCH_KEYS_MAX ? line->nchars : BATCH_KEYS_MAX;
     if (memcmp(&batch.clip, clip, sizeof(area_t)) != 0 || batch.count + count > BATCH_CHARS_MAX || batch.key_count + count > BATCH_KEYS_MAX) {
+        draw_batch();
+    }
+    if (text_batch_count() > 0) {
         draw_batch();
     }
     if (batch.count == 0) {
@@ -250,23 +357,33 @@ static void batch_text (const rdpq_paragraph_t *line, int x, int y, const area_t
 
 static void draw_line (const void *arg, const area_t *part) {
     const line_t *it = arg;
-    fonts_begin(&(rdpq_textparms_t) {
-        .style_id = it->style,
-        .width = it->width,
-        .height = 2 * fonts_get_line_height(),      // Only the first line gets used
-        .align = it->align,
-        .wrap = WRAP_ELLIPSES,
-        .disable_aa_fix = true,
-    });
-    fonts_add(it->style, it->text, strlen(it->text));
-    if (it->note) {
-        const char *note = it->text + it->note;
-        fonts_add(it->note_style, "  ", 2);
-        fonts_add(it->note_style, note, strlen(note));
+    const char *note = it->note ? it->text + it->note : NULL;
+    bool is_plain = fonts_get_body() == FNT_DEFAULT && it->note_style == STL_GRAY;
+    const line_layout_t *line = is_plain ? line_layout_get(it->align, it->width, it->text, note) : NULL;
+    if (!line) {
+        rdpq_paragraph_t *paragraph = line_layout_build(it->style, it->note_style, it->align, it->width, it->text, note);
+        batch_text(paragraph, it->x, it->y, &it->clip, part);
+        rdpq_paragraph_free(paragraph);
+        return;
     }
-    rdpq_paragraph_t *line = fonts_end();
-    batch_text(line, it->x, it->y, &it->clip, part);
-    rdpq_paragraph_free(line);
+
+    if (line->count == 0) {
+        return;
+    }
+    draw_paragraphs();
+    if (text_batch_count() > 0 && (lines_need_libdragon != line->needs_libdragon || memcmp(&lines_clip, &it->clip, sizeof(area_t)) != 0)) {
+        draw_batch();
+    }
+    if (!text_batch_add(line, it->x, it->y, it->style)) {
+        draw_batch();
+        text_batch_add(line, it->x, it->y, it->style);
+    }
+    if (text_batch_count() == line->count) {
+        lines_clip = it->clip;
+        lines_need_libdragon = line->needs_libdragon;
+        lines_visible = *part;
+    }
+    lines_visible = area_join(&lines_visible, part);
 }
 
 typedef struct {
@@ -283,7 +400,6 @@ static void draw_label (const void *arg, const area_t *part) {
 static void run (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
-        check_recording();
         if (command->draw == draw_line) {
             draw_line(command->data, &visible);
             return;
@@ -293,6 +409,7 @@ static void run (const command_t *command, const area_t *area, const area_t *par
             return;
         }
         draw_batch();
+        check_recording();
         rdpq_set_scissor(visible.x0, visible.y0, visible.x1, visible.y1);
         command->draw(command->data, &visible);
     }
@@ -302,8 +419,13 @@ static void reset_scissor (void) {
     rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
 }
 
+void canvas_set_copy_mode (const area_t *part, bool see_through) {
+    rdpq_set_scissor(0, part->y0, part->x1, part->y1);
+    rdpq_set_mode_copy(see_through);
+}
+
 static void copy_image (const surface_t *image, int x, int y, const area_t *part) {
-    rdpq_set_mode_copy(false);
+    canvas_set_copy_mode(part, false);
     if (strips_can_draw(image)) {
         strips_copy(image, part, part->x0 - x, part->y0 - y);
         return;
@@ -314,6 +436,21 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
         .width = part->x1 - part->x0,
         .height = part->y1 - part->y0,
     });
+}
+
+static void copy_background (const area_t *part) {
+    int size = image_copy_get_size(part);
+    void *raw = add_raw(size);
+    if (raw) {
+        image_copy_put(raw, &background, part);
+        add_sending(copy_mode, raw, size, part);
+        if (memory_is_short) {
+            send();
+        }
+        return;
+    }
+    check_recording();
+    copy_image(&background, 0, 0, part);
 }
 
 /** Without a known content everything is damaged. */
@@ -378,8 +515,8 @@ static void draw_background (const area_t *part, int background_count, int last)
         if (plain >= 0) {
             run(&commands[plain], area, area);
         } else {
-            rdpq_set_scissor(area->x0, area->y0, area->x1, area->y1);
-            copy_image(&background, 0, 0, area);
+            draw_batch();
+            copy_background(area);
         }
     }
 }
@@ -387,7 +524,6 @@ static void draw_background (const area_t *part, int background_count, int last)
 static void draw_damage (const damage_t *damage, int first, int last) {
     for (int i = 0; i < damage->count; i++) {
         const area_t *part = &damage->areas[i];
-        check_recording();
         if (first > 0) {
             draw_background(part, first, last);
         }
@@ -402,6 +538,11 @@ static bool allocate_background (void) {
     if (!background.buffer && !background_failed && is_memory_expanded()) {
         background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
         background_failed = !background.buffer;
+        if (!copy_mode) {
+            rspq_block_begin();
+            rdpq_set_mode_copy(false);
+            copy_mode = rspq_block_end();
+        }
     }
     return background.buffer != NULL;
 }
@@ -520,20 +661,31 @@ void canvas_show (void) {
         }
         damage_t damage;
         find_damage(&damage, content, count);
-        // The queue is short, and filling it directly means waiting for the RDP. The old block isn't used any more, like the buffer.
+        // The queue is short, and filling it directly means waiting for the RDP. The old blocks aren't used any more, like the buffer.
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
-        if (content->block) {
-            rspq_block_free(content->block);
-            content->block = NULL;
+        while (content->block_count > 0) {
+            rspq_block_free(content->blocks[--content->block_count]);
         }
-        if (memory_is_free(BLOCK_RESERVE)) {
-            rspq_block_begin();
-            recording = content;
-        } else {
-            rdpq_attach(target, NULL);
+        int raw_size = fonts_get_body() == FNT_DEFAULT ? RAW_SIZE : RAW_SIZE_LOOK;
+        if (content->raw_size != raw_size) {
+            free(content->raw);
+            content->raw = NULL;
+            content->raw_size = raw_size;
         }
+        if (!content->raw && memory_is_free(raw_size + BLOCK_RESERVE)) {
+            content->raw = memalign(16, raw_size);
+        }
+        content->raw_used = 0;
+        text_batch_start_frame();
+        drawing = content;
+        memory_is_short = false;
         draw_damage(&damage, has_background ? background_count : 0, count);
-        end_recording();
+        send();
+        drawing = NULL;
+        // Until another buffer is used, the RSP puts the next commands into the free end of the block, even after it was freed.
+        static uint64_t nothing[2] __attribute__((aligned(16))) = { 0xC000000000000000, 0xC000000000000000 };
+        data_cache_hit_writeback(nothing, sizeof(nothing));
+        rdpq_exec(nothing, sizeof(nothing));
         reset_scissor();
         remote_end_step("draw");
 #ifdef CANVAS_CHECK
@@ -803,7 +955,7 @@ void canvas_end_picture (void) {
 /** Without the pixels that are still like in a fill with alpha 0. */
 static void draw_see_through (const void *arg, const area_t *part) {
     const image_t *it = arg;
-    rdpq_set_mode_copy(true);
+    canvas_set_copy_mode(part, true);
     strips_copy(&it->image, part, part->x0 - it->x, part->y0 - it->y);
 }
 

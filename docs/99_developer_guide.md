@@ -18,6 +18,8 @@ The dev container in `.devcontainer` has everything, for Docker or Podman and an
        make -j sc64 FLAGS=-DNDEBUG
 
 The result is `output/sc64menu.n64`. Copy it to the top folder of the SD card, or try it over USB. After an update of the submodule, build the SDK again.
+A release build (`-DNDEBUG`) stops if the source in `libdragon` is not at the commit of the submodule, or if another version is installed. If the source is somewhere else,
+set `LIBDRAGON_DIR`. Without git, set `LIBDRAGON_COMMIT` too.
 
 `MENU_VERSION=...` sets the version on the screen **This menu**. More flags for `FLAGS`:
 

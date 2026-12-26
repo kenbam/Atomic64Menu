@@ -137,6 +137,9 @@ static void menu_init (boot_params_t *boot_params) {
     rtc_init();
     rspq_init();
     rdpq_init();
+#ifdef RDP_CHECK
+    rdpq_debug_start();
+#endif
     dfs_init(DFS_DEFAULT_LOCATION);
     menu_files_init();
 
@@ -246,6 +249,9 @@ static void menu_init (boot_params_t *boot_params) {
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
     debugf("%s starts\n", MENU_NAME);
+#ifdef RDP_CHECK
+    debugf("RDP_CHECK is on\n");
+#endif
 }
 
 typedef const struct {

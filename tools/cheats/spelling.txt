@@ -1,0 +1,316 @@
+# Corrections for the names of cheats. cheat_names.py reads them for new lists, correct_names.py for lists that are on a card.
+#
+# wrong = right   Whole words. A right side without capitals takes them from the wrong one: "infinate" also corrects "Infinate".
+#                 A wrong side in capitals only matches capitals.
+# [Turok 2]       What follows is only for files that start with this, up to the next line in brackets. [] is for all files.
+#
+# Names of people, places and things come from the games or from the database of Project64. Leave alone what neither of them has.
+
+# --- mistyped words
+
+accelleration = acceleration
+accleration = acceleration
+acticate = activate
+alernate = alternate
+aligator = alligator
+allways = always
+altnerate = alternate
+apear = appear
+assistnace = assistance
+assitance = assistance
+availible = available
+boyou = bayou
+butten = button
+cant = can't
+carrys = carries
+caslte = castle
+castel = castle
+cerecbral = cerebral
+chache = cache
+chamipionship = championship
+champsionship = championship
+charcters = characters
+citadell = citadel
+climp = climb
+co-ordinate = coordinate
+coind = coins
+couching = crouching
+couger = cougar
+crafy = crafty
+deefault = default
+defualt = default
+desrt = desert
+devestator = devastator
+diffuculty = difficulty
+disapear = disappear
+dispair = despair
+dissapear = disappear
+dissappear = disappear
+distruptor = disruptor
+droping = dropping
+elasped = elapsed
+equiped = equipped
+explsives = explosives
+foilaged = foliaged
+forrest = forest
+freez = freeze
+gernade = grenade
+goalith = goliath
+graphiti = graffiti
+hangun = handgun
+hankerchief = handkerchief
+hiliting = highlighting
+infinate = infinite
+infinire = infinite
+infinito = infinite
+infinte = infinite
+infnite = infinite
+instutute = institute
+interogation = interrogation
+invicibility = invincibility
+invincibillity = invincibility
+invisable = invisible
+invisble = invisible
+invivsible = invisible
+ivincible = invincible
+kindom = kingdom
+knuckel = knuckle
+lanuncher = launcher
+lazer = laser
+lazers = lasers
+lightening = lightning
+manuel = manual
+maxmimum = maximum
+migrane = migraine
+millenium = millennium
+miniture = miniature
+missles = missiles
+modifer = modifier
+mote = moat
+novalty = novelty
+nuckles = knuckles
+ocasionally = occasionally
+ouside = outside
+peddling = pedaling
+pirahna = piranha
+plater = player
+pointa = points
+polkadoted = polka-dotted
+poloygon = polygon
+postion = position
+proximinity = proximity
+psyschodelic = psychedelic
+putput = output
+radiers = raiders
+reciev = receive
+recieve = receive
+recieved = received
+recption = reception
+remaning = remaining
+remots = remotes
+repawn = respawn
+riffle = rifle
+sentinal = sentinel
+sentury = sentry
+sheild = shield
+shotun = shotgun
+simplier = simpler
+sleightly = slightly
+slighty = slightly
+sorpion = scorpion
+sountrack = soundtrack
+souvenier = souvenir
+speen = speed
+staminia = stamina
+streched = stretched
+submisson = submission
+submitions = submissions
+suply = supply
+techinque = technique
+thier = their
+torpedos = torpedoes
+tounament = tournament
+tournment = tournament
+tranformer = transformer
+treausre = treasure
+tresure = treasure
+verticol = vertical
+visibililty = visibility
+visiblity = visibility
+vitamim = vitamin
+wavey = wavy
+wierd = weird
+windwill = windmill
+worshop = workshop
+
+# --- words that belong together or apart, and missing apostrophes
+
+everytime = every time
+infront = in front
+laterlevels = later levels
+noone = no one
+ontop = on top
+machoman = Macho Man
+can't knockdown = can't knock down
+doesnt = doesn't
+didnt = didn't
+dont = don't
+isnt = isn't
+wont = won't
+everyone elses = everyone else's
+its dark = it's dark
+like thier upgraded = like they're upgraded
+looses his cap = loses his cap
+whose who = who's who
+safety's score = safety score
+touch down's score = touchdown score
+field goal's score = field goal score
+enemies flamethrowers = enemies' flamethrowers
+fly-bywire = fly-by-wire
+lockon = lock-on
+rumble pack = Rumble Pak
+the the duel = The Duel
+is a infinite = is an infinite
+play a exhibition = play an exhibition
+has a uncontrollable = has an uncontrollable
+superbowl = Super Bowl
+superbowls = Super Bowls
+
+# --- American spelling
+
+armour = armor
+bright colours = bright colors
+colour = color
+colours = colors
+defence = defense
+offence = offense
+
+# --- shortened words
+
+inf = infinite
+inf. = infinite
+unlim. = unlimited
+max. = max
+min. = min
+
+# --- capitals that shout, or are in the wrong place
+
+ALL = All
+AND = And
+BETA = Beta
+BIG = Big
+BIGGER = Bigger
+BUG = Bug
+BUGGY = Buggy
+CAN = Can
+EXCEPT = Except
+FAKE = Fake
+INCOMPLETE = Incomplete
+NOT = Not
+OFF = Off
+ON = On
+ONLY = Only
+REALLY = Really
+VERY = Very
+LESS DAMAGE WHEN PUNCHED = Less Damage When Punched
+CAPITAL PUNISHMENT = Capital Punishment
+DIZZARM = Dizzarm
+EXTREME PREJUDICE = Extreme Prejudice
+HEARTSTOPPER = Heartstopper
+LIFEQUENCHER = Lifequencher
+MAGNUM FORCE = Magnum Force
+OBLIVION = Oblivion
+SOULKEEPER = Soulkeeper
+SUDDEN IMPACT = Sudden Impact
+THE DREAM DESTROYER = The Dream Destroyer
+THE EQUALIZER = The Equalizer
+THE LAPTOP HELLRAISER = The Laptop Hellraiser
+THE SOUL SNATCHER = The Soul Snatcher
+THE TERMINATOR = The Terminator
+WETWORK = Wetwork
+QBS = QBs
+RDUS = RDUs
+TDS = TDs
+gameboy = Game Boy
+infinite = infinite
+unlock = unlock
+pokédex = Pokédex
+pokèmon = Pokémon
+
+# --- names that are only wrong in some games
+
+[Castlevania]
+control roon key = control room key
+
+[Destruction Derby]
+apline ridge = Alpine Ridge
+
+[Doom 64]
+bio suite = bio suit
+
+[Hydro Thunder]
+tiorl blade = Tidal Blade
+
+[NBA Hangtime]
+max blook = max block
+
+[Paperboy]
+aliice's = Alice's
+
+[Perfect Dark]
+ake the same doors = make the same doors
+
+[Blast Corps]
+sidswipe = Sideswipe
+
+[Star Wars Episode]
+trugets = Truguts
+
+[Star Fox]
+coneria = Corneria
+
+[Star_Fox]
+coneria = Corneria
+
+[Super Mario 64]
+sifting sand land = Shifting Sand Land
+whomps fortress' = Whomp's Fortress'
+
+[Tom and Jerry]
+tike = Tyke
+
+[Tony Hawk]
+rynolds = Reynolds
+shatestreet = Skatestreet
+
+[Turok]
+bastile = Bastille
+chronosceptor = Chronoscepter
+dimetridon = Dimetrodon
+dimitridon = Dimetrodon
+plasmo rifle = plasma rifle
+quad rocker launcher = quad rocket launcher
+
+[Vigilante 8]
+beezway = Beezwax
+
+[Virtual Pool]
+aiming sites = aiming sights
+
+[WCW Nitro]
+makenko = Malenko
+
+[WCW vs]
+geurrero = Guerrero
+
+[WCW-nWo Revenge]
+guerra's = Guerrero's
+henning = Hennig
+konan = Konnan
+rodes = Rhodes
+sunny onoo's = Sonny Onoo's
+sonny ono's = Sonny Onoo's
+jerichos' = Jericho's
+
+[Wipeout 64]
+direx = Qirex

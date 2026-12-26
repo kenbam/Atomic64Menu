@@ -21,6 +21,7 @@ enum {
     LEVEL_SELECT,
     OTHER,
     NO_NAME,
+    CANT_RUN,
     // Not groups, but words that say what a cheat does with lives, health, ammo, time and money
     GOOD,
     BAD,
@@ -145,7 +146,7 @@ static int compare (const void *a, const void *b) {
 void cheat_list_sort (cheat_list_t *list) {
     for (int i = 0; i < list->count; i++) {
         cheat_t *cheat = &list->cheats[i];
-        cheat->group = cheat->unnamed || is_only_code(cheat->name) ? NO_NAME : get_group(cheat->name);
+        cheat->group = cheat->size < 0 ? CANT_RUN : cheat->unnamed || is_only_code(cheat->name) ? NO_NAME : get_group(cheat->name);
     }
     qsort(list->cheats, list->count, sizeof(*list->cheats), compare);
 
