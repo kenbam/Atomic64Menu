@@ -3,7 +3,8 @@
  * @brief Plays a short silent video of a game in place of its box art
  * @ingroup menu
  *
- * After a header of one sector, each frame has a palette of 256 colors and one byte per pixel, filled up to whole sectors.
+ * After the header, each frame has a palette of 256 colors and one byte per pixel, filled up to 16 KB. Two frames make a
+ * chunk. A chunk is as large as a cluster on most cards, so that it takes one command to read.
  */
 
 #include <malloc.h>
@@ -16,11 +17,11 @@
 #include "utils/utils.h"
 
 #define CLIP_MAGIC          (0x434C5031)    /**< "CLP1" */
-#define SECTOR_SIZE         (512)
+#define FRAME_SIZE          (16 * 1024)
+#define CHUNK_FRAMES        (2)
+#define CHUNK_SIZE          (CHUNK_FRAMES * FRAME_SIZE)     /**< The header has a whole one */
 #define PALETTE_COLORS      (256)
 #define PALETTE_SIZE        (PALETTE_COLORS * sizeof(uint16_t))
-#define MAX_WIDTH           (160)
-#define MAX_HEIGHT          (120)
 #define FIRST_WAIT_MS       (1200)
 #define ART_MS              (4000)
 #define FADE_MS             (300)
@@ -35,21 +36,21 @@ typedef struct {
 
 static FILE *file = NULL;
 static header_t header;
-static size_t frame_size;
-static uint8_t *frames[2];  // The RDP may still read the one that was drawn last
+static uint8_t *chunks[2];  // The RDP may still read the one that was drawn last
 static int shown;
+static int chunk;           // Number of the one that is shown, or -1
 static int frame;           // -1 while the box art has its turn
 static uint32_t start;      // Of the clip, or of the turn of the box art
 static uint32_t turn_ms;
 
-static bool read_frame (int number) {
-    uint8_t *buffer = frames[!shown];
-    if (fseek(file, SECTOR_SIZE + (number * frame_size), SEEK_SET) != 0 || fread(buffer, frame_size, 1, file) != 1) {
+static bool read_chunk (int number) {
+    uint8_t *buffer = chunks[!shown];
+    if (fseek(file, (number + 1) * CHUNK_SIZE, SEEK_SET) != 0 || fread(buffer, CHUNK_SIZE, 1, file) != 1) {
         return false;
     }
-    data_cache_hit_writeback(buffer, frame_size);
+    data_cache_hit_writeback(buffer, CHUNK_SIZE);
     shown = !shown;
-    frame = number;
+    chunk = number;
     return true;
 }
 
@@ -66,21 +67,21 @@ void clip_player_open (const char *storage_prefix, uint64_t check_code) {
     setbuf(file, NULL);
 
     if (fread(&header, sizeof(header), 1, file) != 1 || header.magic != CLIP_MAGIC
-        || header.width == 0 || header.width > MAX_WIDTH || header.width % 8 != 0
-        || header.height == 0 || header.height > MAX_HEIGHT
+        || header.width == 0 || header.width % 8 != 0 || header.height == 0
+        || PALETTE_SIZE + (header.width * header.height) > FRAME_SIZE
         || header.frame_count == 0 || header.fps == 0 || header.fps > 60) {
         clip_player_close();
         return;
     }
 
-    frame_size = ALIGN(PALETTE_SIZE + (header.width * header.height), SECTOR_SIZE);
     for (int i = 0; i < 2; i++) {
-        frames[i] = memalign(16, frame_size);
-        if (!frames[i]) {
+        chunks[i] = memalign(16, CHUNK_SIZE);
+        if (!chunks[i]) {
             clip_player_close();
             return;
         }
     }
+    chunk = -1;
     clip_player_restart();
 }
 
@@ -115,10 +116,15 @@ void clip_player_poll (void) {
     }
 
     bool first = frame < 0;
-    sound_poll_if_low();
-    if (!read_frame(next)) {
-        clip_player_close();
-    } else if (first) {
+    if (next / CHUNK_FRAMES != chunk) {
+        sound_poll_if_low();
+        if (!read_chunk(next / CHUNK_FRAMES)) {
+            clip_player_close();
+            return;
+        }
+    }
+    frame = next;
+    if (first) {
         start = TICKS_READ();
     }
 }
@@ -131,7 +137,7 @@ void clip_player_draw (int x, int y, int width, int height) {
     int elapsed_ms = TICKS_TO_MS(TICKS_SINCE(start));
     int left_ms = ((header.frame_count * 1000) / header.fps) - elapsed_ms;
     int alpha = (MAX(0, MIN(FADE_MS, MIN(elapsed_ms, left_ms))) * 255) / FADE_MS;
-    uint8_t *data = frames[shown];
+    uint8_t *data = chunks[shown] + ((frame % CHUNK_FRAMES) * FRAME_SIZE);
     surface_t surface = surface_make_linear(data + PALETTE_SIZE, FMT_CI8, header.width, header.height);
 
     rdpq_mode_push();
@@ -152,12 +158,12 @@ void clip_player_close (void) {
         fclose(file);
         file = NULL;
     }
-    if (frames[0]) {
+    if (chunks[0]) {
         rspq_wait();
     }
     for (int i = 0; i < 2; i++) {
-        free(frames[i]);
-        frames[i] = NULL;
+        free(chunks[i]);
+        chunks[i] = NULL;
     }
     frame = -1;
 }
