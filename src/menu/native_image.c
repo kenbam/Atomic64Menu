@@ -108,8 +108,8 @@ FILE *native_image_open_header(const char *path, int max_width, int max_height, 
 
     uint8_t raw_header[sizeof(native_image_header_t)];
     if (fread(raw_header, sizeof(raw_header), 1, f) != 1) {
+        native_image_set_last_error(feof(f) ? NATIVE_IMAGE_ERR_INVALID_HEADER : NATIVE_IMAGE_ERR_READ_HEADER_FAILED);
         fclose(f);
-        native_image_set_last_error(NATIVE_IMAGE_ERR_READ_HEADER_FAILED);
         return NULL;
     }
 

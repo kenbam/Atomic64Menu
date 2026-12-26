@@ -196,7 +196,7 @@ static char *find_directory (const char *storage_prefix, const char *base, const
         }
         result = dir_findnext(path_get(path), &info);
     }
-    *failed |= result < -1 && errno != ENOENT;
+    *failed |= result < -1 && errno != ENOENT && errno != EINVAL;     // EINVAL: the code can't be a name
 
     if (best < sizeof(regions)) {
         path_push(path, (char[]) { regions[best], '\0' });
@@ -206,19 +206,41 @@ static char *find_directory (const char *storage_prefix, const char *base, const
     return found;
 }
 
+/** The rules of FatFs. Looking for any other name fails like a card that can't be read. */
+static bool is_file_name (const char *name) {
+    if (!name[strspn(name, " .")]) {
+        return false;
+    }
+    for (const uint8_t *c = (const uint8_t *)name; *c; c++) {
+        int more = *c < 0x80 ? 0 : *c >= 0xC2 && *c < 0xE0 ? 1 : (*c & 0xF0) == 0xE0 ? 2 : *c >= 0xF0 && *c < 0xF5 ? 3 : -1;
+        if (more < 0 || *c < 0x20 || *c == 0x7F || strchr("\"*:<>?|/\\", *c)) {
+            return false;
+        }
+        for (; more > 0; more--) {
+            if ((*++c & 0xC0) != 0x80) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 /** Homebrew has no unique game code, so its directory is named after the title. */
 static char *homebrew_directory (const char *storage_prefix, const char *rom_title) {
     char title[21];
-    snprintf(title, sizeof(title), "%s", rom_title ? rom_title : "");
+    snprintf(title, sizeof(title), "%s", rom_title);
     for (char *c = title; *c; c++) {
         if (*c == '/' || *c == '\\' || (unsigned char)*c < 0x20) {
             *c = '_';
         }
     }
+    if (!is_file_name(title)) {
+        return NULL;
+    }
 
     path_t *path = path_init(storage_prefix, MENU_DIR_METADATA "/" HOMEBREW_DIRECTORY);
     path_push(path, title);
-    char *directory = title[0] ? strdup(path_get(path)) : NULL;
+    char *directory = strdup(path_get(path));
     path_free(path);
     return directory;
 }
@@ -229,41 +251,26 @@ bool ui_components_boxart_try_later (void) {
     return try_later;
 }
 
-/** Returns a new string, or NULL when the game has no image directory. */
-static char *resolve_directory (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title) {
-    path_t *own = check_code ? rom_metadata_own_directory(storage_prefix, check_code) : NULL;
-    if (own) {
-        char *directory = strdup(path_get(own));
-        path_free(own);
-        return directory;
-    }
-
-    if (game_code[1] == 'E' && game_code[2] == 'D') {
-        return homebrew_directory(storage_prefix, rom_title);
-    }
-
+/** Returns NULL if it isn't known. The directory is empty for a game without images. */
+static const cached_directory_t *find_cached_directory (const char *game_code) {
     for (int i = 0; i < DIRECTORY_CACHE_SIZE; i++) {
-        cached_directory_t *entry = &directory_cache[i];
+        const cached_directory_t *entry = &directory_cache[i];
         if (entry->used && memcmp(entry->code, game_code, 3) == 0 && entry->region == game_code[3]) {
-            return entry->directory[0] ? strdup(entry->directory) : NULL;
+            return entry;
         }
     }
+    return NULL;
+}
 
-    bool failed = false;
-    char *directory = find_directory(storage_prefix, MENU_DIR_METADATA, game_code, &failed);
-    if (!directory) {
-        directory = find_directory(storage_prefix, OLD_BOXART_DIRECTORY, game_code, &failed);
+static void cache_directory (const char *game_code, const char *directory) {
+    if (directory && strlen(directory) >= sizeof(directory_cache[0].directory)) {
+        return;
     }
-
-    try_later = failed && !directory;
-    if (!failed && (!directory || strlen(directory) < sizeof(directory_cache[0].directory))) {
-        cached_directory_t *entry = &directory_cache[directory_cache_next];
-        directory_cache_next = (directory_cache_next + 1) % DIRECTORY_CACHE_SIZE;
-        *entry = (cached_directory_t) { .region = game_code[3], .used = true };
-        memcpy(entry->code, game_code, 3);
-        strcpy(entry->directory, directory ? directory : "");
-    }
-    return directory;
+    cached_directory_t *entry = &directory_cache[directory_cache_next];
+    directory_cache_next = (directory_cache_next + 1) % DIRECTORY_CACHE_SIZE;
+    *entry = (cached_directory_t) { .region = game_code[3], .used = true };
+    memcpy(entry->code, game_code, 3);
+    strcpy(entry->directory, directory ? directory : "");
 }
 
 static const char *image_file_name (file_image_type_t view) {
@@ -484,6 +491,85 @@ component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, 
     return asprintf(&path, "%s" MENU_DIR_METADATA "/%s/%.*s.png", storage_prefix, system, (int)(ending - name), name) < 0 ? NULL : start_loading(path, places >> 2);
 }
 
+enum { SEARCH_OWN, SEARCH_METADATA, SEARCH_OLD, SEARCH_PNG, SEARCH_NATIVE };
+
+void ui_components_boxart_search_start (boxart_search_t *search, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t image) {
+    *search = (boxart_search_t) { .check_code = check_code, .image = image };
+    memcpy(search->game_code, game_code, sizeof(search->game_code));
+    snprintf(search->title, sizeof(search->title), "%s", rom_title ? rom_title : "");
+}
+
+void ui_components_boxart_search_cancel (boxart_search_t *search) {
+    free(search->directory);
+    search->directory = NULL;
+}
+
+/** The directory of this exact ROM, or what is known without the card. Returns false if there is no image. */
+static bool search_own (boxart_search_t *search, const char *storage_prefix) {
+    search->step = SEARCH_PNG;
+    path_t *own = search->check_code ? rom_metadata_own_directory(storage_prefix, search->check_code) : NULL;
+    if (own) {
+        search->directory = strdup(path_get(own));
+        path_free(own);
+        return search->directory != NULL;
+    }
+    if (search->game_code[1] == 'E' && search->game_code[2] == 'D') {
+        search->directory = homebrew_directory(storage_prefix, search->title);
+        return search->directory != NULL;
+    }
+    const cached_directory_t *known = find_cached_directory(search->game_code);
+    if (known) {
+        search->directory = known->directory[0] ? strdup(known->directory) : NULL;
+        return search->directory != NULL;
+    }
+    search->step = SEARCH_METADATA;
+    return true;
+}
+
+/** The directory for the game code. Returns false if there is none. */
+static bool search_code (boxart_search_t *search, const char *storage_prefix) {
+    bool is_old = search->step == SEARCH_OLD;
+    search->directory = find_directory(storage_prefix, is_old ? OLD_BOXART_DIRECTORY : MENU_DIR_METADATA, search->game_code, &search->failed);
+    if (!search->directory && !is_old) {
+        search->step = SEARCH_OLD;
+        return true;
+    }
+    if (!search->failed) {
+        cache_directory(search->game_code, search->directory);
+    }
+    try_later = search->failed && !search->directory;
+    search->step = SEARCH_PNG;
+    return search->directory != NULL;
+}
+
+bool ui_components_boxart_search_continue (boxart_search_t *search, const char *storage_prefix, component_boxart_t **boxart) {
+    *boxart = NULL;
+    if (search->step == SEARCH_OWN) {
+        set_thumbnail_directory(storage_prefix);
+        try_later = false;
+        return search_own(search, storage_prefix);
+    }
+    if (search->step < SEARCH_PNG) {
+        return search_code(search, storage_prefix);
+    }
+
+    bool is_native = search->step == SEARCH_NATIVE;
+    if (!is_native) {
+        try_later = false;
+    }
+    char *path = NULL;
+    if (asprintf(&path, "%s/%s", search->directory, image_file_name(search->image)) < 0) {
+        path = NULL;
+    }
+    *boxart = start_loading(path, is_native ? 2 : 1);
+    search->step = SEARCH_NATIVE;
+    if (*boxart || is_native) {
+        ui_components_boxart_search_cancel(search);
+        return false;
+    }
+    return true;
+}
+
 /**
  * @brief Find the image of a game and start loading it.
  *
@@ -495,20 +581,11 @@ component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, 
  * @return The component, or NULL when there is no such image.
  */
 component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view) {
-    set_thumbnail_directory(storage_prefix);
-
-    try_later = false;
-    char *directory = resolve_directory(storage_prefix, check_code, game_code, rom_title);
-    if (!directory) {
-        return NULL;
-    }
-
-    char *path = NULL;
-    if (asprintf(&path, "%s/%s", directory, image_file_name(current_image_view)) < 0) {
-        path = NULL;
-    }
-    free(directory);
-    return start_loading(path, 3);
+    boxart_search_t search;
+    component_boxart_t *boxart;
+    ui_components_boxart_search_start(&search, check_code, game_code, rom_title, current_image_view);
+    while (ui_components_boxart_search_continue(&search, storage_prefix, &boxart));
+    return boxart;
 }
 
 /**

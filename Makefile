@@ -116,6 +116,7 @@ SRCS = \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
+	menu/pad.c \
 	menu/remote.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
