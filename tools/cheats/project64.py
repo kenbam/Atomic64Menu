@@ -12,6 +12,7 @@ GROUP_MAX = 60
 NUMBERED = re.compile(r'(slot|letter|position|option) ?#?\d+|\d+(st|nd|rd|th) position', re.I)
 SECTION = re.compile(r'\[([0-9A-F]{8})-([0-9A-F]{8})-C:[0-9A-F]{2}\]', re.I)
 LINE = re.compile(r'([0-9A-F]{8}) ([0-9A-F?]{4})(?::[0-9A-F]{4})?', re.I)
+VERSION = re.compile(r'\s*\((?:V|Rev )[\d.]+\w?\)', re.I)
 OPTION = re.compile(r'([0-9A-F]{2,4}) (.+)', re.I)
 
 
@@ -96,6 +97,25 @@ def read(folder):
                 elif entry and OPTION.fullmatch(line):
                     match = OPTION.fullmatch(line)
                     entry.options.append((match[1], match[2]))
+    return without_unmoved(games)
+
+
+def without_unmoved(games):
+    """Some files have codes of another version of the game. When a cheat has the same addresses in two versions and others moved,
+    one of the two is wrong, and nothing here says which."""
+    versions = {}
+    for name, entries in games.values():
+        places = {entry.path: tuple(address for address, _ in entry.codes) for entry in entries}
+        versions.setdefault(VERSION.sub('', name), []).append((entries, places))
+    for group in versions.values():
+        wrong = set()
+        for i, (_, one) in enumerate(group):
+            for _, other in group[i + 1:]:
+                same = {path for path in one.keys() & other.keys() if one[path] == other[path]}
+                if same != one.keys() & other.keys():
+                    wrong |= {(path, one[path]) for path in same}
+        for entries, _ in group:
+            entries[:] = [entry for entry in entries if (entry.path, tuple(address for address, _ in entry.codes)) not in wrong]
     return games
 
 
