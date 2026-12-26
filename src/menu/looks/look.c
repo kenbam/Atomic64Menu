@@ -341,7 +341,8 @@ static void draw_actions (void) {
             remove_action("Random");
             all = measure_actions();
         }
-        if (is_note && all + status_width > right - left) {
+        // The tabs are in sight, the place in the list is not.
+        if (all + status_width > right - left) {
             remove_action("Tabs");
             all = measure_actions();
         }
