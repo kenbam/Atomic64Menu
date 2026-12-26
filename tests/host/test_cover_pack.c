@@ -35,7 +35,7 @@ static void write_pack(uint32_t magic, uint32_t count, int width) {
     FILE *f = fopen("menu/covers.pack", "wb");
     assert(f && fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(index, sizeof(index), 1, f) == 1);
     for (int i = 0; i < COUNT; i++) {
-        uint8_t pixels[160];
+        uint8_t pixels[512];
         memset(pixels, i + 1, sizeof(pixels));
         assert(fseek(f, 512 * (i + 1), SEEK_SET) == 0 && fwrite(pixels, sizeof(pixels), 1, f) == 1);
     }

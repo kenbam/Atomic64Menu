@@ -18,6 +18,7 @@
 #include "native_image.h"
 #include "path.h"
 #include "utils/fs.h"
+#include "utils/utils.h"
 
 #define PACK_FILE       "menu/covers.pack"
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
@@ -88,9 +89,12 @@ surface_t *cover_pack_load (const char *rom_path) {
     if (!image) {
         return NULL;
     }
-    *image = surface_alloc(FMT_RGBA16, cover->width, cover->height);
-    if (!image->buffer || fseek(file, cover->offset, SEEK_SET) != 0
-        || !native_image_read_pixels(file, image, 0, image->height * image->stride)) {
+    // Whole sectors, as they are in the file. Reading a part of the last one takes a second command.
+    int stride = cover->width * sizeof(uint16_t);
+    int size = ALIGN(cover->height * stride, FS_SECTOR_SIZE);
+    *image = surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
+    image->height = cover->height;
+    if (!image->buffer || fseek(file, cover->offset, SEEK_SET) != 0 || !native_image_read_pixels(file, image, 0, size)) {
         surface_free(image);
         free(image);
         return NULL;
