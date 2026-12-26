@@ -1073,43 +1073,11 @@ void ui_components_background_draw(void) {
         background->vis_tick = ui_clock_ticks() & 0x7FFFu;
     }
 
-    bool draw_visualizer = false;
-    if (background && background->visualizer_enabled) {
-        draw_visualizer = true;
-        int style = background->visualizer_style;
-        if (style == UI_BACKGROUND_VISUALIZER_PULSE_WASH ||
-            style == UI_BACKGROUND_VISUALIZER_SUNBURST ||
-            style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) {
-            int div = (style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) ? 3 : 2;
-            if (background->visualizer_intensity <= 0) {
-                div += 1;
-            }
-            if ((background->vis_tick % (uint32_t)div) != 0) {
-                draw_visualizer = false;
-            }
-        }
-    }
-
     if (background && background->image) {
         draw_image(background->image);
-        if (draw_visualizer) {
-            switch (background->visualizer_style) {
-                case UI_BACKGROUND_VISUALIZER_PULSE_WASH:
-                    draw_visualizer_pulse_wash(background);
-                    break;
-                case UI_BACKGROUND_VISUALIZER_SUNBURST:
-                    draw_visualizer_sunburst(background);
-                    break;
-                case UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE:
-                    draw_visualizer_oscilloscope(background);
-                    break;
-                case UI_BACKGROUND_VISUALIZER_BARS:
-                default:
-                    draw_visualizer_bars_overlay(background);
-                    break;
-            }
-        }
-    } else if (background && draw_visualizer) {
+    }
+    if (background && background->visualizer_enabled) {
+        // In every frame: without a visualizer in between, the screen flashes.
         switch (background->visualizer_style) {
             case UI_BACKGROUND_VISUALIZER_PULSE_WASH:
                 draw_visualizer_pulse_wash(background);
@@ -1125,7 +1093,7 @@ void ui_components_background_draw(void) {
                 draw_visualizer_bars_overlay(background);
                 break;
         }
-    } else {
+    } else if (!background || !background->image) {
         clear();
     }
 }
