@@ -33,6 +33,9 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
 - `RIG_DUMP_CART=1` writes the cartridge memory to `cart.bin` at the end, to compare with the ROM that was launched.
 - `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
+- `RIG_CONTROLLERS=N` connects N controllers without paks. The script puts the paks in.
+- `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
+- `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
 
 ## Scripts
@@ -43,7 +46,24 @@ One command per line. Times are in fields, 60 per second.
     mark NAME           press CL+Z          (starts a segment)
     shot NAME           repeat 3 ... end
     fuzz SEED 600 START (random buttons, never START)
+    pak 1 FILE          (a pak from the output folder, or none, or rumble)
+    pakfail 50          (every 50th pak command fails, 0 for none)
     quit
+
+`press R` is the d-pad. The R button is `RT`.
+
+## Controller Paks
+
+`make_pak.py` makes a pak with saves, adds one like a game does, or lists them. A pak can have 1 to 62 banks.
+At the end of the run, what is on each pak is in `pak1.bin` to `pak4.bin` in the output folder.
+`scripts/pak.txt` goes through the pak screens:
+
+    tools/emulator/make_pak.py ~/n64/out/pak/a.pak "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
+    tools/emulator/make_pak.py ~/n64/out/pak/b.pak --banks 4 "QUAKE:150" "GAUNTLET:9"
+    tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/pak.txt ~/n64/out/pak RIG_CONTROLLERS=2
+
+To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change `pak1.bin` with
+`make_pak.py --add`, and put it in at the start of the next run. `card_state.py` makes a card image from the state.
 
 ## Card images
 
