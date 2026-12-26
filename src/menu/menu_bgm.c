@@ -24,7 +24,7 @@ static const char *default_songs[] = {
     "/menu/music/bgm.mp3",
 };
 #define DEFAULT_SONGS   (sizeof(default_songs) / sizeof(default_songs[0]))
-#define SONG_CHOICES    (1 + DEFAULT_SONGS)
+#define SONG_CHOICES    (2 + DEFAULT_SONGS)
 
 static bool player_open = false;
 static bool searching = true;
@@ -32,10 +32,11 @@ static size_t next_choice = 0;
 
 /** The songs to try, best first. */
 static const char *get_choice (const menu_t *menu, size_t choice) {
-    if (choice == 0) {
-        return menu->runtime_bgm_override_file ? menu->runtime_bgm_override_file : menu->settings.bgm_file;
+    switch (choice) {
+        case 0: return menu->runtime_bgm_override_file;
+        case 1: return menu->settings.bgm_file;
+        default: return default_songs[choice - 2];
     }
-    return default_songs[choice - 1];
 }
 
 static void start_search (void) {
@@ -93,8 +94,6 @@ static void find_song (const menu_t *menu) {
             searching = false;
         } else if (err != MP3PLAYER_ERR_NO_FILE) {
             debugf("Menu music: can't play %s (%d)\n", file, err);
-            close_player();
-            searching = false;
         }
         return;
     }
