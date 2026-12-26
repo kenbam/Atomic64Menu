@@ -17,6 +17,8 @@
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
+#define RCP_MHZ         (RCP_FREQUENCY / 1000000)
+
 
 typedef struct {
     char kind;                  // p, w, m or s
@@ -30,6 +32,7 @@ static step_t steps[STEPS_MAX];
 static int first = 0;
 static int count = 0;
 static int frame = 0;           // Of the first step
+static uint32_t frame_start = 0;
 static joypad_buttons_t down;
 static joypad_buttons_t pressed;
 
@@ -41,6 +44,9 @@ static struct {
     int frames;
     int late;                   // Took longer than one field
     uint32_t longest_us;
+    uint32_t cpu_us;            // All work of the CPU, with waiting for the RSP and the card
+    uint32_t drawing_us;        // The RDP had something to do
+    uint32_t pipe_us;           // The RDP was drawing, and not waiting for commands or memory
     uint32_t underruns;
 } segment = { .name = "boot" };
 
@@ -104,8 +110,10 @@ static void send_picture (const char *name) {
 
 static void end_segment (const char *next) {
     uint32_t ms = TICKS_TO_MS(TICKS_SINCE(segment.start));
-    debugf("SEG %-16s t=%lums frames=%d late=%d max=%lu.%lums underruns=%lu\n", segment.name, (unsigned long)ms, segment.frames,
-        segment.late, (unsigned long)segment.longest_us / 1000, (unsigned long)(segment.longest_us / 100) % 10,
+    int frames = segment.frames ? segment.frames : 1;
+    debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu\n", segment.name,
+        segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
+        segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
         (unsigned long)(sound_get_underruns() - segment.underruns));
     uint32_t now = TICKS_READ();
     memset(&segment, 0, sizeof(segment));
@@ -115,7 +123,20 @@ static void end_segment (const char *next) {
     strcpy(segment.name, next);
 }
 
+void remote_end_frame (void) {
+    if (frame_start) {
+        segment.cpu_us += TICKS_TO_US(TICKS_SINCE(frame_start));
+        frame_start = 0;
+    }
+}
+
 void remote_update (void) {
+    // The counters run at the speed of the RCP and are 24 bits wide.
+    segment.drawing_us += (*DP_BUSY & 0xFFFFFF) / RCP_MHZ;
+    segment.pipe_us += (*DP_PIPE_BUSY & 0xFFFFFF) / RCP_MHZ;
+    *DP_STATUS = DP_WSTATUS_RESET_PIPE_COUNTER | DP_WSTATUS_RESET_CMD_COUNTER;
+    frame_start = TICKS_READ();
+
     if (segment.last_frame) {
         uint32_t us = TICKS_TO_US(TICKS_SINCE(segment.last_frame));
         segment.longest_us = us > segment.longest_us ? us : segment.longest_us;

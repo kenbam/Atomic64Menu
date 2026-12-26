@@ -17,6 +17,9 @@ void remote_add_step (const char *line);
 /** @brief Go one frame further. Call it once per frame after joypad_poll. */
 void remote_update (void);
 
+/** @brief The work for a frame is done. Call it at the end of the main loop. */
+void remote_end_frame (void);
+
 /** @brief As the joypad functions, but with the buttons of the script in controller 1. */
 joypad_buttons_t remote_get_buttons (joypad_port_t port);
 joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port);
@@ -25,6 +28,7 @@ joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
 #else
 
 #define remote_update()                         ((void)0)
+#define remote_end_frame()                      ((void)0)
 #define remote_get_buttons(port)                joypad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        joypad_get_buttons_pressed(port)
 #define remote_get_direction(port, axes)        joypad_get_direction(port, axes)
