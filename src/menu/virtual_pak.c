@@ -43,6 +43,7 @@ typedef enum {
 
 typedef struct {
     bool active;
+    bool unreadable;            // there may be a session, but its file can't be read
     int phase;
     virtual_pak_entry_t entry;
     char pak_path[512];
@@ -70,6 +71,9 @@ static void session_load (session_t *session) {
     memset(session, 0, sizeof(*session));
     mini_t *ini = ini_load(session_path);
     if (!ini) {
+        session->unreadable = !file_is_missing(session_path);
+        snprintf(session->entry.title, sizeof(session->entry.title), "the last game");
+        snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", root_path, BACKUP_FILE);
         return;
     }
     session->active = mini_get_bool(ini, "session", "active", false);
@@ -134,7 +138,7 @@ bool virtual_pak_is_pending (virtual_pak_entry_t *entry) {
     if (entry) {
         *entry = session.entry;
     }
-    return session.active;
+    return session.active || session.unreadable;
 }
 
 bool virtual_pak_owns_label (const uint8_t *label) {
@@ -143,7 +147,7 @@ bool virtual_pak_owns_label (const uint8_t *label) {
     }
     session_t session;
     session_load(&session);
-    return session.active && session.has_marker && memcmp(label, session.marker, PAK_LABEL_SIZE) == 0;
+    return session.unreadable || (session.active && session.has_marker && memcmp(label, session.marker, PAK_LABEL_SIZE) == 0);
 }
 
 /** The backup can be of a pak that games would call broken, so it isn't checked like other files. */
@@ -269,6 +273,9 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
 pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     session_t session;
     session_load(&session);
+    if (session.unreadable) {
+        return PAK_ERR_FILE_READ;
+    }
     if (!session.active) {
         return PAK_OK;
     }
@@ -306,37 +313,43 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     return result;
 }
 
+/** The next virtual pak would write over the backup of the player's own pak. Sets `path` to the new place, if there was one. */
+static pak_err_t move_backup_aside (const char *backup_path, time_t now, char *path, size_t path_length) {
+    path[0] = '\0';
+    safe_file_recover(backup_path);
+    if (file_is_missing(backup_path)) {
+        return PAK_OK;
+    }
+    uint8_t *data = NULL;
+    int banks;
+    char new_path[PAK_BACKUP_PATH_LENGTH];
+    pak_err_t err = pak_file_load_raw(backup_path, &data, &banks);
+    if (err != PAK_OK && err != PAK_ERR_FILE_DAMAGED) {
+        return err;
+    }
+    pak_contents_t *contents = data ? malloc(sizeof(*contents)) : NULL;
+    if (contents) {
+        pak_image_list(data, contents);
+    }
+    bool named = pak_backup_new_path(contents, "own saves", now, new_path);
+    free(contents);
+    free(data);
+    if (!named || !file_rename(backup_path, new_path)) {
+        return PAK_ERR_FILE_WRITE;
+    }
+    snprintf(path, path_length, "%s", new_path);
+    return PAK_OK;
+}
+
 pak_err_t virtual_pak_give_up (time_t now, char *path, size_t path_length) {
     session_t session;
     session_load(&session);
     path[0] = '\0';
-    if (!session.active) {
+    if (!session.active && !session.unreadable) {
         return PAK_OK;
     }
-
-    safe_file_recover(session.backup_path);
-    if (!file_is_missing(session.backup_path)) {
-        // The next virtual pak would write over this file.
-        uint8_t *data;
-        int banks;
-        char new_path[PAK_BACKUP_PATH_LENGTH];
-        pak_err_t err = pak_file_load_raw(session.backup_path, &data, &banks);
-        if (err != PAK_OK) {
-            return err;
-        }
-        pak_contents_t *contents = malloc(sizeof(*contents));
-        if (contents) {
-            pak_image_list(data, contents);
-        }
-        bool named = pak_backup_new_path(contents, "own saves", now, new_path);
-        free(contents);
-        free(data);
-        if (!named || !file_rename(session.backup_path, new_path)) {
-            return PAK_ERR_FILE_WRITE;
-        }
-        snprintf(path, path_length, "%s", new_path);
-    }
-    return session_end();
+    pak_err_t err = move_backup_aside(session.backup_path, now, path, path_length);
+    return err == PAK_OK ? session_end() : err;
 }
 
 static bool make_entry (menu_t *menu, virtual_pak_entry_t *entry) {
@@ -443,12 +456,22 @@ static pak_err_t load_virtual_pak (const session_t *session, uint8_t **data, int
     return err;
 }
 
-static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int virtual_banks, pak_progress_t progress) {
+static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int virtual_banks, time_t now, pak_progress_t progress) {
     uint8_t *own;
     int banks;
     pak_err_t err = pak_read_all(PORT, virtual_banks, &own, &banks, progress, "Saving what is on your pak");
     if (err != PAK_OK) {
         return err;
+    }
+
+    if (memcmp(own, MARKER_TEXT, sizeof(MARKER_TEXT)) == 0) {
+        // The session file is gone, so the backup may be the only copy of the player's own saves.
+        char path[PAK_BACKUP_PATH_LENGTH];
+        err = move_backup_aside(session->backup_path, now, path, sizeof(path));
+        if (err != PAK_OK) {
+            free(own);
+            return err;
+        }
     }
 
     uint8_t *wanted = malloc(banks * PAK_BANK_SIZE);
@@ -525,7 +548,7 @@ pak_err_t virtual_pak_prepare_launch (menu_t *menu, pak_progress_t progress) {
         return err;
     }
     save_title(&session.entry);
-    err = put_on_pak(&session, virtual_pak, virtual_banks, progress);
+    err = put_on_pak(&session, virtual_pak, virtual_banks, menu->current_time, progress);
     free(virtual_pak);
     return err;
 }

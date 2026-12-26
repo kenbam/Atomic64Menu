@@ -224,6 +224,42 @@ static void test_give_up (void) {
     free(data);
 }
 
+static void test_lost_session (void) {
+    // The file can't be read: nothing starts, and nothing gets lost.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    CHECK(rename("./menu/virtual_pak_session.ini", "./session") == 0 && directory_create("./menu/virtual_pak_session.ini") == false);
+    CHECK(virtual_pak_is_pending(NULL) && finish() == PAK_ERR_FILE_READ && launch() == PAK_ERR_FILE_READ);
+    CHECK(rmdir("./menu/virtual_pak_session.ini") == 0 && rename("./session", "./menu/virtual_pak_session.ini") == 0);
+    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
+
+    // The file is gone: the player's own saves move to the other backups.
+    start_over(1);
+    CHECK(launch() == PAK_OK && remove("./menu/virtual_pak_session.ini") == 0);
+    remove("./cpak_saves/Pak own saves.pak");
+    CHECK(launch() == PAK_OK);
+    uint8_t *data;
+    int banks;
+    int kept = 0;
+    dir_t info;
+    for (int result = dir_findfirst("./cpak_saves", &info); result == 0; result = dir_findnext("./cpak_saves", &info)) {
+        char path[600];
+        snprintf(path, sizeof(path), "./cpak_saves/%s", info.d_name);
+        if (strstr(info.d_name, "own saves") && pak_file_load(path, &data, &banks) == PAK_OK) {
+            kept += memcmp(data, own, BANK) == 0;
+            free(data);
+        }
+    }
+    CHECK(kept > 0 && finish() == PAK_OK);
+
+    // A damaged backup doesn't block games forever.
+    start_over(1);
+    CHECK(launch() == PAK_OK && pak_file_save(BACKUP, own, 100) == PAK_OK && finish() == PAK_ERR_FILE_DAMAGED);
+    char path[256];
+    CHECK(virtual_pak_give_up(0, path, sizeof(path)) == PAK_OK && !virtual_pak_is_pending(NULL) && !file_is_missing(path));
+}
+
 static void test_old_session (void) {
     // Written by a version without the marker: both paks have an empty first block.
     start_over(1);
@@ -289,6 +325,7 @@ int main (void) {
     test_other_paks();
     test_card_errors();
     test_give_up();
+    test_lost_session();
     test_old_session();
     test_list();
     path_free(menu.load.rom_path);
