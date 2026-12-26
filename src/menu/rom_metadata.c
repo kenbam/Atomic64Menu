@@ -5,6 +5,7 @@
  */
 
 #include <ctype.h>
+#include <inttypes.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,6 +89,7 @@ static const text_field_t text_fields[] = {
 struct rom_metadata_loader_s {
     path_t *directory;
     rom_info_t *rom_info;
+    path_t *game_directory;     // Comes after the directory of this exact ROM
     bool region_directory;      // The parent is for all regions
     int next;                   // Next text to read
     char files[TEXT_FIELD_COUNT][128];
@@ -514,21 +516,42 @@ static void read_text (rom_metadata_loader_t *loader, int index) {
     path_free(path);
 }
 
-/** Continue with the directory for all regions if the one of this region didn't say enough. */
-static bool use_parent_directory (rom_metadata_loader_t *loader) {
+/** Continue with the next directory if the last one didn't say enough. */
+static bool use_next_directory (rom_metadata_loader_t *loader) {
     const rom_info_t *rom_info = loader->rom_info;
     bool has_primary = (rom_info->metadata.name[0] != '\0') &&
                        (rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0');
-    if (has_primary || !loader->region_directory) {
+    if (has_primary) {
         return false;
     }
-    loader->region_directory = false;
-    path_pop(loader->directory);
+    if (loader->game_directory) {
+        path_free(loader->directory);
+        loader->directory = loader->game_directory;
+        loader->game_directory = NULL;
+    } else if (loader->region_directory) {
+        loader->region_directory = false;
+        path_pop(loader->directory);
+    } else {
+        return false;
+    }
     load_metadata_ini(loader);
     return true;
 }
 
-static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info) {
+path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_code) {
+    char name[24];
+    snprintf(name, sizeof(name), "rom/%016" PRIX64, check_code);
+    path_t *directory = path_init(storage_prefix, MENU_DIR_METADATA);
+    path_push(directory, name);
+    if (!directory_exists(path_get(directory))) {
+        path_free(directory);
+        return NULL;
+    }
+    return directory;
+}
+
+/** Returns the directory for the game code, and in `own` the one of this exact ROM if it exists. */
+static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info, path_t **own) {
     char *full_path = path_get(rom_path);
     char *prefix_end = full_path ? strstr(full_path, ":/") : NULL;
     char prefix[16];
@@ -546,6 +569,7 @@ static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_i
         }
         path_push(directory, component);
     }
+    *own = rom_metadata_own_directory(prefix, rom_info->check_code);
     return directory;
 }
 
@@ -559,10 +583,15 @@ rom_metadata_loader_t *rom_metadata_loader_start (path_t *rom_path, rom_info_t *
     }
     loader->rom_info = rom_info;
     loader->region_directory = true;
-    loader->directory = get_metadata_directory(rom_path, rom_info);
+    path_t *own = NULL;
+    loader->directory = get_metadata_directory(rom_path, rom_info, &own);
     if (!loader->directory) {
         free(loader);
         return NULL;
+    }
+    if (own) {
+        loader->game_directory = loader->directory;
+        loader->directory = own;
     }
     load_metadata_ini(loader);
     return loader;
@@ -582,12 +611,15 @@ bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
         read_text(loader, loader->next++);
         return true;
     }
-    return use_parent_directory(loader);
+    return use_next_directory(loader);
 }
 
 void rom_metadata_loader_free (rom_metadata_loader_t *loader) {
     if (loader) {
         path_free(loader->directory);
+        if (loader->game_directory) {
+            path_free(loader->game_directory);
+        }
         free(loader);
     }
 }
@@ -601,7 +633,8 @@ void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_lon
         while (rom_metadata_loader_step(loader)) {
         }
     } else {
-        use_parent_directory(loader);
+        while (use_next_directory(loader)) {
+        }
     }
     rom_metadata_loader_free(loader);
 }

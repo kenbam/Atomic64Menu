@@ -1,6 +1,6 @@
 /**
  * @file browser_grid.h
- * @brief Playlist grid view subsystem for the file browser.
+ * @brief Grid view of the file browser.
  * @ingroup menu
  *
  * Provides an experimental boxart grid layout for playlists.

@@ -1,6 +1,6 @@
 /**
  * @file browser_grid.c
- * @brief Playlist grid view subsystem for the file browser.
+ * @brief Grid view of the file browser.
  * @ingroup menu
  */
 
@@ -11,6 +11,7 @@
 #include <libdragon.h>
 
 #include "browser_grid.h"
+#include "cover_pack.h"
 #include "fonts.h"
 #include "rom_info.h"
 #include "ui_components.h"
@@ -22,6 +23,7 @@
 
 typedef struct {
     int entry_index;
+    surface_t *cover;           /**< From the cover pack. Without one, `boxart` finds the image. */
     component_boxart_t *boxart;
     uint32_t last_used_frame;
 } grid_thumb_slot_t;
@@ -40,8 +42,7 @@ static uint32_t grid_frame_counter = 0;
 typedef struct {
     bool attempted;
     bool loaded;
-    char game_code[4];
-    char rom_title[21];
+    rom_quick_info_t info;
 } grid_meta_index_entry_t;
 
 static grid_meta_index_entry_t *grid_meta_index = NULL;
@@ -59,13 +60,25 @@ static int grid_runtime_override = -1; /* -1=playlist/default, 0=list, 1=grid */
 /* Internal helpers                                                          */
 /* ======================================================================== */
 
+static void cover_free(void *arg) {
+    surface_free(arg);
+    free(arg);
+}
+
+static void grid_slot_free(grid_thumb_slot_t *slot) {
+    if (slot->cover) {
+        // The frame that was just queued may still draw it.
+        rdpq_call_deferred(cover_free, slot->cover);
+    }
+    if (slot->boxart) {
+        ui_components_boxart_free(slot->boxart);
+    }
+    *slot = (grid_thumb_slot_t) { .entry_index = -1 };
+}
+
 static void grid_slots_clear(void) {
     for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        if (grid_slots[i].boxart) {
-            ui_components_boxart_free(grid_slots[i].boxart);
-        }
-        memset(&grid_slots[i], 0, sizeof(grid_slots[i]));
-        grid_slots[i].entry_index = -1;
+        grid_slot_free(&grid_slots[i]);
     }
     grid_slots_list = NULL;
     grid_frame_counter = 0;
@@ -93,11 +106,7 @@ static int grid_slot_alloc(void) {
         }
     }
     if (best >= 0) {
-        if (grid_slots[best].boxart) {
-            ui_components_boxart_free(grid_slots[best].boxart);
-        }
-        memset(&grid_slots[best], 0, sizeof(grid_slots[best]));
-        grid_slots[best].entry_index = -1;
+        grid_slot_free(&grid_slots[best]);
     }
     return best;
 }
@@ -107,6 +116,10 @@ static void grid_meta_index_clear(void) {
     grid_meta_index = NULL;
     grid_meta_index_count = 0;
     grid_meta_index_list = NULL;
+}
+
+static path_t *grid_entry_path(menu_t *menu, const entry_t *entry) {
+    return entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
 }
 
 static void grid_meta_index_reset_for_current_list(menu_t *menu) {
@@ -119,7 +132,7 @@ static void grid_meta_index_reset_for_current_list(menu_t *menu) {
         return;
     }
     grid_meta_index_clear();
-    if (!menu->browser.playlist || menu->browser.entries <= 0 || !menu->browser.list) {
+    if (menu->browser.entries <= 0 || !menu->browser.list) {
         return;
     }
     grid_meta_index = calloc((size_t)menu->browser.entries, sizeof(*grid_meta_index));
@@ -130,53 +143,34 @@ static void grid_meta_index_reset_for_current_list(menu_t *menu) {
     grid_meta_index_list = menu->browser.list;
 }
 
-static bool grid_get_boxart_meta_by_index(menu_t *menu, int entry_index, char game_code_out[4], char rom_title_out[21]) {
-    if (!menu || entry_index < 0 || entry_index >= menu->browser.entries || !menu->browser.list) {
-        return false;
-    }
-
+/** Returns NULL if the header can't be read. */
+static const rom_quick_info_t *grid_get_rom_info(menu_t *menu, int entry_index) {
     grid_meta_index_reset_for_current_list(menu);
     if (!grid_meta_index || entry_index >= grid_meta_index_count) {
-        return false;
+        return NULL;
     }
-
     grid_meta_index_entry_t *idx = &grid_meta_index[entry_index];
-    if (idx->attempted) {
-        if (!idx->loaded) {
-            return false;
-        }
-        memcpy(game_code_out, idx->game_code, 4);
-        memcpy(rom_title_out, idx->rom_title, 21);
-        return true;
+    if (!idx->attempted) {
+        idx->attempted = true;
+        path_t *path = grid_entry_path(menu, &menu->browser.list[entry_index]);
+        idx->loaded = rom_info_read_quick(path_get(path), &idx->info) == ROM_OK;
+        path_free(path);
     }
-
-    idx->attempted = true;
-    entry_t *entry = &menu->browser.list[entry_index];
-    if (!entry->path || entry->type != ENTRY_TYPE_ROM) {
-        idx->loaded = false;
-        return false;
-    }
-
-    char quick_game_code[4];
-    char quick_title[21];
-    if (rom_info_read_quick(entry->path, quick_game_code, quick_title) != ROM_OK) {
-        idx->loaded = false;
-        return false;
-    }
-
-    idx->loaded = true;
-    memcpy(idx->game_code, quick_game_code, 4);
-    memcpy(idx->rom_title, quick_title, 21);
-
-    memcpy(game_code_out, idx->game_code, 4);
-    memcpy(rom_title_out, idx->rom_title, 21);
-    return true;
+    return idx->loaded ? &idx->info : NULL;
 }
 
-/** Find and load the boxart of one entry. Reads the ROM header and image from SD. */
+static surface_t *grid_load_cover(menu_t *menu, const entry_t *entry) {
+    cover_pack_open(menu->storage_prefix);
+    path_t *path = grid_entry_path(menu, entry);
+    surface_t *cover = cover_pack_load(path_get(path));
+    path_free(path);
+    return cover;
+}
+
+/** Load the cover of one entry. If the pack doesn't have it, this reads the ROM header and looks for an image. */
 static void grid_slot_resolve(menu_t *menu, int entry_index) {
     entry_t *entry = &menu->browser.list[entry_index];
-    if (entry->type != ENTRY_TYPE_ROM || !entry->path) {
+    if (entry->type != ENTRY_TYPE_ROM && entry->type != ENTRY_TYPE_DISK) {
         return;
     }
 
@@ -187,10 +181,14 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
     grid_slots[si].entry_index = entry_index;
     grid_slots[si].last_used_frame = grid_frame_counter;
 
-    char game_code[4];
-    char safe_title[21];
-    if (grid_get_boxart_meta_by_index(menu, entry_index, game_code, safe_title)) {
-        grid_slots[si].boxart = ui_components_boxart_init(menu->storage_prefix, game_code, safe_title, IMAGE_BOXART_FRONT);
+    grid_slots[si].cover = grid_load_cover(menu, entry);
+    if (grid_slots[si].cover || entry->type != ENTRY_TYPE_ROM) {
+        return;
+    }
+
+    const rom_quick_info_t *info = grid_get_rom_info(menu, entry_index);
+    if (info) {
+        grid_slots[si].boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, info->title, IMAGE_BOXART_FRONT);
     }
 }
 
@@ -227,11 +225,11 @@ bool browser_grid_is_enabled(menu_t *menu) {
     if (!menu) {
         return false;
     }
-    if (!menu->browser.playlist) {
+    if (menu->browser.picker != BROWSER_PICKER_NONE || menu->browser.archive) {
         return false;
     }
-    if (menu->browser.picker != BROWSER_PICKER_NONE) {
-        return false;
+    if (!menu->browser.playlist) {
+        return grid_runtime_override == 1;
     }
     if (grid_runtime_override == 0 || grid_runtime_override == 1) {
         return (grid_runtime_override == 1);
@@ -254,6 +252,16 @@ bool browser_grid_get_enabled(void) {
 void browser_grid_clear(void) {
     grid_slots_clear();
     grid_meta_index_clear();
+}
+
+static void draw_frame(int x0, int y0, int x1, int y1, color_t color) {
+    rdpq_mode_push();
+        rdpq_set_mode_fill(color);
+        rdpq_fill_rectangle(x0, y0, x1, y0 + 2);
+        rdpq_fill_rectangle(x0, y1 - 2, x1, y1);
+        rdpq_fill_rectangle(x0, y0 + 2, x0 + 2, y1 - 2);
+        rdpq_fill_rectangle(x1 - 2, y0 + 2, x1, y1 - 2);
+    rdpq_mode_pop();
 }
 
 void browser_grid_draw(menu_t *menu) {
@@ -308,7 +316,12 @@ void browser_grid_draw(menu_t *menu) {
 
         int si = grid_slot_find(entry_index);
         grid_thumb_slot_t *slot = (si >= 0) ? &grid_slots[si] : NULL;
-        if (slot && slot->boxart && slot->boxart->image) {
+        if (slot && slot->cover) {
+            rdpq_mode_push();
+                rdpq_set_mode_copy(false);
+                rdpq_tex_blit(slot->cover, x0 + (tile_w - slot->cover->width) / 2, y0 + (tile_h - slot->cover->height) / 2, NULL);
+            rdpq_mode_pop();
+        } else if (slot && slot->boxart && slot->boxart->image) {
             surface_t *img = slot->boxart->image;
             float sx = (float)tile_w / (float)img->width;
             float sy = (float)tile_h / (float)img->height;
@@ -350,14 +363,8 @@ void browser_grid_draw(menu_t *menu) {
         }
 
         if (is_selected) {
-            int sy1 = y0 + tile_h;
-            rdpq_mode_push();
-                rdpq_set_mode_fill(ui_components_get_highlight_color());
-                rdpq_fill_rectangle(x0 - 2, y0 - 2, x1 + 2, y0);
-                rdpq_fill_rectangle(x0 - 2, sy1, x1 + 2, sy1 + 2);
-                rdpq_fill_rectangle(x0 - 2, y0, x0, sy1);
-                rdpq_fill_rectangle(x1, y0, x1 + 2, sy1);
-            rdpq_mode_pop();
+            draw_frame(x0 - 2, y0 - 2, x1 + 2, y0 + tile_h + 2, RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
+            draw_frame(x0, y0, x1, y0 + tile_h, RGBA32(0x00, 0x00, 0x00, 0xFF));    // For white covers
         }
     }
 
