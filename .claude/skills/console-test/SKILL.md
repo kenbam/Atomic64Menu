@@ -26,6 +26,19 @@ Each `mark` ends a segment and prints a line:
 At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
 two thirds of it costs 7 ms, and a page of text 8 ms.
 
+## When the console goes silent
+
+Silence over USB is no proof of a hang: the test tool may have stopped listening, or a message was lost.
+A build with `FEATURE_PERF_TRACE` writes a heartbeat into the memory of the SC64 once per second. Stop the
+listener, then read it twice, a few seconds apart. This works without help of the N64:
+
+    sc64deployer dump 0x033FF000 32 beat.bin
+
+It has eight numbers: `BEAT`, beats, fields, main loops, the number of the screen, audio underruns, and the status
+registers of the RSP and the RDP. If the main loops go on, the menu runs. If only the fields go on, the menu hangs
+and interrupts still work. `FLAGS="-DNDEBUG -DFEATURE_HEARTBEAT"` adds only the heartbeat to a release build.
+It stops when a game is loaded, because the memory belongs to the game then.
+
 ## Rules
 
 - Never write the firmware of the SC64. Ask first before changing files on its card.
