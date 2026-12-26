@@ -1815,6 +1815,20 @@ static void forget_bookkeeping_item (menu_t *menu) {
     menu->load.load_favorite_id = -1;
 }
 
+/** The game starts without its page, but the loading screen needs its name and box art. */
+static void prepare_launch (menu_t *menu) {
+    set_page_title(menu);
+    if (!boxart) {
+        boxart = ui_components_boxart_init(
+            menu->storage_prefix,
+            menu->load.rom_info.check_code,
+            menu->load.rom_info.game_code,
+            menu->load.rom_info.title,
+            IMAGE_BOXART_FRONT
+        );
+    }
+}
+
 void view_load_rom_init (menu_t *menu) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
@@ -1874,6 +1888,9 @@ void view_load_rom_init (menu_t *menu) {
         menu->load_pending.rom_file = false;
         menu_show_error(menu, convert_error_message(err));
         return;
+    }
+    if (menu->load_pending.rom_file) {
+        prepare_launch(menu);
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
