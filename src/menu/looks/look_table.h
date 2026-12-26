@@ -88,7 +88,7 @@ typedef struct {
     /** Behind the rows of a list, if it is one color. Then they are kept as pictures, which makes scrolling much faster. */
     color_t row_ground;
     bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
-    bool is_background_fast;            /**< Drawing it takes the RDP no longer than copying it. */
+    bool is_background_fast;            /**< It often changes everywhere, and drawing it takes little time. So no picture of it is kept while it changes. */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
     const char *menu_folder;                    /**< About the folder of the menu itself */

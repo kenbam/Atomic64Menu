@@ -27,8 +27,8 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
 #define MELT_WAIT       (0.12f)         // Until the color follows a single step
-#define MELT_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
-#define BUSY            (0.80f)
+#define MELT_WAIT_BUSY  (0.30f)         // While one runs through the games it rests, so moving is fast
+#define BUSY            (0.30f)         // Between two games
 #define SHINE_WIDTH     (120.0f)
 #define SHINE_SPEED     (420.0f)
 #define SHINE_EVERY     (9.0f)
@@ -66,6 +66,7 @@ static struct {
     look_hue_t at, speed;       // Of the color
     look_hue_t lead, lead_speed;
     bool melts;
+    float pace;                 // 1 is full speed
     float wanted_for, wait;     // Seconds
     float shine;                // Where it is, and how long until the next one if negative
     bool started;
@@ -287,7 +288,7 @@ static bool is_same (color_t a, color_t b) {
 }
 
 static void follow (float *at, float *speed, float target) {
-    for (float time = look_dt; time > 0.0f; time -= 0.01f) {
+    for (float time = look_dt * shell.pace; time > 0.0f; time -= 0.01f) {
         float dt = fminf(time, 0.01f);
         *speed += (((target - *at) * MELT_RATE * MELT_RATE) - (*speed * 2.0f * MELT_RATE)) * dt;
         *at += *speed * dt;
@@ -300,10 +301,10 @@ static void melt (void) {
         shell.to = shell.wanted;
         shell.melts = true;
     }
-    // While one goes through the games it waits, because then the whole list moves too.
-    if (!shell.melts || (shell.wait == MELT_WAIT_BUSY && shell.wanted_for < shell.wait)) {
-        shell.lead = shell.at;
-        shell.speed = shell.lead_speed = (look_hue_t) { 0 };
+    // While one runs through the games it comes to rest softly, because then the whole list moves too.
+    bool rests = shell.wait == MELT_WAIT_BUSY && shell.wanted_for < shell.wait;
+    shell.pace += ((rests ? 0.0f : 1.0f) - shell.pace) * fminf(1.0f, look_dt * 8.0f);
+    if (!shell.melts || (rests && shell.pace < 0.05f)) {
         return;
     }
     if (shell.at.chroma < 0.04f) {
@@ -323,6 +324,8 @@ static void melt (void) {
         shell.color = shell.to;
         shell.at = to;
         shell.melts = false;
+        shell.lead = shell.at;
+        shell.speed = shell.lead_speed = (look_hue_t) { 0 };
         lamp.speed += 14.0f;
     }
 }
