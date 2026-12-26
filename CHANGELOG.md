@@ -23,14 +23,17 @@ built from latest commit on main branch.
 	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. The grid works in every folder and takes its covers from one file.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
-
-	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator.
+	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
+	- Games for emulators are in the history and have a playtime. They also start from the favorites. An older menu drops them from the favorites and the history.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
 - **Settings and menus**
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
+	- Dates and times look the same on every screen, like "Dec 5, 4:03 AM" and "1h 40m".
+	- The lists of backgrounds, songs and logos start on the one in use. A background picture of your own is in the list, and a song that can't be played is refused.
+	- Errors say what happened and what to do.
 	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
 	- A manual opens on the page where it was closed.
@@ -51,6 +54,7 @@ built from latest commit on main branch.
 	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.
 	- The page of a game says which virtual pak it uses.
 	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
+	- New Controller Pak backups go to `menu/pak_backups`. The ones in `cpak_saves` stay there and are still in the list. Don't delete `menu` to install a new version, or the new ones are gone.
 	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
 
 - **Fixes**

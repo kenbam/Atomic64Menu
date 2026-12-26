@@ -20,14 +20,6 @@
 #define TIME_Y              (330)
 
 
-static char *convert_error_message (mp3player_err_t err) {
-    switch (err) {
-        case MP3PLAYER_ERR_OUT_OF_MEM: return "There isn't enough memory to play this song.";
-        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged or of a kind\nthat the menu can't play.";
-        default: return "This song can't be read.\n\nCopy it to the SD card again.";
-    }
-}
-
 static char song_name[256];
 static float levels[LEVELS];        // Of the last moments, the newest one first
 static uint32_t level_ticks;
@@ -68,21 +60,21 @@ static void process (menu_t *menu) {
 
     err = mp3player_process();
     if (err != MP3PLAYER_OK) {
-        menu_show_error(menu, convert_error_message(err));
+        menu_show_error(menu, mp3player_error_text(err));
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
     } else if (menu->actions.enter) {
         err = mp3player_toggle();
         if (err != MP3PLAYER_OK) {
-            menu_show_error(menu, convert_error_message(err));
+            menu_show_error(menu, mp3player_error_text(err));
         }
         sound_play_effect(SFX_ENTER);
     } else if (mp3player_can_seek() && (menu->actions.go_left || menu->actions.go_right)) {
         int seconds = menu->actions.go_fast ? SEEK_SECONDS_FAST : SEEK_SECONDS;
         err = mp3player_seek(menu->actions.go_left ? (-seconds) : seconds);
         if (err != MP3PLAYER_OK) {
-            menu_show_error(menu, convert_error_message(err));
+            menu_show_error(menu, mp3player_error_text(err));
         }
     }
 }
@@ -143,7 +135,7 @@ void view_music_player_init (menu_t *menu) {
 
     err = mp3player_init();
     if (err != MP3PLAYER_OK) {
-        menu_show_error(menu, convert_error_message(err));
+        menu_show_error(menu, mp3player_error_text(err));
         mp3player_deinit();
         return;
     }
@@ -152,7 +144,7 @@ void view_music_player_init (menu_t *menu) {
 
     err = mp3player_load(path_get(path));
     if (err != MP3PLAYER_OK) {
-        menu_show_error(menu, convert_error_message(err));
+        menu_show_error(menu, mp3player_error_text(err));
         mp3player_deinit();
     } else {
         snprintf(song_name, sizeof(song_name), "%s", menu->browser.entry->name);
@@ -165,7 +157,7 @@ void view_music_player_init (menu_t *menu) {
 
         err = mp3player_play();
         if (err != MP3PLAYER_OK) {
-            menu_show_error(menu, convert_error_message(err));
+            menu_show_error(menu, mp3player_error_text(err));
             mp3player_deinit();
         }
     }
