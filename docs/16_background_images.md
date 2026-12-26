@@ -5,6 +5,8 @@ Copy PNG pictures of 640x480 or smaller to `/menu/backgrounds` on the SD card. P
 
 A picture in another folder works too: open it in the file list and press `A` twice.
 
+If the picture in use is not one of `/menu/backgrounds`, the list shows it as **Your own**. When you choose another one or **None**, the menu keeps it there as `Your own.background`. To get rid of it, delete that file on a computer.
+
 The menu keeps its own copy, so the PNG can go away afterwards. Without an Expansion Pak there is often not enough memory for a background, above all with a large library.
 
 ## Make it load faster

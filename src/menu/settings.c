@@ -17,7 +17,6 @@ static settings_t init = {
     .show_protected_entries = false,
     .start_on = START_ON_DISCOVER,
     .last_tab = 0,
-    .emulator_game = "",
     .default_directory = "/",
     .use_saves_folder = true,
     .show_saves_folder = false,
@@ -96,7 +95,6 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     // Whoever used the menu before the setting existed started in the files.
     settings->start_on = mini_get_int(ini, "menu", "start_on", ini ? START_ON_LAST_TAB : init.start_on);
     settings->last_tab = mini_get_int(ini, "menu", "last_tab", init.last_tab);
-    load_string(&settings->emulator_game, ini, "menu", "emulator_game", init.emulator_game);
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
@@ -212,7 +210,6 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
     mini_set_int(ini, "menu", "start_on", settings->start_on);
     mini_set_int(ini, "menu", "last_tab", settings->last_tab);
-    mini_set_string(ini, "menu", "emulator_game", settings->emulator_game);
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);

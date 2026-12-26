@@ -15,3 +15,5 @@ their own and are not part of the menu. Put them in `/menu/emulators` on the SD 
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
 The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page.
+
+These games are in the history and the favorites, have a playtime and start from there like N64 games.
