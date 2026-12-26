@@ -63,13 +63,14 @@ static bool sc64_command (char id, uint32_t arg_0, uint32_t arg_1, uint32_t *res
 }
 
 bool cart_store_screen (uint32_t memory, size_t size) {
-    if (!sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true, NULL)) {
-        return false;
+    bool stored = sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true, NULL);
+    if (stored) {
+        cpu_io_write(&PI->MADDR, memory);
+        cpu_io_write(&PI->PADDR, SCREEN_CART_ADDRESS);
+        cpu_io_write(&PI->RDMA, size - 1);
+        stored = pi_wait();
     }
-    cpu_io_write(&PI->MADDR, memory);
-    cpu_io_write(&PI->PADDR, SCREEN_CART_ADDRESS);
-    cpu_io_write(&PI->RDMA, size - 1);
-    bool stored = pi_wait();
+    // Also after a failure, the answer may have come too late
     return sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, false, NULL) && stored;
 }
 
