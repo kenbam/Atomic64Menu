@@ -17,12 +17,19 @@
 #define CONSOLE_SLOT_DEPTH  (24.0f)
 
 /**
- * @brief Compute the shape. The pose and the camera must stay the same until it is freed. False without memory.
+ * @brief Compute the shape. False without memory.
  *
  * @param on_drive It stands on a 64DD, which has the shadow on the table.
  */
 bool console_model_init (bool on_drive);
 void console_model_free (void);
+
+/**
+ * @brief Do a part of the work before drawing, until it returns true. All of it takes 80 ms.
+ *
+ * The pose and the camera must stay the same until the model is freed.
+ */
+bool console_model_record (const pose_t *pose);
 
 /** @brief Draw everything that is behind the cartridge. `open` is how far the flaps are pushed in. */
 void console_model_draw_behind (const pose_t *pose, float open);

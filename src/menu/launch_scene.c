@@ -67,6 +67,7 @@ static uint64_t last_frame;
 static bool running = false;
 static bool loading;
 static bool clicked;
+static bool recorded;               // The console and the drive can be drawn
 static rspq_block_t *disk_drawing = NULL;
 static float drawn_depth;           // Of the disk in this drawing, or -1 while it flies
 static surface_t picture;           // The cartridge over the slot. From there on it only slides.
@@ -109,6 +110,7 @@ static bool begin (const char *name) {
     last_frame = started - DISK_FRAME_MS;
     loading = false;
     clicked = false;
+    recorded = false;
     running = true;
     return true;
 }
@@ -277,6 +279,17 @@ static void record_disk (const pose_t *pose, float t) {
     disk_drawing = rspq_block_end();
 }
 
+/** The game is already on its way while the console is not there yet. */
+static void record_console (const pose_t *console, const pose_t *drive, bool all) {
+    set_camera();
+    do {
+        if (disk.model) {
+            drive_model_record(drive);
+        }
+        recorded = console_model_record(console);
+    } while (all && !recorded);
+}
+
 static void draw (surface_t *display, float progress, const char *message, bool last) {
     float arrived = last ? 1.0f : fminf(1.0f, (get_ticks_ms() - started) / (ARRIVE_SECONDS * 1000.0f));
     float t = arrived * arrived * (3.0f - (2.0f * arrived));
@@ -298,6 +311,9 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     if (disk.model) {
         record_disk(&disk_pose, t);
     }
+    if (last && !recorded) {
+        record_console(&console, &drive, true);
+    }
     rdpq_attach(display, NULL);
     color_t c = game_model_get_color(disk.model ? disk.model : cartridge.model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
@@ -305,8 +321,8 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f));
     #undef SHADE
 
-    if (disk.model) {
-        drive_model_draw_behind(&drive);
+    if (disk.model && recorded) {
+        drive_model_draw_behind();
         if (t >= 1.0f) {
             rspq_block_run(disk_drawing);
         }
@@ -314,12 +330,17 @@ static void draw (surface_t *display, float progress, const char *message, bool 
         drive_model_draw_front(&drive, last || (reading && ((get_ticks_ms() - started) / BLINK_MS) % 2 == 0));
     }
     float in = fmaxf(0.0f, ((cartridge.depth * (HOVER + CONSOLE_SLOT_DEPTH)) - HOVER) / CONSOLE_SLOT_DEPTH);
-    console_model_draw_behind(&console, fminf(1.0f, in * 3.0f));
+    if (recorded) {
+        console_model_draw_behind(&console, fminf(1.0f, in * 3.0f));
+    }
     if (cartridge.model && t >= 1.0f) {
         draw_cartridge(&cartridge_pose);
     }
     // Once everything is in, the power goes on
-    console_model_draw_front(&console, last);
+    if (recorded) {
+        console_model_draw_front(&console, last);
+        draw_percent(&console, progress);
+    }
     if (cartridge.model && t < 1.0f) {
         draw_arriving(&cartridge, &cartridge_pose, t);
     }
@@ -329,8 +350,10 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     int title_y = disk.model ? DISK_TITLE_Y : TITLE_Y;
     canvas_line(STL_DEFAULT, ALIGN_CENTER, TEXT_X, title_y, TEXT_WIDTH, title ? title : "", NULL);
     canvas_line(message ? STL_DEFAULT : STL_YELLOW, ALIGN_CENTER, TEXT_X, title_y + 20, TEXT_WIDTH, message ? message : mod ? mod : "", NULL);
-    draw_percent(&console, progress);
     rdpq_detach_show();
+    if (!recorded) {
+        record_console(&console, &drive, false);
+    }
 }
 
 static void draw_when_due (float progress, const char *message, bool last) {

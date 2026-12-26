@@ -179,21 +179,22 @@ static void draw_front (const pose_t *pose) {
     parts_draw_light(pose, 50.2f, RGBA32(0xF0, 0x8C, 0x10, 0xFF), false);
 }
 
-void drive_model_draw_behind (const pose_t *pose) {
+void drive_model_record (const pose_t *pose) {
     if (!behind_drawing) {
         rspq_block_begin();
         draw_behind(pose);
         behind_drawing = rspq_block_end();
-    }
-    rspq_block_run(behind_drawing);
-}
-
-void drive_model_draw_front (const pose_t *pose, bool on) {
-    if (!front_drawing) {
         rspq_block_begin();
         draw_front(pose);
         front_drawing = rspq_block_end();
     }
+}
+
+void drive_model_draw_behind (void) {
+    rspq_block_run(behind_drawing);
+}
+
+void drive_model_draw_front (const pose_t *pose, bool on) {
     rspq_block_run(front_drawing);
     if (on) {
         scene3d_begin_plain();

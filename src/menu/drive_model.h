@@ -16,12 +16,15 @@
 #define DRIVE_SLOT_Z    (77.0f)
 #define DRIVE_FRONT_Z   (89.0f)     // What sticks out the most
 
-/** @brief Compute the shape. The pose and the camera must stay the same until it is freed. False without memory. */
+/** @brief Compute the shape. False without memory. */
 bool drive_model_init (void);
 void drive_model_free (void);
 
+/** @brief Do this before drawing. The pose and the camera must stay the same until it is freed. */
+void drive_model_record (const pose_t *pose);
+
 /** @brief Draw the table and everything that is behind or below the disk. */
-void drive_model_draw_behind (const pose_t *pose);
+void drive_model_draw_behind (void);
 
 /** @brief Draw what hides a disk that is in the slot, with the light on or off. */
 void drive_model_draw_front (const pose_t *pose, bool on);

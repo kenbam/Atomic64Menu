@@ -405,12 +405,22 @@ static void draw_front (const pose_t *pose) {
     draw_power(pose, false);
 }
 
-void console_model_draw_behind (const pose_t *pose, float open) {
+bool console_model_record (const pose_t *pose) {
+    if (front_drawing) {
+        return true;
+    }
+    rspq_block_begin();
     if (!back_drawing) {
-        rspq_block_begin();
         draw_back(pose);
         back_drawing = rspq_block_end();
+        return false;
     }
+    draw_front(pose);
+    front_drawing = rspq_block_end();
+    return true;
+}
+
+void console_model_draw_behind (const pose_t *pose, float open) {
     rspq_block_run(back_drawing);
     scene3d_set_material(&parts_plastic);
     scene3d_begin_plain();
@@ -418,11 +428,6 @@ void console_model_draw_behind (const pose_t *pose, float open) {
 }
 
 void console_model_draw_front (const pose_t *pose, bool on) {
-    if (!front_drawing) {
-        rspq_block_begin();
-        draw_front(pose);
-        front_drawing = rspq_block_end();
-    }
     rspq_block_run(front_drawing);
     if (on) {
         scene3d_begin_plain();
