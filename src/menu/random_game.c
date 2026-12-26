@@ -92,7 +92,7 @@ int random_game_choose(menu_t *menu, int rows, random_game_path_t *get_path, int
     if (pool > 0) {
         int i = random_number(pool);
         if (candidates[i].row == avoid) {
-            i = (i + 1) % count;
+            i = (i + 1) % (pool > 1 ? pool : count);
         }
         chosen = candidates[i].row;
     }
