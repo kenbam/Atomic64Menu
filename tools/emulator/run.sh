@@ -17,5 +17,5 @@ status=0
 timeout "${RIG_TIMEOUT:-1800}" "$here/jail.sh" xvfb-run -a -s "-screen 0 800x600x24" \
     "$rig/gopher64/target/release/gopher64" "$out/menu.n64" > "$out/stdout.txt" 2>&1 || status=$?
 grep -aE "^SEG|panick|ssertion|xception" "$out/stdout.txt" | cut -c1-210 || true
-if ls "$out"/*.ppm > /dev/null 2>&1; then python3 "$here/ppm_to_png.py" "$out"/*.ppm; fi
+if [ -z "$RIG_NO_PNG" ] && ls "$out"/*.ppm > /dev/null 2>&1; then python3 "$here/ppm_to_png.py" "$out"/*.ppm; fi
 exit $status
