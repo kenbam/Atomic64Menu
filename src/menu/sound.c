@@ -318,14 +318,14 @@ void sound_poll (void) {
         return;
     }
 
-    // A frame at 60 fps plays about 1.5 chunks. Decoding is slow, so hurry only when the
-    // ring is about to run dry. The time left over between frames fills it up.
+    // A frame at 60 fps plays about 1.5 chunks, so two fill the ring slowly, and menu_run() can leave some frames out.
+    // Decoding is slow, so hurry only when it is about to run dry.
     uint32_t filled = ring_write - ring_read;
     if (filled == 0) {
         starting = true;
     }
     uint32_t free_samples = RING_SAMPLES - filled;
-    uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : (filled < 16384) ? 2 : 1;
+    uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : 2;
     if (chunks > free_samples / RING_CHUNK) {
         chunks = free_samples / RING_CHUNK;
     }
@@ -335,6 +335,10 @@ void sound_poll (void) {
     uint32_t enough = (level < 2048) ? 2048 : (level > RING_SAMPLES / 2) ? RING_SAMPLES / 2 : level;
     uint32_t start = TICKS_READ();
     for (uint32_t i = 0; i < chunks; i++) {
+        // With enough music the second chunk can wait if the first one was slow.
+        if (i > 0 && filled >= RING_SAMPLES / 2 && TICKS_SINCE(start) >= TICKS_FROM_MS(3)) {
+            break;
+        }
         // Filling up in one go would cost a frame. But what was played since the last call comes back, or slow frames empty it.
         if (i > 0 && ring_write - ring_read >= enough && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
             break;
