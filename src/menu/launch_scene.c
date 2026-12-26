@@ -75,7 +75,7 @@ void launch_scene_end (void) {
 /** On the black panel of the console. */
 static void draw_percent (const pose_t *console, float progress) {
     float x, y;
-    scene3d_project(console, (vec3_t) { 0, 33.0f, 88.0f }, &x, &y);
+    scene3d_project(console, (vec3_t) { 0, 40.0f, 86.0f }, &x, &y);
     rdpq_text_printf(&(rdpq_textparms_t) { .style_id = STL_DEFAULT, .width = 80, .height = 24, .align = ALIGN_CENTER, .valign = VALIGN_CENTER },
         FNT_DEFAULT, x - 40, y - 12, "%d%%", (int)(progress * 100.0f));
 }

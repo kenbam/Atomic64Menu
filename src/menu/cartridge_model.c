@@ -16,7 +16,7 @@
 #define FRONT_Z         (9.6f)
 #define LIFT            (0.12f)     // Of details above the surface
 #define COLUMNS         (19)
-#define ROWS            (8)
+#define ROWS            (7)
 #define LABEL_X         (28.6f)
 #define LABEL_BOTTOM    (6.5f)
 #define LABEL_TOP       (70.6f)
@@ -24,22 +24,20 @@
 #define SCAN_BOTTOM     (132)       // Line of the bottom edge
 #define CONTACTS        (25)
 
-static const material_t plastic = { .ambient = 0.50f, .diffuse = 0.60f, .shine = 0.30f, .sharpness = 4 };
+static const material_t plastic = { .ambient = 0.50f, .diffuse = 0.60f, .shine = 0.22f, .sharpness = 4 };
 static const vec3_t front = { 0, 0, 1 };
 
-/** North American games in colored plastic without a scan on most cards. The scan is used when there is one. */
+/** North American games that were sold in colored plastic, some of them also in gray. A scan is used first. */
 static const struct {
-    char code[4];
     uint32_t color;
+    const char *codes;
 } colored_games[] = {
-    { "NQC", 0xC02020 }, { "NSL", 0xC02020 }, { "NSU", 0xC02020 },                          // Red
-    { "NTQ", 0xF0B020 }, { "NDO", 0xF0B020 }, { "NJM", 0xF0B020 },                          // Yellow
-    { "NTF", 0x281890 }, { "NWV", 0x281890 },                                               // Blue
-    { "NY2", 0x007848 },                                                                    // Green
-    { "NZS", 0xB09040 },                                                                    // Gold
-    { "NR6", 0x1C1C1E }, { "NRK", 0x1C1C1E }, { "NRO", 0x1C1C1E }, { "NRW", 0x1C1C1E },     // Black
-    { "NSY", 0x1C1C1E }, { "NT2", 0x1C1C1E }, { "NTK", 0x1C1C1E }, { "NW4", 0x1C1C1E },
-    { "NWI", 0x1C1C1E }, { "NWQ", 0x1C1C1E }, { "NWX", 0x1C1C1E }, { "NZO", 0x1C1C1E },
+    { 0xC02020, "NAS NCO NJA NQC NSL NSU" },   // Red
+    { 0xF0B020, "NDO NJM NTQ" },   // Yellow
+    { 0x281890, "NB4 NFL NHT NO7 NTF NWV" },   // Blue
+    { 0x007848, "N32 NAC NBQ NY2" },   // Green
+    { 0xB09040, "NP3 NZS" },   // Gold
+    { 0x1C1C1E, "N2M N3T NAR NAY NCE NFG NJQ NPU NR6 NRK NRO NRW NSY NT2 NTK NW4 NWI NWQ NWX NZO" },   // Black
 };
 
 static surface_point_t half[ROWS * COLUMNS];
@@ -47,8 +45,10 @@ static bool half_ready = false;
 
 
 color_t cartridge_model_get_shell (const char game_code[4]) {
-    for (size_t i = 0; game_code[3] == 'E' && i < sizeof(colored_games) / sizeof(colored_games[0]); i++) {
-        if (memcmp(colored_games[i].code, game_code, 3) == 0) {
+    char code[4] = { game_code[0], game_code[1], game_code[2], '\0' };
+    for (size_t i = 0; code[0] == 'N' && game_code[3] == 'E' && i < sizeof(colored_games) / sizeof(colored_games[0]); i++) {
+        // The spaces between the codes never match, because the code starts with an N and has 3 characters.
+        if (strlen(code) == 3 && strstr(colored_games[i].codes, code)) {
             uint32_t c = colored_games[i].color;
             return RGBA32(c >> 16, (c >> 8) & 0xFF, c & 0xFF, 0xFF);
         }
@@ -72,12 +72,11 @@ static float top_at (float x) {
 /** The front half: from the seam in the middle of the top over the edge and down, from the left side to the right. */
 static void make_half (void) {
     static const float section[(COLUMNS / 2) + 1][2] = {
-        { 58.0f, 0.0f }, { 58.0f, 4.6f }, { 57.4f, 6.9f }, { 55.8f, 8.4f }, { 53.0f, 9.1f },
-        { 44.0f, 9.2f }, { SEAM_X + 0.6f, 9.2f }, { SEAM_X, FRONT_Z }, { 16.0f, FRONT_Z }, { 0.0f, FRONT_Z },
+        { 58.0f, 0.0f }, { 58.0f, 6.9f }, { 57.4f, 8.2f }, { 56.2f, 8.8f }, { 54.6f, 8.9f }, { 45.0f, 8.9f }, { SEAM_X + 0.6f, 8.9f }, { SEAM_X, FRONT_Z }, { 16.0f, FRONT_Z }, { 0.0f, FRONT_Z },
     };
     static const float edge[ROWS][2] = {
         // Distance to the top, part of the depth. After that parts of the height.
-        { 0.0f, 0.0f }, { 0.0f, 0.70f }, { 0.35f, 0.86f }, { 1.2f, 0.96f }, { 2.8f, 1.0f }, { 0.66f, 1.0f }, { 0.33f, 1.0f }, { 0.0f, 1.0f },
+        { 0.0f, 0.0f }, { 0.0f, 0.80f }, { 0.35f, 0.92f }, { 1.1f, 0.985f }, { 2.2f, 1.0f }, { 0.5f, 1.0f }, { 0.0f, 1.0f },
     };
     for (int row = 0; row < ROWS; row++) {
         for (int i = 0; i < COLUMNS; i++) {
@@ -110,56 +109,73 @@ static void circle (const pose_t *pose, float x, float y, float radius, float z,
 }
 
 /** What the front and the back have in common. */
-static void draw_half (const pose_t *pose, color_t shell) {
-    color_t dark = shade(shell, 0.42f), soft = shade(shell, 0.84f), bright = shade(shell, 1.18f);
+static void draw_half (const pose_t *pose, color_t shell, bool close) {
+    color_t dark = shade(shell, 0.62f), soft = shade(shell, 0.86f), bright = shade(shell, 1.14f);
     scene3d_grid(pose, half, COLUMNS, ROWS, shell);
 
+    if (!close) {
+        return;
+    }
     for (int i = 0; i < COLUMNS - 1; i++) {
         // Where the two halves meet
         vec3_t a = half[i].position, b = half[i + 1].position;
         if (b.x > a.x + 0.1f) {
-            scene3d_polygon(pose, (vec3_t[]) { { a.x, a.y + 0.05f, 0.45f }, { b.x, b.y + 0.05f, 0.45f }, { b.x, b.y + 0.05f, 0 }, { a.x, a.y + 0.05f, 0 } },
+            scene3d_polygon(pose, (vec3_t[]) { { a.x, a.y + 0.05f, 0.7f }, { b.x, b.y + 0.05f, 0.7f }, { b.x, b.y + 0.05f, 0 }, { a.x, a.y + 0.05f, 0 } },
                 4, (vec3_t) { 0, 1, 0 }, dark);
         }
     }
 
     for (int side = -1; side <= 1; side += 2) {
-        float x = side * SEAM_X, top = top_at(x), low = x * 1.0f, high = x * 0.971f;
-        // The groove beside the middle part, with light on its far edge
-        scene3d_line(pose, (vec3_t) { low, 0, FRONT_Z + LIFT }, (vec3_t) { high, top - 2.4f, FRONT_Z + LIFT }, 0.9f, front, dark);
-        scene3d_line(pose, (vec3_t) { low + 0.8f, 0, FRONT_Z + LIFT }, (vec3_t) { high + 0.8f, top - 2.4f, FRONT_Z + LIFT }, 0.5f, front, bright);
-        scene3d_line(pose, (vec3_t) { high, top + 0.1f, 7.0f }, (vec3_t) { high, top + 0.1f, 0 }, 0.9f, (vec3_t) { 0, 1, 0 }, dark);
-        scene3d_line(pose, (vec3_t) { high, top - 2.4f, FRONT_Z + LIFT }, (vec3_t) { high, top + 0.1f, 7.0f }, 0.9f, (vec3_t) { 0, 0.7f, 0.7f }, dark);
+        float x = side * SEAM_X, top = top_at(x), low = x, high = x * 0.971f;
+        // The step to the middle part: a soft shadow with a darker line in it, and light on the edge
+        const struct { float x, width; color_t color; } groove[] = { { 0, 2.2f, soft }, { 0, 0.7f, dark }, { 1.3f, 0.5f, bright } };
+        for (int i = 0; i < 3; i++) {
+            float dx = groove[i].x, width = groove[i].width;
+            scene3d_line(pose, (vec3_t) { low + dx, 0, FRONT_Z + LIFT }, (vec3_t) { high + dx, top - 2.4f, FRONT_Z + LIFT }, width, front, groove[i].color);
+            scene3d_line(pose, (vec3_t) { high + dx, top - 2.4f, FRONT_Z + LIFT }, (vec3_t) { high + dx, top + 0.1f, 7.0f }, width, (vec3_t) { 0, 0.7f, 0.7f }, groove[i].color);
+            scene3d_line(pose, (vec3_t) { high + dx, top + 0.1f, 7.0f }, (vec3_t) { high + dx, top + 0.1f, 0 }, width, (vec3_t) { 0, 1, 0 }, groove[i].color);
+        }
 
         // The flat grip at the bottom corner
-        float in = side * 48.5f, out = side * 56.0f, z = 9.2f + LIFT;
-        rectangle(pose, MIN(in, out), 0, MAX(in, out), 21.0f, z, soft);
-        scene3d_line(pose, (vec3_t) { in, 0, z }, (vec3_t) { in, 18.5f, z }, 0.7f, front, dark);
-        scene3d_line(pose, (vec3_t) { in, 18.5f, z }, (vec3_t) { in + (side * 2.0f), 21.0f, z }, 0.7f, front, dark);
-        scene3d_line(pose, (vec3_t) { in + (side * 2.0f), 21.0f, z }, (vec3_t) { out, 21.0f, z }, 0.7f, front, dark);
+        float in = side * 48.5f, out = side * 56.0f, z = 8.9f + LIFT;
+        rectangle(pose, MIN(in, out), 0, MAX(in, out), 21.0f, z, shade(shell, 0.92f));
+        scene3d_line(pose, (vec3_t) { in, 0, z }, (vec3_t) { in, 18.5f, z }, 0.8f, front, dark);
+        scene3d_line(pose, (vec3_t) { in, 18.5f, z }, (vec3_t) { in + (side * 2.0f), 21.0f, z }, 0.8f, front, dark);
+        scene3d_line(pose, (vec3_t) { in + (side * 2.0f), 21.0f, z }, (vec3_t) { out, 21.0f, z }, 0.8f, front, dark);
     }
 }
 
-static void draw_bottom (const pose_t *pose, color_t shell) {
+static void draw_bottom (const pose_t *pose, color_t shell, bool close) {
     const vec3_t down = { 0, -1, 0 };
     #define FLOOR(x0, z0, x1, z1, y, color) scene3d_polygon(pose, \
         (vec3_t[]) { { x0, y, z0 }, { x1, y, z0 }, { x1, y, z1 }, { x0, y, z1 } }, 4, down, color)
-    vec3_t outline[12] = {
-        { -58, 0, -4.6f }, { -55.8f, 0, -8.4f }, { -53, 0, -9.2f }, { 53, 0, -9.2f }, { 55.8f, 0, -8.4f }, { 58, 0, -4.6f },
-        { 58, 0, 4.6f }, { 55.8f, 0, 8.4f }, { 53, 0, 9.2f }, { -53, 0, 9.2f }, { -55.8f, 0, 8.4f }, { -58, 0, 4.6f },
-    };
-    scene3d_polygon(pose, outline, 12, down, shade(shell, 0.9f));
-    FLOOR(-SEAM_X + 1.0f, -7.4f, SEAM_X - 1.0f, 7.4f, -0.1f, RGBA32(0x12, 0x12, 0x14, 0xFF));
-    // The board, with its contacts on both sides
-    FLOOR(-30.0f, -0.9f, 30.0f, 0.9f, -0.2f, RGBA32(0x18, 0x60, 0x38, 0xFF));
-    for (int i = 0; i < CONTACTS; i++) {
-        float x = -28.8f + (i * 2.35f);
-        FLOOR(x, 0.9f, x + 1.5f, 3.4f, -0.2f, RGBA32(0xE8, 0xB0, 0x48, 0xFF));
-        FLOOR(x, -3.4f, x + 1.5f, -0.9f, -0.2f, RGBA32(0xE8, 0xB0, 0x48, 0xFF));
+    // It has the same edge as the two halves
+    const surface_point_t *last = &half[(ROWS - 1) * COLUMNS];
+    surface_point_t plate[2 * COLUMNS];
+    for (int i = 0; i < COLUMNS; i++) {
+        vec3_t p = last[i].position;
+        plate[i] = (surface_point_t) { { p.x, 0, p.z }, down };
+        plate[COLUMNS + i] = (surface_point_t) { { p.x, 0, -p.z }, down };
     }
+    scene3d_grid(pose, plate, COLUMNS, 2, shade(shell, 0.9f));
+
+    // The opening, with a slope around it
+    FLOOR(-SEAM_X, -7.8f, SEAM_X, 7.8f, -0.1f, shade(shell, 0.62f));
+    FLOOR(-SEAM_X + 1.2f, -6.6f, SEAM_X - 1.2f, 6.6f, -0.2f, RGBA32(0x16, 0x16, 0x18, 0xFF));
+    // The board, with its contacts on both sides
+    const color_t gold = RGBA32(0xD0, 0xA0, 0x48, 0xFF), between = RGBA32(0x7C, 0x66, 0x34, 0xFF);
+    for (int side = -1; side <= 1; side += 2) {
+        FLOOR(-29.4f, MIN(side * 0.8f, side * 2.8f), 29.4f, MAX(side * 0.8f, side * 2.8f), -0.3f, between);
+        for (int i = 0; close && i < CONTACTS; i++) {
+            float x = -28.9f + (i * 2.35f);
+            FLOOR(x, MIN(side * 0.8f, side * 2.8f), x + 1.5f, MAX(side * 0.8f, side * 2.8f), -0.4f, gold);
+        }
+    }
+    FLOOR(-30.4f, -0.8f, 30.4f, 0.8f, -0.4f, RGBA32(0x1C, 0x58, 0x36, 0xFF));
     for (int side = -1; side <= 1; side += 2) {
         float x = side * 46.0f;
-        FLOOR(x - 5.0f, -4.0f, x + 5.0f, 4.0f, -0.1f, shade(shell, 0.4f));
+        FLOOR(x - 5.0f, -4.0f, x + 5.0f, 4.0f, -0.1f, shade(shell, 0.62f));
+        FLOOR(x - 4.2f, -3.2f, x + 4.2f, 3.2f, -0.2f, shade(shell, 0.34f));
     }
     #undef FLOOR
 }
@@ -203,15 +219,15 @@ static void draw_label (const pose_t *pose, const cartridge_look_t *look) {
     }
 }
 
-static void draw_back (const pose_t *pose, color_t shell) {
+static void draw_back (const pose_t *pose, color_t shell, bool close) {
     const float z = FRONT_Z + LIFT;
-    color_t dark = shade(shell, 0.62f), ink = RGBA32(0xC8, 0xC8, 0xD0, 0xFF);
+    color_t dark = shade(shell, 0.74f), ink = RGBA32(0xC8, 0xC8, 0xD0, 0xFF);
     // The label with the small print
     rectangle(pose, -38.5f, 14.0f, 38.5f, 51.5f, z, RGBA32(0x50, 0x52, 0x5C, 0xFF));
     rectangle(pose, -36.0f, 45.0f, -30.5f, 49.5f, z, ink);
     rectangle(pose, -28.5f, 47.6f, -10.0f, 49.5f, z, ink);
     rectangle(pose, -28.5f, 45.0f, -12.0f, 46.8f, z, ink);
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; close && i < 9; i++) {
         float y = 40.5f - (i * 2.8f) - (i / 3 * 0.8f);
         rectangle(pose, -36.0f, y, 34.0f - ((i * 23) % 31), y + 0.9f, z, RGBA32(0x94, 0x95, 0xA0, 0xFF));
     }
@@ -242,9 +258,19 @@ void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     }
     scene3d_set_material(&plastic);
     scene3d_begin_plain();
-    draw_bottom(pose, look->shell);
-    draw_half(&back, look->shell);
-    draw_back(&back, look->shell);
-    draw_half(pose, look->shell);
-    draw_label(pose, look);
+    // The reflection is too dark for details, and they flicker when they are seen from the side.
+    bool close = !scene3d_is_mirrored();
+    float facing = scene3d_get_facing(pose, (vec3_t) { 0, 0, 0 }, (vec3_t) { 0, -1, 0 });
+    if (facing > 0.0f) {
+        draw_bottom(pose, look->shell, close && facing > 0.35f);
+    }
+    draw_half(&back, look->shell, close);
+    facing = scene3d_get_facing(&back, (vec3_t) { 0, 0, FRONT_Z }, front);
+    if (facing > 0.0f) {
+        draw_back(&back, look->shell, close && facing > 0.35f);
+    }
+    draw_half(pose, look->shell, close);
+    if (scene3d_get_facing(pose, (vec3_t) { 0, 0, FRONT_Z }, front) > 0.0f) {
+        draw_label(pose, look);
+    }
 }

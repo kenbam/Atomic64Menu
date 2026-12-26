@@ -47,8 +47,12 @@ void scene3d_set_camera (float down, float screen_y);
 /** @brief How everything that follows reflects the light. */
 void scene3d_set_material (const material_t *material);
 
+/** @brief How much a flat side faces the camera: 1 is head on, and below 0 it cannot be seen. */
+float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal);
+
 /** @brief Draw upside down below this height, fading out. As a reflection in a floor. */
 void scene3d_mirror (bool enabled, float floor_y);
+bool scene3d_is_mirrored (void);
 
 /** @brief Fill the screen with a gradient from `top` to `bottom` between two lines. */
 void scene3d_gradient (int y0, int y1, color_t top, color_t bottom);
