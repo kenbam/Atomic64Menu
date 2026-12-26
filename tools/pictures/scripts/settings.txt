@@ -4,7 +4,7 @@ press D 3 10
 press A 3 80
 press D 3 20
 press A 3 20
-record themes 4
+record themes 4 # first 60
 wait 30
 repeat 7
 press D 3 28
