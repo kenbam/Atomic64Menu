@@ -4,8 +4,8 @@
 Turns the clips of tools/emulator/library_test.py --clips into menu/previews/<first digit>/<check code>.clip, which the
 menu plays on the page of a game. Uses the clip with the most movement of each game. Needs numpy.
 
-A file has a header of 512 bytes ("CLP1", then width, height, frame count and frames per second, 16 bit each) and one block
-per frame: 256 colors in RGBA5551, then the pixels, filled up to a multiple of 512 bytes. All numbers are big endian.
+A file has a header of 32 KB ("CLP1", then width, height, frame count and frames per second, 16 bit each) and 16 KB per
+frame: 256 colors in RGBA5551, then the pixels. The number of frames is even. All numbers are big endian.
 """
 import concurrent.futures
 import gzip
@@ -20,7 +20,7 @@ SOURCE = (120, 160)
 CROP = 4                    # Many games leave the edge of the picture black
 WIDTH, HEIGHT = 144, 108    # The size of the box art panel in the menu, a multiple of 8 wide
 FPS = 15
-BLOCK = (512 + WIDTH * HEIGHT + 511) // 512 * 512
+BLOCK = 16 * 1024
 
 
 def resize(frames):
@@ -86,11 +86,11 @@ def convert(folder, name, code, out):
     frames, score = max(clips, key=lambda clip: clip[1])
     if score < 0.2:
         return f'nothing to show: {name}'
-    frames = resize(frames[:, CROP:-CROP, CROP:-CROP].astype(np.float32))
+    frames = resize(frames[:len(frames) // 2 * 2, CROP:-CROP, CROP:-CROP].astype(np.float32))
     path = os.path.join(out, 'menu', 'previews', code[0], code + '.clip')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'wb') as f:
-        f.write(struct.pack('>4s4H', b'CLP1', WIDTH, HEIGHT, len(frames), FPS).ljust(512, b'\0'))
+        f.write(struct.pack('>4s4H', b'CLP1', WIDTH, HEIGHT, len(frames), FPS).ljust(2 * BLOCK, b'\0'))
         for frame in frames:
             f.write(encode(frame))
     return path
