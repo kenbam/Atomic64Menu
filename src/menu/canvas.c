@@ -571,13 +571,14 @@ static void add_segment (int place, int first, int last) {
     }
     area_t all = screen();
     rspq_block_begin();
-    for (int i = first; i < last; i++) {
-        run(&commands[i], &drawn[i].area, &all);
-    }
+    int next = first;
+    do {
+        run(&commands[next], &drawn[next].area, &all);
+    } while (++next < last && memory_is_free(BLOCK_RESERVE));
     draw_batch();
     memmove(&segments[place + 1], &segments[place], (segment_count - place) * sizeof(segments[0]));
     segments[place].first = first;
-    segments[place].last = last;
+    segments[place].last = next;
     segments[place].block = rspq_block_end();
     segment_count++;
 }
@@ -761,6 +762,9 @@ void canvas_show (void) {
         find_damage(&damage, content, count);
         // While the color behind everything changes, a background would only be drawn to be copied once.
         area_t all = screen();
+        if (background_count > 0) {
+            allocate_background();      // Before the pictures of a look take the memory
+        }
         bool is_whole = background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
         bool has_background = !is_whole && update_background();
         // The queue is short, and filling it directly means waiting for the RDP. The old blocks aren't used any more, like the buffer.
@@ -833,6 +837,7 @@ bool canvas_has_background (void) {
 }
 
 surface_t canvas_borrow_background (void) {
+    free_segments();
     rspq_wait();
     surface_t lent = background;
     background = (surface_t) { 0 };
@@ -851,6 +856,7 @@ void canvas_return_background (surface_t lent) {
 
 void canvas_keep_background (bool keep) {
     if (!keep) {
+        free_segments();
         rspq_wait();
         surface_free(&background);
     }
