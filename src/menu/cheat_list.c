@@ -22,6 +22,8 @@
 #define GROUP           "cheats"
 #define KEY_LENGTH      (sizeof("codes_") + 8)
 #define HASH_START      (2166136261u)
+#define LOADER_LINES    (50)    // In one step
+#define LOADER_CHEATS   (20)
 
 /** Reads exactly `digits` hex digits. Codes with placeholders such as "XX" are not usable. */
 static bool parse_hex (const char **p, int digits, uint32_t *out) {
@@ -259,11 +261,27 @@ static void turn_off_what_does_not_fit (cheat_list_t *list) {
     }
 }
 
-cheat_list_t *cheat_list_load (const char *path, const char game_code[4]) {
+struct cheat_loader_s {
+    cheat_list_t *list;
+    char game_code[4];
+    char *line;             // The next one, NULL after the last one
+    cheat_t *cheat;         // The one that the next line may belong to
+    uint32_t *copy;         // For the longest cheat
+    int total, codes;       // Read so far, also of cheats that are left out
+    int finished, sized;    // How many of them
+    int most_codes;
+};
+
+cheat_loader_t *cheat_loader_start (const char *path, const char game_code[4]) {
+    cheat_loader_t *loader = calloc(1, sizeof(*loader));
     cheat_list_t *list = calloc(1, sizeof(*list));
-    if (!list) {
+    if (!loader || !list) {
+        free(loader);
+        free(list);
         return NULL;
     }
+    loader->list = list;
+    memcpy(loader->game_code, game_code, sizeof(loader->game_code));
 
     safe_file_recover(path);
     list->text = read_text(path);
@@ -276,67 +294,104 @@ cheat_list_t *cheat_list_load (const char *path, const char game_code[4]) {
         list->codes = malloc(lines * sizeof(*list->codes));
     }
     if (!list->cheats || !list->codes) {
-        cheat_list_free(list);
+        cheat_loader_free(loader);
         return NULL;
     }
-
-    int total = 0;
-    int codes = 0;
-    cheat_t *cheat = NULL;
     // Some editors put a mark at the start of the file
-    char *first_line = strncmp(list->text, "\xEF\xBB\xBF", 3) == 0 ? list->text + 3 : list->text;
-    for (char *line = first_line, *next; line; line = next) {
-        next = strchr(line, '\n');
-        if (next) {
-            *next++ = '\0';
-        }
+    loader->line = strncmp(list->text, "\xEF\xBB\xBF", 3) == 0 ? list->text + 3 : list->text;
+    return loader;
+}
 
-        char *name, *shown;
-        bool on;
-        line_type_t type = parse_line(line, &list->codes[codes], &name, &shown, &on);
-        if (type == LINE_TEXT) {
-            // A line that is not a code ends a cheat, only a comment may stand in between.
-            char *text = skip_spaces(line);
-            if (*text != '#' && *text != ';' && *text != '/') {
-                cheat = NULL;
-            }
-            continue;
-        }
-
-        // Some files repeat the name for each code.
-        bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0 || is_repeater(&list->codes[codes - 1]));
-        if (!more) {
-            cheat = &list->cheats[total++];
-            *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on, .unnamed = !*name };
-        }
-        // Without one of its codes a cheat does something else
-        cheat->broken = cheat->broken || type == LINE_BROKEN_CODE;
-        cheat->code_count++;
-        codes++;
+static void load_line (cheat_loader_t *loader) {
+    cheat_list_t *list = loader->list;
+    char *line = loader->line;
+    loader->line = strchr(line, '\n');
+    if (loader->line) {
+        *loader->line++ = '\0';
     }
 
-    int most_codes = 0;
-    for (int i = 0; i < total; i++) {
-        if (finish_cheat(&list->cheats[i], list->codes)) {
-            cheat = &list->cheats[list->count++];
-            *cheat = list->cheats[i];
-            most_codes = cheat->code_count > most_codes ? cheat->code_count : most_codes;
+    char *name, *shown;
+    bool on;
+    line_type_t type = parse_line(line, &list->codes[loader->codes], &name, &shown, &on);
+    if (type == LINE_TEXT) {
+        // A line that is not a code ends a cheat, only a comment may stand in between.
+        char *text = skip_spaces(line);
+        if (*text != '#' && *text != ';' && *text != '/') {
+            loader->cheat = NULL;
+        }
+        return;
+    }
+
+    // Some files repeat the name for each code.
+    cheat_t *cheat = loader->cheat;
+    bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0 || is_repeater(&list->codes[loader->codes - 1]));
+    if (!more) {
+        cheat = loader->cheat = &list->cheats[loader->total++];
+        *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = loader->codes, .on = on, .unnamed = !*name };
+    }
+    // Without one of its codes a cheat does something else
+    cheat->broken = cheat->broken || type == LINE_BROKEN_CODE;
+    cheat->code_count++;
+    loader->codes++;
+}
+
+bool cheat_loader_continue (cheat_loader_t *loader) {
+    cheat_list_t *list = loader->list;
+    for (int i = 0; i < LOADER_LINES && loader->line; i++) {
+        load_line(loader);
+    }
+    if (loader->line) {
+        return true;
+    }
+
+    for (int i = 0; i < LOADER_CHEATS && loader->finished < loader->total; i++) {
+        cheat_t *cheat = &list->cheats[loader->finished++];
+        if (finish_cheat(cheat, list->codes)) {
+            loader->most_codes = cheat->code_count > loader->most_codes ? cheat->code_count : loader->most_codes;
+            list->cheats[list->count++] = *cheat;
         }
     }
-    uint32_t *copy = malloc((most_codes + 1) * 2 * sizeof(*copy));
-    if (list->count == 0 || !copy) {
-        free(copy);
-        cheat_list_free(list);
-        return NULL;
+    if (loader->finished < loader->total) {
+        return true;
     }
-    for (int i = 0; i < list->count; i++) {
-        copy_codes(list, &list->cheats[i], copy);
-        list->cheats[i].size = cheats_get_size(copy, game_code);
+
+    if (!loader->copy) {
+        loader->copy = malloc((loader->most_codes + 1) * 2 * sizeof(*loader->copy));
+        return loader->copy && list->count > 0;
     }
-    free(copy);
-    list->space = cheats_get_space(game_code);
-    turn_off_what_does_not_fit(list);
+    for (int i = 0; i < LOADER_CHEATS && loader->sized < list->count; i++) {
+        cheat_t *cheat = &list->cheats[loader->sized++];
+        copy_codes(list, cheat, loader->copy);
+        cheat->size = cheats_get_size(loader->copy, loader->game_code);
+    }
+    return loader->sized < list->count;
+}
+
+cheat_list_t *cheat_loader_finish (cheat_loader_t *loader) {
+    cheat_list_t *list = NULL;
+    if (loader && loader->copy && loader->sized > 0 && loader->sized == loader->list->count) {
+        list = loader->list;
+        loader->list = NULL;
+        list->space = cheats_get_space(loader->game_code);
+        turn_off_what_does_not_fit(list);
+    }
+    cheat_loader_free(loader);
     return list;
+}
+
+void cheat_loader_free (cheat_loader_t *loader) {
+    if (loader) {
+        cheat_list_free(loader->list);
+        free(loader->copy);
+        free(loader);
+    }
+}
+
+cheat_list_t *cheat_list_load (const char *path, const char game_code[4]) {
+    cheat_loader_t *loader = cheat_loader_start(path, game_code);
+    while (loader && cheat_loader_continue(loader)) {
+    }
+    return cheat_loader_finish(loader);
 }
 
 static void make_key (char key[KEY_LENGTH], const char *prefix, uint32_t id) {
