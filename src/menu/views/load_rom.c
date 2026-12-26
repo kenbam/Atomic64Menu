@@ -1803,7 +1803,8 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
         selected = hash;
         selected_at = ui_clock_ticks();
     }
-    if (path && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    // Two pages of text and pictures at once are too much without an Expansion Pak.
+    if (path && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
