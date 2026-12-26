@@ -69,6 +69,7 @@ SRCS = \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
 	menu/canvas.c \
+	menu/strips.c \
 	menu/damage.c \
 	menu/fonts.c \
 	menu/game_name.c \

@@ -12,12 +12,14 @@
 #include "../browser_grid.h"
 #include "../bookkeeping.h"
 #include "../canvas.h"
+#include "../strips.h"
 #include "../cover_pack.h"
 #include "../library_index.h"
 #include "../scene3d.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
+#define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
 #define FREE_MEMORY_MIN     (768 * 1024)    // Other things need memory too
 #define NO_COVER            (1)
@@ -34,6 +36,11 @@ static uint32_t frame = 1;
 static int wanted = -1;             // The first cover that was missing in this frame
 static uint16_t *colors = NULL;     // One of each game of the library, 0 if its cover was not read yet
 static int color_count = 0;
+static bool is_waiting = false;
+
+void look_covers_wait (bool wait) {
+    is_waiting = wait;
+}
 
 void look_step (spring_t *spring, float target, float stiffness, float damping) {
     if (!spring->started) {
@@ -193,10 +200,11 @@ void look_poll (menu_t *menu) {
             }
         }
     }
-    if (wanted >= 0) {
+    if (wanted >= 0 && !is_waiting) {
         load_cover(wanted);
-        wanted = -1;
     }
+    wanted = -1;
+    is_waiting = false;
     frame++;
     look_rows_poll();
     look_text_free(false);
@@ -370,6 +378,15 @@ typedef struct {
 
 static void draw_box (const void *data, const area_t *clip) {
     const draw_box_t *it = data;
+    if (it->cover.buffer && it->yaw == 0 && it->pitch == 0 && it->roll == 0 && strips_can_draw(&it->cover)) {
+        float half_w = it->width / 2, half_h = half_w * it->cover.height / it->cover.width;
+        rdpq_set_mode_standard();
+        rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, 0), (0, 0, 0, 1)));
+        rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_set_prim_color(RGBA32(FRONT_LIGHT, FRONT_LIGHT, FRONT_LIGHT, 255));
+        strips_draw(&it->cover, it->x - half_w, it->y - half_h, it->x + half_w, it->y + half_h);
+        return;
+    }
     const surface_t *image = it->cover.buffer ? &it->cover : NULL;
     float w = image ? image->width : 138, h = image ? image->height : 100;
     float hx = it->width / 480.0f, hy = hx * h / w, hz = hx * 0.17f;

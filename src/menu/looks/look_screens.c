@@ -14,7 +14,8 @@
 
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
-#define ROW_MEMORY_MIN  (1024 * 1024)
+#define RUSH_FRAMES     (6)
+#define ROW_MEMORY_MIN  (512 * 1024)    // What has to be left for other things
 #define ROWS_MAX        (24)
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
@@ -26,6 +27,7 @@
 static spring_t scroll, bar, turn, lift, kick;
 static float still_for;             // Seconds since the selection changed
 static int still_frames;
+static bool is_rushing;             // The button is held
 static int last_selected = -1, last_key = -2;
 static int top;
 
@@ -53,9 +55,11 @@ static void step_motion (int key, int step) {
         lift = (spring_t) { .value = 0.0f, .started = true };
         kick.speed += calm ? step * 5.0f : 0.0f;
         last_key = key;
+        is_rushing = still_frames < RUSH_FRAMES;
         still_for = 0.0f;
         still_frames = 0;
     }
+    is_rushing = is_rushing && still_frames < RUSH_FRAMES;
     look_step(&turn, 0.0f, 180, 18);
     look_step(&lift, 1.0f, 420, 26);
     look_step(&kick, 0.0f, 180, 18);
@@ -258,6 +262,18 @@ static uint32_t get_row_key (const list_row_t *text, bool is_favorite) {
     return (key * 31) + (text->is_folder ? 1 : 0) + (is_favorite ? 2 : 0) + (text->bar > 0 ? 4 : 0);
 }
 
+/** All at once, before the covers take the memory. */
+static void make_row_pictures (int width, int height) {
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    if (row_pictures[0].picture.buffer || heap.total - heap.used < (ROW_PICTURES * width * height * 2) + ROW_MEMORY_MIN) {
+        return;
+    }
+    for (int i = 0; i < ROW_PICTURES; i++) {
+        row_pictures[i].picture = surface_alloc(FMT_RGBA16, width, height);
+    }
+}
+
 /** Returns false if it has to be drawn the normal way. */
 static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     if (!look_active->row_ground.a) {
@@ -273,18 +289,16 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     float x = row->x, y = row->y;
     // With the cover in the picture, the cover itself isn't needed any more.
     bool has_cover = (it && it->has_cover) || look_cover(text->game);
+    static uint32_t last_new = 0;
+    // One of them in a frame if it can wait.
+    if (it && it->has_cover != has_cover && last_new == row_frame) {
+        has_cover = it->has_cover;
+    }
     if (!it || it->has_cover != has_cover) {
+        last_new = row_frame;
         it = it ? it : oldest;
         if (it->used == row_frame) {
             return false;
-        }
-        if (!it->picture.buffer) {
-            heap_stats_t heap;
-            sys_get_heap_stats(&heap);
-            if (heap.total - heap.used < ROW_MEMORY_MIN) {
-                return false;
-            }
-            it->picture = surface_alloc(FMT_RGBA16, row->w, row->h);
         }
         if (!it->picture.buffer || !canvas_begin_picture(&it->picture)) {
             return false;
@@ -336,6 +350,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
     last_selected = selected;
+    look_covers_wait(is_rushing);
 
     if (!folder.is_wanted) {
         folder.path[0] = '\0';
@@ -353,6 +368,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         look->selection(look_area(list->x, list->y + bar.value - from, list->w, height), bar.speed);
     }
     row_frame++;
+    if (look->row_ground.a) {
+        make_row_pictures(list->w, height);
+    }
     frames_without_list = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger.
@@ -396,7 +414,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         char facts[48];
         format_facts(facts, sizeof(facts), info);
         draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail,
-            still_frames < 2 ? "" : library_index_text(info->hook));     // Not all of the text in one frame
+            still_frames < (is_rushing ? RUSH_FRAMES : 2) ? "" : library_index_text(info->hook));     // Not all of the text in one frame
     } else {
         char games[24];
         snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");

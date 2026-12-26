@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "canvas.h"
+#include "strips.h"
 
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
@@ -305,6 +306,10 @@ static void reset_scissor (void) {
 
 static void copy_image (const surface_t *image, int x, int y, const area_t *part) {
     rdpq_set_mode_copy(false);
+    if (strips_can_draw(image)) {
+        strips_copy(image, part, part->x0 - x, part->y0 - y);
+        return;
+    }
     rdpq_tex_blit(image, part->x0, part->y0, &(rdpq_blitparms_t) {
         .s0 = part->x0 - x,
         .t0 = part->y0 - y,
@@ -329,13 +334,34 @@ static void remember (content_t *content, int new_count) {
     memcpy(content->drawn, drawn, new_count * sizeof(drawn_t));
 }
 
+static void draw_fill (const void *arg, const area_t *part);
+
+/** The fill that is all one sees of the background in this area, or -1. It is much faster than copying the background. */
+static int find_plain_fill (const area_t *part, int background_count) {
+    for (int i = background_count - 1; i >= 0; i--) {
+        const area_t *area = &drawn[i].area;
+        area_t common = *area;
+        if (!area_intersect(&common, part)) {
+            continue;
+        }
+        bool covers = memcmp(&common, part, sizeof(common)) == 0;
+        return covers && commands[i].draw == draw_fill ? i : -1;
+    }
+    return -1;
+}
+
 static void draw_damage (const damage_t *damage, int first, int last) {
     for (int i = 0; i < damage->count; i++) {
         const area_t *part = &damage->areas[i];
         check_recording();
         if (first > 0) {
-            rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
-            copy_image(&background, 0, 0, part);
+            int plain = find_plain_fill(part, first);
+            if (plain >= 0) {
+                run(&commands[plain], part, part);
+            } else {
+                rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
+                copy_image(&background, 0, 0, part);
+            }
         }
         for (int j = first; j < last; j++) {
             run(&commands[j], &drawn[j].area, part);

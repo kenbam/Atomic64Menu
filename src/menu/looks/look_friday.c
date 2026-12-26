@@ -39,7 +39,7 @@ static void background (look_screen_t screen) {
     switch (screen) {
         case LOOK_LIST:
             draw_glow(520, 170, 240, 230);
-            look_rect((area_t) { 24, 50, 416, COUNTER_Y }, tray);
+            look_rect((area_t) { 24, 50, 432, COUNTER_Y }, tray);
             break;
         case LOOK_DISCOVER:
             draw_glow(320, 110, 640, 140);
@@ -338,7 +338,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         float s = 1.0f + (0.12f * lift);
         look_box(t->cover, t->color, t->x, t->y + 3 - (h * s / 2), w * s, -0.3f * lift, 0.05f, 0);
     } else {
-        look_box(t->cover, t->color, t->x, t->y - (h / 2), w, t->kick * 0.1f, 0, 0);
+        look_box(t->cover, t->color, t->x, t->y - (h / 2), w, 0, 0, 0);
     }
 }
 
