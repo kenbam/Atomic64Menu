@@ -16,7 +16,7 @@
 
 #define SETTLE_MS       (360)       // Until the cartridge is in front of its slot
 #define MEASURE_MS      (150)       // Of loading, to know how long the rest takes
-#define SURE            (0.8f)      // Of the time that seems to be left. Nothing may disappear while somebody reads it.
+#define SURE            (0.9f)      // Of the time that seems to be left. Nothing may disappear while somebody reads it.
 #define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define LINE_LENGTH     (54)        // Up to 62 fit, but words don't fill the lines
