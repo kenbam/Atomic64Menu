@@ -25,6 +25,8 @@ typedef enum {
     SFX_ENTER,   /**< Sound effect for entering a menu */
     SFX_EXIT,    /**< Sound effect for exiting a menu */
     SFX_SETTING, /**< Sound effect for changing a setting */
+    SFX_INSERT,  /**< A cartridge goes into the slot */
+    SFX_PICKUP,  /**< A game is picked up to look at it */
 } sound_effect_t;
 
 typedef struct {

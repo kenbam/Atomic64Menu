@@ -9,6 +9,7 @@
 
 #include <malloc.h>
 #include <stdio.h>
+#include <sys/stat.h>
 
 #include <libdragon.h>
 
@@ -67,10 +68,12 @@ void clip_player_open (const char *storage_prefix, uint64_t check_code) {
     }
     setbuf(file, NULL);
 
+    struct stat info; // A file that was only copied in part has the wrong size
     if (fread(&header, sizeof(header), 1, file) != 1 || header.magic != CLIP_MAGIC
         || header.width == 0 || header.width % 8 != 0 || header.height == 0
         || PALETTE_SIZE + (header.width * header.height) > FRAME_SIZE
-        || header.frame_count == 0 || header.fps == 0 || header.fps > 60) {
+        || header.frame_count == 0 || header.fps == 0 || header.fps > 60
+        || fstat(fileno(file), &info) != 0 || info.st_size != CHUNK_SIZE + (header.frame_count * FRAME_SIZE)) {
         clip_player_close();
         return;
     }
@@ -172,6 +175,21 @@ void clip_player_draw (int x, int y, int width, int height) {
         .alpha = (MAX(0, MIN(FADE_MS, MIN(elapsed_ms, left_ms))) * 255) / FADE_MS,
     };
     canvas_custom(picture.area, draw_picture, &picture, sizeof(picture));
+}
+
+bool clip_player_is_open (void) {
+    return file != NULL;
+}
+
+bool clip_player_get_picture (surface_t *picture, uint16_t **palette) {
+    if (!file || chunk < 0) {
+        return false;
+    }
+    int in_chunk = frame < 0 ? CHUNK_FRAMES - 1 : frame % CHUNK_FRAMES;
+    uint8_t *data = chunks[shown] + (in_chunk * FRAME_SIZE);
+    *palette = (uint16_t *)data;
+    *picture = surface_make_linear(data + PALETTE_SIZE, FMT_CI8, header.width, header.height);
+    return true;
 }
 
 void clip_player_close (void) {

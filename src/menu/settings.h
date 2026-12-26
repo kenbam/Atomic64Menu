@@ -16,8 +16,8 @@ typedef enum {
     SCREENSAVER_STYLE_GRADIENT = 2,
     SCREENSAVER_STYLE_RANDOM = 3,
     SCREENSAVER_STYLE_ATTRACT = 4,
-    SCREENSAVER_STYLE_PIPES_GL = 5,
-    SCREENSAVER_STYLE_MYSTIFY_GL = 6,
+    SCREENSAVER_STYLE_PIPES_OLD = 5,    /**< Only in older settings files, now SCREENSAVER_STYLE_PIPES */
+    SCREENSAVER_STYLE_MYSTIFY = 6,
 } screensaver_style_t;
 
 /** @brief Settings Structure */
@@ -78,23 +78,17 @@ typedef struct {
     /** @brief Absolute SD path to selected menu music file (empty = auto default) */
     char *bgm_file;
 
-    /** @brief Screensaver style (0=DVD logo, 1=3D pipes, 2=Living Gradient, 3=Random, 4=Attract Mode, 5=GL Pipes, 6=GL Mystify) */
+    /** @brief Screensaver, a screensaver_style_t */
     int screensaver_style;
 
     /** @brief Absolute SD path to selected screensaver logo PNG (empty = auto default) */
     char *screensaver_logo_file;
 
-    /** @brief Use 60 FPS while screensaver is active for smoother animation */
-    bool screensaver_smooth_mode;
-
     /** @brief Idle time before screensaver activates (seconds, 5-300) */
     uint16_t screensaver_wait_seconds;
 
-    /** @brief Screensaver visible-area compensation margins (pixels) */
-    uint8_t screensaver_margin_left;
-    uint8_t screensaver_margin_right;
-    uint8_t screensaver_margin_top;
-    uint8_t screensaver_margin_bottom;
+    /** @brief Turn the DVD logo around inside the border that a CRT hides, not at the edge of the picture */
+    bool screensaver_crt_border;
 
     /** @brief Use an animated bar visualizer instead of static background image */
     bool background_visualizer_enabled;
@@ -104,6 +98,9 @@ typedef struct {
     int background_visualizer_intensity;
     /** @brief Animate selected file-list row text with theme-based rainbow shimmer */
     bool selected_row_shimmer_enabled;
+
+    /** @brief Show boxes and cartridges as 3D objects */
+    bool objects_3d_enabled;
 
     /** @brief Enable Sound effects within the menu */
     bool soundfx_enabled;

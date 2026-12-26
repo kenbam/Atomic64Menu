@@ -56,6 +56,12 @@ SRCS = \
 	menu/cart_load.c \
 	menu/cheat_list.c \
 	menu/clip_player.c \
+	menu/cartridge_model.c \
+	menu/console_model.c \
+	menu/game_model.c \
+	menu/game_viewer.c \
+	menu/launch_scene.c \
+	menu/scene3d.c \
 	menu/cover_pack.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
@@ -79,6 +85,7 @@ SRCS = \
 	menu/name_match.c \
 	menu/native_image.c \
 	menu/path.c \
+	menu/heartbeat.c \
 	menu/perf_trace.c \
 	menu/remote.c \
 	menu/playtime.c \
@@ -91,10 +98,8 @@ SRCS = \
 	menu/screensaver_attract.c \
 	menu/screensaver_dvd.c \
 	menu/screensaver_gradient.c \
-	menu/screensaver_mystify_gl.c \
-	menu/screensaver_pipes_gl_render.c \
-	menu/screensaver_pipes_render.c \
-	menu/screensaver_pipes_state.c \
+	menu/screensaver_mystify.c \
+	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/settings.c \
 	menu/sound.c \
@@ -152,6 +157,8 @@ SOUNDS = \
 	back.wav \
 	enter.wav \
 	error.wav \
+	insert.wav \
+	pickup.wav \
 	settings.wav
 
 IMAGES = \

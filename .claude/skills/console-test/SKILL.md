@@ -36,8 +36,23 @@ reads is often FatFs searching a big folder. `sound` and `usb` also contain wait
 A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
 with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
 
+## When the console goes silent
+
+Silence over USB is no proof of a hang: the test tool may have stopped listening, or a message was lost.
+A build with `FEATURE_PERF_TRACE` writes a heartbeat into the memory of the SC64 once per second. Stop the
+listener, then read it twice, a few seconds apart. This works without help of the N64:
+
+    sc64deployer dump 0x033FF000 32 beat.bin
+
+It has eight numbers: `BEAT`, beats, fields, main loops, the number of the screen, audio underruns, and the status
+registers of the RSP and the RDP. If the main loops go on, the menu runs. If only the fields go on, the menu hangs
+and interrupts still work. `FLAGS="-DNDEBUG -DFEATURE_HEARTBEAT"` adds only the heartbeat to a release build.
+It stops when a game is loaded, because the memory belongs to the game then.
+
 ## Rules
 
 - Never write the firmware of the SC64. Ask first before changing files on its card.
+- Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
+  `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
 - Back up a Controller Pak before a test writes to it.
 - `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.

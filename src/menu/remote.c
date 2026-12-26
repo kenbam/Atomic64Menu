@@ -42,7 +42,7 @@ static joypad_buttons_t pressed;
 /** What happened since the last mark. */
 static struct {
     char name[NAME_LENGTH];
-    uint32_t start;
+    uint32_t start_ms;
     uint32_t last_frame;
     int frames;
     int late;                   // Took longer than one field
@@ -115,12 +115,21 @@ static void send_picture (const char *name) {
     debugf("SHOT %s\n", name);
     usb_write(DATATYPE_HEADER, header, sizeof(header));
     usb_write(DATATYPE_SCREENSHOT, (void *)(0xA0000000 | address), header[1] * header[2] * header[3]);
+    // usb_write stops waiting after 100 ms, and drops all that comes while the picture is still on its way.
+    for (int i = 0; i < 50; i++) {
+        wait_ms(20);
+        debugf("SHOT sent\n");
+        if (!usb_timedout()) {
+            break;
+        }
+    }
     // Sending takes a while, which is not the fault of the menu.
     segment.last_frame = TICKS_READ();
 }
 
 static void end_segment (const char *next) {
-    uint32_t ms = TICKS_TO_MS(TICKS_SINCE(segment.start));
+    // The 32-bit counter only lasts 91 seconds.
+    uint32_t ms = get_ticks_ms() - segment.start_ms;
     int frames = segment.frames ? segment.frames : 1;
     debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu\n", segment.name,
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
@@ -128,7 +137,7 @@ static void end_segment (const char *next) {
         (unsigned long)(sound_get_underruns() - segment.underruns));
     uint32_t now = TICKS_READ();
     memset(&segment, 0, sizeof(segment));
-    segment.start = now;
+    segment.start_ms = get_ticks_ms();
     segment.last_frame = now;
     segment.underruns = sound_get_underruns();
     strcpy(segment.name, next);

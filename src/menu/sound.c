@@ -33,7 +33,7 @@
 #define METER_SAMPLES       (512)
 
 #define SFX_VOICES          (3)
-#define SFX_COUNT           (SFX_SETTING + 1)
+#define SFX_COUNT           (SFX_PICKUP + 1)
 
 typedef struct {
     int16_t *samples;
@@ -51,6 +51,8 @@ static const char *sfx_files[SFX_COUNT] = {
     [SFX_ENTER] = "rom:/enter.wav",
     [SFX_EXIT] = "rom:/back.wav",
     [SFX_SETTING] = "rom:/settings.wav",
+    [SFX_INSERT] = "rom:/insert.wav",
+    [SFX_PICKUP] = "rom:/pickup.wav",
 };
 
 static sfx_t sfx_bank[SFX_COUNT];
@@ -199,7 +201,10 @@ void sound_init (void) {
     music_held = false;
 
     for (int i = 0; i < SFX_COUNT; i++) {
-        sfx_load(&sfx_bank[i], sfx_files[i]);
+        // Two of them are only for the 3D scenes, which need the Expansion Pak.
+        if (is_memory_expanded() || (i != SFX_INSERT && i != SFX_PICKUP)) {
+            sfx_load(&sfx_bank[i], sfx_files[i]);
+        }
     }
 
     sound_initialized = true;

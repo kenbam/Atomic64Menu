@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include <GL/gl_integration.h>
 #include <libdragon.h>
 
 #include "actions.h"
@@ -22,6 +21,7 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "heartbeat.h"
 #include "perf_trace.h"
 #include "remote.h"
 #include "playtime.h"
@@ -81,7 +81,6 @@ static void menu_init (boot_params_t *boot_params) {
     rtc_init();
     rspq_init();
     rdpq_init();
-    gl_init();
     dfs_init(DFS_DEFAULT_LOCATION);
 
     actions_init();
@@ -235,7 +234,6 @@ static void menu_deinit (menu_t *menu) {
 
     sound_deinit();
 
-    gl_close();
     rdpq_close();
     rspq_close();
     rtc_close();
@@ -305,6 +303,7 @@ void menu_run (boot_params_t *boot_params) {
     while (true) {
         menu_frame_counter++;
         perf_trace_poll();
+        heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
         remote_end_step("wait");
 
@@ -319,7 +318,6 @@ void menu_run (boot_params_t *boot_params) {
                 // The press only ends the screensaver.
                 memset(&menu->actions, 0, sizeof(menu->actions));
             }
-            screensaver_apply_fps_limit(menu);
 
             if (screensaver_is_active()) {
                 screensaver_draw(menu, display);

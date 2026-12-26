@@ -25,6 +25,7 @@ static void actions_clear (menu_t *menu) {
     menu->actions.settings = false;
     menu->actions.lz_context = false;
     menu->actions.toggle_view = false;
+    menu->actions.look = false;
 }
 
 static void actions_update_direction (menu_t *menu) {
@@ -123,6 +124,8 @@ static void actions_update_buttons (menu_t *menu) {
         menu->actions.settings = true;
     } else if (pressed.l) {
         menu->actions.lz_context = true;
+    } else if (pressed.z) {
+        menu->actions.look = true;
     }
 }
 
