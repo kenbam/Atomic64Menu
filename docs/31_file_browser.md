@@ -2,7 +2,7 @@
 # Lists, search and Discover
 
 ## The tabs
-Left and right change between Files, History, Favorites, Playtime and Discover. In a grid of covers, use `C-Left` and `C-Right`.
+`C-Left` and `C-Right` change between Files, History, Favorites, Playtime and Discover. In a list, left and right do the same.
 
 - **Files** has everything on the card. `A` opens a folder, a game, a playlist, a ZIP file, a picture, a text or music.
 - **History** lists the games you played last.
