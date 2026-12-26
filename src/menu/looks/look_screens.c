@@ -433,16 +433,22 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
     now = &about;
     draw_about_panel(&look->list_about);
+    // The text comes after the rest: the title one frame later, and the hook after that.
+    static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } text = { .game = -1 };
+    if (now->game < 0 || text.game < 0 || still_frames > 0 || look->art_first) {
+        text.game = now->game;
+        text.has_hook = look->art_first ? about_frames++ > 0 : still_frames >= (is_rushing ? RUSH_FRAMES : 2);
+        strcpy(text.detail, now->detail);
+    }
     if (now->game >= 0) {
-        const library_game_t *info = library_index_get(now->game);
+        const library_game_t *info = library_index_get(text.game);
         char facts[48];
-        look_format_facts(facts, sizeof(facts), now->game);
-        bool shows_hook = look->art_first ? about_frames++ > 0 : still_frames >= (is_rushing ? RUSH_FRAMES : 2);  // Not all of the text in one frame
-        const char *hook = shows_hook ? library_index_text(info->hook) : "";
+        look_format_facts(facts, sizeof(facts), text.game);
+        const char *hook = text.has_hook ? library_index_text(info->hook) : "";
         if (look->name_only_in_row) {
             draw_about(&look->list_about, NULL, "", facts, library_index_text(info->genres), "", hook);
         } else {
-            draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail, hook);
+            draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", text.detail, hook);
         }
     } else {
         char games[24];
