@@ -287,6 +287,12 @@ static bool make_room (void) {
     return false;
 }
 
+static void find_loose_image (menu_t *menu, slot_t *slot, const library_game_t *info) {
+    if (!slot->boxart && !info->is_disk) {
+        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+    }
+}
+
 /** Returns false if it read a cover, or if it needs another frame. One per frame keeps the menu smooth on a slow card. */
 static bool load_cover (menu_t *menu, int game, bool visible) {
     const library_game_t *info = library_index_get(game);
@@ -297,6 +303,9 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
         }
         known->cover = cover_pack_load(library_index_text(info->path));
         known->try_again = !known->cover && !cover_pack_is_missing();
+        if (!known->cover && !known->try_again) {
+            find_loose_image(menu, known, info);
+        }
         return !known->cover;
     }
     if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
@@ -325,8 +334,8 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
         load_failed = true;
         return true;
     }
-    if (!slot->cover && !info->is_disk) {
-        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+    if (!slot->cover) {
+        find_loose_image(menu, slot, info);
     }
     return false;
 }

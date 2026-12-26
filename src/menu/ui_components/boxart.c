@@ -9,6 +9,7 @@
  */
 
 #define _GNU_SOURCE
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -169,8 +170,8 @@ static char *thumbnail_path (const char *image_path) {
     return path;
 }
 
-/** Find the image directory of a game below `base`, preferring its own region. */
-static char *find_directory (const char *storage_prefix, const char *base, const char *game_code) {
+/** Find the image directory of a game below `base`, preferring its own region. After a read error, `failed` is true. */
+static char *find_directory (const char *storage_prefix, const char *base, const char *game_code, bool *failed) {
     char game[8];
     snprintf(game, sizeof(game), "%c/%c/%c", game_code[0], game_code[1], game_code[2]);
 
@@ -193,6 +194,7 @@ static char *find_directory (const char *storage_prefix, const char *base, const
         }
         result = dir_findnext(path_get(path), &info);
     }
+    *failed |= result < -1 && errno != ENOENT;
 
     if (best < sizeof(regions)) {
         path_push(path, (char[]) { regions[best], '\0' });
@@ -239,12 +241,13 @@ static char *resolve_directory (const char *storage_prefix, uint64_t check_code,
         }
     }
 
-    char *directory = find_directory(storage_prefix, MENU_DIR_METADATA, game_code);
+    bool failed = false;
+    char *directory = find_directory(storage_prefix, MENU_DIR_METADATA, game_code, &failed);
     if (!directory) {
-        directory = find_directory(storage_prefix, OLD_BOXART_DIRECTORY, game_code);
+        directory = find_directory(storage_prefix, OLD_BOXART_DIRECTORY, game_code, &failed);
     }
 
-    if (!directory || strlen(directory) < sizeof(directory_cache[0].directory)) {
+    if (!failed && (!directory || strlen(directory) < sizeof(directory_cache[0].directory))) {
         cached_directory_t *entry = &directory_cache[directory_cache_next];
         directory_cache_next = (directory_cache_next + 1) % DIRECTORY_CACHE_SIZE;
         *entry = (cached_directory_t) { .region = game_code[3], .used = true };
