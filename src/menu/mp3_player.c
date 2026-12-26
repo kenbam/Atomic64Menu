@@ -13,6 +13,7 @@
 #include "sound.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
+#include "wav64_file.h"
 
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_ONLY_MP3
@@ -187,7 +188,7 @@ static void mp3player_calculate_duration (int samples) {
  * @brief Initialize the MP3 player mixer.
  */
 void mp3player_mixer_init (void) {
-    mixer_ch_set_limits(SOUND_MP3_PLAYER_CHANNEL, 16, 48000, 0);
+    mixer_ch_set_limits(SOUND_MP3_PLAYER_CHANNEL, 16, MUSIC_FREQUENCY_MAX, 0);
 }
 
 /**

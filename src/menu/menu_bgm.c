@@ -17,15 +17,12 @@
 #include "sound.h"
 #include "utils/fs.h"
 #include "views/views.h"
+#include "wav64_file.h"
 
 #define MENU_BGM_MP3_FILE           "/menu/music/menu.mp3"
 #define MENU_BGM_MP3_FILE_FALLBACK  "/menu/music/bgm.mp3"
 #define MENU_BGM_WAV64_FILE         "/menu/music/menu.wav64"
 #define MENU_BGM_WAV64_FILE_FALLBACK "/menu/music/bgm.wav64"
-
-/** Must match the version checked by wav64_open() and the levels enabled in sound.c. */
-#define WAV64_VERSION               10
-#define WAV64_MAX_COMPRESSION       1
 
 static bool menu_bgm_initialized = false;
 static bool menu_bgm_loaded = false;
@@ -52,21 +49,6 @@ static bool path_has_ext_ci(const char *path, const char *ext) {
         return false;
     }
     return strcasecmp(path + (path_len - ext_len), ext) == 0;
-}
-
-// wav64_open() asserts on files it cannot play, such as those made by an older audioconv64.
-static bool menu_bgm_wav64_supported (const char *path) {
-    char head[6];
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return false;
-    }
-    bool ok = fread(head, 1, sizeof(head), f) == sizeof(head)
-        && memcmp(head, "WV64", 4) == 0
-        && head[4] == WAV64_VERSION
-        && head[5] >= 0 && head[5] <= WAV64_MAX_COMPRESSION;
-    fclose(f);
-    return ok;
 }
 
 static char *menu_bgm_resolve_path (menu_t *menu, const char *file_name) {
@@ -144,7 +126,7 @@ static bool menu_bgm_load_wav64_file (menu_t *menu, const char *file_name) {
         return false;
     }
 
-    if (!menu_bgm_wav64_supported(resolved)) {
+    if (wav64_file_check(resolved) != MP3PLAYER_OK) {
         debugf("Menu BGM: unsupported wav64, convert it again: %s\n", resolved);
         free(resolved);
         return false;
