@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../look.h"
 #include "../png_decoder.h"
 #include "../sound.h"
 #include "../ui_clock.h"
@@ -80,7 +81,7 @@ static void picture_decoded (png_err_t err, surface_t *image, void *data) {
         ui_components_background_replace_image_temporary(image);
         return;
     }
-    if (err == PNG_ERR_OUT_OF_MEM && !made_room) {
+    if (err == PNG_ERR_OUT_OF_MEM && (look_make_room() || !made_room)) {
         ui_components_background_hide();
         made_room = true;
         shown = -1;
@@ -247,4 +248,5 @@ void view_background_picker_deinit (menu_t *menu) {
     }
     free(names);
     names = NULL;
+    look_made_room();
 }

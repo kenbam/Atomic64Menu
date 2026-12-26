@@ -41,7 +41,7 @@ void look_poll (menu_t *menu);
 /**
  * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
  *
- * Try again after each call. The first one frees what comes back by itself, the next one also the pictures of the look.
+ * Try again after each call. The first one frees what comes back by itself, such as the covers of the grid, the next one also the pictures of the look.
  *
  * @return false if there is nothing left to free.
  */
