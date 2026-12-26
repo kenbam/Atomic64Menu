@@ -77,8 +77,11 @@ static area_t screen (void) {
     return (area_t) { 0, 0, display_get_width(), display_get_height() };
 }
 
+/** Without may_alias the compiler can leave out what was just stored in the struct. */
+typedef uint32_t __attribute__((may_alias)) word_t;
+
 static uint32_t hash_words (uint32_t hash, const void *bytes, size_t size) {
-    const uint32_t *words = bytes;
+    const word_t *words = bytes;
     for (size_t i = 0; i < size / 4; i++) {
         hash = (hash ^ words[i]) * 0x9E3779B1;
         hash ^= hash >> 15;
