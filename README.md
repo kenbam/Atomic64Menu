@@ -1,6 +1,6 @@
 # A menu for the SummerCart64
 
-Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions.
+Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
 
 It only works with the [SummerCart64](https://summercart64.dev). For another flashcart, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
 
@@ -29,6 +29,20 @@ Folders are lists with clean names, or a grid of covers with `Z`. [More about li
 | Playtime | A playlist with its own theme |
 | --- | --- |
 | <img src="docs/images/playtime.webp" alt="Games sorted by playtime, with a bar behind each name."> | <img src="docs/images/playlist.webp" alt="A playlist of racing games in pink and purple."> |
+
+## The cartridge counts your playtime
+
+Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64) for the SummerCart64. No other menu we looked at does this.
+
+The cartridge counts the seconds of a game, and every 15 seconds it stores the count in memory that doesn't need the console's power. The next time you turn the N64 on, the menu asks for the count and adds it to the right game. At most the last 15 seconds are missing.
+
+The firmware is optional. With the original firmware the menu only knows when a game started and when the menu came back. Press reset and wait for the menu before you switch off, and the time is right. If you switch off in the middle of a game, the time runs until you turn the N64 on again, even if that is the next day.
+
+- **Get it:** [v2.20.3-playtime-timer.1](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) from April 2026. It is a pre-release, made from the original firmware 2.20.2 and later changes to it.
+- **Install it:** over USB, with the [official instructions](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). Make the backup that they describe. You go back the same way, with the file of the [official release](https://github.com/Polprzewodnikowy/SummerCart64/releases). The setup tool for the SD card never touches the firmware.
+- **USB counts too:** the cartridge also gets power from a USB cable. If you switch off in a game and leave the cable connected, it goes on counting.
+
+[More about history and playtime](docs/31_file_browser.md#history-and-playtime)
 
 ## Start it
 
@@ -107,13 +121,12 @@ The menu comes without games, without emulators, and without the startup program
 
 ## What to know before
 
-- **Playtime** counts until the menu starts again, because the SummerCart64 can't tell the menu when the console went off. Press reset and wait for the menu before you turn it off, and the time is right. [More about playtime](docs/31_file_browser.md#history-and-playtime)
 - **Cheats** are made for one version of a game. The wrong code can crash it.
 - **The pictures here** come from an emulator, frame by frame, with a made-up history.
 
 ## Thank you
 
-[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
+[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu), the menu that this one is based on. The [firmware that counts playtime](https://github.com/kenbam/SummerCart64) is the SummerCart64 firmware with a change by [kenbam](https://github.com/kenbam). [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
 
 These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
 
