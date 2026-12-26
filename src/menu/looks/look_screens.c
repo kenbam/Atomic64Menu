@@ -446,7 +446,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         row->is_folder = false;
         get_row(arg, i, row);
     }
-    static list_row_t art, about;       // Next to the list
+    static list_row_t art = { .game = -1 }, about = { .game = -1 };     // Next to the list
     static int about_frames = 0;
     const list_row_t *now = &rows[selected - first];
     look_cover(now->game);      // This one first
@@ -462,8 +462,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         look_into_folder();
     }
     folder.is_wanted = false;
-    if (!look->art_first) {
-        art = about = *now;
+    if (!look->art_first || frames_without_list > 1) {
+        art = about = *now;     // Also in the first frame of the list
     } else if (!is_rushing) {
         // The art comes in one frame and the text, which takes a while to lay out, in the ones after it.
         art = *now;
