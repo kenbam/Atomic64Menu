@@ -64,8 +64,9 @@ void view_browser_deinit(menu_t *menu);
  * @param menu Pointer to the menu structure.
  * @param picker What the file is for.
  * @param directory Folder to start in, created if it is missing.
+ * @param current The file in use, selected if it is in that folder. NULL or empty for none.
  */
-void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory);
+void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory, const char *current);
 
 /** @brief Open the search from any tab. Closing it goes back there. An action of a context menu. */
 void view_browser_open_search(menu_t *menu, void *arg);

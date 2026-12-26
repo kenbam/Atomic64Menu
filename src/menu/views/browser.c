@@ -308,7 +308,7 @@ static void browser_close_picker(menu_t *menu, menu_mode_t next_mode) {
     menu->next_mode = next_mode;
 }
 
-void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory) {
+void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory, const char *current) {
     path_t *root = path_init(menu->storage_prefix, (char *)directory);
     directory_create(path_get(root));
 
@@ -326,6 +326,15 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     }
     path_free(menu->browser.select_file);
     menu->browser.select_file = NULL;
+    size_t length = strlen(directory);
+    if (current && strncasecmp(current, directory, length) == 0 && current[length] == '/') {
+        path_t *file = path_init(menu->storage_prefix, (char *)current);
+        if (file && file_exists(path_get(file))) {
+            menu->browser.select_file = file;
+        } else {
+            path_free(file);
+        }
+    }
     path_free(menu->browser.picker_root);
     menu->browser.picker_root = path_clone(root);
     path_free(menu->browser.directory);
