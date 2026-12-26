@@ -41,6 +41,7 @@ Up and down change the row, left and right the game, and `A` opens it. `R` adds 
 - **Continue playing**: the games you played last.
 - **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off, and `L` picks others.
 - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
+- **Came out in December**, or whatever month it is: other games each day. This needs the clock to be set.
 - **Forgotten favorites**: favorites, and games with more than half an hour of playtime, that you have not played for two months.
 
 Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one. Games in the playlists of the

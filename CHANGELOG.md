@@ -5,7 +5,7 @@
 For the SummerCart64. An Expansion Pak is worth having, and the parts that need one say so.
 
 - **Find a game**
-	- Discover suggests what to play: the last game, four games for tonight, games you never started, and favorites you forgot. It counts the controllers that are plugged in.
+	- Discover suggests what to play: the last game, four games for tonight, games you never started, games that came out in this month, and favorites you forgot. It counts the controllers that are plugged in.
 	- The search covers the whole card and matches while you type. When one game is left, it is selected and `A` opens it.
 	- Folders are lists with clean names, or grids of covers.
 	- History, favorites and playtime. They stay with a game when you move or rename its file.
@@ -17,7 +17,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **The page of a game**
 	- A description, players, year, trivia, how long you have played, and pictures of the box and the cartridge.
-	- `Z` picks up the box or the cartridge in 3D. The back and the sides of the box are scans, if you want the 170 MB on your card.
+	- `Z` picks up the box or the cartridge in 3D. Turn the box around for a fact about the game. The back and the sides of the box are scans, if you want the 170 MB on your card.
 	- The game loads while its page is open. The cartridge slides into an N64 while you wait for the rest.
 	- Scanned manuals, page by page.
 
@@ -40,7 +40,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **How it looks and sounds**
 	- Three looks for the whole menu, Friday Night, Atomic and Poster. 13 color themes, background pictures, visualizers, and your own music.
-	- Five screensavers: 3D Pipes, Attract Mode, Living Gradient, Mystify, and DVD Logo.
+	- Five screensavers: 3D Pipes, Attract Mode, Living Gradient, Mystify, and DVD Logo. Attract Mode asks now and then which game is in the box.
 	- Up to 60 fps.
 	- Hold `Z` while you turn the N64 on for a safe start, if a look, a picture or a song stops the menu.
 

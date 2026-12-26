@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "discover_shelves.h"
 #include "library_check.h"
@@ -14,11 +15,22 @@
 #define CONTINUE_GAMES          (8)
 #define TONIGHT_GAMES           (4)
 #define MUCH_PLAYED_SECONDS     (30 * 60)
+#define MONTH_GAMES_MIN         (4)
+#define CLOCK_SET_YEAR          (2020)
 #define FORGOTTEN_AFTER_SECONDS (60 * 24 * 60 * 60)
 
 static bool shelf_contains (const shelf_t *shelf, int game) {
     for (int i = 0; shelf && i < shelf->count; i++) {
         if (library_index_get(shelf->games[i])->best == library_index_get(game)->best) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool shelves_contain (const shelf_t *const *shelves, int count, int game) {
+    for (int i = 0; i < count; i++) {
+        if (shelf_contains(shelves[i], game)) {
             return true;
         }
     }
@@ -131,7 +143,7 @@ static void shelf_add_random (shelf_t *shelf, uint8_t *weights, int games, uint3
     }
 }
 
-shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const shelf_t *skip_too) {
+shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
     if (!weights) {
@@ -140,7 +152,7 @@ shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
         if (game->best == i && !library_check_is_missing(i) && game->players_min <= players && game->players_max >= players
-            && !shelf_contains(skip, i) && !shelf_contains(skip_too, i)) {
+            && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
         }
     }
@@ -149,7 +161,7 @@ shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const
     return shelf;
 }
 
-shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *skip) {
+shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
     if (!weights) {
@@ -157,12 +169,37 @@ shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_
     }
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
-        if (game->best == i && !library_check_is_missing(i) && played[i].seconds < DISCOVER_PLAYED_SECONDS && !shelf_contains(skip, i)) {
+        if (game->best == i && !library_check_is_missing(i) && played[i].seconds < DISCOVER_PLAYED_SECONDS
+            && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
         }
     }
     shelf_add_random(&shelf, weights, SHELF_GAMES_MAX, seed, false);
     free(weights);
+    return shelf;
+}
+
+shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count) {
+    shelf_t shelf = {0};
+    struct tm *today = localtime(&now);
+    uint8_t *weights = calloc(library_index_count(), 1);
+    if (!weights || !today || today->tm_year < CLOCK_SET_YEAR - 1900) {
+        free(weights);
+        return shelf;
+    }
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        const library_facts_t *facts = library_index_get_facts(i);
+        if (facts && facts->month == today->tm_mon + 1 && game->best == i && !library_check_is_missing(i)
+            && !shelves_contain(skip, skip_count, i)) {
+            weights[i] = game->suggest;
+        }
+    }
+    shelf_add_random(&shelf, weights, SHELF_GAMES_MAX, (today->tm_year * 366) + today->tm_yday, false);
+    free(weights);
+    if (shelf.count < MONTH_GAMES_MIN) {
+        shelf.count = 0;
+    }
     return shelf;
 }
 
