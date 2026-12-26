@@ -103,9 +103,10 @@ typedef struct {
     int game;               /**< In the library, or -1 */
     const char *title;
     const char *played;     /**< "Played 3d ago, 12 h" */
-    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time */
+    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time. NULL if they aren't known */
     bool is_favorite;
     const char *chosen;     /**< "Virtual pak 2" */
+    const char *genre, *text;   /**< For what is not in the library, can be NULL */
     const surface_t *art;   /**< NULL for the cover from the library */
     bool is_photo;          /**< The art is not the front of the box */
     const char *const *buttons;

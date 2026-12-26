@@ -699,6 +699,9 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
 /** The last play sessions, at the end of the box. Returns their height. */
 static int draw_sessions (const box_t *box, const char *sessions) {
     const look_t *look = look_active;
+    if (!sessions) {
+        return 0;
+    }
     int count = 0;
     for (const char *at = sessions; (at = strchr(at, '\n')) != NULL; at++) {
         count++;
@@ -736,8 +739,9 @@ static int draw_sessions (const box_t *box, const char *sessions) {
 component_rect_t look_draw_game (const look_game_t *game) {
     const look_t *look = look_active;
     char facts[48] = "", kind[128] = "";
-    const char *hook = "", *played = game->played;
-    char genre[24] = "";
+    const char *hook = game->text ? game->text : "", *played = game->played;
+    char genre[24];
+    snprintf(genre, sizeof(genre), "%s", game->genre ? game->genre : "");
     if (game->game >= 0) {
         const library_game_t *info = library_index_get(game->game);
         const char *genres = library_index_text(info->genres), *developer = library_index_text(info->developer);
