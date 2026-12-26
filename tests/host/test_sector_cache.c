@@ -16,6 +16,7 @@ static uint8_t cartridge[(2 * 1024 + 64) * 1024];
 static uint8_t other_memory[16 * SECTOR];
 static int commands = 0;
 static bool fail_writes = false;
+static int fail_until_wait = 0;     // Every read fails until the cache has waited this often
 
 #define WITHIN(p, a) ((const uint8_t *)(p) >= (a) && (const uint8_t *)(p) < (a) + sizeof(a))
 #define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
@@ -78,6 +79,12 @@ static void background_load_forget_all (void) {
 static void background_load_card_written (LBA_t sector, UINT count) {
 }
 
+static void wait_ms (unsigned long ms) {
+    if (fail_until_wait > 0) {
+        fail_until_wait--;
+    }
+}
+
 static bool is_memory_expanded (void) {
     return true;
 }
@@ -92,7 +99,7 @@ DSTATUS __real_disk_initialize (BYTE drive) {
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     assert(dma_count == 0 && !background_runs);
     commands++;
-    if (sector + count > CARD_SECTORS || (sector <= BAD_SECTOR && BAD_SECTOR < sector + count)) {
+    if (fail_until_wait > 0 || sector + count > CARD_SECTORS || (sector <= BAD_SECTOR && BAD_SECTOR < sector + count)) {
         memset(buffer, 0xEE, SECTOR);
         return RES_ERROR;
     }
@@ -255,5 +262,16 @@ int main (void) {
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
+
+    // Reads that fail for a moment are tried again.
+    for (int count = 1; count <= 64; count += 63) {
+        __wrap_disk_initialize(0);
+        fail_until_wait = 2;
+        assert(__wrap_disk_read(0, buffer, 200, count) == RES_OK && memcmp(buffer, card[200], count * SECTOR) == 0);
+        __wrap_disk_initialize(0);
+        fail_until_wait = 3;
+        assert(__wrap_disk_read(0, buffer, 200, count) == RES_ERROR);
+        fail_until_wait = 0;
+    }
     return 0;
 }

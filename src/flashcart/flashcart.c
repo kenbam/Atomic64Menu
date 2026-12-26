@@ -500,5 +500,11 @@ flashcart_err_t flashcart_set_setting_u32 (uint32_t id, uint32_t value) {
     if (!flashcart->set_setting_u32) {
         return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
     }
+#ifdef FEATURE_PERF_TRACE
+    // The next menu would count the time after a stopped test as playtime.
+    if (sector_cache_is_read_only()) {
+        return FLASHCART_OK;
+    }
+#endif
     return flashcart->set_setting_u32(id, value);
 }

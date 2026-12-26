@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -174,6 +175,10 @@ static void handle_result (int result) {
         config_names_finish(folder.names);
         folder.state = COMPLETE;
     } else {
+        debugf("CARD folder %s failed after %d files: %s\n", folder.path, (int)folder.count, strerror(errno));
+        if (folder.info.d_cookie) {
+            directory_close((void *)folder.info.d_cookie);     // libdragon leaves it open after an error
+        }
         free_entries();
         folder.state = FAILED;
     }
