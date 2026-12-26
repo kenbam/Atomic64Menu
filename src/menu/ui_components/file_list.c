@@ -22,7 +22,7 @@ static menu_font_style_t selected_shimmer_style(void) {
     static const menu_font_style_t cycle[] = {
         STL_RED, STL_ORANGE, STL_YELLOW, STL_GREEN, STL_BLUE, STL_DEFAULT
     };
-    if (!selected_row_shimmer_enabled) {
+    if (!selected_row_shimmer_enabled || look_has_steady_rows()) {
         return STL_DEFAULT;
     }
     return cycle[(ui_clock_ticks() / 4) % (sizeof(cycle) / sizeof(cycle[0]))];
@@ -167,7 +167,7 @@ void ui_components_list_draw_empty(const char *text) {
 }
 
 void ui_components_list_draw_letter(char letter, int top, int count, int selected) {
-    if (look_is_screen(LOOK_LIST)) {
+    if (look_is_screen(LOOK_LIST) || (look_is_screen(LOOK_GRID) && look_draws_whole_grid())) {
         look_draw_letter(letter);
         return;
     }

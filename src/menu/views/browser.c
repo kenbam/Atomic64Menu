@@ -2466,10 +2466,15 @@ static bool has_picture (void *arg, int index) {
     return false;
 }
 
+static int get_grid_game (void *arg, int index) {
+    entry_t *entry = &((menu_t *)arg)->browser.list[index];
+    return browser_entry_is_game(entry) ? entry->game : -1;
+}
+
 static browser_grid_list_t get_grid (menu_t *menu) {
     return (browser_grid_list_t) {
         .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
-        .get_row = browser_entry_get_row, .get_path = get_grid_path,
+        .get_row = browser_entry_get_row, .get_path = get_grid_path, .get_game = get_grid_game,
         .has_picture = menu->browser.playlist ? NULL : has_picture, .arg = menu,
     };
 }
@@ -2864,9 +2869,10 @@ static void draw_letter (menu_t *menu, int top) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    if (!browser_search_is_active() && !view_browser_is_grid(menu)) {
-        look_begin_screen(LOOK_LIST);
-        if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
+    bool use_grid = view_browser_is_grid(menu);
+    if (!browser_search_is_active()) {
+        look_begin_screen(use_grid ? LOOK_GRID : LOOK_LIST);
+        if (!use_grid && menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
             char *path = browser_entry_path(menu, menu->browser.selected);
             look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name, path ? folder_list_get_count(path) : -1);
             free(path);
@@ -2894,8 +2900,6 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
-    bool use_grid = view_browser_is_grid(menu);
-
     if (browser_search_is_active()) {
         browser_search_draw(menu);
     }
@@ -2903,7 +2907,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (!browser_search_is_active() && use_grid) {
         browser_grid_list_t grid = get_grid(menu);
         browser_grid_draw(&grid);
-        draw_letter(menu, 24);     // Below the name
+        draw_letter(menu, look_is_screen(LOOK_GRID) ? 0 : 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
             ui_components_list_draw_empty(get_empty_text(menu));
