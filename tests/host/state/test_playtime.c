@@ -53,14 +53,16 @@ int main (void) {
     playtime_start_session(&db, "sd:/a.z64", 1700000100);
     CHECK(tracker[1] == 1 && tracker[2] != 0);
     tracker[3] = 50;
+    uint32_t session;
     fill_card("playtime.ini");
     playtime_load(&db);
-    playtime_finalize_active(&db, 1700000200);
+    playtime_finalize_active(&db, 1700000200, &session);
     CHECK(tracker[3] == 50);
     playtime_load(&db);
     CHECK(db.entries[0].total_seconds == 100);
-    CHECK(playtime_finalize_active(&db, 1700000200));
-    CHECK(!playtime_finalize_active(&db, 1700000200));
+    CHECK(playtime_finalize_active(&db, 1700000200, &session) && session == 50);
+    CHECK(!playtime_finalize_active(&db, 1700000200, &session));
+    CHECK(session == 0);
     playtime_load(&db);
     CHECK(tracker[1] == 0 && db.entries[0].total_seconds == 150);
 
@@ -88,6 +90,12 @@ int main (void) {
         playtime_start_session(&db, path, 1700000300);
     }
     CHECK(db.count == 4096);
+
+    // Remove one in the middle and the last one.
+    playtime_remove(&db, playtime_get(&db, "sd:/7.z64"));
+    playtime_remove(&db, playtime_get(&db, "sd:/new1.z64"));
+    CHECK(db.count == 4094 && db.dirty && !playtime_get(&db, "sd:/7.z64") && !playtime_get(&db, "sd:/new1.z64"));
+    CHECK(playtime_get(&db, "sd:/8.z64") && playtime_get(&db, "sd:/6.z64") && playtime_get(&db, "sd:/new0.z64"));
 
     playtime_free(&db);
     free(first);

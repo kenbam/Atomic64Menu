@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds and runs the host tests with address and undefined behavior checks.
 set -e
+# No crash dumps from tests that fail
+prlimit --core=1:1 --pid $$ 2>/dev/null || true
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -47,3 +49,7 @@ python3 tests/host/test_make_library_index.py
 echo "ok test_make_library_index"
 python3 tests/host/test_make_cheat_files.py
 echo "ok test_make_cheat_files"
+python3 tests/host/test_make_manuals.py
+echo "ok test_make_manuals"
+python3 tests/host/test_choose_cheats.py
+echo "ok test_choose_cheats"

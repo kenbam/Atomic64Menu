@@ -18,6 +18,7 @@ typedef enum {
     BOOKKEEPING_TYPE_EMPTY, /**< Empty item */
     BOOKKEEPING_TYPE_ROM, /**< ROM item */
     BOOKKEEPING_TYPE_DISK, /**< Disk item */
+    BOOKKEEPING_TYPE_EMULATED, /**< Game for an emulator */
 } bookkeeping_item_types_t;
 
 /** @brief Bookkeeping item structure */
@@ -93,5 +94,8 @@ int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *pr
  * @param selection The index of the favorite item to remove.
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection);
+
+/** @brief Remove a game from the history. `selection` is its index. */
+void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection);
 
 #endif /* BOOKKEEPING_H__ */

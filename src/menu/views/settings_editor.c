@@ -10,6 +10,7 @@
 #include "../menu_files.h"
 #include "../settings.h"
 #include "../path.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -68,7 +69,7 @@ static void set_menu_music_file_auto (menu_t *menu, void *arg) {
 }
 
 static void open_menu_music_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/menu/music");
+    view_browser_pick(menu, BROWSER_PICKER_MENU_BGM, "/menu/music", menu->settings.bgm_file);
 }
 
 static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
@@ -95,7 +96,7 @@ static void set_screensaver_crt_border_type (menu_t *menu, void *arg) {
 }
 
 static void open_screensaver_logo_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/menu/screensavers");
+    view_browser_pick(menu, BROWSER_PICKER_SCREENSAVER_LOGO, "/menu/screensavers", menu->settings.screensaver_logo_file);
 }
 
 static void set_text_panel_enabled_type (menu_t *menu, void *arg) {
@@ -289,14 +290,24 @@ static component_context_menu_t set_bgm_enabled_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_music_file_selection (menu_t *menu) {
+    return menu->settings.bgm_file && menu->settings.bgm_file[0] ? 1 : 0;
+}
+
 static component_context_menu_t set_menu_music_file_context_menu = {
+    .get_default_selection = get_music_file_selection,
     .list = {
         {.text = "Automatic", .action = set_menu_music_file_auto },
         {.text = "Choose a file...", .action = open_menu_music_picker },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_logo_file_selection (menu_t *menu) {
+    return menu->settings.screensaver_logo_file && menu->settings.screensaver_logo_file[0] ? 1 : 0;
+}
+
 static component_context_menu_t set_screensaver_logo_file_context_menu = {
+    .get_default_selection = get_logo_file_selection,
     .list = {
         {.text = "DVD logo", .action = set_screensaver_logo_file_auto },
         {.text = "Choose a picture...", .action = open_screensaver_logo_picker },
@@ -631,8 +642,18 @@ static void set_default_directory_top (menu_t *menu, void *arg) {
     settings_save_soon();
 }
 
-static component_context_menu_t set_default_directory_context_menu = { .list = {
-    {.text = "Use the top folder", .action = set_default_directory_top },
+static void open_start_folder_picker (menu_t *menu, void *arg) {
+    view_browser_pick(menu, BROWSER_PICKER_START_FOLDER, "/", menu->settings.default_directory);
+}
+
+static int get_default_directory_selection (menu_t *menu) {
+    const char *path = menu->settings.default_directory;
+    return path && strcmp(path, "/") != 0 ? 1 : 0;
+}
+
+static component_context_menu_t set_default_directory_context_menu = { .get_default_selection = get_default_directory_selection, .list = {
+    {.text = "Top folder", .action = set_default_directory_top },
+    {.text = "Choose a folder...", .action = open_start_folder_picker },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -646,20 +667,25 @@ static void open_clock (menu_t *menu, void *arg) {
 }
 
 static const char *get_clock (menu_t *menu) {
-    static char text[24];
+    static char text[32];
     struct tm *now = menu->current_time >= 0 ? localtime(&menu->current_time) : NULL;
-    return now && strftime(text, sizeof(text), "%b %d, %I:%M %p", now) > 0 ? text : "No clock";
+    if (!now) {
+        return "No clock";
+    }
+    time_text_date(now, false, text, sizeof(text));
+    return text;
 }
 
 static const char *get_background (menu_t *menu) {
     static char name[40];
     const char *file = menu->settings.background_file;
-    if (!ui_components_background_has_image()) {
+    if (!ui_components_background_exists()) {
         return "None";
     }
     if (!file || !file[0]) {
         return "Your own";
     }
+    file = file_basename((char *)file);
     const char *extension = strrchr(file, '.');
     snprintf(name, sizeof(name), "%.*s", extension ? (int)(extension - file) : (int)strlen(file), file);
     return name;
@@ -846,6 +872,9 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
 }
 
 static void reset_settings (menu_t *menu) {
+    if (!view_background_picker_keep_own(menu, false)) {
+        return;
+    }
     settings_reset(&menu->settings);
     ui_components_background_remove();
     menu_apply_settings(menu);

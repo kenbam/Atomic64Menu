@@ -152,6 +152,13 @@ void playtime_free (playtime_db_t *db) {
     db->count = 0;
 }
 
+void playtime_remove (playtime_db_t *db, playtime_entry_t *entry) {
+    playtime_entry_free(entry);
+    db->count--;
+    memmove(entry, entry + 1, (&db->entries[db->count] - entry) * sizeof(*entry));
+    db->dirty = true;
+}
+
 static bool playtime_grow(playtime_db_t *db, uint32_t count) {
     if (count <= db->count) {
         return true;
@@ -388,7 +395,8 @@ void playtime_save_if_dirty (playtime_db_t *db) {
     }
 }
 
-bool playtime_finalize_active (playtime_db_t *db, time_t now) {
+bool playtime_finalize_active (playtime_db_t *db, time_t now, uint32_t *session) {
+    *session = 0;
     if (!db || now < 0) {
         return false;
     }
@@ -412,6 +420,7 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
                 }
                 entry->total_seconds += (uint64_t)seconds;
                 entry->last_session_seconds = (uint64_t)seconds;
+                *session = seconds;
                 entry->last_played = (int64_t)now;
                 playtime_push_recent_session(entry, (uint64_t)seconds, (int64_t)now);
                 changed = true;
@@ -434,6 +443,7 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
                 uint64_t delta = (uint64_t)(now - entry->active_start);
                 entry->total_seconds += delta;
                 entry->last_session_seconds = delta;
+                *session = delta;
                 playtime_push_recent_session(entry, delta, (int64_t)now);
                 changed = true;
             }

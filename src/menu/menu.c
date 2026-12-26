@@ -23,6 +23,7 @@
 #include "look.h"
 #include "menu_files.h"
 #include "manual_pages.h"
+#include "manuals.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
@@ -167,10 +168,11 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time);
+    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time, &menu->after_game_seconds);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
+    manuals_init(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
     save_history_init(menu->storage_prefix);
@@ -480,6 +482,7 @@ void menu_run (boot_params_t *boot_params) {
         remote_end_step("usb");
         if (display != NULL) {
             // Last, while the CPU has nothing to do. The game comes first.
+            view_manual_viewer_poll(menu);
             if (!rom_preload_poll()) {
                 cover_pack_poll();
             }

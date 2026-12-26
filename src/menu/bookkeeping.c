@@ -7,6 +7,7 @@
 #include <libdragon.h>
 
 #include "bookkeeping.h"
+#include "game_type.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
@@ -70,8 +71,12 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
         
         snprintf(buf, sizeof(buf), "%d_type", i);
         list[i].bookkeeping_type = mini_get_int(ini, group, buf, BOOKKEEPING_TYPE_EMPTY);
-        if (list[i].bookkeeping_type != BOOKKEEPING_TYPE_ROM && list[i].bookkeeping_type != BOOKKEEPING_TYPE_DISK) {
+        if (list[i].bookkeeping_type > BOOKKEEPING_TYPE_EMULATED) {
             list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMPTY;
+        } else if (list[i].bookkeeping_type == BOOKKEEPING_TYPE_ROM && game_type_is_emulated(path_get(list[i].primary_path))) {
+            // Favorites were saved like this before.
+            list[i].bookkeeping_type = BOOKKEEPING_TYPE_EMULATED;
+            list[i].game_id[0] = '\0';
         }
         bookkeeping_item_fill_game_id(&list[i]);
     }
@@ -243,6 +248,14 @@ static void bookkeeping_move_items_up(bookkeeping_item_t *list, int start, int e
     } while(true);
 }
 
+static void remove_item(bookkeeping_t *bookkeeping, bookkeeping_item_t *list, int count, int selection) {
+    if (list[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
+        bookkeeping_move_items_up(list, selection, count - 1);
+        bookkeeping_clear_item(&list[count - 1], false);
+        bookkeeping_save(bookkeeping);
+    }
+}
+
 /**
  * @brief Insert a bookkeeping item at the top of the list.
  * 
@@ -341,10 +354,10 @@ int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *pr
  * @param selection Index of the item to remove.
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
-    if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        bookkeeping_move_items_up(bookkeeping->favorite_items, selection, FAVORITES_COUNT - 1);
-        bookkeeping_clear_item(&bookkeeping->favorite_items[FAVORITES_COUNT - 1], false);
-        bookkeeping->favorite_changes++;
-        bookkeeping_save(bookkeeping);
-    }
+    remove_item(bookkeeping, bookkeeping->favorite_items, FAVORITES_COUNT, selection);
+    bookkeeping->favorite_changes++;
+}
+
+void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection) {
+    remove_item(bookkeeping, bookkeeping->history_items, HISTORY_COUNT, selection);
 }

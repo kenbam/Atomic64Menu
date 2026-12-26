@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds and runs the host tests for saved state. Needs gcc and src/libs/mini.c.
 set -e
+# No crash dumps from tests that fail
+prlimit --core=1:1 --pid $$ 2>/dev/null || true
 cd "$(dirname "$0")/../../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -21,7 +23,7 @@ run() {
 run test_ini_file
 run test_settings src/menu/settings.c
 run test_playtime src/menu/playtime.c
-run test_bookkeeping src/menu/bookkeeping.c src/menu/path.c
+run test_bookkeeping src/menu/bookkeeping.c src/menu/game_type.c src/menu/path.c
 run test_disk_pairs src/menu/disk_pairs.c
 run test_manual_pages src/menu/manual_pages.c
 run test_emulator_save src/menu/emulator_save.c
@@ -33,10 +35,14 @@ run test_pak_io $pak
 run test_pak_backup $pak
 # The simulated power cuts jump out of functions, which leaks.
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
-run test_rom_info src/menu/rom_info.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c src/suspend/tested_games.c
+run test_rom_info src/menu/rom_info.c src/menu/game_type.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c src/suspend/tested_games.c
 run test_cheat_list src/menu/cheat_list.c
 run test_cheat_order src/menu/cheat_list.c src/menu/cheat_order.c
 run test_browser_history src/menu/browser_history.c
 run test_read_ahead src/menu/read_ahead.c
 run test_folder_list src/menu/folder_list.c
+run test_time_text src/menu/time_text.c
 run test_wav64_file src/menu/wav64_file.c
+run test_manual_cache -I tests/host/mock src/menu/manual_file.c
+run test_manual_viewer -I tests/host/mock src/menu/path.c -lm
+run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c

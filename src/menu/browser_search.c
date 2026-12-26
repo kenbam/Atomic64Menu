@@ -13,6 +13,7 @@
 
 #include "actions.h"
 #include "browser_entry.h"
+#include "browser_grid.h"
 #include "browser_search.h"
 #include "discover_shelves.h"
 #include "fonts.h"
@@ -22,6 +23,7 @@
 #include "look.h"
 #include "name_match.h"
 #include "sound.h"
+#include "time_text.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "utils/fs.h"
@@ -359,6 +361,7 @@ static void leave(menu_t *menu) {
 }
 
 void browser_search_open(menu_t *menu, menu_mode_t opened_from) {
+    browser_grid_leave(NULL);
     search_active = true;
     return_mode = opened_from;
     in_results = false;
@@ -473,7 +476,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     snprintf(row->text, sizeof(row->text), "%s", library_index_text(game->title));
     game_name_get_version(file_basename((char *)path), row->note, sizeof(row->note));
     library_index_tell_apart(results[index], false, row->note, sizeof(row->note));
-    ui_components_list_format_date(row->detail, sizeof(row->detail), playtime ? playtime->last_played : 0, menu->current_time);
+    time_text_days_ago(playtime ? playtime->last_played : 0, menu->current_time, row->detail, sizeof(row->detail));
 }
 
 static void draw_text(menu_font_style_t style, rdpq_align_t align, int y, const char *text) {

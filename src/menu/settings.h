@@ -51,8 +51,6 @@ typedef struct {
 
     /** @brief For START_ON_LAST_TAB, as numbered in start_tab.c */
     int last_tab;
-    /** @brief The game that an emulator started, until the menu is back. These games have no playtime. */
-    char *emulator_game;
 
     /** @brief Default directory to navigate to when menu loads */
     char *default_directory;
@@ -63,8 +61,8 @@ typedef struct {
     /** @brief Show saves folder in file browser */ 
     bool show_saves_folder;
 
-    /** @brief Show games as covers in the browser */
-    bool grid_view;
+    /** @brief List or covers, see list_view.h */
+    int list_view;
 
     /** @brief Browser sort mode (0=custom, 1=A-Z, 2=Z-A) */
     int browser_sort_mode;

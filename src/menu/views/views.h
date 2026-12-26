@@ -64,8 +64,9 @@ void view_browser_deinit(menu_t *menu);
  * @param menu Pointer to the menu structure.
  * @param picker What the file is for.
  * @param directory Folder to start in, created if it is missing.
+ * @param current The file in use, selected if it is in that folder. NULL or empty for none.
  */
-void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory);
+void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory, const char *current);
 
 /** @brief Open the search from any tab. Closing it goes back there. An action of a context menu. */
 void view_browser_open_search(menu_t *menu, void *arg);
@@ -131,6 +132,12 @@ void view_text_viewer_init(menu_t *menu);
  * @param display Pointer to the display surface.
  */
 void view_text_viewer_display(menu_t *menu, surface_t *display);
+
+/** @brief Open a manual from the current view, which B leads back to. Takes over the path. */
+void view_manual_viewer_open (menu_t *menu, path_t *path);
+
+/** @brief Read the pages that are needed next. Call it at the end of each frame. */
+void view_manual_viewer_poll (menu_t *menu);
 
 /**
  * @brief Initialize the manual viewer view.
@@ -282,8 +289,12 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
  *
  * @param path The selected game, or NULL.
+ * @param wait Something else has to be read first. What is prepared for this game stays.
  */
-void view_load_rom_prepare_selected(menu_t *menu, const char *path);
+void view_load_rom_prepare_selected(menu_t *menu, const char *path, bool wait);
+
+/** @brief Look for a game of the history or the favorites that was moved. Can take seconds. Returns false if it is gone. */
+bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item);
 
 /**
  * @brief Write what a button starts, such as "Play with mod and 1 cheat".
@@ -401,8 +412,27 @@ void view_background_picker_init(menu_t *menu);
 void view_background_picker_display(menu_t *menu, surface_t *display);
 void view_background_picker_deinit(menu_t *menu);
 
+/**
+ * @brief Call it before another background, or none, takes the place of the one in use.
+ *
+ * Keeps the one in use as "Your own" if it could not be chosen again otherwise.
+ *
+ * @param in_any_folder A PNG outside of /menu/backgrounds is enough to choose it again.
+ * @return false if it could not be kept. Then leave it in use.
+ */
+bool view_background_picker_keep_own(menu_t *menu, bool in_any_folder);
+
+/** @brief Whether the open folder or playlist has something to show as covers. */
+bool view_browser_can_be_grid(menu_t *menu);
+
+/** @brief Whether the open folder or playlist is shown as covers. */
+bool view_browser_is_grid(menu_t *menu);
+
 /** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
 void view_history_select(const char *path);
+
+/** @brief When one of these lists opens next, say that the selected game is gone from the card. */
+void view_history_say_missing(void);
 
 void view_playtime_init(menu_t *menu);
 
@@ -495,6 +525,12 @@ void view_extract_file_display(menu_t *menu, surface_t *display);
  * @param error_message Error message to be displayed.
  */
 void menu_show_error(menu_t *menu, char *error_message);
+
+/** For errors that more than one screen shows. */
+#define ERROR_TEXT_GAME_MISSING "This game is no longer on the SD card.\n\nCopy it to the card to play it."
+#define ERROR_TEXT_CARD_READ    "The SD card can't be read.\n\nTurn the N64 off, take the card out, put it back in, and try again."
+#define ERROR_TEXT_CARD_FULL    "The choice can't be saved.\n\nThe SD card may be full."
+#define ERROR_TEXT_MEMORY       "There is not enough memory.\n\nTurn the N64 off and on again."
 
 /** @} */ /* view */
 

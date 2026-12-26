@@ -16,7 +16,6 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
-#include "image_bands.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -102,6 +101,7 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
+    BROWSER_PICKER_START_FOLDER = 3,
 } browser_picker_t;
 
 typedef struct {
@@ -132,6 +132,7 @@ typedef struct {
 
     time_t current_time;
     bool after_game;                    /**< A game ran before this start of the menu */
+    uint32_t after_game_seconds;        /**< How long */
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;
@@ -150,7 +151,6 @@ typedef struct {
         bool options;
         bool settings;
         bool lz_context;
-        bool toggle_view;
         bool look;
     } actions;
 
@@ -178,6 +178,7 @@ typedef struct {
         rom_info_t rom_info;
         path_t *disk_path;          /**< Disk to open, NULL for the selected file of the browser */
         disk_slots_t disk_slots;
+        path_t *emulated_path;      /**< Game to open for an emulator */
         int32_t load_history_id;
         int32_t load_favorite_id;
         menu_mode_t back_mode;
@@ -191,22 +192,8 @@ typedef struct {
     } load_pending;
 
     struct {
-        path_t *directory;
-        path_t *pages_directory;
-        path_t *zoom_pages_directory;
+        path_t *path;           // A file, or the folder of an older manual
         menu_mode_t return_mode;
-        int32_t page_count;
-        int32_t current_page;
-        int32_t zoom_level;
-        int32_t max_zoom_level;
-        int32_t loaded_page;
-        int32_t load_count;
-        bool has_zoom_pages;
-        bool loaded_zoomed;
-        float pan_x;
-        float pan_y;
-        image_bands_t *image;
-        char title[ROM_METADATA_NAME_LENGTH];
     } manual;
 } menu_t;
 

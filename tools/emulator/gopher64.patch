@@ -1202,10 +1202,20 @@ index 2823aef..4be3321 100644
          while j < count {
              let mut i = 0;
 diff --git a/src/device/si.rs b/src/device/si.rs
-index 2e19f1a..f75fccb 100644
+index 2e19f1a..530e28a 100644
 --- a/src/device/si.rs
 +++ b/src/device/si.rs
-@@ -135,6 +135,10 @@ pub fn dma_event(device: &mut device::Device) {
+@@ -65,6 +65,9 @@ fn dma_read(device: &mut device::Device) {
+ 
+ fn dma_write(device: &mut device::Device, pif_addr: u32) {
+     let addr = dram_addr(device);
++    if addr < 0x400 {
++        crate::testrig::low_read(device, "SI", addr as u32, device::pif::PIF_RAM_SIZE as u32);
++    }
+     let (transfer, cycles) = if let Some((source_offset, ram)) =
+         device::pif::dma_write_target(&mut device.pif, pif_addr)
+     {
+@@ -135,6 +138,10 @@ pub fn dma_event(device: &mut device::Device) {
          Transfer::Write => device::pif::process_ram(device),
          Transfer::WriteRom => {}
      }

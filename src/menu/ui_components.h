@@ -286,6 +286,12 @@ void ui_components_title_draw(const char *text);
  */
 void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
+/** @brief Show a short text instead of the date and time, for some seconds from when it is drawn first. */
+void ui_components_actions_bar_set_note(const char *text);
+
+/** @brief Draw this text on a screen of a look that has no date and time. Nothing if there is none. */
+void ui_components_actions_bar_note_draw(void);
+
 /** @brief Draw the date and time in the middle of the actions bar. Nothing without a clock. */
 void ui_components_actions_bar_clock_draw(time_t now);
 
@@ -314,6 +320,10 @@ void ui_components_background_remove(void);
 /** @brief Check once if the user's own background could not be saved. */
 bool ui_components_background_save_failed(void);
 bool ui_components_background_has_image(void);
+/** @brief Check if the user has a background on the card, even if it could not be loaded. */
+bool ui_components_background_exists(void);
+/** @brief Move the file of the user's own background to the pictures in `folder`. False if it is still in its place. */
+bool ui_components_background_move_to(const char *folder);
 /** @brief Check if the user's own background is shown, not one of a playlist. */
 bool ui_components_background_is_main(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);
@@ -404,9 +414,6 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
 /** @brief Show a letter next to the scroll bar of a list, to find something while it scrolls fast. `top` is the space above the list. */
 void ui_components_list_draw_letter(char letter, int top, int count, int selected);
 
-/** @brief Write how long ago something was, like "3d ago". Empty if `date` is 0. */
-void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_t now);
-
 /**
  * @brief Context menu structure.
  */
@@ -468,6 +475,7 @@ typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */
+    bool try_again; /**< The card could not be read, or there was not enough memory */
 } component_boxart_t;
 
 /**
@@ -480,6 +488,25 @@ typedef struct component_boxart {
  * @return Pointer to the initialized box art component, or NULL when there is no image.
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+
+/** @brief After ui_components_boxart_init returned NULL: the card could not be read or the queue was full, so there may be an image. */
+bool ui_components_boxart_try_later(void);
+
+/**
+ * @brief Find the box art of a game for an emulator and start loading it.
+ *
+ * It has the name of the game: `Game.png` next to `Game.nes`, or /menu/metadata/nes/Game.png.
+ *
+ * @param places Where to look, some of BOXART_PLACES. Looking for a file reads the whole folder, so the grid looks in one per frame.
+ */
+component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path, int places);
+
+#define BOXART_NEXT_TO_GAME     (3)     /**< The PNG and its .nimg */
+#define BOXART_IN_METADATA      (12)
+#define BOXART_PLACES           (BOXART_NEXT_TO_GAME | BOXART_IN_METADATA)
+
+/** @brief Whether another image can wait to be loaded. Without room, ui_components_boxart_init finds none. */
+bool ui_components_boxart_has_room(void);
 
 /**
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.

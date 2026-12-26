@@ -120,7 +120,7 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
             "Open Older saves and put one back, or try to start the game again.\n\n"
             "If this comes back, let a PC check the SD card for errors.";
-        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart didn't accept the way to start.";
+        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart can't start this.\n\nTurn the N64 off and on again.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
         case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "The 64DD system file can't be read.\n\nCopy it to the SD card again.";
@@ -129,11 +129,11 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_EMU_LOAD_FAIL: return "The emulator can't be read from the SD card.\n\nCopy it to /menu/emulators again.";
         case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "The game can't be read from the SD card.\n\nCopy it to the SD card again.";
         case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "The saves folder can't be created.\n\nThe SD card may be full.";
-        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs an Expansion Pak.";
+        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs an Expansion Pak.\n\nTurn the N64 off to put one in.";
         case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart can't do this.";
         case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the SD card.\n\nChoose another one in Cheats and mods.";
         case CART_LOAD_ERR_MOD_FAIL: return "The mod can't be read or is damaged.\n\nCopy it to the SD card again.";
-        default: return "Something went wrong.";
+        default: return "The game can't be started.\n\nTurn the N64 off and on again.";
     }
 }
 
@@ -437,13 +437,6 @@ static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_ty
     }
 }
 
-static path_t *get_emulated_rom_path (menu_t *menu) {
-    if (menu->browser.entry->path) {
-        return path_init(menu->storage_prefix, strip_fs_prefix(menu->browser.entry->path));
-    }
-    return path_clone_push(menu->browser.directory, menu->browser.entry->name);
-}
-
 /** These games have no header that is the same for all systems, so take the size and the start of the file. */
 static bool get_emulated_rom_id (const char *path, char *out, size_t size) {
     uint8_t *start = malloc(EMULATED_ROM_ID_BYTES);
@@ -469,7 +462,7 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
         return false;
     }
     save->size = flashcart_get_save_size(type);
-    path_t *path = get_emulated_rom_path(menu);
+    path_t *path = path_clone(menu->load.emulated_path);
     bool ok = get_emulated_rom_id(path_get(path), save->game, sizeof(save->game));
     path_ext_replace(path, "sav");
     if (menu->settings.use_saves_folder) {
@@ -480,32 +473,26 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
     return ok;
 }
 
+/** Name of the file in /menu/emulators. */
+const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
+    switch (emu_type) {
+        case CART_LOAD_EMU_TYPE_NES: return "neon64bu.rom";
+        case CART_LOAD_EMU_TYPE_SNES: return "sodium64.z64";
+        case CART_LOAD_EMU_TYPE_GAMEBOY: return "gb.v64";
+        case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: return "gbc.v64";
+        case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT: return "smsPlus64.z64";
+        case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF: return "Press-F.z64";
+    }
+    return "";
+}
+
 static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
 
-    switch (emu_type) {
-        case CART_LOAD_EMU_TYPE_NES:
-            path_push(path, "neon64bu.rom");
-            break;
-        case CART_LOAD_EMU_TYPE_SNES:
-            path_push(path, "sodium64.z64");
-            break;
-        case CART_LOAD_EMU_TYPE_GAMEBOY:
-            path_push(path, "gb.v64");
-            break;
-        case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
-            path_push(path, "gbc.v64");
-            break;
-        case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            path_push(path, "smsPlus64.z64");
-            break;
-        case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
-            path_push(path, "Press-F.z64");
-            break;
-    }
+    path_push(path, (char *)cart_load_get_emulator_file(emu_type));
 
     if (!file_exists(path_get(path))) {
         path_free(path);
@@ -520,7 +507,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
 
     path_free(path);
 
-    path = get_emulated_rom_path(menu);
+    path = path_clone(menu->load.emulated_path);
 
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_SNES:
