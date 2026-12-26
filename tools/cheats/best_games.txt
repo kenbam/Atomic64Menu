@@ -78,12 +78,11 @@ Infinite Health
 Infinite Air
 Infinite Eggs
 Infinite Red Feathers
-Infinite Gold Feathers
-! Access All Moves = All Moves
-Press L To Levitate = Hold L to Float Up
+Infinite Golden Feathers = Infinite Gold Feathers
+Hold L to Float Up
 
 [C2E9AA9A475D70AA] Banjo-Tooie
-Monsters dont Hurt Banjo = Monsters Don't Hurt Banjo
+Monsters don't Hurt Banjo = Monsters Don't Hurt Banjo
 Infinite Energy, Banjo and Kazooie = Infinite Health
 Infinite Air
 Infinite Eggs, Feathers, All Items = Infinite Eggs, Feathers and Items
@@ -109,7 +108,6 @@ Infinite Coins, Chunky
 ! All 99 Balloons
 ! All Keys
 ! All Amulets
-! All Trophies
 ! All Levels Completely Finished = All Levels Finished
 Enable All Cheats = All Cheats in the Game's Menu
 
@@ -245,18 +243,6 @@ All Guns In Chest = All Guns in the Item Box
 Quick Save Access = Save Anywhere
 Quick Chest Access = Open the Item Box Anywhere
 
-[4DD7ED5474F9287D] Shadows of the Empire
-Infinite Lives, All Levels = Infinite Lives
-All Stages, Infinite Health = Infinite Health
-Infinite Missiles, All Levels = Infinite Missiles
-Infinite Jet Pack, All Stages = Infinite Jet Pack
-All Stages, Lasers Never Overheat = Lasers Never Overheat
-Infinite Seeker Ammo, All Stages = Infinite Seekers
-Infinite Pulse Ammo, All Stages = Infinite Pulse Ammo
-Infinite Flame Ammo, All Stages = Infinite Flame Ammo
-Infinite Stunner Ammo, All Stages = Infinite Stunner Ammo
-Infinite Disruptor Ammo, All Stages = Infinite Disruptor Ammo
-
 [72F703986556A98B] Episode I Racer
 Always 1st = Always First Place
 No Damage
@@ -330,7 +316,6 @@ Infinite Continues, Juno = Infinite Continues
 
 [83F33AA9A901D40D] Mortal Kombat Trilogy
 Infinite Time
-Infinite Run, Player 1
 Max Aggressor, Player 1 = Aggressor Always Full, Player 1
 Unlock Secret = Secret Options
 
