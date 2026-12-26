@@ -231,7 +231,7 @@ static bool find_best (poster_block_t *best, const char *name, float width, floa
     for (int breaks = 0; words.count > 0 && breaks < 1 << (words.count - 1); breaks++) {
         float widths[POSTER_LINES], used = width;
         const int lines = __builtin_popcount(breaks) + 1;
-        if (lines > POSTER_LINES || !get_widths(widths, &words, breaks)) {
+        if (lines > POSTER_LINES || (lines > 1 && height <= size_max) || !get_widths(widths, &words, breaks)) {
             continue;
         }
         float high = get_height(widths, lines, used, size_max);
