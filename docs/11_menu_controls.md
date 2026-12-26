@@ -8,7 +8,8 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 | Up and down | Choose. `C-Up` and `C-Down` move by a page. |
 | `C-Left` and `C-Right` | Change the tab. In a list, left and right do the same. |
 | `Start` | Search, settings, Controller Pak, virtual paks, and information about the menu, the flashcart and the console. |
-| `R` | More about the selected file: favorites, covers, sorting, the folder to start in, delete, and file details. |
+| `R` | More about the selected file: favorites, sorting, the folder to start in, delete, and file details. |
+| `Z` | A list or a grid of covers. In the grid, left and right move to the next cover. |
 | `L` | A random game from this folder. In the top folder it comes from the whole library. |
 
 | On the page of a game | |
@@ -16,6 +17,7 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 | `A` | Play. |
 | `Start` | Cheats and mods. For a game with a 64DD expansion disk, `Start` plays both together. |
 | `Z` | See the box and the cartridge in 3D. |
+| `L` | The manual, if there is one. |
 | `R` | Options: favorites, similar games, older saves, virtual paks, TV, save and CIC type. |
 | Left and right | More pictures, if there are any. |
 

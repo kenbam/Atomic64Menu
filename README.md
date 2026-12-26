@@ -18,7 +18,7 @@ It only works with the [SummerCart64](https://summercart64.dev). For another fla
 
 <p align="center"><img src="docs/images/search.webp" width="640" alt="Typing M, A, R on the letters of the search. The list below shrinks to the Mario games."></p>
 
-Folders are lists with clean names, or a grid of covers. [More about lists and search](docs/31_file_browser.md)
+Folders are lists with clean names, or a grid of covers with `Z`. [More about lists and search](docs/31_file_browser.md)
 
 | A folder as a list | The same folder as covers |
 | --- | --- |
@@ -68,7 +68,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 | --- | --- |
 | <img src="docs/images/saves.webp" alt="Six older saves of a game with their dates."> | <img src="docs/images/pak.webp" alt="Three saves on a Controller Pak with their sizes."> |
 
-<!-- Manuals: here when work-manuals is merged. docs/images/manual.webp and docs/21_game_manuals.md -->
+**Manuals** open with `L` on the page of a game, while the music goes on. The setup tool makes them from scans you have, or from a public set. [About manuals](docs/21_game_manuals.md)
 
 ## Make it yours
 

@@ -145,6 +145,8 @@ def read_playlists(card):
     for name, path in names.items():
         with open(path, encoding='utf-8-sig', errors='replace') as f:
             lines = [line.strip().replace('\\', '/') for line in f]
+        if '# Made by make_manuals.py' in lines:
+            continue        # It has every game with a manual
         keys = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
         codes = [re.match(r'#SC64_GAME=((?:\w{4},)*\w{4})(?!\S)', line, re.I) for line in lines]
         lists[name] = keys, {code[:3].upper() for match in codes if match for code in match[1].split(',')}

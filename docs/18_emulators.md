@@ -14,6 +14,11 @@ their own and are not part of the menu. Put them in `/menu/emulators` on the SD 
 
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
-The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page.
+The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page and choose **Older saves**.
 
 These games are in the history and the favorites, have a playtime and start from there like N64 games.
+
+### Covers
+Put a PNG with the name of the game file next to the game, or in the folder of `menu/metadata` with its ending. For `Mega Man 2 (USA).nes` that is `Mega Man 2 (USA).png`, or `menu/metadata/nes/Mega Man 2 (USA).png`. It can have up to 158x158 pixels.
+
+The folders are `nes`, `sfc`, `smc`, `gb`, `gbc`, `sms`, `gg`, `sg` and `chf`.

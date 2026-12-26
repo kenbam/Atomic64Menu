@@ -125,6 +125,29 @@ static void test_file (void) {
     assert(strcmp(library_index_text(library_index_get(position[DISK_CODE])->title), "Expansion Kit") == 0);
 }
 
+/** The best suggestion is the last. Games with the same title count once. */
+static void test_folder (void) {
+    write_index(0);
+    assert(loads());
+    for (int i = KART_USA; i <= ZELDA; i++) {
+        games[position[i]].title = games[position[i]].path;
+    }
+    games[position[SHOOTER]].title = games[position[SHOOTER_2]].title;
+    uint16_t found[8];
+    assert(library_index_find_in_folder("sd:/usa", found, 8) == 5);
+    assert(found[4] == position[ZELDA] && found[3] == position[KART_USA] && found[2] == position[SHOOTER_2]
+        && found[1] == position[RACER] && found[0] == position[PUZZLE]);
+    assert(library_index_find_in_folder("/USA", found, 2) == 2 && found[1] == position[ZELDA] && found[0] == position[KART_USA]);
+    assert(library_index_find_in_folder("sd:/US", found, 8) == 0);
+
+    library_folders_t folders = library_index_find_folders("sd:/");
+    assert(library_folders_have(&folders, "usa") && !library_folders_have(&folders, "US") && !library_folders_have(&folders, ""));
+    free(folders.names);
+    folders = library_index_find_folders("sd:/USA");
+    assert(!library_folders_have(&folders, "USA"));
+    free(folders.names);
+}
+
 /** The same path as the page of a game writes to the playtime. */
 static void test_paths (void) {
     write_index(0);
@@ -448,6 +471,7 @@ int main (void) {
     make_index();
     test_file();
     test_paths();
+    test_folder();
     test_damaged_files();
     test_shelves();
     test_tell_apart();

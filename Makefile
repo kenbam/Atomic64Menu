@@ -83,12 +83,13 @@ SRCS = \
 	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
+	menu/game_check.c \
 	menu/game_type.c \
 	menu/time_text.c \
 	menu/hdmi.c \
-	menu/image_bands.c \
 	menu/library_check.c \
 	menu/game_texts.c \
+	menu/list_view.c \
 	menu/library_index.c \
 	menu/library_roll.c \
 	menu/looks/list_window.c \
@@ -98,7 +99,10 @@ SRCS = \
 	menu/looks/look_friday.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
+	menu/manual_cache.c \
+	menu/manual_file.c \
 	menu/manual_pages.c \
+	menu/manuals.c \
 	menu/menu.c \
 	menu/menu_files.c \
 	menu/browser_entry.c \

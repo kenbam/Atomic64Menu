@@ -22,7 +22,9 @@ A game shows its title. The version or region follows in gray, and the folder wh
 To take a file out of a ZIP, open the ZIP, open the file in it and press `A` again.
 
 ## Covers
-Press `R` and choose **Show covers** in any folder or playlist with games. The menu remembers it. `C-Up` and `C-Down` move by a page.
+Press `Z` for a grid of covers, and again for the list. This works in Files, History, Favorites and Playtime, and the menu remembers it. `C-Up` and `C-Down` move by a page.
+
+Folders and games without a cover show their name. A folder with few covers stays a list. A playlist can ask for one or the other, until you press `Z` for the first time.
 
 The grid is fast when the card has `menu/covers.pack`. Without the file it still works, but it reads each ROM and picture separately.
 The setup tool makes this file too. Run it again after adding games or box art.

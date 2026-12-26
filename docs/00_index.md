@@ -12,6 +12,7 @@
 - [Playlists](./20_playlists.md)
 - [Cheats](./13_datel_cheats.md)
 - [Mods and translations](./14_rom_patches.md)
+- [Manuals](./21_game_manuals.md)
 - [Saves](./23_saves.md)
 - [Controller Paks](./15_controller_paks.md)
 - [64DD disks](./17_64dd.md)
