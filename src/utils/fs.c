@@ -284,6 +284,16 @@ bool file_create(const char *path) {
     return f_open(&file, strip_fs_prefix((char *)path), FA_WRITE | FA_CREATE_NEW) == FR_OK && f_close(&file) == FR_OK;
 }
 
+bool file_clear(const char *path) {
+    FIL file;
+    const char *path_fat = strip_fs_prefix((char *)path);
+    if (f_open(&file, path_fat, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+        return f_close(&file) == FR_OK;
+    }
+    f_unlink(path_fat);
+    return file_create(path);
+}
+
 bool file_delete(const char *path) {
     return f_unlink(strip_fs_prefix((char *)path)) == FR_OK;
 }

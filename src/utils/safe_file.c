@@ -32,7 +32,7 @@ FILE *safe_file_open (const char *path) {
     FILE *f = NULL;
     if (safe_file_check(path, NULL, NULL) != FILE_ERROR) {
         file_state_t state = file_get_state(tmp_path, NULL);
-        if (state == FILE_FOUND || (state == FILE_MISSING && file_create(tmp_path))) {
+        if (state == FILE_FOUND ? file_clear(tmp_path) : state == FILE_MISSING && file_create(tmp_path)) {
             f = fopen(tmp_path, "wb");
         }
     }

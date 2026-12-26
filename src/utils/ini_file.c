@@ -10,6 +10,7 @@
 
 #include "ini_file.h"
 #include "config_names.h"
+#include "fs.h"
 #include "safe_file.h"
 
 #define INI_MAX_SIZE    (256 * 1024)
@@ -49,6 +50,10 @@ static FILE *open_with_size (const char *path, long *size) {
 
 mini_t *ini_load (const char *path) {
     long size = -1;
+    if (file_get_state(path, NULL) == FILE_ERROR) {
+        // In a damaged folder, fopen would stop the console.
+        return NULL;
+    }
     FILE *f = open_with_size(path, &size);
     if (!f || size == 0) {
         bool empty = f;

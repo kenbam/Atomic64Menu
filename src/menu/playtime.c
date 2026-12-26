@@ -342,7 +342,8 @@ void playtime_load (playtime_db_t *db) {
     playtime_free(db);
 
     safe_file_recover(playtime_path);
-    FILE *f = fopen(playtime_path, "rb");
+    // In a damaged folder, fopen would stop the console.
+    FILE *f = file_get_state(playtime_path, NULL) == FILE_ERROR ? NULL : fopen(playtime_path, "rb");
     load_failed = !f && !file_is_missing(playtime_path);
     counted_hash = counted_seconds = 0;
     counted_is_unsaved = false;
