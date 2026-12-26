@@ -295,12 +295,6 @@ void look_covers_trim (void) {
     }
 }
 
-void look_learn_color (int game, const surface_t *cover) {
-    if (colors && game >= 0 && game < color_count && !colors[game]) {
-        colors[game] = color_to_packed16(find_color(cover));
-    }
-}
-
 bool look_has_cover_color (int game) {
     return get_color(game) > NO_COVER;
 }
@@ -314,6 +308,18 @@ color_t look_color (int game, const char *name) {
         return color_from_packed16(color);
     }
     return game >= 0 && color == 0 ? RGBA32(96, 100, 116, 255) : plain[look_hash(name) % 6];
+}
+
+color_t look_learn_color (int game, const surface_t *front) {
+    uint16_t known = get_color(game);
+    if (known > NO_COVER) {
+        return color_from_packed16(known);
+    }
+    color_t color = find_color(front);
+    if (game >= 0 && colors && game < color_count) {
+        colors[game] = color_to_packed16(color);
+    }
+    return color;
 }
 
 area_t look_area (float x, float y, float w, float h) {

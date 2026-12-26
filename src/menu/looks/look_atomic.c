@@ -1046,7 +1046,7 @@ const look_t look_atomic = {
     .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .is_background_fast = true, .has_text_rows = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .scrollbar = scrollbar, .selection = selection, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .free = free_baked,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .close = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .row_indent = 15, .row_base = 6,

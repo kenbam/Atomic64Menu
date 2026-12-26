@@ -41,14 +41,17 @@ color_t look_color (int game, const char *name);
 
 /** @brief Whether look_color() is the one of the cover, which is kept when the cover isn't. */
 bool look_has_cover_color (int game);
-/** @brief Find the color of a cover that somebody else has read. */
-void look_learn_color (int game, const surface_t *cover);
 
 /** @brief Whether covers or the page of the selected game are still being read. What moves only for show can wait for it. */
 bool look_is_busy (void);
+/** @brief The same from a picture of the front, and look_color() knows it from then on. It takes a few milliseconds if it is new. */
+color_t look_learn_color (int game, const surface_t *front);
 
 /** @brief One of look_t.images, or NULL. */
 const surface_t *look_image_get (int index);
+
+/** @brief "1998, 1-4 players" */
+void look_format_facts (char *out, size_t size, int game);
 
 /* Text. All of it is laid out once and kept. */
 

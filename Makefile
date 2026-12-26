@@ -102,8 +102,11 @@ SRCS = \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_hue.c \
+	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
+	menu/looks/poster_art.c \
+	menu/looks/poster_type.c \
 	menu/manual_cache.c \
 	menu/manual_file.c \
 	menu/manual_pages.c \
@@ -236,6 +239,10 @@ check-libdragon:
 	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
 .PHONY: check-libdragon
 endif
+$(OBJS): | check-fatfs
+check-fatfs:
+	@sh tools/check_fatfs.sh "$(N64_AR)" "$(N64_GCCPREFIX_TRIPLET)readelf" "$(N64_LIBDIR)/libdragon.a"
+.PHONY: check-fatfs
 ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
 OBJS += $(BUILD_DIR)/menu/font_start_check.o
 $(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
@@ -263,7 +270,8 @@ FILESYSTEM = \
 	$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64 \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
-	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
+	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES)) \
+	$(FILESYSTEM_DIR)/build.txt
 
 # Fonts and pictures of the looks. NAME:FONT:SIZE, and every name is another one than that of the font,
 # because some names are reserved for the original files.
@@ -275,14 +283,19 @@ LOOK_FONTS = \
 	pen24:GochiHand-Regular:24 \
 	gel17:MPLUSRounded1c-Bold:17 \
 	gel20:MPLUSRounded1c-Black:20 \
-	gel26:MPLUSRounded1c-Black:26
+	gel26:MPLUSRounded1c-Black:26 \
+	poster18:BarlowSemiCondensed-SemiBold:18 \
+	poster22:BarlowCondensed-Bold:22 \
+	poster26:Anton-Regular:26 \
+	poster32:Anton-Regular:32
 
 LOOK_IMAGES = \
 	wood.png \
 	glow.png \
 	shell.png \
 	parts.png \
-	cartridge.png
+	cartridge.png \
+	letters.png
 
 FILESYSTEM += \
 	$(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) \
@@ -290,6 +303,7 @@ FILESYSTEM += \
 
 $(FILESYSTEM_DIR)/wood.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
 $(FILESYSTEM_DIR)/glow.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+$(FILESYSTEM_DIR)/letters.sprite: MKSPRITE_FLAGS+=-f I4 --compress 1
 $(FILESYSTEM_DIR)/shell.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
 $(FILESYSTEM_DIR)/parts.sprite: MKSPRITE_FLAGS+=-f IA16 --compress 1
 $(FILESYSTEM_DIR)/cartridge.sprite: MKSPRITE_FLAGS+=-f IA16 --compress 1
@@ -341,6 +355,10 @@ $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo
 	@echo "    [NIMG] $@"
 	@bash tools/sc64/menu_assets.sh screensaver-native "$<" "$@"
 
+# tools/setup_card.py finds the date in the ROM, where the program is compressed
+$(FILESYSTEM_DIR)/build.txt: .FORCE
+	@echo Menu build $(BUILD_TIMESTAMP) > $@
+
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
@@ -348,7 +366,7 @@ $(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_N
 $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 # src/flashcart/sector_cache.c and flashcart.c
-$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
 

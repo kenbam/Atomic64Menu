@@ -10,6 +10,7 @@
 /filesystem/*.wav
 /filesystem/*.sprite
 /filesystem/*.nimg
+/filesystem/build.txt
 
 # Ignore external development tools
 /toolchain/

@@ -359,6 +359,7 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
     menu->bgm_reload_requested = true;
     settings_save(&menu->settings);
     browser_close_picker(menu, MENU_MODE_SETTINGS_EDITOR);
+    view_settings_tell_music_waits(menu);
     return true;
 }
 
@@ -2465,10 +2466,15 @@ static bool has_picture (void *arg, int index) {
     return false;
 }
 
+static int get_grid_game (void *arg, int index) {
+    entry_t *entry = &((menu_t *)arg)->browser.list[index];
+    return browser_entry_is_game(entry) ? entry->game : -1;
+}
+
 static browser_grid_list_t get_grid (menu_t *menu) {
     return (browser_grid_list_t) {
         .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
-        .get_row = browser_entry_get_row, .get_path = get_grid_path,
+        .get_row = browser_entry_get_row, .get_path = get_grid_path, .get_game = get_grid_game,
         .has_picture = menu->browser.playlist ? NULL : has_picture, .arg = menu,
     };
 }
@@ -2538,7 +2544,7 @@ static void prepare_page (menu_t *menu) {
     }
     bool is_folder = entry && entry->type == ENTRY_TYPE_DIR && is_memory_expanded();
     if (!entry || (entry->type != ENTRY_TYPE_ROM && !is_folder) || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
+        || menu->safe_start || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
         return;
     }
 
@@ -2809,6 +2815,7 @@ static const char *get_empty_text (menu_t *menu) {
     }
     if (menu->browser.playlist) {
         return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
+            : menu->safe_start ? SAFE_START_NO_LIST
             : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
     }
     if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {

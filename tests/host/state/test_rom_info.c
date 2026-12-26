@@ -161,6 +161,12 @@ static void test_metadata (void) {
     CHECK(strcmp(rom_info.metadata.long_desc, "For all regions") == 0);
     path_free(rom_path);
     path_free(prefixed);
+
+    char list[16];
+    rom_metadata_format_list(list, sizeof(list), "Action,3D, Golf");
+    CHECK(strcmp(list, "Action, 3D, Go") == 0);
+    rom_metadata_format_list(list, sizeof(list), "Golf,");
+    CHECK(strcmp(list, "Golf,") == 0);
 }
 
 /** The tools read the same table in tests/host/test_make_library_index.py. */

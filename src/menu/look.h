@@ -127,6 +127,8 @@ void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
 /** @brief Returns false if the look has nothing for it. */
 bool look_draw_scrollbar (area_t bar, area_t knob);
+void look_draw_query (const char *text);
+bool look_has_steady_rows (void);
 bool look_has_selection (void);         /**< Or rows are marked with a plain color */
 #define LOOK_KEYS_HEIGHT    (20)
 /** @brief Draw the controls of a dialog, "A: Delete   B: Cancel", in the middle of `width`. Returns how wide they are. */
@@ -141,21 +143,29 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
 void look_draw_empty (const char *text);
 void look_draw_letter (char letter);
 
+/** @brief Returns false if the look has no screen of its own for this. */
+bool look_draw_launch (float progress, const char *title);
+
 /** @brief A game or folder in the grid. Texts can be empty, but not NULL. */
 typedef struct {
     const char *name, *note, *detail;
     const char *kind;           /**< Of a game without a cover: "NES" */
     component_rect_t place;     /**< Of the tile */
     component_rect_t cover;     /**< Without a width if there is none. A folder has four of them in one picture. */
-    const surface_t *image;     /**< Of the cover */
-    int game;                   /**< Of the selected one: in the library, or -1 */
+    const surface_t *image;     /**< Of the cover, NULL if there is none */
+    int game;                   /**< In the library, or -1. Only of the selected one, unless the look draws the cover too. */
     bool is_folder, is_selected, is_loading;
+    /* For looks that draw the cover too */
+    int index;                  /**< In the list */
+    bool is_gone;               /**< No longer on the card */
 } look_grid_tile_t;
 
 /** @brief Where a tile stands. The selected one is `grow` wider. */
 component_rect_t look_get_grid_place (int column, int row, int width, int height, int grow);
-/** @brief The parts of a tile behind the cover, or the ones over it. The caller draws the cover. */
+/** @brief The parts of a tile behind the cover, or the ones over it. The caller draws the cover, unless look_draws_whole_grid(). */
 void look_draw_grid_tile (const look_grid_tile_t *tile, bool over);
+/** @brief Whether the look does all of it: the covers and the letter while scrolling fast */
+bool look_draws_whole_grid (void);
 void look_draw_grid_position (int selected, int count, int page, int pages);
 
 #endif /* LOOK_H__ */

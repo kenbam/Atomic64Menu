@@ -26,7 +26,7 @@
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
-static const look_t *const looks[] = { NULL, &look_friday, &look_atomic };
+static const look_t *const looks[] = { NULL, &look_friday, &look_atomic, &look_poster };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
 
@@ -84,9 +84,6 @@ const surface_t *look_image_get (int index) {
 }
 
 static void free_images (void) {
-    if (look_active && look_active->free) {
-        look_active->free();
-    }
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -97,8 +94,12 @@ static void free_images (void) {
 }
 
 static void unload (void) {
-    // The old look has to be gone before the new one needs the memory.
-    rspq_wait();
+    // The old look has to be gone before the new one needs the memory. Not every look has a background to keep.
+    canvas_keep_background(false);      // Waits for the RSP
+    canvas_keep_background(true);
+    if (look_active && look_active->close) {
+        look_active->close();
+    }
     look_text_free(true);
     look_covers_free();
     look_rows_free();
@@ -137,6 +138,9 @@ bool look_make_room (void) {
         view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
+        if (look_active && look_active->close) {
+            look_active->close();
+        }
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -145,6 +149,9 @@ bool look_make_room (void) {
     }
     if (room_made == 1 && look_active) {
         rspq_wait();
+        if (look_active->close) {
+            look_active->close();       // What was drawn since the first step
+        }
         free_images();
         canvas_forget();
         room_made = 2;
@@ -474,13 +481,19 @@ void look_draw_frame (bool tabbed) {
         draw_panel((area_t) { VISIBLE_AREA_X0, LAYOUT_ACTIONS_SEPARATOR_Y + 6, VISIBLE_AREA_X1, VISIBLE_AREA_Y1 }, PANEL_ACTIONS);
         fonts_set_page_styles(look_active->page_styles[0] ? look_active->page_styles : NULL);
     }
-    canvas_end_background(look_active->is_background_fast);
+    if (!look_active->is_flat) {
+        canvas_end_background(look_active->is_background_fast);
+    }
     if (tab_names && tab_count > 0) {
         draw_tabs();
     }
 }
 
 void look_draw_title (const char *text) {
+    if (look_active->head) {
+        look_active->head(text);
+        return;
+    }
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
     if (look_active->title_board) {
@@ -504,6 +517,24 @@ bool look_draw_scrollbar (area_t bar, area_t knob) {
         return false;
     }
     look_active->scrollbar(bar, knob);
+    return true;
+}
+
+void look_draw_query (const char *text) {
+    if (look_active && look_active->query && text[0]) {
+        look_active->query(text);
+    }
+}
+
+bool look_has_steady_rows (void) {
+    return look_active && look_active->has_steady_rows;
+}
+
+bool look_draw_launch (float progress, const char *title) {
+    if (!look_active || !look_active->launch) {
+        return false;
+    }
+    look_active->launch(progress, title);
     return true;
 }
 
