@@ -9,6 +9,7 @@
 
 #include <libdragon.h>
 
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../virtual_pak.h"
 #include "pak_file.h"
@@ -205,6 +206,9 @@ void view_virtual_paks_deinit (menu_t *menu) {
 }
 
 void view_virtual_paks_display (menu_t *menu, surface_t *display) {
+    if (ask_delete || ask_give_up) {
+        screensaver_keep_awake();
+    }
     if (pending) {
         process_pending(menu);
     } else {

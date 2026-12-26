@@ -274,6 +274,9 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  */
 void view_load_rom_prepare_selected(menu_t *menu, const char *path);
 
+/** @brief Free the clip of the page. It starts again a moment after the page is drawn again. */
+void view_load_rom_stop_clip(void);
+
 /** @brief Drop what was prepared, and menu->load.rom_path with it. */
 void view_load_rom_forget(menu_t *menu);
 

@@ -32,6 +32,7 @@
 #include "../browser_search.h"
 #include "../menu_paths.h"
 #include "../read_ahead.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../ui_clock.h"
 #include "../wav64_file.h"
@@ -3105,6 +3106,9 @@ void view_browser_init (menu_t *menu) {
 }
 
 void view_browser_display (menu_t *menu, surface_t *display) {
+    if (confirm_delete || smart_scan) {
+        screensaver_keep_awake();
+    }
     if (smart_scan) {
         if (menu->actions.back) {
             sound_play_effect(SFX_EXIT);

@@ -21,6 +21,7 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "mp3_player.h"
 #include "heartbeat.h"
 #include "perf_trace.h"
 #include "remote.h"
@@ -294,6 +295,11 @@ static view_t *menu_get_view (menu_mode_t id) {
     return NULL;
 }
 
+bool menu_is_tab (menu_mode_t mode) {
+    return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY || mode == MENU_MODE_FAVORITE
+        || mode == MENU_MODE_PLAYTIME || mode == MENU_MODE_DISCOVER;
+}
+
 /**
  * @brief Run the menu system.
  * 
@@ -316,13 +322,16 @@ void menu_run (boot_params_t *boot_params) {
             screensaver_update_state(menu);
             if (was_asleep && !screensaver_is_active()) {
                 // The press only ends the screensaver.
-                memset(&menu->actions, 0, sizeof(menu->actions));
+                actions_ignore_until_released(menu);
             }
 
             if (screensaver_is_active()) {
                 screensaver_draw(menu, display);
                 canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
+                if (menu->mode == MENU_MODE_MUSIC_PLAYER) {
+                    mp3player_process();
+                }
                 menu_bgm_poll(menu);
                 sound_poll();
                 png_decoder_poll();

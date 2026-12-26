@@ -456,7 +456,7 @@ static float get_text_shown(void) {
     return smooth((game.time - TEXT_START) / TEXT_SECONDS) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
 }
 
-static void draw_text(void) {
+static void draw_text(bool can_open) {
     float shown = get_text_shown();
     if (shown <= 0.0f) {
         return;
@@ -466,7 +466,7 @@ static void draw_text(void) {
     rdpq_set_scissor((DISPLAY_WIDTH / 2) - half, 0, (DISPLAY_WIDTH / 2) + half, DISPLAY_HEIGHT);
     rdpq_paragraph_render(game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
     rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-    if (button && shown == 1.0f) {
+    if (can_open && button && shown == 1.0f) {
         rdpq_set_mode_standard();
         rdpq_mode_combiner(RDPQ_COMBINER_TEX);
         rdpq_mode_alphacompare(1);
@@ -524,7 +524,7 @@ void screensaver_attract_open(menu_t *menu) {
     sound_play_effect(SFX_ENTER);
 }
 
-void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
+void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool can_open) {
     game.time += dt;
     if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
         game.leaving += dt;
@@ -541,7 +541,7 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
     draw_stars(dt);
     if (game.path) {
         draw_game();
-        draw_text();
+        draw_text(can_open);
     }
     rdpq_detach_show();
     clip_player_poll();

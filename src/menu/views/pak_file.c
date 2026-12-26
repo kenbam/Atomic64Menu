@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "pak_file.h"
 #include "pak_ui.h"
@@ -69,6 +70,9 @@ static bool replaces_same_save (void) {
 }
 
 static void process (menu_t *menu) {
+    if (asked) {
+        screensaver_keep_awake();
+    }
     if (message[0]) {
         if (menu->actions.enter || menu->actions.back) {
             message[0] = '\0';

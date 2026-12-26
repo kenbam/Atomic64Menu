@@ -9,8 +9,8 @@ bool screensaver_attract_start(menu_t *menu);
 /** @brief Free all memory. */
 void screensaver_attract_stop(void);
 
-/** @brief Move on by dt seconds and show the next picture. */
-void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt);
+/** @brief Move on by dt seconds and show the next picture. With `can_open`, it says that A opens the game. */
+void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool can_open);
 
 /** @brief Go on to another game. */
 void screensaver_attract_next(void);

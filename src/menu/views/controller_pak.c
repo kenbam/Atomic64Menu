@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "pak_ui.h"
 #include "views.h"
@@ -244,6 +245,9 @@ void view_controller_pak_display (menu_t *menu, surface_t *display) {
     pak_ui_reader_poll();
     if (selected >= pak_ui_reader()->contents.count) {
         selected = 0;
+    }
+    if (asked || pak_ui_reader()->state == PAK_SLOT_READING) {
+        screensaver_keep_awake();
     }
     process(menu);
     draw(display);

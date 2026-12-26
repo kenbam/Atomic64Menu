@@ -10,6 +10,7 @@
 
 static uint32_t dir_held_ticks;
 static joypad_8way_t last_dir = JOYPAD_8WAY_NONE;
+static bool waits_for_release = false;
 
 
 static void actions_clear (menu_t *menu) {
@@ -138,11 +139,47 @@ void actions_init (void) {
     }
 }
 
+bool actions_any (const menu_t *menu) {
+    return menu->actions.go_up ||
+        menu->actions.go_down ||
+        menu->actions.go_left ||
+        menu->actions.go_right ||
+        menu->actions.go_fast ||
+        menu->actions.enter ||
+        menu->actions.back ||
+        menu->actions.options ||
+        menu->actions.settings ||
+        menu->actions.lz_context ||
+        menu->actions.toggle_view ||
+        menu->actions.look;
+}
+
+static bool is_anything_held (void) {
+    JOYPAD_PORT_FOREACH (i) {
+        if (remote_get_buttons(i).raw || remote_get_direction(i, JOYPAD_2D_DPAD | JOYPAD_2D_STICK) != JOYPAD_8WAY_NONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void actions_ignore_until_released (menu_t *menu) {
+    actions_clear(menu);
+    waits_for_release = true;
+}
+
 void actions_update (menu_t *menu) {
     joypad_poll();
     remote_update();
 
     actions_clear(menu);
+    if (waits_for_release && is_anything_held()) {
+        return;
+    }
+    if (waits_for_release) {
+        waits_for_release = false;
+        last_dir = JOYPAD_8WAY_NONE;
+    }
     actions_update_direction(menu);
     actions_update_buttons(menu);
 }
