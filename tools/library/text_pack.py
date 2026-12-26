@@ -31,7 +31,7 @@ MAX_GAMES = 8192
 INI = 'metadata.ini'
 # Words of a title that say nothing about the game, as in facts.c
 COMMON = set('the of and in to for is not on at with from new all 64 super world'.split())
-CLUE_LENGTH = 165       # Longer ones don't fit under the box
+CLUE_LENGTH = 150       # Longer ones don't fit under the box
 
 
 def code_key(code):

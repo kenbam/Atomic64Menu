@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as root:
         ('Dance Dance', 'It is danceable', 'dance'), ('Quake II', 'Part 2, on 3 cartridges', None), ('Ridge Racer', 'It is a cartridge', None),
     ]:
         assert text_pack.gives_away(clue, [title]) == found, (title, clue)
-    texts = {'metadata.ini': '[meta]\nname = Kirby 64\nseries = Kirby\n', 'trivia.txt': '- Kirby\n? Kirby\n? He is pink\n? ' + 'x' * 166}
+    texts = {'metadata.ini': '[meta]\nname = Kirby 64\nseries = Kirby\n', 'trivia.txt': '- Kirby\n? Kirby\n? He is pink\n? ' + 'x' * 151}
     assert [clue[:20] for clue in text_pack.check_clues({1: texts, 2: texts})] == ["Kirby 64: has 'kirby", 'Kirby 64: is too lon']
 
     # Only folders inside the given one are removed.
