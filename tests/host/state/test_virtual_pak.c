@@ -309,15 +309,20 @@ static void test_old_session (void) {
     }
 }
 
+static bool find_title (const char *game_id, char *title, size_t size) {
+    snprintf(title, size, "Known game");
+    return strcmp(game_id, "KNOWN") == 0;
+}
+
 static void test_list (void) {
     start_over(1);
     CHECK(launch() == PAK_OK && finish() == PAK_OK);
     directory_create("./menu/virtual_paks/ZELDA");
     write_file("./menu/virtual_paks/ZELDA/slot03.pak", "x");
     virtual_pak_entry_t *entries;
-    CHECK(virtual_pak_list(&entries, NULL) == 2);
+    CHECK(virtual_pak_list(&entries, find_title, NULL) == 2);
     CHECK(strcmp(entries[0].title, "A game") == 0 && strcmp(entries[0].game_id, "GAME") == 0 && entries[0].number == 1);
-    CHECK(strcmp(entries[1].title, "ZELDA") == 0 && entries[1].number == 3);
+    CHECK(strcmp(entries[1].title, "Unknown game") == 0 && entries[1].number == 3);
     CHECK(virtual_pak_delete(&entries[1]));
     free(entries);
 
@@ -326,11 +331,24 @@ static void test_list (void) {
     write_file("./menu/virtual_paks/NAGE-00-AEBE463ECC71464B/slot02.pak", "x");
     directory_create("./menu/metadata/N/A/G/E");
     write_file("./menu/metadata/N/A/G/E/metadata.ini", "[meta]\r\nname = AeroGauge\r\nauthor = ASCII\r\n");
-    CHECK(virtual_pak_list(&entries, NULL) == 2);
+    CHECK(virtual_pak_list(&entries, find_title, NULL) == 2);
     CHECK(strcmp(entries[1].title, "AeroGauge") == 0 && entries[1].number == 2);
     CHECK(virtual_pak_delete(&entries[1]));
     free(entries);
-    CHECK(virtual_pak_list(&entries, NULL) == 1);
+
+    // The game is gone from the card. The name of the first save tells what it was.
+    directory_create("./menu/virtual_paks/KNOWN");
+    write_file("./menu/virtual_paks/KNOWN/slot01.pak", "x");
+    directory_create("./menu/virtual_paks/NZZE-00-0000000000000001");
+    static uint8_t pak[BANK], note[PAK_NOTE_HEADER_SIZE + PAK_PAGE_SIZE], serial[24];
+    pak_image_format(pak, 1, serial);
+    CHECK(pak_note_header_parse("NZZE.01-ZIGZAG", note) && pak_image_add_note(pak, note, sizeof(note)));
+    CHECK(pak_file_save("./menu/virtual_paks/NZZE-00-0000000000000001/slot01.pak", pak, BANK) == PAK_OK);
+    CHECK(virtual_pak_list(&entries, find_title, NULL) == 3);
+    CHECK(strcmp(entries[1].title, "Known game") == 0 && strcmp(entries[2].title, "ZIGZAG") == 0);
+    CHECK(virtual_pak_delete(&entries[1]) && virtual_pak_delete(&entries[2]));
+    free(entries);
+    CHECK(virtual_pak_list(&entries, find_title, NULL) == 1);
     free(entries);
 }
 

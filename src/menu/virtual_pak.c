@@ -425,10 +425,30 @@ static bool load_saved_title (const char *game_id, char *title, size_t title_len
     return length > 0;
 }
 
-static void load_title (virtual_pak_entry_t *entry) {
-    if (!load_saved_title(entry->game_id, entry->title, sizeof(entry->title)) &&
-        (strlen(entry->game_id) < 4 || !load_metadata_title(entry->game_id, entry->title, sizeof(entry->title)))) {
-        snprintf(entry->title, sizeof(entry->title), "%s", entry->game_id);
+/** Most games call their save like the game. */
+static bool load_note_title (const virtual_pak_entry_t *entry, char *title, size_t title_length) {
+    char path[512];
+    uint8_t *data;
+    int banks;
+    pak_contents_t contents;
+    virtual_pak_get_path(entry, path, sizeof(path));
+    if (pak_file_load(path, &data, &banks) != PAK_OK) {
+        return false;
+    }
+    bool found = pak_image_list(data, &contents) && contents.count > 0 && contents.notes[0].name[0];
+    if (found) {
+        snprintf(title, title_length, "%s", contents.notes[0].name);
+    }
+    free(data);
+    return found;
+}
+
+static void load_title (virtual_pak_entry_t *entry, virtual_pak_find_title_t find_title) {
+    char *title = entry->title;
+    size_t size = sizeof(entry->title);
+    if (!load_saved_title(entry->game_id, title, size) && !(find_title && find_title(entry->game_id, title, size))
+        && (strlen(entry->game_id) < 4 || !load_metadata_title(entry->game_id, title, size)) && !load_note_title(entry, title, size)) {
+        snprintf(title, size, "Unknown game");
     }
 }
 
@@ -615,7 +635,7 @@ static bool find_games (entry_list_t *games) {
 }
 
 /** Add the virtual paks of a game. */
-static bool find_paks (entry_list_t *paks, virtual_pak_entry_t game) {
+static bool find_paks (entry_list_t *paks, virtual_pak_entry_t game, virtual_pak_find_title_t find_title) {
     for (int number = 1; number <= VIRTUAL_PAK_COUNT; number++) {
         char path[512];
         game.number = number;
@@ -625,7 +645,7 @@ static bool find_paks (entry_list_t *paks, virtual_pak_entry_t game) {
             continue;
         }
         if (!game.title[0]) {
-            load_title(&game);
+            load_title(&game, find_title);
         }
         if (!entry_list_add(paks, &game)) {
             return false;
@@ -634,7 +654,7 @@ static bool find_paks (entry_list_t *paks, virtual_pak_entry_t game) {
     return true;
 }
 
-int virtual_pak_list (virtual_pak_entry_t **entries, pak_progress_t progress) {
+int virtual_pak_list (virtual_pak_entry_t **entries, virtual_pak_find_title_t find_title, pak_progress_t progress) {
     entry_list_t games = {0};
     entry_list_t paks = {0};
     bool ok = find_games(&games);
@@ -643,7 +663,7 @@ int virtual_pak_list (virtual_pak_entry_t **entries, pak_progress_t progress) {
         if (progress) {
             progress((float)i / games.count, "Looking for virtual paks");
         }
-        ok = find_paks(&paks, games.entries[i]);
+        ok = find_paks(&paks, games.entries[i], find_title);
     }
     free(games.entries);
     if (!ok) {
