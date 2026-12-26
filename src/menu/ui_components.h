@@ -372,6 +372,9 @@ bool ui_components_background_is_busy(void);
  */
 void ui_components_background_draw(void);
 
+/** @brief Darken a part of the visualizer that was just drawn, much faster than blending. False if there is none that can do it. */
+bool ui_components_background_darken(int x0, int y0, int x1, int y1, uint8_t alpha);
+
 /** @brief The colors of the shared parts */
 typedef struct {
     color_t border;
