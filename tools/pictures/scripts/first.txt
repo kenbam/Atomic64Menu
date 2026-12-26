@@ -5,8 +5,8 @@ repeat 4
 press D 3 14
 end
 press A 3 160
-repeat 3
-press D 3 20
+repeat 15
+press D 3 14
 end
 wait 90
 record first 4 # hold 1
