@@ -192,6 +192,7 @@ static void draw_strip (const void *data, const area_t *clip) {
             rdpq_mode_tlut(TLUT_RGBA16);
         rdpq_mode_end();
     }
+    color_t plain_color = black;
     int glass = -1, loaded_to = -1, loaded_from = 0, loaded_x = 0;
     for (const pane_t *pane = panes; pane < &panes[count]; pane++) {
         if (pane->y1 <= clip->y0 || pane->y0 >= clip->y1 || pane->x1 <= clip->x0 || pane->x0 >= clip->x1) {
@@ -203,14 +204,15 @@ static void draw_strip (const void *data, const area_t *clip) {
             uint16_t *palette = image ? get_palette(base, glass, glass == DARK ? 0 : strip->light) : NULL;
             if (!palette) {
                 static const float plain[GLASSES] = { 0.34f, 0.18f, 0.10f };
-                rdpq_set_mode_fill(shade(base, plain[glass]));
+                plain_color = shade(base, plain[glass]);
+                rdpq_set_mode_fill(plain_color);
                 image = NULL;
             } else {
                 rdpq_tex_upload_tlut(palette, 0, 256);
             }
         }
         if (!image) {
-            rdpq_fill_rectangle(pane->x0, pane->y0, pane->x1, pane->y1);
+            look_fill(pane->x0, pane->y0, pane->x1, pane->y1, plain_color, clip);
             continue;
         }
         for (int x0 = pane->x0, x1; x0 < pane->x1; x0 = x1) {
@@ -382,8 +384,9 @@ static void draw_part (const void *data, const area_t *clip) {
     const surface_t *image = look_image_get(PARTS);
     if (!image) {
         if (!it->is_hollow) {
-            rdpq_set_mode_fill(look_mix(it->dark, it->light, 0.7f));
-            rdpq_fill_rectangle(a->x0, a->y0, a->x1, a->y1);
+            color_t color = look_mix(it->dark, it->light, 0.7f);
+            rdpq_set_mode_fill(color);
+            look_fill(a->x0, a->y0, a->x1, a->y1, color, clip);
         }
         return;
     }
@@ -459,15 +462,15 @@ typedef struct {
 /** The end of the board that goes into the slot. */
 static void draw_contacts (const void *data, const area_t *clip) {
     const area_t *a = &((const contacts_t *)data)->area;
-    rdpq_set_mode_fill(RGBA32(12, 12, 14, 255));
-    rdpq_fill_rectangle(a->x0, a->y0, a->x1, a->y1);
+    const color_t board = RGBA32(12, 12, 14, 255);
+    rdpq_set_mode_fill(board);
+    look_fill(a->x0, a->y0, a->x1, a->y1, board, clip);
     const struct { int x, y0, y1, width; color_t color; } lines[] = {
         { 2, 2, 0, 8, RGBA32(204, 146, 34, 255) }, { 2, 2, 0, 2, RGBA32(255, 224, 128, 255) }, { 8, 2, 0, 2, RGBA32(128, 82, 14, 255) }, { 2, 2, 4, 8, RGBA32(255, 236, 160, 255) },
     };
     for (int i = 0; i < 4; i++) {
-        rdpq_set_fill_color(lines[i].color);
         for (int x = a->x0; x + 12 <= a->x1; x += 12) {
-            rdpq_fill_rectangle(x + lines[i].x, a->y0 + lines[i].y0, x + lines[i].x + lines[i].width, lines[i].y1 ? a->y0 + lines[i].y1 : a->y1);
+            look_fill(x + lines[i].x, a->y0 + lines[i].y0, x + lines[i].x + lines[i].width, lines[i].y1 ? a->y0 + lines[i].y1 : a->y1, lines[i].color, clip);
         }
     }
 }
@@ -485,9 +488,8 @@ static void draw_vents (const void *data, const area_t *clip) {
     };
     rdpq_set_mode_fill(parts[0].color);
     for (int i = 0; i < 3; i++) {
-        rdpq_set_fill_color(parts[i].color);
         for (int x = a->x0; x + 24 <= a->x1; x += 29) {
-            rdpq_fill_rectangle(x + parts[i].x0, a->y0 + parts[i].y0, x + parts[i].x1, a->y0 + parts[i].y1);
+            look_fill(x + parts[i].x0, a->y0 + parts[i].y0, x + parts[i].x1, a->y0 + parts[i].y1, parts[i].color, clip);
         }
     }
 }
@@ -556,8 +558,9 @@ static void panel (area_t area, look_panel_t kind) {
                 add_lamp();
             }
             break;
-        case PANEL_DIALOG: {
-            color_t color = shell_at(DISPLAY_CENTER_X);
+        case PANEL_DIALOG:
+        case PANEL_ERROR: {
+            color_t color = kind == PANEL_ERROR ? RGBA32(255, 30, 24, 255) : shell_at(DISPLAY_CENTER_X);
             area_t a = { area.x0 - 8, area.y0 - 8, area.x1 + 8, area.y1 + 8 };
             look_glass((area_t) { a.x0 + 8, a.y1 - 8, a.x1 - 8, a.y1 + 5 }, RGBA32(0, 0, 0, 110));
             look_glass((area_t) { a.x0 + 14, a.y1 + 5, a.x1 - 14, a.y1 + 9 }, RGBA32(0, 0, 0, 70));
@@ -585,11 +588,10 @@ static void draw_folder_icon (const void *data, const area_t *clip) {
     const color_t light = RGBA32(255, 226, 130, 255), front = RGBA32(236, 176, 44, 255);
     int w = a->x1 - a->x0, tab = (w + 7) / 8, line = MAX(2, w / 16);
     rdpq_set_mode_fill(light);
-    rdpq_fill_rectangle(a->x0, a->y0, a->x0 + (w * 2 / 5), a->y0 + tab);
-    rdpq_fill_rectangle(a->x0, a->y0 + (tab * 2), a->x1, a->y0 + (tab * 2) + line);
-    rdpq_set_fill_color(front);
-    rdpq_fill_rectangle(a->x0, a->y0 + tab, a->x1, a->y0 + (tab * 2));
-    rdpq_fill_rectangle(a->x0, a->y0 + (tab * 2) + line, a->x1, a->y1);
+    look_fill(a->x0, a->y0, a->x0 + (w * 2 / 5), a->y0 + tab, light, clip);
+    look_fill(a->x0, a->y0 + (tab * 2), a->x1, a->y0 + (tab * 2) + line, light, clip);
+    look_fill(a->x0, a->y0 + tab, a->x1, a->y0 + (tab * 2), front, clip);
+    look_fill(a->x0, a->y0 + (tab * 2) + line, a->x1, a->y1, front, clip);
 }
 
 static void draw_folder (float x, float y, float w) {
@@ -597,8 +599,21 @@ static void draw_folder (float x, float y, float w) {
     canvas_custom(area, draw_folder_icon, &area, sizeof(area));
 }
 
-/** Of the selected row, if it is a folder. The bar covers what is in the rows. */
-static struct { bool is_seen; float x, y; } folder_on_bar;
+static void draw_star (float x, float y, float size) {
+    add_part(&star, look_area(x - (size / 2), y - (size / 2), size, size), 0, look_mix(gold, black, 0.4f), RGBA32(255, 226, 120, 255));
+}
+
+/** The bar covers what is in the selected row. */
+static struct { bool is_folder, is_favorite; float x, y; } on_bar;
+
+static void draw_row_signs (bool is_folder, bool is_favorite, float x, float y) {
+    if (is_folder) {
+        draw_folder(x, y - 7, 17);
+    }
+    if (is_favorite) {
+        draw_star(x - 6, y, 12);
+    }
+}
 
 static void selection (area_t area, float speed) {
     // It stretches when it moves fast.
@@ -607,9 +622,9 @@ static void selection (area_t area, float speed) {
     area.y1 += speed < 0.0f ? more : 0;
     bar_y = (area.y0 + area.y1) / 2.0f;
     add_gel(area, shade(shell_at(area.x0), 0.36f), white);
-    if (folder_on_bar.is_seen) {
-        draw_folder(folder_on_bar.x, folder_on_bar.y, 17);
-    }
+    // Only once, because pop-ups have a bar too
+    draw_row_signs(on_bar.is_folder, on_bar.is_favorite, on_bar.x, on_bar.y);
+    on_bar.is_folder = on_bar.is_favorite = false;
 }
 
 static void button (area_t area, bool selected) {
@@ -626,20 +641,18 @@ static void key (area_t area, color_t color, bool round) {
     }
 }
 
-/** Folders and the time that was played. */
+/** Folders, favorites and the time that was played. */
 static void row (look_row_t *r) {
-    float y = r->y + (r->h / 2) - 7;
+    float y = r->y + (r->h / 2);
     if (r->selected) {
-        folder_on_bar.is_seen = r->is_folder;
-        folder_on_bar.x = r->text_x;
-        folder_on_bar.y = y;
+        on_bar.is_folder = r->is_folder;
+        on_bar.is_favorite = r->is_favorite;
+        on_bar.x = r->text_x;
+        on_bar.y = y;
+    } else {
+        draw_row_signs(r->is_folder, r->is_favorite, r->text_x, y);
     }
-    if (r->is_folder) {
-        if (!r->selected) {
-            draw_folder(r->text_x, y, 17);
-        }
-        r->text_x += 24;
-    }
+    r->text_x += r->is_folder ? 24 : 0;
     if (r->bar > 0.0f) {
         look_rect(look_area(r->text_x, r->y + r->h - 3, fmaxf(4.0f, r->bar * (r->text_right - r->text_x)), 2), gold);
     }
@@ -701,19 +714,55 @@ static void add_shadow (float x, float y, float w, float h, int strength) {
     look_light(look_image_get(GLOW), look_area(x - (w / 2), y - (h / 2), w, h), RGBA32(0, 0, 0, strength));
 }
 
+/** The best games of a folder. They stand still, because three boxes that move take too long. */
+static void draw_pile (const look_art_t *a) {
+    static const float x[] = { 0.0f, -0.27f, 0.28f }, y[] = { 0.0f, 0.17f, 0.20f }, yaw[] = { -0.12f, 0.5f, -0.5f };
+    for (int i = LOOK_PILE - 1; i >= 0; i--) {
+        const surface_t *cover = a->pile[i];
+        if (cover) {
+            float h = fminf(a->w * 0.66f * cover->height / cover->width, 82.0f), w = h * cover->width / cover->height;
+            look_box(cover, smoke, a->x + (x[i] * a->w), a->y - (h / 2) - (y[i] * h), w, yaw[i] - (a->turn * 0.7f), 0.10f + (a->kick * 0.5f), 0.0f);
+        }
+    }
+}
+
 static void art (const look_art_t *a, look_screen_t screen) {
     want_color(a, a->x);
     float h = a->w * (a->cover ? (float)a->cover->height / a->cover->width : 76 / 112.0f);
     float y = a->y - (h / 2) + (sinf(look_time * 1.3f) * 3.0f);
     add_shadow(a->x + 4, a->y + 10, a->w * 1.15f, 26, 190);
-    if (a->cover) {
+    if (a->pile[0]) {
+        draw_pile(a);
+    } else if (a->cover) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
     } else {
         draw_cartridge(a, a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f);
     }
-    if (a->is_favorite) {
-        add_part(&star, look_area(248, 64, 28, 28), 0, look_mix(gold, black, 0.4f), RGBA32(255, 226, 120, 255));
+}
+
+/** A label on the plastic with the kind of game, and a star for a favorite */
+static void sign (const char *genre, bool is_favorite) {
+    static const type_t type = LOOK_TYPE(BODY, STL_DARK);
+    if (genre[0]) {
+        area_t area = look_area(42, 66, look_text_width(&type, genre) + 18, 22);
+        look_rect((area_t) { area.x0 + 2, area.y0, area.x1 - 2, area.y1 }, paper);
+        look_rect((area_t) { area.x0, area.y0 + 2, area.x1, area.y1 - 2 }, paper);
+        look_text(&type, STL_DARK, area.x0 + 9, area.y0 + 16, area.x1 - area.x0 - 9, genre);
     }
+    if (is_favorite) {
+        draw_star(262, 78, 28);
+    }
+}
+
+/** The song is a cartridge in its slot. It dances while it plays. */
+static void music (const char *name, float progress, float turn) {
+    static const type_t type = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER);
+    look_art_t song = { .game = -1, .name = name };
+    float up = fabsf(sinf(turn));
+    look_text(&type, STL_DEFAULT, 50, 72, 540, name);
+    add_contacts(DISPLAY_CENTER_X - 102, 262, 17, 16);
+    add_shadow(DISPLAY_CENTER_X, 262, 220, 24, 220 - (int)(up * 90));
+    draw_cartridge(&song, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f);
 }
 
 static int selected_shelf_y;
@@ -770,21 +819,23 @@ const look_t look_atomic = {
         .tab_inactive_border = { 60, 58, 70, 255 }, .tab_active_border = { 230, 230, 240, 255 },
         .tab_inactive_bg = { 30, 26, 34, 255 }, .tab_active_bg = { 96, 94, 110, 255 },
     },
+    .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .row_indent = 12, .row_base = 6,
     .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 272, 166, 144 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },
-    .fact_gap = 4, .body_gap = 6,
+    .fact_gap = 4, .body_gap = 6, .session_height = 21,
 
     .page_title = LOOK_TYPE(BODY, STL_YELLOW),
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .tab_selected_color = STL_DARK,
     .title = LOOK_TYPE(BIG, STL_DEFAULT, .spacing = -8), .big_title = LOOK_TYPE(HUGE, STL_DEFAULT, .spacing = -8),
     .row_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_color = STL_DARK, .detail = LOOK_TYPE(BODY, QUIET),
     .heading = LOOK_TYPE(BODY, QUIET), .heading_selected_color = STL_DEFAULT,
+    .session = LOOK_TYPE(BODY, QUIET),
     .fact = LOOK_TYPE(BODY, STL_YELLOW, .spacing = -4), .body = LOOK_TYPE(BODY, STL_DEFAULT, .spacing = -4),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .button_selected_color = STL_DARK,
     .bar_stiffness = 640, .bar_damping = 33, .bar_over_text = true,

@@ -1,5 +1,6 @@
 #include "views.h"
 #include "../browser_history.h"
+#include "../look.h"
 #include "../sound.h"
 #include <stdio.h>
 #include <string.h>
@@ -36,6 +37,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
+    look_begin_error();
     ui_components_messagebox_draw("%s\n\nA: OK", menu->error_message ? menu->error_message : "Something went wrong.");
 
     canvas_show();

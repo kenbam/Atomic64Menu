@@ -82,6 +82,8 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
  *
  * @param area Nothing outside of it is drawn.
  * @param draw Gets a copy of the data and the part of the area to draw. It has to set the RDP mode.
+ *             In fill mode, only draw rectangles inside of that part. The scissor isn't enough: the console
+ *             leaves out most of a rectangle that begins left of it. Emulators don't show this.
  * @param data Has to differ when the pixels differ.
  */
 typedef void canvas_draw_t (const void *data, const area_t *clip);
@@ -91,5 +93,22 @@ void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t s
 /** @brief For tests: draw every pixel of every frame. */
 extern bool canvas_draws_everything;
 #endif
+
+/**
+ * @brief Draw into a picture in place of the screen, up to canvas_end_picture.
+ *
+ * For something that is expensive to draw and shown in many frames. Call it between canvas_begin and canvas_show.
+ *
+ * @return false if there is no room to do it now
+ */
+bool canvas_begin_picture (surface_t *picture);
+void canvas_end_picture (void);
+
+/**
+ * @brief Show such a picture.
+ *
+ * @param hash What is in it. The pixels can't be compared, because the RDP may not have drawn them yet.
+ */
+void canvas_picture (const surface_t *picture, int x, int y, uint32_t hash);
 
 #endif /* CANVAS_H__ */

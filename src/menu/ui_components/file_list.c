@@ -62,10 +62,35 @@ static int count_chars(const char *text) {
 }
 
 /** Shorten the text so that the note fits behind it. The start of a name is enough to know the game, not the version. */
+static int count_chars_until (const char *text, int length) {
+    int count = 0;
+    for (int i = 0; i < length; i++) {
+        count += (text[i] & 0xC0) != 0x80;
+    }
+    return count;
+}
+
 static void make_room_for_note(list_row_t *row, int max_chars) {
     int room = max_chars - count_chars(row->note) - 3;
-    if (!row->note[0] || room < max_chars / 2 || count_chars(row->text) <= room + 1) {
+    if (!row->note[0] || room < max_chars / 2 || (!look_is_active() && count_chars(row->text) <= room + 1)) {
         return;
+    }
+    if (look_is_active()) {
+        // Its letters are not equally wide.
+        float width = (max_chars * FONT_CHAR_WIDTH) - fonts_get_width(row->note) - fonts_get_width("  …") - 8;
+        if (fonts_get_width(row->text) <= width) {
+            return;
+        }
+        for (room = 0; row->text[room]; room++) {
+            char next = row->text[room];
+            row->text[room] = '\0';
+            bool is_full = fonts_get_width(row->text) > width;
+            row->text[room] = next;
+            if (is_full) {
+                break;
+            }
+        }
+        room = count_chars_until(row->text, room) - 1;
     }
     char *end = row->text;
     while (room > 0 || (*end & 0xC0) == 0x80) {

@@ -12,6 +12,10 @@
 #include "look_draw.h"
 #include "utils/utils.h"
 
+#define ROW_PICTURES    (20)
+#define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
+#define RUSH_FRAMES     (6)
+#define ROW_MEMORY_MIN  (512 * 1024)    // What has to be left for other things
 #define ROWS_MAX        (24)
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
@@ -22,6 +26,8 @@
 
 static spring_t scroll, bar, turn, lift, kick;
 static float still_for;             // Seconds since the selection changed
+static int still_frames;
+static bool is_rushing;             // The button is held
 static int last_selected = -1, last_key = -2;
 static int top;
 static area_t rows_clip;
@@ -44,14 +50,18 @@ static const type_t *fitting (const type_t *large, int width, const char *text) 
 /** `key` is different for each thing that can be selected. */
 static void step_motion (int key, int step) {
     still_for += look_dt;
+    still_frames++;
     if (key != last_key) {
         bool calm = still_for > CALM_SECONDS;
         turn = (spring_t) { .value = calm ? 1.0f : 0.0f, .started = true };
         lift = (spring_t) { .value = 0.0f, .started = true };
         kick.speed += calm ? step * 5.0f : 0.0f;
         last_key = key;
+        is_rushing = still_frames < RUSH_FRAMES;
         still_for = 0.0f;
+        still_frames = 0;
     }
+    is_rushing = is_rushing && still_frames < RUSH_FRAMES;
     look_step(&turn, 0.0f, 180, 18);
     look_step(&lift, 1.0f, 420, 26);
     look_step(&kick, 0.0f, 180, 18);
@@ -62,16 +72,71 @@ static float art_width (const box_t *place, const surface_t *cover) {
     return cover && place->h ? fminf(place->w, (float)place->h * cover->width / cover->height) : place->w;
 }
 
-static void draw_art (const box_t *place, int game, const char *name, bool is_folder, bool is_favorite, const surface_t *cover, look_screen_t screen) {
+/** What is in the selected folder. */
+static struct {
+    char path[256];
+    bool is_wanted, is_known;
+    int count, best[LOOK_PILE];
+} folder;
+
+void look_set_folder (const char *directory, const char *name) {
+    const char *start = strchr(directory, ':');
+    start = start ? start + 1 : directory;
+    start += *start == '/';
+    char path[sizeof(folder.path)];
+    size_t length = strlen(start);
+    int needed = snprintf(path, sizeof(path), "%s%s%s/", start, length && start[length - 1] != '/' ? "/" : "", name);
+    if (needed >= (int)sizeof(path)) {
+        return;
+    }
+    if (strcmp(path, folder.path) != 0) {
+        strcpy(folder.path, path);
+        folder.is_known = false;
+    }
+    folder.is_wanted = true;
+}
+
+static void look_into_folder (void) {
+    folder.count = 0;
+    size_t length = strlen(folder.path);
+    int points[LOOK_PILE] = { -1, -1, -1 };
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        if (strncasecmp(library_index_text(game->path), folder.path, length) != 0) {
+            continue;
+        }
+        folder.count++;
+        for (int j = 0; j < LOOK_PILE; j++) {
+            if (game->suggest > points[j]) {
+                for (int k = LOOK_PILE - 1; k > j; k--) {
+                    points[k] = points[k - 1];
+                    folder.best[k] = folder.best[k - 1];
+                }
+                points[j] = game->suggest;
+                folder.best[j] = i;
+                break;
+            }
+        }
+    }
+    folder.is_known = true;
+}
+
+static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
     }
     cover = cover ? cover : look_cover(game);
     float width = art_width(place, cover);
-    look_active->art(&(look_art_t) {
-        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .is_favorite = is_favorite,
+    look_art_t it = {
+        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder,
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
-    }, screen);
+    };
+    int pile = 0;
+    for (int i = 0; is_folder && folder.is_known && i < MIN(folder.count, LOOK_PILE); i++) {
+        it.pile[pile] = look_cover(folder.best[i]);
+        pile += it.pile[pile] != NULL;
+    }
+    look_active->art(&it, screen);
 }
 
 static void draw_about_panel (const box_t *box) {
@@ -160,12 +225,12 @@ static void clip_to_list (void) {
 static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     const look_t *look = look_active;
     const type_t *type = row->selected ? &look->row_selected_text : &look->row_text;
-    float base = row->y + (row->h / 2) + look->row_base;
+    float base = row->y + (row->h / 2) + (row->selected && look->row_selected_base ? look->row_selected_base : look->row_base);
     int right = row->text_right;
     if (text->detail[0] && !row->hide_detail) {
         int width = look_text_width(&look->detail, text->detail) + 1;
-        look_text(&look->detail, row->selected ? row->color : look->detail.color, right - width, base, width, text->detail);
-        right -= width + 12;
+        look_text(&look->detail, row->detail_color, (row->detail_right ? row->detail_right : right) - width, row->y + (row->h / 2) + look->row_base, width, text->detail);
+        right -= row->detail_right ? 0 : width + 12;
     }
     int width = right - row->text_x;
     float slide = 0.0f;
@@ -183,6 +248,98 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
         }
     }
     look_text_note(type, row->color, row->text_x, base, width, text->text, text->note);
+}
+
+/** Rows that aren't selected, as pictures. */
+typedef struct {
+    surface_t picture;
+    uint32_t key, used;
+    bool has_cover;
+} row_picture_t;
+
+static row_picture_t row_pictures[ROW_PICTURES];
+static uint32_t row_frame = 0;
+static int frames_without_list = 0;
+
+void look_rows_poll (void) {
+    if (++frames_without_list == ROW_KEEP_FRAMES) {
+        look_rows_free();
+    }
+}
+
+void look_rows_free (void) {
+    for (int i = 0; i < ROW_PICTURES; i++) {
+        surface_free(&row_pictures[i].picture);
+        row_pictures[i] = (row_picture_t) { 0 };
+    }
+}
+
+static uint32_t get_row_key (const list_row_t *text, bool is_favorite) {
+    uint32_t key = look_hash(text->text);
+    key = (key * 31) + look_hash(text->note);
+    key = (key * 31) + look_hash(text->detail);
+    key = (key * 31) + (uint32_t)(text->bar * 1000) + 1;
+    key = (key * 31) + text->game;
+    return (key * 31) + (text->is_folder ? 1 : 0) + (is_favorite ? 2 : 0) + (text->bar > 0 ? 4 : 0);
+}
+
+/** All at once, before the covers take the memory. */
+static void make_row_pictures (int width, int height) {
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    if (row_pictures[0].picture.buffer || heap.total - heap.used < (ROW_PICTURES * width * height * 2) + ROW_MEMORY_MIN) {
+        return;
+    }
+    for (int i = 0; i < ROW_PICTURES; i++) {
+        row_pictures[i].picture = surface_alloc(FMT_RGBA16, width, height);
+    }
+}
+
+/** Returns false if it has to be drawn the normal way. */
+static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
+    if (!look_active->row_ground.a) {
+        return false;
+    }
+    uint32_t key = get_row_key(text, row->is_favorite);
+    row_picture_t *it = NULL, *oldest = &row_pictures[0];
+    for (int i = 0; i < ROW_PICTURES && !it; i++) {
+        row_picture_t *slot = &row_pictures[i];
+        it = slot->picture.buffer && slot->key == key ? slot : NULL;
+        oldest = slot->used < oldest->used ? slot : oldest;
+    }
+    float x = row->x, y = row->y;
+    // With the cover in the picture, the cover itself isn't needed any more.
+    bool has_cover = (it && it->has_cover) || look_cover(text->game);
+    static uint32_t last_new = 0;
+    // One of them in a frame if it can wait.
+    if (it && it->has_cover != has_cover && last_new == row_frame) {
+        has_cover = it->has_cover;
+    }
+    if (!it || it->has_cover != has_cover) {
+        last_new = row_frame;
+        it = it ? it : oldest;
+        if (it->used == row_frame) {
+            return false;
+        }
+        if (!it->picture.buffer || !canvas_begin_picture(&it->picture)) {
+            return false;
+        }
+        it->key = key;
+        it->has_cover = has_cover;
+        canvas_fill(0, 0, row->w, row->h, look_active->row_ground);
+        row->text_x -= x;
+        row->text_right -= x;
+        row->x = row->y = 0;
+        row->moves = false;
+        if (look_active->row) {
+            look_active->row(row);
+        }
+        draw_row_text(row, text);
+        canvas_end_picture();
+    }
+    it->used = row_frame;
+    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover);
+    return true;
 }
 
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
@@ -214,9 +371,18 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
     last_selected = selected;
+    look_covers_wait(is_rushing);
+
+    if (!folder.is_wanted) {
+        folder.path[0] = '\0';
+        folder.is_known = false;
+    } else if (!folder.is_known && still_for > 0.15f) {
+        look_into_folder();
+    }
+    folder.is_wanted = false;
 
     if (look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, false, NULL, LOOK_LIST);
+        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
     }
     clip_to_list();
     redraw_list_at_once();
@@ -227,6 +393,11 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     look_row_t drawn[ROWS_MAX];
     const list_row_t *texts[ROWS_MAX];
     int drawn_count = 0;
+    row_frame++;
+    if (look->row_ground.a) {
+        make_row_pictures(list->w, height);
+    }
+    frames_without_list = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
     for (int i = first; i <= last + !look->bar_over_text; i++) {
@@ -248,7 +419,11 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .moves = fabsf(scroll.speed) > 20.0f,
             .text_x = list->x + look->row_indent, .text_right = list->x + list->w - look->row_indent,
             .color = on && !look->bar_over_text ? look->row_selected_color : look->row_text.color,
+            .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
         };
+        if (!on && draw_row_picture(&row, text)) {
+            continue;
+        }
         if (look->row) {
             look->row(&row);
         }
@@ -269,7 +444,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             clip_rows();
             for (int i = 0; i < drawn_count; i++) {
                 if (drawn[i].y < rows_clip.y1 && drawn[i].y + drawn[i].h > rows_clip.y0) {
-                    drawn[i].color = look->row_selected_color;
+                    drawn[i].color = drawn[i].detail_color = look->row_selected_color;
                     drawn[i].selected = true;
                     draw_row_text(&drawn[i], texts[i]);
                 }
@@ -279,18 +454,35 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     canvas_reset_clip();
 
     if (!look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, false, NULL, LOOK_LIST);
+        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
     }
     draw_about_panel(&look->list_about);
     if (now->game >= 0) {
         const library_game_t *info = library_index_get(now->game);
         char facts[48];
         format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail, library_index_text(info->hook));
+        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail,
+            still_frames < (is_rushing ? RUSH_FRAMES : 2) ? "" : library_index_text(info->hook));     // Not all of the text in one frame
     } else {
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", now->detail, "");
+        char games[24];
+        snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
+        bool has_games = now->is_folder && folder.is_known && folder.count > 0;
+        draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->detail, "");
+    }
+    if (look->rest && count * height < list->h) {
+        look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
     }
     look_draw_position(selected, count);
+}
+
+bool look_draw_music (const char *name, float progress, bool is_playing) {
+    static float angle = 0.0f;
+    if (!look_active || !look_active->music) {
+        return false;
+    }
+    angle = fmodf(angle + (is_playing ? look_dt * 2.4f : 0.0f), 2.0f * (float)M_PI);
+    look_active->music(name, progress, angle);
+    return true;
 }
 
 void look_draw_letter (char letter) {
@@ -355,19 +547,61 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
     }
 }
 
+/** The last play sessions, at the end of the box. Returns their height. */
+static int draw_sessions (const box_t *box, const char *sessions) {
+    const look_t *look = look_active;
+    int count = 0;
+    for (const char *at = sessions; (at = strchr(at, '\n')) != NULL; at++) {
+        count++;
+    }
+    count = MIN(count, box->h > 200 ? 2 : 1);
+    if (!look->session_height || (count == 0 && !look->never_played)) {
+        return 0;
+    }
+    bool is_new = count == 0;
+    count = MAX(count, 1);
+    int height = (count * look->session_height) + 8, y = box->y + box->h - height;
+    look_rect((area_t) { box->x, y, box->x + box->w, y + 2 }, look->colors[look->session.color]);
+    if (is_new) {
+        type_t type = look->fact;
+        type.color = look->session.color;
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, look->never_played);
+        return height;
+    }
+    type_t right = look->session;
+    right.align = ALIGN_RIGHT;
+    for (int i = 0; i < count; i++) {
+        char date[16], length[24];
+        size_t date_length = strcspn(sessions, "\t"), time_length = strcspn(sessions + date_length + 1, "\n");
+        snprintf(date, sizeof(date), "%.*s", (int)date_length, sessions);
+        snprintf(length, sizeof(length), "%.*s", (int)time_length, sessions + date_length + 1);
+        sessions += date_length + time_length + 2;
+        // Stamped by hand
+        int base = y + ((i + 1) * look->session_height) + (i & 1 ? 2 : 0);
+        look_text(&look->session, look->session.color, box->x + 2, base, box->w / 2, date);
+        look_text(&right, look->session.color, box->x + (box->w / 2), base - (i & 1), (box->w / 2) - 2, length);
+    }
+    return height;
+}
+
 component_rect_t look_draw_game (const look_game_t *game) {
     const look_t *look = look_active;
     char facts[48] = "", kind[128] = "";
-    const char *hook = "";
+    const char *hook = "", *played = game->played;
+    char genre[24] = "";
     if (game->game >= 0) {
         const library_game_t *info = library_index_get(game->game);
         const char *genres = library_index_text(info->genres), *developer = library_index_text(info->developer);
         format_facts(facts, sizeof(facts), info);
-        snprintf(kind, sizeof(kind), "%s%s%s", genres, genres[0] && developer[0] ? " by " : "", developer);
+        snprintf(genre, sizeof(genre), "%.*s", (int)strcspn(genres, ",/"), genres);
+        snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
         hook = library_index_text(info->hook);
     }
     step_motion(game->game, 1);
-    draw_art(&look->game_art, game->game, game->title, false, game->is_favorite, game->art, LOOK_GAME);
+    if (look->sign) {
+        look->sign(genre, game->is_favorite);
+    }
+    draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     draw_about_panel(&look->game_about);
     const box_t *big = &look->game_title;
     if (big->w) {
@@ -377,7 +611,11 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text_block(fits, STL_DARK, big->x + 3, y + 3, big->w, big->h, game->title);
         look_text_block(fits, look->big_title.color, big->x, y, big->w, big->h, game->title);
     }
-    draw_about(&look->game_about, big->w ? NULL : &look->big_title, game->title, facts, kind, game->played, hook);
+    box_t about = look->game_about;
+    int sessions = draw_sessions(&about, game->sessions);
+    about.h -= sessions;
+    played = sessions ? "" : played;
+    draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, hook);
 
     const box_t *b = &look->buttons;
     int step = game->button_count ? MIN(b->h, BUTTONS_HEIGHT / game->button_count) : 0;

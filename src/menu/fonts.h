@@ -83,6 +83,19 @@ void fonts_begin(const rdpq_textparms_t *parms);
 void fonts_add(int style, const char *text, int length);
 rdpq_paragraph_t *fonts_end(void);
 
+#define FONTS_PAGE_STYLES   (STL_GRAY + 1)
+
+/**
+ * @brief For pages of a look that are bright: use these styles in place of the normal ones.
+ *
+ * @param styles One for each of the FONTS_PAGE_STYLES normal styles, all of them above STL_GRAY, or NULL to stop.
+ * @return What it was before.
+ */
+const uint8_t *fonts_set_page_styles(const uint8_t *styles);
+
+/** @brief The style to use for text that is noted down now. */
+int fonts_page_style(int style);
+
 /** @brief As fonts_begin, with one of the other fonts of a look, and its own line height. */
 void fonts_begin_font(int font, const rdpq_textparms_t *parms);
 

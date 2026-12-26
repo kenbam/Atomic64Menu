@@ -1,6 +1,6 @@
 /**
  * @file cheats.c
- * @brief Choose the mod and the cheats of a game and start it
+ * @brief Choose the cheats and the mod of a game and start it
  * @ingroup views
  */
 
@@ -11,13 +11,18 @@
 #include "utils/fs.h"
 #include "views.h"
 
-#define ROWS            (15)
 #define ROW_HEIGHT      (19)
 #define PANEL_X0        (VISIBLE_AREA_X0 + 12)
 #define PANEL_X1        (VISIBLE_AREA_X1 - 12)
+#define PANEL_WIDTH     (PANEL_X1 - PANEL_X0)
 #define TITLE_Y         (VISIBLE_AREA_Y0 + 14)
-#define LIST_Y          (VISIBLE_AREA_Y0 + 66)
+#define TABS_Y          (VISIBLE_AREA_Y0 + 64)
+#define ROWS_MAX        (14)        // The tabs take the place of one
+#define LIST_END        (VISIBLE_AREA_Y0 + 340)
+#define NOTE_Y          (LIST_END + 6)
 #define TEXT_X          (PANEL_X0 + 38)
+#define TEXT_WIDTH      (PANEL_X1 - 26 - TEXT_X)
+#define TEXT_CHARS      (TEXT_WIDTH / 9)    // All letters of the font are equally wide
 
 #define PANEL_COLOR     RGBA32(0x08, 0x08, 0x0A, 0xFF)
 #define GOLD_COLOR      RGBA32(0xE0, 0xA8, 0x20, 0xFF)
@@ -26,22 +31,60 @@
 #define LAMP_ON_COLOR   RGBA32(0xFF, 0x30, 0x18, 0xFF)
 #define LAMP_OFF_COLOR  RGBA32(0x30, 0x0C, 0x08, 0xFF)
 
-/** The mods come first in the list, then the cheats. */
+typedef enum {
+    PAGE_CHEATS,
+    PAGE_MODS,
+    PAGE_COUNT,
+} page_t;
+
 static rom_mod_name_t *mods = NULL;
 static int mod_count = 0;
 static int chosen_mod = -1;
 static bool mod_changed = false;
 static cheat_list_t *cheats = NULL;
-static int selected = 0;
-static bool changed = false;
+static bool cheats_changed = false;
+static page_t page;
+static int selected[PAGE_COUNT];
 static const char *notice = NULL;
+static const char *hint = NULL;     // Until the cursor moves
 
-static int row_count (void) {
-    return mod_count + (cheats ? cheats->count : 0);
+static int row_count (page_t of) {
+    return of == PAGE_MODS ? mod_count : cheats ? cheats->count : 0;
 }
 
 static bool row_is_on (int row) {
-    return row < mod_count ? row == chosen_mod : cheats->cheats[row - mod_count].on;
+    return page == PAGE_MODS ? row == chosen_mod : cheats->cheats[row].on;
+}
+
+static const char *row_name (int row) {
+    return page == PAGE_MODS ? mods[row] : cheats->cheats[row].name;
+}
+
+static bool has_tabs (void) {
+    return row_count(PAGE_CHEATS) > 0 && row_count(PAGE_MODS) > 0;
+}
+
+static int visible_rows (void) {
+    return has_tabs() ? ROWS_MAX - 1 : ROWS_MAX;
+}
+
+static int count_cheats_on (void) {
+    int on = 0;
+    for (int i = 0; cheats && i < cheats->count; i++) {
+        on += cheats->cheats[i].on;
+    }
+    return on;
+}
+
+static void turn_cheats_off (void) {
+    for (int i = 0; cheats && i < cheats->count; i++) {
+        cheats_changed = cheats_changed || cheats->cheats[i].on;
+        cheats->cheats[i].on = false;
+    }
+}
+
+static bool mod_is_rebuilt (menu_t *menu) {
+    return chosen_mod >= 0 && rom_mod_is_rebuilt(menu->storage_prefix, menu->load.rom_info.check_code, mods[chosen_mod], path_get(menu->load.rom_path));
 }
 
 static bool save_choice (menu_t *menu) {
@@ -52,21 +95,21 @@ static bool save_choice (menu_t *menu) {
         }
         mod_changed = false;
     }
-    if (!cheats || !changed) {
+    if (!cheats || !cheats_changed) {
         return true;
     }
     path_t *path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "ini");
     bool saved = cheat_list_save_choice(cheats, path_get(path));
     path_free(path);
-    changed = !saved;
+    cheats_changed = !saved;
     return saved;
 }
 
 static void leave (menu_t *menu, bool play) {
     // Cheats can be on in the cheat file, before there is a choice.
     if (play && cheats && cheat_list_codes_on(cheats) > 0 && !menu->load.rom_info.settings.cheats_enabled) {
-        changed = true;
+        cheats_changed = true;
     }
     if (!save_choice(menu)) {
         menu_show_error(menu, "Couldn't save the choice. Is the SD card full?");
@@ -77,100 +120,146 @@ static void leave (menu_t *menu, bool play) {
     menu->next_mode = MENU_MODE_LOAD_ROM;
 }
 
-static void toggle (void) {
-    if (selected < mod_count) {
-        chosen_mod = selected == chosen_mod ? -1 : selected;
+static void toggle (menu_t *menu) {
+    hint = NULL;
+    int row = selected[page];
+    if (page == PAGE_MODS) {
+        chosen_mod = row == chosen_mod ? -1 : row;
         mod_changed = true;
-        sound_play_effect(SFX_SETTING);
-        return;
+        if (count_cheats_on() > 0 && mod_is_rebuilt(menu)) {
+            turn_cheats_off();
+            hint = "Cheats don't work with this mod. They are off now.";
+        }
+    } else {
+        cheat_t *cheat = &cheats->cheats[row];
+        if (!cheat->on && cheat_list_codes_on(cheats) + cheat->code_count > CHEAT_LIST_MAX_CODES) {
+            notice = "That's all the Genie can hold. Turn something off first.";
+            sound_play_effect(SFX_ERROR);
+            return;
+        }
+        cheat->on = !cheat->on;
+        if (cheat->on && mod_is_rebuilt(menu)) {
+            chosen_mod = -1;
+            mod_changed = true;
+            hint = "Cheats don't work with the mod. It is off now.";
+        }
+        cheats_changed = true;
     }
-    cheat_t *cheat = &cheats->cheats[selected - mod_count];
-    if (!cheat->on && cheat_list_codes_on(cheats) + cheat->code_count > CHEAT_LIST_MAX_CODES) {
-        notice = "That's all the Genie can hold. Turn something off first.";
-        sound_play_effect(SFX_ERROR);
-        return;
-    }
-    cheat->on = !cheat->on;
-    changed = true;
     sound_play_effect(SFX_SETTING);
 }
 
+static void turn_all_off (void) {
+    mod_changed = mod_changed || chosen_mod >= 0;
+    chosen_mod = -1;
+    turn_cheats_off();
+    hint = NULL;
+    sound_play_effect(SFX_SETTING);
+}
+
+static void move (int step) {
+    int count = row_count(page);
+    int row = selected[page] + step;
+    if (abs(step) == 1) {
+        row = (row + count) % count;
+    } else {
+        // Stops at the end while jumping
+        row = row < 0 ? 0 : row >= count ? count - 1 : row;
+    }
+    if (row != selected[page]) {
+        selected[page] = row;
+        hint = NULL;
+        sound_play_effect(SFX_CURSOR);
+    }
+}
+
 static void process (menu_t *menu) {
+    bool pressed = menu->actions.enter || menu->actions.back;
+    if (notice && row_count(page) > 0 && pressed) {
+        notice = NULL;
+        sound_play_effect(SFX_EXIT);
+        return;
+    }
     if (menu->actions.back) {
         leave(menu, false);
         return;
     }
-    if (row_count() == 0) {
+    if (row_count(page) == 0 || notice) {
         return;
     }
 
+    int step = menu->actions.go_fast ? visible_rows() - 1 : 1;
     if (menu->actions.settings) {
         leave(menu, true);
-        return;
-    }
-
-    int step = menu->actions.go_fast ? ROWS - 1 : 1;
-    int previous = selected;
-    if (menu->actions.go_down) {
-        // Stops at the end while jumping, wraps around in single steps.
-        selected = (selected + step < row_count()) ? selected + step : (step == 1 ? 0 : row_count() - 1);
+    } else if (menu->actions.go_down) {
+        move(step);
     } else if (menu->actions.go_up) {
-        selected = (selected >= step) ? selected - step : (step == 1 ? row_count() - 1 : 0);
-    }
-    if (selected != previous) {
-        notice = NULL;
+        move(-step);
+    } else if ((menu->actions.go_left || menu->actions.go_right) && has_tabs()) {
+        page = !page;
+        hint = NULL;
         sound_play_effect(SFX_CURSOR);
-    }
-
-    if (menu->actions.enter) {
-        notice = NULL;
-        toggle();
+    } else if (menu->actions.enter) {
+        toggle(menu);
     } else if (menu->actions.lz_context) {
-        notice = NULL;
-        mod_changed = mod_changed || chosen_mod >= 0;
-        chosen_mod = -1;
-        for (int i = 0; cheats && i < cheats->count; i++) {
-            changed = changed || cheats->cheats[i].on;
-            cheats->cheats[i].on = false;
-        }
-        sound_play_effect(SFX_SETTING);
+        turn_all_off();
     }
 }
 
-static void draw_list (void) {
-    int first = selected - (ROWS / 2);
-    if (first > row_count() - ROWS) {
-        first = row_count() - ROWS;
-    }
-    if (first < 0) {
-        first = 0;
-    }
-    int rows = (row_count() - first < ROWS) ? row_count() - first : ROWS;
+static void draw_tab (page_t tab, const char *name, int on) {
+    int x0 = PANEL_X0 + 6 + (tab * (PANEL_WIDTH / 2));
+    int x1 = x0 + (PANEL_WIDTH / 2) - 12;
+    char text[32];
+    snprintf(text, sizeof(text), on > 0 ? "%s, %d on" : "%s", name, on);
+    canvas_line(tab == page ? STL_YELLOW : STL_GRAY, ALIGN_CENTER, x0, TABS_Y, x1 - x0, text, NULL);
+    canvas_fill(x0, TABS_Y + 21, x1, TABS_Y + 24, tab == page ? GOLD_COLOR : DARK_GOLD_COLOR);
+}
 
-    for (int i = 0; i < rows; i++) {
-        int y = LIST_Y + (i * ROW_HEIGHT);
-        if (first + i == selected) {
-            canvas_fill(PANEL_X0 + 6, y, PANEL_X1 - 20, y + ROW_HEIGHT, ROW_COLOR);
-            canvas_fill(PANEL_X0 + 6, y, PANEL_X0 + 9, y + ROW_HEIGHT, GOLD_COLOR);
+/** The end of a name that is too long for its row, or a hint. */
+static void draw_note (void) {
+    const char *name = row_name(selected[page]);
+    char note[128] = "";
+    if (hint) {
+        snprintf(note, sizeof(note), "%s", hint);
+    } else if (strlen(name) > TEXT_CHARS) {
+        const char *rest = name + TEXT_CHARS - 2;
+        while (rest > name && *rest != ' ') {
+            rest--;
         }
-        bool on = row_is_on(first + i);
-        canvas_fill(PANEL_X0 + 16, y + 4, PANEL_X0 + 28, y + 16, on ? GOLD_COLOR : DARK_GOLD_COLOR);
-        canvas_fill(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
+        snprintf(note, sizeof(note), "…%s", rest);
+    } else if (page == PAGE_CHEATS && cheats->cheats[selected[page]].same_name > 1) {
+        snprintf(note, sizeof(note), cheats->cheats[selected[page]].same_name > 2 ? "If this code does nothing, try another one." : "If this code does nothing, try the other one.");
     }
+    canvas_line(hint ? STL_YELLOW : STL_GRAY, ALIGN_LEFT, TEXT_X, NOTE_Y, TEXT_WIDTH, note, NULL);
+}
+
+static void draw_list (void) {
+    int count = row_count(page);
+    int rows = visible_rows();
+    int top = LIST_END - (rows * ROW_HEIGHT);
+    if (count > rows) {
+        ui_components_scrollbar_draw(PANEL_X1 - 14, top, 8, rows * ROW_HEIGHT, selected[page], count, rows);
+    }
+    int first = selected[page] - (rows / 2);
+    first = first > count - rows ? count - rows : first;
+    first = first < 0 ? 0 : first;
+    rows = count - first < rows ? count - first : rows;
 
     for (int i = 0; i < rows; i++) {
         int row = first + i;
-        bool is_mod = row < mod_count;
-        menu_font_style_t style = row_is_on(row) ? STL_YELLOW : ((row == selected) ? STL_DEFAULT : (is_mod ? STL_BLUE : STL_GRAY));
-        const char *name = is_mod ? mods[row] : cheats->cheats[row - mod_count].name;
-        canvas_line(style, ALIGN_LEFT, TEXT_X, LIST_Y + (i * ROW_HEIGHT) + 1, PANEL_X1 - (is_mod ? 70 : 26) - TEXT_X, name, NULL);
-        if (is_mod) {
-            canvas_line(STL_BLUE, ALIGN_RIGHT, PANEL_X1 - 76, LIST_Y + (i * ROW_HEIGHT) + 1, 50, "MOD", NULL);
+        int y = top + (i * ROW_HEIGHT);
+        bool on = row_is_on(row);
+        if (row == selected[page]) {
+            canvas_fill(PANEL_X0 + 6, y, PANEL_X1 - 20, y + ROW_HEIGHT, ROW_COLOR);
+            canvas_fill(PANEL_X0 + 6, y, PANEL_X0 + 9, y + ROW_HEIGHT, GOLD_COLOR);
         }
-    }
+        canvas_fill(PANEL_X0 + 16, y + 4, PANEL_X0 + 28, y + 16, on ? GOLD_COLOR : DARK_GOLD_COLOR);
+        canvas_fill(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
 
-    if (row_count() > ROWS) {
-        ui_components_scrollbar_draw(PANEL_X1 - 14, LIST_Y, 8, ROWS * ROW_HEIGHT, selected, row_count(), ROWS);
+        char number[16] = "";
+        if (page == PAGE_CHEATS && cheats->cheats[row].same_name > 1) {
+            snprintf(number, sizeof(number), "Code %d", cheats->cheats[row].same_name_number);
+        }
+        canvas_line(on ? STL_YELLOW : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y + 1, TEXT_WIDTH, row_name(row), number[0] ? number : NULL);
     }
 }
 
@@ -181,50 +270,49 @@ static void draw (menu_t *menu, surface_t *display) {
     ui_components_layout_draw();
 
     canvas_fill(PANEL_X0, VISIBLE_AREA_Y0 + 8, PANEL_X1, LAYOUT_ACTIONS_SEPARATOR_Y - 6, PANEL_COLOR);
+    fonts_set_page_styles(NULL);    // This panel is always dark.
     for (int i = 0; i < 3; i++) {
         canvas_fill(PANEL_X0 + 6, TITLE_Y + 2 + (i * 6), PANEL_X0 + 170, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
         canvas_fill(PANEL_X1 - 170, TITLE_Y + 2 + (i * 6), PANEL_X1 - 6, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
     }
 
-    canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_X1 - PANEL_X0, "G A M E   G E N I E", NULL);
+    canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_WIDTH, page == PAGE_MODS ? "M O D S" : "G A M E   G E N I E", NULL);
 
     const char *name = menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : path_last_get(menu->load.rom_path);
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_X1 - PANEL_X0 - 24, name, NULL);
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_WIDTH - 24, name, NULL);
 
-    if (row_count() == 0) {
-        canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, LIST_Y + 110, PANEL_X1 - PANEL_X0 - 24, notice, NULL);
+    if (row_count(page) == 0) {
+        canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, VISIBLE_AREA_Y0 + 180, PANEL_WIDTH - 24, notice, NULL);
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back");
         canvas_show();
         return;
     }
 
-    draw_list();
-
-    int on = 0;
-    for (int i = 0; cheats && i < cheats->count; i++) {
-        on += cheats->cheats[i].on;
+    int on = count_cheats_on();
+    if (has_tabs()) {
+        draw_tab(PAGE_CHEATS, "Cheats", on);
+        draw_tab(PAGE_MODS, "Mods", chosen_mod >= 0);
     }
+    draw_list();
+    draw_note();
+
+    char start[48];
+    view_load_rom_describe_start(start, sizeof(start), chosen_mod >= 0, on);
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
         "A: %s\n"
-        "B: Back",
-        row_is_on(selected) ? "Turn off" : "Turn on"
+        "B: Back%s",
+        row_is_on(selected[page]) ? "Turn off" : "Turn on",
+        !has_tabs() ? "" : page == PAGE_CHEATS ? " | ◀ ▶: Mods" : " | ◀ ▶: Cheats"
     );
-    if (on == 0) {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-            chosen_mod < 0 ? "Start: Play as it is\n" : "Start: Play the mod\nL: All off"
-        );
-    } else {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-            "Start: Play %swith %d cheat%s\n"
-            "L: All off", chosen_mod < 0 ? "" : "the mod ", on, on == 1 ? "" : "s"
-        );
-    }
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+        "Start: %s\n"
+        "%s", start, on > 0 || chosen_mod >= 0 ? "L: All off" : ""
+    );
 
-    if (notice && row_count() > 0) {
-        ui_components_messagebox_draw("%s", notice);
+    if (notice) {
+        ui_components_messagebox_draw("%s\n\nA: OK", notice);
     }
 
     canvas_show();
@@ -238,42 +326,52 @@ static void deinit (void) {
     cheats = NULL;
 }
 
-void view_cheats_init (menu_t *menu) {
-    selected = 0;
-    changed = false;
-    notice = NULL;
-
+static void load_mods (menu_t *menu) {
+    const char *chosen = menu->load.rom_info.settings.mod;
     mod_count = rom_mod_list(menu->storage_prefix, menu->load.rom_info.check_code, &mods);
     chosen_mod = -1;
     for (int i = 0; i < mod_count; i++) {
-        if (strcmp(mods[i], menu->load.rom_info.settings.mod) == 0) {
+        if (strcmp(mods[i], chosen) == 0) {
             chosen_mod = i;
         }
     }
     // Forget a mod that is no longer on the card. Its folder can also be unreadable just now.
-    mod_changed = mod_count > 0 && chosen_mod < 0 && menu->load.rom_info.settings.mod[0];
+    mod_changed = mod_count > 0 && chosen_mod < 0 && chosen[0];
+}
 
-    if (!is_memory_expanded()) {
-        notice = "Cheats need the Expansion Pak.";
-        return;
-    }
-
+static void load_cheats (menu_t *menu) {
     path_t *path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "datel.txt");
     cheats = cheat_list_load(path_get(path));
-    if (cheats && cheats->count == 0) {
-        cheat_list_free(cheats);
-        cheats = NULL;
-    }
     if (cheats) {
         path_free(path);
         path = path_clone(menu->load.rom_path);
         path_ext_replace(path, "ini");
         cheat_list_load_choice(cheats, path_get(path));
-    } else if (mod_count == 0) {
-        notice = "There are no cheats or mods for this game on the card.";
+        cheat_list_sort(cheats);
     }
     path_free(path);
+    cheats_changed = false;
+}
+
+void view_cheats_init (menu_t *menu) {
+    notice = NULL;
+    hint = NULL;
+    load_mods(menu);
+    if (is_memory_expanded()) {
+        load_cheats(menu);
+    }
+    if (count_cheats_on() > 0 && mod_is_rebuilt(menu)) {
+        turn_cheats_off();
+    }
+
+    bool mods_first = !cheats || (chosen_mod >= 0 && count_cheats_on() == 0);
+    page = mod_count > 0 && mods_first ? PAGE_MODS : PAGE_CHEATS;
+    selected[PAGE_CHEATS] = 0;
+    selected[PAGE_MODS] = chosen_mod >= 0 ? chosen_mod : 0;
+    if (row_count(page) == 0) {
+        notice = is_memory_expanded() ? "There are no cheats or mods for this game on the card." : "Cheats need the Expansion Pak.";
+    }
 }
 
 void view_cheats_display (menu_t *menu, surface_t *display) {

@@ -10,6 +10,7 @@
 
 #include "../canvas.h"
 #include "../ui_components/constants.h"
+#include "../sound.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -38,6 +39,8 @@ typedef struct {
     bool is_off;
     uint8_t order;
 } action_t;
+
+static bool is_error = false;           // The next dialog
 
 static action_t actions[ACTIONS_MAX];
 static int action_count;
@@ -69,6 +72,7 @@ static void unload (void) {
     rspq_wait();
     look_text_free(true);
     look_covers_free();
+    look_rows_free();
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -100,6 +104,9 @@ static void load_images (const look_t *look) {
 
 bool look_use (int number, int theme) {
     const look_t *look = number > 0 && number < look_count() && look_can_change() ? looks[number] : NULL;
+    if (look && look == look_active) {
+        return true;
+    }
     unload();
     if (look) {
         int count = 0;
@@ -110,12 +117,14 @@ bool look_use (int number, int theme) {
             look_active = look;
             ui_components_set_palette(&look->palette);
             load_images(look);
+            sound_use_effects(look->sounds);
             tab_x.started = tab_width.started = false;
             return true;
         }
     }
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
+    sound_use_effects(NULL);
     return number == 0 || !look_can_change();
 }
 
@@ -125,6 +134,28 @@ void look_begin_screen (look_screen_t which) {
 
 bool look_is_screen (look_screen_t which) {
     return look_active && screen == which;
+}
+
+void look_begin_error (void) {
+    is_error = look_active != NULL;
+}
+
+static void set_dialog_styles (void) {
+    fonts_set_page_styles(is_error && look_active->error_styles[0] ? look_active->error_styles : NULL);
+}
+
+void look_begin_dialog (void) {
+    if (look_active) {
+        set_dialog_styles();
+    }
+}
+
+int look_dialog_selected_style (void) {
+    return look_active ? look_active->dialog_selected_color : STL_DEFAULT;
+}
+
+int look_page_style (int style) {
+    return look_active && look_active->page_styles[0] && style < FONTS_PAGE_STYLES ? look_active->page_styles[style] : style;
 }
 
 static int draw_action (const action_t *action, int x, int y, bool measure) {
@@ -156,6 +187,7 @@ static void draw_actions (void) {
     if (!look_active) {
         return;
     }
+    fonts_set_page_styles(NULL);
     const int left = 38, right = 602;
     const type_t type = { .font = 0, .color = STL_DEFAULT, .align = ALIGN_RIGHT };
     for (int i = 1; i < action_count; i++) {
@@ -169,6 +201,17 @@ static void draw_actions (void) {
     int rows = screen == LOOK_PLAIN ? 2 : 1;
     int y = screen == LOOK_PLAIN ? LAYOUT_ACTIONS_SEPARATOR_Y + 10 : look_active->actions_y;
     int status_width = status[0] ? look_text_width(&type, status) + 12 : 0;
+    if (rows == 2) {
+        int all = 0;
+        for (int i = 0; i < action_count; i++) {
+            all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
+        }
+        // Not a second row for a clock alone
+        if (all <= right - left) {
+            rows = 1;
+            status_width = all + status_width <= right - left ? status_width : 0;
+        }
+    }
     int first = 0;
     for (int row = 0; row < rows; row++, y += 23) {
         // The text at the right is in the last row.
@@ -231,7 +274,7 @@ static void draw_tabs (void) {
         width[i] = look_text_width(&look->tab_text, tab_names[i]);
         text += width[i];
     }
-    int room = (box.w - text - ((count - 1) * look->tab_gap)) / count;
+    int room = count == 1 ? 40 : (box.w - text - ((count - 1) * look->tab_gap)) / count;
     for (int i = 0, at = box.x; i < count; i++) {
         x[i] = at;
         width[i] += room;
@@ -240,16 +283,25 @@ static void draw_tabs (void) {
     int selected = MAX(0, MIN(tab_selected, count - 1));
     look_step(&tab_x, x[selected], 300, 26);
     look_step(&tab_width, width[selected], 300, 26);
+    static spring_t drop;
+    static int last_selected = -1;
+    if (selected != last_selected) {
+        drop.value = last_selected < 0 ? 0 : -look->tab_drop;
+        drop.speed = 0;
+        last_selected = selected;
+    }
+    look_step(&drop, 0, 500, 16);
+    int down = lroundf(drop.value);
     if (look->tab) {
         for (int i = 0; i < count; i++) {
             look->tab(look_area(x[i], box.y, width[i], box.h), false);
         }
-        look->tab(look_area(tab_x.value, box.y, tab_width.value, box.h), true);
+        look->tab(look_area(tab_x.value, box.y + down, tab_width.value, box.h), true);
     }
     type_t type = look->tab_text;
     type.align = ALIGN_CENTER;
     for (int i = 0; i < count; i++) {
-        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5, width[i], tab_names[i]);
+        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (i == selected ? down : 0), width[i], tab_names[i]);
     }
 }
 
@@ -264,6 +316,7 @@ void look_draw_frame (bool tabbed) {
         int top = tabbed ? VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS : VISIBLE_AREA_Y0;
         draw_panel((area_t) { VISIBLE_AREA_X0, top, VISIBLE_AREA_X1, LAYOUT_ACTIONS_SEPARATOR_Y }, PANEL_PAGE);
         draw_panel((area_t) { VISIBLE_AREA_X0, LAYOUT_ACTIONS_SEPARATOR_Y + 6, VISIBLE_AREA_X1, VISIBLE_AREA_Y1 }, PANEL_ACTIONS);
+        fonts_set_page_styles(look_active->page_styles[0] ? look_active->page_styles : NULL);
     }
     canvas_end_background();
     if (tab_names && tab_count > 0) {
@@ -280,7 +333,10 @@ void look_draw_title (const char *text) {
 void look_draw_dialog (area_t area) {
     // The controls are behind it.
     draw_actions();
-    draw_panel(area, PANEL_DIALOG);
+    look_glass((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, RGBA32(0, 0, 0, look_active->dialog_shade));
+    draw_panel(area, is_error ? PANEL_ERROR : PANEL_DIALOG);
+    set_dialog_styles();
+    is_error = false;
 }
 
 void look_draw_selection (area_t area) {
@@ -289,10 +345,6 @@ void look_draw_selection (area_t area) {
     } else {
         look_rect(area, look_active->palette.context_menu_highlight);
     }
-}
-
-int look_get_selected_style (void) {
-    return look_active && look_active->selection ? look_active->row_selected_color : STL_DEFAULT;
 }
 
 /** Copies without the styles of the menu's texts. Returns true if the end was gray. */

@@ -13,6 +13,7 @@
 
 
 static bool show_message;
+static bool image_waiting;          // Until the decoder is done with a cover
 static bool image_loading;
 static bool image_set_as_background;
 static surface_t *image;
@@ -52,9 +53,6 @@ static void process (menu_t *menu) {
             show_message = false;
             image_set_as_background = true;
             menu->next_mode = MENU_MODE_BROWSER;
-            if (menu->browser.picker == BROWSER_PICKER_BACKGROUND) {
-                view_browser_close_picker(menu);
-            }
         } else {
             show_message = true;
         }
@@ -68,7 +66,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(png_decoder_get_progress(), "Loading...");
+        ui_components_loader_draw(image_loading ? png_decoder_get_progress() : 0.0f, "Loading...");
     } else {
         if (hint_until_ms == 0) {
             hint_until_ms = get_ticks_ms() + HINT_MS;
@@ -86,8 +84,6 @@ static void draw (menu_t *menu, surface_t *d) {
                 "Use this picture as background?\n\n"
                 "A: Use        B: Cancel"
             );
-        } else if (image_set_as_background) {
-            ui_components_messagebox_draw("Saving the background...");
         } else if (get_ticks_ms() < hint_until_ms) {
             ui_components_box_draw(VISIBLE_AREA_X0, HINT_Y, VISIBLE_AREA_X1, HINT_Y + 28, RGBA32(0x00, 0x00, 0x00, 0xFF));
             canvas_line(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, HINT_Y + 5, VISIBLE_AREA_WIDTH, "A: Use as background        B: Back", NULL);
@@ -95,6 +91,21 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     canvas_show();
+}
+
+static void start_decoder (menu_t *menu) {
+    if (png_decoder_is_busy()) {
+        return;
+    }
+    image_waiting = false;
+    path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
+    png_err_t err = png_decoder_start(path_get(path), 640, 480, image_callback, menu);
+    path_free(path);
+    if (err == PNG_OK) {
+        image_loading = true;
+    } else {
+        menu_show_error(menu, convert_error_message(err));
+    }
 }
 
 static void deinit (menu_t *menu) {
@@ -105,6 +116,8 @@ static void deinit (menu_t *menu) {
     if (image) {
         if (image_set_as_background) {
             ui_components_background_replace_image(image);
+            settings_set_string(&menu->settings.background_file, menu->browser.entry->name);
+            settings_save_soon();
         } else {
             rspq_wait(); // The last frame may still be drawing it
             surface_free(image);
@@ -116,7 +129,7 @@ static void deinit (menu_t *menu) {
 
 void view_image_viewer_init (menu_t *menu) {
     show_message = false;
-    image_loading = true;
+    image_loading = false;
     image_set_as_background = false;
     image = NULL;
     hint_until_ms = 0;
@@ -124,20 +137,19 @@ void view_image_viewer_init (menu_t *menu) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
     image = native_image_load_sidecar_rgba16(path_get(path), IMAGE_NATIVE_SIDECAR, 640, 480);
-    if (image) {
-        image_loading = false;
-    } else {
-        png_err_t err = png_decoder_start(path_get(path), 640, 480, image_callback, menu);
-        if (err != PNG_OK) {
-            menu_show_error(menu, convert_error_message(err));
-        }
-    }
-
     path_free(path);
+
+    image_waiting = !image;
+    if (image_waiting) {
+        start_decoder(menu);
+    }
 }
 
 void view_image_viewer_display (menu_t *menu, surface_t *display) {
     process(menu);
+    if (image_waiting && menu->next_mode == MENU_MODE_IMAGE_VIEWER) {
+        start_decoder(menu);
+    }
 
     draw(menu, display);
 

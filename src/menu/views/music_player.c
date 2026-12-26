@@ -1,5 +1,6 @@
 #include "../menu_bgm.h"
 #include "../mp3_player.h"
+#include "../look.h"
 #include "../sound.h"
 #include "../fonts.h"
 #include "../ui_components/constants.h"
@@ -22,7 +23,7 @@
 static char *convert_error_message (mp3player_err_t err) {
     switch (err) {
         case MP3PLAYER_ERR_OUT_OF_MEM: return "There isn't enough memory to play this song.";
-        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged.";
+        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged, a WAV64 above 48 kHz,\nor made by another version of audioconv64.";
         default: return "This song can't be read.\n\nCopy it to the SD card again.";
     }
 }
@@ -77,7 +78,7 @@ static void process (menu_t *menu) {
             menu_show_error(menu, convert_error_message(err));
         }
         sound_play_effect(SFX_ENTER);
-    } else if (menu->actions.go_left || menu->actions.go_right) {
+    } else if (mp3player_can_seek() && (menu->actions.go_left || menu->actions.go_right)) {
         int seconds = menu->actions.go_fast ? SEEK_SECONDS_FAST : SEEK_SECONDS;
         err = mp3player_seek(menu->actions.go_left ? (-seconds) : seconds);
         if (err != MP3PLAYER_OK) {
@@ -95,9 +96,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_seekbar_draw(mp3player_get_progress());
 
-    ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
-
-    draw_levels();
+    if (!look_draw_music(song_name, mp3player_get_progress(), mp3player_is_playing())) {
+        ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
+        draw_levels();
+    }
 
     float duration = mp3player_get_duration();
     char played[16];
@@ -116,11 +118,13 @@ static void draw (menu_t *menu, surface_t *d) {
         mp3player_is_playing() ? "Pause" : mp3player_is_finished() ? "Play again" : "Play"
     );
 
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_RIGHT, VALIGN_TOP,
-        "◀ ▶: Rewind and forward"
-    );
+    if (mp3player_can_seek()) {
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT,
+            ALIGN_RIGHT, VALIGN_TOP,
+            "◀ ▶: Rewind and forward"
+        );
+    }
 
     canvas_show();
 }
@@ -159,7 +163,6 @@ void view_music_player_init (menu_t *menu) {
         memset(levels, 0, sizeof(levels));
         sound_bgm_meter_enable(true);
 
-        mp3player_mute(false);
         err = mp3player_play();
         if (err != MP3PLAYER_OK) {
             menu_show_error(menu, convert_error_message(err));

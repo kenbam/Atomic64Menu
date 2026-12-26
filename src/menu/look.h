@@ -49,6 +49,24 @@ typedef enum {
 /** @brief Call it before ui_components_background_draw if the next screen isn't a plain one. */
 void look_begin_screen (look_screen_t screen);
 
+/** @brief The style on a plain page, for text that is laid out before the page is drawn. */
+int look_page_style (int style);
+
+/** @brief The selected entry of the next list is this folder. */
+void look_set_folder (const char *directory, const char *name);
+
+/** @brief The song that plays, between the title and the bar with the time. Returns false if the look has nothing for it. */
+bool look_draw_music (const char *name, float progress, bool is_playing);
+
+/** @brief Call it before the message box of an error. */
+void look_begin_error (void);
+
+/** @brief Call it before the text of a dialog is laid out. */
+void look_begin_dialog (void);
+
+/** @brief The style of the selected choice in a dialog. */
+int look_dialog_selected_style (void);
+
 /** @brief Whether the components should draw a list, shelves or a game in the way of the look. */
 bool look_is_screen (look_screen_t screen);
 
@@ -65,6 +83,7 @@ typedef struct {
     int game;               /**< In the library, or -1 */
     const char *title;
     const char *played;     /**< "Played 3d ago, 12 h" */
+    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time */
     bool is_favorite;
     const surface_t *art;   /**< NULL for the cover from the library */
     const char *const *buttons;
@@ -81,7 +100,6 @@ void look_draw_tabs (const char **names, int count, int selected);
 void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
-int look_get_selected_style (void);     /**< Of the text on it */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);

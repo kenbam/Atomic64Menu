@@ -51,6 +51,39 @@ void ui_components_context_menu_show(component_context_menu_t *cm) {
     cm->submenu = NULL;
 }
 
+static bool is_selectable(const component_context_menu_t *cm, int row) {
+    return cm->list[row].action || cm->list[row].submenu;
+}
+
+/** From the last row to the first one and back, but not while the button is held. */
+static void move_selection(menu_t *menu, component_context_menu_t *cm) {
+    int row = cm->row_selected;
+    do {
+        row += menu->actions.go_down ? 1 : -1;
+        if (row < 0 || row >= cm->row_count) {
+            if (menu->actions.repeated) {
+                return;
+            }
+            row = row < 0 ? cm->row_count - 1 : 0;
+        }
+    } while (row != cm->row_selected && !is_selectable(cm, row));
+
+    if (row != cm->row_selected) {
+        cm->row_selected = row;
+        if (cm->preview) {
+            cm->preview(menu, cm->list[row].arg);
+        }
+        sound_play_effect(SFX_CURSOR);
+    }
+}
+
+/** Nothing was chosen: show what is really set. */
+static void end_preview(menu_t *menu, component_context_menu_t *cm) {
+    if (cm->preview && cm->get_default_selection) {
+        cm->preview(menu, cm->list[cm->get_default_selection(menu)].arg);
+    }
+}
+
 /**
  * @brief Process the context menu actions (navigation, selection, etc).
  *
@@ -74,14 +107,15 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
 
     cm = get_current_submenu(cm);
 
-    if (menu->actions.back) {
-        if (cm->parent) {
+    if (menu->actions.back || menu->actions.settings) {
+        end_preview(menu, cm);
+        if (cm->parent && menu->actions.back) {
             cm->parent->submenu = NULL;
         } else {
-            cm->hide_pending = true;
+            top->hide_pending = true;
         }
         sound_play_effect(SFX_EXIT);
-    } else if (menu->actions.enter) {
+    } else if (menu->actions.enter && is_selectable(cm, cm->row_selected)) {
         if (cm->list[cm->row_selected].submenu) {
             cm->submenu = cm->list[cm->row_selected].submenu;
             ui_components_context_menu_init(cm->submenu);
@@ -93,23 +127,13 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
                 cm->submenu->row_selected = 0;
             }
             cm->submenu->parent = cm;
-        } else if (cm->list[cm->row_selected].action) {
+        } else {
             cm->list[cm->row_selected].action(menu, cm->list[cm->row_selected].arg);
             top->hide_pending = true;
         }
         sound_play_effect(SFX_ENTER);
-    } else if (menu->actions.go_up) {
-        cm->row_selected -= 1;
-        if (cm->row_selected < 0) {
-            cm->row_selected = 0;
-        }
-        sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.go_down) {
-        cm->row_selected += 1;
-        if (cm->row_selected >= cm->row_count) {
-            cm->row_selected = (cm->row_count - 1);
-        }
-        sound_play_effect(SFX_CURSOR);
+    } else if (menu->actions.go_up || menu->actions.go_down) {
+        move_selection(menu, cm);
     }
 
     return true;
@@ -129,6 +153,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     cm = get_current_submenu(cm);
 
+    look_begin_dialog();
     fonts_begin(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH,
@@ -153,7 +178,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     for (int i = 0; i < cm->row_count; i++) {
         const char *text = cm->list[i].text;
-        fonts_add(i == cm->row_selected ? look_get_selected_style() : STL_DEFAULT, text, strlen(text));
+        fonts_add(!is_selectable(cm, i) ? STL_GRAY : i == cm->row_selected ? look_dialog_selected_style() : STL_DEFAULT, text, strlen(text));
         if (cm->list[i + 1].text != NULL) {
             rdpq_paragraph_builder_newline();
         }
