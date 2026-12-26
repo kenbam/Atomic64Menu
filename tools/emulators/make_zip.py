@@ -117,8 +117,9 @@ def main():
             known = json.load(f)
     data = read(os.path.join(out, 'emulators.zip'))
     versions = {name: list(dict.fromkeys([sha256(content), *known.get('versions', {}).get(name, [])])) for name, content in built.items()}
+    credits = list(dict.fromkeys([sha256(package[CREDITS]), *known.get('credits', [])]))
     with open(LIST, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump({'release': RELEASE, 'files': {'emulators.zip': [len(data), sha256(data)]}, 'versions': versions}, f, indent=1)
+        json.dump({'release': RELEASE, 'files': {'emulators.zip': [len(data), sha256(data)]}, 'versions': versions, 'credits': credits}, f, indent=1)
         f.write('\n')
 
 

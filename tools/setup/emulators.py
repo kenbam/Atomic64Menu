@@ -1,4 +1,4 @@
-"""The emulators from the release of the menu. emulators.json has the SHA-256 of the download, and of each emulator the ones of all our versions, newest first."""
+"""The emulators from the release of the menu. emulators.json has the SHA-256 of the download, and of each file in it the ones of all our versions, newest first."""
 import hashlib
 import json
 import os
@@ -19,12 +19,12 @@ def size():
 
 
 def state(card, name):
-    """What is on the card: 'missing', 'newest', 'older' is another version of ours, 'own' is from the user."""
+    """What is on the card: 'missing', 'newest', 'older' is another version of ours, 'own' is from the user. Raises CardError."""
     data = card.read(f'{FOLDER}/{name}')
     if data is None:
         return 'missing'
     digest = hashlib.sha256(data).hexdigest()
-    versions = DOWNLOAD['versions'][name]
+    versions = DOWNLOAD['credits'] if name == CREDITS else DOWNLOAD['versions'][name]
     return 'newest' if digest == versions[0] else 'older' if digest in versions else 'own'
 
 

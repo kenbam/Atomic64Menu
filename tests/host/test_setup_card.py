@@ -575,7 +575,7 @@ def test_emulators(test):
     hashed = lambda data: hashlib.sha256(data).hexdigest()
     emulators.HERE, emulators.HOME_PAGE = downloads, pathlib.Path(server).as_uri()
     emulators.DOWNLOAD = {'release': 'e', 'files': {'emulators.zip': [len(zipped), hashed(zipped)]},
-                          'versions': {name: [hashed(data)] + [hashed(before_ours)] * (name == 'sodium64.z64') for name, data in ours.items()}}
+                          'versions': {name: [hashed(data)] + [hashed(before_ours)] * (name == 'sodium64.z64') for name, data in ours.items()}, 'credits': [hashed(b'By others'), hashed(b'By others, last year')]}
 
     def on_card():
         folder = test.path('menu/emulators')
@@ -609,6 +609,8 @@ def test_emulators(test):
 
     write(test.path('menu/emulators/sodium64.z64'), before_ours)
     write(test.path('menu/emulators/Press-F.z64'), b'Mine')
+    write(test.path('menu/emulators/credits.txt'), b'By others, last year')     # Copied by hand
+    assert 'Press-F.z64' not in test.run('--emulators', 'no')
     text = test.run('--emulators', 'yes')
     assert on_card() == {**ours, 'credits.txt': b'By others', 'Press-F.z64': b'Mine'}
     assert 'Press-F.z64 in menu/emulators is not from this tool and stays' in text
@@ -617,10 +619,17 @@ def test_emulators(test):
     write(test.path('menu/emulators/credits.txt'), b'My notes')
     os.remove(test.path('menu/emulators/neon64bu.rom'))
     text = test.run('--emulators', 'yes')
-    assert on_card()['credits.txt'] == b'My notes' and on_card()['neon64bu.rom'] == ours['neon64bu.rom'] and 'menu/emulators/credits.txt' in text
+    assert on_card()['credits.txt'] == b'My notes' and on_card()['neon64bu.rom'] == ours['neon64bu.rom'] 
     os.remove(test.path('menu/emulators/sodium64.z64'))
     os.mkdir(test.path('menu/emulators/sodium64.z64'))      # Can't be read
-    assert "can't be read" in test.run('--emulators', 'yes', result=1)
+    os.remove(test.path('menu/library.idx'))
+    text = test.run('--emulators', 'yes')
+    assert "sodium64.z64 is on the card and can't be read" in text and 'Done.' in text and os.path.exists(test.path('menu/library.idx'))
+    assert "can't be read" not in test.run('--emulators', 'no')
+    emulators.HERE = test.path('kart.z64')      # Not a folder
+    os.remove(test.path('menu/emulators/neon64bu.rom'))
+    text = test.run('--emulators', 'yes')
+    assert 'emulators.zip could not be downloaded to' in text and 'Done.' in text
     test.clear()
 
 
@@ -654,7 +663,7 @@ def test_full_card(test):
 
 
 def test_allowed():
-    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
+    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/emulators/smsPlus64.z64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
         assert not ALLOWED.fullmatch(name), name
 
 

@@ -329,9 +329,18 @@ def write_playlists(card, roms, again):
 
 def write_emulators(card, emulated, option):
     """For the games of other consoles on the card, or all of them if they are wanted. The ones of the user stay."""
-    there = {name: emulator_data.state(card, name) for name in emulator_data.DOWNLOAD['versions'] if name in emulated or option == 'yes'}
+    chosen = [name for name in emulator_data.DOWNLOAD['versions'] if name in emulated or option == 'yes']
+    if chosen and (option == 'no' or not option and card.state.get('emulators') is False):
+        without(card, 'emulators', option, 'emulators')
+        return
+    there = {}
+    for name in chosen + [emulator_data.CREDITS] * bool(chosen):
+        try:
+            there[name] = emulator_data.state(card, name)
+        except CardError as error:      # Nothing else needs the emulators
+            print(f'\n{error}')
     paths = {name: f'{emulator_data.FOLDER}/{name}' for name in there}
-    new = [name for name, what in there.items() if what == 'older' or what == 'missing' and (option or not card.was_deleted(paths[name]))]
+    new = [name for name in chosen if there.get(name) == 'older' or there.get(name) == 'missing' and (option or not card.was_deleted(paths[name]))]
     if new:
         size = megabytes(emulator_data.size())
         if not wants(card, 'emulators', option, f'Emulators for the games of other consoles on the card, about {size}. Download them?'):
@@ -347,10 +356,10 @@ def write_emulators(card, emulated, option):
             return
         finally:
             end_line()
-        for name in new:
+        # First the page that says whose work they are
+        for name in [emulator_data.CREDITS] * (there.get(emulator_data.CREDITS) in ('missing', 'older')) + new:
             card.write(paths[name], files[name], generated=True)
-        card.write(f'{emulator_data.FOLDER}/{emulator_data.CREDITS}', files[emulator_data.CREDITS])
-    own = [name for name, what in there.items() if what == 'own']
+    own = [name for name in chosen if there.get(name) == 'own']
     if own and option:
         print(f'{", ".join(own)} in {emulator_data.FOLDER} {"is" if len(own) == 1 else "are"} not from this tool and '
               f'{"stays" if len(own) == 1 else "stay"}. For {"the one" if len(own) == 1 else "those"} of this tool, delete '
