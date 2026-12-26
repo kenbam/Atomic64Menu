@@ -22,7 +22,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
 #define DISCOVER_Y      (368)       // The black part of Discover
-#define HEAD_Y          (46)        // Plain screens are black below this
+#define HEAD_Y          (48)        // Plain screens are black below this
 #define STRIP_Y         (20)        // Above pages without a title
 #define EDGE_LEAN       (104)       // The black side starts further left at the footer than at the top
 #define EDGE_LIST       (508)
@@ -430,7 +430,6 @@ static void draw_behind (const char *text) {
 
 static void head (const char *text) {
     look_rect((area_t) { 0, STRIP_Y, 640, HEAD_Y }, ground);
-    slab(0, HEAD_Y, 640, HEAD_Y, 640, HEAD_Y, 0, HEAD_Y + 2, ground);
     draw_behind(text);
     const float x = VISIBLE_AREA_X0 + 4, width = VISIBLE_AREA_WIDTH - 8;
     const poster_block_t *block = poster_lay_out(text, width, 20, 20);
