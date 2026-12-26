@@ -2074,7 +2074,7 @@ void view_load_rom_free_prepared (void) {
     }
 }
 
-void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
+void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) {
     static uint64_t selected = 0;
     static uint32_t selected_at = 0;
 
@@ -2093,7 +2093,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }

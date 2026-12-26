@@ -476,7 +476,7 @@ static void show(menu_t *menu, surface_t *display) {
     }
 
     bool is_rom = selected >= 0 && !game_check_is_missing(games[selected].check) && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
-    view_load_rom_prepare_selected(menu, is_rom && !grid_busy ? games[selected].path : NULL);
+    view_load_rom_prepare_selected(menu, is_rom ? games[selected].path : NULL, grid_busy);
 
     if (menu->next_mode != menu->mode) {
         if (is_grid && menu->next_mode == MENU_MODE_LOAD_ROM) {

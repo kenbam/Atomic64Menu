@@ -283,8 +283,9 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
  *
  * @param path The selected game, or NULL.
+ * @param wait Something else has to be read first. What is prepared for this game stays.
  */
-void view_load_rom_prepare_selected(menu_t *menu, const char *path);
+void view_load_rom_prepare_selected(menu_t *menu, const char *path, bool wait);
 
 /** @brief Look for a game of the history or the favorites that was moved. Can take seconds. Returns false if it is gone. */
 bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item);

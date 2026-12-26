@@ -2459,7 +2459,7 @@ static void prepare_page (menu_t *menu) {
 
     if (browser_search_is_active()) {
         char *rom = browser_search_get_selected_rom(menu);
-        view_load_rom_prepare_selected(menu, rom);
+        view_load_rom_prepare_selected(menu, rom, false);
         free(rom);
         selected = NULL;
         return;
