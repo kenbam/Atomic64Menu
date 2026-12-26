@@ -98,7 +98,7 @@ a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `
 
 ## Memory without an Expansion Pak
 
-`scripts/game_pages.txt` opens five games from Discover, one after the other. Each page needs its text, the facts on the
+`scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
 right and the box art. `largest` in the `HEAP` lines is the largest piece of memory that is free:
 
     RIG_4MB=1 tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/game_pages.txt ~/n64/out/pages

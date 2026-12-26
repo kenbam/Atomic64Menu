@@ -36,6 +36,7 @@
 
 #include "../browser_grid.h"
 #include "../clip_player.h"
+#include "../facts.h"
 #include "../game_name.h"
 #include "../game_viewer.h"
 #include "../launch_scene.h"
@@ -1352,7 +1353,9 @@ static void write_details_text(menu_t *menu) {
     append_detail_section(details, details_size, "Things to try", menu->load.rom_info.metadata.discovery_prompts);
     append_detail_section(details, details_size, "Curator", menu->load.rom_info.metadata.curator);
     append_detail_section(details, details_size, "Museum", menu->load.rom_info.metadata.museum);
+    size_t trivia_start = strlen(details);
     append_detail_section(details, details_size, "Trivia", menu->load.rom_info.metadata.trivia);
+    facts_hide_marks(details + trivia_start);
     append_detail_section(details, details_size, "Reception", menu->load.rom_info.metadata.reception);
     snprintf(details + strlen(details), details_size - strlen(details), "%cDetails\n", HEADING_MARK);
     add_row(details, details_size, "Genre:", genre);
@@ -1542,6 +1545,11 @@ static void process_failure (menu_t *menu) {
     }
 }
 
+static unsigned int count_starts (menu_t *menu) {
+    const playtime_entry_t *played = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
+    return played ? played->play_count : 0;
+}
+
 static void process (menu_t *menu) {
     if (load_failure_is_shown()) {
         process_failure(menu);
@@ -1567,6 +1575,7 @@ static void process (menu_t *menu) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
         game_viewer_open(game_model_create(menu, true), art_area);
+        game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu));
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {

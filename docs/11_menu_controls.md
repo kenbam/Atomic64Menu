@@ -25,6 +25,8 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 Press `Z` on the page of a game. Turn the box with the stick. `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back.
 A 64DD disk has its own shell. All of this needs an Expansion Pak.
 
+The back of the box has a fact about the game under it, and another one each time you turn it around.
+
 ## Random games
 After `L` in the top folder, `A` opens the game and `L` picks another one. `R` and **L picks from** sets which games it can be.
 This needs the file `menu/library.idx`, see [lists, search and Discover](./31_file_browser.md).
@@ -35,3 +37,5 @@ normal start uses them again. See [questions and problems](./81_faq.md#the-menu-
 
 ## When the screensaver runs
 Any button ends it and does nothing else. In Attract Mode, `A` opens the game on the screen, and left and right show another one.
+
+Every third game of Attract Mode can arrive in a plain box with a clue: which game is this? The box shows its cover after some seconds, or when you press `A`, and says for how long you have played the game. A second `A` opens the game.

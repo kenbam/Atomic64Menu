@@ -15,6 +15,9 @@
 /** @brief Pick the game up from where its image is on the page. The viewer frees the model, which can be NULL. */
 void game_viewer_open (game_model_t *model, component_rect_t from);
 void game_viewer_close (void);
+
+/** @brief Each time the back of the box comes into view, one of these is shown below it. The text has to stay, see facts_pick(). */
+void game_viewer_set_facts (const char *text, unsigned int turn);
 bool game_viewer_is_open (void);
 
 /** @brief Handle the controller and draw a frame. `message` is what the start waits for, or NULL. Returns true when the game is to start. */

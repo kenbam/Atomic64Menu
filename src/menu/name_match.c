@@ -44,6 +44,10 @@ static const char *skip_query (const char *text, const char *query) {
     return text;
 }
 
+char name_next_char (const char **text) {
+    return next_char(text);
+}
+
 uint64_t name_match_key (char c) {
     return c >= '0' && c <= '9' ? 1ull << (26 + c - '0') : 1ull << (tolower((unsigned char)c) - 'a');
 }

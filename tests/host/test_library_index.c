@@ -313,8 +313,8 @@ static void test_check (void) {
     assert(SHELF_IS(discover_continue(played), RACER));
     assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
     for (uint32_t seed = 0; seed < 200; seed++) {
-        assert(!contains(discover_tonight(1, seed, NULL, NULL), ZELDA));
-        assert(!contains(discover_not_played(played, seed, NULL), ZELDA));
+        assert(!contains(discover_tonight(1, seed, NULL, 0), ZELDA));
+        assert(!contains(discover_not_played(played, seed, NULL, 0), ZELDA));
     }
 
     shelf_t shelf = { .count = 3, .games = { position[ZELDA], position[RACER], position[KART_USA] } };
@@ -356,20 +356,20 @@ static void test_shelves (void) {
 
     bool seen[COUNT] = {0};
     for (uint32_t seed = 0; seed < 2000; seed++) {
-        shelf_t shelf = discover_not_played(played, seed, NULL);
+        shelf_t shelf = discover_not_played(played, seed, NULL, 0);
         assert(shelf.count == 5 && !contains(shelf, ZELDA) && !contains(shelf, KART_USA) && !contains(shelf, HACK) && !contains(shelf, UNKNOWN));
 
-        shelf = discover_tonight(1, seed, NULL, NULL);
+        shelf = discover_tonight(1, seed, NULL, 0);
         assert(shelf.count == 4);
         for (int i = 0; i < shelf.count; i++) {
             for (int j = 0; j < i; j++) {
                 assert(library_index_get(shelf.games[i])->genres != library_index_get(shelf.games[j])->genres);
             }
         }
-        shelf = discover_tonight(4, seed, NULL, NULL);
+        shelf = discover_tonight(4, seed, NULL, 0);
         assert(shelf.count == 3 && !contains(shelf, ZELDA) && !contains(shelf, RACER) && contains(shelf, KART_USA) && contains(shelf, PUZZLE));
-        assert(!contains(discover_tonight(4, seed, NULL, &recent), KART_USA));
-        shelf_t again = discover_tonight(4, seed, NULL, NULL);
+        assert(!contains(discover_tonight(4, seed, (const shelf_t *[]) { NULL, &recent }, 2), KART_USA));
+        shelf_t again = discover_tonight(4, seed, NULL, 0);
         assert(memcmp(&shelf, &again, sizeof(shelf)) == 0);
         for (int name = 0; name < COUNT; name++) {
             seen[name] |= contains(shelf, name);
@@ -465,6 +465,29 @@ static void test_find_code (void) {
     assert(library_index_find_code("NKTE") == position[HACK]);
 }
 
+static void test_month (void) {
+    const int names[] = { KART_USA, KART_EU, RACER, SHOOTER, PUZZLE, HACK };
+    for (int i = 0; i < 6; i++) {
+        file.facts[position[names[i]]].month = 12;
+    }
+    write_index(0);
+    assert(loads());
+    struct tm date = { .tm_year = 126, .tm_mon = 11, .tm_mday = 26, .tm_hour = 12 };
+    time_t december = mktime(&date);
+    for (int day = 0; day < 5; day++) {
+        // Not the other version, and not the hack.
+        assert(discover_month(december + (day * DAY), NULL, 0).count == 4);
+    }
+    shelf_t shelf = discover_month(december, NULL, 0), again = discover_month(december + 60, NULL, 0);
+    assert(shelf.count == again.count && memcmp(shelf.games, again.games, shelf.count * sizeof(shelf.games[0])) == 0 && !contains(shelf, HACK));
+    // Three are too few.
+    shelf_t skip = { .count = 1, .games = { position[RACER] } };
+    const shelf_t *skips[] = { NULL, &skip };
+    assert(discover_month(december, skips, 2).count == 0 && discover_month(december, skips, 1).count == 4);
+    assert(discover_month(december + (10 * DAY), NULL, 0).count == 0);
+    assert(discover_month(1000, NULL, 0).count == 0);    // The clock is not set
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -474,6 +497,7 @@ int main (void) {
     test_folder();
     test_damaged_files();
     test_shelves();
+    test_month();
     test_tell_apart();
     test_read_errors();
     test_check();
