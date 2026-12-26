@@ -32,7 +32,7 @@ typedef struct {
 } grid_thumb_slot_t;
 
 #define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
-#define GRID_SLOTS_4MB     24
+#define GRID_SLOTS_4MB     12 /* this page. More leaves no memory for the page of a game */
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
@@ -270,6 +270,10 @@ static surface_t *get_image(const grid_thumb_slot_t *slot, component_rect_t *are
 }
 
 void browser_grid_leave_to_game(menu_t *menu) {
+    if (!is_memory_expanded()) {
+        browser_grid_clear();
+        return;
+    }
     int si = grid_slot_find(menu->browser.list, menu->browser.selected);
     component_rect_t area = { 0 };
     surface_t *image = get_image(si >= 0 ? &grid_slots[si] : NULL, &area);
@@ -477,5 +481,6 @@ bool browser_grid_prepare(menu_t *menu, bool defer_work) {
 
     int next = backwards ? page - 1 : page_end + 1;
     int next_end = backwards ? page - page_size : page_end + page_size;
-    return !load_cover(menu, selected, selected) || !load_cover(menu, page, page_end) || !load_cover(menu, next, next_end);
+    return !load_cover(menu, selected, selected) || !load_cover(menu, page, page_end)
+        || (is_memory_expanded() && !load_cover(menu, next, next_end));
 }
