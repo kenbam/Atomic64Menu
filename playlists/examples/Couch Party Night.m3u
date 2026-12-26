@@ -1,0 +1,19 @@
+# Four players. Nobody has to know the rules first.
+#SC64_VIEW=GRID
+
+#SC64_GAME=NMWE Mario Party 2
+#SC64_GAME=NMVE Mario Party 3
+#SC64_GAME=CLBE,NLBP Mario Party
+#SC64_GAME=NKTE Mario Kart 64
+#SC64_GAME=NALE Super Smash Bros.
+#SC64_GAME=NM8E Mario Tennis
+#SC64_GAME=NMFE Mario Golf
+#SC64_GAME=NDYE Diddy Kong Racing
+#SC64_GAME=NBVE Bomberman 64: The Second Attack!
+#SC64_GAME=NADE Worms Armageddon
+#SC64_GAME=NP3E Pokemon Stadium 2
+#SC64_GAME=NXGE NBA Hangtime
+#SC64_GAME=NBZE NFL Blitz
+#SC64_GAME=NV3E Micro Machines 64 Turbo
+#SC64_GAME=NSKE Snowboard Kids
+#SC64_GAME=NN6E Dr. Mario 64
