@@ -21,7 +21,7 @@
 
 #define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
-#define FREE_MEMORY_MIN     (768 * 1024)    // Other things need memory too
+#define RETRY_FRAMES        (60)            // After a read error
 #define NO_COVER            (1)
 
 typedef struct {
@@ -36,6 +36,7 @@ static uint32_t frame = 1;
 static int wanted = -1;             // The first cover that was missing in this frame
 static uint16_t *colors = NULL;     // One of each game of the library, 0 if its cover was not read yet
 static int color_count = 0;
+static uint32_t retry_at = 0;
 static bool is_waiting = false;
 
 void look_covers_wait (bool wait) {
@@ -154,25 +155,32 @@ static void load_cover (int game) {
         return;
     }
     // The read goes on while the next frame is drawn.
-    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(library_index_text(library_index_get(game)->path)) };
-    if (!slot->image && colors) {
-        colors[game] = NO_COVER;
+    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(path) };
+    if (!slot->image) {
+        retry_at = frame + RETRY_FRAMES;
+    }
+    const char *path = library_index_text(library_index_get(game)->path);
+    if (!cover_pack_has(path)) {
+        if (colors) {
+            colors[game] = NO_COVER;
+        }
+        return;
     }
 }
 
-/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
 static int favorites[FAVORITES_COUNT];
-static int favorite_count = 0;
+static int favorite_count = 0;      // How many of them were looked up
 
 static void find_favorites (const menu_t *menu) {
     static int at = 0;
     const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[at];
     favorites[at] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
     at = (at + 1) % FAVORITES_COUNT;
-    favorite_count = MAX(favorite_count, at);
+/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
 }
 
 bool look_is_favorite (int game) {
+    favorite_count = MAX(favorite_count, at + 1);
     for (int i = 0; game >= 0 && i < favorite_count; i++) {
         if (favorites[i] == game) {
             return true;
@@ -200,7 +208,7 @@ void look_poll (menu_t *menu) {
             }
         }
     }
-    if (wanted >= 0 && !is_waiting) {
+    if (wanted >= 0 && !is_waiting && (int32_t)(frame - retry_at) >= 0) {
         load_cover(wanted);
     }
     wanted = -1;

@@ -90,13 +90,23 @@ static bool read_pixels (surface_t *image, size_t size) {
     return true;
 }
 
-surface_t *cover_pack_load (const char *rom_path) {
+static const cover_t *find_cover (const char *rom_path) {
     if (!file) {
         return NULL;
     }
     uint64_t key = path_make_key(rom_path);
     const cover_t *cover = bsearch(&key, covers, cover_count, sizeof(*covers), compare_keys);
-    if (!cover || cover->width == 0 || cover->height == 0 || cover->width > COVER_PACK_WIDTH || cover->height > COVER_PACK_HEIGHT) {
+    bool valid = cover && cover->width > 0 && cover->height > 0 && cover->width <= COVER_PACK_WIDTH && cover->height <= COVER_PACK_HEIGHT;
+    return valid ? cover : NULL;
+}
+
+bool cover_pack_has (const char *rom_path) {
+    return find_cover(rom_path) != NULL;
+}
+
+surface_t *cover_pack_load (const char *rom_path) {
+    const cover_t *cover = find_cover(rom_path);
+    if (!cover) {
         return NULL;
     }
 
