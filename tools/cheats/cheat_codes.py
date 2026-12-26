@@ -93,7 +93,7 @@ def is_broken_code(line):
     if not word or len(word[0]) < 6 or not re.search('[0-9A-F]', word[0], re.I) or not re.search('[0-9x?*]', word[0], re.I):
         return False
     value = CODE_WORD.match(line[word.end():].strip())
-    return len(word[0]) == 8 or bool(value) and len(value[0]) <= 6
+    return len(word[0]) in (8, 12) or bool(value) and len(value[0]) <= 6
 
 
 def read_list(text):
@@ -104,19 +104,21 @@ def read_list(text):
         code = line.removeprefix(':').strip()
         match = CODE.fullmatch(code)
         address, value, name = (int(match[1], 16), int(match[2], 16), match[3].strip()) if match else (0, 0, '')
-        if address == value == 0:
-            if is_broken_code(code) and not match:
-                name = re.sub(r'^\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?', '', code, flags=re.I)
-            else:
-                if not line.startswith(('#', ';', '/')):
-                    current = None
-                continue
+        unusable = not match and is_broken_code(code)
+        if unusable:
+            name = re.sub(r'^([0-9A-Fx?*]{12}(?!\S)\s*|\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?)', '', code, flags=re.I)
+            digits = re.match('[0-9A-F]{8}', code, re.I)
+            address = int(digits[0], 16) if digits else 0       # Of a repeater, the next line belongs to it
+        elif address == value == 0:
+            if not line.startswith(('#', ';', '/')):
+                current = None
+            continue
         after_repeater = current and current.codes[-1][0] >> 24 == REPEATER
         if current is None or (name and name != current.name and not after_repeater):
             current = Cheat(name or code)
             cheats.append(current)
         current.codes.append((address, value))
-        if address == value == 0:
+        if unusable:
             broken.append(current)
     return [cheat for cheat in cheats if not any(cheat is other for other in broken)]
 

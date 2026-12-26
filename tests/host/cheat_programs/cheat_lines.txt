@@ -59,6 +59,18 @@ Decade 12
 
 8010001A00FF No space between them
 8010001B 0001Name right after it
+
+80100020 0001 Broken by a code without a space
+8033B21D0064
+80100021 0001
+
+80100022 0001 Not broken by a named one
+8033B21D00?? Name
+80100023 0001 Next after it
+
+50000402 00?? Repeater without a value
+80100024 0001 Belongs to it
+80100025 0001 Name after that
 80100018 01 Fun
 
 8010001C 0001 Same name

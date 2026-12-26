@@ -63,6 +63,7 @@ typedef enum {
 /** Splits a line. `name` is empty for further codes of a cheat, `shown` is the whole code. */
 static line_type_t parse_line (char *line, cheat_code_t *code, char **name, char **shown, bool *on) {
     line = skip_spaces(line);
+    *code = (cheat_code_t){0};
     *on = *line != ':';
     if (*line == ':') {
         line = skip_spaces(line + 1);
@@ -89,12 +90,13 @@ static line_type_t parse_line (char *line, cheat_code_t *code, char **name, char
         if (length < 6 || !has_any(line, length, "0123456789ABCDEFabcdef") || !has_any(line, length, "0123456789?xX*")) {
             return LINE_TEXT;
         }
-        // "1000000 Points" is a name
-        if (length != 8 && (value_length == 0 || value_length > 6)) {
+        // "8033B21D0064" has no space in it. "1000000 Points" is a name
+        bool joined = length == 12;
+        if (length != 8 && !joined && (value_length == 0 || value_length > 6)) {
             return LINE_TEXT;
         }
         type = LINE_BROKEN_CODE;
-        p += value_length <= 6 ? value_length : 0;
+        p += !joined && value_length <= 6 ? value_length : 0;
     }
 
     // A cheat without a name shows its code.
