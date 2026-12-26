@@ -382,8 +382,10 @@ static void art (const look_art_t *a, look_screen_t where) {
     float angle = TILT - (slide * 0.12f), x = a->x + (slide * 150), w = a->w;
     float h = a->cover ? w * a->cover->height / a->cover->width : w * 0.74f;
     if (a->cover) {
-        sheet(x, a->y - (h / 2), w + PAPER, h + PAPER, angle, white);
-        poster_picture(a->cover, slide <= 0.0f, !list_moves, x, a->y - (h / 2), w, h, angle);
+        // The side of a box is so low that the name would cover it.
+        float y = where == LOOK_GAME && h < 150 ? 104 : a->y - (h / 2);
+        sheet(x, y, w + PAPER, h + PAPER, angle, white);
+        poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
     } else if (!waits || waiting_for > 0.4f) {
