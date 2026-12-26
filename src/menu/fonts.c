@@ -202,7 +202,7 @@ static bool font_is_supported (const char *path) {
 }
 
 static void load_default_font (char *custom_font_path) {
-    char *font_path = "rom:/Firple-Bold.font64";
+    char *font_path = is_memory_expanded() ? "rom:/Firple-Bold.font64" : "rom:/Firple-Bold-4MB.font64";
 
     if (custom_font_path && font_is_supported(custom_font_path)) {
         font_path = custom_font_path;
