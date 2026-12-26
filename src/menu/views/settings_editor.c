@@ -290,14 +290,24 @@ static component_context_menu_t set_bgm_enabled_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_music_file_selection (menu_t *menu) {
+    return menu->settings.bgm_file && menu->settings.bgm_file[0] ? 1 : 0;
+}
+
 static component_context_menu_t set_menu_music_file_context_menu = {
+    .get_default_selection = get_music_file_selection,
     .list = {
         {.text = "Automatic", .action = set_menu_music_file_auto },
         {.text = "Choose a file...", .action = open_menu_music_picker },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int get_logo_file_selection (menu_t *menu) {
+    return menu->settings.screensaver_logo_file && menu->settings.screensaver_logo_file[0] ? 1 : 0;
+}
+
 static component_context_menu_t set_screensaver_logo_file_context_menu = {
+    .get_default_selection = get_logo_file_selection,
     .list = {
         {.text = "DVD logo", .action = set_screensaver_logo_file_auto },
         {.text = "Choose a picture...", .action = open_screensaver_logo_picker },
