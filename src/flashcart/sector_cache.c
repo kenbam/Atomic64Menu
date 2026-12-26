@@ -57,6 +57,7 @@ static uint8_t *more_line_data = NULL;  // For the lines after that, with an Exp
 static int line_count = LINE_COUNT_4MB;
 static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
+static uint32_t failures = 0;
 static bool access_failed = false;  // Since the last sector_cache_card_is_dead()
 static BYTE failed_drive = 0;
 static int recent_line = 0;
@@ -360,6 +361,7 @@ static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count)
 static void note_result (BYTE drive, DRESULT result) {
     if (result != RES_OK) {
         access_failed = true;
+        failures++;
         failed_drive = drive;
     }
 }
@@ -374,6 +376,10 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     note_result(drive, result);
     call_step();
     return result;
+}
+
+uint32_t sector_cache_get_failures (void) {
+    return failures;
 }
 
 bool sector_cache_card_answers (void) {

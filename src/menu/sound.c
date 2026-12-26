@@ -70,6 +70,7 @@ static uint32_t *ring = NULL;
 static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
+static bool music_failed = false;           // Its file could not be read
 static volatile bool starting = false;       // The ring was empty and gets START_SAMPLES before it is heard
 static volatile uint32_t underruns = 0;
 static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
@@ -338,7 +339,12 @@ void sound_poll (void) {
             break;
         }
         uint32_t *chunk = &ring[ring_write & (RING_SAMPLES - 1)];
+        uint32_t failures = sector_cache_get_failures();
         mixer_poll((int16_t *)chunk, RING_CHUNK);
+        if (sector_cache_get_failures() != failures) {
+            music_failed = true;    // This chunk is noise
+            break;
+        }
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
         ring_write += RING_CHUNK;
     }
@@ -356,6 +362,12 @@ void sound_poll_if_low (void) {
     if (ring_write != fade_end && ring_write - ring_read < RING_SAMPLES / 2) {
         sound_poll();
     }
+}
+
+bool sound_music_take_failure (void) {
+    bool failed = music_failed;
+    music_failed = false;
+    return failed;
 }
 
 /**
