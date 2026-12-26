@@ -36,6 +36,10 @@ static void set_show_saves_folder_type (menu_t *menu, void *arg) {
     menu->browser.reload = true;
 }
 
+static void set_objects_3d (menu_t *menu, void *arg) {
+    menu->settings.objects_3d_enabled = (bool)(uintptr_t)(arg);
+}
+
 static void set_soundfx_enabled_type (menu_t *menu, void *arg) {
     menu->settings.soundfx_enabled = (bool)(uintptr_t)(arg);
     sound_use_sfx(menu->settings.soundfx_enabled);
@@ -209,6 +213,19 @@ static component_context_menu_t set_protected_entries_type_context_menu = {
         {.text = "Off", .action = set_protected_entries_type, .arg = (void *)(uintptr_t)(false) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
+
+static int get_objects_3d_selection (menu_t *menu) {
+    return menu->settings.objects_3d_enabled ? 0 : 1;
+}
+
+static component_context_menu_t set_objects_3d_context_menu = {
+    .get_default_selection = get_objects_3d_selection,
+    .list = {
+        {.text = "On", .action = set_objects_3d, .arg = (void *)(uintptr_t)(true) },
+        {.text = "Off", .action = set_objects_3d, .arg = (void *)(uintptr_t)(false) },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
 
 static int get_soundfx_enabled_current_selection (menu_t *menu) {
     return menu->settings.soundfx_enabled ? 0 : 1;
@@ -561,6 +578,10 @@ static const char *get_screensaver_logo (menu_t *menu) {
     return file && file[0] ? file_basename((char *)file) : "DVD logo";
 }
 
+static bool needs_objects_3d (menu_t *menu) {
+    return is_memory_expanded();
+}
+
 static bool needs_text_panel (menu_t *menu) {
     return menu->settings.text_panel_enabled;
 }
@@ -594,6 +615,7 @@ static const setting_t settings[] = {
     { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu },
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
+    { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
     { "Sound effects", .options = &set_soundfx_enabled_type_context_menu },
     { "Music", .options = &set_bgm_enabled_type_context_menu },
     { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file, .is_needed = needs_music },

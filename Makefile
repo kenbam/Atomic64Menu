@@ -56,6 +56,12 @@ SRCS = \
 	menu/cart_load.c \
 	menu/cheat_list.c \
 	menu/clip_player.c \
+	menu/cartridge_model.c \
+	menu/console_model.c \
+	menu/game_model.c \
+	menu/game_viewer.c \
+	menu/launch_scene.c \
+	menu/scene3d.c \
 	menu/cover_pack.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
@@ -149,6 +155,8 @@ SOUNDS = \
 	back.wav \
 	enter.wav \
 	error.wav \
+	insert.wav \
+	pickup.wav \
 	settings.wav
 
 IMAGES = \

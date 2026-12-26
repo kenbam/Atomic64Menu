@@ -99,6 +99,9 @@ typedef struct {
     /** @brief Animate selected file-list row text with theme-based rainbow shimmer */
     bool selected_row_shimmer_enabled;
 
+    /** @brief Show boxes and cartridges as 3D objects */
+    bool objects_3d_enabled;
+
     /** @brief Enable Sound effects within the menu */
     bool soundfx_enabled;
 
