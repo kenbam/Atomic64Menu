@@ -12,6 +12,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
   Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. Everything
   else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
+- **Cartridge memory.** Tables are built in RAM and written with `pi_dma_write_data` in blocks. `io_write` for each word took
+  0.4 seconds for the sector table of a 64DD disk.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
   `ui_components_boxart_poll`, the page of a game in `continue_page`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice,
   games that may be missing in `library_check.c`.

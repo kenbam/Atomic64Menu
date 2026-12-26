@@ -41,10 +41,10 @@ built from latest commit on main branch.
 	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
 	- An `.ips` file next to its game can be used from the menu.
 	- After a read error the game can be tried again right away.
-	- 64DD disks start without pairing them with a game by hand.
+	- 64DD disks start without pairing them with a game by hand, and the start is about 0.3 seconds faster per disk.
 
 - **3D**
-	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. This can be turned off, and needs an Expansion Pak.
+	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 
 - **Saves and Controller Paks**
