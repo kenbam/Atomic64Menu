@@ -627,7 +627,7 @@ static void draw (menu_t *menu, surface_t *display) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
             "%s\n%s%s",
-            zoomed ? "Stick: Move   A: Next page" : "◀ ▶: Page",
+            zoomed ? "Stick: Move | A: Next page" : "◀ ▶: Page",
             zoomed ? "L: Smaller" : "",
             can_zoom ? (zoomed ? "   R: Larger" : "R: Larger") : ""
         );
