@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include "browser_grid.h"
 #include "list_view.h"
 #include "settings.h"
 
@@ -17,6 +18,9 @@ bool list_view_is_grid (const menu_t *menu) {
 void list_view_toggle (menu_t *menu) {
     menu->settings.list_view = list_view_is_grid(menu) ? LIST_VIEW_LIST : LIST_VIEW_GRID;
     settings_save_soon();
+    if (!list_view_is_grid(menu)) {
+        browser_grid_leave(NULL);
+    }
 }
 
 const char *list_view_hint (const menu_t *menu) {

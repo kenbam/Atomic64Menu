@@ -193,6 +193,7 @@ void browser_grid_leave(const browser_grid_list_t *list) {
 }
 
 void browser_grid_clear(void) {
+    rspq_wait();    // What the last frame shows is only free after that
     for (int i = 0; i < SLOTS; i++) {
         slot_free(&slots[i]);
     }

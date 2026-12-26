@@ -562,6 +562,7 @@ void view_browser_deinit (menu_t *menu) {
 }
 
 static bool load_archive (menu_t *menu) {
+    browser_grid_leave(NULL);
     browser_list_free(menu);
 
     mz_zip_zero_struct(&menu->browser.zip);
@@ -1869,6 +1870,7 @@ static char *load_playlist (menu_t *menu, path_t *previous_directory) {
     }
 
     browser_list_leave(menu, previous_directory);
+    browser_grid_leave(NULL);
     menu->browser.playlist = true;
 
     int capacity = 0;
@@ -1933,6 +1935,7 @@ static void keep_folders (menu_t *menu) {
 }
 
 static bool load_directory (menu_t *menu) {
+    browser_grid_leave(NULL);
     close_playlist(menu);
     browser_list_free(menu);
 
