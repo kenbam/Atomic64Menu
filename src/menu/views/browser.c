@@ -2151,12 +2151,12 @@ static bool load_directory (menu_t *menu) {
     path_t *path = path_clone(menu->browser.directory);
     uint64_t audio_us = get_ticks_us();
 
-    config_names_start(path_get(path));
+    int names = config_names_start(path_get(path));
     result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
         browser_poll_audio(&audio_us);
-        config_names_add(info.d_name);
+        config_names_add(names, info.d_name);
         // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
         bool hide = strncmp(info.d_name, "._", 2) == 0;
 
@@ -2245,7 +2245,7 @@ static bool load_directory (menu_t *menu) {
         browser_list_free(menu);
         return true;
     }
-    config_names_finish();
+    config_names_finish(names);
 
     browser_apply_sort(menu);
 
@@ -2705,8 +2705,7 @@ static void prepare_page (menu_t *menu) {
 
     char *path = browser_entry_path(menu, menu->browser.selected);
     if (path) {
-        // The browser has just read the directory itself, except for the games of a playlist.
-        if (!entry->path || read_ahead_directory(path)) {
+        if (read_ahead_directory(path)) {
             view_load_rom_prepare(menu, path);
         }
         free(path);

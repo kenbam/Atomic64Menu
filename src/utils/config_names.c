@@ -1,6 +1,6 @@
 /**
  * @file config_names.c
- * @brief Which games of the open folder have a settings file
+ * @brief Which games of a folder have a settings file
  * @ingroup utils
  */
 
@@ -18,6 +18,7 @@ static char folder[256];
 static uint32_t names[NAMES_MAX];   // Hashes. A wrong match only costs a search
 static int count = 0;
 static bool complete = false;
+static int reading = 0;             // Number of the last start
 
 static size_t get_folder_length (const char *path) {
     const char *slash = strrchr(path, '/');
@@ -40,7 +41,7 @@ static bool hash_name (const char *name, uint32_t *hash) {
     return true;
 }
 
-void config_names_start (const char *path) {
+int config_names_start (const char *path) {
     size_t length = strlen(path);
     if (length > 0 && path[length - 1] == '/') {
         length--;
@@ -52,9 +53,10 @@ void config_names_start (const char *path) {
         memcpy(folder, path, length);
         folder[length] = '\0';
     }
+    return ++reading;
 }
 
-void config_names_add (const char *name) {
+static void add_name (const char *name) {
     uint32_t hash;
     if (!folder[0] || !hash_name(name, &hash)) {
         return;
@@ -66,15 +68,34 @@ void config_names_add (const char *name) {
     names[count++] = hash;
 }
 
-void config_names_finish (void) {
-    complete = folder[0] != '\0';
+void config_names_add (int number, const char *name) {
+    if (number == reading) {
+        add_name(name);
+    }
+}
+
+void config_names_finish (int number) {
+    if (number == reading) {
+        complete = folder[0] != '\0';
+    }
+}
+
+static bool is_in_folder (const char *path) {
+    size_t length = get_folder_length(path);
+    return folder[0] && strlen(folder) == length && memcmp(folder, path, length) == 0;
+}
+
+bool config_names_is_current (int number) {
+    return number == reading;
+}
+
+bool config_names_is_known (const char *file_path) {
+    return complete && is_in_folder(file_path);
 }
 
 bool config_names_is_missing (const char *ini_path) {
-    size_t length = get_folder_length(ini_path);
     uint32_t hash;
-    if (!complete || !folder[0] || strlen(folder) != length || memcmp(folder, ini_path, length) != 0 ||
-        !hash_name(ini_path + length + 1, &hash)) {
+    if (!complete || !is_in_folder(ini_path) || !hash_name(ini_path + get_folder_length(ini_path) + 1, &hash)) {
         return false;
     }
     for (int i = 0; i < count; i++) {
@@ -86,7 +107,8 @@ bool config_names_is_missing (const char *ini_path) {
 }
 
 void config_names_written (const char *ini_path) {
-    if (config_names_is_missing(ini_path)) {
-        config_names_add(ini_path + get_folder_length(ini_path) + 1);
+    // Also while the folder is being read, which may be past the place of the new file.
+    if (is_in_folder(ini_path) && (!complete || config_names_is_missing(ini_path))) {
+        add_name(ini_path + get_folder_length(ini_path) + 1);
     }
 }
