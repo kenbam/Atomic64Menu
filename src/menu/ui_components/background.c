@@ -69,12 +69,15 @@ static inline float fast_sinf(float x) {
 
 #define CACHE_CHUNK_SIZE        (32 * 1024)     // A cluster of most cards, read in one command
 #define CACHE_SLICE_US          (5000)
+#define IMAGE_HEADER_SIZE       (NATIVE_IMAGE_HEADER_SIZE)     // cache_metadata_t is equally long
 
 /**
  * @brief Image cache file being read or written a slice per frame.
  */
 typedef struct {
     FILE *file;           /**< NULL when idle. */
+    async_file_t async;   /**< To read from the file in the background. */
+    bool reading;         /**< The next part is on its way. */
     bool saving;          /**< Writing background->image, otherwise reading into image. */
     bool darkened;        /**< Loaded pixels already have the dark overlay. */
     bool is_main;         /**< Reading the user's own background. */
@@ -184,7 +187,7 @@ static bool leaves_enough_memory(void) {
  * @param source_size Expected size of the source PNG, ignored for the main cache.
  * @return File positioned at the first pixel, or NULL.
  */
-static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t source_size, surface_t **out_image) {
+static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t source_size, surface_t **out_image, async_file_t *async) {
     FILE *f = fopen(cache_path, "rb");
     if (!f) {
         return NULL;
@@ -219,6 +222,7 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
         return NULL;
     }
     *out_image = image;
+    async_file_open(async, f, cache_path);
     return f;
 }
 
@@ -685,6 +689,7 @@ static void io_cancel(void) {
     background_io_t *io = &background->io;
     if (io->file) {
         // An unfinished write has no valid header, so the next load ignores it.
+        async_file_cancel(&io->async);
         fclose(io->file);
     }
     if (io->image) {
@@ -695,8 +700,8 @@ static void io_cancel(void) {
     memset(io, 0, sizeof(*io));
 }
 
-static void io_start_load(FILE *file, surface_t *image, bool darkened, bool is_main) {
-    background->io = (background_io_t){ .file = file, .image = image, .darkened = darkened, .is_main = is_main };
+static void io_start_load(FILE *file, const async_file_t *async, surface_t *image, bool darkened, bool is_main) {
+    background->io = (background_io_t){ .file = file, .async = *async, .image = image, .darkened = darkened, .is_main = is_main };
 }
 
 static void io_finish_save(bool ok) {
@@ -737,7 +742,14 @@ static void io_poll(void) {
             continue;
         }
 
-        if (!native_image_read_pixels(io->file, image, io->done, chunk)) {
+        io->reading = io->reading
+            || async_file_read(&io->async, IMAGE_HEADER_SIZE + io->done, (uint8_t *)image->buffer + io->done, chunk);
+        background_read_state_t state = io->reading ? async_file_poll(&io->async) : BACKGROUND_READ_RUNNING;
+        if (state == BACKGROUND_READ_RUNNING) {
+            return;
+        }
+        io->reading = false;
+        if (state != BACKGROUND_READ_DONE) {
             io_cancel();
             return;
         }
@@ -831,15 +843,16 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     }
     io_cancel();
 
+    async_file_t async;
     surface_t *image = NULL;
     FILE *f = NULL;
     if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
-        f = native_image_open(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image);
+        f = native_image_open(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
     } else {
-        f = native_image_open_sidecar(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image);
+        f = native_image_open_sidecar(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
     }
     if (f) {
-        io_start_load(f, image, false, false);
+        io_start_load(f, &async, image, false, false);
         return true;
     }
 
@@ -847,12 +860,12 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     if (!cache_path) {
         return false;
     }
-    f = open_cache_file(cache_path, VARIANT_CACHE_MAGIC, (uint32_t)file_get_size((char *)source_path), &image);
+    f = open_cache_file(cache_path, VARIANT_CACHE_MAGIC, (uint32_t)file_get_size((char *)source_path), &image, &async);
     free(cache_path);
     if (!f) {
         return false;
     }
-    io_start_load(f, image, true, false);
+    io_start_load(f, &async, image, true, false);
     return true;
 }
 
@@ -909,12 +922,13 @@ void ui_components_background_reload_cache(void) {
     if (!is_memory_expanded()) {
         release_image();    // There is no room for two
     }
+    async_file_t async;
     surface_t *image = NULL;
     FILE *f = background->cache_location
-        ? open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image)
+        ? open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image, &async)
         : NULL;
     if (f) {
-        io_start_load(f, image, false, true);
+        io_start_load(f, &async, image, false, true);
     } else {
         release_image();
     }

@@ -60,6 +60,8 @@ static int directory_cache_next = 0;
 static component_boxart_t *load_queue[LOAD_QUEUE_SIZE];
 static FILE *native_file = NULL;            // Of the first in the queue, opened in one poll and read in the next
 static surface_t *native_surface = NULL;
+static async_file_t native_async;
+static bool native_reading = false;
 static int load_queue_count = 0;
 static bool decoding = false;   // The first component in the queue owns the PNG decoder
 
@@ -278,6 +280,13 @@ static void save_thumbnail (void) {
     thumbnail_save_image = NULL;
 }
 
+static void close_native_file (void) {
+    async_file_cancel(&native_async);
+    native_reading = false;
+    fclose(native_file);
+    native_file = NULL;
+}
+
 static void free_native_surface (void) {
     surface_free(native_surface);
     free(native_surface);
@@ -285,25 +294,25 @@ static void free_native_surface (void) {
 }
 
 static bool open_native_image (const char *path) {
-    native_file = native_image_open_sidecar(path, NATIVE_SIDECAR, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface);
+    native_file = native_image_open_sidecar(path, NATIVE_SIDECAR, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface, &native_async);
     if (!native_file) {
         char *thumbnail = thumbnail_path(path);
         if (thumbnail) {
-            native_file = native_image_open(thumbnail, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface);
+            native_file = native_image_open(thumbnail, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface, &native_async);
         }
         free(thumbnail);
     }
     return native_file != NULL;
 }
 
-static bool read_native_image (void) {
-    bool ok = native_image_read_pixels(native_file, native_surface, 0, native_surface->height * native_surface->stride);
-    fclose(native_file);
-    native_file = NULL;
-    if (!ok) {
-        free_native_surface();
+static background_read_state_t read_native_image (void) {
+    native_reading = native_reading || async_file_read(&native_async, NATIVE_IMAGE_HEADER_SIZE,
+        native_surface->buffer, native_surface->height * native_surface->stride);
+    background_read_state_t state = native_reading ? async_file_poll(&native_async) : BACKGROUND_READ_RUNNING;
+    if (state != BACKGROUND_READ_RUNNING) {
+        close_native_file();
     }
-    return ok;
+    return state;
 }
 
 /**
@@ -326,10 +335,15 @@ void ui_components_boxart_poll (void) {
     component_boxart_t *b = load_queue[0];
 
     if (native_file) {
-        if (read_native_image()) {
-            finish_first(native_surface);
-            native_surface = NULL;
-            return;
+        switch (read_native_image()) {
+            case BACKGROUND_READ_RUNNING:
+                return;
+            case BACKGROUND_READ_DONE:
+                finish_first(native_surface);
+                native_surface = NULL;
+                return;
+            default:
+                free_native_surface();
         }
     } else {
         // The same image may have been queued twice.
@@ -418,8 +432,7 @@ void ui_components_boxart_free (component_boxart_t *b) {
             png_decoder_abort();
         }
         if (i == 0 && native_file) {
-            fclose(native_file);
-            native_file = NULL;
+            close_native_file();
             free_native_surface();
         }
         load_queue_count--;
