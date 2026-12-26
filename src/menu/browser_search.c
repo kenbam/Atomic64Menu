@@ -1,238 +1,213 @@
 /**
  * @file browser_search.c
- * @brief Local search overlay for the file browser.
+ * @brief Search for a game on the whole card, or for a file in a folder
  * @ingroup menu
  */
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include <libdragon.h>
 
+#include "browser_entry.h"
 #include "browser_search.h"
 #include "fonts.h"
+#include "game_name.h"
+#include "library_index.h"
+#include "name_match.h"
 #include "sound.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
+#include "utils/fs.h"
+#include "views/views.h"
 
-typedef struct {
-    const char *label;
-    const char *text;
-} browser_search_key_t;
+#define KEY_ROWS        (3)
+#define KEY_COLUMNS     (12)
+#define KEY_WIDTH       (44)
+#define KEY_HEIGHT      (22)
+#define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
+#define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (2 * TEXT_MARGIN_HORIZONTAL))
+#define QUERY_Y         (VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + 3)
+#define KEYS_Y          (QUERY_Y + 24)
+#define KEYS_X          (TEXT_X + 14)
+#define LINE_Y          (KEYS_Y + (KEY_ROWS * KEY_HEIGHT) + 3)
+
+// Spaces and punctuation don't matter to a search, so there are no keys for them.
+static const char keys[KEY_ROWS][KEY_COLUMNS + 1] = { "ABCDEFGHIJKL", "MNOPQRSTUVWX", "YZ0123456789" };
 
 static bool search_active = false;
-static char search_query[32];
-static int *search_matches = NULL;
-static int search_match_count = 0;
-static int search_selected = 0;
-static int search_key_row = 0;
-static int search_key_col = 0;
-static bool search_focus_results = false;
+static bool in_results = false;
+static char query[24];
+static int key_row = 0;
+static int key_column = 0;
 
-#define BROWSER_SEARCH_HEADER_X0   (VISIBLE_AREA_X0 + 10)
-#define BROWSER_SEARCH_HEADER_X1   (VISIBLE_AREA_X1 - 10)
-#define BROWSER_SEARCH_HEADER_Y0   (VISIBLE_AREA_Y0 + TAB_HEIGHT + 8)
-#define BROWSER_SEARCH_HEADER_Y1   (BROWSER_SEARCH_HEADER_Y0 + 150)
-#define BROWSER_SEARCH_RESULTS_Y0  (BROWSER_SEARCH_HEADER_Y1 + 8)
-#define BROWSER_SEARCH_RESULTS_Y1  (LAYOUT_ACTIONS_SEPARATOR_Y - 8)
-#define BROWSER_SEARCH_RESULTS_X0  (VISIBLE_AREA_X0 + 10)
-#define BROWSER_SEARCH_RESULTS_X1  (VISIBLE_AREA_X1 - 10)
-#define BROWSER_SEARCH_LIST_X      (BROWSER_SEARCH_RESULTS_X0 + 10)
-#define BROWSER_SEARCH_LIST_Y0     (BROWSER_SEARCH_RESULTS_Y0 + 8)
-#define BROWSER_SEARCH_LIST_Y1     (BROWSER_SEARCH_RESULTS_Y1 - 8)
-#define BROWSER_SEARCH_RESULT_ROW_H (19)
+static uint16_t *sorted_games = NULL;   // The library from A to Z
+static int *results = NULL;             // A game of the library, or -1 - index for a file of the open folder
+static int result_count = 0;
+static int selected = 0;
 
-static const browser_search_key_t search_keyboard[][10] = {
-    {
-        {"A", "A"}, {"B", "B"}, {"C", "C"}, {"D", "D"}, {"E", "E"},
-        {"F", "F"}, {"G", "G"}, {"H", "H"}, {"I", "I"}, {"J", "J"},
-    },
-    {
-        {"K", "K"}, {"L", "L"}, {"M", "M"}, {"N", "N"}, {"O", "O"},
-        {"P", "P"}, {"Q", "Q"}, {"R", "R"}, {"S", "S"}, {"T", "T"},
-    },
-    {
-        {"U", "U"}, {"V", "V"}, {"W", "W"}, {"X", "X"}, {"Y", "Y"},
-        {"Z", "Z"}, {"0", "0"}, {"1", "1"}, {"2", "2"}, {"3", "3"},
-    },
-    {
-        {"4", "4"}, {"5", "5"}, {"6", "6"}, {"7", "7"}, {"8", "8"},
-        {"9", "9"}, {"-", "-"}, {"_", "_"}, {".", "."}, {"'", "'"},
-    },
-    {
-        {"Space", " "}, {"Del", "\b"}, {"Clear", "\f"}, {"Done", "\r"},
-        {"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""}, {"", ""},
-    },
-};
 
-static const int search_keyboard_row_lengths[] = { 10, 10, 10, 10, 4 };
+static int compare_games(const void *a, const void *b) {
+    const library_game_t *lhs = library_index_get(*(const uint16_t *)a);
+    const library_game_t *rhs = library_index_get(*(const uint16_t *)b);
+    int order = strcasecmp(name_skip_article(library_index_text(lhs->title)), name_skip_article(library_index_text(rhs->title)));
+    if (order != 0) {
+        return order;
+    }
+    // The version to suggest comes first.
+    bool lhs_best = lhs->best == *(const uint16_t *)a;
+    bool rhs_best = rhs->best == *(const uint16_t *)b;
+    return lhs_best != rhs_best ? rhs_best - lhs_best : strcasecmp(library_index_text(lhs->path), library_index_text(rhs->path));
+}
 
-#define KEYBOARD_ROWS ((int)(sizeof(search_keyboard_row_lengths) / sizeof(search_keyboard_row_lengths[0])))
+static bool sort_library(void) {
+    if (!sorted_games && library_index_count() > 0) {
+        sorted_games = malloc(library_index_count() * sizeof(*sorted_games));
+        if (sorted_games) {
+            for (int i = 0; i < library_index_count(); i++) {
+                sorted_games[i] = i;
+            }
+            qsort(sorted_games, library_index_count(), sizeof(*sorted_games), compare_games);
+        }
+    }
+    return sorted_games != NULL;
+}
 
-static void search_clear_matches(void) {
-    free(search_matches);
-    search_matches = NULL;
-    search_match_count = 0;
-    search_selected = 0;
+static bool searches_library(const menu_t *menu) {
+    return library_index_count() > 0 && menu->browser.picker == BROWSER_PICKER_NONE && !menu->browser.archive;
+}
+
+static name_match_t match_game(int game) {
+    const library_game_t *info = library_index_get(game);
+    name_match_t match = name_match(library_index_text(info->title), query);
+    return match != NAME_NO_MATCH ? match : name_match(file_basename((char *)library_index_text(info->path)), query);
+}
+
+/** Find everything that matches, the names that start like the query first. */
+static void find_results(menu_t *menu) {
+    int games = searches_library(menu) && sort_library() ? library_index_count() : 0;
+    int candidates = games + menu->browser.entries;
+    free(results);
+    results = malloc((candidates + 1) * sizeof(*results));
+    uint8_t *matches = malloc(candidates + 1);
+    result_count = 0;
+    selected = 0;
+    if (!results || !matches) {
+        free(matches);
+        return;
+    }
+
+    for (int i = 0; i < games; i++) {
+        matches[i] = match_game(sorted_games[i]);
+    }
+    for (int i = 0; i < menu->browser.entries; i++) {
+        entry_t *entry = &menu->browser.list[i];
+        // The library has the other games. Folders and files only show up once there is something to look for.
+        bool skip = games > 0 && (browser_entry_is_game(entry) ? browser_entry_is_in_library(menu, entry) : !query[0]);
+        matches[games + i] = skip ? NAME_NO_MATCH : name_match(entry->name, query);
+    }
+    for (name_match_t match = NAME_MATCH_START; match > NAME_NO_MATCH; match--) {
+        for (int i = 0; i < candidates; i++) {
+            if (matches[i] == match) {
+                results[result_count++] = i < games ? sorted_games[i] : -1 - (i - games);
+            }
+        }
+    }
+    free(matches);
 }
 
 bool browser_search_is_active(void) {
     return search_active;
 }
 
-bool browser_search_in_results(void) {
-    return search_focus_results;
-}
-
-void browser_search_reset_state(void) {
+void browser_search_close(void) {
     search_active = false;
-    search_query[0] = '\0';
-    search_key_row = 0;
-    search_key_col = 0;
-    search_focus_results = false;
-    search_clear_matches();
-}
-
-static char search_fold_char(char ch) {
-    if (ch >= 'A' && ch <= 'Z') {
-        return (char)(ch - 'A' + 'a');
-    }
-    return ch;
-}
-
-static bool search_name_matches(const char *name, const char *query) {
-    if (!query || query[0] == '\0') {
-        return true;
-    }
-    if (!name) {
-        return false;
-    }
-
-    size_t query_len = strlen(query);
-    for (size_t start = 0; name[start] != '\0'; start++) {
-        size_t i = 0;
-        while (i < query_len && name[start + i] != '\0' &&
-               search_fold_char(name[start + i]) == search_fold_char(query[i])) {
-            i++;
-        }
-        if (i == query_len) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void search_rebuild(menu_t *menu) {
-    search_clear_matches();
-
-    if (!menu || menu->browser.entries <= 0 || !menu->browser.list) {
-        return;
-    }
-
-    search_matches = malloc((size_t)menu->browser.entries * sizeof(int));
-    if (!search_matches) {
-        return;
-    }
-
-    for (int i = 0; i < menu->browser.entries; i++) {
-        if (search_name_matches(menu->browser.list[i].name, search_query)) {
-            search_matches[search_match_count++] = i;
-        }
-    }
-
-    if (search_match_count <= 0) {
-        search_selected = 0;
-        return;
-    }
-
-    int current_selected = menu->browser.selected;
-    for (int i = 0; i < search_match_count; i++) {
-        if (search_matches[i] == current_selected) {
-            search_selected = i;
-            return;
-        }
-    }
-    search_selected = 0;
-}
-
-static void search_sync_selection(menu_t *menu) {
-    if (!menu || search_match_count <= 0 || !search_matches) {
-        return;
-    }
-
-    if (search_selected < 0) {
-        search_selected = 0;
-    } else if (search_selected >= search_match_count) {
-        search_selected = search_match_count - 1;
-    }
-
-    menu->browser.selected = search_matches[search_selected];
-    if (menu->browser.selected >= 0 && menu->browser.selected < menu->browser.entries) {
-        menu->browser.entry = &menu->browser.list[menu->browser.selected];
-    }
+    free(results);
+    results = NULL;
+    result_count = 0;
 }
 
 void browser_search_open(menu_t *menu, void *arg) {
     (void)arg;
     search_active = true;
-    search_query[0] = '\0';
-    search_key_row = 0;
-    search_key_col = 0;
-    search_focus_results = false;
-    search_rebuild(menu);
-    search_sync_selection(menu);
+    in_results = false;
+    query[0] = '\0';
+    key_row = 0;
+    key_column = 0;
+    find_results(menu);
 }
 
-void browser_search_close(void) {
-    search_active = false;
-    search_focus_results = false;
-}
-
-static void search_append_text(menu_t *menu, const char *text) {
-    if (!text || text[0] == '\0') {
-        return;
+char *browser_search_get_selected_rom(menu_t *menu) {
+    if (!in_results || selected >= result_count || results[selected] < 0 || library_index_get(results[selected])->is_disk) {
+        return NULL;
     }
-
-    size_t len = strlen(search_query);
-    size_t add_len = strlen(text);
-    if ((len + add_len) >= sizeof(search_query)) {
-        return;
-    }
-
-    memcpy(search_query + len, text, add_len + 1);
-    search_rebuild(menu);
-    search_sync_selection(menu);
+    path_t *path = path_init(menu->storage_prefix, "/");
+    path_push(path, library_index_text(library_index_get(results[selected])->path));
+    char *rom = strdup(path_get(path));
+    path_free(path);
+    return rom;
 }
 
-static void search_backspace(menu_t *menu) {
-    size_t len = strlen(search_query);
-    if (len == 0) {
-        return;
+/** Returns false if the browser has to open its selected file. */
+static bool open_result(menu_t *menu) {
+    if (results[selected] >= 0) {
+        discover_open_game(menu, results[selected]);
+        return true;
     }
-    search_query[len - 1] = '\0';
-    search_rebuild(menu);
-    search_sync_selection(menu);
+    menu->browser.selected = -1 - results[selected];
+    menu->browser.entry = &menu->browser.list[menu->browser.selected];
+    browser_search_close();
+    return false;
 }
 
-static void search_clear_query(menu_t *menu) {
-    search_query[0] = '\0';
-    search_rebuild(menu);
-    search_sync_selection(menu);
+static bool process_results(menu_t *menu) {
+    int steps = menu->actions.go_fast ? 10 : 1;
+    if (menu->actions.enter) {
+        return open_result(menu);
+    }
+    if (menu->actions.back || menu->actions.options || (menu->actions.go_up && selected == 0)) {
+        in_results = false;
+        sound_play_effect(menu->actions.back ? SFX_EXIT : SFX_CURSOR);
+    } else if (menu->actions.go_up) {
+        selected = selected > steps ? selected - steps : 0;
+        sound_play_effect(SFX_CURSOR);
+    } else if (menu->actions.go_down && selected < result_count - 1) {
+        selected = selected + steps < result_count ? selected + steps : result_count - 1;
+        sound_play_effect(SFX_CURSOR);
+    }
+    return true;
 }
 
-static void search_activate_key(menu_t *menu) {
-    const browser_search_key_t *key = &search_keyboard[search_key_row][search_key_col];
-    if (!key->label || key->label[0] == '\0') {
-        return;
-    }
-    if (strcmp(key->text, "\b") == 0) {
-        search_backspace(menu);
-    } else if (strcmp(key->text, "\f") == 0) {
-        search_clear_query(menu);
-    } else if (strcmp(key->text, "\r") == 0) {
-        browser_search_close();
-    } else {
-        search_append_text(menu, key->text);
+static void process_keyboard(menu_t *menu) {
+    size_t length = strlen(query);
+    if (menu->actions.enter) {
+        if (length + 1 < sizeof(query)) {
+            query[length] = keys[key_row][key_column];
+            query[length + 1] = '\0';
+            find_results(menu);
+            sound_play_effect(SFX_ENTER);
+        }
+    } else if (menu->actions.back) {
+        if (length > 0) {
+            query[length - 1] = '\0';
+            find_results(menu);
+        } else {
+            browser_search_close();
+        }
+        sound_play_effect(SFX_EXIT);
+    } else if (menu->actions.options || (menu->actions.go_down && key_row == KEY_ROWS - 1)) {
+        if (result_count > 0) {
+            in_results = true;
+            sound_play_effect(SFX_CURSOR);
+        }
+    } else if (menu->actions.go_down || (menu->actions.go_up && key_row > 0)) {
+        key_row += menu->actions.go_down ? 1 : -1;
+        sound_play_effect(SFX_CURSOR);
+    } else if (menu->actions.go_left || menu->actions.go_right) {
+        key_column = (key_column + (menu->actions.go_right ? 1 : KEY_COLUMNS - 1)) % KEY_COLUMNS;
+        sound_play_effect(SFX_CURSOR);
     }
 }
 
@@ -240,197 +215,90 @@ bool browser_search_process(menu_t *menu) {
     if (!search_active) {
         return false;
     }
-
     if (menu->actions.settings) {
         browser_search_close();
         sound_play_effect(SFX_EXIT);
-        return true;
+    } else if (in_results) {
+        return process_results(menu);
+    } else {
+        process_keyboard(menu);
     }
-
-    if (menu->actions.back) {
-        browser_search_close();
-        sound_play_effect(SFX_EXIT);
-        return true;
-    }
-
-    if (menu->actions.options) {
-        search_focus_results = !search_focus_results;
-        sound_play_effect(SFX_SETTING);
-        return true;
-    }
-
-    if (search_focus_results) {
-        if (menu->actions.go_up) {
-            search_selected -= (menu->actions.go_fast ? 10 : 1);
-            search_sync_selection(menu);
-            sound_play_effect(SFX_CURSOR);
-            return true;
-        }
-        if (menu->actions.go_down) {
-            search_selected += (menu->actions.go_fast ? 10 : 1);
-            search_sync_selection(menu);
-            sound_play_effect(SFX_CURSOR);
-            return true;
-        }
-        if (menu->actions.enter) {
-            browser_search_close();
-            sound_play_effect(SFX_ENTER);
-            return false;
-        }
-        return true;
-    }
-
-    if (menu->actions.go_left) {
-        search_key_col--;
-        if (search_key_col < 0) {
-            search_key_col = search_keyboard_row_lengths[search_key_row] - 1;
-        }
-        sound_play_effect(SFX_CURSOR);
-        return true;
-    }
-    if (menu->actions.go_right) {
-        search_key_col++;
-        if (search_key_col >= search_keyboard_row_lengths[search_key_row]) {
-            search_key_col = 0;
-        }
-        sound_play_effect(SFX_CURSOR);
-        return true;
-    }
-    if (menu->actions.go_up) {
-        search_key_row--;
-        if (search_key_row < 0) {
-            search_key_row = KEYBOARD_ROWS - 1;
-        }
-        if (search_key_col >= search_keyboard_row_lengths[search_key_row]) {
-            search_key_col = search_keyboard_row_lengths[search_key_row] - 1;
-        }
-        sound_play_effect(SFX_CURSOR);
-        return true;
-    }
-    if (menu->actions.go_down) {
-        search_key_row++;
-        if (search_key_row >= KEYBOARD_ROWS) {
-            search_key_row = 0;
-        }
-        if (search_key_col >= search_keyboard_row_lengths[search_key_row]) {
-            search_key_col = search_keyboard_row_lengths[search_key_row] - 1;
-        }
-        sound_play_effect(SFX_CURSOR);
-        return true;
-    }
-    if (menu->actions.enter) {
-        search_activate_key(menu);
-        sound_play_effect(SFX_ENTER);
-        return true;
-    }
-
     return true;
 }
 
-void browser_search_draw(menu_t *menu) {
-    (void)menu;
-    rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
-    char header_text[1536];
-    char results_text[2048];
-    results_text[0] = '\0';
-    size_t header_used = 0;
-    size_t results_used = 0;
-    ui_region_t header_region = {
-        .x = BROWSER_SEARCH_HEADER_X0 + 12,
-        .y = BROWSER_SEARCH_HEADER_Y0 + 8,
-        .width = (BROWSER_SEARCH_HEADER_X1 - BROWSER_SEARCH_HEADER_X0) - 24,
-        .height = (BROWSER_SEARCH_HEADER_Y1 - BROWSER_SEARCH_HEADER_Y0) - 16,
-    };
-    ui_region_t results_region = {
-        .x = BROWSER_SEARCH_LIST_X,
-        .y = BROWSER_SEARCH_LIST_Y0,
-        .width = (BROWSER_SEARCH_RESULTS_X1 - BROWSER_SEARCH_RESULTS_X0) - 20,
-        .height = BROWSER_SEARCH_LIST_Y1 - BROWSER_SEARCH_LIST_Y0,
-    };
-
-    ui_components_box_draw(BROWSER_SEARCH_HEADER_X0, BROWSER_SEARCH_HEADER_Y0, BROWSER_SEARCH_HEADER_X1, BROWSER_SEARCH_HEADER_Y1, RGBA32(0x08, 0x10, 0x1C, 0xC8));
-    ui_components_border_draw(BROWSER_SEARCH_HEADER_X0, BROWSER_SEARCH_HEADER_Y0, BROWSER_SEARCH_HEADER_X1, BROWSER_SEARCH_HEADER_Y1);
-
-    header_used += (size_t)snprintf(
-        header_text + header_used,
-        header_used < sizeof(header_text) ? sizeof(header_text) - header_used : 0,
-        "^%02XSearch this folder:^00 %s_   ^%02X%d found^00\n\n",
-        STL_GREEN,
-        search_query,
-        search_match_count > 0 ? STL_GRAY : STL_ORANGE,
-        search_match_count
-    );
-
-    for (int row = 0; row < KEYBOARD_ROWS; row++) {
-        int row_len = search_keyboard_row_lengths[row];
-        for (int col = 0; col < row_len; col++) {
-            const browser_search_key_t *key = &search_keyboard[row][col];
-            bool selected = !search_focus_results && row == search_key_row && col == search_key_col;
-            header_used += (size_t)snprintf(
-                header_text + header_used,
-                header_used < sizeof(header_text) ? sizeof(header_text) - header_used : 0,
-                "%s^%02X%s^00",
-                col == 0 ? "" : "  ",
-                selected ? STL_YELLOW : STL_DEFAULT,
-                key->label
-            );
-        }
-        header_used += (size_t)snprintf(
-            header_text + header_used,
-            header_used < sizeof(header_text) ? sizeof(header_text) - header_used : 0,
-            "\n"
-        );
-    }
-
-    ui_components_text_draw_in_region(&header_region, STL_DEFAULT, "%s", header_text);
-
-    ui_components_box_draw(BROWSER_SEARCH_RESULTS_X0, BROWSER_SEARCH_RESULTS_Y0, BROWSER_SEARCH_RESULTS_X1, BROWSER_SEARCH_RESULTS_Y1, RGBA32(0x05, 0x08, 0x12, 0xA8));
-    ui_components_border_draw(BROWSER_SEARCH_RESULTS_X0, BROWSER_SEARCH_RESULTS_Y0, BROWSER_SEARCH_RESULTS_X1, BROWSER_SEARCH_RESULTS_Y1);
-
-    int visible_rows = (BROWSER_SEARCH_LIST_Y1 - BROWSER_SEARCH_LIST_Y0) / BROWSER_SEARCH_RESULT_ROW_H;
-    if (visible_rows < 1) {
-        visible_rows = 1;
-    }
-
-    if (search_match_count <= 0) {
-        ui_components_text_draw_in_region(&results_region, STL_ORANGE, "Nothing found.");
+static void get_row(void *arg, int index, list_row_t *row) {
+    menu_t *menu = arg;
+    if (results[index] < 0) {
+        browser_entry_get_row(menu, -1 - results[index], row);
         return;
     }
+    const library_game_t *game = library_index_get(results[index]);
+    const char *path = library_index_text(game->path);
+    char full_path[512];
+    snprintf(full_path, sizeof(full_path), "%s%s", menu->storage_prefix, path);
+    playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, full_path);
+    snprintf(row->text, sizeof(row->text), "%s", library_index_text(game->title));
+    game_name_get_version(file_basename((char *)path), row->note, sizeof(row->note));
+    ui_components_list_format_date(row->detail, sizeof(row->detail), playtime ? playtime->last_played : 0, menu->current_time);
+}
 
-    int start = 0;
-    if (search_selected >= visible_rows / 2) {
-        start = search_selected - (visible_rows / 2);
-        if (start > search_match_count - visible_rows) {
-            start = search_match_count - visible_rows;
+static void draw_text(menu_font_style_t style, rdpq_align_t align, int y, const char *text) {
+    rdpq_text_printn(&(rdpq_textparms_t) {
+        .style_id = style, .width = TEXT_WIDTH, .height = 24, .align = align, .disable_aa_fix = true,
+    }, FNT_DEFAULT, TEXT_X, y, text, strlen(text));
+}
+
+static void draw_keyboard(void) {
+    static int16_t columns[KEY_COLUMNS + 1];
+    char text[KEY_ROWS * 2 * KEY_COLUMNS];
+    int length = 0;
+    for (int row = 0; row < KEY_ROWS; row++) {
+        for (int i = 0; i < KEY_COLUMNS; i++) {
+            columns[i] = (i + 1) * KEY_WIDTH;
+            text[length++] = keys[row][i];
+            text[length++] = i + 1 < KEY_COLUMNS ? '\t' : '\n';
         }
     }
-    if (start < 0) {
-        start = 0;
-    }
+    columns[KEY_COLUMNS - 1] = 0;
 
-    int end = start + visible_rows;
-    if (end > search_match_count) {
-        end = search_match_count;
+    if (!in_results) {
+        int x = KEYS_X + (key_column * KEY_WIDTH);
+        int y = KEYS_Y + (key_row * KEY_HEIGHT);
+        ui_components_box_draw(x - 14, y - 2, x + 23, y + KEY_HEIGHT - 2, ui_components_list_bar_color(true));
     }
+    rdpq_text_printn(&(rdpq_textparms_t) {
+        .style_id = in_results ? STL_GRAY : STL_DEFAULT, .height = DISPLAY_HEIGHT, .tabstops = columns,
+        .line_spacing = KEY_HEIGHT - 18, .disable_aa_fix = true,
+    }, FNT_DEFAULT, KEYS_X, KEYS_Y, text, length - 1);
+}
 
-    for (int i = start; i < end; i++) {
-        int source_index = search_matches[i];
-        bool selected = (i == search_selected);
-        const char *name = menu->browser.list[source_index].name;
-        // Every ^ and $ in a name takes two characters, leave room for that and the markup.
-        if (results_used + (2 * strlen(name)) + 16 > sizeof(results_text)) {
-            break;
-        }
-        results_used += (size_t)sprintf(
-            results_text + results_used, "%s^%02X", selected ? "> " : "  ", selected ? STL_YELLOW : STL_DEFAULT);
-        for (; *name; name++) {
-            if (*name == '^' || *name == '$') {
-                results_text[results_used++] = *name;
-            }
-            results_text[results_used++] = *name;
-        }
-        results_used += (size_t)sprintf(results_text + results_used, "^00\n");
+void browser_search_draw(menu_t *menu) {
+    char text[48];
+    if (query[0]) {
+        snprintf(text, sizeof(text), "%s_", query);
+        draw_text(STL_YELLOW, ALIGN_LEFT, QUERY_Y, text);
+    } else {
+        draw_text(STL_GRAY, ALIGN_LEFT, QUERY_Y, searches_library(menu) ? "Search all games" : "Search this folder");
     }
+    snprintf(text, sizeof(text), result_count == 0 ? "Nothing found" : query[0] ? "%d found" : "%d", result_count);
+    draw_text(result_count > 0 ? STL_GRAY : STL_ORANGE, ALIGN_RIGHT, QUERY_Y, text);
 
-    ui_components_text_draw_in_region(&results_region, STL_DEFAULT, "%s", results_text);
+    draw_keyboard();
+    ui_components_box_draw(VISIBLE_AREA_X0, LINE_Y, VISIBLE_AREA_X1, LINE_Y + 2, ui_components_get_highlight_color());
+    ui_components_list_draw(LINE_Y + 2, result_count, in_results ? selected : -1, get_row, menu);
+}
+
+void browser_search_draw_actions(void) {
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_LEFT, VALIGN_TOP,
+        "%s",
+        in_results ? "A: Open\nB: Keyboard" : query[0] ? "A: Type\nB: Delete" : "A: Type\nB: Close"
+    );
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_RIGHT, VALIGN_TOP,
+        "Start: Close\n%s",
+        in_results ? "" : result_count > 0 ? "R: Games found" : ""
+    );
 }

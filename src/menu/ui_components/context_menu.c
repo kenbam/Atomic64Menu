@@ -34,6 +34,7 @@ void ui_components_context_menu_init(component_context_menu_t *cm) {
     cm->row_count = 0;
     cm->hide_pending = false;
     cm->parent = NULL;
+    cm->submenu = NULL;
     for (int i = 0; (cm->list[i].text) != NULL; i++) {
         cm->row_count += 1;
     }
@@ -134,6 +135,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
             .align = ALIGN_CENTER,
             .valign = VALIGN_CENTER,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         FNT_DEFAULT,
         NULL

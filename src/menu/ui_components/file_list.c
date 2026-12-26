@@ -1,33 +1,22 @@
 /**
  * @file file_list.c
- * @brief Implementation of the file list UI component.
+ * @brief A list of rows with a selected one, for files and games
  * @ingroup ui_components
  */
 
-#include <stdlib.h>
+#include <string.h>
 
 #include "../ui_components.h"
 #include "../fonts.h"
 #include "../ui_clock.h"
 #include "constants.h"
 
-/**
- * @brief Icon string for directory entries in the file list.
- */
-static const char *directory_icon = "[DIR] ";
-// static const char *archive_icon = "[Zip] ";
-// static const char *rom_icon = "[Rom] ";
-// static const char *disk_icon = "[Disk] ";
-// static const char *music_icon = "[Mp3] ";
-// static const char *text_icon = "[Txt] ";
-// static const char *image_icon = "[Png] ";
-// static const char *save_icon = "[Save] ";
-// static const char *other_icon = "[?] ";
+#define LIST_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
+#define LIST_WIDTH      (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (2 * TEXT_MARGIN_HORIZONTAL))
+#define DETAIL_GAP      (12)
+#define CHAR_WIDTH      (9.2f)  // All characters of the default font are as wide, a bit less than this
 
 static bool selected_row_shimmer_enabled = true;
-static playtime_db_t *file_list_playtime_db = NULL;
-static time_t file_list_now = 0;
-static int file_list_top_inset = 0;
 
 static menu_font_style_t selected_shimmer_style(void) {
     static const menu_font_style_t cycle[] = {
@@ -43,294 +32,173 @@ void ui_components_set_selected_row_shimmer(bool enabled) {
     selected_row_shimmer_enabled = enabled;
 }
 
-void ui_components_set_file_list_last_played_context(playtime_db_t *db, time_t now) {
-    file_list_playtime_db = db;
-    file_list_now = now;
-}
-
-void ui_components_set_file_list_top_inset(int inset_pixels) {
-    if (inset_pixels < 0) {
-        inset_pixels = 0;
+void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_t now) {
+    if (date <= 0) {
+        out[0] = '\0';
+        return;
     }
-    if (inset_pixels > 120) {
-        inset_pixels = 120;
+    if (now <= 0) {
+        snprintf(out, size, "Played");
+        return;
     }
-    file_list_top_inset = inset_pixels;
-}
-
-/**
- * @brief Format the file size into a human-readable string.
- *
- * @param buffer Buffer to store the formatted string.
- * @param size Size of the file in bytes.
- * @return Number of characters written to the buffer.
- */
-__attribute__((unused))
-static int format_file_size(char *buffer, size_t buf_size, int64_t size) {
-    if (size < 0) {
-        return snprintf(buffer, buf_size, "unknown");
-    } else if (size == 0) {
-        return snprintf(buffer, buf_size, "empty");
-    } else if (size < 8 * 1024) {
-        return snprintf(buffer, buf_size, "%lld B", size);
-    } else if (size < 4 * 1024 * 1024) {
-        return snprintf(buffer, buf_size, "%lld kB", size / 1024);
-    } else if (size < 1 * 1024 * 1024 * 1024) {
-        return snprintf(buffer, buf_size, "%lld MB", size / 1024 / 1024);
+    int days = now > date ? (now - date) / (24 * 60 * 60) : 0;
+    if (days < 1) {
+        snprintf(out, size, "Today");
+    } else if (days < 14) {
+        snprintf(out, size, "%dd ago", days);
+    } else if (days < 60) {
+        snprintf(out, size, "%dw ago", days / 7);
     } else {
-        return snprintf(buffer, buf_size, "%lld GB", size / 1024 / 1024 / 1024);
+        snprintf(out, size, "%dmo ago", days / 30);
     }
 }
 
-static int format_last_played(char *buffer, size_t buf_size, const entry_t *entry) {
-    if (!buffer || !entry) {
-        return snprintf(buffer, buf_size, "--");
+static int count_chars(const char *text) {
+    int count = 0;
+    for (; *text; text++) {
+        count += (*text & 0xC0) != 0x80;
     }
-
-    if (entry->type != ENTRY_TYPE_ROM && entry->type != ENTRY_TYPE_DISK && entry->type != ENTRY_TYPE_EMULATOR) {
-        return snprintf(buffer, buf_size, "--");
-    }
-
-    if (entry->last_played <= 0) {
-        buffer[0] = '\0';
-        return 0;
-    }
-    if (file_list_now <= 0) {
-        return snprintf(buffer, buf_size, "Played");
-    }
-
-    int64_t delta = (int64_t)file_list_now - (int64_t)entry->last_played;
-    if (delta < 0) {
-        delta = 0;
-    }
-    if (delta < 86400) {
-        return snprintf(buffer, buf_size, "Today");
-    }
-    if (delta < (86400 * 7)) {
-        return snprintf(buffer, buf_size, "%lldd ago", (long long)(delta / 86400));
-    }
-    if (delta < (86400 * 30)) {
-        return snprintf(buffer, buf_size, "%lldw ago", (long long)(delta / (86400 * 7)));
-    }
-    return snprintf(buffer, buf_size, "%lldmo ago", (long long)(delta / (86400 * 30)));
+    return count;
 }
 
-/**
- * @brief Draw the file list UI component.
- *
- * @param list Pointer to the list of file entries.
- * @param entries Number of entries in the list.
- * @param selected Index of the currently selected entry.
- */
-static void ui_components_file_list_draw_internal(entry_t *list, const int *indices, int entries, int selected) {
-    menu_font_style_t shimmer_style = selected_shimmer_style();
-
-    const int nominal_row_height = 19;
-    int starting_position = 0;
-    int list_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
-    int list_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TAB_HEIGHT + TEXT_OFFSET_VERTICAL + file_list_top_inset;
-    int list_bottom = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
-    int list_height = list_bottom - list_y;
-    if (list_height < 0) {
-        list_height = 0;
+/** Shorten the text so that the note fits behind it. The start of a name is enough to know the game, not the version. */
+static void make_room_for_note(list_row_t *row, int max_chars) {
+    int room = max_chars - count_chars(row->note) - 3;
+    if (!row->note[0] || room < max_chars / 2 || count_chars(row->text) <= room + 1) {
+        return;
     }
-
-    if (selected < 0) {
-        selected = 0;
-    } else if (selected >= entries && entries > 0) {
-        selected = entries - 1;
+    char *end = row->text;
+    while (room > 0 || (*end & 0xC0) == 0x80) {
+        room -= (*end & 0xC0) != 0x80;
+        end++;
     }
-
-    int max_visible_entries = list_height / nominal_row_height;
-    if (max_visible_entries < 1) {
-        max_visible_entries = 1;
-    } else if (max_visible_entries > LIST_ENTRIES) {
-        max_visible_entries = LIST_ENTRIES;
+    while (end > row->text && end[-1] == ' ') {
+        end--;
     }
+    snprintf(end, sizeof(row->text) - (end - row->text), "…");
+}
 
-    if (entries > max_visible_entries && selected >= (max_visible_entries / 2)) {
-        starting_position = selected - (max_visible_entries / 2);
-        if (starting_position >= entries - max_visible_entries) {
-            starting_position = entries - max_visible_entries;
-        }
-    }
-
-    int visible_entries = entries - starting_position;
-    if (visible_entries > max_visible_entries) {
-        visible_entries = max_visible_entries;
-    }
-    if (visible_entries < 0) {
-        visible_entries = 0;
-    }
-
-    ui_components_list_scrollbar_draw(selected, entries, max_visible_entries);
-
-    if (entries == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
-    } else {
-        rdpq_paragraph_t *file_list_layout;
-        rdpq_paragraph_t *layout;
-
-        size_t name_lengths[LIST_ENTRIES];
-        size_t total_length = 1;
-
-        for (int i = 0; i < LIST_ENTRIES; i++) {
-            int entry_index = starting_position + i;
-
-            if (i >= visible_entries || entry_index >= entries) {
-                name_lengths[i] = 0;
-            } else {
-                int source_index = indices ? indices[entry_index] : entry_index;
-                size_t length = strlen(list[source_index].name);
-                name_lengths[i] = length;
-                total_length += length;
-            }
-        }
-
-        file_list_layout = malloc(sizeof(rdpq_paragraph_t) + (sizeof(rdpq_paragraph_char_t) * total_length));
-        if (!file_list_layout) {
-            return;
-        }
-        memset(file_list_layout, 0, sizeof(rdpq_paragraph_t));
-        file_list_layout->capacity = total_length;
-
-        rdpq_paragraph_builder_begin(
-            &(rdpq_textparms_t) {
-                .width = FILE_LIST_MAX_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-                .height = list_height,
-                .wrap = WRAP_ELLIPSES,
-                .line_spacing = TEXT_LINE_SPACING_ADJUST,
-            },
-            FNT_DEFAULT,
-            file_list_layout
-        );
-
-        for (int i = 0; i < visible_entries; i++) {
-            int entry_index = starting_position + i;
-            int source_index = indices ? indices[entry_index] : entry_index;
-            entry_t *entry = &list[source_index];
-
-            menu_font_style_t style;
-
-            switch (entry->type) {
-                case ENTRY_TYPE_DIR: style = STL_YELLOW; break;
-                case ENTRY_TYPE_ROM: style = STL_DEFAULT; break;
-                case ENTRY_TYPE_DISK: style = STL_DEFAULT; break;
-                case ENTRY_TYPE_EMULATOR: style = STL_DEFAULT; break;
-                case ENTRY_TYPE_SAVE: style = STL_GREEN; break;
-                case ENTRY_TYPE_IMAGE: style = STL_BLUE; break;
-                case ENTRY_TYPE_MUSIC: style = STL_BLUE; break;
-                case ENTRY_TYPE_TEXT: style = STL_ORANGE; break;
-                case ENTRY_TYPE_PLAYLIST: style = STL_ORANGE; break;
-                case ENTRY_TYPE_OTHER: style = STL_GRAY; break;
-                case ENTRY_TYPE_ARCHIVE: style = STL_ORANGE; break;
-                case ENTRY_TYPE_ARCHIVED: style = STL_DEFAULT; break;
-                default: style = STL_GRAY; break;
-            }
-
-            if (entry_index == selected) {
-                rdpq_paragraph_builder_style(shimmer_style);
-            } else {
-                rdpq_paragraph_builder_style(style);
-            }
-
-            rdpq_paragraph_builder_span(entry->name, name_lengths[i]);
-
-            if ((i + 1) >= visible_entries) {
-                break;
-            }
-
+/** Build one column of text. Rows without text stay empty. Returns NULL if all are. */
+static rdpq_paragraph_t *build_column(const list_row_t *rows, int count, int selected, bool details, const rdpq_textparms_t *parms) {
+    menu_font_style_t selected_style = selected_shimmer_style();
+    int chars = 0;
+    rdpq_paragraph_builder_begin(parms, FNT_DEFAULT, NULL);
+    for (int i = 0; i < count; i++) {
+        const list_row_t *row = &rows[i];
+        const char *text = details ? row->detail : row->text;
+        if (i > 0) {
             rdpq_paragraph_builder_newline();
         }
-
-        layout = rdpq_paragraph_builder_end();
-
-        int lines = layout->nlines > 0 ? layout->nlines : visible_entries;
-        if (lines < 1) {
-            lines = 1;
+        rdpq_paragraph_builder_style(i == selected ? selected_style : details ? row->detail_style : row->style);
+        rdpq_paragraph_builder_span(text, strlen(text));
+        chars += strlen(text);
+        if (!details && row->note[0]) {
+            rdpq_paragraph_builder_style(STL_GRAY);
+            rdpq_paragraph_builder_span("  ", 2);
+            rdpq_paragraph_builder_span(row->note, strlen(row->note));
         }
-        int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / lines;
-        if (highlight_height < 1) {
-            highlight_height = nominal_row_height;
-        }
-        int selected_row = selected - starting_position;
-        if (selected_row < 0) {
-            selected_row = 0;
-        } else if (selected_row >= lines) {
-            selected_row = lines - 1;
-        }
-        int highlight_y = list_y + (selected_row * highlight_height);
-
-        rdpq_set_scissor(list_x, list_y, VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL, list_bottom);
-        ui_components_box_draw(
-            FILE_LIST_HIGHLIGHT_X,
-            highlight_y,
-            FILE_LIST_HIGHLIGHT_X + FILE_LIST_HIGHLIGHT_WIDTH,
-            highlight_y + highlight_height,
-            ui_components_file_list_highlight_color()
-        );
-
-        rdpq_paragraph_render(
-            layout,
-            list_x,
-            list_y
-        );
-
-        rdpq_paragraph_free(layout);
-
-        rdpq_paragraph_builder_begin(
-            &(rdpq_textparms_t) {
-                .width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
-                .height = list_height,
-                .align = ALIGN_RIGHT,
-                .wrap = WRAP_ELLIPSES,
-                .line_spacing = TEXT_LINE_SPACING_ADJUST,
-            },
-            FNT_DEFAULT,
-            NULL
-        );
-
-        char second_col[20];
-
-        for (int i = 0; i < visible_entries; i++) {
-            int entry_index = starting_position + i;
-            int source_index = indices ? indices[entry_index] : entry_index;
-            entry_t *entry = &list[source_index];
-
-            if (entry_index == selected) {
-                rdpq_paragraph_builder_style(shimmer_style);
-            } else {
-                rdpq_paragraph_builder_style(STL_DEFAULT);
-            }
-
-            if (entry->type != ENTRY_TYPE_DIR) {
-                // Playlists typically have unknown entry sizes; last-played is higher-value.
-                rdpq_paragraph_builder_span(second_col, format_last_played(second_col, sizeof(second_col), entry));
-            }
-            else {
-                rdpq_paragraph_builder_span(directory_icon, 5);
-            }
-
-            if ((i + 1) >= visible_entries) {
-                break;
-            }
-
-            rdpq_paragraph_builder_newline();
-        }
-
-        layout = rdpq_paragraph_builder_end();
-
-        rdpq_paragraph_render(layout, list_x, list_y);
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
-
-        rdpq_paragraph_free(layout);
     }
+    rdpq_paragraph_t *column = rdpq_paragraph_builder_end();
+    if (chars == 0) {
+        rdpq_paragraph_free(column);
+        return NULL;
+    }
+    return column;
 }
 
-void ui_components_file_list_draw(entry_t *list, int entries, int selected) {
-    ui_components_file_list_draw_internal(list, NULL, entries, selected);
+void ui_components_list_draw(int top, int count, int selected, list_get_row_t get_row, void *arg) {
+    static int row_height = 18;     // Of the default font. Measured in every frame, for the next one.
+    static list_row_t rows[LIST_ENTRIES];
+
+    if (count <= 0) {
+        return;
+    }
+
+    int y = (top ? top : VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS) + 2;
+    int bottom = LAYOUT_ACTIONS_SEPARATOR_Y;
+    int visible = (bottom - y) / row_height;
+    if (visible > LIST_ENTRIES) {
+        visible = LIST_ENTRIES;
+    }
+    if (visible > count) {
+        visible = count;
+    }
+    int first = selected - (visible / 2);
+    if (first > count - visible) {
+        first = count - visible;
+    }
+    if (first < 0) {
+        first = 0;
+    }
+
+    for (int i = 0; i < visible; i++) {
+        // Clearing the whole row takes a measurable part of the frame.
+        rows[i].text[0] = rows[i].note[0] = rows[i].detail[0] = '\0';
+        rows[i].style = STL_DEFAULT;
+        rows[i].detail_style = STL_GRAY;
+        rows[i].bar = 0;
+        get_row(arg, first + i, &rows[i]);
+    }
+
+    // Invisible pixels behind the text are only needed with anti-aliasing, and cost as much as visible ones.
+    rdpq_paragraph_t *details = build_column(rows, visible, selected - first, true, &(rdpq_textparms_t) {
+        .width = LIST_WIDTH, .height = DISPLAY_HEIGHT, .align = ALIGN_RIGHT, .wrap = WRAP_ELLIPSES, .disable_aa_fix = true,
+    });
+    int names_width = LIST_WIDTH;
+    for (int i = 0; details && i < details->nchars; i++) {
+        // The bounding box can't be used, it starts at 0 when a row is empty.
+        if (details->chars[i].x - DETAIL_GAP < names_width) {
+            names_width = details->chars[i].x - DETAIL_GAP;
+        }
+    }
+    for (int i = 0; i < visible; i++) {
+        make_room_for_note(&rows[i], names_width / CHAR_WIDTH);
+    }
+    rdpq_paragraph_t *names = build_column(rows, visible, selected - first, false, &(rdpq_textparms_t) {
+        .width = names_width, .height = DISPLAY_HEIGHT, .wrap = WRAP_ELLIPSES, .disable_aa_fix = true,
+    });
+
+    bool has_scrollbar = count > visible;
+    int right = VISIBLE_AREA_X1 - (has_scrollbar ? LIST_SCROLLBAR_WIDTH : 0);
+    if (selected >= 0) {
+        ui_components_box_draw(VISIBLE_AREA_X0, y + ((selected - first) * row_height), right,
+            y + ((selected - first + 1) * row_height), ui_components_file_list_highlight_color());
+    }
+    ui_components_fill_begin();
+    for (int i = 0; i < visible; i++) {
+        int width = rows[i].bar * (right - VISIBLE_AREA_X0);
+        if (width > 0) {
+            ui_components_fill_rect(VISIBLE_AREA_X0, y + (i * row_height) + 1, VISIBLE_AREA_X0 + width,
+                y + ((i + 1) * row_height) - 1, ui_components_list_bar_color(i == selected - first));
+        }
+    }
+    ui_components_fill_end();
+    if (has_scrollbar) {
+        ui_components_scrollbar_draw(LIST_SCROLLBAR_X, y - 2, LIST_SCROLLBAR_WIDTH, bottom - y + 2, selected, count, visible);
+    }
+
+    rdpq_set_scissor(VISIBLE_AREA_X0, y, right, bottom);
+    if (names) {
+        rdpq_paragraph_render(names, LIST_X, y);
+        int measured = visible > 1 ? (int)(names->bbox.y1 - names->bbox.y0 - 1) / visible : row_height;
+        row_height = measured > 0 ? measured : row_height;
+        rdpq_paragraph_free(names);
+    }
+    if (details) {
+        rdpq_paragraph_render(details, LIST_X, y);
+        rdpq_paragraph_free(details);
+    }
+    rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
 }
 
-void ui_components_file_list_draw_indexed(entry_t *list, const int *indices, int entries, int selected) {
-    ui_components_file_list_draw_internal(list, indices, entries, selected);
+void ui_components_list_draw_letter(char letter, int count, int selected) {
+    const int width = 44;
+    const int height = 34;
+    int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
+    int x = VISIBLE_AREA_X1 - LIST_SCROLLBAR_WIDTH - width - 4;
+    int y = top + (count > 1 ? (LAYOUT_ACTIONS_SEPARATOR_Y - top - height) * selected / (count - 1) : 0);
+    ui_components_box_draw(x, y, x + width, y + height, ui_components_list_bar_color(true));
+    rdpq_text_printn(&(rdpq_textparms_t) {
+        .width = width, .height = height, .align = ALIGN_CENTER, .valign = VALIGN_CENTER, .disable_aa_fix = true,
+    }, FNT_DEFAULT, x, y, &letter, 1);
 }

@@ -19,4 +19,11 @@
  */
 void sector_cache_use_cart_memory (void *memory);
 
+/**
+ * @brief Get cartridge memory for a read of up to 64 KB, to copy from there with DMA while the menu goes on.
+ *
+ * @return PI address, or NULL if there is none. The next access to the card waits for the DMA, then it may overwrite this.
+ */
+void *sector_cache_get_transfer_memory (void);
+
 #endif /* SECTOR_CACHE_H__ */

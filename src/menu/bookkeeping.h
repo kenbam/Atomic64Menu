@@ -11,7 +11,7 @@
 #include "path.h"
 
 #define FAVORITES_COUNT 64 /**< Maximum number of favorite items */
-#define HISTORY_COUNT 8 /**< Maximum number of history items */
+#define HISTORY_COUNT 16 /**< Maximum number of history items */
 
 /** @brief Bookkeeping item types enumeration */
 typedef enum {
