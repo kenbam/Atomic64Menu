@@ -78,7 +78,7 @@ def run(script, out, timeout=120):
                     print(line.rstrip()[:170], flush=True)
                 if "CARD locked" in line:
                     locked.set()
-                if "REMOTE done" in line:
+                if "REMOTE done" in line or "REMOTE stopped" in line:
                     done.set()
 
     threading.Thread(target=read, daemon=True).start()
