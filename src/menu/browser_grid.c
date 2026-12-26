@@ -32,7 +32,6 @@ typedef struct {
 
 #define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
 #define GRID_SLOTS_4MB     24
-#define GRID_PREPARE_US    10000
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
@@ -455,20 +454,17 @@ void browser_grid_draw(menu_t *menu) {
     }
 }
 
-/** Load the missing covers from `first` to `last`, in that order, at least one of them. Returns true when none is left. */
-static bool load_covers(menu_t *menu, int first, int last, uint32_t time_us) {
-    uint64_t start_us = get_ticks_us();
-    bool loaded = false;
+/** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
+static bool load_cover(menu_t *menu, int first, int last) {
     int step = (first <= last) ? 1 : -1;
     for (int i = first; i != last + step; i += step) {
         if (i < 0 || i >= menu->browser.entries || grid_slot_find(menu->browser.list, i) >= 0) {
             continue;
         }
-        if (loaded && get_ticks_us() - start_us >= time_us) {
+        grid_slot_resolve(menu, i);
+        if (grid_slot_find(menu->browser.list, i) >= 0) {
             return false;
         }
-        grid_slot_resolve(menu, i);
-        loaded = grid_slot_find(menu->browser.list, i) >= 0;
     }
     return true;
 }
@@ -501,11 +497,7 @@ bool browser_grid_prepare(menu_t *menu, bool defer_work) {
         return true;
     }
 
-    load_covers(menu, selected, selected, 0);
-    if (!load_covers(menu, page, page_end, GRID_PREPARE_US)) {
-        return true;
-    }
-    // One per frame, nobody waits for these.
-    return backwards ? !load_covers(menu, page - 1, page - page_size, 0)
-        : !load_covers(menu, page_end + 1, page_end + page_size, 0);
+    int next = backwards ? page - 1 : page_end + 1;
+    int next_end = backwards ? page - page_size : page_end + page_size;
+    return !load_cover(menu, selected, selected) || !load_cover(menu, page, page_end) || !load_cover(menu, next, next_end);
 }
