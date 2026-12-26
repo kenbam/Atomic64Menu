@@ -13,7 +13,7 @@
 
 /** Size of a tile in the grid. Covers fit inside without scaling. */
 #define COVER_PACK_WIDTH    (138)
-#define COVER_PACK_HEIGHT   (108)
+#define COVER_PACK_HEIGHT   (106)
 
 /** @brief Open the pack, if it isn't open. Does nothing on a card without one. */
 void cover_pack_open (const char *storage_prefix);

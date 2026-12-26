@@ -280,10 +280,10 @@ void browser_grid_draw(menu_t *menu) {
     const int x1_area = VISIBLE_AREA_X1 - BORDER_THICKNESS - 2;
     const int area_w = x1_area - x0_area;
     const int tile_w = (area_w - (cols - 1) * gap_x) / cols;
-    const int header_h = 14;
+    const int header_h = 20;
     const int header_y = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + 2;
     const int grid_y = header_y + header_h + 2;
-    const int grid_area_h = LAYOUT_ACTIONS_SEPARATOR_Y - grid_y;
+    const int grid_area_h = LAYOUT_ACTIONS_SEPARATOR_Y - 2 - grid_y;   // Room for the frame of the selected tile
     const int tile_h = (grid_area_h - (rows - 1) * gap_y) / rows;
     const int grid_x = x0_area + (area_w - cols * tile_w - (cols - 1) * gap_x) / 2;
 

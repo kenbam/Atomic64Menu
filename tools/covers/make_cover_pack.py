@@ -14,7 +14,7 @@ import struct
 import sys
 import zlib
 
-WIDTH, HEIGHT = 138, 108    # Same as in cover_pack.h
+WIDTH, HEIGHT = 138, 106    # Same as in cover_pack.h
 GAMES = ('.z64', '.n64', '.v64', '.rom', '.ndd', '.d64')
 SKIP = ('menu', 'system volume information', '$recycle.bin')
 
