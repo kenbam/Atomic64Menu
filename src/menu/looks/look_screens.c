@@ -215,6 +215,13 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
     }
     const char *lines[] = { facts, kind, chosen, played };
     for (int i = 0; i < 4; i++) {
+        if (lines[i] == kind && hook[0]) {
+            // The hook is more fun than who made it, if there isn't room for both.
+            int rows = 1 + (look_text_width(&look->body, hook) / (box->w * 0.88f)), kind_rows = 1 + (look_text_width(&look->fact, kind) / box->w);
+            if (y + (kind_rows * 24) + look->body_gap + (rows * 25) > bottom) {
+                continue;
+            }
+        }
         if (lines[i][0] && bottom - y > 20) {
             y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
         }
