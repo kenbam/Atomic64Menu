@@ -66,6 +66,9 @@ void view_browser_deinit(menu_t *menu);
  */
 void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory);
 
+/** @brief Go to the browser and open the menu of its Start button. */
+void view_browser_open_menu(menu_t *menu);
+
 /** @brief End view_browser_pick, for views that take the file themselves. */
 void view_browser_close_picker(menu_t *menu);
 void browser_playlist_perf_note_bgm_reload(uint32_t ms);
@@ -408,6 +411,9 @@ void view_discover_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  */
 void view_discover_deinit(menu_t *menu);
+
+/** @brief Open the page of a game of the library. B on it returns to the current view. */
+void discover_open_game(menu_t *menu, int game);
 
 /** @brief Check whether there are games to show for the ROM that is open. */
 bool discover_has_similar(menu_t *menu);

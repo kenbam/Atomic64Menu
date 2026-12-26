@@ -1,38 +1,66 @@
 #include "../menu_bgm.h"
 #include "../mp3_player.h"
 #include "../sound.h"
+#include "../fonts.h"
+#include "../ui_components/constants.h"
 #include "views.h"
+
+#include <stdio.h>
+#include <string.h>
 
 
 #define SEEK_SECONDS        (5)
 #define SEEK_SECONDS_FAST   (60)
 
+#define LEVEL_STEP          (8)
+#define LEVELS              (SEEKBAR_WIDTH / LEVEL_STEP)
+#define LEVEL_HEIGHT        (80)        // Above and below the middle
+#define LEVEL_Y             (212)
+#define TIME_Y              (330)
+
 
 static char *convert_error_message (mp3player_err_t err) {
     switch (err) {
-        case MP3PLAYER_ERR_OUT_OF_MEM: return "MP3 player failed due to insufficient memory";
-        case MP3PLAYER_ERR_IO: return "I/O error during MP3 playback";
-        case MP3PLAYER_ERR_NO_FILE: return "No MP3 file is loaded";
-        case MP3PLAYER_ERR_INVALID_FILE: return "Invalid MP3 file";
-        default: return "Unknown MP3 player error";
+        case MP3PLAYER_ERR_OUT_OF_MEM: return "There isn't enough memory to play this song.";
+        case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged.";
+        default: return "This song can't be read.\n\nCopy it to the SD card again.";
     }
 }
 
-static void format_elapsed_duration (char *buffer, size_t buf_size, float elapsed, float duration) {
-    size_t off = 0;
-    buffer[0] = '\0';
+static char song_name[256];
+static float levels[LEVELS];        // Of the last moments, the newest one first
+static uint32_t level_ticks;
 
-    if (duration >= 3600) {
-        off += snprintf(buffer + off, buf_size - off, "%02d:", (int) (elapsed) / 3600);
+static void format_time (char *buffer, size_t buffer_length, float seconds) {
+    int s = (int)seconds;
+    if (s >= 3600) {
+        snprintf(buffer, buffer_length, "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60);
+    } else {
+        snprintf(buffer, buffer_length, "%d:%02d", s / 60, s % 60);
     }
-    off += snprintf(buffer + off, buf_size - off, "%02d:%02d", ((int) (elapsed) % 3600) / 60, (int) (elapsed) % 60);
+}
 
-    off += snprintf(buffer + off, buf_size - off, " / ");
-
-    if (duration >= 3600) {
-        off += snprintf(buffer + off, buf_size - off, "%02d:", (int) (duration) / 3600);
+static void update_levels (void) {
+    if (!mp3player_is_playing() || (uint32_t)TICKS_SINCE(level_ticks) < (uint32_t)TICKS_FROM_MS(33)) {
+        return;
     }
-    snprintf(buffer + off, buf_size - off, "%02d:%02d", ((int) (duration) % 3600) / 60, (int) (duration) % 60);
+    level_ticks = TICKS_READ();
+    sound_bgm_meter_t meter = {0};
+    sound_bgm_meter_get(&meter);
+    memmove(levels + 1, levels, sizeof(levels) - sizeof(levels[0]));
+    levels[0] = (meter.peak_l + meter.peak_r) * 0.5f;
+}
+
+/** The sound of the last two seconds, moving to the left. */
+static void draw_levels (void) {
+    ui_components_fill_begin();
+    for (int i = 0; i < LEVELS; i++) {
+        int height = 2 + (int)(levels[i] * LEVEL_HEIGHT);
+        height = height > LEVEL_HEIGHT ? LEVEL_HEIGHT : height;
+        int x = SEEKBAR_X + SEEKBAR_WIDTH - ((i + 1) * LEVEL_STEP);
+        ui_components_fill_rect(x, LEVEL_Y - height, x + LEVEL_STEP - 3, LEVEL_Y + height, PROGRESSBAR_DONE_COLOR);
+    }
+    ui_components_fill_end();
 }
 
 
@@ -69,43 +97,19 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_seekbar_draw(mp3player_get_progress());
 
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "MUSIC PLAYER\n"
-        "\n"
-        "%s",
-        menu->browser.entry->name
-    );
+    ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
 
-    char formatted_track_elapsed_length[64];
+    draw_levels();
 
-    format_elapsed_duration(
-        formatted_track_elapsed_length,
-        sizeof(formatted_track_elapsed_length),
-        mp3player_get_duration() * mp3player_get_progress(),
-        mp3player_get_duration()
-    );
-
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        "\n"
-        "\n"
-        "\n"
-        "\n"
-        " Track elapsed / length:\n"
-        "  %s\n"
-        "\n"
-        " Average bitrate:\n"
-        "  %.0f kbps\n"
-        "\n"
-        " Samplerate:\n"
-        "  %d Hz",
-        formatted_track_elapsed_length,
-        mp3player_get_bitrate() / 1000,
-        mp3player_get_samplerate()
-    );
+    float duration = mp3player_get_duration();
+    char played[16];
+    char total[16];
+    format_time(played, sizeof(played), duration * mp3player_get_progress());
+    format_time(total, sizeof(total), duration);
+    rdpq_textparms_t parms = { .style_id = STL_DEFAULT, .width = SEEKBAR_WIDTH, .align = ALIGN_LEFT };
+    rdpq_text_print(&parms, FNT_DEFAULT, SEEKBAR_X, TIME_Y, played);
+    parms.align = ALIGN_RIGHT;
+    rdpq_text_print(&parms, FNT_DEFAULT, SEEKBAR_X, TIME_Y, total);
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
@@ -117,14 +121,15 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "◀ Rewind | Fast forward ▶\n"
+        ALIGN_RIGHT, VALIGN_TOP,
+        "◀ ▶: Rewind and forward"
     );
 
     rdpq_detach_show();
 }
 
-static void deinit (void) {
+static void deinit (menu_t *menu) {
+    sound_bgm_meter_enable(menu->settings.background_visualizer_enabled);
     mp3player_deinit();
 }
 
@@ -149,6 +154,14 @@ void view_music_player_init (menu_t *menu) {
         menu_show_error(menu, convert_error_message(err));
         mp3player_deinit();
     } else {
+        snprintf(song_name, sizeof(song_name), "%s", menu->browser.entry->name);
+        char *extension = strrchr(song_name, '.');
+        if (extension && extension != song_name) {
+            *extension = '\0';
+        }
+        memset(levels, 0, sizeof(levels));
+        sound_bgm_meter_enable(true);
+
         mp3player_mute(false);
         err = mp3player_play();
         if (err != MP3PLAYER_OK) {
@@ -162,10 +175,11 @@ void view_music_player_init (menu_t *menu) {
 
 void view_music_player_display (menu_t *menu, surface_t *display) {
     process(menu);
+    update_levels();
 
     draw(menu, display);
 
     if (menu->next_mode != MENU_MODE_MUSIC_PLAYER) {
-        deinit();
+        deinit(menu);
     }
 }

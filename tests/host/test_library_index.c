@@ -107,6 +107,7 @@ static void test_file (void) {
     assert(library_index_find("sd:/usa/KART (usa).Z64", 0) == position[KART_USA]);
     assert(library_index_find("sd:/moved.z64", 0x100 + ZELDA) == position[ZELDA]);
     assert(library_index_find("sd:/other.z64", 0) == -1 && library_index_find("", 5) == -1);
+    assert(library_index_find_title("sd:/USA/Racer.z64") != NULL && library_index_find_title("sd:/other.z64") == NULL);
 }
 
 static void test_damaged_files (void) {

@@ -74,19 +74,6 @@ void browser_grid_clear(void);
 /** @brief Free the covers of one list. Call it before the list is freed or sorted. */
 void browser_grid_forget(const entry_t *list);
 
-/**
- * @brief Format an entry name for grid display.
- *
- * Strips the file extension, replaces underscores with spaces,
- * collapses consecutive spaces and escapes ^ and $ for the text renderer.
- *
- * @param name         Original file name.
- * @param buffer       Output buffer.
- * @param buffer_size  Size of @p buffer.
- * @return Pointer to @p buffer, or "" on invalid input.
- */
-const char *browser_grid_display_name(const char *name, char *buffer, size_t buffer_size);
-
 /** @brief Set what the open playlist asks for: 0 = list, 1 = grid, -1 = nothing. */
 void browser_grid_set_playlist_mode(int mode);
 

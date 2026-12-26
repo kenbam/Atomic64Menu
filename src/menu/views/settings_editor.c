@@ -644,34 +644,51 @@ static const char *get_screensaver_logo (menu_t *menu) {
     return file && file[0] ? file_basename((char *)file) : "DVD logo";
 }
 
+static bool needs_text_panel (menu_t *menu) {
+    return menu->settings.text_panel_enabled;
+}
+
+static bool needs_visualizer (menu_t *menu) {
+    return menu->settings.background_visualizer_enabled;
+}
+
+static bool needs_music (menu_t *menu) {
+    return menu->settings.bgm_enabled;
+}
+
+static bool needs_logo (menu_t *menu) {
+    return menu->settings.screensaver_style == SCREENSAVER_STYLE_DVD || menu->settings.screensaver_style == SCREENSAVER_STYLE_RANDOM;
+}
+
 typedef struct {
     const char *name;
     component_context_menu_t *options;              // Choices. Their default selection is the current value.
     const char *(*get_value) (menu_t *menu);        // If the value is not one of the choices
     void (*action) (menu_t *menu, void *arg);       // Instead of choices
+    bool (*is_needed) (menu_t *menu);               // Left out while another setting makes it useless
 } setting_t;
 
 static const setting_t settings[] = {
     { "Theme", .options = &set_ui_theme_context_menu },
     { "Background picture", .action = open_background_picker },
     { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu },
-    { "Darken strength", .options = &set_text_panel_alpha_context_menu },
+    { "Darken strength", .options = &set_text_panel_alpha_context_menu, .is_needed = needs_text_panel },
     { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu },
     { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu },
-    { "Visualizer style", .options = &set_background_visualizer_style_context_menu },
-    { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu },
+    { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
+    { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
     { "3D boxes and cartridges", .options = &set_objects_3d_context_menu },
     { "Sound effects", .options = &set_soundfx_enabled_type_context_menu },
     { "Music", .options = &set_bgm_enabled_type_context_menu },
-    { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file },
+    { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file, .is_needed = needs_music },
     { "Screensaver", .options = &set_screensaver_style_context_menu },
     { "Screensaver starts after", .options = &set_screensaver_wait_context_menu },
-    { "Screensaver logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo },
+    { "Screensaver logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
     { "Smooth screensaver", .options = &set_screensaver_smooth_mode_context_menu },
-    { "Logo margin, left", .options = &set_screensaver_margin_left_context_menu },
-    { "Logo margin, right", .options = &set_screensaver_margin_right_context_menu },
-    { "Logo margin, top", .options = &set_screensaver_margin_top_context_menu },
-    { "Logo margin, bottom", .options = &set_screensaver_margin_bottom_context_menu },
+    { "Logo margin, left", .options = &set_screensaver_margin_left_context_menu, .is_needed = needs_logo },
+    { "Logo margin, right", .options = &set_screensaver_margin_right_context_menu, .is_needed = needs_logo },
+    { "Logo margin, top", .options = &set_screensaver_margin_top_context_menu, .is_needed = needs_logo },
+    { "Logo margin, bottom", .options = &set_screensaver_margin_bottom_context_menu, .is_needed = needs_logo },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
@@ -698,7 +715,27 @@ static const setting_t settings[] = {
 #define VALUE_X         (VISIBLE_AREA_X0 + 270)
 #define SCROLLBAR_X     (VISIBLE_AREA_X1 - 18)
 
-static int selected = 0;
+static int selected = 0;                    // In the rows that are shown
+static const setting_t *shown[SETTING_COUNT];
+static int shown_count;
+
+static void update_shown (menu_t *menu) {
+    shown_count = 0;
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        if (!settings[i].is_needed || settings[i].is_needed(menu)) {
+            shown[shown_count++] = &settings[i];
+        }
+    }
+    if (selected >= shown_count) {
+        selected = shown_count - 1;
+    }
+}
+
+/** On and off are switched without opening the choices. */
+static bool is_switch (const setting_t *setting) {
+    const component_context_menu_t *options = setting->options;
+    return options && strncmp(options->list[0].text, "On", 2) == 0 && options->list[1].text && !options->list[2].text;
+}
 
 static const char *get_value (menu_t *menu, const setting_t *setting) {
     if (setting->get_value) {
@@ -712,7 +749,7 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
 }
 
 static void process (menu_t *menu) {
-    const setting_t *setting = &settings[selected];
+    const setting_t *setting = shown[selected];
     if (setting->options && ui_components_context_menu_process(menu, setting->options)) {
         return;
     }
@@ -730,7 +767,12 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.enter) {
-        if (setting->options) {
+        if (is_switch(setting)) {
+            component_context_menu_t *options = setting->options;
+            int other = options->get_default_selection(menu) == 0 ? 1 : 0;
+            options->list[other].action(menu, options->list[other].arg);
+        } else if (setting->options) {
+            setting->options->title = setting->name;
             ui_components_context_menu_show(setting->options);
             if (setting->options->get_default_selection) {
                 setting->options->row_selected = setting->options->get_default_selection(menu);
@@ -738,7 +780,7 @@ static void process (menu_t *menu) {
         } else {
             setting->action(menu, NULL);
         }
-        sound_play_effect(SFX_ENTER);
+        sound_play_effect(is_switch(setting) ? SFX_SETTING : SFX_ENTER);
     } else if (menu->actions.back) {
         menu->next_mode = MENU_MODE_BROWSER;
         sound_play_effect(SFX_EXIT);
@@ -748,7 +790,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.go_up || menu->actions.go_down) {
         int step = menu->actions.go_fast ? 5 : 1;
         int next = selected + (menu->actions.go_down ? step : -step);
-        next = next < 0 ? 0 : (next >= SETTING_COUNT ? SETTING_COUNT - 1 : next);
+        next = next < 0 ? 0 : (next >= shown_count ? shown_count - 1 : next);
         if (next != selected) {
             selected = next;
             sound_play_effect(SFX_CURSOR);
@@ -780,12 +822,12 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
     ui_components_layout_draw();
 
-    ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "Settings");
+    ui_components_title_draw("Settings");
 
     int first = selected - (ROWS / 2);
-    first = first > SETTING_COUNT - ROWS ? SETTING_COUNT - ROWS : first;
+    first = first > shown_count - ROWS ? shown_count - ROWS : first;
     first = first < 0 ? 0 : first;
-    int rows = SETTING_COUNT - first < ROWS ? SETTING_COUNT - first : ROWS;
+    int rows = shown_count - first < ROWS ? shown_count - first : ROWS;
 
     int highlight_y = LIST_Y + ((selected - first) * ROW_HEIGHT);
     ui_components_box_draw(
@@ -798,21 +840,21 @@ static void draw (menu_t *menu, surface_t *d) {
     char values[ROWS * 40] = "";
     size_t names_length = 0, values_length = 0;
     for (int i = first; i < first + rows; i++) {
-        names_length += snprintf(names + names_length, sizeof(names) - names_length, "%.30s\n", settings[i].name);
-        values_length += snprintf(values + values_length, sizeof(values) - values_length, "%.38s\n", get_value(menu, &settings[i]));
+        names_length += snprintf(names + names_length, sizeof(names) - names_length, "%.30s\n", shown[i]->name);
+        values_length += snprintf(values + values_length, sizeof(values) - values_length, "%.38s\n", get_value(menu, shown[i]));
     }
     draw_column(STL_DEFAULT, NAME_X, VALUE_X - NAME_X - 10, names);
     draw_column(STL_BLUE, VALUE_X, SCROLLBAR_X - 8 - VALUE_X, values);
 
-    if (SETTING_COUNT > ROWS) {
-        ui_components_scrollbar_draw(SCROLLBAR_X, LIST_Y, 8, ROWS * ROW_HEIGHT, selected, SETTING_COUNT, ROWS);
+    if (shown_count > ROWS) {
+        ui_components_scrollbar_draw(SCROLLBAR_X, LIST_Y, 8, ROWS * ROW_HEIGHT, selected, shown_count, ROWS);
     }
 
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: Change\nB: Back");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "R: Reset settings\n");
 
-    if (settings[selected].options) {
-        ui_components_context_menu_draw(settings[selected].options);
+    if (shown[selected]->options) {
+        ui_components_context_menu_draw(shown[selected]->options);
     }
 
     if (show_message_reset_settings) {
@@ -832,6 +874,8 @@ void view_settings_init (menu_t *menu) {
 }
 
 void view_settings_display (menu_t *menu, surface_t *display) {
+    update_shown(menu);
     process(menu);
+    update_shown(menu);
     draw(menu, display);
 }
