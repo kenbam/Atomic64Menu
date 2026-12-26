@@ -17,6 +17,7 @@ ENGINE_SIZES = {'NDO': 0x200, 'NPD': 0x2000, 'NZS': 0xF80, 'NDP': 0xF80, 'CZL': 
 ENGINES = {'NDO': 0x805FAE00, 'NPD': 0x8075C000}    # The others have it at ENGINE
 ENGINE = 0x807C5C00
 VECTORS_END = 0x80000300
+BEHIND_VECTORS = ((0x80000010, 0x80000080), (0x80000090, 0x80000100))      # Room for a small routine
 PATCHER = 0x80700000
 MEMORY_END = 0x80800000
 ENGINE_TAIL = 16
@@ -82,7 +83,9 @@ def problem(cheat, game_code):
     writes = [(a, a + w) for a, v, w in cheat.writes()]
     if max(end for _, end in writes) > MEMORY_END or any(a >= MEMORY_END for a, v, w in cheat.conditions()):
         return 'past the end of the memory'
-    if min(writes)[0] < VECTORS_END:
+    low = [(start, end) for start, end in writes if start < VECTORS_END]
+    if any(not any(first <= start and end <= last for first, last in BEHIND_VECTORS) for start, end in low) \
+            or any(a >> 24 in BOOT_WRITES and (a & 0xFFFFFF) < VECTORS_END - 0x80000000 for a, v in cheat.codes):
         return 'in the exception vectors'
     if any(start < engine + ENGINE_SIZES.get(game_code[:3], ENGINE_SIZE) and end > engine for start, end in writes):
         return 'in the cheat engine'

@@ -52,6 +52,7 @@ typedef struct {
 
 /** @brief Memory that cheats may write to, without the vectors and the cheat engine. Offsets from 0x80000000. */
 typedef struct {
+    bool behind_vectors;    /**< Some cheats put a small routine behind the first two vectors, which are 16 bytes long */
     uint32_t end;
     uint32_t engine;
     uint32_t engine_end;
@@ -209,19 +210,23 @@ static const special_game_t *cheats_find_special_game (uint32_t id) {
 static bool can_write (const writable_t *writable, uint8_t type, uint32_t address) {
     uint32_t start = address & 0x1FFFFFFF;
     uint32_t end = start + (IS_WIDTH_16(type) ? 2 : 1);
-    return (start >= (VECTORS_END & 0x1FFFFFFF)) && (end <= writable->end) && ((end <= writable->engine) || (start >= writable->engine_end));
+    if (start < (VECTORS_END & 0x1FFFFFFF)) {
+        return writable->behind_vectors && (((start >= 0x10) && (end <= 0x80)) || ((start >= 0x90) && (end <= 0x100)));
+    }
+    return (end <= writable->end) && ((end <= writable->engine) || (start >= writable->engine_end));
 }
 
 /** @brief Where codes can write in this game. Some put a routine above the 4 MB that it sees. */
 static writable_t get_writable (const special_game_t *game) {
     uint32_t engine = (game ? game->address : ENGINE_ADDRESS_DEFAULT) & 0x1FFFFFFF;
     uint32_t size = game ? game->size : CHEATS_MAX_ENGINE_SIZE;
-    return (writable_t) { .end = MEMORY_SIZE_EXPANSION_PAK, .engine = engine, .engine_end = engine + size };
+    return (writable_t) { .behind_vectors = true, .end = MEMORY_SIZE_EXPANSION_PAK, .engine = engine, .engine_end = engine + size };
 }
 
 /** @brief The patcher does the boot writes, and is not done with itself yet. */
 static writable_t get_boot_writable (const special_game_t *game) {
     writable_t writable = get_writable(game);
+    writable.behind_vectors = false;    // The IPL3 left data there that some games check at the start
     writable.end = CHEAT_PATCHER_ADDRESS & 0x1FFFFFFF;
     return writable;
 }

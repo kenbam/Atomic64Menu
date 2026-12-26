@@ -112,6 +112,10 @@ static void model (const uint32_t *codes) {
             uint32_t address = codes[0] & 0xFFFFFF, value = codes[1];
             for (int i = 0; i < count; i++) {
                 uint32_t start = address + i * step, last = start + (type & 1);
+                bool low = writable->behind_vectors && ((start >= 0x10 && last < 0x80) || (start >= 0x90 && last < 0x100));
+                if (low) {
+                    continue;
+                }
                 if (start < 0x300 || last >= writable->end || (last >= writable->engine && start < writable->engine_end)) {
                     count = 0;
                 }
@@ -176,6 +180,11 @@ static void test_limits (void) {
     writable = &usual;
     assert(run_and_compare((uint32_t[]) { 0x817FFFFF, 1, 0xA17C5C00, 1, 0x80900000, 1, 0x81FFFFFF, 1, 0, 0 }) == 0);
     assert(run_and_compare((uint32_t[]) { 0xD0900000, 0, 0x80100000, 1, 0, 0 }) == 0);
+    // Some have a short one behind the first two vectors, and nothing else there
+    assert(run_and_compare((uint32_t[]) { 0x81000054, 0x3C08, 0x80000010, 1, 0x8100007E, 1, 0x80000090, 1, 0x810000FE, 1, 0, 0 }) == 15);
+    assert(run_and_compare((uint32_t[]) { 0x8000000F, 1, 0x8100007F, 1, 0x8100008F, 1, 0x810000FF, 1, 0x80000100, 1, 0x80000000, 1, 0x80000110, 1, 0, 0 }) == 0);
+    writable_t boot = get_boot_writable(NULL);
+    assert(!can_write(&boot, 0xF0, 0x80000060) && can_write(&boot, 0xF0, 0x80000300));
     // Many cheats have a routine above the 4 MB that the game sees
     assert(run_and_compare((uint32_t[]) { 0x81400000, 0x3C08, 0x807FFFFF, 1, 0, 0 }) == 6);
     // Nothing of a repeater that runs over the end
