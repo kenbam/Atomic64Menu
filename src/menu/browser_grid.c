@@ -38,6 +38,7 @@ typedef struct {
 #define COVER_BYTES        (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES        (160 * 1024) /* what the rest of the menu needs while the grid is open */
 #define PAGE_BYTES         (400 * 1024) /* what another screen needs */
+#define SCROLLBAR_WIDTH    5  /* What the covers leave */
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
@@ -224,21 +225,18 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
         return;
     }
 
-    int si = grid_slot_alloc();
-    if (si < 0) {
+    surface_t *cover = grid_load_cover(menu, entry);
+    if (!cover && (cover_pack_is_waiting() || !memory_is_free(COVER_BYTES))) {
+        // Try again in the next frame.
         return;
     }
+    int si = grid_slot_alloc();
     grid_slots[si].list = menu->browser.list;
     grid_slots[si].entry_index = entry_index;
     grid_slots[si].last_used_frame = grid_frame_counter;
 
-    grid_slots[si].cover = grid_load_cover(menu, entry);
-    if (!grid_slots[si].cover && !memory_is_free(COVER_BYTES)) {
-        // Try again in the next frame.
-        grid_slots[si] = (grid_thumb_slot_t) { 0 };
-        return;
-    }
-    if (grid_slots[si].cover || entry->type != ENTRY_TYPE_ROM) {
+    grid_slots[si].cover = cover;
+    if (cover || entry->type != ENTRY_TYPE_ROM) {
         return;
     }
 
@@ -418,8 +416,8 @@ void browser_grid_draw(menu_t *menu) {
     const int page_size = cols * rows;
     const int gap_x = 4;
     const int gap_y = 4;
-    const int x0_area = VISIBLE_AREA_X0 + BORDER_THICKNESS + 2;
-    const int x1_area = VISIBLE_AREA_X1 - BORDER_THICKNESS - 2;
+    const int x0_area = VISIBLE_AREA_X0 + 3;
+    const int x1_area = VISIBLE_AREA_X1 - SCROLLBAR_WIDTH - 4;
     const int area_w = x1_area - x0_area;
     const int tile_w = (area_w - (cols - 1) * gap_x) / cols;
     const int header_h = 20;
@@ -476,6 +474,11 @@ void browser_grid_draw(menu_t *menu) {
     }
 
     draw_caption(menu, selected, x0_area, x1_area, header_y);
+    if (entries > page_size) {
+        const int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
+        ui_components_scrollbar_draw(VISIBLE_AREA_X1 - SCROLLBAR_WIDTH, top, SCROLLBAR_WIDTH, LAYOUT_ACTIONS_SEPARATOR_Y - top,
+            page_start / page_size, (entries + page_size - 1) / page_size, 1);
+    }
 
     if (moving) {
         cover_pack_wait(moving);

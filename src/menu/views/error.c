@@ -16,6 +16,10 @@ static menu_mode_t get_return_mode (menu_t *menu) {
         case MENU_MODE_PLAYTIME:
         case MENU_MODE_SETTINGS_EDITOR:
             return menu->mode;
+        case MENU_MODE_DISCOVER:
+        case MENU_MODE_SIMILAR:
+            // Not if it failed to open, that would repeat forever.
+            return view_discover_is_open() ? menu->mode : MENU_MODE_BROWSER;
         case MENU_MODE_LOAD_ROM:
         case MENU_MODE_LOAD_DISK:
         case MENU_MODE_CHEATS:

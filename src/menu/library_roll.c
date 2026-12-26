@@ -6,6 +6,7 @@
 
 #include "browser_grid.h"
 #include "cover_pack.h"
+#include "library_check.h"
 #include "library_index.h"
 #include "library_roll.h"
 #include "random_game.h"
@@ -17,7 +18,7 @@
 #include "views/views.h"
 
 #define ROLL_STEPS      (12)
-#define TRIES           (8)     // The library can list games that are not on the card
+#define TRIES           (8)     // Not all games may be checked yet
 #define GAMES_PER_FRAME (100)   // Up to 7 ms on the console
 #define WIDTH           (460)
 #define HEIGHT          (212)
@@ -38,7 +39,7 @@ static int tries;
 
 static bool get_path(menu_t *menu, int row, char *path, size_t size) {
     const library_game_t *info = library_index_get(row);
-    if (info->best != row || info->suggest == 0) {
+    if (info->best != row || info->suggest == 0 || library_check_is_missing(row)) {
         return false;
     }
     library_index_get_path(row, menu->storage_prefix, path, size);
@@ -59,6 +60,7 @@ static void roll(void) {
 static void work(menu_t *menu) {
     char path[512];
     if (job > CHOOSE && !get_path(menu, game, path, sizeof(path))) {
+        job = CHOOSE;   // The check in the background has just found that it is missing
         return;
     }
     switch (job) {
@@ -84,7 +86,7 @@ static void work(menu_t *menu) {
         case LOAD_COVER:
             browser_grid_cover_free(cover);
             cover = cover_pack_load(path);
-            job = READY;
+            job = !cover && cover_pack_is_waiting() ? LOAD_COVER : READY;
             break;
         case READY:
             break;

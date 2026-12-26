@@ -19,7 +19,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 1. **Navigating Files**:
     - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
     - Press the `A` Button to open a directory or load a supported file.
-    - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray. At the right is when you played it last. `R` and **File info** shows the name of the file.
+    - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray, and the folder when two rows would look the same. At the right is when you played it last. `R` and **File info** shows the name of the file.
     - Press `L` for a random game. In the top folder it is one of the whole library.
 
 2. **Performing File Operations**:
@@ -45,7 +45,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - When a playlist sets appearance overrides, those changes apply only while that playlist is open.
 
 7. **Showing covers**:
-    - Press `R` and choose **Show covers**, or hold `Z` and press `C-Left`, to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice.
+    - Press `R` and choose **Show covers**, or hold `Z` and press `C-Left`, to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice. `C-Up` and `C-Down` move by a page and show the letter.
     - The grid is fast when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the grid still works, but it reads each ROM and image separately.
 8. **Previews**:
     - The page of a game shows gameplay in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. Make the files on a PC with `tools/emulator/library_test.py --clips` and `tools/previews/make_previews.py`.
@@ -53,18 +53,21 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 9. **Finding something to play**:
     - The Discover tab shows rows of covers. `Up` and `Down` change the row, `Left` and `Right` the game, and `A` opens it.
         - **Continue playing**: the games you played last.
-        - **Tonight**: four different games for the number of players that you choose with `R`. `L` picks others.
+        - **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off. `L` picks others.
         - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
         - **Forgotten favorites**: your favorites, and games with more than half an hour of playtime, that you have not played for two months.
+    - `R` adds the game to the favorites or removes it, except in **Tonight**.
     - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
     - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
-    - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file.
+    - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file. Games that are no longer on the card are not suggested.
     - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
 
 10. **Searching**:
     - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found.
     - The search covers all games in `menu/library.idx`, and those in the open folder. Without that file it only covers the open folder.
-    - Spaces, punctuation and accents don't matter: `MARIOKA` finds Mario Kart 64. Names that start with what you type come first.
+    - Only letters that lead to a game are lit, and the cursor skips the others.
+    - Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
+    - Games you have played and favorites come first, then games for the region of your console.
 
 ### Tips
 
