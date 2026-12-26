@@ -198,7 +198,8 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_CUSTOM_FONT_FILE);
     fonts_init(path_get(path));
 #ifdef TEST_LOOK
-    menu->settings.look = TEST_LOOK;    // For tests: start with this look
+    menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
+    menu->settings.start_on = START_ON_FILES;
 #endif
     if (!look_use(menu->settings.look, menu->settings.ui_theme)) {
         menu->settings.look = 0;
