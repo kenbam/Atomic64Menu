@@ -4,7 +4,7 @@
 Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
 
 - **Continue** goes on with the game. `B` does the same.
-- **Exit to menu** starts the menu, as the reset button would.
+- **Exit to menu** starts the menu, as the reset button would. Progress since your last save in the game is lost.
 
 While the game saves, the panel doesn't open, because leaving then would keep half a save. It takes about a second until the
 save is on the SD card. Keep holding the buttons, and the panel opens after that.

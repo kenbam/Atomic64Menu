@@ -26,15 +26,21 @@ typedef enum {
 extern const volatile uint32_t config;
 
 
-static void draw_rows (row_t selected) {
-    screen_draw_text(ROW_CONTINUE, (selected == ROW_CONTINUE) ? "> CONTINUE" : "  CONTINUE");
-    screen_draw_text(ROW_EXIT, (selected == ROW_EXIT) ? "> EXIT TO MENU" : "  EXIT TO MENU");
+static void draw_message (const char *line_1, const char *line_2, const char *line_3) {
+    screen_draw_text(ROW_MESSAGE_1, line_1, false);
+    screen_draw_text(ROW_MESSAGE_2, line_2, false);
+    screen_draw_text(ROW_MESSAGE_3, line_3, false);
 }
 
-static void draw_message (const char *line_1, const char *line_2, const char *line_3) {
-    screen_draw_text(ROW_MESSAGE_1, line_1);
-    screen_draw_text(ROW_MESSAGE_2, line_2);
-    screen_draw_text(ROW_MESSAGE_3, line_3);
+static void draw_rows (row_t selected) {
+    screen_draw_text(ROW_CONTINUE, "CONTINUE", selected == ROW_CONTINUE);
+    screen_draw_text(ROW_EXIT, "EXIT TO MENU", selected == ROW_EXIT);
+    if (selected == ROW_EXIT) {
+        // Only the save on the cartridge can be asked for, not one on a Controller Pak
+        draw_message("UNSAVED PROGRESS IS LOST.", "WAIT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
+    } else {
+        draw_message("", "", "");
+    }
 }
 
 /** Only returns if the game has to stay. */
@@ -44,7 +50,7 @@ static void try_to_exit (void) {
     } else if (!cart_has_sd_card()) {
         draw_message("THE SD CARD WAS REMOVED.", "NEW SAVES ARE NOT ON IT.", "KEEP POWER ON. SEE GUIDE.");
     } else if (!cart_select_menu()) {
-        draw_message("THE CART DID NOT ANSWER.", "CONTINUE AND TRY AGAIN.", "");
+        draw_message("THE FLASHCART DID NOT", "ANSWER. CONTINUE AND TRY", "AGAIN.");
     } else {
         menu_start(config);
     }
@@ -54,8 +60,6 @@ static void run (void) {
     row_t selected = ROW_CONTINUE;
     uint32_t held = BUTTON_ANY;
     draw_rows(selected);
-    // Only the save on the cartridge can be asked for
-    draw_message("DO NOT EXIT WHILE THE GAME", "SAVES TO A CONTROLLER PAK.", "");
 
     while (true) {
         wait_ms(POLL_MS);

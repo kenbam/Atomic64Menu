@@ -8,7 +8,6 @@
 
 static const uint8_t blank[FONT_HEIGHT];
 static const uint8_t period[FONT_HEIGHT] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C };
-static const uint8_t arrow[FONT_HEIGHT] = { 0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08 };
 static const uint8_t capitals[][FONT_HEIGHT] = {
     { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 },  // A
     { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E },  // B
@@ -42,5 +41,5 @@ const uint8_t *font_get_letter (char letter) {
     if ((letter >= 'A') && (letter <= 'Z')) {
         return capitals[letter - 'A'];
     }
-    return (letter == '.') ? period : (letter == '>') ? arrow : blank;
+    return (letter == '.') ? period : blank;
 }

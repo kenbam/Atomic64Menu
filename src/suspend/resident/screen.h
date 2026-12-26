@@ -20,8 +20,8 @@
  */
 bool screen_open(void);
 
-/** @brief Replace a line of text. Only knows capital letters, space, period and `>`. */
-void screen_draw_text(int row, const char *text);
+/** @brief Replace a line of text. Only knows capital letters, space and period. */
+void screen_draw_text(int row, const char *text, bool selected);
 
 /** @brief Put the picture of the game back. */
 void screen_close(void);

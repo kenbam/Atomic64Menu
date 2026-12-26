@@ -28,10 +28,13 @@
 #define LARGE_WIDTH             (500)
 #define LARGE_HEIGHT            (400)
 
-#define COLOR_16_BACKGROUND     (0x0885)
-#define COLOR_16_TEXT           (0xFFFF)
-#define COLOR_32_BACKGROUND     (0x081020FF)
-#define COLOR_32_TEXT           (0xFFFFFFFF)
+#define FRAME                   (2)
+#define BAR_HEIGHT              (FONT_HEIGHT + 4)
+
+#define COLOR_BACKGROUND        (0x081020FF)
+#define COLOR_SELECTED          (0x3B7CF5FF)
+#define COLOR_FRAME             (0xD0D0DCFF)
+#define COLOR_TEXT              (0xFFFFFFFF)
 
 static struct {
     uint32_t address;           // Of the top left pixel of the panel
@@ -51,14 +54,18 @@ static int visible_pixels (uint32_t limits, uint32_t scale, int positions_per_pi
     return (end - start) / positions_per_pixel * (int) (scale & VI_SCALE_MASK) / VI_SCALE_ONE;
 }
 
-static void fill (int x, int y, int width, int height, bool text) {
+static uint16_t to_16_bits (uint32_t color) {
+    return ((color >> 16) & 0xF800) | ((color >> 13) & 0x07C0) | ((color >> 10) & 0x003E) | 1;
+}
+
+static void fill (int x, int y, int width, int height, uint32_t color) {
     uint32_t line = screen.address + (y * screen.scale_y * screen.stride) + (x * screen.scale_x * screen.pixel_size);
     for (int i = 0; i < (height * screen.scale_y); i++) {
         for (int j = 0; j < (width * screen.scale_x); j++) {
             if (screen.pixel_size == 2) {
-                ((volatile uint16_t *) UNCACHED_ADDRESS(line))[j] = text ? COLOR_16_TEXT : COLOR_16_BACKGROUND;
+                ((volatile uint16_t *) UNCACHED_ADDRESS(line))[j] = to_16_bits(color);
             } else {
-                ((volatile uint32_t *) UNCACHED_ADDRESS(line))[j] = text ? COLOR_32_TEXT : COLOR_32_BACKGROUND;
+                ((volatile uint32_t *) UNCACHED_ADDRESS(line))[j] = color;
             }
         }
         line += screen.stride;
@@ -101,20 +108,22 @@ bool screen_open (void) {
         return false;
     }
 
-    fill(0, 0, WIDTH, HEIGHT, false);
+    fill(0, 0, WIDTH, HEIGHT, COLOR_FRAME);
+    fill(FRAME, FRAME, WIDTH - 2 * FRAME, HEIGHT - 2 * FRAME, COLOR_BACKGROUND);
     return true;
 }
 
-void screen_draw_text (int row, const char *text) {
+void screen_draw_text (int row, const char *text, bool selected) {
     int y = MARGIN + row * CELL_HEIGHT + (CELL_HEIGHT - FONT_HEIGHT) / 2;
-    fill(MARGIN, y, SCREEN_COLUMNS * CELL_WIDTH, FONT_HEIGHT, false);
+    int bar_y = y - (BAR_HEIGHT - FONT_HEIGHT) / 2;
+    fill(2 * FRAME, bar_y, WIDTH - 4 * FRAME, BAR_HEIGHT, selected ? COLOR_SELECTED : COLOR_BACKGROUND);
     for (int x = MARGIN; *text; text++, x += CELL_WIDTH) {
         const uint8_t *letter = font_get_letter(*text);
         for (int i = 0; i < (FONT_WIDTH * FONT_HEIGHT); i++) {
             int column = i % FONT_WIDTH;
             int line = i / FONT_WIDTH;
             if (letter[line] & (1 << (FONT_WIDTH - 1 - column))) {
-                fill(x + column, y + line, 1, 1, true);
+                fill(x + column, y + line, 1, 1, COLOR_TEXT);
             }
         }
     }
