@@ -371,12 +371,12 @@ static void test_shelves (void) {
 }
 
 static void test_facts (void) {
-    file.facts[position[RACER]] = (library_facts_t) { .genres = file.games[position[RACER]].genres, .series = file.games[position[ZELDA]].path, .month = 12, .day = 31 };
+    file.facts[position[RACER]] = (library_facts_t) { .genres = file.games[position[RACER]].genres, .series = file.games[position[ZELDA]].path, .month = 12, .day = 31, .flags = LIBRARY_DEVELOPER_UNKNOWN };
     write_index(0);
     assert(loads());
     const library_facts_t *entry = library_index_get_facts(position[RACER]);
     assert(strcmp(library_index_text(entry->genres), "Racing") == 0 && strcmp(library_index_text(entry->series), PATHS[ZELDA]) == 0);
-    assert(entry->month == 12 && entry->day == 31);
+    assert(entry->month == 12 && entry->day == 31 && entry->flags == LIBRARY_DEVELOPER_UNKNOWN);
     file.facts[position[RACER]].publisher = file.header.text_size;
     write_index(0);
     assert(!loads());

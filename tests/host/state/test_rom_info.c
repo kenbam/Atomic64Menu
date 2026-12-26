@@ -1,6 +1,7 @@
 #include <strings.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 
 #include "host.h"
 #include "libdragon.h"
@@ -168,12 +169,57 @@ static void test_metadata (void) {
     path_free(prefixed);
 }
 
+/** The tools read the same table in tests/host/test_make_library_index.py. */
+static void test_metadata_table (void) {
+    CHECK(system("mkdir -p menu/metadata/N/T/B/E") == 0);
+    write_rom("roms/sub/table.z64", "NTBE", 0);
+    path_t *rom_path = path_create("X:/roms/sub/table.z64");
+    char *table = read_file("metadata.txt");
+    CHECK(table);
+    strtok(table, "\n");
+    for (char *line; (line = strtok(NULL, "\n"));) {
+        char *expected = strchr(line, '\t');
+        *expected++ = '\0';
+        char ini[512];
+        char *end = ini;
+        for (char *c = line; *c; c++) {
+            if (strncmp(c, "\\ufeff", 6) == 0) {
+                end = stpcpy(end, "\xEF\xBB\xBF");
+                c += 5;
+            } else if (*c == '\\') {
+                *end++ = *++c == 'n' ? '\n' : '\r';
+            } else {
+                *end++ = *c;
+            }
+        }
+        *end = '\0';
+        write_file("menu/metadata/N/T/B/E/metadata.ini", ini);
+
+        static rom_info_t rom_info;
+        CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+        char found[512];
+        int length = snprintf(found, sizeof(found), "%s|%s|%s|%s|%s", rom_info.metadata.name, rom_info.metadata.author, rom_info.metadata.developer,
+            rom_info.metadata.genre, rom_info.metadata.series);
+        int32_t numbers[] = { rom_info.metadata.players_min, rom_info.metadata.players_max, rom_info.metadata.release_year };
+        for (int i = 0; i < 3; i++) {
+            length += snprintf(&found[length], sizeof(found) - length, numbers[i] < 0 ? "|" : "|%ld", (long)numbers[i]);
+        }
+        if (strcmp(found, expected) != 0) {
+            fprintf(stderr, "%s\n%s\n%s\n", line, expected, found);
+            CHECK(false);
+        }
+    }
+    free(table);
+    path_free(rom_path);
+}
+
 /** Writes menu/texts.pack with one game. "|" ends a name or a text. */
-static void write_pack (const char *code, const char *body) {
-    struct { uint32_t magic, count, checksum, reserved; uint64_t key; uint32_t offset, size; } pack = {
-        .magic = 0x54585431, .count = 1, .checksum = 2166136261u, .offset = 32, .size = strlen(body),
+static void write_pack (const char *code, const char *body, bool first) {
+    struct { uint32_t magic, count, checksum, flags; uint64_t key; uint32_t offset, size; } pack = {
+        .magic = 0x54585431, .count = 1, .checksum = 2166136261u, .flags = first, .offset = 32, .size = strlen(body),
         .key = (uint32_t)code[0] << 24 | code[1] << 16 | code[2] << 8 | code[3],
     };
+    pack.checksum = (pack.checksum ^ pack.flags) * 16777619u;
     for (int i = 4; i < 8; i++) {
         pack.checksum = (pack.checksum ^ ((uint32_t *)&pack)[i]) * 16777619u;
     }
@@ -186,8 +232,9 @@ static void write_pack (const char *code, const char *body) {
 }
 
 static void test_pack (void) {
+    CHECK(system("mkdir -p menu") == 0);
     write_pack("NYYE", "metadata.ini|[meta]\nname = Packed\ndeveloper = Dev\nshort-desc = Short\nlong-desc = story.txt\n[curated]\nhook = hook.txt|"
-        "hook.txt|Packed hook|story.txt|Packed story|trivia.txt|Packed trivia|vibe.txt|Packed vibe|");
+        "hook.txt|Packed hook|story.txt|Packed story|trivia.txt|Packed trivia|vibe.txt|Packed vibe|", false);
     write_rom("roms/sub/packed.z64", "NYYE", 0);
     static rom_info_t rom_info;
     path_t *rom_path = path_create("X:/roms/sub/packed.z64");
@@ -205,14 +252,45 @@ static void test_pack (void) {
     CHECK(strcmp(rom_info.metadata.name, "Mine") == 0 && strcmp(rom_info.metadata.developer, "Dev") == 0);
     CHECK(strcmp(rom_info.metadata.hook, "My hook") == 0 && strcmp(rom_info.metadata.trivia, "Packed trivia") == 0);
     CHECK(rom_info.metadata.vibe[0] == '\0');
+    write_file("menu/metadata/N/Y/Y/E/description.txt", "My story");
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    CHECK(strcmp(rom_info.metadata.long_desc, "My story") == 0);
     path_free(rom_path);
+}
+
+/** Runs in a process of its own, because the pack is only read once. */
+static void test_first_pack (void) {
+    CHECK(system("mkdir -p menu/my-texts/NYYE menu/metadata/N/Y/Y/E") == 0);
+    write_file("menu/metadata/N/Y/Y/E/metadata.ini", "[meta]\nname = Old\nseries = Old\n");
+    write_file("menu/metadata/N/Y/Y/E/hook.txt", "Old hook");
+    write_file("menu/my-texts/NYYE/trivia.txt", "My trivia");
+    write_file("menu/my-texts/NYYE/description.txt", "");
+    write_pack("NYYE", "metadata.ini|[meta]\nname = Packed\nshort-desc = Short\nlong-desc = story.txt|hook.txt|Packed hook|story.txt|Packed story|"
+        "trivia.txt|Packed trivia|", true);
+    write_rom("roms/sub/packed.z64", "NYYE", 0);
+    static rom_info_t rom_info;
+    path_t *rom_path = path_create("X:/roms/sub/packed.z64");
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    CHECK(strcmp(rom_info.metadata.name, "Packed") == 0 && rom_info.metadata.series[0] == '\0');
+    CHECK(strcmp(rom_info.metadata.hook, "Packed hook") == 0 && strcmp(rom_info.metadata.trivia, "My trivia") == 0);
+    CHECK(rom_info.metadata.long_desc[0] == '\0');
+    path_free(rom_path);
+    CHECK(system("rm -r menu") == 0);
 }
 
 int main (void) {
     test_lookup();
     test_config();
     CHECK(symlink(".", "X:") == 0);
-    test_pack();    // First, because it is only looked for once
+    pid_t child = fork();
+    if (child == 0) {
+        test_first_pack();
+        exit(0);
+    }
+    int status;
+    CHECK(waitpid(child, &status, 0) == child && status == 0);
+    test_pack();    // Before the others, because the pack is only looked for once
     test_metadata();
+    test_metadata_table();
     return 0;
 }

@@ -33,7 +33,13 @@ run test_pak_io $pak
 run test_pak_backup $pak
 # The simulated power cuts jump out of functions, which leaks.
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
+cp tests/host/texts/metadata.txt "$out/"
 run test_rom_info src/menu/rom_info.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c src/boot/cic.c
+gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-comment -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -iquote tests/host/state -iquote src -I tests/host/state -I src/libs \
+    -o "$out/print_texts" tests/host/texts/print_texts.c $common src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c -x c -w $mini
+python3 tests/host/texts/test_text_order.py "$out/print_texts"
+echo "ok test_text_order"
 run test_cheat_list src/menu/cheat_list.c
 run test_cheat_order src/menu/cheat_list.c src/menu/cheat_order.c
 run test_browser_history src/menu/browser_history.c

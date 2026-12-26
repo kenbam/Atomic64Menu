@@ -19,6 +19,7 @@
 #include "flashcart/rom_preload.h"
 #include "fonts.h"
 #include "hdmi.h"
+#include "game_texts.h"
 #include "library_index.h"
 #include "look.h"
 #include "menu_files.h"
@@ -171,6 +172,7 @@ static void menu_init (boot_params_t *boot_params) {
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
+    game_texts_init(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
     save_history_init(menu->storage_prefix);

@@ -35,6 +35,8 @@ typedef struct {
     uint16_t similar[LIBRARY_SIMILAR];  /**< Most similar first, LIBRARY_NO_GAME after the last */
 } library_game_t;
 
+#define LIBRARY_DEVELOPER_UNKNOWN   (1)
+
 /** For searches. Offsets for library_index_text(). */
 typedef struct {
     uint32_t genres;        /**< All of them, with commas */
@@ -42,7 +44,7 @@ typedef struct {
     uint32_t series;
     uint8_t month;          /**< When it came out, 1 to 12, or 0 if unknown */
     uint8_t day;            /**< 1 to 31, or 0 if unknown */
-    uint16_t reserved;
+    uint16_t flags;         /**< LIBRARY_DEVELOPER_UNKNOWN: library_game_t has the publisher in its place */
 } library_facts_t;
 
 /** @brief Read the file. Without a good one, the library is empty. After many read errors, library_check_poll() reads the rest later. */

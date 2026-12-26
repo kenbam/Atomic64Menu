@@ -4,7 +4,14 @@
  * @ingroup menu
  *
  * menu/texts.pack holds what would otherwise be thousands of small files in menu/metadata. tools/library/text_pack.py makes it.
- * A file that is in menu/metadata wins over the one in the pack.
+ * The first of these places that has a text wins. An empty file there means that the game has no such text.
+ *  1. menu/my-texts/1122334455667788, with the check code of one exact ROM, and menu/my-texts/NKTE. Only the player writes there.
+ *  2. menu/metadata/rom/1122334455667788, or the pack with this check code
+ *  3. menu/metadata/N/K/T/E, or the pack with this game code
+ *  4. menu/metadata/N/K/T, or the pack without a region
+ *  5. The pack with another region
+ * In 2 to 4, the pack only has what is missing in the directory. If it is marked to come first and has the game,
+ * the directory is not looked at.
  */
 
 #ifndef GAME_TEXTS_H__
@@ -14,22 +21,42 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/** All texts of one game. Free it with free(). */
+#define GAME_TEXTS_PATH_SIZE    (128)
+
+/** The places, in their order. */
+typedef enum {
+    GAME_TEXTS_MY_ROM,
+    GAME_TEXTS_MY_GAME,
+    GAME_TEXTS_ROM,
+    GAME_TEXTS_GAME,
+    GAME_TEXTS_ALL_REGIONS,
+    GAME_TEXTS_OTHER_REGION,
+    GAME_TEXTS_PLACES,
+} game_texts_place_t;
+
+/** All texts of one game in the pack. Free it with free(). */
 typedef struct game_texts_s game_texts_t;
 
-/** @brief Read the texts for a game code, or those of another region. A last letter of 0 means the texts for all regions. NULL if there are none. */
-game_texts_t *game_texts_load (const char *storage_prefix, const char game_code[4]);
+/** @brief Read the list of games in the pack, so that no page has to wait for it. */
+void game_texts_init (const char *storage_prefix);
 
-/** @brief Read the texts for one exact ROM. Hacks share the game code of another game. */
-game_texts_t *game_texts_load_own (const char *storage_prefix, uint64_t check_code);
+/**
+ * @brief Find out where to look for the texts of a game.
+ *
+ * @param directory GAME_TEXTS_PATH_SIZE bytes. Empty if there is none to look at.
+ * @param texts What the pack has, or NULL
+ * @return false after a read error. Later places can have the texts of another game then, because hacks have the code of their original.
+ */
+bool game_texts_open (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
+    char *directory, game_texts_t **texts);
 
 /** @brief Get one text, such as "metadata.ini". NULL if there is none, also when `texts` is NULL. */
 const char *game_texts_get (const game_texts_t *texts, const char *name);
 
 /**
- * @brief Read one text of a game, such as "trivia.txt", from menu/metadata or the pack.
+ * @brief Read one text of a game, such as "trivia.txt", from wherever it is.
  *
- * It opens its files itself, so other reads can be in progress.
+ * It opens its files itself, so other reads can be in progress. A hack with texts of its own never gets one of its original.
  *
  * @param text Cut after a whole line if it doesn't fit. Empty if there is none.
  * @return false if there is none, or after a read error

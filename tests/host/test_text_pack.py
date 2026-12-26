@@ -20,8 +20,9 @@ def write(path, data):
         f.write(data.encode() if isinstance(data, str) else data)
 
 
-def run(*arguments):
-    subprocess.run([sys.executable, os.path.join(TOOLS, 'text_pack.py'), *arguments], check=True, stdout=subprocess.DEVNULL)
+def run(*arguments, result=0):
+    done = subprocess.run([sys.executable, os.path.join(TOOLS, 'text_pack.py'), *arguments], capture_output=True, check=False)
+    assert done.returncode == result, done.stderr.decode()
 
 
 with tempfile.TemporaryDirectory() as root:
@@ -48,7 +49,9 @@ with tempfile.TemporaryDirectory() as root:
         text_pack.code_key('NKTE'): {'metadata.ini': ini, 'hook.txt': 'New.', 'trivia.txt': '- Pok\u00e9.\n+ Two.'},
         text_pack.code_key('NKTP'): {'metadata.ini': ini, 'hook.txt': 'Old.', 'notable.txt': 'Goes away.', 'trivia.txt': '- Pok\u00e9.\n+ Two.'},
         0xAABBCCDD: {'hook.txt': 'A hack.'}}
-    assert text_pack.find(games, 'NKTJ') == games[text_pack.code_key('NKTE')] and not text_pack.find(games, 'NK2E')
+    assert text_pack.other_region(games, 'NKTJ') == games[text_pack.code_key('NKTE')] and not text_pack.other_region(games, 'NK2E')
+    assert not text_pack.other_region({text_pack.code_key('NEDE'): games[0xAABBCCDD]}, 'NEDP')
+    assert text_pack.folder_key('n/k/t/e') == text_pack.code_key('NKTE')
 
     # Versions with the same texts share them.
     texts = {'metadata.ini': 'x' * 1000}
@@ -61,6 +64,29 @@ with tempfile.TemporaryDirectory() as root:
     left = {os.path.relpath(os.path.join(folder, name), metadata).replace(os.sep, '/') for folder, _, names in os.walk(metadata) for name in names}
     assert left == {'N/K/T/E/boxart_front.png', 'rom/00000000AABBCCDD/hook.txt', 'homebrew/Demo/metadata.ini'}
     assert make_library_index.write_index(*make_library_index.build(card, [])) == before and b'Kart' in before
+
+    # A second run keeps the texts of the first, and stops at a file that it can't read.
+    write(f'{metadata}/N/K/T/E/trivia.txt', '- Three.')
+    run(metadata, '-o', pack, '--delete')
+    with open(pack, 'rb') as f:
+        data = f.read()
+    again = text_pack.read_pack(data)
+    assert again.pop(text_pack.code_key('NKTE'))['trivia.txt'] == '- Three.'
+    assert again == {key: texts for key, texts in games.items() if key != text_pack.code_key('NKTE')}
+    write(f'{metadata}/N/K/T/E/hook.txt', 'Not lost.')
+    for damaged in (b'', b'x' * 100, data[:40], data[:-1], data[:20] + b'x' + data[21:]):
+        write(pack, damaged)
+        run(metadata, '-o', pack, '--delete', result=1)
+        with open(pack, 'rb') as f:
+            assert f.read() == damaged and os.path.exists(f'{metadata}/N/K/T/E/hook.txt')
+        assert make_library_index.build(card, [])[0][0].title == 'kart'     # Like the menu, which ignores it
+    write(pack, data)
+
+    # Only folders inside the given one are removed.
+    write(f'{root}/folder/Metadata copy/N/X/X/E/hook.txt', 'Gone.')
+    run(f'{root}/folder/Metadata copy', '-o', f'{root}/other.pack', '--delete')
+    assert os.listdir(f'{root}/folder/Metadata copy') == []
+
     write(f'{metadata}/N/K/T/J/metadata.ini', '[meta]\nname = My Kart\n')
     game = make_library_index.build(card, [])[0][0]
-    assert game.title == 'My Kart' and game.genres == ['Racing'] and game.month_day == (12, 24)
+    assert game.title == 'My Kart'
