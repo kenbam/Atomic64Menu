@@ -98,8 +98,15 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
 }
 
 static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text) {
+    if (!height && width < LINE_MAX) {
+        // Most lines aren't cut, so one layout is enough for any width.
+        entry_t_ *full = get(type, color, LINE_MAX, 0, text);
+        if (!full || full->width <= width) {
+            return full;
+        }
+    }
     char changed[TEXT_MAX];
-    uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (type->align * 7) + type->upper);
+    uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (height ? type->align * 7 : 0) + type->upper);
     entry_t_ *oldest = NULL;
     for (int i = 0; i < TRIES; i++) {
         entry_t_ *it = &entries[(((key * 0x9E3779B1) >> 16) + i) % ENTRIES];
@@ -124,13 +131,9 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
     if (height) {
         block = lay_out_block(type, color, width, height, text, &is_cut);
     } else {
-        block = lay_out(type, color, LINE_MAX, 0, WRAP_NONE, text, strlen(text));
+        is_cut = width < LINE_MAX;
+        block = lay_out(type, color, width, 0, is_cut ? WRAP_ELLIPSES : WRAP_NONE, text, strlen(text));
         full = block->nchars ? ceilf(block->bbox.x1) : 0;
-        if (full > width) {
-            is_cut = true;
-            rdpq_paragraph_free(block);
-            block = lay_out(type, color, width, 0, WRAP_ELLIPSES, text, strlen(text));
-        }
     }
     *oldest = (entry_t_) { .key = key, .used = frame, .text = block, .width = full, .is_cut = is_cut };
     return oldest;
