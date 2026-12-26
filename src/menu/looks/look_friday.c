@@ -374,7 +374,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
 static void player (const look_player_t *p) {
     static const type_t name = LOOK_TYPE(HAND, INK, .align = ALIGN_CENTER);
     bool is_small = p->h < PLAYER_TILE_HEIGHT;
-    int x0 = p->x + 2, y0 = p->y - (p->selected ? 8 : 0), x1 = x0 + p->w - 4, y1 = y0 + p->h, line = y0 + (is_small ? 46 : 68);
+    int x0 = p->x, y0 = p->y - (p->selected ? 8 : 0), x1 = x0 + p->w, y1 = y0 + p->h, line = y0 + (is_small ? 46 : 68);
     look_glass((area_t) { x0 + 4, y0 + 4, x1 + (p->selected ? 9 : 4), y1 + (p->selected ? 9 : 4) }, RGBA32(0, 0, 0, 90));
     if (p->selected) {
         look_rect((area_t) { x0 - 6, y0 - 6, x1 + 6, y1 + 6 }, tray);
@@ -384,7 +384,7 @@ static void player (const look_player_t *p) {
     look_rect((area_t) { x0 + 2, y0 + 2, x1 - 2, line }, p->color);
     look_rect((area_t) { x0 + 2, line + 2, x1 - 2, y1 - 2 }, white);
     player_letter_draw((x0 + x1) / 2, (y0 + 2 + line) / 2, is_small ? 5 : 8, p->name, p->is_new);
-    look_text(&name, INK, x0 + 3, y1 - (is_small ? 12 : 14), x1 - x0 - 6, p->name);
+    look_text(&name, INK, x0 + 2, y1 - (is_small ? 12 : 14), x1 - x0 - 4, p->name);
 }
 
 typedef struct {
