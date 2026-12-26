@@ -1,0 +1,349 @@
+# The cheats for the best known games, chosen by hand and in this order. A line is the name in the files of make_cheat_files.py,
+# and after = a better one. ! marks a cheat that changes what the game saves.
+
+[635A2BFF8B022326] Super Mario 64
+Infinite Lives
+Infinite Energy and Breath
+Don't Hurt Mario, Monsters = Monsters Don't Hurt Mario
+Don't Hurt Mario, Falling = Falling Doesn't Hurt Mario
+! All 120 Stars, File A
+! All Key doors unlocked (and moat empty), File A = All Key Doors Open, File A
+Have Turbo Running Speed = Run Very Fast
+Press L To Levitate = Hold L to Float Up
+Mario Walks On Lava
+
+[3E5055B62E92DA52] Mario Kart 64
+! Have Bonus Mode and All Gold Cups = All Gold Cups and Mirror Mode
+Infinite Balloons, Battle Mode, Player 1 = Infinite Balloons in Battle, Player 1
+Press L To Levitate, Player 1 = Hold L to Fly, Player 1
+
+[DCBC50D109FD1AA3] GoldenEye 007
+Infinite Health
+Infinite Ammo
+! Everything Unlocked, Save File 1 = All Levels, File 1
+All Objectives Complete
+Weak Enemies
+Walk through doors, objects = Walk Through Doors and Objects
+All 64 Characters In Multiplayer
+
+[693BA2AEB7F14E9F] Ocarina of Time
+Infinite Energy = Infinite Health
+Infinite Magic
+Infinite Rupees
+Infinite Arrows
+Infinite Bombs
+Infinite Bombchus
+Infinite Deku Nuts
+Infinite Deku Sticks
+Infinite Deku Seeds
+! Max Heart Containers = 20 Hearts
+! All Equipment
+! All Quest Status Items = All Medallions, Stones and Songs
+Nayru's Love is Always = Nayru's Love Always On
+Press L To Levitate = Hold L to Float Up
+Use Any Item In Any House = Use Items Everywhere
+
+[5354631C03A2DEF0] Majora's Mask
+Infinite Health
+Infinite Rupees
+Infinite Items
+! Max and Double Magic Meter = Double Magic, Always Full
+! All Masks
+! All Equipment Upgrades
+! All Quest Status Items = All Songs and Boss Remains
+Press L To Levitate = Hold L to Float Up
+Use C-Buttons Anywhere = Use Items Everywhere
+
+[BA780BA00F21DB34] Star Fox 64
+Infinite Lives
+Infinite Energy, Player 1 = Infinite Shield
+Infinite Smart Bombs
+Infinite Boost
+Infinite Dual Blue Lasers = Always Blue Twin Lasers
+Infinite Armor, Falco = Infinite Shield, Falco
+Infinite Armor, Peppy = Infinite Shield, Peppy
+Infinite Armor, Slippy = Infinite Shield, Slippy
+! All Medals
+
+[916B8B5B780B85A4] Super Smash Bros.
+! All Characters
+Infinite Lives, Story Mode, Player 1 = Infinite Lives, 1P Game
+Story Mode, Low % Health, Player 1 = Damage Stays Low, 1P Game
+Infinite Time, Story Mode = Infinite Time, 1P Game
+VS. Mode, Low % Health, Player 1 = Damage Stays Low, VS, Player 1
+
+[CD7559ACB26CF5AE] Banjo-Kazooie
+Infinite Lives
+Infinite Health
+Infinite Air
+Infinite Eggs
+Infinite Red Feathers
+Infinite Gold Feathers
+! Access All Moves = All Moves
+Press L To Levitate = Hold L to Float Up
+
+[C2E9AA9A475D70AA] Banjo-Tooie
+Monsters dont Hurt Banjo = Monsters Don't Hurt Banjo
+Infinite Energy, Banjo and Kazooie = Infinite Health
+Infinite Air
+Infinite Eggs, Feathers, All Items = Infinite Eggs, Feathers and Items
+! All Moves
+Fly At Anytime = Fly Anywhere
+Shock Spring At Anytime = Shock Spring Anywhere
+
+[EC58EABFAD7C7169] Donkey Kong 64
+Infinite Health
+Infinite Orange Bombs = Infinite Oranges
+Infinite Crystal Coconuts
+Infinite Camera Film = Infinite Film
+Infinite Ammo, Donkey Kong = Infinite Ammo
+Infinite Coins, Donkey Kong
+Infinite Coins, Diddy
+Infinite Coins, Lanky
+Infinite Coins, Tiny
+Infinite Coins, Chunky
+! Free Pass (Access All Areas) = All Areas Open
+! Donkey Kong, Has Moves = All Moves, Donkey Kong
+
+[E402430DD2FCFC9D] Diddy Kong Racing
+! All 99 Balloons
+! All Keys
+! All Amulets
+! All Trophies
+! All Levels Completely Finished = All Levels Finished
+Enable All Cheats = All Cheats in the Game's Menu
+
+[65EEE53AED7D733C] Paper Mario
+Infinite HP
+Infinite FP
+Infinite Star Power
+Lots Of Coins = 999 Coins
+! All Spirits = All Star Spirits
+! Max Level
+! Max Star Pieces
+! Have hammer, Level 3 = Best Hammer
+! Have jump boots, Level 3 = Best Boots
+
+[41F2B98FB458B466] Perfect Dark
+Infinite Health, Player 1
+Infinite Shield, Player 1
+Infinite Ammo, Player 1
+All Weapons, Player 1
+! All levels Complete = All Levels
+
+[30C7AC507704072D] Conker's Bad Fur Day
+Infinite Lives Player 1 = Infinite Lives
+Infinite Health, Player 1 = Infinite Health
+Infinite Oxygen = Infinite Air
+Infinite Pots of cash = Infinite Cash
+Infinite Bombs
+! Access All Chapters, Scenes, and Multiplayer Characters = All Chapters and Characters
+Press L To Levitate, Player 1 = Hold L to Float Up
+
+[B30ED9783003C9F9] F-Zero X
+Infinite Lives
+Infinite Shield, Player 1 = Infinite Energy
+Have Boost From Start = Boost From the First Lap
+! Unlock Everything = All Cups and Machines
+Max Grand Prix Points
+
+[46039FB40337822C] Kirby 64
+Infinite Lives
+Infinite Health
+Can Fly Forever = Fly Forever
+! All Stages Complete = All Stages
+! Get All Crystals = All Crystals
+
+[2337D8E86B8E7CEC] Yoshi's Story
+Infinite Health
+Infinite Lives
+Infinite Eggs Once You Get One = Infinite Eggs After the First
+
+[492F4B6104E5146A] Wave Race 64
+Always First Place
+Maximum Power, Player 1 = Always Maximum Power
+Misses Don't Count = Missed Buoys Don't Count
+Infinite Course Out Time = No Time Limit Off the Course
+
+[1FBAF1612C1C54F1] 1080 Snowboarding
+Infinite Lives and Continues
+Infinite Damage All Players and Levels = Falls Don't Hurt
+! Enable All Levels and Boarders = All Levels and Boarders
+
+[2829657EA0621877] Mario Party
+Max 99 Coins, Mini Game = 99 Coins in Mini-Games
+Mini Game Island, 99 Coins = Mini-Game Island: 99 Coins
+Mini Game, Infinite 99 lives = Mini-Game Island: Infinite Lives
+Mini Game Island, Always Clear Level = Mini-Game Island: Always Win
+
+[90A5900331089864] WrestleMania 2000
+Max Spirit, Player 1
+Always Special, Player 1
+Easy Pins and Longer Submissions, Player 1 = Easy Pins, Player 1
+Specials Don't Run Out
+! All Characters
+Infinite Create-A-Wrestler Attribute Points = Infinite Points for New Wrestlers
+
+[7C3829D96E8247CE] Mario Party 3
+Top Left Character, Coin Options: 100 Coins = Always 100 Coins, Top Left Player
+Top Left Character, Star Options: 99 Stars = Always 99 Stars, Top Left Player
+Top Right Character, Coin Options: 100 Coins = Always 100 Coins, Top Right Player
+Lower Left Character, Coin Options: 100 Coins = Always 100 Coins, Bottom Left Player
+Lower Right Character, Coin Options: 100 Coins = Always 100 Coins, Bottom Right Player
+
+[5001CF4FF30CB3BD] Mario Tennis
+All Characters Available = All Characters
+All Courts Available = All Courts
+Press C-Down For Easy Win Ring Shot - Game = C-Down Wins the Ring Shot
+
+[664BA3D4678A80B7] Mario Golf
+! All Characters
+! Enable All Courses = All Courses
+No Wind
+Infinite Power Hits, Player 1 = Infinite Power Shots, Player 1
+Ball Goes in From Anywhere = Every Shot Goes In
+
+[9C8FB2FA9B84A09B] Pokemon Stadium
+Infinite HP, In Battle All Pokemon, Player 1 = Infinite HP in Battle, Player 1
+Pokemon, Infinite Spells, Player 1 = Infinite PP in Battle, Player 1
+
+[CA12B54771FA4EE4] Pokemon Snap
+! Enable All Levels = All Levels
+! Have Apples Bombs and Flute = Apples, Pester Balls and Flute
+Infinite Film
+Have Rapid Fire Apples and Bombs = Throw Apples and Balls Fast
+
+[2F700DCD176CC5C9] Turok - Dinosaur Hunter
+Infinite Health
+Infinite Lives
+Infinite Ammo
+Infinite Body Armor = Infinite Armor
+Infinite Air
+All Weapons
+All Level Keys = All Keys
+Have Cheat Menu = All Cheats in the Game's Menu
+
+[E0B92B94B9A7E025] Turok 2
+Access In-Game Cheat Menu = All Cheats in the Game's Menu
+
+[423E96F4CE88F05B] Doom 64
+Invincible And Map Markers = Invincible, Full Map
+Infinite Armor
+Infinite Ammo All Weapons = Infinite Ammo
+All Keys
+Always Have BFG 9000 = BFG 9000
+Always Have Plasma Rifle = Plasma Rifle
+Always Have Have Rocket Launcher = Rocket Launcher
+Always Have Double Shotgun = Super Shotgun
+Always Have Chain Gun = Chaingun
+Rapid Fire
+Enable Cheat Menu = Cheat Menu
+Max Brightness
+
+[AA18B1A507DB6AEB] Resident Evil 2
+Infinite Health
+Have Fine Condition Always = Always in Fine Condition
+All Guns In Chest = All Guns in the Item Box
+Quick Save Access = Save Anywhere
+Quick Chest Access = Open the Item Box Anywhere
+
+[4DD7ED5474F9287D] Shadows of the Empire
+Infinite Lives, All Levels = Infinite Lives
+All Stages, Infinite Health = Infinite Health
+Infinite Missiles, All Levels = Infinite Missiles
+Infinite Jet Pack, All Stages = Infinite Jet Pack
+All Stages, Lasers Never Overheat = Lasers Never Overheat
+Infinite Seeker Ammo, All Stages = Infinite Seekers
+Infinite Pulse Ammo, All Stages = Infinite Pulse Ammo
+Infinite Flame Ammo, All Stages = Infinite Flame Ammo
+Infinite Stunner Ammo, All Stages = Infinite Stunner Ammo
+Infinite Disruptor Ammo, All Stages = Infinite Disruptor Ammo
+
+[72F703986556A98B] Episode I Racer
+Always 1st = Always First Place
+No Damage
+! Infinite Truguts
+! Unlock All Tracks and Characters = All Tracks and Racers
+Super Traction
+Super Air Brakes
+
+[EDD6E03168136013] Rush 2
+Always Place 1st = Always First Place
+Have Game Timer Off = No Time Limit
+Unlock All Cheats = All Cheats in the Game's Menu
+! Have Extra Cars = Extra Cars
+Have Midway Track = Midway Track
+Damage Off = No Damage
+Press R For Nitrous Boost = Hold R for Nitro
+
+[B34025547340C004] Cruis'n USA
+Infinite Time
+Always First Place, Player 1 = Always First Place
+Always Have Fastest Car, Player 1 = Always the Fastest Car
+
+[4BCDFF47AAA3AF8F] Castlevania
+Infinite Health
+Have Invincibility = Invincible
+Infinite Throwing Weapon = Infinite Throwing Weapons
+Infinite Funds = Infinite Gold
+Never Get Poisoned
+Max Power Up
+! All Items
+Press L To Levitate = Hold L to Float Up
+
+[F568D51E7E49BA1E] Bomberman 64
+Infinite Lives
+Infinite Energy, Player 1 = Infinite Health
+Infinite Time
+Infinite Credits = Infinite Continues
+Infinite Gems
+Carry 20 Bombs At A Time = 20 Bombs at a Time
+Have Pumped up Red Remote Bombs = Strongest Remote Bombs
+! Have All Gold Cards = All Gold Cards
+
+[E0144180650B78C9] Tony Hawk's Pro Skater
+Have Perfect Balance, Player 1 = Perfect Balance, Player 1
+Super Max Speed, Player 1 = Maximum Speed, Player 1
+Super Max Ollie, Player 1 = Maximum Ollie, Player 1
+Super Max Air, Player 1 = Maximum Air, Player 1
+! All Tapes, Tony Hawk
+
+[C851961C78FCAAFA] Pilotwings 64
+Infinite Fuel, Gyrocopter = Infinite Fuel, Gyrocopter
+Infinite Fuel, Rocket Belt = Infinite Fuel, Rocket Belt
+Timer Doesn't Run = Time Doesn't Run
+! Have Perfect Score in all Class and Level's = Perfect Scores in All Classes
+
+[8A6009B694ACE150] Jet Force Gemini
+Juno, Full and Max Health = Infinite Health, Juno
+Vela, Full and Max Health = Infinite Health, Vela
+Lupus, Full and Max Health = Infinite Health, Lupus
+Max Ammo All Weapons, Juno = Infinite Ammo, Juno
+Max Ammo All Weapons, Vela = Infinite Ammo, Vela
+Max Ammo All Weapons, Lupus = Infinite Ammo, Lupus
+Infinite Continues, Juno = Infinite Continues
+! Access All Characters = All Characters
+! Access All Weapons, Juno = All Weapons, Juno
+! Access All Weapons, Vela = All Weapons, Vela
+! Access All Weapons, Lupus = All Weapons, Lupus
+! Access All Keys, Juno = All Keys, Juno
+! Access All Keys, Vela = All Keys, Vela
+! Access All Keys, Lupus = All Keys, Lupus
+
+[83F33AA9A901D40D] Mortal Kombat Trilogy
+Infinite Time
+Infinite Run, Player 1
+Max Aggressor, Player 1 = Aggressor Always Full, Player 1
+Unlock Secret = Secret Options
+
+[F908CA4C36464327] Killer Instinct Gold
+Infinite Energy, Player 1 = Infinite Health, Player 1
+Untouchable, Player 1
+! Unlock All Options = All Options
+
+[F9D411E37CB29BC0] Excitebike 64
+No Overheating = Engine Never Overheats
+Fast Movement (Player) = Faster Bike
+No Collision Drivers = No Crashes With Other Riders
+! Unlock Difficulties and All Special Tracks = All Difficulties and Special Tracks
+! Unlock Silver and Gold Cup = Silver and Gold Cup

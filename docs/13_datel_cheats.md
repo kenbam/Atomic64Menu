@@ -53,6 +53,7 @@ Lists on the web often mix the codes for all versions of a game. A code for anot
 `python tools/cheats/make_cheat_files.py D:/ Cheats out` makes files for the exact version of each ROM on the card `D:/`, from the
 cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
 Download that folder as `Cheats` first. The result goes to `out`, with the folders of the card. Copy it over the card if you like it.
+`tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top.
 It replaces the cheats that were turned on, so choose them again.
 
 ### Examples

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""check_in_game.py MENU_ROM CHEAT_FILES REPORT ROMS OUT [-j JOBS] [-m TEXT] [-n COUNT] [--keys FILE]
+"""check_in_game.py MENU_ROM CHEAT_FILES REPORT ROMS OUT [-j JOBS] [-m TEXT] [--keys FILE]
 
-REPORT and CHEAT_FILES come from make_cheat_files.py. Starts every ROM below ROMS that has a cheat file through the menu, in the
-emulator, with its most wanted cheats on. It presses Start and A for a minute, takes pictures, and checks that the game still
-draws at the end and did not crash. When it doesn't, it halves the cheats until it knows which one is to blame. Results go to OUT/results.jsonl. Run it again to continue.
+REPORT comes from make_cheat_files.py, CHEAT_FILES from choose_cheats.py. Starts every ROM below ROMS that has a cheat file
+through the menu, in the emulator, with all of its cheats on. It presses Start and A for a minute, takes pictures, and checks that
+the game still draws at the end and did not crash. When it doesn't, it halves the cheats until it knows which one is to blame.
+Results go to OUT/results.jsonl. Run it again to continue.
 --keys names a file with other key presses for some games: {"check code": ["wait 60", ...]}
 """
 import argparse
@@ -24,13 +25,9 @@ EMULATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'emula
 sys.path.insert(0, EMULATOR)
 from library_test import make_card  # noqa: E402
 
-WANTED = [re.compile(text, re.I) for text in (
-    r'infinite.*(lives|life|balloon|continue)', r'infinite.*(health|energy|hearts|armor|shield|hp\b)|invincib|invulner', r'infinite.*(ammo|bomb|missile|weapon|bullet|laser|item|egg)',
-    r'infinite.*(time|timer)|stop.*(time|clock)', r'infinite.*(money|cash|coin|rupee|nitro|boost|turbo)|(max|lots).*(money|cash|coin)', r'\b(all|everything|unlock)', r'infinite|max|always')]
 MASH = ['START', 'A', 'A', 'START', 'A', 'A', 'A']
 PICTURES = 8
 HUNG_SECONDS = 30
-NOT_FIRST = re.compile(r'Player [2-4]|File [B-D2-4]|\bbeta\b|unused|press|multi|vs\b|zero|always the|invisible|enem|opponent|cpu', re.I)
 lock = threading.Lock()
 
 
@@ -41,21 +38,6 @@ def default_keys():
             keys += [f'press {MASH[(picture * 5 + i) % len(MASH)]} 6 84']
         keys += ['draw 1', 'wait 6', f'shot p{picture}', 'draw 0']
     return keys
-
-
-def places(cheat):
-    return {address + i for address, _, width in cheat.writes() for i in range(width)}
-
-
-def most_wanted(cheats, count):
-    """Cheats that people turn on, and that don't write to the same place."""
-    rank = {id(cheat): next((i for i, text in enumerate(WANTED) if text.search(cheat.name)), 99) + 10 * bool(NOT_FIRST.search(cheat.name)) for cheat in cheats}
-    out, used = [], set()
-    for cheat in sorted(cheats, key=lambda cheat: rank[id(cheat)]):
-        if len(out) < count and rank[id(cheat)] < 99 and ': ' not in cheat.name and not used & places(cheat):
-            out.append(cheat)
-            used |= places(cheat)
-    return out or cheats[:1]
 
 
 def stop_when_hung(process, command):
@@ -126,22 +108,26 @@ def blame(options, rom, check_code, cheats, keys, name):
 
 def test(options, rom, path, check_code, keys):
     with open(path, encoding='utf-8') as f:
-        cheats = most_wanted(read_list(f.read()), options.count)
+        cheats = read_list(f.read())
     title = os.path.splitext(os.path.basename(path))[0].replace('.datel', '')
-    result = {'check_code': check_code, 'game': title, 'cheats': [cheat.name for cheat in cheats], 'to blame': []}
+    result = {'check_code': check_code, 'game': title, 'cheats': [cheat.name for cheat in cheats], 'to blame': [], 'passed': False}
     try:
         draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
         for shot in shots:
             shutil.copyfile(shot, os.path.join(options.out, 'shots', f'{check_code}-{os.path.basename(shot)}'))
         shutil.rmtree(folder, ignore_errors=True)
-        result.update(draws=draws, crashes=crashes[:3])
+        result.update(draws=draws, crashes=crashes[:3], passed=bool(draws and not crashes))
         if (not draws or crashes) and not options.no_blame:
             keys = [key for key in keys if not key.startswith(('shot', 'draw 1'))]
             if not run(options, rom, check_code, [], keys, check_code)[0]:
                 raise ValueError('stops without cheats too')
             guilty = blame(options, rom, check_code, cheats, keys, check_code)
             result['to blame'] = [{'name': cheat.name, 'codes': cheat.codes} for cheat in guilty]
-            result['without'] = run(options, rom, check_code, [cheat for cheat in cheats if cheat not in guilty] or cheats[:1], keys, check_code)[:2]
+            innocent = [cheat for cheat in cheats if cheat not in guilty]
+            if guilty and innocent:
+                draws, crashes, _, _ = run(options, rom, check_code, innocent, keys, check_code)
+                result['passed'] = bool(draws and not crashes)
+                result['cheats'] = [cheat.name for cheat in innocent]
             shutil.rmtree(os.path.join(options.out, 'run-' + check_code), ignore_errors=True)
     except (OSError, subprocess.CalledProcessError, ValueError) as e:
         result['error'] = str(e)
@@ -157,7 +143,6 @@ def main():
         parser.add_argument(name)
     parser.add_argument('-j', '--jobs', type=int, default=2)
     parser.add_argument('-m', '--match', default='')
-    parser.add_argument('-n', '--count', type=int, default=10)
     parser.add_argument('--keys')
     parser.add_argument('--no-blame', action='store_true')
     options = parser.parse_args()

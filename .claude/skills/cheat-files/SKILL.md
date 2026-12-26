@@ -15,7 +15,11 @@ sorted by the check codes in the header of the ROM, so they are the source.
    repository. It is text and is only read as text, nothing in the Project64 repository gets built or run.
 2. `python tools/cheats/make_cheat_files.py CARD Config/Cheats OUT --report report.tsv`. CARD is only read. For a card image, the
    first 64 bytes of each ROM next to the old cheat files are enough.
-3. Look at OUT, run the emulator check below, then copy OUT over the card.
+3. `python tools/cheats/choose_cheats.py OUT report.tsv CHOSEN` makes the short lists that go on the card. The best known games are
+   in `best_games.txt`, chosen by hand. The others get up to 12 cheats, the most wanted first. Cheats that change what the game
+   saves say so in their name.
+4. Run the emulator check below with CHOSEN, then `choose_cheats.py` again with `--results RESULTS/results.jsonl`. Now only games
+   that passed get a file. Look at the pictures, then copy these files over the card.
 
 What the tool does with the lists:
 
@@ -37,8 +41,8 @@ What the tool does with the lists:
 
 ## Check in the emulator
 
-`python tools/cheats/check_in_game.py MENU_ROM OUT report.tsv ROMS RESULTS` starts every game through the menu with its most
-wanted cheats on, presses Start and A for a minute and saves pictures. A game that crashes or stops drawing is tried again with
-half of the cheats until the one to blame is known. Put its codes in `leave_out` of the `--checked` file.
+`python tools/cheats/check_in_game.py MENU_ROM CHOSEN report.tsv ROMS RESULTS` starts every game through the menu with all cheats
+of its list on, presses Start and A for a minute and saves pictures. A game that crashes or stops drawing is tried again with half
+of the cheats until the one to blame is known. It does not test that each cheat does what its name says.
 Crashes are the `EXC` lines in `events.log`. Code 23 is normal. After a change to `cheat_engine.S` see the emulator-test skill. A picture has to show the effect:
 a value that stays in memory only shows that the engine runs.
