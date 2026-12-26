@@ -96,11 +96,13 @@ def test(rom, options):
     off = run(folder, options, rom, 'off', PLAY + PLAY_ON, False)
     on = run(folder, options, rom, 'on', PLAY + PANEL + PLAY_ON + EXIT, True)
     memory = re.findall(r'^MEM \S+ (\S+) (\S+)', on, re.M)
+    # The panel turns the watch off when it opens, and on again if the game goes on
+    left_game = re.findall(r'^WATCHLO \S+ (\S+) pc=807F', on, re.M)[-1:] == ['00000000']
     result = {
         'rom': os.path.basename(rom),
         'installed': 'WATCHLO' in on and dict(memory).get('80000180', '').startswith('08'),
         'closed': re.findall(r'^PANEL changed (.*)', on, re.M),
-        'menu': bool(re.search(r'^SEG menu .*fps= *[1-9]', on, re.M)),
+        'menu': left_game and bool(re.search(r'^SEG menu .*fps= *[1-9]', on, re.M)),
         'crashes_off': crashes(off),
         'crashes_on': crashes(on),
     }
