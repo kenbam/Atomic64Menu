@@ -32,6 +32,7 @@
 #include "../game_viewer.h"
 #include "../launch_scene.h"
 #include "../native_image.h"
+#include "flashcart/rom_preload.h"
 
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
 #define LINE_HEIGHT         (18)
@@ -89,6 +90,7 @@ static enum {
     PAGE_DONE,
 } page_step = PAGE_FAILED;
 static bool clip_opened = false;
+static bool preload_started = false;
 static uint32_t opened_at;
 static rom_metadata_loader_t *metadata_loader = NULL;
 static bool metadata_directory_cached = false;
@@ -1803,6 +1805,7 @@ void view_load_rom_stop_clip (void) {
 
 static void deinit (menu_t *menu) {
     clip_player_close();
+    rom_preload_cancel();
     game_viewer_close();
     launch_scene_end();
     path_free(disk_path);
@@ -2030,6 +2033,7 @@ void view_load_rom_init (menu_t *menu) {
 #endif
         ui_components_context_menu_init(&options_menu);
         clip_opened = false;
+        preload_started = false;
         opened_at = ui_clock_ticks();
         find_disk_step = FIND_DISK_KNOWN;
         disk_library_retry_after_error();
@@ -2037,6 +2041,17 @@ void view_load_rom_init (menu_t *menu) {
     }
 #endif
 
+}
+
+/** Load the game while the player looks at its page. */
+static void start_preload (menu_t *menu) {
+    preload_started = true;
+    bool byte_swap;
+    char *file = cart_load_get_rom_file(menu, &byte_swap);
+    if (file) {
+        rom_preload_start(file, byte_swap);
+    }
+    free(file);
 }
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
@@ -2050,6 +2065,8 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         if (!clip_opened && ui_clock_ticks() - opened_at >= CLIP_OPEN_TICKS) {
             clip_player_open(menu->storage_prefix, menu->load.rom_info.check_code);
             clip_opened = true;
+        } else if (clip_opened && !preload_started) {
+            start_preload(menu);
         } else if (clip_opened) {
             scan_metadata_images(menu);
         }

@@ -34,8 +34,16 @@ with the code, with file and line, and the input or timing that triggers them.
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls
   `virtual_pak_prepare_launch` or `virtual_pak_finish_before_launch` first.
-- **Cartridge memory.** On the SC64, `sector_cache.c` keeps card data at 0x13400000 while the menu runs. Anything that loads
-  into the cartridge goes through `flashcart_load_*`, which turns that off first.
+- **Cartridge memory.** While the menu runs on an SC64, the memory from 0x10400000 to 0x13630000 holds the next game
+  (`rom_preload.c`), the covers, the heartbeat of test builds, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
+  to stay under 4 MB. Anything that loads into the cartridge goes through `flashcart_load_*`, which turns all of that off first.
+  After a launch that failed, `menu_show_error` or `load_failure_show` turns it on again, and everything is loaded again. Reads that were running are repeated.
+- **Background reads.** The SC64 ignores commands while it reads from the card. A command that goes neither through
+  `sc64_ll.c` nor the wrapped `disk_*` and `usb_*` functions calls `background_read_make_way` first. A read into RDRAM is
+  canceled before its memory is freed. After a cancel, the cartridge memory can still change until the next read starts.
+- **Preloaded games.** A game must never start with wrong bytes. `rom_preload_finish` only uses what comes from the same path, the
+  same sectors and with the same byte order. Whatever writes to the card without `disk_write` calls `background_load_forget_all`.
+  A change here needs `tests/host/background` and launches with `RIG_DUMP_CART=1`, some of them before the preload is done.
 - **64DD disks.** The SC64 writes to the sectors in the table of a mapped disk. A table that is incomplete or left over
   from another disk damages other files, so check the size of the image first.
 - **Timers.** `TICKS_SINCE` turns negative after 45 seconds. Use `get_ticks_us` for anything longer than a frame or two.

@@ -62,6 +62,11 @@ One command per line. Times are in fields, 60 per second.
 
 `press R` is the d-pad. The R button is `RT`.
 
+## Reads in the background
+
+A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
+state. The log has a line `SC64 IGNORED` for each register that was written while a command ran. That is always a bug.
+
 ## Cheats
 
 The log has a line for each exception that a game should not cause (`EXC`), with the code, and for each

@@ -24,15 +24,21 @@ static bool read_start(const char *path, char out[5]) {
     return ok;
 }
 
-disk_err_t disk_info_load_label(path_t *path, disk_info_t *disk) {
+/** Takes two steps. */
+void disk_label_open(disk_label_t *label, path_t *path) {
     char start[5];
-    if (!read_start(path_get(path), start)) {
-        return DISK_ERR_INVALID;
+    *label = (disk_label_t) { .err = DISK_ERR_INVALID };
+    if (read_start(path_get(path), start)) {
+        *label = (disk_label_t) { .copy = 2, .disk.region = start[4] - '0' };
+        memcpy(label->disk.id, start, 4);
     }
-    *disk = (disk_info_t) { .region = start[4] - '0' };
-    memcpy(disk->id, start, 4);
-    return DISK_OK;
 }
+
+bool disk_label_poll(disk_label_t *label) {
+    return label->copy == 0 || --label->copy == 0;
+}
+
+void disk_label_close(disk_label_t *label) {}
 
 rom_err_t rom_info_read_code(const char *path, char game_code_out[4], uint8_t *version_out) {
     char start[5];

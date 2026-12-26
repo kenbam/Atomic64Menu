@@ -18,6 +18,9 @@
 /** @brief Open the pack, if it isn't open. Does nothing on a card without one. */
 void cover_pack_open (const char *storage_prefix);
 
+/** @brief Copy a bit more of the pack into cartridge memory, so that covers don't need the card. Call it once per frame. */
+void cover_pack_poll (void);
+
 /**
  * @brief Load the cover of a ROM.
  *

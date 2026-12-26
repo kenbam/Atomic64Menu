@@ -6,12 +6,13 @@
 #include <math.h>
 
 #include "views.h"
+#include "utils/memory.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
+#include "utils/utils.h"
 #include "../fonts.h"
 #include "../manual_pages.h"
 #include "../native_image.h"
-#include "../png_decoder.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 
@@ -25,6 +26,9 @@
 #define MANUAL_NATIVE_SIDECAR           ".nimg"
 #define MANUAL_TMEM_BYTES               4096
 #define MANUAL_HINTS_MS                 3000
+#define MANUAL_LOADER_AFTER_MS          300     // Most pages are there sooner
+#define MANUAL_READ_SIZE                BACKGROUND_READ_COPY_SIZE
+#define MANUAL_FREE_MEMORY_MIN          (512 * 1024)
 #define MANUAL_HINTS_Y                  (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
 
 static int manual_align_up (int value, int alignment) {
@@ -36,6 +40,20 @@ static int manual_align_up (int value, int alignment) {
 
 static uint64_t hints_until_ms;     // They cover a part of the page
 
+/** The page that is being read, or was read ahead. There is one if `image` is set, and it is complete once `file` is NULL. */
+static struct {
+    surface_t *image;
+    FILE *file;
+    async_file_t async;
+    bool reading;           // The next part is on its way
+    size_t done;
+    int page;
+    bool zoomed;            // For a higher zoom level, even if there is no larger picture of this page
+    uint64_t started_ms;
+} load;
+
+static int unreadable_page;     // Not worth reading ahead again
+
 static void show_hints (void) {
     hints_until_ms = get_ticks_ms() + MANUAL_HINTS_MS;
 }
@@ -45,34 +63,38 @@ static void manual_reset_pan (menu_t *menu) {
     menu->manual.pan_y = 0.0f;
 }
 
+static void free_image (surface_t **image) {
+    if (*image) {
+        surface_free(*image);
+        free(*image);
+        *image = NULL;
+    }
+}
+
 static void manual_free_current_image (menu_t *menu) {
     if (menu->manual.image) {
         rspq_wait(); // The last frame may still be drawing it
-        surface_free(menu->manual.image);
-        free(menu->manual.image);
-        menu->manual.image = NULL;
+        free_image(&menu->manual.image);
+    }
+    menu->manual.loaded_page = -1;
+}
+
+static void load_close_file (void) {
+    if (load.file) {
+        async_file_cancel(&load.async);
+        fclose(load.file);
+        load.file = NULL;
     }
 }
 
-static void manual_free_prefetch_image (menu_t *menu) {
-    if (menu->manual.prefetch_image) {
-        surface_free(menu->manual.prefetch_image);
-        free(menu->manual.prefetch_image);
-        menu->manual.prefetch_image = NULL;
-    }
-    menu->manual.prefetched_page = -1;
-    menu->manual.prefetch_loading = false;
+static void load_drop (void) {
+    load_close_file();
+    free_image(&load.image);
 }
 
 static void manual_deinit (menu_t *menu) {
-    if (menu->manual.page_loading) {
-        png_decoder_abort();
-    }
-    if (menu->manual.prefetch_loading) {
-        png_decoder_abort();
-    }
+    load_drop();
     manual_free_current_image(menu);
-    manual_free_prefetch_image(menu);
     if (menu->manual.pages_directory) {
         path_free(menu->manual.pages_directory);
         menu->manual.pages_directory = NULL;
@@ -89,45 +111,16 @@ static void manual_deinit (menu_t *menu) {
     menu->manual.current_page = 0;
     menu->manual.zoom_level = 1;
     menu->manual.max_zoom_level = 1;
-    menu->manual.loaded_page = -1;
-    menu->manual.prefetched_page = -1;
-    menu->manual.prefetch_failed_page = -1;
     menu->manual.has_zoom_pages = false;
-    menu->manual.loaded_zoom_asset = false;
-    menu->manual.page_loading = false;
-    menu->manual.prefetch_loading = false;
     menu->manual.title[0] = '\0';
     manual_reset_pan(menu);
-}
-
-static bool manual_build_page_path (path_t *directory, int page_index, char *out, size_t out_len) {
-    if (!directory || !out || out_len == 0 || page_index < 0) {
-        return false;
-    }
-
-    path_t *page_path = path_clone(directory);
-    if (!page_path) {
-        return false;
-    }
-
-    char page_name[32];
-    snprintf(page_name, sizeof(page_name), "%0*d.png", MANUAL_PAGE_FILENAME_DIGITS, page_index + 1);
-    path_push(page_path, page_name);
-
-    bool exists = native_image_sidecar_exists(path_get(page_path), MANUAL_NATIVE_SIDECAR);
-    if (exists) {
-        snprintf(out, out_len, "%s", path_get(page_path));
-    }
-
-    path_free(page_path);
-    return exists;
 }
 
 static bool manual_should_use_zoom_asset (menu_t *menu) {
     return menu->manual.has_zoom_pages && (menu->manual.zoom_level > 1);
 }
 
-static int manual_get_prefetch_candidate_page (menu_t *menu) {
+static int next_page_to_read (menu_t *menu) {
     if (menu->manual.page_count <= 1) {
         return -1;
     }
@@ -167,88 +160,138 @@ static float manual_get_base_scale_for_size (int page_width, int page_height) {
     return base_scale;
 }
 
-static bool manual_start_page_load (menu_t *menu) {
-    if (!menu->manual.pages_directory || menu->manual.page_count <= 0) {
+/** Returns false if the page can't be read. native_image_get_last_error() knows why. */
+static bool open_page (path_t *directory, int page) {
+    char name[32];
+    path_t *path = path_clone(directory);
+    if (!path) {
         return false;
     }
+    snprintf(name, sizeof(name), "%0*d.png", MANUAL_PAGE_FILENAME_DIGITS, page + 1);
+    path_push(path, name);
+    load.file = native_image_open_sidecar(path_get(path), MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT, &load.image, &load.async);
+    path_free(path);
+    return load.file != NULL;
+}
 
-    char page_path[512];
-    bool use_zoom_asset = manual_should_use_zoom_asset(menu);
-    bool found = false;
+static bool load_start (menu_t *menu, int page, bool zoomed) {
+    load_drop();
+    load.reading = false;
+    load.done = 0;
+    load.page = page;
+    load.zoomed = zoomed;
+    load.started_ms = get_ticks_ms();
+    if (zoomed) {
+        if (open_page(menu->manual.zoom_pages_directory, page)) {
+            return true;
+        }
+        if (native_image_get_last_error() != NATIVE_IMAGE_ERR_OPEN_FAILED) {
+            return false;
+        }
+    }
+    return open_page(menu->manual.pages_directory, page);
+}
 
-    if (use_zoom_asset) {
-        found = manual_build_page_path(menu->manual.zoom_pages_directory, menu->manual.current_page, page_path, sizeof(page_path));
+/** Returns false after a read error. */
+static bool load_poll (void) {
+    if (!load.file) {
+        return true;
     }
-    if (!found) {
-        use_zoom_asset = false;
-        found = manual_build_page_path(menu->manual.pages_directory, menu->manual.current_page, page_path, sizeof(page_path));
+    size_t size = (size_t)load.image->height * load.image->stride;
+    size_t offset = NATIVE_IMAGE_HEADER_SIZE + load.done;
+    size_t part = MIN(MANUAL_READ_SIZE - (offset % MANUAL_READ_SIZE), size - load.done);
+
+    load.reading = load.reading || async_file_read(&load.async, offset, (uint8_t *)load.image->buffer + load.done, part);
+    background_read_state_t state = load.reading ? async_file_poll(&load.async) : BACKGROUND_READ_RUNNING;
+    if (state == BACKGROUND_READ_RUNNING) {
+        return true;
     }
-    if (!found) {
-        menu_show_error(menu, "This page of the manual is missing.");
+    load.reading = false;
+    load.done += part;
+    if (state != BACKGROUND_READ_DONE) {
+        load_drop();
         return false;
     }
-
-    if (menu->manual.page_loading) {
-        png_decoder_abort();
-        menu->manual.page_loading = false;
+    if (load.done == size) {
+        load_close_file();
     }
-    if (menu->manual.prefetch_loading) {
-        png_decoder_abort();
-        menu->manual.prefetch_loading = false;
-    }
-
-    manual_free_current_image(menu);
-    menu->manual.loaded_page = -1;
-    menu->manual.loaded_zoom_asset = use_zoom_asset;
-    manual_free_prefetch_image(menu);
-
-    menu->manual.image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
-    if (!menu->manual.image) {
-        debugf("manual: native load failed for %s: %s\n", page_path, native_image_error_string(native_image_get_last_error()));
-        menu_show_error(menu, "This page of the manual can't be read.");
-        return false;
-    }
-
-    menu->manual.loaded_page = menu->manual.current_page;
-    menu->manual.page_loading = false;
     return true;
 }
 
-static bool manual_allow_speculative_prefetch (void) {
-    return is_memory_expanded();
+static void show_loaded_page (menu_t *menu) {
+    manual_free_current_image(menu);
+    menu->manual.image = load.image;
+    menu->manual.loaded_page = load.page;
+    menu->manual.loaded_zoomed = load.zoomed;
+    menu->manual.load_count++;
+    load.image = NULL;
 }
 
-static void manual_maybe_start_prefetch (menu_t *menu) {
-    if (!manual_allow_speculative_prefetch()) {
+static bool is_shown (menu_t *menu) {
+    return menu->manual.loaded_page == menu->manual.current_page && menu->manual.loaded_zoomed == manual_should_use_zoom_asset(menu);
+}
+
+static bool start_current_page (menu_t *menu) {
+    int page = menu->manual.current_page;
+    bool zoomed = manual_should_use_zoom_asset(menu);
+    if (load.image && load.page == page && load.zoomed == zoomed) {
+        return true;
+    }
+
+    bool started = load_start(menu, page, zoomed);
+    bool no_memory = started ? memory_left() < MANUAL_FREE_MEMORY_MIN : native_image_get_last_error() == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
+    if (no_memory && menu->manual.image) {
+        load_drop();
+        manual_free_current_image(menu);
+        started = load_start(menu, page, zoomed);
+    }
+    if (!started) {
+        switch (native_image_get_last_error()) {
+            case NATIVE_IMAGE_ERR_OPEN_FAILED:
+                menu_show_error(menu, "This page of the manual is missing.");
+                break;
+            case NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED:
+                menu_show_error(menu, is_memory_expanded() ? "This page of the manual is too large." : "This manual needs the Expansion Pak.");
+                break;
+            default:
+                menu_show_error(menu, "This page of the manual can't be read.");
+                break;
+        }
+    }
+    return started;
+}
+
+static void read_ahead (menu_t *menu) {
+    int page = next_page_to_read(menu);
+    if (load.image || !is_memory_expanded() || menu->manual.zoom_level > 1 || page < 0 || page == unreadable_page) {
         return;
     }
-    if (menu->manual.page_loading || menu->manual.prefetch_loading || png_decoder_is_busy()) {
-        return;
+    if (!load_start(menu, page, false) || memory_left() < MANUAL_FREE_MEMORY_MIN) {
+        load_drop();
+        unreadable_page = page;
     }
-    if (!menu->manual.image || menu->manual.zoom_level > 1) {
+}
+
+/** The old page stays until the new one is complete. */
+static void update_page (menu_t *menu) {
+    bool shown = is_shown(menu);
+    if (shown) {
+        read_ahead(menu);
+    } else if (!start_current_page(menu)) {
         return;
     }
 
-    int target_page = manual_get_prefetch_candidate_page(menu);
-    if (target_page < 0 || target_page == menu->manual.current_page || target_page == menu->manual.prefetched_page || target_page == menu->manual.prefetch_failed_page) {
+    int page = load.page;
+    if (!load_poll()) {
+        unreadable_page = page;
+        if (!shown) {
+            menu_show_error(menu, "This page of the manual can't be read.");
+        }
         return;
     }
-
-    char page_path[512];
-    if (!manual_build_page_path(menu->manual.pages_directory, target_page, page_path, sizeof(page_path))) {
-        return;
+    if (!shown && !load.file) {
+        show_loaded_page(menu);
     }
-
-    surface_t *native_image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
-    if (!native_image) {
-        menu->manual.prefetch_failed_page = target_page;
-        return;
-    }
-
-    manual_free_prefetch_image(menu);
-    menu->manual.prefetch_image = native_image;
-    menu->manual.prefetched_page = target_page;
-    menu->manual.prefetch_loading = false;
 }
 
 static void manual_clamp_pan (menu_t *menu) {
@@ -313,19 +356,6 @@ static void manual_change_page (menu_t *menu, int delta) {
     if (menu->manual.zoom_level > 1) {
         menu->manual.zoom_level = 1;
     }
-    if (menu->manual.prefetch_image
-        && menu->manual.prefetched_page == menu->manual.current_page) {
-        manual_free_current_image(menu);
-        menu->manual.image = menu->manual.prefetch_image;
-        menu->manual.prefetch_image = NULL;
-        menu->manual.loaded_page = menu->manual.current_page;
-        menu->manual.loaded_zoom_asset = false;
-        menu->manual.prefetched_page = -1;
-        menu->manual.prefetch_loading = false;
-        manual_maybe_start_prefetch(menu);
-    } else {
-        manual_start_page_load(menu);
-    }
     sound_play_effect(SFX_CURSOR);
 }
 
@@ -340,17 +370,9 @@ static void manual_set_zoom_level (menu_t *menu, int zoom_level) {
         return;
     }
 
-    bool old_zoom_asset = manual_should_use_zoom_asset(menu);
     show_hints();
     menu->manual.zoom_level = zoom_level;
-    bool new_zoom_asset = manual_should_use_zoom_asset(menu);
     manual_clamp_pan(menu);
-
-    if (new_zoom_asset != old_zoom_asset) {
-        manual_start_page_load(menu);
-    } else if (menu->manual.zoom_level <= 1) {
-        manual_maybe_start_prefetch(menu);
-    }
 
     sound_play_effect(SFX_SETTING);
 }
@@ -373,10 +395,6 @@ static void process (menu_t *menu) {
         sound_play_effect(SFX_EXIT);
         manual_pages_set(path_get(menu->manual.directory), menu->manual.current_page);
         menu->next_mode = menu->manual.return_mode;
-        return;
-    }
-
-    if (menu->manual.page_loading) {
         return;
     }
 
@@ -523,7 +541,7 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
 
 typedef struct {
     surface_t image;
-    int page;               // Another page can use the same memory
+    int load_count;         // Another page can use the same memory
     float x, y, scale;
     int src_x, src_y, src_width, src_height;
 } page_t;
@@ -570,7 +588,7 @@ static void draw_full_page (menu_t *menu, surface_t *display) {
 
     page_t page = {
         .image = *menu->manual.image,
-        .page = menu->manual.current_page,
+        .load_count = menu->manual.load_count,
         .x = draw_x, .y = draw_y, .scale = total_scale,
         .src_x = src_x, .src_y = src_y, .src_width = src_width, .src_height = src_height,
     };
@@ -582,12 +600,10 @@ static void draw (menu_t *menu, surface_t *display) {
 
     ui_components_background_draw();
 
-    if (menu->manual.page_loading) {
-        ui_components_loader_draw(png_decoder_get_progress(), "Loading...");
-    } else if (menu->manual.image) {
+    if (menu->manual.image) {
         draw_full_page(menu, display);
-    } else {
-        ui_components_messagebox_draw("This page can't be shown.");
+    } else if (load.file && get_ticks_ms() - load.started_ms > MANUAL_LOADER_AFTER_MS) {
+        ui_components_loader_draw((float)load.done / (load.image->height * load.image->stride), "Loading...");
     }
 
     if (get_ticks_ms() < hints_until_ms) {
@@ -614,10 +630,9 @@ static void draw (menu_t *menu, surface_t *display) {
 
 static bool manual_open (menu_t *menu) {
     show_hints();
-    menu->manual.page_loading = false;
     menu->manual.image = NULL;
     menu->manual.loaded_page = -1;
-    menu->manual.loaded_zoom_asset = false;
+    unreadable_page = -1;
     menu->manual.has_zoom_pages = false;
     menu->manual.max_zoom_level = MANUAL_DEFAULT_MAX_ZOOM;
     menu->manual.zoom_level = 1;
@@ -679,9 +694,11 @@ static bool manual_open (menu_t *menu) {
         path_free(menu->manual.zoom_pages_directory);
         menu->manual.zoom_pages_directory = NULL;
         menu->manual.max_zoom_level = 2;
+    } else if (strcmp(zoom_dir_name, pages_dir_name) == 0) {
+        menu->manual.has_zoom_pages = false;    // Zoom into the page that is already loaded
     }
 
-    return manual_start_page_load(menu);
+    return start_current_page(menu);
 }
 
 void view_manual_viewer_init (menu_t *menu) {
@@ -693,7 +710,9 @@ void view_manual_viewer_init (menu_t *menu) {
 
 void view_manual_viewer_display (menu_t *menu, surface_t *display) {
     process(menu);
-    manual_maybe_start_prefetch(menu);
+    if (menu->next_mode == MENU_MODE_MANUAL_VIEWER) {
+        update_page(menu);
+    }
     draw(menu, display);
 
     if (menu->next_mode != MENU_MODE_MANUAL_VIEWER) {
