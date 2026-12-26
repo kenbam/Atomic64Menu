@@ -76,7 +76,7 @@ static bool screensaver_mode_allowed(menu_mode_t mode) {
         case MENU_MODE_SYSTEM_INFO:
         case MENU_MODE_FLASHCART:
         case MENU_MODE_CREDITS:
-        case MENU_MODE_CONTROLLER_PAKFS:
+        case MENU_MODE_CONTROLLER_PAK:
             return true;
         default:
             return false;

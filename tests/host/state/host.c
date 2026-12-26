@@ -7,6 +7,7 @@
 #include "utils/fs.h"
 
 bool power_cut_before_rename;
+void (*rename_hook) (void);
 
 void write_file (const char *path, const char *text) {
     FILE *f = fopen(path, "wb");
@@ -54,7 +55,8 @@ bool file_is_missing (const char *path) {
 
 void break_file (const char *path) {
     remove(path);
-    CHECK(symlink(path, path) == 0);
+    const char *slash = strrchr(path, '/');
+    CHECK(symlink(slash ? slash + 1 : path, path) == 0);
 }
 
 bool file_is_broken (const char *path) {
@@ -67,8 +69,25 @@ int64_t file_get_size (char *path) {
     return stat(path, &st) ? -1 : st.st_size;
 }
 
+char *file_basename (char *path) {
+    char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+bool directory_create (char *path) {
+    char command[600];
+    snprintf(command, sizeof(command), "mkdir -p '%s'", path);
+    return system(command) != 0;
+}
+
 bool file_rename (const char *old_path, const char *new_path) {
+    if (rename_hook) {
+        rename_hook();
+    }
     remove(new_path);
+    if (rename_hook) {
+        rename_hook();
+    }
     return !power_cut_before_rename && rename(old_path, new_path) == 0;
 }
 

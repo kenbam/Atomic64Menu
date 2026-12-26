@@ -194,53 +194,24 @@ void view_rtc_init(menu_t *menu);
  */
 void view_rtc_display(menu_t *menu, surface_t *display);
 
-/**
- * @brief Initialize the Controller Pak FS manager view.
- * @param menu Pointer to the menu structure.
- */
-void view_controller_pakfs_init(menu_t *menu);
-/**
- * @brief Display the Controller Pak FS manager view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
- */
-void view_controller_pakfs_display(menu_t *menu, surface_t *display);
+/** @brief The saves on a real Controller Pak. */
+void view_controller_pak_init(menu_t *menu);
+void view_controller_pak_display(menu_t *menu, surface_t *display);
 
-/**
- * @brief Initialize the Virtual Pak center view.
- * @param menu Pointer to the menu structure.
- */
-void view_virtual_pak_center_init(menu_t *menu);
-/**
- * @brief Display the Virtual Pak center view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
- */
-void view_virtual_pak_center_display(menu_t *menu, surface_t *display);
+/** @brief The virtual paks, and the way back from one after a game. */
+void view_virtual_paks_init(menu_t *menu);
+void view_virtual_paks_display(menu_t *menu, surface_t *display);
+void view_virtual_paks_deinit(menu_t *menu);
 
-/**
- * @brief Initialize the Controller Pak dump info view.
- * @param menu Pointer to the menu structure.
- */
-void view_controller_pak_dump_info_init(menu_t *menu);
-/**
- * @brief Display the Controller Pak dump info view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
- */
-void view_controller_pak_dump_info_display(menu_t *menu, surface_t *display);
+/** @brief The Controller Pak backups on the SD card. */
+void view_pak_backups_init(menu_t *menu);
+void view_pak_backups_display(menu_t *menu, surface_t *display);
+void view_pak_backups_deinit(menu_t *menu);
 
-/**
- * @brief Initialize the Controller Pak note dump info view.
- * @param menu Pointer to the menu structure.
- */
-void view_controller_pak_note_dump_info_init(menu_t *menu);
-/**
- * @brief Display the Controller Pak note dump info view.
- * @param menu Pointer to the menu structure.
- * @param display Pointer to the display surface.
- */
-void view_controller_pak_note_dump_info_display(menu_t *menu, surface_t *display);
+/** @brief A Controller Pak file. Open it with pak_file_open(). */
+void view_pak_file_init(menu_t *menu);
+void view_pak_file_display(menu_t *menu, surface_t *display);
+void view_pak_file_deinit(menu_t *menu);
 
 /**
  * @brief Initialize the flashcart info view.

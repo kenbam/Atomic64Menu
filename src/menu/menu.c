@@ -27,6 +27,7 @@
 #include "sound.h"
 #include "ui_clock.h"
 #include "usb_comm.h"
+#include "pak_backup.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -112,6 +113,7 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_finalize_active(&menu->playtime, menu->current_time);
     path_pop(path);
 
+    pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
   
     if (menu->settings.pal60_compatibility_mode) { // hardware VI mods that dont really understand the output
@@ -244,10 +246,10 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_CREDITS, .init = view_credits_init, .show = view_credits_display },
     { .id = MENU_MODE_SETTINGS_EDITOR, .init = view_settings_init, .show = view_settings_display },
     { .id = MENU_MODE_RTC, .init = view_rtc_init, .show = view_rtc_display },
-    { .id = MENU_MODE_CONTROLLER_PAKFS, .init = view_controller_pakfs_init, .show = view_controller_pakfs_display },
-    { .id = MENU_MODE_VIRTUAL_PAK_CENTER, .init = view_virtual_pak_center_init, .show = view_virtual_pak_center_display },
-    { .id = MENU_MODE_CONTROLLER_PAK_DUMP_INFO, .init = view_controller_pak_dump_info_init, .show = view_controller_pak_dump_info_display },
-    { .id = MENU_MODE_CONTROLLER_PAK_DUMP_NOTE_INFO, .init = view_controller_pak_note_dump_info_init, .show = view_controller_pak_note_dump_info_display },
+    { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display },
+    { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
+    { .id = MENU_MODE_PAK_BACKUPS, .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
+    { .id = MENU_MODE_PAK_FILE, .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
     { .id = MENU_MODE_FLASHCART, .init = view_flashcart_info_init, .show = view_flashcart_info_display },
     { .id = MENU_MODE_LOAD_ROM, .init = view_load_rom_init, .show = view_load_rom_display },
     { .id = MENU_MODE_LOAD_DISK, .init = view_load_disk_init, .show = view_load_disk_display },

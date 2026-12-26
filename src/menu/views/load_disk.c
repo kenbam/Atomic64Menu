@@ -2,6 +2,8 @@
 #include "../disk_info.h"
 #include "boot/boot.h"
 #include "../sound.h"
+#include "../virtual_pak.h"
+#include "pak_ui.h"
 #include "views.h"
 #include "../bookkeeping.h"
 
@@ -168,6 +170,13 @@ static void draw_progress (float progress) {
 
 static void load (menu_t *menu) {
     cart_load_err_t err;
+    pak_err_t pak_err = menu->load.combined_disk_rom
+        ? virtual_pak_prepare_launch(menu, pak_ui_progress)
+        : virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
+    if (pak_err != PAK_OK) {
+        menu_show_error(menu, (char *)pak_error_text(pak_err));
+        return;
+    }
 
     if (menu->load.rom_path && menu->load.combined_disk_rom) {
         err = cart_load_n64_rom_and_save(menu, draw_progress);
