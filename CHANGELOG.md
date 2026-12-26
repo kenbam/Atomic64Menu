@@ -33,6 +33,11 @@ built from latest commit on main branch.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
+- **Players**
+	- Up to 8 people can play on the same console, each with their own saves, older saves, virtual paks, favorites, history and playtime. Settings has a row for it, and the menu asks who plays when the N64 is turned on.
+	- Nothing changes for one player. All files stay where they are.
+	- A player without a save of a game can take a copy of somebody else's.
+
 - **Settings and menus**
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.

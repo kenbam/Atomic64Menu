@@ -30,6 +30,8 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 
 | Games and files | What it does |
 | --- | --- |
+| Players | Everybody who plays can have their own saves, favorites and playtime. See [players](./20_players.md). |
+| Ask who's playing | Ask when the N64 is turned on. Off always starts with the first player. Only shown with two or more players. |
 | Start on | The tab after turning on: Files, Discover, or the last one you used. After a game, that game is selected. |
 | Start in folder | Where the file list starts after turning on. Choose it from the folders of the card. The `R` menu of the file list has it too, as Start in this folder. |
 | Show hidden files | Also shows the files of the menu itself. |
