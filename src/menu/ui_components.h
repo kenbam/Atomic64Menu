@@ -286,6 +286,9 @@ void ui_components_title_draw(const char *text);
  */
 void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
+/** @brief Show a short text instead of the date and time for some seconds. */
+void ui_components_actions_bar_set_note(const char *text);
+
 /** @brief Draw the date and time in the middle of the actions bar. Nothing without a clock. */
 void ui_components_actions_bar_clock_draw(time_t now);
 

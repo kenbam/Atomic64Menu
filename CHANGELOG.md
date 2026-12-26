@@ -24,7 +24,7 @@ built from latest commit on main branch.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 
-	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator.
+	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
 	- Games for emulators are in the history and have a playtime. They also start from the favorites.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.

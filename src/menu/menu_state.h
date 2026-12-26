@@ -132,6 +132,7 @@ typedef struct {
 
     time_t current_time;
     bool after_game;                    /**< A game ran before this start of the menu */
+    uint32_t after_game_seconds;        /**< How long */
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;

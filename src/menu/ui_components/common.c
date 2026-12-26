@@ -11,8 +11,11 @@
 #include "../fonts.h"
 #include "../look.h"
 #include "../time_text.h"
+#include "../ui_clock.h"
 #include "constants.h"
 #include "utils/utils.h"
+
+#define NOTE_TICKS  (10 * UI_CLOCK_RATE)
 
 static bool text_panel_enabled = true;
 static uint8_t text_panel_alpha = 112;
@@ -839,13 +842,26 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
     }
 }
 
+static char note[32];
+static uint32_t note_until;
+
+void ui_components_actions_bar_set_note (const char *text) {
+    snprintf(note, sizeof(note), "%s", text);
+    note_until = ui_clock_ticks() + NOTE_TICKS;
+}
+
 void ui_components_actions_bar_clock_draw (time_t now) {
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    if (!local) {
+    bool has_note = note[0] && ui_clock_ticks() < note_until;
+    if (!local && !has_note) {
         return;
     }
     char text[32];
-    time_text_date(local, false, text, sizeof(text));
+    if (has_note) {
+        snprintf(text, sizeof(text), "%s", note);
+    } else {
+        time_text_date(local, false, text, sizeof(text));
+    }
     int longest = MAX(second_line_chars[0], second_line_chars[1]);
     if (look_is_active()) {
         look_draw_status(text);
