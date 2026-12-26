@@ -119,7 +119,7 @@ static void screensaver_start(menu_t *menu) {
     if (menu->mode == MENU_MODE_LOAD_ROM) {
         view_load_rom_stop_clip();      // Attract Mode plays clips too
     }
-    screensaver.style = menu->settings.screensaver_style;
+    screensaver.style = menu->safe_start ? SCREENSAVER_STYLE_DVD : menu->settings.screensaver_style;
     if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
         screensaver.style = pick_random_style();
     }

@@ -29,5 +29,9 @@ A 64DD disk has its own shell. All of this needs an Expansion Pak.
 After `L` in the top folder, `A` opens the game and `L` picks another one. `R` and **L picks from** sets which games it can be.
 This needs the file `menu/library.idx`, see [lists, search and Discover](./31_file_browser.md).
 
+## Safe start
+Hold `Z` while you turn the N64 on. The menu starts without your look, pictures and music, in case one of them stops it. Your settings stay, and the next
+normal start uses them again. See [questions and problems](./81_faq.md#the-menu-stops-at-every-start).
+
 ## When the screensaver runs
 Any button ends it and does nothing else. In Attract Mode, `A` opens the game on the screen, and left and right show another one.

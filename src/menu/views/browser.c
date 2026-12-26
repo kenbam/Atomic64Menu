@@ -359,6 +359,7 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
     menu->bgm_reload_requested = true;
     settings_save(&menu->settings);
     browser_close_picker(menu, MENU_MODE_SETTINGS_EDITOR);
+    view_settings_tell_music_waits(menu);
     return true;
 }
 
@@ -2538,7 +2539,7 @@ static void prepare_page (menu_t *menu) {
     }
     bool is_folder = entry && entry->type == ENTRY_TYPE_DIR && is_memory_expanded();
     if (!entry || (entry->type != ENTRY_TYPE_ROM && !is_folder) || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
+        || menu->safe_start || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
         return;
     }
 

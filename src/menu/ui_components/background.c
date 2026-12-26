@@ -110,6 +110,7 @@ typedef struct {
     float vis_caps[14];        /**< Peak hold caps. */
     uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
+    bool use_own;              /**< False after a safe start: the user's own background is never read. */
     bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
     bool save_failed;          /**< The user's own background is not on the card. */
     bool load_failed;          /**< The last temporary background can't be read. */
@@ -768,14 +769,16 @@ void ui_components_background_poll(void) {
  * @brief Initialize the background component and load from cache.
  *
  * @param cache_location Path to the cache file location.
+ * @param use_own Whether to show the user's own background.
  */
-void ui_components_background_init(char *cache_location) {
+void ui_components_background_init(char *cache_location, bool use_own) {
     if (!background) {
         background = calloc(1, sizeof(component_background_t));
         if (!background) {
             return;
         }
         background->cache_location = strdup(cache_location);
+        background->use_own = use_own;
         background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
         while (background->io.file) {
@@ -836,6 +839,9 @@ static void io_start_save(char *path, bool is_main, uint32_t source_size) {
 }
 
 void ui_components_background_replace_image(surface_t *image) {
+    if (background) {
+        background->use_own = true;
+    }
     replace_image(image, true);
     ui_components_background_keep();
 }
@@ -852,6 +858,7 @@ void ui_components_background_keep(void) {
     io_cancel();
     release_main_image();
     background->image_is_main = true;
+    background->use_own = true;
     char *path = NULL;
     if (asprintf(&path, "%s.tmp", background->cache_location) < 0) {
         path = NULL;
@@ -1007,7 +1014,7 @@ void ui_components_background_reload_cache(void) {
     surface_t *image = NULL;
     bool darkened = true;
     FILE *f = NULL;
-    if (background->cache_location) {
+    if (background->cache_location && background->use_own) {
         f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
         if (!f) {
             darkened = false;
