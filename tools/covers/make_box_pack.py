@@ -8,6 +8,7 @@ If FILE exists, its pictures stay, and the folders add to them or replace them.
 Pictures of a game in menu/metadata on the card come before those in the pack, except on the 3D box.
 """
 import argparse
+import itertools
 import multiprocessing
 import os
 import struct
@@ -17,9 +18,9 @@ import zlib
 from make_cover_pack import DITHER, key, read_png, resize
 
 # Same as in box_pack.c
-MAGIC = 0x42585031      # "BXP1"
+MAGIC = 0x42585032      # "BXP2"
 HEADER = struct.Struct('>II')
-ENTRY = struct.Struct('>IHH')
+ENTRY = struct.Struct('>IHHI')
 SLOTS = 16
 SECTOR = 512
 MAX_GAMES = 8192
@@ -61,6 +62,11 @@ def make_pictures(paths):
     return result
 
 
+def checksum(data):
+    """Same as box_pack_add_to_checksum()"""
+    return sum(itertools.accumulate(struct.unpack(f'>{len(data) // 4}I', data))) & 0xFFFFFFFF
+
+
 def write_pack(games, file):
     """games: {key of the folder: {slot: (width, height, pixels)}}"""
     if len(games) > MAX_GAMES:
@@ -70,7 +76,7 @@ def write_pack(games, file):
     for game in sorted(games):
         for slot in range(SLOTS):
             width, height, data = games[game].get(slot, (0, 0, b''))
-            tables += ENTRY.pack(offset if data else 0, width, height)
+            tables += ENTRY.pack(offset if data else 0, width, height, checksum(data))
             if data:
                 pixels.append(data + bytes(-len(data) % SECTOR))
                 offset += len(pixels[-1])
@@ -89,11 +95,13 @@ def read_pack(data):
         for i, (game,) in enumerate(struct.iter_unpack('>Q', data[HEADER.size:HEADER.size + count * 8])):
             games[game] = {}
             for slot in range(SLOTS):
-                offset, width, height = ENTRY.unpack_from(data, HEADER.size + count * 8 + (i * SLOTS + slot) * ENTRY.size)
+                offset, width, height, expected = ENTRY.unpack_from(data, HEADER.size + count * 8 + (i * SLOTS + slot) * ENTRY.size)
                 if offset:
                     games[game][slot] = (width, height, data[offset:offset + width * height * 2])
                     if len(games[game][slot][2]) != width * height * 2:
                         raise ValueError('the pack ends too early')
+                    if checksum(games[game][slot][2]) != expected:
+                        raise ValueError('the pack is damaged')
         return games
     except struct.error as error:
         raise ValueError('the pack ends too early') from error

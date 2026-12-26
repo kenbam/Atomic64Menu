@@ -69,6 +69,13 @@ int main (void) {
     assert(file);
     fclose(file);
 
+    // The same numbers are in test_make_box_pack.py.
+    const uint32_t pixels[] = { 1, 2, 0xFFFFFFFF };
+    box_pack_checksum_t checksum = { 0 };
+    box_pack_add_to_checksum(&checksum, pixels, 8);
+    box_pack_add_to_checksum(&checksum, pixels + 2, 4);
+    assert(checksum.sum == 6);
+
     // It never takes an error for a missing picture, and works again afterwards.
     write_pack(PACK_MAGIC, GAMES, 0);
     int found = 0;

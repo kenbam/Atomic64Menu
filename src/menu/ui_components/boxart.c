@@ -72,6 +72,7 @@ static async_file_t native_async;
 static bool native_reading = false;
 static uint32_t native_start = 0;           // Where the pixels are in the file
 static size_t native_done = 0;              // Bytes of the pixels that were read
+static box_pack_checksum_t native_checksum;  // Of a picture in the pack
 static bool native_failed = false;          // The card could not be read
 static int load_queue_count = 0;
 static bool decoding = false;   // The first component in the queue owns the PNG decoder
@@ -380,6 +381,7 @@ static bool open_packed_image (const component_boxart_t *b) {
     }
     async_file_open(&native_async, native_file, box_pack_get_path());
     native_start = b->packed.offset;
+    native_checksum = (box_pack_checksum_t) { 0 };
     return true;
 }
 
@@ -401,12 +403,15 @@ static bool open_native_image (const component_boxart_t *b) {
     return native_file != NULL;
 }
 
-static background_read_state_t read_native_image (void) {
+static background_read_state_t read_native_image (const component_boxart_t *b) {
     size_t size = native_surface->height * native_surface->stride;
     size_t part = MIN(size - native_done, READ_PART_SIZE);
     native_reading = native_reading || async_file_read(&native_async, native_start + native_done,
         (uint8_t *)native_surface->buffer + native_done, part);
     background_read_state_t state = native_reading ? async_file_poll(&native_async) : BACKGROUND_READ_RUNNING;
+    if (state == BACKGROUND_READ_DONE && b->is_packed) {
+        box_pack_add_to_checksum(&native_checksum, (uint8_t *)native_surface->buffer + native_done, part);
+    }
     if (state == BACKGROUND_READ_DONE && native_done + part < size) {
         native_done += part;
         native_reading = false;
@@ -418,6 +423,9 @@ static background_read_state_t read_native_image (void) {
             native_failed = fseek(native_file, 0, SEEK_END) != 0 || ftell(native_file) >= (long)(native_start + size);
         }
         close_native_file();
+    }
+    if (state == BACKGROUND_READ_DONE && b->is_packed && native_checksum.sum != b->packed.checksum) {
+        return BACKGROUND_READ_FAILED;      // The pack was not copied to its end
     }
     return state;
 }
@@ -446,7 +454,7 @@ void ui_components_boxart_poll (void) {
     component_boxart_t *b = load_queue[0];
 
     if (native_file) {
-        switch (read_native_image()) {
+        switch (read_native_image(b)) {
             case BACKGROUND_READ_RUNNING:
                 return;
             case BACKGROUND_READ_DONE:

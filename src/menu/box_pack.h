@@ -9,6 +9,7 @@
 #ifndef BOX_PACK_H__
 #define BOX_PACK_H__
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -32,7 +33,14 @@ typedef enum {
 typedef struct {
     uint32_t offset;            /**< A whole number of sectors */
     uint16_t width, height;
+    uint32_t checksum;
 } box_pack_entry_t;
+
+/** Over the pixels, part by part. Starts with zeros, and `sum` is the checksum. */
+typedef struct {
+    uint32_t words;             /**< Of all words */
+    uint32_t sum;               /**< Of `words` after each word, so that their order counts */
+} box_pack_checksum_t;
 
 /**
  * @brief Find a picture of a game.
@@ -48,6 +56,9 @@ file_state_t box_pack_find (const char *storage_prefix, const char *directory, b
  * @return A file for the caller to close, or NULL
  */
 FILE *box_pack_open (void);
+
+/** @param size A multiple of 4 */
+void box_pack_add_to_checksum (box_pack_checksum_t *checksum, const void *data, size_t size);
 
 /** @brief The path for async_file_open(). */
 const char *box_pack_get_path (void);

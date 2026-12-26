@@ -10,7 +10,7 @@ import zlib
 sys.dont_write_bytecode = True
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'covers')
 sys.path.insert(0, TOOLS)
-from make_box_pack import MAX_GAMES, add_pictures, folder_key, make_pictures, read_pack, save_pack     # noqa: E402
+from make_box_pack import MAX_GAMES, add_pictures, checksum, folder_key, make_pictures, read_pack, save_pack     # noqa: E402
 
 
 def write_png(path, width, height, color):
@@ -86,6 +86,13 @@ with tempfile.TemporaryDirectory() as root:
         assert not os.path.exists(pack + '.tmp')
         with open(pack, 'rb') as f:
             assert f.read() == data
+
+    assert checksum(struct.pack('>III', 1, 2, 0xFFFFFFFF)) == 6, 'as in test_box_pack.c'
+    with open(pack, 'r+b') as f:
+        f.seek(-1024, os.SEEK_END)
+        f.write(bytes(512))
+    result, damaged = run(more)
+    assert result.returncode == 1 and len(damaged) == len(data) and 'damaged' in result.stderr
 
     with open(pack, 'r+b') as f:
         f.truncate(len(data) - 100 * 1024)

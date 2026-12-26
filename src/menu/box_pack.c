@@ -16,7 +16,7 @@
 #include "path.h"
 
 #define PACK_FILE       "menu/boxes.pack"
-#define PACK_MAGIC      (0x42585031)    /**< "BXP1" */
+#define PACK_MAGIC      (0x42585032)    /**< "BXP2" */
 #define MAX_GAMES       (8192)
 #define MAX_SIDE        (320)
 
@@ -43,6 +43,16 @@ FILE *box_pack_open (void) {
         setbuf(file, NULL);
     }
     return file;
+}
+
+void box_pack_add_to_checksum (box_pack_checksum_t *checksum, const void *data, size_t size) {
+    const uint32_t *word = data;
+    uint32_t words = checksum->words, sum = checksum->sum;
+    for (const uint32_t *end = word + (size / sizeof(*word)); word < end; word++) {
+        words += *word;
+        sum += words;
+    }
+    *checksum = (box_pack_checksum_t) { words, sum };
 }
 
 /** Returns true if the keys are there. After a read error, the next call tries again. */

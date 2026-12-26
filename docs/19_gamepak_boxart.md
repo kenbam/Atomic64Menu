@@ -70,6 +70,7 @@ Make it on a PC, from a folder with PNGs named as above (`N/G/E/E/boxart_back.pn
 - It needs only Python. Run it again with more scans to add games and pictures to the file.
 - A game needs `boxart_back.png`, the other sides are optional. With `boxart_front.png`, the 3D box has a sharper front too.
 - The front still needs its own image in `sd:/menu/metadata/`, or the menu does not look for the game in the file.
+- The menu checks every picture when it loads it. A side that looks as if it had no picture can come from an interrupted copy, so copy the file again. Always eject the card before you pull it.
 - Text has to be readable without turning the image. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
 
 #### Iterating through game art images
