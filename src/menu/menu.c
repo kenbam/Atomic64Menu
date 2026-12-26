@@ -22,6 +22,7 @@
 #include "menu_state.h"
 #include "menu.h"
 #include "perf_trace.h"
+#include "remote.h"
 #include "playtime.h"
 #include "png_decoder.h"
 #include "screensaver.h"
@@ -323,6 +324,7 @@ void menu_run (boot_params_t *boot_params) {
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
+                remote_end_frame();
                 continue;
             }
 
@@ -373,6 +375,9 @@ void menu_run (boot_params_t *boot_params) {
         ui_components_boxart_poll();
 
         usb_comm_poll(menu);
+        if (display != NULL) {
+            remote_end_frame();
+        }
     }
 
     menu_deinit(menu);

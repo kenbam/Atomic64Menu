@@ -133,11 +133,6 @@ static const struct substr hidden_basenames[] = {
 };
 #define HIDDEN_BASENAMES_COUNT (sizeof(hidden_basenames) / sizeof(hidden_basenames[0]))
 
-static const struct substr hidden_prefixes[] = {
-    substr("._"), // macOS "AppleDouble" metadata files
-};
-#define HIDDEN_PREFIXES_COUNT (sizeof(hidden_prefixes) / sizeof(hidden_prefixes[0]))
-
 static uint32_t random_entry_state = 0x9E3779B9u;
 
 typedef enum {
@@ -302,14 +297,6 @@ static bool path_is_hidden (path_t *path) {
             return true;
         }
     }
-    // Check for hidden files based on filename prefix
-    for (size_t i = 0; i < HIDDEN_PREFIXES_COUNT; i++) {
-        if (basename_len > hidden_prefixes[i].len &&
-            strncmp(basename, hidden_prefixes[i].str, hidden_prefixes[i].len) == 0) {
-            return true;
-        }
-    }
-
     return false;
 }
 
@@ -2171,9 +2158,10 @@ static bool load_directory (menu_t *menu) {
 
     while (result == 0) {
         browser_poll_audio(&audio_us);
-        bool hide = false;
+        // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
+        bool hide = strncmp(info.d_name, "._", 2) == 0;
 
-        if (!menu->settings.show_protected_entries) {
+        if (!hide && !menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
             hide = path_is_hidden(path);
             path_pop(path);

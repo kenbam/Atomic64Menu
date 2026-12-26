@@ -260,14 +260,14 @@ static void test_lost_session (void) {
     // The same with another pak in the controller, which has no marker.
     start_over(1);
     CHECK(launch() == PAK_OK && remove(SESSION) == 0);
-    sim_pak_t first = sim[0];
+    static uint8_t first[BANK];
+    memcpy(first, own, BANK);
     insert_own_pak(0, 1);
-    sim[0].data[BANK - 1] ^= 1;
+    memcpy(own, first, BANK);
     int before = count_own_backups();
     CHECK(launch() == PAK_OK && count_own_backups() == before + 1 && finish() == PAK_OK);
     // After that the backup was put back, so it is not needed any more.
     CHECK(file_is_missing(BACKUP) && launch() == PAK_OK && finish() == PAK_OK && count_own_backups() == before + 1);
-    sim[0] = first;
 
     // An empty session file is not the same as no session.
     start_over(1);
@@ -286,7 +286,6 @@ static void test_old_session (void) {
     // Written by a version without the marker: both paks have an empty first block.
     start_over(1);
     CHECK(launch() == PAK_OK && finish() == PAK_OK);
-    CHECK(pak_file_save(BACKUP, own, BANK) == PAK_OK);
     uint8_t *data;
     int banks;
     CHECK(pak_file_load(SLOT_1, &data, &banks) == PAK_OK);
@@ -297,6 +296,7 @@ static void test_old_session (void) {
         char text[1024];
         snprintf(text, sizeof(text), "[session]\nactive=1\nphase=%d\ncontroller=0\nslot=1\ngame_id=GAME\npak_path=%s\nbackup_path=%s\n", phase, SLOT_1, BACKUP);
         write_file(SESSION, text);
+        CHECK(pak_file_save(BACKUP, own, BANK) == PAK_OK);
         memcpy(sim[0].data, played, BANK);
         sim_pak_t used = sim[0];
         sim_insert(0, 1);
