@@ -47,3 +47,5 @@ python3 tests/host/test_make_library_index.py
 echo "ok test_make_library_index"
 python3 tests/host/test_make_cheat_files.py
 echo "ok test_make_cheat_files"
+python3 tests/host/test_make_box_sides.py
+echo "ok test_make_box_sides"
