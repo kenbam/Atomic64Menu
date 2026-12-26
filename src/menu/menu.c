@@ -365,10 +365,16 @@ bool menu_frame_has_time (void) {
 
 /** Views only know that their own file failed. This tells what to do. A game that is loaded still starts. */
 static void show_dead_card (menu_t *menu) {
-    if (menu->mode != MENU_MODE_FAULT && menu->next_mode != MENU_MODE_FAULT && menu->next_mode != MENU_MODE_BOOT && sector_cache_card_is_dead()) {
+    if (menu->mode == MENU_MODE_FAULT || menu->mode == MENU_MODE_BOOT || menu->next_mode == MENU_MODE_BOOT || screensaver_is_active()) {
+        return;
+    }
+    if (menu->fault == FLASHCART_OK && sector_cache_card_is_dead()) {
         sound_play_effect(SFX_ERROR);
         menu->fault = FLASHCART_ERR_SD_CARD;
         menu->fault_can_end = !menu_state_is_unreadable();
+    }
+    if (menu->fault != FLASHCART_OK) {
+        // The open view runs once more and cleans up. It may pick another view, so this is set until the fault is shown.
         menu->next_mode = MENU_MODE_FAULT;
     }
 }
@@ -379,6 +385,7 @@ void menu_run (boot_params_t *boot_params) {
     static uint32_t menu_frame_counter = 0;
     while (true) {
         menu_frame_counter++;
+        show_dead_card(menu);
         perf_trace_poll();
         heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
@@ -435,7 +442,6 @@ void menu_run (boot_params_t *boot_params) {
                 break;
             }
 
-            show_dead_card(menu);
             while (menu->mode != menu->next_mode) {
                 view_t *prev_view = menu_get_view(menu->mode);
                 if (prev_view && prev_view->deinit) {
@@ -452,7 +458,6 @@ void menu_run (boot_params_t *boot_params) {
                     next_view->init(menu);
                 }
                 remote_end_step("init");
-                show_dead_card(menu);
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
@@ -479,7 +484,7 @@ void menu_run (boot_params_t *boot_params) {
         static bool in_settings = false;
         bool left_settings = in_settings && menu->mode != MENU_MODE_SETTINGS_EDITOR;
         in_settings = menu->mode == MENU_MODE_SETTINGS_EDITOR;
-        if (menu->mode != MENU_MODE_FAULT) {
+        if (menu->fault == FLASHCART_OK) {
             settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
             bookkeeping_poll(&menu->bookkeeping);
         }
