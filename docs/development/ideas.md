@@ -1,4 +1,4 @@
-# Personal Ideas Backlog
+# Ideas
 
 ## Rank 1: Best ROI (Do First)
 - Accurate session lifecycle API in SC64 settings:
@@ -40,7 +40,7 @@
   - Current software MP3 decoding costs CPU; RSP-assisted ULC reportedly uses ~4% CPU / 5% RSP at 44.1 kHz stereo, but must be benchmarked in this menu.
   - Update pinned Libdragon/encoder on a branch; initialize WAV64 compression level 2; try ULC `.wav64` via the existing WAV64 BGM/playlist override path. Keep MP3 and VADPCM fallback.
   - Investigate separately whether synchronous playlist/SD work is starving `mixer_try_play()`; a codec switch alone cannot fix those stalls. Check WAV64 visualizer-wrapper safety and RSP contention.
-  - Detailed approach, baselines and acceptance criteria: [ULC BGM performance investigation](./72_ulc_bgm_performance_investigation.md).
+  - Detailed approach, baselines and acceptance criteria: [ULC BGM performance investigation](./ulc_music.md).
 - Firmware-assisted I/O prefetch hints for backgrounds/boxart/music.
 - Menu decode queue improvements with explicit frame budget and hard audio priority.
 - Persistent thumbnail + metadata warm caches with integrity/version checks.
@@ -63,7 +63,7 @@
   - ingest `EPUB` / `PDF` / `CBZ` offline, but ship a menu-native `manual/` package.
   - prefer full image scans over OCR/reflow for artifact fidelity.
   - phase 1: page-turning only; phase 2: thumbnails; phase 3: optional zoom tiles.
-  - design notes: `docs/71_manual_scan_viewer_plan.md`.
+  - design notes: `docs/21_game_manuals.md`.
 
 ## Libdragon Preview Branch Ideas
 - Controller Pak: repair a damaged pak and keep the saves that are still whole. Now it can only be backed up and erased.
@@ -118,7 +118,7 @@ These experiments expand on the backlog above. Their order is a suggested starti
 
 ### Discovery and game history
 
-- **Continue playing**, never launched, forgotten favorites, picks for a number of players and links to similar games are in the [Discover tab](./31_file_browser.md). Left to try: a year in review. Show the last game and save profile wherever resume is unavailable.
+- **Continue playing**, never launched, forgotten favorites, picks for a number of players and links to similar games are in the [Discover tab](../31_file_browser.md). Left to try: a year in review. Show the last game and save profile wherever resume is unavailable.
 - Let users explore releases by month and year with contemporary artwork, manuals and historical notes. Handle missing dates explicitly.
 - Try per-game save profiles and automatic versioned backups. Test restoration on disposable saves with interrupted writes, a full card and profile switches.
 
@@ -130,7 +130,7 @@ Treat save states and persistent suspend/resume as feasibility studies. Inventor
 
 ### How to evaluate a prototype
 
-Use the [existing emulator rig](../.claude/skills/emulator-test/SKILL.md) for matched baseline and candidate runs. It already supports scripted input, seeded fuzzing, SD delays and failures, CPU sampling, audio capture and cartridge dumps. Keep the build SHA, card image, seed and script with each result.
+Use the [existing emulator rig](../../.claude/skills/emulator-test/SKILL.md) for matched baseline and candidate runs. It already supports scripted input, seeded fuzzing, SD delays and failures, CPU sampling, audio capture and cartridge dumps. Keep the build SHA, card image, seed and script with each result.
 
 - Compare cold and warm runs. Record median, p95 and worst frame time, input latency, SD commands, peak memory and heap growth after repeated transitions. Check audio captures as well as underrun counts because a buffer filled with silence can still reach the audio device on time.
 - Isolate CPU throughput, RSP task time, RDP fill and overdraw, memory bandwidth, cartridge DMA, SD stalls and audio decode cost as needed. Use hardware for absolute timing and CPU/RSP overlap.

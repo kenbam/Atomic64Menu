@@ -18,8 +18,6 @@ This appears well suited to the menu's long-running background music, especially
 - `src/menu/mp3_player.c`: MP3 decoding uses `minimp3` (`mp3dec_decode_frame`) from the waveform read callback, i.e. decoding takes main-CPU time while mixing. The standalone MP3 player is a separate feature and need not be changed by a BGM experiment.
 - `src/menu/sound.c`: audio runs at 44.1 kHz by default, with 8 buffers and 16 mixer channels. `sound_poll()` calls `mixer_try_play()`. `sound_reconfigure()` currently registers `wav64_init_compression(1)` (VADPCM), **not compression level 2 (ULC)**. Preserve level 1 for existing sound effects and WAV64 assets when adding ULC.
 - `src/menu/menu.c`: `menu_bgm_poll()`, `sound_poll()`, then `png_decoder_poll()` are serviced in the main menu loop, including a separate screensaver path. Long blocking operations can delay all three.
-- `docs/__tmp_perf.md`: static playlist load/override work is synchronous; repeated SD `stat()`/file operations and allocations can delay `sound_poll()` and cause underruns even with a cheap codec. Some BGM is intentionally stopped while PNG decoding, manual viewing, booting, or using the standalone music player (`menu_bgm_poll`).
-- `docs/66_bug_tracker_personal.md`: documents an earlier WAV64 metering-wrapper crash. **Check actual current behavior before using it for ULC:** `menu_bgm.c` currently constructs a metering wrapper and passes `&menu_bgm_wav64_wrap.wave` to `mixer_ch_play`, despite the bug tracker describing a bypass workaround. Do not assume the WAV64/ULC visualizer tap is safe.
 - `.gitmodules` follows Libdragon `preview`, but the submodule is pinned to commit `401831ca7900ad72623d006db74ebca6f34287fa`. The pinned commit's `src/audio/` **does not contain `wav64_ulc.c` or `rsp_ulc.S`**; the current preview branch contains both. The fork therefore cannot use this codec without updating Libdragon and associated build tools.
 
 ## Integration spike (separate branch; keep legacy playback intact)
@@ -53,5 +51,3 @@ This appears well suited to the menu's long-running background music, especially
 - Libdragon ULC wiki (encoding, `wav64_init_compression(2)`, streaming/looping): https://github.com/DragonMinded/libdragon/wiki/ULC-Audio-Codec
 - Current Libdragon preview decoder: https://github.com/DragonMinded/libdragon/blob/preview/src/audio/wav64_ulc.c
 - ULC N64 demo: https://github.com/phoboslab/ulc64
-- Prior playlist/audio service analysis: [`docs/__tmp_perf.md`](./__tmp_perf.md)
-- Existing WAV64 regression note: [`docs/66_bug_tracker_personal.md`](./66_bug_tracker_personal.md)
