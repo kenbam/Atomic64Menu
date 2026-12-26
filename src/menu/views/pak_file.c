@@ -9,6 +9,8 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../pak_file_name.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "pak_file.h"
 #include "pak_ui.h"
@@ -42,7 +44,17 @@ bool pak_file_is_note (const char *name) {
 
 void pak_file_open (menu_t *menu, const char *path, const char *title, menu_mode_t return_mode) {
     snprintf(file_path, sizeof(file_path), "%s", path);
-    snprintf(file_title, sizeof(file_title), "%s", title);
+    if (title) {
+        snprintf(file_title, sizeof(file_title), "%s", title);
+    } else {
+        struct tm when;
+        pak_file_name_split(file_basename(file_path), file_title, sizeof(file_title), &when);
+        size_t length = strlen(file_title);
+        if (when.tm_mday > 0 && length + 24 < sizeof(file_title)) {
+            length += strftime(file_title + length, sizeof(file_title) - length, ", %B ", &when);
+            snprintf(file_title + length, sizeof(file_title) - length, "%d", when.tm_mday);
+        }
+    }
     back_mode = return_mode;
     menu->next_mode = MENU_MODE_PAK_FILE;
 }
@@ -69,6 +81,9 @@ static bool replaces_same_save (void) {
 }
 
 static void process (menu_t *menu) {
+    if (asked) {
+        screensaver_keep_awake();
+    }
     if (message[0]) {
         if (menu->actions.enter || menu->actions.back) {
             message[0] = '\0';
@@ -138,7 +153,7 @@ static void draw (surface_t *d) {
 
     pak_ui_contents_draw(&contents, -1);
     if (contents.count == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "There are no saves in this file.");
+        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "There are no saves on this pak.");
     }
 
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back", can_write() ? "A: Put on the Controller Pak" : "");
@@ -149,7 +164,7 @@ static void draw (surface_t *d) {
         draw_question();
     }
     if (message[0]) {
-        ui_components_messagebox_draw("%s\n\nA: Continue", message);
+        ui_components_messagebox_draw("%s\n\nA: OK", message);
     }
     canvas_show();
 }

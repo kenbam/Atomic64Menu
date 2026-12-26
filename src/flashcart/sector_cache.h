@@ -7,6 +7,8 @@
 #ifndef SECTOR_CACHE_H__
 #define SECTOR_CACHE_H__
 
+#include <stdbool.h>
+
 /** Bytes of cartridge memory that sector_cache_use_cart_memory() needs. */
 #define SECTOR_CACHE_CART_MEMORY_SIZE   ((2 * 1024 + 64) * 1024)
 
@@ -25,5 +27,28 @@ void sector_cache_use_cart_memory (void *memory);
  * @return PI address, or NULL if there is none. The next access to the card waits for the DMA, then it may overwrite this.
  */
 void *sector_cache_get_transfer_memory (void);
+
+#ifdef FEATURE_PERF_TRACE
+/** @brief What reading the card took, for remote.c, which starts again at 0 in every frame. */
+typedef struct {
+    int commands;
+    uint32_t us;
+    uint32_t longest_us;
+} sector_cache_times_t;
+
+extern sector_cache_times_t sector_cache_times;
+#endif
+
+/**
+ * @brief Set what is called after each access to the card, so that a screen can move during a long operation. NULL for nothing.
+ *
+ * FatFs is busy at that time, so it must not use the card.
+ */
+void sector_cache_on_access (void (*step) (void));
+
+#ifdef FEATURE_PERF_TRACE
+/** @brief Whether tools/console marked the menu, so that it drops all writes and a test can't change the owner's card. */
+bool sector_cache_is_read_only (void);
+#endif
 
 #endif /* SECTOR_CACHE_H__ */

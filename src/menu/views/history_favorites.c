@@ -5,9 +5,11 @@
 #include "../bookkeeping.h"
 #include "../fonts.h"
 #include "../game_name.h"
+#include "../favorites.h"
 #include "../library_index.h"
 #include "../playtime.h"
 #include "../sound.h"
+#include "../start_menu.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -23,7 +25,7 @@ typedef struct {
     int item;                       // In the history or the favorites
     playtime_entry_t *playtime;     // NULL if the game was never played
     const char *path;
-    const char *title;              // NULL if the game is not in the library
+    int game;                       // In the library, or -1
 } game_t;
 
 static tab_t tab = TAB_HISTORY;
@@ -90,7 +92,7 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
         .item = item,
         .playtime = playtime,
         .path = path,
-        .title = library_index_find_title(path),
+        .game = library_index_find(path, 0),
     };
 }
 
@@ -148,6 +150,13 @@ static void save_selection(void) {
     last_selected[tab].position = selected >= 0 ? selected : 0;
 }
 
+void view_history_select(const char *path) {
+    for (int i = 0; i < TAB_COUNT; i++) {
+        free(last_selected[i].path);
+        last_selected[i].path = strdup(path);
+    }
+}
+
 /** Finding a game that moved can take seconds, so this comes after drawing. */
 static void open_playtime_entry(menu_t *menu) {
     playtime_entry_t *entry = games[selected].playtime;
@@ -194,6 +203,10 @@ static void process(menu_t *menu) {
     static const menu_mode_t left[TAB_COUNT] = { MENU_MODE_BROWSER, MENU_MODE_HISTORY, MENU_MODE_FAVORITE };
     static const menu_mode_t right[TAB_COUNT] = { MENU_MODE_FAVORITE, MENU_MODE_PLAYTIME, MENU_MODE_DISCOVER };
 
+    if (start_menu_process(menu)) {
+        return;
+    }
+
     if (confirm_remove) {
         if (menu->actions.enter || menu->actions.back) {
             confirm_remove = false;
@@ -232,21 +245,23 @@ static void process(menu_t *menu) {
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_right) {
         menu->next_mode = right[tab];
-        if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0) {
+        if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading()) {
             menu->next_mode = MENU_MODE_BROWSER;
         }
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.settings) {
-        view_browser_open_menu(menu);
+        start_menu_open(menu);
     } else if (tab == TAB_FAVORITES && menu->actions.options && selected >= 0) {
         confirm_remove = true;
         sound_play_effect(SFX_SETTING);
+    } else if (menu->actions.options && selected >= 0) {
+        favorites_toggle(menu, games[selected].path);
     }
 }
 
 static void get_title(const game_t *game, char *out, size_t size) {
-    if (game->title) {
-        snprintf(out, size, "%s", game->title);
+    if (game->game >= 0) {
+        snprintf(out, size, "%s", library_index_text(library_index_get(game->game)->title));
     } else {
         game_name_from_file(file_basename((char *)game->path), out, size);
     }
@@ -268,6 +283,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     const game_t *game = &games[index];
     get_title(game, row->text, sizeof(row->text));
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
+    library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
         format_duration(row->detail, sizeof(row->detail), game->playtime->total_seconds);
         row->detail_style = STL_DEFAULT;
@@ -280,7 +296,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
 static void draw(menu_t *menu, surface_t *display) {
     static const char *empty[TAB_COUNT] = {
         "Games you start appear here.",
-        "No favorites yet.\n\nOpen a game, press R and choose Add to favorites.",
+        "No favorites yet.\n\nPress R on a game in any list to add it.",
         "Games you have played appear here, the most played first.",
     };
 
@@ -305,9 +321,11 @@ static void draw(menu_t *menu, surface_t *display) {
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "Start: Search, settings\n%s",
-        tab == TAB_FAVORITES && selected >= 0 ? "R: Remove..." : ""
+        selected < 0 ? "" : tab == TAB_FAVORITES ? "R: Remove..."
+            : favorites_has(menu, games[selected].path) ? "R: Remove favorite" : "R: Add to favorites"
     );
     ui_components_actions_bar_clock_draw(menu->current_time);
+    start_menu_draw();
 
     if (confirm_remove) {
         char title[GAME_NAME_LENGTH];

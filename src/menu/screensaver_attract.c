@@ -14,6 +14,7 @@
 #include "clip_player.h"
 #include "cover_pack.h"
 #include "fonts.h"
+#include "library_check.h"
 #include "library_index.h"
 #include "path.h"
 #include "rom_info.h"
@@ -169,20 +170,23 @@ static void load_library_game(menu_t *menu, const library_game_t *info) {
     }
 }
 
+static int get_weight(int i) {
+    const library_game_t *info = library_index_get(i);
+    return info->best == i && !library_check_is_missing(i) ? info->suggest : 0;
+}
+
 static bool pick_from_library(menu_t *menu) {
     int total = 0;
     for (int i = 0; i < library_index_count(); i++) {
-        const library_game_t *info = library_index_get(i);
-        total += info->best == i ? info->suggest : 0;
+        total += get_weight(i);
     }
     for (int attempt = 0; total > 0 && attempt < PICK_ATTEMPTS; attempt++) {
         int position = random_int(total);
         int i = -1;
-        const library_game_t *info;
         do {
-            info = library_index_get(++i);
-            position -= info->best == i ? info->suggest : 0;
+            position -= get_weight(++i);
         } while (position >= 0);
+        const library_game_t *info = library_index_get(i);
         if (!was_recent(library_index_text(info->path))) {
             load_library_game(menu, info);
             return true;
@@ -456,7 +460,7 @@ static float get_text_shown(void) {
     return smooth((game.time - TEXT_START) / TEXT_SECONDS) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
 }
 
-static void draw_text(void) {
+static void draw_text(bool can_open) {
     float shown = get_text_shown();
     if (shown <= 0.0f) {
         return;
@@ -466,7 +470,7 @@ static void draw_text(void) {
     rdpq_set_scissor((DISPLAY_WIDTH / 2) - half, 0, (DISPLAY_WIDTH / 2) + half, DISPLAY_HEIGHT);
     rdpq_paragraph_render(game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
     rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-    if (button && shown == 1.0f) {
+    if (can_open && button && shown == 1.0f) {
         rdpq_set_mode_standard();
         rdpq_mode_combiner(RDPQ_COMBINER_TEX);
         rdpq_mode_alphacompare(1);
@@ -524,7 +528,7 @@ void screensaver_attract_open(menu_t *menu) {
     sound_play_effect(SFX_ENTER);
 }
 
-void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
+void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool can_open) {
     game.time += dt;
     if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
         game.leaving += dt;
@@ -541,7 +545,7 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
     draw_stars(dt);
     if (game.path) {
         draw_game();
-        draw_text();
+        draw_text(can_open);
     }
     rdpq_detach_show();
     clip_player_poll();

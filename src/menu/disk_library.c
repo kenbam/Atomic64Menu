@@ -57,6 +57,8 @@ typedef enum {
 
 static library_list_t disks;
 static library_list_t games;
+static disk_label_t label;          // Of the next disk, if that is being read
+static bool reading_disk;
 static walk_t walk;
 static search_t search;
 static bool searched_all_roms;
@@ -218,12 +220,22 @@ static bool is_rom (char *name) {
     return file_has_extensions(name, extensions);
 }
 
-static void read_disk (library_file_t *file) {
-    path_t *path = path_create(file->path);
-    disk_err_t err = disk_info_load_label(path, &file->disk);
-    file->read = err == DISK_OK;
-    read_failed |= err == DISK_ERR_IO;
-    path_free(path);
+/** Read a bit of the next disk. */
+static void read_disk (void) {
+    library_file_t *file = &disks.items[disks.next];
+    if (!reading_disk) {
+        path_t *path = path_create(file->path);
+        disk_label_open(&label, path);
+        path_free(path);
+        reading_disk = true;
+    }
+    if (disk_label_poll(&label)) {
+        file->disk = label.disk;
+        file->read = label.err == DISK_OK;
+        read_failed |= label.err == DISK_ERR_IO;
+        reading_disk = false;
+        disks.next++;
+    }
 }
 
 static void read_game (library_file_t *file) {
@@ -232,6 +244,10 @@ static void read_game (library_file_t *file) {
 }
 
 void disk_library_forget (void) {
+    if (reading_disk) {
+        disk_label_close(&label);
+        reading_disk = false;
+    }
     walk_stop();
     list_clear(&disks);
     list_clear(&games);
@@ -257,7 +273,7 @@ bool disk_library_poll (const char *storage_prefix, int budget_us) {
     }
     while (search != SEARCH_DONE && get_ticks_us() - start < (uint64_t)budget_us) {
         if (disks.next < disks.count) {
-            read_disk(&disks.items[disks.next++]);
+            read_disk();
         } else if (games.next < games.count) {
             read_game(&games.items[games.next++]);
         } else if (walk_step(&info)) {

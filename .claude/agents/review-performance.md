@@ -10,9 +10,18 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 
 - **SD access.** One command costs about 0.7 ms, however small. A real card also stalls for 20-30 ms
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
+  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. Everything
+  else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
+- **Big folders.** Opening a file searches its folder from the start, 10 ms for 600 files even when all of it is cached, and
+  a file that isn't there costs the most. Listing them takes 50 ms. Ask `config_names.h` or `library_index.h` first,
+  and read ahead with `read_ahead.h` or `folder_list.h`. The emulator doesn't show these times.
+- **Cartridge memory.** Tables are built in RAM and written with `pi_dma_write_data` in blocks. `io_write` for each word took
+  0.4 seconds for the sector table of a 64DD disk.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
-  `ui_components_boxart_poll`, the page of a game in `continue_page`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice.
-- **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`.
+  `ui_components_boxart_poll`, the page of a game in `continue_page`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice,
+  games that may be missing in `library_check.c`.
+- **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
+  `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
@@ -20,6 +29,12 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
   so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
+- **Work that can wait.** Covers and the page of the selected game are only prepared if `menu_frame_has_time`. A single
+  file opened in a folder of 600 costs 16 ms of CPU time in FatFs, so do one per frame. Change settings with
+  `settings_save_soon`: writing them takes over 100 ms.
+- **Memory on 4 MB.** About 650 KB are free after the start. What is only kept to be faster checks `memory_is_free`
+  and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
+  heap for each opened game splits the memory until no cover fits any more.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,

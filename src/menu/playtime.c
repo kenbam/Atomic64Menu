@@ -388,9 +388,9 @@ void playtime_save_if_dirty (playtime_db_t *db) {
     }
 }
 
-void playtime_finalize_active (playtime_db_t *db, time_t now) {
+bool playtime_finalize_active (playtime_db_t *db, time_t now) {
     if (!db || now < 0) {
-        return;
+        return false;
     }
 
     bool changed = false;
@@ -399,6 +399,7 @@ void playtime_finalize_active (playtime_db_t *db, time_t now) {
     uint32_t rom_hash = 0;
     uint32_t seconds = 0;
     bool sc64_tracker_available = playtime_sc64_tracker_read(&active, &rom_hash, &seconds);
+    bool played = sc64_tracker_available && active != 0 && rom_hash != 0;
     if (sc64_tracker_available) {
         if ((active != 0) && (rom_hash != 0) && (seconds > 0)) {
             for (uint32_t i = 0; i < db->count; i++) {
@@ -440,6 +441,7 @@ void playtime_finalize_active (playtime_db_t *db, time_t now) {
 
         entry->active = false;
         entry->active_start = 0;
+        played = true;
     }
 
     // Keep the time in the flashcart until it is on the card.
@@ -447,6 +449,7 @@ void playtime_finalize_active (playtime_db_t *db, time_t now) {
     if (sc64_tracker_available && saved) {
         playtime_sc64_tracker_clear();
     }
+    return played;
 }
 
 static playtime_entry_t *playtime_get_or_add(playtime_db_t *db, const char *path) {

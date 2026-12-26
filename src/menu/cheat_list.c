@@ -113,6 +113,14 @@ static uint32_t hash (uint32_t value, const void *data, size_t size) {
     return value;
 }
 
+/** Cut stars at the end. They point to a note on the website that the file came from. */
+static void cut_stars (char *name) {
+    size_t length = strlen(name);
+    while (length > 1 && (name[length - 1] == '*' || name[length - 1] == ' ')) {
+        name[--length] = '\0';
+    }
+}
+
 /** Returns false for a cheat that is not worth showing. */
 static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
     bool enabler = true;
@@ -125,6 +133,7 @@ static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
         enabler = enabler && is_enabler_code(code);
         button = button || is_button_code(code);
     }
+    cut_stars((char *)cheat->name);     // After the ID, which finds the user's choice again
     bool complete = !is_condition(&codes[cheat->first_code + cheat->code_count - 1]);
     return !enabler && !button && complete && !is_enabler_name(cheat->name);
 }

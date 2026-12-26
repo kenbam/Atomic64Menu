@@ -16,16 +16,73 @@ static uint8_t cartridge[(2 * 1024 + 64) * 1024];
 static uint8_t other_memory[16 * SECTOR];
 static int commands = 0;
 static bool fail_writes = false;
+static int fail_until_wait = 0;     // Every read fails until the cache has waited this often
 
 #define WITHIN(p, a) ((const uint8_t *)(p) >= (a) && (const uint8_t *)(p) < (a) + sizeof(a))
 #define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
 
 #define FLASHCART_UTILS_H__
-static void pi_dma_read_data (void *src, void *dst, size_t length) {
-    memcpy(dst, src, length);
-}
+#define BACKGROUND_LOAD_H__
+#define BACKGROUND_READ_H__
+// A DMA only arrives when somebody waits for it. They run in the order they were started.
+static struct {
+    const void *source;
+    void *target;
+    size_t length;
+} dmas[4];
+static int dma_count = 0;
 
 static void dma_wait (void) {
+    for (int i = 0; i < dma_count; i++) {
+        memcpy(dmas[i].target, dmas[i].source, dmas[i].length);
+    }
+    dma_count = 0;
+}
+
+static void pi_dma_read_data_start (void *src, void *dst, size_t length) {
+    if (dma_count == 4) {
+        dma_wait();
+    }
+    memset(dst, 0xDD, length);
+    dmas[dma_count].source = src;
+    dmas[dma_count].target = dst;
+    dmas[dma_count++].length = length;
+}
+
+static void pi_dma_read_data (void *src, void *dst, size_t length) {
+    pi_dma_read_data_start(src, dst, length);
+    dma_wait();
+}
+
+// A background read runs until something makes it finish. Then its data goes to RDRAM, next to what the cache copies.
+static bool background_runs = false;
+static uint8_t background_memory[4096];
+static uint8_t background_out[4096];
+
+static void background_step (void) {
+    if (background_runs) {
+        background_runs = false;
+        pi_dma_read_data_start(background_memory, background_out, sizeof(background_out));
+    } else {
+        background_runs = true;
+    }
+}
+
+static void background_read_make_way (void) {
+    dma_wait();
+    background_runs = false;
+}
+
+static void background_load_forget_all (void) {
+}
+
+static void background_load_card_written (LBA_t sector, UINT count) {
+}
+
+static void wait_ms (unsigned long ms) {
+    if (fail_until_wait > 0) {
+        fail_until_wait--;
+    }
 }
 
 static bool is_memory_expanded (void) {
@@ -35,12 +92,14 @@ static bool is_memory_expanded (void) {
 #include "flashcart/sector_cache.c"
 
 DSTATUS __real_disk_initialize (BYTE drive) {
+    assert(dma_count == 0 && !background_runs);
     return 0;
 }
 
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    assert(dma_count == 0 && !background_runs);
     commands++;
-    if (sector + count > CARD_SECTORS || (sector <= BAD_SECTOR && BAD_SECTOR < sector + count)) {
+    if (fail_until_wait > 0 || sector + count > CARD_SECTORS || (sector <= BAD_SECTOR && BAD_SECTOR < sector + count)) {
         memset(buffer, 0xEE, SECTOR);
         return RES_ERROR;
     }
@@ -49,6 +108,7 @@ DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 }
 
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+    assert(dma_count == 0 && !background_runs);
     if (sector + count > CARD_SECTORS) {
         return RES_ERROR;
     }
@@ -61,6 +121,54 @@ static bool readable (LBA_t sector, UINT count) {
     return sector + count <= CARD_SECTORS && !(sector <= BAD_SECTOR && BAD_SECTOR < sector + count);
 }
 
+static void check_read (LBA_t sector) {
+    static uint8_t bytes[SECTOR];
+    DRESULT result = __wrap_disk_read(0, bytes, sector, 1);
+    assert((result == RES_OK) == readable(sector, 1));
+    assert(result != RES_OK || memcmp(bytes, card[sector], SECTOR) == 0);
+}
+
+/** A line that is copied ahead, and only used after `others` other lines. The one after it must not take its place. */
+static void read_copied_line_late (int others) {
+    __wrap_disk_initialize(0);
+    sector_cache_use_cart_memory(cartridge);
+    check_read(4);
+    check_read(8);
+    assert(lines[copying_line].first == 12);
+    for (int i = 0; i < others; i++) {
+        check_read(i < 118 ? 996 - i * LINE_SECTORS : 440 - (i - 118) * LINE_SECTORS);
+    }
+    for (int i = 0; i < 2; i++) {
+        for (LBA_t sector = 8; sector < 24; sector++) {
+            check_read(sector);
+        }
+    }
+}
+
+/** With a few lines, each of them is soon the oldest. */
+static void test_few_lines (int count) {
+    line_count = count;
+    __wrap_disk_initialize(0);
+    line_count = count;
+    sector_cache_use_cart_memory(cartridge);
+    for (int i = 0; i < 20000; i++) {
+        LBA_t sector = rand() % 200;
+        for (int j = rand() % 12; j > 0; j--, sector += 1 + rand() % LINE_SECTORS) {
+            check_read(sector);
+        }
+        for (int j = rand() % (count + 4); j > 0; j--) {
+            check_read(600 + rand() % 400);
+        }
+        if (rand() % 3 == 0) {
+            check_read(sector);     // Go on in order
+        }
+        if (rand() % 4 == 0) {
+            background_step();
+        }
+    }
+    line_count = LINE_COUNT;
+}
+
 int main (void) {
     static uint8_t buffer[200 * SECTOR] __attribute__((aligned(16)));
     srand(1);
@@ -71,6 +179,9 @@ int main (void) {
     }
 
     for (int i = 0; i < 300000; i++) {
+        if (rand() % 3 == 0) {
+            background_step();
+        }
         // Mostly a few hot areas, like directories and the FAT.
         LBA_t sector = (rand() % 4) ? (LBA_t)((rand() % 6) * 170 + rand() % 24) : (LBA_t)(rand() % (CARD_SECTORS + 4));
         UINT count = 1 + rand() % ((rand() % 4) ? 3 : 20);
@@ -86,16 +197,41 @@ int main (void) {
 
         if (rand() % 1000 == 0) {
             // A game may have been loaded there in the meantime.
+            sector_cache_use_cart_memory(NULL);
             memset(cartridge, 0xAA, sizeof(cartridge));
             sector_cache_use_cart_memory((rand() % 4) ? cartridge : NULL);
         }
         if (rand() % 20 == 0) {
             count = 1 + rand() % 200;
         }
+        if (rand() % 50 == 0) {
+            // In order, like a directory
+            for (UINT j = 0; j < count + 30; j++) {
+                if (rand() % 4 == 0) {
+                    background_step();
+                }
+                if (rand() % 8 == 0 && sector + j + 5 < CARD_SECTORS) {
+                    // Into the line that is just being copied
+                    memset(buffer, rand(), SECTOR);
+                    fail_writes = rand() % 4 == 0;
+                    __wrap_disk_write(0, buffer, sector + j + rand() % 5, 1);
+                }
+                DRESULT result = __wrap_disk_read(0, buffer, sector + j, 1);
+                assert((result == RES_OK) == readable(sector + j, 1));
+                assert(result != RES_OK || memcmp(buffer, card[sector + j], SECTOR) == 0);
+            }
+        }
         uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer;
         DRESULT result = __wrap_disk_read(0, target, sector, count);
         assert((result == RES_OK) == readable(sector, count));
         assert(result != RES_OK || memcmp(target, card[sector], count * SECTOR) == 0);
+    }
+
+    for (int others = 100; others < 132; others++) {
+        read_copied_line_late(others);
+    }
+    for (int count = 5; count < 12; count++) {
+        test_few_lines(count);
     }
 
     // A card that was swapped must not be served from the old one.
@@ -126,5 +262,16 @@ int main (void) {
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
+
+    // Reads that fail for a moment are tried again.
+    for (int count = 1; count <= 64; count += 63) {
+        __wrap_disk_initialize(0);
+        fail_until_wait = 2;
+        assert(__wrap_disk_read(0, buffer, 200, count) == RES_OK && memcmp(buffer, card[200], count * SECTOR) == 0);
+        __wrap_disk_initialize(0);
+        fail_until_wait = 3;
+        assert(__wrap_disk_read(0, buffer, 200, count) == RES_ERROR);
+        fail_until_wait = 0;
+    }
     return 0;
 }

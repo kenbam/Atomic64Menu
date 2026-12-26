@@ -7,6 +7,7 @@
 #ifndef FLASHCART_SC64_LL_H__
 #define FLASHCART_SC64_LL_H__
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -166,6 +167,32 @@ sc64_error_t sc64_ll_set_config(sc64_cfg_id_t cfg, uint32_t value);
  * @return sc64_error_t Error code.
  */
 sc64_error_t sc64_ll_sd_byte_swap_off(void);
+
+/** @brief State of a read that goes on while the menu does something else. */
+typedef enum {
+    SC64_SD_READ_OK,
+    SC64_SD_READ_RUNNING,
+    SC64_SD_READ_FAILED,
+} sc64_sd_read_t;
+
+/**
+ * @brief Start to read from the SD card into cartridge memory, without waiting for the end.
+ *
+ * Only one command can run at a time. Whoever sends one that doesn't go through sc64_ll has to call
+ * sc64_ll_sd_read_finish() first, or it is ignored.
+ *
+ * @param address PI address in the memory of the SC64.
+ * @param sector First sector on the card.
+ * @param count Number of sectors.
+ * @param byte_swap Swap the bytes of each half word. It is off again when the read is done.
+ */
+sc64_error_t sc64_ll_sd_read_start(void *address, uint32_t sector, uint32_t count, bool byte_swap);
+
+/** @brief Look at the read that was started last. */
+sc64_sd_read_t sc64_ll_sd_read_poll(void);
+
+/** @brief Wait for the read that was started last. Does nothing if there is none, also with another flashcart. */
+sc64_sd_read_t sc64_ll_sd_read_finish(void);
 
 /**
  * @brief Get a persistent SC64 setting value.

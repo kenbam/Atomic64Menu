@@ -4,11 +4,12 @@
 
 #include "host.h"
 #include "libdragon.h"
+#include "menu/library_check.h"
 #include "menu/rom_info.h"
 #include "menu/rom_metadata.h"
 #include "utils/fs.h"
 
-void sound_poll_if_low (void) {}
+bool library_check_is_missing (int game) { return false; }
 
 bool file_has_extensions (char *path, const char *extensions[]) {
     char *ext = strrchr(path, '.');

@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "path.h"
 
@@ -76,6 +77,25 @@ disk_err_t disk_info_load (path_t *path, disk_info_t *disk_info);
  * The rest of the structure is not enough to start the disk.
  */
 disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info);
+
+/** @brief The same in steps, because a disk with damaged copies takes more reads. */
+typedef struct {
+    FILE *file;         /**< NULL once this is done */
+    bool checked;       /**< The first copies are damaged, so look at all of them */
+    bool found;         /**< Only the ID is missing */
+    bool complete;
+    int copy;
+    disk_err_t err;     /**< The result */
+    disk_info_t disk;   /**< With the same fields as after disk_info_load_label() */
+} disk_label_t;
+
+void disk_label_open (disk_label_t *label, path_t *path);
+
+/** @brief Read a few sectors. Returns true when it is done. */
+bool disk_label_poll (disk_label_t *label);
+
+/** @brief Stop early. */
+void disk_label_close (disk_label_t *label);
 
 
 #endif /* DISK_INFO_H__ */

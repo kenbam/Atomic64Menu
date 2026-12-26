@@ -14,8 +14,11 @@
 #include <usb.h>
 
 #include "disk_library.h"
+#include "folder_list.h"
+#include "library_check.h"
 #include "remote.h"
 #include "usb_comm.h"
+#include "utils/config_names.h"
 #include "utils/utils.h"
 
 #define MAX_FILE_SIZE   MiB(4)
@@ -137,7 +140,10 @@ static void command_receive_file (menu_t *menu) {
         return usb_comm_send_error("Couldn't create file\n");
     }
     setbuf(f, NULL);
+    library_check_set_there(path_get(path));
     path_free(path);
+    folder_list_forget();
+    config_names_forget();
 
     while (remaining > 0) {
         int block_size = MIN(remaining, sizeof(data));
