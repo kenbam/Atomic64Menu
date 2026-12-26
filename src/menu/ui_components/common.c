@@ -10,8 +10,12 @@
 #include "../ui_components.h"
 #include "../fonts.h"
 #include "../look.h"
+#include "../time_text.h"
+#include "../ui_clock.h"
 #include "constants.h"
 #include "utils/utils.h"
+
+#define NOTE_TICKS  (10 * UI_CLOCK_RATE)
 
 static bool text_panel_enabled = true;
 static uint8_t text_panel_alpha = 112;
@@ -865,18 +869,44 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
     }
 }
 
+static char note[32];
+static uint32_t note_until;
+
+void ui_components_actions_bar_set_note (const char *text) {
+    snprintf(note, sizeof(note), "%s", text);
+    note_until = 0;
+}
+
+/** Its time begins when it is drawn first. */
+static bool has_note (void) {
+    if (note[0] && note_until == 0) {
+        note_until = ui_clock_ticks() + NOTE_TICKS;
+    }
+    return note[0] && ui_clock_ticks() < note_until;
+}
+
+void ui_components_actions_bar_note_draw (void) {
+    if (look_is_active() && has_note()) {
+        look_draw_note(note);
+    }
+}
+
 void ui_components_actions_bar_clock_draw (time_t now) {
-    char text[32];
-    int longest = MAX(second_line_chars[0], second_line_chars[1]);
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    if (look_is_active()) {
-        if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
-            look_draw_status(text);
-        }
+    bool is_note = has_note();
+    if (!local && !is_note) {
         return;
     }
-    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0
-        && (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
+    char text[32];
+    if (is_note) {
+        snprintf(text, sizeof(text), "%s", note);
+    } else {
+        time_text_date(local, false, text, sizeof(text));
+    }
+    int longest = MAX(second_line_chars[0], second_line_chars[1]);
+    if (look_is_active()) {
+        is_note ? look_draw_note(text) : look_draw_status(text);
+    } else if ((2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }

@@ -6,16 +6,23 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <libdragon.h>
 
+#include "../discover_shelves.h"
+#include "../game_name.h"
+#include "../library_index.h"
+#include "../playtime.h"
 #include "../screensaver.h"
 #include "../sound.h"
 #include "../virtual_pak.h"
 #include "pak_file.h"
 #include "pak_ui.h"
+#include "utils/fs.h"
 #include "views.h"
 
+static const playtime_db_t *playtime;
 static virtual_pak_entry_t *entries;
 static int count;
 static int selected;
@@ -39,9 +46,26 @@ static int find_paks (void) {
     return paks;
 }
 
+/** The game may be gone from the card, but the library and the playtime still know it. */
+static bool find_title (const char *game_id, char *title, size_t size) {
+    int game = discover_find_game("", game_id);
+    if (game >= 0) {
+        snprintf(title, size, "%s", library_index_text(library_index_get(game)->title));
+        return true;
+    }
+    for (uint32_t i = 0; i < playtime->count; i++) {
+        const playtime_entry_t *entry = &playtime->entries[i];
+        if (entry->path && strcmp(entry->game_id, game_id) == 0) {
+            game_name_from_file(file_basename(entry->path), title, size);
+            return true;
+        }
+    }
+    return false;
+}
+
 static void load_list (void) {
     free(entries);
-    count = virtual_pak_list(&entries, pak_ui_progress);
+    count = virtual_pak_list(&entries, find_title, pak_ui_progress);
     if (count < 0) {
         count = 0;
     }
@@ -185,6 +209,7 @@ static void draw_list (void) {
 }
 
 void view_virtual_paks_init (menu_t *menu) {
+    playtime = &menu->playtime;
     message[0] = '\0';
     ask_delete = ask_give_up = try_now = false;
     tried_paks = 0;

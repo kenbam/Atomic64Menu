@@ -17,13 +17,15 @@
 #include "../library_index.h"
 #include "../menu.h"
 #include "../scene3d.h"
+#include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
 #define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
-#define COVER_BYTES         (KiB(32))
+#define COVER_BYTES         (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
+#define OTHER_BYTES         (KiB(160))      // Free even after the covers on the screen
 #define NO_COVER            (1)
 
 typedef struct {
@@ -130,6 +132,10 @@ surface_t *look_cover (int game) {
     return NULL;
 }
 
+bool look_covers_are_loading (void) {
+    return wanted >= 0;
+}
+
 static void load_cover (int game) {
     cover_t *slot = &covers[0];
     for (int i = 0; i < COVERS && slot->image; i++) {
@@ -157,12 +163,18 @@ static void load_cover (int game) {
         if (oldest) {
             browser_grid_cover_free(oldest->image);
             oldest->image = NULL;
+            return;
         }
-        return;
+        if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
+            if (ui_components_boxart_forget_oldest()) {
+                return;
+            }
+            view_load_rom_free_prepared();
+        }
     }
     // The read goes on while the next frame is drawn.
     *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(library_index_text(library_index_get(game)->path)) };
-    if (!slot->image && colors && !cover_pack_is_waiting() && memory_is_free(COVER_BYTES)) {
+    if (!slot->image && colors && cover_pack_is_missing()) {
         colors[game] = NO_COVER;
     }
 }

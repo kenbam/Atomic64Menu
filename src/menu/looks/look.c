@@ -14,6 +14,7 @@
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
+#include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -55,6 +56,7 @@ static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
 static bool is_clock = false;
+static bool is_note = false;
 
 int look_count (void) {
     return sizeof(looks) / sizeof(looks[0]);
@@ -121,7 +123,10 @@ static void load_images (const look_t *look) {
 
 bool look_make_room (void) {
     if (room_made == 0) {
+        ui_components_cover_move_stop();    // Shows a cover of the grid
         browser_grid_clear();
+        view_discover_free_covers();
+        view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
         look_text_free(true);
@@ -138,6 +143,10 @@ bool look_make_room (void) {
         return true;
     }
     return false;
+}
+
+bool look_has_made_room (void) {
+    return room_made > 0;
 }
 
 void look_made_room (void) {
@@ -295,10 +304,14 @@ static void draw_actions (void) {
     int all = measure_actions();
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
-    int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status ? last : status) + 12;
+    int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status && !is_note ? last : status) + 12;
     if (has_status && rows == 1) {
         if (all + status_width > right - left) {
             remove_action("Random");
+            all = measure_actions();
+        }
+        if (is_note && all + status_width > right - left) {
+            remove_action("Tabs");
             all = measure_actions();
         }
         status_width = all + status_width > right - left ? 0 : status_width;
@@ -337,7 +350,7 @@ static void draw_actions (void) {
     }
     action_count = 0;
     status[0] = '\0';
-    has_status = false;
+    has_status = is_note = false;
 }
 
 void look_draw_background (void) {
@@ -348,7 +361,7 @@ void look_draw_background (void) {
     next_screen = LOOK_PLAIN;
     action_count = 0;
     status[0] = '\0';
-    has_status = false;
+    has_status = is_note = false;
     tab_names = NULL;
     canvas_before_show(draw_actions);
     if (look_active->background) {
@@ -578,6 +591,12 @@ void look_draw_status (const char *text) {
         is_clock = true;
         snprintf(status, sizeof(status), "%s", text);
     }
+}
+
+void look_draw_note (const char *text) {
+    snprintf(status, sizeof(status), "%s", text);
+    is_clock = false;
+    has_status = is_note = true;
 }
 
 void look_draw_position (int selected, int count) {
