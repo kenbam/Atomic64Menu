@@ -21,6 +21,7 @@
 #include "library_index.h"
 #include "name_match.h"
 #include "sound.h"
+#include "time_text.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "utils/fs.h"
@@ -472,7 +473,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     snprintf(row->text, sizeof(row->text), "%s", library_index_text(game->title));
     game_name_get_version(file_basename((char *)path), row->note, sizeof(row->note));
     library_index_tell_apart(results[index], false, row->note, sizeof(row->note));
-    ui_components_list_format_date(row->detail, sizeof(row->detail), playtime ? playtime->last_played : 0, menu->current_time);
+    time_text_days_ago(playtime ? playtime->last_played : 0, menu->current_time, row->detail, sizeof(row->detail));
 }
 
 static void draw_text(menu_font_style_t style, rdpq_align_t align, int y, const char *text) {

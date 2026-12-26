@@ -13,6 +13,7 @@
 #include "library_index.h"
 #include "path.h"
 #include "playtime.h"
+#include "time_text.h"
 
 bool browser_entry_is_game (const entry_t *entry) {
     return entry->type == ENTRY_TYPE_ROM || entry->type == ENTRY_TYPE_DISK || entry->type == ENTRY_TYPE_EMULATOR;
@@ -76,7 +77,7 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
         row->game = entry->game;
         game_name_get_version(entry->name, row->note, sizeof(row->note));
         library_index_tell_apart(entry->game, !entry->path, row->note, sizeof(row->note));
-        ui_components_list_format_date(row->detail, sizeof(row->detail), entry->last_played, menu->current_time);
+        time_text_days_ago(entry->last_played, menu->current_time, row->detail, sizeof(row->detail));
     } else if (entry->type == ENTRY_TYPE_DIR) {
         strcpy(row->detail, "Folder");
     } else if (entry->type == ENTRY_TYPE_PLAYLIST) {

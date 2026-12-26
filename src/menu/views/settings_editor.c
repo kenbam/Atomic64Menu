@@ -9,6 +9,7 @@
 #include "../look.h"
 #include "../settings.h"
 #include "../path.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -641,9 +642,13 @@ static void open_clock (menu_t *menu, void *arg) {
 }
 
 static const char *get_clock (menu_t *menu) {
-    static char text[24];
+    static char text[32];
     struct tm *now = menu->current_time >= 0 ? localtime(&menu->current_time) : NULL;
-    return now && strftime(text, sizeof(text), "%b %d, %I:%M %p", now) > 0 ? text : "No clock";
+    if (!now) {
+        return "No clock";
+    }
+    time_text_date(now, false, text, sizeof(text));
+    return text;
 }
 
 static const char *get_background (menu_t *menu) {

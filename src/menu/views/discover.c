@@ -4,6 +4,7 @@
  * @ingroup view
  */
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 #include "../look.h"
 #include "../sound.h"
 #include "../start_menu.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -431,23 +433,11 @@ static void format_played (char *out, size_t size, const played_t *game, time_t 
         snprintf(out, size, "Not played yet");
         return;
     }
-    unsigned long minutes = game->seconds / 60;
-    int length = minutes >= 60
-        ? snprintf(out, size, "Played %luh %02lum", minutes / 60, minutes % 60)
-        : snprintf(out, size, "%s %lum", game->seconds < DISCOVER_PLAYED_SECONDS ? "Tried for" : "Played", minutes);
-    long days = (now - game->last_played) / (24 * 60 * 60);
-    if (game->last_played == 0 || now < game->last_played || length >= (int)size) {
-        return;
-    }
-    if (days < 1) {
-        snprintf(out + length, size - length, ", today");
-    } else if (days < 14) {
-        snprintf(out + length, size - length, ", %ldd ago", days);
-    } else if (days < 60) {
-        snprintf(out + length, size - length, ", %ldw ago", days / 7);
-    } else {
-        snprintf(out + length, size - length, ", %ldmo ago", days / 30);
-    }
+    char length[24], day[24];
+    time_text_duration(game->seconds, length, sizeof(length));
+    time_text_days_ago(game->last_played, now, day, sizeof(day));
+    day[0] = tolower((unsigned char)day[0]);
+    snprintf(out, size, "%s %s%s%s", game->seconds < DISCOVER_PLAYED_SECONDS ? "Tried for" : "Played", length, now > 0 && day[0] ? ", " : "", now > 0 ? day : "");
 }
 
 /** A line with a gray text at the right, and the space that is left for another one. */

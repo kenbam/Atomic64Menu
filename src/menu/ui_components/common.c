@@ -10,6 +10,7 @@
 #include "../ui_components.h"
 #include "../fonts.h"
 #include "../look.h"
+#include "../time_text.h"
 #include "constants.h"
 #include "utils/utils.h"
 
@@ -827,17 +828,16 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 }
 
 void ui_components_actions_bar_clock_draw (time_t now) {
-    char text[32];
-    int longest = MAX(second_line_chars[0], second_line_chars[1]);
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    if (look_is_active()) {
-        if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
-            look_draw_status(text);
-        }
+    if (!local) {
         return;
     }
-    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0
-        && (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
+    char text[32];
+    time_text_date(local, false, text, sizeof(text));
+    int longest = MAX(second_line_chars[0], second_line_chars[1]);
+    if (look_is_active()) {
+        look_draw_status(text);
+    } else if ((2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }

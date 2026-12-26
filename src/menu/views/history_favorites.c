@@ -12,6 +12,7 @@
 #include "../playtime.h"
 #include "../sound.h"
 #include "../start_menu.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -278,17 +279,6 @@ static void get_title(const game_t *game, char *out, size_t size) {
     }
 }
 
-static void format_duration(char *out, size_t size, uint64_t seconds) {
-    unsigned minutes = seconds / 60;
-    if (minutes >= 60) {
-        snprintf(out, size, "%uh %02um", minutes / 60, minutes % 60);
-    } else if (minutes > 0) {
-        snprintf(out, size, "%um", minutes);
-    } else {
-        snprintf(out, size, "%us", (unsigned)seconds);
-    }
-}
-
 static void get_row(void *arg, int index, list_row_t *row) {
     menu_t *menu = arg;
     const game_t *game = &games[index];
@@ -297,11 +287,11 @@ static void get_row(void *arg, int index, list_row_t *row) {
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
-        format_duration(row->detail, sizeof(row->detail), game->playtime->total_seconds);
+        time_text_duration(game->playtime->total_seconds, row->detail, sizeof(row->detail));
         row->detail_style = STL_DEFAULT;
         row->bar = (float)game->playtime->total_seconds / (float)games[0].playtime->total_seconds;
     } else if (game->playtime) {
-        ui_components_list_format_date(row->detail, sizeof(row->detail), game->playtime->last_played, menu->current_time);
+        time_text_days_ago(game->playtime->last_played, menu->current_time, row->detail, sizeof(row->detail));
     }
 }
 

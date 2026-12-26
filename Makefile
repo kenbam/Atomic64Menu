@@ -83,6 +83,7 @@ SRCS = \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/game_type.c \
+	menu/time_text.c \
 	menu/hdmi.c \
 	menu/image_bands.c \
 	menu/library_check.c \

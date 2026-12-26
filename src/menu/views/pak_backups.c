@@ -13,6 +13,7 @@
 #include "../pak_backup.h"
 #include "../pak_file_name.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "pak_file.h"
 #include "pak_ui.h"
 #include "views.h"
@@ -64,9 +65,7 @@ static void row (int index, char *left, size_t left_size, char *right, size_t ri
     struct tm when;
     pak_file_name_split(backup->name, left, left_size, &when);
     if (when.tm_mday > 0) {
-        size_t length = strftime(right, right_size, "%b ", &when);
-        snprintf(right + length, right_size - length, "%d, %d:%02d %s", when.tm_mday,
-            ((when.tm_hour + 11) % 12) + 1, when.tm_min, when.tm_hour < 12 ? "AM" : "PM");
+        time_text_date(&when, false, right, right_size);
         strlcat(left, backup->is_note ? ", one save" : "", left_size);
     } else {
         snprintf(right, right_size, "%s", backup->is_note ? "one save" : "whole pak");

@@ -3,6 +3,7 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "../virtual_pak.h"
 #include "pak_ui.h"
 #include "views.h"
@@ -19,6 +20,7 @@ static cart_load_emu_type_t emu_type;
 static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool has_older_saves;
+static char played[96];
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
     switch (emulator_info) {
@@ -39,6 +41,16 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
     }
 }
 
+
+static void write_played (menu_t *menu, const char *path) {
+    const playtime_entry_t *entry = playtime_get_if_cached(&menu->playtime, path);
+    time_text_last_played(entry ? entry->last_played : 0, menu->current_time, played, sizeof(played));
+    if (entry && entry->total_seconds > 0) {
+        char total[24];
+        time_text_duration(entry->total_seconds, total, sizeof(total));
+        snprintf(played + strlen(played), sizeof(played) - strlen(played), "\n%s total", total);
+    }
+}
 
 static void process (menu_t *menu) {
     if (menu->actions.enter) {
@@ -70,8 +82,8 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "%s game",
-            format_emulator_name(emu_type)
+            "%s game\n\n%s",
+            format_emulator_name(emu_type), played
         );
 
         ui_components_actions_bar_text_draw(
@@ -154,6 +166,7 @@ void view_load_emulator_init (menu_t *menu) {
     }
 
     game_name_from_file(file_basename(path), title, sizeof(title));
+    write_played(menu, path);
 
     save_history_t history;
     has_older_saves = cart_load_get_emulator_save(menu, emu_type, &game_save) && save_history_list(&game_save, &history);

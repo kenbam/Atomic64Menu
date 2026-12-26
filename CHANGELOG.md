@@ -32,6 +32,7 @@ built from latest commit on main branch.
 - **Settings and menus**
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
+	- Dates and times look the same on every screen, like "Dec 5, 4:03 AM" and "1 h 40 min".
 	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
 	- A manual opens on the page where it was closed.

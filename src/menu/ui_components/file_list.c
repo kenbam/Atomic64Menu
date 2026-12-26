@@ -32,27 +32,6 @@ void ui_components_set_selected_row_shimmer(bool enabled) {
     selected_row_shimmer_enabled = enabled;
 }
 
-void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_t now) {
-    if (date <= 0) {
-        out[0] = '\0';
-        return;
-    }
-    if (now <= 0) {
-        snprintf(out, size, "Played");
-        return;
-    }
-    int days = now > date ? (now - date) / (24 * 60 * 60) : 0;
-    if (days < 1) {
-        snprintf(out, size, "Today");
-    } else if (days < 14) {
-        snprintf(out, size, "%dd ago", days);
-    } else if (days < 60) {
-        snprintf(out, size, "%dw ago", days / 7);
-    } else {
-        snprintf(out, size, "%dmo ago", days / 30);
-    }
-}
-
 static int count_chars(const char *text) {
     int count = 0;
     for (; *text; text++) {
