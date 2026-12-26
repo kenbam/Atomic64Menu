@@ -20,3 +20,6 @@ gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefin
     -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
 "$out/test_read_to_cart"
 echo "ok test_read_to_cart"
+
+python3 tests/host/test_make_library_index.py
+echo "ok test_make_library_index"

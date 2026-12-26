@@ -119,6 +119,18 @@ def encode(rows):
     return width, height, bytes(out)
 
 
+def read_header(path):
+    """Returns game code, title and check code of a ROM in any byte order."""
+    with open(path, 'rb') as f:
+        header = bytearray(f.read(64).ljust(64, b'\0'))
+    if header[:4] == b'\x37\x80\x40\x12':
+        header[0::2], header[1::2] = header[1::2], header[0::2]
+    elif header[:4] == b'\x40\x12\x37\x80':
+        header[0::4], header[1::4], header[2::4], header[3::4] = header[3::4], header[2::4], header[1::4], header[0::4]
+    title = header[0x20:0x34].split(b'\0')[0].decode('latin1')
+    return header[0x3B:0x3F].decode('latin1'), title, header[0x10:0x18].hex().upper()
+
+
 class Card:
     def __init__(self, roots):
         self.roots = roots      # The first one wins
@@ -160,14 +172,8 @@ class Card:
             return self.load(named)
         if path.lower().endswith(('.ndd', '.d64')):
             return None
-        with open(path, 'rb') as f:
-            header = bytearray(f.read(64))
-        if header[:4] == b'\x37\x80\x40\x12':
-            header[0::2], header[1::2] = header[1::2], header[0::2]
-        elif header[:4] == b'\x40\x12\x37\x80':
-            header[0::4], header[1::4], header[2::4], header[3::4] = header[3::4], header[2::4], header[1::4], header[0::4]
-        code, title = header[0x3B:0x3F].decode('latin1'), header[0x20:0x34].split(b'\0')[0].decode('latin1')
-        own = 'menu/metadata/rom/' + header[0x10:0x18].hex().upper()
+        code, title, check_code = read_header(path)
+        own = 'menu/metadata/rom/' + check_code
         directory = own if self.find(own) else self.directory(code, title)
         if not directory:
             return None

@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Makes the index of a small card and checks what is in it."""
+import os
+import struct
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'library'))
+import make_library_index as tool   # noqa: E402
+
+META = '[meta]\nname = {}\nshort-desc = {}\nrelease-year = 1997\ngenre = {}\nplayers = {}\ndeveloper = {}\nseries = {}\n'
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(data if isinstance(data, bytes) else data.encode())
+
+
+def rom(code, check_code, order='big'):
+    data = bytearray(64)
+    data[:4] = b'\x80\x37\x12\x40'
+    data[0x10:0x18] = struct.pack('>Q', check_code)
+    data[0x3B:0x3F] = code
+    if order == 'swapped':
+        data[0::2], data[1::2] = data[1::2], data[0::2]
+    return bytes(data)
+
+
+def read(data):
+    magic, count, text_size, checksum = tool.HEADER.unpack_from(data)
+    assert magic == tool.MAGIC and len(data) == 16 + 64 * count + text_size
+    texts = data[16 + 64 * count:]
+    text = lambda offset: texts[offset:texts.index(b'\0', offset)].decode()  # noqa: E731
+    games = {}
+    keys = []
+    for i in range(count):
+        f = tool.RECORD.unpack_from(data, 16 + 64 * i)
+        keys.append(f[0])
+        games[text(f[2])] = dict(index=i, check_code=f[1], title=text(f[3]), hook=text(f[4]), genres=text(f[5]), developer=text(f[6]),
+                                 year=f[7], best=f[8], code=f[9], players=f[10:12], suggest=f[12], disk=f[13], similar=f[14:])
+    assert keys == sorted(keys)
+    return games
+
+
+with tempfile.TemporaryDirectory() as root:
+    card, overlay = os.path.join(root, 'card'), os.path.join(root, 'overlay')
+    write(f'{card}/USA/Kart (USA).z64', rom(b'NKTE', 1))
+    write(f'{card}/EU/Karting (Europe).n64', rom(b'NKTP', 2, 'swapped'))
+    write(f'{card}/USA/Kart 2.z64', rom(b'NK2E', 3))
+    write(f'{card}/USA/Puzzle.z64', rom(b'NPZE', 4))
+    write(f'{card}/JP/Text (Japan).z64', rom(b'NTXJ', 5))
+    write(f'{card}/N64 - Aftermarket/Kart_Hack (v1).z64', rom(b'NKTE', 6))
+    write(f'{card}/Disk (Japan).ndd', bytes(tool.DISK_CODE_OFFSET) + b'DMPJ')
+    write(f'{card}/short.z64', b'')
+    write(f'{card}/sc64menu.n64', b'')
+    write(f'{card}/menu/skipped.z64', b'')
+    write(f'{card}/menu/metadata/N/K/T/E/metadata.ini', META.format('Old', 'Old', 'Old', '1', 'Old', ''))
+    write(f'{overlay}/menu/metadata/N/K/T/E/metadata.ini', META.format('Kart é', 'Fast.', 'Driving,Racing', '1-4', 'Rare', 'Kart'))
+    write(f'{card}/menu/metadata/N/K/2/E/metadata.ini', META.format('Kart 2', 'Faster.', 'Driving,Racing', '2', 'Rare', 'Kart'))
+    write(f'{card}/menu/metadata/N/P/Z/metadata.ini', META.format('Puzzle', '', 'Puzzle', '1-2', 'Rare', ''))
+    write(f'{card}/menu/metadata/N/T/X/J/metadata.ini', META.format('Text', '', 'Puzzle', '1', '', ''))
+    write(f'{card}/Fun/Best.m3u', '\ufeff# best\nsd:/eu/karting (Europe).n64\n#EXT\n/USA/Puzzle.z64\r\nsd:/gone.z64\n')
+    write(f'{card}/Genres/All.m3u', 'sd:/USA/Kart 2.z64\n')
+
+    games = read(tool.write_index(*tool.build(card, [overlay])))
+    assert len(games) == 8, games.keys()
+    kart, europe, hack = games['USA/Kart (USA).z64'], games['EU/Karting (Europe).n64'], games['N64 - Aftermarket/Kart_Hack (v1).z64']
+    assert (kart['title'], kart['hook'], kart['genres'], kart['developer']) == ('Kart é', 'Fast.', 'Racing', 'Rare')
+    assert (kart['year'], kart['code'], kart['check_code'], kart['players']) == (1997, b'NKTE', 1, (1, 4))
+    # The European version belongs to the American one, a hack does not.
+    assert europe['best'] == kart['index'] == kart['best'] and europe['check_code'] == 2
+    assert hack['best'] == hack['index'] and hack['title'] == 'Kart Hack' and hack['players'] == (1, 4)
+    # Games in a good playlist are suggested more, whatever version it lists. Japanese ones and unknown files are not.
+    assert kart['suggest'] > games['USA/Kart 2.z64']['suggest'] > 0
+    assert games['JP/Text (Japan).z64']['suggest'] == games['short.z64']['suggest'] == games['Disk (Japan).ndd']['suggest'] == 0
+    assert games['Disk (Japan).ndd']['disk'] == 1 and games['Disk (Japan).ndd']['code'] == b'DMPJ'
+    assert games['USA/Kart 2.z64']['index'] in kart['similar'] and europe['similar'] == kart['similar']
