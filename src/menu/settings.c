@@ -64,8 +64,10 @@ void settings_init (char *path) {
 }
 
 #define SAVE_DELAY_US   (1000000)
+#define SAVE_LATEST_US  (5000000)
 
 static bool save_pending = false;
+static uint64_t first_change_us;
 static uint64_t last_change_us;
 
 /** The file is there but could not be read, so it must not be replaced with defaults. */
@@ -178,12 +180,19 @@ void settings_load (settings_t *settings) {
 }
 
 void settings_save_soon (void) {
-    save_pending = true;
     last_change_us = get_ticks_us();
+    if (!save_pending) {
+        first_change_us = last_change_us;
+    }
+    save_pending = true;
 }
 
-void settings_poll (settings_t *settings, bool now) {
-    if (save_pending && (now || get_ticks_us() - last_change_us > SAVE_DELAY_US)) {
+void settings_poll (settings_t *settings, bool busy, bool now) {
+    if (busy) {
+        last_change_us = get_ticks_us();
+    }
+    uint64_t time = get_ticks_us();
+    if (save_pending && (now || time - last_change_us > SAVE_DELAY_US || time - first_change_us > SAVE_LATEST_US)) {
         settings_save(settings);
     }
 }

@@ -221,6 +221,7 @@ static void load_default_font (char *custom_font_path) {
     }
 
     default_font = rdpq_font_load(font_path);
+    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF) }));
     fonts_set_theme(0);
 
     rdpq_text_register_font(FNT_DEFAULT, default_font);

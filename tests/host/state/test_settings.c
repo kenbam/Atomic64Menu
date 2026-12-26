@@ -43,7 +43,7 @@ int main (void) {
     reset_type = RESET_COLD;
     settings_load(&settings);
     CHECK(settings.tonight_players == 0);
-    settings_poll(&settings, true);
+    settings_poll(&settings, false, true);
     reset_type = RESET_WARM;
     settings_load(&settings);
     CHECK(settings.tonight_players == 0);
@@ -53,23 +53,42 @@ int main (void) {
     settings.screensaver_wait_seconds = 60;
     settings_save_soon();
     now_us += 900000;
-    settings_poll(&settings, false);
+    settings_poll(&settings, false, false);
     settings.screensaver_wait_seconds = 300;
     settings.soundfx_enabled = !settings.soundfx_enabled;
     settings_save_soon();
     now_us += 900000;
-    settings_poll(&settings, false);
+    settings_poll(&settings, false, false);
     CHECK(file_is("config.ini", before));
     now_us += 200000;
-    settings_poll(&settings, false);
+    settings_poll(&settings, true, false);
+    now_us += 900000;
+    settings_poll(&settings, false, false);
+    CHECK(file_is("config.ini", before));
+    now_us += 200000;
+    settings_poll(&settings, false, false);
     char *after = read_file("config.ini");
+    // Someone who never stops pressing buttons
+    settings.screensaver_wait_seconds = 90;
+    settings_save_soon();
+    for (int i = 0; i < 49; i++) {
+        now_us += 100000;
+        settings_poll(&settings, true, false);
+    }
+    CHECK(file_is("config.ini", after));
+    now_us += 200000;
+    settings_poll(&settings, true, false);
+    CHECK(!file_is("config.ini", after));
+    settings.screensaver_wait_seconds = 300;
+    settings_save(&settings);
+    CHECK(file_is("config.ini", after));
     CHECK(strcmp(before, after) != 0);
     settings.soundfx_enabled = !settings.soundfx_enabled;
     settings_save_soon();
-    settings_poll(&settings, true);
+    settings_poll(&settings, false, true);
     CHECK(file_is("config.ini", before));
     remove("config.ini");
-    settings_poll(&settings, true);
+    settings_poll(&settings, false, true);
     CHECK(!file_exists("config.ini"));
     write_file("config.ini", before);
     free(before);

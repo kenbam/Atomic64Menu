@@ -35,6 +35,7 @@ typedef enum {
     STL_RED,         /**< Red font style */
     STL_GRAY,        /**< Gray font style */
     STL_DARK,        /**< Dark text on something bright. Only looks have it, and more colors after it. */
+    STL_INK = 15,    /**< Dark on light labels, the same in all themes. The numbers between are for other colors. */
 } menu_font_style_t;
 
 /**
