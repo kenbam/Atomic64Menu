@@ -72,6 +72,7 @@ static void cover_free(void *arg) {
 
 void browser_grid_cover_free(surface_t *cover) {
     if (cover) {
+        cover_pack_wait(cover);
         // The frame that was just queued may still draw it.
         rdpq_call_deferred(cover_free, cover);
     }
@@ -315,6 +316,7 @@ void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const 
     int x1 = x0 + width;
     int y1 = y0 + height;
     if (cover) {
+        cover_pack_wait(cover);
         rdpq_mode_push();
             rdpq_set_mode_copy(false);
             rdpq_tex_blit(cover, x0 + (width - cover->width) / 2, y0 + (height - cover->height) / 2, NULL);
@@ -450,6 +452,7 @@ void browser_grid_draw(menu_t *menu) {
     rdpq_set_scissor(0, 0, screen_w, screen_h);
 
     if (moving) {
+        cover_pack_wait(moving);
         ui_components_image_draw_scaled(moving, selected_area);
     }
 }

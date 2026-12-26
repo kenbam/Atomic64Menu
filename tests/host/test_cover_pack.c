@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -13,6 +14,21 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
     return fread((uint8_t *)image->buffer + offset, 1, size, f) == size;
 }
 #define NATIVE_IMAGE_H__
+
+static uint8_t transfer_memory[64 * 1024];
+static bool has_transfer_memory = false;
+
+void *sector_cache_get_transfer_memory(void) {
+    return has_transfer_memory ? transfer_memory : NULL;
+}
+
+static void dma_read_raw_async(void *ram_address, uintptr_t pi_address, unsigned long length) {
+    memcpy(ram_address, (void *)pi_address, length);
+}
+
+static void dma_wait(void) {
+}
+
 #include "menu/path.c"
 #include "utils/fs.c"
 #include "cover_pack.c"
@@ -67,8 +83,9 @@ int main(void) {
 
     write_pack(PACK_MAGIC, COUNT, 8);
     reopen();
-    for (int i = 0; i < COUNT; i++) {
-        assert(load(PATHS[i]) == i + 1);
+    for (int i = 0; i < 2 * COUNT; i++) {
+        has_transfer_memory = i >= COUNT;
+        assert(load(PATHS[i % COUNT]) == i % COUNT + 1);
     }
     assert(load("sd:/n64 - usa/f-zero x (usa).Z64") == 1);
     assert(load("/other.z64") == 0);
