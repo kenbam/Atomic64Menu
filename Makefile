@@ -217,7 +217,14 @@ OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
 
+# The source of libdragon that is installed. A release (-DNDEBUG) only builds with the right one.
 LIBDRAGON_DIR ?= libdragon
+ifneq ($(findstring NDEBUG,$(FLAGS)),)
+$(OBJS): | check-libdragon
+check-libdragon:
+	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
+.PHONY: check-libdragon
+endif
 ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
 OBJS += $(BUILD_DIR)/menu/font_start_check.o
 $(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
