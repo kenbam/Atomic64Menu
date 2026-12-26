@@ -417,6 +417,16 @@ static int find_copy (const folder_t *folder, uint32_t checksum, size_t size) {
     return -1;
 }
 
+/** Tell if a put-back that was stopped may need the copy. */
+static bool is_marked (const folder_t *folder, const save_copy_t *copy) {
+    for (int i = 0; i < folder->marker_count; i++) {
+        if (folder->markers[i].target == copy->checksum || folder->markers[i].other == copy->checksum) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Returns false if the contents are not what the name says. */
 static bool read_copy_contents (const folder_t *folder, const save_copy_t *copy, contents_t *contents) {
     char path[COPY_PATH_LENGTH];
@@ -495,9 +505,15 @@ static bool keep_contents (const game_save_t *save, folder_t *folder, size_t siz
         return false;
     }
     // The old copies only go after the new one was read back.
-    int count = history->count + 1;
+    int count = 1;
+    for (int i = 0; i < history->count; i++) {
+        count += !is_marked(folder, &history->copies[i]);
+    }
     for (int i = history->count - 1; i >= 0; i--) {
         const save_copy_t *copy = &history->copies[i];
+        if (i != known && is_marked(folder, copy)) {
+            continue;
+        }
         if (i == known || (count > SAVE_HISTORY_COPIES && (!in_use || strcmp(copy->name, in_use->name) != 0))) {
             char path[COPY_PATH_LENGTH];
             get_copy_path(folder->path, copy->name, path);

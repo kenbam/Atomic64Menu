@@ -501,6 +501,20 @@ static void test_unfinished_folders (void) {
     set_game("./games/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
     CHECK(keep(NOW) && is_save(game.path, 1, SIZE) && find_marker(marker) == 0);
 
+    // The other game is played a lot. The two copies stay, and 8 of the others.
+    stop_put_back(3, marker);
+    mix(1, 3);
+    set_game("./games/other/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
+    for (int seed = 60; seed < 80; seed++) {
+        play(seed);
+        CHECK(keep(NOW));
+    }
+    CHECK(count_files(get_folder()) == 8 + 2 + 1 && save_history_list(&game, &history) && is_save(get_copy(7), 72, SIZE));
+    set_game("./games/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
+    CHECK(keep(NOW) && is_save(game.path, 1, SIZE) && find_marker(marker) == 0);
+    play(90);
+    CHECK(keep(NOW) && count_files(get_folder()) == 8);
+
     // The game was moved after the power cut.
     stop_put_back(3, marker);
     mix(1, 3);
