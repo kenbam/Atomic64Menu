@@ -326,6 +326,19 @@ void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, 
     bookkeeping_save(bookkeeping);
 }
 
+int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *primary_path, const char *game_id) {
+    for (int i = 0; i < FAVORITES_COUNT; i++) {
+        const bookkeeping_item_t *item = &bookkeeping->favorite_items[i];
+        if (item->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY) {
+            continue;
+        }
+        if ((game_id[0] && strcmp(item->game_id, game_id) == 0) || path_are_match(item->primary_path, (path_t *)primary_path)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 /**
  * @brief Remove an item from the bookkeeping favorites.
  * 

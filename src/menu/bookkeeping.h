@@ -76,6 +76,16 @@ void bookkeeping_history_add(bookkeeping_t *bookkeeping, path_t *primary_path, p
 void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, path_t *secondary_path, bookkeeping_item_types_t type);
 
 /**
+ * @brief Find a favorite. Never reads the SD card.
+ *
+ * @param bookkeeping Pointer to the bookkeeping structure.
+ * @param primary_path The path of the game or disk.
+ * @param game_id Stable ID of the game, or an empty string. Finds copies of the same game too.
+ * @return int The index of the favorite, or -1.
+ */
+int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *primary_path, const char *game_id);
+
+/**
  * @brief Remove a ROM from the favorites.
  * 
  * @param bookkeeping The bookkeeping structure.

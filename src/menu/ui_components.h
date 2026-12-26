@@ -178,6 +178,15 @@ void ui_components_seekbar_draw(float progress);
 void ui_components_loader_draw(float progress, const char *msg);
 
 /**
+ * @brief Draw the cartridge of a game, sliding into the console while it loads.
+ *
+ * @param progress Progress from 0.0 to 1.0.
+ * @param title Text below it, on one line.
+ * @param label Picture on the cartridge, or NULL.
+ */
+void ui_components_launch_draw(float progress, const char *title, surface_t *label);
+
+/**
  * @brief Draw a scrollbar component.
  * 
  * @param x Starting x-coordinate.
@@ -258,6 +267,13 @@ void ui_components_text_draw_in_region(const ui_region_t *region, menu_font_styl
  * @param ... Additional arguments for the format string.
  */
 void ui_components_main_text_draw(menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
+
+/**
+ * @brief Draw the title of a screen on one line. A name that is too long is cut.
+ *
+ * @param text The title.
+ */
+void ui_components_title_draw(const char *text);
 
 /**
  * @brief Draw the actions bar text component.
@@ -365,6 +381,7 @@ typedef struct component_context_menu {
     bool hide_pending; /**< Flag to indicate if hiding is pending */
     struct component_context_menu *parent; /**< Pointer to the parent context menu */
     struct component_context_menu *submenu; /**< Pointer to the submenu */
+    const char *title; /**< Shown above the rows if it is not NULL. A submenu gets the text of its row. */
     int (*get_default_selection)(menu_t *menu); /**< Optional function to get the default selected row */
     struct {
         const char *text; /**< Text of the menu item */
