@@ -386,7 +386,8 @@ static void scan_metadata_images(menu_t *menu) {
         }
 
         for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = (found_mask & (1u << i)) != 0;
+            metadata_image_available[i] = (found_mask & (1u << i)) != 0
+                || ui_components_boxart_find_packed(menu->storage_prefix, path_get(path), metadata_image_filename_cache[i], NULL) == FILE_FOUND;
         }
     } else {
         // No directory exists, mark all images as unavailable

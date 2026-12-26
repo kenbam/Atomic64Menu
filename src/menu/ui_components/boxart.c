@@ -286,6 +286,12 @@ static int get_packed_picture (file_image_type_t view) {
     }
 }
 
+file_state_t ui_components_boxart_find_packed (const char *storage_prefix, const char *directory, file_image_type_t view, box_pack_entry_t *entry) {
+    int picture = get_packed_picture(view);
+    box_pack_entry_t found;
+    return picture < 0 ? FILE_MISSING : box_pack_find(storage_prefix, directory, picture, entry ? entry : &found);
+}
+
 static const char *image_file_name (file_image_type_t view) {
     switch (view) {
         case IMAGE_GAMEPAK_FRONT: return "gamepak_front.png";
@@ -496,9 +502,8 @@ component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint6
 
     file_state_t state = b->is_scan ? FILE_MISSING : file_get_state(b->path, NULL);
     bool exists = state == FILE_FOUND || (!b->is_scan && native_image_sidecar_exists(b->path, NATIVE_SIDECAR));
-    int picture = get_packed_picture(current_image_view);
-    if (!exists && state != FILE_ERROR && picture >= 0) {
-        state = box_pack_find(storage_prefix, directory, picture, &b->packed);
+    if (!exists && state != FILE_ERROR) {
+        state = ui_components_boxart_find_packed(storage_prefix, directory, current_image_view, &b->packed);
         b->is_packed = exists = state == FILE_FOUND;
     }
     free(directory);

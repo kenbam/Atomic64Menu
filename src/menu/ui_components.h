@@ -487,6 +487,14 @@ typedef struct component_boxart {
 } component_boxart_t;
 
 /**
+ * @brief Look for an image in the pack of boxes, see box_pack.h.
+ *
+ * @param directory The one with the images of the game
+ * @param entry Only valid after FILE_FOUND, may be NULL
+ */
+file_state_t ui_components_boxart_find_packed(const char *storage_prefix, const char *directory, file_image_type_t view, box_pack_entry_t *entry);
+
+/**
  * @brief Find the box art of a game and start loading it.
  * 
  * @param storage_prefix Prefix for the storage location.
