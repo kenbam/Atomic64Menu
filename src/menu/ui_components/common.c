@@ -272,6 +272,9 @@ void ui_components_set_theme(int theme_id) {
         theme_id = 0;
     }
     active_theme_id = theme_id;
+    if (look_is_active()) {
+        return;     // It has its own colors, also in a playlist with a theme.
+    }
     active_theme = ui_theme_palettes[theme_id];
     fonts_set_theme(theme_id);
     canvas_forget();

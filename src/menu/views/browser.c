@@ -2825,10 +2825,13 @@ static void draw_letter (menu_t *menu, int top) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    if (!browser_search_is_active() && !view_browser_is_grid(menu) && menu->browser.entries > 0) {
-        look_begin_screen(LOOK_LIST);
-        if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
-            look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name);
+    bool use_grid = view_browser_is_grid(menu);
+    if (!browser_search_is_active()) {
+        look_begin_screen(use_grid ? LOOK_GRID : LOOK_LIST);
+        if (!use_grid && menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
+            char *path = browser_entry_path(menu, menu->browser.selected);
+            look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name, path ? folder_list_get_count(path) : -1);
+            free(path);
         }
     }
     ui_components_background_draw();
@@ -2853,8 +2856,6 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
-    bool use_grid = view_browser_is_grid(menu);
-
     if (browser_search_is_active()) {
         browser_search_draw(menu);
     }
@@ -2862,10 +2863,10 @@ static void draw (menu_t *menu, surface_t *d) {
     if (!browser_search_is_active() && use_grid) {
         browser_grid_list_t grid = get_grid(menu);
         browser_grid_draw(&grid);
-        draw_letter(menu, 24);     // Below the name
+        draw_letter(menu, look_is_screen(LOOK_GRID) ? 0 : 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
-            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", get_empty_text(menu));
+            ui_components_list_draw_empty(get_empty_text(menu));
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
         draw_letter(menu, 0);

@@ -12,11 +12,13 @@
 #include "../game_viewer.h"
 #include "../launch_scene.h"
 #include "../library_index.h"
+#include "../look.h"
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
 #include "../screensaver.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "boot/boot.h"
 #include "flashcart/sector_cache.h"
@@ -61,6 +63,10 @@ static bool has_other_game;
 static path_t *set[DISK_SET_MAX - 1];   // The disks after this one
 static int set_count;
 static bool search_done;                // Everything on the card is known
+
+static int button_selected;             // On the page of a look
+static bool shows_text;                 // All about the disk, in place of that page
+static component_rect_t art_area;       // On that page
 
 static bookkeeping_item_t *moved_item;  // History or favorite with the old path of the disk
 
@@ -330,7 +336,15 @@ static void prepare (menu_t *menu) {
 }
 
 
+/** What is missing needs more text than there is room for on the page of a look. */
+static bool has_buttons (void) {
+    return look_is_active() && !shows_text && !problem[0] && step != STEP_FIND_DISK;
+}
+
 static component_rect_t get_art_area (void) {
+    if (has_buttons()) {
+        return art_area;
+    }
     if (!boxart || !boxart->image) {
         return (component_rect_t) { 0 };
     }
@@ -354,7 +368,37 @@ static void request_start (void) {
     }
 }
 
+/** Returns true if there was nothing else to do. */
+static bool process_buttons (menu_t *menu) {
+    if (shows_text) {
+        if (menu->actions.back) {
+            shows_text = false;
+            sound_play_effect(SFX_EXIT);
+        }
+        return menu->actions.back;
+    }
+    if (!has_buttons()) {
+        return false;
+    }
+    if (menu->actions.go_up || menu->actions.go_down) {
+        if (button_selected != menu->actions.go_down) {
+            button_selected = menu->actions.go_down;
+            sound_play_effect(SFX_CURSOR);
+        }
+        return true;
+    }
+    if (menu->actions.enter && button_selected == 1) {
+        shows_text = true;
+        sound_play_effect(SFX_ENTER);
+        return true;
+    }
+    return false;
+}
+
 static void process (menu_t *menu) {
+    if (!load_failure_is_shown() && process_buttons(menu)) {
+        return;
+    }
     if (load_failure_is_shown()) {
         start_requested = load_failure_process(menu) == LOAD_FAILURE_RETRY;
         return;
@@ -417,16 +461,52 @@ static void append_status (char *text, size_t size) {
     append(text, size, "^%02X\n\n", STL_DEFAULT);
 }
 
+static const char *get_disk_kind (void) {
+    return disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" : disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk";
+}
+
+static void draw_buttons (menu_t *menu) {
+    static const char *const buttons[] = { "Play", "About this disk" };
+    const playtime_entry_t *played = playtime_get_if_cached(&menu->playtime, path_get(menu->load.disk_path));
+    char total[40] = "", time[24];
+    bool was_played = played && played->total_seconds > 0;
+    if (was_played) {
+        time_text_duration(played->total_seconds, time, sizeof(time));
+        snprintf(total, sizeof(total), "Played %s", time);
+    }
+    art_area = look_draw_game(&(look_game_t) {
+        .game = -1,
+        .title = disk_title,
+        .genre = "64DD",
+        .played = total,
+        .sessions = was_played ? NULL : "",
+        .is_favorite = is_favorite,
+        .chosen = step == STEP_READY ? get_disk_kind() : get_waiting_text(),
+        .text = disk_description,
+        .art = boxart ? boxart->image : NULL,
+        .buttons = buttons,
+        .button_count = 2,
+        .button_selected = button_selected,
+    });
+    look_draw_actions("A: Choose|B: Back");
+    look_draw_actions(is_favorite ? "R: Unfavorite" : "R: Favorite");
+    if (game_model_is_enabled(menu)) {
+        look_draw_actions("Z: Pick up");
+    }
+    if (has_other_game) {
+        look_draw_actions("L: Other copy");
+    }
+}
+
 static void draw_details (menu_t *menu) {
     char text[2048];
     char name[256];
     text[0] = '\0';
 
     append(text, sizeof(text), "^%02X%s", STL_GRAY,
-        disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" :
-        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk");
+        get_disk_kind());
     if (is_favorite) {
-        append(text, sizeof(text), "   ^%02XFavorite", STL_GREEN);
+        append(text, sizeof(text), "%s^%02XFavorite", look_is_active() ? "\n" : "   ", STL_GREEN);
     }
     append(text, sizeof(text), "^%02X\n\n", STL_DEFAULT);
 
@@ -484,6 +564,17 @@ static void draw_actions (const menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
+    if (has_buttons()) {
+        look_begin_screen(LOOK_GAME);
+        ui_components_background_draw();
+        ui_components_layout_draw();
+        draw_buttons(menu);
+        if (load_failure_is_shown()) {
+            load_failure_draw();
+        }
+        canvas_show();
+        return;
+    }
     ui_components_background_draw();
     ui_components_layout_draw();
 
@@ -735,6 +826,8 @@ static bool open_bookkeeping_item (menu_t *menu) {
 void view_load_disk_init (menu_t *menu) {
     load_failure_reset();
     step = STEP_METADATA;
+    button_selected = 0;
+    shows_text = false;
     problem[0] = '\0';
     needed_code[0] = '\0';
     disk_description[0] = '\0';

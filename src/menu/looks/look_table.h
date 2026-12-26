@@ -61,6 +61,7 @@ typedef struct {
     float turn;             /**< 1 when the selection has just changed, then to 0 */
     float kick;             /**< Up or down with the movement of the list */
     bool is_folder;
+    const char *inside;     /**< Of a folder: "12 games", or empty */
     const surface_t *pile[LOOK_PILE];   /**< Covers of games in the folder */
 } look_art_t;
 
@@ -116,6 +117,10 @@ typedef struct {
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */
+    /** A note in its own place, which comes out and goes back in as `out` goes from 0 to 1. Default: at the end of the controls */
+    void (*slip) (const char *text, float out);
+    int16_t slip_height;                /**< Of list_about, for no text behind it */
+    void (*empty) (const char *text, const char *advice);   /**< A list without rows. Default: the text in its middle */
     void (*letter) (char letter);                           /**< While scrolling fast */
     void (*head) (const char *text);                        /**< The title of a plain screen, instead of page_title */
     void (*query) (const char *text);                       /**< What was typed in the search, behind the results */
@@ -129,6 +134,7 @@ typedef struct {
     bool has_smaller_row;               /**< row_selected_smaller is for names that are too long */
     bool has_steady_rows;               /**< The selected row of a plain list doesn't shimmer */
     bool name_only_in_row;              /**< The text next to the list doesn't start with the name again */
+    void (*grid_tile) (const look_grid_tile_t *tile, bool over);    /**< See look_draw_grid_tile(). Default: the grid is a plain screen */
 
     /* Places */
     int16_t tab_drop;                   /**< The selected tab comes down from this far above */
@@ -137,6 +143,7 @@ typedef struct {
     int16_t actions_y;                  /**< Of the list, Discover and the game page */
     box_t list, list_about, discover_about, game_title, game_about, buttons;
     box_t list_art, game_art;           /**< x and y of the middle of the lower edge, width */
+    box_t grid;                         /**< The upper left corner of the first tile, and from there to the next column and row */
     int16_t row_height, row_base, row_selected_base, row_indent, row_overhang, row_spread, selected_height;
     int16_t shelf_y, shelf_height, tile_y, heading_x, heading_base;
     int16_t fact_gap, body_gap;
