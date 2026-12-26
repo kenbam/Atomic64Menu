@@ -23,6 +23,7 @@ typedef struct {
 static joypad_buttons_t held[JOYPAD_PORT_COUNT], polled[JOYPAD_PORT_COUNT];
 static int off = 0;
 static uint64_t ms = 0;
+static joypad_8way_t stick = JOYPAD_8WAY_NONE;
 
 static void joypad_poll(void) { memcpy(polled, held, sizeof(held)); }
 static joypad_buttons_t joypad_get_buttons(joypad_port_t port) { return polled[port]; }
@@ -31,7 +32,7 @@ static joypad_8way_t joypad_get_direction(joypad_port_t port, joypad_2d_t axes) 
     if (axes & JOYPAD_2D_C) {
         return b.c_down ? JOYPAD_8WAY_DOWN : b.c_right ? JOYPAD_8WAY_RIGHT : JOYPAD_8WAY_NONE;
     }
-    return b.d_down ? JOYPAD_8WAY_DOWN : b.d_right ? JOYPAD_8WAY_RIGHT : JOYPAD_8WAY_NONE;
+    return b.d_down ? JOYPAD_8WAY_DOWN : b.d_right ? JOYPAD_8WAY_RIGHT : stick;
 }
 static void joypad_set_rumble_active(joypad_port_t port, bool active) { }
 static void disable_interrupts(void) { off++; }
@@ -169,6 +170,35 @@ int main(void) {
     assert(!n.enter && n.back == 1);
     held[0].raw = 0;
     run(2);
+
+    // Pressed during long work: forgotten, also if it is still down. The next press counts.
+    tap(B(.a = 1), 2);
+    held[0].raw = B(.a = 1);
+    wait(5);
+    pad_forget();
+    assert(run(5).enter == 0 && pad_get_buttons(JOYPAD_PORT_1).a);
+    held[0].raw = 0;
+    run(2);
+    tap(B(.a = 1), 2);
+    assert(run(5).enter == 1);
+
+    // A stick that wobbles through a long frame holds up no button, and loses none.
+    for (int i = 0; i < 12; i++) {
+        stick = i % 2 ? JOYPAD_8WAY_LEFT : JOYPAD_8WAY_NONE;
+        wait(1);
+    }
+    held[0].raw = B(.b = 1);
+    wait(1);
+    held[0].raw = 0;
+    wait(1);
+    assert(run(6).back == 1);
+    for (int i = 0; i < 40; i++) {
+        stick = i % 2 ? JOYPAD_8WAY_LEFT : JOYPAD_8WAY_NONE;
+        held[0].raw = i == 36 ? B(.a = 1) : 0;
+        wait(1);
+    }
+    stick = JOYPAD_8WAY_NONE;
+    assert(run(8).enter == 1 && last_dir == JOYPAD_8WAY_NONE);
 
     pad_close();
     assert(!the_timer.callback);

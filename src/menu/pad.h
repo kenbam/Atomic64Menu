@@ -18,6 +18,9 @@ void pad_close (void);
 /** @brief Go on to the next change. Call it once per frame. */
 void pad_update (void);
 
+/** @brief Forget what was pressed and not used yet, because it was meant for another screen. */
+void pad_forget (void);
+
 joypad_buttons_t pad_get_buttons (joypad_port_t port);
 joypad_buttons_t pad_get_buttons_pressed (joypad_port_t port);
 

@@ -12,6 +12,7 @@
 #include "pad.h"
 
 #define CHANGES_MAX     (16)
+#define STICK_CHANGES_MAX   (3)
 #define POLL_MS         (10)        // libdragon reads the controllers once per picture of the TV
 #define TOO_OLD_MS      (1000)      // Whoever pressed then has pressed again, or meant another screen
 
@@ -34,6 +35,15 @@ static state_t newest;              // The last one that was noted
 static state_t now, before;         // In this frame and in the one before
 
 
+static bool has_same_buttons (const state_t *a, const state_t *b) {
+    JOYPAD_PORT_FOREACH (port) {
+        if (a->ports[port].buttons.raw != b->ports[port].buttons.raw) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /** Runs with interrupts off. */
 static void note_change (void) {
     joypad_poll();
@@ -47,7 +57,9 @@ static void note_change (void) {
         return;
     }
     newest = state;
-    if (count < CHANGES_MAX) {
+    // A stick that moves a lot must not hold up the buttons.
+    bool is_only_stick = count >= STICK_CHANGES_MAX && has_same_buttons(&state, &changes[(first + count - 1) % CHANGES_MAX].state);
+    if (count < CHANGES_MAX && !is_only_stick) {
         count++;
     }
     // When it is full, the last one is replaced: no button may seem to stay down.
@@ -90,6 +102,14 @@ void pad_update (void) {
         first = (first + 1) % CHANGES_MAX;
         count--;
     }
+    enable_interrupts();
+}
+
+void pad_forget (void) {
+    disable_interrupts();
+    note_change();
+    now = before = newest;
+    count = 0;
     enable_interrupts();
 }
 
