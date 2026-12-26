@@ -101,8 +101,17 @@ static void actions_update_buttons (menu_t *menu) {
         }
     }
 
-    if (pressed.z && menu->actions.go_left && menu->actions.go_fast) {
-        menu->actions.toggle_view = true;
+    // Z and C-Left in any order. The other actions of C-Left must not happen then, also when it repeats.
+    bool grid_buttons = false;
+    JOYPAD_PORT_FOREACH (i) {
+        joypad_buttons_t down = joypad_get_buttons(i);
+        grid_buttons = grid_buttons || (down.z && down.c_left);
+    }
+
+    if (grid_buttons) {
+        menu->actions.go_left = false;
+        menu->actions.go_fast = false;
+        menu->actions.toggle_view = pressed.z || pressed.c_left;
     } else if (pressed.a) {
         menu->actions.enter = true;
     } else if (pressed.b) {

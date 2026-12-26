@@ -2,7 +2,7 @@
 #include "menu/cheat_list.h"
 
 static const cheat_t *find (const cheat_list_t *list, const char *name) {
-    for (int i = 0; i < list->count + list->required_count; i++) {
+    for (int i = 0; i < list->count; i++) {
         if (strcmp(list->cheats[i].name, name) == 0) {
             return &list->cheats[i];
         }
@@ -12,9 +12,8 @@ static const cheat_t *find (const cheat_list_t *list, const char *name) {
 
 /** Checks a list from any file for sizes that don't match. */
 static void check_list (cheat_list_t *list) {
-    for (int i = 0; i < list->count + list->required_count; i++) {
+    for (int i = 0; i < list->count; i++) {
         CHECK(list->cheats[i].code_count > 0 && list->cheats[i].name[0]);
-        CHECK(list->cheats[i].required == (i >= list->count));
         list->cheats[i].on = i < 3;
     }
     uint32_t *codes = cheat_list_build(list);
@@ -22,7 +21,7 @@ static void check_list (cheat_list_t *list) {
     while (codes && (codes[length] || codes[length + 1])) {
         length += 2;
     }
-    CHECK(length / 2 >= cheat_list_codes_on(list));
+    CHECK(length / 2 == cheat_list_codes_on(list));
     free(codes);
 }
 
@@ -48,6 +47,9 @@ int main (int argc, char **argv) {
     const char *text =
         "# comment\r\n\r\n"
         ": F1024300 2400 (M) Must Be On\r\n\r\n"
+        ": F1024300 2400 Activator\r\n: DE000400 0000\r\n\r\n"
+        ": EE000000 0000 Lo-res\r\n\r\n"
+        ": 8933B21D 0064 With the button\r\n\r\n"
         ": 8033B21D 0064 Infinite lives\r\n"
         ": 8033B21E 0065\r\n"
         "\r\n"
@@ -58,19 +60,22 @@ int main (int argc, char **argv) {
         ": 80100000 0001\r\n"
         ": 801000XX 0001 Placeholder\r\n"
         "not a code\r\n"
+        ": F1012345 0000 Invisible men\r\n"
+        ": 203577BA BAAE Distortion\r\n"
+        ": 80123456 0001 All arenas (use lo-res enabler)\r\n"
         ": 8010DD90 0002 Last, without a line end";
     write_file("a.txt", text);
     cheat_list_t *list = cheat_list_load("a.txt");
-    CHECK(list && list->count == 5 && list->required_count == 1);
+    CHECK(list && list->count == 8);
+    CHECK(find(list, "Invisible men") && find(list, "Distortion") && find(list, "All arenas (use lo-res enabler)"));
     CHECK(find(list, "Infinite lives")->code_count == 2);
     CHECK(find(list, "Moon jump")->code_count == 2);
     CHECK(find(list, "On from the start")->on && !find(list, "Moon jump")->on);
     CHECK(find(list, "80100000 0001") && !find(list, "Placeholder"));
     CHECK(find(list, "Last, without a line end"));
 
-    // Required codes come first, and only together with a cheat.
     uint32_t *codes = cheat_list_build(list);
-    uint32_t expected[] = { 0xF1024300, 0x2400, 0xD0207723, 1, 0, 0 };
+    uint32_t expected[] = { 0xD0207723, 1, 0, 0 };
     CHECK(codes && memcmp(codes, expected, sizeof(expected)) == 0);
     free(codes);
     list->cheats[2].on = false;
@@ -118,6 +123,8 @@ int main (int argc, char **argv) {
     CHECK(cheat_list_load("missing.txt") == NULL);
     write_file("empty.txt", "");
     CHECK(cheat_list_load("empty.txt") == NULL);
+    write_file("enabler.txt", "F1024300 2400 Must be on\n");
+    CHECK(cheat_list_load("enabler.txt") == NULL);
     write_file("none.txt", "# nothing here\n\n");
     CHECK(cheat_list_load("none.txt") == NULL);
     return 0;

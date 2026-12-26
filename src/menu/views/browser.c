@@ -13,6 +13,7 @@
 #include <libdragon.h>
 
 #include "../cart_load.h"
+#include "../disk_library.h"
 #include "../fonts.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
@@ -2473,6 +2474,7 @@ static void delete_entry (menu_t *menu, void *arg) {
         path_free(path);
         return;
     }
+    disk_library_forget();
 
     path_free(path);
 

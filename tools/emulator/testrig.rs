@@ -25,6 +25,11 @@ enum Step {
     Shot(String),
     Mark(String),
     Fuzz(u64, u32, u32),
+    Mem(u32, u32),
+    Dump(String),
+    Poke(u32, u32),
+    Reset,
+    Draw(bool),
     Quit,
 }
 
@@ -53,6 +58,17 @@ pub struct Rig {
     fail_every: u64,
     ops: u64,
     profiling: bool,
+    exceptions: u32,
+    watches: u32,
+    last_watch: Option<u32>,
+}
+
+unsafe extern "C" {
+    static mut rig_skip_draw: i32;
+}
+
+pub fn skip_draw() -> bool {
+    unsafe { rig_skip_draw != 0 }
 }
 
 pub static RIG: LazyLock<Mutex<Option<Rig>>> = LazyLock::new(|| Mutex::new(Rig::new()));
@@ -114,6 +130,17 @@ fn parse(text: &str) -> Vec<Step> {
                     out.extend(body.iter().cloned());
                 }
             }
+            // mem ADDRESS BYTES: logs memory as the CPU sees it
+            Some("mem") => out.push(Step::Mem(u32::from_str_radix(t[1], 16).unwrap(), num(2, 2))),
+            // poke ADDRESS BYTE: changes memory as the CPU sees it
+            Some("poke") => out.push(Step::Poke(
+                u32::from_str_radix(t[1], 16).unwrap(),
+                u32::from_str_radix(t[2], 16).unwrap(),
+            )),
+            Some("dump") => out.push(Step::Dump(t[1].into())),
+            // draw 0: leaves out drawing, for runs that only look at memory
+            Some("draw") => out.push(Step::Draw(num(1, 1) != 0)),
+            Some("reset") => out.push(Step::Reset),
             Some("quit") => out.push(Step::Quit),
             Some(other) => panic!("unknown rig command {other}"),
         }
@@ -154,6 +181,9 @@ impl Rig {
             fail_every: env_u64("RIG_SD_FAIL_EVERY", 0),
             ops: 0,
             profiling: env_u64("RIG_PROFILE", 0) != 0,
+            exceptions: 0,
+            watches: 0,
+            last_watch: None,
         })
     }
 
@@ -203,30 +233,67 @@ impl Rig {
     }
 }
 
+/// Reads RDRAM through the data cache.
+fn peek(device: &device::Device, address: u32) -> u8 {
+    let phys = (address & 0x7FFFFF) as u64;
+    let line = device::cache::dcache_line(phys);
+    let shift = 24 - (phys & 3) * 8;
+    if device::cache::dcache_hit(device, line, phys) {
+        return (device.memory.dcache[line].words[(phys >> 2 & 3) as usize] >> shift) as u8;
+    }
+    *device.rdram.mem.get(phys as usize ^ device.byte_swap).unwrap_or(&0)
+}
+
 fn screenshot(device: &device::Device, path: std::path::PathBuf) {
-    // Games use other picture sizes than the menu, and some use 32 bits per pixel.
-    let w = match device.vi.regs[2] as usize & 0xFFF {
-        0 => 640,
-        w => w,
-    };
-    let h = if w >= 512 { 480usize } else { 240 };
-    let size = if device.vi.regs[0] & 3 == 3 { 4 } else { 2 };
-    let origin = (device.vi.regs[1] & 0xFFFFFF) as usize;
-    crate::ui::video::check_rdram_read(origin as u32, (w * h * size) as u32);
+    let regs = &device.vi.regs;
+    let w = (regs[2] & 0xFFF) as usize;
+    let lines = ((regs[10] & 0x3FF).saturating_sub(regs[10] >> 16 & 0x3FF) / 2) as usize;
+    let h = (lines * (regs[13] & 0xFFF) as usize).div_ceil(1024).max(1);
+    let wide = regs[0] & 3 == 3;
+    let bytes = if wide { 4 } else { 2 };
+    let origin = (regs[1] & 0xFFFFFF) as usize;
+    crate::ui::video::check_rdram_read(origin as u32, (w * h * bytes) as u32);
     let mut img = format!("P6 {w} {h} 255\n").into_bytes();
+    let at = |a: usize| *device.rdram.mem.get(a ^ device.byte_swap).unwrap_or(&0);
     for i in 0..w * h {
-        let a = origin + i * size;
-        let b = |o: usize| *device.rdram.mem.get((a + o) ^ device.byte_swap).unwrap_or(&0);
-        if size == 4 {
-            img.extend([b(0), b(1), b(2)]);
-            continue;
-        }
-        let p = ((b(0) as u16) << 8) | b(1) as u16;
-        for s in [11, 6, 1] {
-            img.push((((p >> s) & 31) << 3) as u8);
+        let a = origin + i * bytes;
+        if wide {
+            img.extend([at(a), at(a + 1), at(a + 2)]);
+        } else {
+            let p = (at(a) as u16) << 8 | at(a + 1) as u16;
+            img.extend([11, 6, 1].map(|s| (((p >> s) & 31) << 3) as u8));
         }
     }
     std::fs::write(path, img).unwrap();
+}
+
+/// Logs the first exceptions that are not interrupts, system calls, TLB misses or FPU use.
+pub fn exception(now: u64, cause: u32, pc: u32, address: u32) {
+    let code = cause >> 2 & 31;
+    if matches!(code, 0 | 2 | 3 | 8 | 11) {
+        return;
+    }
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        rig.exceptions += 1;
+        if rig.exceptions <= 40 {
+            let t = rig.ms(now);
+            let _ = writeln!(rig.log, "EXC {t:.1} code={code} pc={pc:08X} addr={address:08X}");
+        }
+    }
+}
+
+pub fn watch(now: u64, value: u32, pc: u32) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        if rig.last_watch == Some(value) {
+            return;
+        }
+        rig.last_watch = Some(value);
+        rig.watches += 1;
+        if rig.watches <= 40 {
+            let t = rig.ms(now);
+            let _ = writeln!(rig.log, "WATCHLO {t:.1} {value:08X} pc={pc:08X}");
+        }
+    }
 }
 
 pub fn vi_field(device: &mut device::Device) {
@@ -271,6 +338,30 @@ pub fn vi_field(device: &mut device::Device) {
                 rig.fuzz_left = n;
                 rig.fuzz_mask = mask;
                 return;
+            }
+            Step::Mem(address, len) => {
+                let bytes: String = (address..address + len).map(|a| format!("{:02X}", peek(device, a))).collect();
+                let t = rig.ms(now);
+                let _ = writeln!(rig.log, "MEM {t:.0} {address:08X} {bytes} pc={:08X}", device.cpu.pc as u32);
+            }
+            Step::Dump(name) => {
+                let bytes: Vec<u8> = (0..device.rdram.size).map(|a| peek(device, a)).collect();
+                std::fs::write(rig.out.join(format!("{name}.ram")), bytes).unwrap();
+            }
+            Step::Poke(address, value) => {
+                let phys = (address & 0x7FFFFF) as u64;
+                let line = device::cache::dcache_line(phys);
+                let shift = 24 - (phys & 3) * 8;
+                if device::cache::dcache_hit(device, line, phys) {
+                    let word = &mut device.memory.dcache[line].words[(phys >> 2 & 3) as usize];
+                    *word = *word & !(0xFF << shift) | (value & 0xFF) << shift;
+                }
+                device.rdram.mem[phys as usize ^ device.byte_swap] = value as u8;
+            }
+            Step::Draw(on) => unsafe { rig_skip_draw = !on as i32 },
+            Step::Reset => {
+                device::events::create_event(device, device::events::EVENT_TYPE_NMI, rig.clock / 2);
+                device.cpu.cop0.regs[device::cop0::COP0_CAUSE_REG] |= device::cop0::COP0_CAUSE_IP4;
             }
             Step::Quit => {
                 rig.finish_segment(now, "end".into());

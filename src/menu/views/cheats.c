@@ -65,6 +65,10 @@ static bool save_choice (menu_t *menu) {
 }
 
 static void leave (menu_t *menu, bool play) {
+    // Cheats can be on in the cheat file, before there is a choice.
+    if (play && cheats && cheat_list_codes_on(cheats) > 0 && !menu->load.rom_info.settings.cheats_enabled) {
+        changed = true;
+    }
     if (!save_choice(menu)) {
         menu_show_error(menu, "Couldn't save the choice. Is the SD card full?");
         return;
@@ -264,8 +268,8 @@ void view_cheats_init (menu_t *menu) {
             chosen_mod = i;
         }
     }
-    // Forget a mod that is no longer on the card.
-    mod_changed = chosen_mod < 0 && menu->load.rom_info.settings.mod[0];
+    // Forget a mod that is no longer on the card. Its folder can also be unreadable just now.
+    mod_changed = mod_count > 0 && chosen_mod < 0 && menu->load.rom_info.settings.mod[0];
 
     if (!is_memory_expanded()) {
         notice = "Cheats need the Expansion Pak.";

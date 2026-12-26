@@ -117,7 +117,7 @@ int main (void) {
     file = tmpfile(); fputs("IPS32", file); put(0xFFFFFFFF, 4); put(2, 2); put(0, 2); assert(run() == ROM_MOD_ERR_FORMAT);
     assert(memcmp(rom, expected, sizeof(rom)) == 0);
 
-    dir_t list[] = { { "zelda.ips", 1 }, { "Full.z64", 1 }, { "Beta.IPS", 1 }, { "folder.ips", DT_DIR }, { "._x.ips", 1 }, { ".ips", 1 }, { "a", 1 }, { "readme.txt", 1 }, { "", 0 } };
+    dir_t list[] = { { "zelda.ips", 1 }, { "Full.z64", 1 }, { "Full.ips", 1 }, { "Beta.IPS", 1 }, { "folder.ips", DT_DIR }, { "._x.ips", 1 }, { ".ips", 1 }, { "a", 1 }, { "readme.txt", 1 }, { "", 0 } };
     files = list;
     rom_mod_name_t *names;
     assert(rom_mod_list("sd:/", 0x0123456789ABCDEF, &names) == 3);
