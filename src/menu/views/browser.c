@@ -2566,6 +2566,11 @@ static component_context_menu_t random_mode_context_menu = {
     }
 };
 
+static void toggle_grid (menu_t *menu, void *arg) {
+    (void)arg;
+    browser_grid_toggle(menu);
+}
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
@@ -2573,6 +2578,7 @@ static component_context_menu_t entry_context_menu = {
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         { .text = "Start in this folder", .action = set_default_directory },
         { .text = "Delete...", .action = ask_to_delete },
+        { .action = toggle_grid },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -2582,6 +2588,7 @@ static component_context_menu_t playlist_context_menu = {
         { .text = "File info", .action = show_properties },
         { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
+        { .action = toggle_grid },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -2595,6 +2602,20 @@ static component_context_menu_t archive_context_menu = {
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
+
+/** The last item is only there when the folder has games. */
+static void show_file_menu (menu_t *menu, component_context_menu_t *context_menu) {
+    if (context_menu != &archive_context_menu) {
+        int last = 0;
+        while (context_menu->list[last].action != toggle_grid) {
+            last++;
+        }
+        context_menu->list[last].text = !browser_grid_is_available(menu) ? NULL
+            : browser_grid_is_enabled(menu) ? "Show list" : "Show covers";
+        ui_components_context_menu_init(context_menu);
+    }
+    ui_components_context_menu_show(context_menu);
+}
 
 static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu_mode_t next_mode = (menu_mode_t) (arg);
@@ -2874,7 +2895,7 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
-        ui_components_context_menu_show(active_context_menu);
+        show_file_menu(menu, active_context_menu);
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
@@ -2927,9 +2948,8 @@ static void draw_actions (menu_t *menu, bool use_grid) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "%sStart: Search, settings\n"
+        "Start: Search, settings\n"
         "^%02XR: Options^00",
-        !browser_grid_is_available(menu) ? "" : use_grid ? "Z+C◀: List | " : "Z+C◀: Grid | ",
         entry_style
     );
 }
