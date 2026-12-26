@@ -6,7 +6,10 @@
 #include "menu/path.c"
 #include "utils/fs.c"
 
-void sound_fill(void) {}
+bool sector_cache_make_directory(const char *path) {
+    FRESULT result = f_mkdir(path);
+    return result == FR_OK || result == FR_EXIST;
+}
 
 static void write_file(const char *path, const char *text) {
     FILE *f = fopen(path, "w");

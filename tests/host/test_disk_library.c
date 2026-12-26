@@ -8,7 +8,10 @@ static unsigned long long fake_time;
 #include "menu/path.c"
 #include "utils/fs.c"
 
-void sound_fill(void) {}
+bool sector_cache_make_directory(const char *path) {
+    FRESULT result = f_mkdir(path);
+    return result == FR_OK || result == FR_EXIST;
+}
 
 static int files_opened;
 

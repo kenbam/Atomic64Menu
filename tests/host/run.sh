@@ -37,6 +37,11 @@ sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.
 gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_save_history_cuts" tests/host/fat/test_save_history_cuts.c \
     -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_new_folder" tests/host/fat/test_new_folder.c \
+    -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+"$out/test_new_folder"
+echo "ok test_new_folder"
 # One process per card, because this test takes minutes.
 jobs=""
 for card in 0 1 2 3 4 5 6; do

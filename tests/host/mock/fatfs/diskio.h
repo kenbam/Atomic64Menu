@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #define FF_MAX_SS 512
+#define CTRL_SYNC 0
 
 typedef uint8_t BYTE;
 typedef unsigned int UINT;

@@ -80,7 +80,10 @@ static void dma_wait(void) {
 #include "menu/path.c"
 #include "utils/fs.c"
 
-void sound_fill(void) {}
+bool sector_cache_make_directory(const char *path) {
+    FRESULT result = f_mkdir(path);
+    return result == FR_OK || result == FR_EXIST;
+}
 static bool has_no_memory = false;
 #define malloc(size) (has_no_memory ? NULL : malloc(size))
 #include "cover_pack.c"
