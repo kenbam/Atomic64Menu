@@ -97,6 +97,18 @@ typedef struct {
     void (*art) (const look_art_t *art, look_screen_t screen);
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*letter) (char letter);                           /**< While scrolling fast */
+    void (*head) (const char *text);                        /**< The title of a plain screen, instead of page_title */
+    void (*query) (const char *text);                       /**< What was typed in the search, behind the results */
+    void (*game_name) (const look_game_t *game);            /**< Instead of the text in game_title */
+    void (*shelves) (const look_shelf_t *shelves, int count, int first, int selected);     /**< All of Discover, instead of shelf and tile */
+    void (*close) (void);                                   /**< Free what the look has allocated */
+    void (*launch) (float progress, const char *title);     /**< The whole screen while a game loads */
+    /** The color for a text at this place, for types with a color that depends on what is behind them. */
+    int (*ink) (int color, float x, float y);
+    bool is_flat;                       /**< The background is only a few fills. Draw it each time, a kept picture takes longer to copy. */
+    bool has_smaller_row;               /**< row_selected_smaller is for names that are too long */
+    bool has_steady_rows;               /**< The selected row of a plain list doesn't shimmer */
+    bool name_only_in_row;              /**< The text next to the list doesn't start with the name again */
 
     /* Places */
     box_t tabs;                         /**< Has to end above y 48. The width is for all tabs. */
@@ -111,11 +123,12 @@ typedef struct {
 
     /* Text */
     type_t page_title;                  /**< Of plain screens, in the middle */
-    type_t tab_text, title, big_title, row_text, row_selected_text, detail, heading, fact, body, session, button_text;
+    type_t tab_text, title, big_title, row_text, row_selected_text, row_selected_smaller, detail, heading, fact, body, session, button_text;
     uint8_t tab_selected_color, row_selected_color, button_selected_color, heading_selected_color;
 
     /* Motion */
     float bar_stiffness, bar_damping;
+    float scroll_stiffness, scroll_damping;     /**< Of the list, 0 for the usual ones */
     bool art_first;                     /**< The art is behind the list */
 } look_t;
 

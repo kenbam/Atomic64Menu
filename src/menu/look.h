@@ -94,9 +94,14 @@ void look_draw_tabs (const char **names, int count, int selected);
 void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
+void look_draw_query (const char *text);
+bool look_has_steady_rows (void);
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
 void look_draw_letter (char letter);
+
+/** @brief Returns false if the look has no screen of its own for this. */
+bool look_draw_launch (float progress, const char *title);
 
 #endif /* LOOK_H__ */

@@ -35,6 +35,9 @@ color_t look_color (int game, const char *name);
 /** @brief One of look_t.images, or NULL. */
 const surface_t *look_image_get (int index);
 
+/** @brief "1998, 1-4 players" */
+void look_format_facts (char *out, size_t size, int game);
+
 /* Text. All of it is laid out once and kept. */
 
 /** @brief One line, cut with "…". `y` is the lower edge of the letters. Returns the width. */

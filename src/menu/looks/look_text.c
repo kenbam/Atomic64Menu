@@ -41,6 +41,10 @@ void look_text_free (bool all) {
     }
 }
 
+static int get_ink (int color, float x, float y) {
+    return look_active->ink ? look_active->ink(color, x, y) : color;
+}
+
 /** Also the letters with accents, which toupper leaves alone. */
 static const char *change_case (const type_t *type, const char *text, char *out, size_t size) {
     if (!type->upper) {
@@ -151,7 +155,7 @@ int look_text (const type_t *type, int color, float x, float y, int width, const
     if (!text[0] || width <= 0) {
         return 0;
     }
-    const entry_t_ *it = get(type, color, width, 0, text);
+    const entry_t_ *it = get(type, get_ink(color, x, y), width, 0, text);
     if (!it) {
         return 0;
     }
@@ -183,7 +187,7 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
     if (!text[0] || width <= 0 || height <= 0) {
         return 0;
     }
-    const entry_t_ *it = get(type, color, width, height, text);
+    const entry_t_ *it = get(type, get_ink(color, x, y), width, height, text);
     if (!it) {
         return 0;
     }
@@ -194,6 +198,7 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
 }
 
 int look_text_width (const type_t *type, const char *text) {
-    const entry_t_ *it = text[0] ? get(type, type->color, LINE_MAX, 0, text) : NULL;
+    // The color makes no difference, but it is likely to be drawn in this one.
+    const entry_t_ *it = text[0] ? get(type, get_ink(type->color, 0, 0), LINE_MAX, 0, text) : NULL;
     return it ? it->width : 0;
 }

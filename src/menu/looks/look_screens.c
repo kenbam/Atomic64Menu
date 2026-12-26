@@ -82,7 +82,8 @@ static void draw_about_panel (const box_t *box) {
     }
 }
 
-static void format_facts (char *out, size_t size, const library_game_t *info) {
+void look_format_facts (char *out, size_t size, int game) {
+    const library_game_t *info = library_index_get(game);
     int length = info->year ? snprintf(out, size, "%d", info->year) : 0;
     out[length] = '\0';
     if (info->players_max > 1) {
@@ -121,7 +122,8 @@ static float scroll_to (int count, int selected, float row, float height) {
         scroll.started = false;
         bar.started = false;
     }
-    look_step(&scroll, top * row, 420.0f, 41.0f);
+    const look_t *look = look_active;
+    look_step(&scroll, top * row, look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
     // While scrolling fast, the selected one has to stay visible.
     scroll.value = fmaxf(((selected + 1) * row) - height, fminf(selected * row, scroll.value));
     return scroll.value;
@@ -157,7 +159,13 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     int width = right - row->text_x;
     float slide = 0.0f;
     if (row->selected) {
-        int full = look_text_width(type, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
+        int note = text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0;
+        int full = look_text_width(type, text->text) + note;
+        if (full > width && look->has_smaller_row) {
+            type = &look->row_selected_smaller;
+            full = look_text_width(type, text->text) + note;
+            base -= 1;
+        }
         slide = get_slide(full - width);
         if (slide > 0.0f) {
             int bottom = look->list.y + look->list.h;
@@ -179,7 +187,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
     selected = MAX(0, MIN(selected, count - 1));
     const float height = look->row_height;
-    float from = scroll_to(count, selected, height, list->h);
+    float grow = look->selected_height ? look->selected_height - height : 0;
+    float from = scroll_to(count, selected, height, list->h - (grow / 2) - look->row_spread);
     look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
 
     int first = MAX(0, (int)((from + 2) / height)), last = MIN(count - 1, (int)((from + list->h - 3) / height));
@@ -213,7 +222,6 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (!look->row && look->selection) {
         look->selection(look_area(list->x, list->y + bar.value - from, list->w, height), bar.speed);
     }
-    float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger.
     for (int i = first; i <= last + 1; i++) {
         if (i == selected) {
@@ -251,10 +259,14 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (now->game >= 0) {
         const library_game_t *info = library_index_get(now->game);
         char facts[48];
-        format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail, library_index_text(info->hook));
+        look_format_facts(facts, sizeof(facts), now->game);
+        if (look->name_only_in_row) {
+            draw_about(&look->list_about, NULL, "", facts, library_index_text(info->genres), "", library_index_text(info->hook));
+        } else {
+            draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail, library_index_text(info->hook));
+        }
     } else {
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", now->detail, "");
+        draw_about(&look->list_about, look->name_only_in_row ? NULL : &look->title, now->text, now->note, "", now->detail, "");
     }
     look_draw_position(selected, count);
 }
@@ -280,6 +292,10 @@ static void draw_shelf (const look_shelf_t *shelf, int y, bool selected) {
 
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected) {
     const look_t *look = look_active;
+    if (look->shelves) {
+        look->shelves(shelves, count, first, selected);
+        return;
+    }
     int game = -1;
     if (selected >= first && selected < first + count && shelves[selected - first].count > 0) {
         const look_shelf_t *now = &shelves[selected - first];
@@ -310,7 +326,7 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
     if (game >= 0) {
         const library_game_t *info = library_index_get(game);
         char facts[48];
-        format_facts(facts, sizeof(facts), info);
+        look_format_facts(facts, sizeof(facts), game);
         int width = look_text_width(&look->fact, facts) + 2;
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - width - 12, library_index_text(info->title));
         look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + 16, width, facts);
@@ -355,9 +371,9 @@ component_rect_t look_draw_game (const look_game_t *game) {
     if (game->game >= 0) {
         const library_game_t *info = library_index_get(game->game);
         const char *genres = library_index_text(info->genres), *developer = library_index_text(info->developer);
-        format_facts(facts, sizeof(facts), info);
+        look_format_facts(facts, sizeof(facts), game->game);
         snprintf(genre, sizeof(genre), "%.*s", (int)strcspn(genres, ",/"), genres);
-        snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
+        snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : look->game_name ? genre : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
         hook = library_index_text(info->hook);
     }
     step_motion(game->game, 1);
@@ -367,7 +383,9 @@ component_rect_t look_draw_game (const look_game_t *game) {
     draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     draw_about_panel(&look->game_about);
     const box_t *big = &look->game_title;
-    if (big->w) {
+    if (look->game_name) {
+        look->game_name(game);
+    } else if (big->w) {
         // On its own, from the lower edge up
         const type_t *fits = fitting(&look->big_title, big->w, game->title);
         int y = big->y + big->h - look_text_block(fits, look->big_title.color, -1, 0, big->w, big->h, game->title);
