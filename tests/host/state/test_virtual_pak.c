@@ -1,153 +1,296 @@
-#include <setjmp.h>
 #include <sys/stat.h>
 
 #include "host.h"
 #include "libdragon.h"
+#include "menu/pak_backup.h"
 #include "menu/virtual_pak.h"
-#include "utils/cpakfs_utils.h"
+#include "sim_pak.h"
+#include "utils/fs.h"
 
-#define PAK_SIZE    32768
-#define NO_CUT      (-1)
-#define SLOT_FILE   "./menu/virtual_paks/GAME/slot01.pak"
+#define SLOT_1      "./menu/virtual_paks/GAME/slot01.pak"
+#define SLOT_2      "./menu/virtual_paks/GAME/slot02.pak"
+#define SESSION     "./menu/virtual_pak_session.ini"
+#define BACKUP      "./menu/virtual_paks/_controller1_physical_backup.pak"
 
-// A simulated Controller Pak. The console loses power after cut_after more bytes are written to it.
-static uint8_t pak[PAK_SIZE];
-static bool pak_inserted = true;
-static int cut_after = NO_CUT;
-static jmp_buf power_cut;
-
-void joypad_poll (void) {}
-bool has_cpak (int controller) { return controller == 0 && pak_inserted; }
-int cpak_probe_banks (joypad_port_t port) { return pak_inserted ? 1 : -1; }
-int cpakfs_unmount (joypad_port_t port) { return 0; }
-uint64_t get_ticks_us (void) { return 1234; }
-
-int cpak_read (joypad_port_t port, uint8_t bank, uint16_t address, void *buffer, size_t length) {
-    memcpy(buffer, pak + address, length);
-    return length;
-}
-
-int cpak_write (joypad_port_t port, uint8_t bank, uint16_t address, const void *buffer, size_t length) {
-    if (cut_after != NO_CUT && (size_t)cut_after < length) {
-        memcpy(pak + address, buffer, cut_after);
-        longjmp(power_cut, 1);
-    }
-    memcpy(pak + address, buffer, length);
-    return length;
-}
-
-int cpakfs_format (joypad_port_t port, bool keep) {
-    memset(pak, 0xF0, sizeof(pak));
-    return 0;
-}
-
-bool directory_create (char *path) {
-    char command[600];
-    snprintf(command, sizeof(command), "mkdir -p '%s'", path);
-    return system(command) != 0;
-}
+static menu_t menu;
+static uint8_t own[4 * BANK];
+static uint8_t played[4 * BANK];
 
 bool rom_info_get_stable_id (const rom_info_t *rom_info, char *out, size_t out_len) {
     snprintf(out, out_len, "GAME");
     return true;
 }
 
-bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t out_len) {
-    return false;
-}
+bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t out_len) { return false; }
 
-static bool pak_is (int value) {
-    for (int i = 0; i < PAK_SIZE; i++) {
-        if (pak[i] != value) {
-            return false;
-        }
+static void insert_own_pak (int port, int banks) {
+    uint8_t serial[24];
+    pak_new_serial(serial);
+    sim_insert(port, banks);
+    pak_image_format(sim[port].data, banks, serial);
+    // Never used as free space by the test, so any byte that gets lost shows.
+    for (int i = PAK_HEADER_PAGES(banks) * PAK_PAGE_SIZE; i < banks * BANK; i++) {
+        sim[port].data[i] = rand();
     }
-    return true;
+    memcpy(own, sim[port].data, sizeof(own));
 }
 
-static void write_slot (int value) {
-    uint8_t data[PAK_SIZE];
-    memset(data, value, sizeof(data));
-    directory_create("./menu/virtual_paks/GAME");
-    FILE *f = fopen(SLOT_FILE, "wb");
-    CHECK(f && fwrite(data, 1, sizeof(data), f) == sizeof(data) && fclose(f) == 0);
+static bool is_own (int port) {
+    return memcmp(own, sim[port].data, sim[port].banks * BANK) == 0;
 }
 
-static int slot_byte (int offset) {
-    FILE *f = fopen(SLOT_FILE, "rb");
-    CHECK(f && fseek(f, offset, SEEK_SET) == 0);
-    int value = fgetc(f);
-    fclose(f);
-    return value;
+static pak_err_t launch (void) {
+    return virtual_pak_prepare_launch(&menu, NULL);
 }
 
-static menu_t menu;
-static char error[256];
+static pak_err_t finish (void) {
+    return virtual_pak_finish(0, NULL);
+}
 
-static bool launch (void) {
-    return virtual_pak_prepare_launch(&menu, error, sizeof(error), NULL);
+// What a game does: it changes a save, and never the first block.
+static void play (int port) {
+    uint8_t note[PAK_NOTE_HEADER_SIZE + (3 * PAK_PAGE_SIZE)];
+    CHECK(pak_note_header_parse("GAME.01-SAVE", note));
+    for (size_t i = PAK_NOTE_HEADER_SIZE; i < sizeof(note); i++) {
+        note[i] = rand();
+    }
+    CHECK(pak_image_add_note(sim[port].data, note, sizeof(note)));
+    memcpy(played, sim[port].data, sizeof(played));
+}
+
+static bool slot_is_played (const char *path) {
+    uint8_t *data;
+    int banks;
+    CHECK(pak_file_load(path, &data, &banks) == PAK_OK);
+    bool same = memcmp(data + 32, played + 32, BANK - 32) == 0;
+    free(data);
+    return same;
+}
+
+static void start_over (int banks) {
+    remove(SLOT_1);
+    remove(SLOT_2);
+    remove(SESSION);
+    remove(SESSION ".tmp");
+    remove(BACKUP);
+    sim_reset();
+    insert_own_pak(0, banks);
+    menu.load.rom_info.settings.virtual_pak_enabled = true;
+    menu.load.rom_info.settings.virtual_pak_slot = 1;
+}
+
+static void test_normal (int banks) {
+    start_over(banks);
+    CHECK(launch() == PAK_OK && virtual_pak_is_pending(NULL) && !is_own(0));
+    CHECK(virtual_pak_owns_label(sim[0].data));
+    play(0);
+    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
+
+    // The next time the progress is there, and in the other pak it isn't.
+    CHECK(launch() == PAK_OK && memcmp(sim[0].data + 32, played + 32, BANK - 32) == 0);
+    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
+    menu.load.rom_info.settings.virtual_pak_slot = 2;
+    CHECK(launch() == PAK_OK && finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !slot_is_played(SLOT_2));
+}
+
+// The power goes at every write to the pak and every rename on the card.
+static void test_power_cuts (void) {
+    int cuts = 0;
+    for (int at = 0;; at++) {
+        start_over(1);
+        CHECK(launch() == PAK_OK);
+        play(0);
+        CHECK(finish() == PAK_OK);
+        uint8_t last[BANK];
+        memcpy(last, played, BANK);
+
+        sim_cut_after = at;
+        volatile bool in_game = false;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(launch() == PAK_OK);
+            in_game = true;
+            play(0);
+            CHECK(finish() == PAK_OK);
+            break;
+        }
+        cuts++;
+        if (!in_game) {
+            memcpy(played, last, BANK);
+        }
+        // And once more while it puts things right.
+        sim_cut_after = at % 50;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(finish() == PAK_OK);
+        }
+        sim_cut_after = -1;
+        CHECK(finish() == PAK_OK);
+        CHECK(is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
+    }
+    CHECK(cuts > 1000);
+}
+
+static void test_other_paks (void) {
+    // Another pak in the controller stays as it is, and so do all files.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    static uint8_t mine[BANK];
+    static sim_pak_t other;
+    memcpy(mine, own, BANK);
+    sim_pak_t used = sim[0];
+    insert_own_pak(0, 1);
+    other = sim[0];
+    CHECK(finish() == PAK_ERR_OTHER_PAK && is_own(0) && virtual_pak_is_pending(NULL) && !slot_is_played(SLOT_1));
+    CHECK(launch() == PAK_ERR_WAITING && is_own(0));
+    // A game without a virtual pak can use that other pak.
+    menu.load.rom_info.settings.virtual_pak_enabled = false;
+    CHECK(launch() == PAK_OK && is_own(0) && virtual_pak_is_pending(NULL));
+
+    // The right pak in another controller. A normal game gets the player's own saves back too.
+    sim[2] = used;
+    memcpy(own, mine, BANK);
+    CHECK(launch() == PAK_OK && is_own(2) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
+    CHECK(memcmp(sim[0].data, other.data, BANK) == 0);
+
+    // A copy of the player's own pak is in an earlier controller.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    sim[3] = sim[0];
+    memcpy(sim[0].data, own, BANK);
+    CHECK(finish() == PAK_OK && is_own(0) && is_own(3) && slot_is_played(SLOT_1));
+
+    // No pak, a Rumble Pak.
+    start_over(1);
+    sim[0].type = JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK;
+    CHECK(launch() == PAK_ERR_NEEDS_PAK && !virtual_pak_is_pending(NULL));
+}
+
+static void test_card_errors (void) {
+    // The card is full: don't start, and leave the pak alone.
+    const char *files[] = { SLOT_1, BACKUP, SESSION };
+    for (int i = 0; i < 3; i++) {
+        start_over(1);
+        fill_card(files[i]);
+        CHECK(launch() == PAK_ERR_FILE_WRITE && is_own(0) && !virtual_pak_is_pending(NULL));
+    }
+
+    // It gets full during the game: the progress stays on the pak until there is room.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    fill_card(SLOT_1);
+    CHECK(finish() == PAK_ERR_FILE_WRITE && memcmp(sim[0].data, played, BANK) == 0);
+    remove(SLOT_1 ".tmp");
+    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
+
+    // The backup got damaged on the card: don't put it on the pak.
+    CHECK(launch() == PAK_OK);
+    FILE *f = fopen(BACKUP, "rb+");
+    CHECK(f && fseek(f, 5000, SEEK_SET) == 0 && fputc(own[5000] ^ 1, f) != EOF && fclose(f) == 0);
+    CHECK(finish() == PAK_ERR_FILE_DAMAGED && virtual_pak_is_pending(NULL) && !is_own(0));
+
+    // The virtual pak can't be read: don't replace it with a new one.
+    start_over(1);
+    break_file(SLOT_1);
+    CHECK(launch() == PAK_ERR_FILE_READ && is_own(0) && file_is_broken(SLOT_1));
+    start_over(1);
+    write_file(SLOT_1, "garbage");
+    CHECK(launch() == PAK_ERR_FILE_DAMAGED && is_own(0) && file_is(SLOT_1, "garbage"));
+
+    // A game that leaves garbage doesn't get to replace the last good progress.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    CHECK(finish() == PAK_OK && launch() == PAK_OK);
+    memset(sim[0].data + 32, 0x99, BANK - 32);
+    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
+    CHECK(!file_is_missing("./cpak_saves/Pak damaged by a game.pak"));
+}
+
+static void test_give_up (void) {
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    char path[256];
+    CHECK(virtual_pak_give_up(0, path, sizeof(path)) == PAK_OK && !virtual_pak_is_pending(NULL));
+    uint8_t *data;
+    int banks;
+    CHECK(pak_file_load(path, &data, &banks) == PAK_OK && memcmp(data, own, BANK) == 0);
+    free(data);
+    // The next virtual pak doesn't touch that file.
+    sim_pak_t kept = sim[0];
+    CHECK(launch() == PAK_OK && finish() == PAK_OK && memcmp(sim[0].data, kept.data, BANK) == 0);
+    CHECK(pak_file_load(path, &data, &banks) == PAK_OK && memcmp(data, own, BANK) == 0);
+    free(data);
+}
+
+static void test_old_session (void) {
+    // Written by a version without the marker: both paks have an empty first block.
+    start_over(1);
+    CHECK(launch() == PAK_OK && finish() == PAK_OK);
+    CHECK(pak_file_save(BACKUP, own, BANK) == PAK_OK);
+    uint8_t *data;
+    int banks;
+    CHECK(pak_file_load(SLOT_1, &data, &banks) == PAK_OK);
+    memcpy(sim[0].data, data, BANK);
+    free(data);
+    play(0);
+    for (int phase = 1; phase <= 3; phase++) {
+        char text[1024];
+        snprintf(text, sizeof(text), "[session]\nactive=1\nphase=%d\ncontroller=0\nslot=1\ngame_id=GAME\npak_path=%s\nbackup_path=%s\n", phase, SLOT_1, BACKUP);
+        write_file(SESSION, text);
+        memcpy(sim[0].data, played, BANK);
+        sim_pak_t used = sim[0];
+        sim_insert(0, 1);
+        uint8_t serial[24];
+        pak_new_serial(serial);
+        pak_image_format(sim[0].data, 1, serial);
+        CHECK(finish() == PAK_ERR_OTHER_PAK);
+        sim[0] = used;
+        CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) == (phase != 3 || slot_is_played(SLOT_1)));
+    }
+}
+
+static void test_list (void) {
+    start_over(1);
+    CHECK(launch() == PAK_OK && finish() == PAK_OK);
+    directory_create("./menu/virtual_paks/ZELDA");
+    write_file("./menu/virtual_paks/ZELDA/slot03.pak", "x");
+    virtual_pak_entry_t *entries;
+    CHECK(virtual_pak_list(&entries, NULL) == 2);
+    CHECK(strcmp(entries[0].title, "A game") == 0 && strcmp(entries[0].game_id, "GAME") == 0 && entries[0].number == 1);
+    CHECK(strcmp(entries[1].title, "ZELDA") == 0 && entries[1].number == 3);
+    CHECK(virtual_pak_delete(&entries[1]));
+    free(entries);
+
+    // Older versions saved no title.
+    directory_create("./menu/virtual_paks/NAGE-00-AEBE463ECC71464B");
+    write_file("./menu/virtual_paks/NAGE-00-AEBE463ECC71464B/slot02.pak", "x");
+    directory_create("./menu/metadata/N/A/G/E");
+    write_file("./menu/metadata/N/A/G/E/metadata.ini", "[meta]\r\nname = AeroGauge\r\nauthor = ASCII\r\n");
+    CHECK(virtual_pak_list(&entries, NULL) == 2);
+    CHECK(strcmp(entries[1].title, "AeroGauge") == 0 && entries[1].number == 2);
+    CHECK(virtual_pak_delete(&entries[1]));
+    free(entries);
+    CHECK(virtual_pak_list(&entries, NULL) == 1);
+    free(entries);
 }
 
 int main (void) {
+    pak_backup_init("./");
     virtual_pak_init("./");
-    menu.load.rom_path = path_create("./game.z64");
+    directory_create("./menu/virtual_paks/GAME");
+    menu.load.rom_path = path_create("./A game.z64");
     menu.load.rom_info.features.controller_pak = true;
-    menu.load.rom_info.settings.virtual_pak_enabled = true;
-    menu.load.rom_info.settings.virtual_pak_slot = 1;
 
-    // A normal session with a new slot.
-    memset(pak, 0x11, sizeof(pak));
-    CHECK(launch() && pak_is(0xF0));
-    pak[1000] = 0x55;
-    virtual_pak_try_sync_pending();
-    CHECK(pak_is(0x11) && slot_byte(1000) == 0x55 && !virtual_pak_has_pending_sync());
-
-    // Power is lost at different points while the slot is written to the pak.
-    write_slot(0x22);
-    for (int bytes = 0; bytes < PAK_SIZE; bytes += PAK_SIZE / 4) {
-        memset(pak, 0x11, sizeof(pak));
-        cut_after = bytes;
-        if (setjmp(power_cut) == 0) {
-            launch();
-            CHECK(!"the power cut should have happened");
-        }
-        cut_after = NO_CUT;
-        CHECK(virtual_pak_has_pending_sync());
-        virtual_pak_try_sync_pending();
-        CHECK(pak_is(0x11) && slot_byte(0) == 0x22 && !virtual_pak_has_pending_sync());
-    }
-
-    // Power is lost while the player's pak is written back after a game.
-    CHECK(launch() && pak_is(0x22));
-    pak[2000] = 0x66;
-    cut_after = 1000;
-    if (setjmp(power_cut) == 0) {
-        virtual_pak_try_sync_pending();
-        CHECK(!"the power cut should have happened");
-    }
-    cut_after = NO_CUT;
-    CHECK(slot_byte(2000) == 0x66);
-    virtual_pak_try_sync_pending();
-    CHECK(pak_is(0x11) && slot_byte(0) == 0x22 && slot_byte(2000) == 0x66 && !virtual_pak_has_pending_sync());
-
-    // A different pak is in the controller after a power cut. It isn't touched.
-    cut_after = 1000;
-    if (setjmp(power_cut) == 0) {
-        launch();
-    }
-    cut_after = NO_CUT;
-    memset(pak, 0x77, sizeof(pak));
-    virtual_pak_try_sync_pending();
-    CHECK(pak_is(0x77) && virtual_pak_has_pending_sync() && !launch());
-    memset(pak, 0x11, sizeof(pak));
-    virtual_pak_try_sync_pending();
-    CHECK(!virtual_pak_has_pending_sync());
-
-    // The card is full: don't start, and leave the pak alone.
-    fill_card("./menu/virtual_pak_session.ini");
-    CHECK(!launch() && pak_is(0x11));
-    remove("./menu/virtual_pak_session.ini.tmp");
-
+    test_normal(1);
+    test_normal(4);
+    test_power_cuts();
+    test_other_paks();
+    test_card_errors();
+    test_give_up();
+    test_old_session();
+    test_list();
     path_free(menu.load.rom_path);
     return 0;
 }

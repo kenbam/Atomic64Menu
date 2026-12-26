@@ -35,6 +35,9 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_REAL_MEMSIZE=1` stores the memory size only when the game's own IPL3 does. Set it for games started with cheats.
 - `RIG_FILL=1` with that fills the upper 4 MB with 0xA5 when a game starts. What is still 0xA5 in a `dump` later is memory the game leaves alone.
 - `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
+- `RIG_CONTROLLERS=N` connects N controllers without paks. The script puts the paks in.
+- `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
+- `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
 
 ## Scripts
@@ -50,7 +53,11 @@ One command per line. Times are in fields, 60 per second.
     dump NAME           (writes all of the RDRAM to NAME.ram)
     draw 0              (leaves out drawing until draw 1, much faster, but it hangs Paper Mario and Majora's Mask)
     reset               (presses the reset button)
+    pak 1 FILE          (a pak from the output folder, or none, or rumble)
+    pakfail 50          (every 50th pak command fails, 0 for none)
     quit
+
+`press R` is the d-pad. The R button is `RT`.
 
 ## Cheats
 
@@ -58,6 +65,19 @@ The log has a line for each exception that a game should not cause (`EXC`), with
 change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the exception vector. Expect one
 for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
 cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
+
+## Controller Paks
+
+`make_pak.py` makes a pak with saves, adds one like a game does, or lists them. A pak can have 1 to 62 banks.
+At the end of the run, what is on each pak is in `pak1.bin` to `pak4.bin` in the output folder.
+`scripts/pak.txt` goes through the pak screens:
+
+    tools/emulator/make_pak.py ~/n64/out/pak/a.pak "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
+    tools/emulator/make_pak.py ~/n64/out/pak/b.pak --banks 4 "QUAKE:150" "GAUNTLET:9"
+    tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/pak.txt ~/n64/out/pak RIG_CONTROLLERS=2
+
+To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change `pak1.bin` with
+`make_pak.py --add`, and put it in at the start of the next run. `card_state.py` makes a card image from the state.
 
 ## Card images
 

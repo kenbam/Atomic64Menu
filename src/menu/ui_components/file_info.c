@@ -51,11 +51,9 @@ static const char *format_file_type(char *name, file_info_t *info) {
     } else if (file_has_extensions(name, music_extensions)) {
         return " Type: Music file\n";
     } else if (file_has_extensions(name, controller_pak_extensions)) {
-        info->is_controller_pak_dump = true;
-        return " Type: Controller Pak file\n";
+        return " Type: Controller Pak backup\n";
     } else if (file_has_extensions(name, controller_pak_note_extensions)) {
-        info->is_controller_pak_dump_note = true;
-        return " Type: Controller Pak note file\n";
+        return " Type: Controller Pak save\n";
     } 
     else if (file_has_extensions(name, emulator_extensions)) {
         return " Type: Emulator ROM file\n";
