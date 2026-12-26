@@ -15,6 +15,7 @@ import sys
 import zlib
 
 WIDTH, HEIGHT = 138, 106    # Same as in cover_pack.h
+CLUSTER = 32768
 GAMES = ('.z64', '.n64', '.v64', '.rom', '.ndd', '.d64')
 SKIP = ('menu', 'system volume information', '$recycle.bin')
 
@@ -224,6 +225,9 @@ def main():
     for value in sorted(found):
         width, height, data = found[value]
         if id(data) not in offsets:
+            # Inside one cluster of the card, so that it takes one read.
+            left = -(start + len(pixels)) % CLUSTER
+            pixels += bytes(left if left < len(data) else 0)
             offsets[id(data)] = start + len(pixels)
             pixels += data + bytes(-len(data) % 512)
         index += struct.pack('>QIHH', value, offsets[id(data)], width, height)
