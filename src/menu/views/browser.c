@@ -362,7 +362,42 @@ static void browser_close_picker(menu_t *menu, menu_mode_t next_mode) {
         path_free(menu->browser.picker_root);
         menu->browser.picker_root = NULL;
     }
+    if (menu->browser.picker_return_file) {
+        // view_browser_init goes back to where the player was.
+        path_free(menu->browser.select_file);
+        menu->browser.select_file = menu->browser.picker_return_file;
+        menu->browser.picker_return_file = NULL;
+    }
     menu->next_mode = next_mode;
+}
+
+void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory) {
+    path_t *root = path_init(menu->storage_prefix, (char *)directory);
+    directory_create(path_get(root));
+
+    if (!browser_picker_is_active(menu)) {
+        path_free(menu->browser.picker_return_file);
+        // After another picker, the browser was not back in its folder yet.
+        menu->browser.picker_return_file = path_clone(menu->browser.select_file ? menu->browser.select_file : menu->browser.directory);
+        if (!menu->browser.select_file && menu->browser.entry && !menu->browser.playlist && !menu->browser.archive) {
+            path_push(menu->browser.picker_return_file, menu->browser.entry->name);
+        }
+    }
+    path_free(menu->browser.select_file);
+    menu->browser.select_file = NULL;
+    path_free(menu->browser.picker_root);
+    menu->browser.picker_root = path_clone(root);
+    path_free(menu->browser.directory);
+    menu->browser.directory = root;
+    menu->browser.valid = false;
+    menu->browser.reload = false;
+    menu->browser.picker = picker;
+    menu->browser.picker_return_mode = MENU_MODE_SETTINGS_EDITOR;
+    menu->next_mode = MENU_MODE_BROWSER;
+}
+
+void view_browser_close_picker (menu_t *menu) {
+    browser_close_picker(menu, menu->browser.picker_return_mode);
 }
 
 static bool browser_try_pick_menu_music_file(menu_t *menu) {
@@ -2409,7 +2444,13 @@ static void show_properties (menu_t *menu, void *arg) {
 
 /* Search implementation extracted to browser_search.c */
 
-static void delete_entry (menu_t *menu, void *arg) {
+static bool confirm_delete = false;
+
+static void ask_to_delete (menu_t *menu, void *arg) {
+    confirm_delete = true;
+}
+
+static void delete_entry (menu_t *menu) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
     if (remove(path_get(path))) {
@@ -2484,19 +2525,19 @@ static component_context_menu_t random_mode_context_menu = {
 
 static component_context_menu_t entry_context_menu = {
     .list = {
-        { .text = "Show entry properties", .action = show_properties },
-        { .text = "Delete selected entry", .action = delete_entry },
-        { .text = "Set current directory as default", .action = set_default_directory },
-        { .text = "Cycle sorting mode", .action = cycle_sort_mode },
+        { .text = "File info", .action = show_properties },
+        { .text = "Next sorting", .action = cycle_sort_mode },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
+        { .text = "Start in this folder", .action = set_default_directory },
+        { .text = "Delete...", .action = ask_to_delete },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
 
 static component_context_menu_t playlist_context_menu = {
     .list = {
-        { .text = "Show entry properties", .action = show_properties },
-        { .text = "Cycle sorting mode", .action = cycle_sort_mode },
+        { .text = "File info", .action = show_properties },
+        { .text = "Next sorting", .action = cycle_sort_mode },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -2504,9 +2545,9 @@ static component_context_menu_t playlist_context_menu = {
 
 static component_context_menu_t archive_context_menu = {
     .list = {
-        { .text = "Show entry properties", .action = show_properties },
-        { .text = "Extract selected entry", .action = extract_entry },
-        { .text = "Cycle sorting mode", .action = cycle_sort_mode },
+        { .text = "File info", .action = show_properties },
+        { .text = "Extract", .action = extract_entry },
+        { .text = "Next sorting", .action = cycle_sort_mode },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
@@ -2545,6 +2586,17 @@ static void process (menu_t *menu) {
     }
 
     if (ui_components_context_menu_process(menu, &settings_context_menu)) {
+        return;
+    }
+
+    if (confirm_delete) {
+        if (menu->actions.enter || menu->actions.back) {
+            confirm_delete = false;
+            sound_play_effect(menu->actions.enter ? SFX_ENTER : SFX_EXIT);
+        }
+        if (menu->actions.enter) {
+            delete_entry(menu);
+        }
         return;
     }
 
@@ -2762,10 +2814,8 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Type / Accept\n"
-            "^%02XR: Switch Keyboard/Results^00 | ^%02XB: Close^00",
-            STL_DEFAULT,
-            STL_DEFAULT
+            "%s",
+            browser_search_in_results() ? "A: Open | R: Keyboard\nB: Close" : "A: Type | R: Results\nB: Close"
         );
     } else {
         ui_components_actions_bar_text_draw(
@@ -2785,9 +2835,8 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
-            "^%02XStart: Close search^00\n"
+            "\n"
             "Sort:%s",
-            STL_DEFAULT,
             browser_sort_mode_string(menu)
         );
     } else {
@@ -2826,6 +2875,10 @@ static void draw (menu_t *menu, surface_t *d) {
         }
 
         ui_components_context_menu_draw(&settings_context_menu);
+    }
+
+    if (confirm_delete && menu->browser.entry) {
+        ui_components_messagebox_draw("Delete %s?\n\nA: Delete   B: Cancel", menu->browser.entry->name);
     }
 
     if (smart_scan) {
