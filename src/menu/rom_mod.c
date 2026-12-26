@@ -196,10 +196,12 @@ bool rom_mod_add (const char *storage_prefix, uint64_t check_code, const char *p
     }
     snprintf(name, ROM_MOD_NAME_LENGTH, "%.*s", (int)(length - EXTENSION_LENGTH), file);
 
-    char directory[256], path[256];
+    // The list shows a patch and a complete ROM with the same name as one mod.
+    char directory[256], rom_path[256], path[256];
     return make_path(directory, sizeof(directory), storage_prefix, check_code, NULL, "")
         && make_path(path, sizeof(path), storage_prefix, check_code, name, PATCH_EXTENSION)
-        && !directory_create(directory) && file_is_missing(path) && file_rename(patch_path, path);
+        && make_path(rom_path, sizeof(rom_path), storage_prefix, check_code, name, ROM_EXTENSION)
+        && !directory_create(directory) && file_is_missing(rom_path) && file_is_missing(path) && file_rename(patch_path, path);
 }
 
 static int compare_names (const void *a, const void *b) {

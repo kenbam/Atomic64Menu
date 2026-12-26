@@ -64,8 +64,8 @@ typedef enum {
     SAVE_KEEP_OK,
     SAVE_KEEP_FAILED,       /**< There is something to copy, but that failed. The game can start. */
     /**
-     * Power was lost while a copy was put back, and the save file may be a mix of two saves. Don't start the game.
-     * If the copies that could tell are gone, this is only returned once.
+     * Putting a copy back was interrupted, and the save file may be a mix of two saves or damaged. Don't start the game.
+     * If nobody can tell, this is only returned once.
      */
     SAVE_KEEP_UNFINISHED,
 } save_keep_t;

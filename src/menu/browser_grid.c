@@ -18,6 +18,8 @@
 #include "rom_info.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
+#include "views/views.h"
+#include "utils/memory.h"
 
 /* ======================================================================== */
 /* Thumbnail slot pool                                                       */
@@ -33,6 +35,9 @@ typedef struct {
 
 #define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
 #define GRID_SLOTS_4MB     24
+#define COVER_BYTES        (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
+#define OTHER_BYTES        (160 * 1024) /* what the rest of the menu needs while the grid is open */
+#define PAGE_BYTES         (400 * 1024) /* what another screen needs */
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
@@ -115,6 +120,47 @@ static int grid_slot_alloc(void) {
     return best;
 }
 
+/** Make room for a cover. What was freed can be used in the next frame, so the answer is false until then. */
+static bool has_room(menu_t *menu, bool visible) {
+    if (memory_is_free(COVER_BYTES + OTHER_BYTES)) {
+        return true;
+    }
+    if (!visible) {
+        return false;
+    }
+    grid_thumb_slot_t *oldest = NULL;
+    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
+        grid_thumb_slot_t *slot = &grid_slots[i];
+        if (slot->list && slot->last_used_frame != grid_frame_counter && (!oldest || slot->last_used_frame < oldest->last_used_frame)) {
+            oldest = slot;
+        }
+    }
+    if (oldest) {
+        grid_slot_free(oldest);
+        return false;
+    }
+    if (ui_components_boxart_forget_oldest()) {
+        return false;
+    }
+    // The page of the selected game, which isn't open
+    view_load_rom_forget(menu);
+    return true;
+}
+
+void browser_grid_leave(menu_t *menu) {
+    if (memory_is_free(PAGE_BYTES)) {
+        return;
+    }
+    // The cover of the selected game can still be moving to its page.
+    int selected = grid_slot_find(menu->browser.list, menu->browser.selected);
+    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
+        if (i != selected) {
+            grid_slot_free(&grid_slots[i]);
+        }
+    }
+    while (ui_components_boxart_forget_oldest());
+}
+
 static void grid_meta_index_clear(void) {
     free(grid_meta_index);
     grid_meta_index = NULL;
@@ -187,6 +233,11 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
     grid_slots[si].last_used_frame = grid_frame_counter;
 
     grid_slots[si].cover = grid_load_cover(menu, entry);
+    if (!grid_slots[si].cover && !memory_is_free(COVER_BYTES)) {
+        // Try again in the next frame.
+        grid_slots[si] = (grid_thumb_slot_t) { 0 };
+        return;
+    }
     if (grid_slots[si].cover || entry->type != ENTRY_TYPE_ROM) {
         return;
     }
@@ -433,11 +484,14 @@ void browser_grid_draw(menu_t *menu) {
 }
 
 /** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
-static bool load_cover(menu_t *menu, int first, int last) {
+static bool load_cover(menu_t *menu, int first, int last, bool visible) {
     int step = (first <= last) ? 1 : -1;
     for (int i = first; i != last + step; i += step) {
         if (i < 0 || i >= menu->browser.entries || grid_slot_find(menu->browser.list, i) >= 0) {
             continue;
+        }
+        if (!has_room(menu, visible)) {
+            return true;
         }
         grid_slot_resolve(menu, i);
         if (grid_slot_find(menu->browser.list, i) >= 0) {
@@ -477,5 +531,5 @@ bool browser_grid_prepare(menu_t *menu, bool defer_work) {
 
     int next = backwards ? page - 1 : page_end + 1;
     int next_end = backwards ? page - page_size : page_end + page_size;
-    return !load_cover(menu, selected, selected) || !load_cover(menu, page, page_end) || !load_cover(menu, next, next_end);
+    return !load_cover(menu, selected, selected, true) || !load_cover(menu, page, page_end, true) || !load_cover(menu, next, next_end, false);
 }

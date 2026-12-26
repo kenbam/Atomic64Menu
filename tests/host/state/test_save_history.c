@@ -364,6 +364,16 @@ static void test_present (void) {
 }
 
 /** Power was lost while a copy was written over the save. */
+static uint32_t get_sum (void) {
+    uint32_t sum = 0;
+    FILE *f = fopen(game.path, "rb");
+    for (int byte = fgetc(f); byte != EOF; byte = fgetc(f)) {
+        sum = sum * 31 + byte;
+    }
+    fclose(f);
+    return sum;
+}
+
 /** The file that says which copies the save can be made of. Returns how many there are. */
 static int find_marker (char *path) {
     int count = 0;
@@ -429,18 +439,30 @@ static void test_unfinished (void) {
         CHECK(find_marker(marker) == 0 && count_files(get_folder()) == 3);
     }
 
-    // The marker stayed, but the save is a whole one, or somebody played on without this menu.
-    static const int seeds[] = { 1, 8, 5, 50 };
-    for (int i = 0; i < 4; i++) {
+    // The marker stayed, but the save is a whole one.
+    static const int seeds[] = { 1, 8, 5 };
+    for (int i = 0; i < 3; i++) {
         stop_put_back(8, marker);
         play(seeds[i]);
         CHECK(get_present() == SAVE_PRESENT_GOOD);
         CHECK(keep(NOW) && is_save(game.path, seeds[i], SIZE) && find_marker(marker) == 0 && count_files(get_folder()) == 8);
         CHECK(get_present() == SAVE_PRESENT_GOOD && is_save(get_copy(0), seeds[i], SIZE));
     }
-    stop_put_back(8, marker);
-    mix(1, 50);
-    CHECK(keep(NOW) && !is_save(game.path, 1, SIZE) && find_marker(marker) == 0 && get_present() == SAVE_PRESENT_GOOD && present_index == 0);
+    // Somebody played on without this menu, or a part of the save is damaged. The player is told once, and it stays as it is.
+    for (int part = 0; part < 3; part++) {
+        stop_put_back(8, marker);
+        if (part == 0) {
+            play(50);
+        } else {
+            mix(1, part == 1 ? 50 : 8);
+            damage(game.path);
+        }
+        uint32_t before = get_sum();
+        CHECK(get_present() == SAVE_PRESENT_GOOD);
+        CHECK(save_history_keep(&game, NOW) == SAVE_KEEP_UNFINISHED && find_marker(marker) == 0 && get_sum() == before);
+        CHECK(keep(NOW) && get_sum() == before && get_present() == SAVE_PRESENT_GOOD && present_index == 0);
+        CHECK(is_save(get_copy(1), 8, SIZE) && count_files(get_folder()) == 8);
+    }
 
     // The save is gone.
     stop_put_back(3, marker);
@@ -451,6 +473,15 @@ static void test_unfinished (void) {
     stop_put_back(3, marker);
     break_file(game.path);
     CHECK(save_history_keep(&game, NOW) == SAVE_KEEP_UNFINISHED && file_is_broken(game.path) && find_marker(marker) == 1);
+
+    // The card finds it, but reading it fails. With another size it was not the put-back.
+    stop_put_back(3, marker);
+    CHECK(chmod(game.path, 0) == 0);
+    CHECK(save_history_keep(&game, NOW) == SAVE_KEEP_UNFINISHED && find_marker(marker) == 1);
+    CHECK(get_present() == SAVE_PRESENT_UNUSABLE);
+    remove(game.path);
+    write_save(game.path, 1, 100);
+    CHECK(save_history_keep(&game, NOW) == SAVE_KEEP_FAILED && find_marker(marker) == 1);
 }
 
 /** The copies are for every file with the same name, but the save in the other folder is not the one that was stopped. */
@@ -469,6 +500,20 @@ static void test_unfinished_folders (void) {
     CHECK(is_save(game.path, 3, SIZE) && find_marker(marker) == 1);
     set_game("./games/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
     CHECK(keep(NOW) && is_save(game.path, 1, SIZE) && find_marker(marker) == 0);
+
+    // The other game is played a lot. The two copies stay, and 8 of the others.
+    stop_put_back(3, marker);
+    mix(1, 3);
+    set_game("./games/other/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
+    for (int seed = 60; seed < 80; seed++) {
+        play(seed);
+        CHECK(keep(NOW));
+    }
+    CHECK(count_files(get_folder()) == 8 + 2 + 1 && save_history_list(&game, &history) && is_save(get_copy(7), 72, SIZE));
+    set_game("./games/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
+    CHECK(keep(NOW) && is_save(game.path, 1, SIZE) && find_marker(marker) == 0);
+    play(90);
+    CHECK(keep(NOW) && count_files(get_folder()) == 8);
 
     // The game was moved after the power cut.
     stop_put_back(3, marker);
@@ -550,13 +595,14 @@ static void test_marker_stays (void) {
     mix(1, 3);
     CHECK(keep(NOW) && is_save(game.path, 1, SIZE) && find_marker(marker) == 0);
 
-    // It can't be deleted. It must never bring an old save back.
+    // It can't be deleted. It must never bring an old save back, but the player is told about each new save.
     stop_put_back(3, marker);
     delete_fails = true;
     CHECK(keep(NOW) && is_save(game.path, 1, SIZE));
     for (int seed = 50; seed < 53; seed++) {
         play(seed);
-        CHECK(keep(NOW) && is_save(game.path, seed, SIZE) && find_marker(marker) == 1);
+        CHECK(save_history_keep(&game, NOW) == SAVE_KEEP_UNFINISHED && keep(NOW));
+        CHECK(is_save(game.path, seed, SIZE) && find_marker(marker) == 1);
     }
     CHECK(get_present() == SAVE_PRESENT_GOOD);
     CHECK(save_history_restore(&game, &history.copies[1], NOW) == SAVE_HISTORY_ERR_WRITE && is_save(game.path, 52, SIZE));

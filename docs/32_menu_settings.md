@@ -1,6 +1,6 @@
 [Return to the index](./00_index.md)
 ## Menu Settings
-Press `START` and choose Settings. `A` changes the selected setting, `C-Up` and `C-Down` go to another group, `B` goes back. `R` puts everything back to how it was at first, after a question. Games, saves and favorites stay.
+Press `START` and choose Settings. `A` changes the selected setting, `C-Up` and `C-Down` go to another group, `B` goes back. `R` puts everything back to how it was at first, after a question. Games, saves and favorites stay, and so does the choice of where saves go.
 
 The menu shows a theme, a visualizer or a background picture while its name is selected. `B` keeps the old one.
 

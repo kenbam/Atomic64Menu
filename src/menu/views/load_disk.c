@@ -11,6 +11,7 @@
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "boot/boot.h"
@@ -537,6 +538,7 @@ static bool load_game (menu_t *menu) {
         load_failure_show_cart_error(err);
         return false;
     }
+    cart_load_draw_end();
     return true;
 }
 
@@ -690,6 +692,9 @@ void view_load_disk_init (menu_t *menu) {
 }
 
 void view_load_disk_display (menu_t *menu, surface_t *display) {
+    if ((step != STEP_READY || start_requested) && !problem[0]) {
+        screensaver_keep_awake();   // It would stop the search
+    }
     prepare(menu);
     if (menu->next_mode == MENU_MODE_LOAD_DISK) {
         process(menu);
