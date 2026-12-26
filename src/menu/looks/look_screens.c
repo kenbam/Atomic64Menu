@@ -415,6 +415,16 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     return true;
 }
 
+static void read_row (list_row_t *row, int index, list_get_row_t get_row, void *arg) {
+    row->text[0] = row->note[0] = row->detail[0] = '\0';
+    row->style = STL_DEFAULT;
+    row->detail_style = STL_GRAY;
+    row->bar = 0;
+    row->game = -1;
+    row->is_folder = false;
+    get_row(arg, index, row);
+}
+
 /** The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames. */
 static const list_row_t *get_rows (int first, int last, int count, int selected, list_get_row_t get_row, void *arg) {
     static list_row_t rows[LIST_WINDOW_ROWS];
@@ -422,24 +432,24 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     static struct { list_get_row_t get_row; void *arg; int count; } of;
     static uint32_t frame = 0;
     frame++;
-    bool keeps = fabsf(scroll.speed) > 20.0f && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    // Another order or list shows at the selected row, so that one is always read.
+    list_row_t now;
+    read_row(&now, selected, get_row, arg);
+    list_row_t *last_now = &rows[selected % LIST_WINDOW_ROWS];
+    bool is_known = kept[selected % LIST_WINDOW_ROWS] == selected + 1 && now.game == last_now->game &&
+        strcmp(now.text, last_now->text) == 0 && strcmp(now.note, last_now->note) == 0 && strcmp(now.detail, last_now->detail) == 0;
+    bool keeps = is_known && fabsf(scroll.speed) > 20.0f && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
     of.get_row = get_row;
     of.arg = arg;
     of.count = count;
     for (int i = first; i <= last; i++) {
-        list_row_t *row = &rows[i % LIST_WINDOW_ROWS];
-        if (keeps && kept[i % LIST_WINDOW_ROWS] == i + 1 && i != selected && (i + frame) % ROW_TEXT_FRAMES != 0) {
-            continue;
+        if (i != selected && !(keeps && kept[i % LIST_WINDOW_ROWS] == i + 1 && (i + frame) % ROW_TEXT_FRAMES != 0)) {
+            kept[i % LIST_WINDOW_ROWS] = i + 1;
+            read_row(&rows[i % LIST_WINDOW_ROWS], i, get_row, arg);
         }
-        kept[i % LIST_WINDOW_ROWS] = i + 1;
-        row->text[0] = row->note[0] = row->detail[0] = '\0';
-        row->style = STL_DEFAULT;
-        row->detail_style = STL_GRAY;
-        row->bar = 0;
-        row->game = -1;
-        row->is_folder = false;
-        get_row(arg, i, row);
     }
+    kept[selected % LIST_WINDOW_ROWS] = selected + 1;
+    *last_now = now;
     return rows;
 }
 
