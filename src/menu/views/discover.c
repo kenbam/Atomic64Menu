@@ -4,6 +4,7 @@
  * @ingroup view
  */
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 #include "../look.h"
 #include "../sound.h"
 #include "../start_menu.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
@@ -38,6 +40,7 @@
 #define COVER_SLOTS_4MB (ROWS_VISIBLE * COLUMNS)
 #define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs
+#define IMAGE_RETRY_MS  (3000)
 #define PAGES_MAX       (8)
 
 typedef enum {
@@ -68,6 +71,8 @@ typedef struct {
     int game;               // -1 if the slot is free
     surface_t *cover;       // From the cover pack. Without one, `boxart` finds the image.
     component_boxart_t *boxart;
+    bool try_again;         // The pack could not be read
+    bool try_image_again;   // The card could not be read
     uint32_t last_used;
 } slot_t;
 
@@ -286,10 +291,32 @@ static bool make_room (void) {
     return false;
 }
 
+static uint32_t image_failed_at = 0;
+
+static void find_loose_image (menu_t *menu, slot_t *slot, const library_game_t *info) {
+    if (!slot->boxart && !info->is_disk) {
+        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+        slot->try_image_again = !slot->boxart && ui_components_boxart_try_later();
+        image_failed_at = slot->try_image_again ? get_ticks_ms() : image_failed_at;
+    }
+}
+
 /** Returns false if it read a cover, or if it needs another frame. One per frame keeps the menu smooth on a slow card. */
 static bool load_cover (menu_t *menu, int game, bool visible) {
-    if (find_slot(game)) {
-        return true;
+    const library_game_t *info = library_index_get(game);
+    slot_t *known = find_slot(game);
+    if (known) {
+        if (known->try_again) {
+            known->cover = cover_pack_load(library_index_text(info->path));
+            known->try_again = !known->cover && !cover_pack_is_missing();
+            if (known->cover || known->try_again) {
+                return known->try_again;
+            }
+        } else if (!known->try_image_again || get_ticks_ms() - image_failed_at < IMAGE_RETRY_MS) {
+            return true;
+        }
+        find_loose_image(menu, known, info);
+        return false;
     }
     if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
         if (!visible) {
@@ -308,17 +335,17 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
     }
     slot_free(slot);
 
-    const library_game_t *info = library_index_get(game);
     slot->game = game;
     slot->last_used = frame;
     slot->cover = cover_pack_load(library_index_text(info->path));
-    if (!slot->cover && !cover_pack_is_missing()) {
+    slot->try_again = !slot->cover && cover_pack_is_unreadable();
+    if (!slot->cover && !cover_pack_is_missing() && !slot->try_again) {
         slot->game = -1;    // Try again
         load_failed = true;
         return true;
     }
-    if (!slot->cover && !info->is_disk) {
-        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+    if (!slot->cover) {
+        find_loose_image(menu, slot, info);
     }
     return false;
 }
@@ -366,7 +393,7 @@ void discover_open_game (menu_t *menu, int game) {
     if (file_is_missing(path_get(path))) {
         library_check_set_missing(path_get(path));
         path_free(path);
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     }
     if (info->is_disk) {
@@ -475,23 +502,11 @@ static void format_played (char *out, size_t size, const played_t *game, time_t 
         snprintf(out, size, "Not played yet");
         return;
     }
-    unsigned long minutes = game->seconds / 60;
-    int length = minutes >= 60
-        ? snprintf(out, size, "Played %luh %02lum", minutes / 60, minutes % 60)
-        : snprintf(out, size, "%s %lum", game->seconds < DISCOVER_PLAYED_SECONDS ? "Tried for" : "Played", minutes);
-    long days = (now - game->last_played) / (24 * 60 * 60);
-    if (game->last_played == 0 || now < game->last_played || length >= (int)size) {
-        return;
-    }
-    if (days < 1) {
-        snprintf(out + length, size - length, ", today");
-    } else if (days < 14) {
-        snprintf(out + length, size - length, ", %ldd ago", days);
-    } else if (days < 60) {
-        snprintf(out + length, size - length, ", %ldw ago", days / 7);
-    } else {
-        snprintf(out + length, size - length, ", %ldmo ago", days / 30);
-    }
+    char length[24], day[24];
+    time_text_duration(game->seconds, length, sizeof(length));
+    time_text_days_ago(game->last_played, now, day, sizeof(day));
+    day[0] = tolower((unsigned char)day[0]);
+    snprintf(out, size, "%s %s%s%s", game->seconds < DISCOVER_PLAYED_SECONDS ? "Tried for" : "Played", length, now > 0 && day[0] ? ", " : "", now > 0 ? day : "");
 }
 
 /** A line with a gray text at the right, and the space that is left for another one. */
@@ -619,6 +634,7 @@ static void draw (menu_t *menu, surface_t *display) {
     if (look_is_screen(LOOK_DISCOVER)) {
         draw_look(menu);
         draw_actions();
+        ui_components_actions_bar_note_draw();
         start_menu_draw();
         canvas_show();
         return;
@@ -670,7 +686,7 @@ static void open_page (menu_t *menu) {
     }
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
     if (!played) {
-        menu_show_error(menu, "Not enough memory");
+        menu_show_error(menu, ERROR_TEXT_MEMORY);
     }
 }
 
@@ -714,7 +730,7 @@ static void show_without_library (menu_t *menu, surface_t *display) {
     ui_components_layout_draw_tabbed();
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, is_loading ? "The SD card can't be read right now.\nTrying again..."
         : "Discover suggests what to play next.\n\nIt needs a list of your games.\nRun setup_card.py on a PC with this SD card to make one.");
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "◀ ▶: Tabs\nB: Back");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "C◀ ▶: Tabs\nB: Back");
     ui_components_actions_bar_clock_draw(menu->current_time);
     canvas_show();
 

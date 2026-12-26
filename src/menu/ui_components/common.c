@@ -10,8 +10,12 @@
 #include "../ui_components.h"
 #include "../fonts.h"
 #include "../look.h"
+#include "../time_text.h"
+#include "../ui_clock.h"
 #include "constants.h"
 #include "utils/utils.h"
+
+#define NOTE_TICKS  (10 * UI_CLOCK_RATE)
 
 static bool text_panel_enabled = true;
 static uint8_t text_panel_alpha = 112;
@@ -623,6 +627,17 @@ static char *format_text (char *buffer, size_t size, int *nbytes, const char *fm
  * @param fmt The format string.
  * @param ... The format arguments.
  */
+/** Where the lines with the controls start, "A: Delete   B: Cancel". They are at the end. */
+static char *find_controls (char *text) {
+    char *found = NULL;
+    for (char *line = text; line; line = strchr(line, '\n')) {
+        line += *line == '\n';
+        bool is_control = line[0] && strchr("ABRLZ", line[0]) && line[1] == ':' && line[2] == ' ';
+        found = is_control ? (found ? found : line) : line[0] && line[0] != '\n' ? NULL : found;
+    }
+    return found;
+}
+
 void ui_components_messagebox_draw (char *fmt, ...) {
     char buffer[512];
     int nbytes;
@@ -631,6 +646,18 @@ void ui_components_messagebox_draw (char *fmt, ...) {
     va_start(va, fmt);
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
+
+    char controls[64] = "";
+    char *found = look_is_active() ? find_controls(formatted) : NULL;
+    if (found && strlen(found) < sizeof(controls)) {
+        strcpy(controls, found);
+        while (found > formatted && found[-1] == '\n') {
+            found--;
+        }
+        *found = '\0';
+        nbytes = found - formatted;
+    }
+    int more = controls[0] ? LOOK_KEYS_HEIGHT + 14 : 0;
 
     look_begin_dialog();
     rdpq_paragraph_t *paragraph = fonts_build(&(rdpq_textparms_t) {
@@ -647,12 +674,16 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         free(formatted);
     }
 
-    ui_components_dialog_draw(
-        paragraph->bbox.x1 - paragraph->bbox.x0 + MESSAGEBOX_MARGIN,
-        paragraph->bbox.y1 - paragraph->bbox.y0 + MESSAGEBOX_MARGIN
-    );
+    int width = paragraph->bbox.x1 - paragraph->bbox.x0, height = paragraph->bbox.y1 - paragraph->bbox.y0 + more;
+    if (more) {
+        width = MAX(width, look_draw_keys(controls, 0, 0, 0, true));
+    }
+    ui_components_dialog_draw(width + MESSAGEBOX_MARGIN, height + MESSAGEBOX_MARGIN);
 
-    canvas_paragraph(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0, true);
+    canvas_paragraph(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0 - (more / 2), true);
+    if (more) {
+        look_draw_keys(controls, 0, DISPLAY_CENTER_Y + (height / 2) - LOOK_KEYS_HEIGHT, DISPLAY_WIDTH, false);
+    }
 }
 
 void ui_components_messagebox_show (char *text) {
@@ -838,18 +869,44 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
     }
 }
 
+static char note[32];
+static uint32_t note_until;
+
+void ui_components_actions_bar_set_note (const char *text) {
+    snprintf(note, sizeof(note), "%s", text);
+    note_until = 0;
+}
+
+/** Its time begins when it is drawn first. */
+static bool has_note (void) {
+    if (note[0] && note_until == 0) {
+        note_until = ui_clock_ticks() + NOTE_TICKS;
+    }
+    return note[0] && ui_clock_ticks() < note_until;
+}
+
+void ui_components_actions_bar_note_draw (void) {
+    if (look_is_active() && has_note()) {
+        look_draw_note(note);
+    }
+}
+
 void ui_components_actions_bar_clock_draw (time_t now) {
-    char text[32];
-    int longest = MAX(second_line_chars[0], second_line_chars[1]);
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    if (look_is_active()) {
-        if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
-            look_draw_status(text);
-        }
+    bool is_note = has_note();
+    if (!local && !is_note) {
         return;
     }
-    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0
-        && (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
+    char text[32];
+    if (is_note) {
+        snprintf(text, sizeof(text), "%s", note);
+    } else {
+        time_text_date(local, false, text, sizeof(text));
+    }
+    int longest = MAX(second_line_chars[0], second_line_chars[1]);
+    if (look_is_active()) {
+        is_note ? look_draw_note(text) : look_draw_status(text);
+    } else if ((2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }

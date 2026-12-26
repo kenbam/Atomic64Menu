@@ -5,12 +5,14 @@
 #include "../bookkeeping.h"
 #include "../fonts.h"
 #include "../game_name.h"
+#include "../game_type.h"
 #include "../favorites.h"
 #include "../library_index.h"
 #include "../look.h"
 #include "../playtime.h"
 #include "../sound.h"
 #include "../start_menu.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -41,11 +43,6 @@ static struct {
 static bool open_selected = false;     // In the playtime list
 static bool confirm_remove = false;
 
-
-static bool is_disk_path(const char *path) {
-    static const char *extensions[] = { "ndd", NULL };
-    return path && file_has_extensions((char *)path, extensions);
-}
 
 static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
     if (!menu || !entry) {
@@ -158,15 +155,25 @@ void view_history_select(const char *path) {
     }
 }
 
+static void open_emulated_game(menu_t *menu, const char *path) {
+    path_free(menu->load.emulated_path);
+    menu->load.emulated_path = path_create(path);
+    menu->load.back_mode = menu->mode;
+    menu->next_mode = MENU_MODE_LOAD_EMULATOR;
+    sound_play_effect(SFX_ENTER);
+}
+
 /** Finding a game that moved can take seconds, so this comes after drawing. */
 static void open_playtime_entry(menu_t *menu) {
     playtime_entry_t *entry = games[selected].playtime;
-    if (is_disk_path(entry->path)) {
+    if (game_type_is_disk(entry->path)) {
         path_free(menu->load.disk_path);
         menu->load.disk_path = path_create(entry->path);
         menu->load.back_mode = MENU_MODE_PLAYTIME;
         menu->next_mode = MENU_MODE_LOAD_DISK;
         sound_play_effect(SFX_ENTER);
+    } else if (game_type_is_emulated(entry->path)) {
+        open_emulated_game(menu, entry->path);
     } else if (resolve_playtime_entry_path(menu, entry) && entry->path) {
         if (menu->load.rom_path) {
             path_free(menu->load.rom_path);
@@ -178,13 +185,17 @@ static void open_playtime_entry(menu_t *menu) {
         menu->next_mode = MENU_MODE_LOAD_ROM;
         sound_play_effect(SFX_ENTER);
     } else {
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
     }
     games[selected].path = entry->path;
 }
 
 static void open_item(menu_t *menu) {
     int item = games[selected].item;
+    if (get_items(menu)[item].bookkeeping_type == BOOKKEEPING_TYPE_EMULATED) {
+        open_emulated_game(menu, games[selected].path);
+        return;
+    }
     menu->load.load_favorite_id = tab == TAB_FAVORITES ? item : -1;
     menu->load.load_history_id = tab == TAB_HISTORY ? item : -1;
     menu->load.back_mode = menu->mode;
@@ -265,17 +276,6 @@ static void get_title(const game_t *game, char *out, size_t size) {
     }
 }
 
-static void format_duration(char *out, size_t size, uint64_t seconds) {
-    unsigned minutes = seconds / 60;
-    if (minutes >= 60) {
-        snprintf(out, size, "%uh %02um", minutes / 60, minutes % 60);
-    } else if (minutes > 0) {
-        snprintf(out, size, "%um", minutes);
-    } else {
-        snprintf(out, size, "%us", (unsigned)seconds);
-    }
-}
-
 static void get_row(void *arg, int index, list_row_t *row) {
     menu_t *menu = arg;
     const game_t *game = &games[index];
@@ -284,11 +284,11 @@ static void get_row(void *arg, int index, list_row_t *row) {
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
-        format_duration(row->detail, sizeof(row->detail), game->playtime->total_seconds);
+        time_text_duration(game->playtime->total_seconds, row->detail, sizeof(row->detail));
         row->detail_style = STL_DEFAULT;
         row->bar = (float)game->playtime->total_seconds / (float)games[0].playtime->total_seconds;
     } else if (game->playtime) {
-        ui_components_list_format_date(row->detail, sizeof(row->detail), game->playtime->last_played, menu->current_time);
+        time_text_days_ago(game->playtime->last_played, menu->current_time, row->detail, sizeof(row->detail));
     }
 }
 
@@ -315,7 +315,7 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "%s◀ ▶: Tabs\n"
+        "%sC◀ ▶: Tabs\n"
         "B: Back",
         selected >= 0 ? "A: Open | " : ""
     );
@@ -355,7 +355,7 @@ static void show(menu_t *menu, surface_t *display) {
         open_playtime_entry(menu);
     }
 
-    bool is_rom = selected >= 0 && !is_disk_path(games[selected].path);
+    bool is_rom = selected >= 0 && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
     view_load_rom_prepare_selected(menu, is_rom ? games[selected].path : NULL);
 
     if (menu->next_mode != menu->mode) {

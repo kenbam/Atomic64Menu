@@ -12,16 +12,6 @@
 
 bool library_check_is_missing (int game) { return false; }
 
-bool file_has_extensions (char *path, const char *extensions[]) {
-    char *ext = strrchr(path, '.');
-    for (int i = 0; ext && extensions[i]; i++) {
-        if (strcasecmp(ext + 1, extensions[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool directory_exists (char *path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
@@ -55,6 +45,10 @@ static void test_lookup (void) {
     CHECK(rom_info_get_stable_id_for_path("roms/sub/target.z64", id, sizeof(id)));
     CHECK(strncmp(id, "NXXE-03-", 8) == 0);
     CHECK(!rom_info_get_stable_id_for_path("roms/short.z64", full_id, sizeof(full_id)));
+
+    // A game for an emulator has no such header.
+    write_rom("roms/game.nes", "NXXE", 3);
+    CHECK(!rom_info_get_stable_id_for_path("roms/game.nes", full_id, sizeof(full_id)));
 
     // The full loader gives the same ID.
     static rom_info_t rom_info;
