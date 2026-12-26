@@ -51,7 +51,7 @@ rom_metadata_loader_t *rom_metadata_loader_start(path_t *rom_path, rom_info_t *r
 bool rom_metadata_loader_step(rom_metadata_loader_t *loader);
 void rom_metadata_loader_free(rom_metadata_loader_t *loader);
 
-/** @brief Copy a list such as "Action,Shooter" with a space after each comma. */
+/** @brief Copy a list such as "Action,Shooter" with a space after each comma, and as many whole entries as fit. */
 void rom_metadata_format_list(char *out, size_t size, const char *list);
 
 #endif // ROM_METADATA_H__
