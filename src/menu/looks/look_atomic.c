@@ -27,7 +27,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define COLUMN          (3)             // Strips with the same color behind a dark tray
 #define TALL            (100)           // Only behind trays from this height
 #define FLOW_WIDTH      (48.0f)         // The bright edge of the new color. More steps would draw each strip more often.
-#define FLOW_SPEED      (3400.0f)       // Each frame of it is a slow one, so it has to be short.
+#define FLOW_SPEED      (5000.0f)       // Each frame of it is a slow one, so it has to be short.
 #define FLOW_DT_MAX     (0.02f)         // A slow frame must not make the next one slower
 #define FLOW_WAIT       (0.12f)         // Until the color follows a single step
 #define FLOW_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
