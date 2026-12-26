@@ -421,6 +421,36 @@ index 3f97169..1d6084c 100644
                      }
                  }
              }
+diff --git a/src/device/cart/sram.rs b/src/device/cart/sram.rs
+index a1e5633..2a19b11 100644
+--- a/src/device/cart/sram.rs
++++ b/src/device/cart/sram.rs
+@@ -93,7 +93,15 @@ pub fn format_flash(device: &mut device::Device) {
+     }
+ }
+ 
++// Where the SC64 answers with the save. Without this, libcart finds an EverDrive in the save of a game.
++fn is_mapped(device: &device::Device, address: u64) -> bool {
++    device.ui.storage.save_type.contains(&ui::storage::SaveTypes::Sram768k) || address & 0xFFFFFFF < 0x8020000
++}
++
+ fn read_mem_sram(device: &mut device::Device, address: u64) -> u32 {
++    if !is_mapped(device, address) {
++        return (address as u32 & 0xFFFF) * 0x10001;
++    }
+     let offset = sram_offset(device, address as u32);
+ 
+     device
+@@ -154,6 +162,9 @@ pub fn read_mem(
+ }
+ 
+ fn write_mem_sram(device: &mut device::Device, address: u64, value: u32, mask: u32) {
++    if !is_mapped(device, address) {
++        return;
++    }
+     let offset = sram_offset(device, address as u32);
+ 
+     let Some(sram) = device
 diff --git a/src/device/controller.rs b/src/device/controller.rs
 index 714ed70..d958ca5 100644
 --- a/src/device/controller.rs
