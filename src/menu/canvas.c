@@ -45,7 +45,11 @@ static int next_content = 0;
 
 static content_t background_content;
 static surface_t background;
+#ifdef CANVAS_WITHOUT_BACKGROUND
+static bool background_failed = true;
+#else
 static bool background_failed = false;
+#endif
 static int background_count = 0;        // Commands that are in the background
 
 static area_t clip;
@@ -458,6 +462,7 @@ void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *t
 typedef struct {
     int16_t x, y, width;
     uint8_t style, align;
+    int16_t note;               // Where it starts in the text, 0 for none
     char text[];
 } line_t;
 
@@ -472,18 +477,29 @@ static void draw_line (const void *arg, const area_t *part) {
         .disable_aa_fix = true,
     }, FNT_DEFAULT, NULL);
     rdpq_paragraph_builder_span(it->text, strlen(it->text));
+    if (it->note) {
+        const char *note = it->text + it->note;
+        rdpq_paragraph_builder_style(STL_GRAY);
+        rdpq_paragraph_builder_span("  ", 2);
+        rdpq_paragraph_builder_span(note, strlen(note));
+    }
     rdpq_paragraph_t *paragraph = rdpq_paragraph_builder_end();
     rdpq_paragraph_render(paragraph, it->x, it->y);
     rdpq_paragraph_free(paragraph);
 }
 
-void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int width, const char *text) {
+void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int width, const char *text, const char *note) {
     size_t length = strlen(text);
+    size_t note_length = note ? strlen(note) : 0;
     area_t area = { x - TEXT_MARGIN, y - TEXT_MARGIN, x + width + TEXT_MARGIN, y + fonts_get_line_height() + TEXT_MARGIN };
-    line_t *it = length > 0 ? add(draw_line, &area, sizeof(line_t) + length + 1) : NULL;
+    line_t *it = length + note_length > 0 ? add(draw_line, &area, sizeof(line_t) + length + note_length + 2) : NULL;
     if (it) {
         *it = (line_t) { .x = x, .y = y, .width = width, .style = style, .align = align };
         memcpy(it->text, text, length + 1);
+        if (note_length > 0) {
+            it->note = length + 1;
+            memcpy(it->text + it->note, note, note_length + 1);
+        }
         finish(0);
     }
 }

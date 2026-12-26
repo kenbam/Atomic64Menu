@@ -1,0 +1,33 @@
+---
+name: console-test
+description: Run a test build on a real N64 with an SC64 on USB, press buttons by script, take pictures, and measure the frame rate, CPU and RDP. Use for anything about speed, because the emulator does not know what the RDP costs.
+---
+
+# Testing the menu on a console
+
+The SC64 is connected with USB, and the N64 is on a plug that a command can switch.
+
+    export SC64_DEPLOYER=...            # version 2.20.2 or later
+    export CONSOLE_POWER="... {}"       # {} becomes ON or OFF
+    make -j12 sc64 FLAGS=-DFEATURE_PERF_TRACE
+    tools/console/console.py test output/sc64menu.n64 SCRIPT OUT_DIR
+
+The build runs from the memory of the SC64. The menu on the SD card stays as it is.
+Scripts have `press`, `wait`, `mark`, `shot` and `repeat`, as in the emulator-test skill. Put `shot` last,
+because sending a picture stops the menu for a moment.
+
+Each `mark` ends a segment and prints a line:
+
+    SEG scroll  fps=31.0 frames=160 late=160 max=37.9ms cpu=32.1ms rdp=30.0ms pipe=32.5ms underruns=0
+
+`cpu` is the time from the start of a frame to the end of its work, with waiting for the RSP and the card.
+`rdp` is how long the RDP had commands. Both have to stay under 16.6 ms for 60 fps.
+
+At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
+two thirds of it costs 7 ms, and a page of text 8 ms.
+
+## Rules
+
+- Never write the firmware of the SC64. Ask first before changing files on its card.
+- Back up a Controller Pak before a test writes to it.
+- `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.

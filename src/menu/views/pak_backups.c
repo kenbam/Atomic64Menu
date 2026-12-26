@@ -4,6 +4,7 @@
  * @ingroup view
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -56,13 +57,27 @@ static int compare_backups (const void *a, const void *b) {
     return first->is_note != second->is_note ? first->is_note - second->is_note : strcasecmp(second->name, first->name);
 }
 
+/** The names are like "Pak 2026-12-25 22.01 MARIO KART 64 +1". Show what is in it, and the day. */
 static void row (int index, char *left, size_t left_size, char *right, size_t right_size) {
-    snprintf(left, left_size, "%s", backups[index].name);
+    static const char *months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    const backup_t *backup = &backups[index];
+    int year, month, day, hour, minute, length = 0;
+    const char *name = backup->name;
+    int found = sscanf(name, "%*s %d-%d-%d %d.%d %n", &year, &month, &day, &hour, &minute, &length);
+    if (found == 5 && month >= 1 && month <= 12 && length > 0 && name[length] && name[length] != '.') {
+        name += length;
+        snprintf(right, right_size, "%s %d, %d:%02d %s", months[month - 1], day, ((hour + 11) % 12) + 1, minute, hour < 12 ? "AM" : "PM");
+    } else {
+        snprintf(right, right_size, "%s", backup->is_note ? "one save" : "whole pak");
+    }
+    snprintf(left, left_size, "%s", name);
     char *extension = strrchr(left, '.');
     if (extension) {
         *extension = '\0';
     }
-    snprintf(right, right_size, "%s", backups[index].is_note ? "one save" : "whole pak");
+    if (found == 5 && backup->is_note) {
+        strlcat(left, ", one save", left_size);
+    }
 }
 
 static void process (menu_t *menu) {
@@ -85,7 +100,7 @@ static void draw (surface_t *d) {
     canvas_begin(d);
     ui_components_background_draw();
     ui_components_layout_draw();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "RESTORE FROM THE SD CARD\n");
+    ui_components_title_draw("Restore from the SD card");
     if (count > 0) {
         pak_ui_list_draw(count, selected, row);
     } else {

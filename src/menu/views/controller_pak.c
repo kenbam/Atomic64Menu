@@ -103,6 +103,9 @@ static void process (menu_t *menu) {
     } else if (menu->actions.enter && reader->state == PAK_SLOT_VIRTUAL) {
         menu->next_mode = MENU_MODE_VIRTUAL_PAKS;
         sound_play_effect(SFX_ENTER);
+    } else if (menu->actions.options && !can_change()) {
+        open_backups(menu, NULL);
+        sound_play_effect(SFX_ENTER);
     } else if (menu->actions.options) {
         ui_components_context_menu_show(&options_menu);
         sound_play_effect(SFX_SETTING);
@@ -128,12 +131,28 @@ static void draw_question (void) {
         );
     } else if (asked == TASK_ERASE) {
         ui_components_messagebox_draw(
-            "Erase the Controller Pak in controller %d?\n\n"
+            "Erase the pak in controller %d?\n\n"
             "This deletes %s. The Controller Pak is backed up to the SD card first.\n\n"
             "A: Erase        B: Cancel",
             reader->port + 1, pak_ui_count_saves(reader->contents.count)
         );
     }
+}
+
+/** Says what to do when there is no list of saves, NULL if there is one. */
+static const char *get_advice (const pak_reader_t *reader) {
+    switch (reader->state) {
+        case PAK_SLOT_READING: return NULL;
+        case PAK_SLOT_NO_CONTROLLER: return "Connect a controller here,\nor choose another one with ◀ ▶.";
+        case PAK_SLOT_EMPTY:
+        case PAK_SLOT_RUMBLE_PAK:
+        case PAK_SLOT_OTHER: return "Put a Controller Pak into this controller.";
+        case PAK_SLOT_UNREADABLE: return "Take the Controller Pak out and put it back in.";
+        case PAK_SLOT_DAMAGED: return "Games can't use this Controller Pak until it is erased.";
+        case PAK_SLOT_VIRTUAL: return "The saves on it belong to a virtual pak.\nYour own saves are safe on the SD card.";
+        case PAK_SLOT_READY: return reader->contents.count == 0 ? "This Controller Pak is empty." : NULL;
+    }
+    return NULL;
 }
 
 static void draw (surface_t *d) {
@@ -146,12 +165,13 @@ static void draw (surface_t *d) {
     ui_components_background_draw();
     ui_components_layout_draw();
 
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "CONTROLLER PAK\n");
+    ui_components_title_draw("Controller Pak");
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\n◀ Controller %d ▶\n", reader->port + 1);
     ui_components_main_text_draw(style, ALIGN_RIGHT, VALIGN_TOP, "\n%s\n", status);
     pak_ui_contents_draw(&reader->contents, selected);
-    if (reader->state == PAK_SLOT_READY && reader->contents.count == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "This Controller Pak is empty.");
+    const char *advice = get_advice(reader);
+    if (advice) {
+        ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, "%s", advice);
     }
 
     const char *action = "";
@@ -163,7 +183,7 @@ static void draw (surface_t *d) {
         action = "A: Put your own saves back";
     }
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back", action);
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, can_change() ? "\nR: Options" : "\nR: Backups on the SD card");
 
     ui_components_context_menu_draw(&options_menu);
     draw_question();
@@ -183,10 +203,10 @@ static void run (menu_t *menu, task_t task) {
 
     if (task == TASK_BACKUP) {
         err = pak_backup_create(port, menu->current_time, path, pak_ui_progress);
-        done = "Backed up to";
+        done = "Backed up to the SD card.";
     } else if (task == TASK_COPY) {
         err = pak_backup_note(port, reader->header, get_selected_save()->index, menu->current_time, path, pak_ui_progress);
-        done = "Copied to";
+        done = "Copied to the SD card.";
     } else {
         pak_change_t change = {
             .type = task == TASK_ERASE ? PAK_CHANGE_ERASE : PAK_CHANGE_DELETE_NOTE,
@@ -195,11 +215,11 @@ static void run (menu_t *menu, task_t task) {
             .reason = task == TASK_ERASE ? "before erase" : "before delete",
         };
         err = pak_change_apply(port, &change, menu->current_time, path, pak_ui_progress);
-        done = task == TASK_ERASE ? "Erased. The backup is" : "Deleted. The backup is";
+        done = task == TASK_ERASE ? "Erased.\n\nA backup is on the SD card." : "Deleted.\n\nA backup is on the SD card.";
     }
 
     if (err == PAK_OK) {
-        snprintf(message, sizeof(message), "%s\n\n%s", path[0] ? done : "Done.", path[0] ? pak_ui_short_path(path) : "");
+        snprintf(message, sizeof(message), "%s", path[0] ? done : "Done.");
     } else {
         sound_play_effect(SFX_ERROR);
         // After a failed write there is a backup.

@@ -52,8 +52,12 @@ void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparm
 /** @brief As rdpq_text_printn with the menu's font. */
 void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *text, int length);
 
-/** @brief One line of text, cut with "…" if it is too long. "$" and "^" have no meaning in it. */
-void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int width, const char *text);
+/**
+ * @brief One line of text, cut with "…" if it is too long. "$" and "^" have no meaning in it.
+ *
+ * @param note Gray text behind it, or NULL.
+ */
+void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int width, const char *text, const char *note);
 
 /** @brief As rdpq_paragraph_render. With `free_after`, the canvas frees the paragraph. */
 void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_after);

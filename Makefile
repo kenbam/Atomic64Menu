@@ -65,14 +65,17 @@ SRCS = \
 	menu/canvas.c \
 	menu/damage.c \
 	menu/fonts.c \
+	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_index.c \
 	menu/menu.c \
+	menu/browser_entry.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
+	menu/name_match.c \
 	menu/native_image.c \
 	menu/path.c \
 	menu/perf_trace.c \
@@ -106,6 +109,7 @@ SRCS = \
 	menu/ui_components/cover_move.c \
 	menu/ui_components/file_info.c \
 	menu/ui_components/file_list.c \
+	menu/ui_components/launch.c \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
 	menu/views/browser.c \

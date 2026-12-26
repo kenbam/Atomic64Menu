@@ -15,6 +15,7 @@
 /toolchain/
 /tools/*
 !/tools/sc64/
+!/tools/console/
 !/tools/emulator/
 !/tools/mods/
 !/tools/covers/

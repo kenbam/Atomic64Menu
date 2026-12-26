@@ -8,15 +8,18 @@ static int joypad[4];
 static int accessory[4];
 
 
-static const char *format_accessory (int joypad) {
-    switch (accessory[joypad]) {
-        case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK: return "[Rumble Pak is inserted]";
-        case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK: return "[Controller Pak is inserted]";
-        case JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK: return "[Transfer Pak is inserted]";
-        case JOYPAD_ACCESSORY_TYPE_BIO_SENSOR: return "[BIO Sensor is inserted]";
-        case JOYPAD_ACCESSORY_TYPE_SNAP_STATION: return "[Snap Station is inserted]";
-        case JOYPAD_ACCESSORY_TYPE_NONE: return "";
-        default: return "[unknown accessory inserted]";
+static const char *format_controller (int port) {
+    if (!joypad[port]) {
+        return "Not connected";
+    }
+    switch (accessory[port]) {
+        case JOYPAD_ACCESSORY_TYPE_RUMBLE_PAK: return "Connected, with Rumble Pak";
+        case JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK: return "Connected, with Controller Pak";
+        case JOYPAD_ACCESSORY_TYPE_TRANSFER_PAK: return "Connected, with Transfer Pak";
+        case JOYPAD_ACCESSORY_TYPE_BIO_SENSOR: return "Connected, with Bio Sensor";
+        case JOYPAD_ACCESSORY_TYPE_SNAP_STATION: return "Connected, with Snap Station";
+        case JOYPAD_ACCESSORY_TYPE_NONE: return "Connected";
+        default: return "Connected, with an unknown accessory";
     }
 }
 
@@ -40,32 +43,24 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw();
 
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "N64 SYSTEM INFORMATION"
-    );
+    ui_components_title_draw("This N64");
 
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "Expansion PAK is %sinserted\n"
+        "Expansion Pak:   %s\n"
         "\n"
-        "Joypad 1 is %sconnected %s\n"
-        "Joypad 2 is %sconnected %s\n"
-        "Joypad 3 is %sconnected %s\n"
-        "Joypad 4 is %sconnected %s\n"
-        "\n"
-        "\n"
-        "Physical Disk Drive attached: %s\n",
-        is_memory_expanded() ? "" : "not ",
-        (joypad[0]) ? "" : "not ", format_accessory(0),
-        (joypad[1]) ? "" : "not ", format_accessory(1),
-        (joypad[2]) ? "" : "not ", format_accessory(2),
-        (joypad[3]) ? "" : "not ", format_accessory(3),
-        "Unknown" // Fixme: Implement disk drive detection
+        "Controller 1:    %s\n"
+        "Controller 2:    %s\n"
+        "Controller 3:    %s\n"
+        "Controller 4:    %s\n",
+        is_memory_expanded() ? "Inserted" : "Not inserted",
+        format_controller(0),
+        format_controller(1),
+        format_controller(2),
+        format_controller(3)
     );
 
     ui_components_actions_bar_text_draw(

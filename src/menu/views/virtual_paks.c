@@ -141,7 +141,7 @@ static void draw_pending (void) {
         problem = pak_error_text(last_error);
     }
 
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "VIRTUAL PAK\n");
+    ui_components_title_draw("Virtual pak");
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER,
         "Your progress in %s\nis still on your Controller Pak.\n\n"
         "The menu saves it to the SD card and then puts your own saves back.\n\n"
@@ -160,7 +160,7 @@ static void draw_pending (void) {
 }
 
 static void draw_list (void) {
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "VIRTUAL PAKS\n");
+    ui_components_title_draw("Virtual paks");
     if (count > 0) {
         pak_ui_list_draw(count, selected, row);
     } else {

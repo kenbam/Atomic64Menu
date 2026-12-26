@@ -163,9 +163,9 @@ static void draw_list (void) {
         bool is_mod = row < mod_count;
         menu_font_style_t style = row_is_on(row) ? STL_YELLOW : ((row == selected) ? STL_DEFAULT : (is_mod ? STL_BLUE : STL_GRAY));
         const char *name = is_mod ? mods[row] : cheats->cheats[row - mod_count].name;
-        canvas_line(style, ALIGN_LEFT, TEXT_X, LIST_Y + (i * ROW_HEIGHT) + 1, PANEL_X1 - (is_mod ? 70 : 26) - TEXT_X, name);
+        canvas_line(style, ALIGN_LEFT, TEXT_X, LIST_Y + (i * ROW_HEIGHT) + 1, PANEL_X1 - (is_mod ? 70 : 26) - TEXT_X, name, NULL);
         if (is_mod) {
-            canvas_line(STL_BLUE, ALIGN_RIGHT, PANEL_X1 - 66, LIST_Y + (i * ROW_HEIGHT) + 1, 40, "MOD");
+            canvas_line(STL_BLUE, ALIGN_RIGHT, PANEL_X1 - 66, LIST_Y + (i * ROW_HEIGHT) + 1, 40, "MOD", NULL);
         }
     }
 
@@ -186,13 +186,13 @@ static void draw (menu_t *menu, surface_t *display) {
         canvas_fill(PANEL_X1 - 170, TITLE_Y + 2 + (i * 6), PANEL_X1 - 6, TITLE_Y + 5 + (i * 6), GOLD_COLOR);
     }
 
-    canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_X1 - PANEL_X0, "G A M E   G E N I E");
+    canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_X1 - PANEL_X0, "G A M E   G E N I E", NULL);
 
     const char *name = menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : path_last_get(menu->load.rom_path);
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_X1 - PANEL_X0 - 24, name);
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_X1 - PANEL_X0 - 24, name, NULL);
 
     if (row_count() == 0) {
-        canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, LIST_Y + 110, PANEL_X1 - PANEL_X0 - 24, notice);
+        canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, LIST_Y + 110, PANEL_X1 - PANEL_X0 - 24, notice, NULL);
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back");
         canvas_show();
         return;

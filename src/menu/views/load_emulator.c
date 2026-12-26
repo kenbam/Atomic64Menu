@@ -15,19 +15,20 @@ static const char *emu_sega_8bit_rom_extensions[] = { "sms", "gg", "sg", NULL };
 static const char *emu_fairchild_channelf_rom_extensions[] = { "chf", NULL };
 
 static cart_load_emu_type_t emu_type;
+static const char *launch_title;
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
     switch (emulator_info) {
         case CART_LOAD_EMU_TYPE_NES:
-            return "Nintendo Famicom (NES)";
+            return "NES";
         case CART_LOAD_EMU_TYPE_SNES:
-            return "Nintendo Super Famicom (SNES)";
+            return "Super Nintendo";
         case CART_LOAD_EMU_TYPE_GAMEBOY:
-            return "Nintendo GAMEBOY";
+            return "Game Boy";
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
-            return "Nintendo GAMEBOY Color";
+            return "Game Boy Color";
         case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            return "SEGA 8bit system";
+            return "Sega Master System or Game Gear";
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
             return "Fairchild Channel F";
         default:
@@ -38,6 +39,7 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 
 static void process (menu_t *menu) {
     if (menu->actions.enter) {
+        sound_play_effect(SFX_ENTER);
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
@@ -51,31 +53,25 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 
     if (menu->load_pending.emulator_file) {
-        ui_components_loader_draw(0.0f, "Loading emulator...");
+        ui_components_launch_draw(0.0f, menu->browser.entry->name, NULL);
     } else {
         ui_components_layout_draw();
 
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "Load Emulated ROM\n"
-        );
+        ui_components_title_draw(menu->browser.entry->name);
 
         ui_components_main_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "Emulated System: %s\n"
-            "Rom Name: %s",
-            format_emulator_name(emu_type),
-            menu->browser.entry->name
+            "%s game",
+            format_emulator_name(emu_type)
         );
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Load and run Emulated ROM\n"
+            "A: Play\n"
             "B: Back"
         );
     }
@@ -91,13 +87,14 @@ static void draw_progress (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, "Loading emulated ROM...");
+        ui_components_launch_draw(progress, launch_title, NULL);
 
         canvas_show();
     }
 }
 
 static void load (menu_t *menu) {
+    launch_title = menu->browser.entry->name;
     pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));
@@ -141,7 +138,7 @@ void view_load_emulator_init (menu_t *menu) {
     } else if (file_has_extensions(path_get(path), emu_fairchild_channelf_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF;
     } else {
-        menu_show_error(menu, "Unsupported ROM");
+        menu_show_error(menu, "This game can't be played here.");
     }
 
     path_free(path);

@@ -15,12 +15,14 @@
 
 #define MAX_FILE_SIZE KiB(128)
 #define TEXT_VIEWER_CONTENT_WIDTH   (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
-#define TEXT_VIEWER_CONTENT_HEIGHT  (LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2))
+#define TEXT_VIEWER_LINE_HEIGHT     (18)
+#define TEXT_VIEWER_LINES           (20)
+#define TEXT_VIEWER_CONTENT_HEIGHT  (TEXT_VIEWER_LINES * TEXT_VIEWER_LINE_HEIGHT)
 // rdpq_paragraph asserts at 2048 pixels, so long files are laid out in sections.
 #define TEXT_VIEWER_SECTION_HEIGHT  (2040)
 #define TEXT_VIEWER_SECTION_COST    (1600)
 #define TEXT_VIEWER_LINE_COST       (16)
-#define TEXT_VIEWER_SCROLL_STEP     (TEXT_VIEWER_CONTENT_HEIGHT / LIST_ENTRIES)
+#define TEXT_VIEWER_SCROLL_STEP     (TEXT_VIEWER_LINE_HEIGHT)
 
 /** @brief Part of the text */
 typedef struct {
@@ -204,12 +206,12 @@ static void draw (menu_t *menu, surface_t *d) {
         canvas_reset_clip();
     }
 
-    ui_components_list_scrollbar_draw(text->current_line, text->lines, LIST_ENTRIES);
+    ui_components_list_scrollbar_draw(text->current_line, text->lines, TEXT_VIEWER_LINES);
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "^%02XUp / Down: Scroll^00\n"
+        "^%02X▲ ▼: Scroll^00\n"
         "B: Back",
         text->vertical_scroll_possible ? STL_DEFAULT : STL_GRAY
     );
@@ -248,24 +250,24 @@ static char *read_contents (menu_t *menu, size_t *length) {
     FILE *f = fopen(path_get(path), "r");
     path_free(path);
     if (f == NULL) {
-        menu_show_error(menu, "Couldn't open text file");
+        menu_show_error(menu, "This file can't be opened.");
         return NULL;
     }
 
     char *contents = NULL;
     struct stat st;
     if (fstat(fileno(f), &st)) {
-        menu_show_error(menu, "Couldn't get text file size");
+        menu_show_error(menu, "This file can't be read.");
     } else if (st.st_size <= 0) {
-        menu_show_error(menu, "Text file is empty");
+        menu_show_error(menu, "This file is empty.");
     } else if (st.st_size > MAX_FILE_SIZE) {
-        menu_show_error(menu, "Text file is too big to be displayed");
+        menu_show_error(menu, "This file is too long to show here.");
     } else if ((contents = malloc(st.st_size)) == NULL) {
-        menu_show_error(menu, "Couldn't allocate memory for the text file contents");
+        menu_show_error(menu, "There isn't enough memory to show this file.");
     } else if (fread(contents, st.st_size, 1, f) != 1) {
         free(contents);
         contents = NULL;
-        menu_show_error(menu, "Couldn't read text file contents");
+        menu_show_error(menu, "This file can't be read.");
     } else {
         *length = st.st_size;
     }
@@ -287,7 +289,7 @@ void view_text_viewer_init (menu_t *menu) {
 
     if ((text = calloc(1, sizeof(text_file_t))) == NULL) {
         free(contents);
-        return menu_show_error(menu, "Couldn't allocate memory for the text file");
+        return menu_show_error(menu, "There isn't enough memory to show this file.");
     }
 
     rdpq_paragraph_builder_begin(&section_parms, FNT_DEFAULT, NULL);
@@ -304,7 +306,7 @@ void view_text_viewer_init (menu_t *menu) {
     free(contents);
     if (!next) {
         deinit();
-        return menu_show_error(menu, "Couldn't build text layout");
+        return menu_show_error(menu, "There isn't enough memory to show this file.");
     }
 
     recalculate_scroll_state();

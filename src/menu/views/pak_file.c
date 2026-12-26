@@ -123,7 +123,7 @@ static void draw (surface_t *d) {
     canvas_begin(d);
     ui_components_background_draw();
     ui_components_layout_draw();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s\n", file_title);
+    ui_components_title_draw(file_title);
 
     if (load_error != PAK_OK) {
         ui_components_main_text_draw(STL_ORANGE, ALIGN_CENTER, VALIGN_CENTER, "%s", pak_error_text(load_error));

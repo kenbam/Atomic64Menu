@@ -5,6 +5,7 @@
  */
 
 #include <stdarg.h>
+#include <time.h>
 
 #include "../ui_components.h"
 #include "../fonts.h"
@@ -310,6 +311,13 @@ color_t ui_components_file_list_highlight_color(void) {
     return active_theme.file_list_highlight;
 }
 
+color_t ui_components_list_bar_color(bool selected) {
+    // Dark enough for white text.
+    color_t color = active_theme.progress_done;
+    int part = selected ? 3 : 2;
+    return RGBA32(color.r * part / 6, color.g * part / 6, color.b * part / 6, 0xFF);
+}
+
 color_t ui_components_context_menu_highlight_color(void) {
     return active_theme.context_menu_highlight;
 }
@@ -606,6 +614,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         .valign = VALIGN_CENTER,
         .wrap = WRAP_WORD,
         .line_spacing = TEXT_LINE_SPACING_ADJUST,
+        .disable_aa_fix = true,
     }, FNT_DEFAULT, formatted, &nbytes);
 
     if (formatted != buffer) {
@@ -674,6 +683,7 @@ void ui_components_text_draw_in_region (const ui_region_t *region, menu_font_sty
             .valign = VALIGN_TOP,
             .wrap = WRAP_WORD,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         region->x,
         region->y,
@@ -713,6 +723,7 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
             .valign = valign,
             .wrap = WRAP_WORD,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
@@ -723,6 +734,15 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
     if (formatted != buffer) {
         free(formatted);
     }
+}
+
+/** @brief Draw the title of a screen on one line. A name that is too long ends with "…". */
+void ui_components_title_draw (const char *text) {
+    canvas_line(
+        STL_YELLOW, ALIGN_CENTER,
+        VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL, VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
+        VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2), text, NULL
+    );
 }
 
 /**
@@ -752,6 +772,7 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
             .valign = valign,
             .wrap = WRAP_ELLIPSES,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
         LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
@@ -761,6 +782,14 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 
     if (formatted != buffer) {
         free(formatted);
+    }
+}
+
+void ui_components_actions_bar_clock_draw (time_t now) {
+    char text[32];
+    struct tm *local = now >= 0 ? localtime(&now) : NULL;
+    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }
 
@@ -827,7 +856,8 @@ void ui_components_tabs_draw(const char **text, int count, int selected, float w
         .width = width,
         .height = 24,
         .align = ALIGN_CENTER,
-        .wrap = WRAP_NONE
+        .wrap = WRAP_NONE,
+        .disable_aa_fix = true,
     };
     x = starting_x;
     for(int i=0;i< count;i++) {
@@ -876,7 +906,8 @@ void ui_component_value_editor(const char **header_text, const char **value_text
         .width = field_width,
         .height = 24,
         .align = ALIGN_CENTER,
-        .wrap = WRAP_NONE
+        .wrap = WRAP_NONE,
+        .disable_aa_fix = true,
     };
     x = starting_x;
     for(int i=0;i< count;i++) {

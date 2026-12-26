@@ -29,7 +29,15 @@
 #include "../native_image.h"
 
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
+#define LINE_HEIGHT         (18)
 #define VALUE_COLUMN        (16)
+#define TEXT_Y              (VISIBLE_AREA_Y0 + 32)
+#define TEXT_LINES          (18)
+#define SCROLL_SPEED        (6)     // Pixels per frame
+#define HEADING_MARK        '\x01'  // First letter of a line that is a heading
+#define OPTIONS_MAX         (8)
+#define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
+#define FACT_CHARS          ((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH)
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
 #define DETAILS_PARTS       (32)
 #define DETAILS_PART_CHARS  (1200)
@@ -45,6 +53,7 @@ static int disks_seen;
 static enum { FIND_DISK_DONE, FIND_DISK_KNOWN, FIND_DISK_SEARCH } find_disk_step = FIND_DISK_DONE;
 static int details_scroll = 0;
 static int details_max_scroll = 0;
+static int details_scroll_target = 0;       // Always a whole number of lines
 /** Text of the page. In parts, because the letters of one paragraph can't be more than 2048 pixels apart. */
 static struct {
     rdpq_paragraph_t *part;
@@ -55,6 +64,7 @@ static int details_count = 0;
 static int details_ascent;
 static char *details_text = NULL;   // Not NULL while there is more to lay out
 static char *details_rest;
+static rdpq_paragraph_t *facts_layout = NULL;   // What a player wants to know first, above the box art
 static bool boxart_retry_pending = false;
 static path_t *page_rom = NULL;     // The page is for this ROM, whether it is open or only prepared
 /** What to load next for the page. Each step is short, so that the browser can prepare the page of the selected game. */
@@ -93,12 +103,12 @@ static bool metadata_image_available[sizeof(metadata_image_filename_cache) / siz
 static bool metadata_images_scanned = false;
 
 // Pre-computed per-ROM display data (avoid per-frame I/O).
-static char cached_total_buf[64];
-static char cached_last_session_buf[64];
-static char cached_last_played_buf[64];
+static char cached_total_buf[32];
+static char cached_last_played_buf[32];
+static char page_title[256];
 static char cached_recent_sessions_buf[512];
-static char cached_save_health_buf[128];
-static char cached_save_modified_buf[64];
+static char cached_save_problem_buf[96];
+static char cached_save_modified_buf[32];
 static bool cached_has_manual = false;
 
 static void refresh_display_cache(menu_t *menu);
@@ -409,12 +419,7 @@ static const char *format_rom_description(menu_t *menu) {
     if (menu->load.rom_info.metadata.long_desc[0] != '\0') {
         return menu->load.rom_info.metadata.long_desc;
     }
-
-    if (menu->load.rom_info.metadata.short_desc[0] != '\0') {
-        return menu->load.rom_info.metadata.short_desc;
-    }
-
-    return "No description available.";
+    return menu->load.rom_info.metadata.short_desc;
 }
 
 static void append_detail_section(char *buffer, size_t buffer_length, const char *title, const char *body) {
@@ -427,15 +432,19 @@ static void append_detail_section(char *buffer, size_t buffer_length, const char
         return;
     }
 
-    snprintf(buffer + used, buffer_length - used, "%s:\n\t%s\n\n", title, body);
+    size_t length = strlen(body);
+    while (length > 0 && (body[length - 1] == '\n' || body[length - 1] == '\r' || body[length - 1] == ' ')) {
+        length--;
+    }
+    snprintf(buffer + used, buffer_length - used, "%c%s\n%.*s\n\n", HEADING_MARK, title, (int)length, body);
 }
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
-        case ROM_ERR_LOAD_IO: return "I/O error during loading ROM information and/or options";
-        case ROM_ERR_SAVE_IO: return "I/O error during storing ROM options";
-        case ROM_ERR_NO_FILE: return "Couldn't open ROM file";
-        default: return "Unknown ROM info load error";
+        case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nThe file may be damaged. Copy it to the SD card again.";
+        case ROM_ERR_SAVE_IO: return "The option can't be saved.\n\nThe SD card may be full.";
+        case ROM_ERR_NO_FILE: return "This game can't be opened.\n\nCopy it to the SD card again.";
+        default: return "This game can't be read.";
     }
 }
 
@@ -520,14 +529,6 @@ static const char *format_rom_expansion_pak_info (rom_expansion_pak_t expansion_
     }
 }
 
-static const char *format_rom_pak_feature_info (bool pak_feature_info) {
-    if (pak_feature_info) {
-        return "Supported";
-    } else {
-        return "Not used";
-    }
-}
-
 static const char *format_cic_type (rom_cic_type_t cic_type) {
     switch (cic_type) {
         case ROM_CIC_TYPE_5101: return "5101";
@@ -557,10 +558,6 @@ static const char *format_esrb_age_rating (rom_esrb_age_rating_t esrb_age_rating
         case ROM_ESRB_AGE_RATING_ADULT: return "Adults Only";
         default: return "Unknown";
     }
-}
-
-static inline const char *format_boolean_type (bool bool_value) {
-    return bool_value ? "On" : "Off";
 }
 
 static void set_cic_type (menu_t *menu, void *arg) {
@@ -605,17 +602,25 @@ static void set_autoload_type (menu_t *menu, void *arg) {
 }
 #endif
 
-static void add_favorite (menu_t *menu, void *arg) {
-    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+static int find_favorite (menu_t *menu) {
+    char game_id[ROM_STABLE_ID_LENGTH] = "";
+    rom_info_get_stable_id(&menu->load.rom_info, game_id, sizeof(game_id));
+    return bookkeeping_favorite_find(&menu->bookkeeping, menu->load.rom_path, game_id);
+}
+
+static void toggle_favorite (menu_t *menu, void *arg) {
+    int favorite = find_favorite(menu);
+    if (favorite < 0) {
+        bookkeeping_favorite_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    } else {
+        bookkeeping_favorite_remove(&menu->bookkeeping, favorite);
+    }
+    refresh_display_text_only(menu);
 }
 
 /** arg is the number of a virtual pak, or 0 for the player's own pak. */
 static void set_virtual_pak (menu_t *menu, void *arg) {
     int number = (int)(intptr_t)arg;
-    if (!menu->load.rom_info.features.controller_pak) {
-        menu_show_error(menu, "This game doesn't use a Controller Pak");
-        return;
-    }
     rom_err_t err = ROM_OK;
     if (number > 0) {
         err = rom_config_setting_set_virtual_pak_slot(menu->load.rom_path, &menu->load.rom_info, number);
@@ -633,6 +638,15 @@ static void set_virtual_pak (menu_t *menu, void *arg) {
 
 static int get_virtual_pak (menu_t *menu) {
     return menu->load.rom_info.settings.virtual_pak_enabled ? menu->load.rom_info.settings.virtual_pak_slot : 0;
+}
+
+static bool has_other_image (void) {
+    for (int i = 0; i < metadata_image_filename_cache_length; i++) {
+        if (metadata_image_available[i] && i != current_metadata_image_index) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void iterate_metadata_image(menu_t *menu, int direction) {
@@ -667,7 +681,9 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
     }
 }
 
-static component_context_menu_t set_cic_type_context_menu = { .list = {
+static int get_cic_choice (menu_t *menu);
+
+static component_context_menu_t set_cic_type_context_menu = { .get_default_selection = get_cic_choice, .list = {
     {.text = "Automatic", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_AUTOMATIC) },
     {.text = "CIC-6101", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_6101) },
     {.text = "CIC-7102", .action = set_cic_type, .arg = (void *) (ROM_CIC_TYPE_7102) },
@@ -685,7 +701,9 @@ static component_context_menu_t set_cic_type_context_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t set_save_type_context_menu = { .list = {
+static int get_save_choice (menu_t *menu);
+
+static component_context_menu_t set_save_type_context_menu = { .get_default_selection = get_save_choice, .list = {
     { .text = "Automatic", .action = set_save_type, .arg = (void *) (SAVE_TYPE_AUTOMATIC) },
     { .text = "None", .action = set_save_type, .arg = (void *) (SAVE_TYPE_NONE) },
     { .text = "EEPROM 4kbit", .action = set_save_type, .arg = (void *) (SAVE_TYPE_EEPROM_4KBIT) },
@@ -697,7 +715,9 @@ static component_context_menu_t set_save_type_context_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static component_context_menu_t set_tv_type_context_menu = { .list = {
+static int get_tv_choice (menu_t *menu);
+
+static component_context_menu_t set_tv_type_context_menu = { .get_default_selection = get_tv_choice, .list = {
     { .text = "Automatic", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_AUTOMATIC) },
     { .text = "PAL", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_PAL) },
     { .text = "NTSC", .action = set_tv_type, .arg = (void *) (ROM_TV_TYPE_NTSC) },
@@ -705,8 +725,29 @@ static component_context_menu_t set_tv_type_context_menu = { .list = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static int find_choice (const component_context_menu_t *choices, void *value) {
+    for (int i = 0; choices->list[i].text; i++) {
+        if (choices->list[i].arg == value) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+static int get_cic_choice (menu_t *menu) {
+    return find_choice(&set_cic_type_context_menu, (void *) (menu->load.rom_info.boot_override.cic ? menu->load.rom_info.boot_override.cic_type : ROM_CIC_TYPE_AUTOMATIC));
+}
+
+static int get_save_choice (menu_t *menu) {
+    return find_choice(&set_save_type_context_menu, (void *) (menu->load.rom_info.boot_override.save ? menu->load.rom_info.boot_override.save_type : SAVE_TYPE_AUTOMATIC));
+}
+
+static int get_tv_choice (menu_t *menu) {
+    return find_choice(&set_tv_type_context_menu, (void *) (menu->load.rom_info.boot_override.tv ? menu->load.rom_info.boot_override.tv_type : ROM_TV_TYPE_AUTOMATIC));
+}
+
 static component_context_menu_t set_virtual_pak_menu = { .get_default_selection = get_virtual_pak, .list = {
-    { .text = "Use my own pak", .action = set_virtual_pak, .arg = (void *) (0) },
+    { .text = "My own pak", .action = set_virtual_pak, .arg = (void *) (0) },
     { .text = "Virtual pak 1", .action = set_virtual_pak, .arg = (void *) (1) },
     { .text = "Virtual pak 2", .action = set_virtual_pak, .arg = (void *) (2) },
     { .text = "Virtual pak 3", .action = set_virtual_pak, .arg = (void *) (3) },
@@ -742,7 +783,7 @@ static void open_manual (menu_t *menu, void *arg) {
 
     path_t *manual_directory = NULL;
     if (!resolve_manual_directory_for_current_rom(menu, &manual_directory, NULL)) {
-        menu_show_error(menu, "No manual package found for this ROM");
+        menu_show_error(menu, "The manual can't be found on the SD card.");
         return;
     }
 
@@ -803,65 +844,98 @@ static void start_with_disk (menu_t *menu) {
     menu->next_mode = MENU_MODE_LOAD_DISK;
 }
 
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-#define AUTOLOAD_OPTION { .text = "Start with the console", .action = set_autoload_type },
-#else
-#define AUTOLOAD_OPTION
-#endif
+static void show_rom_info (menu_t *menu, void *arg) {
+    show_extra_info_message = true;
+}
 
-#define OPTIONS_AFTER_SIMILAR \
-    { .text = "Open manual", .action = open_manual }, \
-    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) }, \
-    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu }, \
-    AUTOLOAD_OPTION \
-    { .text = "TV type", .submenu = &set_tv_type_context_menu }, \
-    { .text = "Save type", .submenu = &set_save_type_context_menu }, \
-    { .text = "CIC type", .submenu = &set_cic_type_context_menu }, \
+static component_context_menu_t advanced_menu = { .list = {
+    { .text = "TV type ▶", .submenu = &set_tv_type_context_menu },
+    { .text = "Save type ▶", .submenu = &set_save_type_context_menu },
+    { .text = "CIC type ▶", .submenu = &set_cic_type_context_menu },
+    { .text = "ROM information", .action = show_rom_info },
     COMPONENT_CONTEXT_MENU_LIST_END,
-
-static component_context_menu_t options_with_similar = { .list = {
-    { .text = "Add to favorites", .action = add_favorite },
-    { .text = "More like this", .action = discover_open_similar },
-    OPTIONS_AFTER_SIMILAR
 }};
 
-static component_context_menu_t options_without_similar = { .list = {
-    { .text = "Add to favorites", .action = add_favorite },
-    OPTIONS_AFTER_SIMILAR
-}};
+/** Filled in when it opens, with only what this game has. */
+static component_context_menu_t options_menu = { .row_selected = -1, .list = { [OPTIONS_MAX] = COMPONENT_CONTEXT_MENU_LIST_END } };
 
-static component_context_menu_t *options_menu = &options_without_similar;
+static void add_option (const char *text, void (*action) (menu_t *menu, void *arg), void *arg, component_context_menu_t *submenu) {
+    int row = options_menu.row_count++;
+    options_menu.list[row].text = text;
+    options_menu.list[row].action = action;
+    options_menu.list[row].arg = arg;
+    options_menu.list[row].submenu = submenu;
+    options_menu.list[row + 1].text = NULL;
+}
+
+static void open_options (menu_t *menu) {
+    options_menu.row_count = 0;
+    add_option(find_favorite(menu) < 0 ? "Add to favorites" : "Remove from favorites", toggle_favorite, NULL, NULL);
+    if (discover_has_similar(menu)) {
+        add_option("More like this", discover_open_similar, NULL, NULL);
+    }
+    if (cached_has_manual) {
+        add_option("Read the manual", open_manual, NULL, NULL);
+    }
+    if (disk_path) {
+        // Otherwise Start opens them
+        add_option("Cheats and mods", set_menu_next_mode, (void *) (MENU_MODE_CHEATS), NULL);
+    }
+    if (menu->load.rom_info.features.controller_pak) {
+        add_option("Controller Pak ▶", NULL, NULL, &set_virtual_pak_menu);
+    }
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+    add_option("Start with the console", set_autoload_type, NULL, NULL);
+#endif
+    add_option("Advanced ▶", NULL, NULL, &advanced_menu);
+    ui_components_context_menu_show(&options_menu);
+}
 
 static void format_duration (char *out, size_t out_len, uint64_t seconds) {
-    uint64_t hrs = seconds / 3600;
-    uint64_t mins = (seconds % 3600) / 60;
-    uint64_t secs = seconds % 60;
-    if (hrs > 0) {
-        snprintf(out, out_len, "%lluh %llum %llus", (unsigned long long)hrs, (unsigned long long)mins, (unsigned long long)secs);
-    } else if (mins > 0) {
-        snprintf(out, out_len, "%llum %llus", (unsigned long long)mins, (unsigned long long)secs);
+    unsigned hours = seconds / 3600;
+    unsigned minutes = (seconds % 3600) / 60;
+    if (hours > 0) {
+        snprintf(out, out_len, "%u h %u min", hours, minutes);
+    } else if (minutes > 0) {
+        snprintf(out, out_len, "%u min", minutes);
     } else {
-        snprintf(out, out_len, "%llus", (unsigned long long)secs);
+        snprintf(out, out_len, "%u sec", (unsigned)seconds);
     }
 }
 
-static void format_last_played (char *out, size_t out_len, int64_t ts) {
-    if (ts <= 0) {
-        snprintf(out, out_len, "Never");
-        return;
-    }
-    time_t t = (time_t)ts;
-    char *s = ctime(&t);
-    if (!s) {
+static void format_date (char *out, size_t out_len, int64_t timestamp) {
+    time_t t = (time_t)timestamp;
+    struct tm *tm = localtime(&t);
+    char month[8];
+    char rest[24];
+    if (!tm || strftime(month, sizeof(month), "%b", tm) == 0 || strftime(rest, sizeof(rest), "%Y, %I:%M %p", tm) == 0) {
         snprintf(out, out_len, "Unknown");
         return;
     }
-    // ctime adds trailing newline
-    size_t len = strnlen(s, out_len - 1);
-    if (len > 0 && s[len - 1] == '\n') {
-        len--;
+    snprintf(out, out_len, "%s %d, %s", month, tm->tm_mday, rest);
+}
+
+/** Near days as a player would say them, always short enough for the column above the box art. */
+static void format_last_played (char *out, size_t out_len, int64_t timestamp, int64_t now) {
+    if (timestamp <= 0) {
+        snprintf(out, out_len, "Not played yet");
+        return;
     }
-    snprintf(out, out_len, "%.*s", (int)len, s);
+    int64_t days = (now / 86400) - (timestamp / 86400);
+    time_t t = (time_t)timestamp;
+    struct tm *tm = localtime(&t);
+    if (days == 0) {
+        snprintf(out, out_len, "Played today");
+    } else if (days == 1) {
+        snprintf(out, out_len, "Played yesterday");
+    } else if (days > 1 && days < 7) {
+        snprintf(out, out_len, "Played %d days ago", (int)days);
+    } else if (!tm || strftime(out, out_len, (days >= 0 && days < 300) ? "Played %b " : "Played %b %Y", tm) == 0) {
+        out[0] = '\0';
+    } else if (days >= 0 && days < 300) {
+        size_t used = strlen(out);
+        snprintf(out + used, out_len - used, "%d", tm->tm_mday);
+    }
 }
 
 static size_t get_expected_save_size(rom_save_type_t save_type) {
@@ -904,7 +978,7 @@ static void format_recent_sessions (char *out, size_t out_len, const playtime_en
         char when_buf[64];
         char dur_buf[64];
 
-        format_last_played(when_buf, sizeof(when_buf), pt->recent_sessions[i].ended_at);
+        format_date(when_buf, sizeof(when_buf), pt->recent_sessions[i].ended_at);
         format_duration(dur_buf, sizeof(dur_buf), pt->recent_sessions[i].duration_seconds);
 
         size_t used = strlen(out);
@@ -912,32 +986,26 @@ static void format_recent_sessions (char *out, size_t out_len, const playtime_en
             break;
         }
 
-        snprintf(out + used, out_len - used, "%s- %s (%s)%s",
-            i > 0 ? "\t" : "",
-            when_buf,
-            dur_buf,
-            (i + 1 < pt->recent_sessions_count) ? "\n" : "");
+        snprintf(out + used, out_len - used, "%s%s, %s", i > 0 ? "\n" : "", when_buf, dur_buf);
     }
 }
 
 static void paragraph_builder_add_text(const char *text, size_t length) {
-    const char *start = text;
     const char *end = text + length;
-    const char *p = text;
-    while (p < end) {
-        if (*p == '\n') {
-            if (p > start) {
-                rdpq_paragraph_builder_span(start, (size_t)(p - start));
-            }
-            rdpq_paragraph_builder_newline();
-            p++;
-            start = p;
-            continue;
+    while (text < end) {
+        const char *line_end = memchr(text, '\n', end - text);
+        bool is_heading = *text == HEADING_MARK;
+        text += is_heading;
+        size_t line_length = (line_end ? line_end : end) - text;
+        if (line_length > 0) {
+            rdpq_paragraph_builder_style(is_heading ? STL_YELLOW : STL_DEFAULT);
+            rdpq_paragraph_builder_span(text, line_length);
         }
-        p++;
-    }
-    if (p > start) {
-        rdpq_paragraph_builder_span(start, (size_t)(p - start));
+        if (!line_end) {
+            break;
+        }
+        rdpq_paragraph_builder_newline();
+        text = line_end + 1;
     }
 }
 
@@ -946,29 +1014,16 @@ static void free_details_layout(void) {
         rdpq_paragraph_free(details_layout[i].part);
     }
     details_count = 0;
+    if (facts_layout) {
+        rdpq_paragraph_free(facts_layout);
+        facts_layout = NULL;
+    }
     free(details_text);
     details_text = NULL;
 }
 
 static int get_details_text_width(void) {
-    int base_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
-    int text_right_limit = BOXART_X - 12;
-    int text_width = text_right_limit - base_x;
-    if (text_width < 180) {
-        text_width = 180;
-    }
-    return text_width;
-}
-
-static int get_details_visible_height(void) {
-    int base_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL + 18;
-    int clip_y0 = base_y;
-    int clip_y1 = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
-    int visible_height = clip_y1 - clip_y0;
-    if (visible_height < 0) {
-        visible_height = 0;
-    }
-    return visible_height;
+    return BOXART_X - 14 - (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL);
 }
 
 /** Adds a line with a label and a value. A long value continues below its first word. Nothing is added for an empty value. */
@@ -1037,7 +1092,6 @@ static bool lay_out_next_part (void) {
         FNT_DEFAULT,
         NULL
     );
-    rdpq_paragraph_builder_style(STL_DEFAULT);
     paragraph_builder_add_text(details_rest, size);
     if (size == length) {
         rdpq_paragraph_builder_newline();
@@ -1055,9 +1109,87 @@ static bool lay_out_next_part (void) {
     details_count++;
     details_rest += size;
 
-    int hidden_height = y + part->advance_y - get_details_visible_height();
-    details_max_scroll = hidden_height > 0 ? hidden_height : 0;
+    int hidden_height = y + part->advance_y - (TEXT_LINES * LINE_HEIGHT);
+    details_max_scroll = hidden_height > 0 ? ((hidden_height + LINE_HEIGHT - 1) / LINE_HEIGHT) * LINE_HEIGHT : 0;
     return true;
+}
+
+/** Adds as many whole entries of a list such as "Action,Shooter" as fit on the line. */
+static void add_list_fact (char *facts, size_t size, const char *list) {
+    char line[FACT_CHARS + 1] = "";
+    size_t used = 0;
+    while (*list) {
+        size_t length = strcspn(list, ",");
+        if (used + (used ? 2 : 0) + length > FACT_CHARS) {
+            break;
+        }
+        used += snprintf(line + used, sizeof(line) - used, "%s%.*s", used ? ", " : "", (int)length, list);
+        list += length;
+        list += strspn(list, ", ");
+    }
+    if (used) {
+        size_t facts_used = strlen(facts);
+        snprintf(facts + facts_used, size - facts_used, "%s\n", line);
+    }
+}
+
+static void set_page_title (menu_t *menu) {
+    if (menu->load.rom_info.metadata.name[0]) {
+        snprintf(page_title, sizeof(page_title), "%s", menu->load.rom_info.metadata.name);
+        return;
+    }
+    snprintf(page_title, sizeof(page_title), "%s", rom_filename);
+    char *extension = strrchr(page_title, '.');
+    if (extension && extension != page_title) {
+        *extension = '\0';
+    }
+}
+
+static void lay_out_facts (menu_t *menu, const char *players, const char *release_year) {
+    const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
+    char facts[512] = "";
+    if (players[0]) {
+        snprintf(facts, sizeof(facts), "%s player%s\n", players, strcmp(players, "1") == 0 ? "" : "s");
+    }
+    add_list_fact(facts, sizeof(facts), metadata->genre);
+    const char *maker = metadata->developer[0] ? metadata->developer : metadata->author;
+    snprintf(facts + strlen(facts), sizeof(facts) - strlen(facts), "%s%s%s%s", release_year, release_year[0] ? "\n" : "", maker, maker[0] ? "\n" : "");
+
+    rdpq_paragraph_builder_begin(
+        &(rdpq_textparms_t) {
+            .width = VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X,
+            .height = (FACTS_MAX + 1) * LINE_HEIGHT,
+            .wrap = WRAP_ELLIPSES,
+        },
+        FNT_DEFAULT,
+        NULL
+    );
+    if (facts[0]) {
+        paragraph_builder_add_text(facts, strlen(facts));
+    }
+    if (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED && !is_memory_expanded()) {
+        rdpq_paragraph_builder_style(STL_ORANGE);
+        rdpq_paragraph_builder_span("Needs Expansion Pak", 19);
+        rdpq_paragraph_builder_newline();
+    }
+    rdpq_paragraph_builder_style(STL_GRAY);
+    rdpq_paragraph_builder_span(cached_last_played_buf, strlen(cached_last_played_buf));
+    if (cached_total_buf[0]) {
+        rdpq_paragraph_builder_newline();
+        rdpq_paragraph_builder_span(cached_total_buf, strlen(cached_total_buf));
+    }
+    if (find_favorite(menu) >= 0) {
+        rdpq_paragraph_builder_newline();
+        rdpq_paragraph_builder_style(STL_GREEN);
+        rdpq_paragraph_builder_span("Favorite", 8);
+    }
+    const char *mod = menu->load.rom_info.settings.mod;
+    if (mod[0]) {
+        rdpq_paragraph_builder_newline();
+        rdpq_paragraph_builder_style(STL_YELLOW);
+        rdpq_paragraph_builder_span(mod, strlen(mod));
+    }
+    facts_layout = rdpq_paragraph_builder_end();
 }
 
 static void write_details_text(menu_t *menu) {
@@ -1123,56 +1255,63 @@ static void write_details_text(menu_t *menu) {
     format_list(genre, sizeof(genre), metadata->genre);
     format_list(modes, sizeof(modes), metadata->modes);
 
+    lay_out_facts(menu, players, release_year);
+    set_page_title(menu);
+
     details[0] = '\0';
-    add_row(details, details_size, "Players:", players);
-    add_row(details, details_size, "Last played:", cached_last_played_buf);
-    add_row(details, details_size, "Playtime:", cached_total_buf);
-    add_row(details, details_size, "Mod:", menu->load.rom_info.settings.mod);
-    add_row(details, details_size, "Genre:", genre);
-    add_row(details, details_size, "Year:", release_year);
-    add_row(details, details_size, "Developer:", metadata->developer);
-    add_row(details, details_size, "Publisher:", metadata->author);
-    add_row(details, details_size, "Series:", metadata->series);
-    add_row(details, details_size, "Modes:", modes);
-    add_row(details, details_size, "Rating:", metadata->esrb_age_rating != ROM_ESRB_AGE_RATING_NONE ?
-        format_esrb_age_rating(metadata->esrb_age_rating) : age_rating);
-    add_row(details, details_size, "Manual:", cached_has_manual ? "Available" : "");
-    snprintf(details + strlen(details), details_size - strlen(details), "\n");
-    append_detail_section(details, details_size, "Description", format_rom_description(menu));
-    append_detail_section(details, details_size, "Hook", menu->load.rom_info.metadata.hook);
-    append_detail_section(details, details_size, "Why Play", menu->load.rom_info.metadata.why_play);
+    if (format_rom_description(menu)[0]) {
+        snprintf(details, details_size, "%s", format_rom_description(menu));
+        size_t end = strlen(details);
+        while (end > 0 && (details[end - 1] == '\n' || details[end - 1] == '\r')) {
+            end--;
+        }
+        snprintf(details + end, details_size - end, "\n\n");
+    }
+    append_detail_section(details, details_size, "In short", menu->load.rom_info.metadata.hook);
+    append_detail_section(details, details_size, "Why play", menu->load.rom_info.metadata.why_play);
     append_detail_section(details, details_size, "Vibe", menu->load.rom_info.metadata.vibe);
     append_detail_section(details, details_size, "Notable", menu->load.rom_info.metadata.notable);
     append_detail_section(details, details_size, "Context", menu->load.rom_info.metadata.context);
-    append_detail_section(details, details_size, "Play Curator Note", menu->load.rom_info.metadata.play_curator_note);
-    append_detail_section(details, details_size, "Tags", menu->load.rom_info.metadata.tags);
+    append_detail_section(details, details_size, "Curator's note", menu->load.rom_info.metadata.play_curator_note);
     append_detail_section(details, details_size, "Warnings", menu->load.rom_info.metadata.warnings);
-    append_detail_section(details, details_size, "Museum Card", menu->load.rom_info.metadata.museum_card);
-    append_detail_section(details, details_size, "Museum Trivia", menu->load.rom_info.metadata.trivia_museum);
+    append_detail_section(details, details_size, "Museum card", menu->load.rom_info.metadata.museum_card);
+    append_detail_section(details, details_size, "Museum trivia", menu->load.rom_info.metadata.trivia_museum);
     append_detail_section(details, details_size, "Oddities", menu->load.rom_info.metadata.oddities);
     if (menu->load.rom_info.features.controller_pak && menu->load.rom_info.settings.virtual_pak_enabled) {
-        append_detail_section(details, details_size, "Virtual Pak",
+        append_detail_section(details, details_size, "Virtual pak",
             "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the pak in.");
     }
-    append_detail_section(details, details_size, "Design Quirks", menu->load.rom_info.metadata.design_quirks);
-    append_detail_section(details, details_size, "Discovery Prompts", menu->load.rom_info.metadata.discovery_prompts);
+    append_detail_section(details, details_size, "Design quirks", menu->load.rom_info.metadata.design_quirks);
+    append_detail_section(details, details_size, "Things to try", menu->load.rom_info.metadata.discovery_prompts);
     append_detail_section(details, details_size, "Curator", menu->load.rom_info.metadata.curator);
     append_detail_section(details, details_size, "Museum", menu->load.rom_info.metadata.museum);
     append_detail_section(details, details_size, "Trivia", menu->load.rom_info.metadata.trivia);
     append_detail_section(details, details_size, "Reception", menu->load.rom_info.metadata.reception);
+    snprintf(details + strlen(details), details_size - strlen(details), "%cDetails\n", HEADING_MARK);
+    add_row(details, details_size, "Genre:", genre);
+    add_row(details, details_size, "Modes:", modes);
+    add_row(details, details_size, "Series:", metadata->series);
+    add_row(details, details_size, "Developer:", metadata->developer);
+    add_row(details, details_size, "Publisher:", metadata->author);
+    add_row(details, details_size, "Rating:", metadata->esrb_age_rating != ROM_ESRB_AGE_RATING_NONE ?
+        format_esrb_age_rating(metadata->esrb_age_rating) : age_rating);
     add_row(details, details_size, "File:", rom_filename);
-    add_row(details, details_size, "Cheats:", format_boolean_type(menu->load.rom_info.settings.cheats_enabled));
-    add_row(details, details_size, "TV region:", format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)));
-    add_row(details, details_size, "Expansion Pak:", format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak));
-    add_row(details, details_size, "Rumble Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak));
-    add_row(details, details_size, "Transfer Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak));
-    add_row(details, details_size, "Controller Pak:", virtual_pak);
-    add_row(details, details_size, "Save type:", format_rom_save_type(effective_save_type, supports_cpak));
-    add_row(details, details_size, "Save file:", save_path);
-    add_row(details, details_size, "Save health:", cached_save_health_buf);
-    add_row(details, details_size, "Save modified:", cached_save_modified_buf);
-    add_row(details, details_size, "Last session:", cached_last_session_buf);
-    append_detail_section(details, details_size, "Recent sessions", cached_recent_sessions_buf);
+    const char *tv_type = format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info));
+    add_row(details, details_size, "TV region:", strcmp(tv_type, "Unknown") == 0 ? "" : tv_type);
+    if (menu->load.rom_info.features.expansion_pak != EXPANSION_PAK_NONE) {
+        add_row(details, details_size, "Expansion Pak:", format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak));
+    }
+    add_row(details, details_size, "Rumble Pak:", menu->load.rom_info.features.rumble_pak ? "Supported" : "");
+    add_row(details, details_size, "Transfer Pak:", menu->load.rom_info.features.transfer_pak ? "Supported" : "");
+    add_row(details, details_size, "Controller Pak:", supports_cpak ? virtual_pak : "");
+    if (save_expected) {
+        add_row(details, details_size, "Save type:", format_rom_save_type(effective_save_type, false));
+        add_row(details, details_size, "Save file:", save_path);
+        add_row(details, details_size, "Saved:", cached_save_modified_buf);
+        add_row(details, details_size, "Problem:", cached_save_problem_buf);
+    }
+    snprintf(details + strlen(details), details_size - strlen(details), "\n");
+    append_detail_section(details, details_size, "Last sessions", cached_recent_sessions_buf);
 
     size_t length = strlen(details);
     while (length > 0 && details[length - 1] == '\n') {
@@ -1185,24 +1324,26 @@ static void write_details_text(menu_t *menu) {
 static void rebuild_details_layout(menu_t *menu) {
     write_details_text(menu);
     while (lay_out_next_part());
-    if (details_scroll > details_max_scroll) {
-        details_scroll = details_max_scroll;
+    if (details_scroll_target > details_max_scroll) {
+        details_scroll = details_scroll_target = details_max_scroll;
     }
 }
 
 static void refresh_save_info(menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     if (pt) {
-        format_duration(cached_total_buf, sizeof(cached_total_buf), pt->total_seconds);
-        format_duration(cached_last_session_buf, sizeof(cached_last_session_buf), pt->last_session_seconds);
-        format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), pt->last_played);
+        char total[24];
+        format_duration(total, sizeof(total), pt->total_seconds);
+        snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), pt->last_played, menu->current_time);
         format_recent_sessions(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), pt);
     } else {
         cached_total_buf[0] = '\0';
-        cached_last_session_buf[0] = '\0';
-        snprintf(cached_last_played_buf, sizeof(cached_last_played_buf), "Never");
+        format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), 0, 0);
         cached_recent_sessions_buf[0] = '\0';
     }
+    cached_save_problem_buf[0] = '\0';
+    cached_save_modified_buf[0] = '\0';
 
     rom_save_type_t init_save_type = rom_info_get_save_type(&menu->load.rom_info);
     bool init_save_expected = (init_save_type != SAVE_TYPE_NONE);
@@ -1216,24 +1357,14 @@ static void refresh_save_info(menu_t *menu) {
 
         size_t init_expected_size = get_expected_save_size(init_save_type);
         if (!save_stat_ok) {
-            snprintf(cached_save_health_buf, sizeof(cached_save_health_buf), "Missing (created on first load)");
-            snprintf(cached_save_modified_buf, sizeof(cached_save_modified_buf), "Not created");
+            snprintf(cached_save_modified_buf, sizeof(cached_save_modified_buf), "Not yet");
         } else {
             if (init_expected_size > 0 && (size_t)save_st.st_size != init_expected_size) {
-                snprintf(cached_save_health_buf, sizeof(cached_save_health_buf), "Size mismatch (%lld vs %u bytes)",
+                snprintf(cached_save_problem_buf, sizeof(cached_save_problem_buf), "The save file has %lld bytes, not %u",
                          (long long)save_st.st_size, (unsigned int)init_expected_size);
-            } else {
-                snprintf(cached_save_health_buf, sizeof(cached_save_health_buf), "OK");
             }
-            time_t modified = save_st.st_mtime;
-            struct tm *tm_info = localtime(&modified);
-            if (!tm_info || strftime(cached_save_modified_buf, sizeof(cached_save_modified_buf), "%m/%d %I:%M %p", tm_info) == 0) {
-                snprintf(cached_save_modified_buf, sizeof(cached_save_modified_buf), "Unknown");
-            }
+            format_date(cached_save_modified_buf, sizeof(cached_save_modified_buf), save_st.st_mtime);
         }
-    } else {
-        snprintf(cached_save_health_buf, sizeof(cached_save_health_buf), "N/A");
-        snprintf(cached_save_modified_buf, sizeof(cached_save_modified_buf), "N/A");
     }
 }
 
@@ -1261,7 +1392,14 @@ static void refresh_display_text_only(menu_t *menu) {
 }
 
 static void process (menu_t *menu) {
-    if (ui_components_context_menu_process(menu, options_menu)) {
+    if (ui_components_context_menu_process(menu, &options_menu)) {
+        return;
+    }
+    if (show_extra_info_message) {
+        if (menu->actions.enter || menu->actions.back) {
+            show_extra_info_message = false;
+            sound_play_effect(SFX_EXIT);
+        }
         return;
     }
 
@@ -1276,34 +1414,29 @@ static void process (menu_t *menu) {
         sound_play_effect(SFX_ENTER);
         menu->next_mode = MENU_MODE_CHEATS;
     } else if (menu->actions.options) {
-        ui_components_context_menu_show(options_menu);
-        sound_play_effect(SFX_SETTING);
-    } else if (menu->actions.lz_context) {
-        if (show_extra_info_message) {
-            show_extra_info_message = false;
-        } else {
-            show_extra_info_message = true;
-        }
+        open_options(menu);
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.go_right) {
         iterate_metadata_image(menu, 1);
-        sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_left) {
         iterate_metadata_image(menu, -1);
-        sound_play_effect(SFX_CURSOR);
-    } else if (!show_extra_info_message && (menu->actions.go_down || menu->actions.go_up)) {
-        int step = menu->actions.go_fast ? 48 : 12;
-        if (menu->actions.go_down) {
-            details_scroll += step;
-            if (details_scroll > details_max_scroll) {
-                details_scroll = details_max_scroll;
-            }
-        } else if (menu->actions.go_up) {
-            details_scroll -= step;
-            if (details_scroll < 0) {
-                details_scroll = 0;
-            }
+    } else if (menu->actions.go_down || menu->actions.go_up) {
+        int step = menu->actions.go_fast ? (TEXT_LINES / 2) * LINE_HEIGHT : LINE_HEIGHT;
+        if (abs(details_scroll_target - details_scroll) < step) {
+            int target = details_scroll_target + (menu->actions.go_down ? step : -step);
+            details_scroll_target = target < 0 ? 0 : (target > details_max_scroll ? details_max_scroll : target);
         }
+    }
+}
+
+static void update_scroll (void) {
+    int distance = details_scroll_target - details_scroll;
+    int step = abs(distance) / 4;
+    step = step < SCROLL_SPEED ? SCROLL_SPEED : step;
+    if (abs(distance) <= step) {
+        details_scroll = details_scroll_target;
+    } else {
+        details_scroll += distance > 0 ? step : -step;
     }
 }
 
@@ -1337,24 +1470,19 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled) {
-        ui_components_loader_draw(0.0f, "Loading ROM...");
+        ui_components_launch_draw(0.0f, page_title, NULL);
     } else {
 #endif
         ui_components_layout_draw();
 
-        ui_components_main_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "%s\n",
-            menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : rom_filename
-        );
+        ui_components_title_draw(page_title);
 
         int base_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
-        int base_y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL + 18;
+        int base_y = TEXT_Y;
         int text_width = get_details_text_width();
 
         int clip_y0 = base_y;
-        int clip_y1 = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
+        int clip_y1 = base_y + (TEXT_LINES * LINE_HEIGHT);
 
         canvas_set_clip(base_x, clip_y0, base_x + text_width, clip_y1);
         for (int i = 0; i < details_count; i++) {
@@ -1364,6 +1492,15 @@ static void draw (menu_t *menu, surface_t *d) {
             }
         }
         canvas_reset_clip();
+
+        if (facts_layout) {
+            canvas_paragraph(facts_layout, BOXART_X, TEXT_Y - facts_layout->bbox.y0, false);
+        }
+        if (details_max_scroll > 0) {
+            int height = details_max_scroll + (TEXT_LINES * LINE_HEIGHT);
+            ui_components_scrollbar_draw(BOXART_X - 12, clip_y0, 4, clip_y1 - clip_y0,
+                (details_scroll * (height - 1)) / details_max_scroll, height, TEXT_LINES * LINE_HEIGHT);
+        }
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
@@ -1377,16 +1514,20 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
-            "Start: %s | L: Extra Info\n"
-            "R: Adv. Options\n",
-            disk_path ? "Play with 64DD disk" : "Cheats & mods"
+            "Start: %s\n"
+            "R: Options\n",
+            disk_path ? "Play with 64DD disk" : "Cheats and mods"
         );
+
+        if (has_other_image()) {
+            ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n◀ ▶: Pictures");
+        }
 
         draw_art();
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
-                "EXTRA ROM INFO\n"
+                "ROM INFORMATION\n"
                 "\n"
                 "Endianness: %s\n"
                 "Title: %.20s\n"
@@ -1394,20 +1535,19 @@ static void draw (menu_t *menu, surface_t *d) {
                 "Media type: %s\n"
                 "Variant: %s\n"
                 "Version: %hhu\n"
-                "ESRB Age Rating: %s\n"
                 "Check code: 0x%016llX\n"
                 "CIC: %s\n"
                 "Boot address: 0x%08lX\n"
                 "SDK version: %.1f%c\n"
-                "Clock Rate: %.2fMHz\n\n\n"
-                "Press L to return.\n",
+                "Clock rate: %.2f MHz\n"
+                "\n"
+                "A: Continue",
                 format_rom_endianness(menu->load.rom_info.endianness),
                 menu->load.rom_info.title,
                 menu->load.rom_info.game_code[0], menu->load.rom_info.game_code[1], menu->load.rom_info.game_code[2], menu->load.rom_info.game_code[3],
                 format_rom_media_type(menu->load.rom_info.category_code),
                 format_rom_destination_market(menu->load.rom_info.destination_code),
                 menu->load.rom_info.version,
-                format_esrb_age_rating(menu->load.rom_info.metadata.esrb_age_rating),
                 menu->load.rom_info.check_code,
                 format_cic_type(rom_info_get_cic_type(&menu->load.rom_info)),
                 menu->load.rom_info.boot_address,
@@ -1416,7 +1556,7 @@ static void draw (menu_t *menu, surface_t *d) {
             );
         }
 
-        ui_components_context_menu_draw(options_menu);
+        ui_components_context_menu_draw(&options_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -1439,14 +1579,14 @@ static void draw_loader_progress(float progress, const char *message) {
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(progress, message ? message : "Loading ROM...");
+        ui_components_launch_draw(progress, message ? message : page_title, boxart ? boxart->image : NULL);
 
         canvas_show();
     }
 }
 
 static void draw_progress (float progress) {
-    draw_loader_progress(progress, "Loading ROM...");
+    draw_loader_progress(progress, NULL);
 }
 
 static void load (menu_t *menu) {
@@ -1513,6 +1653,7 @@ static void close_page (void) {
     metadata_loader = NULL;
     ui_components_boxart_free(boxart);
     boxart = NULL;
+    page_title[0] = '\0';
     free_details_layout();
     invalidate_metadata_directory_cache();
     current_metadata_image_index = 0;
@@ -1532,7 +1673,7 @@ static void deinit (menu_t *menu) {
     clip_player_close();
     path_free(disk_path);
     disk_path = NULL;
-    details_scroll = 0;
+    details_scroll = details_scroll_target = 0;
 
     ui_components_cover_move_stop();
     if (menu->next_mode == MENU_MODE_BROWSER && browser_grid_is_enabled(menu) && art_area.width > 0) {
@@ -1705,7 +1846,7 @@ void view_load_rom_init (menu_t *menu) {
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {
         menu->load_pending.rom_file = false;
-        menu_show_error(menu, "Couldn't locate ROM");
+        menu_show_error(menu, "This game is no longer on the SD card.");
         return;
     }
 
@@ -1728,8 +1869,7 @@ void view_load_rom_init (menu_t *menu) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
 #endif
-        options_menu = discover_has_similar(menu) ? &options_with_similar : &options_without_similar;
-        ui_components_context_menu_init(options_menu);
+        ui_components_context_menu_init(&options_menu);
         clip_opened = false;
         opened_at = ui_clock_ticks();
         find_disk_step = FIND_DISK_KNOWN;
@@ -1750,9 +1890,12 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         if (!clip_opened && ui_clock_ticks() - opened_at >= CLIP_OPEN_TICKS) {
             clip_player_open(menu->storage_prefix, menu->load.rom_info.check_code);
             clip_opened = true;
+        } else if (clip_opened) {
+            scan_metadata_images(menu);
         }
     }
     process(menu);
+    update_scroll();
     clip_player_poll();
 
     // Reads the card, so it has to happen before rdpq_attach().

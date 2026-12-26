@@ -4,7 +4,7 @@
 
 
 static inline const char *format_boolean_type (bool bool_value) {
-    return bool_value ? "Supported" : "Unsupported";
+    return bool_value ? "Yes" : "No";
 }
 
 static const char *format_cart_type () {
@@ -22,7 +22,7 @@ static const char *format_cart_type () {
             return "SummerCart64";
 
         default:        // Probably emulator
-            return "Emulator?";
+            return "Unknown, or an emulator";
     }
 }
 
@@ -51,33 +51,24 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw();
 
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_CENTER, VALIGN_TOP,
-        "FLASHCART INFORMATION"
-        "\n"
-        "\n"
-    );
+    ui_components_title_draw("Flashcart");
 
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "Type:\n"
-        "  %s\n\n"
-        "Firmware:\n"
-        "  Version: %s\n\n"
-        "Features:\n"
-        "  Virtual 64DD:     %s.\n"
-        "  Real Time Clock:  %s.\n"
-        "  USB Debugging:    %s.\n"
-        "  Automatic CIC:    %s.\n"
-        "  Region Detection: %s.\n"
-        "  Save Writeback:   %s.\n"
-        "  Auto F/W Updates: %s.\n"
-        "  Fast ROM Reboots: %s.\n"
-        "\n\n",
+        "Flashcart:                 %s\n"
+        "Firmware:                  %s\n"
+        "\n"
+        "64DD disks:                %s\n"
+        "Clock:                     %s\n"
+        "USB:                       %s\n"
+        "Finds the CIC type:        %s\n"
+        "Finds the TV type:         %s\n"
+        "Saves while playing:       %s\n"
+        "Updates from the menu:     %s\n"
+        "Reset restarts the game:   %s\n",
         format_cart_type(),
         format_cart_version(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),

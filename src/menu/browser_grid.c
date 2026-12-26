@@ -11,6 +11,7 @@
 
 #include <libdragon.h>
 
+#include "browser_entry.h"
 #include "browser_grid.h"
 #include "cover_pack.h"
 #include "fonts.h"
@@ -200,31 +201,6 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
 /* Public API                                                                */
 /* ======================================================================== */
 
-const char *browser_grid_display_name(const char *name, char *buffer, size_t buffer_size) {
-    if (!name || !buffer || buffer_size == 0) {
-        return "";
-    }
-
-    const char *dot = strrchr(name, '.');
-    size_t name_len = dot ? (size_t)(dot - name) : strlen(name);
-    size_t used = 0;
-    for (size_t i = 0; i < name_len; i++) {
-        char c = (name[i] == '_') ? ' ' : name[i];
-        if (c == ' ' && used > 0 && buffer[used - 1] == ' ') {
-            continue;
-        }
-        // The text renderer asserts on a lone ^ or $, doubling them prints one.
-        size_t need = (c == '^' || c == '$') ? 2 : 1;
-        if (used + need >= buffer_size) {
-            break;
-        }
-        memset(&buffer[used], c, need);
-        used += need;
-    }
-    buffer[used] = '\0';
-    return buffer;
-}
-
 bool browser_grid_is_available(menu_t *menu) {
     if (menu->browser.picker != BROWSER_PICKER_NONE || menu->browser.archive) {
         return false;
@@ -350,6 +326,36 @@ void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const 
     }
 }
 
+/** Text for a tile without a cover. Doubles ^ and $, a single one is a style to the text renderer. */
+static const char *get_name(menu_t *menu, const grid_thumb_slot_t *slot, int entry_index, char *out, size_t size) {
+    out[0] = '\0';
+    if (slot && slot->cover) {
+        return out;
+    }
+    char title[GAME_NAME_LENGTH];
+    browser_entry_get_title(menu, &menu->browser.list[entry_index], title, sizeof(title));
+    size_t used = 0;
+    for (const char *c = title; *c && used + 2 < size; c++) {
+        if (*c == '^' || *c == '$') {
+            out[used++] = *c;
+        }
+        out[used++] = *c;
+    }
+    out[used] = '\0';
+    return out;
+}
+
+/** Name of the selected game, and its position. */
+static void draw_caption(menu_t *menu, int selected, int x0, int x1, int y) {
+    list_row_t row = { 0 };
+    browser_entry_get_row(menu, selected, &row);
+    char text[24];
+    int length = snprintf(text, sizeof(text), "%d/%d", selected + 1, (int)menu->browser.entries);
+    int width = x1 - x0 - (length * FONT_CHAR_WIDTH) - 12;
+    canvas_line(STL_GRAY, ALIGN_RIGHT, x0, y, x1 - x0, text, NULL);
+    canvas_line(STL_DEFAULT, ALIGN_LEFT, x0, y, width, row.text, row.note);
+}
+
 void browser_grid_draw(menu_t *menu) {
     if (!menu) {
         return;
@@ -374,7 +380,6 @@ void browser_grid_draw(menu_t *menu) {
     int selected = menu->browser.selected;
     int entries = menu->browser.entries;
     if (entries <= 0) {
-        ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected);
         return;
     }
     if (selected < 0) selected = 0;
@@ -410,36 +415,15 @@ void browser_grid_draw(menu_t *menu) {
             browser_grid_draw_tile(NULL, NULL, "", x0, y0, tile_w, tile_h, true);
             continue;
         }
-        char name_buf[64];
+        char name_buf[2 * GAME_NAME_LENGTH];
         browser_grid_draw_tile(
             slot ? slot->cover : NULL, slot ? slot->boxart : NULL,
-            browser_grid_display_name(menu->browser.list[entry_index].name, name_buf, sizeof(name_buf)),
+            get_name(menu, slot, entry_index, name_buf, sizeof(name_buf)),
             x0, y0, tile_w, tile_h, is_selected
         );
     }
 
-    entry_t *sel = (selected >= 0 && selected < entries) ? &menu->browser.list[selected] : NULL;
-    char caption_buf[128];
-    canvas_set_clip(x0_area, header_y, x1_area, header_y + header_h);
-    ui_components_main_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        "@%d,%d\n%s",
-        x0_area,
-        header_y,
-        sel ? browser_grid_display_name(sel->name, caption_buf, sizeof(caption_buf)) : ""
-    );
-    ui_components_main_text_draw(
-        STL_GRAY,
-        ALIGN_RIGHT, VALIGN_TOP,
-        "@%d,%d\n%d/%d  Pg %d/%d",
-        x1_area,
-        header_y,
-        selected + 1, entries,
-        (selected / page_size) + 1,
-        (entries + page_size - 1) / page_size
-    );
-    canvas_reset_clip();
+    draw_caption(menu, selected, x0_area, x1_area, header_y);
 
     if (moving) {
         ui_components_image_draw_scaled(moving, selected_area);

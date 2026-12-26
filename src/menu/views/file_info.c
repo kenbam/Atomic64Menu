@@ -43,7 +43,7 @@ void view_file_info_init (menu_t *menu) {
     }
 
     if (stat(path_get(path), &st)) {
-        menu_show_error(menu, "Couldn't obtain file information");
+        menu_show_error(menu, "This file can't be read.");
         info = (file_info_t){0};
     } else {
         info = (file_info_t){
