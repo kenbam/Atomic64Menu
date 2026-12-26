@@ -90,6 +90,7 @@ void box_pack_add_to_checksum(box_pack_checksum_t *checksum, const void *data, s
 png_err_t png_decoder_start(char *path, int width, int height, png_callback_t *callback, void *data) { return PNG_ERR_NO_FILE; }
 void png_decoder_abort(void) { }
 bool png_decoder_is_busy(void) { return false; }
+bool sound_allows_card_work(int *waited) { return true; }
 
 static bool has_image(const char *code, const char *title) {
     looks = 0;
