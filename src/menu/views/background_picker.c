@@ -185,7 +185,7 @@ static void draw (surface_t *d) {
         }
         char name[32] = "None";
         if (i > 0) {
-            snprintf(name, sizeof(name), "%.*s", (int)strcspn(names[i - 1], "."), names[i - 1]);
+            snprintf(name, sizeof(name), "%.*s", (int)(strrchr(names[i - 1], '.') - names[i - 1]), names[i - 1]);
         }
         canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, PANEL_WIDTH - 28, name, NULL);
     }

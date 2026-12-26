@@ -625,7 +625,8 @@ static const char *get_background (menu_t *menu) {
     if (!file || !file[0]) {
         return "Your own";
     }
-    snprintf(name, sizeof(name), "%.*s", (int)strcspn(file, "."), file);
+    const char *extension = strrchr(file, '.');
+    snprintf(name, sizeof(name), "%.*s", extension ? (int)(extension - file) : (int)strlen(file), file);
     return name;
 }
 
