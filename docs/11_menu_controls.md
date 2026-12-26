@@ -5,14 +5,11 @@
 #### Fast scroll
 Press either the `C-Up` or `C-Down` buttons to scroll by pages, rather than by elements.
 
-#### N64FlashcartMenu settings
-Press the `START` button on the browser screen to open the Settings window.  
-![Main context menu](./images/main-context-menu.png "Main context menu")  
-From here you can edit some of the N64FlashcartMenu settings, see information about either the console, the flashcart you are using or N64FlashcartMenu itself, and if your cart has Real-Time Clock (RTC) support, you can also change its date and time.
+#### Search and settings
+Press `START` in the file list for the search, the Controller Pak, the settings, the clock and information about the console and the flashcart.
 
 #### Browser options
-Press the `R` button to open the Browser Options window. Here you can see a ROM's properties, delete it from your SD card or establish the default folder 
-where N64FlashcartMenu's browser will start in future boots.
+Press `R` for more about the selected file: its details, sorting, the random button, the folder to start in, and delete. Delete asks first.
 
 #### Additional ROM information
 <!-- Could use a sample screenshot here -->

@@ -26,6 +26,11 @@ with the code, with file and line, and the input or timing that triggers them.
 - **64DD disks.** The SC64 writes to the sectors in the table of a mapped disk. A table that is incomplete or left over
   from another disk damages other files, so check the size of the image first.
 - **Timers.** `TICKS_SINCE` turns negative after 45 seconds. Use `get_ticks_us` for anything longer than a frame or two.
+- **Mods and cheats.** A mod can be a patch or a complete ROM, larger than the game and with another save type. Its save has
+  its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
+  is tried in the emulator with several games.
+- **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
+- **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
 - **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.
