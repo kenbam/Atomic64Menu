@@ -26,7 +26,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   games that may be missing in `library_check.c`.
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
-  Work that writes one block per frame and can wait asks `sound_allows_card_work` first. No block is larger than 8 KB.
+  Work that writes one block per frame and can wait asks `sound_allows_card_work` first, and writes 8 KB at most.
+  Only a thumbnail is written in one go. `directory_create` fills the buffer first, because FatFs clears a new folder one sector at a time.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
