@@ -23,6 +23,7 @@
 #define RIM             (3.0f)
 #define CORNER          (5.0f)
 #define EDGE            (0.9f)
+#define OVERLAP         (0.4f)      // Rounding leaves gaps between edges that only touch
 #define LIFT            (0.12f)     // Of details above the surface
 #define CLOSE_SCALE     (0.009f)    // From this size on, small details can be seen
 #define LABEL_X         (29.5f)
@@ -178,7 +179,8 @@ static void draw_rail (const pose_t *pose, int side, color_t shell) {
     }
     scene3d_grid(pose, slope, 4, 2, shell);
 
-    vec3_t top[2 + (2 * CORNER_POINTS)] = { { side * RAIL_X, side * (Y - EDGE), Z }, { side * RAIL_X, -side * (Y - EDGE), Z } };
+    const float in = RAIL_X - OVERLAP;
+    vec3_t top[2 + (2 * CORNER_POINTS)] = { { side * in, side * (Y - EDGE), Z }, { side * in, -side * (Y - EDGE), Z } };
     // The two corners on this side, which follow each other in the wall
     const int first = side > 0 ? CORNER_POINTS : (3 * CORNER_POINTS) + END_POINTS;
     for (int i = 0; i < 2 * CORNER_POINTS; i++) {
@@ -200,7 +202,8 @@ static void draw_rim (const pose_t *pose, color_t shell) {
 
 static void draw_front (const pose_t *pose, const disk_look_t *look, bool close) {
     color_t dark = shade(look->shell, 0.72f);
-    scene3d_rectangle(pose, -SLOPE_X, -Y + EDGE, SLOPE_X, Y - EDGE, FLOOR_Z, look->shell);
+    // It goes on below the parts around it, see OVERLAP
+    scene3d_rectangle(pose, -X + CORNER, -Y + EDGE, X - CORNER, Y - (EDGE / 2), FLOOR_Z, look->shell);
     draw_label(pose, look);
     draw_tongue(pose, 1, 25.0f, look->shell);
     draw_tongue(pose, -1, 22.0f, look->shell);
