@@ -100,3 +100,43 @@
 ## Active Issues To Fix Alongside New Features
 - Keep non-user-facing sidecar files hidden in browser (e.g. `*.datel.txt`).
 - Ensure empty directories/playlists always allow immediate escape (`A/B` up one level).
+
+## Pushing the N64 further
+
+These experiments expand on the backlog above. Their order is a suggested starting point for exploration. The existing ranks still describe everyday menu priorities.
+
+**First demo.** Scroll quickly through a library while music plays. Pause on a game and watch its box art turn into a gameplay clip. Open its manual, then press B to return to the same row, scroll position and selection. Launch the game. Every transition should respond immediately, even when the card is slow.
+
+### Five experiments to try first
+
+1. **Gameplay previews.** Start with one short, silent, locally supplied clip prepared offline. Try 160×120 at 15 fps inside the box-art panel. Keep the menu rendering independently and the soundtrack playing. Compare a simple stream of preconverted frames with MPEG-1 if the SDK supports it. Start only after selection settles. On movement, cancel pending work and discard stale frames. Missing, corrupt or late clips should leave the artwork usable. Reuse successful playback in attract mode.
+2. **Predictive streaming.** Extend the existing box-art and background loaders. Prefetch one item ahead in the scroll direction, then test reversals and fast jumps. Give visible content and music priority. Compare useful cache hits, wasted reads and time to first correct image against prefetch disabled. Preserve a small navigation history so returning from details feels instantaneous.
+3. **Animated interface.** Prototype one interruptible RDP transition from a grid tile into the details view. Reverse it with B halfway through. Drive motion from elapsed time. Try background crossfades, subtle parallax, particles and accent colors extracted from art offline. Test soundtrack crossfades separately to measure the cost of two decoders. Keep a simple fallback when memory runs low.
+4. **Coordinated SC64 firmware and menu.** Measure what the existing two-level sector cache and bulk reads already buy. Pick one remaining bottleneck and compare a menu-only solution with a firmware-assisted prototype. Candidates include asynchronous asset reads, a filesystem index, cartridge-resident textures and speculative ROM staging. Document memory ownership, cancellation and the handoff to the loader. Verify the entire launched image after failed reads and byte-order changes. Keep stock firmware usable. Explore USB live theme reload and profiling.
+5. **Physical console test rig.** Replay one scripted browse and launch sequence on the emulator and real SC64 hardware. Start with USB timing markers and captured video/audio, then investigate external controller input replay. Compare input-to-visible latency, frame pacing and audio gaps. Use a full test ROM for launch checks because the card-copy tool truncates ROMs. Compare the loaded bytes with the expected image after byte swapping and any intentional patches.
+
+### Graphics and sound experiments
+
+- Build a 3D shelf with rotating textured cartridges and boxes. Reuse the library in a virtual game room screensaver.
+- Try a procedural aquarium, reflective surfaces, environment mapping, audio-reactive terrain, particles and selectable 3D music visualizers.
+- Compare a high-resolution Expansion Pak mode with a smoother low-resolution mode. Record memory use and frame times on both. Profile CPU, RSP and RDP work before considering custom RSP microcode.
+
+### Discovery and game history
+
+- Use play history for **Continue playing**, never launched, forgotten favorites, random picks untouched for six months and a year in review. Show the last game and save profile wherever resume is unavailable.
+- Build four-player collections and links to other games by the same developer. Let users explore releases by month and year with contemporary artwork, manuals and historical notes. Handle missing dates explicitly.
+- Try per-game save profiles and automatic versioned backups. Test restoration on disposable saves with interrupted writes, a full card and profile switches.
+
+### Runtime research
+
+Start with an instrumented homebrew program. Determine what firmware alone can observe and which features require game cooperation. Explore session telemetry, launch-time mod profiles, game-specific achievements, a return-to-menu shortcut and an overlay. Document compatibility per game.
+
+Treat save states and persistent suspend/resume as feasibility studies. Inventory CPU and coprocessor state, memory, pending DMA, peripheral state and save writes. Demonstrate repeatable recovery in a controlled program before making any compatibility claims.
+
+### How to evaluate a prototype
+
+Use the [existing emulator rig](../.claude/skills/emulator-test/SKILL.md) for matched baseline and candidate runs. It already supports scripted input, seeded fuzzing, SD delays and failures, CPU sampling, audio capture and cartridge dumps. Keep the build SHA, card image, seed and script with each result.
+
+- Compare cold and warm runs. Record median, p95 and worst frame time, input latency, SD commands, peak memory and heap growth after repeated transitions. Check audio captures as well as underrun counts because a buffer filled with silence can still reach the audio device on time.
+- Isolate CPU throughput, RSP task time, RDP fill and overdraw, memory bandwidth, cartridge DMA, SD stalls and audio decode cost as needed. Use hardware for absolute timing and CPU/RSP overlap.
+- Turn stable scenarios into repeatable regression checks. Let an optimization agent vary one thing at a time and retain before/after evidence. Reject a speedup that breaks input, audio, save recovery or launch integrity.
