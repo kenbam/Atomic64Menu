@@ -424,7 +424,8 @@ static bool process_results(menu_t *menu) {
     if (menu->actions.enter) {
         return open_result(menu);
     }
-    if (menu->actions.back || menu->actions.options || (menu->actions.go_up && selected == 0)) {
+    if (menu->actions.back || menu->actions.options || (menu->actions.go_up && selected == 0)
+        || (menu->actions.go_down && result_count == 1)) {
         in_results = false;
         sound_play_effect(menu->actions.back ? SFX_EXIT : SFX_CURSOR);
     } else if (menu->actions.go_left || menu->actions.go_right) {
