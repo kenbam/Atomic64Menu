@@ -17,6 +17,7 @@
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "boot/boot.h"
+#include "flashcart/sector_cache.h"
 #include "utils/fs.h"
 #include "../virtual_pak.h"
 #include "load_failure.h"
@@ -559,7 +560,16 @@ static void start_scene (menu_t *menu, float cartridge_share) {
     in_3d = launch_scene_start_disk(menu, model, get_art_area(), disk_title, cartridge_share);
 }
 
-static bool load_game (menu_t *menu) {
+/** Runs inside FatFs. */
+static void draw_waiting (void) {
+    if (in_3d) {
+        launch_scene_draw_waiting(NULL);
+    } else {
+        draw_progress(0.0f);
+    }
+}
+
+static bool read_game_info (menu_t *menu) {
     path_free(menu->load.rom_path);
     menu->load.rom_path = path_clone(game);
 
@@ -568,7 +578,10 @@ static bool load_game (menu_t *menu) {
         load_failure_show("The cartridge game of this disk can't be read.\n\nCopy it to the SD card again.", true);
         return false;
     }
-    start_scene(menu, GAME_SHARE);
+    return true;
+}
+
+static bool load_game (menu_t *menu) {
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
         load_failure_show(pak_error_text(pak_err), true);
@@ -610,19 +623,26 @@ static void set_boot_params (menu_t *menu) {
 
 static void load (menu_t *menu) {
     menu->flashcart_err = FLASHCART_OK;
+    progress_done = 0.0f;
+    if (game && !read_game_info(menu)) {
+        return;
+    }
+    start_scene(menu, game ? GAME_SHARE : 0.0f);
+    // A set of four disks takes half a second to read.
+    draw_waiting();
+    sector_cache_on_access(draw_waiting);
     disk_err_t disk_err = fill_slots(menu);
+    sector_cache_on_access(NULL);
     if (disk_err != DISK_OK) {
         load_failure_show(convert_disk_error_message(disk_err), true);
         return;
     }
-    progress_done = 0.0f;
     if (game) {
         if (!load_game(menu)) {
             return;
         }
         progress_done = GAME_SHARE;
     } else {
-        start_scene(menu, 0.0f);
         pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, draw_pak_progress);
         if (pak_err != PAK_OK) {
             load_failure_show(pak_error_text(pak_err), true);
