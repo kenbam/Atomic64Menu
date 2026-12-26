@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds and runs the host tests for saved state. Needs gcc and src/libs/mini.c.
 set -e
+# No crash dumps from tests that fail
+prlimit --core=1:1 --pid $$ 2>/dev/null || true
 cd "$(dirname "$0")/../../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

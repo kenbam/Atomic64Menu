@@ -102,6 +102,7 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
+    BROWSER_PICKER_START_FOLDER = 3,
 } browser_picker_t;
 
 typedef struct {
@@ -151,7 +152,6 @@ typedef struct {
         bool options;
         bool settings;
         bool lz_context;
-        bool toggle_view;
         bool look;
     } actions;
 
