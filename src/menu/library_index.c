@@ -133,7 +133,28 @@ int library_index_find (const char *path, uint64_t check_code) {
     return -1;
 }
 
+static bool has_code (const char *title, const library_game_t *game) {
+    char code[sizeof(game->game_code) + 1] = {0};
+    memcpy(code, game->game_code, sizeof(game->game_code));
+    return code[0] && strstr(title, code);
+}
+
+/** A disk like "NUD-EFZE-USA" has only its code for a name. Another copy may have a real one. */
+static const char *find_better_title (const library_game_t *disk, const char *title) {
+    for (int i = 0; i < game_count; i++) {
+        const char *other = library_index_text(games[i].title);
+        if (games[i].is_disk && memcmp(games[i].game_code, disk->game_code, sizeof(disk->game_code)) == 0 && !has_code(other, disk)) {
+            return other;
+        }
+    }
+    return title;
+}
+
 const char *library_index_find_title (const char *path) {
     int game = library_index_find(path, 0);
-    return game >= 0 ? library_index_text(games[game].title) : NULL;
+    if (game < 0) {
+        return NULL;
+    }
+    const char *title = library_index_text(games[game].title);
+    return games[game].is_disk && has_code(title, &games[game]) ? find_better_title(&games[game], title) : title;
 }

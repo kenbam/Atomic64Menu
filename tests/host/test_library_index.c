@@ -13,15 +13,16 @@
 #include "discover_shelves.c"
 
 #define FILE_NAME   "menu/library.idx"
-#define COUNT       10
+#define COUNT       12
 #define NOW         1800000000
 #define DAY         (24 * 60 * 60)
 
-enum { KART_USA, KART_EU, RACER, SHOOTER, SHOOTER_2, PUZZLE, ZELDA, HACK, UNKNOWN, DISK };
+enum { KART_USA, KART_EU, RACER, SHOOTER, SHOOTER_2, PUZZLE, ZELDA, HACK, UNKNOWN, DISK, DISK_2, DISK_CODE };
 
 static const char *PATHS[COUNT] = {
     "USA/Kart (USA).z64", "EU/Kart (Europe).n64", "USA/Racer.z64", "USA/Shooter.z64", "USA/Shooter 2.z64",
     "USA/Puzzle.z64", "USA/Zelda.z64", "Hacks/Kart Hack.z64", "file.z64", "Disk.ndd",
+    "Disk 2.ndd", "NUD-EFZE-USA.ndd",
 };
 
 // The index is sorted by key, so tests translate between the names above and positions.
@@ -49,7 +50,7 @@ static void set_game (int name, uint32_t developer, uint32_t genres, int players
     *game = (library_game_t) {
         .key = path_make_key(PATHS[name]), .check_code = 0x100 + name, .path = add_text(PATHS[name]),
         .developer = developer, .genres = genres, .players_min = players ? 1 : 0, .players_max = players,
-        .suggest = suggest, .best = position[name], .is_disk = name == DISK,
+        .suggest = suggest, .best = position[name], .is_disk = name >= DISK,
     };
     memset(game->similar, 0xFF, sizeof(game->similar));
 }
@@ -78,6 +79,12 @@ static void make_index (void) {
     set_game(HACK, 0, racing, 4, 0);
     set_game(UNKNOWN, 0, 0, 0, 0);
     set_game(DISK, 0, 0, 1, 1);
+    set_game(DISK_2, 0, 0, 0, 0);
+    set_game(DISK_CODE, 0, 0, 0, 0);
+    file.games[position[DISK_2]].title = add_text("Expansion Kit");
+    file.games[position[DISK_CODE]].title = add_text("NUD-EFZE-USA");
+    memcpy(file.games[position[DISK_2]].game_code, "EFZE", 4);
+    memcpy(file.games[position[DISK_CODE]].game_code, "EFZE", 4);
     file.games[position[KART_USA]].similar[0] = position[RACER];
     file.games[position[KART_USA]].similar[1] = position[SHOOTER];
     file.header.text_size = (file.header.text_size + 4) & ~3;
@@ -108,6 +115,7 @@ static void test_file (void) {
     assert(library_index_find("sd:/moved.z64", 0x100 + ZELDA) == position[ZELDA]);
     assert(library_index_find("sd:/other.z64", 0) == -1 && library_index_find("", 5) == -1);
     assert(library_index_find_title("sd:/USA/Racer.z64") != NULL && library_index_find_title("sd:/other.z64") == NULL);
+    assert(strcmp(library_index_find_title("sd:/NUD-EFZE-USA.ndd"), "Expansion Kit") == 0);
 }
 
 /** The same path as the page of a game writes to the playtime. */
