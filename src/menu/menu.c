@@ -463,14 +463,7 @@ void menu_run (boot_params_t *boot_params) {
         menu_bgm_poll(menu);
         remote_end_step("music");
 
-        // After a frame with much to do the next one comes first, as long as there is enough music.
-        static bool was_busy = false;
-        if (display != NULL) {
-            was_busy = TICKS_SINCE(frame_start) > TICKS_FROM_MS(8);
-        }
-        if (!was_busy || sound_is_low()) {
-            sound_poll();
-        }
+        sound_poll();
         remote_end_step("sound");
 
         png_decoder_poll();
