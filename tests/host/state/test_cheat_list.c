@@ -1,0 +1,124 @@
+#include "host.h"
+#include "menu/cheat_list.h"
+
+static const cheat_t *find (const cheat_list_t *list, const char *name) {
+    for (int i = 0; i < list->count + list->required_count; i++) {
+        if (strcmp(list->cheats[i].name, name) == 0) {
+            return &list->cheats[i];
+        }
+    }
+    return NULL;
+}
+
+/** Checks a list from any file for sizes that don't match. */
+static void check_list (cheat_list_t *list) {
+    for (int i = 0; i < list->count + list->required_count; i++) {
+        CHECK(list->cheats[i].code_count > 0 && list->cheats[i].name[0]);
+        CHECK(list->cheats[i].required == (i >= list->count));
+        list->cheats[i].on = i < 3;
+    }
+    uint32_t *codes = cheat_list_build(list);
+    int length = 0;
+    while (codes && (codes[length] || codes[length + 1])) {
+        length += 2;
+    }
+    CHECK(length / 2 >= cheat_list_codes_on(list));
+    free(codes);
+}
+
+int main (int argc, char **argv) {
+    // Real cheat files, to look for crashes.
+    if (argc > 1) {
+        int cheats = 0, most = 0;
+        for (int i = 1; i < argc; i++) {
+            cheat_list_t *list = cheat_list_load(argv[i]);
+            if (!list) {
+                printf("no codes: %s\n", argv[i]);
+                continue;
+            }
+            check_list(list);
+            cheats += list->count;
+            most = list->count > most ? list->count : most;
+            cheat_list_free(list);
+        }
+        printf("%d files, %d cheats, at most %d in one file\n", argc - 1, cheats, most);
+        return 0;
+    }
+
+    const char *text =
+        "# comment\r\n\r\n"
+        ": F1024300 2400 (M) Must Be On\r\n\r\n"
+        ": 8033B21D 0064 Infinite lives\r\n"
+        ": 8033B21E 0065\r\n"
+        "\r\n"
+        ": 80207723 0001 Moon jump\r\n"
+        ": 80207724 0002 Moon jump\r\n"
+        "D0207723 0001 On from the start\r\n"
+        "\r\n"
+        ": 80100000 0001\r\n"
+        ": 801000XX 0001 Placeholder\r\n"
+        "not a code\r\n"
+        ": 8010DD90 0002 Last, without a line end";
+    write_file("a.txt", text);
+    cheat_list_t *list = cheat_list_load("a.txt");
+    CHECK(list && list->count == 5 && list->required_count == 1);
+    CHECK(find(list, "Infinite lives")->code_count == 2);
+    CHECK(find(list, "Moon jump")->code_count == 2);
+    CHECK(find(list, "On from the start")->on && !find(list, "Moon jump")->on);
+    CHECK(find(list, "80100000 0001") && !find(list, "Placeholder"));
+    CHECK(find(list, "Last, without a line end"));
+
+    // Required codes come first, and only together with a cheat.
+    uint32_t *codes = cheat_list_build(list);
+    uint32_t expected[] = { 0xF1024300, 0x2400, 0xD0207723, 1, 0, 0 };
+    CHECK(codes && memcmp(codes, expected, sizeof(expected)) == 0);
+    free(codes);
+    list->cheats[2].on = false;
+    CHECK(cheat_list_build(list) == NULL);
+
+    // The choice keeps the other settings, and doesn't touch the cheat file.
+    write_file("a.ini", "virtual_pak_slot=2\n[custom_boot]\ntv_type=1\n");
+    list->cheats[0].on = true;
+    CHECK(cheat_list_save_choice(list, "a.ini"));
+    CHECK(file_is("a.txt", text));
+    char *ini = read_file("a.ini");
+    CHECK(strstr(ini, "virtual_pak_slot=2") && strstr(ini, "tv_type=1") && strstr(ini, "cheats_enabled=1"));
+    free(ini);
+    cheat_list_free(list);
+
+    // It survives a new order in the file, and beats the marks there.
+    write_file("a.txt",
+        "80207723 0001 Moon jump\n80207724 0002\n\n: 8033B21D 0064 Infinite lives\n: 8033B21E 0065\n");
+    list = cheat_list_load("a.txt");
+    cheat_list_load_choice(list, "a.ini");
+    CHECK(!list->cheats[0].on && list->cheats[1].on);
+
+    // All off is a choice too.
+    list->cheats[1].on = false;
+    CHECK(cheat_list_save_choice(list, "a.ini"));
+    list->cheats[0].on = true;
+    cheat_list_load_choice(list, "a.ini");
+    CHECK(cheat_list_codes_on(list) == 0);
+    ini = read_file("a.ini");
+    CHECK(strstr(ini, "cheats_enabled=0"));
+    free(ini);
+
+    // A game without an INI file gets one. An unreadable one is left alone.
+    list->cheats[0].on = true;
+    CHECK(cheat_list_save_choice(list, "new.ini"));
+    list->cheats[0].on = false;
+    cheat_list_load_choice(list, "new.ini");
+    CHECK(list->cheats[0].on);
+    write_file("broken.ini", "virtual_pak_slot=2\n");
+    break_file("broken.ini");
+    CHECK(!cheat_list_save_choice(list, "broken.ini"));
+    CHECK(file_is_broken("broken.ini"));
+    cheat_list_free(list);
+
+    CHECK(cheat_list_load("missing.txt") == NULL);
+    write_file("empty.txt", "");
+    CHECK(cheat_list_load("empty.txt") == NULL);
+    write_file("none.txt", "# nothing here\n\n");
+    CHECK(cheat_list_load("none.txt") == NULL);
+    return 0;
+}
