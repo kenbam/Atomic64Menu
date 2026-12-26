@@ -135,6 +135,10 @@ void sector_cache_use_cart_memory (void *memory) {
     cart_memory = memory;
 }
 
+void *sector_cache_get_transfer_memory (void) {
+    return cart_memory;
+}
+
 static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     while (count > 0) {
         UINT length = TRANSFER_SIZE / FF_MAX_SS;
@@ -154,6 +158,8 @@ static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT c
 }
 
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    dma_wait();     // libcart changes the bus timing, which would break a DMA
+
     // ROM files are read straight into the memory of the cartridge.
     bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
     if (in_rdram && cart_memory && count > LINE_SECTORS && ((uintptr_t)buffer % 8) == 0) {
@@ -185,6 +191,7 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 }
 
 DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+    dma_wait();
     DRESULT result = __real_disk_write(drive, buffer, sector, count);
 
     for (int i = 0; i < BLOCK_COUNT; i++) {
