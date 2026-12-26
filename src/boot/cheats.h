@@ -8,6 +8,7 @@
 #define CHEATS_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "cic.h"
 
@@ -32,6 +33,16 @@
  * from. Another game that does the same runs without cheats if they are larger.
  */
 #define CHEATS_MAX_SPARE_SIZE (0xF80)
+
+/**
+ * @brief Check if all codes of a cheat write to memory that cheats may use in the game that is loaded.
+ *
+ * Without one of its codes a cheat can crash the game, so none of them should run then.
+ *
+ * @param codes Address and value pairs.
+ * @param count How many pairs.
+ */
+bool cheats_can_run(const uint32_t *codes, size_t count);
 
 /**
  * @brief Prepare the game that is about to start to run with cheats.

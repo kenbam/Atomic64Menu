@@ -22,7 +22,6 @@ uint8_t cic_get_seed (cic_type_t cic_type) {
 #define MEMORY_SIZE (0x800000)
 
 static const writable_t all_memory = { .end = MEMORY_SIZE, .engine = MEMORY_SIZE, .engine_end = MEMORY_SIZE };
-static const writable_t half_memory = { .end = MEMORY_SIZE / 2, .engine = 0x7C5C00, .engine_end = 0x7D5C00 };
 static const writable_t *writable = &all_memory;
 
 static uint8_t engine_memory[MEMORY_SIZE];
@@ -111,11 +110,13 @@ static void model (const uint32_t *codes) {
         uint32_t type = codes[0] >> 24;
         if (active && (type == 0x80 || type == 0x81 || type == 0xA0 || type == 0xA1)) {
             uint32_t address = codes[0] & 0xFFFFFF, value = codes[1];
-            for (int i = 0; i < count; i++, address += step, value += increment) {
-                uint32_t last = address + (type & 1);
-                if (address < 0x300 || last >= writable->end || (last >= writable->engine && address < writable->engine_end)) {
-                    continue;
+            for (int i = 0; i < count; i++) {
+                uint32_t start = address + i * step, last = start + (type & 1);
+                if (start < 0x300 || last >= writable->end || (last >= writable->engine && start < writable->engine_end)) {
+                    count = 0;
                 }
+            }
+            for (int i = 0; i < count; i++, address += step, value += increment) {
                 if (type & 1) {
                     model_memory[address] = value >> 8;
                     model_memory[address + 1] = value;
@@ -171,18 +172,34 @@ static void test_known_codes (void) {
 
 /** What the game doesn't see, and the memory of the engine, are left alone. */
 static void test_limits (void) {
-    writable = &half_memory;
-    assert(run_and_compare((uint32_t[]) { 0x80400000, 1, 0x813FFFFF, 1, 0xA17C5C00, 1, 0x80900000, 1, 0x81FFFFFF, 1, 0, 0 }) == 0);
+    writable_t usual = get_writable(NULL);
+    writable = &usual;
+    assert(run_and_compare((uint32_t[]) { 0x817FFFFF, 1, 0xA17C5C00, 1, 0x80900000, 1, 0x81FFFFFF, 1, 0, 0 }) == 0);
     assert(run_and_compare((uint32_t[]) { 0xD0900000, 0, 0x80100000, 1, 0, 0 }) == 0);
-    assert(run_and_compare((uint32_t[]) { 0x803FFFFF, 1, 0x813FFFFE, 1, 0, 0 }) == 6);
-    // A repeater that runs over the end writes the part in front of it
-    assert(run_and_compare((uint32_t[]) { 0x50000401, 0, 0x803FFFFE, 1, 0, 0 }) == 6);
+    // Many cheats have a routine above the 4 MB that the game sees
+    assert(run_and_compare((uint32_t[]) { 0x81400000, 0x3C08, 0x807FFFFF, 1, 0, 0 }) == 6);
+    // Nothing of a repeater that runs over the end
+    assert(run_and_compare((uint32_t[]) { 0x50000401, 0, 0x807FFFFE, 1, 0, 0 }) == 0);
+    // A condition without a write would have the jump at the end of the engine in its delay slot
+    assert(run_and_compare((uint32_t[]) { 0xD01451FD, 0x20, 0x81FFFFFF, 0x4398, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0xD01451FD, 0x20, 0x81696A78, 0x4398, 0, 0 }) == 7);
 
     static const writable_t inside = { .end = MEMORY_SIZE, .engine = 0x5FAE00, .engine_end = 0x5FB000 };
     writable = &inside;
     assert(run_and_compare((uint32_t[]) { 0x805FAE00, 1, 0x815FADFF, 1, 0x805FAFFF, 1, 0, 0 }) == 0);
     assert(run_and_compare((uint32_t[]) { 0x805FADFF, 1, 0x805FB000, 1, 0, 0 }) == 6);
     writable = &all_memory;
+}
+
+/** With one write that can't be done, none of the cheat runs. */
+static void test_can_run (void) {
+    assert(cheats_can_run((uint32_t[]) { 0x81400000, 0x3C08, 0x81100000, 0x0810, 0xF1100000, 1, 0x20000000, 0 }, 4));
+    assert(cheats_can_run((uint32_t[]) { 0xD0100000, 1, 0x50000402, 0, 0x807C5BF9, 1, 0x807D5C00, 1 }, 4));
+    assert(!cheats_can_run((uint32_t[]) { 0x81100000, 0x0810, 0x807C5C00, 1 }, 2));
+    assert(!cheats_can_run((uint32_t[]) { 0x81100000, 0x0810, 0x50000402, 0, 0x807C5BFA, 1 }, 3));
+    assert(!cheats_can_run((uint32_t[]) { 0x80000180, 1 }, 1) && !cheats_can_run((uint32_t[]) { 0x817FFFFF, 1 }, 1));
+    assert(!cheats_can_run((uint32_t[]) { 0xF0700000, 1 }, 1) && cheats_can_run((uint32_t[]) { 0x80700000, 1 }, 1));
+    assert(!cheats_can_run((uint32_t[]) { 0xD3100001, 1, 0x80100000, 1 }, 2));
 }
 
 static void test_random_codes (void) {
@@ -229,6 +246,7 @@ static void test_no_space (void) {
 int main (void) {
     test_known_codes();
     test_limits();
+    test_can_run();
     test_random_codes();
     test_no_space();
     return 0;

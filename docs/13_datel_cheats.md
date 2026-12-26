@@ -45,6 +45,7 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 
 - A line is an 8 digit address, a space, a 4 digit value, a space, and the name of the cheat.
 - Further codes of the same cheat follow without a name, or repeat the name. An empty line ends a cheat.
+- If one code of a cheat can't be used, such as `8033B1?? 0020`, the menu does not show the cheat.
 - Lines that start with `#`, `;` or `//` are comments.
 - A line that starts with `: ` is off until it is chosen in the menu.
 - Enabler codes, such as the ones with "(M)" or "Must Be On" in their name, are not needed. The menu ignores them.
@@ -76,10 +77,10 @@ FF000220 0000
 e.g. For Super Mario 64:
 ```text
 8033B21D 0064 Super mario 64 infinite lives
-80207723 0001 120 stars part 1
-8020770B 00C7 120 stars part 2
-50001101 0000 120 stars part 3
-8020770C 00FF 120 stars part 4
+80207723 0001 120 stars
+8020770B 00C7
+50001101 0000
+8020770C 00FF
 ```
 
 e.g. For Paper Mario

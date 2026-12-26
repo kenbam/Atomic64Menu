@@ -41,6 +41,7 @@ typedef struct {
 
 /**
  * @brief Read a cheat file: lines of "ADDRESS VALUE Name", further codes of a cheat follow without a name.
+ * A code after a repeater belongs to the same cheat, whatever its name is.
  *
  * Leaves out enabler codes, cheats for the button of a GameShark, conditions and repeaters without a code after them, and cheats
  * with a code that can't be used, such as "8033B1?? 0020".
@@ -70,6 +71,8 @@ int cheat_list_codes_on (const cheat_list_t *list);
 
 /**
  * @brief Make the list of address and value pairs for the cheat engine, with two zeros at the end.
+ *
+ * Leaves out cheats that write where the game that is loaded or the cheat engine doesn't allow it.
  *
  * @return The list for the caller to free, or NULL if no cheat is on.
  */

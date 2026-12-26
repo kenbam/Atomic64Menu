@@ -1,6 +1,10 @@
 #include "host.h"
 #include "menu/cheat_list.h"
 
+bool cheats_can_run (const uint32_t *codes, size_t count) {
+    return true;
+}
+
 int main (void) {
     write_file("a.txt",
         ": 80000001 0001 Zebra Mario\n\n"

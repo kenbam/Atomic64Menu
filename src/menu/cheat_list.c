@@ -12,6 +12,7 @@
 
 #include <mini.c/src/mini.h>
 
+#include "boot/cheats.h"
 #include "cheat_list.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
@@ -47,6 +48,10 @@ static int code_word_length (const char *p) {
     return (int)strspn(p, "0123456789ABCDEFabcdef?xX*") == length ? length : 0;
 }
 
+static bool has_any (const char *text, int length, const char *characters) {
+    return (int)strcspn(text, characters) < length;
+}
+
 typedef enum {
     LINE_TEXT,
     LINE_CODE,
@@ -67,19 +72,27 @@ static line_type_t parse_line (char *line, cheat_code_t *code, char **name, char
     bool usable = parse_hex(&p, 8, &code->address);
     if (usable) {
         p = skip_spaces((char *)p);
-        usable = parse_hex(&p, 4, &value) && (code->address != 0 || value != 0);
+        usable = parse_hex(&p, 4, &value);
+    }
+    if (usable && code->address == 0 && value == 0) {
+        return LINE_TEXT;       // The end of a list for the cheat engine
     }
     if (usable) {
         code->value = value;
     } else {
         int length = code_word_length(line);
-        if (length < 6 || strcspn(line, "0123456789?*") >= (size_t)length) {
+        p = skip_spaces(line + length);
+        int value_length = code_word_length(p);
+        // Words such as "Decade", and lines of stars
+        if (length < 6 || !has_any(line, length, "0123456789ABCDEFabcdef") || !has_any(line, length, "0123456789?xX*")) {
+            return LINE_TEXT;
+        }
+        // "1000000 Points" is a name
+        if (length != 8 && (value_length == 0 || value_length > 6)) {
             return LINE_TEXT;
         }
         type = LINE_BROKEN_CODE;
-        p = skip_spaces(line + length);
-        length = code_word_length(p);
-        p += length <= 6 ? length : 0;
+        p += value_length <= 6 ? value_length : 0;
     }
 
     // A cheat without a name shows its code.
@@ -116,10 +129,14 @@ static bool is_enabler_name (const char *name) {
         || (contains(name, "enabler") && !contains(name, "use "));
 }
 
+/** Some lists give every line of a cheat a name of its own. */
+static bool is_repeater (const cheat_code_t *code) {
+    return code->address >> 24 == 0x50;
+}
+
 /** Conditions and repeaters apply to the code after them. At the end of a cheat, that would be the first code of another cheat. */
 static bool needs_next_code (const cheat_code_t *code) {
-    uint8_t type = code->address >> 24;
-    return (type & 0xFC) == 0xD0 || type == 0x50;
+    return ((code->address >> 24) & 0xFC) == 0xD0 || is_repeater(code);
 }
 
 /** Codes for the button on a GameShark. */
@@ -234,7 +251,7 @@ cheat_list_t *cheat_list_load (const char *path) {
         }
 
         // Some files repeat the name for each code.
-        bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0);
+        bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0 || is_repeater(&list->codes[codes - 1]));
         if (!more) {
             cheat = &list->cheats[total++];
             *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on, .unnamed = !*name };
@@ -341,12 +358,16 @@ uint32_t *cheat_list_build (const cheat_list_t *list) {
     for (int i = 0; i < list->count; i++) {
         const cheat_t *cheat = &list->cheats[i];
         if (cheat->on) {
+            uint32_t *start = p;
             for (int j = 0; j < cheat->code_count; j++) {
                 const cheat_code_t *code = &list->codes[cheat->first_code + j];
                 if (!is_enabler_code(code)) {
                     *p++ = code->address;
                     *p++ = code->value;
                 }
+            }
+            if (!cheats_can_run(start, (p - start) / 2)) {
+                p = start;
             }
         }
     }

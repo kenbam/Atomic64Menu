@@ -1,5 +1,17 @@
 #include "host.h"
+#include "boot/cheats.h"
 #include "menu/cheat_list.h"
+
+static uint32_t refused;     // A code that the cheat engine doesn't take
+
+bool cheats_can_run (const uint32_t *codes, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (codes[i * 2] == refused) {
+            return false;
+        }
+    }
+    return true;
+}
 
 static const cheat_t *find (const cheat_list_t *list, const char *name) {
     for (int i = 0; i < list->count; i++) {
@@ -136,14 +148,14 @@ int main (int argc, char **argv) {
         "80100001 0001 Broken later\n8010000X 0002\n80100003 0003\n80100004 0004 Next name\n\n"
         "80100005 006 Short value\n80100006 0001\n\n"
         "801000077 0001 Long address\n80100008 0001\n\n"
-        "00000000 0000 Ends the list\n80100009 0001\n\n"
+        "80100009 0001 Before stars\n********\n8010000A 0001 Before zeros\n00000000 0000\n\n"
         "5000AC01 0000 Repeater without a code\n\n"
         "50000402 0000 Repeater\n8010000A 0001\n\n"
         "D010000B 0001 Repeater at the end\n8010000B 0002\n50000402 0000\n\n"
         "Decade 12\n8010000C 0001 After a text\n");
     list = cheat_list_load("broken.txt");
-    CHECK(list && list->count == 4);
-    CHECK(find(list, "After a byte order mark") && find(list, "Next name") && find(list, "Repeater") && find(list, "After a text"));
+    CHECK(list && list->count == 6);
+    CHECK(find(list, "After a byte order mark") && find(list, "Next name") && find(list, "Repeater") && find(list, "Before stars") && find(list, "Before zeros") && find(list, "After a text"));
     CHECK(find(list, "Next name")->code_count == 1);
     cheat_list_free(list);
 
@@ -157,6 +169,13 @@ int main (int argc, char **argv) {
     uint32_t mixed[] = { 0x811F05AA, 0xFFFF, 0xD01F05AB, 1, 0x801F05AC, 2, 0, 0 };
     CHECK(codes && memcmp(codes, mixed, sizeof(mixed)) == 0);
     free(codes);
+
+    // All of a cheat stays out if the engine can't take one of its codes.
+    refused = 0x801F05AC;
+    codes = cheat_list_build(list);
+    CHECK(codes && codes[0] == 0 && codes[1] == 0);
+    free(codes);
+    refused = 0;
     cheat_list_free(list);
 
     CHECK(cheat_list_load("missing.txt") == NULL);
