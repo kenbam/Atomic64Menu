@@ -181,8 +181,7 @@ static bool read_contents (const char *path, size_t size, FILE *out, contents_t 
 
 /** Copy a file and read the result back. */
 static bool copy_file (const char *from, const char *to, size_t size, uint64_t hash) {
-    // "x" refuses to open a file that is already there.
-    FILE *f = open_unbuffered(to, "wbx");
+    FILE *f = file_create(to) ? open_unbuffered(to, "wb") : NULL;
     if (!f) {
         return false;
     }
@@ -503,8 +502,7 @@ static bool create_marker (folder_t *folder, const save_copy_t *copy) {
     }
     char path[COPY_PATH_LENGTH];
     get_copy_path(folder->path, name, path);
-    FILE *f = fopen(path, "wbx");
-    if (!f || fclose(f) != 0 || file_get_state(path, NULL) != FILE_FOUND) {
+    if (!file_create(path) || file_get_state(path, NULL) != FILE_FOUND) {
         file_delete(path);
         return false;
     }
@@ -596,8 +594,7 @@ static bool move_aside (const char *path) {
         }
         if (file_is_missing(aside)) {
             // See create_copy. Check that a new name can be found again.
-            FILE *f = fopen(aside, "wbx");
-            if (!f || fclose(f) != 0 || !file_delete(aside)) {
+            if (!file_create(aside) || !file_delete(aside)) {
                 return false;
             }
             // An error at the end of the renaming can come after it was done.

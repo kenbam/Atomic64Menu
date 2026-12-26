@@ -28,7 +28,13 @@ FILE *safe_file_open (const char *path) {
         return NULL;
     }
     // The leftover may be the only good copy, so put it back before writing over it.
-    FILE *f = safe_file_check(path, NULL, NULL) != FILE_ERROR ? fopen(tmp_path, "wb") : NULL;
+    FILE *f = NULL;
+    if (safe_file_check(path, NULL, NULL) != FILE_ERROR) {
+        file_state_t state = file_get_state(tmp_path, NULL);
+        if (state == FILE_FOUND || (state == FILE_MISSING && file_create(tmp_path))) {
+            f = fopen(tmp_path, "wb");
+        }
+    }
     if (f) {
         setvbuf(f, NULL, _IOFBF, WRITE_BUFFER_SIZE);
     }

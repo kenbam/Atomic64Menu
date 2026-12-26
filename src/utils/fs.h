@@ -141,6 +141,13 @@ typedef enum {
  */
 file_state_t file_get_state(const char *path, int64_t *size);
 
+/**
+ * @brief Create an empty file, if there is none with this name. Returns true on success.
+ *
+ * Unlike fopen(), this doesn't stop the console when the directory is damaged. After it, the file can be opened with "wb".
+ */
+bool file_create(const char *path);
+
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 

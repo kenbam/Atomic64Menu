@@ -91,6 +91,11 @@ bool directory_create (char *path) {
     return system(command) != 0;
 }
 
+bool file_create (const char *path) {
+    FILE *f = fopen(path, "wbx");
+    return f && fclose(f) == 0;
+}
+
 bool file_delete (const char *path) {
     return remove(path) == 0;
 }

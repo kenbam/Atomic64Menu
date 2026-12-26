@@ -279,6 +279,11 @@ bool file_rename(const char *old_path, const char *new_path) {
     return (result == FR_OK);
 }
 
+bool file_create(const char *path) {
+    FIL file;
+    return f_open(&file, strip_fs_prefix((char *)path), FA_WRITE | FA_CREATE_NEW) == FR_OK && f_close(&file) == FR_OK;
+}
+
 bool file_delete(const char *path) {
     return f_unlink(strip_fs_prefix((char *)path)) == FR_OK;
 }

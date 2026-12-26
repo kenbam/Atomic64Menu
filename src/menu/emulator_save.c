@@ -45,8 +45,7 @@ static bool create_backup (const char *path, const uint8_t *data, size_t length)
         if (state == FILE_ERROR) {
             break;
         }
-        // "x" refuses to open a file that is already there.
-        FILE *f = state == FILE_MISSING ? fopen(name, "wbx") : NULL;
+        FILE *f = state == FILE_MISSING && file_create(name) ? fopen(name, "wb") : NULL;
         if (f) {
             ok = fwrite(data, 1, length, f) == length;
             ok = (fclose(f) == 0) && ok;
@@ -74,7 +73,8 @@ static bool replace_save (const char *path, const uint8_t *data, size_t length) 
     snprintf(name, name_size, "%s.tmp", path);
 
     // The old save is only touched after the new one has been read back.
-    FILE *f = fopen(name, "wb");
+    file_delete(name);
+    FILE *f = file_create(name) ? fopen(name, "wb") : NULL;
     bool ok = f && fwrite(data, 1, length, f) == length;
     if (f) {
         ok = (fclose(f) == 0) && ok;

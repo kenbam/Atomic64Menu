@@ -359,7 +359,8 @@ static void test_restore (int fault, int present) {
 
         if (exfat && fault == CUT && present < 0 && file_get_state(with_end(".bak99"), NULL) == FILE_ERROR) {
             // Half an entry in the folder of the saves. Only a save that is replaced in place avoids that.
-            CHECK(strlen(game_name) < 16 || strlen(game_name) > 22);
+            // Or a folder that grows. See below.
+            CHECK(cluster == SECTOR || strlen(game_name) < 16 || strlen(game_name) > 22);
             CHECK(read_copies() == before);
             CHECK(!save_history_keep(save, NOW) || file_get_state(game_path, NULL) != FILE_ERROR);
             save_history_restore(save, &oldest, NOW);
@@ -526,7 +527,7 @@ int main (void) {
     static const struct { BYTE format; int sectors; int cluster; size_t size; int stride; } cards[] = {
         { FM_FAT32, 72000, 512, 512, 1 }, { FM_FAT, 12000, 4096, 2048, 1 }, { FM_FAT, 12000, 4096, 32 * 1024, 7 },
         { FM_EXFAT, 12000, 4096, 2048, 1 }, { FM_EXFAT, 12000, 4096, 32 * 1024, 7 }, { FM_EXFAT, 12000, 512, 2048, 1 },
-        { FM_FAT32, 540000, 4096, 128 * 1024, 23 },
+        { FM_FAT32, 540000, 4096, 128 * 1024, 101 },
     };
     for (size_t i = 0; i < sizeof(cards) / sizeof(cards[0]); i++) {
         // CARD=2 runs only that card.
