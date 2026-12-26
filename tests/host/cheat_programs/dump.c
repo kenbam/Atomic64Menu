@@ -32,7 +32,9 @@ static const char *const games[] = { "NSME", "NDOE", "NPDE", "NZSE", "NDPE", "CZ
 
 // The list of an older menu is the same for every game
 #ifndef LIST_FOR_GAME
-#define cheat_list_load(path, game_code) cheat_list_load(path)
+#define cheat_list_load(path, game_code, has_failed) cheat_list_load(path)
+#elif !defined(LIST_CAN_FAIL)
+#define cheat_list_load(path, game_code, has_failed) cheat_list_load(path, game_code)
 #endif
 
 uint8_t cic_get_seed (cic_type_t cic_type) {
@@ -81,7 +83,7 @@ int main (int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         cheat_list_t *lists[GAMES];
         for (size_t k = 0; k < GAMES; k++) {
-            lists[k] = cheat_list_load(argv[i], games[k]);
+            lists[k] = cheat_list_load(argv[i], games[k], &(bool){ false });
             for (int j = 0; lists[k] && j < lists[k]->count; j++) {
                 lists[k]->cheats[j].on = false;
             }

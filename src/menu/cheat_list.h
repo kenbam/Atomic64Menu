@@ -42,6 +42,7 @@ typedef struct {
     int space;              /**< For all cheats that are on, in bytes */
     const char *left_out;   /**< The first cheat that was on, but there was no space for it. NULL if all fit */
     int left_out_count;
+    int count_on;           /**< How many were on when it was loaded */
 } cheat_list_t;
 
 /**
@@ -52,21 +53,32 @@ typedef struct {
  * with a code that can't be used, such as "8033B1?? 0020".
  *
  * @param game_code The code in the header of the game. It decides what can run, and how much.
- * @return The list, or NULL if there is no such file, or it can't be read or has no cheats.
+ * @param has_failed Set to true if the file can't be read or there is no memory, and to false if there are just no cheats.
+ * @return The list, or NULL after an error and if there are no cheats
  */
-cheat_list_t *cheat_list_load (const char *path, const char game_code[4]);
+cheat_list_t *cheat_list_load (const char *path, const char game_code[4], bool *has_failed);
 
-/** @brief The same in steps, for a screen that goes on meanwhile. Finding and reading the file take up to 10 ms each, all others less than 1. */
+/**
+ * @brief Read only the cheats that are on, in steps, for a screen that goes on meanwhile.
+ *
+ * A step takes less than 1 ms, or up to 10 when it opens a file or reads a part of it. It needs 30 KB and what the cheats that are on
+ * take. A whole list takes up to 2 MB, more than the page of a game has.
+ */
 typedef struct cheat_loader_s cheat_loader_t;
 
 /** @brief Reads nothing yet. Returns NULL if there is no memory. */
-cheat_loader_t *cheat_loader_start (const char *path, const char game_code[4]);
+cheat_loader_t *cheat_loader_start (const char *path, const char *ini_path, const char game_code[4]);
 
 /** @brief Returns true if there is more to do. */
 bool cheat_loader_continue (cheat_loader_t *loader);
 
-/** @brief Free the loader after its last step. Returns the list, or NULL if there are no cheats. */
-cheat_list_t *cheat_loader_finish (cheat_loader_t *loader);
+/**
+ * @brief Free the loader after its last step.
+ *
+ * @param has_failed Set to true if a file can't be read or there is no memory, and to false if there are just no cheats.
+ * @return The cheats without their names, or NULL after an error and if none are on
+ */
+cheat_list_t *cheat_loader_finish (cheat_loader_t *loader, bool *has_failed);
 
 /** @brief Free the loader before its end. */
 void cheat_loader_free (cheat_loader_t *loader);

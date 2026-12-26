@@ -67,7 +67,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Mods and cheats.** A mod can be a patch or a complete ROM, larger than the game and with another save type. Its save has
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It never writes to an `ipl3_word`: some games check those and stop.
-  Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
+  Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true. A game whose cheats are on never starts without them unless the player
+  said so: `cheat_loader_finish` and `cheat_list_load` tell an error from a file without cheats.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
   at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.

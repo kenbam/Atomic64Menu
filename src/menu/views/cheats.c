@@ -6,6 +6,7 @@
 
 #include "../cheat_list.h"
 #include "../game_name.h"
+#include "../look.h"
 #include "../rom_mod.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -382,6 +383,7 @@ static void deinit (void) {
     mod_count = 0;
     cheat_list_free(cheats);
     cheats = NULL;
+    look_made_room();
 }
 
 static void load_mods (menu_t *menu) {
@@ -400,7 +402,13 @@ static void load_mods (menu_t *menu) {
 static void load_cheats (menu_t *menu) {
     path_t *path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "datel.txt");
-    cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code);
+    bool has_failed;
+    do {
+        cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code, &has_failed);
+    } while (has_failed && look_make_room());
+    if (has_failed) {
+        notice = "The cheats of this game can't be loaded.";
+    }
     if (cheats) {
         path_free(path);
         path = path_clone(menu->load.rom_path);
@@ -438,7 +446,7 @@ void view_cheats_init (menu_t *menu) {
     page = mod_count > 0 && mods_first ? PAGE_MODS : PAGE_CHEATS;
     selected[PAGE_CHEATS] = 0;
     selected[PAGE_MODS] = chosen_mod >= 0 ? chosen_mod : 0;
-    if (row_count(page) == 0) {
+    if (row_count(page) == 0 && !notice) {
         notice = is_memory_expanded() ? "There are no cheats or mods for this game on the SD card." : "Cheats need an Expansion Pak.";
     }
 }
