@@ -33,20 +33,34 @@
 #define FOLDER_TAIL         (13)
 #define FOLDER_UNITS        (FOLDER_HEAD + 2 + FOLDER_TAIL)
 #define UNFINISHED_NAME     "not finished.tmp"
-#define MARKER_START        "put back "
-#define MARKER_END          ".tmp"
+#define MARKERS_MAX         (4)
+#define TAG_LENGTH          (5)
+#define TAG_RANGE           (60466176)      // 36 to the power of 5
 
 typedef struct {
     uint64_t hash;
     bool blank;
 } contents_t;
 
+/**
+ * A file that is there while a copy is written over the save, such as "put K3F9ZQ on 4GZCLO 1A2B3.tmp".
+ * It only says which two copies the save can be a mix of. Whether it is one is decided by comparing the contents.
+ */
+typedef struct {
+    char name[SAVE_HISTORY_NAME_LENGTH];
+    uint32_t target;    // checksum of the copy that is put back
+    uint32_t other;     // checksum of the copy of the save before
+    uint32_t tag;       // from the path of the save, because games in two folders can share the copies
+} marker_t;
+
 /** The folder with the copies of a game. */
 typedef struct {
     char path[COPY_PATH_LENGTH];
     save_history_t history;
     uint32_t next_number;
-    char marker[SAVE_HISTORY_NAME_LENGTH];      // see create_marker, or empty
+    uint32_t tag;                               // of the save, see marker_t
+    marker_t markers[MARKERS_MAX];
+    int marker_count;
     char leftover[SAVE_HISTORY_NAME_LENGTH];    // from a power cut or a full card, or empty
 } folder_t;
 
@@ -196,17 +210,23 @@ static bool copy_file (const char *from, const char *to, size_t size, uint64_t h
     return ok;
 }
 
-static void get_checksum_text (uint32_t checksum, char out[CHECKSUM_LENGTH + 1]) {
-    out[CHECKSUM_LENGTH] = '\0';
-    for (int i = CHECKSUM_LENGTH - 1; i >= 0; i--, checksum /= 36) {
-        out[i] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[checksum % 36];
+static void get_base36 (uint32_t value, int digits, char *out) {
+    out[digits] = '\0';
+    for (int i = digits - 1; i >= 0; i--, value /= 36) {
+        out[i] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[value % 36];
     }
 }
 
-static bool parse_checksum (const char *text, const char *extension, uint32_t *checksum) {
-    char *end;
-    *checksum = strtoul(text, &end, 36);
-    return end == text + CHECKSUM_LENGTH && strcasecmp(end, extension) == 0;
+static bool parse_base36 (const char *text, int digits, uint32_t *value) {
+    char copy[CHECKSUM_LENGTH + 1] = "";
+    for (int i = 0; i < digits; i++) {
+        if (!isalnum((unsigned char)text[i])) {
+            return false;
+        }
+        copy[i] = text[i];
+    }
+    *value = strtoul(copy, NULL, 36);
+    return true;
 }
 
 /**
@@ -222,7 +242,8 @@ static bool parse_name (const char *name, save_copy_t *copy) {
         return false;
     }
     const char *checksum = name + length - strlen("K3F9ZQ.sav");
-    if (name[digits] != ' ' || checksum[-1] != ' ' || !parse_checksum(checksum, ".sav", &copy->checksum)) {
+    if (name[digits] != ' ' || checksum[-1] != ' '
+        || !parse_base36(checksum, CHECKSUM_LENGTH, &copy->checksum) || strcasecmp(checksum + CHECKSUM_LENGTH, ".sav") != 0) {
         return false;
     }
     copy->number = strtoul(name, NULL, 10);
@@ -230,16 +251,29 @@ static bool parse_name (const char *name, save_copy_t *copy) {
     return true;
 }
 
-static bool is_marker (const char *name, uint32_t *checksum) {
-    return strncasecmp(name, MARKER_START, strlen(MARKER_START)) == 0
-        && strlen(name) == strlen(MARKER_START) + CHECKSUM_LENGTH + strlen(MARKER_END)
-        && parse_checksum(name + strlen(MARKER_START), MARKER_END, checksum);
+static void set_marker (marker_t *marker, uint32_t target, uint32_t other, uint32_t tag) {
+    char texts[3][CHECKSUM_LENGTH + 1];
+    get_base36(target, CHECKSUM_LENGTH, texts[0]);
+    get_base36(other, CHECKSUM_LENGTH, texts[1]);
+    get_base36(tag, TAG_LENGTH, texts[2]);
+    *marker = (marker_t) { .target = target, .other = other, .tag = tag };
+    snprintf(marker->name, sizeof(marker->name), "put %s on %s %s.tmp", texts[0], texts[1], texts[2]);
+}
+
+static bool parse_marker (const char *name, marker_t *marker) {
+    uint32_t target, other, tag;
+    if (strlen(name) != strlen("put K3F9ZQ on 4GZCLO 1A2B3.tmp") || !parse_base36(name + 4, CHECKSUM_LENGTH, &target)
+        || !parse_base36(name + 14, CHECKSUM_LENGTH, &other) || !parse_base36(name + 21, TAG_LENGTH, &tag)) {
+        return false;
+    }
+    set_marker(marker, target, other, tag);
+    return strcasecmp(marker->name, name) == 0;
 }
 
 /** On FAT32, losing power while a file is deleted can leave its short name, such as "001202~1.SAV". */
 static bool is_short_name (const char *name) {
     return strlen(name) <= 12 && strchr(name, '~') && (strspn(name, "0123456789") >= 3
-        || strncasecmp(name, "NOTFIN", 6) == 0 || strncasecmp(name, "PUTBAC", 6) == 0);
+        || strncasecmp(name, "NOTFIN", 6) == 0 || strncasecmp(name, "PUT", 3) == 0);
 }
 
 static int compare_copies (const save_copy_t *a, const save_copy_t *b) {
@@ -266,10 +300,27 @@ static void add_copy (save_history_t *history, const save_copy_t *copy) {
     history->copies[position] = *copy;
 }
 
+/** Those of this save are at the end, and go before others. */
+static void add_marker (folder_t *folder, const marker_t *marker) {
+    marker_t *markers = folder->markers;
+    bool own = marker->tag == folder->tag;
+    if (folder->marker_count == MARKERS_MAX) {
+        if (!own) {
+            return;
+        }
+        memmove(&markers[0], &markers[1], --folder->marker_count * sizeof(marker_t));
+    }
+    if (!own) {
+        memmove(&markers[1], &markers[0], folder->marker_count * sizeof(marker_t));
+    }
+    markers[own ? folder->marker_count : 0] = *marker;
+    folder->marker_count++;
+}
+
 static void add_entry (void *arg, const char *name, int64_t size, bool is_directory) {
     folder_t *folder = arg;
     save_copy_t copy;
-    uint32_t checksum;
+    marker_t marker;
     if (is_directory) {
         return;
     }
@@ -277,8 +328,8 @@ static void add_entry (void *arg, const char *name, int64_t size, bool is_direct
     if (is_copy && is_save_size(size)) {
         copy.size = size;
         add_copy(&folder->history, &copy);
-    } else if (is_marker(name, &checksum)) {
-        snprintf(folder->marker, sizeof(folder->marker), "%s", name);
+    } else if (parse_marker(name, &marker)) {
+        add_marker(folder, &marker);
     } else if (is_copy || strcasecmp(name, UNFINISHED_NAME) == 0 || is_short_name(name)) {
         // A file gets its size when it is closed, so one that was being written has none.
         snprintf(folder->leftover, sizeof(folder->leftover), "%s", name);
@@ -287,7 +338,8 @@ static void add_entry (void *arg, const char *name, int64_t size, bool is_direct
 
 static bool read_folder (folder_t *folder) {
     folder->history.count = 0;
-    folder->marker[0] = folder->leftover[0] = '\0';
+    folder->marker_count = 0;
+    folder->leftover[0] = '\0';
     bool ok = directory_read(folder->path, add_entry, folder) != DIRECTORY_ERROR;
     folder->next_number = folder->history.count > 0 ? folder->history.copies[0].number + 1 : 1;
     play_music();
@@ -333,11 +385,21 @@ static bool clean_folder (folder_t *folder) {
     return !twice || read_folder(folder);
 }
 
+static void set_folder (folder_t *folder, const game_save_t *save) {
+    get_folder(save, folder->path);
+    uint64_t hash = FNV1A_64_OFFSET_BASIS;
+    for (const char *c = strip_fs_prefix((char *)save->path); *c; c++) {
+        uint8_t letter = tolower((unsigned char)*c);
+        hash = fnv1a64_buf_update(hash, &letter, 1);
+    }
+    folder->tag = hash % TAG_RANGE;
+}
+
 /** Free the result. NULL if the folder can't be read, or nothing may be changed in it. */
 static folder_t *open_folder (const game_save_t *save) {
     folder_t *folder = malloc(sizeof(folder_t));
     if (folder) {
-        get_folder(save, folder->path);
+        set_folder(folder, save);
         if (!read_folder(folder) || !clean_folder(folder)) {
             free(folder);
             folder = NULL;
@@ -355,12 +417,6 @@ static int find_copy (const folder_t *folder, uint32_t checksum, size_t size) {
     return -1;
 }
 
-/** The copy that was being put back when power was lost, or -1. */
-static int find_marked (const folder_t *folder, size_t size) {
-    uint32_t checksum;
-    return is_marker(folder->marker, &checksum) ? find_copy(folder, checksum, size) : -1;
-}
-
 /** Returns false if the contents are not what the name says. */
 static bool read_copy_contents (const folder_t *folder, const save_copy_t *copy, contents_t *contents) {
     char path[COPY_PATH_LENGTH];
@@ -375,7 +431,7 @@ static void set_name (save_copy_t *copy, const struct tm *date) {
         strftime(text, sizeof(text), copy->number > 999 ? "%Y%m%d %H%M" : "%Y-%m-%d %H%M", date);
     }
     char checksum[CHECKSUM_LENGTH + 1];
-    get_checksum_text(copy->checksum, checksum);
+    get_base36(copy->checksum, CHECKSUM_LENGTH, checksum);
     snprintf(copy->name, sizeof(copy->name), "%03u %s %s.sav", (unsigned)copy->number, text, checksum);
 }
 
@@ -482,69 +538,115 @@ static save_present_t read_present (const game_save_t *save, size_t *size, conte
     return contents->blank ? SAVE_PRESENT_BLANK : SAVE_PRESENT_GOOD;
 }
 
-static void delete_marker (folder_t *folder) {
-    if (folder->marker[0]) {
-        char path[COPY_PATH_LENGTH];
-        get_copy_path(folder->path, folder->marker, path);
-        file_delete(path);
-        folder->marker[0] = '\0';
-    }
-}
-
-/** While this file is there, the save file can be a mix of two saves, and the next start puts the copy back again. */
-static bool create_marker (folder_t *folder, const save_copy_t *copy) {
-    char name[SAVE_HISTORY_NAME_LENGTH];
-    char checksum[CHECKSUM_LENGTH + 1];
-    get_checksum_text(copy->checksum, checksum);
-    snprintf(name, sizeof(name), MARKER_START "%s" MARKER_END, checksum);
-    if (strcasecmp(name, folder->marker) == 0) {
-        return true;
-    }
+/** Returns false if one may still be there. */
+static bool delete_marker (folder_t *folder, int index) {
     char path[COPY_PATH_LENGTH];
-    get_copy_path(folder->path, name, path);
-    if (!file_create(path) || file_get_state(path, NULL) != FILE_FOUND) {
-        file_delete(path);
+    get_copy_path(folder->path, folder->markers[index].name, path);
+    file_delete(path);
+    if (!file_is_missing(path)) {
         return false;
     }
-    delete_marker(folder);
-    snprintf(folder->marker, sizeof(folder->marker), "%s", name);
+    folder->markers[index] = folder->markers[--folder->marker_count];
     return true;
 }
 
-/** Tell if a save is what a power cut left while `target` was written over another copy. */
-static bool is_mix (const game_save_t *save, const folder_t *folder, const save_copy_t *target) {
-    bool mix = false;
+/** Delete the markers of this save. */
+static bool delete_markers (folder_t *folder) {
+    bool ok = true;
+    for (int i = folder->marker_count - 1; i >= 0; i--) {
+        if (folder->markers[i].tag == folder->tag) {
+            ok = delete_marker(folder, i) && ok;
+        }
+    }
+    return ok;
+}
+
+static bool create_marker (folder_t *folder, const save_copy_t *target, const save_copy_t *other) {
+    if (!delete_markers(folder)) {
+        return false;
+    }
+    if (folder->marker_count == MARKERS_MAX) {
+        folder->marker_count--;     // One of another save. Its file stays.
+    }
+    marker_t *marker = &folder->markers[folder->marker_count++];
+    set_marker(marker, target->checksum, other->checksum, folder->tag);
+    char path[COPY_PATH_LENGTH];
+    get_copy_path(folder->path, marker->name, path);
+    return file_create(path) && file_get_state(path, NULL) == FILE_FOUND;
+}
+
+typedef enum {
+    MIX_NO,
+    MIX_YES,
+    MIX_LOST,       // one of the two copies is not there any more, so nobody can tell
+    MIX_UNKNOWN,    // an error while reading
+} mix_t;
+
+/** Tell if a save is made of sectors of the two copies. `target` gets the one that was put back, and `hash` its contents. */
+static mix_t check_mix (const game_save_t *save, const folder_t *folder, const marker_t *marker, size_t size, bool blank,
+        save_copy_t *target, uint64_t *hash) {
+    int indices[] = { find_copy(folder, marker->target, size), find_copy(folder, marker->other, size) };
+    char paths[2][COPY_PATH_LENGTH];
+    for (int i = 0; i < 2; i++) {
+        contents_t contents;
+        const save_copy_t *copy = indices[i] >= 0 ? &folder->history.copies[indices[i]] : NULL;
+        // Reading can fail once and work the next time.
+        if (!copy || (!read_copy_contents(folder, copy, &contents) && !read_copy_contents(folder, copy, &contents))) {
+            return MIX_LOST;
+        }
+        if (i == 0) {
+            *target = *copy;
+            *hash = contents.hash;
+        }
+        get_copy_path(folder->path, copy->name, paths[i]);
+    }
+
     uint8_t *chunks = malloc(3 * CHUNK_SIZE);
-    for (int i = 0; chunks && !mix && i < folder->history.count; i++) {
-        const save_copy_t *other = &folder->history.copies[i];
-        if (other->size != target->size) {
-            continue;
+    FILE *files[] = { open_unbuffered(save->path, "rb"), open_unbuffered(paths[0], "rb"), open_unbuffered(paths[1], "rb") };
+    mix_t mix = chunks && files[0] && files[1] && files[2] ? MIX_YES : MIX_UNKNOWN;
+    for (size_t done = 0; mix == MIX_YES && done < size; done += CHUNK_SIZE) {
+        size_t length = size - done < CHUNK_SIZE ? size - done : CHUNK_SIZE;
+        for (int i = 0; i < 3; i++) {
+            if (fread(chunks + i * CHUNK_SIZE, 1, length, files[i]) != length) {
+                mix = MIX_UNKNOWN;
+            }
         }
-        char target_path[COPY_PATH_LENGTH];
-        char other_path[COPY_PATH_LENGTH];
-        get_copy_path(folder->path, target->name, target_path);
-        get_copy_path(folder->path, other->name, other_path);
-        FILE *files[] = { open_unbuffered(save->path, "rb"), open_unbuffered(target_path, "rb"), open_unbuffered(other_path, "rb") };
-        mix = files[0] && files[1] && files[2];
-        for (size_t done = 0; mix && done < target->size; done += CHUNK_SIZE) {
-            size_t length = target->size - done < CHUNK_SIZE ? target->size - done : CHUNK_SIZE;
-            for (int k = 0; k < 3; k++) {
-                mix = mix && fread(chunks + k * CHUNK_SIZE, 1, length, files[k]) == length;
+        for (size_t at = 0; mix == MIX_YES && at < length; at += FS_SECTOR_SIZE) {
+            if (memcmp(chunks + at, chunks + CHUNK_SIZE + at, FS_SECTOR_SIZE) != 0
+                && memcmp(chunks + at, chunks + 2 * CHUNK_SIZE + at, FS_SECTOR_SIZE) != 0) {
+                mix = MIX_NO;
             }
-            for (size_t at = 0; mix && at < length; at += FS_SECTOR_SIZE) {
-                mix = memcmp(chunks + at, chunks + CHUNK_SIZE + at, FS_SECTOR_SIZE) == 0
-                    || memcmp(chunks + at, chunks + 2 * CHUNK_SIZE + at, FS_SECTOR_SIZE) == 0;
-            }
-            play_music();
         }
-        for (int k = 0; k < 3; k++) {
-            if (files[k]) {
-                fclose(files[k]);
-            }
+        play_music();
+    }
+    for (int i = 0; i < 3; i++) {
+        if (files[i]) {
+            fclose(files[i]);
         }
     }
     free(chunks);
-    return mix;
+    // Nothing is lost when a blank save is replaced.
+    return mix == MIX_NO && blank && marker->tag == folder->tag ? MIX_YES : mix;
+}
+
+/** Tell if a put-back was stopped and not finished yet. `contents` is NULL if the save can't be read. Changes nothing. */
+static bool is_unfinished (const game_save_t *save, size_t size, const contents_t *contents) {
+    folder_t *folder = malloc(sizeof(folder_t));
+    if (!folder) {
+        return false;
+    }
+    set_folder(folder, save);
+    read_folder(folder);
+    bool found = false;
+    bool whole = contents && find_copy(folder, contents->hash % CHECKSUM_RANGE, size) >= 0;
+    for (int i = 0; i < folder->marker_count && !whole && !found; i++) {
+        save_copy_t target;
+        uint64_t hash;
+        found = contents ? check_mix(save, folder, &folder->markers[i], size, contents->blank, &target, &hash) == MIX_YES
+            : folder->markers[i].tag == folder->tag;
+    }
+    free(folder);
+    return found;
 }
 
 /** Write a copy over the save file, which has the same size, and read it back. */
@@ -564,24 +666,62 @@ static bool overwrite (const game_save_t *save, const folder_t *folder, const sa
     }
     free(chunk);
     contents_t contents;
-    return ok && read_contents(save->path, copy->size, NULL, &contents) && contents.hash == hash;
+    // If writing failed, it can be the right contents all the same.
+    return read_contents(save->path, copy->size, NULL, &contents) && contents.hash == hash;
 }
 
-/** `kept` is the copy of the present save, or NULL if that is already a mix. */
+/** `kept` is the copy of the present save. */
 static save_history_err_t put_over (const game_save_t *save, folder_t *folder, const save_copy_t *copy, uint64_t hash,
         const save_copy_t *kept, uint64_t kept_hash) {
     // Nothing in the folder of the save changes, so losing power can't damage that.
-    if (!create_marker(folder, copy)) {
-        return kept ? SAVE_HISTORY_ERR_WRITE : SAVE_HISTORY_ERR_UNSURE;
+    if (!create_marker(folder, copy, kept)) {
+        return SAVE_HISTORY_ERR_WRITE;
     }
     if (overwrite(save, folder, copy, hash)) {
         return SAVE_HISTORY_OK;
     }
-    if (kept && overwrite(save, folder, kept, kept_hash)) {
-        delete_marker(folder);
+    if (overwrite(save, folder, kept, kept_hash)) {
+        delete_markers(folder);
         return SAVE_HISTORY_ERR_WRITE;
     }
     return SAVE_HISTORY_ERR_UNSURE;
+}
+
+typedef enum {
+    RESOLVED,       // the save is a whole one
+    RESOLVE_LOST,   // it may be a mix, but the copies that could tell are gone
+    RESOLVE_FAILED, // it is a mix
+} resolve_t;
+
+/** Finish what a power cut stopped. The save has a size that is right and can be read. */
+static resolve_t resolve (const game_save_t *save, folder_t *folder, size_t size, save_present_t *present, contents_t *contents) {
+    resolve_t result = RESOLVED;
+    bool whole = find_copy(folder, contents->hash % CHECKSUM_RANGE, size) >= 0;
+    for (int i = folder->marker_count - 1; i >= 0; i--) {
+        // The game can have moved, so look at the markers of other paths too, but only delete one that fits.
+        bool own = folder->markers[i].tag == folder->tag;
+        save_copy_t target;
+        uint64_t hash;
+        mix_t mix = whole ? MIX_NO : check_mix(save, folder, &folder->markers[i], size, contents->blank, &target, &hash);
+        if (mix == MIX_YES) {
+            if (!overwrite(save, folder, &target, hash)) {
+                return RESOLVE_FAILED;
+            }
+            *contents = (contents_t) { .hash = hash };
+            *present = SAVE_PRESENT_GOOD;
+            whole = own = true;
+            result = RESOLVED;
+        } else if (own && mix == MIX_UNKNOWN) {
+            return RESOLVE_FAILED;
+        } else if (own && mix == MIX_LOST) {
+            result = RESOLVE_LOST;
+        }
+        if (own) {
+            // If this fails it does no harm, because the contents decide.
+            delete_marker(folder, i);
+        }
+    }
+    return result;
 }
 
 /** Give a save that can't be copied another name, so that it is not lost. */
@@ -654,54 +794,59 @@ static save_history_err_t restore (const game_save_t *save, folder_t *folder, co
     if (present != SAVE_PRESENT_GOOD) {
         err = put_new(save, folder, &copy, copy_contents.hash, present);
     } else if (size != copy.size || contents->hash != copy_contents.hash) {
-        int marked = find_marked(folder, size);
-        bool mix = marked >= 0 && is_mix(save, folder, &folder->history.copies[marked]);
         save_copy_t kept;
-        if (!mix && !keep_contents(save, folder, size, contents, now, &copy, true, &kept)) {
+        if (!keep_contents(save, folder, size, contents, now, &copy, true, &kept)) {
             return SAVE_HISTORY_ERR_KEEP;
         }
-        err = size == copy.size ? put_over(save, folder, &copy, copy_contents.hash, mix ? NULL : &kept, contents->hash)
+        err = size == copy.size ? put_over(save, folder, &copy, copy_contents.hash, &kept, contents->hash)
             : put_new(save, folder, &copy, copy_contents.hash, present);
     }
     if (err == SAVE_HISTORY_OK) {
-        delete_marker(folder);
+        if (!delete_markers(folder)) {
+            return SAVE_HISTORY_ERR_UNSURE;
+        }
         renew_copy(folder, &copy);
     }
     return err;
 }
 
-bool save_history_keep (const game_save_t *save, time_t now) {
+save_keep_t save_history_keep (const game_save_t *save, time_t now) {
     if (!save->path[0]) {
-        return true;
+        return SAVE_KEEP_OK;
     }
     size_t size;
     contents_t contents = {0};
     save_present_t present = read_present(save, &size, &contents);
-    if (present == SAVE_PRESENT_UNKNOWN || present == SAVE_PRESENT_UNUSABLE) {
-        return false;
+    if (present == SAVE_PRESENT_UNKNOWN) {
+        return is_unfinished(save, 0, NULL) ? SAVE_KEEP_UNFINISHED : SAVE_KEEP_FAILED;
+    }
+    if (present == SAVE_PRESENT_UNUSABLE) {
+        return SAVE_KEEP_FAILED;
     }
     folder_t *folder = open_folder(save);
     if (!folder) {
-        return present != SAVE_PRESENT_GOOD;
+        if (present != SAVE_PRESENT_NONE && is_unfinished(save, size, &contents)) {
+            return SAVE_KEEP_UNFINISHED;
+        }
+        return present == SAVE_PRESENT_GOOD ? SAVE_KEEP_FAILED : SAVE_KEEP_OK;
+    }
+    resolve_t resolved = RESOLVED;
+    if (present == SAVE_PRESENT_NONE) {
+        delete_markers(folder);
+    } else {
+        resolved = resolve(save, folder, size, &present, &contents);
     }
     bool ok = true;
-    int marked = find_marked(folder, size);
-    int known = find_copy(folder, contents.hash % CHECKSUM_RANGE, size);
-    save_copy_t copy;
-    if (present != SAVE_PRESENT_GOOD) {
-        delete_marker(folder);
-    } else if (marked >= 0 && marked != known) {
-        copy = folder->history.copies[marked];
-        ok = restore(save, folder, &copy, now, present, size, &contents) == SAVE_HISTORY_OK;
-    } else {
-        delete_marker(folder);
+    if (present == SAVE_PRESENT_GOOD && resolved != RESOLVE_FAILED) {
+        save_copy_t copy;
+        int known = find_copy(folder, contents.hash % CHECKSUM_RANGE, size);
         ok = keep_contents(save, folder, size, &contents, now, NULL, false, &copy);
         if (known > 0) {
             renew_copy(folder, &copy);
         }
     }
     free(folder);
-    return ok;
+    return resolved != RESOLVED ? SAVE_KEEP_UNFINISHED : ok ? SAVE_KEEP_OK : SAVE_KEEP_FAILED;
 }
 
 bool save_history_list (const game_save_t *save, save_history_t *history) {
@@ -710,7 +855,7 @@ bool save_history_list (const game_save_t *save, save_history_t *history) {
     if (!folder) {
         return false;
     }
-    get_folder(save, folder->path);
+    set_folder(folder, save);
     read_folder(folder);
 
     size_t size = save->size;
@@ -739,6 +884,9 @@ save_present_t save_history_find_present (const game_save_t *save, const save_hi
             *index = i;
         }
     }
+    if ((present == SAVE_PRESENT_GOOD || present == SAVE_PRESENT_BLANK) && is_unfinished(save, size, &contents)) {
+        return SAVE_PRESENT_MIX;
+    }
     return present;
 }
 
@@ -749,6 +897,10 @@ save_history_err_t save_history_restore (const game_save_t *save, const save_cop
     folder_t *folder = present != SAVE_PRESENT_UNKNOWN ? open_folder(save) : NULL;
     if (!folder) {
         return SAVE_HISTORY_ERR_KEEP;
+    }
+    if ((present == SAVE_PRESENT_GOOD || present == SAVE_PRESENT_BLANK)
+        && resolve(save, folder, size, &present, &contents) == RESOLVE_FAILED) {
+        present = SAVE_PRESENT_UNUSABLE;
     }
     save_history_err_t err = restore(save, folder, copy, now, present, size, &contents);
     free(folder);

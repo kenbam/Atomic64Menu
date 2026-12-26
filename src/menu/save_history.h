@@ -48,6 +48,7 @@ typedef enum {
     SAVE_PRESENT_NONE,
     SAVE_PRESENT_BLANK,     /**< Only 0x00 or 0xFF. It is replaced. */
     SAVE_PRESENT_UNUSABLE,  /**< It has the wrong size or can't be read. It is renamed to "<path>.bak". */
+    SAVE_PRESENT_MIX,       /**< Power was lost while a copy was put back. It is made of two saves that are both copies. */
     SAVE_PRESENT_UNKNOWN,   /**< The card can't tell. Nothing can be put back. */
 } save_present_t;
 
@@ -59,6 +60,16 @@ typedef enum {
     SAVE_HISTORY_ERR_UNSURE,    /**< The same, but the present save may be damaged or missing. The copy is still there. */
 } save_history_err_t;
 
+typedef enum {
+    SAVE_KEEP_OK,
+    SAVE_KEEP_FAILED,       /**< There is something to copy, but that failed. The game can start. */
+    /**
+     * Power was lost while a copy was put back, and the save file may be a mix of two saves. Don't start the game.
+     * If the copies that could tell are gone, this is only returned once.
+     */
+    SAVE_KEEP_UNFINISHED,
+} save_keep_t;
+
 /** @brief Set where the copies are. */
 void save_history_init (const char *storage_prefix);
 
@@ -69,11 +80,9 @@ bool save_history_set_path (game_save_t *save, const char *path);
  * @brief Copy the save file if it differs from all copies. Removes the oldest copy if there are too many.
  *
  * An empty or incomplete save is not copied. The save file only changes if power was lost while a copy was put back.
- * Then this finishes it.
- *
- * @return false if there is something to copy, but that failed.
+ * Then this finishes it, but only if the save is still made of the two saves.
  */
-bool save_history_keep (const game_save_t *save, time_t now);
+save_keep_t save_history_keep (const game_save_t *save, time_t now);
 
 /** @brief Get the copies that the game can use. Returns false if there are none. */
 bool save_history_list (const game_save_t *save, save_history_t *history);

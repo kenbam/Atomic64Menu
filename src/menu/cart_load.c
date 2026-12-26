@@ -78,7 +78,9 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
     switch (err) {
         case CART_LOAD_OK: return "Cart load OK";
         case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file could not be read or created.\n\nThe card may be full.";
+        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file could not be read or created.\n\nThe card may be full. If it is not, let a PC check the card for errors.";
+        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Power was lost while an older save was put back. The save in use now may be incomplete.\n\n"
+            "Open Older saves and put one back, or try to start the game again.";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart did not accept the start mode.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to play disk images.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
@@ -166,7 +168,11 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
     game_save_t save;
     if (save_type != FLASHCART_SAVE_TYPE_NONE && cart_load_get_save(menu, &save)) {
         save.size = flashcart_get_save_size(save_type);
-        save_history_keep(&save, menu->current_time);   // The game starts without a copy too
+        // The game starts without a copy too.
+        if (save_history_keep(&save, menu->current_time) == SAVE_KEEP_UNFINISHED) {
+            path_free(path);
+            return CART_LOAD_ERR_SAVE_UNFINISHED;
+        }
     }
 
     menu->flashcart_err = flashcart_load_save(path_get(path), save_type);
@@ -457,7 +463,11 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
 
     game_save_t save;
     if (cart_load_get_emulator_save(menu, emu_type, &save)) {
-        save_history_keep(&save, menu->current_time);   // The game starts without a copy too
+        // The game starts without a copy too.
+        if (save_history_keep(&save, menu->current_time) == SAVE_KEEP_UNFINISHED) {
+            path_free(path);
+            return CART_LOAD_ERR_SAVE_UNFINISHED;
+        }
     }
 
     menu->flashcart_err = flashcart_load_save(path_get(path), save_type);

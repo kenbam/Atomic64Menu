@@ -93,8 +93,10 @@ A copy that you put back gets a new number, and keeps its date.
 - A game keeps its copies when you move it to another folder. When you rename it, it starts with none, and the old ones stay on the card.
 - Two files of the same game with the same name in different folders share their copies.
 - If a save has the wrong size or can't be read, the menu makes no copy of it. Putting an older save back then renames the bad file to `<name>.sav.bak`.
-- If power is lost while an older save is put back, the next start of the game finishes it.
-- If power is lost while a file is deleted from a FAT32 card, its short name can stay, such as `SUPERG~1.TMP`. You can delete it on a PC.
+- If power is lost while an older save is put back, the next start of the game finishes it. If the menu can't tell what the save should be,
+  it asks you to choose one in **Older saves**. Start the game once before you rename its file, because the copies are not found after that.
+- If power is lost while a file is deleted from a FAT32 card, its short name can stay, such as `SUPERG~1.TMP`. Don't delete it, because it
+  can use the same place on the card as your save. Copy the `.sav` file to a PC, let the PC check the card for errors, and copy the file back.
 - If power is lost while a new save file is made on an exFAT card, the folder can be damaged. The menu then can't read all of it, and does not
   start games whose save it can't find. Let a PC check the card for errors.
 

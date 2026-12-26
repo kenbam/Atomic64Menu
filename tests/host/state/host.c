@@ -7,6 +7,7 @@
 #include "utils/fs.h"
 
 bool power_cut_before_rename;
+bool delete_fails;
 void (*rename_hook) (void);
 
 void write_file (const char *path, const char *text) {
@@ -56,6 +57,11 @@ file_state_t file_get_state (const char *path, int64_t *size) {
     return S_ISREG(st.st_mode) || S_ISCHR(st.st_mode) ? FILE_FOUND : FILE_ERROR;
 }
 
+char *strip_fs_prefix (char *path) {
+    char *found = strstr(path, ":/");
+    return found ? found + 1 : path;
+}
+
 bool file_exists (char *path) {
     return file_get_state(path, NULL) == FILE_FOUND;
 }
@@ -97,7 +103,7 @@ bool file_create (const char *path) {
 }
 
 bool file_delete (const char *path) {
-    return remove(path) == 0;
+    return !delete_fails && remove(path) == 0;
 }
 
 directory_result_t directory_read (const char *path, directory_entry_t *entry, void *arg) {

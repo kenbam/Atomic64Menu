@@ -100,6 +100,7 @@ static const char *get_present_text (void) {
         case SAVE_PRESENT_GOOD: return "The save you have now stays in this list.";
         case SAVE_PRESENT_BLANK: return "The save you have now is empty. It is not kept.";
         case SAVE_PRESENT_UNUSABLE: return "The save you have now can't be used. It stays on the SD card, with .bak after its name.";
+        case SAVE_PRESENT_MIX: return "The save you have now is incomplete, because power was lost. The two saves it was made of are in this list.";
         default: return "This game has no save now.";
     }
 }
@@ -149,8 +150,8 @@ static void run (menu_t *menu) {
             message = "Nothing was changed.\n\nThe older save could not be written.";
             break;
         case SAVE_HISTORY_ERR_UNSURE:
-            message = "The older save could not be written.\n\n"
-                "The save in use now may be damaged or missing. The older one is still in this list, so try again.";
+            message = "Putting the older save back could not be finished.\n\n"
+                "The save in use now may be incomplete or missing. The older one is still in this list, so try again.";
             break;
     }
     load_list();
