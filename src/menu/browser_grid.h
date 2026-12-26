@@ -1,44 +1,41 @@
 /**
  * @file browser_grid.h
- * @brief Grid view of the file browser.
+ * @brief A list of games as a grid of covers.
  * @ingroup menu
  *
- * Provides an experimental boxart grid layout for playlists.
- * The grid can be enabled per-playlist via the #EXTGRID directive
- * or toggled at runtime with the view-toggle button.
+ * Every list that ui_components_list_draw() can show works here too. The covers come from the cover pack, or
+ * from the pictures of a game, one per frame. Until then, and for all other files, a tile has the name.
  */
 
 #ifndef BROWSER_GRID_H__
 #define BROWSER_GRID_H__
 
-#include <stdbool.h>
-#include <stddef.h>
 #include "menu_state.h"
+#include "ui_components.h"
 
-struct component_boxart;
+typedef struct {
+    const void *id;             /**< Another one for another list. See also browser_grid_refresh(). */
+    int count;
+    int selected;
+    list_get_row_t get_row;
+    /** The full path of a game that can have a cover. False for all other files. */
+    bool (*get_game)(void *arg, int index, char *path, size_t size);
+    void *arg;                  /**< For both */
+} browser_grid_list_t;
+
+/** @brief Move the selection with the D-pad, and by pages with C-Up and C-Down. Returns false if it is where it was. */
+bool browser_grid_move(menu_t *menu, int *selected, int count);
 
 /**
- * @brief Load covers for about 10 ms.
+ * @brief Load a cover that is missing, on this page or the next one. Call it once per frame before drawing.
  *
- * The page on the screen comes first, then the next one in the direction of
- * the last movement.
- *
- * @param menu        Pointer to the menu structure.
- * @param defer_work  If true, skip SD I/O this frame.
+ * @param defer_work Don't read the card in this frame.
  * @return true if there is more to load
  */
-bool browser_grid_prepare(menu_t *menu, bool defer_work);
+bool browser_grid_prepare(menu_t *menu, const browser_grid_list_t *list, bool defer_work);
 
-/**
- * @brief Draw the grid view.
- *
- * Renders the boxart grid, selection highlight, header caption
- * and page indicator.  Falls back to the file list when the
- * entry count is zero.
- *
- * @param menu  Pointer to the menu structure.
- */
-void browser_grid_draw(menu_t *menu);
+/** @brief Draw the page with the selected game, and its name above. */
+void browser_grid_draw(const browser_grid_list_t *list);
 
 /**
  * @brief Draw one cover.
@@ -52,32 +49,16 @@ void browser_grid_draw_tile(surface_t *cover, struct component_boxart *boxart, c
 /** @brief Free an image from the cover pack once the last frame is drawn. May be NULL. */
 void browser_grid_cover_free(surface_t *cover);
 
-/** @brief Check whether there are games to show as covers here. */
-bool browser_grid_is_available(menu_t *menu);
-
-/**
- * @brief Check whether the entries are shown as covers.
- *
- * True if the user turned the grid on, or the open playlist asks for it, and there are games here.
- */
-bool browser_grid_is_enabled(menu_t *menu);
-
-/** @brief Switch between grid and list. Saves the choice, unless the playlist asked for one of them. */
-void browser_grid_toggle(menu_t *menu);
-
 /** @brief Let the cover of the selected game move to its page. Call it before that page opens. */
-void browser_grid_leave_to_game(menu_t *menu);
+void browser_grid_leave_to_game(const browser_grid_list_t *list);
 
 /** @brief Give the memory of the covers to the next screen if it is short. Call it after the last frame of the grid was drawn. */
-void browser_grid_leave(menu_t *menu);
+void browser_grid_leave(const browser_grid_list_t *list);
+
+/** @brief The list has other files or another order now. */
+void browser_grid_refresh(void);
 
 /** @brief Free all covers. */
 void browser_grid_clear(void);
-
-/** @brief Free the covers of one list. Call it before the list is freed or sorted. */
-void browser_grid_forget(const entry_t *list);
-
-/** @brief Set what the open playlist asks for: 0 = list, 1 = grid, -1 = nothing. */
-void browser_grid_set_playlist_mode(int mode);
 
 #endif /* BROWSER_GRID_H__ */

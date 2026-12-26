@@ -20,7 +20,8 @@ built from latest commit on main branch.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. The grid works in every folder and takes its covers from one file.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first.
+	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.

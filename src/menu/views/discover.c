@@ -442,7 +442,7 @@ static bool process (menu_t *menu) {
             close_similar(menu);
         }
     } else if (home && menu->actions.settings) {
-        start_menu_open(menu);
+        start_menu_open(menu, false);
     } else if (!row) {
         return false;
     } else if (menu->actions.enter && selected_game() >= 0) {

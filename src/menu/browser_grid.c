@@ -1,6 +1,6 @@
 /**
  * @file browser_grid.c
- * @brief Grid view of the file browser.
+ * @brief A list of games as a grid of covers.
  * @ingroup menu
  */
 
@@ -8,69 +8,67 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/param.h>
 
 #include <libdragon.h>
 
-#include "browser_entry.h"
 #include "browser_grid.h"
 #include "cover_pack.h"
 #include "fonts.h"
+#include "game_type.h"
+#include "library_index.h"
+#include "path.h"
 #include "rom_info.h"
+#include "sound.h"
+#include "ui_clock.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "views/views.h"
 #include "utils/memory.h"
 
-/* ======================================================================== */
-/* Thumbnail slot pool                                                       */
-/* ======================================================================== */
+#define COLUMNS         (4)
+#define ROWS            (3)
+#define PAGE            (COLUMNS * ROWS)
+#define GAP             (4)
+#define TILE_WIDTH      (COVER_PACK_WIDTH)
+#define TILE_HEIGHT     (COVER_PACK_HEIGHT)
+#define SCROLLBAR_WIDTH (5)
+#define CAPTION_Y       (VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + 2)
+#define GRID_X          (VISIBLE_AREA_X0 + 3)
+#define GRID_Y          (CAPTION_Y + 22)
+#define GRID_X1         (VISIBLE_AREA_X1 - SCROLLBAR_WIDTH - 4)
 
+#define SLOTS           (3 * PAGE)      // This page, the next and the last
+#define SLOTS_4MB       (2 * PAGE)
+#define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
+#define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs while the grid is open
+#define PAGE_BYTES      (400 * 1024)    // What another screen needs
+#define RETRY_TICKS     (30)            // After a read error
+#define TRIES           (5)
+
+/** The cover of a game. It stays when another list is shown, for the way back. */
 typedef struct {
-    const entry_t *list;        /**< NULL when free */
-    int entry_index;
-    surface_t *cover;           /**< From the cover pack. Without one, `boxart` finds the image. */
+    uint64_t key;                       /**< path_make_key() of the game, 0 when free */
+    surface_t *cover;                   /**< From the cover pack. Without one, `boxart` finds the image. */
     component_boxart_t *boxart;
     uint32_t last_used_frame;
-} grid_thumb_slot_t;
+    bool failed;                        /**< The card could not be read */
+    uint8_t tries;
+    uint32_t tried_at;
+} slot_t;
 
-#define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
-#define GRID_SLOTS_4MB     24
-#define COVER_BYTES        (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
-#define OTHER_BYTES        (160 * 1024) /* what the rest of the menu needs while the grid is open */
-#define PAGE_BYTES         (400 * 1024) /* what another screen needs */
-#define SCROLLBAR_WIDTH    5  /* What the covers leave */
+static slot_t slots[SLOTS];
+static uint32_t frame = 0;
+static component_rect_t selected_area;  // Of the cover, where it was drawn last
 
-static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
-static uint32_t grid_frame_counter = 0;
-static component_rect_t selected_area;      // Of the cover, where it was drawn last
-
-static int grid_slot_count(void) {
-    return is_memory_expanded() ? GRID_THUMB_SLOTS : GRID_SLOTS_4MB;
-}
-
-/* ======================================================================== */
-/* Per-entry ROM header meta cache (game_code + title for boxart lookup)     */
-/* ======================================================================== */
-
-typedef struct {
-    bool attempted;
-    bool loaded;
-    rom_quick_info_t info;
-} grid_meta_index_entry_t;
-
-static grid_meta_index_entry_t *grid_meta_index = NULL;
-static int grid_meta_index_count = 0;
-static entry_t *grid_meta_index_list = NULL;
-
-/* ======================================================================== */
-/* View enabled / runtime override                                           */
-/* ======================================================================== */
-
-static int playlist_mode = -1;  // What the open playlist asks for: 0 = list, 1 = grid, -1 = the user's choice
-
-/* ======================================================================== */
-/* Internal helpers                                                          */
-/* ======================================================================== */
+/** The keys of the games around the open page, because making one takes a while. */
+static struct {
+    const void *id;
+    int first;
+    bool is_known[SLOTS];
+    uint64_t key[SLOTS];                // 0 for what can't have a cover
+} keys;
 
 static void cover_free(void *arg) {
     surface_free(arg);
@@ -85,40 +83,67 @@ void browser_grid_cover_free(surface_t *cover) {
     }
 }
 
-static void grid_slot_free(grid_thumb_slot_t *slot) {
+static void slot_free(slot_t *slot) {
     browser_grid_cover_free(slot->cover);
     if (slot->boxart) {
         ui_components_boxart_free(slot->boxart);
     }
-    *slot = (grid_thumb_slot_t) { 0 };
+    *slot = (slot_t) { 0 };
 }
 
-/** The covers of a list stay when another one is shown, for the way back. */
-static int grid_slot_find(const entry_t *list, int entry_index) {
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        if (grid_slots[i].list == list && grid_slots[i].entry_index == entry_index) {
-            return i;
-        }
-    }
-    return -1;
+void browser_grid_refresh(void) {
+    keys.id = NULL;
 }
 
-static int grid_slot_alloc(void) {
-    int best = -1;
-    uint32_t best_frame = UINT32_MAX;
-    for (int i = 0; i < grid_slot_count(); i++) {
-        if (!grid_slots[i].list) {
-            return i;
-        }
-        if (grid_slots[i].last_used_frame < best_frame) {
-            best_frame = grid_slots[i].last_used_frame;
-            best = i;
+static uint64_t get_key(const browser_grid_list_t *list, int index) {
+    int page = (list->selected / PAGE) * PAGE;
+    if (keys.id != list->id || keys.first != page - PAGE) {
+        keys.id = list->id;
+        keys.first = page - PAGE;
+        memset(keys.is_known, 0, sizeof(keys.is_known));
+    }
+    int i = index - keys.first;
+    if (index < 0 || index >= list->count || i < 0 || i >= SLOTS) {
+        return 0;
+    }
+    if (!keys.is_known[i]) {
+        char path[512];
+        keys.key[i] = list->get_game(list->arg, index, path, sizeof(path)) ? path_make_key(path) : 0;
+        keys.is_known[i] = true;
+    }
+    return keys.key[i];
+}
+
+static slot_t *find_slot(uint64_t key) {
+    for (int i = 0; key != 0 && i < SLOTS; i++) {
+        if (slots[i].key == key) {
+            return &slots[i];
         }
     }
-    if (best >= 0) {
-        grid_slot_free(&grid_slots[best]);
+    return NULL;
+}
+
+/** @param unused Only one that isn't on the screen. Returns NULL if there is none. */
+static slot_t *find_oldest(bool unused) {
+    slot_t *oldest = NULL;
+    for (int i = 0; i < SLOTS; i++) {
+        if (slots[i].key && !(unused && slots[i].last_used_frame == frame) && (!oldest || slots[i].last_used_frame < oldest->last_used_frame)) {
+            oldest = &slots[i];
+        }
     }
-    return best;
+    return oldest;
+}
+
+static slot_t *take_slot(void) {
+    int count = is_memory_expanded() ? SLOTS : SLOTS_4MB;
+    for (int i = 0; i < count; i++) {
+        if (!slots[i].key) {
+            return &slots[i];
+        }
+    }
+    slot_t *slot = find_oldest(false);
+    slot_free(slot);
+    return slot;
 }
 
 /** Make room for a cover. What was freed can be used in the next frame, so the answer is false until then. */
@@ -129,15 +154,9 @@ static bool has_room(menu_t *menu, bool visible) {
     if (!visible) {
         return false;
     }
-    grid_thumb_slot_t *oldest = NULL;
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        grid_thumb_slot_t *slot = &grid_slots[i];
-        if (slot->list && slot->last_used_frame != grid_frame_counter && (!oldest || slot->last_used_frame < oldest->last_used_frame)) {
-            oldest = slot;
-        }
-    }
+    slot_t *oldest = find_oldest(true);
     if (oldest) {
-        grid_slot_free(oldest);
+        slot_free(oldest);
         return false;
     }
     if (ui_components_boxart_forget_oldest()) {
@@ -148,167 +167,142 @@ static bool has_room(menu_t *menu, bool visible) {
     return true;
 }
 
-void browser_grid_leave(menu_t *menu) {
+void browser_grid_leave(const browser_grid_list_t *list) {
     if (memory_is_free(PAGE_BYTES)) {
         return;
     }
     // The cover of the selected game can still be moving to its page.
-    int selected = grid_slot_find(menu->browser.list, menu->browser.selected);
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        if (i != selected) {
-            grid_slot_free(&grid_slots[i]);
+    slot_t *selected = find_slot(get_key(list, list->selected));
+    for (int i = 0; i < SLOTS; i++) {
+        if (&slots[i] != selected) {
+            slot_free(&slots[i]);
         }
     }
     while (ui_components_boxart_forget_oldest());
 }
 
-static void grid_meta_index_clear(void) {
-    free(grid_meta_index);
-    grid_meta_index = NULL;
-    grid_meta_index_count = 0;
-    grid_meta_index_list = NULL;
+void browser_grid_clear(void) {
+    for (int i = 0; i < SLOTS; i++) {
+        slot_free(&slots[i]);
+    }
 }
 
-static path_t *grid_entry_path(menu_t *menu, const entry_t *entry) {
-    return entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
+/** Find the image of a game that the pack doesn't have. The library knows what is in the header of the ROM. */
+static void find_boxart(menu_t *menu, slot_t *slot, const char *path) {
+    rom_quick_info_t info = { 0 };
+    int game = library_index_find(path, 0);
+    if (game >= 0) {
+        info.check_code = library_index_get(game)->check_code;
+        memcpy(info.game_code, library_index_get(game)->game_code, sizeof(info.game_code));
+    }
+    if (!info.game_code[0] && rom_info_read_quick(path, &info) != ROM_OK) {
+        slot->failed = true;
+        return;
+    }
+    slot->boxart = ui_components_boxart_init(menu->storage_prefix, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
 }
 
-static void grid_meta_index_reset_for_current_list(menu_t *menu) {
-    if (!menu) {
-        grid_meta_index_clear();
+/** Load the cover of one game. */
+static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, uint64_t key, int tries) {
+    char path[512];
+    if (!list->get_game(list->arg, index, path, sizeof(path))) {
         return;
     }
-    if (grid_meta_index_list == menu->browser.list &&
-        grid_meta_index_count == menu->browser.entries) {
-        return;
-    }
-    grid_meta_index_clear();
-    if (menu->browser.entries <= 0 || !menu->browser.list) {
-        return;
-    }
-    grid_meta_index = calloc((size_t)menu->browser.entries, sizeof(*grid_meta_index));
-    if (!grid_meta_index) {
-        return;
-    }
-    grid_meta_index_count = menu->browser.entries;
-    grid_meta_index_list = menu->browser.list;
-}
-
-/** Returns NULL if the header can't be read. */
-static const rom_quick_info_t *grid_get_rom_info(menu_t *menu, int entry_index) {
-    grid_meta_index_reset_for_current_list(menu);
-    if (!grid_meta_index || entry_index >= grid_meta_index_count) {
-        return NULL;
-    }
-    grid_meta_index_entry_t *idx = &grid_meta_index[entry_index];
-    if (!idx->attempted) {
-        idx->attempted = true;
-        path_t *path = grid_entry_path(menu, &menu->browser.list[entry_index]);
-        idx->loaded = rom_info_read_quick(path_get(path), &idx->info) == ROM_OK;
-        path_free(path);
-    }
-    return idx->loaded ? &idx->info : NULL;
-}
-
-static surface_t *grid_load_cover(menu_t *menu, const entry_t *entry) {
     cover_pack_open(menu->storage_prefix);
-    path_t *path = grid_entry_path(menu, entry);
-    surface_t *cover = cover_pack_load(path_get(path));
-    path_free(path);
-    return cover;
-}
-
-/** Load the cover of one entry. If the pack doesn't have it, this reads the ROM header and looks for an image. */
-static void grid_slot_resolve(menu_t *menu, int entry_index) {
-    entry_t *entry = &menu->browser.list[entry_index];
-    if (entry->type != ENTRY_TYPE_ROM && entry->type != ENTRY_TYPE_DISK) {
+    surface_t *cover = cover_pack_load(path);
+    if (!cover && !cover_pack_is_missing()) {
+        return;     // Try again in the next frame
+    }
+    slot_t *slot = take_slot();
+    *slot = (slot_t) { .key = key, .cover = cover, .last_used_frame = frame, .tries = tries + 1, .tried_at = ui_clock_ticks() };
+    if (cover) {
         return;
     }
-
-    surface_t *cover = grid_load_cover(menu, entry);
-    if (!cover && (cover_pack_is_waiting() || !memory_is_free(COVER_BYTES))) {
-        // Try again in the next frame.
-        return;
-    }
-    int si = grid_slot_alloc();
-    grid_slots[si].list = menu->browser.list;
-    grid_slots[si].entry_index = entry_index;
-    grid_slots[si].last_used_frame = grid_frame_counter;
-
-    grid_slots[si].cover = cover;
-    if (cover || entry->type != ENTRY_TYPE_ROM) {
-        return;
-    }
-
-    const rom_quick_info_t *info = grid_get_rom_info(menu, entry_index);
-    if (info) {
-        grid_slots[si].boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, info->title, IMAGE_BOXART_FRONT);
+    if (!game_type_is_disk(path) && !game_type_is_emulated(path)) {
+        find_boxart(menu, slot, path);
     }
 }
 
-/* ======================================================================== */
-/* Public API                                                                */
-/* ======================================================================== */
-
-bool browser_grid_is_available(menu_t *menu) {
-    if (menu->browser.picker != BROWSER_PICKER_NONE || menu->browser.archive) {
-        return false;
-    }
-    for (int i = 0; i < menu->browser.entries; i++) {
-        if (menu->browser.list[i].type == ENTRY_TYPE_ROM || menu->browser.list[i].type == ENTRY_TYPE_DISK) {
+/** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
+static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first, int last, bool visible) {
+    int step = (first <= last) ? 1 : -1;
+    for (int i = first; i != last + step; i += step) {
+        uint64_t key = get_key(list, i);
+        slot_t *slot = find_slot(key);
+        bool again = slot && slot->failed && slot->tries < TRIES && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
+        if (key == 0 || (slot && !again)) {
+            continue;
+        }
+        if (!has_room(menu, visible) || !ui_components_boxart_has_room()) {
             return true;
         }
+        int tries = slot ? slot->tries : 0;
+        if (slot) {
+            slot_free(slot);
+        }
+        load_slot(menu, list, i, key, tries);
+        return false;
     }
-    return false;
+    return true;
 }
 
-bool browser_grid_is_enabled(menu_t *menu) {
-    bool wanted = playlist_mode >= 0 ? playlist_mode == 1 : menu->settings.grid_view;
-    return wanted && browser_grid_is_available(menu);
-}
+bool browser_grid_prepare(menu_t *menu, const browser_grid_list_t *list, bool defer_work) {
+    static int last_selected = 0;
+    static bool backwards = false;
 
-void browser_grid_toggle(menu_t *menu) {
-    if (playlist_mode >= 0) {
-        playlist_mode = !playlist_mode;
-    } else {
-        menu->settings.grid_view = !menu->settings.grid_view;
-        settings_save_soon();
+    if (list->selected != last_selected) {
+        backwards = list->selected < last_selected;
+        last_selected = list->selected;
     }
-    browser_grid_clear();
-}
+    int page = (list->selected / PAGE) * PAGE;
+    int page_end = page + PAGE - 1;
 
-void browser_grid_set_playlist_mode(int mode) {
-    playlist_mode = mode;
-}
-
-void browser_grid_clear(void) {
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        grid_slot_free(&grid_slots[i]);
-    }
-    grid_meta_index_clear();
-}
-
-void browser_grid_forget(const entry_t *list) {
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        if (list && grid_slots[i].list == list) {
-            grid_slot_free(&grid_slots[i]);
+    frame++;
+    for (int i = page; i <= page_end; i++) {
+        slot_t *slot = find_slot(get_key(list, i));
+        if (slot) {
+            slot->last_used_frame = frame;
         }
     }
-    if (grid_meta_index_list == list) {
-        grid_meta_index_clear();
+    if (defer_work) {
+        return true;
     }
+
+    int next = backwards ? page - 1 : page_end + 1;
+    int next_end = backwards ? page - PAGE : page_end + PAGE;
+    return !load_cover(menu, list, list->selected, list->selected, true) || !load_cover(menu, list, page, page_end, true)
+        || !load_cover(menu, list, next, next_end, false);
 }
 
-/** Get the cover of an entry and where it goes in its tile. Returns NULL if there is none, or not yet. */
-static surface_t *get_image(const grid_thumb_slot_t *slot, component_rect_t *area) {
+bool browser_grid_move(menu_t *menu, int *selected, int count) {
+    int step = menu->actions.go_fast ? PAGE : COLUMNS;
+    int target = *selected;
+    if (menu->actions.go_up) {
+        target -= step;
+    } else if (menu->actions.go_down) {
+        target += step;
+    } else if (menu->actions.go_left && !menu->actions.go_fast) {
+        target--;
+    } else if (menu->actions.go_right && !menu->actions.go_fast) {
+        target++;
+    }
+    target = MAX(0, MIN(target, count - 1));
+    if (count == 0 || target == *selected) {
+        return false;
+    }
+    *selected = target;
+    sound_play_effect(SFX_CURSOR);
+    ui_components_cover_move_stop();
+    return true;
+}
+
+/** Get the cover of a game and where it goes in its tile. Returns NULL if there is none, or not yet. */
+static surface_t *get_image(const slot_t *slot, component_rect_t *area) {
     surface_t *image = !slot ? NULL : slot->cover ? slot->cover : slot->boxart ? slot->boxart->image : NULL;
     if (!image) {
         return NULL;
     }
-    float scale = 1.0f;
-    if (!slot->cover) {
-        scale = fminf(area->width / image->width, area->height / image->height);
-    }
+    float scale = slot->cover ? 1.0f : fminf(area->width / image->width, area->height / image->height);
     int width = image->width * scale;
     int height = image->height * scale;
     area->x += ((int)area->width - width) / 2;
@@ -318,20 +312,24 @@ static surface_t *get_image(const grid_thumb_slot_t *slot, component_rect_t *are
     return image;
 }
 
-void browser_grid_leave_to_game(menu_t *menu) {
-    int si = grid_slot_find(menu->browser.list, menu->browser.selected);
+void browser_grid_leave_to_game(const browser_grid_list_t *list) {
     component_rect_t area = { 0 };
-    surface_t *image = get_image(si >= 0 ? &grid_slots[si] : NULL, &area);
+    surface_t *image = get_image(find_slot(get_key(list, list->selected)), &area);
     if (image && selected_area.width > 0) {
         ui_components_cover_move_start(image, selected_area);
     }
 }
 
-static void draw_frame(int x0, int y0, int x1, int y1, color_t color) {
-    canvas_fill(x0, y0, x1, y0 + 2, color);
-    canvas_fill(x0, y1 - 2, x1, y1, color);
-    canvas_fill(x0, y0 + 2, x0 + 2, y1 - 2, color);
-    canvas_fill(x1 - 2, y0 + 2, x1, y1 - 2, color);
+static void draw_border(int x0, int y0, int x1, int y1, int size, color_t color) {
+    canvas_fill(x0, y0, x1, y0 + size, color);
+    canvas_fill(x0, y1 - size, x1, y1, color);
+    canvas_fill(x0, y0 + size, x0 + size, y1 - size, color);
+    canvas_fill(x1 - size, y0 + size, x1, y1 - size, color);
+}
+
+static void draw_selection(int x0, int y0, int x1, int y1) {
+    draw_border(x0 - 2, y0 - 2, x1 + 2, y1 + 2, 2, RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
+    draw_border(x0, y0, x1, y1, 2, RGBA32(0x00, 0x00, 0x00, 0xFF));    // For white covers
 }
 
 void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const char *name, int x0, int y0, int width, int height, bool selected) {
@@ -371,168 +369,109 @@ void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const 
     }
 
     if (selected) {
-        draw_frame(x0 - 2, y0 - 2, x1 + 2, y1 + 2, RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
-        draw_frame(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, 0xFF));    // For white covers
+        draw_selection(x0, y0, x1, y1);
     }
 }
 
-/** Text for a tile without a cover. Doubles ^ and $, a single one is a style to the text renderer. */
-static const char *get_name(menu_t *menu, const grid_thumb_slot_t *slot, int entry_index, char *out, size_t size) {
-    out[0] = '\0';
-    if (slot && slot->cover) {
-        return out;
+/** A name in an outline. A folder has a tab. */
+static void draw_name(const list_row_t *row, const char *kind, int x0, int y0) {
+    const color_t line = RGBA32(0x70, 0x70, 0x70, 0xFF);
+    int x1 = x0 + TILE_WIDTH, y1 = y0 + TILE_HEIGHT, top = y0;
+    if (row->is_folder) {
+        top = y0 + 10;
+        canvas_fill(x0, y0, x0 + 50, top, line);
     }
-    char title[GAME_NAME_LENGTH];
-    browser_entry_get_title(menu, &menu->browser.list[entry_index], title, sizeof(title));
-    size_t used = 0;
-    for (const char *c = title; *c && used + 2 < size; c++) {
-        if (*c == '^' || *c == '$') {
-            out[used++] = *c;
-        }
-        out[used++] = *c;
+    draw_border(x0, top, x1, y1, 1, line);
+    char *escaped = ui_components_text_escape(row->text);
+    const char *name = escaped ? escaped : row->text;
+    int bottom = kind[0] ? y1 - 22 : y1 - 4;
+    canvas_text(&(rdpq_textparms_t) {
+        .style_id = row->style, .width = TILE_WIDTH - 12, .height = bottom - top - 4,
+        .align = ALIGN_CENTER, .valign = VALIGN_CENTER, .wrap = WRAP_WORD,
+    }, x0 + 6, top + 4, name, strlen(name));
+    free(escaped);
+    if (kind[0]) {
+        canvas_line(STL_GRAY, ALIGN_CENTER, x0 + 4, y1 - 21, TILE_WIDTH - 8, kind, NULL);
     }
-    out[used] = '\0';
-    return out;
 }
 
 /** Name of the selected game, and its position. */
-static void draw_caption(menu_t *menu, int selected, int x0, int x1, int y) {
-    list_row_t row = { 0 };
-    browser_entry_get_row(menu, selected, &row);
-    char text[24];
-    snprintf(text, sizeof(text), "%d/%d", selected + 1, (int)menu->browser.entries);
-    int width = x1 - x0 - fonts_get_width(text) - 12;
-    canvas_line(STL_GRAY, ALIGN_RIGHT, x0, y, x1 - x0, text, NULL);
-    canvas_line(STL_DEFAULT, ALIGN_LEFT, x0, y, width, row.text, row.note);
+static void draw_caption(const browser_grid_list_t *list, const list_row_t *row) {
+    char text[48];
+    snprintf(text, sizeof(text), "%s%s%d/%d", row->detail, row->detail[0] ? "   " : "", list->selected + 1, list->count);
+    int width = GRID_X1 - GRID_X - fonts_get_width(text) - 12;
+    canvas_line(STL_GRAY, ALIGN_RIGHT, GRID_X, CAPTION_Y, GRID_X1 - GRID_X, text, NULL);
+    canvas_line(STL_DEFAULT, ALIGN_LEFT, GRID_X, CAPTION_Y, width, row->text, row->note);
 }
 
-void browser_grid_draw(menu_t *menu) {
-    if (!menu) {
+/** What a game without a cover is for: "NES" */
+static void get_kind(const browser_grid_list_t *list, int index, char *kind, size_t size) {
+    char path[512];
+    kind[0] = '\0';
+    if (!list->get_game(list->arg, index, path, sizeof(path))) {
         return;
     }
+    const char *extension = strrchr(path, '.');
+    if (game_type_is_disk(path)) {
+        snprintf(kind, size, "64DD");
+    } else if (extension && game_type_is_emulated(path)) {
+        snprintf(kind, size, "%s", extension + 1);
+        strupr(kind);
+    }
+}
 
-    const int cols = 4;
-    const int rows = 3;
-    const int page_size = cols * rows;
-    const int gap_x = 4;
-    const int gap_y = 4;
-    const int x0_area = VISIBLE_AREA_X0 + 3;
-    const int x1_area = VISIBLE_AREA_X1 - SCROLLBAR_WIDTH - 4;
-    const int area_w = x1_area - x0_area;
-    const int tile_w = (area_w - (cols - 1) * gap_x) / cols;
-    const int header_h = 20;
-    const int header_y = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + 2;
-    const int grid_y = header_y + header_h + 2;
-    const int grid_area_h = LAYOUT_ACTIONS_SEPARATOR_Y - 2 - grid_y;   // Room for the frame of the selected tile
-    const int tile_h = (grid_area_h - (rows - 1) * gap_y) / rows;
-    const int grid_x = x0_area + (area_w - cols * tile_w - (cols - 1) * gap_x) / 2;
-
-    int selected = menu->browser.selected;
-    int entries = menu->browser.entries;
-    if (entries <= 0) {
+void browser_grid_draw(const browser_grid_list_t *list) {
+    if (list->count <= 0) {
         return;
     }
-    if (selected < 0) selected = 0;
-    if (selected >= entries) selected = entries - 1;
-
-    int page_start = (selected / page_size) * page_size;
-    int visible = entries - page_start;
-    if (visible > page_size) visible = page_size;
-
+    int page = (list->selected / PAGE) * PAGE;
     surface_t *moving = NULL;
     selected_area.width = 0;
 
-    for (int i = 0; i < visible; i++) {
-        int entry_index = page_start + i;
-        int col = i % cols;
-        int row = i / cols;
-        int x0 = grid_x + col * (tile_w + gap_x);
-        int y0 = grid_y + row * (tile_h + gap_y);
-        bool is_selected = (entry_index == selected);
-
-        int si = grid_slot_find(menu->browser.list, entry_index);
-        grid_thumb_slot_t *slot = (si >= 0) ? &grid_slots[si] : NULL;
-        component_rect_t area = { x0, y0, tile_w, tile_h };
+    for (int i = page; i < page + PAGE && i < list->count; i++) {
+        int x0 = GRID_X + ((i - page) % COLUMNS) * (TILE_WIDTH + GAP);
+        int y0 = GRID_Y + ((i - page) / COLUMNS) * (TILE_HEIGHT + GAP);
+        bool is_selected = i == list->selected;
+        list_row_t row = { .style = STL_DEFAULT, .detail_style = STL_GRAY, .game = -1 };
+        slot_t *slot = find_slot(get_key(list, i));
+        component_rect_t area = { x0, y0, TILE_WIDTH, TILE_HEIGHT };
         surface_t *image = get_image(slot, &area);
-        bool is_moving = false;
-        if (image && is_selected) {
-            is_moving = ui_components_cover_move_update(&area);
-            selected_area = area;
+        if (!image || is_selected) {
+            list->get_row(list->arg, i, &row);
         }
-        if (is_moving) {
-            // Only the frame here. The cover is drawn over everything else at the end.
-            moving = image;
-            browser_grid_draw_tile(NULL, NULL, "", x0, y0, tile_w, tile_h, true);
+        if (is_selected) {
+            draw_caption(list, &row);
+        }
+        if (image && is_selected) {
+            bool is_moving = ui_components_cover_move_update(&area);
+            selected_area = area;
+            if (is_moving) {
+                // Only the frame here. The cover is drawn over everything else at the end.
+                moving = image;
+                browser_grid_draw_tile(NULL, NULL, "", x0, y0, TILE_WIDTH, TILE_HEIGHT, true);
+                continue;
+            }
+        }
+        if (image) {
+            browser_grid_draw_tile(slot->cover, slot->boxart, "", x0, y0, TILE_WIDTH, TILE_HEIGHT, is_selected);
             continue;
         }
-        char name_buf[2 * GAME_NAME_LENGTH];
-        browser_grid_draw_tile(
-            slot ? slot->cover : NULL, slot ? slot->boxart : NULL,
-            get_name(menu, slot, entry_index, name_buf, sizeof(name_buf)),
-            x0, y0, tile_w, tile_h, is_selected
-        );
+        char kind[8];
+        get_kind(list, i, kind, sizeof(kind));
+        draw_name(&row, kind, x0, y0);
+        if (is_selected) {
+            draw_selection(x0, y0, x0 + TILE_WIDTH, y0 + TILE_HEIGHT);
+        }
     }
 
-    draw_caption(menu, selected, x0_area, x1_area, header_y);
-    if (entries > page_size) {
+    if (list->count > PAGE) {
         const int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
         ui_components_scrollbar_draw(VISIBLE_AREA_X1 - SCROLLBAR_WIDTH, top, SCROLLBAR_WIDTH, LAYOUT_ACTIONS_SEPARATOR_Y - top,
-            page_start / page_size, (entries + page_size - 1) / page_size, 1);
+            page / PAGE, (list->count + PAGE - 1) / PAGE, 1);
     }
 
     if (moving) {
         cover_pack_wait(moving);
         ui_components_image_draw_scaled(moving, selected_area);
     }
-}
-
-/** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
-static bool load_cover(menu_t *menu, int first, int last, bool visible) {
-    int step = (first <= last) ? 1 : -1;
-    for (int i = first; i != last + step; i += step) {
-        if (i < 0 || i >= menu->browser.entries || grid_slot_find(menu->browser.list, i) >= 0) {
-            continue;
-        }
-        if (!has_room(menu, visible)) {
-            return true;
-        }
-        grid_slot_resolve(menu, i);
-        if (grid_slot_find(menu->browser.list, i) >= 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool browser_grid_prepare(menu_t *menu, bool defer_work) {
-    static int last_selected = 0;
-    static bool backwards = false;
-
-    if (!browser_grid_is_enabled(menu)) {
-        return false;
-    }
-
-    const int page_size = 12;
-    int selected = menu->browser.selected;
-    if (selected != last_selected) {
-        backwards = selected < last_selected;
-        last_selected = selected;
-    }
-    int page = (selected / page_size) * page_size;
-    int page_end = page + page_size - 1;
-
-    grid_frame_counter++;
-    for (int i = page; i <= page_end; i++) {
-        int si = grid_slot_find(menu->browser.list, i);
-        if (si >= 0) {
-            grid_slots[si].last_used_frame = grid_frame_counter;
-        }
-    }
-    if (defer_work) {
-        return true;
-    }
-
-    int next = backwards ? page - 1 : page_end + 1;
-    int next_end = backwards ? page - page_size : page_end + page_size;
-    return !load_cover(menu, selected, selected, true) || !load_cover(menu, page, page_end, true) || !load_cover(menu, next, next_end, false);
 }

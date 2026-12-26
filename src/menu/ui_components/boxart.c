@@ -342,6 +342,10 @@ static background_read_state_t read_native_image (void) {
 /**
  * @brief Load the next waiting image. Call it between frames, it reads the SD card.
  */
+bool ui_components_boxart_has_room (void) {
+    return load_queue_count < LOAD_QUEUE_SIZE;
+}
+
 void ui_components_boxart_poll (void) {
     if (decoding && !png_decoder_is_busy()) {
         decoding = false;   // Another view aborted the decoder, start again

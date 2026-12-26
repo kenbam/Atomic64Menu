@@ -8,8 +8,11 @@ Press either the `C-Up` or `C-Down` buttons to scroll by pages, rather than by e
 #### Search and settings
 Press `START` on any tab for the search, the settings, the Controller Pak, the virtual paks and information about the menu, the flashcart and the console. `START` or `B` closes it. The date and time are in the settings.
 
+#### List or grid
+Press `Z` in Files, History, Favorites or Playtime to switch between a list and a grid of covers. In the grid, the D-pad moves in all directions and `C-Left` and `C-Right` change the tab.
+
 #### Browser options
-Press `R` for more about the selected file: add it to the favorites, show covers, sorting, what `L` picks from, the folder to start in, delete and its details. Delete asks first. In the history and the playtime list, `R` adds the selected game to the favorites or removes it.
+Press `R` for more about the selected file: add it to the favorites, sorting, what `L` picks from, the folder to start in, delete and its details. Delete asks first. In the history and the playtime list, `R` adds the selected game to the favorites or removes it.
 
 #### Random game
 `L` in a folder rolls on to one of its games. In the top folder it picks from the whole library: `A` opens the game, `L` picks another one. `R` and **L picks from** sets which games it can be. This needs `menu/library.idx`.

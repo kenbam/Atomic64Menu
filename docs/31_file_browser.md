@@ -31,7 +31,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - Press the `Start` Button to display the menu. It opens over the current tab, and what you open from it goes back there.
 
 4. **Switching tabs**:
-    - Press `Left` and `Right` to switch between the tabs. In a grid of covers use `C-Left` and `C-Right`.
+    - Press `Left` and `Right` to switch between the tabs. In the grid use `C-Left` and `C-Right`.
 
 5. **Extract files**:
     - Press the `A` Button on a ZIP file to open the archive.
@@ -44,9 +44,12 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - A sibling text file named like the playlist with an underscore prefix, for example `_My Playlist.txt` next to `My Playlist.m3u`, appears as the first text entry when the playlist is opened.
     - When a playlist sets appearance overrides, those changes apply only while that playlist is open.
 
-7. **Showing covers**:
-    - Press `R` and choose **Show covers**, or hold `Z` and press `C-Left`, to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice. `C-Up` and `C-Down` move by a page and show the letter.
-    - The grid is fast when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the grid still works, but it reads each ROM and image separately.
+7. **List or grid**:
+    - Press `Z` to switch between the list and a grid of covers, in Files, History, Favorites and Playtime. The menu of the `Start` button has it too. The choice counts for all of them, and the menu remembers it.
+    - The D-pad moves by one cover, `C-Up` and `C-Down` by a page. Folders, and games without a cover, show their name. Folders with mostly other files stay a list.
+    - A playlist can ask for covers with `#SC64_VIEW=GRID`, or for a list with `#SC64_VIEW=LIST`. That counts until you press `Z` for the first time. From then on your choice counts everywhere.
+    - Covers appear faster when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the menu reads each ROM and image separately.
+
 8. **Previews**:
     - The page of a game shows gameplay in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. Make the files on a PC with `tools/emulator/library_test.py --clips` and `tools/previews/make_previews.py`.
 

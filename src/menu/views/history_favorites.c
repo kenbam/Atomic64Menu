@@ -3,11 +3,13 @@
 #include <string.h>
 
 #include "../bookkeeping.h"
+#include "../browser_grid.h"
 #include "../fonts.h"
 #include "../game_name.h"
 #include "../game_type.h"
 #include "../favorites.h"
 #include "../library_index.h"
+#include "../list_view.h"
 #include "../look.h"
 #include "../playtime.h"
 #include "../sound.h"
@@ -95,6 +97,7 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
 }
 
 static void free_games(void) {
+    browser_grid_refresh();
     free(games);
     games = NULL;
     game_count = 0;
@@ -211,6 +214,20 @@ static void remove_favorite(menu_t *menu) {
     }
 }
 
+static bool get_grid_game(void *arg, int index, char *path, size_t size) {
+    snprintf(path, size, "%s", games[index].path);
+    return true;
+}
+
+static void get_row(void *arg, int index, list_row_t *row);
+
+static browser_grid_list_t get_grid(menu_t *menu) {
+    return (browser_grid_list_t) {
+        .id = games, .count = game_count, .selected = selected,
+        .get_row = get_row, .get_game = get_grid_game, .arg = menu,
+    };
+}
+
 static void process(menu_t *menu) {
     static const menu_mode_t left[TAB_COUNT] = { MENU_MODE_BROWSER, MENU_MODE_HISTORY, MENU_MODE_FAVORITE };
     static const menu_mode_t right[TAB_COUNT] = { MENU_MODE_FAVORITE, MENU_MODE_PLAYTIME, MENU_MODE_DISCOVER };
@@ -230,7 +247,12 @@ static void process(menu_t *menu) {
         return;
     }
 
-    if (menu->actions.go_down || menu->actions.go_up) {
+    bool is_grid = list_view_is_grid(menu);
+    bool changes_tab = !is_grid || menu->actions.go_fast;
+
+    if (is_grid && browser_grid_move(menu, &selected, game_count)) {
+        return;
+    } else if (!is_grid && (menu->actions.go_down || menu->actions.go_up)) {
         int steps = menu->actions.go_fast ? 10 : 1;
         int target = menu->actions.go_down ? selected + steps : selected - steps;
         if (target >= game_count) {
@@ -252,17 +274,20 @@ static void process(menu_t *menu) {
     } else if (menu->actions.back) {
         menu->next_mode = MENU_MODE_BROWSER;
         sound_play_effect(SFX_EXIT);
-    } else if (menu->actions.go_left) {
+    } else if (menu->actions.go_left && changes_tab) {
         menu->next_mode = left[tab];
         sound_play_effect(SFX_CURSOR);
-    } else if (menu->actions.go_right) {
+    } else if (menu->actions.go_right && changes_tab) {
         menu->next_mode = right[tab];
         if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading()) {
             menu->next_mode = MENU_MODE_BROWSER;
         }
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.settings) {
-        start_menu_open(menu);
+        start_menu_open(menu, game_count > 0);
+    } else if (menu->actions.look && game_count > 0) {
+        list_view_toggle(menu);
+        sound_play_effect(SFX_SETTING);
     } else if (tab == TAB_FAVORITES && menu->actions.options && selected >= 0) {
         confirm_remove = true;
         sound_play_effect(SFX_SETTING);
@@ -303,7 +328,8 @@ static void draw(menu_t *menu, surface_t *display) {
     };
 
     canvas_begin(display);
-    if (game_count > 0) {
+    bool is_grid = game_count > 0 && list_view_is_grid(menu);
+    if (game_count > 0 && !is_grid) {
         look_begin_screen(LOOK_LIST);
     }
     ui_components_background_draw();
@@ -313,7 +339,12 @@ static void draw(menu_t *menu, surface_t *display) {
     if (game_count == 0) {
         ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", empty[tab]);
     }
-    ui_components_list_draw(0, game_count, selected, get_row, menu);
+    if (is_grid) {
+        browser_grid_list_t grid = get_grid(menu);
+        browser_grid_draw(&grid);
+    } else {
+        ui_components_list_draw(0, game_count, selected, get_row, menu);
+    }
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
@@ -325,10 +356,10 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "Start: Search, settings\n%s",
-        selected < 0 ? "" : tab == TAB_FAVORITES ? (look_is_active() ? "R: Remove" : "R: Remove...")
-            : favorites_has(menu, games[selected].path) ? (look_is_active() ? "R: Unfavorite" : "R: Remove favorite")
-            : look_is_active() ? "R: Favorite" : "R: Add to favorites"
+        "Start: Search, settings\n%s%s",
+        selected < 0 ? "" : list_view_hint(menu),
+        selected < 0 ? "" : tab == TAB_FAVORITES ? "R: Remove"
+            : favorites_has(menu, games[selected].path) ? "R: Unfavorite" : "R: Favorite"
     );
     ui_components_actions_bar_clock_draw(menu->current_time);
     start_menu_draw();
@@ -351,7 +382,11 @@ static void init(menu_t *menu, tab_t new_tab) {
 }
 
 static void show(menu_t *menu, surface_t *display) {
+    int last = selected;
     process(menu);
+    bool is_grid = game_count > 0 && list_view_is_grid(menu);
+    browser_grid_list_t grid = get_grid(menu);
+    bool grid_busy = is_grid && browser_grid_prepare(menu, &grid, selected != last);
     draw(menu, display);
     if (open_selected) {
         open_selected = false;
@@ -359,9 +394,15 @@ static void show(menu_t *menu, surface_t *display) {
     }
 
     bool is_rom = selected >= 0 && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
-    view_load_rom_prepare_selected(menu, is_rom ? games[selected].path : NULL);
+    view_load_rom_prepare_selected(menu, is_rom && !grid_busy ? games[selected].path : NULL);
 
     if (menu->next_mode != menu->mode) {
+        if (is_grid) {
+            if (menu->next_mode == MENU_MODE_LOAD_ROM) {
+                browser_grid_leave_to_game(&grid);
+            }
+            browser_grid_leave(&grid);
+        }
         save_selection();
         free_games();
     }

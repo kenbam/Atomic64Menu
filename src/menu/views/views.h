@@ -412,6 +412,12 @@ void view_background_picker_deinit(menu_t *menu);
  */
 bool view_background_picker_keep_own(menu_t *menu, bool in_any_folder);
 
+/** @brief Whether the open folder or playlist has something to show as covers. */
+bool view_browser_can_be_grid(menu_t *menu);
+
+/** @brief Whether the open folder or playlist is shown as covers. */
+bool view_browser_is_grid(menu_t *menu);
+
 /** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
 void view_history_select(const char *path);
 

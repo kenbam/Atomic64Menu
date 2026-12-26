@@ -29,7 +29,7 @@ static kept_screen_t kept[MAX_SCREENS];
 static uint32_t added_count = 0;
 
 void browser_screen_free (browser_screen_t *screen) {
-    browser_grid_forget(screen->list);
+    browser_grid_refresh();
     for (int32_t i = 0; i < screen->entries; i++) {
         free(screen->list[i].name);
         free(screen->list[i].path);

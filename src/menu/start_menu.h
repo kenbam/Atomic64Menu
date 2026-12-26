@@ -11,7 +11,8 @@
 
 #include "menu_state.h"
 
-void start_menu_open(menu_t *menu);
+/** @param has_view The tab can be shown as a list or as covers. */
+void start_menu_open(menu_t *menu, bool has_view);
 
 /** @brief Handle the buttons. Returns false if the menu is closed. */
 bool start_menu_process(menu_t *menu);

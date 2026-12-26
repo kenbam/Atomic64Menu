@@ -5,6 +5,7 @@
 #include "../disk_match.h"
 #include "../disk_pairs.h"
 #include "../library_index.h"
+#include "../list_view.h"
 #include "../look.h"
 #include "../menu.h"
 #include "../playtime.h"
@@ -1938,7 +1939,9 @@ static void deinit (menu_t *menu) {
     details_scroll = details_scroll_target = 0;
 
     ui_components_cover_move_stop();
-    if (menu->next_mode == MENU_MODE_BROWSER && browser_grid_is_enabled(menu) && art_area.width > 0) {
+    bool to_grid = menu->next_mode == MENU_MODE_BROWSER ? view_browser_is_grid(menu)
+        : menu->next_mode != MENU_MODE_DISCOVER && menu_is_tab(menu->next_mode) && list_view_is_grid(menu);
+    if (to_grid && art_area.width > 0) {
         ui_components_cover_move_start(NULL, art_area);
     }
 

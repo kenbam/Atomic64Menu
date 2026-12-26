@@ -19,6 +19,7 @@
 #include "../favorites.h"
 #include "../fonts.h"
 #include "../library_check.h"
+#include "../list_view.h"
 #include "../library_index.h"
 #include "../library_roll.h"
 #include "../look.h"
@@ -65,7 +66,7 @@ typedef struct {
     int viz_intensity;
     int text_panel_enabled;
     int text_panel_alpha;
-    int grid_view;
+    list_view_t view;
 } playlist_props_t;
 
 #define PLAYLIST_PROPS_DEFAULT { NULL, NULL, NULL, NULL, -1, -1, -1, -1, -1 }
@@ -408,7 +409,7 @@ static void browser_apply_sort (menu_t *menu) {
             break;
     }
 
-    browser_grid_forget(menu->browser.list);
+    browser_grid_refresh();
 
     if (selected_name == NULL) {
         return;
@@ -1441,9 +1442,9 @@ static void playlist_parse_directive(menu_t *menu, path_t *playlist_dir, const c
 
     if (strcasecmp(key, "VIEW") == 0 || strcasecmp(key, "BROWSER_VIEW") == 0 || strcasecmp(key, "LAYOUT") == 0) {
         if (strcasecmp(value, "GRID") == 0 || strcasecmp(value, "BOXART") == 0) {
-            props->grid_view = 1;
+            props->view = LIST_VIEW_GRID;
         } else if (strcasecmp(value, "LIST") == 0) {
-            props->grid_view = 0;
+            props->view = LIST_VIEW_LIST;
         }
         return;
     }
@@ -1579,7 +1580,7 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
     if (playlist_override.viz_intensity_applied) {
         ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
     }
-    browser_grid_set_playlist_mode(-1);
+    list_view_set_wish(LIST_VIEW_NOT_CHOSEN);
 
     free(playlist_override.background_path);
     free(playlist_override.pending_bgm_path);
@@ -1601,7 +1602,7 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
     bool want_text_panel_enabled = (props->text_panel_enabled == 0 || props->text_panel_enabled == 1);
     bool want_text_panel_alpha = (props->text_panel_alpha >= 0 && props->text_panel_alpha <= 255);
     bool want_screensaver_logo = (props->screensaver_logo && props->screensaver_logo[0] != '\0');
-    bool want_grid_view = (props->grid_view == 0 || props->grid_view == 1);
+    bool want_grid_view = props->view != LIST_VIEW_NOT_CHOSEN;
     if (!want_theme && !want_bgm && !want_bg && !want_viz_style && !want_viz_intensity && !want_text_panel_enabled && !want_text_panel_alpha && !want_screensaver_logo && !want_grid_view) {
         return;
     }
@@ -1637,7 +1638,7 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
         playlist_override.viz_intensity_applied = true;
     }
     if (want_grid_view) {
-        browser_grid_set_playlist_mode(props->grid_view);
+        list_view_set_wish(props->view);
     }
 
     if (want_bg) {
@@ -2241,11 +2242,6 @@ static void toggle_favorite(menu_t *menu, void *arg) {
     }
 }
 
-static void toggle_grid (menu_t *menu, void *arg) {
-    (void)arg;
-    browser_grid_toggle(menu);
-}
-
 #define FILE_MENU_ROWS  (8)
 static component_context_menu_t file_menu = {
     .row_selected = -1,
@@ -2262,6 +2258,34 @@ static void add_row (const char *text, void (*action) (menu_t *, void *), compon
     file_menu.list[row].submenu = submenu;
 }
 
+static bool get_grid_game (void *arg, int index, char *path, size_t size) {
+    return get_game_path(arg, index, path, size);
+}
+
+/** Mostly games, or the way to them. Songs and other files have more to read than to look at. */
+bool view_browser_can_be_grid (menu_t *menu) {
+    static const entry_t *list = NULL;
+    static int entries = 0;
+    static bool result = false;
+    if (browser_picker_is_active(menu) || menu->browser.archive || browser_search_is_active()) {
+        return false;
+    }
+    if (list != menu->browser.list || entries != menu->browser.entries) {
+        list = menu->browser.list;
+        entries = menu->browser.entries;
+        int fitting = 0;
+        for (int i = 0; i < entries; i++) {
+            fitting += browser_entry_is_game(&list[i]) || list[i].type == ENTRY_TYPE_DIR || list[i].type == ENTRY_TYPE_PLAYLIST;
+        }
+        result = fitting * 2 > entries;
+    }
+    return result;
+}
+
+bool view_browser_is_grid (menu_t *menu) {
+    return list_view_is_grid(menu) && view_browser_can_be_grid(menu);
+}
+
 /** What can be done with the selected file and the list it is in. */
 static void open_file_menu (menu_t *menu) {
     for (int i = 0; i < FILE_MENU_ROWS; i++) {
@@ -2273,9 +2297,6 @@ static void open_file_menu (menu_t *menu) {
         add_row("Extract", extract_entry, NULL);
     } else if (!browser_picker_is_active(menu) && get_game_path(menu, menu->browser.selected, path, sizeof(path))) {
         add_row(favorites_has(menu, path) ? "Remove from favorites" : "Add to favorites", toggle_favorite, NULL);
-    }
-    if (browser_grid_is_available(menu)) {
-        add_row(browser_grid_is_enabled(menu) ? "Show list" : "Show covers", toggle_grid, NULL);
     }
     add_row("Sort ▶", NULL, &sort_context_menu);
     if (!browser_picker_is_active(menu)) {
@@ -2291,6 +2312,13 @@ static void open_file_menu (menu_t *menu) {
 }
 
 static bool grid_busy = false;
+
+static browser_grid_list_t get_grid (menu_t *menu) {
+    return (browser_grid_list_t) {
+        .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
+        .get_row = browser_entry_get_row, .get_game = get_grid_game, .arg = menu,
+    };
+}
 
 /** Load the page of the selected game a bit per frame, so that it opens at once. */
 static void roll_start (menu_t *menu, int target, bool use_grid) {
@@ -2308,7 +2336,7 @@ static bool roll_update (menu_t *menu) {
     }
     bool pressed = menu->actions.go_up || menu->actions.go_down || menu->actions.go_left || menu->actions.go_right
         || menu->actions.enter || menu->actions.back || menu->actions.options || menu->actions.settings
-        || menu->actions.lz_context || menu->actions.toggle_view;
+        || menu->actions.lz_context || menu->actions.look;
     if (!pressed && (int32_t)(ui_clock_ticks() - roll.next_at) < 0) {
         return false;
     }
@@ -2425,25 +2453,16 @@ static void process (menu_t *menu) {
 
     int scroll_speed = menu->actions.go_fast ? 10 : 1;
     bool moved_selection = roll_update(menu);
-    bool use_grid = browser_grid_is_enabled(menu);
+    bool use_grid = view_browser_is_grid(menu);
 
     if (menu->browser.entries > 1) {
         bool moved = false;
         if (use_grid) {
-            const int grid_cols = 4;
-            const int page_size = 12;
-            if (menu->actions.go_up) {
-                menu->browser.selected -= (menu->actions.go_fast ? page_size : grid_cols);
-                moved = true;
-            } else if (menu->actions.go_down) {
-                menu->browser.selected += (menu->actions.go_fast ? page_size : grid_cols);
-                moved = true;
-            } else if (menu->actions.go_left && !menu->actions.go_fast) {
-                menu->browser.selected -= 1;
-                moved = true;
-            } else if (menu->actions.go_right && !menu->actions.go_fast) {
-                menu->browser.selected += 1;
-                moved = true;
+            int selected = menu->browser.selected;
+            moved_selection = browser_grid_move(menu, &selected, menu->browser.entries) || moved_selection;
+            menu->browser.selected = selected;
+            if (menu->actions.go_fast && (menu->actions.go_up || menu->actions.go_down)) {
+                fast_scroll_at = ui_clock_ticks();
             }
         } else {
             if (menu->actions.go_up) {
@@ -2472,8 +2491,8 @@ static void process (menu_t *menu) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    if (menu->actions.toggle_view && browser_grid_is_available(menu)) {
-        browser_grid_toggle(menu);
+    if (menu->actions.look && view_browser_can_be_grid(menu)) {
+        list_view_toggle(menu);
         sound_play_effect(SFX_SETTING);
         return;
     }
@@ -2491,7 +2510,8 @@ static void process (menu_t *menu) {
     }
 
     // Let the playlist background have the PNG decoder before the thumbnails queue up.
-    grid_busy = browser_grid_prepare(menu, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
+    browser_grid_list_t grid = get_grid(menu);
+    grid_busy = use_grid && browser_grid_prepare(menu, &grid, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
 
     // Fail-safe: in empty directories/playlists, allow A or B to go up one level.
     if (menu->browser.entries == 0 &&
@@ -2553,7 +2573,7 @@ static void process (menu_t *menu) {
                 menu->load.back_mode = MENU_MODE_BROWSER;
                 menu->next_mode = MENU_MODE_LOAD_ROM;
                 if (use_grid) {
-                    browser_grid_leave_to_game(menu);
+                    browser_grid_leave_to_game(&grid);
                 }
                 break;
             case ENTRY_TYPE_ROM_CHEAT:
@@ -2589,7 +2609,7 @@ static void process (menu_t *menu) {
     } else if (browser_picker_is_active(menu)) {
         return;     // A file is chosen for the settings, B goes back there
     } else if (menu->actions.settings) {
-        start_menu_open(menu);
+        start_menu_open(menu, view_browser_can_be_grid(menu));
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_right) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
@@ -2633,7 +2653,7 @@ static const char *get_empty_text (menu_t *menu) {
     return "Nothing here.";
 }
 
-static void draw_actions (menu_t *menu, bool use_grid) {
+static void draw_actions (menu_t *menu) {
     int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
     if (browser_picker_is_active(menu)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back",
@@ -2654,8 +2674,8 @@ static void draw_actions (menu_t *menu, bool use_grid) {
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "Start: Search, settings\n"
-        "^%02XR: Options^00",
-        entry_style
+        "%s^%02XR: Options^00",
+        view_browser_can_be_grid(menu) ? list_view_hint(menu) : "", entry_style
     );
 }
 
@@ -2674,7 +2694,7 @@ static void draw_letter (menu_t *menu, int top) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    if (!browser_search_is_active() && !browser_grid_is_enabled(menu) && menu->browser.entries > 0) {
+    if (!browser_search_is_active() && !view_browser_is_grid(menu) && menu->browser.entries > 0) {
         look_begin_screen(LOOK_LIST);
         if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
             look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name);
@@ -2696,14 +2716,15 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
-    bool use_grid = browser_grid_is_enabled(menu);
+    bool use_grid = view_browser_is_grid(menu);
 
     if (browser_search_is_active()) {
         browser_search_draw(menu);
     }
 
     if (!browser_search_is_active() && use_grid) {
-        browser_grid_draw(menu);
+        browser_grid_list_t grid = get_grid(menu);
+        browser_grid_draw(&grid);
         draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
@@ -2716,7 +2737,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (browser_search_is_active()) {
         browser_search_draw_actions();
     } else {
-        draw_actions(menu, use_grid);
+        draw_actions(menu);
     }
     ui_components_actions_bar_clock_draw(menu->current_time);
 
@@ -2813,7 +2834,8 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
     browser_apply_playlist_overrides_deferred(menu);
     prepare_page(menu);
-    if (menu->next_mode != MENU_MODE_BROWSER) {
-        browser_grid_leave(menu);
+    if (menu->next_mode != MENU_MODE_BROWSER && view_browser_is_grid(menu)) {
+        browser_grid_list_t grid = get_grid(menu);
+        browser_grid_leave(&grid);
     }
 }
