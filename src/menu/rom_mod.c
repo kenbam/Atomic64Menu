@@ -17,7 +17,9 @@
 #include "utils/fs.h"
 
 #define MODS_DIRECTORY  "menu/mods"
-#define EXTENSION       ".ips"
+#define PATCH_EXTENSION ".ips"
+#define ROM_EXTENSION   ".z64"    // Both are equally long
+#define EXTENSION_LENGTH (4)
 #define ROM_BASE        (0x10000000)
 #define ROM_MAX_SIZE    ((64 * 1024 * 1024) - (128 * 1024))     /**< The SC64 has the rest in flash memory */
 #define PAGE_SIZE       (16 * 1024)
@@ -37,12 +39,14 @@ static void page_flush (page_t *page) {
     }
 }
 
-/** Returns where to write `offset`, and how many bytes fit after it. */
-static uint8_t *page_at (page_t *page, uint32_t offset, uint32_t *space) {
+/** Returns where to write `offset`, and how many bytes fit after it. A page that is overwritten from its start for `size` bytes may not need its old data. */
+static uint8_t *page_at (page_t *page, uint32_t offset, uint32_t size, uint32_t *space) {
     uint32_t address = offset - (offset % PAGE_SIZE);
     if (!page->loaded || page->address != address) {
         page_flush(page);
-        pi_dma_read_data((void *)(uintptr_t)(ROM_BASE + address), page->data, PAGE_SIZE);
+        if (offset != address || size < PAGE_SIZE) {
+            pi_dma_read_data((void *)(uintptr_t)(ROM_BASE + address), page->data, PAGE_SIZE);
+        }
         page->address = address;
         page->loaded = true;
     }
@@ -95,7 +99,7 @@ static rom_mod_err_t apply (FILE *f, page_t *page) {
 
         while (size > 0) {
             uint32_t length;
-            uint8_t *data = page_at(page, offset, &length);
+            uint8_t *data = page_at(page, offset, size, &length);
             if (length > size) {
                 length = size;
             }
@@ -111,15 +115,20 @@ static rom_mod_err_t apply (FILE *f, page_t *page) {
 }
 
 /** Path of a mod, or of the folder for a ROM without a name. */
-static bool make_path (char *path, size_t size, const char *storage_prefix, uint64_t check_code, const char *name) {
+static bool make_path (char *path, size_t size, const char *storage_prefix, uint64_t check_code, const char *name, const char *extension) {
     int length = snprintf(path, size, "%s%s/%016llX%s%s%s", storage_prefix, MODS_DIRECTORY, (unsigned long long)check_code,
-        name ? "/" : "", name ? name : "", name ? EXTENSION : "");
+        name ? "/" : "", name ? name : "", extension);
     return length > 0 && (size_t)length < size;
+}
+
+char *rom_mod_get_rom_path (const char *storage_prefix, uint64_t check_code, const char *name) {
+    char path[256];
+    return make_path(path, sizeof(path), storage_prefix, check_code, name, ROM_EXTENSION) && file_exists(path) ? strdup(path) : NULL;
 }
 
 rom_mod_err_t rom_mod_apply (const char *storage_prefix, uint64_t check_code, const char *name) {
     char path[256];
-    FILE *f = make_path(path, sizeof(path), storage_prefix, check_code, name) ? fopen(path, "rb") : NULL;
+    FILE *f = make_path(path, sizeof(path), storage_prefix, check_code, name, PATCH_EXTENSION) ? fopen(path, "rb") : NULL;
     if (!f) {
         return ROM_MOD_ERR_MISSING;
     }
@@ -139,7 +148,7 @@ static int compare_names (const void *a, const void *b) {
 int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_t **names) {
     *names = NULL;
     char path[256];
-    if (!make_path(path, sizeof(path), storage_prefix, check_code, NULL)) {
+    if (!make_path(path, sizeof(path), storage_prefix, check_code, NULL, "")) {
         return 0;
     }
 
@@ -147,9 +156,9 @@ int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_
     dir_t info;
     for (int result = dir_findfirst(path, &info); result == 0; result = dir_findnext(path, &info)) {
         size_t length = strlen(info.d_name);
-        size_t name_length = length - strlen(EXTENSION);
-        if (info.d_type == DT_DIR || info.d_name[0] == '.' || length <= strlen(EXTENSION) || name_length >= ROM_MOD_NAME_LENGTH
-            || strcasecmp(info.d_name + name_length, EXTENSION) != 0) {
+        size_t name_length = length - EXTENSION_LENGTH;
+        if (info.d_type == DT_DIR || info.d_name[0] == '.' || length <= EXTENSION_LENGTH || name_length >= ROM_MOD_NAME_LENGTH
+            || (strcasecmp(info.d_name + name_length, PATCH_EXTENSION) != 0 && strcasecmp(info.d_name + name_length, ROM_EXTENSION) != 0)) {
             continue;
         }
         rom_mod_name_t *more = realloc(*names, (count + 1) * sizeof(**names));

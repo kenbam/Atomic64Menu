@@ -2,12 +2,15 @@
 """make_mod.py ORIGINAL PATCHED "Name of the mod" MENU_FOLDER
 
 Compares two ROMs and writes the difference to MENU_FOLDER/mods/<check code>/<name>.ips,
-where the menu finds it for that exact ROM. Apply the mod's own patch on the PC first.
+where the menu finds it for that exact ROM. A mod that changes more than 4 MB becomes a
+complete ROM (.z64) instead, which starts faster. Apply the mod's own patch on the PC first.
 """
 import os
 import sys
 
-MAX_SIZE = 64 * 1024 * 1024 - 128 * 1024
+MAX_SIZE = 64 * 1024 * 1024
+MAX_PATCH_SIZE = MAX_SIZE - 128 * 1024   # Same as in rom_mod.c
+MAX_CHANGE = 4 * 1024 * 1024
 BLOCK = 4096
 
 
@@ -91,17 +94,21 @@ def main():
         sys.exit('The name is too long or has characters that a file name cannot have.')
     if old[0x40:0x1000] != new[0x40:0x1000]:
         print('Warning: the boot code differs. The game may need its CIC type set in the menu.')
-    if len(new) < len(old):
-        new += old[len(new):]
-    patch = make_ips(old, new)
-    if apply_ips(old, patch, len(new)) != new:
-        sys.exit('The mod does not give the patched ROM. Nothing was written.')
+    whole = new + old[len(new):]
+    changed = sum(old[i:i + BLOCK] != whole[i:i + BLOCK] for i in range(0, len(whole), BLOCK)) * BLOCK
+    complete = changed > MAX_CHANGE or len(whole) > MAX_PATCH_SIZE
+    if not complete:
+        patch = make_ips(old, whole)
+        if apply_ips(old, patch, len(whole)) != whole:
+            sys.exit('The mod does not give the patched ROM. Nothing was written.')
     folder = os.path.join(sys.argv[4], 'mods', old[0x10:0x18].hex().upper())
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, name + '.ips')
+    path, other = (os.path.join(folder, name + end) for end in (('.z64', '.ips') if complete else ('.ips', '.z64')))
     with open(path, 'wb') as f:
-        f.write(patch)
-    print(f'{path}: {len(patch)} bytes')
+        f.write(new if complete else patch)
+    if os.path.exists(other):
+        os.remove(other)
+    print(f'{path}: {os.path.getsize(path)} bytes')
 
 
 if __name__ == '__main__':

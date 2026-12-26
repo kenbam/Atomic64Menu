@@ -43,6 +43,10 @@ static void pi_dma_write_data (void *src, void *dst, size_t length) {
     memcpy(rom + address, src, length);
 }
 
+static bool file_exists (char *path) {
+    return strcmp(path, "sd:/menu/mods/0123456789ABCDEF/Full.z64") == 0;
+}
+
 #include "menu/rom_mod.c"
 
 static FILE *file;
@@ -113,11 +117,15 @@ int main (void) {
     file = tmpfile(); fputs("IPS32", file); put(0xFFFFFFFF, 4); put(2, 2); put(0, 2); assert(run() == ROM_MOD_ERR_FORMAT);
     assert(memcmp(rom, expected, sizeof(rom)) == 0);
 
-    dir_t list[] = { { "zelda.ips", 1 }, { "Beta.IPS", 1 }, { "folder.ips", DT_DIR }, { "._x.ips", 1 }, { ".ips", 1 }, { "a", 1 }, { "readme.txt", 1 }, { "", 0 } };
+    dir_t list[] = { { "zelda.ips", 1 }, { "Full.z64", 1 }, { "Beta.IPS", 1 }, { "folder.ips", DT_DIR }, { "._x.ips", 1 }, { ".ips", 1 }, { "a", 1 }, { "readme.txt", 1 }, { "", 0 } };
     files = list;
     rom_mod_name_t *names;
-    assert(rom_mod_list("sd:/", 0x0123456789ABCDEF, &names) == 2);
-    assert(strcmp(names[0], "Beta") == 0 && strcmp(names[1], "zelda") == 0);
+    assert(rom_mod_list("sd:/", 0x0123456789ABCDEF, &names) == 3);
+    assert(strcmp(names[0], "Beta") == 0 && strcmp(names[1], "Full") == 0 && strcmp(names[2], "zelda") == 0);
+    char *path = rom_mod_get_rom_path("sd:/", 0x0123456789ABCDEF, "Full");
+    assert(path);
+    free(path);
+    assert(!rom_mod_get_rom_path("sd:/", 0x0123456789ABCDEF, "zelda"));
     free(names);
     assert(rom_mod_apply("/nowhere/", 1, "x") == ROM_MOD_ERR_MISSING);
     return 0;

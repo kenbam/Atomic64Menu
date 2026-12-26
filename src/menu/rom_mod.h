@@ -3,7 +3,8 @@
  * @brief Mods and translations, applied to a ROM in cartridge memory
  * @ingroup menu
  *
- * They are IPS or IPS32 files in menu/mods/<check code of the ROM>, named after the mod.
+ * They are in menu/mods/<check code of the ROM>, named after the mod: IPS or IPS32 files, or complete ROMs (.z64).
+ * A complete ROM is faster for a mod that changes many megabytes.
  */
 
 #ifndef ROM_MOD_H__
@@ -31,6 +32,9 @@ typedef enum {
  * @return Number of mods.
  */
 int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_t **names);
+
+/** @return Path of the complete ROM for a mod, which the caller frees, or NULL if the mod is not one. */
+char *rom_mod_get_rom_path (const char *storage_prefix, uint64_t check_code, const char *name);
 
 /**
  * @brief Apply a mod to the ROM that was just loaded.

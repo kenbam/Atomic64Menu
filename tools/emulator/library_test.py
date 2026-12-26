@@ -79,7 +79,7 @@ def colors(path):
 
 def make_card(image, rom, extra):
     """A card with one game in the folder A, so that the same key presses start any game."""
-    size = max(300, os.path.getsize(rom) // 2 ** 20 + 100)
+    size = max(300, sum(os.path.getsize(p) for p in [rom, *(source for source, _ in extra)]) // 2 ** 20 + 100)
     subprocess.run(['truncate', '-s', f'{size}M', image], check=True)
     subprocess.run(['mkfs.vfat', '-F', '32', '-s', '8', image], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(['mmd', '-i', image, '::/A', '::/menu'], check=True)
@@ -119,11 +119,12 @@ def test(name, rom, mod, options):
         extra = []
         if mod:
             with open(mod['file'], 'rb') as f:
-                expected = apply_ips(expected, f.read())
+                data = f.read()
+            expected = apply_ips(expected, data) if mod['file'].endswith('.ips') else data
             settings = os.path.join(folder, 'game.ini')
             with open(settings, 'w') as f:
                 f.write(f"mod={mod['name']}\n")
-            extra = [(mod['file'], f"menu/mods/{mod['check_code'].upper()}/{mod['name']}.ips"), (settings, 'A/game.ini')]
+            extra = [(mod['file'], f"menu/mods/{mod['check_code'].upper()}/{os.path.basename(mod['file'])}"), (settings, 'A/game.ini')]
         make_card(image, rom, extra)
         with open(script, 'w') as f:
             f.write('\n'.join(run_steps(options.clips)))

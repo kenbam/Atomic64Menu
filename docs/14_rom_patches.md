@@ -11,11 +11,13 @@ Apply the patch to your ROM on the PC with the tool its author recommends. Then 
 
     python3 tools/mods/make_mod.py original.z64 patched.z64 "Name of the mod" D:/menu
 
-It goes to `menu/mods/<check code of the original ROM>/<name>.ips`. The folder makes sure that a mod is only offered for the
+It goes to `menu/mods/<check code of the original ROM>/<name>.ips`. A mod that changes more than 4 MB becomes a complete ROM,
+`<name>.z64`, which starts as fast as any game. The folder makes sure that a mod is only offered for the
 ROM it was made for.
 
-IPS patches work without the tool, if you put them in the right folder. The page `Extra Info` of a game shows its check code.
+IPS patches and patched `.z64` ROMs work without the tool, if you put them in the right folder. The page `Extra Info` of a game shows its check code.
 
 ### Limits
-- The patched ROM can have up to 64 MB minus 128 KB.
-- The save type and the CIC type of the original are used. Set them in the options of the ROM if a mod needs others.
+- An IPS patch can change the first 64 MB minus 128 KB.
+- The CIC type of the original is used, and its save type unless the header of the mod names one. Set them in the options of
+  the ROM if a mod needs others.

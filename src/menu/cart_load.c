@@ -127,14 +127,22 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
 
-    menu->flashcart_err = flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
+    const char *mod = menu->load.rom_info.settings.mod;
+    char *mod_rom = mod[0] ? rom_mod_get_rom_path(menu->storage_prefix, menu->load.rom_info.check_code, mod) : NULL;
+
+    menu->flashcart_err = mod_rom ? flashcart_load_rom(mod_rom, false, progress) :
+        flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
+    bool complete = mod_rom != NULL;
+    free(mod_rom);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_ROM_LOAD_FAIL;
     }
 
-    const char *mod = menu->load.rom_info.settings.mod;
+    if (complete && (io_read(0x10000000) >> 24) != 0x80) {
+        return CART_LOAD_ERR_MOD_FAIL;
+    }
     if (mod[0]) {
-        rom_mod_err_t err = rom_mod_apply(menu->storage_prefix, menu->load.rom_info.check_code, mod);
+        rom_mod_err_t err = complete ? ROM_MOD_OK : rom_mod_apply(menu->storage_prefix, menu->load.rom_info.check_code, mod);
         if (err != ROM_MOD_OK) {
             return err == ROM_MOD_ERR_MISSING ? CART_LOAD_ERR_MOD_MISSING : CART_LOAD_ERR_MOD_FAIL;
         }
