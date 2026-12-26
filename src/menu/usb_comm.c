@@ -14,6 +14,7 @@
 #include <usb.h>
 
 #include "disk_library.h"
+#include "library_check.h"
 #include "remote.h"
 #include "usb_comm.h"
 #include "utils/utils.h"
@@ -137,6 +138,7 @@ static void command_receive_file (menu_t *menu) {
         return usb_comm_send_error("Couldn't create file\n");
     }
     setbuf(f, NULL);
+    library_check_set_there(path_get(path));
     path_free(path);
 
     while (remaining > 0) {
