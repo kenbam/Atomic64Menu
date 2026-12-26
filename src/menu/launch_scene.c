@@ -37,7 +37,7 @@
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define DRAWING_BYTES   (640 * 1024)    // For the drawings of the console and the picture of the cartridge
 #define DRIVE_BYTES     (160 * 1024)    // For the drawings of the drive and the disk
-#define MODEL_BYTES     (256 * 1024)    // For a model with its images, and the console
+#define MODEL_BYTES     (320 * 1024)    // For a model with its images, and the console
 #define PICTURE_WIDTH   (256)
 #define PICTURE_HEIGHT  (184)
 
