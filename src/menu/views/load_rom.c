@@ -5,12 +5,14 @@
 #include "../disk_match.h"
 #include "../disk_pairs.h"
 #include "../playtime.h"
+#include "../read_ahead.h"
 #include "../rom_info.h"
 #include "../sound.h"
 #include "../ui_clock.h"
 #include "../virtual_pak.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
+#include "utils/hash.h"
 #include "views.h"
 #include "../menu_paths.h"
 #include "../rom_metadata.h"
@@ -51,6 +53,8 @@ static struct {
 } details_layout[DETAILS_PARTS];
 static int details_count = 0;
 static int details_ascent;
+static char *details_text = NULL;   // Not NULL while there is more to lay out
+static char *details_rest;
 static bool boxart_retry_pending = false;
 static path_t *page_rom = NULL;     // The page is for this ROM, whether it is open or only prepared
 /** What to load next for the page. Each step is short, so that the browser can prepare the page of the selected game. */
@@ -941,6 +945,8 @@ static void free_details_layout(void) {
         rdpq_paragraph_free(details_layout[i].part);
     }
     details_count = 0;
+    free(details_text);
+    details_text = NULL;
 }
 
 static int get_details_text_width(void) {
@@ -1006,49 +1012,54 @@ static void format_list (char *out, size_t size, const char *list) {
     out[used] = '\0';
 }
 
-static void lay_out_details (char *text) {
-    size_t length = strlen(text);
-    while (length > 0 && text[length - 1] == '\n') {
-        length--;
+/** Lay out the next part of details_text. Returns false after the last one. */
+static bool lay_out_next_part (void) {
+    size_t length = details_text ? strlen(details_rest) : 0;
+    if (length == 0 || details_count == DETAILS_PARTS) {
+        free(details_text);
+        details_text = NULL;
+        return false;
     }
 
+    size_t size = length;
+    if (size > DETAILS_PART_CHARS) {
+        // End after a line, or after a word of a very long one.
+        size = DETAILS_PART_CHARS;
+        while (size > 0 && details_rest[size - 1] != '\n') {
+            size--;
+        }
+        for (size = size ? size : DETAILS_PART_CHARS; size < length && details_rest[size - 1] != '\n' && details_rest[size - 1] != ' '; size++);
+    }
+
+    rdpq_paragraph_builder_begin(
+        &(rdpq_textparms_t) { .width = get_details_text_width(), .wrap = WRAP_WORD, .line_spacing = TEXT_LINE_SPACING_ADJUST },
+        FNT_DEFAULT,
+        NULL
+    );
+    rdpq_paragraph_builder_style(STL_DEFAULT);
+    paragraph_builder_add_text(details_rest, size);
+    if (size == length) {
+        rdpq_paragraph_builder_newline();
+    }
+    rdpq_paragraph_t *part = rdpq_paragraph_builder_end();
     int y = 0;
-    while (length > 0 && details_count < DETAILS_PARTS) {
-        size_t size = length;
-        if (size > DETAILS_PART_CHARS) {
-            // End after a line, or after a word of a very long one.
-            size = DETAILS_PART_CHARS;
-            while (size > 0 && text[size - 1] != '\n') {
-                size--;
-            }
-            for (size = size ? size : DETAILS_PART_CHARS; size < length && text[size - 1] != '\n' && text[size - 1] != ' '; size++);
-        }
-
-        rdpq_paragraph_builder_begin(
-            &(rdpq_textparms_t) { .width = get_details_text_width(), .wrap = WRAP_WORD, .line_spacing = TEXT_LINE_SPACING_ADJUST },
-            FNT_DEFAULT,
-            NULL
-        );
-        rdpq_paragraph_builder_style(STL_DEFAULT);
-        paragraph_builder_add_text(text, size);
-        if (size == length) {
-            rdpq_paragraph_builder_newline();
-        }
-        rdpq_paragraph_t *part = rdpq_paragraph_builder_end();
-        if (details_count == 0) {
-            details_ascent = -part->bbox.y0;
-        }
-        details_layout[details_count].part = part;
-        details_layout[details_count].y = y;
-        details_layout[details_count].height = part->advance_y;
-        details_count++;
-        y += part->advance_y;
-        text += size;
-        length -= size;
+    if (details_count == 0) {
+        details_ascent = -part->bbox.y0;
+    } else {
+        y = details_layout[details_count - 1].y + details_layout[details_count - 1].height;
     }
+    details_layout[details_count].part = part;
+    details_layout[details_count].y = y;
+    details_layout[details_count].height = part->advance_y;
+    details_count++;
+    details_rest += size;
+
+    int hidden_height = y + part->advance_y - get_details_visible_height();
+    details_max_scroll = hidden_height > 0 ? hidden_height : 0;
+    return true;
 }
 
-static void rebuild_details_layout(menu_t *menu) {
+static void write_details_text(menu_t *menu) {
     if (!menu) {
         return;
     }
@@ -1162,12 +1173,17 @@ static void rebuild_details_layout(menu_t *menu) {
     add_row(details, details_size, "Last session:", cached_last_session_buf);
     append_detail_section(details, details_size, "Recent sessions", cached_recent_sessions_buf);
 
-    lay_out_details(details);
-    free(details);
+    size_t length = strlen(details);
+    while (length > 0 && details[length - 1] == '\n') {
+        details[--length] = '\0';
+    }
+    details_text = details;
+    details_rest = details;
+}
 
-    int text_height = details_count ? details_layout[details_count - 1].y + details_layout[details_count - 1].height : 0;
-    int hidden_height = text_height - get_details_visible_height();
-    details_max_scroll = hidden_height > 0 ? hidden_height : 0;
+static void rebuild_details_layout(menu_t *menu) {
+    write_details_text(menu);
+    while (lay_out_next_part());
     if (details_scroll > details_max_scroll) {
         details_scroll = details_max_scroll;
     }
@@ -1583,7 +1599,15 @@ static void continue_page (menu_t *menu) {
             refresh_manual_info(menu);
             break;
         case PAGE_LAYOUT:
-            rebuild_details_layout(menu);
+            if (!details_text) {
+                write_details_text(menu);
+                if (details_text) {
+                    return;
+                }
+            }
+            if (lay_out_next_part()) {
+                return;
+            }
             break;
     }
     page_step++;
@@ -1608,6 +1632,30 @@ void view_load_rom_forget (menu_t *menu) {
     path_free(menu->load.rom_path);
     menu->load.rom_path = NULL;
     rom_filename = NULL;
+}
+
+void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
+    static uint64_t selected = 0;
+    static uint32_t selected_at = 0;
+
+    if (menu->next_mode != menu->mode) {
+        if (menu->next_mode != MENU_MODE_LOAD_ROM) {
+            view_load_rom_forget(menu);
+        }
+        selected = 0;
+        return;
+    }
+
+    uint64_t hash = path ? fnv1a64_str(path) : 0;
+    if (hash != selected) {
+        view_load_rom_forget(menu);
+        selected = hash;
+        selected_at = ui_clock_ticks();
+    }
+    if (path && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+        && read_ahead_directory(path)) {
+        view_load_rom_prepare(menu, path);
+    }
 }
 
 // Without this, the next ROM opened from the browser would open this history or favorite item again.

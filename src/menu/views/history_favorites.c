@@ -582,6 +582,19 @@ static void draw(menu_t *menu, surface_t *display) {
     rdpq_detach_show();
 }
 
+/** Path of the selected game, NULL if it is a disk or nothing is selected. */
+static const char *get_selected_rom(void) {
+    if (!item_index_valid(selected_item)) {
+        return NULL;
+    }
+    if (tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME) {
+        const char *path = playtime_ranked[selected_item]->path;
+        return is_disk_path(path) ? NULL : path;
+    }
+    bookkeeping_item_t *item = &item_list[selected_item];
+    return item->bookkeeping_type == BOOKKEEPING_TYPE_ROM && item->primary_path ? path_get(item->primary_path) : NULL;
+}
+
 void view_favorite_init(menu_t *menu) {
     tab_context = BOOKKEEPING_TAB_CONTEXT_FAVORITE;
     item_list = menu->bookkeeping.favorite_items;
@@ -593,6 +606,7 @@ void view_favorite_display(menu_t *menu, surface_t *display) {
     process(menu);
     last_selected[tab_context] = selected_item;
     draw(menu, display);
+    view_load_rom_prepare_selected(menu, get_selected_rom());
 }
 
 void view_history_init(menu_t *menu) {
@@ -606,6 +620,7 @@ void view_history_display(menu_t *menu, surface_t *display) {
     process(menu);
     last_selected[tab_context] = selected_item;
     draw(menu, display);
+    view_load_rom_prepare_selected(menu, get_selected_rom());
 }
 
 void view_playtime_init(menu_t *menu) {
@@ -618,6 +633,7 @@ void view_playtime_display(menu_t *menu, surface_t *display) {
     process(menu);
     last_selected[tab_context] = selected_item;
     draw(menu, display);
+    view_load_rom_prepare_selected(menu, get_selected_rom());
 
     if (menu->next_mode != MENU_MODE_PLAYTIME) {
         playtime_save_if_dirty(&menu->playtime);

@@ -255,12 +255,22 @@ void view_load_rom_init(menu_t *menu);
  */
 void view_load_rom_display(menu_t *menu, surface_t *display);
 
+/** Of the UI clock, that a game has to stay selected before its page loads. Not between quick presses. */
+#define PREPARE_PAGE_TICKS  6
+
 /**
  * @brief Do one short step of loading the page of a game before it is opened.
  *
  * Call it once per frame while the game stays selected. This sets menu->load.rom_path.
  */
 void view_load_rom_prepare(menu_t *menu, const char *path);
+
+/**
+ * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
+ *
+ * @param path The selected game, or NULL.
+ */
+void view_load_rom_prepare_selected(menu_t *menu, const char *path);
 
 /** @brief Drop what was prepared, and menu->load.rom_path with it. */
 void view_load_rom_forget(menu_t *menu);

@@ -71,7 +71,6 @@ static int tonight_players = 1;
 
 static slot_t slots[COVER_SLOTS];
 static uint32_t frame = 0;
-static bool just_opened = false;    // Opening a page reads the card, so covers wait one frame
 
 
 static row_t *selected_row (void) {
@@ -243,11 +242,12 @@ static int first_visible_row (void) {
     return page->selected < last ? page->selected : last;
 }
 
-static void prepare_covers (menu_t *menu) {
+/** Returns true if nothing had to be read. */
+static bool prepare_covers (menu_t *menu) {
     frame++;
     int selected = pages[current_page].selected;
     int first = first_visible_row();
-    [[maybe_unused]] bool done = load_covers(menu, selected, 0)
+    return load_covers(menu, selected, 0)
         && load_covers(menu, first, 0)
         && load_covers(menu, first + 1, 0)
         && load_covers(menu, first + 2, 0)
@@ -492,12 +492,24 @@ static void draw (menu_t *menu, surface_t *display) {
     rdpq_detach_show();
 }
 
+/** Load the page of the selected game, so that it opens at once. */
+static void prepare_page (menu_t *menu) {
+    int game = selected_game();
+    if (game < 0 || library_index_get(game)->is_disk) {
+        view_load_rom_prepare_selected(menu, NULL);
+        return;
+    }
+    path_t *path = path_init(menu->storage_prefix, "/");
+    path_push(path, library_index_text(library_index_get(game)->path));
+    view_load_rom_prepare_selected(menu, path_get(path));
+    path_free(path);
+}
+
 static void open_page (menu_t *menu) {
     for (int i = 0; i < COVER_SLOTS; i++) {
         slots[i].game = -1;
     }
     cover_pack_open(menu->storage_prefix);
-    just_opened = true;
     free(played);
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
     if (!played) {
@@ -524,11 +536,13 @@ void view_discover_display (menu_t *menu, surface_t *display) {
     if (!played) {
         return;
     }
-    if (!process(menu) && !just_opened) {
-        prepare_covers(menu);
-    }
-    just_opened = false;
+    bool moved = process(menu);
     draw(menu, display);
+    if (menu->next_mode != menu->mode) {
+        view_load_rom_prepare_selected(menu, NULL);
+    } else if (!moved && prepare_covers(menu)) {
+        prepare_page(menu);
+    }
 }
 
 void view_discover_deinit (menu_t *menu) {
