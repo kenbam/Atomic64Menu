@@ -98,6 +98,11 @@ fn button(name: &str) -> u32 {
             "CU" => 1 << 11,
             "RT" => 1 << 12,
             "LT" => 1 << 13,
+            // The stick
+            "SR" => 80 << 16,
+            "SL" => (-80i8 as u8 as u32) << 16,
+            "SU" => 80 << 24,
+            "SD" => (-80i8 as u8 as u32) << 24,
             _ => panic!("unknown button {n}"),
         })
         .sum()
