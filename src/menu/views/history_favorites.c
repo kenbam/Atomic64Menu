@@ -5,6 +5,7 @@
 #include "../bookkeeping.h"
 #include "../fonts.h"
 #include "../game_name.h"
+#include "../favorites.h"
 #include "../library_index.h"
 #include "../playtime.h"
 #include "../sound.h"
@@ -253,6 +254,8 @@ static void process(menu_t *menu) {
     } else if (tab == TAB_FAVORITES && menu->actions.options && selected >= 0) {
         confirm_remove = true;
         sound_play_effect(SFX_SETTING);
+    } else if (menu->actions.options && selected >= 0) {
+        favorites_toggle(menu, games[selected].path);
     }
 }
 
@@ -292,7 +295,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
 static void draw(menu_t *menu, surface_t *display) {
     static const char *empty[TAB_COUNT] = {
         "Games you start appear here.",
-        "No favorites yet.\n\nOpen a game, press R and choose Add to favorites.",
+        "No favorites yet.\n\nPress R on a game in any list to add it.",
         "Games you have played appear here, the most played first.",
     };
 
@@ -317,7 +320,8 @@ static void draw(menu_t *menu, surface_t *display) {
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "Start: Search, settings\n%s",
-        tab == TAB_FAVORITES && selected >= 0 ? "R: Remove..." : ""
+        selected < 0 ? "" : tab == TAB_FAVORITES ? "R: Remove..."
+            : favorites_has(menu, games[selected].path) ? "R: Remove favorite" : "R: Add to favorites"
     );
     ui_components_actions_bar_clock_draw(menu->current_time);
     start_menu_draw();
