@@ -75,10 +75,10 @@ typedef struct {
     /** @brief Players chosen for "Tonight" in Discover, 0 for the number of controllers. Forgotten at power off. */
     int tonight_players;
 
-    /** @brief UI theme preset (see ui_components_theme_name()) */
+    /** @brief Number of the look (see look_name()), 0 for Classic */
     int look;
 
-    /** @brief Color theme of the Classic look */
+    /** @brief Color theme of the Classic look (see ui_components_theme_name()) */
     int ui_theme;
 
     /** @brief Draw semi-transparent panel behind main content text areas */

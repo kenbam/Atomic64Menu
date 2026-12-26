@@ -61,7 +61,6 @@ static int count_chars(const char *text) {
     return count;
 }
 
-/** Shorten the text so that the note fits behind it. The start of a name is enough to know the game, not the version. */
 static int count_chars_until (const char *text, int length) {
     int count = 0;
     for (int i = 0; i < length; i++) {
@@ -70,6 +69,7 @@ static int count_chars_until (const char *text, int length) {
     return count;
 }
 
+/** Shorten the text so that the note fits behind it. The start of a name is enough to know the game, not the version. */
 static void make_room_for_note(list_row_t *row, int max_chars) {
     int room = max_chars - count_chars(row->note) - 3;
     if (!row->note[0] || room < max_chars / 2 || (!look_is_active() && count_chars(row->text) <= room + 1)) {
