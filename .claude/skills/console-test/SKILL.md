@@ -46,6 +46,7 @@ It stops when a game is loaded, because the memory belongs to the game then.
 - Never write the firmware of the SC64. Ask first before changing files on its card.
 - Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
   `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
+- Run a new script in the emulator first and look at every picture: one pressed `A` in a 3D view that was still open, and started a game.
 - Back up a Controller Pak before a test writes to it.
 - `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.
 - Git Bash turns `/menu/x` into a Windows path. Set `MSYS_NO_PATHCONV=1` before `sc64deployer sd`.

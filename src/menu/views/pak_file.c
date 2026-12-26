@@ -153,7 +153,7 @@ static void draw (surface_t *d) {
 
     pak_ui_contents_draw(&contents, -1);
     if (contents.count == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "There are no saves in this file.");
+        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "There are no saves on this pak.");
     }
 
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back", can_write() ? "A: Put on the Controller Pak" : "");
