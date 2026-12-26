@@ -40,6 +40,7 @@
 #define FOLDER_COVERS   (4)
 #define SCROLLBAR_WIDTH (5)
 #define NAME_LINE       RGBA32(0x70, 0x70, 0x70, 0xFF)
+#define EMPTY_LINE      RGBA32(0x80, 0x80, 0x80, 0x70)  // Weak on dark and on light grounds
 #define CAPTION_Y       (VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + 2)
 #define GRID_X          (VISIBLE_AREA_X0 + 3)
 #define GRID_Y          (CAPTION_Y + 22)
@@ -707,7 +708,11 @@ static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
             canvas_blend(tile.x, tile.y, tile.x + tile.width, tile.y + tile.height, RGBA32(0x00, 0x00, 0x00, 0xB0));
         }
     } else if (waits) {
-        draw_border(tile.x, tile.y, tile.x + tile.width, tile.y + tile.height, 1, NAME_LINE);
+        int x1 = tile.x + tile.width, y1 = tile.y + tile.height;
+        canvas_blend(tile.x, tile.y, x1, tile.y + 1, EMPTY_LINE);
+        canvas_blend(tile.x, y1 - 1, x1, y1, EMPTY_LINE);
+        canvas_blend(tile.x, tile.y + 1, tile.x + 1, y1 - 1, EMPTY_LINE);
+        canvas_blend(x1 - 1, tile.y + 1, x1, y1 - 1, EMPTY_LINE);
     } else {
         char kind[8];
         get_kind(list, index, kind, sizeof(kind));
