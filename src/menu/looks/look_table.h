@@ -56,6 +56,7 @@ typedef struct {
     float turn;             /**< 1 when the selection has just changed, then to 0 */
     float kick;             /**< Up or down with the movement of the list */
     bool is_folder;
+    bool is_favorite;       /**< Only known on the page of a game */
 } look_art_t;
 
 typedef enum {

@@ -61,14 +61,14 @@ static float art_width (const box_t *place, const surface_t *cover) {
     return cover && place->h ? fminf(place->w, (float)place->h * cover->width / cover->height) : place->w;
 }
 
-static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
+static void draw_art (const box_t *place, int game, const char *name, bool is_folder, bool is_favorite, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
     }
     cover = cover ? cover : look_cover(game);
     float width = art_width(place, cover);
     look_active->art(&(look_art_t) {
-        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder,
+        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .is_favorite = is_favorite,
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
     }, screen);
 }
@@ -196,7 +196,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     last_selected = selected;
 
     if (look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
+        draw_art(&look->list_art, now->game, now->text, now->is_folder, false, NULL, LOOK_LIST);
     }
     clip_to_list();
     if (!look->row && look->selection) {
@@ -232,7 +232,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     canvas_reset_clip();
 
     if (!look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
+        draw_art(&look->list_art, now->game, now->text, now->is_folder, false, NULL, LOOK_LIST);
     }
     draw_about_panel(&look->list_about);
     if (now->game >= 0) {
@@ -320,7 +320,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
         hook = library_index_text(info->hook);
     }
     step_motion(game->game, 1);
-    draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
+    draw_art(&look->game_art, game->game, game->title, false, game->is_favorite, game->art, LOOK_GAME);
     draw_about_panel(&look->game_about);
     const box_t *big = &look->game_title;
     if (big->w) {
