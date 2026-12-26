@@ -441,7 +441,7 @@ static const char *format_rom_destination_market (rom_destination_type_t market_
         case MARKET_ITALIAN: return "Italian";
         case MARKET_JAPANESE: return "Japanese";
         case MARKET_KOREAN: return "Korean";
-        case MARKET_CANADIAN: return "Canadaian (English & French)";
+        case MARKET_CANADIAN: return "Canadian (English & French)";
         case MARKET_SPANISH: return "Spanish";
         case MARKET_AUSTRALIAN: return "Australian (English)";
         case MARKET_SCANDINAVIAN: return "Scandinavian";
@@ -776,16 +776,16 @@ static void start_with_disk (menu_t *menu) {
 }
 
 static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
-    { .text = "Set Save Type", .submenu = &set_save_type_context_menu },
-    { .text = "Set TV Type", .submenu = &set_tv_type_context_menu },
-#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = "Set ROM to autoload", .action = set_autoload_type },
-#endif
-    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu },
-    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
-    { .text = "Open Manual", .action = open_manual },
     { .text = "Add to favorites", .action = add_favorite },
+    { .text = "Open manual", .action = open_manual },
+    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
+    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu },
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+    { .text = "Start with the console", .action = set_autoload_type },
+#endif
+    { .text = "TV type", .submenu = &set_tv_type_context_menu },
+    { .text = "Save type", .submenu = &set_save_type_context_menu },
+    { .text = "CIC type", .submenu = &set_cic_type_context_menu },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
