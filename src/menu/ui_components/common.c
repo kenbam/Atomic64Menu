@@ -642,6 +642,14 @@ void ui_components_messagebox_draw (char *fmt, ...) {
     rdpq_paragraph_free(paragraph);
 }
 
+void ui_components_messagebox_show (char *text) {
+    surface_t *display = display_get();
+    rdpq_attach(display, NULL);
+    ui_components_background_draw();
+    ui_components_messagebox_draw("%s", text);
+    rdpq_detach_show();
+}
+
 ui_region_t ui_components_content_region_get(bool tabbed, int top_padding, int bottom_padding) {
     int x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
     int y = VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL;

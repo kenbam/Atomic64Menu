@@ -221,6 +221,9 @@ char *ui_components_text_escape(const char *text);
  */
 void ui_components_messagebox_draw(char *fmt, ...);
 
+/** @brief Show a frame with only a message, before work that takes seconds. */
+void ui_components_messagebox_show(char *text);
+
 /**
  * @brief Get the main content region for a screen.
  *

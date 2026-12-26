@@ -285,6 +285,7 @@ static bool resolve_bookkeeping_rom_path(menu_t *menu, bookkeeping_item_t *item)
         return false;
     }
 
+    ui_components_messagebox_show("Looking for the game on the SD card...");
     if (!rom_info_resolve_stable_id_path(menu->storage_prefix, item->game_id, current_path, resolved_path, sizeof(resolved_path))) {
         return false;
     }

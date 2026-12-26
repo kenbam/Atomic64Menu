@@ -15,6 +15,7 @@
 #include <libdragon.h>
 
 #include "boot/cic.h"
+#include "library_index.h"
 #include "menu_paths.h"
 #include "rom_info.h"
 #include "rom_metadata.h"
@@ -1166,6 +1167,24 @@ void rom_info_forget_missing (void) {
     memset(rom_missing_ids, 0, sizeof(rom_missing_ids));
 }
 
+/** Most games that moved are in the library index, which is in memory. */
+static bool rom_identity_find_in_library(const char *storage_prefix, const char *game_id, char *out, size_t out_len) {
+    const char *check_code = strrchr(game_id, '-');
+    int game = library_index_find("", check_code ? strtoull(check_code + 1, NULL, 16) : 0);
+    if (game < 0) {
+        return false;
+    }
+    char found_id[ROM_STABLE_ID_LENGTH];
+    path_t *path = path_init(storage_prefix, "/");
+    path_push(path, library_index_text(library_index_get(game)->path));
+    bool found = rom_info_get_stable_id_for_path(path_get(path), found_id, sizeof(found_id)) && strcmp(found_id, game_id) == 0;
+    if (found) {
+        snprintf(out, out_len, "%s", path_get(path));
+    }
+    path_free(path);
+    return found;
+}
+
 bool rom_info_resolve_stable_id_path(
     const char *storage_prefix,
     const char *game_id,
@@ -1210,6 +1229,11 @@ bool rom_info_resolve_stable_id_path(
         if (strcmp(rom_missing_ids[i], game_id) == 0) {
             return false;
         }
+    }
+
+    if (rom_identity_find_in_library(storage_prefix, game_id, out, out_len)) {
+        rom_resolved_path_cache_alloc(game_id, out);
+        return true;
     }
 
     path_t *root = path_init(storage_prefix, "/");

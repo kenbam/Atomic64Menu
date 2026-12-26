@@ -102,6 +102,7 @@ static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
         return false;
     }
 
+    ui_components_messagebox_show("Looking for the game on the SD card...");
     if (!rom_info_resolve_stable_id_path(menu->storage_prefix, entry->game_id, entry->path, resolved_path, sizeof(resolved_path))) {
         return false;
     }
