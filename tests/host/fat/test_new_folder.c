@@ -32,6 +32,7 @@ static bool is_memory_expanded (void) { return true; }
 
 typedef struct {
     LBA_t sector;
+    bool is_empty;
     uint8_t before[SECTOR];
 } write_t;
 
@@ -76,6 +77,7 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
             }
             CHECK(writes < WRITES_MAX);
             record[writes].sector = sector + i;
+            record[writes].is_empty = is_empty(buffer + i * SECTOR);
             memcpy(record[writes].before, target, SECTOR);
             if (writes++ == fail_at) {
                 return RES_ERROR;
@@ -146,6 +148,16 @@ static FRESULT make (const char *path, bool collect, int cut, int fail) {
     return result;
 }
 
+/** The next try, in the same record, so that restore_card() goes back to the start. */
+static bool make_again (const char *path, bool collect) {
+    turn_on();
+    fail_at = -1;
+    recording = true;
+    FRESULT result = collect ? (sector_cache_make_directory(path) ? FR_OK : FR_DISK_ERR) : f_mkdir(path);
+    recording = false;
+    return result == FR_OK || result == FR_EXIST;
+}
+
 static void check_is_empty (const char *path) {
     DIR dir;
     FILINFO info;
@@ -161,6 +173,56 @@ static void check_cache (void) {
         CHECK(disk_read(0, buffer, record[i].sector, 1) == RES_OK);
         CHECK(memcmp(buffer, card + record[i].sector * SECTOR, SECTOR) == 0);
     }
+}
+
+/** Empty sectors in a row are written together. */
+static int count_commands (void) {
+    int expected = 0;
+    for (int i = 0, run = 0; i < writes; i++) {
+        bool goes_on = run > 0 && record[i].is_empty && record[i].sector == record[i - 1].sector + 1;
+        run = !record[i].is_empty ? 0 : goes_on ? run + 1 : 1;
+        expected += run % COMMAND_SECTORS == (run ? 1 : 0);
+    }
+    return expected;
+}
+
+/** Add files until the next entry needs another cluster. */
+static void fill_folder (const char *folder) {
+    cut_at = fail_at = -1;
+    for (int i = 0;; i++) {
+        DWORD before, after;
+        FATFS *mounted;
+        FIL file;
+        char path[80];
+        snprintf(path, sizeof(path), "%s/%d", folder, i);
+        CHECK(f_getfree("", &before, &mounted) == FR_OK);
+        writes = 0;
+        recording = true;
+        CHECK(f_open(&file, path, FA_WRITE | FA_CREATE_NEW) == FR_OK && f_close(&file) == FR_OK);
+        recording = false;
+        CHECK(f_getfree("", &after, &mounted) == FR_OK);
+        if (after != before) {
+            restore_card();     // One too many
+            turn_on();
+            return;
+        }
+    }
+}
+
+/** FatFs doesn't look at errors of the second FAT, and what was collected can be written together with it. */
+static void test_ignored_error (void) {
+    turn_on();
+    LBA_t sector = fs.fatbase + fs.fsize - 1;
+    CHECK(disk_read(0, fs.win, sector, 1) == RES_OK && is_empty(fs.win));
+    fs.winsect = sector;
+    fs.wflag = 1;
+    writes = 0;
+    cut_at = -1;
+    fail_at = 0;
+    recording = true;
+    CHECK(!sector_cache_make_directory("/other"));
+    recording = false;
+    restore_card();
 }
 
 static void test (const char *path) {
@@ -179,19 +241,21 @@ static void test (const char *path) {
     for (int i = 0; i < total; i++) {
         CHECK(record[i].sector == order[i]);
     }
-    CHECK(commands == single - fs.csize + (fs.csize + COMMAND_SECTORS - 1) / COMMAND_SECTORS
-        || commands == single - (fs.csize - 1) + (fs.csize - 1 + COMMAND_SECTORS - 1) / COMMAND_SECTORS);
+    CHECK(commands == count_commands() && commands < single);
     check_cache();
     printf("%s: %d sectors, %d commands before, %d now\n", situation, total, single, commands);
     restore_card();
 
     for (int step = 0; step < total; step++) {
-        CHECK(make(path, false, step, -1) != FR_OK && writes == step);
+        FRESULT plain = make(path, false, step, -1);
+        CHECK(writes == step);
         for (int i = 0; i < step; i++) {
             memcpy(after[i], card + order[i] * SECTOR, SECTOR);
         }
         restore_card();
-        CHECK(make(path, true, step, -1) != FR_OK && writes == step);
+        // FatFs doesn't look at errors of the second FAT.
+        FRESULT result = make(path, true, step, -1);
+        CHECK((result == FR_OK) == (plain == FR_OK) && writes == step);
         for (int i = 0; i < step; i++) {
             CHECK(record[i].sector == order[i] && memcmp(after[i], card + order[i] * SECTOR, SECTOR) == 0);
         }
@@ -200,26 +264,22 @@ static void test (const char *path) {
 
     for (int step = 0; step < total; step++) {
         FRESULT plain = make(path, false, -1, step);
+        bool plain_again = make_again(path, false);
         restore_card();
         FRESULT result = make(path, true, -1, step);
-        // FatFs doesn't look at errors of the second FAT.
         CHECK((result == FR_OK) == (plain == FR_OK));
         check_cache();
-        int kept = writes;
         turn_on();
-        if (f_stat(path, NULL) == FR_OK) {
+        if (result == FR_OK || f_stat(path, NULL) == FR_OK) {
             check_is_empty(path);
-        } else {
-            CHECK(result != FR_OK);
         }
-        // The next try goes on in the same record, to restore all of it.
-        recording = true;
-        fail_at = -1;
-        bool made = sector_cache_make_directory(path);
-        recording = false;
-        CHECK(made && writes >= kept);
-        turn_on();
-        check_is_empty(path);
+        // Half of an entry on exFAT is beyond FatFs.
+        bool again = make_again(path, true);
+        CHECK(again == plain_again && (again || fs.fs_type == FS_EXFAT));
+        if (again) {
+            turn_on();
+            check_is_empty(path);
+        }
         restore_card();
     }
 }
@@ -251,6 +311,7 @@ int main (void) {
     // FAT32 has at least 65525 clusters. They can't be larger than 64 KB, those of exFAT can.
     static const struct { const char *name; BYTE format; uint32_t megabytes, cluster; } cards[] = {
         { "FAT32", FM_FAT32, 2200, 32 * 1024 }, { "FAT32", FM_FAT32, 4400, 64 * 1024 },
+        { "FAT32", FM_FAT32, 300, 4 * 1024 }, { "exFAT", FM_EXFAT, 256, 4 * 1024 },
         { "exFAT", FM_EXFAT, 256, 32 * 1024 }, { "exFAT", FM_EXFAT, 256, 128 * 1024 },
     };
     static const char *paths[] = { "/pak", "/menu/Backups with a long name.folder" };
@@ -260,6 +321,15 @@ int main (void) {
             snprintf(situation, sizeof(situation), "%s, %u KB, %s", cards[i].name, (unsigned)cards[i].cluster / 1024, paths[k]);
             prepare(cards[i].format, cards[i].cluster);
             test(paths[k]);
+        }
+        if (cards[i].cluster <= 32 * 1024) {
+            snprintf(situation, sizeof(situation), "%s, %u KB, full folder", cards[i].name, (unsigned)cards[i].cluster / 1024);
+            fill_folder("/menu");
+            fill_free_clusters();
+            test("/menu/NEW");
+        }
+        if (cards[i].format == FM_FAT32) {
+            test_ignored_error();
         }
         test_order();
     }

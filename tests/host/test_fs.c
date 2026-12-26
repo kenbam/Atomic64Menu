@@ -6,6 +6,8 @@
 #include "menu/path.c"
 #include "utils/fs.c"
 
+void sound_poll_if_low(void) {}
+
 bool sector_cache_make_directory(const char *path) {
     FRESULT result = f_mkdir(path);
     return result == FR_OK || result == FR_EXIST;

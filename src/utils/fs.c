@@ -15,6 +15,7 @@
 #include "fs.h"
 #include "../menu/path.h"
 #include "../flashcart/sector_cache.h"
+#include "../menu/sound.h"
 #include "utils.h"
 
 #define FILE_MODIFIED   (0x40)  // FA_MODIFIED, which FatFs keeps to itself
@@ -251,6 +252,7 @@ bool directory_create(char *path) {
         }
 
         if (directory[0] != '\0') {
+            sound_poll_if_low();
             if (!sector_cache_make_directory(strip_fs_prefix(directory))) {
                 error = true;
                 break;
