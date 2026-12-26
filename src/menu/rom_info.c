@@ -1446,16 +1446,16 @@ rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     return rom_config_load_ex(path, rom_info, NULL);
 }
 
-rom_err_t rom_info_read_quick (const char *path, char game_code_out[4], char title_out[21]) {
+rom_err_t rom_info_read_quick (const char *path, rom_quick_info_t *info) {
     uint8_t buf[ROM_HEADER_PREFIX_SIZE] = {0};
 
     if (!rom_info_read_header_prefix(path, buf)) {
         return ROM_ERR_LOAD_IO;
     }
 
-    memcpy(title_out, &buf[0x20], 20);
-    title_out[20] = '\0';
-    memcpy(game_code_out, &buf[0x3B], 4);
-
+    *info = (rom_quick_info_t) {0};
+    memcpy(&info->check_code, &buf[0x10], sizeof(info->check_code));
+    memcpy(info->title, &buf[0x20], sizeof(info->title) - 1);
+    memcpy(info->game_code, &buf[0x3B], sizeof(info->game_code));
     return ROM_OK;
 }

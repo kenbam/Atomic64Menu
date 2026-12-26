@@ -2671,11 +2671,11 @@ static void process (menu_t *menu) {
 
     int scroll_speed = menu->actions.go_fast ? 10 : 1;
     bool moved_selection = false;
-    bool use_playlist_grid = browser_grid_is_enabled(menu);
+    bool use_grid = browser_grid_is_enabled(menu);
 
     if (menu->browser.entries > 1) {
         bool moved = false;
-        if (use_playlist_grid) {
+        if (use_grid) {
             const int grid_cols = 4;
             const int page_size = 12;
             if (menu->actions.go_up) {
@@ -2714,7 +2714,7 @@ static void process (menu_t *menu) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    if (menu->actions.toggle_view && menu->browser.playlist && menu->browser.picker == BROWSER_PICKER_NONE) {
+    if (menu->actions.toggle_view && !menu->browser.archive && menu->browser.picker == BROWSER_PICKER_NONE) {
         bool currently_grid = browser_grid_is_enabled(menu);
         browser_grid_set_override(currently_grid ? 0 : 1);
         browser_grid_clear();
@@ -2826,10 +2826,10 @@ static void process (menu_t *menu) {
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
         sound_play_effect(SFX_SETTING);
-    } else if (!use_playlist_grid && menu->actions.go_right) {
+    } else if (!use_grid && menu->actions.go_right) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
-    } else if (!use_playlist_grid && menu->actions.go_left) {
+    } else if (!use_grid && menu->actions.go_left) {
         menu->next_mode = MENU_MODE_PLAYTIME;
         sound_play_effect(SFX_CURSOR);
     }
@@ -2844,7 +2844,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
-    bool use_playlist_grid = browser_grid_is_enabled(menu);
+    bool use_grid = browser_grid_is_enabled(menu);
 
     if (browser_search_is_active()) {
         browser_search_draw(menu);
@@ -2852,7 +2852,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_set_file_list_top_inset(0);
 
-    if (!browser_search_is_active() && use_playlist_grid) {
+    if (!browser_search_is_active() && use_grid) {
         browser_grid_draw(menu);
     } else if (!browser_search_is_active()) {
         ui_components_set_file_list_last_played_context(&menu->playtime, menu->current_time);
@@ -2909,28 +2909,18 @@ static void draw (menu_t *menu, surface_t *d) {
             browser_sort_mode_string(menu)
         );
     } else {
-        if (menu->browser.playlist) {
-            ui_components_actions_bar_text_draw(
-                STL_DEFAULT,
-                ALIGN_RIGHT, VALIGN_TOP,
-                "^%02XStart: Settings^00 | ^%02XZ+C◀: Grid/List^00\n"
-                "^%02XR: Options^00 | Sort:%s",
-                menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
-                STL_DEFAULT,
-                menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
-                browser_sort_mode_string(menu)
-            );
-        } else {
-            ui_components_actions_bar_text_draw(
-                STL_DEFAULT,
-                ALIGN_RIGHT, VALIGN_TOP,
-                "^%02XStart: Settings^00\n"
-                "^%02XR: Options^00 | Sort:%s",
-                menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
-                menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT,
-                browser_sort_mode_string(menu)
-            );
-        }
+        int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
+        const char *view = (menu->browser.archive || menu->browser.picker != BROWSER_PICKER_NONE) ? "" : use_grid ? " | Z+C◀: List" : " | Z+C◀: Grid";
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT,
+            ALIGN_RIGHT, VALIGN_TOP,
+            "^%02XStart: Settings^00%s\n"
+            "^%02XR: Options^00 | Sort:%s",
+            entry_style,
+            view,
+            entry_style,
+            browser_sort_mode_string(menu)
+        );
     }
 
     if (menu->current_time >= 0) {
@@ -2938,16 +2928,18 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Scroll | ◀ ▶ Tabs\n"
+            "%s\n"
             "%s",
+            use_grid ? "" : "◀ ▶ Tabs",
             format_clock_12h(menu->current_time, datetime, sizeof(datetime))
         );
     } else {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "C-▼▲ Scroll | ◀ ▶ Tabs\n"
-            "\n"
+            "%s\n"
+            "\n",
+            use_grid ? "" : "◀ ▶ Tabs"
         );
     }
 

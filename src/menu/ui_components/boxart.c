@@ -18,6 +18,7 @@
 #include "../native_image.h"
 #include "../path.h"
 #include "../png_decoder.h"
+#include "../rom_metadata.h"
 #include "../ui_components.h"
 #include "constants.h"
 #include "utils/fs.h"
@@ -193,7 +194,14 @@ static char *homebrew_directory (const char *storage_prefix, const char *rom_tit
 }
 
 /** Returns a new string, or NULL when the game has no image directory. */
-static char *resolve_directory (const char *storage_prefix, const char *game_code, const char *rom_title) {
+static char *resolve_directory (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title) {
+    path_t *own = check_code ? rom_metadata_own_directory(storage_prefix, check_code) : NULL;
+    if (own) {
+        char *directory = strdup(path_get(own));
+        path_free(own);
+        return directory;
+    }
+
     if (game_code[1] == 'E' && game_code[2] == 'D') {
         return homebrew_directory(storage_prefix, rom_title);
     }
@@ -317,19 +325,20 @@ void ui_components_boxart_poll (void) {
  * @brief Find the image of a game and start loading it.
  *
  * @param storage_prefix The storage prefix (e.g., SD card root).
+ * @param check_code Check code of the ROM, for one with its own directory. 0 for a disk.
  * @param game_code The 4-character game code.
  * @param rom_title Title of the ROM, only used for homebrew (may be NULL).
  * @param current_image_view Which image to show.
  * @return The component, or NULL when there is no such image.
  */
-component_boxart_t *ui_components_boxart_init (const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view) {
+component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view) {
     if (!thumbnail_directory) {
         path_t *path = path_init(storage_prefix, MENU_DIR_CACHE_THUMBS);
         thumbnail_directory = strdup(path_get(path));
         path_free(path);
     }
 
-    char *directory = resolve_directory(storage_prefix, game_code, rom_title);
+    char *directory = resolve_directory(storage_prefix, check_code, game_code, rom_title);
     if (!directory) {
         return NULL;
     }

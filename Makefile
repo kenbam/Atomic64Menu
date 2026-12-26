@@ -55,6 +55,7 @@ SRCS = \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
 	menu/combo_disk_flow.c \
+	menu/cover_pack.c \
 	menu/datel_codes.c \
 	menu/disk_pairing.c \
 	menu/disk_info.c \

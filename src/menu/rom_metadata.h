@@ -13,11 +13,20 @@
 #include "rom_info.h"
 
 /**
+ * @brief Find the directory for one exact ROM, for hacks and conversions that share the game code of another game.
+ *
+ * @param storage_prefix The storage prefix (e.g., SD card root).
+ * @param check_code The check code in the ROM header.
+ * @return Path of menu/metadata/rom/<16 hex digits> for the caller to free, or NULL if there is none.
+ */
+path_t *rom_metadata_own_directory(const char *storage_prefix, uint64_t check_code);
+
+/**
  * @brief Load ROM metadata from the curated metadata directory tree.
  *
  * Resolves the metadata directory for the ROM's game code and loads
- * metadata.ini fields and associated text files.  Tries the region-specific
- * subdirectory first, then falls back to the region-agnostic parent.
+ * metadata.ini fields and associated text files.  Tries the directory of this exact
+ * ROM first, then the region-specific one, then the region-agnostic parent.
  *
  * @param rom_path          Path to the ROM file (used to derive storage prefix)
  * @param rom_info          ROM info structure whose metadata fields are populated

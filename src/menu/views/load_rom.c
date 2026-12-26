@@ -267,7 +267,12 @@ static void scan_metadata_images(menu_t *menu) {
     bool dir_exists = (path != NULL) &&
         resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path));
 
-    if (dir_exists) {
+    path_t *own = rom_metadata_own_directory(menu->storage_prefix, menu->load.rom_info.check_code);
+    if (own) {
+        path_free(path);
+        path = own;
+        dir_exists = true;
+    } else if (dir_exists) {
         path_push(path, game_code_path);
     }
 
@@ -348,6 +353,7 @@ static void retry_boxart_load (menu_t *menu) {
 
     boxart = ui_components_boxart_init(
         menu->storage_prefix,
+        menu->load.rom_info.check_code,
         menu->load.rom_info.game_code,
         menu->load.rom_info.title,
         metadata_image_filename_cache[current_metadata_image_index]
@@ -754,6 +760,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
         if (metadata_image_available[new_metadata_image_index]) {
             component_boxart_t *new_boxart = ui_components_boxart_init(
                 menu->storage_prefix,
+                menu->load.rom_info.check_code,
                 menu->load.rom_info.game_code,
                 menu->load.rom_info.title,
                 metadata_image_filename_cache[new_metadata_image_index]
@@ -1689,6 +1696,7 @@ static void deferred_init_tick(menu_t *menu) {
         case 2:
             boxart = ui_components_boxart_init(
                 menu->storage_prefix,
+                menu->load.rom_info.check_code,
                 menu->load.rom_info.game_code,
                 menu->load.rom_info.title,
                 IMAGE_BOXART_FRONT

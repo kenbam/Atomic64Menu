@@ -392,7 +392,7 @@ typedef struct {
  * @param current_image_view Current image view type.
  * @return Pointer to the initialized box art component, or NULL when there is no image.
  */
-component_boxart_t *ui_components_boxart_init(const char *storage_prefix, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
 
 /**
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.

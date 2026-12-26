@@ -808,6 +808,7 @@ static bool attract_load_feature(menu_t *menu, screensaver_attract_state_t *stat
 
     component_boxart_t *boxart = ui_components_boxart_init(
         menu->storage_prefix,
+        rom_info.check_code,
         rom_info.game_code,
         rom_info.title,
         IMAGE_BOXART_FRONT
