@@ -8,9 +8,11 @@ import subprocess
 import sys
 import zlib
 
+from save_file import save_file
+
 STATE_FILE = 'menu/setup.json'
 # Nothing else on the card is ever written.
-ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|sc64menu-before\.n64)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
+ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|boxes\.pack|sc64menu-before\.n64)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
 FILE_SYSTEMS = ('fat', 'fat32', 'vfat', 'msdos', 'exfat', 'fuseblk')    # fuseblk can be exFAT on Linux
 RESERVE = 32 * 1024 * 1024      # Left free for saves and the menu's own files
 
@@ -68,16 +70,7 @@ class SetupCard:
             return
         path = self.path(relative)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        try:
-            with open(path + '.tmp', 'wb') as f:
-                f.write(data)
-            os.replace(path + '.tmp', path)
-        except OSError:
-            try:
-                os.remove(path + '.tmp')
-            except OSError:
-                pass
-            raise
+        save_file(path, data)
 
     def save_state(self):
         self.put(STATE_FILE, json.dumps(self.state, separators=(',', ':'), sort_keys=True).encode())

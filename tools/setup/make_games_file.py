@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from games import FACTS, HERE, TEXTS     # noqa: E402
 
 NUMBERS = ('year', 'age')
+CHECK_CODE = re.compile(r'rom[/\\](?=[0-9A-Fa-f]{16}$)')    # The folder of one exact ROM
 ONLY_THIS_CARD = re.compile(r'\b(on|of) (this|the|your|my) card\b|\bis on here\b|[A-Za-z]:\\|\bsd:/', re.I)
 
 
@@ -42,7 +43,7 @@ def read_game(folder):
 
 
 def by_region(code):
-    return ('EUPAJ'.find(code[3]) % 99, code)
+    return ('EUPAJ'.find(code[3]) % 99 if len(code) == 4 else 99, code)
 
 
 def group(games):
@@ -74,8 +75,9 @@ def main():
     root, games = sys.argv[1], {}
     for folder, folders, names in os.walk(root):
         folders.sort()
-        code = os.path.relpath(folder, root).replace(os.sep, '')
-        if len(code) == 4 and code.isalnum() and 'metadata.ini' in names:
+        relative = os.path.relpath(folder, root)
+        code = CHECK_CODE.sub('', relative).upper() if CHECK_CODE.match(relative) else relative.replace(os.sep, '')
+        if (len(code) == 4 and code.isalnum() or CHECK_CODE.match(relative)) and 'metadata.ini' in names:
             game = read_game(folder)
             if game.get('name'):
                 games[code] = game

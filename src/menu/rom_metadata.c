@@ -34,9 +34,8 @@ static void metadata_copy_if_empty (char *destination, size_t destination_length
     snprintf(destination, destination_length, "%s", source);
 }
 
-/** Returns false if there is no such file. */
-static bool read_text_file_to_buffer (const char *path, char *buffer, size_t buffer_length) {
-    FILE *file = fopen(path, "rb");
+/** Reads and closes the file. Returns false if there is none. */
+static bool read_text_file (FILE *file, char *buffer, size_t buffer_length) {
     if (file == NULL) {
         return false;
     }
@@ -85,18 +84,16 @@ static const text_field_t text_fields[] = {
 #define TEXT_LONG_DESC      (0)
 #define TEXT_DESCRIPTION    (1)
 
-typedef enum { STAGE_INI, STAGE_PACK, STAGE_TEXTS } loader_stage_t;
-
 struct rom_metadata_loader_s {
-    path_t *directory;
     rom_info_t *rom_info;
-    path_t *game_directory;     // Comes after the directory of this exact ROM
-    game_texts_t *pack;         // The same directory in the pack
-    loader_stage_t stage;       // In the current directory
-    bool ini_loaded;
-    bool region_directory;      // The parent is for all regions
-    int next;                   // Next text to read
+    char prefix[16];
+    game_texts_place_t place;
+    char directory[GAME_TEXTS_PATH_SIZE];   // Of the current place, or empty
+    game_texts_t *pack;                     // Of the current place, or NULL
+    enum { STAGE_OPEN, STAGE_INI, STAGE_TEXTS } stage;
+    int next;                               // Next text to read
     bool may_be_file[TEXT_FIELD_COUNT];     // Otherwise it can only be in the pack
+    bool found[TEXT_FIELD_COUNT];           // An empty file means that there is no text
     char files[TEXT_FIELD_COUNT][128];
 };
 
@@ -473,42 +470,27 @@ static void read_ini_line (rom_metadata_loader_t *loader, ini_section_t *section
     }
 }
 
-/** What is in the directory comes first. The pack only adds what is missing. */
-static void load_metadata_file (rom_metadata_loader_t *loader) {
-    memset(loader->files, 0, sizeof(loader->files));
-    path_t *path = path_clone_push(loader->directory, "metadata.ini");
-    FILE *file = fopen(path_get(path), "rb");
-    path_free(path);
-    if (!file) {
-        return;
-    }
-    loader->ini_loaded = true;
-    ini_section_t section = {0};
-    char line[512];
-    while (fgets(line, sizeof(line), file) != NULL) {
-        read_ini_line(loader, &section, line);
-    }
-    fclose(file);
+static FILE *open_text (const rom_metadata_loader_t *loader, const char *name) {
+    char path[GAME_TEXTS_PATH_SIZE + 128];
+    snprintf(path, sizeof(path), "%s/%s", loader->directory, name);
+    return loader->directory[0] ? fopen(path, "rb") : NULL;
 }
 
-/** The pack for this exact ROM is there from the start. */
-static void load_pack (rom_metadata_loader_t *loader) {
-    if (!loader->game_directory) {
-        const char *directory = path_get(loader->directory);
-        char prefix[16];
-        snprintf(prefix, sizeof(prefix), "%.*s", (int)(strstr(directory, ":/") - directory) + 2, directory);
-        char game_code[4];
-        memcpy(game_code, loader->rom_info->game_code, sizeof(game_code));
-        if (!loader->region_directory) {
-            game_code[3] = '\0';
-        }
-        loader->pack = game_texts_load(prefix, game_code);
+/** What is in the directory comes first. The pack only adds what is missing. */
+static void load_ini (rom_metadata_loader_t *loader) {
+    memset(loader->files, 0, sizeof(loader->files));
+    char line[512];
+    ini_section_t section = {0};
+    FILE *file = open_text(loader, "metadata.ini");
+    while (file && fgets(line, sizeof(line), file) != NULL) {
+        read_ini_line(loader, &section, line);
+    }
+    if (file) {
+        fclose(file);
     }
 
     const char *text = game_texts_get(loader->pack, "metadata.ini");
-    loader->ini_loaded = loader->ini_loaded || text;
-    ini_section_t section = {0};
-    char line[512];
+    section = (ini_section_t) {0};
     while (text && *text) {
         size_t length = strcspn(text, "\n");
         snprintf(line, sizeof(line), "%.*s", (int)length, text);
@@ -524,9 +506,13 @@ static void load_pack (rom_metadata_loader_t *loader) {
 
 /** One directory scan is cheaper than trying to open each. */
 static void find_text_files (rom_metadata_loader_t *loader) {
+    memset(loader->may_be_file, 0, sizeof(loader->may_be_file));
+    if (!loader->directory[0]) {
+        return;
+    }
     dir_listing_t *listing = malloc(sizeof(dir_listing_t));
     if (listing) {
-        dir_listing_scan(listing, path_get(loader->directory));
+        dir_listing_scan(listing, loader->directory);
     }
     for (int i = 0; i < TEXT_FIELD_COUNT; i++) {
         loader->may_be_file[i] = !listing || !listing->scanned || dir_listing_contains(listing, loader->files[i]);
@@ -534,61 +520,70 @@ static void find_text_files (rom_metadata_loader_t *loader) {
     free(listing);
 }
 
-/** Returns whether the card was read. */
-static bool read_text (rom_metadata_loader_t *loader, int index) {
-    const text_field_t *field = &text_fields[index];
-    char *buffer = (char *)loader->rom_info + field->offset;
-    if (loader->files[index][0] == '\0' || buffer[0] != '\0') {
-        return false;
-    }
-    bool found = false;
-    if (loader->may_be_file[index]) {
-        path_t *path = path_clone_push(loader->directory, loader->files[index]);
-        found = read_text_file_to_buffer(path_get(path), buffer, field->size);
-        path_free(path);
-    }
-    if (!found) {
-        const char *text = game_texts_get(loader->pack, loader->files[index]);
-        snprintf(buffer, field->size, "%s", text ? text : "");
-    }
-    return loader->may_be_file[index];
+/** Returns NULL if this text is not needed. The description has two names. */
+static char *get_text_buffer (const rom_metadata_loader_t *loader, int index) {
+    char *buffer = (char *)loader->rom_info + text_fields[index].offset;
+    bool found = loader->found[index] || ((index == TEXT_LONG_DESC || index == TEXT_DESCRIPTION) && (loader->found[TEXT_LONG_DESC] || loader->found[TEXT_DESCRIPTION]));
+    return found || buffer[0] != '\0' || loader->files[index][0] == '\0' ? NULL : buffer;
 }
 
-/** Continue with the next directory if the last one didn't say enough. */
-static bool use_next_directory (rom_metadata_loader_t *loader) {
-    const rom_info_t *rom_info = loader->rom_info;
-    bool has_primary = (rom_info->metadata.name[0] != '\0') &&
-                       (rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0');
-    if (has_primary) {
+/** Returns whether the card was read. */
+static bool read_text (rom_metadata_loader_t *loader, int index) {
+    char *buffer = get_text_buffer(loader, index);
+    if (!buffer || !loader->may_be_file[index]) {
         return false;
     }
-    if (loader->game_directory) {
-        path_free(loader->directory);
-        loader->directory = loader->game_directory;
-        loader->game_directory = NULL;
-    } else if (loader->region_directory) {
-        loader->region_directory = false;
-        path_pop(loader->directory);
-    } else {
-        return false;
-    }
-    free(loader->pack);
-    loader->pack = NULL;
-    loader->ini_loaded = false;
-    loader->stage = STAGE_INI;
+    loader->found[index] = read_text_file(open_text(loader, loader->files[index]), buffer, text_fields[index].size);
     return true;
 }
 
-static path_t *own_directory (const char *storage_prefix, uint64_t check_code) {
+static void copy_pack_texts (rom_metadata_loader_t *loader) {
+    for (int i = 0; i < TEXT_FIELD_COUNT; i++) {
+        char *buffer = get_text_buffer(loader, i);
+        const char *text = game_texts_get(loader->pack, loader->files[i]);
+        if (buffer && text) {
+            snprintf(buffer, text_fields[i].size, "%s", text);
+        }
+    }
+}
+
+/** Whether to look at another place. The player's directory may only have one text. */
+static bool needs_more (const rom_metadata_loader_t *loader) {
+    const rom_info_t *rom_info = loader->rom_info;
+    bool has_description = rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0';
+    bool is_mine = loader->place == GAME_TEXTS_MY_ROM || loader->place == GAME_TEXTS_MY_GAME;
+    return is_mine || rom_info->metadata.name[0] == '\0' || !has_description;
+}
+
+/** Find the next place with texts. After a read error there is none, because a hack would get the texts of its original. */
+static bool open_place (rom_metadata_loader_t *loader) {
+    while (loader->place < GAME_TEXTS_PLACES) {
+        if (!game_texts_open(loader->prefix, loader->rom_info->game_code, loader->rom_info->check_code, loader->place, loader->directory, &loader->pack)) {
+            return false;
+        }
+        if (loader->directory[0] || loader->pack) {
+            return true;
+        }
+        loader->place++;
+    }
+    return false;
+}
+
+static bool close_place (rom_metadata_loader_t *loader) {
+    free(loader->pack);
+    loader->pack = NULL;
+    loader->stage = STAGE_OPEN;
+    loader->next = 0;
+    bool more = needs_more(loader);
+    loader->place++;
+    return more;
+}
+
+path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_code) {
     char name[24];
     snprintf(name, sizeof(name), "rom/%016" PRIX64, check_code);
     path_t *directory = path_init(storage_prefix, MENU_DIR_METADATA);
     path_push(directory, name);
-    return directory;
-}
-
-path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_code) {
-    path_t *directory = own_directory(storage_prefix, check_code);
     if (!directory_exists(path_get(directory))) {
         path_free(directory);
         return NULL;
@@ -596,53 +591,17 @@ path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_c
     return directory;
 }
 
-/** Returns the directory for the game code, and in `own` the one of this exact ROM if it exists, on the card or in the pack. */
-static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info, path_t **own, game_texts_t **own_pack) {
-    char *full_path = path_get(rom_path);
-    char *prefix_end = full_path ? strstr(full_path, ":/") : NULL;
-    char prefix[16];
-    if (prefix_end == NULL || (size_t)(prefix_end - full_path) + 2 >= sizeof(prefix)) {
-        return NULL;
-    }
-    snprintf(prefix, sizeof(prefix), "%.*s", (int)(prefix_end - full_path) + 2, full_path);
-
-    path_t *directory = path_init(prefix, MENU_DIR_METADATA);
-    for (size_t i = 0; i < 4; i++) {
-        char component[2] = { rom_info->game_code[i], '\0' };
-        if (component[0] == '\0') {
-            path_free(directory);
-            return NULL;
-        }
-        path_push(directory, component);
-    }
-    *own_pack = game_texts_load_own(prefix, rom_info->check_code);
-    *own = *own_pack ? own_directory(prefix, rom_info->check_code) : rom_metadata_own_directory(prefix, rom_info->check_code);
-    return directory;
-}
-
 rom_metadata_loader_t *rom_metadata_loader_start (path_t *rom_path, rom_info_t *rom_info) {
-    if ((rom_path == NULL) || (rom_info == NULL)) {
-        return NULL;
-    }
-    rom_metadata_loader_t *loader = calloc(1, sizeof(rom_metadata_loader_t));
-    if (!loader) {
-        return NULL;
-    }
-    loader->rom_info = rom_info;
-    loader->region_directory = true;
-    path_t *own = NULL;
-    loader->directory = get_metadata_directory(rom_path, rom_info, &own, &loader->pack);
-    if (!loader->directory) {
+    const char *full_path = rom_path ? path_get(rom_path) : NULL;
+    const char *prefix_end = full_path ? strstr(full_path, ":/") : NULL;
+    rom_metadata_loader_t *loader = prefix_end && rom_info ? calloc(1, sizeof(rom_metadata_loader_t)) : NULL;
+    size_t length = loader ? prefix_end + 2 - full_path : 0;
+    if (!loader || length >= sizeof(loader->prefix)) {
         free(loader);
         return NULL;
     }
-    if (own) {
-        loader->game_directory = loader->directory;
-        loader->directory = own;
-    } else {
-        // Reads the directories above it into the cache, so that the next step is not all of the work.
-        directory_exists(path_get(loader->directory));
-    }
+    memcpy(loader->prefix, full_path, length);
+    loader->rom_info = rom_info;
     return loader;
 }
 
@@ -650,36 +609,29 @@ bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
     if (!loader) {
         return false;
     }
-    switch (loader->stage) {
-        case STAGE_INI:
-            load_metadata_file(loader);
-            loader->stage = STAGE_PACK;
-            return true;
-        case STAGE_PACK:
-            load_pack(loader);
-            loader->stage = STAGE_TEXTS;
-            loader->next = 0;
-            return true;
-        default:
-            break;
+    if (loader->stage == STAGE_OPEN) {
+        loader->stage = STAGE_INI;
+        return open_place(loader);
     }
-    if (loader->ini_loaded && loader->next == 0) {
+    if (loader->stage == STAGE_INI) {
+        load_ini(loader);
+        loader->stage = STAGE_TEXTS;
+        return true;
+    }
+    if (loader->next == 0) {
         find_text_files(loader);
     }
-    while (loader->ini_loaded && loader->next < TEXT_FIELD_COUNT) {
+    while (loader->next < TEXT_FIELD_COUNT) {
         if (read_text(loader, loader->next++)) {
             return true;
         }
     }
-    return use_next_directory(loader);
+    copy_pack_texts(loader);
+    return close_place(loader);
 }
 
 void rom_metadata_loader_free (rom_metadata_loader_t *loader) {
     if (loader) {
-        path_free(loader->directory);
-        if (loader->game_directory) {
-            path_free(loader->game_directory);
-        }
         free(loader->pack);
         free(loader);
     }
@@ -694,10 +646,12 @@ void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_lon
         while (rom_metadata_loader_step(loader)) {
         }
     } else {
-        do {
-            load_metadata_file(loader);
-            load_pack(loader);
-        } while (use_next_directory(loader));
+        while (open_place(loader)) {
+            load_ini(loader);
+            if (!close_place(loader)) {
+                break;
+            }
+        }
     }
     rom_metadata_loader_free(loader);
 }

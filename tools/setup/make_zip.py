@@ -11,13 +11,14 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
 import games as game_data     # noqa: E402
+from project import HOME_PAGE     # noqa: E402
 
 REPOSITORY = os.path.join(game_data.HERE, '..', '..')
 TOP = 'N64 menu'
 PLAIN = f'{TOP}/Without Python'
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
 
-START = """1. Copy your N64 games to the SD card, in any folders.
+START = f"""1. Copy your N64 games to the SD card, in any folders.
 2. With the card in the PC, open a terminal in this folder and run
 
      python setup_card.py D:
@@ -31,7 +32,7 @@ START = """1. Copy your N64 games to the SD card, in any folders.
 No Python? Copy everything in the folder "Without Python" to the card. You get the menu, the descriptions and the playlists
 that fill themselves, but no box art and no Discover.
 
-The guide: https://github.com/kenbam/N64FlashcartMenu/blob/main/docs/10_getting_started_sd.md
+The guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
 The menu, the tool and the descriptions are under the license in LICENSE.md.
 """
 
@@ -45,7 +46,7 @@ def tracked(*paths):
 def find_files():
     """Returns {path in the zip: content or path of the file}."""
     files = {f'{TOP}/START HERE.txt': START.encode(), f'{TOP}/LICENSE.md': os.path.join(REPOSITORY, 'LICENSE.md')}
-    for path in tracked('tools/setup_card.py', 'tools/setup', 'tools/covers', 'tools/library', 'tools/cheats'):
+    for path in tracked('tools/setup_card.py', 'tools/setup', 'tools/covers', 'tools/library', 'tools/cheats', 'tools/manuals'):
         if os.path.basename(path) not in ('make_zip.py', 'make_games_file.py', 'check_in_game.py', 'check_handler.py'):
             files[f'{TOP}/{path.split("/", 1)[1]}'] = os.path.join(REPOSITORY, path)
     for path in tracked('playlists/examples'):
@@ -66,7 +67,7 @@ def find_files():
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPOSITORY, 'output', 'n64-menu.zip')
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.normpath(os.path.join(REPOSITORY, 'output', 'n64-menu.zip'))
     files = find_files()
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as target:
         for name, content in sorted(files.items()):

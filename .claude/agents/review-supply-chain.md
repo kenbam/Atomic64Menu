@@ -11,6 +11,7 @@ all what runs on the computer that builds it. Report anything below that does no
 - Rust is built with `--locked`, after a separate `cargo fetch --locked`.
 - Third-party tools are built and run with `tools/emulator/jail.sh`: no network, no credentials.
 - The new version has no new owner, changed URL, or unexplained binary file.
+- `tools/setup` ships no pictures, games, cheats or system files. Pictures are fetched on the PC of the user, only after a yes, from one pinned file with a checksum, and read from the zip without unpacking it.
 - The dependency is needed. Say so if a few lines of our own code would do.
 
 Known gap: `.devcontainer/Dockerfile` installs libdragon packages without a fixed version.

@@ -1,23 +1,25 @@
-"""Box art from a folder of the user, or from the public n64-flashcart-menu-metadata project."""
-import hashlib
+"""Box art from a folder or a zip of the user, or from the release of the menu. box-art.json has the size and SHA-256 of its two files."""
+import json
 import os
 import re
 import struct
-import urllib.request
 import zipfile
 import zlib
 
+from download import fetch
+from games import MORE_REGIONS
 from make_cover_pack import read_png, resize
+from project import HOME_PAGE
 
 NAMES = ('boxart_front', 'boxart_back', 'boxart_top', 'boxart_bottom', 'boxart_left', 'boxart_right', 'gamepak_front', 'gamepak_back')
-REGIONS = 'EPJUA'
 MAX_SIDE = 158              # Larger ones are not shown, see boxart.c
 MAX_BYTES = 256 * 1024
 MAX_SOURCE_BYTES = 32 * 1024 * 1024
 
-URL = 'https://github.com/n64-tools/n64-flashcart-menu-metadata/releases/download/v0.1.0/release-metadata.zip'
-SIZE = 54252321
-SHA256 = '7387c3dc2300955a4ab0de68f7c3271071cf6e728921fe7f952ab32fcd291b5d'
+HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(HERE, 'box-art.json'), encoding='utf-8') as source:
+    DOWNLOADS = json.load(source)
+PICTURES, BOXES = 'n64-box-art.zip', 'boxes.pack'
 
 
 class PicturesError(Exception):
@@ -62,33 +64,51 @@ def shrink(path):
     return write_png(resize(rows, max(1, round(width * scale)), max(1, round(height * scale))))
 
 
-class ZipPictures:
-    """The downloaded file. It is only read, never unpacked."""
+class Pictures:
+    def find(self, folder):
+        """folder is a path in menu/metadata. Returns {name: function that returns the picture}"""
+        raise NotImplementedError
+
+    def find_game(self, code, like=None):
+        """From another region if there is no front for this one. `like` is the same game with another code."""
+        for other in filter(None, (code, like, *(code[:3] + region for region in MORE_REGIONS))):
+            found = self.find('/'.join(other))
+            if 'boxart_front' in found:
+                return found
+        return {}
+
+    def find_name(self, stem):
+        return {}
+
+
+class ZipPictures(Pictures):
+    """It is only read, never unpacked."""
 
     def __init__(self, path):
-        self.zip = zipfile.ZipFile(path)
+        try:
+            self.zip = zipfile.ZipFile(path)
+        except zipfile.BadZipFile as error:
+            raise PicturesError(f'{path} is not a zip file, or damaged.') from error
         self.entries = {entry.filename: entry for entry in self.zip.infolist()}
 
-    def find(self, code, stem):
-        """Returns {name: function that returns the picture}, from another region if there is none for this one."""
-        for region in dict.fromkeys(code[3] + REGIONS):
-            folder = 'metadata/' + '/'.join(code[:3] + region)
-            found = {name: self.entries[f'{folder}/{name}.png'] for name in NAMES if f'{folder}/{name}.png' in self.entries}
-            if 'boxart_front' in found:
-                return {name: lambda entry=entry: self.read(entry) for name, entry in found.items()}
-        return {}
+    def find(self, folder):
+        paths = {name: f'metadata/{folder}/{name}.png' for name in NAMES}
+        return {name: lambda path=path: self.read(self.entries[path]) for name, path in paths.items() if path in self.entries}
 
     def read(self, entry):
         size = None
         if entry.file_size <= MAX_BYTES:
-            data = self.zip.read(entry)
+            try:
+                data = self.zip.read(entry)
+            except zipfile.BadZipFile as error:
+                raise ValueError('damaged') from error
             size = size_of(data)
         if not size or not 0 < min(size) <= max(size) <= MAX_SIDE:
             raise ValueError('not a picture for the menu')
         return data
 
 
-class FolderPictures:
+class FolderPictures(Pictures):
     """Named like on a card (N/G/E/E/boxart_front.png), or like the ROMs (GoldenEye 007 (USA).png)."""
 
     def __init__(self, path):
@@ -99,13 +119,15 @@ class FolderPictures:
                 if name.lower().endswith('.png') and not name.startswith('.') and name[:-4] not in NAMES:
                     self.by_name.setdefault(plain(name[:-4]), os.path.join(folder, name))
 
-    def find(self, code, stem):
-        for region in dict.fromkeys(code[3] + REGIONS) if code.isalnum() else ():
-            for root in self.roots:
-                folder = os.path.join(root, *code[:3], region)
-                found = {name: os.path.join(folder, name + '.png') for name in NAMES if os.path.exists(os.path.join(folder, name + '.png'))}
-                if 'boxart_front' in found:
-                    return {name: lambda path=path: shrink(path) for name, path in found.items()}
+    def find(self, folder):
+        for root in self.roots:
+            paths = {name: os.path.join(root, *folder.split('/'), name + '.png') for name in NAMES}
+            found = {name: lambda path=path: shrink(path) for name, path in paths.items() if os.path.exists(path)}
+            if found:
+                return found
+        return {}
+
+    def find_name(self, stem):
         path = self.by_name.get(plain(stem))
         return {'boxart_front': lambda: shrink(path)} if path else {}
 
@@ -115,44 +137,21 @@ def plain(name):
     return re.sub(r'[&*/:`<>?\\|"_]', '_', name).lower()
 
 
-def check_download(path):
-    digest = hashlib.sha256()
-    with open(path, 'rb') as f:
-        while part := f.read(1 << 20):
-            digest.update(part)
-    return digest.hexdigest() == SHA256
+def size_of_download(name):
+    return DOWNLOADS['files'][name][0]
 
 
-def download(folder, progress):
+def download(name, progress):
     """Returns the path of the file. Downloads it the first time."""
-    path = os.path.join(folder, 'release-metadata.zip')
-    if os.path.exists(path):
-        if check_download(path):
-            return path
-        raise PicturesError(f'{path} is not the expected file. Delete it and start again.')
-    os.makedirs(folder, exist_ok=True)
-    try:
-        with urllib.request.urlopen(URL, timeout=30) as source, open(path + '.part', 'wb') as target:
-            done = 0
-            while part := source.read(1 << 18):
-                done += len(part)
-                if done > SIZE:
-                    break
-                target.write(part)
-                progress(done, SIZE)
-    except OSError as error:
-        raise PicturesError(f'The pictures could not be downloaded ({error}).\nDownload this file with your browser, put it in {folder}, '
-                            f'and start again:\n{URL}') from error
-    if not check_download(path + '.part'):
-        os.remove(path + '.part')
-        raise PicturesError('The download was not complete, or is not the expected file. Nothing of it was used. Please try again.')
-    os.replace(path + '.part', path)
+    size, sha256 = DOWNLOADS['files'][name]
+    path = os.path.join(HERE, 'download', name)
+    fetch(f'{HOME_PAGE}/releases/download/{DOWNLOADS["release"]}/{name}', path, size, sha256, lambda done: progress(min(done, size), size))
     return path
 
 
 def open_folder_or_zip(path):
     if os.path.isdir(path):
         return FolderPictures(path)
-    if os.path.isfile(path) and check_download(path):
+    if os.path.isfile(path):
         return ZipPictures(path)
-    raise PicturesError(f'{path} is neither a folder nor the file release-metadata.zip of version 0.1.0.')
+    raise PicturesError(f'There is no folder or zip file {path}.')

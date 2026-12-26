@@ -1,4 +1,5 @@
-PROJECT_NAME = N64FlashcartMenu
+PROJECT_NAME = menu
+MENU_NAME := $(shell sed -n "s/^NAME = '\([^']*\)'.*/\1/p" tools/setup/project.py)
 
 .DEFAULT_GOAL := all
 
@@ -83,12 +84,13 @@ SRCS = \
 	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
+	menu/game_check.c \
 	menu/game_type.c \
 	menu/time_text.c \
 	menu/hdmi.c \
-	menu/image_bands.c \
 	menu/library_check.c \
 	menu/game_texts.c \
+	menu/list_view.c \
 	menu/library_index.c \
 	menu/library_roll.c \
 	menu/looks/list_window.c \
@@ -98,7 +100,10 @@ SRCS = \
 	menu/looks/look_friday.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
+	menu/manual_cache.c \
+	menu/manual_file.c \
 	menu/manual_pages.c \
+	menu/manuals.c \
 	menu/menu.c \
 	menu/menu_files.c \
 	menu/browser_entry.c \
@@ -302,7 +307,8 @@ $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
-$(BUILD_DIR)/menu/views/credits.o: FLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
+$(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_NAME='"$(MENU_NAME)"'
+$(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 # src/flashcart/sector_cache.c and flashcart.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write
@@ -313,7 +319,7 @@ disassembly: $(BUILD_DIR)/$(PROJECT_NAME).elf
 	@$(N64_OBJDUMP) -S $< > $(BUILD_DIR)/$(PROJECT_NAME).lst
 .PHONY: disassembly
 
-$(PROJECT_NAME).z64: N64_ROM_TITLE=$(PROJECT_NAME)
+$(PROJECT_NAME).z64: N64_ROM_TITLE="$(MENU_NAME)"
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 
 $(@info $(shell mkdir -p ./$(OUTPUT_DIR) &> /dev/null))

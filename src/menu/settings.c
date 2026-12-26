@@ -1,5 +1,6 @@
 #include <libdragon.h>
 
+#include "list_view.h"
 #include "settings.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
@@ -20,7 +21,7 @@ static settings_t init = {
     .default_directory = "/",
     .use_saves_folder = true,
     .show_saves_folder = false,
-    .grid_view = false,
+    .list_view = LIST_VIEW_NOT_CHOSEN,
     .browser_sort_mode = 1,
     .browser_random_mode = 0,
     .look = 0,
@@ -98,7 +99,8 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
-    settings->grid_view = mini_get_bool(ini, "menu", "grid_view", init.grid_view);
+    // Older menus saved "grid_view", also if nobody chose it. Only the grid was surely chosen.
+    settings->list_view = mini_get_int(ini, "menu", "list_view", mini_get_bool(ini, "menu", "grid_view", false) ? LIST_VIEW_GRID : init.list_view);
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
     settings->look = mini_get_int(ini, "menu", "look", init.look);
@@ -213,7 +215,7 @@ void settings_save (settings_t *settings) {
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
-    mini_set_bool(ini, "menu", "grid_view", settings->grid_view);
+    mini_set_int(ini, "menu", "list_view", settings->list_view);
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
     mini_set_int(ini, "menu", "browser_random_mode", settings->browser_random_mode);
     mini_set_int(ini, "menu", "look", settings->look);

@@ -9,6 +9,7 @@
  */
 
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -65,6 +66,7 @@ static FILE *native_file = NULL;            // Of the first in the queue, opened
 static surface_t *native_surface = NULL;
 static async_file_t native_async;
 static bool native_reading = false;
+static bool native_failed = false;          // The card could not be read
 static int load_queue_count = 0;
 static bool decoding = false;   // The first component in the queue owns the PNG decoder
 
@@ -104,14 +106,22 @@ static void image_release (surface_t *image) {
     }
 }
 
-static surface_t *image_cache_get (const char *path) {
+static cached_image_t *image_cache_find (const char *path) {
     for (int i = 0; i < IMAGE_CACHE_SIZE; i++) {
         if (image_cache[i].path && strcmp(image_cache[i].path, path) == 0) {
-            image_cache[i].last_used = ++image_cache_clock;
-            return image_retain(image_cache[i].image);
+            return &image_cache[i];
         }
     }
     return NULL;
+}
+
+static surface_t *image_cache_get (const char *path) {
+    cached_image_t *cached = image_cache_find(path);
+    if (!cached) {
+        return NULL;
+    }
+    cached->last_used = ++image_cache_clock;
+    return image_retain(cached->image);
 }
 
 bool ui_components_boxart_forget_oldest (void) {
@@ -228,14 +238,7 @@ bool ui_components_boxart_try_later (void) {
 }
 
 /** Returns a new string, or NULL when the game has no image directory. */
-static char *resolve_directory (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title) {
-    path_t *own = check_code ? rom_metadata_own_directory(storage_prefix, check_code) : NULL;
-    if (own) {
-        char *directory = strdup(path_get(own));
-        path_free(own);
-        return directory;
-    }
-
+static char *resolve_directory (const char *storage_prefix, const char *game_code, const char *rom_title) {
     if (game_code[1] == 'E' && game_code[2] == 'D') {
         return homebrew_directory(storage_prefix, rom_title);
     }
@@ -277,14 +280,16 @@ static const char *image_file_name (file_image_type_t view) {
     }
 }
 
-/** Take the first component off the queue and give it its image. `surface` may be NULL. */
-static component_boxart_t *finish_first (surface_t *surface) {
+/** Take the first component off the queue and give it its image. `surface` is NULL after an error. */
+static component_boxart_t *finish_first (surface_t *surface, png_err_t err) {
     component_boxart_t *b = load_queue[0];
     load_queue_count--;
     memmove(&load_queue[0], &load_queue[1], load_queue_count * sizeof(load_queue[0]));
 
     b->loading = false;
     b->image = surface ? image_share(surface) : NULL;
+    b->try_again = !b->image && (native_failed || err == PNG_ERR_READ || err == PNG_ERR_OUT_OF_MEM || err == PNG_OK);
+    native_failed = false;
     if (b->image) {
         image_cache_put(b->path, b->image);
     }
@@ -294,7 +299,7 @@ static component_boxart_t *finish_first (surface_t *surface) {
 static void png_callback (png_err_t err, surface_t *surface, void *data) {
     (void)data;
     decoding = false;
-    component_boxart_t *b = finish_first(err == PNG_OK ? surface : NULL);
+    component_boxart_t *b = finish_first(err == PNG_OK ? surface : NULL, err);
 
     // Written from a later poll, so that it does not add to the time of this one.
     if (b->image && !thumbnail_save_image) {
@@ -330,6 +335,8 @@ static void free_native_surface (void) {
 static bool open_native_image (const char *path) {
     native_file = native_image_open_sidecar(path, NATIVE_SIDECAR, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface, &native_async);
     if (!native_file) {
+        native_image_error_t err = native_image_get_last_error();
+        native_failed = err == NATIVE_IMAGE_ERR_READ_HEADER_FAILED || err == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
         char *thumbnail = thumbnail_path(path);
         if (thumbnail) {
             native_file = native_image_open(thumbnail, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface, &native_async);
@@ -344,6 +351,11 @@ static background_read_state_t read_native_image (void) {
         native_surface->buffer, native_surface->height * native_surface->stride);
     background_read_state_t state = native_reading ? async_file_poll(&native_async) : BACKGROUND_READ_RUNNING;
     if (state != BACKGROUND_READ_RUNNING) {
+        if (state != BACKGROUND_READ_DONE) {
+            // Trying again doesn't help when the file is too short.
+            long size = NATIVE_IMAGE_HEADER_SIZE + native_surface->height * native_surface->stride;
+            native_failed = fseek(native_file, 0, SEEK_END) != 0 || ftell(native_file) >= size;
+        }
         close_native_file();
     }
     return state;
@@ -352,6 +364,10 @@ static background_read_state_t read_native_image (void) {
 /**
  * @brief Load the next waiting image. Call it between frames, it reads the SD card.
  */
+bool ui_components_boxart_has_room (void) {
+    return load_queue_count < LOAD_QUEUE_SIZE;
+}
+
 void ui_components_boxart_poll (void) {
     if (decoding && !png_decoder_is_busy()) {
         decoding = false;   // Another view aborted the decoder, start again
@@ -373,7 +389,7 @@ void ui_components_boxart_poll (void) {
             case BACKGROUND_READ_RUNNING:
                 return;
             case BACKGROUND_READ_DONE:
-                finish_first(native_surface);
+                finish_first(native_surface, PNG_OK);
                 native_surface = NULL;
                 return;
             default:
@@ -383,7 +399,9 @@ void ui_components_boxart_poll (void) {
         // The same image may have been queued twice.
         surface_t *cached = image_cache_get(b->path);
         if (cached) {
-            finish_first(NULL)->image = cached;
+            b = finish_first(NULL, PNG_OK);
+            b->image = cached;
+            b->try_again = false;
             return;
         }
         if (open_native_image(b->path)) {
@@ -395,8 +413,84 @@ void ui_components_boxart_poll (void) {
     if (err == PNG_OK) {
         decoding = true;
     } else if (err != PNG_ERR_BUSY) {
-        finish_first(NULL);
+        finish_first(NULL, err);
     }
+}
+
+static void set_thumbnail_directory (const char *storage_prefix) {
+    if (!thumbnail_directory) {
+        path_t *path = path_init(storage_prefix, MENU_DIR_CACHE_THUMBS);
+        thumbnail_directory = strdup(path_get(path));
+        path_free(path);
+    }
+}
+
+/**
+ * Takes over `path`, which may be NULL. Returns NULL if there is no such image.
+ *
+ * @param places 1 to look for the PNG, 2 for its .nimg.
+ */
+static component_boxart_t *start_loading (char *path, int places) {
+    component_boxart_t *b = path ? calloc(1, sizeof(component_boxart_t)) : NULL;
+    if (!b) {
+        free(path);
+        return NULL;
+    }
+    b->path = path;
+    b->image = image_cache_get(path);
+    if (b->image) {
+        return b;
+    }
+
+    file_state_t state = (places & 1) ? file_get_state(path, NULL) : FILE_MISSING;
+    bool exists = state == FILE_FOUND || ((places & 2) && native_image_sidecar_exists(path, NATIVE_SIDECAR));
+    if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
+        try_later = try_later || exists || state == FILE_ERROR;
+        free(path);
+        free(b);
+        return NULL;
+    }
+
+    b->loading = true;
+    load_queue[load_queue_count++] = b;
+    return b;
+}
+
+static component_boxart_t *load_from_directory (const char *directory, file_image_type_t view) {
+    char *path = NULL;
+    if (!directory || asprintf(&path, "%s/%s", directory, image_file_name(view)) < 0) {
+        return NULL;
+    }
+    return start_loading(path, 3);
+}
+
+component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, const char *game_path, int places) {
+    const char *name = file_basename((char *)game_path);
+    const char *ending = strrchr(name, '.');
+    if (!ending) {
+        return NULL;
+    }
+    set_thumbnail_directory(storage_prefix);
+    try_later = false;
+
+    char *path = NULL;
+    int length = ending - game_path;
+    if (places & BOXART_NEXT_TO_GAME) {
+        component_boxart_t *b = asprintf(&path, "%.*s.png", length, game_path) < 0 ? NULL : start_loading(path, places);
+        if (b) {
+            return b;
+        }
+    }
+    if (!(places & BOXART_IN_METADATA)) {
+        return NULL;
+    }
+
+    char system[8];
+    snprintf(system, sizeof(system), "%s", ending + 1);
+    for (char *c = system; *c; c++) {
+        *c = tolower((unsigned char)*c);
+    }
+    return asprintf(&path, "%s" MENU_DIR_METADATA "/%s/%.*s.png", storage_prefix, system, (int)(ending - name), name) < 0 ? NULL : start_loading(path, places >> 2);
 }
 
 /**
@@ -410,42 +504,20 @@ void ui_components_boxart_poll (void) {
  * @return The component, or NULL when there is no such image.
  */
 component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view) {
-    if (!thumbnail_directory) {
-        path_t *path = path_init(storage_prefix, MENU_DIR_CACHE_THUMBS);
-        thumbnail_directory = strdup(path_get(path));
-        path_free(path);
-    }
-
+    set_thumbnail_directory(storage_prefix);
     try_later = false;
-    char *directory = resolve_directory(storage_prefix, check_code, game_code, rom_title);
-    if (!directory) {
-        return NULL;
-    }
 
-    component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
-    if (!b || asprintf(&b->path, "%s/%s", directory, image_file_name(current_image_view)) < 0) {
-        free(directory);
-        free(b);
-        return NULL;
-    }
-    free(directory);
-
-    b->image = image_cache_get(b->path);
-    if (b->image) {
+    // The directory of one exact ROM can have only texts, or some of the images.
+    path_t *own = check_code ? rom_metadata_own_directory(storage_prefix, check_code) : NULL;
+    component_boxart_t *b = own ? load_from_directory(path_get(own), current_image_view) : NULL;
+    path_free(own);
+    if (b || try_later) {
         return b;
     }
 
-    file_state_t state = file_get_state(b->path, NULL);
-    bool exists = state == FILE_FOUND || native_image_sidecar_exists(b->path, NATIVE_SIDECAR);
-    if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
-        try_later = exists || state == FILE_ERROR;
-        free(b->path);
-        free(b);
-        return NULL;
-    }
-
-    b->loading = true;
-    load_queue[load_queue_count++] = b;
+    char *directory = resolve_directory(storage_prefix, game_code, rom_title);
+    b = load_from_directory(directory, current_image_view);
+    free(directory);
     return b;
 }
 
@@ -472,6 +544,7 @@ void ui_components_boxart_free (component_boxart_t *b) {
             close_native_file();
             free_native_surface();
         }
+        native_failed = native_failed && i > 0;
         load_queue_count--;
         memmove(&load_queue[i], &load_queue[i + 1], (load_queue_count - i) * sizeof(load_queue[0]));
     }

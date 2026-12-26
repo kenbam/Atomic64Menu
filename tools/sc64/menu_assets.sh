@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-AUDIOCONV64_DEFAULT="/mnt/b/dev/N64Toolchain/bin/audioconv64"
+AUDIOCONV64_DEFAULT="${N64_INST:-/opt/libdragon}/bin/audioconv64"
 AUDIOCONV64_BIN="${AUDIOCONV64_BIN:-$AUDIOCONV64_DEFAULT}"
 FFMPEG_BIN="${FFMPEG_BIN:-ffmpeg}"
 

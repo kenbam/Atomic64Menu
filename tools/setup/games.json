@@ -181,7 +181,7 @@
   "hook": "A big, broken RPG with its heart in the right place.",
   "warnings": "Needs a Controller Pak to save. Save often, in more than one slot. It can crash.",
   "notable": "Everybody is a child of the sun or of the moon, and fights better or worse with the time of day. Mix the two in your party.",
-  "trivia": "? The makers were known for puzzles: Tetrisphere and The New Tetris.\n- A companion who dies stays dead. If Alaron dies, the game is over for everybody.\n- The fights take place inside a ring drawn on the ground, as in Quest 64.",
+  "trivia": "- The makers were known for puzzles: Tetrisphere and The New Tetris.\n- A companion who dies stays dead. If Alaron dies, the game is over for everybody.\n? The fights take place inside a ring drawn on the ground, as in Quest 64.",
   "tags": "rpg\nwestern-rpg\ntactical-combat\npermadeath\nn64-curio\nlong-session"
  },
  {
@@ -198,6 +198,42 @@
   "hook": "Hoverboards, a year before Tony Hawk.",
   "notable": "Any wall is a road if you hit it fast enough. One of the five places is the inside of a house, and you ride through it at the size of a toy.",
   "trivia": "- America was promised it as AirBoardin' USA. The date slipped to February 2001, and then it was canceled.\n? The year is 2064 and the boards float 50 centimeters up, about as high as a dining chair."
+ },
+ {
+  "codes": {
+   "ND4J": {}
+  },
+  "name": "Akumajou Dracula Mokushiroku Gaiden: Legend of Cornell",
+  "publisher": "Konami",
+  "developer": "Konami Computer Entertainment Kobe",
+  "year": 1999,
+  "players": "1",
+  "genre": "Action Adventure,Platformer,Horror",
+  "series": "Castlevania",
+  "description": "Konami's second try at a 3D Castlevania contains most of the first one, reworked, and adds a werewolf called Cornell whose story comes before it. Finish his and you open Henry, who has a gun and children to rescue, and then the two heroes of the original. The villa and its rose garden are still scary. The jumping is stiff and the camera is a nuisance. If you play only one of the two, make it this.",
+  "hook": "First, be a werewolf.",
+  "warnings": "In Japanese. Look out for the section where you carry an explosive and must not jump or get hit.",
+  "notable": "The Expansion Pak makes the picture sharper and the game slower. You can leave that switched off.",
+  "trivia": "? In 2002 Konami drew up a history of the series and left this game out. Officially it never happened.\n- The Japanese title is Legend of Cornell, and it came out on Christmas Day 1999.\n- The next one in 3D was going to be for the Dreamcast. It was canceled.",
+  "tags": "gothic-horror\naction-adventure\n3d-platforming\nwerewolf\nmultiple-campaigns\nprequel\nunlockables"
+ },
+ {
+  "codes": {
+   "ND3J": {}
+  },
+  "name": "Akumajou Dracula Mokushiroku: Real Action Adventure",
+  "publisher": "Konami",
+  "developer": "Konami Computer Entertainment Kobe",
+  "year": 1999,
+  "players": "1",
+  "genre": "Action Adventure,Platformer,3D",
+  "series": "Castlevania",
+  "description": "A real attempt at a scary 3D Castlevania, with a whip for Reinhardt and homing magic for Carrie. The villa in the middle is the best stretch: no music, a clock that turns day into night, and something wrong with the people living there. Around it are long platforming sections where the camera hates you. Vampires can bite you, and then the clock is running. Legacy of Darkness has most of this and more. The mood is what stays with you.",
+  "hook": "Midnight, and the music stops.",
+  "warnings": "In Japanese. Carrie is much easier than Reinhardt. There is no map.",
+  "notable": "A demon called Renon sells you things on the way. He is friendly, and he remembers how much you have spent.",
+  "trivia": "? The villa is a real castle on the Loire, Azay-le-Rideau. The gardens belong to another one nearby, Villandry.\n- Four heroes were planned. One of the two who were cut, a werewolf, got the next game to himself.\n- There was going to be a mode where players fight each other. It would have taken too long.\n+ Carrie's other dress belongs to Maria, from a Castlevania of 1993 that stayed in Japan.",
+  "tags": "gothic horror\naction-adventure\n3d platforming\nsingle-player\ndual protagonists"
  },
  {
   "codes": {
@@ -552,7 +588,7 @@
   "description": "Walk along dull streets as the future Batman and hit clowns until they stop. There are a few suits and very few moves, and the levels all look alike. The cartoon it comes from was excellent. It takes about an hour to finish and that is too long.",
   "hook": "The cartoon deserved better.",
   "notable": "Forget the weapons and kick. It is the best thing this Batman can do.",
-  "trivia": "- In Europe the cartoon and the game are called Batman of the Future.\n- At the trade fair in 2000 the English of the press papers was so bad that IGN wrote about it.\n? Electronic Gaming Monthly put the PlayStation version on its list of the ten worst games it ever had to review.",
+  "trivia": "- In Europe the cartoon and the game are called Batman of the Future.\n- At the trade fair in 2000 the English of the press papers was so bad that IGN wrote about it.\n- Electronic Gaming Monthly put the PlayStation version on its list of the ten worst games it ever had to review.",
   "reception": "N64 Magazine gave it 16 percent. The Official Nintendo Magazine, in the same country, gave it 66.",
   "tags": "action\nlicensed\nbrawler\nbatman\nbatman-beyond\nsingle-player\nsuperhero"
  },
@@ -676,7 +712,7 @@
   "hook": "Tis but a scratch.",
   "warnings": "Blood and severed limbs.",
   "notable": "Every arm and leg has a button of its own. The shoulder buttons are for dodging and flying.",
-  "trivia": "? Machines were already standing in arcades for a test when Midway canceled the arcade version.\n- In the story, big companies at war with each other send these people to settle it.",
+  "trivia": "- Machines were already standing in arcades for a test when Midway canceled the arcade version.\n? In the story, big companies at war with each other send these people to settle it.",
   "tags": "fighting\narena\ncyberpunk\ngore\nmultiplayer\njetpacks"
  },
  {
@@ -807,8 +843,7 @@
  {
   "codes": {
    "NBDE": {},
-   "NBDP": {"date": "", "esrb": "", "age": ""},
-   "NBDJ": {"name": "Bomberman Hero: Mirian Oujo o Sukue!", "publisher": "Hudson Soft", "date": "", "esrb": "", "age": "", "warnings": "In Japanese."}
+   "NBDP": {"date": "", "esrb": "", "age": ""}
   },
   "name": "Bomberman Hero",
   "publisher": "Nintendo",
@@ -822,6 +857,25 @@
   "age": 6,
   "description": "Bomberman without the famous versus mode. You run through short stages with a jump button, throwing bombs at robots and now and then riding a jet pack or a snowboard. Each stage grades you, and chasing a perfect five is the long game. The worlds are plain to look at. Then the music starts, which is fast jazzy electronica by Jun Chikuma, and the whole thing makes sense. Good for half an hour at a time.",
   "hook": "Short stages, fine soundtrack, no multiplayer at all.",
+  "notable": "Slugs do not care about your bombs. You need the salt bomb.",
+  "trivia": "- This was first a game about Bonk, the caveman who fights with his head. Then Bomberman moved in.\n? Several reviewers thought that they knew the story from somewhere. It was Star Wars.\n- The music is still talked about. Kotaku wrote about it in 2021, twenty-three years after the game came out.",
+  "reception": "Game Revolution gave it a D. Nintendo put it in Player's Choice, the cheap series for games that had sold a million.",
+  "tags": "platforming\nbomberman\nsingle-player\nscore-chasing\nvehicle-stages\nelectronic-soundtrack"
+ },
+ {
+  "codes": {
+   "NBDJ": {}
+  },
+  "name": "Bomberman Hero: Mirian Oujo o Sukue!",
+  "publisher": "Hudson Soft",
+  "developer": "A.I Co., Ltd.",
+  "year": 1998,
+  "players": "1",
+  "genre": "Action,Platformer,3D",
+  "series": "Bomberman",
+  "description": "Bomberman without the famous versus mode. You run through short stages with a jump button, throwing bombs at robots and now and then riding a jet pack or a snowboard. Each stage grades you, and chasing a perfect five is the long game. The worlds are plain to look at. Then the music starts, which is fast jazzy electronica by Jun Chikuma, and the whole thing makes sense. Good for half an hour at a time.",
+  "hook": "Short stages, fine music.",
+  "warnings": "In Japanese.",
   "notable": "Slugs do not care about your bombs. You need the salt bomb.",
   "trivia": "- This was first a game about Bonk, the caveman who fights with his head. Then Bomberman moved in.\n? Several reviewers thought that they knew the story from somewhere. It was Star Wars.\n- The music is still talked about. Kotaku wrote about it in 2021, twenty-three years after the game came out.",
   "reception": "Game Revolution gave it a D. Nintendo put it in Player's Choice, the cheap series for games that had sold a million.",
@@ -1013,8 +1067,7 @@
  {
   "codes": {
    "ND3E": {},
-   "ND3P": {"date": "", "esrb": "", "age": ""},
-   "ND3J": {"name": "Akumajou Dracula Mokushiroku: Real Action Adventure", "date": "", "esrb": "", "age": "", "warnings": "In Japanese. Carrie is much easier than Reinhardt. There is no map."}
+   "ND3P": {"date": "", "esrb": "", "age": ""}
   },
   "name": "Castlevania",
   "publisher": "Konami",
@@ -1036,8 +1089,7 @@
  {
   "codes": {
    "ND4E": {},
-   "ND4P": {"year": 2000, "date": "", "esrb": "", "age": ""},
-   "ND4J": {"name": "Akumajou Dracula Mokushiroku Gaiden: Legend of Cornell", "date": "", "esrb": "", "age": "", "warnings": "In Japanese. Look out for the section where you carry an explosive and must not jump or get hit."}
+   "ND4P": {"year": 2000, "date": "", "esrb": "", "age": ""}
   },
   "name": "Castlevania: Legacy of Darkness",
   "publisher": "Konami",
@@ -1296,7 +1348,7 @@
   "description": "The strategy game from the PC, with 3D buildings and the films replaced by still pictures. Build a base, send a truck to harvest, make tanks, roll over somebody. Both sides' campaigns are here plus some special missions. The controller handles groups of units better than you expect. It is slower than StarCraft and much easier to follow. Good for a long evening alone. There is no mode for two.",
   "hook": "Build the base. Guard the harvester.",
   "notable": "Four of the Special Ops missions are only on this cartridge, two for each side. Play them after the campaigns.",
-  "trivia": "- Looking Glass also made System Shock and Thief. They closed less than a year after this came out.\n- The same office in Texas made Destruction Derby 64.\n- Tanks and buildings are 3D here. The soldiers are still flat pictures, as on the PC.\n? In the PC films, many of the actors simply worked at the studio.",
+  "trivia": "- Looking Glass also made System Shock and Thief. They closed less than a year after this came out.\n- The same office in Texas made Destruction Derby 64.\n? Tanks and buildings are 3D here. The soldiers are still flat pictures, as on the PC.\n- In the PC films, many of the actors simply worked at the studio.",
   "tags": "strategy\nreal-time\nsingle-player\nconsole-curio\nsci-fi-war"
  },
  {
@@ -1506,7 +1558,7 @@
   "age": 13,
   "description": "Konami's plain 3D fighter with one good extra: you can create your own character and teach it moves by fighting others. The normal cast is dull and the fighting is slow. The training mode keeps it alive for a few nights. Known elsewhere as G.A.S.P.",
   "hook": "Build a fighter and teach it by losing.",
-  "trivia": "- In Japan and Europe it is called G.A.S.P!! Fighters' NEXTream, spelled like that.\n? The American booklet leaves out the story and says nothing about who these people are.\n+ The last opponent wears a business suit and a very large straw hat. The one before him has a cat mask and fairy wings.",
+  "trivia": "- In Japan and Europe it is called G.A.S.P!! Fighters' NEXTream, spelled like that.\n- The American booklet leaves out the story and says nothing about who these people are.\n+ The last opponent wears a business suit and a very large straw hat. The one before him has a cat mask and fairy wings.",
   "reception": "Consoles + in France gave it 81 percent. Electronic Gaming Monthly in America gave it 1.75 out of ten.",
   "tags": "fighting\n3d fighter\ncustom fighter\nversus\nkonami\njanky curio"
  },
@@ -1577,7 +1629,7 @@
   "description": "Smash the front of your car into the back of somebody else's. Races run in two directions at once on the same track, which means head-on crashes at every lap, and that alone makes it worth loading. There are bowls for plain demolition and modes for four. The cars crumple nicely. It gets old fast for one person.",
   "hook": "Half of the cars are driving the wrong way.",
   "notable": "With company, choose Bomb Tag. One car carries the bomb and gets rid of it by ramming somebody.",
-  "trivia": "? The studio is Looking Glass, known for Thief, a quiet PC game about hiding in the dark.",
+  "trivia": "- The studio is Looking Glass, known for Thief, a quiet PC game about hiding in the dark.",
   "reception": "GameFan gave it 92 out of 100. N64 Magazine gave it 65 and thought that the cars looked like cardboard boxes.",
   "tags": "arcade-racer\nvehicular-combat\ndemolition-derby\nsplit-screen\nn64-curio"
  },
@@ -1918,7 +1970,7 @@
   "hook": "WWF Attitude wearing an ECW shirt.",
   "warnings": "Bad language and blood throughout.",
   "notable": "You can make women in the editor from the first minute. In Acclaim's WWF games they had to be unlocked. Everything else you may remember from there, down to the statistics after the match.",
-  "trivia": "? It carries a Mature rating, which was unusual for a wrestling game.\n- Acclaim had just lost the WWF license. It had an engine, it needed wrestlers, and ECW had wrestlers.\n- One man, Joey Styles, does all the talking. In 1997 he had called a whole live pay-per-view by himself.",
+  "trivia": "- It carries a Mature rating, which was unusual for a wrestling game.\n- Acclaim had just lost the WWF license. It had an engine, it needed wrestlers, and ECW had wrestlers.\n- One man, Joey Styles, does all the talking. In 1997 he had called a whole live pay-per-view by himself.",
   "reception": "With all its versions together it sold more than 600,000 copies in about a month. Most reviewers wrote that they had played it before, under another name."
  },
  {
@@ -1981,7 +2033,7 @@
   "description": "Superbikes with guns on tracks like roller coasters. It is properly fast, so fast that you learn a course by crashing into it. The weapons are heavy, with mines and walls of energy left in the road behind you. Fog and dark colors make it hard to read at first. Four can play split screen, and the battle mode is decent too. If F-Zero X is clean, this is dirty.",
   "hook": "Too fast to see, and you have rockets.",
   "notable": "You get three nitros per round and nothing refills them. Look out for the Wally Warp, a weapon that puts whoever it touches at the back of the field.",
-  "trivia": "? While they were making it, it was called Ultimate Racer.",
+  "trivia": "- While they were making it, it was called Ultimate Racer.",
   "reception": "It had sold 700,000 copies by October 1998, according to N64 Magazine, which had given it 87 percent.",
   "tags": "racing\nfuturistic\ncombat-racing\narcade-speed\nsplit-screen\ntechno"
  },
@@ -2067,6 +2119,24 @@
   "warnings": "Computer drivers on the higher classes do not make mistakes.",
   "notable": "Tap Z or R twice and your car rams whatever is next to it. Knock somebody out of the race, and you get some energy back.",
   "trivia": "- Cars lose parts of their shape as they pass the camera. You never see it, and it is how the game keeps its speed.\n- The music is in mono. Half of it had to go to fit on the cartridge, and the sounds around you are in stereo to make up for it.\n- The announcer took the one in Ridge Racer as his model.\n? In Japan you could add a disk for the 64DD and build your own tracks and cars.",
+  "tags": "racing\narcade-speed\nmultiplayer\nsci-fi"
+ },
+ {
+  "codes": {
+   "C6E39C0AD2726676": {}
+  },
+  "name": "F-Zero X Expansion Kit (English)",
+  "publisher": "Nintendo",
+  "developer": "Nintendo EAD",
+  "year": 2000,
+  "date": "Apr 21, 2000",
+  "players": "1-4",
+  "genre": "Driving,Racing,Futuristic",
+  "series": "F-Zero",
+  "description": "F-Zero X with the disk that was sold for it in Japan. There are twelve more tracks in two new cups, new music in stereo, and an editor for building your own cars. The best part is the other editor. You lay out a course with a cursor, add hills, curves, half pipes and slippery ground, and drive it a moment later. Your first one will be undrivable. So will the third, and by then you won't mind.",
+  "hook": "F-Zero X, and now you build the tracks.",
+  "warnings": "Fan translation into English, rebuilt to run without the disk drive.",
+  "trivia": "- It is the only add-on disk that was ever made for the 64DD, the disk drive for the console.\n- The cartridge from 1998 already looked for a disk drive that hardly anybody would ever own.",
   "tags": "racing\narcade-speed\nmultiplayer\nsci-fi"
  },
  {
@@ -2211,7 +2281,7 @@
   "description": "A fighting game with points, a bit like judo. A ring-out scores one, a throw two, a knockdown three, a special finish four, and the first to seven wins. That makes the edge of the mat matter. The fighters are plain and slow, and none has a famous name. It rewards patience, and you can win by being sensible. Beat a master in training and he teaches you a move. The best serious one-on-one fighter on the console.",
   "hook": "First to seven points wins.",
   "notable": "The moves you learn go on a Controller Pak. Take it to somebody else's house and use them there.",
-  "trivia": "+ You can fight as a cow from Hokkaido.\n? The game was first announced as Struggle Hard.\n- The Japanese waited longest. They got it in December 1998, almost a year after America, as Fighting Cup.",
+  "trivia": "+ You can fight as a cow from Hokkaido.\n- The game was first announced as Struggle Hard.\n- The Japanese waited longest. They got it in December 1998, almost a year after America, as Fighting Cup.",
   "reception": "Reviewers averaged 77 percent. American shops sold 18,000 in two months, and the price fell by 20 dollars.",
   "tags": "fighting\n3d-fighter\narena-fighter\none-on-one\npoint-system\nunlockables\nn64-curio"
  },
@@ -2297,7 +2367,7 @@
   "age": 6,
   "description": "The only college basketball on the console, with 120 schools and the tournament. The game is simple to pick up and a bit thin, and the presentation is borrowed from television. If your school is in it, you know whether you want this.",
   "hook": "120 schools and a bracket.",
-  "trivia": "? This was nearly finished in 1997 as a pro game with Michael Jordan. Then its publisher, BMG Interactive, was closed down.\n- Jordan and the NBA could not be sold on with the rest. Fox had college teams, so the players went back to school.",
+  "trivia": "- This was nearly finished in 1997 as a pro game with Michael Jordan. Then its publisher, BMG Interactive, was closed down.\n- Jordan and the NBA could not be sold on with the rest. Fox had college teams, so the players went back to school.",
   "tags": "sports\nbasketball\ncollege-sports\nlicensed-teams\ntv-presentation\nquick-sessions\ncurio"
  },
  {
@@ -2342,6 +2412,22 @@
  },
  {
   "codes": {
+   "CDDB4BDF84E5EFAC": {}
+  },
+  "name": "Getter Love!! (English)",
+  "publisher": "Hudson Soft",
+  "developer": "Hudson Soft",
+  "year": 1998,
+  "players": "1-4",
+  "genre": "Simulation,Dating",
+  "description": "A dating game played as a party board game. Up to four boys from one school try to get a girlfriend before summer ends, and ruin each other's chances. It is loud and very Japanese, and nothing else for the console is like it. In this version you can read what everybody says, and without that there is no game.",
+  "hook": "A dating contest for four rivals.",
+  "warnings": "Fan translation into English. There is a lot to read.",
+  "notable": "Everybody moves at the same time. Dash or slow down on the way, because some meetings want you there first and others want you late.",
+  "trivia": "- One girl, Reika, clings to whoever she likes, spreads lies about him and chases the others away.\n- Hudson put together a real pop group for it. They sang in Tokyo on Christmas Eve 1998.\n- At one point it was going to have as many as fifty girls.\n? The names of the girls were picked with the help of fortune telling."
+ },
+ {
+  "codes": {
    "NGLJ": {}
   },
   "name": "Getter Love!!: Cho Renai Party Game Tanjou",
@@ -2352,7 +2438,7 @@
   "genre": "Simulation,Dating",
   "description": "A dating game played as a party board game. Up to four boys from one school try to get a girlfriend before summer ends, and ruin each other's chances. It is loud and very Japanese, and nothing else for the console is like it. You need to be able to read it.",
   "hook": "A dating contest for four rivals.",
-  "warnings": "Text-heavy, in Japanese.",
+  "warnings": "Text-heavy, in Japanese. Fans have made an English version.",
   "notable": "Everybody moves at the same time. Dash or slow down on the way, because some meetings want you there first and others want you late.",
   "trivia": "- One girl, Reika, clings to whoever she likes, spreads lies about him and chases the others away.\n- Hudson put together a real pop group for it. They sang in Tokyo on Christmas Eve 1998.\n- At one point it was going to have as many as fifty girls.\n? The names of the girls were picked with the help of fortune telling."
  },
@@ -2513,7 +2599,7 @@
   "hook": "Look after a hamster.",
   "warnings": "In Japanese.",
   "notable": "How you treat them shows. A hamster grows up loving or bad-tempered, and it takes that along to the races and the beauty contests.",
-  "trivia": "- The series began with ferrets and moved on to hamsters.\n? Out of the same studio came Flying Dragon, in which small men hit each other very hard."
+  "trivia": "- The series began with ferrets and moved on to hamsters.\n- Out of the same studio came Flying Dragon, in which small men hit each other very hard."
  },
  {
   "codes": {
@@ -3835,8 +3921,7 @@
  },
  {
   "codes": {
-   "NM6E": {},
-   "NRHJ": {"name": "Rockman Dash: Hagane no Boukenshin", "developer": "Capcom Production Studio 2", "year": 2000, "date": "", "esrb": "", "age": "", "warnings": "In Japanese. Turning is on L and R. Lock on before you shoot."}
+   "NM6E": {}
   },
   "name": "Mega Man 64",
   "publisher": "Capcom",
@@ -4282,7 +4367,7 @@
   "publisher": "Namco",
   "developer": "Mass Media",
   "year": 1999,
-  "date": "October 31, 1999",
+  "date": "1999",
   "players": "1-2",
   "genre": "Miscellaneous,Compilation",
   "series": "Namco Museum",
@@ -4906,6 +4991,28 @@
  },
  {
   "codes": {
+   "B88E445AEDB417C7": {},
+   "F034001AAE47ED06": {"name": "Ocarina of Time: Master Quest", "warnings": "Play the normal one first."}
+  },
+  "name": "Ocarina of Time: Master Quest (Debug)",
+  "publisher": "Nintendo",
+  "developer": "Nintendo EAD",
+  "year": 2003,
+  "date": "2003",
+  "players": "1",
+  "genre": "Action Adventure,Fantasy",
+  "series": "The Legend of Zelda",
+  "esrb": "E",
+  "age": 6,
+  "description": "This is Ocarina of Time with its dungeons rebuilt, and harder. The story, the people and the field are the same. Inside, the switches have moved, the enemies stand somewhere else, and the trick you remember does not work any more. It assumes that you know the first one well, and it is a bad place to begin. If you do know it, this is the nearest thing to playing it for the first time again.",
+  "hook": "The Hyrule you know, with dungeons you don't.",
+  "warnings": "A version for testers. Play the normal one first.",
+  "notable": "The songs you learn on the ocarina are tools. One calls your horse, one turns day into night, and one brings rain.",
+  "trivia": "? Locking on to one enemy comes from a ninja show the team saw in Kyoto. The other fighters waited their turn.\n- Navi the fairy was only a marker at first. The team called it the Fairy Navigation System, and the name stuck.\n- The first idea was to see the world through Link's eyes. When he became a child, Miyamoto wanted people to look at him.\n- Early cartridges have a recording of a Muslim call to prayer in the Fire Temple. Nintendo replaced the music in later ones.\n- It was planned for the 64DD, a disk drive for the console. The disk was too slow for all of Link's movements.\n- Out on the field the music has a calm part, a normal one and one for fights, so that riding home never sounds the same.\n- Half a million Americans had paid for it before it came out in November 1998, three times as many as for any game before.",
+  "tags": "action-adventure\nsingle-player\nlong-session"
+ },
+ {
+  "codes": {
    "NOFE": {},
    "NOFP": {"publisher": "GT Interactive", "date": "", "esrb": "", "age": ""}
   },
@@ -5388,7 +5495,7 @@
   "publisher": "Acclaim Entertainment",
   "developer": "Distinctive Developments",
   "year": 1999,
-  "date": "Apr 30, 1999",
+  "date": "Mar 5, 1999",
   "players": "1-4",
   "genre": "Miscellaneous,Puzzle,Matching",
   "description": "Bust-A-Move '99 under its real name. Aim the arrow, stick bubbles together, and drop the lot. It is the same game as the American one, with Japanese menus. Use the other one unless you want this title screen.",
@@ -5807,6 +5914,24 @@
  },
  {
   "codes": {
+   "NRHJ": {}
+  },
+  "name": "Rockman Dash: Hagane no Boukenshin",
+  "publisher": "Capcom",
+  "developer": "Capcom Production Studio 2",
+  "year": 2000,
+  "players": "1",
+  "genre": "Action Adventure,Shooter,Third-Person,Sci-Fi",
+  "series": "Mega Man Legends",
+  "description": "Mega Man Legends from the PlayStation, moved over with fuzzier sound. Young digger Mega Man Volnutt lands on an island, explores tunnels, sells what he finds, and gets to know a town where people are pleased to see him. The villains are a family of pirates whose robot servants cannot help being nice. You turn with the shoulder buttons, which feels old. It has more warmth than almost any adventure here.",
+  "hook": "Dig holes. Fight nice pirates.",
+  "warnings": "In Japanese. Turning is on L and R. Lock on before you shoot.",
+  "notable": "Go to the options before you start. You can put turning on the stick and stepping sideways on the shoulder buttons, and it feels ten years younger.",
+  "trivia": "- In America it was going to be Mega Man Neo, then for two weeks Mega Man Nova, and in the end Legends.\n? A dog chases one of the pirates. In Japan you could kick it. In English you can only calm it down.\n- The producer thinks it sold badly because it was too early. Open worlds were not popular yet.",
+  "tags": "action-rpg\nanime-sci-fi\nsingle-player\ntown-and-ruins\nn64-curio\nlate-port"
+ },
+ {
+  "codes": {
    "NRZE": {},
    "NRZP": {"date": "", "esrb": "", "age": ""}
   },
@@ -5980,7 +6105,7 @@
   "esrb": "E",
   "age": 6,
   "description": "You are Shaggy, walking through spooky places from the old cartoon with Scooby behind you. Pick up clues, use objects, set a trap, and run when the monster turns up, because Shaggy does not fight. Three of the cases come from the 1969 show and the last is new. The fixed camera makes chases clumsy, and it is short. The jokes and the sandwiches are right, and that counts for a lot if you grew up with it.",
-  "hook": "Collect sandwiches. Run from the man in the mask.",
+  "hook": "Collect sandwiches. Run from the mask.",
   "notable": "Shaggy does not lose health, he loses his nerve. Eat something: Scooby Snacks, or a proper meal in the cafeteria.",
   "trivia": "- The team sat down and watched dozens of old episodes first.\n? Nobody was allowed to hit anybody, and so you hide and sneak.\n- Scooby and Shaggy are both Scott Innes, who spends the whole game talking to himself.",
   "reception": "Super GamePower in Brazil gave it nine out of ten. N64 Magazine gave it 23 percent."
@@ -6114,7 +6239,7 @@
   "players": "1-2",
   "genre": "Action,Fighting,Wrestling",
   "description": "New Japan Pro Wrestling with its real men of 1998. It is made by Yuke's, who later made the SmackDown games, and you can see the start of those here. It is slower and stiffer than AKI's games. For people who want this roster.",
-  "hook": "New Japan in 1998, made by the later SmackDown people.",
+  "hook": "Early SmackDown, in Japan.",
   "warnings": "In Japanese.",
   "notable": "Watch the ring as well as the men. The floor gives when somebody lands, and the wrestlers stand there breathing between holds.",
   "trivia": "? It came out on January 4, 1998. New Japan holds its biggest show on that date every year, in the Tokyo Dome.\n- Yuke's is the founder's nickname from high school. His first name was Yukinori."
@@ -6186,6 +6311,23 @@
  },
  {
   "codes": {
+   "D68CEFC00B81D955": {}
+  },
+  "name": "Smash Remix",
+  "publisher": "Fans",
+  "developer": "The_Smashfather and others",
+  "year": 2025,
+  "date": "2025",
+  "players": "1-4",
+  "genre": "Action,Fighting,3D",
+  "series": "Super Smash Bros.",
+  "description": "Super Smash Bros. taken apart by fans and put back together with more in it. The twelve are still here and feel as they always did. Beside them stand more than a dozen new ones, from Nintendo's own later fighters to people like Crash Bandicoot who had no business here. There are far more stages than you will ever see, and new ways to play for one or for four. If the first game is worn out in your house, put this on.",
+  "hook": "The old twelve, and everybody they left out.",
+  "warnings": "Made by fans. Needs the Expansion Pak.",
+  "tags": "fighting\nversus\nlocal-multiplayer\nnintendo-crossover\nparty-chaos"
+ },
+ {
+  "codes": {
    "NSNJ": {}
   },
   "name": "Snow Speeder",
@@ -6242,7 +6384,7 @@
   "description": "The first game again with more of everything: a little town to ride around, bosses to race, and slopes that go through a haunted house and a space station. The handling is quicker and the board shop is better. It sold few copies in America, so it is one of the expensive cartridges. The single-player mode is longer and kinder than before. Start here if you have not played either one.",
   "hook": "Snowboard Kids, with a haunted house in the middle.",
   "notable": "If you like odd jobs, look for the one with the newspapers: you snowboard past the houses and deliver them. Every kid also has four costumes, to go with the places.",
-  "trivia": "- The Japanese title is Super Snobow Kids. Snobow is what is left of snowboard if you say it fast enough.\n? The menu is a town. If you want the shop, you go to the shop.",
+  "trivia": "- The Japanese title is Super Snobow Kids. Snobow is what is left of snowboard if you say it fast enough.\n- The menu is a town. If you want the shop, you go to the shop.",
   "tags": "sports\nmultiplayer\nparty-racing\nstory-mode\ncute-chaos"
  },
  {
@@ -6316,7 +6458,7 @@
   "publisher": "Acclaim Entertainment",
   "developer": "Acclaim Studios Austin",
   "year": 1999,
-  "date": "December 8, 1999",
+  "date": "December 1999",
   "players": "1-4",
   "genre": "Miscellaneous,Party",
   "series": "South Park",
@@ -6601,7 +6743,7 @@
   "description": "Cartoon bowling with good physics. You choose a character, step sideways, set spin and strength with two presses, and watch the pins fall in a way that feels right. You beat other bowlers in their own alleys to unlock them, and up to four can play. It is one of the last and least common games released here, and it is better than it looks.",
   "hook": "A small, late, very good bowling game.",
   "notable": "Two people bowl at the same time, each at his own speed, so there is no waiting. Golf mode sets up the pins, and you clear them with as few balls as you can.",
-  "trivia": "- The producer of the Super Nintendo original was Yoshihisa Kishimoto, better known for making Double Dragon.\n? Few people bought it when it was new. Now a complete one, box and all, costs more than a thousand dollars.",
+  "trivia": "- The producer of the Super Nintendo original was Yoshihisa Kishimoto, better known for making Double Dragon.\n- Few people bought it when it was new. Now a complete one, box and all, costs more than a thousand dollars.",
   "tags": "bowling\nsports\nparty-game\nunlockables\noddball-stages\nquick-sessions"
  },
  {
@@ -6836,7 +6978,7 @@
   "description": "A one-on-one brawl around the house, where the furniture is your main weapon. Pick up a chair, a pool cue or a bomb and hit the other one with it until somebody drops. It is closer to Power Stone than to Street Fighter, and a round is over quickly. The computer gets boring fast. Two people who like breaking things will have a good half hour.",
   "hook": "Hit your friend with a pool cue. That is the whole pitch.",
   "notable": "At first there are only Tom and Jerry. Finish it with somebody, and somebody new turns up.",
-  "trivia": "? The studio chose this console because it had so few fighting games.\n- All the voices are one man, Alan Marriott.\n- Toodles Galore, the white cat Tom is in love with, was going to fight too. She was cut.",
+  "trivia": "- The studio chose this console because it had so few fighting games.\n- All the voices are one man, Alan Marriott.\n- Toodles Galore, the white cat Tom is in love with, was going to fight too. She was cut.",
   "reception": "IGN put it right behind Super Smash Bros. N64 Magazine gave it 35 percent."
  },
  {
@@ -7030,7 +7172,7 @@
   "description": "A rally game with weather that changes and stages put together from pieces. The cars have weight, damage shows and matters, and a co-driver calls the turns. It has lost the color and the odd shortcuts of the first one, and it is a little dry. Good driving for people who found Top Gear Rally too soft.",
   "hook": "Harder and drier than the first one.",
   "notable": "Try the training with the cones, even if you can drive. Some people like it better than the races. In those, a car that is hit too often stops for good.",
-  "trivia": "? If you think you have seen this corner before, you have. The tracks are put together from the same parts.\n- In the last weeks the team was working 16 to 18 hours a day.",
+  "trivia": "- If you think you have seen this corner before, you have. The tracks are put together from the same parts.\n- In the last weeks the team was working 16 to 18 hours a day.",
   "reception": "N64 Magazine gave it 90 percent. Four people at Famitsu in Japan gave it six out of ten each, more or less.",
   "tags": "racing\nrally\nsimulation\nweather\ndamage-model\nupgrade-economy\nmultiplayer"
  },
@@ -7114,8 +7256,7 @@
  },
  {
   "codes": {
-   "NT2E": {},
-   "NT2J": {"name": "Violence Killer: Turok New Generation", "year": 1999, "date": "1999-06-18", "esrb": "", "age": "", "warnings": "In Japanese. Very bloody. The high resolution mode is slow. Getting lost is normal."}
+   "NT2E": {}
   },
   "name": "Turok 2: Seeds of Evil",
   "publisher": "Acclaim Entertainment",
@@ -7290,6 +7431,25 @@
  },
  {
   "codes": {
+   "NT2J": {}
+  },
+  "name": "Violence Killer: Turok New Generation",
+  "publisher": "Acclaim Entertainment",
+  "developer": "Iguana Entertainment",
+  "year": 1999,
+  "date": "1999-06-18",
+  "players": "1-4",
+  "genre": "Action,Shooter,First-Person,Sci-Fi",
+  "series": "Turok",
+  "description": "Enormous levels full of switches, children to rescue, and enemies that react to exactly where you shot them. The weapons are what people remember. The Cerebral Bore finds a head by itself and drills into it. The levels are also the problem: some take hours, the save portals are far apart, and it is easy to walk past the one switch you need. Use the map, and treat each level as one evening.",
+  "hook": "Home of the Cerebral Bore.",
+  "warnings": "In Japanese. Very bloody. The high resolution mode is slow. Getting lost is normal.",
+  "notable": "You see about five times as far as in the first Turok. The fog that is left has been painted to look like weather.",
+  "trivia": "? The Cerebral Bore comes from a horror film, Phantasm from 1979.\n- An artist wanted a gun that shoots leeches. The boss said no to that one.\n- No actors were filmed for the monsters. The team feared they would look like people in costumes.\n- Acclaim had plans for a TurOctober in 1998. The game was ready in December.\n- In Japan it is called Violence Killer.",
+  "reception": "It came out on December 10, 1998, and by January 1.4 million people had one."
+ },
+ {
+  "codes": {
    "NVCE": {}
   },
   "name": "Virtual Chess 64",
@@ -7325,6 +7485,24 @@
  },
  {
   "codes": {
+   "3C82C9A4F0EC379D": {}
+  },
+  "name": "Virtual Pro Wrestling 2 (English)",
+  "publisher": "Asmik Ace Entertainment",
+  "developer": "AKI Corporation",
+  "year": 2000,
+  "date": "Jan 28, 2000",
+  "players": "1-4",
+  "genre": "Action,Fighting,Wrestling",
+  "description": "Many people call this the best wrestling game ever made. It is AKI's system again, with the All Japan roster, stiffer strikes, and matches that build like real ones. There are small touches everywhere: selling, bleeding, crowds that rise at the right second. The grappling is the same as in No Mercy, so you can begin at once. In this version you can also read the menus, and that makes the editor, where you can change everybody, much less of a gamble.",
+  "hook": "No Mercy's quieter, better brother.",
+  "warnings": "Fan translation into English, still marked as a beta.",
+  "notable": "The three referees react and count at different speeds, so find out who yours is before you go for the pin.",
+  "trivia": "- The wrestler A.J. Styles calls it the best wrestling game ever made. He does it for a living, so he may be right.\n- A WWF title belt was left behind in the cartridge. It had come along with the engine from WrestleMania 2000.\n- There is no cage match. In Japan a cage was thought a strange thing to bring to a wrestling show.",
+  "reception": "Of all N64 games that never left Japan, only Sin and Punishment was imported by more people."
+ },
+ {
+  "codes": {
    "NA2J": {}
   },
   "name": "Virtual Pro Wrestling 2: Oudou Keishou",
@@ -7336,7 +7514,7 @@
   "genre": "Action,Fighting,Wrestling",
   "description": "Many people call this the best wrestling game ever made. It is AKI's system again, with the All Japan roster, stiffer strikes, and matches that build like real ones. There are small touches everywhere: selling, bleeding, crowds that rise at the right second. You can edit everybody. It is in Japanese, and the grappling is the same as in No Mercy, so you can begin at once.",
   "hook": "No Mercy's quieter, better brother.",
-  "warnings": "In Japanese. The match itself needs no reading.",
+  "warnings": "In Japanese. The match itself needs no reading. Fans have made an English version.",
   "notable": "The three referees react and count at different speeds, so find out who yours is before you go for the pin.",
   "trivia": "- The wrestler A.J. Styles calls it the best wrestling game ever made. He does it for a living, so he may be right.\n- A WWF title belt was left behind in the cartridge. It had come along with the engine from WrestleMania 2000.\n- There is no cage match. In Japan a cage was thought a strange thing to bring to a wrestling show.",
   "reception": "Of all N64 games that never left Japan, only Sin and Punishment was imported by more people."
@@ -7386,7 +7564,7 @@
   "genre": "Sports,Traditional,Golf,Sim",
   "series": "True Golf Classics",
   "description": "One golf course, done carefully. Waialae is a real course in Honolulu where the pros play every winter, and T&E Soft modeled its eighteen holes closely. The swing has several clicks to time, and small mistakes show. It is slow and quiet, with few modes. Mario Golf is the better game. This one suits a Sunday morning with coffee.",
-  "hook": "Eighteen holes in Honolulu and nothing else to do.",
+  "hook": "Eighteen holes in Honolulu. That's all.",
   "notable": "Look in your bag before you tee off. If you make your own golfer, you can end up on the first hole with a putter and nothing else, and the game will let you.",
   "trivia": "- Japan got nearly the same game with another course, Augusta.\n- Before golf, T&E Soft was known for Hydlide, a series of games about swords and monsters."
  },
@@ -7405,13 +7583,14 @@
   "age": 17,
   "description": "Midway's first 3D fighter, out before Mortal Kombat 4. Ten people have found pieces of a magic meteorite, and now they punch each other. There is a button for sidestepping, long combos to memorize, and finishers in the Mortal Kombat style. The actors' photographs are stretched over blocks, and everybody looks unwell. As a fighter it is weak. As a relic of 1997 it is wonderful.",
   "hook": "Mortal Kombat's ugly cousin from the first days of 3D.",
-  "trivia": "? Two actors did all the moves of all ten fighters.\n- Visitors at a trade fair in 1996 already thought that the characters would be its downfall.\n- This version came late because Midway was making it easier.",
+  "trivia": "- Two actors did all the moves of all ten fighters.\n- Visitors at a trade fair in 1996 already thought that the characters would be its downfall.\n- This version came late because Midway was making it easier.",
   "reception": "In 1997 Electronic Gaming Monthly had a prize for the game that should have stayed in the arcades. This won it."
  },
  {
   "codes": {
    "NWRE": {},
-   "NWRJ": {"date": "", "warnings": "In Japanese. Two players at most."}
+   "NWRJ": {"date": "", "warnings": "In Japanese. Two players at most."},
+   "57AF893E8EEF209A": {"name": "Wave Race 64: Shindou Edition (English)", "year": 1997, "date": "July 1997", "warnings": "Fan translation into English. Two players at most.", "trivia": "? One programmer had made some waves to see if he could. Miyamoto liked them, and the rest of the game was built on top.\n- It was planned with speedboats that change their shape. Somebody from Rare is said to have asked why not jet skis.", "notable": "This is the later Japanese version. It shakes the Rumble Pak, some of the music is different, and in time trial a dolphin swims your best run."}
   },
   "name": "Wave Race 64: Kawasaki Jet Ski",
   "publisher": "Nintendo",
@@ -7439,7 +7618,7 @@
   "genre": "Sports,Traditional,Ice Hockey,Arcade",
   "series": "Wayne Gretzky's 3D Hockey",
   "description": "Three skaters a side, almost no rules, and shots that catch fire on the way to the net. It came from the arcade in the console's first months and has the right speed for it: hit turbo, flatten somebody, score. There is a simulation mode with full teams, which you can ignore. With four people it is still one of the best sports games here.",
-  "hook": "Flaming pucks for four players, no hockey knowledge needed.",
+  "hook": "Flaming pucks for four, no hockey knowledge needed.",
   "notable": "A goalkeeper who makes a great save turns into a brick wall for a second. Hit somebody hard enough and an ambulance drives across the top of the screen.",
   "trivia": "- This was one of the first games for the console that four people could play together.\n- The skating is Gretzky's. He was filmed from several sides, and the model was made to move as he did.\n? After a fight there were going to be fatalities, as in Mortal Kombat. That was announced, and then it was dropped."
  },
@@ -7583,7 +7762,7 @@
   "description": "The television show, with Vanna White in small video clips. Spin, buy a vowel, solve the phrase, lose it all to Bankrupt. Three can play, taking turns. The puzzles are American phrases from the nineties, which is half the fun now. Typing with a controller is slow. A good game for people who say they do not play games.",
   "hook": "Buy a vowel. Hear the crowd groan.",
   "notable": "One controller is enough for everybody. Choose to pass it round, and nobody has to learn the buttons alone.",
-  "trivia": "- Vanna walks past the puzzle and the letters turn without her touching them.\n? GameTek had made these since 1987. By the time of this one, the company had been bought up."
+  "trivia": "- Vanna walks past the puzzle and the letters turn without her touching them.\n- GameTek had made these since 1987. By the time of this one, the company had been bought up."
  },
  {
   "codes": {
@@ -7643,7 +7822,8 @@
  },
  {
   "codes": {
-   "NJ2J": {}
+   "NJ2J": {},
+   "4F1E88F74A5A3F96": {"name": "Wonder Project J2 (English)", "warnings": "Fan translation into English. There is a great deal to read."}
   },
   "name": "Wonder Project J2: Koruro no Mori no Jozet",
   "publisher": "Enix",
@@ -7812,7 +7992,7 @@
   "description": "A weapons fighter with the TV show's cast, and its trick is four at a time. Xena, Gabrielle, Ares and the rest swing swords and staffs in open arenas, with special moves and counters that take some learning. A 3D fighter for four was a rare thing in 1999. It is stiff alone, and the balance is a mess. Find three people who remember the show and it starts to make sense.",
   "hook": "Four-player Xena. Yes, really.",
   "notable": "Try the mode with teams. Each of you picks up to five fighters, and then it is everybody against everybody.",
-  "trivia": "- Xena praises herself after a good combination. Sometimes the crowd boos.\n? None of the actors from the show lent their voice.\n+ The last enemy, Despair, was invented for the game."
+  "trivia": "- Xena praises herself after a good combination. Sometimes the crowd boos.\n- None of the actors from the show lent their voice.\n+ The last enemy, Despair, was invented for the game."
  },
  {
   "codes": {

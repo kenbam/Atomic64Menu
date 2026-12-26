@@ -54,6 +54,10 @@ bool ui_components_cover_move_update (component_rect_t *place) {
 }
 
 void ui_components_image_draw_scaled (surface_t *image, component_rect_t place) {
+    if (place.width == image->width && place.height == image->height) {
+        canvas_image(image, place.x, place.y, NULL);    // Much faster
+        return;
+    }
     canvas_image(image, place.x, place.y, &(rdpq_blitparms_t) {
         .scale_x = place.width / image->width,
         .scale_y = place.height / image->height,

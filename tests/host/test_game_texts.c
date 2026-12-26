@@ -9,6 +9,23 @@
 #include "flaky_file.h"
 #include "game_texts.c"
 
+static bool card_fails = false;
+
+bool directory_exists (char *path) {
+    struct stat st;
+    return !card_fails && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+bool file_exists (char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+bool file_is_missing (const char *path) {
+    struct stat st;
+    return !card_fails && stat(path, &st) != 0;
+}
+
 #define COUNT   (4)
 
 /** In the order of their keys. */
@@ -33,13 +50,18 @@ static void forget (void) {
 static void set_game (int game, uint64_t key, const char *texts) {
     size_t size = strlen(texts);
     file.games[game] = (game_t) { .key = key, .offset = offsetof(typeof(file), texts) + used, .size = size };
+    uint32_t checksum = FNV1A_32_OFFSET_BASIS;
+    char *text = &file.texts[used + sizeof(checksum)];
     for (size_t i = 0; i < size; i++) {
-        file.texts[used++] = texts[i] == '|' ? '\0' : texts[i];
+        text[i] = texts[i] == '|' ? '\0' : texts[i];
+        checksum = (checksum ^ (uint8_t)text[i]) * FNV1A_32_PRIME;
     }
+    memcpy(&file.texts[used], &checksum, sizeof(checksum));
+    used += sizeof(checksum) + size;
 }
 
 static void write_pack (size_t size) {
-    file.header.checksum = FNV1A_32_OFFSET_BASIS;
+    file.header.checksum = (FNV1A_32_OFFSET_BASIS ^ file.header.flags) * FNV1A_32_PRIME;
     for (size_t i = 0; i < sizeof(file.games) / 4; i++) {
         file.header.checksum = (file.header.checksum ^ ((uint32_t *)file.games)[i]) * FNV1A_32_PRIME;
     }
@@ -65,12 +87,9 @@ static void test_pack (size_t full) {
     assert(reads("NKTE", 1, "hook.txt", "Fast.") && reads("NKTE", 1, "none.txt", "") && reads("NK2E", 1, "hook.txt", ""));
     assert(reads("NEDE", 1, "hook.txt", "Homebrew") && reads("NEDP", 1, "hook.txt", ""));
     assert(reads("", 1, "hook.txt", "") && reads("NKT", 1, "hook.txt", ""));
-    // This exact ROM first, then its game
-    assert(reads("NKTE", 0x1122334455667788, "hook.txt", "A hack.") && reads("NKTE", 0x1122334455667788, "trivia.txt", "- One.\n+ Two."));
-
-    game_texts_t *texts = game_texts_load("", "NKT\0");
-    assert(strcmp(game_texts_get(texts, "description.txt"), "All regions") == 0 && !game_texts_get(texts, "hook.txt"));
-    free(texts);
+    // All regions, after the own one. A hack with texts of its own doesn't get those of the original.
+    assert(reads("NKTE", 1, "description.txt", "All regions") && reads("NKTE", 0x1122334455667788, "hook.txt", "A hack."));
+    assert(reads("NKTE", 0x1122334455667788, "trivia.txt", ""));
     assert(!game_texts_get(NULL, "hook.txt"));
 
     // Only whole lines
@@ -81,8 +100,14 @@ static void test_pack (size_t full) {
     for (size_t size = 1; size < full; size++) {
         write_pack(size);
         reads("NKTE", 1, "hook.txt", "");
-        assert(reads("NKTE", 1, "hook.txt", "Fast.") == (size >= file.games[USA].offset + file.games[USA].size));
+        assert(reads("NKTE", 1, "hook.txt", "Fast.") == (size >= file.games[USA].offset + 4 + file.games[USA].size));
     }
+    // A damaged text is not shown, and neither is another one in its place.
+    size_t damaged = file.games[USA].offset + 14 - offsetof(typeof(file), texts);
+    file.texts[damaged]++;
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", "") && reads("NKTE", 0x1122334455667788, "hook.txt", "A hack."));
+    file.texts[damaged]--;
     write_pack(full);
     file.header.magic++;
     write_pack(full);
@@ -110,7 +135,43 @@ static void test_files (void) {
     unlink("menu/metadata/rom/1122334455667788/hook.txt");
 }
 
+/** test_text_order.py compares the order of all places. */
+static void test_flags (size_t full) {
+    assert(system("mkdir -p menu/metadata/N/K/T/E") == 0);
+    write_text("menu/metadata/N/K/T/E/hook.txt", "Old.");
+    file.header.flags = COMES_FIRST;
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", "Fast."));
+    file.header.flags = COMES_FIRST | 2;    // One for the tools
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", "Fast."));
+    file.header.flags = 2;
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", "Old."));
+    file.header.flags = 0;
+    write_pack(full);
+    assert(system("rm -r menu/metadata") == 0);
+}
+
 static void test_errors (size_t full) {
+    // The player's folder is looked for again when the card is back.
+    card_fails = true;
+    reads("NKTE", 1, "hook.txt", "Fast.");
+    card_fails = false;
+    assert(system("mkdir -p menu/my-texts/NKTE") == 0);
+    write_text("menu/my-texts/NKTE/hook.txt", "Mine.");
+    assert(reads("NKTE", 1, "hook.txt", "Mine.") && reads("NKTE", 0x1122334455667788, "hook.txt", "A hack."));
+    assert(system("rm -r menu/my-texts") == 0);
+    // A hack never gets the texts of its original because of one.
+    for (int error = 1; error <= 5; error++) {
+        forget();
+        read_count = 0;
+        fail_every = error;
+        char text[32];
+        game_text_read("", "NKTE", 0x1122334455667788, "hook.txt", text, sizeof(text));
+        fail_every = 0;
+        assert(strcmp(text, "") == 0 || strcmp(text, "A hack.") == 0);
+    }
     // A read error is not forever.
     for (int error = 1; error <= 4; error++) {
         forget();
@@ -135,12 +196,13 @@ int main (void) {
     set_game(HOMEBREW, code_key("NEDE", 'E'), "hook.txt|Homebrew|");
     set_game(ALL_REGIONS, code_key("NKT", 0), "description.txt|All regions|");
     set_game(USA, code_key("NKT", 'E'), "hook.txt|Fast.|trivia.txt|- One.\n+ Two.|");
-    set_game(OWN, 0x1122334455667788, "hook.txt|A hack.|");
+    set_game(OWN, 0x1122334455667788, "hook.txt|A hack.|metadata.ini|[meta]|");
     size_t full = offsetof(typeof(file), texts) + used;
     write_pack(full);
+    test_errors(full);
     test_pack(full);
     test_files();
-    test_errors(full);
+    test_flags(full);
     forget();
     assert(system("rm -r menu") == 0 && rmdir(dir) == 0);
     return 0;

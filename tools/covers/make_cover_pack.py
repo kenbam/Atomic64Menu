@@ -187,11 +187,12 @@ class Card:
         if path.lower().endswith(('.ndd', '.d64')):
             return None
         code, title, check_code = read_header(path)
-        own = 'menu/metadata/rom/' + check_code
-        directory = own if self.find(own) else self.directory(code, title)
-        if not directory:
-            return None
-        return self.load(f'{directory}/boxart_front.png.nimg') or self.load(f'{directory}/boxart_front.png')
+        # The folder of one exact ROM can have only texts.
+        for directory in ('menu/metadata/rom/' + check_code, self.directory(code, title)):
+            image = directory and (self.load(f'{directory}/boxart_front.png.nimg') or self.load(f'{directory}/boxart_front.png'))
+            if image:
+                return image
+        return None
 
     def load(self, relative):
         image = self.find(relative)

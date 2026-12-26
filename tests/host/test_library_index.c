@@ -73,7 +73,7 @@ static void make_index (void) {
     for (int i = 0; i < COUNT; i++) {
         position[order[i]] = i;
     }
-    file.header = (header_t) { .magic = INDEX_MAGIC, .count = COUNT, .text_size = 1 };
+    file.header = (header_t) { .magic = INDEX_MAGIC, .facts_size = sizeof(library_facts_t), .count = COUNT, .text_size = 1 };
     uint32_t nintendo = add_text("Nintendo"), rare = add_text("Rare");
     uint32_t racing = add_text("Racing"), action = add_text("Action");
     set_game(KART_USA, nintendo, racing, 4, 100);
@@ -123,6 +123,29 @@ static void test_file (void) {
     assert(library_index_find("sd:/moved.z64", 0x100 + ZELDA) == position[ZELDA]);
     assert(library_index_find("sd:/other.z64", 0) == -1 && library_index_find("", 5) == -1);
     assert(strcmp(library_index_text(library_index_get(position[DISK_CODE])->title), "Expansion Kit") == 0);
+}
+
+/** The best suggestion is the last. Games with the same title count once. */
+static void test_folder (void) {
+    write_index(0);
+    assert(loads());
+    for (int i = KART_USA; i <= ZELDA; i++) {
+        games[position[i]].title = games[position[i]].path;
+    }
+    games[position[SHOOTER]].title = games[position[SHOOTER_2]].title;
+    uint16_t found[8];
+    assert(library_index_find_in_folder("sd:/usa", found, 8) == 5);
+    assert(found[4] == position[ZELDA] && found[3] == position[KART_USA] && found[2] == position[SHOOTER_2]
+        && found[1] == position[RACER] && found[0] == position[PUZZLE]);
+    assert(library_index_find_in_folder("/USA", found, 2) == 2 && found[1] == position[ZELDA] && found[0] == position[KART_USA]);
+    assert(library_index_find_in_folder("sd:/US", found, 8) == 0);
+
+    library_folders_t folders = library_index_find_folders("sd:/");
+    assert(library_folders_have(&folders, "usa") && !library_folders_have(&folders, "US") && !library_folders_have(&folders, ""));
+    free(folders.names);
+    folders = library_index_find_folders("sd:/USA");
+    assert(!library_folders_have(&folders, "USA"));
+    free(folders.names);
 }
 
 /** The same path as the page of a game writes to the playtime. */
@@ -370,13 +393,31 @@ static void test_shelves (void) {
     path_free(bookkeeping.favorite_items[5].primary_path);
 }
 
+static void write_index_with_facts (size_t facts_size) {
+    header_t header = file.header;
+    header.facts_size = facts_size;
+    size_t size = texts_offset(&header) + header.text_size;
+    uint8_t *body = malloc(size);
+    memset(body, 0xAB, size);
+    memcpy(body, file.games, sizeof(file.games));
+    for (int i = 0; i < COUNT; i++) {
+        size_t known = facts_size < sizeof(library_facts_t) ? facts_size : sizeof(library_facts_t);
+        memcpy(&body[sizeof(file.games) + i * facts_size], &file.facts[i], known);
+    }
+    memcpy(&body[texts_offset(&header)], file.texts, header.text_size);
+    header.checksum = get_checksum((const uint32_t *)body, size / 4);
+    FILE *f = fopen(FILE_NAME, "wb");
+    assert(f && fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(body, size, 1, f) == 1 && fclose(f) == 0);
+    free(body);
+}
+
 static void test_facts (void) {
-    file.facts[position[RACER]] = (library_facts_t) { .genres = file.games[position[RACER]].genres, .series = file.games[position[ZELDA]].path, .month = 12, .day = 31 };
+    file.facts[position[RACER]] = (library_facts_t) { .genres = file.games[position[RACER]].genres, .series = file.games[position[ZELDA]].path, .month = 12, .day = 31, .flags = LIBRARY_DEVELOPER_UNKNOWN };
     write_index(0);
     assert(loads());
     const library_facts_t *entry = library_index_get_facts(position[RACER]);
     assert(strcmp(library_index_text(entry->genres), "Racing") == 0 && strcmp(library_index_text(entry->series), PATHS[ZELDA]) == 0);
-    assert(entry->month == 12 && entry->day == 31);
+    assert(entry->month == 12 && entry->day == 31 && entry->flags == LIBRARY_DEVELOPER_UNKNOWN);
     file.facts[position[RACER]].publisher = file.header.text_size;
     write_index(0);
     assert(!loads());
@@ -386,19 +427,18 @@ static void test_facts (void) {
     assert(!loads());
     file.facts[position[RACER]].month = 0;
 
-    // The file of an older tool has no facts.
-    size_t size = sizeof(file.games) + file.header.text_size;
-    uint32_t *body = malloc(size);
-    memcpy(body, file.games, sizeof(file.games));
-    memcpy((char *)body + sizeof(file.games), file.texts, file.header.text_size);
-    header_t header = file.header;
-    header.magic = OLD_INDEX_MAGIC;
-    header.checksum = get_checksum(body, size / 4);
-    FILE *f = fopen(FILE_NAME, "wb");
-    assert(f && fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(body, size, 1, f) == 1 && fclose(f) == 0);
-    free(body);
+    // The file of an older tool has no facts. A newer one can have more than this menu knows.
+    write_index_with_facts(0);
     assert(loads() && !library_index_get_facts(0));
     assert(strcmp(library_index_text(library_index_get(position[ZELDA])->path), PATHS[ZELDA]) == 0);
+    write_index_with_facts(24);
+    assert(loads() && library_index_get_facts(position[RACER])->day == 31);
+    assert(strcmp(library_index_text(library_index_get_facts(position[RACER])->genres), "Racing") == 0);
+    assert(strcmp(library_index_text(library_index_get(position[ZELDA])->path), PATHS[ZELDA]) == 0);
+    write_index_with_facts(12);
+    assert(!loads());
+    write_index_with_facts(18);
+    assert(!loads());
 }
 
 /** After test_check(), so that it is known which games are there. */
@@ -454,6 +494,7 @@ int main (void) {
     make_index();
     test_file();
     test_paths();
+    test_folder();
     test_damaged_files();
     test_shelves();
     test_month();

@@ -35,6 +35,8 @@ typedef struct {
     uint16_t similar[LIBRARY_SIMILAR];  /**< Most similar first, LIBRARY_NO_GAME after the last */
 } library_game_t;
 
+#define LIBRARY_DEVELOPER_UNKNOWN   (1)
+
 /** For searches. Offsets for library_index_text(). */
 typedef struct {
     uint32_t genres;        /**< All of them, with commas */
@@ -42,7 +44,7 @@ typedef struct {
     uint32_t series;
     uint8_t month;          /**< When it came out, 1 to 12, or 0 if unknown */
     uint8_t day;            /**< 1 to 31, or 0 if unknown */
-    uint16_t reserved;
+    uint16_t flags;         /**< LIBRARY_DEVELOPER_UNKNOWN: library_game_t has the publisher in its place. The other bits are free. */
 } library_facts_t;
 
 /** @brief Read the file. Without a good one, the library is empty. After many read errors, library_check_poll() reads the rest later. */
@@ -83,6 +85,26 @@ int library_index_find (const char *path, uint64_t check_code);
  * @return Index of a game that is on the card, or -1.
  */
 int library_index_find_code (const char *codes);
+
+/**
+ * @brief Find games below a folder, the best suggestions last. Each title counts once.
+ *
+ * @param folder Path with or without the storage prefix.
+ * @return How many there are in `found`, at most `count`.
+ */
+int library_index_find_in_folder (const char *folder, uint16_t *found, int count);
+
+/** @brief The folders in another folder that have games in them or further down. */
+typedef struct {
+    uint32_t *names;    /**< Hashes, sorted. For the caller to free. */
+    int count;
+} library_folders_t;
+
+/** @brief Look through the library once for all folders in `folder`. */
+library_folders_t library_index_find_folders (const char *folder);
+
+/** @brief Whether a folder has games. `name` is its name without a path. */
+bool library_folders_have (const library_folders_t *folders, const char *name);
 
 /**
  * @brief Add the folder to the note of a game when another game has the same title and version.

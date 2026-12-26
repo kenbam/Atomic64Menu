@@ -16,16 +16,18 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
 from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
-import text_pack                      # noqa: E402
+from game_texts import GameTexts      # noqa: E402
+from save_file import save_file       # noqa: E402
 
 # Same as in library_index.c
-MAGIC = 0x4C494232      # "LIB2"
+MAGIC = 0x4C494231      # "LIB1"
 SIMILAR = 8
 RECORD = struct.Struct('>QQIIIIIHH4sBBBB' + 'H' * SIMILAR)
 FACTS = struct.Struct('>IIIBBH')
-HEADER = struct.Struct('>IIII')
+HEADER = struct.Struct('>IHHII')
+MAX_GAMES, MAX_TEXTS = 8192, 1 << 20
 NONE = 0xFFFF
-MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+DEVELOPER_UNKNOWN = 1
 
 MENU_FILES = ('sc64menu.n64', 'n64flashcartmenu.n64')
 DISKS = ('.ndd', '.d64')
@@ -43,7 +45,7 @@ class Game:
         self.stem = os.path.splitext(name)[0]
         self.disk = name.lower().endswith(DISKS)
         self.hack = any(word in folder.lower() for word in HACKS)
-        self.code, self.check_code, title = '\0' * 4, '0' * 16, ''
+        self.code, self.check_code = '\0' * 4, '0' * 16
         full = os.path.join(root, relative)
         if self.disk:
             with open(full, 'rb') as f:
@@ -52,25 +54,24 @@ class Game:
             if len(code) == 4 and code.isascii() and code.isalnum():
                 self.code = code
         else:
-            self.code, title, self.check_code = read_header(full)
+            self.code, _, self.check_code = read_header(full)
 
-        own = 'menu/metadata/rom/' + self.check_code
-        meta = {**parse_meta(card.texts.get(int(self.check_code, 16), {})), **read_meta(card, own)}
-        if not meta and not self.homebrew():
-            meta = {**parse_meta(text_pack.find(card.texts, self.code)), **read_meta(card, card.directory(self.code, title))}
+        meta = card.texts.facts(self.code, self.check_code)
         self.known = bool(meta)
-        plain = re.sub(r'\s+', ' ', re.sub(r'\([^)]*\)|\[[^]]*\]', '', self.stem).replace('_', ' ')).strip() or self.stem
-        self.title = plain if self.hack else meta.get('name') or plain
-        self.hook = '' if self.hack else meta.get('short-desc', '')
-        self.developer = '' if self.hack else meta.get('developer') or meta.get('author', '')
-        self.publisher = '' if self.hack else meta.get('author') or meta.get('publisher', '')
         self.series = meta.get('series', '')
-        self.genres = list(dict.fromkeys(g.strip() for g in meta.get('genre', '').split(',') if g.strip()))
-        year = re.search(r'(19|20)\d\d', meta.get('release-year') or meta.get('release-date', ''))
-        self.year = int(year.group()) if year and not self.hack else 0
-        self.month_day = read_month_day(meta.get('release-date', '')) if not self.hack else (0, 0)
-        players = [int(n) for n in re.findall(r'\d+', meta.get('players', ''))]
-        self.players = (min(players), min(max(players), 255)) if players and max(players) else (0, 0)
+        self.genre = meta.get('genre', '')
+        self.genres = list(dict.fromkeys(g.strip() for g in self.genre.split(',') if g.strip()))
+        self.players = (min(meta.get('least', 1), 255), min(meta['most'], 255)) if meta.get('most') else (0, 0)
+        if self.hack:
+            meta = card.texts.facts_of_rom(self.code, self.check_code)
+        plain = re.sub(r'\s+', ' ', re.sub(r'\([^)]*\)|\[[^]]*\]', '', self.stem).replace('_', ' ')).strip() or self.stem
+        self.title = meta.get('name') or plain
+        self.hook = meta.get('hook', '')
+        self.publisher = meta.get('publisher', '')
+        self.has_developer = 'developer' in meta
+        self.developer = meta.get('developer', self.publisher)
+        self.year = meta.get('year', 0)
+        self.month_day = meta.get('date', (0, 0))
         self.lists = set()
 
     def homebrew(self):
@@ -108,47 +109,8 @@ class Game:
         return {'g ' + g for g in self.genres} | {'l ' + name for name in self.lists}
 
 
-def read_month_day(date):
-    """Nov 30, 1999 or 30 November 1999 or 1999-11-30. The parts that are not there are 0."""
-    if iso := re.match(r'(?:19|20)\d\d-(\d\d?)(?:-(\d\d?))?$', date.strip()):
-        month, day = int(iso[1]), int(iso[2] or 0)
-    else:
-        name = re.search(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b', date, re.I)
-        month = MONTHS.index(name[1].lower()) + 1 if name else 0
-        number = re.search(r'\b(\d\d?)(?:st|nd|rd|th)?\b', date)
-        day = int(number[1]) if name and number else 0
-    return (month, day if day <= 31 else 0) if 1 <= month <= 12 else (0, 0)
-
-
-def parse_meta(texts):
-    values, section = {}, ''
-    for line in texts.get(text_pack.INI, '').splitlines():
-        line = line.strip()
-        if line.startswith('['):
-            section = line
-        elif section == '[meta]' and '=' in line:
-            name, value = line.split('=', 1)
-            values[name.strip()] = value.strip()
-    return values
-
-
-def read_texts(card):
-    path = card.find('menu/texts.pack')
-    if not path:
-        return {}
-    with open(path, 'rb') as f:
-        return text_pack.read_pack(f.read())
-
-
-def read_meta(card, directory):
-    path = card.find(directory + '/metadata.ini') if directory else None
-    if not path:
-        return {}
-    with open(path, encoding='utf-8-sig', errors='replace') as f:
-        return parse_meta({text_pack.INI: f.read()})
-
-
 def find_games(card, root):
+    card.texts = GameTexts(card.find)
     games = []
     for folder, folders, files in os.walk(root):
         folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
@@ -183,6 +145,8 @@ def read_playlists(card):
     for name, path in names.items():
         with open(path, encoding='utf-8-sig', errors='replace') as f:
             lines = [line.strip().replace('\\', '/') for line in f]
+        if '# Made by make_manuals.py' in lines:
+            continue        # It has every game with a manual
         keys = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
         codes = [re.match(r'#SC64_GAME=((?:\w{4},)*\w{4})(?!\S)', line, re.I) for line in lines]
         lists[name] = keys, {code[:3].upper() for match in codes if match for code in match[1].split(',')}
@@ -231,18 +195,19 @@ def write_index(games, similar):
             text(game.path), text(game.title), text(game.hook), text(game.shown_genres()), text(game.developer),
             game.year, position[id(game.best)], game.code.encode('latin1'), *game.players, game.suggest, game.disk,
             *indexes, *[NONE] * (SIMILAR - len(indexes)))
-        facts += FACTS.pack(text(','.join(game.genres)), text(game.publisher), text(game.series), *game.month_day, 0)
+        facts += FACTS.pack(text(game.genre), text(game.publisher), text(game.series), *game.month_day, 0 if game.has_developer else DEVELOPER_UNKNOWN)
     strings.extend(bytes(-len(strings) % 4 or 4))
+    if len(games) > MAX_GAMES or len(strings) > MAX_TEXTS:
+        raise ValueError(f'There are {len(games)} games, and the menu can list {MAX_GAMES} with {MAX_TEXTS} bytes of names. It would show none.')
     body = bytes(records + facts + strings)
     checksum = 0x811C9DC5
     for word, in struct.iter_unpack('>I', body):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
-    return HEADER.pack(MAGIC, len(games), len(strings), checksum) + body
+    return HEADER.pack(MAGIC, FACTS.size, len(games), len(strings), checksum) + body
 
 
 def build(card_root, overlays):
     card = Card(overlays + [card_root])
-    card.texts = read_texts(card)
     games = sorted(find_games(card, card_root), key=lambda g: key(g.path))
     versions_of = {id(game): versions for versions in find_versions(games) for game in versions}
 
@@ -279,10 +244,12 @@ def main():
                   + ('' if game.best is game else f' | see {game.best.path}') + f' | {", ".join(o.title for o in others)}')
 
     output = arguments.output or os.path.join(arguments.card, 'menu', 'library.idx')
-    data = write_index(games, similar)
-    with open(output + '.tmp', 'wb') as f:
-        f.write(data)
-    os.replace(output + '.tmp', output)
+    try:
+        data = write_index(games, similar)
+        os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
+        save_file(output, data)
+    except (ValueError, OSError) as error:
+        sys.exit(f'{output}: {error}')
     print(f'{output}: {len(games)} games, {sum(g.best is g for g in games)} without other versions, {len(data)} bytes')
     for game in games:
         if not game.known:

@@ -10,8 +10,9 @@ with the code, with file and line, and the input or timing that triggers them.
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
+- **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
-  Recording a block without memory stops the menu, so check `memory_is_free` before a large one.
+  Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
@@ -59,6 +60,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Kept lists.** The browser keeps folders in memory (`browser_history.c`), the results of smart playlists (`smart_results_clear`), and the page of the
   selected game (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
 - **Missing games.** The library can name files that are gone. Whatever suggests a game asks `library_check_is_missing`, and only a folder that was read to the end makes a game missing. Whatever writes a game file calls `library_check_set_there`.
+- **The setup tool.** `tools/setup_card.py` writes only what `ALLOWED` in `tools/setup/card.py` names, and never a file that the user changed or deleted. `tests/host/test_setup_card.py` stops it at every file.
+- **Texts about games.** Their places and order are in `game_texts_open` and, for the tools, in `tools/library/game_texts.py`. Change both, and `tests/host/texts/test_text_order.py`. What `metadata.ini` can say is in `tests/host/texts/metadata.txt`, which both read.
 - **Screensaver.** It starts over any screen and that screen stays in memory. A view that reads, searches, copies, or asks before it deletes calls
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.
 - **Going back.** What the Start menu opens returns to `menu->tab`, not to `MENU_MODE_BROWSER`.
