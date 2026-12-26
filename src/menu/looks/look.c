@@ -14,6 +14,7 @@
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
+#include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -46,6 +47,7 @@ typedef struct {
 } action_t;
 
 static bool is_error = false;           // The next dialog
+static int dialog_text = STL_DEFAULT;   // Color in the last one
 
 static action_t actions[ACTIONS_MAX];
 static int action_count;
@@ -53,6 +55,8 @@ static int action_count;
 static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
+static bool is_clock = false;
+static bool is_note = false;
 
 int look_count (void) {
     return sizeof(looks) / sizeof(looks[0]);
@@ -119,7 +123,10 @@ static void load_images (const look_t *look) {
 
 bool look_make_room (void) {
     if (room_made == 0) {
+        ui_components_cover_move_stop();    // Shows a cover of the grid
         browser_grid_clear();
+        view_discover_free_covers();
+        view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
         look_text_free(true);
@@ -136,6 +143,10 @@ bool look_make_room (void) {
         return true;
     }
     return false;
+}
+
+bool look_has_made_room (void) {
+    return room_made > 0;
 }
 
 void look_made_room (void) {
@@ -210,7 +221,7 @@ int look_page_style (int style) {
     return look_active && look_active->page_styles[0] && style < FONTS_PAGE_STYLES ? look_active->page_styles[style] : style;
 }
 
-static int draw_action (const action_t *action, int x, int y, bool measure) {
+static int draw_action (const action_t *action, int x, int y, int text_color, bool measure) {
     const look_t *look = look_active;
     const type_t type = { .font = 0, .color = STL_DEFAULT }, centered = { .font = 0, .color = STL_DEFAULT, .align = ALIGN_CENTER };
     const char *key = strcmp(action->key, "Start") == 0 ? "START" : action->key;
@@ -221,7 +232,7 @@ static int draw_action (const action_t *action, int x, int y, bool measure) {
         color_t color = action->is_off ? RGBA32(70, 70, 76, 255) :
             key[0] == 'A' ? RGBA32(44, 84, 224, 255) :
             key[0] == 'B' ? RGBA32(16, 140, 56, 255) :
-            key[0] == 'S' ? RGBA32(204, 28, 36, 255) :
+            key[0] == 'S' && key[1] == 'T' ? RGBA32(204, 28, 36, 255) :
             key[0] == 'C' ? RGBA32(250, 196, 40, 255) : RGBA32(96, 96, 106, 255);
         area_t area = look_area(x, y, key_width, KEY_HEIGHT);
         if (look->key) {
@@ -231,7 +242,7 @@ static int draw_action (const action_t *action, int x, int y, bool measure) {
         }
         look_text(&centered, action->is_off ? STL_GRAY : key[0] == 'C' ? STL_DARK : STL_DEFAULT, x, y + 15, key_width, key);
         if (width) {
-            look_text(&type, action->is_off ? STL_GRAY : STL_DEFAULT, x + key_width + 5, y + 15, width - 3, action->text);
+            look_text(&type, action->is_off ? STL_GRAY : text_color, x + key_width + 5, y + 15, width - 3, action->text);
         }
     }
     return key_width + width;
@@ -240,9 +251,37 @@ static int draw_action (const action_t *action, int x, int y, bool measure) {
 static int measure_actions (void) {
     int all = 0;
     for (int i = 0; i < action_count; i++) {
-        all += draw_action(&actions[i], 0, 0, true) + (i ? ACTION_GAP : 0);
+        all += draw_action(&actions[i], 0, 0, STL_DEFAULT, true) + (i ? ACTION_GAP : 0);
     }
     return all;
+}
+
+static void remove_action (const char *text) {
+    for (int i = 0; i < action_count; i++) {
+        if (strcmp(actions[i].text, text) == 0) {
+            action_count--;
+            memmove(&actions[i], &actions[i + 1], (action_count - i) * sizeof(actions[0]));
+            return;
+        }
+    }
+}
+
+/** Of the widest time, so that the clock doesn't come and go with the digits. */
+static int get_clock_width (const type_t *type) {
+    static const look_t *measured = NULL;
+    static int width;
+    if (measured != look_active) {
+        measured = look_active;
+        width = 0;
+        for (int i = 0; i < 20; i++) {
+            char text[] = "00/00 00:00 AM";
+            for (char *c = text; *c; c++) {
+                *c = *c == '0' ? '0' + (i % 10) : *c == 'A' && i >= 10 ? 'P' : *c;
+            }
+            width = MAX(width, look_text_width(type, text));
+        }
+    }
+    return width;
 }
 
 static void draw_actions (void) {
@@ -265,23 +304,28 @@ static void draw_actions (void) {
     int all = measure_actions();
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
-    int status_width = status[0] ? look_text_width(&type, has_status ? last : status) + 12 : 0;
+    int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status && !is_note ? last : status) + 12;
     if (has_status && rows == 1) {
-        // What one can do is worth more than the position.
-        for (int i = 0; i < action_count && all + status_width > right - left; i++) {
-            if (strcmp(actions[i].text, "Tabs") == 0) {
-                action_count--;
-                memmove(&actions[i], &actions[i + 1], (action_count - i) * sizeof(actions[0]));
-                all = measure_actions();
-            }
+        if (all + status_width > right - left) {
+            remove_action("Random");
+            all = measure_actions();
+        }
+        if (is_note && all + status_width > right - left) {
+            remove_action("Tabs");
+            all = measure_actions();
         }
         status_width = all + status_width > right - left ? 0 : status_width;
+        if (all > right - left) {
+            remove_action("Tabs");
+        }
     }
     if (rows == 2) {
-        // Not a second row for a clock alone
-        if (all <= right - left) {
+        // Not a second row for a clock alone, but for any other text
+        if (all + status_width <= right - left) {
             rows = 1;
-            status_width = all + status_width <= right - left ? status_width : 0;
+        } else if (is_clock && all <= right - left) {
+            rows = 1;
+            status_width = 0;
         }
     }
     int first = 0;
@@ -290,7 +334,7 @@ static void draw_actions (void) {
         int room = right - left - (row == rows - 1 ? status_width : 0);
         int widths = 0, last = first;
         for (; last < action_count; last++) {
-            int width = draw_action(&actions[last], 0, 0, true);
+            int width = draw_action(&actions[last], 0, 0, STL_DEFAULT, true);
             if (widths + width + ((last - first) * ACTION_GAP) > room) {
                 break;
             }
@@ -298,7 +342,7 @@ static void draw_actions (void) {
         }
         int gap = last > first + 1 ? MIN(20, (room - widths) / (last - first)) : 0;
         for (int x = left; first < last; first++) {
-            x += draw_action(&actions[first], x, y, false) + gap;
+            x += draw_action(&actions[first], x, y, STL_DEFAULT, false) + gap;
         }
         if (row == rows - 1 && status_width) {
             look_text(&type, STL_DEFAULT, right - status_width, y + 15, status_width, status);
@@ -306,7 +350,7 @@ static void draw_actions (void) {
     }
     action_count = 0;
     status[0] = '\0';
-    has_status = false;
+    has_status = is_note = false;
 }
 
 void look_draw_background (void) {
@@ -317,7 +361,7 @@ void look_draw_background (void) {
     next_screen = LOOK_PLAIN;
     action_count = 0;
     status[0] = '\0';
-    has_status = false;
+    has_status = is_note = false;
     tab_names = NULL;
     canvas_before_show(draw_actions);
     if (look_active->background) {
@@ -399,6 +443,9 @@ void look_draw_frame (bool tabbed) {
 void look_draw_title (const char *text) {
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
+    if (look_active->title_board) {
+        look_active->title_board(MIN(look_text_width(&type, text), VISIBLE_AREA_WIDTH - 24));
+    }
     look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21 - look_active->title_rise, VISIBLE_AREA_WIDTH - 24, text);
 }
 
@@ -408,6 +455,7 @@ void look_draw_dialog (area_t area) {
     look_glass((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, RGBA32(0, 0, 0, look_active->dialog_shade));
     draw_panel(area, is_error ? PANEL_ERROR : PANEL_DIALOG);
     set_dialog_styles();
+    dialog_text = fonts_page_style(STL_DEFAULT);
     is_error = false;
 }
 
@@ -445,11 +493,57 @@ static bool copy_plain (char *out, size_t size, const char *text, size_t length)
     return gray;
 }
 
+/** "A: Open". Returns false if it isn't a control. */
+static bool parse_action (action_t *action, const char *plain) {
+    const char *colon = strstr(plain, ": ");
+    if (!colon || colon - plain >= (int)sizeof(action->key)) {
+        return false;
+    }
+    snprintf(action->key, sizeof(action->key), "%.*s", (int)(colon - plain), plain);
+    const char *name = colon + 2;
+    snprintf(action->text, sizeof(action->text), "%s", strcmp(name, "Search, settings") == 0 ? "Menu" : name);
+    return true;
+}
+
+int look_draw_keys (const char *text, int x, int y, int width, bool measure) {
+    enum { GAP = 16, KEYS_MAX = 4 };
+    action_t keys[KEYS_MAX];
+    int count = 0, all = 0;
+    while (*text && count < KEYS_MAX) {
+        // They are apart by two spaces or more, a bar, or a new line.
+        size_t length = strcspn(text, "|\n");
+        const char *spaces = strstr(text, "  ");
+        length = spaces && spaces < text + length ? (size_t)(spaces - text) : length;
+        while (length > 0 && text[length - 1] == ' ') {
+            length--;
+        }
+        char plain[ACTION_CHARS + 12];
+        action_t *key = &keys[count];
+        key->is_off = copy_plain(plain, sizeof(plain), text, length);
+        if (parse_action(key, plain)) {
+            all += draw_action(key, 0, 0, STL_DEFAULT, true) + (count++ ? GAP : 0);
+        }
+        text += length;
+        text += strspn(text, " |\n");
+    }
+    if (!measure) {
+        x += (width - all) / 2;
+        for (int i = 0; i < count; i++) {
+            x += draw_action(&keys[i], x, y, dialog_text, false) + GAP;
+        }
+        dialog_text = STL_DEFAULT;
+    }
+    return all;
+}
+
 /** The order of the keys is the same on all screens. */
 static void add_action (const char *text, size_t length) {
     static const char *keys[] = { "A", "B", "Start", "R", "Z", "L" };
     while (length > 0 && *text == ' ') {
         text++;
+        length--;
+    }
+    while (length > 0 && text[length - 1] == ' ') {
         length--;
     }
     if (length == 0 || action_count == ACTIONS_MAX) {
@@ -458,20 +552,25 @@ static void add_action (const char *text, size_t length) {
     action_t *action = &actions[action_count];
     char plain[ACTION_CHARS + 12];
     action->is_off = copy_plain(plain, sizeof(plain), text, length);
-    char *colon = strstr(plain, ": ");
-    if (!colon || colon - plain >= (int)sizeof(action->key)) {
+    // "◀ Controller 1 ▶" is chosen with left and right.
+    size_t arrow = strlen("◀ "), end = strlen(plain);
+    if (end > 2 * arrow && end - (2 * arrow) < sizeof(action->text) && strncmp(plain, "◀ ", arrow) == 0 && strcmp(&plain[end - arrow], " ▶") == 0) {
+        strcpy(action->key, "◀ ▶");
+        snprintf(action->text, sizeof(action->text), "%.*s", (int)(end - (2 * arrow)), &plain[arrow]);
+        action->order = 10;
+        action_count++;
+        return;
+    }
+    if (!parse_action(action, plain)) {
         if (!has_status) {
+            is_clock = false;
             snprintf(status, sizeof(status), "%.39s", plain);
         }
         return;
     }
-    *colon = '\0';
-    strcpy(action->key, plain);
-    const char *name = colon + 2;
-    snprintf(action->text, sizeof(action->text), "%s", strcmp(name, "Search, settings") == 0 ? "Menu" : name);
     action->order = 10;
     for (int i = 0; i < (int)(sizeof(keys) / sizeof(keys[0])); i++) {
-        if (strcmp(plain, keys[i]) == 0) {
+        if (strcmp(action->key, keys[i]) == 0) {
             action->order = i;
         }
     }
@@ -489,12 +588,20 @@ void look_draw_actions (const char *text) {
 
 void look_draw_status (const char *text) {
     if (!has_status) {
+        is_clock = true;
         snprintf(status, sizeof(status), "%s", text);
     }
+}
+
+void look_draw_note (const char *text) {
+    snprintf(status, sizeof(status), "%s", text);
+    is_clock = false;
+    has_status = is_note = true;
 }
 
 void look_draw_position (int selected, int count) {
     snprintf(status, sizeof(status), "%d/%d", selected + 1, count);
     last_position = count;
+    is_clock = false;
     has_status = true;
 }

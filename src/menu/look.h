@@ -38,6 +38,9 @@ bool look_is_active (void);
 /** @brief Call it after each frame: loads the covers that were missing in it. */
 void look_poll (menu_t *menu);
 
+/** @brief Whether the look still has to load a cover that was drawn in this frame. */
+bool look_covers_are_loading (void);
+
 /**
  * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
  *
@@ -46,6 +49,9 @@ void look_poll (menu_t *menu);
  * @return false if there is nothing left to free.
  */
 bool look_make_room (void);
+
+/** @brief Whether somebody still needs the memory of look_make_room(). Only they may give it back. */
+bool look_has_made_room (void);
 
 /** @brief The memory isn't needed any more. */
 void look_made_room (void);
@@ -117,9 +123,14 @@ void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
 bool look_has_selection (void);         /**< Or rows are marked with a plain color */
+#define LOOK_KEYS_HEIGHT    (20)
+/** @brief Draw the controls of a dialog, "A: Delete   B: Cancel", in the middle of `width`. Returns how wide they are. */
+int look_draw_keys (const char *text, int x, int y, int width, bool measure);
 /** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
+/** @brief Instead of the clock or the position in a list. */
+void look_draw_note (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
 void look_draw_letter (char letter);
 
