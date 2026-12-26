@@ -25,6 +25,10 @@ static void pi_dma_read_data (void *src, void *dst, size_t length) {
     memcpy(dst, src, length);
 }
 
+static bool is_memory_expanded (void) {
+    return true;
+}
+
 #include "flashcart/sector_cache.c"
 
 DSTATUS __real_disk_initialize (BYTE drive) {
@@ -57,6 +61,8 @@ static bool readable (LBA_t sector, UINT count) {
 int main (void) {
     static uint8_t buffer[200 * SECTOR] __attribute__((aligned(16)));
     srand(1);
+    __wrap_disk_initialize(0);
+    assert(line_count == LINE_COUNT);
     for (size_t i = 0; i < sizeof(card); i++) {
         ((uint8_t *)card)[i] = rand();
     }
