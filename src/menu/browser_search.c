@@ -24,12 +24,14 @@
 #include "name_match.h"
 #include "sound.h"
 #include "time_text.h"
+#include "ui_clock.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "utils/fs.h"
 #include "views/views.h"
 
 #define SEARCH_US       (4000)      // Per frame
+#define DOUBLE_TICKS    (12)
 #define KEY_ROWS        (3)
 #define KEY_COLUMNS     (12)
 #define KEY_WIDTH       (44)
@@ -48,6 +50,7 @@ static bool search_active = false;
 static bool in_results = false;
 static bool was_typed = false;          // The last search was for one more letter
 static char query[24];
+static uint32_t left_at = 0;            // When the only game was selected, 0 if it was not
 static uint64_t next_keys = 0;          // Which letters lead to a game, see name_match_key()
 
 /** A search takes a few frames in a large library. The last results stay until it is done. */
@@ -300,7 +303,8 @@ static void show_results(void) {
     free(ranks);
     ranks = NULL;
     selected = next_selected < result_count ? next_selected : result_count > 0 ? result_count - 1 : 0;
-    in_results = result_count > 0 && (in_results || (was_typed && is_one_game()));
+    left_at = !in_results && was_typed && is_one_game() ? ui_clock_ticks() : 0;
+    in_results = result_count > 0 && (in_results || left_at);
     was_typed = false;
     next_keys = found_keys;
     leave_dead_key();
@@ -414,6 +418,9 @@ static void process_keyboard(menu_t *menu);
 
 static bool process_results(menu_t *menu) {
     int steps = menu->actions.go_fast ? 10 : 1;
+    if (menu->actions.enter && left_at && ui_clock_ticks() - left_at < DOUBLE_TICKS) {
+        return false;       // The second one of a double letter
+    }
     if (menu->actions.enter) {
         return open_result(menu);
     }
