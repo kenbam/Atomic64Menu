@@ -59,6 +59,13 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
         return false;
     }
 
+    if (cm->hide_pending) {
+        // The view may have stopped drawing it.
+        cm->hide_pending = false;
+        cm->row_selected = -1;
+        return false;
+    }
+
     component_context_menu_t *top = cm;
 
     cm = get_current_submenu(cm);
