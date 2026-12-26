@@ -7,6 +7,7 @@
 #include "canvas.h"
 #include "fonts.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
 
 #define FONT_UNPACKED_MAX   (4)     // Times the size of the file
 
@@ -256,9 +257,7 @@ static size_t file_size (const char *path) {
 
 /** rdpq_font_load() stops the menu when the memory is full. */
 static bool has_memory_for_font (const char *path) {
-    void *room = malloc((file_size(path) * FONT_UNPACKED_MAX) + (16 * 1024));
-    free(room);
-    return room != NULL;
+    return memory_is_free((file_size(path) * FONT_UNPACKED_MAX) + (16 * 1024));
 }
 
 static void free_look_fonts (void) {

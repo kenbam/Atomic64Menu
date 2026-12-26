@@ -12,6 +12,7 @@
 #include "../ui_components/constants.h"
 #include "../sound.h"
 #include "look_draw.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define ACTIONS_MAX     (12)
@@ -96,9 +97,7 @@ static void load_images (const look_t *look) {
             continue;
         }
         fclose(file);
-        void *room = malloc(IMAGE_SIZE_MAX + KiB(32));
-        free(room);
-        if (room) {
+        if (memory_is_free(IMAGE_SIZE_MAX + KiB(32))) {
             sprites[i] = sprite_load(path);
             images[i] = sprite_get_pixels(sprites[i]);
         }
