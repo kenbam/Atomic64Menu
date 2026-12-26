@@ -162,14 +162,6 @@ void menu_bgm_poll (menu_t *menu) {
     }
 }
 
-bool menu_bgm_can_play (char *path) {
-    if (open_player() == MP3PLAYER_OK && load_file(path) == MP3PLAYER_OK) {
-        return true;
-    }
-    start_search(0);
-    return false;
-}
-
 void menu_bgm_deinit (void) {
     close_player();
     start_search(0);

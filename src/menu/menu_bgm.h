@@ -20,14 +20,6 @@
 void menu_bgm_poll (menu_t *menu);
 
 /**
- * @brief Load a song, to see if it works. If it doesn't, the menu music starts again.
- *
- * @param path Full path of the song.
- * @return true if it can be played
- */
-bool menu_bgm_can_play (char *path);
-
-/**
  * @brief Shut down the BGM subsystem and release resources.
  */
 void menu_bgm_deinit (void);

@@ -35,7 +35,7 @@
 #include "../browser_history.h"
 #include "../browser_search.h"
 #include "../menu.h"
-#include "../menu_bgm.h"
+#include "../mp3_player.h"
 #include "../menu_paths.h"
 #include "../random_game.h"
 #include "../read_ahead.h"
@@ -337,9 +337,10 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
         menu_show_error(menu, ERROR_TEXT_MEMORY);
         return true;
     }
-    if (!menu_bgm_can_play(entry_path)) {
+    mp3player_err_t err = mp3player_check(entry_path);
+    if (err != MP3PLAYER_OK) {
         free(entry_path);
-        menu_show_error(menu, "This song can't be played.\n\nIt may be damaged. Choose another one.");
+        menu_show_error(menu, mp3player_error_text(err));
         return true;
     }
     settings_set_string(&menu->settings.bgm_file, strip_fs_prefix(entry_path));
