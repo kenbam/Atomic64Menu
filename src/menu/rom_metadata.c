@@ -14,6 +14,7 @@
 
 #include <libdragon.h>
 
+#include "game_texts.h"
 #include "menu_paths.h"
 #include "path.h"
 #include "rom_info.h"
@@ -33,19 +34,17 @@ static void metadata_copy_if_empty (char *destination, size_t destination_length
     snprintf(destination, destination_length, "%s", source);
 }
 
-static void read_text_file_to_buffer (const char *path, char *buffer, size_t buffer_length) {
-    if ((path == NULL) || (buffer == NULL) || (buffer_length == 0)) {
-        return;
-    }
-
+/** Returns false if there is no such file. */
+static bool read_text_file_to_buffer (const char *path, char *buffer, size_t buffer_length) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
-        return;
+        return false;
     }
 
     size_t bytes_read = fread(buffer, 1, buffer_length - 1, file);
     buffer[bytes_read] = '\0';
     fclose(file);
+    return true;
 }
 
 /** A text about the game in a file of its own. */
@@ -86,13 +85,18 @@ static const text_field_t text_fields[] = {
 #define TEXT_LONG_DESC      (0)
 #define TEXT_DESCRIPTION    (1)
 
+typedef enum { STAGE_INI, STAGE_PACK, STAGE_TEXTS } loader_stage_t;
+
 struct rom_metadata_loader_s {
     path_t *directory;
     rom_info_t *rom_info;
     path_t *game_directory;     // Comes after the directory of this exact ROM
-    bool ini_loaded;            // Of the current directory
+    game_texts_t *pack;         // The same directory in the pack
+    loader_stage_t stage;       // In the current directory
+    bool ini_loaded;
     bool region_directory;      // The parent is for all regions
     int next;                   // Next text to read
+    bool may_be_file[TEXT_FIELD_COUNT];     // Otherwise it can only be in the pack
     char files[TEXT_FIELD_COUNT][128];
 };
 
@@ -350,171 +354,204 @@ static void set_text_file (rom_metadata_loader_t *loader, int field, const char 
     }
 }
 
-static void load_metadata_ini (rom_metadata_loader_t *loader) {
-    path_t *directory = loader->directory;
-    rom_info_t *rom_info = loader->rom_info;
-    loader->next = TEXT_FIELD_COUNT;
-    memset(loader->files, 0, sizeof(loader->files));
+typedef struct {
+    bool in_meta;
+    bool in_curated;
+} ini_section_t;
 
-    path_t *metadata_path = path_clone(directory);
-    path_push(metadata_path, "metadata.ini");
-    FILE *metadata_file = fopen(path_get(metadata_path), "rb");
-    path_free(metadata_path);
-    if (metadata_file == NULL) {
+static void read_ini_line (rom_metadata_loader_t *loader, ini_section_t *section, char *line) {
+    rom_info_t *rom_info = loader->rom_info;
+    char *cursor = trim_whitespace(line);
+    if (*cursor == '\0' || *cursor == ';' || *cursor == '#') {
         return;
     }
 
-    bool in_meta_section = false;
-    bool in_curated_section = false;
-    char line[512];
-
-    while (fgets(line, sizeof(line), metadata_file) != NULL) {
-        char *cursor = trim_whitespace(line);
-        if (*cursor == '\0' || *cursor == ';' || *cursor == '#') {
-            continue;
-        }
-
-        // Handle UTF-8 BOM on first line.
-        if ((unsigned char)cursor[0] == 0xEF && (unsigned char)cursor[1] == 0xBB && (unsigned char)cursor[2] == 0xBF) {
-            cursor += 3;
-            cursor = trim_whitespace(cursor);
-        }
-
-        if (*cursor == '[') {
-            char *section_end = strchr(cursor, ']');
-            if (section_end == NULL) {
-                continue;
-            }
-            *section_end = '\0';
-            char *section_name = trim_whitespace(cursor + 1);
-            lowercase_ascii(section_name);
-            in_meta_section = ((strcmp(section_name, "meta") == 0) || (strcmp(section_name, "metadata") == 0));
-            in_curated_section = (strcmp(section_name, "curated") == 0);
-            continue;
-        }
-
-        if (!in_meta_section && !in_curated_section) {
-            continue;
-        }
-
-        char *equal_sign = strchr(cursor, '=');
-        if (equal_sign == NULL) {
-            continue;
-        }
-
-        *equal_sign = '\0';
-        char *key = trim_whitespace(cursor);
-        char *value = trim_whitespace(equal_sign + 1);
-        lowercase_ascii(key);
-
-        if (in_curated_section) {
-            if (strcmp(key, "full_description") == 0) {
-                key = "description";
-            }
-            for (int i = TEXT_DESCRIPTION; i < TEXT_FIELD_COUNT; i++) {
-                if (strcmp(key, text_fields[i].key) == 0) {
-                    set_text_file(loader, i, value);
-                }
-            }
-            continue;
-        }
-
-        if ((strcmp(key, "name") == 0) || (strcmp(key, "title") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.name, sizeof(rom_info->metadata.name), value);
-        } else if ((strcmp(key, "author") == 0) || (strcmp(key, "publisher") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.author, sizeof(rom_info->metadata.author), value);
-        } else if ((strcmp(key, "developer") == 0) || (strcmp(key, "dev") == 0) || (strcmp(key, "studio") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.developer, sizeof(rom_info->metadata.developer), value);
-        } else if ((strcmp(key, "genre") == 0) || (strcmp(key, "genres") == 0) || (strcmp(key, "category") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.genre, sizeof(rom_info->metadata.genre), value);
-        } else if ((strcmp(key, "series") == 0) || (strcmp(key, "franchise") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.series, sizeof(rom_info->metadata.series), value);
-        } else if ((strcmp(key, "modes") == 0) || (strcmp(key, "mode") == 0) || (strcmp(key, "tags") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.modes, sizeof(rom_info->metadata.modes), value);
-        } else if (((strcmp(key, "players") == 0) ||
-                    (strcmp(key, "player-count") == 0) ||
-                    (strcmp(key, "player_count") == 0) ||
-                    (strcmp(key, "playercount") == 0)) &&
-                   (rom_info->metadata.players_max < 0)) {
-            int32_t players_min = -1;
-            int32_t players_max = -1;
-            if (parse_player_count_from_value(value, &players_min, &players_max)) {
-                rom_info->metadata.players_min = players_min;
-                rom_info->metadata.players_max = players_max;
-            }
-        } else if (((strcmp(key, "players-min") == 0) || (strcmp(key, "players_min") == 0)) &&
-                   (rom_info->metadata.players_min < 0)) {
-            rom_info->metadata.players_min = (int32_t)atoi(value);
-        } else if (((strcmp(key, "players-max") == 0) || (strcmp(key, "players_max") == 0)) &&
-                   (rom_info->metadata.players_max < 0)) {
-            rom_info->metadata.players_max = (int32_t)atoi(value);
-        } else if ((strcmp(key, "short-desc") == 0) || (strcmp(key, "short_desc") == 0) || (strcmp(key, "summary") == 0)) {
-            metadata_copy_if_empty(rom_info->metadata.short_desc, sizeof(rom_info->metadata.short_desc), value);
-        } else if (strcmp(key, text_fields[TEXT_LONG_DESC].key) == 0) {
-            set_text_file(loader, TEXT_LONG_DESC, value);
-        } else if (((strcmp(key, "age-rating") == 0) || (strcmp(key, "age_rating") == 0)) &&
-                   (rom_info->metadata.age_rating < 0)) {
-            int32_t parsed = parse_age_rating_from_value(value);
-            if (parsed >= 0) {
-                rom_info->metadata.age_rating = parsed;
-            }
-        } else if (((strcmp(key, "esrb") == 0) ||
-                    (strcmp(key, "esrb-rating") == 0) ||
-                    (strcmp(key, "esrb_rating") == 0) ||
-                    (strcmp(key, "esrb-age-rating") == 0) ||
-                    (strcmp(key, "esrb_age_rating") == 0)) &&
-                   (rom_info->metadata.esrb_age_rating == ROM_ESRB_AGE_RATING_NONE)) {
-            rom_esrb_age_rating_t parsed = parse_esrb_age_rating_from_value(value);
-            if (parsed != ROM_ESRB_AGE_RATING_NONE) {
-                rom_info->metadata.esrb_age_rating = parsed;
-            }
-        } else if (((strcmp(key, "release-date") == 0) ||
-                    (strcmp(key, "release_date") == 0) ||
-                    (strcmp(key, "releaseyear") == 0) ||
-                    (strcmp(key, "release-year") == 0) ||
-                    (strcmp(key, "year") == 0)) &&
-                   (rom_info->metadata.release_year < 0)) {
-            int32_t year = parse_release_year_from_value(value);
-            if (year >= 0) {
-                rom_info->metadata.release_year = year;
-            }
-        }
+    // Handle UTF-8 BOM on first line.
+    if ((unsigned char)cursor[0] == 0xEF && (unsigned char)cursor[1] == 0xBB && (unsigned char)cursor[2] == 0xBF) {
+        cursor += 3;
+        cursor = trim_whitespace(cursor);
     }
 
-    fclose(metadata_file);
+    if (*cursor == '[') {
+        char *section_end = strchr(cursor, ']');
+        if (section_end == NULL) {
+            return;
+        }
+        *section_end = '\0';
+        char *section_name = trim_whitespace(cursor + 1);
+        lowercase_ascii(section_name);
+        section->in_meta = ((strcmp(section_name, "meta") == 0) || (strcmp(section_name, "metadata") == 0));
+        section->in_curated = (strcmp(section_name, "curated") == 0);
+        return;
+    }
 
+    if (!section->in_meta && !section->in_curated) {
+        return;
+    }
+
+    char *equal_sign = strchr(cursor, '=');
+    if (equal_sign == NULL) {
+        return;
+    }
+
+    *equal_sign = '\0';
+    char *key = trim_whitespace(cursor);
+    char *value = trim_whitespace(equal_sign + 1);
+    lowercase_ascii(key);
+
+    if (section->in_curated) {
+        if (strcmp(key, "full_description") == 0) {
+            key = "description";
+        }
+        for (int i = TEXT_DESCRIPTION; i < TEXT_FIELD_COUNT; i++) {
+            if (strcmp(key, text_fields[i].key) == 0) {
+                set_text_file(loader, i, value);
+            }
+        }
+        return;
+    }
+
+    if ((strcmp(key, "name") == 0) || (strcmp(key, "title") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.name, sizeof(rom_info->metadata.name), value);
+    } else if ((strcmp(key, "author") == 0) || (strcmp(key, "publisher") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.author, sizeof(rom_info->metadata.author), value);
+    } else if ((strcmp(key, "developer") == 0) || (strcmp(key, "dev") == 0) || (strcmp(key, "studio") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.developer, sizeof(rom_info->metadata.developer), value);
+    } else if ((strcmp(key, "genre") == 0) || (strcmp(key, "genres") == 0) || (strcmp(key, "category") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.genre, sizeof(rom_info->metadata.genre), value);
+    } else if ((strcmp(key, "series") == 0) || (strcmp(key, "franchise") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.series, sizeof(rom_info->metadata.series), value);
+    } else if ((strcmp(key, "modes") == 0) || (strcmp(key, "mode") == 0) || (strcmp(key, "tags") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.modes, sizeof(rom_info->metadata.modes), value);
+    } else if (((strcmp(key, "players") == 0) ||
+                (strcmp(key, "player-count") == 0) ||
+                (strcmp(key, "player_count") == 0) ||
+                (strcmp(key, "playercount") == 0)) &&
+               (rom_info->metadata.players_max < 0)) {
+        int32_t players_min = -1;
+        int32_t players_max = -1;
+        if (parse_player_count_from_value(value, &players_min, &players_max)) {
+            rom_info->metadata.players_min = players_min;
+            rom_info->metadata.players_max = players_max;
+        }
+    } else if (((strcmp(key, "players-min") == 0) || (strcmp(key, "players_min") == 0)) &&
+               (rom_info->metadata.players_min < 0)) {
+        rom_info->metadata.players_min = (int32_t)atoi(value);
+    } else if (((strcmp(key, "players-max") == 0) || (strcmp(key, "players_max") == 0)) &&
+               (rom_info->metadata.players_max < 0)) {
+        rom_info->metadata.players_max = (int32_t)atoi(value);
+    } else if ((strcmp(key, "short-desc") == 0) || (strcmp(key, "short_desc") == 0) || (strcmp(key, "summary") == 0)) {
+        metadata_copy_if_empty(rom_info->metadata.short_desc, sizeof(rom_info->metadata.short_desc), value);
+    } else if (strcmp(key, text_fields[TEXT_LONG_DESC].key) == 0) {
+        set_text_file(loader, TEXT_LONG_DESC, value);
+    } else if (((strcmp(key, "age-rating") == 0) || (strcmp(key, "age_rating") == 0)) &&
+               (rom_info->metadata.age_rating < 0)) {
+        int32_t parsed = parse_age_rating_from_value(value);
+        if (parsed >= 0) {
+            rom_info->metadata.age_rating = parsed;
+        }
+    } else if (((strcmp(key, "esrb") == 0) ||
+                (strcmp(key, "esrb-rating") == 0) ||
+                (strcmp(key, "esrb_rating") == 0) ||
+                (strcmp(key, "esrb-age-rating") == 0) ||
+                (strcmp(key, "esrb_age_rating") == 0)) &&
+               (rom_info->metadata.esrb_age_rating == ROM_ESRB_AGE_RATING_NONE)) {
+        rom_esrb_age_rating_t parsed = parse_esrb_age_rating_from_value(value);
+        if (parsed != ROM_ESRB_AGE_RATING_NONE) {
+            rom_info->metadata.esrb_age_rating = parsed;
+        }
+    } else if (((strcmp(key, "release-date") == 0) ||
+                (strcmp(key, "release_date") == 0) ||
+                (strcmp(key, "releaseyear") == 0) ||
+                (strcmp(key, "release-year") == 0) ||
+                (strcmp(key, "year") == 0)) &&
+               (rom_info->metadata.release_year < 0)) {
+        int32_t year = parse_release_year_from_value(value);
+        if (year >= 0) {
+            rom_info->metadata.release_year = year;
+        }
+    }
+}
+
+/** What is in the directory comes first. The pack only adds what is missing. */
+static void load_metadata_file (rom_metadata_loader_t *loader) {
+    memset(loader->files, 0, sizeof(loader->files));
+    path_t *path = path_clone_push(loader->directory, "metadata.ini");
+    FILE *file = fopen(path_get(path), "rb");
+    path_free(path);
+    if (!file) {
+        return;
+    }
+    loader->ini_loaded = true;
+    ini_section_t section = {0};
+    char line[512];
+    while (fgets(line, sizeof(line), file) != NULL) {
+        read_ini_line(loader, &section, line);
+    }
+    fclose(file);
+}
+
+/** The pack for this exact ROM is there from the start. */
+static void load_pack (rom_metadata_loader_t *loader) {
+    if (!loader->game_directory) {
+        const char *directory = path_get(loader->directory);
+        char prefix[16];
+        snprintf(prefix, sizeof(prefix), "%.*s", (int)(strstr(directory, ":/") - directory) + 2, directory);
+        char game_code[4];
+        memcpy(game_code, loader->rom_info->game_code, sizeof(game_code));
+        if (!loader->region_directory) {
+            game_code[3] = '\0';
+        }
+        loader->pack = game_texts_load(prefix, game_code);
+    }
+
+    const char *text = game_texts_get(loader->pack, "metadata.ini");
+    loader->ini_loaded = loader->ini_loaded || text;
+    ini_section_t section = {0};
+    char line[512];
+    while (text && *text) {
+        size_t length = strcspn(text, "\n");
+        snprintf(line, sizeof(line), "%.*s", (int)length, text);
+        read_ini_line(loader, &section, line);
+        text += length + (text[length] == '\n');
+    }
     for (int i = 0; i < TEXT_FIELD_COUNT; i++) {
         if (text_fields[i].default_file) {
             set_text_file(loader, i, text_fields[i].default_file);
         }
     }
-    loader->next = 0;
 }
 
-/** Skip the texts without a file. One directory scan is cheaper than trying to open each. */
+/** One directory scan is cheaper than trying to open each. */
 static void find_text_files (rom_metadata_loader_t *loader) {
     dir_listing_t *listing = malloc(sizeof(dir_listing_t));
-    if (!listing) {
-        return;
+    if (listing) {
+        dir_listing_scan(listing, path_get(loader->directory));
     }
-    dir_listing_scan(listing, path_get(loader->directory));
-    for (int i = 0; listing->scanned && i < TEXT_FIELD_COUNT; i++) {
-        if (!dir_listing_contains(listing, loader->files[i])) {
-            loader->files[i][0] = '\0';
-        }
+    for (int i = 0; i < TEXT_FIELD_COUNT; i++) {
+        loader->may_be_file[i] = !listing || !listing->scanned || dir_listing_contains(listing, loader->files[i]);
     }
     free(listing);
 }
 
-static void read_text (rom_metadata_loader_t *loader, int index) {
+/** Returns whether the card was read. */
+static bool read_text (rom_metadata_loader_t *loader, int index) {
     const text_field_t *field = &text_fields[index];
     char *buffer = (char *)loader->rom_info + field->offset;
     if (loader->files[index][0] == '\0' || buffer[0] != '\0') {
-        return;
+        return false;
     }
-    path_t *path = path_clone_push(loader->directory, loader->files[index]);
-    read_text_file_to_buffer(path_get(path), buffer, field->size);
-    path_free(path);
+    bool found = false;
+    if (loader->may_be_file[index]) {
+        path_t *path = path_clone_push(loader->directory, loader->files[index]);
+        found = read_text_file_to_buffer(path_get(path), buffer, field->size);
+        path_free(path);
+    }
+    if (!found) {
+        const char *text = game_texts_get(loader->pack, loader->files[index]);
+        snprintf(buffer, field->size, "%s", text ? text : "");
+    }
+    return loader->may_be_file[index];
 }
 
 /** Continue with the next directory if the last one didn't say enough. */
@@ -535,15 +572,23 @@ static bool use_next_directory (rom_metadata_loader_t *loader) {
     } else {
         return false;
     }
+    free(loader->pack);
+    loader->pack = NULL;
     loader->ini_loaded = false;
+    loader->stage = STAGE_INI;
     return true;
 }
 
-path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_code) {
+static path_t *own_directory (const char *storage_prefix, uint64_t check_code) {
     char name[24];
     snprintf(name, sizeof(name), "rom/%016" PRIX64, check_code);
     path_t *directory = path_init(storage_prefix, MENU_DIR_METADATA);
     path_push(directory, name);
+    return directory;
+}
+
+path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_code) {
+    path_t *directory = own_directory(storage_prefix, check_code);
     if (!directory_exists(path_get(directory))) {
         path_free(directory);
         return NULL;
@@ -551,8 +596,8 @@ path_t *rom_metadata_own_directory (const char *storage_prefix, uint64_t check_c
     return directory;
 }
 
-/** Returns the directory for the game code, and in `own` the one of this exact ROM if it exists. */
-static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info, path_t **own) {
+/** Returns the directory for the game code, and in `own` the one of this exact ROM if it exists, on the card or in the pack. */
+static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_info, path_t **own, game_texts_t **own_pack) {
     char *full_path = path_get(rom_path);
     char *prefix_end = full_path ? strstr(full_path, ":/") : NULL;
     char prefix[16];
@@ -570,7 +615,8 @@ static path_t *get_metadata_directory (path_t *rom_path, const rom_info_t *rom_i
         }
         path_push(directory, component);
     }
-    *own = rom_metadata_own_directory(prefix, rom_info->check_code);
+    *own_pack = game_texts_load_own(prefix, rom_info->check_code);
+    *own = *own_pack ? own_directory(prefix, rom_info->check_code) : rom_metadata_own_directory(prefix, rom_info->check_code);
     return directory;
 }
 
@@ -585,7 +631,7 @@ rom_metadata_loader_t *rom_metadata_loader_start (path_t *rom_path, rom_info_t *
     loader->rom_info = rom_info;
     loader->region_directory = true;
     path_t *own = NULL;
-    loader->directory = get_metadata_directory(rom_path, rom_info, &own);
+    loader->directory = get_metadata_directory(rom_path, rom_info, &own, &loader->pack);
     if (!loader->directory) {
         free(loader);
         return NULL;
@@ -604,20 +650,26 @@ bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
     if (!loader) {
         return false;
     }
-    if (!loader->ini_loaded) {
-        load_metadata_ini(loader);
-        loader->ini_loaded = true;
-        return true;
+    switch (loader->stage) {
+        case STAGE_INI:
+            load_metadata_file(loader);
+            loader->stage = STAGE_PACK;
+            return true;
+        case STAGE_PACK:
+            load_pack(loader);
+            loader->stage = STAGE_TEXTS;
+            loader->next = 0;
+            return true;
+        default:
+            break;
     }
-    if (loader->next == 0) {
+    if (loader->ini_loaded && loader->next == 0) {
         find_text_files(loader);
     }
-    while (loader->next < TEXT_FIELD_COUNT && loader->files[loader->next][0] == '\0') {
-        loader->next++;
-    }
-    if (loader->next < TEXT_FIELD_COUNT) {
-        read_text(loader, loader->next++);
-        return true;
+    while (loader->ini_loaded && loader->next < TEXT_FIELD_COUNT) {
+        if (read_text(loader, loader->next++)) {
+            return true;
+        }
     }
     return use_next_directory(loader);
 }
@@ -628,6 +680,7 @@ void rom_metadata_loader_free (rom_metadata_loader_t *loader) {
         if (loader->game_directory) {
             path_free(loader->game_directory);
         }
+        free(loader->pack);
         free(loader);
     }
 }
@@ -642,7 +695,8 @@ void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_lon
         }
     } else {
         do {
-            load_metadata_ini(loader);
+            load_metadata_file(loader);
+            load_pack(loader);
         } while (use_next_directory(loader));
     }
     rom_metadata_loader_free(loader);

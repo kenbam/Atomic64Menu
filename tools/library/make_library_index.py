@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
 from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
+import text_pack                      # noqa: E402
 
 # Same as in library_index.c
 MAGIC = 0x4C494232      # "LIB2"
@@ -54,9 +55,9 @@ class Game:
             self.code, title, self.check_code = read_header(full)
 
         own = 'menu/metadata/rom/' + self.check_code
-        meta = read_meta(card, own) if card.find(own + '/metadata.ini') else {}
+        meta = {**parse_meta(card.texts.get(int(self.check_code, 16), {})), **read_meta(card, own)}
         if not meta and not self.homebrew():
-            meta = read_meta(card, card.directory(self.code, title))
+            meta = {**parse_meta(text_pack.find(card.texts, self.code)), **read_meta(card, card.directory(self.code, title))}
         self.known = bool(meta)
         plain = re.sub(r'\s+', ' ', re.sub(r'\([^)]*\)|\[[^]]*\]', '', self.stem).replace('_', ' ')).strip() or self.stem
         self.title = plain if self.hack else meta.get('name') or plain
@@ -119,19 +120,32 @@ def read_month_day(date):
     return (month, day if day <= 31 else 0) if 1 <= month <= 12 else (0, 0)
 
 
+def parse_meta(texts):
+    values, section = {}, ''
+    for line in texts.get(text_pack.INI, '').splitlines():
+        line = line.strip()
+        if line.startswith('['):
+            section = line
+        elif section == '[meta]' and '=' in line:
+            name, value = line.split('=', 1)
+            values[name.strip()] = value.strip()
+    return values
+
+
+def read_texts(card):
+    path = card.find('menu/texts.pack')
+    if not path:
+        return {}
+    with open(path, 'rb') as f:
+        return text_pack.read_pack(f.read())
+
+
 def read_meta(card, directory):
     path = card.find(directory + '/metadata.ini') if directory else None
-    values, section = {}, ''
-    if path:
-        with open(path, encoding='utf-8-sig', errors='replace') as f:
-            for line in f:
-                line = line.strip()
-                if line.startswith('['):
-                    section = line
-                elif section == '[meta]' and '=' in line:
-                    name, value = line.split('=', 1)
-                    values[name.strip()] = value.strip()
-    return values
+    if not path:
+        return {}
+    with open(path, encoding='utf-8-sig', errors='replace') as f:
+        return parse_meta({text_pack.INI: f.read()})
 
 
 def find_games(card, root):
@@ -228,6 +242,7 @@ def write_index(games, similar):
 
 def build(card_root, overlays):
     card = Card(overlays + [card_root])
+    card.texts = read_texts(card)
     games = sorted(find_games(card, card_root), key=lambda g: key(g.path))
     versions_of = {id(game): versions for versions in find_versions(games) for game in versions}
 

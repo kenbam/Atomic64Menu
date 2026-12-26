@@ -1,0 +1,147 @@
+#define _GNU_SOURCE
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "flaky_file.h"
+#include "game_texts.c"
+
+#define COUNT   (4)
+
+/** In the order of their keys. */
+enum { HOMEBREW, ALL_REGIONS, USA, OWN };
+
+static struct {
+    header_t header;
+    game_t games[COUNT];
+    char texts[256];
+} file;
+
+static size_t used;
+
+static void forget (void) {
+    free(games);
+    games = NULL;
+    game_count = 0;
+    is_missing = false;
+}
+
+/** Texts are "name|text|name|text|". Numbers are in the byte order of the PC. */
+static void set_game (int game, uint64_t key, const char *texts) {
+    size_t size = strlen(texts);
+    file.games[game] = (game_t) { .key = key, .offset = offsetof(typeof(file), texts) + used, .size = size };
+    for (size_t i = 0; i < size; i++) {
+        file.texts[used++] = texts[i] == '|' ? '\0' : texts[i];
+    }
+}
+
+static void write_pack (size_t size) {
+    file.header.checksum = FNV1A_32_OFFSET_BASIS;
+    for (size_t i = 0; i < sizeof(file.games) / 4; i++) {
+        file.header.checksum = (file.header.checksum ^ ((uint32_t *)file.games)[i]) * FNV1A_32_PRIME;
+    }
+    FILE *f = fopen("menu/texts.pack", "wb");
+    assert(f && fwrite(&file, size, 1, f) == 1 && fclose(f) == 0);
+    forget();
+}
+
+static void write_text (const char *path, const char *text) {
+    FILE *f = fopen(path, "wb");
+    assert(f && fputs(text, f) >= 0 && fclose(f) == 0);
+}
+
+static bool reads (const char *code, uint64_t check_code, const char *name, const char *expected) {
+    char text[32];
+    bool found = game_text_read("", code, check_code, name, text, sizeof(text));
+    return strcmp(text, expected) == 0 && found == (expected[0] != '\0');
+}
+
+static void test_pack (size_t full) {
+    // Its own region, another one, and no other game
+    assert(reads("NKTE", 1, "trivia.txt", "- One.\n+ Two.") && reads("NKTJ", 1, "TRIVIA.TXT", "- One.\n+ Two."));
+    assert(reads("NKTE", 1, "hook.txt", "Fast.") && reads("NKTE", 1, "none.txt", "") && reads("NK2E", 1, "hook.txt", ""));
+    assert(reads("NEDE", 1, "hook.txt", "Homebrew") && reads("NEDP", 1, "hook.txt", ""));
+    assert(reads("", 1, "hook.txt", "") && reads("NKT", 1, "hook.txt", ""));
+    // This exact ROM first, then its game
+    assert(reads("NKTE", 0x1122334455667788, "hook.txt", "A hack.") && reads("NKTE", 0x1122334455667788, "trivia.txt", "- One.\n+ Two."));
+
+    game_texts_t *texts = game_texts_load("", "NKT\0");
+    assert(strcmp(game_texts_get(texts, "description.txt"), "All regions") == 0 && !game_texts_get(texts, "hook.txt"));
+    free(texts);
+    assert(!game_texts_get(NULL, "hook.txt"));
+
+    // Only whole lines
+    char text[12];
+    assert(game_text_read("", "NKTE", 1, "trivia.txt", text, sizeof(text)) && strcmp(text, "- One.") == 0);
+
+    // A file that ends too early never has half a text.
+    for (size_t size = 1; size < full; size++) {
+        write_pack(size);
+        reads("NKTE", 1, "hook.txt", "");
+        assert(reads("NKTE", 1, "hook.txt", "Fast.") == (size >= file.games[USA].offset + file.games[USA].size));
+    }
+    write_pack(full);
+    file.header.magic++;
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", ""));
+    file.header.magic--;
+    write_pack(full);
+    FILE *f = fopen("menu/texts.pack", "r+b");
+    assert(f && fseek(f, sizeof(header_t) + 3, SEEK_SET) == 0 && fputc('x', f) == 'x' && fclose(f) == 0);
+    assert(reads("NKTE", 1, "hook.txt", ""));
+    write_pack(full);
+}
+
+static void test_files (void) {
+    assert(system("mkdir -p menu/metadata/N/K/T/E menu/metadata/rom/1122334455667788") == 0);
+    write_text("menu/metadata/N/K/T/E/hook.txt", "Mine.");
+    assert(reads("NKTE", 1, "hook.txt", "Mine.") && reads("NKTE", 1, "trivia.txt", "- One.\n+ Two."));
+    // An empty file is a text that the player removed.
+    write_text("menu/metadata/N/K/T/E/hook.txt", "");
+    assert(reads("NKTE", 1, "hook.txt", ""));
+    write_text("menu/metadata/N/K/T/E/hook.txt", "- A line that fits.\n- And one that does not.\n");
+    assert(reads("NKTE", 1, "hook.txt", "- A line that fits."));
+    write_text("menu/metadata/rom/1122334455667788/hook.txt", "My hack.");
+    assert(reads("NKTE", 0x1122334455667788, "hook.txt", "My hack."));
+    unlink("menu/metadata/N/K/T/E/hook.txt");
+    unlink("menu/metadata/rom/1122334455667788/hook.txt");
+}
+
+static void test_errors (size_t full) {
+    // A read error is not forever.
+    for (int error = 1; error <= 4; error++) {
+        forget();
+        read_count = 0;
+        fail_every = error;
+        reads("NKTE", 1, "hook.txt", "Fast.");
+        fail_every = 0;
+        assert(reads("NKTE", 1, "hook.txt", "Fast."));
+    }
+    // Without the pack
+    unlink("menu/texts.pack");
+    forget();
+    assert(reads("NKTE", 1, "hook.txt", "") && is_missing);
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", "Fast."));
+}
+
+int main (void) {
+    char dir[] = "/tmp/menu_texts_XXXXXX";
+    assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
+    file.header = (header_t) { .magic = PACK_MAGIC, .count = COUNT };
+    set_game(HOMEBREW, code_key("NEDE", 'E'), "hook.txt|Homebrew|");
+    set_game(ALL_REGIONS, code_key("NKT", 0), "description.txt|All regions|");
+    set_game(USA, code_key("NKT", 'E'), "hook.txt|Fast.|trivia.txt|- One.\n+ Two.|");
+    set_game(OWN, 0x1122334455667788, "hook.txt|A hack.|");
+    size_t full = offsetof(typeof(file), texts) + used;
+    write_pack(full);
+    test_pack(full);
+    test_files();
+    test_errors(full);
+    forget();
+    assert(system("rm -r menu") == 0 && rmdir(dir) == 0);
+    return 0;
+}

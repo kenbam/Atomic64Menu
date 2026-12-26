@@ -144,7 +144,6 @@ static void test_metadata (void) {
     path_t *rom_path = path_create("roms/sub/target.z64");
     path_t *prefixed = path_create("X:/roms/sub/target.z64");
     CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
-    CHECK(symlink(".", "X:") == 0);
     rom_metadata_load(prefixed, &rom_info, true);
     CHECK(strcmp(rom_info.metadata.name, "A Game") == 0);
     CHECK(rom_info.metadata.players_min == 1 && rom_info.metadata.players_max == 4);
@@ -169,9 +168,51 @@ static void test_metadata (void) {
     path_free(prefixed);
 }
 
+/** Writes menu/texts.pack with one game. "|" ends a name or a text. */
+static void write_pack (const char *code, const char *body) {
+    struct { uint32_t magic, count, checksum, reserved; uint64_t key; uint32_t offset, size; } pack = {
+        .magic = 0x54585431, .count = 1, .checksum = 2166136261u, .offset = 32, .size = strlen(body),
+        .key = (uint32_t)code[0] << 24 | code[1] << 16 | code[2] << 8 | code[3],
+    };
+    for (int i = 4; i < 8; i++) {
+        pack.checksum = (pack.checksum ^ ((uint32_t *)&pack)[i]) * 16777619u;
+    }
+    FILE *f = fopen("menu/texts.pack", "wb");
+    fwrite(&pack, sizeof(pack), 1, f);
+    for (const char *c = body; *c; c++) {
+        fputc(*c == '|' ? '\0' : *c, f);
+    }
+    fclose(f);
+}
+
+static void test_pack (void) {
+    write_pack("NYYE", "metadata.ini|[meta]\nname = Packed\ndeveloper = Dev\nshort-desc = Short\nlong-desc = story.txt\n[curated]\nhook = hook.txt|"
+        "hook.txt|Packed hook|story.txt|Packed story|trivia.txt|Packed trivia|vibe.txt|Packed vibe|");
+    write_rom("roms/sub/packed.z64", "NYYE", 0);
+    static rom_info_t rom_info;
+    path_t *rom_path = path_create("X:/roms/sub/packed.z64");
+
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    CHECK(strcmp(rom_info.metadata.name, "Packed") == 0 && strcmp(rom_info.metadata.long_desc, "Packed story") == 0);
+    CHECK(strcmp(rom_info.metadata.hook, "Packed hook") == 0 && strcmp(rom_info.metadata.trivia, "Packed trivia") == 0);
+
+    // One text of the player, one that they removed, and a fact. The pack has the rest.
+    CHECK(system("mkdir -p menu/metadata/N/Y/Y/E") == 0);
+    write_file("menu/metadata/N/Y/Y/E/hook.txt", "My hook");
+    write_file("menu/metadata/N/Y/Y/E/vibe.txt", "");
+    write_file("menu/metadata/N/Y/Y/E/metadata.ini", "[meta]\nname = Mine\n");
+    CHECK(rom_config_load(rom_path, &rom_info) == ROM_OK);
+    CHECK(strcmp(rom_info.metadata.name, "Mine") == 0 && strcmp(rom_info.metadata.developer, "Dev") == 0);
+    CHECK(strcmp(rom_info.metadata.hook, "My hook") == 0 && strcmp(rom_info.metadata.trivia, "Packed trivia") == 0);
+    CHECK(rom_info.metadata.vibe[0] == '\0');
+    path_free(rom_path);
+}
+
 int main (void) {
     test_lookup();
     test_config();
+    CHECK(symlink(".", "X:") == 0);
+    test_pack();    // First, because it is only looked for once
     test_metadata();
     return 0;
 }
