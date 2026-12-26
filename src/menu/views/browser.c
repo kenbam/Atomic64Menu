@@ -121,6 +121,11 @@ static bool string_ends_with_ignore_case(const char *value, const char *suffix) 
     return true;
 }
 
+/** What macOS leaves next to each file. Opening one that is named like a ROM hangs the console. */
+static bool is_macos_leftover(const char *name) {
+    return strncmp(name, "._", 2) == 0;
+}
+
 /** Poll audio if a loop outside of drawing has run for a while since the last poll. */
 static void browser_poll_audio(uint64_t *last_us) {
     if (get_ticks_us() - *last_us > 5000) {
@@ -1509,7 +1514,7 @@ static smart_scan_status_t smart_scan_step(void) {
             path_push(smart_scan->path, info.fname);
             smart_scan_enter_dir();
         }
-    } else if (file_has_extensions(info.fname, n64_rom_extensions)) {
+    } else if (file_has_extensions(info.fname, n64_rom_extensions) && !is_macos_leftover(info.fname)) {
         path_push(smart_scan->path, info.fname);
         bool ok = smart_scan_check_rom();
         path_pop(smart_scan->path);
@@ -2156,8 +2161,7 @@ static bool load_directory (menu_t *menu) {
     while (result == 0) {
         browser_poll_audio(&audio_us);
         config_names_add(info.d_name);
-        // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
-        bool hide = strncmp(info.d_name, "._", 2) == 0;
+        bool hide = is_macos_leftover(info.d_name);
 
         if (!hide && !menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
