@@ -375,7 +375,7 @@ static bool process_buttons (menu_t *menu) {
             shows_text = false;
             sound_play_effect(SFX_EXIT);
         }
-        return menu->actions.back || menu->actions.enter;
+        return menu->actions.back;
     }
     if (!has_buttons()) {
         return false;
