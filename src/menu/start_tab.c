@@ -26,7 +26,7 @@ static menu_mode_t get_tab (const settings_t *settings) {
     } else if (settings->start_on == START_ON_LAST_TAB && settings->last_tab >= 0 && settings->last_tab < TAB_COUNT) {
         tab = tabs[settings->last_tab];
     }
-    return tab == MENU_MODE_DISCOVER && library_index_count() == 0 ? MENU_MODE_BROWSER : tab;
+    return tab == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading() ? MENU_MODE_BROWSER : tab;
 }
 
 static void select_game (menu_t *menu, const char *path) {

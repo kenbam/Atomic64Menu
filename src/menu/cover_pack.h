@@ -9,13 +9,15 @@
 #ifndef COVER_PACK_H__
 #define COVER_PACK_H__
 
+#include <stdbool.h>
+
 #include <surface.h>
 
 /** Size of a tile in the grid. Covers fit inside without scaling. */
 #define COVER_PACK_WIDTH    (138)
 #define COVER_PACK_HEIGHT   (106)
 
-/** @brief Open the pack, if it isn't open. Does nothing on a card without one. */
+/** @brief Call it before the first cover. Does nothing the next time. */
 void cover_pack_open (const char *storage_prefix);
 
 /** @brief Copy a bit more of the pack into cartridge memory, so that covers don't need the card. Call it once per frame. */
@@ -30,8 +32,8 @@ void cover_pack_poll (void);
  */
 surface_t *cover_pack_load (const char *rom_path);
 
-/** @brief Whether the pack has a cover for this game. If it does and it can't be loaded, one can try again. */
-bool cover_pack_has (const char *rom_path);
+/** @brief After a read error: the last cover was not loaded, but may be if you try again on a later frame. False after several tries. */
+bool cover_pack_is_waiting (void);
 
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);

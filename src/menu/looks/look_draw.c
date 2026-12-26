@@ -17,11 +17,12 @@
 #include "../library_index.h"
 #include "../scene3d.h"
 #include "look_draw.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
-#define RETRY_FRAMES        (60)            // After a read error
+#define COVER_BYTES         (KiB(32))
 #define NO_COVER            (1)
 
 typedef struct {
@@ -36,7 +37,6 @@ static uint32_t frame = 1;
 static int wanted = -1;             // The first cover that was missing in this frame
 static uint16_t *colors = NULL;     // One of each game of the library, 0 if its cover was not read yet
 static int color_count = 0;
-static uint32_t retry_at = 0;
 static bool is_waiting = false;
 
 void look_covers_wait (bool wait) {
@@ -159,17 +159,10 @@ static void load_cover (int game) {
         }
         return;
     }
-    const char *path = library_index_text(library_index_get(game)->path);
-    if (!cover_pack_has(path)) {
-        if (colors) {
-            colors[game] = NO_COVER;
-        }
-        return;
-    }
     // The read goes on while the next frame is drawn.
-    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(path) };
-    if (!slot->image) {
-        retry_at = frame + RETRY_FRAMES;
+    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(library_index_text(library_index_get(game)->path)) };
+    if (!slot->image && colors && !cover_pack_is_waiting() && memory_is_free(COVER_BYTES)) {
+        colors[game] = NO_COVER;
     }
 }
 
@@ -219,7 +212,7 @@ void look_poll (menu_t *menu) {
             }
         }
     }
-    if (wanted >= 0 && !is_waiting && (int32_t)(frame - retry_at) >= 0) {
+    if (wanted >= 0 && !is_waiting) {
         load_cover(wanted);
     }
     wanted = -1;
