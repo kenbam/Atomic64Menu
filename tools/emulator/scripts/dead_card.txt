@@ -1,5 +1,7 @@
 # The card stops right before a folder opens, so the view reports its own error first. Then it works again.
 # Expected: a and b say what to do, c is the list again, d shows the changed setting after a restart.
+# Then the card stops with a view open that has to clean up. The music has to be on, it is what reads the card.
+# Expected: in every pair, 1 says what to do and 2 is another game or picture, without anything of the first.
 wait 500
 press START 4 40
 press D 3 10
@@ -25,4 +27,92 @@ shot c
 menu
 wait 500
 shot d
+menu
+# The 3D box of a game
+wait 600
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press A 3 90
+press D 3 10
+press D 3 10
+press A 3 200
+press Z 3 90
+card dead
+wait 400
+shot box1
+card ok
+wait 200
+press D 3 40
+press A 3 200
+shot box2
+menu
+# Its cheats
+wait 600
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press A 3 90
+press D 3 10
+press D 3 10
+press A 3 200
+press START 3 120
+card dead
+wait 400
+shot cheats1
+card ok
+wait 200
+press D 3 40
+press A 3 200
+press START 3 120
+shot cheats2
+menu
+# A manual. The next page is already in memory
+wait 600
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press A 3 90
+press D 3 10
+press D 3 10
+press D 3 10
+press A 3 200
+press RT 3 60
+press D 3 10
+press D 3 10
+press A 3 200
+card dead
+repeat 6
+press R 3 60
+end
+shot manual1
+card ok
+wait 200
+press U 3 40
+press A 3 200
+shot manual2
+menu
+# A picture
+wait 600
+press A 3 90
+press A 3 90
+press A 3 200
+card dead
+wait 400
+shot picture1
+card ok
+wait 200
+press D 3 30
+press D 3 30
+press A 3 200
+shot picture2
 quit
