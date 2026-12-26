@@ -401,7 +401,7 @@ static void draw_caption(const browser_grid_list_t *list, const list_row_t *row)
     snprintf(text, sizeof(text), "%s%s%d/%d", row->detail, row->detail[0] ? "   " : "", list->selected + 1, list->count);
     int width = GRID_X1 - GRID_X - fonts_get_width(text) - 12;
     canvas_line(STL_GRAY, ALIGN_RIGHT, GRID_X, CAPTION_Y, GRID_X1 - GRID_X, text, NULL);
-    canvas_line(STL_DEFAULT, ALIGN_LEFT, GRID_X, CAPTION_Y, width, row->text, row->note);
+    canvas_line(row->style, ALIGN_LEFT, GRID_X, CAPTION_Y, width, row->text, row->note);
 }
 
 /** What a game without a cover is for: "NES" */
@@ -454,6 +454,9 @@ void browser_grid_draw(const browser_grid_list_t *list) {
         }
         if (image) {
             browser_grid_draw_tile(slot->cover, slot->boxart, "", x0, y0, TILE_WIDTH, TILE_HEIGHT, is_selected);
+            if (list->is_gone && list->is_gone(list->arg, i)) {
+                canvas_blend(x0, y0, x0 + TILE_WIDTH, y0 + TILE_HEIGHT, RGBA32(0x00, 0x00, 0x00, 0xB0));
+            }
             continue;
         }
         char kind[8];

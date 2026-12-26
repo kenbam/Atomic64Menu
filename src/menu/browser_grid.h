@@ -20,7 +20,9 @@ typedef struct {
     list_get_row_t get_row;
     /** The full path of a game that can have a cover. False for all other files. */
     bool (*get_game)(void *arg, int index, char *path, size_t size);
-    void *arg;                  /**< For both */
+    /** Whether a game is no longer on the card. May be NULL. */
+    bool (*is_gone)(void *arg, int index);
+    void *arg;                  /**< For all three */
 } browser_grid_list_t;
 
 /** @brief Move the selection with the D-pad, and by pages with C-Up and C-Down. Returns false if it is where it was. */
