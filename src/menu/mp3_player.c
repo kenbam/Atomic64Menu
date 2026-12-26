@@ -344,8 +344,8 @@ mp3player_err_t mp3player_process (void) {
         return MP3PLAYER_ERR_IO;
     }
 
-    // The mixed music still has to be heard, so do not flush it here.
-    if (mp3player_is_finished() && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+    // The mixed music still has to be heard, so do not flush it here. A looping song goes on by itself.
+    if (!p->loop && mp3player_is_finished() && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
         mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
     }
 
