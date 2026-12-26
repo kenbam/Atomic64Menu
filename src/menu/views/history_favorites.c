@@ -236,6 +236,8 @@ static void process(menu_t *menu) {
             menu->next_mode = MENU_MODE_BROWSER;
         }
         sound_play_effect(SFX_CURSOR);
+    } else if (menu->actions.settings) {
+        view_browser_open_menu(menu);
     } else if (tab == TAB_FAVORITES && menu->actions.options && selected >= 0) {
         confirm_remove = true;
         sound_play_effect(SFX_SETTING);
@@ -302,7 +304,7 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
-        "\n%s",
+        "Start: Search, settings\n%s",
         tab == TAB_FAVORITES && selected >= 0 ? "R: Remove..." : ""
     );
     ui_components_actions_bar_clock_draw(menu->current_time);

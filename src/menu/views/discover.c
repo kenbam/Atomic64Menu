@@ -329,6 +329,8 @@ static bool process (menu_t *menu) {
         } else {
             close_similar(menu);
         }
+    } else if (home && menu->actions.settings) {
+        view_browser_open_menu(menu);
     } else if (!row) {
         return false;
     } else if (menu->actions.enter && selected_game() >= 0) {
@@ -459,7 +461,9 @@ static void draw_actions (void) {
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-        "%s\n%s", random ? "L: Other games" : "", tonight ? "R: Players" : ""
+        "%s%s\n%s%s",
+        random && current_page > 0 ? "L: Other games" : "", current_page > 0 ? "" : "Start: Search, settings",
+        random && current_page == 0 ? "L: Other games" : "", tonight ? " | R: Players" : ""
     );
 }
 

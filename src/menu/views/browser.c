@@ -246,6 +246,7 @@ typedef struct {
 } playlist_t;
 
 static uint32_t fast_scroll_at = 0;     // When C▲ or C▼ moved the selection, 0 for never
+static bool open_menu = false;          // Another tab wants the menu of the Start button
 
 /** The random game is not selected at once: the list rolls on to it, slower and slower. */
 static struct {
@@ -3016,6 +3017,12 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_detach_show();
 }
 
+void view_browser_open_menu (menu_t *menu) {
+    open_menu = true;
+    menu->next_mode = MENU_MODE_BROWSER;
+    sound_play_effect(SFX_SETTING);
+}
+
 void view_browser_init (menu_t *menu) {
     if (!menu->browser.valid) {
         ui_components_context_menu_init(&entry_context_menu);
@@ -3045,6 +3052,11 @@ void view_browser_init (menu_t *menu) {
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
+    }
+
+    if (open_menu) {
+        open_menu = false;
+        ui_components_context_menu_show(&settings_context_menu);
     }
 
     if (menu->browser.reload) {
