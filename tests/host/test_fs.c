@@ -6,6 +6,8 @@
 #include "menu/path.c"
 #include "utils/fs.c"
 
+void sound_fill(void) {}
+
 static void write_file(const char *path, const char *text) {
     FILE *f = fopen(path, "w");
     assert(f && fputs(text, f) >= 0 && fclose(f) == 0);

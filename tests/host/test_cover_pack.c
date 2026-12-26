@@ -79,6 +79,8 @@ static void dma_wait(void) {
 
 #include "menu/path.c"
 #include "utils/fs.c"
+
+void sound_fill(void) {}
 static bool has_no_memory = false;
 #define malloc(size) (has_no_memory ? NULL : malloc(size))
 #include "cover_pack.c"
