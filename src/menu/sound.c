@@ -34,6 +34,8 @@
 #define FADE_SAMPLES        (12288)     // About 280 ms, a multiple of RING_CHUNK
 #define FADE_MARGIN         (1024)      // Left alone, the audio interrupt may be reading it
 
+#define CARD_WORK_WAIT_POLLS (20)       // Longest wait, so that the work gets done in any case
+
 #define METER_SAMPLES       (512)
 
 #define SFX_VOICES          (3)
@@ -363,6 +365,17 @@ void sound_poll_if_low (void) {
     if (ring_write != fade_end && ring_write - ring_read < RING_SAMPLES / 2) {
         sound_poll();
     }
+}
+
+bool sound_allows_card_work (int *waited) {
+    bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != fade_end
+        && ring_write - ring_read < RING_SAMPLES / 2 && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
+    if (music_needs_time && *waited < CARD_WORK_WAIT_POLLS) {
+        (*waited)++;
+        return false;
+    }
+    *waited = 0;
+    return true;
 }
 
 bool sound_music_take_failure (void) {

@@ -83,6 +83,14 @@ void sound_poll(void);
  */
 void sound_poll_if_low(void);
 
+/**
+ * @brief Whether a job that can wait may do its next step on the card now. Ask once per frame before every step that
+ * writes, or that blocks for longer than a read. With a slow card, a few of them in a row stop the music.
+ *
+ * @param waited Counts the frames without a step. Keep it with the job, 0 at the start.
+ */
+bool sound_allows_card_work(int *waited);
+
 /** @brief Whether the file of the music could not be read since the last call. libdragon goes on with noise then. */
 bool sound_music_take_failure(void);
 

@@ -370,7 +370,8 @@ static void scan_metadata_images(menu_t *menu) {
         }
 
         for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = (found_mask & (1u << i)) != 0;
+            metadata_image_available[i] = (found_mask & (1u << i)) != 0
+                || ui_components_boxart_find_packed(menu->storage_prefix, path_get(path), metadata_image_filename_cache[i], NULL) == FILE_FOUND;
         }
     } else {
         // No directory exists, mark all images as unavailable
@@ -1552,7 +1553,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(game_model_create(menu), art_area);
+        game_viewer_open(game_model_create(menu, true), art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
