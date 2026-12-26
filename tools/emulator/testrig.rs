@@ -324,8 +324,8 @@ pub fn watch(now: u64, value: u32, pc: u32) {
     }
 }
 
-/// With RIG_LOW_READS=1: the places in a game that read the first KB of the memory, once for each address.
-static LOW_READS: LazyLock<Option<Mutex<std::collections::HashSet<(u32, u32)>>>> =
+/// With RIG_LOW_READS=1: the places in a game that read the first KB of the memory, once for each address and length.
+static LOW_READS: LazyLock<Option<Mutex<std::collections::HashSet<(u32, u32, u32)>>>> =
     LazyLock::new(|| std::env::var("RIG_LOW_READS").ok().map(|_| Default::default()));
 
 /// The IPL3 loads the game: forget what the menu read.
@@ -340,8 +340,9 @@ pub fn low_start(device: &device::Device) {
 pub fn low_read(device: &device::Device, from: &str, address: u32, value: u32) {
     if let Some(seen) = LOW_READS.as_ref() {
         let pc = device.cpu.pc as u32;
+        let length = if from == "CPU" { 0 } else { value };
         let mut seen = seen.lock().unwrap();
-        if seen.len() < 20000 && seen.insert((pc, address)) {
+        if seen.len() < 20000 && seen.insert((pc, address, length)) {
             low_log(device, format!("LOWREAD {from} {address:03X} {value:08X} pc={pc:08X}"));
         }
     }
