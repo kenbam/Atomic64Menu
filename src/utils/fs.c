@@ -16,6 +16,8 @@
 #include "../menu/path.h"
 #include "utils.h"
 
+#define FILE_MODIFIED   (0x40)  // FA_MODIFIED, which FatFs keeps to itself
+
 /**
  * @brief Strip the file system prefix from a path.
  *
@@ -55,14 +57,37 @@ char *file_basename(char *path) {
  * @return true if the file exists, false otherwise.
  */
 bool file_exists(char *path) {
-    struct stat st;
-    int error = stat(path, &st);
-    return ((error == 0) && S_ISREG(st.st_mode));
+    return file_get_state(path, NULL) == FILE_FOUND;
+}
+
+file_state_t file_get_state(const char *path, int64_t *size) {
+    if (size) {
+        *size = 0;
+    }
+    if (strncmp(path, "rom:", 4) == 0) {
+        struct stat st;
+        if (stat(path, &st)) {
+            return errno == ENOENT ? FILE_MISSING : FILE_ERROR;
+        }
+        if (size) {
+            *size = st.st_size;
+        }
+        return S_ISREG(st.st_mode) ? FILE_FOUND : FILE_ERROR;
+    }
+    // stat() stops the console when it finds an error in the file system.
+    FILINFO info;
+    FRESULT result = f_stat(strip_fs_prefix((char *)path), &info);
+    if (result != FR_OK) {
+        return (result == FR_NO_FILE || result == FR_NO_PATH) ? FILE_MISSING : FILE_ERROR;
+    }
+    if (size) {
+        *size = info.fsize;
+    }
+    return (info.fattrib & AM_DIR) ? FILE_ERROR : FILE_FOUND;
 }
 
 bool file_is_missing(const char *path) {
-    struct stat st;
-    return stat(path, &st) != 0 && errno == ENOENT;
+    return file_get_state(path, NULL) == FILE_MISSING;
 }
 
 /**
@@ -74,11 +99,8 @@ bool file_is_missing(const char *path) {
  * @return The size of the file in bytes, or -1 if the file does not exist or an error occurs.
  */
 int64_t file_get_size(char *path) {
-    struct stat st;
-    if (stat(path, &st)) {
-        return -1;
-    }
-    return (int64_t)(st.st_size);
+    int64_t size;
+    return file_get_state(path, &size) == FILE_FOUND ? size : -1;
 }
 
 /**
@@ -228,7 +250,8 @@ bool directory_create(char *path) {
         }
 
         if (directory[0] != '\0') {
-            if (mkdir(directory, 0777) && (errno != EEXIST)) {
+            FRESULT result = f_mkdir(strip_fs_prefix(directory));
+            if (result != FR_OK && result != FR_EXIST) {
                 error = true;
                 break;
             }
@@ -274,29 +297,50 @@ directory_result_t directory_read(const char *path, directory_entry_t *entry, vo
     return result == FR_OK ? DIRECTORY_COMPLETE : DIRECTORY_ERROR;
 }
 
-void file_drop_second_name(const char *name, const char *keep) {
-    const BYTE modified = 0x40; // FA_MODIFIED, which FatFs keeps to itself
+bool file_drop_second_name(const char *name, const char *keep) {
     const char *name_fat = strip_fs_prefix((char *)name);
     FIL file;
-    if (f_open(&file, name_fat, FA_READ | FA_WRITE) != FR_OK) {
-        return;
+    FRESULT result = f_open(&file, name_fat, FA_READ | FA_WRITE);
+    if (result != FR_OK) {
+        return result == FR_NO_FILE || result == FR_NO_PATH;
     }
     FIL other;
     bool same = false;
-    if (f_open(&other, strip_fs_prefix((char *)keep), FA_READ) == FR_OK) {
+    result = f_open(&other, strip_fs_prefix((char *)keep), FA_READ);
+    if (result == FR_OK) {
         same = file.obj.sclust != 0 && file.obj.sclust == other.obj.sclust;
         f_close(&other);
+    } else if (result != FR_NO_FILE && result != FR_NO_PATH) {
+        f_close(&file);
+        return false;
     }
     if (same) {
         // An empty file has no data that f_unlink could free.
         file.obj.sclust = 0;
         file.obj.objsize = 0;
         file.obj.stat = 0;
-        file.flag |= modified;
+        file.flag |= FILE_MODIFIED;
     }
-    if (f_close(&file) == FR_OK && same) {
+    if (f_close(&file) != FR_OK) {
+        return !same;
+    }
+    if (same) {
         f_unlink(name_fat);
     }
+    return true;
+}
+
+bool file_overwrite(const char *path, size_t offset, const void *data, size_t length) {
+    FIL file;
+    UINT written = 0;
+    if ((offset | length) % FS_SECTOR_SIZE || f_open(&file, strip_fs_prefix((char *)path), FA_READ | FA_WRITE) != FR_OK) {
+        return false;
+    }
+    bool ok = offset + length <= f_size(&file) && f_lseek(&file, offset) == FR_OK
+        && f_write(&file, data, length, &written) == FR_OK && written == length;
+    // Nothing in the directory changed but the date, and writing that could damage the entry if power is lost.
+    file.flag &= ~FILE_MODIFIED;
+    return f_close(&file) == FR_OK && ok;
 }
 
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len) {

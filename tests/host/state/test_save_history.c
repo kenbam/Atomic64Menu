@@ -13,6 +13,7 @@
 #define SIZE    (2 * KB)
 
 static save_history_t history;
+static int present_index;
 static game_save_t game;
 
 void sound_poll_if_low (void) {}
@@ -64,6 +65,11 @@ static int count_files (const char *folder) {
     return count;
 }
 
+static int find_present (void) {
+    save_history_find_present(&game, &history, &present_index);
+    return present_index;
+}
+
 /** The only folder in the history. */
 static const char *get_folder (void) {
     static char folder[400];
@@ -90,6 +96,15 @@ static void play (int seed) {
     write_save(game.path, seed, SIZE);
 }
 
+static void damage (const char *path) {
+    FILE *f = fopen(path, "r+b");
+    CHECK(f && fseek(f, 1000, SEEK_SET) == 0);
+    int byte = fgetc(f);
+    fseek(f, 1000, SEEK_SET);
+    fputc(byte ^ 1, f);
+    fclose(f);
+}
+
 static void limit_file_size (rlim_t size) {
     struct rlimit limit = { size, RLIM_INFINITY };
     CHECK(setrlimit(RLIMIT_FSIZE, &limit) == 0);
@@ -102,7 +117,7 @@ static void test_keep (void) {
     play(1);
     CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history) && history.count == 1);
     CHECK(strncmp(history.copies[0].name, "001 2026-06-28 1403 ", 20) == 0 && is_save(get_copy(0), 1, SIZE));
-    CHECK(strncmp(get_folder(), "./menu/save_history/Super Game (USA) ", 37) == 0);
+    CHECK(strncmp(get_folder(), "./menu/save_history/Super Game ", 31) == 0 && strlen(get_folder()) == 39);
     struct tm date;
     CHECK(save_history_get_date(&history.copies[0], &date));
     CHECK(date.tm_year == 126 && date.tm_mon == 5 && date.tm_mday == 28 && date.tm_hour == 14 && date.tm_min == 3);
@@ -123,7 +138,7 @@ static void test_keep (void) {
     for (int i = 0; i < 4; i++) {
         CHECK(is_save(get_copy(i), 4 - i, SIZE));
     }
-    CHECK(save_history_find_present(&game, &history) == 0);
+    CHECK(find_present() == 0);
 
     // Only the last 8 stay, and files that somebody else put there.
     char other[500];
@@ -140,8 +155,20 @@ static void test_keep (void) {
 
     // An older one is back, such as from a PC. There is a copy of it.
     play(7);
-    CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history) && is_save(get_copy(0), 12, SIZE));
-    CHECK(save_history_find_present(&game, &history) == 5);
+    CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history));
+    // It becomes the newest, so that it is not the next to go. Its date stays.
+    CHECK(find_present() == 0 && is_save(get_copy(0), 7, SIZE) && is_save(get_copy(1), 12, SIZE) && history.count == 8);
+    CHECK(strncmp(history.copies[0].name, "013 2026-06-28 1403 ", 20) == 0);
+
+    // More than three digits
+    char path[500];
+    snprintf(path, sizeof(path), "%s", get_copy(0));
+    snprintf(other, sizeof(other), "%s/999%s", get_folder(), history.copies[0].name + 3);
+    CHECK(rename(path, other) == 0);
+    play(13);
+    CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history) && history.count == 8 && is_save(get_copy(0), 13, SIZE));
+    CHECK(strncmp(history.copies[0].name, "1000 20260628 1403 ", 19) == 0 && strlen(history.copies[0].name) <= 30);
+    CHECK(save_history_get_date(&history.copies[0], &date) && date.tm_mday == 28 && date.tm_hour == 14 && is_save(get_copy(1), 7, SIZE));
 }
 
 static void test_bad_saves (void) {
@@ -164,7 +191,7 @@ static void test_bad_saves (void) {
     static const size_t sizes[] = { 0, 1, 512, SIZE - 1, SIZE + 1, 32 * KB };
     for (int i = 0; i < 6; i++) {
         write_save(game.path, 2, sizes[i]);
-        CHECK(!save_history_keep(&game, NOW) && is_save(game.path, 2, sizes[i]));
+        CHECK(save_history_keep(&game, NOW) == (sizes[i] == 0) && is_save(game.path, 2, sizes[i]));
     }
     break_file(game.path);
     CHECK(!save_history_keep(&game, NOW) && file_is_broken(game.path));
@@ -209,12 +236,26 @@ static void test_which_game (void) {
         write_save(path, i, SIZE);
         CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history) && history.count == 1);
     }
-    // A letter of several bytes is not cut in half.
-    snprintf(path, sizeof(path), "./games/%063d\xC3\xA9\xC3\xA9.sav", 0);
-    start_over();
-    set_game(path, "", SIZE);
-    write_save(path, 1, SIZE);
-    CHECK(save_history_keep(&game, NOW) && strlen(get_folder()) == strlen("./menu/save_history/") + 63 + 9);
+    // Folder names have 16 to 30 letters.
+    static const char *names[][2] = {
+        { "F", "F " }, { "Legend of Zelda, The - Majora's Mask (USA)", "Legend..Majora's Mask " },
+        { "1234567\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9", "123456..\xC3\xA9" },
+        { "123456789012345678901", "123456789012345678901 " }, { "(Test)", "(Test) " },
+    };
+    for (int i = 0; i < 5; i++) {
+        snprintf(path, sizeof(path), "./games/%s.sav", names[i][0]);
+        start_over();
+        set_game(path, "", SIZE);
+        write_save(path, 1, SIZE);
+        CHECK(save_history_keep(&game, NOW));
+        const char *name = get_folder() + strlen("./menu/save_history/");
+        CHECK(strncmp(name, names[i][1], strlen(names[i][1])) == 0);
+        size_t letters = 0;
+        for (const char *c = name; *c; c++) {
+            letters += (*c & 0xC0) != 0x80;
+        }
+        CHECK(letters >= 16 && letters <= 30);
+    }
 }
 
 static void test_restore (void) {
@@ -230,18 +271,20 @@ static void test_restore (void) {
     save_copy_t third = history.copies[5];
     CHECK(save_history_restore(&game, &first, NOW) == SAVE_HISTORY_OK && is_save(game.path, 1, SIZE));
     CHECK(save_history_list(&game, &history) && history.count == 8);
-    CHECK(is_save(get_copy(0), 9, SIZE) && is_save(get_copy(1), 8, SIZE) && is_save(get_copy(7), 1, SIZE) && is_save(get_copy(6), 3, SIZE));
+    // The one that is in use now is the newest.
+    CHECK(is_save(get_copy(0), 1, SIZE) && is_save(get_copy(1), 9, SIZE) && is_save(get_copy(2), 8, SIZE) && is_save(get_copy(7), 3, SIZE));
+    CHECK(count_files(get_folder()) == 8);
 
     // Again and again: no copy gets lost and none is made.
     for (int i = 0; i < 20; i++) {
         CHECK(save_history_restore(&game, i % 2 ? &first : &third, NOW) == SAVE_HISTORY_OK && is_save(game.path, i % 2 ? 1 : 3, SIZE));
         CHECK(save_history_keep(&game, NOW));
     }
-    CHECK(save_history_list(&game, &history) && history.count == 8 && is_save(get_copy(0), 9, SIZE));
+    CHECK(save_history_list(&game, &history) && history.count == 8 && is_save(get_copy(0), 1, SIZE) && is_save(get_copy(2), 9, SIZE));
     // The same one twice
     CHECK(save_history_restore(&game, &first, NOW) == SAVE_HISTORY_OK && save_history_restore(&game, &first, NOW) == SAVE_HISTORY_OK);
     // Undo
-    CHECK(save_history_restore(&game, &history.copies[0], NOW) == SAVE_HISTORY_OK && is_save(game.path, 9, SIZE));
+    CHECK(save_history_restore(&game, &history.copies[2], NOW) == SAVE_HISTORY_OK && is_save(game.path, 9, SIZE));
 
     // The save is gone, or blank.
     remove(game.path);
@@ -256,15 +299,95 @@ static void test_restore (void) {
     CHECK(is_save("./games/Super Game (USA).sav.bak", 20, 100) && is_save("./games/Super Game (USA).sav.bak2", 21, 100));
 
     // A copy that is damaged, and one that is gone.
-    CHECK(save_history_list(&game, &history));
-    save_copy_t damaged = history.copies[0];
-    FILE *f = fopen(get_copy(0), "r+b");
-    fseek(f, 1000, SEEK_SET);
-    fputc(get_byte(9, 1000) ^ 1, f);
+    CHECK(save_history_list(&game, &history) && is_save(get_copy(1), 9, SIZE));
+    save_copy_t damaged = history.copies[1];
+    damage(get_copy(1));
+    CHECK(save_history_restore(&game, &damaged, NOW) == SAVE_HISTORY_ERR_DAMAGED && is_save(game.path, 3, SIZE));
+    remove(get_copy(1));
+    CHECK(save_history_restore(&game, &damaged, NOW) == SAVE_HISTORY_ERR_DAMAGED && is_save(game.path, 3, SIZE));
+}
+
+/** The copy of the present save is damaged, and only its name says that it is there. */
+static void test_damaged_copy (void) {
+    start_over();
+    play(1);
+    CHECK(save_history_keep(&game, NOW));
+    play(2);
+    CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history));
+    damage(get_copy(0));
+    save_copy_t first = history.copies[1];
+    CHECK(save_history_restore(&game, &first, NOW) == SAVE_HISTORY_OK && is_save(game.path, 1, SIZE));
+    CHECK(save_history_list(&game, &history) && history.count == 2 && count_files(get_folder()) == 2);
+    CHECK(is_save(get_copy(0), 1, SIZE) && is_save(get_copy(1), 2, SIZE));
+}
+
+/** There is no save, or none that is of use. */
+static void test_present (void) {
+    start_over();
+    play(1);
+    CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history));
+    save_copy_t copy = history.copies[0];
+    CHECK(save_history_find_present(&game, &history, &present_index) == SAVE_PRESENT_GOOD && present_index == 0);
+    write_save(game.path, 1, 100);
+    CHECK(save_history_find_present(&game, &history, &present_index) == SAVE_PRESENT_UNUSABLE && present_index == -1);
+    FILE *f = fopen(game.path, "wb");
+    CHECK(ftruncate(fileno(f), SIZE) == 0);
     fclose(f);
-    CHECK(save_history_restore(&game, &damaged, NOW) == SAVE_HISTORY_ERR_DAMAGED && is_save(game.path, 3, SIZE));
-    remove(get_copy(0));
-    CHECK(save_history_restore(&game, &damaged, NOW) == SAVE_HISTORY_ERR_DAMAGED && is_save(game.path, 3, SIZE));
+    CHECK(save_history_find_present(&game, &history, &present_index) == SAVE_PRESENT_BLANK);
+    break_file(game.path);
+    CHECK(save_history_find_present(&game, &history, &present_index) == SAVE_PRESENT_UNKNOWN);
+    CHECK(save_history_restore(&game, &copy, NOW) == SAVE_HISTORY_ERR_KEEP && file_is_broken(game.path));
+    remove(game.path);
+    CHECK(save_history_find_present(&game, &history, &present_index) == SAVE_PRESENT_NONE);
+
+    // The game is in a new folder now, which has no folder for saves.
+    set_game("./games/new/saves/Super Game (USA).sav", "NSGE-00-0123456789ABCDEF", SIZE);
+    CHECK(save_history_list(&game, &history) && save_history_restore(&game, &history.copies[0], NOW) == SAVE_HISTORY_OK);
+    CHECK(is_save(game.path, 1, SIZE));
+
+    // What an older put back left next to the save doesn't come back when the save is deleted.
+    char tmp[600];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", game.path);
+    write_save(tmp, 9, SIZE);
+    CHECK(save_history_keep(&game, NOW) && !exists(tmp) && is_save(game.path, 1, SIZE));
+    // It does when it is all there is.
+    CHECK(rename(game.path, tmp) == 0 && save_history_keep(&game, NOW) && is_save(game.path, 1, SIZE));
+    // The two can't be told apart from none if the leftover can't be read.
+    remove(game.path);
+    break_file(tmp);
+    CHECK(!save_history_keep(&game, NOW) && save_history_find_present(&game, &history, &present_index) == SAVE_PRESENT_UNKNOWN);
+}
+
+/** Power was lost while a copy was written over the save. */
+static void test_unfinished (void) {
+    for (int part = 0; part < 4; part++) {
+        start_over();
+        for (int seed = 1; seed <= 8; seed++) {
+            play(seed);
+            CHECK(save_history_keep(&game, NOW));
+        }
+        CHECK(save_history_list(&game, &history));
+        char marker[500];
+        snprintf(marker, sizeof(marker), "%s/put back %.6s.tmp", get_folder(), history.copies[7].name + 20);
+        write_save(marker, 0, 0);
+        if (part == 0 || part == 1) {
+            // Half of it was written.
+            FILE *f = fopen(game.path, "r+b");
+            for (size_t i = 0; i < SIZE / 2; i++) {
+                fputc(get_byte(part ? 50 : 1, i), f);
+            }
+            fclose(f);
+        } else if (part == 2) {
+            play(1);
+        } else {
+            remove(game.path);
+        }
+        CHECK(save_history_keep(&game, NOW) && !exists(marker));
+        CHECK(part == 3 ? !exists(game.path) : is_save(game.path, 1, SIZE));
+        CHECK(save_history_list(&game, &history) && history.count == 8 && count_files(get_folder()) == 8);
+        // A mix is not worth a copy, but anything else is.
+        CHECK(is_save(get_copy(part == 3 ? 0 : 1), 8, SIZE) == (part != 1) && is_save(get_copy(7), 2, SIZE) == (part == 0 || part == 2));
+    }
 }
 
 /** A mod can change the save type. */
@@ -275,7 +398,7 @@ static void test_sizes (void) {
         game.size = sizes[i];
         write_save(game.path, i, sizes[i]);
         CHECK(save_history_keep(&game, NOW) && save_history_list(&game, &history) && history.count == 1);
-        CHECK(is_save(get_copy(0), i, sizes[i]) && save_history_find_present(&game, &history) == 0);
+        CHECK(is_save(get_copy(0), i, sizes[i]) && find_present() == 0);
     }
     // Without a known size only what fits the present save is offered, and without a save what fits the newest copy.
     game.size = 0;
@@ -303,10 +426,14 @@ static void test_full_card (void) {
     limit_file_size(RLIM_INFINITY);
     CHECK(save_history_keep(&game, NOW));
     limit_file_size(100 * KB);
-    CHECK(save_history_restore(&game, &history.copies[0], NOW) == SAVE_HISTORY_ERR_WRITE && is_save(game.path, 2, 128 * KB));
-    CHECK(!exists("./games/Super Game (USA).sav.tmp"));
+    // The end of the save can't be written, not even with what was there. The next start does it.
+    CHECK(save_history_restore(&game, &history.copies[0], NOW) == SAVE_HISTORY_ERR_UNSURE);
     limit_file_size(RLIM_INFINITY);
-    CHECK(save_history_restore(&game, &history.copies[0], NOW) == SAVE_HISTORY_OK && is_save(game.path, 1, 128 * KB));
+    CHECK(save_history_keep(&game, NOW) && is_save(game.path, 1, 128 * KB));
+    remove(game.path);
+    limit_file_size(100 * KB);
+    CHECK(save_history_restore(&game, &history.copies[0], NOW) == SAVE_HISTORY_ERR_WRITE && count_files("./games") == 2);
+    limit_file_size(RLIM_INFINITY);
 }
 
 static void test_read_errors (void) {
@@ -341,12 +468,12 @@ static void test_power_cut (void) {
     play(2);
     CHECK(save_history_list(&game, &history));
     save_copy_t first = history.copies[0];
-    // The present save was just removed to make room for the older one.
+    // The copy of the present save didn't get its name.
     power_cut_before_rename = true;
-    CHECK(save_history_restore(&game, &first, NOW) != SAVE_HISTORY_OK);
+    CHECK(save_history_restore(&game, &first, NOW) == SAVE_HISTORY_ERR_KEEP && is_save(game.path, 2, SIZE));
+    CHECK(save_history_list(&game, &history) && history.count == 1);
     power_cut_before_rename = false;
-    CHECK(!exists(game.path));
-    CHECK(save_history_keep(&game, NOW) && is_save(game.path, 1, SIZE));
+    CHECK(save_history_keep(&game, NOW) && is_save(game.path, 2, SIZE));
     CHECK(save_history_list(&game, &history) && history.count == 2 && is_save(get_copy(0), 2, SIZE));
 
     // What is left of a copy that was being written is never offered, and goes away.
@@ -356,6 +483,9 @@ static void test_power_cut (void) {
         snprintf(path, sizeof(path), "%s/%03d 2026-06-28 1403 0123AB.sav", get_folder(), 10 + i);
         write_save(path, 3, sizes[i]);
     }
+    // A file that was half deleted has only its short name.
+    snprintf(path, sizeof(path), "%s/001202~1.SAV", get_folder());
+    write_save(path, 4, SIZE);
     CHECK(save_history_list(&game, &history) && history.count == 2);
     play(3);
     CHECK(save_history_keep(&game, NOW) && count_files(get_folder()) == 3);
@@ -368,6 +498,9 @@ int main (void) {
     test_bad_saves();
     test_which_game();
     test_restore();
+    test_damaged_copy();
+    test_present();
+    test_unfinished();
     test_sizes();
     test_full_card();
     test_read_errors();

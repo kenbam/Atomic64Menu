@@ -43,14 +43,25 @@ void fill_card (const char *path) {
     CHECK(symlink("/dev/full", tmp) == 0);
 }
 
-bool file_exists (char *path) {
+file_state_t file_get_state (const char *path, int64_t *size) {
     struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+    int result = stat(path, &st);
+    if (size) {
+        *size = result ? 0 : st.st_size;
+    }
+    if (result) {
+        return errno == ENOENT ? FILE_MISSING : FILE_ERROR;
+    }
+    // See fill_card
+    return S_ISREG(st.st_mode) || S_ISCHR(st.st_mode) ? FILE_FOUND : FILE_ERROR;
+}
+
+bool file_exists (char *path) {
+    return file_get_state(path, NULL) == FILE_FOUND;
 }
 
 bool file_is_missing (const char *path) {
-    struct stat st;
-    return stat(path, &st) != 0 && errno == ENOENT;
+    return file_get_state(path, NULL) == FILE_MISSING;
 }
 
 void break_file (const char *path) {
@@ -76,7 +87,7 @@ char *file_basename (char *path) {
 
 bool directory_create (char *path) {
     char command[600];
-    snprintf(command, sizeof(command), "mkdir -p '%s'", path);
+    snprintf(command, sizeof(command), "mkdir -p \"%s\"", path);
     return system(command) != 0;
 }
 
@@ -102,7 +113,16 @@ directory_result_t directory_read (const char *path, directory_entry_t *entry, v
     return DIRECTORY_COMPLETE;
 }
 
-void file_drop_second_name (const char *name, const char *keep) {}
+bool file_drop_second_name (const char *name, const char *keep) { return true; }
+
+bool file_overwrite (const char *path, size_t offset, const void *data, size_t length) {
+    FILE *f = fopen(path, "r+b");
+    bool ok = f && fseek(f, offset, SEEK_SET) == 0 && fwrite(data, 1, length, f) == length;
+    if (f) {
+        ok = fclose(f) == 0 && ok;
+    }
+    return ok;
+}
 
 bool file_rename (const char *old_path, const char *new_path) {
     if (rename_hook) {

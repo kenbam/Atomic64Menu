@@ -42,11 +42,21 @@ typedef struct {
     int count;
 } save_history_t;
 
+/** @brief What the save file is now, and what happens to it when a copy is put back. */
+typedef enum {
+    SAVE_PRESENT_GOOD,      /**< It becomes a copy first */
+    SAVE_PRESENT_NONE,
+    SAVE_PRESENT_BLANK,     /**< Only 0x00 or 0xFF. It is replaced. */
+    SAVE_PRESENT_UNUSABLE,  /**< It has the wrong size or can't be read. It is renamed to "<path>.bak". */
+    SAVE_PRESENT_UNKNOWN,   /**< The card can't tell. Nothing can be put back. */
+} save_present_t;
+
 typedef enum {
     SAVE_HISTORY_OK,
-    SAVE_HISTORY_ERR_KEEP,      /**< The present save can't be copied first. Nothing was changed. */
+    SAVE_HISTORY_ERR_KEEP,      /**< The present save can't be kept. Nothing was changed. */
     SAVE_HISTORY_ERR_DAMAGED,   /**< The copy can't be read or is damaged. Nothing was changed. */
-    SAVE_HISTORY_ERR_WRITE,     /**< The copy can't be written. */
+    SAVE_HISTORY_ERR_WRITE,     /**< The copy can't be written. The present save is as it was. */
+    SAVE_HISTORY_ERR_UNSURE,    /**< The same, but the present save may be damaged or missing. The copy is still there. */
 } save_history_err_t;
 
 /** @brief Set where the copies are. */
@@ -58,7 +68,8 @@ bool save_history_set_path (game_save_t *save, const char *path);
 /**
  * @brief Copy the save file if it differs from all copies. Removes the oldest copy if there are too many.
  *
- * Never changes the save file. An empty or incomplete save is not copied.
+ * An empty or incomplete save is not copied. The save file only changes if power was lost while a copy was put back.
+ * Then this finishes it.
  *
  * @return false if there is something to copy, but that failed.
  */
@@ -67,14 +78,10 @@ bool save_history_keep (const game_save_t *save, time_t now);
 /** @brief Get the copies that the game can use. Returns false if there are none. */
 bool save_history_list (const game_save_t *save, save_history_t *history);
 
-/** @brief Find the copy with the same contents as the save file. Returns its index, or -1. */
-int save_history_find_present (const game_save_t *save, const save_history_t *history);
+/** @brief Look at the save file. `index` gets the copy with the same contents, or -1. */
+save_present_t save_history_find_present (const game_save_t *save, const save_history_t *history, int *index);
 
-/**
- * @brief Put a copy back. The present save becomes a copy first.
- *
- * A present save that can't be read or has the wrong size is renamed to "<path>.bak".
- */
+/** @brief Put a copy back. See save_present_t for what happens to the present save. */
 save_history_err_t save_history_restore (const game_save_t *save, const save_copy_t *copy, time_t now);
 
 /** @brief Get the date of a copy, or false if the clock was not set. */

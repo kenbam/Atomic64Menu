@@ -1374,7 +1374,7 @@ static void refresh_save_info(menu_t *menu) {
         // Single stat() for both health and modified checks (saves 2 redundant SD ops).
         struct stat save_st;
         path_t *save_stat_path = path_init(menu->storage_prefix, init_save_path);
-        bool save_stat_ok = (stat(path_get(save_stat_path), &save_st) == 0);
+        bool save_stat_ok = file_exists(path_get(save_stat_path)) && (stat(path_get(save_stat_path), &save_st) == 0);
         path_free(save_stat_path);
 
         size_t init_expected_size = get_expected_save_size(init_save_type);

@@ -4,11 +4,9 @@
  * @ingroup menu
  */
 
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "emulator_save.h"
 #include "utils/fs.h"
@@ -43,17 +41,21 @@ static bool create_backup (const char *path, const uint8_t *data, size_t length)
     bool ok = false;
     for (int i = 1; i <= BACKUPS_MAX && !ok; i++) {
         snprintf(name, name_size, (i == 1) ? "%s.bak" : "%s.bak%d", path, i);
+        file_state_t state = file_get_state(name, NULL);
+        if (state == FILE_ERROR) {
+            break;
+        }
         // "x" refuses to open a file that is already there.
-        FILE *f = fopen(name, "wbx");
+        FILE *f = state == FILE_MISSING ? fopen(name, "wbx") : NULL;
         if (f) {
             ok = fwrite(data, 1, length, f) == length;
             ok = (fclose(f) == 0) && ok;
             ok = ok && file_matches(name, data, length);
             if (!ok) {
-                remove(name);
+                file_delete(name);
                 break;
             }
-        } else if (errno != EEXIST) {
+        } else if (state == FILE_MISSING) {
             break;
         } else {
             ok = file_matches(name, data, length);
@@ -80,7 +82,7 @@ static bool replace_save (const char *path, const uint8_t *data, size_t length) 
     if (ok && file_matches(name, data, length)) {
         ok = file_rename(name, path);
     } else {
-        remove(name);
+        file_delete(name);
         ok = false;
     }
     free(name);
@@ -88,14 +90,12 @@ static bool replace_save (const char *path, const uint8_t *data, size_t length) 
 }
 
 bool emulator_save_grow (const char *path, size_t size) {
-    safe_file_recover(path);
-
-    struct stat st;
-    if (stat(path, &st)) {
-        return errno == ENOENT;
+    int64_t old_size;
+    file_state_t state = safe_file_check(path, &old_size, NULL);
+    if (state != FILE_FOUND) {
+        return state == FILE_MISSING;
     }
-    size_t old_size = st.st_size;
-    if (old_size >= size) {
+    if (old_size >= (int64_t)size) {
         return true;
     }
 

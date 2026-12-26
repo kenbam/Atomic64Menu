@@ -11,9 +11,8 @@
 #include <fatfs/diskio.h>
 
 #define SECTOR          (512)
-#define CARD_SECTORS    (72000)
+#define CARD_SECTORS    (540000)
 #define NOW             (1782655380)    // 2026-06-28 14:03 UTC
-#define GAME            "sd:/games/Super Game (USA).sav"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #x, situation); exit(1); } } while (0)
 
@@ -23,8 +22,10 @@ static char situation[128];
 
 static int card_sectors;
 static uint8_t card[CARD_SECTORS * SECTOR];
-static uint8_t original[CARD_SECTORS * SECTOR];
+static uint8_t original[CARD_SECTORS * SECTOR];     // only of the sectors that changed
 static bool changed[CARD_SECTORS];
+static int changed_list[CARD_SECTORS];
+static int changed_count;
 static int writes, reads;
 static int writes_until_cut = -1;   // then nothing works any more
 static int fail_write = -1, fail_read = -1;
@@ -62,23 +63,27 @@ DRESULT disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
         if (writes++ == fail_write) {
             return RES_ERROR;
         }
+        if (!changed[sector + i]) {
+            changed[sector + i] = true;
+            changed_list[changed_count++] = sector + i;
+            memcpy(original + (sector + i) * SECTOR, card + (sector + i) * SECTOR, SECTOR);
+        }
         memcpy(card + (sector + i) * SECTOR, buffer + i * SECTOR, SECTOR);
-        changed[sector + i] = true;
     }
     return RES_OK;
 }
 
 static void remember_card (void) {
-    memcpy(original, card, sizeof(card));
-    memset(changed, 0, sizeof(changed));
+    while (changed_count > 0) {
+        changed[changed_list[--changed_count]] = false;
+    }
 }
 
 static void restore_card (void) {
-    for (int i = 0; i < card_sectors; i++) {
-        if (changed[i]) {
-            memcpy(card + i * SECTOR, original + i * SECTOR, SECTOR);
-            changed[i] = false;
-        }
+    while (changed_count > 0) {
+        int sector = changed_list[--changed_count];
+        memcpy(card + sector * SECTOR, original + sector * SECTOR, SECTOR);
+        changed[sector] = false;
     }
 }
 
@@ -151,6 +156,11 @@ void sound_poll_if_low (void) {}
 
 /* The tests */
 
+static const char *game_name;
+static char game_path[80];
+static bool exfat;
+static int damaged_folders;
+static int faults_tried;
 static size_t save_size;
 static int cluster;
 static int stride;     // Most sectors of a large save are the same case
@@ -178,14 +188,22 @@ static void write_contents (const char *path, int number, size_t size) {
 /** Get the number of the contents, or -1 for a missing file, or -2 for anything else. */
 static int read_number (const char *path, size_t size) {
     static uint8_t actual[sizeof(buffer)];
-    FILE *f = fopen(path, "rb");
+    // On a damaged folder fopen would stop the console.
+    file_state_t state = file_get_state(path, NULL);
+    FILE *f = state == FILE_FOUND ? fopen(path, "rb") : NULL;
     if (!f) {
-        return -1;
+        return state == FILE_MISSING ? -1 : -2;
     }
     size_t length = fread(actual, 1, sizeof(actual), f);
     fclose(f);
     make_contents(actual[0], size);
     return length == size && actual[0] < 64 && memcmp(buffer, actual, size) == 0 ? actual[0] : -2;
+}
+
+static const char *with_end (const char *end) {
+    static char path[100];
+    snprintf(path, sizeof(path), "%s%s", game_path, end);
+    return path;
 }
 
 static int read_copy (int index) {
@@ -212,9 +230,12 @@ static void fill_free_clusters (void) {
     FIL file;
     UINT done;
     memset(buffer, 0xEE, sizeof(buffer));
+    fs.last_clst = 2;   // Start with the first ones
     CHECK(f_open(&file, "/noise", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
-    FRESULT result;
-    while ((result = f_write(&file, buffer, 128 * 1024, &done)) == FR_OK && done == 128 * 1024) {}
+    // The large card is mostly empty.
+    int blocks = card_sectors > 100000 ? 20 : card_sectors;
+    FRESULT result = FR_OK;
+    while (blocks-- > 0 && (result = f_write(&file, buffer, 128 * 1024, &done)) == FR_OK && done == 128 * 1024) {}
     CHECK(result == FR_OK && f_close(&file) == FR_OK);
     CHECK(f_unlink("/noise") == FR_OK);
 }
@@ -222,35 +243,35 @@ static void fill_free_clusters (void) {
 static void prepare (BYTE format, int copies, int fillers) {
     static uint8_t work[64 * 1024];
     MKFS_PARM options = { .fmt = format | FM_SFD, .au_size = cluster, .n_fat = 2 };
-    memset(card, 0, sizeof(card));
+    memset(card, 0, (size_t)card_sectors * SECTOR);
+    remember_card();
     CHECK(f_mount(&fs, "", 0) == FR_OK);
     CHECK(f_mkfs("", &options, work, sizeof(work)) == FR_OK);
     turn_on();
     CHECK(f_mkdir("/games") == FR_OK && f_mkdir("/menu") == FR_OK);
     // Moves the entry of the save through the sectors of its directory.
     for (int i = 0; i < fillers; i++) {
-        char path[40];
-        // On exFAT FatFs can't read a directory with half of an entry, so none may cross the end of a sector.
-        snprintf(path, sizeof(path), "sd:/games/Another Game %02d.z64", i);
+        // As long as the name of the save, so that their entries cross the ends of sectors.
+        char path[80];
+        snprintf(path, sizeof(path), "sd:/games/%02d%s", i, game_name + 2);
         write_contents(path, 0, 1);
     }
     for (int i = 1; i <= copies; i++) {
-        write_contents(GAME, i, save_size);
+        write_contents(game_path, i, save_size);
         CHECK(save_history_keep(save, NOW + i * 60));
         CHECK(read_copies() & (1ull << i));
     }
 }
 
-/** What a start does. The contents before were `old`, `also` is allowed too. */
-static void check_present (int old, int also) {
-    safe_file_recover(GAME);
-    int number = read_number(GAME, save_size);
-    CHECK(number == old || number == also);
+/** What a start does. */
+static void check_present (int expected) {
+    CHECK(safe_file_check(game_path, NULL, NULL) == FILE_FOUND);
+    CHECK(read_number(game_path, save_size) == expected);
 }
 
 /** The save that was cut short has another name. A power cut can leave an empty file with the first one. */
 static bool is_aside (void) {
-    return read_number(GAME ".bak", save_size / 2 + 7) == 20 || read_number(GAME ".bak2", save_size / 2 + 7) == 20;
+    return read_number(with_end(".bak"), save_size / 2 + 7) == 20 || read_number(with_end(".bak2"), save_size / 2 + 7) == 20;
 }
 
 enum { CUT, FAILED_WRITE, FAILED_READ, FAULTS };
@@ -262,6 +283,7 @@ static void set_fault (int fault, int step) {
 }
 
 static bool fault_happened (int fault, int step) {
+    faults_tried++;
     return fault == FAILED_READ ? reads > step : writes > step || !power;
 }
 
@@ -270,8 +292,8 @@ static void clear_fault (void) {
 }
 
 /** A new save, with 8 copies already there. */
-static int test_keep (int fault) {
-    write_contents(GAME, 20, save_size);
+static void test_keep (int fault) {
+    write_contents(game_path, 20, save_size);
     uint64_t before = read_copies();
     CHECK(history.count == SAVE_HISTORY_COPIES);
     uint64_t oldest = 1ull << read_copy(history.count - 1);
@@ -283,7 +305,7 @@ static int test_keep (int fault) {
         bool happened = fault_happened(fault, step);
         clear_fault();
 
-        check_present(20, 20);
+        check_present(20);
         uint64_t after = read_copies();
         // The oldest only goes when the new one is there.
         CHECK((after & (before & ~oldest)) == (before & ~oldest));
@@ -295,26 +317,31 @@ static int test_keep (int fault) {
         fill_free_clusters();
         after = read_copies();
         CHECK((after & (1ull << 20)) && history.count >= SAVE_HISTORY_COPIES && history.count <= SAVE_HISTORY_COPIES + 1);
-        check_present(20, 20);
+        check_present(20);
         // One more puts the number of copies right.
-        write_contents(GAME, 21, save_size);
+        write_contents(game_path, 21, save_size);
         CHECK(save_history_keep(save, NOW));
         after = read_copies();
         CHECK(history.count == SAVE_HISTORY_COPIES && read_copy(0) == 21 && read_copy(1) == 20);
         restore_card();
         turn_on();
         if (!happened) {
-            return step;
+            return;
         }
     }
 }
 
-/** Put the oldest copy back, while the present save has no copy yet. `present` is -2 for one that was cut short. */
-static int test_restore (int fault, int present) {
-    if (present == -2) {
-        write_contents(GAME, 20, save_size / 2 + 7);
+/**
+ * Put the oldest copy back, while the present save has no copy yet.
+ * `present` is -1 without a save, or -2 for one that was cut short.
+ */
+static void test_restore (int fault, int present) {
+    if (present == -1) {
+        CHECK(f_unlink(fat_path(game_path)) == FR_OK);
+    } else if (present == -2) {
+        write_contents(game_path, 20, save_size / 2 + 7);
     } else {
-        write_contents(GAME, present, save_size);
+        write_contents(game_path, present, save_size);
     }
     uint64_t before = read_copies();
     save_copy_t oldest = history.copies[history.count - 1];
@@ -322,26 +349,56 @@ static int test_restore (int fault, int present) {
     int second = read_copy(history.count - 2);
     remember_card();
     for (int step = 0;; step += stride) {
-        snprintf(situation, sizeof(situation), "restore, size %zu, present %d, fault %d, step %d", save_size, present, fault, step);
+        snprintf(situation, sizeof(situation), "restore, name %.12s, cluster %d, size %zu, present %d, fault %d, step %d",
+            game_name, cluster, save_size, present, fault, step);
         set_fault(fault, step);
         save_history_err_t err = save_history_restore(save, &oldest, NOW);
         bool happened = fault_happened(fault, step);
         clear_fault();
+        CHECK(happened || err == SAVE_HISTORY_OK);
 
-        check_present(present, wanted);
-        int number = read_number(GAME, save_size);
+        if (exfat && fault == CUT && present < 0 && file_get_state(with_end(".bak99"), NULL) == FILE_ERROR) {
+            // Half an entry in the folder of the saves. Only a save that is replaced in place avoids that.
+            CHECK(strlen(game_name) < 16 || strlen(game_name) > 22);
+            CHECK(read_copies() == before);
+            CHECK(!save_history_keep(save, NOW) || file_get_state(game_path, NULL) != FILE_ERROR);
+            save_history_restore(save, &oldest, NOW);
+            damaged_folders++;
+            restore_card();
+            turn_on();
+            continue;
+        }
+
+        int number = read_number(game_path, save_size);
+        bool aside = present == -2 && (read_number(game_path, save_size / 2 + 7) == 20 || is_aside());
         uint64_t after = read_copies();
         CHECK((after | (1ull << second)) == ((present < 0 ? 0 : after & (1ull << present)) | before));
         CHECK(after & (1ull << wanted));
-        CHECK(happened || err == SAVE_HISTORY_OK);
-        if (err == SAVE_HISTORY_OK) {
-            CHECK(number == wanted);
+        CHECK(present != -2 || aside);
+        if (present >= 0) {
+            CHECK(number == present || (after & (1ull << present)));
         }
-        if (number == wanted && present >= 0) {
-            CHECK(after & (1ull << present));
+        if (fault != CUT) {
+            // What the player is told has to be true.
+            CHECK(err != SAVE_HISTORY_OK || number == wanted);
+            CHECK(err == SAVE_HISTORY_OK || err == SAVE_HISTORY_ERR_UNSURE || (present == -2 ? !is_aside() : number == present));
         }
-        if (present == -2) {
-            CHECK(read_number(GAME, save_size / 2 + 7) == 20 || is_aside());
+
+        // The next start finishes it. A save that was cut short is left alone.
+        // If nothing happened yet, the player can also try again at once.
+        bool started = number != present || step % 2;
+        bool kept = !started || save_history_keep(save, NOW);
+        int next = read_number(game_path, save_size);
+        CHECK(next == wanted || next == present);
+        CHECK(kept || present == -2);
+        CHECK(number == present || next == wanted || present < 0);
+
+        if (started && next == present && !(read_copies() & (1ull << wanted))) {
+            // It was the oldest, and the present save has a copy now.
+            CHECK(present >= 0 && (read_copies() & (1ull << present)));
+            restore_card();
+            turn_on();
+            continue;
         }
 
         // Do it again, and then undo it.
@@ -349,15 +406,15 @@ static int test_restore (int fault, int present) {
         fill_free_clusters();
         if (err != SAVE_HISTORY_OK && fault == CUT && cluster == SECTOR) {
             // FatFs adds a cluster to a directory before it clears it. New files in it can be out of reach then.
-            CHECK(present == -2 ? read_number(GAME, save_size / 2 + 7) == 20 : number == present && read_number(GAME, save_size) == present);
+            CHECK(present == -2 ? read_number(game_path, save_size / 2 + 7) == 20 || is_aside() : read_number(game_path, save_size) == next);
             restore_card();
             turn_on();
             continue;
         }
         CHECK(err == SAVE_HISTORY_OK);
-        CHECK(read_number(GAME, save_size) == wanted);
+        CHECK(read_number(game_path, save_size) == wanted);
         after = read_copies();
-        CHECK(after & (1ull << wanted));
+        CHECK(read_copy(0) == wanted);
         if (present >= 0) {
             CHECK(after & (1ull << present));
             int index = 0;
@@ -367,26 +424,29 @@ static int test_restore (int fault, int present) {
             save_copy_t undo = history.copies[index];
             CHECK(save_history_restore(save, &undo, NOW) == SAVE_HISTORY_OK);
             fill_free_clusters();
-            CHECK(read_number(GAME, save_size) == present);
+            CHECK(read_number(game_path, save_size) == present);
             CHECK(read_copies() == after);
-        } else {
+        } else if (present == -2) {
             CHECK(is_aside());
         }
         restore_card();
         turn_on();
         if (!happened) {
-            return step;
+            return;
         }
     }
 }
 
 /** The card has only a few free clusters. */
 static void test_full_card (void) {
-    write_contents(GAME, 20, save_size);
+    write_contents(game_path, 20, save_size);
     uint64_t before = read_copies();
     save_copy_t oldest = history.copies[history.count - 1];
     int wanted = read_copy(history.count - 1);
     remember_card();
+    if (card_sectors > 100000) {
+        return;
+    }
     for (UINT room = 0; room < save_size * 3; room += SECTOR * 3) {
         snprintf(situation, sizeof(situation), "full card, %u bytes free", room);
         CHECK(f_unlink("/noise") != FR_OK);
@@ -398,13 +458,15 @@ static void test_full_card (void) {
         CHECK(f_lseek(&file, f_size(&file) > room ? f_size(&file) - room : 0) == FR_OK && f_truncate(&file) == FR_OK && f_close(&file) == FR_OK);
 
         bool kept = save_history_keep(save, NOW);
-        CHECK(read_number(GAME, save_size) == 20);
+        CHECK(read_number(game_path, save_size) == 20);
         uint64_t after = read_copies();
         CHECK(kept ? (after & (1ull << 20)) != 0 : after == before);
 
         if (after & (1ull << wanted)) {
             save_history_err_t err = save_history_restore(save, &oldest, NOW);
-            CHECK(read_number(GAME, save_size) == (err == SAVE_HISTORY_OK ? wanted : 20));
+            // Once there is a copy of the present save, putting back needs no room.
+            CHECK(err == SAVE_HISTORY_OK || (!kept && err == SAVE_HISTORY_ERR_KEEP));
+            CHECK(read_number(game_path, save_size) == (err == SAVE_HISTORY_OK ? wanted : 20));
             after = read_copies();
             CHECK(after & (1ull << wanted));
             CHECK(err != SAVE_HISTORY_OK || (after & (1ull << 20)));
@@ -414,41 +476,94 @@ static void test_full_card (void) {
     }
 }
 
+/** A read error must never look like a missing file, because that is replaced by a new one. */
+static void test_unreadable (void) {
+    prepare(exfat ? FM_EXFAT : FM_FAT, 1, 8);
+    remember_card();
+    for (int step = 0;; step++) {
+        snprintf(situation, sizeof(situation), "look for the save, step %d", step);
+        set_fault(FAILED_READ, step);
+        file_state_t state = safe_file_check(game_path, NULL, NULL);
+        bool happened = fault_happened(FAILED_READ, step);
+        clear_fault();
+        CHECK(state != FILE_MISSING && (happened || state == FILE_FOUND));
+        CHECK(read_number(game_path, save_size) == 1);
+        if (!happened) {
+            break;
+        }
+    }
+}
+
+/** Half an entry of another file in the folder of the saves. No call may stop the console. */
+static void test_damaged_folder (void) {
+    prepare(FM_EXFAT, 2, 8);
+    save_history_list(save, &history);
+    save_copy_t oldest = history.copies[1];
+    int damaged = 0;
+    for (int i = 0; i < card_sectors * SECTOR; i += 32) {
+        if (card[i] == 0xC1 && memcmp(card + i + 2, "0\0""3\0", 4) == 0) {
+            card[i] = 0;
+            damaged++;
+        }
+    }
+    CHECK(damaged == 1);
+    turn_on();
+    snprintf(situation, sizeof(situation), "damaged folder");
+    CHECK(file_get_state(game_path, NULL) == FILE_ERROR && safe_file_check(game_path, NULL, NULL) == FILE_ERROR);
+    CHECK(!file_is_missing(game_path) && !safe_file_open(game_path));
+    CHECK(!save_history_keep(save, NOW));
+    CHECK(save_history_restore(save, &oldest, NOW) == SAVE_HISTORY_ERR_KEEP);
+    CHECK(save_history_list(save, &history) && history.count == 2);
+}
+
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
     save_history_init("sd:/");
-    CHECK(save_history_set_path(&game, GAME));
 
-    static const struct { BYTE format; int sectors; int cluster; size_t size; } cards[] = {
-        { FM_FAT32, 72000, 512, 512 }, { FM_FAT, 12000, 4096, 2048 }, { FM_FAT, 12000, 4096, 32 * 1024 },
-        { FM_EXFAT, 12000, 4096, 2048 }, { FM_EXFAT, 12000, 4096, 32 * 1024 },
+    // Names of 10, 20 and 40 letters. On exFAT the entries of the first and the last cross the ends of sectors.
+    static const char *names[] = { "Mario1.sav", "Super Game (USA).sav", "Legend of a Long Name, The (Europe).sav" };
+    static const struct { BYTE format; int sectors; int cluster; size_t size; int stride; } cards[] = {
+        { FM_FAT32, 72000, 512, 512, 1 }, { FM_FAT, 12000, 4096, 2048, 1 }, { FM_FAT, 12000, 4096, 32 * 1024, 7 },
+        { FM_EXFAT, 12000, 4096, 2048, 1 }, { FM_EXFAT, 12000, 4096, 32 * 1024, 7 }, { FM_EXFAT, 12000, 512, 2048, 1 },
+        { FM_FAT32, 540000, 4096, 128 * 1024, 23 },
     };
-    int steps = 0;
     for (size_t i = 0; i < sizeof(cards) / sizeof(cards[0]); i++) {
         // CARD=2 runs only that card.
         if (getenv("CARD") && atoi(getenv("CARD")) != (int)i) continue;
-        fprintf(stderr, "card %zu\n", i);
         BYTE format = cards[i].format;
+        exfat = format == FM_EXFAT;
         card_sectors = cards[i].sectors;
         cluster = cards[i].cluster;
         save_size = game.size = cards[i].size;
-        stride = save_size > 2048 ? 7 : 1;
-        for (int fault = 0; fault < FAULTS; fault++) {
-            prepare(format, 9, 0);
-            steps += test_keep(fault);
-            // The name of the save and of its replacement can be in two sectors of the directory.
-            int positions = fault == CUT && save_size <= 2048 ? 16 : 1;
-            for (int fillers = 0; fillers < positions; fillers++) {
-                prepare(format, 9, fillers);
-                steps += test_restore(fault, 20);
-                prepare(format, 9, fillers);
-                steps += test_restore(fault, -2);
+        stride = cards[i].stride;
+        for (int n = 0; n < 3; n++) {
+            game_name = names[n];
+            snprintf(game_path, sizeof(game_path), "sd:/games/%s", game_name);
+            CHECK(save_history_set_path(&game, game_path));
+            for (int fault = 0; fault < FAULTS; fault++) {
+                prepare(format, 9, 0);
+                if (n == 1) {
+                    test_keep(fault);
+                }
+                // The name of the save and of its replacement can be in two sectors of the directory.
+                int positions = fault == CUT && save_size <= 2048 ? 16 : 1;
+                for (int fillers = 0; fillers < positions; fillers += n == 1 ? 1 : 5) {
+                    for (int present = -2; present < 1; present++) {
+                        prepare(format, 9, fillers);
+                        test_restore(fault, present == 0 ? 20 : present);
+                    }
+                }
+            }
+            if (exfat && cluster > SECTOR) {
+                test_unreadable();
+                test_damaged_folder();
             }
         }
         prepare(format, 9, 0);
         test_full_card();
     }
-    printf("%d faults\n", steps);
+    printf("%d folders damaged by a cut without a save to replace\n", damaged_folders);
+    printf("%d faults\n", faults_tried);
     return 0;
 }

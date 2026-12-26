@@ -127,6 +127,20 @@ bool directory_create(char *path);
  */
 bool file_rename(const char *old_path, const char *new_path);
 
+/** @brief Result of file_get_state(). */
+typedef enum {
+    FILE_FOUND,
+    FILE_MISSING,   /**< It is certain that there is no such file */
+    FILE_ERROR,     /**< It can't be read now, or it is a directory */
+} file_state_t;
+
+/**
+ * @brief Look for a file. Unlike stat(), this doesn't stop the console when the file system is damaged.
+ *
+ * @param size Gets the size of the file. Can be NULL.
+ */
+file_state_t file_get_state(const char *path, int64_t *size);
+
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 
@@ -155,8 +169,16 @@ directory_result_t directory_read(const char *path, directory_entry_t *entry, vo
  *
  * @param name The name to remove.
  * @param keep The file that has to stay.
+ * @return false if they may still lead to the same data.
  */
-void file_drop_second_name(const char *name, const char *keep);
+bool file_drop_second_name(const char *name, const char *keep);
+
+/**
+ * @brief Write whole sectors into a file that is already there, without any change to its directory.
+ *
+ * @return true on success.
+ */
+bool file_overwrite(const char *path, size_t offset, const void *data, size_t length);
 
 /**
  * @brief Resolve a ROM path, trying the raw path then with a storage prefix.
