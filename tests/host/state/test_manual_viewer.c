@@ -37,7 +37,7 @@ enum { TILE0, TILE4 = 4 };
 #define rdpq_tex_upload_tlut(colors, ...) ((void)(colors))
 #define rdpq_tex_upload_sub(tile, band, ...) ((void)(band))
 #define rdpq_set_mode_standard()        (copy_mode = false)
-#define rdpq_set_mode_copy(transparent) (copy_mode = true)
+#define canvas_set_copy_mode(part, see_through) (copy_mode = true)
 #define canvas_begin(display)           ((void)0)
 #define canvas_show()                   ((void)0)
 #define canvas_fill(...)                ((void)0)

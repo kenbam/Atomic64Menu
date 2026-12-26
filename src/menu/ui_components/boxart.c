@@ -38,7 +38,7 @@
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
 #define SCAN_FREE_BYTES         (512 * 1024)    // With less, the 3D box stays with the small images
 #define READ_PART_SIZE          (BACKGROUND_READ_COPY_SIZE / 2)     // Larger reads than the background can take stop the menu
-#define CHECK_PART_SIZE         (20 * 1024)     // Per frame, takes less than 1 ms. A multiple of 16.
+#define CHECK_PART_SIZE         (12 * 1024)     // Per frame, takes less than 1 ms. A multiple of 16.
 #define DIRECTORY_CACHE_SIZE    (32)
 #define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
@@ -606,6 +606,7 @@ static bool search_own (boxart_search_t *search, const char *storage_prefix) {
         path_free(own);
         return search->directory != NULL;
     }
+    search->check_code = 0;
     if (search->game_code[1] == 'E' && search->game_code[2] == 'D') {
         search->directory = homebrew_directory(storage_prefix, search->title);
         return search->directory != NULL;
@@ -633,6 +634,13 @@ static bool search_code (boxart_search_t *search, const char *storage_prefix) {
     try_later = search->failed && !search->directory;
     search->step = SEARCH_PNG;
     return search->directory != NULL;
+}
+
+/** The sharper front in the pack is of the original, and this ROM has another one. */
+static bool has_own_front (const char *directory) {
+    char path[128];
+    snprintf(path, sizeof(path), "%s/%s", directory, image_file_name(IMAGE_BOXART_FRONT));
+    return native_image_sidecar_exists(path, NATIVE_SIDECAR) || file_get_state(path, NULL) != FILE_MISSING;
 }
 
 bool ui_components_boxart_search_continue (boxart_search_t *search, const char *storage_prefix, component_boxart_t **boxart) {
@@ -673,6 +681,14 @@ bool ui_components_boxart_search_continue (boxart_search_t *search, const char *
     }
 
     bool is_last = step == SEARCH_PACK || (step == SEARCH_NATIVE && (try_later || get_packed_picture(search->image) < 0));
+    if (is_last && !*boxart && !try_later && search->check_code
+        && !(search->image == IMAGE_BOX_FRONT && has_own_front(search->directory))) {
+        // The directory of one exact ROM can have only texts, or some of the images.
+        ui_components_boxart_search_cancel(search);
+        search->check_code = 0;
+        search->step = SEARCH_OWN;
+        return true;
+    }
     if (*boxart || is_last) {
         ui_components_boxart_search_cancel(search);
         return false;

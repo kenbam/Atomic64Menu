@@ -1,0 +1,21 @@
+wait 400
+press START 3 40
+press A 3 80
+record search 4 # hold 1 first 50
+wait 20
+# M, A, R
+press D 3 10
+press A 3 14
+press U 3 10
+press A 3 14
+press D 3 10
+repeat 5
+press R 3 8
+end
+press A 3 14
+press RT 3 20
+press D 3 14
+press D 3 14
+press D 3 50
+record -
+quit

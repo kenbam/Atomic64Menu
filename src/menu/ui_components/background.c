@@ -110,6 +110,7 @@ typedef struct {
     float vis_caps[14];        /**< Peak hold caps. */
     uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
+    bool use_own;              /**< False after a safe start: the user's own background is never read. */
     bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
     bool save_failed;          /**< The user's own background is not on the card. */
     bool load_failed;          /**< The last temporary background can't be read. */
@@ -704,7 +705,7 @@ static void io_finish_save(bool ok) {
 
 /**
  * @brief Continue the cache read or write for a few milliseconds.
- * @param now Write also while the music needs the time.
+ * @param now Somebody waits for the end of the save: write in large blocks, also while the music needs the time.
  */
 static void io_poll(bool now) {
     background_io_t *io = &background->io;
@@ -713,7 +714,7 @@ static void io_poll(bool now) {
     while (io->file && (get_ticks_us() - start_us) < CACHE_SLICE_US) {
         surface_t *image = io->saving ? background->image : io->image;
         size_t size = surface_size(image);
-        size_t chunk = next_chunk_size(io->done, size, io->saving ? SAVE_CHUNK_SIZE : CACHE_CHUNK_SIZE);
+        size_t chunk = next_chunk_size(io->done, size, io->saving && !now ? SAVE_CHUNK_SIZE : CACHE_CHUNK_SIZE);
 
         if (io->saving) {
             if (!now && !sound_allows_card_work(&io->waited)) {
@@ -768,14 +769,16 @@ void ui_components_background_poll(void) {
  * @brief Initialize the background component and load from cache.
  *
  * @param cache_location Path to the cache file location.
+ * @param use_own Whether to show the user's own background.
  */
-void ui_components_background_init(char *cache_location) {
+void ui_components_background_init(char *cache_location, bool use_own) {
     if (!background) {
         background = calloc(1, sizeof(component_background_t));
         if (!background) {
             return;
         }
         background->cache_location = strdup(cache_location);
+        background->use_own = use_own;
         background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
         while (background->io.file) {
@@ -836,6 +839,9 @@ static void io_start_save(char *path, bool is_main, uint32_t source_size) {
 }
 
 void ui_components_background_replace_image(surface_t *image) {
+    if (background) {
+        background->use_own = true;
+    }
     replace_image(image, true);
     ui_components_background_keep();
 }
@@ -852,6 +858,7 @@ void ui_components_background_keep(void) {
     io_cancel();
     release_main_image();
     background->image_is_main = true;
+    background->use_own = true;
     char *path = NULL;
     if (asprintf(&path, "%s.tmp", background->cache_location) < 0) {
         path = NULL;
@@ -1007,7 +1014,7 @@ void ui_components_background_reload_cache(void) {
     surface_t *image = NULL;
     bool darkened = true;
     FILE *f = NULL;
-    if (background->cache_location) {
+    if (background->cache_location && background->use_own) {
         f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
         if (!f) {
             darkened = false;
@@ -1073,43 +1080,11 @@ void ui_components_background_draw(void) {
         background->vis_tick = ui_clock_ticks() & 0x7FFFu;
     }
 
-    bool draw_visualizer = false;
-    if (background && background->visualizer_enabled) {
-        draw_visualizer = true;
-        int style = background->visualizer_style;
-        if (style == UI_BACKGROUND_VISUALIZER_PULSE_WASH ||
-            style == UI_BACKGROUND_VISUALIZER_SUNBURST ||
-            style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) {
-            int div = (style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) ? 3 : 2;
-            if (background->visualizer_intensity <= 0) {
-                div += 1;
-            }
-            if ((background->vis_tick % (uint32_t)div) != 0) {
-                draw_visualizer = false;
-            }
-        }
-    }
-
     if (background && background->image) {
         draw_image(background->image);
-        if (draw_visualizer) {
-            switch (background->visualizer_style) {
-                case UI_BACKGROUND_VISUALIZER_PULSE_WASH:
-                    draw_visualizer_pulse_wash(background);
-                    break;
-                case UI_BACKGROUND_VISUALIZER_SUNBURST:
-                    draw_visualizer_sunburst(background);
-                    break;
-                case UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE:
-                    draw_visualizer_oscilloscope(background);
-                    break;
-                case UI_BACKGROUND_VISUALIZER_BARS:
-                default:
-                    draw_visualizer_bars_overlay(background);
-                    break;
-            }
-        }
-    } else if (background && draw_visualizer) {
+    }
+    if (background && background->visualizer_enabled) {
+        // In every frame: without a visualizer in between, the screen flashes.
         switch (background->visualizer_style) {
             case UI_BACKGROUND_VISUALIZER_PULSE_WASH:
                 draw_visualizer_pulse_wash(background);
@@ -1125,7 +1100,7 @@ void ui_components_background_draw(void) {
                 draw_visualizer_bars_overlay(background);
                 break;
         }
-    } else {
+    } else if (!background || !background->image) {
         clear();
     }
 }

@@ -8,14 +8,17 @@ menu/metadata names their images, as {"path of the disk": "path of the image"}.
 With -o FILE the pack goes to FILE, and the card is only read.
 """
 import argparse
+import contextlib
 import json
 import os
 import struct
 import sys
+import unicodedata
 import zlib
 
 WIDTH, HEIGHT = 138, 106    # Same as in cover_pack.h
 CLUSTER = 32768
+MAGIC = b'CVP1'
 GAMES = ('.z64', '.n64', '.v64', '.rom', '.ndd', '.d64')
 SKIP = ('menu', 'system volume information', '$recycle.bin')
 
@@ -34,12 +37,16 @@ def read_nimg(path):
     return rows
 
 
+# What reading a damaged picture can raise
+DAMAGED = (OSError, ValueError, LookupError, ArithmeticError, MemoryError, struct.error, zlib.error)
+
+
 def read_png(path):
     with open(path, 'rb') as f:
         data = f.read()
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('not a PNG')
-    p, idat, palette = 8, b'', b''
+    p, idat, palette, width, height = 8, b'', b'', 0, 0
     while p < len(data):
         size, kind = struct.unpack('>I4s', data[p:p + 8])
         body = data[p + 8:p + 8 + size]
@@ -50,11 +57,16 @@ def read_png(path):
             palette = body
         elif kind == b'IDAT':
             idat += body
+    if not width or not height:
+        raise ValueError('damaged')
     if depth != 8 or interlace:
         raise ValueError('only 8 bit PNGs without interlacing')
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
-    raw, stride = zlib.decompress(idat), width * channels
-    previous, rows = bytearray(stride), []
+    stride = width * channels
+    raw = zlib.decompressobj().decompress(idat, height * (stride + 1))
+    if len(raw) < height * (stride + 1):
+        raise ValueError('damaged')
+    previous, rows, alpha = bytearray(stride), [], []
     for y in range(height):
         start = y * (stride + 1)
         kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
@@ -78,7 +90,18 @@ def read_png(path):
             rows.append([(v, v, v) for v in line[::channels]])
         else:
             rows.append([tuple(line[i:i + 3]) for i in range(0, stride, channels)])
-    return rows
+            if channels == 4:
+                alpha.append(line[3::4])
+    return without_border(rows, alpha) if alpha else rows
+
+
+def without_border(rows, alpha):
+    """Pictures of another shape often have a transparent border."""
+    lines = [y for y, line in enumerate(alpha) if any(line)]
+    columns = [x for x in range(len(rows[0])) if any(line[x] for line in alpha)]
+    if not lines or not columns:
+        raise ValueError('nothing to see')
+    return [row[columns[0]:columns[-1] + 1] for row in rows[lines[0]:lines[-1] + 1]]
 
 
 def weights(source, target):
@@ -140,8 +163,11 @@ class Card:
         for root in reversed(roots):
             for name in ('menu/metadata/by-path.json', 'by-path.json'):
                 if os.path.exists(os.path.join(root, name)):
-                    with open(os.path.join(root, name), encoding='utf8') as f:
-                        self.by_path.update((key(path), image) for path, image in json.load(f).items())
+                    try:
+                        with open(os.path.join(root, name), encoding='utf8') as f:
+                            self.by_path.update({key(path): str(image) for path, image in json.load(f).items()})
+                    except (OSError, ValueError, AttributeError) as error:
+                        print(f'Left out {os.path.join(root, name)}: {error}', file=sys.stderr)
 
     def find(self, relative):
         for root in self.roots:
@@ -174,29 +200,96 @@ class Card:
         if path.lower().endswith(('.ndd', '.d64')):
             return None
         code, title, check_code = read_header(path)
-        own = 'menu/metadata/rom/' + check_code
-        directory = own if self.find(own) else self.directory(code, title)
-        if not directory:
-            return None
-        return self.load(f'{directory}/boxart_front.png.nimg') or self.load(f'{directory}/boxart_front.png')
+        # The folder of one exact ROM can have only texts.
+        for directory in ('menu/metadata/rom/' + check_code, self.directory(code, title)):
+            image = directory and (self.load(f'{directory}/boxart_front.png.nimg') or self.load(f'{directory}/boxart_front.png'))
+            if image:
+                return image
+        return None
 
     def load(self, relative):
         image = self.find(relative)
         if image and image not in self.images:
             try:
                 self.images[image] = encode((read_nimg if image.endswith('.nimg') else read_png)(image))
-            except (ValueError, KeyError, struct.error, zlib.error) as e:
-                print(f'{image}: {e}', file=sys.stderr)
+            except DAMAGED as e:
+                print(f'{image}: {e if str(e) else "damaged"}', file=sys.stderr)
                 self.images[image] = None
         return self.images.get(image)
 
 
+def name_on_card(relative):
+    """macOS shows the letters and accents of a name as separate characters. On the card they are one."""
+    name = relative.replace(os.sep, '/')
+    return unicodedata.normalize('NFC', name) if sys.platform == 'darwin' else name
+
+
 def key(relative):
     value = 0xCBF29CE484222325
-    for byte in relative.replace(os.sep, '/').encode():
+    for byte in name_on_card(relative).encode():
         byte += 32 if 65 <= byte <= 90 else 0
         value = (value ^ byte) * 0x100000001B3 & 0xFFFFFFFFFFFFFFFF
     return value
+
+
+def has_readable_name(relative):
+    """The menu needs UTF-8. On Linux a name can have any bytes."""
+    try:
+        return bool(relative.encode())
+    except UnicodeEncodeError:
+        return False
+
+
+def walk_games(root):
+    """The paths of all ROMs and disks, from the root of the card."""
+    for folder, folders, files in os.walk(root):
+        folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
+        for name in sorted(files):
+            if name.lower().endswith(GAMES) and not name.startswith('.'):
+                yield os.path.relpath(os.path.join(folder, name), root)
+
+
+def find_covers(card, root):
+    """Returns the cover for each key, and the games without one."""
+    found, missing = {}, []
+    for relative in walk_games(root):
+        path, cover = os.path.join(root, relative), None
+        with contextlib.suppress(OSError):
+            cover = card.cover(path, relative) if has_readable_name(relative) else None
+        if cover:
+            found[key(relative)] = cover
+        else:
+            missing.append(path)
+    return found, missing
+
+
+def write_pack(found):
+    """Returns the file. Games with the same cover share its pixels."""
+    offsets, pixels, position = {}, bytearray(), 8 + 16 * len(found)
+    index = bytearray(MAGIC + struct.pack('>I', len(found)))
+    start = position + -position % 512
+    for value in sorted(found):
+        width, height, data = found[value]
+        if data not in offsets:
+            # Inside one cluster of the card, so that it takes one read.
+            left = -(start + len(pixels)) % CLUSTER
+            pixels += bytes(left if left < len(data) else 0)
+            offsets[data] = start + len(pixels)
+            pixels += data + bytes(-len(data) % 512)
+        index += struct.pack('>QIHH', value, offsets[data], width, height)
+    return bytes(index.ljust(start, b'\0') + pixels)
+
+
+def read_pack(data):
+    """The opposite of write_pack()."""
+    if data[:4] != MAGIC:
+        return {}
+    found = {}
+    for value, offset, width, height in struct.iter_unpack('>QIHH', data[8:8 + 16 * struct.unpack_from('>I', data, 4)[0]]):
+        pixels = data[offset:offset + width * height * 2]
+        if len(pixels) == width * height * 2:
+            found[value] = width, height, pixels
+    return found
 
 
 def main():
@@ -205,38 +298,15 @@ def main():
     parser.add_argument('overlay', nargs='*')
     parser.add_argument('-o', '--output')
     arguments = parser.parse_args()
+    sys.stdout.reconfigure(errors='replace')
 
-    card, found, missing = Card(arguments.overlay + [arguments.card]), {}, []
-    for folder, folders, files in os.walk(arguments.card):
-        folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
-        for name in sorted(files):
-            if name.lower().endswith(GAMES) and not name.startswith('.'):
-                path = os.path.join(folder, name)
-                cover = card.cover(path, os.path.relpath(path, arguments.card))
-                if cover:
-                    found[key(os.path.relpath(path, arguments.card))] = cover
-                else:
-                    missing.append(path)
-
-    # Games with the same cover share its pixels.
-    offsets, pixels, position = {}, bytearray(), 8 + 16 * len(found)
-    index = bytearray(b'CVP1' + struct.pack('>I', len(found)))
-    start = position + -position % 512
-    for value in sorted(found):
-        width, height, data = found[value]
-        if id(data) not in offsets:
-            # Inside one cluster of the card, so that it takes one read.
-            left = -(start + len(pixels)) % CLUSTER
-            pixels += bytes(left if left < len(data) else 0)
-            offsets[id(data)] = start + len(pixels)
-            pixels += data + bytes(-len(data) % 512)
-        index += struct.pack('>QIHH', value, offsets[id(data)], width, height)
-
+    found, missing = find_covers(Card(arguments.overlay + [arguments.card]), arguments.card)
+    data = write_pack(found)
     output = arguments.output or os.path.join(arguments.card, 'menu', 'covers.pack')
     with open(output + '.tmp', 'wb') as f:
-        f.write(index.ljust(start, b'\0') + pixels)
+        f.write(data)
     os.replace(output + '.tmp', output)
-    print(f'{output}: {len(found)} games, {len(offsets)} covers, {start + len(pixels)} bytes')
+    print(f'{output}: {len(found)} games, {len({pixels for _, _, pixels in found.values()})} covers, {len(data)} bytes')
     for path in missing:
         print('no cover:', path)
 

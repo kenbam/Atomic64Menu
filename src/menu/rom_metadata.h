@@ -8,6 +8,7 @@
 #define ROM_METADATA_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "path.h"
 #include "rom_info.h"
@@ -49,5 +50,8 @@ rom_metadata_loader_t *rom_metadata_loader_start(path_t *rom_path, rom_info_t *r
 /** @return false when everything has been read */
 bool rom_metadata_loader_step(rom_metadata_loader_t *loader);
 void rom_metadata_loader_free(rom_metadata_loader_t *loader);
+
+/** @brief Copy a list such as "Action,Shooter" with a space after each comma. */
+void rom_metadata_format_list(char *out, size_t size, const char *list);
 
 #endif // ROM_METADATA_H__

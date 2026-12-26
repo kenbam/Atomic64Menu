@@ -1,2 +1,2 @@
 #pragma once
-typedef struct { int unused; } surface_t;
+typedef struct { int width, height, stride; void *buffer; } surface_t;
