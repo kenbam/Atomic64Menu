@@ -403,6 +403,9 @@ static void draw_box(const placement_t *at, float width, float height, const sur
     set_mode(true);
     if (cover) {
         draw_face(at, (vec3_t){ -x, -y, -z }, across, down, (vec3_t){ 0, 0, -1 }, cover);
+        if (!has_clip) {
+            draw_face(at, (vec3_t){ x, -y, z }, back_across, down, (vec3_t){ 0, 0, 1 }, cover);
+        }
     }
     if (has_clip) {
         float scale = 0.94f * fminf(width / clip.width, height / clip.height);
