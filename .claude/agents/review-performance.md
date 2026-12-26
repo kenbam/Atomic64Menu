@@ -22,13 +22,19 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   games that may be missing in `library_check.c`.
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
-- **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
+- **Per-frame allocation and text layout.** Text that does not change is laid out once and kept. `canvas_line` keeps the last 48
+  layouts and writes the commands for the RDP itself, 0.7 ms for a full list. libdragon took 8 ms. That works for the default font and
+  textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through libdragon.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
   `rdpq_*` directly is wrong, except inside a `canvas_custom` function. What such a function draws has to follow from
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
   so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
+- **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
+  while the RDP draws. In copy mode a rectangle that the scissor cuts on the left shows the wrong part of its picture.
+- **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
+  `sector_cache_on_access` is off during that time. Nothing else that the card calls may draw.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
   draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us. Each separate damaged area draws everything in it again and
   costs 1-2 ms on a full screen. Commands have to keep their order from frame to frame: a row that moves to the end makes the whole list change.
