@@ -1,10 +1,10 @@
 /**
  * @file browser_search.h
- * @brief Local search overlay for the file browser.
+ * @brief Search for a game on the whole card, or for a file in a folder
  * @ingroup menu
  *
- * Provides an on-screen keyboard and filtered result list that operates
- * as a modal overlay on top of the browser view.
+ * A keyboard with the results below it, in the browser. Without a library, and where a file is chosen for
+ * something else, it only searches the open folder.
  */
 
 #ifndef BROWSER_SEARCH_H__
@@ -13,55 +13,23 @@
 #include <stdbool.h>
 #include "menu_state.h"
 
-/**
- * @brief Check whether the search overlay is currently active.
- * @return true if the search overlay is visible and consuming input.
- */
 bool browser_search_is_active(void);
 
-/** @brief If the buttons move in the results instead of on the keyboard. */
-bool browser_search_in_results(void);
-
-/**
- * @brief Open the search overlay.
- *
- * Compatible with the context-menu action signature so it can be used
- * directly as a menu item action callback.
- *
- * @param menu  Pointer to the menu structure.
- * @param arg   Unused (for context-menu compatibility).
- */
+/** @brief Start a new search. An action of a context menu. */
 void browser_search_open(menu_t *menu, void *arg);
 
-/**
- * @brief Close the search overlay without resetting the browser selection.
- */
+/** @brief Stop searching. Call it before the list of the browser changes. */
 void browser_search_close(void);
 
-/**
- * @brief Reset all search state (query, matches, keyboard cursor).
- *
- * Called when the browser directory changes or the browser is torn down
- * so that stale match indices are not kept around.
- */
-void browser_search_reset_state(void);
-
-/**
- * @brief Process input while the search overlay is active.
- *
- * @param menu  Pointer to the menu structure.
- * @return true if the search overlay consumed the input this frame
- *         (caller should skip normal browser input handling).
- */
+/** @brief Handle the buttons. Returns false if the browser should do it, also to open the file that was found. */
 bool browser_search_process(menu_t *menu);
 
-/**
- * @brief Draw the search overlay (keyboard + filtered results).
- *
- * Should only be called when browser_search_is_active() is true.
- *
- * @param menu  Pointer to the menu structure.
- */
+/** @brief Path of the selected ROM to load ahead, NULL for none. The caller frees it. */
+char *browser_search_get_selected_rom(menu_t *menu);
+
 void browser_search_draw(menu_t *menu);
+
+/** @brief Draw what the buttons do. */
+void browser_search_draw_actions(void);
 
 #endif /* BROWSER_SEARCH_H__ */

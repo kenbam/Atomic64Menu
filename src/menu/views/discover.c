@@ -254,7 +254,7 @@ static bool prepare_covers (menu_t *menu) {
         && load_covers(menu, selected, 1);
 }
 
-static void open_game (menu_t *menu, int game) {
+void discover_open_game (menu_t *menu, int game) {
     const library_game_t *info = library_index_get(game);
     path_t *path = path_init(menu->storage_prefix, "/");
     path_push(path, library_index_text(info->path));
@@ -332,7 +332,7 @@ static bool process (menu_t *menu) {
     } else if (!row) {
         return false;
     } else if (menu->actions.enter && selected_game() >= 0) {
-        open_game(menu, selected_game());
+        discover_open_game(menu, selected_game());
     } else if (row->kind == ROW_TONIGHT && menu->actions.options) {
         tonight_players = (tonight_players % DISCOVER_PLAYERS_MAX) + 1;
         row->selected = 0;

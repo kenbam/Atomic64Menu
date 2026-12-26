@@ -409,6 +409,9 @@ void view_discover_display(menu_t *menu, surface_t *display);
  */
 void view_discover_deinit(menu_t *menu);
 
+/** @brief Open the page of a game of the library. B on it returns to the current view. */
+void discover_open_game(menu_t *menu, int game);
+
 /** @brief Check whether there are games to show for the ROM that is open. */
 bool discover_has_similar(menu_t *menu);
 

@@ -125,3 +125,8 @@ int library_index_find (const char *path, uint64_t check_code) {
     }
     return -1;
 }
+
+const char *library_index_find_title (const char *path) {
+    int game = library_index_find(path, 0);
+    return game >= 0 ? library_index_text(games[game].title) : NULL;
+}

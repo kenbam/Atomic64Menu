@@ -10,6 +10,7 @@
 #include <libdragon.h>
 #include "menu_state.h"
 #include "fonts.h"
+#include "game_name.h"
 
 
 /** 
@@ -140,6 +141,9 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Get themed color of the bars in a list. */
+color_t ui_components_list_bar_color(bool selected);
+
 /**
  * @brief Get themed color used for context menu highlight.
  *
@@ -266,6 +270,9 @@ void ui_components_main_text_draw(menu_font_style_t style, rdpq_align_t align, r
  */
 void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
+/** @brief Draw the date and time in the middle of the actions bar. Nothing without a clock. */
+void ui_components_actions_bar_clock_draw(time_t now);
+
 /**
  * @brief Initialize the background component.
  * 
@@ -307,8 +314,6 @@ void ui_components_background_set_visualizer(bool enabled);
 void ui_components_background_set_visualizer_style(int style);
 void ui_components_background_set_visualizer_intensity(int intensity);
 void ui_components_set_selected_row_shimmer(bool enabled);
-void ui_components_set_file_list_last_played_context(playtime_db_t *db, time_t now);
-void ui_components_set_file_list_top_inset(int inset_pixels);
 
 /** @brief Read or save an image a bit further. Call it between frames, it uses the SD card. */
 void ui_components_background_poll(void);
@@ -321,15 +326,32 @@ bool ui_components_background_is_busy(void);
  */
 void ui_components_background_draw(void);
 
+/** @brief One row of a list. The texts are drawn as they are, without styles. */
+typedef struct {
+    char text[GAME_NAME_LENGTH];
+    menu_font_style_t style;
+    char note[GAME_VERSION_LENGTH];     /**< In gray after the text */
+    char detail[16];                    /**< At the right edge */
+    menu_font_style_t detail_style;
+    float bar;                          /**< Width of a bar behind the text, 0 to 1 */
+} list_row_t;
+
+/** @brief Fill a row. It is empty before, with the default styles. */
+typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
+
 /**
- * @brief Draw the file list component.
- * 
- * @param list List of entries.
- * @param entries Number of entries.
- * @param selected Index of the selected entry.
+ * @brief Draw a list in the frame of a tab.
+ *
+ * @param top Where the list starts on the screen, 0 for right below the tabs.
+ * @param count Number of rows.
+ * @param selected Index of the selected row, -1 for none.
+ * @param get_row Called for each row that is visible.
+ * @param arg For get_row.
  */
-void ui_components_file_list_draw(entry_t *list, int entries, int selected);
-void ui_components_file_list_draw_indexed(entry_t *list, const int *indices, int entries, int selected);
+void ui_components_list_draw(int top, int count, int selected, list_get_row_t get_row, void *arg);
+
+/** @brief Write how long ago something was, like "3d ago". Empty if `date` is 0. */
+void ui_components_list_format_date(char *out, size_t size, int64_t date, int64_t now);
 
 /**
  * @brief Context menu structure.

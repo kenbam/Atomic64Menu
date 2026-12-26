@@ -63,14 +63,17 @@ SRCS = \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
 	menu/fonts.c \
+	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_index.c \
 	menu/menu.c \
+	menu/browser_entry.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
+	menu/name_match.c \
 	menu/native_image.c \
 	menu/path.c \
 	menu/perf_trace.c \

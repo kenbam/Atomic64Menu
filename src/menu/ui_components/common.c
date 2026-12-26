@@ -5,6 +5,7 @@
  */
 
 #include <stdarg.h>
+#include <time.h>
 
 #include "../ui_components.h"
 #include "../fonts.h"
@@ -307,6 +308,13 @@ color_t ui_components_get_highlight_color(void) {
 
 color_t ui_components_file_list_highlight_color(void) {
     return active_theme.file_list_highlight;
+}
+
+color_t ui_components_list_bar_color(bool selected) {
+    // Dark enough for white text.
+    color_t color = active_theme.progress_done;
+    int part = selected ? 3 : 2;
+    return RGBA32(color.r * part / 6, color.g * part / 6, color.b * part / 6, 0xFF);
 }
 
 color_t ui_components_context_menu_highlight_color(void) {
@@ -790,6 +798,14 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 
     if (formatted != buffer) {
         free(formatted);
+    }
+}
+
+void ui_components_actions_bar_clock_draw (time_t now) {
+    char text[32];
+    struct tm *local = now >= 0 ? localtime(&now) : NULL;
+    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }
 
