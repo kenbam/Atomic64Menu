@@ -50,6 +50,10 @@ char __wrap_usb_write (int type, const void *data, int size) {
     return cart_memory_reserved ? 0 : __real_usb_write(type, data, size);
 }
 
+bool flashcart_is_memory_reserved (void) {
+    return cart_memory_reserved;
+}
+
 /** From now on the cartridge memory belongs to the game. */
 static void reserve_cart_memory (void) {
     cart_memory_reserved = true;
