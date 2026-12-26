@@ -59,6 +59,7 @@ static bool keep (line_layout_t *line, const rdpq_paragraph_t *paragraph) {
     line->y = lroundf(paragraph->y0) + (paragraph->nchars > 0 ? paragraph->chars[0].y : 0);
     line->count = paragraph->nchars;
     line->group_count = 0;
+    line->needs_libdragon = false;
     line_group_t *group = NULL;
     for (int i = 0; i < paragraph->nchars; i++) {
         const rdpq_paragraph_char_t *c = &paragraph->chars[i];
@@ -72,6 +73,7 @@ static bool keep (line_layout_t *line, const rdpq_paragraph_t *paragraph) {
             }
             group = &line->groups[line->group_count++];
             *group = (line_group_t) { .atlas = c->atlas_id, .is_note = is_note };
+            line->needs_libdragon |= fonts_loads_each_glyph(c->atlas_id);
         }
         group->count++;
         line->chars[i] = (line_char_t) { .x = x + c->x, .glyph = c->glyph };

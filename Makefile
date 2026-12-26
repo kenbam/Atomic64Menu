@@ -85,6 +85,7 @@ SRCS = \
 	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_roll.c \
+	menu/image_copy.c \
 	menu/line_layout.c \
 	menu/manual_pages.c \
 	menu/menu.c \
