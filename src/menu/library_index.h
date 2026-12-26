@@ -71,6 +71,18 @@ int library_index_find (const char *path, uint64_t check_code);
  */
 int library_index_find_in_folder (const char *folder, uint16_t *found, int count);
 
+/** @brief The folders in another folder that have games in them or further down. */
+typedef struct {
+    uint32_t *names;    /**< Hashes, sorted. For the caller to free. */
+    int count;
+} library_folders_t;
+
+/** @brief Look through the library once for all folders in `folder`. */
+library_folders_t library_index_find_folders (const char *folder);
+
+/** @brief Whether a folder has games. `name` is its name without a path. */
+bool library_folders_have (const library_folders_t *folders, const char *name);
+
 /**
  * @brief Add the folder to the note of a game when another game has the same title and version.
  *

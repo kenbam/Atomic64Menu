@@ -492,8 +492,17 @@ static browser_screen_t browser_get_screen (menu_t *menu) {
     };
 }
 
+/** The last answer of view_browser_can_be_grid(). */
+static struct {
+    bool is_known;
+    bool no_pack;
+    int library;
+    bool result;
+} can_be_grid;
+
 static void browser_list_reset (menu_t *menu) {
     browser_grid_refresh();
+    can_be_grid.is_known = false;
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
     }
@@ -2296,35 +2305,29 @@ static grid_file_t get_grid_path (void *arg, int index, char *path, size_t size)
     return folder ? GRID_FOLDER : GRID_FILE;
 }
 
-static bool has_covers (menu_t *menu, int index) {
-    uint16_t game;
-    char path[512];
-    return browser_entry_is_game(&menu->browser.list[index])
-        || (!cover_pack_is_gone() && get_grid_path(menu, index, path, sizeof(path)) == GRID_FOLDER && library_index_find_in_folder(path, &game, 1) > 0);
-}
-
 /** At least half of the entries have something to look at. The others are better in a list. */
 bool view_browser_can_be_grid (menu_t *menu) {
-    static const entry_t *list = NULL;
-    static int entries = 0;
-    static bool result = false;
-    static bool no_pack = false;
-    static int library = 0;
     if (browser_picker_is_active(menu) || menu->browser.archive || browser_search_is_active()) {
         return false;
     }
-    if (list != menu->browser.list || entries != menu->browser.entries || no_pack != cover_pack_is_gone() || library != library_index_count()) {
-        no_pack = cover_pack_is_gone();
-        library = library_index_count();
-        list = menu->browser.list;
-        entries = menu->browser.entries;
-        int fitting = 0;
-        for (int i = 0; i < entries; i++) {
-            fitting += has_covers(menu, i);
+    bool no_pack = cover_pack_is_gone();
+    if (!can_be_grid.is_known || can_be_grid.no_pack != no_pack || can_be_grid.library != library_index_count()) {
+        library_folders_t folders = { 0 };
+        if (!no_pack && !menu->browser.playlist) {
+            folders = library_index_find_folders(path_get(menu->browser.directory));
         }
-        result = fitting > 0 && fitting * 2 >= entries;
+        int fitting = 0;
+        for (int i = 0; i < menu->browser.entries; i++) {
+            const entry_t *entry = &menu->browser.list[i];
+            fitting += entry->type == ENTRY_TYPE_DIR ? library_folders_have(&folders, entry->name) : browser_entry_is_game(entry);
+        }
+        free(folders.names);
+        can_be_grid.is_known = true;
+        can_be_grid.no_pack = no_pack;
+        can_be_grid.library = library_index_count();
+        can_be_grid.result = fitting > 0 && fitting * 2 >= menu->browser.entries;
     }
-    return result;
+    return can_be_grid.result;
 }
 
 bool view_browser_is_grid (menu_t *menu) {
