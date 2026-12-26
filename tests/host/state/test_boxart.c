@@ -45,6 +45,12 @@ enum {
 #define png_decoder_start(...)              PNG_ERR_BUSY
 #define png_decoder_is_busy()               false
 #define png_decoder_abort()                 ((void)0)
+#define BACKGROUND_READ_COPY_SIZE           (128 * 1024)
+#define async_file_open(...)                ((void)0)
+#define surface_alloc(format, w, h)         ((surface_t) { w, h, (w) * 2, NULL })
+#define CachedAddr(address)                 (address)
+#define data_cache_hit_invalidate(...)      ((void)0)
+#define ALIGN(size, step)                   (size)
 #define async_file_cancel(...)              ((void)0)
 #define async_file_read(...)                true
 #define async_file_poll(...)                BACKGROUND_READ_DONE
@@ -63,10 +69,11 @@ file_state_t ui_components_boxart_find_packed (const char *storage_prefix, const
 // The pack has the large front, the large back and the top of one game.
 static file_state_t pack_state = FILE_FOUND;
 file_state_t box_pack_find (const char *storage_prefix, const char *directory, box_pack_picture_t picture, box_pack_entry_t *entry) {
-    bool is_there = strcmp(directory, ".//menu/metadata/N/K/T/E") == 0 && (picture == BOX_PACK_LARGE_FRONT || picture == BOX_PACK_LARGE_BACK || picture == BOX_PACK_TOP);
+    bool is_there = strcmp(directory, "./menu/metadata/N/K/T/E") == 0 && (picture == BOX_PACK_LARGE_FRONT || picture == BOX_PACK_LARGE_BACK || picture == BOX_PACK_TOP);
     *entry = (box_pack_entry_t) { .offset = 512, .width = 8, .height = 4 };
     return pack_state != FILE_FOUND || is_there ? pack_state : FILE_MISSING;
 }
+bool sound_allows_card_work (int *waited) { return true; }
 FILE *box_pack_open (void) { return NULL; }
 const char *box_pack_get_path (void) { return ""; }
 void box_pack_add_to_checksum (box_pack_checksum_t *checksum, const void *data, size_t size) { }
