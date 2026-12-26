@@ -242,6 +242,13 @@ typedef struct {
     int capacity;
 } playlist_t;
 
+/** The random game is not selected at once: the list rolls on to it, slower and slower. */
+static struct {
+    int target;
+    int steps;      // Rows left, 0 when it does not roll
+    uint32_t next_at;
+} roll;
+
 static char *trim_line (char *line);
 static void smart_scan_cancel(void);
 static void smart_results_clear(void);
@@ -726,6 +733,7 @@ static void browser_list_reset (menu_t *menu) {
     menu->browser.entry = NULL;
     menu->browser.selected = -1;
     browser_search_close();
+    roll.steps = 0;
 }
 
 static void browser_list_free (menu_t *menu) {
@@ -2605,6 +2613,35 @@ static component_context_menu_t settings_context_menu = {
 static bool grid_busy = false;
 
 /** Load the page of the selected game a bit per frame, so that it opens at once. */
+static void roll_start (menu_t *menu, int target, bool use_grid) {
+    int steps = use_grid ? 8 : 12;
+    int before = target > menu->browser.selected ? target : menu->browser.entries - 1 - target;
+    roll.target = target;
+    roll.steps = steps < before ? steps : before;
+    roll.next_at = ui_clock_ticks();
+}
+
+/** Returns true if the selection moved. */
+static bool roll_update (menu_t *menu) {
+    if (roll.steps == 0) {
+        return false;
+    }
+    bool pressed = menu->actions.go_up || menu->actions.go_down || menu->actions.go_left || menu->actions.go_right
+        || menu->actions.enter || menu->actions.back || menu->actions.options || menu->actions.settings
+        || menu->actions.lz_context || menu->actions.toggle_view;
+    if (!pressed && (int32_t)(ui_clock_ticks() - roll.next_at) < 0) {
+        return false;
+    }
+    roll.steps = pressed ? 0 : roll.steps - 1;
+    roll.next_at = ui_clock_ticks() + (roll.steps > 4 ? 1 : 6 - roll.steps);
+    bool from_above = roll.target > menu->browser.selected;
+    menu->browser.selected = from_above ? roll.target - roll.steps : roll.target + roll.steps;
+    menu->browser.entry = &menu->browser.list[menu->browser.selected];
+    ui_components_cover_move_stop();
+    sound_play_effect(SFX_CURSOR);
+    return true;
+}
+
 static void prepare_page (menu_t *menu) {
     static const entry_t *selected = NULL;
     static uint32_t selected_at = 0;
@@ -2677,7 +2714,7 @@ static void process (menu_t *menu) {
     }
 
     int scroll_speed = menu->actions.go_fast ? 10 : 1;
-    bool moved_selection = false;
+    bool moved_selection = roll_update(menu);
     bool use_grid = browser_grid_is_enabled(menu);
 
     if (menu->browser.entries > 1) {
@@ -2731,12 +2768,8 @@ static void process (menu_t *menu) {
     if (menu->actions.lz_context && menu->browser.entries > 1) {
         int next = browser_pick_random_index(menu);
         if (next >= 0 && next < menu->browser.entries) {
-            menu->browser.selected = next;
-            menu->browser.entry = &menu->browser.list[menu->browser.selected];
-            moved_selection = true;
-            sound_play_effect(SFX_CURSOR);
+            roll_start(menu, next, use_grid);
         }
-        return;
     }
 
     // Let the playlist background have the PNG decoder before the thumbnails queue up.
