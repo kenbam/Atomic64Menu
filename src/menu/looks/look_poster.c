@@ -746,14 +746,17 @@ static void player (const look_player_t *p) {
     // Without a name, the title and the typed name are close to it.
     const float x = p->x + (p->w / 2.0f), y = p->y + (p->h / 2.0f), angle = is_out ? -0.045f : 0.0f, scale = p->is_named ? 1.0f : 0.84f;
     const float w = p->w * scale, h = p->h * scale;
-    color_t color = print_color(p->color), on = is_bright(color) ? black : white;
+    color_t color = p->is_new ? RGBA32(184, 184, 192, 255) : print_color(p->color), on = is_bright(color) ? black : white;
     if (is_out) {
         want_color(p->is_new ? red : p->color, true);
         sheet(x, y, w + PAPER, h + PAPER, angle, white);
     }
     sheet(x, y, w, h, angle, color);
-    char text[2] = { p->is_new ? '+' : toupper((unsigned char)p->name[0]), '\0' };
-    if (poster_width(text) > 0) {
+    char text[2] = { toupper((unsigned char)p->name[0]), '\0' };
+    if (p->is_new) {
+        sheet(x, y, h * 0.42f, h * 0.12f, angle, on);
+        sheet(x, y, h * 0.12f, h * 0.42f, angle, on);
+    } else if (poster_width(text) > 0) {
         float size = h * 0.76f;
         poster_line(text, x - (poster_width(text) * size / 2), y - (size / 2), x, y, size, angle, on);
     } else {
