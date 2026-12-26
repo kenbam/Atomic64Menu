@@ -16,8 +16,12 @@
 #define CONSOLE_SLOT_Z      (-37.5f)
 #define CONSOLE_SLOT_DEPTH  (24.0f)
 
-/** @brief Compute the shape. The pose and the camera must stay the same until it is freed. False without memory. */
-bool console_model_init (void);
+/**
+ * @brief Compute the shape. The pose and the camera must stay the same until it is freed. False without memory.
+ *
+ * @param on_drive It stands on a 64DD, which has the shadow on the table.
+ */
+bool console_model_init (bool on_drive);
 void console_model_free (void);
 
 /** @brief Draw everything that is behind the cartridge. `open` is how far the flaps are pushed in. */

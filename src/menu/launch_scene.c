@@ -43,7 +43,7 @@ static surface_t picture;           // The cartridge over the slot. From there o
 
 bool launch_scene_start (menu_t *menu, component_rect_t from) {
     launch_scene_end();
-    if (!game_model_is_enabled(menu) || !console_model_init()) {
+    if (!game_model_is_enabled(menu) || !console_model_init(false)) {
         return false;
     }
     model = game_viewer_take_model(&start_kind, &start_pose);
