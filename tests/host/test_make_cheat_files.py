@@ -12,6 +12,7 @@ TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'to
 sys.path.insert(0, TOOLS)
 from cheat_codes import Cheat, problem, read_list   # noqa: E402
 from cheat_names import plain_name                  # noqa: E402
+from old_lists import same_version                  # noqa: E402
 
 DATABASE = r"""[00000000-00000001-C:45]
 Name=Test Game (U) (V1.0)
@@ -107,6 +108,12 @@ def main():
         ([(0x04100000, 1)], 'NSM', 'code type without support'),
     ):
         assert problem(Cheat('x', codes), game) == reason, (codes, problem(Cheat('x', codes), game))
+
+    # A merged list: the first code of each name is for V1.0, the second for V1.1
+    old = [Cheat(name, [(0x80100000 + version * 0x1000 + i * 4, 1)]) for version in (0, 1) for i, name in enumerate('ABCDEF')]
+    known = [Cheat(name, [(0x80101000 + i * 4, 1)]) for i, name in enumerate(('One', 'Two', 'Three'))]
+    assert [(c.name, c.codes) for c in same_version(known, old)] == [(name, [(0x80101000 + i * 4, 1)]) for i, name in enumerate('DEF', 3)]
+    assert not same_version([Cheat('One', [(0x80102000, 1)])], old)
 
     with tempfile.TemporaryDirectory() as folder:
         card, database, out = (os.path.join(folder, name) for name in ('card', 'database', 'out'))

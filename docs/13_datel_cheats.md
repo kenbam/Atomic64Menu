@@ -10,8 +10,8 @@ The menu remembers the choice in the `.ini` file of the ROM. It never changes th
 
 - Cheats that are on come first. Then lives, health, ammo, time, money, unlocks and level select, then the rest from A to Z.
 - If the game also has mods, `Left` and `Right` switch between the two lists.
-- "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. Cheat files
-  don't say which is which. If one does nothing, turn it off and try the other.
+- "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. If one does
+  nothing, turn it off and try the other. Better, get a file for your version, see below.
 - Some mods are programs of their own, and cheats for the game would change the wrong memory. The menu notices this when the
   start of the program is different. Such a mod and cheats turn each other off.
 
@@ -39,10 +39,16 @@ FF000220 0000
 810A6A0E 6A40 Get Items From Anywhere
 ```
 
+## Cheat files for your version of a game
+Lists on the web often mix the codes for all versions of a game. The [setup tool](./10_getting_started_sd.md#more) makes files for exactly your ROMs, from the cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
+
+`tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top. It replaces the cheats that were turned on, so choose them again.
+
 ## What doesn't work
 - Codes that wait for the button of a GameShark, and `DE` codes. Codes for the Xplorer 64 are unlikely to work.
 - Games made with libdragon. They start without cheats. Xeno Crisis is one of them.
 - F-Zero X together with its expansion disk.
 - While cheats are on, games see 4 MB of memory, because the cheats use the rest. Games that need the Expansion Pak still see all of it.
 - Donkey Kong 64 leaves room for about 40 codes. The menu skips those that don't fit.
+- What a cheat changes, such as money or open levels, can stay in your save. The menu keeps the last 8 versions, see [Saves](./23_saves.md).
 - A code is made for one version of a game. If it does nothing or the game crashes, it is probably for another one.

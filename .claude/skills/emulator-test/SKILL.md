@@ -61,7 +61,7 @@ One command per line. Times are in fields, 60 per second.
     pakfail 50          (every 50th pak command fails, 0 for none)
     quit
 
-`press R` is the d-pad. The R button is `RT`. `X80` and `Y-80` are the stick, as in `press X40+Y-20 60 0`.
+`press R` is the d-pad. The R button is `RT`. `X80` and `Y-80` are the stick, as in `press X40+Y-20 60 0`, and `SU`, `SD`, `SL` and `SR` push it all the way, also with buttons: `press SU+A 30`.
 
 ## Reads in the background
 
