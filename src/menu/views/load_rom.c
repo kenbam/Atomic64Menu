@@ -1835,7 +1835,7 @@ static void draw_pak_progress (float progress, const char *message) {
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     if (player_get_problem()) {
-        load_failure_show(player_get_problem(), true);
+        load_failure_show(player_get_problem(), false);
         return;
     }
     cart_load_err_t err;

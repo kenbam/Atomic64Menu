@@ -745,7 +745,7 @@ static void set_boot_params (menu_t *menu) {
 static void load (menu_t *menu) {
     menu->flashcart_err = FLASHCART_OK;
     if (player_get_problem()) {
-        load_failure_show(player_get_problem(), true);
+        load_failure_show(player_get_problem(), false);
         return;
     }
     progress_done = 0.0f;
