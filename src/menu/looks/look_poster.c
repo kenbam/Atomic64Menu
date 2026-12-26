@@ -588,6 +588,7 @@ static void close (void) {
     poster_art_free();
     ground = red;
     swap_y = -1.0f;
+    set_palette();
 }
 
 /** The name fills up while the game loads. */
