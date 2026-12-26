@@ -23,7 +23,7 @@ WANTED = [re.compile(text, re.I) for text in (
     r'infinite.*(ammo|bomb|missile|weapon|bullet|laser|item|egg)', r'infinite.*(time|timer)|stop.*(time|clock)',
     r'infinite.*(money|cash|coin|rupee|nitro|boost|turbo)|(max|lots).*(money|cash|coin)', r'\b(all|everything|unlock)', r'infinite|max|always')]
 NOT_WANTED = re.compile(
-    r'Player [2-4]|\bP[2-4]\b|File [B-D2-4]|\b(beta|debug|code|part|test|unused|press|multi|zero|invisible|enem\w*|opponent\w*|cpu|computer|away)\b|\bvs\b|\bno \w*(health|time|energy)|always the|fake|\blose\b|bad|hardest'
+    r'Player [2-4]|\bP[2-4]\b|File [B-D2-4]|\b(beta|debug|code|part|test|unused|press|multi|zero|invisible|enem\w*|opponent\w*|cpu|computer|away)\b|\bvs\b|\bno \w*(health|time|energy)|always the|fake|alternate|neither|repeating|flash|level \d+, (break|do not)|\blose\b|bad|hardest'
     r'|\(\d\)|: ', re.I)
 # Games keep what is open, found or won
 PROGRESS = re.compile(r'unlock|complete|finished|100%|open|access|everything|quest|gems|\ball\b', re.I)
