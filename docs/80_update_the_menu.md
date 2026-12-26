@@ -1,16 +1,11 @@
-[Return to the index](./00_index.md)
-## Update the menu
-This menu is updated often. It is independent of the flashcart firmware, and must be updated separately.
+[Back to the index](./00_index.md)
+# Update the menu
 
-## Flashcart specific information
+Download the [latest release](../../../releases/latest) and run its [setup tool](./10_getting_started_sd.md) with the card in the computer. It also brings the new texts.
 
-### SummerCart64
-* Download the latest `sc64menu.n64` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.  
-  
-> [!TIP]
-> A quick video tutorial can be found here:
->
-> [![Video tutorial](https://img.youtube.com/vi/IGX0XXf0wgo/default.jpg)](https://www.youtube.com/shorts/IGX0XXf0wgo)
+For the menu alone, copy the new `sc64menu.n64` to the top folder of the SD card, over the old one. It is in the package too.
 
-### 64drive
-* Download the latest `menu.bin` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your SD card.
+Your games, saves, settings, history and playtime stay as they are. The firmware of the SummerCart64 is something else. It is updated
+[over USB](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate).
+
+`Start`, **About** and **This menu** shows the version you have.

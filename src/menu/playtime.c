@@ -70,6 +70,11 @@ static bool playtime_sc64_tracker_stop(uint32_t *active, uint32_t *rom_hash, uin
     return true;
 }
 
+bool playtime_is_counted_by_flashcart (void) {
+    uint32_t seconds;
+    return flashcart_get_setting_u32(SC64_SETTING_ID_PLAYTIME_SECONDS, &seconds) == FLASHCART_OK;
+}
+
 static bool playtime_sc64_tracker_clear(void) {
     if (flashcart_set_setting_u32(SC64_SETTING_ID_PLAYTIME_SECONDS, 0) != FLASHCART_OK) {
         return false;

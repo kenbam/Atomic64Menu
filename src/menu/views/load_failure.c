@@ -9,6 +9,7 @@
 
 #include "flashcart/flashcart.h"
 #include "../look.h"
+#include "../pad.h"
 #include "../sound.h"
 #include "load_failure.h"
 #include "views.h"
@@ -27,6 +28,7 @@ void load_failure_show (const char *message, bool can_retry) {
     shown = true;
     retry = can_retry;
     tries++;
+    pad_forget();
     flashcart_launch_failed();
     sound_play_effect(SFX_ERROR);
 }

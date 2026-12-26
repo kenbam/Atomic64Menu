@@ -26,7 +26,8 @@ Each `mark` ends a segment and prints a line:
 At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
 two thirds of it costs 7 ms, and a page of text 8 ms.
 
-A frame of more than 21 ms prints its steps, and what reading the card took:
+After it comes a line `STEPS` with the mean time of each step per frame. Frames of more than 21 ms are listed at the end of
+the segment, with their steps and what reading the card took:
 
     LONG 46.8ms: build=1.6 page_settings=44.0 | card 0 reads 0.0ms, longest 0.0ms
 

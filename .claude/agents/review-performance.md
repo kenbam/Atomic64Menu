@@ -10,7 +10,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 
 - **SD access.** One command costs about 0.7 ms, however small. A real card also stalls for 20-30 ms
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
-  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. Everything
+  Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. More than 128 KB in one `async_file_read` stops the menu instead, so read it in parts. Everything
   else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
   Pages of manuals only go through `manual_cache.h`, which decides what stays in memory.
 - **Big folders.** Opening a file searches its folder from the start, 10 ms for 600 files even when all of it is cached, and
@@ -26,13 +26,25 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   games that may be missing in `library_check.c`.
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
-- **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
+  Work that writes one block per frame and can wait asks `sound_allows_card_work` first, and writes 8 KB at most.
+  Only a thumbnail is written in one go. `directory_create` fills the buffer first, because FatFs clears a new folder one sector at a time.
+- **What `sound_poll` waits for.** `mixer_poll` uses the high priority queue of the RSP and waits for it. The RSP can't switch while a drawing
+  command waits for the RDP, so the CPU waits for the drawing: 3 ms per frame in a held scroll, and up to 7 ms in one call. The sound is often blamed for
+  a slow picture. Handing over the mix and collecting it in the next frame saves 1.5 ms of CPU time per frame, but then the RSP may
+  still read a song that is being closed. It was left out because the list already ran at 60 fps.
+- **Per-frame allocation and text layout.** Text that does not change is laid out once and kept. `canvas_line` keeps the last 48
+  layouts and writes the commands for the RDP itself, 0.7 ms for a full list. libdragon took 8 ms. That works for the default font and
+  textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through libdragon.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
   `rdpq_*` directly is wrong, except inside a `canvas_custom` function. What such a function draws has to follow from
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
   so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
+- **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
+  while the RDP draws. Copy mode has its own rule, see `review-stability`.
+- **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
+  `sector_cache_on_access` is off during that time. Nothing else that the card calls may draw.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
   draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us. Each separate damaged area draws everything in it again and
   costs 1-2 ms on a full screen. Commands have to keep their order from frame to frame: a row that moves to the end makes the whole list change.
@@ -43,6 +55,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
   heap for each opened game splits the memory until no cover fits any more.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
+
+Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.
 
 If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,
 use `emulator-test`, but it does not know what drawing costs. Count the pixels: the RDP is the limit at 640x480.

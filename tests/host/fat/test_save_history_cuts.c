@@ -3,6 +3,7 @@
 #include "sim_card.h"
 
 void sound_poll_if_low (void) {}
+void sound_fill (void) {}
 
 #include "menu/path.c"
 #include "utils/fs.c"

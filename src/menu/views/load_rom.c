@@ -132,7 +132,7 @@ static char cached_save_problem_buf[96];
 static char cached_save_modified_buf[32];
 static path_t *manual = NULL;       // Of this game, or NULL
 static game_save_t game_save;       // Set when the options open
-static bool cached_has_cheats = false;      // There is a file with cheats
+static int cached_cheats_on = 0;            // How many cheats the game starts with
 
 static void open_page (menu_t *menu);
 static void refresh_display_cache(menu_t *menu);
@@ -314,76 +314,64 @@ bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item) {
     return true;
 }
 
+/** Returns a bit for each image in a directory, in the order of metadata_image_filename_cache. */
+static uint8_t find_images_in (const char *directory) {
+    static const char *const names[] = {
+        "boxart_front.png",
+        "boxart_back.png",
+        "boxart_left.png",
+        "boxart_right.png",
+        "boxart_top.png",
+        "boxart_bottom.png",
+        "gamepak_front.png",
+        "gamepak_back.png"
+    };
+
+    // Single directory scan instead of 16 individual stat() calls
+    dir_t info;
+    uint8_t found = 0;
+    for (int result = dir_findfirst(directory, &info); result == 0; result = dir_findnext(directory, &info)) {
+        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+            size_t length = strlen(names[i]);
+            if (strncasecmp(info.d_name, names[i], length) == 0
+                && (info.d_name[length] == '\0' || strcasecmp(&info.d_name[length], ".nimg") == 0)) {
+                found |= 1u << i;
+                break;
+            }
+        }
+    }
+    return found;
+}
+
 static void scan_metadata_images(menu_t *menu) {
     if (metadata_images_scanned) {
         return;
     }
 
-    path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA); // should be METADATA_BASE_DIRECTORY
     char game_code_path[64] = {0};
-    bool dir_exists = (path != NULL) &&
-        resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path));
-
+    uint8_t found = 0;
     path_t *own = rom_metadata_own_directory(menu->storage_prefix, menu->load.rom_info.check_code);
     if (own) {
-        path_free(path);
-        path = own;
-        dir_exists = true;
-    } else if (dir_exists) {
-        path_push(path, game_code_path);
+        found = find_images_in(path_get(own));
+        path_free(own);
     }
-
-    if (dir_exists) {
-        // Filenames array matches metadata_image_filename_cache order for indexed access
-        char *filenames[] = {
-            "boxart_front.png",
-            "boxart_back.png",
-            "boxart_left.png",
-            "boxart_right.png",
-            "boxart_top.png",
-            "boxart_bottom.png",
-            "gamepak_front.png",
-            "gamepak_back.png"
-        };
-
-        // Single directory scan instead of 16 individual stat() calls
-        dir_t info;
-        int scan_result = dir_findfirst(path_get(path), &info);
-        uint8_t found_mask = 0;
-        while (scan_result == 0) {
-            for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-                if (strcasecmp(info.d_name, filenames[i]) == 0) {
-                    found_mask |= (1u << i);
-                    break;
-                }
-                // Check for .nimg sidecar variant
-                size_t fname_len = strlen(filenames[i]);
-                size_t dname_len = strlen(info.d_name);
-                if (dname_len == fname_len + 5 /* .png -> .png.nimg */) {
-                    char sidecar_name[64];
-                    snprintf(sidecar_name, sizeof(sidecar_name), "%s.nimg", filenames[i]);
-                    if (strcasecmp(info.d_name, sidecar_name) == 0) {
-                        found_mask |= (1u << i);
-                        break;
-                    }
-                }
+    if (resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path))) {
+        path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
+        path_push(path, game_code_path);
+        found |= find_images_in(path_get(path));
+        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+            if (!(found & (1u << i))
+                && ui_components_boxart_find_packed(menu->storage_prefix, path_get(path), metadata_image_filename_cache[i], NULL) == FILE_FOUND) {
+                found |= 1u << i;
             }
-            scan_result = dir_findnext(path_get(path), &info);
         }
-
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = (found_mask & (1u << i)) != 0;
-        }
-    } else {
-        // No directory exists, mark all images as unavailable
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = false;
-        }
+        path_free(path);
+    }
+    for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+        metadata_image_available[i] = found & (1u << i);
     }
 
     debugf("Metadata: Scanned metadata for ROM ID %s. \n", game_code_path);
-
-    path_free(path);
     metadata_images_scanned = true;
 }
 
@@ -897,16 +885,10 @@ static void button_open (menu_t *menu, void *arg) {
     set_menu_next_mode(menu, arg);
 }
 
-/** How many cheats the game starts with, -1 if that is unknown. */
-static int count_cheats (menu_t *menu) {
-    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
-    return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
-}
-
 /** The disk of a game can be found while the page is open. */
 static void update_buttons (menu_t *menu) {
     static char start[48];
-    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
+    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], cached_cheats_on);
     buttons.count = 0;
     add_button(start, button_play, NULL);
     add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
@@ -1208,9 +1190,7 @@ void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats)
     size_t used = snprintf(out, size, "Play%s", mod ? " with mod" : "");
     // The buttons of a look have less room.
     const char *before = !mod ? " with" : look_is_active() ? "," : " and";
-    if (cheats < 0) {
-        snprintf(out + used, size - used, "%s cheats", before);
-    } else if (cheats > 0) {
+    if (cheats > 0) {
         snprintf(out + used, size - used, "%s %d cheat%s", before, cheats, cheats == 1 ? "" : "s");
     }
 }
@@ -1518,13 +1498,34 @@ static bool mod_is_rebuilt (menu_t *menu) {
     return mod[0] && rom_mod_is_rebuilt(menu->storage_prefix, menu->load.rom_info.check_code, mod, path_get(menu->load.rom_path));
 }
 
-static void refresh_cheats_info (menu_t *menu) {
-    cached_has_cheats = false;
-    if (menu->load.rom_info.settings.cheats_enabled) {
-        path_t *path = path_clone(menu->load.rom_path);
-        path_ext_replace(path, "datel.txt");
-        cached_has_cheats = !mod_is_rebuilt(menu) && file_exists(path_get(path));
+/** The cheats for the next start, with the choice of the user. NULL if the game starts without. */
+static cheat_list_t *load_cheats (menu_t *menu) {
+    // The cheat engine lives in the memory of the Expansion Pak.
+    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled || mod_is_rebuilt(menu)) {
+        return NULL;
+    }
+    path_t *path = path_clone(menu->load.rom_path);
+    path_ext_replace(path, "datel.txt");
+    cheat_list_t *cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code);
+    path_free(path);
+    if (cheats) {
+        path = path_clone(menu->load.rom_path);
+        path_ext_replace(path, "ini");
+        cheat_list_load_choice(cheats, path_get(path));
         path_free(path);
+    }
+    return cheats;
+}
+
+/** The files can have changed since the choice, so that it has fewer cheats or none. */
+static void refresh_cheats_info (menu_t *menu) {
+    cached_cheats_on = 0;
+    cheat_list_t *cheats = load_cheats(menu);
+    if (cheats) {
+        for (int i = 0; i < cheats->count; i++) {
+            cached_cheats_on += cheats->cheats[i].on;
+        }
+        cheat_list_free(cheats);
     }
 }
 
@@ -1572,7 +1573,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(game_model_create(menu), art_area);
+        game_viewer_open(game_model_create(menu, true), art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -1675,7 +1676,7 @@ static void draw_buttons (menu_t *menu) {
 
 static void draw_actions (menu_t *menu) {
     char start[48];
-    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
+    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], cached_cheats_on);
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: %s\nB: Back%s\n", start, manual ? " | L: Manual" : "");
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
@@ -1875,22 +1876,9 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // The cheat engine lives in the memory of the Expansion Pak.
-    menu->boot_params->cheat_list = NULL;
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled && !mod_is_rebuilt(menu)) {
-        path_t *path = path_clone(menu->load.rom_path);
-        path_ext_replace(path, "datel.txt");
-        cheat_list_t *cheats = cheat_list_load(path_get(path));
-        path_free(path);
-        if (cheats) {
-            path = path_clone(menu->load.rom_path);
-            path_ext_replace(path, "ini");
-            cheat_list_load_choice(cheats, path_get(path));
-            path_free(path);
-            menu->boot_params->cheat_list = cheat_list_build(cheats);
-            cheat_list_free(cheats);
-        }
-    }
+    cheat_list_t *cheats = load_cheats(menu);
+    menu->boot_params->cheat_list = cheats ? cheat_list_build(cheats) : NULL;
+    cheat_list_free(cheats);
 }
 
 static void close_page (void) {

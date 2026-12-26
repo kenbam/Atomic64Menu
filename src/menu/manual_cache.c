@@ -13,7 +13,8 @@
 
 #define BAND_BYTES          (64 * 1024)                         // The music waits for a read, so a larger one drops frames
 #define BAND_BYTES_4MB      (MANUAL_STRIP_BYTES_MAX)
-#define BUFFERS_MAX         (64)
+#define BAND_BYTES_OLD      (16 * 1024)                         // The same for an older manual, one strip of a wide page
+#define BUFFERS_MAX         (MANUAL_BANDS_MAX)
 #define WANTS_MAX           (128)
 #define TRIES_MAX           (3)
 #define KEEP_FREE           (512 * 1024)
@@ -36,6 +37,7 @@ typedef struct {
 
 static buffer_t buffers[BUFFERS_MAX];
 static int buffer_count;
+static bool small_bands;        // There was no memory for larger ones
 static int reading = -1;        // The buffer that is being filled
 
 static struct {
@@ -50,6 +52,9 @@ static band_t failed;
 static int failures;
 
 static int band_bytes (void) {
+    if (small_bands) {
+        return manual_file_is_old() ? BAND_BYTES_OLD : BAND_BYTES_4MB;
+    }
     return is_memory_expanded() ? BAND_BYTES : BAND_BYTES_4MB;
 }
 
@@ -88,7 +93,7 @@ static void cancel_reading (void) {
     }
 }
 
-void manual_cache_clear (void) {
+static void free_buffers (void) {
     cancel_reading();
     rspq_wait();    // The last frame may still be drawing them
     for (int i = 0; i < buffer_count; i++) {
@@ -97,6 +102,21 @@ void manual_cache_clear (void) {
     buffer_count = 0;
     want_count = 0;
     failures = 0;
+}
+
+void manual_cache_clear (void) {
+    free_buffers();
+    small_bands = false;
+}
+
+/** After a while the free memory is in many pieces. Smaller bands fit in more of them. */
+static bool use_small_bands (void) {
+    if (!is_memory_expanded() || small_bands) {
+        return false;
+    }
+    free_buffers();
+    small_bands = true;
+    return true;
 }
 
 int manual_cache_band_height (const manual_picture_t *picture) {
@@ -227,6 +247,9 @@ manual_cache_state_t manual_cache_poll (void) {
             return needed ? MANUAL_CACHE_UNREADABLE : MANUAL_CACHE_OK;
         }
         int buffer = get_buffer(i);
+        if (buffer < 0 && needed && use_small_bands()) {
+            return MANUAL_CACHE_OK;     // The next frame asks for them
+        }
         if (buffer < 0) {
             return needed ? MANUAL_CACHE_NO_MEMORY : MANUAL_CACHE_OK;
         }

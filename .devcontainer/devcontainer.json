@@ -1,10 +1,10 @@
 {
-    "name": "N64FlashcartMenu",
+    "name": "N64 menu",
     "build": {
         "dockerfile": "Dockerfile"
     },
     "mounts": [
-        "source=n64flashcartmenu-bashhistory,target=/commandhistory,type=volume"
+        "source=n64menu-bashhistory,target=/commandhistory,type=volume"
     ],
     "postCreateCommand": "git submodule update --init && cd ./libdragon && make clobber -j && make libdragon tools -j && make install tools-install -j",
     "customizations": {
