@@ -582,8 +582,7 @@ static const match_t database[] = {
 
 typedef struct {
     bool valid;
-    char *path;
-    uint32_t path_hash;
+    uint64_t path_hash;     // The path itself on the heap would split the memory between covers.
     char stable_id[ROM_STABLE_ID_LENGTH];
     uint32_t last_used_tick;
 } rom_stable_id_cache_entry_t;
@@ -604,13 +603,10 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_find(const char *path) {
         return NULL;
     }
 
-    uint32_t hash = (uint32_t)fnv1a64_str(path);
+    uint64_t hash = fnv1a64_str(path);
     for (int i = 0; i < ROM_STABLE_ID_CACHE_SIZE; i++) {
         rom_stable_id_cache_entry_t *entry = &rom_stable_id_cache[i];
-        if (!entry->valid || entry->path_hash != hash) {
-            continue;
-        }
-        if (strcmp(entry->path, path) == 0) {
+        if (entry->valid && entry->path_hash == hash) {
             entry->last_used_tick = ++rom_stable_id_cache_tick;
             return entry;
         }
@@ -644,14 +640,9 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_alloc(const char *path) 
     }
 
     rom_stable_id_cache_entry_t *slot = empty ? empty : oldest;
-    free(slot->path);
     memset(slot, 0, sizeof(*slot));
-    slot->path = strdup(path);
-    if (!slot->path) {
-        return NULL;
-    }
     slot->valid = true;
-    slot->path_hash = (uint32_t)fnv1a64_str(path);
+    slot->path_hash = fnv1a64_str(path);
     slot->last_used_tick = ++rom_stable_id_cache_tick;
     return slot;
 }

@@ -115,6 +115,7 @@ static void load (menu_t *menu) {
         return;
     }
 
+    cart_load_draw_end();
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH;

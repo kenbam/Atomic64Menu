@@ -456,6 +456,9 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64
  */
 void ui_components_boxart_poll(void);
 
+/** @brief Stop keeping the image that was used the longest time ago. Returns false if none is kept. */
+bool ui_components_boxart_forget_oldest(void);
+
 /** @brief Get the part of the screen that an image covers. `b` may be NULL. */
 void ui_components_boxart_get_area(const component_boxart_t *b, int *x, int *y, int *width, int *height);
 

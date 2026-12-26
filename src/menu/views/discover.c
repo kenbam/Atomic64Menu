@@ -590,9 +590,6 @@ static void open_page (menu_t *menu) {
     for (int i = 0; i < COVER_SLOTS; i++) {
         slots[i].game = -1;
     }
-    if (!is_memory_expanded()) {
-        browser_grid_clear();
-    }
     cover_pack_open(menu->storage_prefix);
     free(played);
     played = NULL;
