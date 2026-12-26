@@ -79,7 +79,10 @@ static void dma_wait(void) {
 
 #include "menu/path.c"
 #include "utils/fs.c"
+static bool has_no_memory = false;
+#define malloc(size) (has_no_memory ? NULL : malloc(size))
 #include "cover_pack.c"
+#undef malloc
 
 static const char *PATHS[] = {"/N64 - USA/F-Zero X (USA).z64", "/a.z64", "/N64 - JP/Zelda.n64"};
 #define COUNT 3
@@ -187,12 +190,32 @@ static void test_background_errors(void) {
     can_load = false;
 }
 
+/** What failed for a moment must not count as a game without a cover. */
+static void test_missing(void) {
+    reopen();
+    for (int i = 0; i < 2; i++) {       // First for the index, then for the cover
+        has_no_memory = true;
+        assert(load_cover(PATHS[0]) == 0 && !cover_pack_is_missing());
+        has_no_memory = false;
+        assert(load_cover(PATHS[0]) == 1 && !cover_pack_is_missing());
+    }
+    assert(load_cover("/other.z64") == 0 && cover_pack_is_missing());
+    loaded = 0;     // From the card
+    fail_every = 1;
+    assert(load_cover(PATHS[1]) == 0 && !cover_pack_is_missing());
+    fake_time += RETRY_US;
+    assert(load_later(PATHS[1]) == 0 && cover_pack_is_missing());
+    fail_every = 0;
+    fake_time += 100 * 1000000;
+    assert(load_cover(PATHS[1]) == 2 && !cover_pack_is_missing());
+}
+
 int main(void) {
     char dir[] = "/tmp/menu_covers_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
 
     reopen(); // No pack
-    assert(load_cover(PATHS[0]) == 0);
+    assert(load_cover(PATHS[0]) == 0 && cover_pack_is_missing());
 
     write_pack(PACK_MAGIC, COUNT, 8);
     reopen();
@@ -217,6 +240,7 @@ int main(void) {
     }
     assert(from_cartridge == 1);
     can_load = false;
+    test_missing();
     test_read_errors();
     test_background_errors();
 
