@@ -35,7 +35,7 @@ static surface_t *cover;
 
 static bool get_path(menu_t *menu, int row, char *path, size_t size) {
     const library_game_t *info = library_index_get(row);
-    snprintf(path, size, "%s/%s", menu->storage_prefix, library_index_text(info->path));
+    library_index_get_path(row, menu->storage_prefix, path, size);
     return info->best == row && info->suggest > 0;
 }
 
