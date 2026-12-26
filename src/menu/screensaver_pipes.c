@@ -659,6 +659,9 @@ static void grow_step(float dt) {
 }
 
 bool screensaver_pipes_start(void) {
+    if (!is_memory_expanded()) {
+        return false;
+    }
     depth_buffer = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
     news = malloc(NEWS_MAX * sizeof(news_t));
     if (!depth_buffer.buffer || !news || !make_gloss()) {
