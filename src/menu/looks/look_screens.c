@@ -146,7 +146,9 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     if (!look_active->art) {
         return;
     }
-    cover = cover ? cover : look_cover(game);
+    // The color of the game comes from its cover, even if there is other art.
+    const surface_t *own = !cover || !look_has_cover_color(game) ? look_cover(game) : NULL;
+    cover = cover ? cover : own;
     float width = art_width(place, cover);
     look_art_t it = {
         .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
@@ -528,8 +530,12 @@ component_rect_t look_get_grid_place (int column, int row, int width, int height
 }
 
 void look_draw_grid_tile (const look_grid_tile_t *tile, bool over) {
-    if (over && tile->is_selected && tile->image && !tile->is_folder) {
-        look_learn_color(tile->game, tile->image);
+    if (over && tile->is_selected && !tile->is_folder && !tile->is_loading) {
+        if (tile->image) {
+            look_learn_color(tile->game, tile->image);
+        } else {
+            look_cover(tile->game);     // To know that there is none
+        }
     }
     look_active->grid_tile(tile, over);
 }

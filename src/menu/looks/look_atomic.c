@@ -463,7 +463,7 @@ static void want_color (const look_art_t *art) {
         shell.runs = shell.game_for < RUN_WAIT;
         shell.game_for = 0.0f;
     }
-    if (!art->cover && is_same(art->color, RGBA32(96, 100, 116, 255))) {
+    if (is_same(art->color, RGBA32(96, 100, 116, 255))) {
         // Its cover is still being read. The color of the last game isn't wanted any more.
         shell.wanted = shell.to;
         return;
