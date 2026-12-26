@@ -81,8 +81,9 @@ FRESULT fatfs_find_sectors (FIL *fil, FSIZE_t offset, UINT size, LBA_t *sector, 
  * @param address Pointer to store the address of the file sectors.
  * @param address_type The type of address (memory or PI).
  * @param max_sectors Maximum number of sectors.
+ * @param progress Called while a long list is written, or NULL.
  * @return true if successful, false otherwise.
  */
-bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t address_type, uint32_t max_sectors);
+bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t address_type, uint32_t max_sectors, void (*progress) (float progress));
 
 #endif /* FLASHCART_UTILS_H__ */

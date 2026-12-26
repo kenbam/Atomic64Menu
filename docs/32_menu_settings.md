@@ -13,7 +13,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Darken behind text, Darken strength | A dark area over the background picture, so that text is easy to read. |
 | Shimmer on selected row | A moving light on the selected file. |
 | Visualizer, style, strength | Moves with the music behind the menu. |
-| 3D boxes and cartridges | `Z` on the page of a game shows its box in 3D, and a cartridge goes into the console while a game loads. Off starts games up to half a second sooner. Only shown with an Expansion Pak. |
+| 3D boxes and cartridges | `Z` on the page of a game shows its box in 3D, and a cartridge or a 64DD disk goes into the console while a game loads. Off starts games up to half a second sooner. Only shown with an Expansion Pak. |
 
 | Sound | What it does |
 | --- | --- |

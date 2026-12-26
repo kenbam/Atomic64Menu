@@ -111,6 +111,28 @@ static bool header_is_valid (const header_t *header) {
         && header->text_size > 0 && header->text_size <= MAX_TEXT_SIZE && header->text_size % sizeof(uint32_t) == 0;
 }
 
+static bool has_code (const char *title, const library_game_t *game) {
+    char code[sizeof(game->game_code) + 1] = {0};
+    memcpy(code, game->game_code, sizeof(game->game_code));
+    return code[0] && strstr(title, code);
+}
+
+/** A disk like "NUD-EFZE-USA" has only its code for a name. Another copy may have a real one. */
+static void name_disks (void) {
+    for (int i = 0; i < game_count; i++) {
+        if (!games[i].is_disk || !has_code(&texts[games[i].title], &games[i])) {
+            continue;
+        }
+        for (int k = 0; k < game_count; k++) {
+            if (games[k].is_disk && memcmp(games[k].game_code, games[i].game_code, sizeof(games[i].game_code)) == 0
+                && !has_code(&texts[games[k].title], &games[i])) {
+                games[i].title = games[k].title;
+                break;
+            }
+        }
+    }
+}
+
 static void link_titles (void) {
     twins = calloc(game_count, 1);
     same_title = malloc(game_count * sizeof(*same_title));
@@ -154,6 +176,7 @@ static void finish_loading (size_t size) {
         game_count = header->count;
         texts = (const char *)&games[game_count];
         loading.games = NULL;
+        name_disks();
         link_titles();
     }
     stop_loading();

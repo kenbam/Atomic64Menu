@@ -335,7 +335,7 @@ static flashcart_err_t d64_set_save_type (flashcart_save_type_t save_type) {
 static flashcart_err_t d64_set_save_writeback (char *save_path) {
     uint32_t sectors[SAVE_WRITEBACK_MAX_SECTORS] __attribute__((aligned(8)));
 
-    if (fatfs_get_file_sectors(save_path, sectors, ADDRESS_TYPE_MEM, SAVE_WRITEBACK_MAX_SECTORS)) {
+    if (fatfs_get_file_sectors(save_path, sectors, ADDRESS_TYPE_MEM, SAVE_WRITEBACK_MAX_SECTORS, NULL)) {
         return FLASHCART_ERR_LOAD;
     }
 

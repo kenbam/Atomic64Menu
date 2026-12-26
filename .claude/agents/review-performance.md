@@ -15,6 +15,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Big folders.** Opening a file searches its folder from the start, 10 ms for 600 files even when all of it is cached, and
   a file that isn't there costs the most. Listing them takes 50 ms. Ask `config_names.h` or `library_index.h` first,
   and read ahead with `read_ahead.h` or `folder_list.h`. The emulator doesn't show these times.
+- **Cartridge memory.** Tables are built in RAM and written with `pi_dma_write_data` in blocks. `io_write` for each word took
+  0.4 seconds for the sector table of a 64DD disk.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
   `ui_components_boxart_poll`, the page of a game in `continue_page`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice,
   games that may be missing in `library_check.c`.
