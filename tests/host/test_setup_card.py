@@ -106,7 +106,7 @@ def test_first_run(test):
     assert struct.unpack_from('>II', after['menu/metadata/N/T/T/E/boxart_front.png'], 16) == (158, 105)
     covers = read_pack(after['menu/covers.pack'])
     assert covers.keys() == {key(name) for name in own if name.endswith(('z64', 'v64', 'n64')) and name.split('/')[0] != 'Homebrew'}
-    assert after['menu/library.idx'][:4] == b'LIB1' and 'Playlists/Start Here.m3u' in after
+    assert after['menu/library.idx'][:4] == b'LIB2' and 'Playlists/Start Here.m3u' in after
     assert 'Playlists/Surprise Me.m3u' in after and 'Playlists/Story Night.m3u' not in after     # None of its games
     # Only the copy has no cheats yet.
     assert b'8033B21D 0064' in after['New Folder/kart copy.datel.txt'] and 'Pok\u00e9mon/K\u00e4rt (Japan).datel.txt' not in after

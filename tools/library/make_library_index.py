@@ -18,11 +18,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
 
 # Same as in library_index.c
-MAGIC = 0x4C494231      # "LIB1"
+MAGIC = 0x4C494232      # "LIB2"
 SIMILAR = 8
 RECORD = struct.Struct('>QQIIIIIHH4sBBBB' + 'H' * SIMILAR)
+FACTS = struct.Struct('>IIIBBH')
 HEADER = struct.Struct('>IIII')
 NONE = 0xFFFF
+MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 MENU_FILES = ('sc64menu.n64', 'n64flashcartmenu.n64')
 DISKS = ('.ndd', '.d64')
@@ -60,10 +62,12 @@ class Game:
         self.title = plain if self.hack else meta.get('name') or plain
         self.hook = '' if self.hack else meta.get('short-desc', '')
         self.developer = '' if self.hack else meta.get('developer') or meta.get('author', '')
+        self.publisher = '' if self.hack else meta.get('author') or meta.get('publisher', '')
         self.series = meta.get('series', '')
         self.genres = list(dict.fromkeys(g.strip() for g in meta.get('genre', '').split(',') if g.strip()))
         year = re.search(r'(19|20)\d\d', meta.get('release-year') or meta.get('release-date', ''))
         self.year = int(year.group()) if year and not self.hack else 0
+        self.month_day = read_month_day(meta.get('release-date', '')) if not self.hack else (0, 0)
         players = [int(n) for n in re.findall(r'\d+', meta.get('players', ''))]
         self.players = (min(players), min(max(players), 255)) if players and max(players) else (0, 0)
         self.lists = set()
@@ -101,6 +105,18 @@ class Game:
     def words(self):
         """What makes games similar, with a prefix per kind."""
         return {'g ' + g for g in self.genres} | {'l ' + name for name in self.lists}
+
+
+def read_month_day(date):
+    """Nov 30, 1999 or 30 November 1999 or 1999-11-30. The parts that are not there are 0."""
+    if iso := re.match(r'(?:19|20)\d\d-(\d\d?)(?:-(\d\d?))?$', date.strip()):
+        month, day = int(iso[1]), int(iso[2] or 0)
+    else:
+        name = re.search(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b', date, re.I)
+        month = MONTHS.index(name[1].lower()) + 1 if name else 0
+        number = re.search(r'\b(\d\d?)(?:st|nd|rd|th)?\b', date)
+        day = int(number[1]) if name and number else 0
+    return (month, day if day <= 31 else 0) if 1 <= month <= 12 else (0, 0)
 
 
 def read_meta(card, directory):
@@ -193,7 +209,7 @@ def write_index(games, similar):
         return offsets[value]
 
     position = {id(g): i for i, g in enumerate(games)}
-    records = bytearray()
+    records, facts = bytearray(), bytearray()
     for game, others in zip(games, similar):
         indexes = [position[id(o)] for o in others]
         records += RECORD.pack(
@@ -201,8 +217,9 @@ def write_index(games, similar):
             text(game.path), text(game.title), text(game.hook), text(game.shown_genres()), text(game.developer),
             game.year, position[id(game.best)], game.code.encode('latin1'), *game.players, game.suggest, game.disk,
             *indexes, *[NONE] * (SIMILAR - len(indexes)))
+        facts += FACTS.pack(text(','.join(game.genres)), text(game.publisher), text(game.series), *game.month_day, 0)
     strings.extend(bytes(-len(strings) % 4 or 4))
-    body = bytes(records + strings)
+    body = bytes(records + facts + strings)
     checksum = 0x811C9DC5
     for word, in struct.iter_unpack('>I', body):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF

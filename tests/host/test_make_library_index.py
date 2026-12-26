@@ -30,8 +30,8 @@ def rom(code, check_code, order='big'):
 
 def read(data):
     magic, count, text_size, checksum = tool.HEADER.unpack_from(data)
-    assert magic == tool.MAGIC and len(data) == 16 + 64 * count + text_size
-    texts = data[16 + 64 * count:]
+    assert magic == tool.MAGIC and len(data) == 16 + (64 + 16) * count + text_size
+    texts = data[16 + (64 + 16) * count:]
     text = lambda offset: texts[offset:texts.index(b'\0', offset)].decode()  # noqa: E731
     games = {}
     keys = []
@@ -39,10 +39,15 @@ def read(data):
         f = tool.RECORD.unpack_from(data, 16 + 64 * i)
         keys.append(f[0])
         games[text(f[2])] = dict(index=i, check_code=f[1], title=text(f[3]), hook=text(f[4]), genres=text(f[5]), developer=text(f[6]),
-                                 year=f[7], best=f[8], code=f[9], players=f[10:12], suggest=f[12], disk=f[13], similar=f[14:])
+                                 year=f[7], best=f[8], code=f[9], players=f[10:12], suggest=f[12], disk=f[13], similar=f[14:],
+                                 facts=[text(offset) for offset in tool.FACTS.unpack_from(data, 16 + 64 * count + 16 * i)[:3]])
     assert keys == sorted(keys)
     return games
 
+
+for date, expected in (('Nov 30, 1999', (11, 30)), ('1 December 1998', (12, 1)), ('1997-03-01', (3, 1)), ('1997-03', (3, 0)), ('March 1997', (3, 0)),
+                       ('1997', (0, 0)), ('', (0, 0)), ('Q4 1997', (0, 0)), ('May 45, 1997', (5, 0)), ('1997-13-01', (0, 0))):
+    assert tool.read_month_day(date) == expected, date
 
 with tempfile.TemporaryDirectory() as root:
     card, overlay = os.path.join(root, 'card'), os.path.join(root, 'overlay')
@@ -68,6 +73,7 @@ with tempfile.TemporaryDirectory() as root:
     games = read(tool.write_index(*tool.build(card, [overlay])))
     assert len(games) == 8, games.keys()
     kart, europe, hack = games['USA/Kart (USA).z64'], games['EU/Karting (Europe).n64'], games['N64 - Aftermarket/Kart_Hack (v1).z64']
+    assert kart['facts'] == ['Driving,Racing', '', 'Kart']
     assert (kart['title'], kart['hook'], kart['genres'], kart['developer']) == ('Kart é', 'Fast.', 'Racing', 'Rare')
     assert (kart['year'], kart['code'], kart['check_code'], kart['players']) == (1997, b'NKTE', 1, (1, 4))
     # The European version belongs to the American one, a hack does not.
