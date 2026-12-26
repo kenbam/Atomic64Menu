@@ -15,7 +15,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
-from make_cover_pack import GAMES, SKIP, Card, key, read_header     # noqa: E402
+from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
 
 # Same as in library_index.c
 MAGIC = 0x4C494231      # "LIB1"
@@ -35,7 +35,7 @@ SERIES_SCORE, LIST_SCORE, PLAYERS_SCORE, DEVELOPER_SCORE, SIMILAR_MINIMUM = 12, 
 
 class Game:
     def __init__(self, card, root, relative):
-        self.path = relative.replace(os.sep, '/')
+        self.path = name_on_card(relative)
         folder, name = os.path.split(self.path)
         self.stem = os.path.splitext(name)[0]
         self.disk = name.lower().endswith(DISKS)

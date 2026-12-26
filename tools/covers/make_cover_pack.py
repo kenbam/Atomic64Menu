@@ -12,6 +12,7 @@ import json
 import os
 import struct
 import sys
+import unicodedata
 import zlib
 
 WIDTH, HEIGHT = 138, 106    # Same as in cover_pack.h
@@ -203,9 +204,15 @@ class Card:
         return self.images.get(image)
 
 
+def name_on_card(relative):
+    """macOS shows the letters and accents of a name as separate characters. On the card they are one."""
+    name = relative.replace(os.sep, '/')
+    return unicodedata.normalize('NFC', name) if sys.platform == 'darwin' else name
+
+
 def key(relative):
     value = 0xCBF29CE484222325
-    for byte in relative.replace(os.sep, '/').encode():
+    for byte in name_on_card(relative).encode():
         byte += 32 if 65 <= byte <= 90 else 0
         value = (value ^ byte) * 0x100000001B3 & 0xFFFFFFFFFFFFFFFF
     return value
