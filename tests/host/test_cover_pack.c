@@ -10,6 +10,11 @@
 
 #include <surface.h>
 
+#include "flaky_file.h"
+
+static uint64_t fake_time = 1;
+#define get_ticks_us() (fake_time)
+
 bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size) {
     return fread((uint8_t *)image->buffer + offset, 1, size, f) == size;
 }
@@ -74,6 +79,36 @@ static void reopen(void) {
     cover_pack_open("");
 }
 
+/** Try like the menu, until there is a cover or it gives up. */
+static int load_later(const char *path) {
+    int value;
+    int tries = 0;
+    while ((value = load(path)) == 0 && cover_pack_is_waiting()) {
+        assert(++tries < 1000);
+        fake_time += RETRY_US;
+    }
+    return value;
+}
+
+static void test_read_errors(void) {
+    for (fail_every = 2; fail_every <= 5; fail_every++) {
+        reopen();
+        int found = 0;
+        for (int i = 0; i < 10 * COUNT; i++) {
+            found += load_later(PATHS[i % COUNT]) == i % COUNT + 1;
+        }
+        assert(found == (fail_every == 2 ? 0 : 10 * COUNT));     // Two reads in a row are needed for the index
+        assert(load_later("/other.z64") == 0);
+    }
+    fail_every = 1;
+    reopen();
+    assert(load_later(PATHS[0]) == 0);
+    fail_every = 0;
+    assert(load(PATHS[0]) == 0);        // Too early
+    fake_time += 100 * 1000000;
+    assert(load(PATHS[0]) == 1 && load("/other.z64") == 0 && !cover_pack_is_waiting());
+}
+
 int main(void) {
     char dir[] = "/tmp/menu_covers_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -89,6 +124,7 @@ int main(void) {
     }
     assert(load("sd:/n64 - usa/f-zero x (usa).Z64") == 1);
     assert(load("/other.z64") == 0);
+    test_read_errors();
 
     assert(truncate("menu/covers.pack", 512 * COUNT + 100) == 0);
     reopen();

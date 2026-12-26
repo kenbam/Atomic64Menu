@@ -214,6 +214,10 @@ static bool load_cover (menu_t *menu, int game) {
     slot->game = game;
     slot->last_used = frame;
     slot->cover = cover_pack_load(library_index_text(info->path));
+    if (!slot->cover && cover_pack_is_waiting()) {
+        slot->game = -1;
+        return true;
+    }
     if (!slot->cover && !info->is_disk) {
         slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
     }

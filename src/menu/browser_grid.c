@@ -179,16 +179,17 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
         return;
     }
 
-    int si = grid_slot_alloc();
-    if (si < 0) {
+    surface_t *cover = grid_load_cover(menu, entry);
+    if (!cover && cover_pack_is_waiting()) {
         return;
     }
+    int si = grid_slot_alloc();
     grid_slots[si].list = menu->browser.list;
     grid_slots[si].entry_index = entry_index;
     grid_slots[si].last_used_frame = grid_frame_counter;
 
-    grid_slots[si].cover = grid_load_cover(menu, entry);
-    if (grid_slots[si].cover || entry->type != ENTRY_TYPE_ROM) {
+    grid_slots[si].cover = cover;
+    if (cover || entry->type != ENTRY_TYPE_ROM) {
         return;
     }
 
