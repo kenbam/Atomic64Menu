@@ -340,6 +340,7 @@ void sound_music_flush (void) {
 void sound_music_fade_out (void) {
     if (!sound_initialized || music_held || starting) {
         sound_music_flush();
+        fade_end = ring_write;
         return;
     }
 
