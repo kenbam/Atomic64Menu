@@ -623,6 +623,17 @@ static char *format_text (char *buffer, size_t size, int *nbytes, const char *fm
  * @param fmt The format string.
  * @param ... The format arguments.
  */
+/** Where the lines with the controls start, "A: Delete   B: Cancel". They are at the end. */
+static char *find_controls (char *text) {
+    char *found = NULL;
+    for (char *line = text; line; line = strchr(line, '\n')) {
+        line += *line == '\n';
+        bool is_control = line[0] && strchr("ABRLZ", line[0]) && line[1] == ':' && line[2] == ' ';
+        found = is_control ? (found ? found : line) : line[0] && line[0] != '\n' ? NULL : found;
+    }
+    return found;
+}
+
 void ui_components_messagebox_draw (char *fmt, ...) {
     char buffer[512];
     int nbytes;
@@ -631,6 +642,18 @@ void ui_components_messagebox_draw (char *fmt, ...) {
     va_start(va, fmt);
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
+
+    char controls[64] = "";
+    char *found = look_is_active() ? find_controls(formatted) : NULL;
+    if (found && strlen(found) < sizeof(controls)) {
+        strcpy(controls, found);
+        while (found > formatted && found[-1] == '\n') {
+            found--;
+        }
+        *found = '\0';
+        nbytes = found - formatted;
+    }
+    int more = controls[0] ? LOOK_KEYS_HEIGHT + 14 : 0;
 
     look_begin_dialog();
     rdpq_paragraph_t *paragraph = fonts_build(&(rdpq_textparms_t) {
@@ -647,12 +670,16 @@ void ui_components_messagebox_draw (char *fmt, ...) {
         free(formatted);
     }
 
-    ui_components_dialog_draw(
-        paragraph->bbox.x1 - paragraph->bbox.x0 + MESSAGEBOX_MARGIN,
-        paragraph->bbox.y1 - paragraph->bbox.y0 + MESSAGEBOX_MARGIN
-    );
+    int width = paragraph->bbox.x1 - paragraph->bbox.x0, height = paragraph->bbox.y1 - paragraph->bbox.y0 + more;
+    if (more) {
+        width = MAX(width, look_draw_keys(controls, 0, 0, 0, true));
+    }
+    ui_components_dialog_draw(width + MESSAGEBOX_MARGIN, height + MESSAGEBOX_MARGIN);
 
-    canvas_paragraph(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0, true);
+    canvas_paragraph(paragraph, DISPLAY_CENTER_X - (MESSAGEBOX_MAX_WIDTH / 2), VISIBLE_AREA_Y0 - (more / 2), true);
+    if (more) {
+        look_draw_keys(controls, 0, DISPLAY_CENTER_Y + (height / 2) - LOOK_KEYS_HEIGHT, DISPLAY_WIDTH, false);
+    }
 }
 
 void ui_components_messagebox_show (char *text) {

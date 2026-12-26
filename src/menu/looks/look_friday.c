@@ -223,7 +223,6 @@ static void panel (area_t a, look_panel_t kind) {
             break;
         }
         case PANEL_DIALOG:
-            draw_strings(a, 24);
             draw_board((area_t) { a.x0 - 4, a.y0 - 4, a.x1 + 4, a.y1 + 4 }, white);
             look_rect(a, blue);
             break;
@@ -234,7 +233,6 @@ static void panel (area_t a, look_panel_t kind) {
             break;
         case PANEL_ERROR: {
             static const type_t type = LOOK_TYPE(BIG, STL_DARK, .align = ALIGN_CENTER, .upper = true);
-            draw_strings((area_t) { a.x0, a.y0 - 46, a.x1, a.y1 }, 24);
             look_rect((area_t) { a.x0 - 8, a.y0 - 46, a.x1 + 8, a.y1 + 8 }, RGBA32(20, 16, 20, 255));
             look_rect((area_t) { a.x0 - 2, a.y0 - 40, a.x1 + 2, a.y1 + 2 }, yellow);
             look_text(&type, STL_DARK, a.x0, a.y0 - 6, a.x1 - a.x0, "Sorry!");
