@@ -65,7 +65,9 @@ typedef struct {
 
 static struct {
     float time;
+    float leaving;          // Seconds since the box started to fly away, or 0
     float side;             // Where the box comes from, 1 or -1
+    bool wants_next;
     bool clip_opened;
     path_t *path;
     bool is_disk;
@@ -427,7 +429,7 @@ static void draw_game(void) {
 
     float in = 1.0f - fminf(1.0f, game.time / FLY_SECONDS);
     in = in * in * in;
-    float out = fmaxf(0.0f, 1.0f - ((GAME_SECONDS - game.time) / FLY_SECONDS));
+    float out = fminf(1.0f, game.leaving / FLY_SECONDS);
     out = out * out * out;
 
     float turned, back = 0.0f;
@@ -448,8 +450,13 @@ static void draw_game(void) {
     draw_box(&at, width, height, cover);
 }
 
+/** How much of the text can be seen, 0 to 1. */
+static float get_text_shown(void) {
+    return smooth((game.time - TEXT_START) / TEXT_SECONDS) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
+}
+
 static void draw_text(void) {
-    float shown = smooth((game.time - TEXT_START) / TEXT_SECONDS) - smooth((game.time - GAME_SECONDS + FLY_SECONDS) / TEXT_SECONDS);
+    float shown = get_text_shown();
     if (shown <= 0.0f) {
         return;
     }
@@ -493,7 +500,7 @@ void screensaver_attract_stop(void) {
 }
 
 void screensaver_attract_next(void) {
-    game.time = fmaxf(game.time, GAME_SECONDS - FLY_SECONDS);
+    game.wants_next = true;
 }
 
 void screensaver_attract_open(menu_t *menu) {
@@ -517,10 +524,13 @@ void screensaver_attract_open(menu_t *menu) {
 
 void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
     game.time += dt;
-    if (game.time >= GAME_SECONDS) {
+    if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
+        game.leaving += dt;
+    }
+    if (game.leaving >= FLY_SECONDS) {
         pick_game(menu);
     }
-    if (!game.clip_opened && game.time >= CLIP_OPEN) {
+    if (!game.clip_opened && game.leaving == 0.0f && game.time >= CLIP_OPEN) {
         game.clip_opened = true;
         clip_player_open(menu->storage_prefix, game.check_code);
     }
