@@ -62,6 +62,11 @@ bool file_is_broken (const char *path) {
     return lstat(path, &st) == 0 && S_ISLNK(st.st_mode);
 }
 
+int64_t file_get_size (char *path) {
+    struct stat st;
+    return stat(path, &st) ? -1 : st.st_size;
+}
+
 bool file_rename (const char *old_path, const char *new_path) {
     remove(new_path);
     return !power_cut_before_rename && rename(old_path, new_path) == 0;
