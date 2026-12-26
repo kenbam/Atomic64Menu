@@ -47,6 +47,7 @@
 #define SLOTS_4MB       (2 * PAGE)
 #define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs while the grid is open
+#define OTHER_BYTES_4MB (120 * 1024)
 #define PAGE_BYTES      (400 * 1024)    // What another screen needs
 #define RETRY_TICKS     (30)            // After a read error
 #define TRIES           (5)
@@ -160,7 +161,7 @@ static slot_t *take_slot(void) {
 
 /** Make room for a cover. What was freed can be used in the next frame, so the answer is false until then. */
 static bool has_room(menu_t *menu, bool visible) {
-    if (memory_is_free(COVER_BYTES + OTHER_BYTES)) {
+    if (memory_is_free(COVER_BYTES + (is_memory_expanded() ? OTHER_BYTES : OTHER_BYTES_4MB))) {
         return true;
     }
     if (!visible) {
@@ -239,6 +240,34 @@ static void add_to_folder(surface_t *folder, int place, const surface_t *cover) 
     }
 }
 
+/** Without an Expansion Pak a page of covers only fits with half of the columns. A TV hardly shows the difference. */
+static surface_t *make_small(surface_t *cover) {
+    if (!cover || is_memory_expanded()) {
+        return cover;
+    }
+    surface_t *small = malloc(sizeof(surface_t));
+    if (small) {
+        *small = surface_alloc(FMT_RGBA16, cover->width / 2, cover->height);
+    }
+    if (small && small->buffer) {
+        cover_pack_wait(cover);
+        const uint8_t *pixels = CachedAddr(cover->buffer);
+        data_cache_hit_invalidate((void *)pixels, ALIGN(cover->height * cover->stride, 16));
+        for (int y = 0; y < small->height; y++) {
+            const uint16_t *in = (const uint16_t *)(pixels + y * cover->stride);
+            uint16_t *out = (uint16_t *)((uint8_t *)small->buffer + y * small->stride);
+            for (int x = 0; x < small->width; x++) {
+                out[x] = mix(in[2 * x], in[2 * x + 1], in[2 * x], in[2 * x + 1]);
+            }
+        }
+    } else {
+        free(small);
+        small = NULL;
+    }
+    cover_free(cover);  // It was never drawn
+    return small;
+}
+
 static surface_t *make_folder(void) {
     surface_t *folder = malloc(sizeof(surface_t));
     if (folder) {
@@ -271,7 +300,7 @@ static void continue_folder(slot_t *slot) {
         }
     } else {
         slot->games_left = 0;
-        slot->cover = slot->unfinished;
+        slot->cover = make_small(slot->unfinished);
         slot->unfinished = NULL;
     }
 }
@@ -296,6 +325,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         return;     // Try again in the next frame
     }
     slot_t *slot = take_slot();
+    if (cover && !(cover = make_small(cover))) {
+        return;
+    }
     *slot = (slot_t) { .key = key, .cover = cover, .last_used_frame = frame, .tries = tries + 1, .tried_at = ui_clock_ticks() };
     if (cover) {
         return;
@@ -391,8 +423,9 @@ static surface_t *get_image(const slot_t *slot, component_rect_t *area) {
     if (!image) {
         return NULL;
     }
-    float scale = slot->cover ? area->width / TILE_WIDTH : fminf(area->width / image->width, area->height / image->height);
-    int width = image->width * scale;
+    int full_width = slot->cover && !is_memory_expanded() ? 2 * image->width : image->width;
+    float scale = slot->cover ? area->width / TILE_WIDTH : fminf(area->width / full_width, area->height / image->height);
+    int width = full_width * scale;
     int height = image->height * scale;
     area->x += ((int)area->width - width) / 2;
     area->y += ((int)area->height - height) / 2;
