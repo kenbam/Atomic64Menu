@@ -246,6 +246,16 @@ static int measure_actions (void) {
     return all;
 }
 
+static void remove_action (const char *text) {
+    for (int i = 0; i < action_count; i++) {
+        if (strcmp(actions[i].text, text) == 0) {
+            action_count--;
+            memmove(&actions[i], &actions[i + 1], (action_count - i) * sizeof(actions[0]));
+            return;
+        }
+    }
+}
+
 /** Of the widest time, so that the clock doesn't come and go with the digits. */
 static int get_clock_width (const type_t *type) {
     static const look_t *measured = NULL;
@@ -286,15 +296,14 @@ static void draw_actions (void) {
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
     int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status ? last : status) + 12;
     if (has_status && rows == 1) {
-        // What one can do is worth more than the position.
-        for (int i = 0; i < action_count && all + status_width > right - left; i++) {
-            if (strcmp(actions[i].text, "Tabs") == 0) {
-                action_count--;
-                memmove(&actions[i], &actions[i + 1], (action_count - i) * sizeof(actions[0]));
-                all = measure_actions();
-            }
+        if (all + status_width > right - left) {
+            remove_action("Random");
+            all = measure_actions();
         }
         status_width = all + status_width > right - left ? 0 : status_width;
+        if (all > right - left) {
+            remove_action("Tabs");
+        }
     }
     if (rows == 2) {
         // Not a second row for a clock alone, but for any other text
@@ -471,6 +480,9 @@ static void add_action (const char *text, size_t length) {
     static const char *keys[] = { "A", "B", "Start", "R", "Z", "L" };
     while (length > 0 && *text == ' ') {
         text++;
+        length--;
+    }
+    while (length > 0 && text[length - 1] == ' ') {
         length--;
     }
     if (length == 0 || action_count == ACTIONS_MAX) {
