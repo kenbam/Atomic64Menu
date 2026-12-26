@@ -1847,10 +1847,7 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
         playlist_override.theme_applied = true;
     }
 
-    // Restarting the track that already plays would only add a gap.
-    bool same_bgm = want_bgm && !menu->runtime_bgm_override_file && menu->settings.bgm_file &&
-        strcmp(menu->settings.bgm_file, strip_fs_prefix(props->bgm)) == 0;
-    if (want_bgm && !same_bgm) {
+    if (want_bgm) {
         free(playlist_override.pending_bgm_path);
         playlist_override.pending_bgm_path = strdup(props->bgm);
     }

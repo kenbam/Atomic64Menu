@@ -48,7 +48,8 @@ void mp3player_deinit(void);
 /**
  * @brief Load an MP3 or WAV64 file.
  * 
- * The extension tells which one it is. The file that was loaded before is closed.
+ * The extension tells which one it is. The file that was loaded before is closed,
+ * unless the new one is a WAV64 that can't be played.
  * 
  * @param path Path to the file.
  * @return mp3player_err_t Error code indicating the result of the load operation.
@@ -62,8 +63,8 @@ mp3player_err_t mp3player_load(char *path);
  */
 void mp3player_unload(void);
 
-/** @brief Check if a file is loaded. */
-bool mp3player_is_loaded(void);
+/** @brief Path of the file that is loaded, or NULL. */
+const char *mp3player_get_path(void);
 
 /**
  * @brief Process the MP3 player.

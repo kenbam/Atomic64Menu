@@ -30,6 +30,7 @@ static const char *wav64_extensions[] = { "wav64", NULL };
 /** @brief MP3 File Information Structure. */
 typedef struct {
     bool loaded; /**< Indicates if a file is loaded */
+    char *path; /**< The file that is loaded */
     bool is_wav64; /**< It is a WAV64, so only wav64 is used and nothing of the MP3 */
     wav64_t wav64; /**< The WAV64 file */
 
@@ -232,10 +233,6 @@ void mp3player_deinit (void) {
 }
 
 static mp3player_err_t load_wav64 (const char *path) {
-    mp3player_err_t err = wav64_file_check(path);
-    if (err != MP3PLAYER_OK) {
-        return err;
-    }
     wav64_open(&p->wav64, path);
     p->duration = p->wav64.wave.len / p->wav64.wave.frequency;
     return MP3PLAYER_OK;
@@ -326,11 +323,26 @@ mp3player_err_t mp3player_load (char *path) {
         return MP3PLAYER_ERR_NO_FILE;
     }
 
+    bool is_wav64 = file_has_extensions(path, wav64_extensions);
+    mp3player_err_t err = is_wav64 ? wav64_file_check(path) : MP3PLAYER_OK;
+    if (err != MP3PLAYER_OK) {
+        return err;
+    }
+
     mp3player_unload();
-    p->is_wav64 = file_has_extensions(path, wav64_extensions);
-    mp3player_err_t err = p->is_wav64 ? load_wav64(path) : load_mp3(path);
-    p->loaded = (err == MP3PLAYER_OK);
-    return err;
+    char *path_copy = strdup(path);
+    if (!path_copy) {
+        return MP3PLAYER_ERR_OUT_OF_MEM;
+    }
+    err = is_wav64 ? load_wav64(path) : load_mp3(path);
+    if (err != MP3PLAYER_OK) {
+        free(path_copy);
+        return err;
+    }
+    p->path = path_copy;
+    p->is_wav64 = is_wav64;
+    p->loaded = true;
+    return MP3PLAYER_OK;
 }
 
 /**
@@ -349,14 +361,15 @@ void mp3player_unload (void) {
         } else {
             fclose(p->f);
         }
+        free(p->path);
     }
 }
 
 /**
- * @brief Check if a file is loaded.
+ * @brief Path of the file that is loaded, or NULL.
  */
-bool mp3player_is_loaded (void) {
-    return (p != NULL) && p->loaded;
+const char *mp3player_get_path (void) {
+    return ((p != NULL) && p->loaded) ? p->path : NULL;
 }
 
 /**

@@ -17,6 +17,8 @@
 #include "path.h"
 #include "utils/fs.h"
 
+#define PLAYLIST_LINGER_MS  (1500)      // The song of a closed playlist goes on this long
+
 static const char *default_songs[] = {
     "/menu/music/menu.wav64",
     "/menu/music/menu.mp3",
@@ -28,7 +30,9 @@ static const char *default_songs[] = {
 
 static bool player_open = false;
 static bool searching = true;
+static uint64_t search_at_ms = 0;
 static size_t next_choice = 0;
+static bool from_playlist = false;      // The song that is loaded
 
 /** The songs to try, best first. */
 static const char *get_choice (const menu_t *menu, size_t choice) {
@@ -39,8 +43,9 @@ static const char *get_choice (const menu_t *menu, size_t choice) {
     }
 }
 
-static void start_search (void) {
+static void start_search (uint32_t delay_ms) {
     searching = true;
+    search_at_ms = get_ticks_ms() + delay_ms;
     next_choice = 0;
 }
 
@@ -49,9 +54,15 @@ static void close_player (void) {
         mp3player_deinit();
         player_open = false;
     }
+    from_playlist = false;
 }
 
+/** The song goes on if it is this file. */
 static mp3player_err_t load_file (char *path) {
+    const char *loaded = mp3player_get_path();
+    if (loaded && strcasecmp(loaded, path) == 0) {
+        return MP3PLAYER_OK;
+    }
     return file_exists(path) ? mp3player_load(path) : MP3PLAYER_ERR_NO_FILE;
 }
 
@@ -91,6 +102,7 @@ static void find_song (const menu_t *menu) {
         mp3player_err_t err = load_song(menu, file);
         if (err == MP3PLAYER_OK) {
             mp3player_set_loop(true);
+            from_playlist = file == menu->runtime_bgm_override_file;
             searching = false;
         } else if (err != MP3PLAYER_ERR_NO_FILE) {
             debugf("Menu music: can't play %s (%d)\n", file, err);
@@ -105,8 +117,9 @@ static void find_song (const menu_t *menu) {
 void menu_bgm_poll (menu_t *menu) {
     if (menu->bgm_reload_requested) {
         menu->bgm_reload_requested = false;
-        close_player();
-        start_search();
+        // Another playlist often follows, maybe with the same song.
+        bool playlist_closed = from_playlist && !menu->runtime_bgm_override_file;
+        start_search(playlist_closed ? PLAYLIST_LINGER_MS : 0);
     }
 
     bool allowed = menu->settings.bgm_enabled &&
@@ -121,10 +134,10 @@ void menu_bgm_poll (menu_t *menu) {
         return;
     }
 
-    if (searching) {
+    if (searching && get_ticks_ms() >= search_at_ms) {
         find_song(menu);
     }
-    if (!mp3player_is_loaded()) {
+    if (!mp3player_get_path()) {
         return;
     }
 
@@ -140,5 +153,5 @@ void menu_bgm_poll (menu_t *menu) {
 
 void menu_bgm_deinit (void) {
     close_player();
-    start_search();
+    start_search(0);
 }
