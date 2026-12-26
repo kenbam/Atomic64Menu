@@ -1398,6 +1398,7 @@ static void rebuild_details_layout(menu_t *menu) {
 
 /** For the page of a look: "Dec 12", a tab, "1h 40m". */
 static char short_sessions[96];
+static bool is_played;
 
 static void format_short_sessions (const playtime_entry_t *pt) {
     short_sessions[0] = '\0';
@@ -1417,6 +1418,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
 static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
+    is_played = pt && pt->last_played > 0;
     if (pt) {
         cached_total_buf[0] = '\0';
         if (pt->total_seconds > 0) {
@@ -1637,7 +1639,7 @@ static void draw_buttons (menu_t *menu) {
         // Its own title comes with the texts from the card.
         .title = page_title[0] || library_game < 0 ? page_title : library_index_text(library_index_get(library_game)->title),
         .played = played,
-        .sessions = short_sessions,
+        .sessions = is_played && !short_sessions[0] ? NULL : short_sessions,     // Then it shows when
         .is_favorite = is_favorite,
         .chosen = pak,
         .art = boxart ? boxart->image : NULL,
