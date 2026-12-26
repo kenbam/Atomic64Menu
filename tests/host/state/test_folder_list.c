@@ -12,9 +12,6 @@ uint64_t get_ticks_us (void) {
     return now += 1000;
 }
 
-void sound_poll_if_low (void) {
-}
-
 bool file_has_extensions (char *path, const char *extensions[]) {
     char *extension = strrchr(path, '.');
     for (; extension && *extensions; extensions++) {
