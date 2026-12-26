@@ -15,6 +15,7 @@
 #include "cover_pack.h"
 #include "facts.h"
 #include "fonts.h"
+#include "game_texts.h"
 #include "library_check.h"
 #include "library_index.h"
 #include "menu_files.h"
@@ -174,7 +175,7 @@ static void ask(const char *storage_prefix, const library_game_t *info) {
     }
     char *text = malloc(FACTS_TEXT_LENGTH);
     char fact[FACT_LENGTH];
-    if (text && rom_metadata_read_text(storage_prefix, info->check_code, info->game_code, "trivia.txt", text, FACTS_TEXT_LENGTH)
+    if (text && game_text_read(storage_prefix, info->game_code, info->check_code, "trivia.txt", text, FACTS_TEXT_LENGTH)
         && facts_pick(text, random_int(100), QUESTION_LONGEST, QUESTION_LENGTH, library_index_text(info->title), fact)) {
         rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
             .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD,

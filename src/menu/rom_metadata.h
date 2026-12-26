@@ -34,13 +34,6 @@ path_t *rom_metadata_own_directory(const char *storage_prefix, uint64_t check_co
  */
 void rom_metadata_load(path_t *rom_path, rom_info_t *rom_info, bool include_long_description);
 
-/**
- * @brief Read one text about a game, "trivia.txt". The next directory is only tried if the file is not there.
- *
- * @return false if there is none. Then the text is empty.
- */
-bool rom_metadata_read_text(const char *storage_prefix, uint64_t check_code, const char game_code[4], const char *file, char *text, size_t size);
-
 /** Loads the same texts as rom_metadata_load(), one file per step. */
 typedef struct rom_metadata_loader_s rom_metadata_loader_t;
 

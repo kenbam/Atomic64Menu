@@ -37,6 +37,7 @@ static int position[COUNT];
 static struct {
     header_t header;
     library_game_t games[COUNT];
+    library_facts_t facts[COUNT];
     char texts[512];
 } file;
 
@@ -98,7 +99,7 @@ static void make_index (void) {
 }
 
 static void write_index (size_t size) {
-    size_t words = (COUNT * sizeof(library_game_t) + file.header.text_size) / 4;
+    size_t words = (sizeof(file.games) + sizeof(file.facts) + file.header.text_size) / 4;
     file.header.checksum = get_checksum((const uint32_t *)file.games, words);
     FILE *f = fopen(FILE_NAME, "wb");
     size_t full = sizeof(header_t) + words * 4;
@@ -139,7 +140,7 @@ static void test_paths (void) {
 }
 
 static void test_damaged_files (void) {
-    size_t full = sizeof(header_t) + COUNT * sizeof(library_game_t) + file.header.text_size;
+    size_t full = sizeof(header_t) + sizeof(file.games) + sizeof(file.facts) + file.header.text_size;
     for (size_t size = 1; size < full; size += 7) {
         write_index(size);
         assert(!loads());
@@ -369,6 +370,61 @@ static void test_shelves (void) {
     path_free(bookkeeping.favorite_items[5].primary_path);
 }
 
+static void test_facts (void) {
+    file.facts[position[RACER]] = (library_facts_t) { .genres = file.games[position[RACER]].genres, .series = file.games[position[ZELDA]].path, .month = 12, .day = 31 };
+    write_index(0);
+    assert(loads());
+    const library_facts_t *entry = library_index_get_facts(position[RACER]);
+    assert(strcmp(library_index_text(entry->genres), "Racing") == 0 && strcmp(library_index_text(entry->series), PATHS[ZELDA]) == 0);
+    assert(entry->month == 12 && entry->day == 31);
+    file.facts[position[RACER]].publisher = file.header.text_size;
+    write_index(0);
+    assert(!loads());
+    file.facts[position[RACER]].publisher = 0;
+    file.facts[position[RACER]].month = 13;
+    write_index(0);
+    assert(!loads());
+    file.facts[position[RACER]].month = 0;
+
+    // The file of an older tool has no facts.
+    size_t size = sizeof(file.games) + file.header.text_size;
+    uint32_t *body = malloc(size);
+    memcpy(body, file.games, sizeof(file.games));
+    memcpy((char *)body + sizeof(file.games), file.texts, file.header.text_size);
+    header_t header = file.header;
+    header.magic = OLD_INDEX_MAGIC;
+    header.checksum = get_checksum(body, size / 4);
+    FILE *f = fopen(FILE_NAME, "wb");
+    assert(f && fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(body, size, 1, f) == 1 && fclose(f) == 0);
+    free(body);
+    assert(loads() && !library_index_get_facts(0));
+    assert(strcmp(library_index_text(library_index_get(position[ZELDA])->path), PATHS[ZELDA]) == 0);
+}
+
+/** After test_check(), so that it is known which games are there. */
+static void test_find_code (void) {
+    memcpy(file.games[position[KART_USA]].game_code, "NKTE", 4);
+    memcpy(file.games[position[KART_EU]].game_code, "NKTP", 4);
+    memcpy(file.games[position[HACK]].game_code, "NKTE", 4);
+    memcpy(file.games[position[RACER]].game_code, "NRCE", 4);
+    file.games[position[KART_USA]].hook = file.games[position[KART_EU]].hook = 1;
+    write_index(0);
+    assert(loads());
+    library_check_set_there(PATHS[RACER]);
+    library_check_set_there(PATHS[KART_USA]);
+    library_check_set_there(PATHS[KART_EU]);
+    library_check_set_there(PATHS[HACK]);
+    assert(library_index_find_code("NKTE") == position[KART_USA] && library_index_find_code("nktj") == position[KART_USA]);
+    // Another code for the same game, and a name after the code
+    assert(library_index_find_code("NXXE,NRCE Racer") == position[RACER]);
+    assert(library_index_find_code("NXXE NRCE") == -1 && library_index_find_code("NKT") == -1 && library_index_find_code("") == -1);
+    // The European version when the American one is gone, then the hack
+    library_check_set_missing(PATHS[KART_USA]);
+    assert(library_index_find_code("NKTE") == position[KART_EU]);
+    library_check_set_missing(PATHS[KART_EU]);
+    assert(library_index_find_code("NKTE") == position[HACK]);
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -380,6 +436,8 @@ int main (void) {
     test_tell_apart();
     test_read_errors();
     test_check();
+    test_facts();
+    test_find_code();
     unlink(FILE_NAME);
     library_index_load("");
     assert(rmdir("menu") == 0 && rmdir(dir) == 0);

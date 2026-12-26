@@ -45,5 +45,9 @@ echo "ok test_save_history_cuts"
 
 python3 tests/host/test_make_library_index.py
 echo "ok test_make_library_index"
+python3 tests/host/test_text_pack.py
+echo "ok test_text_pack"
 python3 tests/host/test_make_cheat_files.py
 echo "ok test_make_cheat_files"
+python3 tests/host/test_setup_card.py
+echo "ok test_setup_card"

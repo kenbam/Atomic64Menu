@@ -18,6 +18,9 @@
 !/tools/emulator/
 !/tools/mods/
 !/tools/covers/
+!/tools/setup/
+/tools/setup/download/
+!/tools/setup_card.py
 !/tools/cheats/
 !/tools/library/
 !/tools/previews/

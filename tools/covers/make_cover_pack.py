@@ -12,10 +12,12 @@ import json
 import os
 import struct
 import sys
+import unicodedata
 import zlib
 
 WIDTH, HEIGHT = 138, 106    # Same as in cover_pack.h
 CLUSTER = 32768
+MAGIC = b'CVP1'
 GAMES = ('.z64', '.n64', '.v64', '.rom', '.ndd', '.d64')
 SKIP = ('menu', 'system volume information', '$recycle.bin')
 
@@ -54,7 +56,7 @@ def read_png(path):
         raise ValueError('only 8 bit PNGs without interlacing')
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
     raw, stride = zlib.decompress(idat), width * channels
-    previous, rows = bytearray(stride), []
+    previous, rows, alpha = bytearray(stride), [], []
     for y in range(height):
         start = y * (stride + 1)
         kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
@@ -78,7 +80,18 @@ def read_png(path):
             rows.append([(v, v, v) for v in line[::channels]])
         else:
             rows.append([tuple(line[i:i + 3]) for i in range(0, stride, channels)])
-    return rows
+            if channels == 4:
+                alpha.append(line[3::4])
+    return without_border(rows, alpha) if alpha else rows
+
+
+def without_border(rows, alpha):
+    """Pictures of another shape often have a transparent border."""
+    lines = [y for y, line in enumerate(alpha) if any(line)]
+    columns = [x for x in range(len(rows[0])) if any(line[x] for line in alpha)]
+    if not lines or not columns:
+        raise ValueError('nothing to see')
+    return [row[columns[0]:columns[-1] + 1] for row in rows[lines[0]:lines[-1] + 1]]
 
 
 def weights(source, target):
@@ -191,12 +204,64 @@ class Card:
         return self.images.get(image)
 
 
+def name_on_card(relative):
+    """macOS shows the letters and accents of a name as separate characters. On the card they are one."""
+    name = relative.replace(os.sep, '/')
+    return unicodedata.normalize('NFC', name) if sys.platform == 'darwin' else name
+
+
 def key(relative):
     value = 0xCBF29CE484222325
-    for byte in relative.replace(os.sep, '/').encode():
+    for byte in name_on_card(relative).encode():
         byte += 32 if 65 <= byte <= 90 else 0
         value = (value ^ byte) * 0x100000001B3 & 0xFFFFFFFFFFFFFFFF
     return value
+
+
+def find_covers(card, root):
+    """Returns the cover for each key, and the games without one."""
+    found, missing = {}, []
+    for folder, folders, files in os.walk(root):
+        folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
+        for name in sorted(files):
+            if name.lower().endswith(GAMES) and not name.startswith('.'):
+                path = os.path.join(folder, name)
+                relative = os.path.relpath(path, root)
+                cover = card.cover(path, relative)
+                if cover:
+                    found[key(relative)] = cover
+                else:
+                    missing.append(path)
+    return found, missing
+
+
+def write_pack(found):
+    """Returns the file. Games with the same cover share its pixels."""
+    offsets, pixels, position = {}, bytearray(), 8 + 16 * len(found)
+    index = bytearray(MAGIC + struct.pack('>I', len(found)))
+    start = position + -position % 512
+    for value in sorted(found):
+        width, height, data = found[value]
+        if data not in offsets:
+            # Inside one cluster of the card, so that it takes one read.
+            left = -(start + len(pixels)) % CLUSTER
+            pixels += bytes(left if left < len(data) else 0)
+            offsets[data] = start + len(pixels)
+            pixels += data + bytes(-len(data) % 512)
+        index += struct.pack('>QIHH', value, offsets[data], width, height)
+    return bytes(index.ljust(start, b'\0') + pixels)
+
+
+def read_pack(data):
+    """The opposite of write_pack()."""
+    if data[:4] != MAGIC:
+        return {}
+    found = {}
+    for value, offset, width, height in struct.iter_unpack('>QIHH', data[8:8 + 16 * struct.unpack_from('>I', data, 4)[0]]):
+        pixels = data[offset:offset + width * height * 2]
+        if len(pixels) == width * height * 2:
+            found[value] = width, height, pixels
+    return found
 
 
 def main():
@@ -206,37 +271,13 @@ def main():
     parser.add_argument('-o', '--output')
     arguments = parser.parse_args()
 
-    card, found, missing = Card(arguments.overlay + [arguments.card]), {}, []
-    for folder, folders, files in os.walk(arguments.card):
-        folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
-        for name in sorted(files):
-            if name.lower().endswith(GAMES) and not name.startswith('.'):
-                path = os.path.join(folder, name)
-                cover = card.cover(path, os.path.relpath(path, arguments.card))
-                if cover:
-                    found[key(os.path.relpath(path, arguments.card))] = cover
-                else:
-                    missing.append(path)
-
-    # Games with the same cover share its pixels.
-    offsets, pixels, position = {}, bytearray(), 8 + 16 * len(found)
-    index = bytearray(b'CVP1' + struct.pack('>I', len(found)))
-    start = position + -position % 512
-    for value in sorted(found):
-        width, height, data = found[value]
-        if id(data) not in offsets:
-            # Inside one cluster of the card, so that it takes one read.
-            left = -(start + len(pixels)) % CLUSTER
-            pixels += bytes(left if left < len(data) else 0)
-            offsets[id(data)] = start + len(pixels)
-            pixels += data + bytes(-len(data) % 512)
-        index += struct.pack('>QIHH', value, offsets[id(data)], width, height)
-
+    found, missing = find_covers(Card(arguments.overlay + [arguments.card]), arguments.card)
+    data = write_pack(found)
     output = arguments.output or os.path.join(arguments.card, 'menu', 'covers.pack')
     with open(output + '.tmp', 'wb') as f:
-        f.write(index.ljust(start, b'\0') + pixels)
+        f.write(data)
     os.replace(output + '.tmp', output)
-    print(f'{output}: {len(found)} games, {len(offsets)} covers, {start + len(pixels)} bytes')
+    print(f'{output}: {len(found)} games, {len({pixels for _, _, pixels in found.values()})} covers, {len(data)} bytes')
     for path in missing:
         print('no cover:', path)
 

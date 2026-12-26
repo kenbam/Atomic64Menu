@@ -3,7 +3,7 @@
  * @brief What is known about every game on the card, from one file
  * @ingroup menu
  *
- * The file has a header, the games sorted by key, and the texts. All numbers are big endian.
+ * The file has a header, the games sorted by key, the facts in the same order, and the texts. All numbers are big endian.
  */
 
 #include <errno.h>
@@ -19,7 +19,8 @@
 #include "utils/hash.h"
 
 #define INDEX_FILE      "menu/library.idx"
-#define INDEX_MAGIC     (0x4C494231)    /**< "LIB1" */
+#define INDEX_MAGIC     (0x4C494232)    /**< "LIB2" */
+#define OLD_INDEX_MAGIC (0x4C494231)    /**< "LIB1" has no facts */
 #define MAX_GAMES       (8192)
 #define MAX_TEXT_SIZE   (1024 * 1024)
 #define CHUNK_SIZE      (32 * 1024)
@@ -32,9 +33,10 @@ typedef struct {
     uint32_t checksum;      /**< Of everything after the header */
 } header_t;
 
-_Static_assert(sizeof(library_game_t) == 64, "Same size as in the file");
+_Static_assert(sizeof(library_game_t) == 64 && sizeof(library_facts_t) == 16, "Same size as in the file");
 
 static library_game_t *games = NULL;    // The texts follow in the same allocation
+static const library_facts_t *facts = NULL;     // NULL if the file has none
 static const char *texts = NULL;
 static int game_count = 0;
 
@@ -49,6 +51,19 @@ static uint32_t get_checksum (const uint32_t *words, size_t count) {
         checksum = (checksum ^ words[i]) * FNV1A_32_PRIME;
     }
     return checksum;
+}
+
+static bool has_facts (const header_t *header) {
+    return header->magic == INDEX_MAGIC;
+}
+
+static size_t texts_offset (const header_t *header) {
+    return header->count * (sizeof(library_game_t) + (has_facts(header) ? sizeof(library_facts_t) : 0));
+}
+
+static bool facts_are_valid (const library_facts_t *entry, const header_t *header) {
+    return entry->genres < header->text_size && entry->publisher < header->text_size && entry->series < header->text_size
+        && entry->month <= 12 && entry->day <= 31;
 }
 
 static bool game_is_valid (const library_game_t *game, const header_t *header) {
@@ -107,7 +122,7 @@ static bool read_part (void *data, size_t size) {
 }
 
 static bool header_is_valid (const header_t *header) {
-    return header->magic == INDEX_MAGIC && header->count > 0 && header->count <= MAX_GAMES
+    return (header->magic == INDEX_MAGIC || header->magic == OLD_INDEX_MAGIC) && header->count > 0 && header->count <= MAX_GAMES
         && header->text_size > 0 && header->text_size <= MAX_TEXT_SIZE && header->text_size % sizeof(uint32_t) == 0;
 }
 
@@ -171,10 +186,15 @@ static void finish_loading (size_t size) {
     for (uint32_t i = 0; valid && i < header->count; i++) {
         valid = game_is_valid(&loading.games[i], header);
     }
+    const library_facts_t *loaded_facts = has_facts(header) ? (const library_facts_t *)&loading.games[header->count] : NULL;
+    for (uint32_t i = 0; valid && loaded_facts && i < header->count; i++) {
+        valid = facts_are_valid(&loaded_facts[i], header);
+    }
     if (valid) {
         games = loading.games;
         game_count = header->count;
-        texts = (const char *)&games[game_count];
+        facts = loaded_facts;
+        texts = (const char *)games + texts_offset(header);
         loading.games = NULL;
         name_disks();
         link_titles();
@@ -192,14 +212,14 @@ bool library_index_continue (void) {
         }
         if (loading.active) {
             loading.games = header_is_valid(&loading.header)
-                ? malloc(loading.header.count * sizeof(library_game_t) + loading.header.text_size) : NULL;
+                ? malloc(texts_offset(&loading.header) + loading.header.text_size) : NULL;
             if (!loading.games) {
                 stop_loading();
             }
         }
         return true;
     }
-    size_t size = loading.header.count * sizeof(library_game_t) + loading.header.text_size;
+    size_t size = texts_offset(&loading.header) + loading.header.text_size;
     size_t done = loading.position - sizeof(loading.header);
     size_t part = size - done < CHUNK_SIZE ? size - done : CHUNK_SIZE;
     if (!read_part((uint8_t *)loading.games + done, part)) {
@@ -217,6 +237,7 @@ void library_index_load (const char *storage_prefix) {
     free(twins);
     free(same_title);
     games = NULL;
+    facts = NULL;
     twins = NULL;
     same_title = NULL;
     game_count = 0;
@@ -240,6 +261,10 @@ int library_index_count (void) {
 
 const library_game_t *library_index_get (int game) {
     return &games[game];
+}
+
+const library_facts_t *library_index_get_facts (int game) {
+    return facts ? &facts[game] : NULL;
 }
 
 const char *library_index_text (uint32_t offset) {
@@ -273,6 +298,38 @@ int library_index_find (const char *path, uint64_t check_code) {
         }
     }
     return -1;
+}
+
+/** The first three letters are the same in all regions. */
+static bool has_one_of (const library_game_t *game, const char *codes) {
+    while (strcspn(codes, ", \t") == sizeof(game->game_code)) {
+        if (strncasecmp(game->game_code, codes, 3) == 0) {
+            return true;
+        }
+        codes += sizeof(game->game_code);
+        if (*codes++ != ',') {
+            break;
+        }
+    }
+    return false;
+}
+
+int library_index_find_code (const char *codes) {
+    int found = -1;
+    int found_score = -1;
+    for (int i = 0; i < game_count; i++) {
+        const library_game_t *game = &games[i];
+        if (game->is_disk || !has_one_of(game, codes) || library_check_is_missing(i)) {
+            continue;
+        }
+        // A hack has the code of the original, but no line about it.
+        int score = (game->hook != 0 ? 2 : 0) + (game->best == i ? 1 : 0);
+        if (score > found_score) {
+            found = i;
+            found_score = score;
+        }
+    }
+    return found;
 }
 
 static int find_twins (int game) {

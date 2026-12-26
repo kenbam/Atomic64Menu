@@ -1,0 +1,4 @@
+# Platformers in a new order each time.
+# The menu fills this one itself, by the rules below. New games show up on their own.
+#SC64_FILTER_GENRE=Platformer
+#SC64_SMART_SORT=RANDOM

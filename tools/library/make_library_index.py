@@ -3,7 +3,7 @@
 
 Writes CARD/menu/library.idx, which the Discover tab and "More like this" read.
 Run it again after adding games, or changing metadata or playlists. Files in an OVERLAY folder win over those on the card.
-Playlists in the folders Custom, Fun, History and Ranked say which games are worth suggesting.
+Playlists in the folders Playlists, Custom, Fun, History and Ranked say which games are worth suggesting.
 With -o FILE the index goes to FILE, and the card is only read.
 """
 import argparse
@@ -15,19 +15,22 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
-from make_cover_pack import GAMES, SKIP, Card, key, read_header     # noqa: E402
+from make_cover_pack import GAMES, SKIP, Card, key, name_on_card, read_header     # noqa: E402
+import text_pack                      # noqa: E402
 
 # Same as in library_index.c
-MAGIC = 0x4C494231      # "LIB1"
+MAGIC = 0x4C494232      # "LIB2"
 SIMILAR = 8
 RECORD = struct.Struct('>QQIIIIIHH4sBBBB' + 'H' * SIMILAR)
+FACTS = struct.Struct('>IIIBBH')
 HEADER = struct.Struct('>IIII')
 NONE = 0xFFFF
+MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 MENU_FILES = ('sc64menu.n64', 'n64flashcartmenu.n64')
 DISKS = ('.ndd', '.d64')
 DISK_CODE_OFFSET = 0x43670
-CURATED = ('custom', 'fun', 'history', 'ranked')    # Other playlists list everything of a kind
+CURATED = ('playlists', 'custom', 'fun', 'history', 'ranked')    # Other playlists list everything of a kind
 HACKS = ('aftermarket', 'hacks', 'homebrew')        # These share the game code of another game
 VAGUE = {'Driving', 'General', 'Miscellaneous', 'Traditional', 'Individual', 'Team', 'Alternative', '2D', '3D', 'Sim', 'Other'}
 SERIES_SCORE, LIST_SCORE, PLAYERS_SCORE, DEVELOPER_SCORE, SIMILAR_MINIMUM = 12, 0.4, 1, 1, 3
@@ -35,7 +38,7 @@ SERIES_SCORE, LIST_SCORE, PLAYERS_SCORE, DEVELOPER_SCORE, SIMILAR_MINIMUM = 12, 
 
 class Game:
     def __init__(self, card, root, relative):
-        self.path = relative.replace(os.sep, '/')
+        self.path = name_on_card(relative)
         folder, name = os.path.split(self.path)
         self.stem = os.path.splitext(name)[0]
         self.disk = name.lower().endswith(DISKS)
@@ -52,18 +55,20 @@ class Game:
             self.code, title, self.check_code = read_header(full)
 
         own = 'menu/metadata/rom/' + self.check_code
-        meta = read_meta(card, own) if card.find(own + '/metadata.ini') else {}
+        meta = {**parse_meta(card.texts.get(int(self.check_code, 16), {})), **read_meta(card, own)}
         if not meta and not self.homebrew():
-            meta = read_meta(card, card.directory(self.code, title))
+            meta = {**parse_meta(text_pack.find(card.texts, self.code)), **read_meta(card, card.directory(self.code, title))}
         self.known = bool(meta)
         plain = re.sub(r'\s+', ' ', re.sub(r'\([^)]*\)|\[[^]]*\]', '', self.stem).replace('_', ' ')).strip() or self.stem
         self.title = plain if self.hack else meta.get('name') or plain
         self.hook = '' if self.hack else meta.get('short-desc', '')
         self.developer = '' if self.hack else meta.get('developer') or meta.get('author', '')
+        self.publisher = '' if self.hack else meta.get('author') or meta.get('publisher', '')
         self.series = meta.get('series', '')
         self.genres = list(dict.fromkeys(g.strip() for g in meta.get('genre', '').split(',') if g.strip()))
         year = re.search(r'(19|20)\d\d', meta.get('release-year') or meta.get('release-date', ''))
         self.year = int(year.group()) if year and not self.hack else 0
+        self.month_day = read_month_day(meta.get('release-date', '')) if not self.hack else (0, 0)
         players = [int(n) for n in re.findall(r'\d+', meta.get('players', ''))]
         self.players = (min(players), min(max(players), 255)) if players and max(players) else (0, 0)
         self.lists = set()
@@ -103,19 +108,44 @@ class Game:
         return {'g ' + g for g in self.genres} | {'l ' + name for name in self.lists}
 
 
+def read_month_day(date):
+    """Nov 30, 1999 or 30 November 1999 or 1999-11-30. The parts that are not there are 0."""
+    if iso := re.match(r'(?:19|20)\d\d-(\d\d?)(?:-(\d\d?))?$', date.strip()):
+        month, day = int(iso[1]), int(iso[2] or 0)
+    else:
+        name = re.search(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b', date, re.I)
+        month = MONTHS.index(name[1].lower()) + 1 if name else 0
+        number = re.search(r'\b(\d\d?)(?:st|nd|rd|th)?\b', date)
+        day = int(number[1]) if name and number else 0
+    return (month, day if day <= 31 else 0) if 1 <= month <= 12 else (0, 0)
+
+
+def parse_meta(texts):
+    values, section = {}, ''
+    for line in texts.get(text_pack.INI, '').splitlines():
+        line = line.strip()
+        if line.startswith('['):
+            section = line
+        elif section == '[meta]' and '=' in line:
+            name, value = line.split('=', 1)
+            values[name.strip()] = value.strip()
+    return values
+
+
+def read_texts(card):
+    path = card.find('menu/texts.pack')
+    if not path:
+        return {}
+    with open(path, 'rb') as f:
+        return text_pack.read_pack(f.read())
+
+
 def read_meta(card, directory):
     path = card.find(directory + '/metadata.ini') if directory else None
-    values, section = {}, ''
-    if path:
-        with open(path, encoding='utf-8-sig', errors='replace') as f:
-            for line in f:
-                line = line.strip()
-                if line.startswith('['):
-                    section = line
-                elif section == '[meta]' and '=' in line:
-                    name, value = line.split('=', 1)
-                    values[name.strip()] = value.strip()
-    return values
+    if not path:
+        return {}
+    with open(path, encoding='utf-8-sig', errors='replace') as f:
+        return parse_meta({text_pack.INI: f.read()})
 
 
 def find_games(card, root):
@@ -140,7 +170,7 @@ def find_versions(games):
 
 
 def read_playlists(card):
-    """Returns the paths in each playlist of the curated folders."""
+    """Returns the keys of the paths and the game codes in each playlist of the curated folders."""
     names = {}
     for root in card.roots:
         for folder in sorted(os.listdir(root)):
@@ -153,7 +183,9 @@ def read_playlists(card):
     for name, path in names.items():
         with open(path, encoding='utf-8-sig', errors='replace') as f:
             lines = [line.strip().replace('\\', '/') for line in f]
-        lists[name] = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
+        keys = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
+        codes = [re.match(r'#SC64_GAME=((?:\w{4},)*\w{4})(?!\S)', line, re.I) for line in lines]
+        lists[name] = keys, {code[:3].upper() for match in codes if match for code in match[1].split(',')}
     return lists
 
 
@@ -191,7 +223,7 @@ def write_index(games, similar):
         return offsets[value]
 
     position = {id(g): i for i, g in enumerate(games)}
-    records = bytearray()
+    records, facts = bytearray(), bytearray()
     for game, others in zip(games, similar):
         indexes = [position[id(o)] for o in others]
         records += RECORD.pack(
@@ -199,8 +231,9 @@ def write_index(games, similar):
             text(game.path), text(game.title), text(game.hook), text(game.shown_genres()), text(game.developer),
             game.year, position[id(game.best)], game.code.encode('latin1'), *game.players, game.suggest, game.disk,
             *indexes, *[NONE] * (SIMILAR - len(indexes)))
+        facts += FACTS.pack(text(','.join(game.genres)), text(game.publisher), text(game.series), *game.month_day, 0)
     strings.extend(bytes(-len(strings) % 4 or 4))
-    body = bytes(records + strings)
+    body = bytes(records + facts + strings)
     checksum = 0x811C9DC5
     for word, in struct.iter_unpack('>I', body):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
@@ -209,11 +242,13 @@ def write_index(games, similar):
 
 def build(card_root, overlays):
     card = Card(overlays + [card_root])
+    card.texts = read_texts(card)
     games = sorted(find_games(card, card_root), key=lambda g: key(g.path))
     versions_of = {id(game): versions for versions in find_versions(games) for game in versions}
 
     by_key = {key(game.path): game for game in games}
-    for name, paths in read_playlists(card).items():
+    for name, (paths, codes) in read_playlists(card).items():
+        paths = paths | {key(game.path) for game in games if game.code[:3] in codes and not game.hack and not game.disk}
         for path in paths & by_key.keys():
             for version in versions_of[id(by_key[path])]:
                 version.lists.add(name)

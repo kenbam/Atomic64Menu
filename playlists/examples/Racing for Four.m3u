@@ -1,0 +1,6 @@
+# Racing games for four players.
+# The menu fills this one itself, by the rules below. New games show up on their own.
+#SC64_FILTER_GENRE=Racing
+#SC64_FILTER_PLAYERS=>=4
+#SC64_SMART_SORT=TITLE
+#SC64_VIEW=GRID
