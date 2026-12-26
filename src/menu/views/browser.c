@@ -24,6 +24,7 @@
 #include "../library_index.h"
 #include "../library_roll.h"
 #include "../look.h"
+#include "../manuals.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
@@ -2281,7 +2282,27 @@ static void toggle_favorite(menu_t *menu, void *arg) {
     }
 }
 
-#define FILE_MENU_ROWS  (8)
+/** Returns NULL if the selected game has no manual. */
+static path_t *find_manual (menu_t *menu, const char *rom_path) {
+    const library_game_t *game = menu->browser.entry->game >= 0 ? library_index_get(menu->browser.entry->game) : NULL;
+    char code[4] = "    ";
+    uint8_t version;
+    if (game) {
+        memcpy(code, game->game_code, sizeof(code));
+    } else {
+        rom_info_read_code(rom_path, code, &version);
+    }
+    return manuals_find(rom_path, code);
+}
+
+static void read_manual (menu_t *menu, void *arg) {
+    char path[512];
+    if (get_game_path(menu, menu->browser.selected, path, sizeof(path))) {
+        view_manual_viewer_open(menu, find_manual(menu, path));
+    }
+}
+
+#define FILE_MENU_ROWS  (9)
 static component_context_menu_t file_menu = {
     .row_selected = -1,
     .list = { [FILE_MENU_ROWS] = COMPONENT_CONTEXT_MENU_LIST_END },
@@ -2376,6 +2397,11 @@ static void open_file_menu (menu_t *menu) {
         add_row("Extract", extract_entry, NULL);
     } else if (!browser_picker_is_active(menu) && get_game_path(menu, menu->browser.selected, path, sizeof(path))) {
         add_row(favorites_has(menu, path) ? "Remove from favorites" : "Add to favorites", toggle_favorite, NULL);
+        path_t *manual = find_manual(menu, path);
+        if (manual) {
+            add_row("Read the manual", read_manual, NULL);
+            path_free(manual);
+        }
     }
     add_row("Sort ▶", NULL, &sort_context_menu);
     if (!browser_picker_is_active(menu)) {
