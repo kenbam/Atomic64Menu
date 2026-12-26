@@ -26,7 +26,8 @@
 #define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
 #define COVER_BYTES         (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
-#define OTHER_BYTES         (KiB(160))      // Free even after the covers on the screen
+#define OTHER_BYTES         (KiB(160))      // With less, other things make room for a cover
+#define FREE_BYTES_MIN      (KiB(96))       // With less, no cover is loaded
 #define NO_COVER            (1)
 
 typedef struct {
@@ -134,7 +135,7 @@ surface_t *look_cover (int game) {
 }
 
 bool look_covers_are_loading (void) {
-    return wanted >= 0;
+    return wanted >= 0 && !cover_pack_is_unreadable();
 }
 
 static void load_cover (int game) {
@@ -171,6 +172,9 @@ static void load_cover (int game) {
                 return;
             }
             view_load_rom_free_prepared();
+            if (!memory_is_free(COVER_BYTES + FREE_BYTES_MIN)) {
+                return;
+            }
         }
     }
     // The read goes on while the next frame is drawn.

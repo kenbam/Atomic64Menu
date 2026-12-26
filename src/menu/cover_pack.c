@@ -64,6 +64,11 @@ void cover_pack_open (const char *storage_prefix) {
     }
 }
 
+static void note_error (void) {
+    errors += errors <= MAX_ERRORS ? 1 : 0;
+    failed_at = get_ticks_us();
+}
+
 /** Returns false if the file is missing or too short, then trying again is useless. */
 static bool note_failure (void) {
     bool is_error = file ? !feof(file) : errno != ENOENT;
@@ -73,8 +78,7 @@ static bool note_failure (void) {
         file = NULL;
     }
     if (is_error) {
-        errors += errors <= MAX_ERRORS ? 1 : 0;
-        failed_at = get_ticks_us();
+        note_error();
     }
     return is_error;
 }
@@ -85,6 +89,10 @@ bool cover_pack_is_waiting (void) {
 
 bool cover_pack_is_missing (void) {
     return missing;
+}
+
+bool cover_pack_is_unreadable (void) {
+    return errors > MAX_ERRORS;
 }
 
 static bool is_too_early (int error_count, uint64_t last_error) {
@@ -134,13 +142,15 @@ static bool open_pack (void) {
             }
             covers = malloc(header.count * sizeof(*covers));
             if (!covers) {
-                // Try again when there is memory.
+                // There may be memory for it later.
                 fclose(file);
                 file = NULL;
+                note_error();
                 return false;
             }
             if (fread(covers, sizeof(*covers), header.count, file) == header.count) {
                 cover_count = header.count;
+                errors = 0;
                 start_background_load();
                 return true;
             }
