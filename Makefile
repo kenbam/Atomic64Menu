@@ -58,6 +58,7 @@ SRCS = \
 	menu/datel_codes.c \
 	menu/disk_pairing.c \
 	menu/disk_info.c \
+	menu/disk_match.c \
 	menu/fonts.c \
 	menu/hdmi.c \
 	menu/menu.c \
