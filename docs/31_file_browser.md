@@ -56,6 +56,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
         - **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off. `L` picks others.
         - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
         - **Forgotten favorites**: your favorites, and games with more than half an hour of playtime, that you have not played for two months.
+    - `R` adds the game to the favorites or removes it, except in **Tonight**.
     - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
     - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
     - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file. Games that are no longer on the card are not suggested.

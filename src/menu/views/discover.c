@@ -11,6 +11,7 @@
 #include "../browser_grid.h"
 #include "../cover_pack.h"
 #include "../discover_shelves.h"
+#include "../favorites.h"
 #include "../fonts.h"
 #include "../library_check.h"
 #include "../library_index.h"
@@ -76,6 +77,12 @@ static int missing_count = 0;       // When the rows were filled
 static slot_t slots[COVER_SLOTS];
 static uint32_t frame = 0;
 
+
+static path_t *get_path (menu_t *menu, int game) {
+    path_t *path = path_init(menu->storage_prefix, "/");
+    path_push(path, library_index_text(library_index_get(game)->path));
+    return path;
+}
 
 static row_t *selected_row (void) {
     page_t *page = &pages[current_page];
@@ -310,8 +317,7 @@ static bool prepare_covers (menu_t *menu) {
 
 void discover_open_game (menu_t *menu, int game) {
     const library_game_t *info = library_index_get(game);
-    path_t *path = path_init(menu->storage_prefix, "/");
-    path_push(path, library_index_text(info->path));
+    path_t *path = get_path(menu, game);
     if (file_is_missing(path_get(path))) {
         library_check_set_missing(path_get(path));
         path_free(path);
@@ -400,6 +406,10 @@ static bool process (menu_t *menu) {
         menu->settings.tonight_players = tonight_players;
         players_changed = true;
         sound_play_effect(SFX_SETTING);
+    } else if (menu->actions.options && selected_game() >= 0) {
+        path_t *path = get_path(menu, selected_game());
+        favorites_toggle(menu, path_get(path));
+        path_free(path);
     } else if ((row->kind == ROW_TONIGHT || row->kind == ROW_NOT_PLAYED) && menu->actions.lz_context) {
         row->selected = 0;
         shuffle_row(menu, row->kind);
@@ -452,12 +462,14 @@ static void draw_line (int y, menu_font_style_t style, const char *text, const c
 /** Three lines about the selected game. */
 static void draw_info (menu_t *menu, int game) {
     const library_game_t *info = library_index_get(game);
-    char facts[32] = "";
-    int length = 0;
-    if (info->players_max == 1) {
-        length = snprintf(facts, sizeof(facts), "1 player");
-    } else if (info->players_max > 1) {
-        length = snprintf(facts, sizeof(facts), "%d-%d players", info->players_min, info->players_max);
+    path_t *path = get_path(menu, game);
+    char facts[48] = "";
+    int length = favorites_has(menu, path_get(path)) ? snprintf(facts, sizeof(facts), "Favorite") : 0;
+    path_free(path);
+    if (info->players_max > 0) {
+        length += snprintf(facts + length, sizeof(facts) - length, "%s", length ? ", " : "");
+        length += info->players_max == 1 ? snprintf(facts + length, sizeof(facts) - length, "1 player")
+            : snprintf(facts + length, sizeof(facts) - length, "%d-%d players", info->players_min, info->players_max);
     }
     if (info->year) {
         snprintf(facts + length, sizeof(facts) - length, "%s%d", length ? ", " : "", info->year);
@@ -520,7 +532,7 @@ static void draw_actions (void) {
         "%s%s\nB: Back%s",
         selected_game() >= 0 ? "A: Open" : "",
         current_page > 0 ? "" : selected_game() >= 0 ? " | C◀ ▶: Tabs" : "C◀ ▶: Tabs",
-        tonight ? " | R: Players" : ""
+        tonight ? " | R: Players" : selected_game() >= 0 ? " | R: Favorite" : ""
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
@@ -569,8 +581,7 @@ static void prepare_page (menu_t *menu) {
         view_load_rom_prepare_selected(menu, NULL);
         return;
     }
-    path_t *path = path_init(menu->storage_prefix, "/");
-    path_push(path, library_index_text(library_index_get(game)->path));
+    path_t *path = get_path(menu, game);
     view_load_rom_prepare_selected(menu, path_get(path));
     path_free(path);
 }
