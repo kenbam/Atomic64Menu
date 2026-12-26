@@ -53,6 +53,7 @@ built from latest commit on main branch.
 	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.
 	- The page of a game says which virtual pak it uses.
 	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
+	- New Controller Pak backups go to `menu/pak_backups`. The ones in `cpak_saves` stay there and are still in the list.
 	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
 
 - **Fixes**

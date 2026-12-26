@@ -19,6 +19,7 @@
 #include "views.h"
 
 typedef struct {
+    const char *folder;
     char *name;
     bool is_note;
 } backup_t;
@@ -47,7 +48,7 @@ static void add_backups (const char *directory, bool notes) {
         }
         char *name = strdup(info.d_name);
         if (name) {
-            backups[count++] = (backup_t) { .name = name, .is_note = notes };
+            backups[count++] = (backup_t) { .folder = directory, .name = name, .is_note = notes };
         }
     }
 }
@@ -78,7 +79,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_CONTROLLER_PAK;
     } else if (menu->actions.enter && count > 0) {
         const backup_t *backup = &backups[selected];
-        path_t *path = path_create(backup->is_note ? pak_backup_notes_directory() : pak_backup_directory());
+        path_t *path = path_create(backup->folder);
         path_push(path, backup->name);
         pak_file_open(menu, path_get(path), NULL, MENU_MODE_PAK_BACKUPS);
         path_free(path);
@@ -103,8 +104,11 @@ static void draw (surface_t *d) {
 }
 
 void view_pak_backups_init (menu_t *menu) {
-    add_backups(pak_backup_directory(), false);
-    add_backups(pak_backup_notes_directory(), true);
+    bool of_notes;
+    const char *folder;
+    for (int i = 0; (folder = pak_backup_get_folder(i, &of_notes)) != NULL; i++) {
+        add_backups(folder, of_notes);
+    }
     if (count > 0) {
         qsort(backups, count, sizeof(backup_t), compare_backups);
     }

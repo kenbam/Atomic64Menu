@@ -205,7 +205,7 @@ static void test_card_errors (void) {
     CHECK(finish() == PAK_OK && launch() == PAK_OK);
     memset(sim[0].data + 32, 0x99, BANK - 32);
     CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
-    CHECK(!file_is_missing("./cpak_saves/Pak damaged by a game.pak"));
+    CHECK(!file_is_missing("./menu/pak_backups/Pak damaged by a game.pak"));
 }
 
 static void test_give_up (void) {
@@ -227,11 +227,11 @@ static void test_give_up (void) {
 static int count_own_backups (void) {
     int kept = 0;
     dir_t info;
-    for (int result = dir_findfirst("./cpak_saves", &info); result == 0; result = dir_findnext("./cpak_saves", &info)) {
+    for (int result = dir_findfirst("./menu/pak_backups", &info); result == 0; result = dir_findnext("./menu/pak_backups", &info)) {
         char path[600];
         uint8_t *data;
         int banks;
-        snprintf(path, sizeof(path), "./cpak_saves/%s", info.d_name);
+        snprintf(path, sizeof(path), "./menu/pak_backups/%s", info.d_name);
         if (strstr(info.d_name, "own saves") && pak_file_load(path, &data, &banks) == PAK_OK) {
             kept += memcmp(data, own, BANK) == 0;
             free(data);
@@ -253,7 +253,7 @@ static void test_lost_session (void) {
     // The file is gone: the player's own saves move to the other backups.
     start_over(1);
     CHECK(launch() == PAK_OK && remove(SESSION) == 0);
-    remove("./cpak_saves/Pak own saves.pak");
+    remove("./menu/pak_backups/Pak own saves.pak");
     CHECK(launch() == PAK_OK);
     CHECK(count_own_backups() > 0 && finish() == PAK_OK);
 
