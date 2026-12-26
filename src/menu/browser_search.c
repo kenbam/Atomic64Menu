@@ -419,7 +419,7 @@ static void process_keyboard(menu_t *menu);
 static bool process_results(menu_t *menu) {
     int steps = menu->actions.go_fast ? 10 : 1;
     if (menu->actions.enter && left_at && ui_clock_ticks() - left_at < DOUBLE_TICKS) {
-        return false;       // The second one of a double letter
+        return true;        // The second one of a double letter
     }
     if (menu->actions.enter) {
         return open_result(menu);
