@@ -352,7 +352,7 @@ $(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_N
 $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 # src/flashcart/sector_cache.c and flashcart.c
-$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
 

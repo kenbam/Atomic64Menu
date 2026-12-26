@@ -27,7 +27,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
   Work that writes one block per frame and can wait asks `sound_allows_card_work` first, and writes 8 KB at most.
-  Only a thumbnail is written in one go. `directory_create` fills the buffer first, because FatFs clears a new folder one sector at a time.
+  Only a thumbnail is written in one go. New folders are made with
+  `sector_cache_make_directory`, because `f_mkdir` clears them one sector at a time.
 - **What `sound_poll` waits for.** `mixer_poll` uses the high priority queue of the RSP and waits for it. The RSP can't switch while a drawing
   command waits for the RDP, so the CPU waits for the drawing: 3 ms per frame in a held scroll, and up to 7 ms in one call. The sound is often blamed for
   a slow picture. Handing over the mix and collecting it in the next frame saves 1.5 ms of CPU time per frame, but then the RSP may

@@ -76,6 +76,18 @@ static bool step_held = false;
 
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
+DRESULT __real_disk_ioctl (BYTE drive, BYTE command, void *buffer);
+
+// Empty sectors in a row that are not on the card yet, see sector_cache_make_directory()
+static struct {
+    bool collecting;
+    bool failed;
+    BYTE drive;
+    LBA_t first;
+    UINT count;
+} empty;
+
+static DRESULT write_collected (void);
 
 #ifdef FEATURE_PERF_TRACE
 sector_cache_times_t sector_cache_times;
@@ -367,6 +379,9 @@ static void note_result (BYTE drive, DRESULT result) {
 }
 
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    if (write_collected() != RES_OK) {
+        return RES_ERROR;
+    }
     DRESULT result = read_sectors(drive, buffer, sector, count);
     // Neither the SC64 nor libcart tries again after a CRC error.
     for (int i = 1; result == RES_ERROR && i < READ_ATTEMPTS; i++) {
@@ -417,7 +432,7 @@ static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
     return __real_disk_write(drive, buffer, sector, count);
 }
 
-DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+static DRESULT write_through (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     background_read_make_way();
     background_load_card_written(sector, count);
     DRESULT result = write_sectors(drive, buffer, sector, count);
@@ -448,4 +463,66 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
     }
     call_step();
     return result;
+}
+
+static bool is_empty (const BYTE *buffer) {
+    for (int i = 0; i < FF_MAX_SS; i++) {
+        if (buffer[i] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static DRESULT write_collected (void) {
+    if (empty.count == 0) {
+        return RES_OK;
+    }
+    UINT left = empty.count;
+    empty.count = 0;
+    memset(command_data, 0, sizeof(command_data));
+    while (left > 0) {
+        UINT length = left < COMMAND_SECTORS ? left : COMMAND_SECTORS;
+        if (write_through(empty.drive, command_data, empty.first, length) != RES_OK) {
+            empty.failed = true;
+            return RES_ERROR;
+        }
+        empty.first += length;
+        left -= length;
+    }
+    return RES_OK;
+}
+
+DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+    bool collect = empty.collecting && count == 1 && is_empty(buffer);
+    if (collect && empty.count > 0 && drive == empty.drive && sector == empty.first + empty.count) {
+        empty.count++;
+        return RES_OK;
+    }
+    if (write_collected() != RES_OK) {
+        return RES_ERROR;
+    }
+    if (collect) {
+        empty.drive = drive;
+        empty.first = sector;
+        empty.count = 1;
+        return RES_OK;
+    }
+    return write_through(drive, buffer, sector, count);
+}
+
+DRESULT __wrap_disk_ioctl (BYTE drive, BYTE command, void *buffer) {
+    if (command == CTRL_SYNC && write_collected() != RES_OK) {
+        return RES_ERROR;
+    }
+    return __real_disk_ioctl(drive, command, buffer);
+}
+
+bool sector_cache_make_directory (const char *path) {
+    empty.failed = false;
+    empty.collecting = true;
+    FRESULT result = f_mkdir(path);
+    empty.collecting = false;
+    write_collected();
+    return !empty.failed && (result == FR_OK || result == FR_EXIST);
 }
