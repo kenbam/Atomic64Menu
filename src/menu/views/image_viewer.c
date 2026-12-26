@@ -3,6 +3,7 @@
 #include "../sound.h"
 #include "../ui_components/constants.h"
 
+#include "../look.h"
 #include "../native_image.h"
 #include "../png_decoder.h"
 #include "utils/fs.h"
@@ -14,7 +15,7 @@
 
 
 static bool show_message;
-static bool image_waiting;          // Until the decoder is done with a cover
+static bool image_waiting;          // Until the decoder is done with a cover, or there is more memory
 static bool image_loading;
 static bool image_set_as_background;
 static surface_t *image;
@@ -29,6 +30,16 @@ static char *convert_error_message (png_err_t err) {
     }
 }
 
+/** Try again with the memory of the covers and the look. */
+static void decoder_failed (menu_t *menu, png_err_t err) {
+    if (err == PNG_ERR_OUT_OF_MEM && look_make_room()) {
+        image_waiting = true;
+        return;
+    }
+    look_made_room();
+    menu_show_error(menu, convert_error_message(err));
+}
+
 static void image_callback (png_err_t err, surface_t *decoded_image, void *callback_data) {
     menu_t *menu = (menu_t *) (callback_data);
 
@@ -36,7 +47,7 @@ static void image_callback (png_err_t err, surface_t *decoded_image, void *callb
     image = decoded_image;
 
     if (err != PNG_OK) {
-        menu_show_error(menu, convert_error_message(err));
+        decoder_failed(menu, err);
     }
 }
 
@@ -105,7 +116,7 @@ static void start_decoder (menu_t *menu) {
     if (err == PNG_OK) {
         image_loading = true;
     } else {
-        menu_show_error(menu, convert_error_message(err));
+        decoder_failed(menu, err);
     }
 }
 
@@ -127,6 +138,7 @@ static void deinit (menu_t *menu) {
             free(image);
         }
     }
+    look_made_room();
 }
 
 
