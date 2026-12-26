@@ -65,6 +65,7 @@ static bool read_only = false;
 
 DSTATUS __real_disk_initialize (BYTE drive);
 static void (*on_access) (void) = NULL;
+static bool step_held = false;
 
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
@@ -264,6 +265,16 @@ void sector_cache_on_access (void (*step) (void)) {
     on_access = step;
 }
 
+void sector_cache_hold_step (bool hold) {
+    step_held = hold;
+}
+
+static void call_step (void) {
+    if (on_access && !step_held) {
+        on_access();
+    }
+}
+
 static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     // ROM files are read straight into the memory of the cartridge.
     bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
@@ -302,9 +313,7 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
         wait_ms(RETRY_DELAY_MS);
         result = read_sectors(drive, buffer, sector, count);
     }
-    if (on_access) {
-        on_access();
-    }
+    call_step();
     return result;
 }
 
@@ -351,8 +360,6 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
             (end - start) * FF_MAX_SS
         );
     }
-    if (on_access) {
-        on_access();
-    }
+    call_step();
     return result;
 }

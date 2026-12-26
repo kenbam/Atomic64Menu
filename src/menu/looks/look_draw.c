@@ -441,8 +441,11 @@ void look_box (const surface_t *cover, color_t color, float x, float y, float wi
     float height = width * 0.72f;
     if (cover) {
         it.cover = *cover;
-        const uint32_t *middle = UncachedAddr((uint8_t *)cover->buffer + ((cover->height / 2) * cover->stride));
-        it.pixels = middle[4] ^ (middle[9] * 31) ^ (middle[14] * 961);
+        const uint16_t *middle = UncachedAddr((uint8_t *)cover->buffer + ((cover->height / 2) * cover->stride));
+        // Each line starts at an even address, but not always at a multiple of 4.
+        for (int i = 8; i < 30 && i < cover->width; i++) {
+            it.pixels = (it.pixels * 31) + middle[i];
+        }
         height = width * cover->height / cover->width;
     }
     it.color = color;
