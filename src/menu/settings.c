@@ -173,7 +173,10 @@ void settings_save_soon (void) {
     last_change_us = get_ticks_us();
 }
 
-void settings_poll (settings_t *settings, bool now) {
+void settings_poll (settings_t *settings, bool busy, bool now) {
+    if (busy) {
+        last_change_us = get_ticks_us();
+    }
     if (save_pending && (now || get_ticks_us() - last_change_us > SAVE_DELAY_US)) {
         settings_save(settings);
     }

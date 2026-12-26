@@ -274,7 +274,7 @@ void browser_grid_toggle(menu_t *menu) {
         playlist_mode = !playlist_mode;
     } else {
         menu->settings.grid_view = !menu->settings.grid_view;
-        settings_save(&menu->settings);
+        settings_save_soon();
     }
     browser_grid_clear();
 }
