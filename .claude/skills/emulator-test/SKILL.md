@@ -50,6 +50,12 @@ One command per line. Times are in fields, 60 per second.
 The image is never changed, writes stay in memory. `copy_card.py D: B:/card.img` copies a real card
 on Windows, without writing to it. ROMs are cut short, so games can be opened but not started.
 
+## Every game of a card
+
+`library_test.py MENU_ROM OUT_DIR CARD_FOLDER` starts each ROM through the menu, compares the cartridge memory with the
+file and takes pictures. `--mods` starts mods instead, `--clips` records previews. It takes hours and continues where it stopped.
+A game that shows one plain color may just be slow to start: look at its pictures before calling it broken.
+
 ## Limits
 
 - Real cards stall. `RIG_SD_SPIKE_EVERY=3 RIG_SD_SPIKE_US=20000` is close to a slow one.

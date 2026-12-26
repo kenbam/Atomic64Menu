@@ -40,6 +40,10 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - A sibling text file named like the playlist with an underscore prefix, for example `_My Playlist.txt` next to `My Playlist.m3u`, appears as the first text entry when the playlist is opened.
     - When a playlist sets appearance overrides, those changes apply only while that playlist is open.
 
+7. **Showing covers**:
+    - Hold `Z` and press `C-Left` to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice.
+    - The grid is fast when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the grid still works, but it reads each ROM and image separately.
+
 ### Tips
 
 - Make sure you regularly back up important files from the SD Card to your computer to avoid accidental loss.

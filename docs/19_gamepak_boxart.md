@@ -37,6 +37,9 @@ i.e. for GoldenEye, this would be `sd:/menu/metadata/N/G/E/boxart_front.png`.
 ROMs that use the ["Advanced Homebrew ROM Header"](https://n64brew.dev/wiki/ROM_Header) Game ID (`xEDx`) are matched using the "Game Title" (not the Game Code):
 e.g. `sd:/menu/metadata/homebrew/{game title}/boxart_front.png`
 
+A hack or conversion often has the Game Code of another game. Give it its own images and texts in a folder named after the check code in the ROM information, which the menu looks for first:
+e.g. `sd:/menu/metadata/rom/D68CEFC00B81D955/boxart_front.png`
+
 Optional native sidecars can live beside any of these art files:
 - `boxart_front.png.nimg`
 - `boxart_back.png.nimg`
@@ -53,8 +56,8 @@ The `.png` file itself is not strictly required if the matching `.png.nimg` file
 
 **Warning**: Excluding the region ID may show a box art of the wrong region.
 
-#### Itterating through game art images
-When added, extra images will be used if available to itterate:
+#### Iterating through game art images
+When added, extra images will be used if available in this order:
 - `boxart_back.png`
 - `boxart_top.png`
 - `boxart_bottom.png`
