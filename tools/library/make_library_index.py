@@ -222,8 +222,9 @@ def build(card_root, overlays):
         best = min(versions, key=Game.preference)
         for game in versions:
             game.best = best
-            # How likely a game is suggested. 0 is never: unknown files, and games in Japanese that nobody recommends.
-            game.suggest = min(255, 4 + 12 * len(game.lists)) if game.lists or (game.known and best.readable()) else 0
+            # How likely a game is suggested. 0 is never: unknown files, and games in Japanese that fewer than two lists name.
+            wanted = game.lists or game.known if best.readable() else len(game.lists) > 1
+            game.suggest = min(255, 4 + 12 * len(game.lists)) if wanted else 0
     best = [game for game in games if game.best is game]
     return games, find_similar(games, best)
 
