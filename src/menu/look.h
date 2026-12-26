@@ -123,6 +123,9 @@ void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
 bool look_has_selection (void);         /**< Or rows are marked with a plain color */
+#define LOOK_KEYS_HEIGHT    (20)
+/** @brief Draw the controls of a dialog, "A: Delete   B: Cancel", in the middle of `width`. Returns how wide they are. */
+int look_draw_keys (const char *text, int x, int y, int width, bool measure);
 /** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);

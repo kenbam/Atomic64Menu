@@ -562,12 +562,14 @@ typedef struct {
 
 static void draw_page (const void *arg, const area_t *part) {
     page_t it = *(const page_t *)arg;
-    // Copy mode can't scale, it leaves black lines between the strips.
-    if (it.scale == 1.0f) {
+    // Copy mode can't scale, and it hangs the RDP when the scissor cuts off the left side.
+    if (it.scale == 1.0f && part->x0 <= (int)it.x) {
         rdpq_set_mode_copy(false);
     } else {
         rdpq_set_mode_standard();
-        rdpq_mode_filter(FILTER_BILINEAR);
+        if (it.scale != 1.0f) {
+            rdpq_mode_filter(FILTER_BILINEAR);
+        }
     }
     draw_region(it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
 }
