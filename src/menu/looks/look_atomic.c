@@ -347,8 +347,9 @@ static color_t pick_color (int game, const char *name, bool has_cover, color_t c
 }
 
 static void want_color (const look_art_t *art, float x) {
-    // Its cover is still being read.
     if (!art->cover && is_same(art->color, RGBA32(96, 100, 116, 255))) {
+        // Its cover is still being read. The color of the last game isn't wanted any more.
+        shell.wanted = shell.to;
         return;
     }
     color_t color = pick_color(art->game, art->name, art->cover != NULL, art->color);
