@@ -51,6 +51,11 @@ def texts(game):
     return {text_pack.INI: '\n'.join(lines), **{TEXTS[text][1]: game[text] for text in found}}
 
 
+def key_of(code):
+    """Of a game code, or of the check code of one exact ROM."""
+    return int(code, 16) if len(code) == 16 else text_pack.code_key(code)
+
+
 def pack(games):
     """The file for all games, so that a game that is added later has its texts already."""
-    return text_pack.write_pack({text_pack.code_key(code): texts(game) for code, game in games.by_code.items()}, text_pack.FROM_SETUP)
+    return text_pack.write_pack({key_of(code): texts(game) for code, game in games.by_code.items()}, text_pack.FROM_SETUP)

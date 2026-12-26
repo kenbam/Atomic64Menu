@@ -6,18 +6,22 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import setup_card                                       # noqa: E402
+import games                                            # noqa: E402
+import make_games_file                                  # noqa: E402
 import text_pack                                        # noqa: E402
 from card import ALLOWED, SetupCard                     # noqa: E402
 from make_cover_pack import key, read_pack              # noqa: E402
 from make_games_file import group, read_game, write_json    # noqa: E402
 from pictures import write_png                          # noqa: E402
 
+ALL_GAMES = games.Games      # Test puts others in its place
 KART = {'name': 'Kart', 'publisher': 'Nintendo', 'developer': 'Nintendo', 'year': 1996, 'players': '1-4', 'genre': 'Racing',
         'hook': 'Go fast.', 'description': 'Karts go around a track.', 'trivia': '- One.\n- Two.', 'date': 'Dec 14, 1996'}
 GAMES = [{'codes': {'NKTE': {}, 'NKTJ': {'year': 1997}}, **KART},
@@ -129,7 +133,12 @@ def test_second_run(test):
     text = test.run('--pictures', test.pictures)
     assert read(test.path('menu/metadata/N/K/T/E/hook.txt')) == b'My own words.\n' and 'menu/metadata/N/K/T/E/boxart_front.png' in text
     assert read(test.path('Playlists/Couch Party Night.m3u')) == b'/kart.z64\n' and not os.path.exists(test.path('Playlists/Start Here.m3u'))
-    assert key('later.z64') in read_pack(read(test.path('menu/covers.pack')))
+    covers = read(test.path('menu/covers.pack'))
+    assert key('later.z64') in read_pack(covers)
+    write(test.path('menu/metadata/rom/0000000000000007/hook.txt'), b'Only a text for this ROM.\n')
+    test.run('--pictures', test.pictures)
+    assert read(test.path('menu/covers.pack')) == covers
+    shutil.rmtree(test.path('menu/metadata/rom'))
 
     # Texts that somebody else packed stay, until the user deletes the file.
     ours, packed = read(test.path('menu/texts.pack')), text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Packed.'}})
@@ -219,6 +228,13 @@ def test_games_file(test, root):
             write(f'{root}/texts/{code}/{name}', text.encode())
         found[code] = read_game(f'{root}/texts/{code}')
     assert json.loads(write_json(group(found))) == GAMES
+
+    # A folder for one exact ROM is packed with its check code.
+    for folder in ('N/K/T/E', 'rom/00000000AABBCCDD'):
+        write(f'{root}/finished/{folder}/metadata.ini', b'[meta]\nname=' + folder.encode() + b'\n')
+    subprocess.run([sys.executable, make_games_file.__file__, f'{root}/finished', f'{root}/finished.json'], check=True, capture_output=True)
+    packed = text_pack.read_pack(games.pack(ALL_GAMES(f'{root}/finished.json')))
+    assert packed.keys() == {text_pack.code_key('NKTE'), 0xAABBCCDD} and 'rom/' in packed[0xAABBCCDD]['metadata.ini']
 
 
 def main():
