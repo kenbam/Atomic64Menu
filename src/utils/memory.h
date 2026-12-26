@@ -13,6 +13,9 @@
 /** @brief Whether malloc can give this many bytes in one piece. The total of the free memory says less, it can be in many pieces. */
 bool memory_is_free (size_t bytes);
 
+/** @brief The same for many allocations of up to 128 KB. */
+bool memory_is_free_in_pieces (size_t bytes);
+
 /** @brief How many bytes are free in total. */
 size_t memory_left (void);
 

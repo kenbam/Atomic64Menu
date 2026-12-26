@@ -4,6 +4,8 @@
 #include "../disk_library.h"
 #include "../disk_match.h"
 #include "../disk_pairs.h"
+#include "../library_index.h"
+#include "../look.h"
 #include "../menu.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
@@ -58,6 +60,7 @@ static bool in_3d = false;           // Loading is shown as a cartridge and a sl
 static component_boxart_t *boxart;
 static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
 static char *rom_filename = NULL;
+static bool is_favorite = false;
 static path_t *disk_path = NULL;    // Expansion disk that works with this game
 static int64_t rom_size;
 static int disks_seen;
@@ -630,6 +633,7 @@ static void toggle_favorite (menu_t *menu, void *arg) {
     } else {
         bookkeeping_favorite_remove(&menu->bookkeeping, favorite);
     }
+    is_favorite = favorite < 0;
     refresh_display_text_only(menu);
 }
 
@@ -894,6 +898,101 @@ static void open_older_saves (menu_t *menu, void *arg) {
 
 static void refresh_manual_info(menu_t *menu);
 
+/* A look shows the page as buttons, with the text behind one of them. */
+static struct {
+    const char *text[5];
+    void (*action[5]) (menu_t *menu, void *arg);
+    void *arg[5];
+    int count;
+    int selected;
+} buttons;
+static int library_game = -1;
+static bool shows_text = false;
+
+static void add_button (const char *text, void (*action) (menu_t *menu, void *arg), void *arg) {
+    buttons.text[buttons.count] = text;
+    buttons.action[buttons.count] = action;
+    buttons.arg[buttons.count++] = arg;
+}
+
+static void button_play (menu_t *menu, void *arg) {
+    menu->load_pending.rom_file = true;
+}
+
+static void button_play_with_disk (menu_t *menu, void *arg) {
+    start_with_disk(menu);
+}
+
+static void button_show_text (menu_t *menu, void *arg) {
+    shows_text = true;
+    sound_play_effect(SFX_ENTER);
+}
+
+static void button_open (menu_t *menu, void *arg) {
+    sound_play_effect(SFX_ENTER);
+    set_menu_next_mode(menu, arg);
+}
+
+/** How many cheats the game starts with, -1 if that is unknown. */
+static int count_cheats (menu_t *menu) {
+    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
+    return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
+}
+
+/** The disk of a game can be found while the page is open. */
+static void update_buttons (menu_t *menu) {
+    static char start[48];
+    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
+    buttons.count = 0;
+    add_button(start, button_play, NULL);
+    add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
+    if (library_game >= 0) {
+        add_button("More like this", discover_open_similar, NULL);
+    }
+    add_button("About this game", button_show_text, NULL);
+    if (disk_path) {
+        // Last, so that no other button moves when it appears
+        add_button("Play with 64DD disk", button_play_with_disk, NULL);
+    }
+    buttons.selected = buttons.selected < buttons.count ? buttons.selected : 0;
+}
+
+static void open_buttons (menu_t *menu) {
+    library_game = library_index_find(path_get(menu->load.rom_path), menu->load.rom_info.check_code);
+    is_favorite = find_favorite(menu) >= 0;
+    buttons.selected = 0;
+    shows_text = false;
+}
+
+/** Returns true if the buttons took the input. */
+static bool process_buttons (menu_t *menu) {
+    if (!look_is_active()) {
+        return false;
+    }
+    if (shows_text) {
+        if (menu->actions.back) {
+            shows_text = false;
+            sound_play_effect(SFX_EXIT);
+            return true;
+        }
+        return false;
+    }
+    update_buttons(menu);
+    if (menu->actions.enter) {
+        buttons.action[buttons.selected](menu, buttons.arg[buttons.selected]);
+        return true;
+    }
+    if (menu->actions.go_up || menu->actions.go_down) {
+        int next = buttons.selected + (menu->actions.go_down ? 1 : -1);
+        if (next >= 0 && next < buttons.count) {
+            buttons.selected = next;
+            sound_play_effect(SFX_CURSOR);
+        }
+        return true;
+    }
+    return false;
+}
+
 static void open_options (menu_t *menu) {
     options_menu.row_count = 0;
     add_option(find_favorite(menu) < 0 ? "Add to favorites" : "Remove from favorites", toggle_favorite, NULL, NULL);
@@ -1030,8 +1129,7 @@ static void paragraph_builder_add_text(const char *text, size_t length) {
         text += is_heading;
         size_t line_length = (line_end ? line_end : end) - text;
         if (line_length > 0) {
-            rdpq_paragraph_builder_style(is_heading ? STL_YELLOW : STL_DEFAULT);
-            rdpq_paragraph_builder_span(text, line_length);
+            fonts_add(look_page_style(is_heading ? STL_YELLOW : STL_DEFAULT), text, line_length);
         }
         if (!line_end) {
             break;
@@ -1065,8 +1163,10 @@ static void add_row (char *details, size_t size, const char *label, const char *
         return;
     }
 
+    // The letters of a look are not equally wide.
+    bool with_tab = look_is_active();
     size_t used = strlen(details);
-    used += snprintf(details + used, size - used, "%-*s", VALUE_COLUMN, label);
+    used += with_tab ? snprintf(details + used, size - used, "%s\t", label) : snprintf(details + used, size - used, "%-*s", VALUE_COLUMN, label);
     while (used < size) {
         int length = strlen(value);
         const char *next = value + length;
@@ -1083,7 +1183,7 @@ static void add_row (char *details, size_t size, const char *label, const char *
         if (!next[0] || used >= size) {
             break;
         }
-        used += snprintf(details + used, size - used, "%*s", VALUE_COLUMN, "");
+        used += snprintf(details + used, size - used, with_tab ? "\t" : "%*s", VALUE_COLUMN, "");
         value = next;
     }
 }
@@ -1119,16 +1219,15 @@ static bool lay_out_next_part (void) {
         for (size = size ? size : DETAILS_PART_CHARS; size < length && details_rest[size - 1] != '\n' && details_rest[size - 1] != ' '; size++);
     }
 
-    rdpq_paragraph_builder_begin(
-        &(rdpq_textparms_t) { .width = get_details_text_width(), .wrap = WRAP_WORD, .line_spacing = TEXT_LINE_SPACING_ADJUST },
-        FNT_DEFAULT,
-        NULL
+    static int16_t tabstops[] = { VALUE_COLUMN * GLYPH_WIDTH, 0 };
+    fonts_begin(
+        &(rdpq_textparms_t) { .width = get_details_text_width(), .wrap = WRAP_WORD, .line_spacing = TEXT_LINE_SPACING_ADJUST, .tabstops = tabstops }
     );
     paragraph_builder_add_text(details_rest, size);
     if (size == length) {
         rdpq_paragraph_builder_newline();
     }
-    rdpq_paragraph_t *part = rdpq_paragraph_builder_end();
+    rdpq_paragraph_t *part = fonts_end();
     int y = 0;
     if (details_count == 0) {
         details_ascent = -part->bbox.y0;
@@ -1179,7 +1278,8 @@ static void set_page_title (menu_t *menu) {
 
 void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats) {
     size_t used = snprintf(out, size, "Play%s", mod ? " with mod" : "");
-    const char *before = mod ? " and" : " with";
+    // The buttons of a look have less room.
+    const char *before = !mod ? " with" : look_is_active() ? "," : " and";
     if (cheats < 0) {
         snprintf(out + used, size - used, "%s cheats", before);
     } else if (cheats > 0) {
@@ -1187,25 +1287,25 @@ void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats)
     }
 }
 
-/** How many cheats the game starts with, -1 if that is unknown. */
-static int count_cheats (menu_t *menu) {
-    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
-    return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
-}
-
 /** What the player chose for this game. */
 static void add_chosen_fact (const char *text) {
-    rdpq_paragraph_builder_style(STL_YELLOW);
     for (int line = 1; *text; line++) {
         size_t length = strlen(text);
         if (length > FACT_CHARS && line < CHOSEN_LINES) {
             for (length = FACT_CHARS; length > 0 && text[length] != ' '; length--);
             length = length ? length : FACT_CHARS;
         }
-        rdpq_paragraph_builder_span(text, length);
+        fonts_add(look_page_style(STL_YELLOW), text, length);
         rdpq_paragraph_builder_newline();
         text += length;
         text += *text == ' ';
+    }
+}
+
+/** Leaves the text alone if the game doesn't use one. */
+static void format_virtual_pak (menu_t *menu, char *out, size_t size) {
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        snprintf(out, size, "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
     }
 }
 
@@ -1219,41 +1319,34 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
     const char *maker = metadata->developer[0] ? metadata->developer : metadata->author;
     snprintf(facts + strlen(facts), sizeof(facts) - strlen(facts), "%s%s%s%s", release_year, release_year[0] ? "\n" : "", maker, maker[0] ? "\n" : "");
 
-    rdpq_paragraph_builder_begin(
+    fonts_begin(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X,
             .height = (FACTS_MAX + 1) * LINE_HEIGHT,
             .wrap = WRAP_ELLIPSES,
-        },
-        FNT_DEFAULT,
-        NULL
+        }
     );
     add_chosen_fact(menu->load.rom_info.settings.mod);
-    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
-        char pak[16];
-        snprintf(pak, sizeof(pak), "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
-        add_chosen_fact(pak);
-    }
+    char pak[16] = "";
+    format_virtual_pak(menu, pak, sizeof(pak));
+    add_chosen_fact(pak);
     if (facts[0]) {
         paragraph_builder_add_text(facts, strlen(facts));
     }
     if (menu->load.rom_info.features.expansion_pak == EXPANSION_PAK_REQUIRED && !is_memory_expanded()) {
-        rdpq_paragraph_builder_style(STL_ORANGE);
-        rdpq_paragraph_builder_span("Needs Expansion Pak", 19);
+        fonts_add(look_page_style(STL_ORANGE), "Needs Expansion Pak", 19);
         rdpq_paragraph_builder_newline();
     }
-    rdpq_paragraph_builder_style(STL_GRAY);
-    rdpq_paragraph_builder_span(cached_last_played_buf, strlen(cached_last_played_buf));
+    fonts_add(look_page_style(STL_GRAY), cached_last_played_buf, strlen(cached_last_played_buf));
     if (cached_total_buf[0]) {
         rdpq_paragraph_builder_newline();
-        rdpq_paragraph_builder_span(cached_total_buf, strlen(cached_total_buf));
+        fonts_add(look_page_style(STL_GRAY), cached_total_buf, strlen(cached_total_buf));
     }
     if (find_favorite(menu) >= 0) {
         rdpq_paragraph_builder_newline();
-        rdpq_paragraph_builder_style(STL_GREEN);
-        rdpq_paragraph_builder_span("Favorite", 8);
+        fonts_add(look_page_style(STL_GREEN), "Favorite", 8);
     }
-    facts_layout = rdpq_paragraph_builder_end();
+    facts_layout = fonts_end();
 }
 
 static void write_details_text(menu_t *menu) {
@@ -1393,8 +1486,27 @@ static void rebuild_details_layout(menu_t *menu) {
     }
 }
 
+/** For the page of a look: "Dec 12", a tab, "1 h 40 min". */
+static char short_sessions[96];
+
+static void format_short_sessions (const playtime_entry_t *pt) {
+    short_sessions[0] = '\0';
+    for (uint32_t i = 0; pt && i < pt->recent_sessions_count && i < 3; i++) {
+        time_t ended = pt->recent_sessions[i].ended_at;
+        struct tm *tm = localtime(&ended);
+        char month[8], length[20];
+        if (!tm || strftime(month, sizeof(month), "%b", tm) == 0) {
+            continue;
+        }
+        format_duration(length, sizeof(length), pt->recent_sessions[i].duration_seconds);
+        size_t used = strlen(short_sessions);
+        snprintf(short_sessions + used, sizeof(short_sessions) - used, "%s %d\t%s\n", month, tm->tm_mday, length);
+    }
+}
+
 static void refresh_save_info(menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
+    format_short_sessions(pt);
     if (pt) {
         char total[24];
         format_duration(total, sizeof(total), pt->total_seconds);
@@ -1506,6 +1618,9 @@ static void process (menu_t *menu) {
         return;
     }
 
+    if (process_buttons(menu)) {
+        return;
+    }
     if (menu->actions.enter) {
         menu->load_pending.rom_file = true;
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
@@ -1571,6 +1686,38 @@ static void draw_art (void) {
     }
 }
 
+static void draw_buttons (menu_t *menu) {
+    char played[80];
+    snprintf(played, sizeof(played), "%s%s%s", cached_last_played_buf, cached_total_buf[0] ? ", " : "", cached_total_buf);
+    update_buttons(menu);
+    char pak[16] = "";
+    format_virtual_pak(menu, pak, sizeof(pak));
+    art_area = look_draw_game(&(look_game_t) {
+        .game = library_game,
+        .title = page_title,
+        .played = played,
+        .sessions = short_sessions,
+        .is_favorite = is_favorite,
+        .chosen = pak,
+        .art = boxart ? boxart->image : NULL,
+        .is_photo = metadata_image_filename_cache[current_metadata_image_index] != IMAGE_BOXART_FRONT,
+        .buttons = buttons.text,
+        .button_count = buttons.count,
+        .button_selected = buttons.selected,
+    });
+    look_draw_actions("A: Choose|B: Back|R: Options");
+    if (game_model_is_enabled(menu)) {
+        look_draw_actions("Z: Pick up");
+    }
+    if (has_other_image()) {
+        look_draw_actions("◀ ▶: Pictures");
+    }
+    if (load_failure_is_shown()) {
+        load_failure_draw();
+    }
+    ui_components_context_menu_draw(&options_menu);
+}
+
 static void draw_actions (menu_t *menu) {
     char start[48];
     view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
@@ -1588,7 +1735,20 @@ static void draw_actions (menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
+    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message;
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+    with_buttons = with_buttons && !(menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled);
+#endif
+    if (with_buttons) {
+        look_begin_screen(LOOK_GAME);
+    }
     ui_components_background_draw();
+    if (with_buttons) {
+        ui_components_layout_draw();
+        draw_buttons(menu);
+        canvas_show();
+        return;
+    }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled) {
         ui_components_launch_draw(0.0f, page_title, NULL);
@@ -2056,6 +2216,7 @@ void view_load_rom_init (menu_t *menu) {
     if (!menu->settings.rom_autoload_enabled) {
 #endif
         ui_components_context_menu_init(&options_menu);
+        open_buttons(menu);
         clip_opened = false;
         preload_started = false;
         opened_at = ui_clock_ticks();

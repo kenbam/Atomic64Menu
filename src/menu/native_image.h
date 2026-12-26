@@ -34,6 +34,14 @@ typedef enum {
 bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size);
 
 /**
+ * @brief Open an image and check its header.
+ *
+ * @param async As for native_image_open().
+ * @return The unbuffered file, positioned at the first pixel, or NULL.
+ */
+FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async);
+
+/**
  * @brief Open an image, check its header and allocate the surface.
  *
  * @param image Set to the new, still blank image. The caller owns it.
@@ -51,6 +59,7 @@ surface_t *native_image_load_rgba16_file(const char *path, int max_width, int ma
 surface_t *native_image_load_sidecar_rgba16(const char *source_path, const char *sidecar_extension, int max_width, int max_height);
 bool native_image_sidecar_exists(const char *source_path, const char *sidecar_extension);
 native_image_error_t native_image_get_last_error(void);
+void native_image_set_last_error(native_image_error_t err);
 const char *native_image_error_string(native_image_error_t err);
 
 #endif

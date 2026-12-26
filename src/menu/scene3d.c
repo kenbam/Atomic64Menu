@@ -7,6 +7,7 @@
 #include <math.h>
 
 #include "scene3d.h"
+#include "strips.h"
 #include "utils/utils.h"
 
 #define CAMERA_DISTANCE (4.5f)
@@ -159,18 +160,22 @@ static int shade_near (float value, float up) {
     return MIN(level, 31) << 3;
 }
 
-void scene3d_gradient (int y0, int y1, color_t top, color_t bottom) {
+void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part) {
     // Solid fills are 5 times as fast as shaded triangles. They can alternate two colors, enough to hide the steps.
     static const float up[2][2] = { { 0.125f, 0.625f }, { 0.875f, 0.375f } };
     rdpq_set_mode_fill(top);
-    for (int y = y0; y < y1; y += 2) {
+    for (int y = MAX(y0, part->y0 - ((part->y0 - y0) & 1)); y < MIN(y1, part->y1); y += 2) {
         float t = (float)(y - y0) / (y1 - y0);
         float r = top.r + ((bottom.r - top.r) * t), g = top.g + ((bottom.g - top.g) * t), b = top.b + ((bottom.b - top.b) * t);
         const float *u = up[(y >> 1) & 1];
         rdpq_set_fill_color_stripes(RGBA32(shade_near(r, u[0]), shade_near(g, u[0]), shade_near(b, u[0]), 255),
             RGBA32(shade_near(r, u[1]), shade_near(g, u[1]), shade_near(b, u[1]), 255));
-        rdpq_fill_rectangle(0, y, display_get_width(), MIN(y + 2, y1));
+        rdpq_fill_rectangle(part->x0, MAX(y, part->y0), part->x1, MIN(y + 2, MIN(y1, part->y1)));
     }
+}
+
+void scene3d_gradient (int y0, int y1, color_t top, color_t bottom) {
+    scene3d_gradient_part(y0, y1, top, bottom, &(area_t) { 0, y0, display_get_width(), y1 });
 }
 
 void scene3d_begin_plain (void) {
@@ -363,6 +368,10 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
     int columns = (s1 - s0 + TILE_WIDTH - 1) / TILE_WIDTH;
     int rows = (t1 - t0 + TILE_HEIGHT - 1) / TILE_HEIGHT;
     vertex_t line[2][columns + 1];
+    bool plain = strips_can_draw(image);
+    if (plain) {
+        strips_begin(image, TILE_WIDTH + 1);
+    }
     for (int row = 0; row <= rows; row++) {
         vertex_t *now = line[row & 1], *above = line[(row & 1) ^ 1];
         int t = row == rows ? t1 : t0 + (row * TILE_HEIGHT);
@@ -396,8 +405,12 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
                 continue;
             }
             int left = now[column].s, top = above[0].t;
-            rdpq_tex_upload_sub(TILE0, image, NULL, left, top,
-                MIN((int)now[column + 1].s + 1, image->width), MIN(t + 1, image->height));
+            int right = MIN((int)now[column + 1].s + 1, image->width), bottom = MIN(t + 1, image->height);
+            if (plain) {
+                rdpq_load_tile(TILE0, left, top, right, bottom);
+            } else {
+                rdpq_tex_upload_sub(TILE0, image, NULL, left, top, right, bottom);
+            }
             rdpq_triangle(&format_image, (float *)&above[column], (float *)&above[column + 1], (float *)&now[column]);
             rdpq_triangle(&format_image, (float *)&now[column], (float *)&above[column + 1], (float *)&now[column + 1]);
         }
