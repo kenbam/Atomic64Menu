@@ -42,7 +42,7 @@ extern const material_t scene3d_glossy;
 pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float scale);
 
 /** @brief Look down by this angle, with the center of the scene at this height on the screen. */
-void scene3d_set_camera (float down, float screen_y);
+void scene3d_set_camera (float down, float screen_x, float screen_y);
 
 /** @brief How everything that follows reflects the light. */
 void scene3d_set_material (const material_t *material);
@@ -72,6 +72,9 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
 
 /** @brief Draw the visible side of a curved surface. Seen from outside, rows go down and columns go right. */
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color);
+
+/** @brief The same with a color that changes from the first row to the last. */
+void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t first, color_t last);
 
 /** @brief Make the surface look smooth. */
 void scene3d_find_normals (surface_point_t *points, int columns, int rows);

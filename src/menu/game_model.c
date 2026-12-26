@@ -29,6 +29,7 @@ struct game_model {
     component_boxart_t *front;
     component_boxart_t *back;
     component_boxart_t *cartridge;  // A scan of the front
+    int back_top, back_bottom;      // The part of the back without black bars, 0 until it is known
     cartridge_look_t look;
     surface_t back_text;        // For games without a picture of the back
     surface_t spine;
@@ -248,9 +249,10 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
         draw_title(model, pose, x, z);
     }
     if (back) {
-        int top, bottom;
-        find_picture(back, &top, &bottom);
-        scene3d_image(pose, (vec3_t[]) { { x, y, -z }, { -x, y, -z }, { x, -y, -z } }, (vec3_t) { 0, 0, -1 }, back, 0, top, back->width, bottom);
+        if (model->back_bottom == 0) {
+            find_picture(back, &model->back_top, &model->back_bottom);
+        }
+        scene3d_image(pose, (vec3_t[]) { { x, y, -z }, { -x, y, -z }, { x, -y, -z } }, (vec3_t) { 0, 0, -1 }, back, 0, model->back_top, back->width, model->back_bottom);
     }
     if (model->spine.buffer) {
         scene3d_image(pose, (vec3_t[]) { { -x, y, -z }, { x, y, -z }, { -x, y, z } }, (vec3_t) { 0, 1, 0 }, &model->spine, 0, 0, SPINE_WIDTH, SPINE_HEIGHT);

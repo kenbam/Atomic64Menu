@@ -16,7 +16,7 @@
 #define FRONT_Z         (9.6f)
 #define LIFT            (0.12f)     // Of details above the surface
 #define COLUMNS         (19)
-#define ROWS            (7)
+#define ROWS            (6)
 #define LABEL_X         (28.6f)
 #define LABEL_BOTTOM    (6.5f)
 #define LABEL_TOP       (70.6f)
@@ -76,7 +76,7 @@ static void make_half (void) {
     };
     static const float edge[ROWS][2] = {
         // Distance to the top, part of the depth. After that parts of the height.
-        { 0.0f, 0.0f }, { 0.0f, 0.80f }, { 0.35f, 0.92f }, { 1.1f, 0.985f }, { 2.2f, 1.0f }, { 0.5f, 1.0f }, { 0.0f, 1.0f },
+        { 0.0f, 0.0f }, { 0.0f, 0.80f }, { 0.35f, 0.92f }, { 1.1f, 0.985f }, { 2.2f, 1.0f }, { 0.0f, 1.0f },
     };
     for (int row = 0; row < ROWS; row++) {
         for (int i = 0; i < COLUMNS; i++) {
@@ -108,22 +108,19 @@ static void circle (const pose_t *pose, float x, float y, float radius, float z,
     scene3d_polygon(pose, points, 10, front, color);
 }
 
+/** Where the two halves meet. */
+static void draw_seam (const pose_t *pose, color_t color) {
+    const vec3_t up = { 0, 1, 0 };
+    for (int i = 0; i < 12; i++) {
+        float x0 = (i - 6) * 9.3f, x1 = x0 + 9.3f, y0 = top_at(x0) + 0.1f, y1 = top_at(x1) + 0.1f;
+        scene3d_polygon(pose, (vec3_t[]) { { x0, y0, 0.7f }, { x1, y1, 0.7f }, { x1, y1, -0.7f }, { x0, y0, -0.7f } }, 4, up, color);
+    }
+}
+
 /** What the front and the back have in common. */
-static void draw_half (const pose_t *pose, color_t shell, bool close) {
+static void draw_half (const pose_t *pose, color_t shell) {
     color_t dark = shade(shell, 0.62f), soft = shade(shell, 0.86f), bright = shade(shell, 1.14f);
     scene3d_grid(pose, half, COLUMNS, ROWS, shell);
-
-    if (!close) {
-        return;
-    }
-    for (int i = 0; i < COLUMNS - 1; i++) {
-        // Where the two halves meet
-        vec3_t a = half[i].position, b = half[i + 1].position;
-        if (b.x > a.x + 0.1f) {
-            scene3d_polygon(pose, (vec3_t[]) { { a.x, a.y + 0.05f, 0.7f }, { b.x, b.y + 0.05f, 0.7f }, { b.x, b.y + 0.05f, 0 }, { a.x, a.y + 0.05f, 0 } },
-                4, (vec3_t) { 0, 1, 0 }, dark);
-        }
-    }
 
     for (int side = -1; side <= 1; side += 2) {
         float x = side * SEAM_X, top = top_at(x), low = x, high = x * 0.971f;
@@ -132,6 +129,9 @@ static void draw_half (const pose_t *pose, color_t shell, bool close) {
         for (int i = 0; i < 3; i++) {
             float dx = groove[i].x, width = groove[i].width;
             scene3d_line(pose, (vec3_t) { low + dx, 0, FRONT_Z + LIFT }, (vec3_t) { high + dx, top - 2.4f, FRONT_Z + LIFT }, width, front, groove[i].color);
+            if (dx > 0.0f) {
+                continue;
+            }
             scene3d_line(pose, (vec3_t) { high + dx, top - 2.4f, FRONT_Z + LIFT }, (vec3_t) { high + dx, top + 0.1f, 7.0f }, width, (vec3_t) { 0, 0.7f, 0.7f }, groove[i].color);
             scene3d_line(pose, (vec3_t) { high + dx, top + 0.1f, 7.0f }, (vec3_t) { high + dx, top + 0.1f, 0 }, width, (vec3_t) { 0, 1, 0 }, groove[i].color);
         }
@@ -247,6 +247,21 @@ static void draw_back (const pose_t *pose, color_t shell, bool close) {
     }
 }
 
+/** The reflection is dark and only shows the lower part, so a block with a label is enough. */
+static void draw_reflection (const pose_t *pose, const pose_t *back, color_t shell) {
+    const float x = 58.0f, z = 8.9f, top = 45.0f;
+    const color_t label = shade(shell, 0.45f);
+    scene3d_polygon(pose, (vec3_t[]) { { -x, 0, -z }, { x, 0, -z }, { x, 0, z }, { -x, 0, z } }, 4, (vec3_t) { 0, -1, 0 }, shell);
+    for (int side = -1; side <= 1; side += 2) {
+        scene3d_polygon(pose, (vec3_t[]) { { side * x, 0, side * z }, { side * x, 0, -side * z }, { side * x, top, -side * z }, { side * x, top, side * z } },
+            4, (vec3_t) { side, 0, 0 }, shell);
+    }
+    rectangle(back, -x, 0, x, top, z, shell);
+    rectangle(back, -38.5f, 14.0f, 38.5f, top, z, label);
+    rectangle(pose, -x, 0, x, top, z, shell);
+    rectangle(pose, -LABEL_X, LABEL_BOTTOM, LABEL_X, top, z, label);
+}
+
 void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     if (!half_ready) {
         make_half();
@@ -258,18 +273,22 @@ void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     }
     scene3d_set_material(&plastic);
     scene3d_begin_plain();
-    // The reflection is too dark for details, and they flicker when they are seen from the side.
-    bool close = !scene3d_is_mirrored();
+    if (scene3d_is_mirrored()) {
+        draw_reflection(pose, &back, look->shell);
+        return;
+    }
+    // Fine details flicker when they are seen from the side.
     float facing = scene3d_get_facing(pose, (vec3_t) { 0, 0, 0 }, (vec3_t) { 0, -1, 0 });
     if (facing > 0.0f) {
-        draw_bottom(pose, look->shell, close && facing > 0.35f);
+        draw_bottom(pose, look->shell, facing > 0.35f);
     }
-    draw_half(&back, look->shell, close);
+    draw_half(&back, look->shell);
     facing = scene3d_get_facing(&back, (vec3_t) { 0, 0, FRONT_Z }, front);
     if (facing > 0.0f) {
-        draw_back(&back, look->shell, close && facing > 0.35f);
+        draw_back(&back, look->shell, facing > 0.35f);
     }
-    draw_half(pose, look->shell, close);
+    draw_half(pose, look->shell);
+    draw_seam(pose, shade(look->shell, 0.62f));
     if (scene3d_get_facing(pose, (vec3_t) { 0, 0, FRONT_Z }, front) > 0.0f) {
         draw_label(pose, look);
     }

@@ -17,12 +17,14 @@
 #include "sound.h"
 #include "utils/utils.h"
 
-#define FRAME_MS        (30)        // Drawing slows the loading down a little
+#define FRAME_MS        (24)        // Between two frames, for loading
 #define ARRIVE_SECONDS  (0.36f)
 #define CAMERA_DOWN     (0.60f)
 #define CENTER_Y        (268.0f)
 #define CONSOLE_SCALE   (0.0073f)
 #define HOVER           (12.0f)     // Between the cartridge and the slot, in millimeters
+#define PICTURE_WIDTH   (256)
+#define PICTURE_HEIGHT  (184)
 
 static game_model_t *model = NULL;
 static char *title = NULL;
@@ -32,6 +34,8 @@ static float start_yaw;
 static uint32_t started;
 static uint32_t last_frame;
 static float depth;
+static bool clicked;
+static surface_t picture;           // The cartridge over the slot. From there on it only slides.
 
 
 bool launch_scene_start (menu_t *menu, component_rect_t from) {
@@ -41,7 +45,7 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
         return false;
     }
     model = game_viewer_take_model(&start_kind, &start_pose);
-    scene3d_set_camera(CAMERA_DOWN, CENTER_Y);
+    scene3d_set_camera(CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
     if (!model) {
         model = game_model_create(menu);
         if (!model) {
@@ -54,6 +58,8 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
             scene3d_pose(0, 0, 0, scene3d_from_screen(from.x + (from.width / 2), from.y + (from.height / 2)), from.width / (width * 240.0f)) :
             scene3d_pose(0, 0, 0, (vec3_t) { 0, 1.6f, 0 }, 1.0f);
     }
+    // Nothing mixes the music while a game loads
+    sound_music_fade_out();
     game_model_load_images(model);
     start_yaw = atan2f(start_pose.rotation[0][2], start_pose.rotation[0][0]);
     const char *name = menu->load.rom_info.metadata.name;
@@ -61,6 +67,7 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     started = TICKS_READ();
     last_frame = started - TICKS_FROM_MS(FRAME_MS);
     depth = 0.0f;
+    clicked = false;
     return true;
 }
 
@@ -70,6 +77,10 @@ void launch_scene_end (void) {
     free(title);
     title = NULL;
     console_model_free();
+    if (picture.buffer) {
+        rspq_wait();
+        surface_free(&picture);
+    }
 }
 
 /** On the black panel of the console. */
@@ -80,13 +91,34 @@ static void draw_percent (const pose_t *console, float progress) {
         FNT_DEFAULT, x - 40, y - 12, "%d%%", (int)(progress * 100.0f));
 }
 
+static vec3_t get_place (float in) {
+    float height = CONSOLE_SLOT_Y + HOVER - (in * (HOVER + CONSOLE_SLOT_DEPTH));
+    return (vec3_t) { 0, (height + (CARTRIDGE_HEIGHT / 2)) * CONSOLE_SCALE, CONSOLE_SLOT_Z * CONSOLE_SCALE };
+}
+
+static void make_picture (void) {
+    picture = surface_alloc(FMT_RGBA16, PICTURE_WIDTH, PICTURE_HEIGHT);
+    if (!picture.buffer) {
+        return;
+    }
+    pose_t pose = scene3d_pose(0, 0, 0, get_place(0.5f), CONSOLE_SCALE / CARTRIDGE_SCALE);
+    float x, y;
+    scene3d_set_camera(CAMERA_DOWN, 0, 0);
+    scene3d_project(&pose, (vec3_t) { 0, 0, 0 }, &x, &y);
+    scene3d_set_camera(CAMERA_DOWN, PICTURE_WIDTH / 2, (PICTURE_HEIGHT / 2) - y);
+    rdpq_attach(&picture, NULL);
+    // Without alpha, so that only the cartridge is copied
+    rdpq_clear(RGBA32(0, 0, 0, 0));
+    game_model_draw(model, GAME_MODEL_CARTRIDGE, &pose);
+    rdpq_detach();
+}
+
 static void draw (surface_t *display, float progress, const char *message, bool last) {
     float arrived = last ? 1.0f : fminf(1.0f, TICKS_TO_MS(TICKS_SINCE(started)) / (ARRIVE_SECONDS * 1000.0f));
     float t = arrived * arrived * (3.0f - (2.0f * arrived));
     const float cartridge_scale = CONSOLE_SCALE / CARTRIDGE_SCALE;
     float scale = start_pose.scale + ((cartridge_scale - start_pose.scale) * t);
-    float height = CONSOLE_SLOT_Y + HOVER - (depth * (HOVER + CONSOLE_SLOT_DEPTH));
-    vec3_t slot = { 0, (height + (CARTRIDGE_HEIGHT / 2)) * CONSOLE_SCALE, CONSOLE_SLOT_Z * CONSOLE_SCALE };
+    vec3_t slot = get_place(depth);
     vec3_t from = start_pose.position;
     vec3_t position = {
         from.x + ((slot.x - from.x) * t),
@@ -101,15 +133,23 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     float in = fmaxf(0.0f, ((depth * (HOVER + CONSOLE_SLOT_DEPTH)) - HOVER) / CONSOLE_SLOT_DEPTH);
 
     game_model_prepare(model);
+    if (t >= 1.0f && !picture.buffer) {
+        make_picture();
+    }
     rdpq_attach(display, NULL);
     color_t c = game_model_get_color(model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
-    scene3d_set_camera(CAMERA_DOWN, CENTER_Y);
+    scene3d_set_camera(CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
     scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f));
     #undef SHADE
 
     console_model_draw_behind(&console, fminf(1.0f, in * 3.0f));
-    if (t >= 1.0f) {
+    if (t >= 1.0f && picture.buffer) {
+        float x, y;
+        scene3d_project(&pose, (vec3_t) { 0, 0, 0 }, &x, &y);
+        rdpq_set_mode_copy(true);
+        rdpq_tex_blit(&picture, (int)x - (PICTURE_WIDTH / 2), (int)(y + 0.5f) - (PICTURE_HEIGHT / 2), NULL);
+    } else if (t >= 1.0f) {
         game_model_draw(model, GAME_MODEL_CARTRIDGE, &pose);
     }
     // Once the cartridge is in, the power goes on
@@ -131,9 +171,10 @@ static void draw_when_due (float progress, float target, const char *message, bo
     if (!display) {
         return;
     }
-    last_frame = TICKS_READ();
     depth = last ? target : depth + ((target - depth) * (1.0f - expf(-ms / 60.0f)));
     draw(display, progress, message, last);
+    // Counted from the end, so that most of the time is left for loading
+    last_frame = TICKS_READ();
 }
 
 void launch_scene_draw_waiting (const char *message) {
@@ -142,7 +183,9 @@ void launch_scene_draw_waiting (const char *message) {
 
 void launch_scene_draw_progress (float progress) {
     bool last = progress >= 1.0f;
-    if (last) {
+    // The game starts right after the end, so the click has to come a little earlier.
+    if (progress >= 0.85f && !clicked) {
+        clicked = true;
         sound_play_effect(SFX_INSERT);
     }
     draw_when_due(progress, progress, NULL, last);

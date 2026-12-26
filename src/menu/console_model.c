@@ -37,7 +37,7 @@
 #define BACK_EDGE       (19)
 #define FRONT_EDGE      (31)
 #define FACE_COLUMNS    (15)
-#define FOOT_COLUMNS    (21)
+#define FOOT_COLUMNS    (17)
 #define FOOT_ROWS       (6)
 #define OVAL            (17)
 
@@ -53,6 +53,10 @@ typedef struct {
 static const material_t plastic = { .ambient = 0.62f, .diffuse = 0.40f, .shine = 0.05f, .sharpness = 3 };
 static const material_t edge_plastic = { .ambient = 0.62f, .diffuse = 0.46f, .shine = 0.20f, .sharpness = 4 };
 static const color_t charcoal = RGBA32(0x42, 0x42, 0x45, 0xFF);
+// The top is a little brighter at the back, under the lamp.
+static const color_t top_back = RGBA32(0x52, 0x52, 0x56, 0xFF);
+static const color_t top_middle = RGBA32(0x4B, 0x4B, 0x4F, 0xFF);
+static const color_t top_front = RGBA32(0x3B, 0x3B, 0x3E, 0xFF);
 static const color_t side_color = RGBA32(0x37, 0x37, 0x3A, 0xFF);
 static const color_t gap_color = RGBA32(0x17, 0x17, 0x19, 0xFF);
 static const color_t rubber_color = RGBA32(0x20, 0x20, 0x22, 0xFF);
@@ -230,14 +234,14 @@ static void quad (const pose_t *pose, vec3_t a, vec3_t b, vec3_t c, vec3_t d, ve
     scene3d_polygon(pose, (vec3_t[]) { a, b, c, d }, 4, normal, color);
 }
 
-/** An ellipse on the front. */
-static void disc (const pose_t *pose, float x, float y, float rx, float ry, float z, color_t color) {
+/** A circle on the front, with up to 16 corners. */
+static void disc (const pose_t *pose, float x, float y, float radius, int count, float z, color_t color) {
     vec3_t points[16];
-    for (int i = 0; i < 16; i++) {
-        float a = i * (float)M_PI / 8;
-        points[i] = (vec3_t) { x + (rx * cosf(a)), y + (ry * sinf(a)), z };
+    for (int i = 0; i < count; i++) {
+        float a = i * 2.0f * (float)M_PI / count;
+        points[i] = (vec3_t) { x + (radius * cosf(a)), y + (radius * sinf(a)), z };
     }
-    scene3d_polygon(pose, points, 16, ahead, color);
+    scene3d_polygon(pose, points, count, ahead, color);
 }
 
 /** A round shape with a flat bottom, as the holes of the controller ports. */
@@ -259,11 +263,11 @@ static void draw_port (const pose_t *pose, float x) {
         quad(pose, (vec3_t) { x + (r * cosf(a)), y + (r * sinf(a)), z }, (vec3_t) { x + (r * cosf(a)), y + (r * sinf(a)), FACE_Z },
             (vec3_t) { x + (r * cosf(b)), y + (r * sinf(b)), FACE_Z }, (vec3_t) { x + (r * cosf(b)), y + (r * sinf(b)), z }, up, light_gray);
     }
-    disc(pose, x, y, r, r, z, light_gray);
+    disc(pose, x, y, r, 16, z, light_gray);
     arch(pose, x, y, 8.2f, -4.0f, z + 0.1f, RGBA32(0x20, 0x20, 0x22, 0xFF));
     arch(pose, x, y - 0.3f, 7.0f, -2.9f, z + 0.2f, RGBA32(0x9A, 0x9A, 0x9E, 0xFF));
     for (int i = -1; i <= 1; i++) {
-        disc(pose, x + (i * 3.8f), y - 0.2f, 1.5f, 1.5f, z + 0.3f, RGBA32(0x18, 0x18, 0x1A, 0xFF));
+        disc(pose, x + (i * 3.8f), y - 0.2f, 1.5f, 6, z + 0.3f, RGBA32(0x18, 0x18, 0x1A, 0xFF));
     }
 }
 
@@ -339,11 +343,25 @@ static void draw_face (const pose_t *pose, float on) {
     static const float panel[][2] = {
         { -17, 25 }, { 17, 25 }, { 20.5f, 26.2f }, { 22.3f, 29.5f }, { 25.5f, 48 }, { 24.5f, 52 }, { 13, 55 }, { 0, 56 }, { -13, 55 }, { -24.5f, 52 }, { -25.5f, 48 }, { -22.3f, 29.5f }, { -20.5f, 26.2f },
     };
+    static const struct { float size, down; color_t color; } layers[3] = {
+        // The light edge of the rim, the rim, and the glass
+        { 1.075f, -0.5f, RGBA32(0x58, 0x58, 0x5D, 0xFF) }, { 1.06f, 0.3f, RGBA32(0x20, 0x20, 0x22, 0xFF) }, { 1.0f, 0, RGBA32(0x08, 0x08, 0x0A, 0xFF) },
+    };
     vec3_t points[13];
-    for (int i = 0; i < 13; i++) {
-        points[i] = (vec3_t) { panel[i][0], panel[i][1], z + 0.2f };
+    for (int k = 0; k < 3; k++) {
+        for (int i = 0; i < 13; i++) {
+            points[i] = (vec3_t) { panel[i][0] * layers[k].size, 40.5f + ((panel[i][1] - 40.5f) * layers[k].size) - layers[k].down, z + 0.2f + (k * 0.1f) };
+        }
+        scene3d_polygon(pose, points, 13, ahead, layers[k].color);
     }
-    scene3d_polygon(pose, points, 13, ahead, RGBA32(0x06, 0x06, 0x08, 0xFF));
+    // What the glass reflects from above
+    surface_point_t gloss[2 * 7];
+    for (int i = 0; i < 7; i++) {
+        float x = (i - 3) * 7.6f, s = x / 24.0f;
+        gloss[i] = (surface_point_t) { { x, 54.6f - (3.0f * s * s), z + 0.6f }, { 0, 0, 0 } };
+        gloss[7 + i] = (surface_point_t) { { x * 0.95f, 44.0f + (2.5f * s * s), z + 0.6f }, { 0, 0, 0 } };
+    }
+    scene3d_grid_fade(pose, gloss, 7, 2, RGBA32(0x3C, 0x3D, 0x45, 0xFF), RGBA32(0x0C, 0x0C, 0x0F, 0xFF));
     // The light
     float glow = 0.25f + (0.75f * on);
     surface_point_t light[13] = { { { 0, 13.0f, z + 0.3f }, { 0, 0, 0 } } };
@@ -390,13 +408,12 @@ static void draw_details (const pose_t *pose, float on) {
         quad(pose, (vec3_t) { b.x, b.y, b.z }, (vec3_t) { b.x + 2.8f, b.y, b.z }, (vec3_t) { a.x + 2.8f, a.y, a.z }, a, (vec3_t) { 0, 0, 0 }, RGBA32(0x05, 0x05, 0x06, 0xFF));
     }
 
-    // The cover of the memory is a panel of its own, with a gap around it that has light on its front edge
+    // The cover of the memory is a panel of its own, with a gap around it
     static const float cover[][2] = {
         { -30, 13 }, { -28.5f, 9.2f }, { -24, 7.4f }, { -12, 6.2f }, { 0, 5.8f }, { 12, 6.2f }, { 24, 7.4f }, { 28.5f, 9.2f }, { 30, 13 }, { 31.2f, 26 },
         { 32, 38 }, { 30.6f, 42 }, { 26, 43.8f }, { 13, 45.2f }, { 0, 45.8f }, { -13, 45.2f }, { -26, 43.8f }, { -30.6f, 42 }, { -32, 38 }, { -31.2f, 26 }, { -30, 13 },
     };
-    top_line(pose, cover, 21, 1.3f, 0.9f, RGBA32(0x54, 0x54, 0x58, 0xFF));
-    top_line(pose, cover, 21, 0, 1.6f, gap_color);
+    top_line(pose, cover, 21, 0, 1.25f, RGBA32(0x20, 0x20, 0x22, 0xFF));
     vec3_t t[4] = { on_top(-7, 12), on_top(7, 12), on_top(7, 6.4f), on_top(-7, 6.4f) };
     quad(pose, t[0], t[1], t[2], t[3], up, gap_color);
     vec3_t u[4] = { on_top(-5.8f, 11.4f), on_top(5.8f, 11.4f), on_top(5.8f, 8.8f), on_top(-5.8f, 8.8f) };
@@ -431,7 +448,7 @@ static void draw_back (const pose_t *pose) {
 
     scene3d_begin_plain();
     scene3d_set_material(&plastic);
-    scene3d_grid(pose, shape->back, COLUMNS, BACK_ROWS, charcoal);
+    scene3d_grid_fade(pose, shape->back, COLUMNS, BACK_ROWS, top_back, top_middle);
 
     // Beside the slot
     surface_point_t side[2 * (SLOT_COLUMN + 1)];
@@ -441,7 +458,7 @@ static void draw_back (const pose_t *pose) {
             side[i] = shape->back[((BACK_ROWS - 1) * COLUMNS) + from + i];
             side[SLOT_COLUMN + 1 + i] = shape->front[from + i];
         }
-        scene3d_grid(pose, side, SLOT_COLUMN + 1, 2, charcoal);
+        scene3d_grid(pose, side, SLOT_COLUMN + 1, 2, top_middle);
     }
 
     // The slot: dark, with its back wall
@@ -490,7 +507,7 @@ static void draw_front (const pose_t *pose, float on) {
         vec3_t a = { side * 115.0f, 41, 74 }, b = { side * 128.3f, 37, 74 }, c = { side * 116.5f, 41, -30 };
         scene3d_polygon(pose, (vec3_t[]) { a, side > 0 ? b : c, side > 0 ? c : b }, 3, (vec3_t) { side * 0.35f, 0.93f, 0 }, charcoal);
     }
-    scene3d_grid(pose, shape->front, COLUMNS, FRONT_ROWS, charcoal);
+    scene3d_grid_fade(pose, shape->front, COLUMNS, FRONT_ROWS, top_middle, top_front);
     scene3d_set_material(&edge_plastic);
     scene3d_grid(pose, shape->front_edge, FRONT_EDGE, EDGE_ROWS, charcoal);
     scene3d_set_material(&plastic);

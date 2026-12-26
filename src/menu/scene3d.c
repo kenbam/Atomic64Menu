@@ -34,7 +34,8 @@ const material_t scene3d_glossy = { .ambient = 0.34f, .diffuse = 0.72f, .shine =
 static material_t material;
 static float camera_sin = 0.0f;
 static float camera_cos = 1.0f;
-static float center_y = 240.0f;
+static float center_x = 320.0f, center_y = 240.0f;
+static float screen_height = 480.0f;
 static bool mirrored = false;
 static float mirror_y;
 
@@ -73,9 +74,9 @@ static void place (vertex_t *v, vec3_t world) {
     }
     vec3_t p = to_camera(world);
     v->inv_w = 1.0f / (CAMERA_DISTANCE - p.z);
-    v->x = (display_get_width() / 2) + (p.x * FOCAL_LENGTH * v->inv_w);
+    v->x = center_x + (p.x * FOCAL_LENGTH * v->inv_w);
     v->y = center_y - (p.y * FOCAL_LENGTH * v->inv_w);
-    v->hidden = v->hidden || v->y > display_get_height();
+    v->hidden = v->hidden || v->y > screen_height;
 }
 
 static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
@@ -115,10 +116,12 @@ pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float 
     return pose;
 }
 
-void scene3d_set_camera (float down, float screen_y) {
+void scene3d_set_camera (float down, float screen_x, float screen_y) {
     camera_sin = sinf(down);
     camera_cos = cosf(down);
+    center_x = screen_x;
     center_y = screen_y;
+    screen_height = display_get_height();
 }
 
 void scene3d_set_material (const material_t *new_material) {
@@ -198,11 +201,12 @@ typedef struct {
     vertex_t v;
     vec3_t world;
     const vec3_t *normal;
+    color_t color;
     bool lit;
 } grid_point_t;
 
 /** Many points are on the far side, so the light is computed when a point is needed. */
-static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_t *b, grid_point_t *c, color_t color) {
+static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_t *b, grid_point_t *c) {
     if (!is_visible(&a->v, &b->v, &c->v) || (a->v.hidden && b->v.hidden && c->v.hidden)) {
         return;
     }
@@ -210,9 +214,11 @@ static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_
     for (int i = 0; i < 3; i++) {
         grid_point_t *p = points[i];
         if (!p->lit) {
-            float diffuse, shine;
-            get_light(p->world, rotate(pose, *p->normal), &diffuse, &shine);
-            set_shade(&p->v, color, diffuse, shine);
+            float diffuse = 1.0f, shine = 0.0f;
+            if (dot(*p->normal, *p->normal) > 0.0f) {
+                get_light(p->world, rotate(pose, *p->normal), &diffuse, &shine);
+            }
+            set_shade(&p->v, p->color, diffuse, shine);
             p->lit = true;
         }
     }
@@ -220,20 +226,28 @@ static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_
 }
 
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color) {
+    scene3d_grid_fade(pose, points, columns, rows, color, color);
+}
+
+void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t first, color_t last) {
     grid_point_t line[2][columns];
     for (int row = 0; row < rows; row++) {
         grid_point_t *now = line[row & 1], *above = line[(row & 1) ^ 1];
+        #define FADE(c) (first.c + (((last.c - first.c) * row) / (rows - 1)))
+        color_t color = RGBA32(FADE(r), FADE(g), FADE(b), FADE(a));
+        #undef FADE
         for (int i = 0; i < columns; i++) {
             const surface_point_t *p = &points[(row * columns) + i];
             now[i].world = to_world(pose, p->position);
             now[i].normal = &p->normal;
+            now[i].color = color;
             now[i].lit = false;
             place(&now[i].v, now[i].world);
         }
         for (int i = 0; row > 0 && i < columns - 1; i++) {
             // Two tests, because one of the triangles can be empty
-            draw_grid_triangle(pose, &above[i], &now[i], &above[i + 1], color);
-            draw_grid_triangle(pose, &above[i + 1], &now[i], &now[i + 1], color);
+            draw_grid_triangle(pose, &above[i], &now[i], &above[i + 1]);
+            draw_grid_triangle(pose, &above[i + 1], &now[i], &now[i + 1]);
         }
     }
 }
@@ -274,18 +288,8 @@ void scene3d_fan (const pose_t *pose, const surface_point_t *points, int count, 
     }
 }
 
-void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t normal, color_t color) {
-    vec3_t d = { b.x - a.x, b.y - a.y, b.z - a.z };
-    vec3_t side = { (normal.y * d.z) - (normal.z * d.y), (normal.z * d.x) - (normal.x * d.z), (normal.x * d.y) - (normal.y * d.x) };
-    float scale = width / (2.0f * sqrtf(dot(side, side)));
-    side = (vec3_t) { side.x * scale, side.y * scale, side.z * scale };
-    scene3d_polygon(pose, (vec3_t[]) {
-        { a.x - side.x, a.y - side.y, a.z - side.z }, { b.x - side.x, b.y - side.y, b.z - side.z },
-        { b.x + side.x, b.y + side.y, b.z + side.z }, { a.x + side.x, a.y + side.y, a.z + side.z },
-    }, 4, normal, color);
-}
-
-void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
+/** The light is the same everywhere on a small one. */
+static void draw_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color, bool small) {
     vertex_t v[POINTS_MAX];
     vec3_t world[POINTS_MAX];
     bool hidden = true;
@@ -303,9 +307,9 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
     }
     bool lit = dot(normal, normal) > 0.0f;
     normal = rotate(pose, normal);
+    float diffuse = 1.0f, shine = 0.0f;
     for (int i = 0; i < count; i++) {
-        float diffuse = 1.0f, shine = 0.0f;
-        if (lit) {
+        if (lit && (i == 0 || !small)) {
             get_light(world[i], normal, &diffuse, &shine);
         }
         set_shade(&v[i], color, diffuse, shine);
@@ -313,6 +317,21 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
     for (int i = 1; i < count - 1; i++) {
         rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
     }
+}
+
+void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t normal, color_t color) {
+    vec3_t d = { b.x - a.x, b.y - a.y, b.z - a.z };
+    vec3_t side = { (normal.y * d.z) - (normal.z * d.y), (normal.z * d.x) - (normal.x * d.z), (normal.x * d.y) - (normal.y * d.x) };
+    float scale = width / (2.0f * sqrtf(dot(side, side)));
+    side = (vec3_t) { side.x * scale, side.y * scale, side.z * scale };
+    draw_polygon(pose, (vec3_t[]) {
+        { a.x - side.x, a.y - side.y, a.z - side.z }, { b.x - side.x, b.y - side.y, b.z - side.z },
+        { b.x + side.x, b.y + side.y, b.z + side.z }, { a.x + side.x, a.y + side.y, a.z + side.z },
+    }, 4, normal, color, true);
+}
+
+void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
+    draw_polygon(pose, points, count, normal, color, false);
 }
 
 void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, const surface_t *image, int s0, int t0, int s1, int t1) {
@@ -375,7 +394,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
 vec3_t scene3d_from_screen (float x, float y) {
     const float scale = CAMERA_DISTANCE / FOCAL_LENGTH;
     float up = (center_y - y) * scale;
-    return (vec3_t) { (x - (display_get_width() / 2)) * scale, up * camera_cos, -up * camera_sin };
+    return (vec3_t) { (x - center_x) * scale, up * camera_cos, -up * camera_sin };
 }
 
 void scene3d_project (const pose_t *pose, vec3_t point, float *x, float *y) {
