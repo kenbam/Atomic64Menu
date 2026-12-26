@@ -46,7 +46,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 
 7. **List or grid**:
     - Press `Z` to switch between the list and a grid of covers, in Files, History, Favorites and Playtime. The menu of the `Start` button has it too. The choice counts for all of them, and the menu remembers it.
-    - The D-pad moves by one cover, `C-Up` and `C-Down` by a page. Folders, and games without a cover, show their name. Folders with mostly other files stay a list.
+    - The D-pad moves by one cover, `C-Up` and `C-Down` by a page. Folders, and games without a cover, show their name. A folder stays a list if less than half of it has something to look at, like games of an emulator without pictures.
     - A playlist can ask for covers with `#SC64_VIEW=GRID`, or for a list with `#SC64_VIEW=LIST`. That counts until you press `Z` for the first time. From then on your choice counts everywhere.
     - Covers appear faster when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the menu reads each ROM and image separately.
 

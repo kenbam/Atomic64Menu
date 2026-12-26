@@ -2305,6 +2305,17 @@ static grid_file_t get_grid_path (void *arg, int index, char *path, size_t size)
     return folder ? GRID_FOLDER : GRID_FILE;
 }
 
+#define SYSTEM_LOOKS    (4)     // On the card, for a folder with games of several systems
+
+/** Whether the card has a folder with pictures for the games of an emulator. */
+static bool has_system_pictures (menu_t *menu, const char *ending) {
+    path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
+    path_push(path, (char *)ending + 1);
+    bool found = directory_exists(path_get(path));
+    path_free(path);
+    return found;
+}
+
 /** At least half of the entries have something to look at. The others are better in a list. */
 bool view_browser_can_be_grid (menu_t *menu) {
     if (browser_picker_is_active(menu) || menu->browser.archive || browser_search_is_active()) {
@@ -2316,11 +2327,28 @@ bool view_browser_can_be_grid (menu_t *menu) {
         if (!no_pack && !menu->browser.playlist) {
             folders = library_index_find_folders(path_get(menu->browser.directory));
         }
-        int fitting = 0;
+        int fitting = 0, emulated = 0, pictures = 0;
+        const char *system = "";
+        int looks = 0;
+        bool has_pictures = false;
         for (int i = 0; i < menu->browser.entries; i++) {
             const entry_t *entry = &menu->browser.list[i];
-            fitting += entry->type == ENTRY_TYPE_DIR ? library_folders_have(&folders, entry->name) : browser_entry_is_game(entry);
+            if (entry->type == ENTRY_TYPE_DIR) {
+                fitting += library_folders_have(&folders, entry->name);
+            } else if (entry->type == ENTRY_TYPE_EMULATOR && !menu->browser.playlist) {
+                const char *ending = strrchr(entry->name, '.');
+                if (!has_pictures && looks < SYSTEM_LOOKS && strcasecmp(ending, system) != 0) {
+                    system = ending;
+                    looks++;
+                    has_pictures = has_system_pictures(menu, ending);
+                }
+                emulated++;
+            } else {
+                fitting += browser_entry_is_game(entry);
+                pictures += entry->type == ENTRY_TYPE_IMAGE;
+            }
         }
+        fitting += has_pictures || emulated < pictures ? emulated : pictures;
         free(folders.names);
         can_be_grid.is_known = true;
         can_be_grid.no_pack = no_pack;
