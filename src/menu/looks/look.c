@@ -403,6 +403,11 @@ void look_draw_background (void) {
     }
 }
 
+void look_draw_no_background (void) {
+    screen = LOOK_PLAIN;
+    canvas_before_show(draw_actions);
+}
+
 static void draw_panel (area_t area, look_panel_t kind) {
     if (look_active->panel) {
         look_active->panel(area, kind);

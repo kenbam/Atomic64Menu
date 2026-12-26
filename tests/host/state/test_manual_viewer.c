@@ -49,6 +49,9 @@ enum { TILE0, TILE4 = 4 };
 #define ui_components_messagebox_draw(...) ((void)0)
 #define ui_components_actions_bar_text_draw(style, align, valign, ...) ((void)snprintf(NULL, 0, __VA_ARGS__))
 #define sound_play_effect(effect)       ((void)0)
+#define look_is_active()                (false)
+#define look_draw_no_background()       ((void)0)
+#define look_draw_position(selected, count) ((void)0)
 #define look_made_room()                ((void)0)
 
 static uint64_t now = 100000;

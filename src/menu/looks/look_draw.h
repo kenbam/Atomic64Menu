@@ -103,7 +103,4 @@ void look_take_slip (void);
 /** @brief How often a game was started */
 int look_play_count (void);
 
-/** @brief At the right of the controls, instead of the clock. */
-void look_draw_position (int selected, int count);
-
 #endif /* LOOK_DRAW_H__ */

@@ -571,13 +571,19 @@ static void draw_hints (void) {
     static const char *const sides[] = { "left", "right" };
     bool two = place.zoom != ZOOM_SHEET && get_page_count(place.sheet) == 2;
     ui_components_box_draw(VISIBLE_AREA_X0, HINTS_Y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-        "Page %d of %d%s%s\n"
-        "B: %s",
-        place.sheet + 1, manual_file_count(), two ? ", " : "", two ? sides[place.page] : "",
-        place.zoom == ZOOM_SHEET ? "Close" : "Whole page"
-    );
+    const char *back = place.zoom == ZOOM_SHEET ? "Close" : "Whole page";
+    if (look_is_active()) {
+        look_draw_no_background();
+        look_draw_position(place.sheet, manual_file_count());
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "B: %s", back);
+    } else {
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
+            "Page %d of %d%s%s\n"
+            "B: %s",
+            place.sheet + 1, manual_file_count(), two ? ", " : "", two ? sides[place.page] : "", back
+        );
+    }
     static const char *const actions[] = {
         [ZOOM_SHEET] = "◀ ▶: Turn | A: Read\nC ▲ ▼: 5 pages",
         [ZOOM_PAGE] = "A: Read on | ◀ ▶: Turn\n▲ ▼: Move | R: Larger",
