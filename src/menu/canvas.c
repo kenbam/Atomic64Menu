@@ -244,6 +244,9 @@ static void check_recording (void) {
         memory_is_short = true;
         send();
     } else if (!recording) {
+        if (sending_count >= SENDINGS_MAX - 1) {
+            send();
+        }
         rspq_block_begin();
         recording = true;
     }
