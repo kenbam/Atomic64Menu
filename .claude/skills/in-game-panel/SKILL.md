@@ -47,7 +47,8 @@ value of the answer to `w`: 0 for fine, 1 for no card, 2 for a failed write. It 
 older ones leave there what was sent.
 
 The emulator can't show wrong cache handling, reads during a cartridge transfer, or a busy RSP. Those need the console:
-`console-test.md` is a list for the owner that takes 30 minutes.
+`console-test.md` is a list for the owner that takes 35 minutes. It includes `tests/console/cart_memory`, a ROM without a game that
+fills the 8 MB for a suspended game, restarts and compares.
 
 ## The tested list
 

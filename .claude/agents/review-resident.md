@@ -9,7 +9,8 @@ The in-game-panel skill says where everything is.
 - **Registers.** `stub.S` may only use `$k0` and `$k1` until it saved the others. It saves 64 bits, games use them.
 - **What it must put back.** Memory, PI_DRAM_ADDR and PI_CART_ADDR, Count and Compare, WatchLo, the SC64 lock, and which
   interrupts are pending. PI_CART_ADDR is last, since every read of the cartridge changes it.
-- **Cartridge.** Never run code from it, a transfer at the same time freezes the console. Every transfer waits for the one before.
+- **Cartridge.** Only the guard in `stub.S` runs there, because it can't trust the memory. A transfer at the same time freezes the
+  console, so it may only start while the PI is idle, with interrupts off, and it may not start a transfer. Every transfer waits for the one before.
 - **Caches.** Write back before a transfer reads memory. Invalidate both caches before memory that a transfer filled is used.
 - **Buttons.** The buffer may hold a command that wasn't answered yet, or no controller. Neither may count as held.
 - **Waits.** Every loop on hardware has a limit, and the way out of it leaves the game as it was.

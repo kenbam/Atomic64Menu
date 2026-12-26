@@ -1,4 +1,4 @@
-# Try the panel on the console, 30 minutes
+# Try the panel on the console, 35 minutes
 
 You need a SummerCart64, the Expansion Pak, and a controller with nothing in its slot. Virtual paks are off.
 Write down what stops, looks wrong, or never opens, with the game and what was on the screen.
@@ -12,6 +12,10 @@ Write down what stops, looks wrong, or never opens, with the game and what was o
    real ones aren't touched.
 
 Holding means R, Z and Start together until the panel opens. That takes half a second, or a second longer after a save.
+
+The panel is a dark box in the middle with "CONTINUE" and "EXIT TO MENU", and a blue bar on the chosen row. B also continues.
+Below the rows it says "UNSAVED PROGRESS IS LOST." and "WAIT WHILE THE GAME SAVES TO A CONTROLLER PAK." It has to be readable
+on the TV from where you sit.
 
 ## 1. Does it open, and does the game survive? 12 minutes
 
@@ -34,6 +38,16 @@ or looks wrong some time after Continue, note how long after.
 1. Paper Mario: make a new file. Start holding right after you confirm its name, and keep holding. The panel has to stay shut for more
    than a second, then open. Exit, start again. The file has to be there and has to start.
 2. Do the same with a second file, and let go before the panel opens. The game has to go on as if nothing happened.
+
+## 4. Does the memory of the cartridge survive a restart? 3 minutes
+
+A suspended game would wait there until the menu writes it to the SD card. No game is involved.
+
+1. Copy `cart_memory.z64` to the card, start it in the menu and press A. It fills 8 MB, restarts and compares, 5 times, about
+   10 seconds each. The screen is black in between. At the end it says "PASSED. The memory kept everything."
+2. Press A once more. This time the menu starts. Start the same file again right away. It should say "PASSED. It was kept through
+   the menu too." Wrong words are possible here if the menu was open for longer, because it loads covers into the same memory.
+3. If anything says "FAILED" or "NOT kept", take a picture of the screen. The reset button goes back to the menu.
 
 ## After
 
