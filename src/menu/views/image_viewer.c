@@ -143,7 +143,12 @@ static void deinit (menu_t *menu) {
             ui_components_background_replace_image(image);
         } else {
             rspq_wait(); // The last frame may still be drawing it
-            surface_free(image);
+            if (look_has_made_room() && !canvas_has_background() && image->width == 640 && image->height == 480) {
+                // Freed memory can only be allocated again for something smaller, because of the alignment.
+                canvas_return_background(*image);
+            } else {
+                surface_free(image);
+            }
             free(image);
         }
     }
