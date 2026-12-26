@@ -6,7 +6,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
 mini=src/libs/mini.c/src/mini.c
-common="tests/host/state/host.c src/utils/safe_file.c src/utils/ini_file.c"
+common="tests/host/state/host.c src/utils/safe_file.c src/utils/ini_file.c src/utils/config_names.c"
 
 run() {
     local name=$1; shift

@@ -27,7 +27,7 @@ N64_ROM_REGION = E
 # N64_CFLAGS += -DBETA_SETTINGS                   # Show experimental settings (PAL60, rumble, etc.)
 # FEATURE_PERF_TRACE (make FLAGS=-DFEATURE_PERF_TRACE) logs heap use for soak tests
 
-N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
+N64_CFLAGS += -MP -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
 
 SRCS = \
 	main.c \
@@ -138,6 +138,7 @@ SRCS = \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
+	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/safe_file.c
@@ -167,6 +168,7 @@ DEPS = $(OBJS:.o=.d)
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
+	$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64 \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
@@ -181,6 +183,13 @@ $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 $(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
 	@echo "    [FONT] $@"
 	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(FILESYSTEM_DIR) "$<"
+
+# Without the Japanese letters, which take too much memory for a console without an Expansion Pak.
+$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64: $(ASSETS_DIR)/fonts/Firple-Bold.ttf $(ASSETS_DIR)/fonts/charset_4mb.txt $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
+	@echo "    [FONT] $@"
+	@mkdir -p $(BUILD_DIR)/font_4mb
+	@$(N64_MKFONT) --compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset_4mb.txt --ellipsis 2026,1 -o $(BUILD_DIR)/font_4mb "$<"
+	@mv $(BUILD_DIR)/font_4mb/Firple-Bold.font64 $@
 
 $(FILESYSTEM_DIR)/%.wav: $(ASSETS_DIR)/sounds/%.wav
 	@echo "    [AUDIO] $@"

@@ -134,6 +134,7 @@ typedef struct {
     area_t area;
     uint8_t *data;
     uint32_t start;         // Another clip can use the same memory
+    int frame;              // And so can a later frame
     int width, height;
     int alpha;
 } picture_t;
@@ -165,6 +166,7 @@ void clip_player_draw (int x, int y, int width, int height) {
         .area = { x, y, x + width, y + height },
         .data = chunks[shown] + ((frame % CHUNK_FRAMES) * FRAME_SIZE),
         .start = start,
+        .frame = frame,
         .width = header.width,
         .height = header.height,
         .alpha = (MAX(0, MIN(FADE_MS, MIN(elapsed_ms, left_ms))) * 255) / FADE_MS,

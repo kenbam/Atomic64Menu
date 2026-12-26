@@ -30,6 +30,7 @@
 #define INFO_WIDTH      ((COLUMNS * (COVER_PACK_WIDTH + TILE_GAP)) - TILE_GAP)
 
 #define COVER_SLOTS     (20)    // The visible ones, the next row, and the next covers in this row
+#define COVER_SLOTS_4MB (ROWS_VISIBLE * COLUMNS)
 #define PAGES_MAX       (8)
 
 typedef enum {
@@ -201,7 +202,8 @@ static bool load_cover (menu_t *menu, int game) {
         return true;
     }
     slot_t *slot = &slots[0];
-    for (int i = 1; i < COVER_SLOTS; i++) {
+    int count = is_memory_expanded() ? COVER_SLOTS : COVER_SLOTS_4MB;
+    for (int i = 1; i < count; i++) {
         if (slots[i].game < 0 || (slot->game >= 0 && slots[i].last_used < slot->last_used)) {
             slot = &slots[i];
         }
@@ -242,14 +244,12 @@ static int first_visible_row (void) {
 
 /** Returns true if nothing had to be read. */
 static bool prepare_covers (menu_t *menu) {
-    frame++;
     int selected = pages[current_page].selected;
     int first = first_visible_row();
     return load_covers(menu, selected, 0)
         && load_covers(menu, first, 0)
         && load_covers(menu, first + 1, 0)
-        && load_covers(menu, first + 2, 0)
-        && load_covers(menu, selected, 1);
+        && (!is_memory_expanded() || (load_covers(menu, first + 2, 0) && load_covers(menu, selected, 1)));
 }
 
 void discover_open_game (menu_t *menu, int game) {
@@ -543,6 +543,7 @@ void view_discover_display (menu_t *menu, surface_t *display) {
         return;
     }
     bool moved = process(menu);
+    frame++;    // Before drawing, so that the covers on the screen count as the newest
     draw(menu, display);
     if (menu->next_mode != menu->mode) {
         view_load_rom_prepare_selected(menu, NULL);

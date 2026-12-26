@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "ini_file.h"
+#include "config_names.h"
 #include "safe_file.h"
 
 #define INI_MAX_SIZE    (256 * 1024)
@@ -80,6 +81,8 @@ mini_t *ini_load_or_create (const char *path) {
 }
 
 bool ini_save (const mini_t *ini) {
+    // Before writing, because a failure can leave a part of it.
+    config_names_written(ini->path);
     FILE *f = safe_file_open(ini->path);
     if (!f) {
         return false;

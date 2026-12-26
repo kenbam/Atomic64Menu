@@ -20,6 +20,7 @@
 #include "rom_info.h"
 #include "rom_metadata.h"
 #include "sound.h"
+#include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/ini_file.h"
@@ -942,7 +943,7 @@ void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
 
     path_ext_replace(rom_info_path, "ini");
 
-    mini_t *rom_config_ini = ini_load(path_get(rom_info_path));
+    mini_t *rom_config_ini = config_names_is_missing(path_get(rom_info_path)) ? NULL : ini_load(path_get(rom_info_path));
 
     if (rom_config_ini) {
         // general

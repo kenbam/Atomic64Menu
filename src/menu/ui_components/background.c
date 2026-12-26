@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/param.h>
 #include <inttypes.h>
 #include <math.h>
 #include <sys/stat.h>
@@ -61,6 +62,7 @@ static inline float fast_sinf(float x) {
 #include "utils/fs.h"
 #include "utils/hash.h"
 
+#define FREE_MEMORY_MIN         (512 * 1024)
 #define CACHE_METADATA_MAGIC    (0x424B4731)
 #define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
@@ -169,6 +171,13 @@ static size_t next_chunk_size(size_t done, size_t total) {
     return (chunk < total - done) ? chunk : total - done;
 }
 
+/** Without an Expansion Pak, a picture is worth less than what the rest of the menu needs. */
+static bool leaves_enough_memory(void) {
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    return heap.total - heap.used >= FREE_MEMORY_MIN;
+}
+
 /**
  * @brief Open a cache file, check it and allocate the image.
  *
@@ -201,7 +210,10 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
     if (image) {
         *image = surface_alloc(FMT_RGBA16, meta.width, meta.height);
     }
-    if (!image || !image->buffer) {
+    if (!image || !image->buffer || !leaves_enough_memory()) {
+        if (image) {
+            surface_free(image);
+        }
         free(image);
         fclose(f);
         return NULL;
@@ -544,6 +556,39 @@ static void draw_visualizer_sunburst(component_background_t *c) {
     canvas_fill(cx - core_r, cy - core_r, cx + core_r, cy + core_r, core);
     }
 
+/** What the traces of the oscilloscope look like in this frame. */
+typedef struct {
+    uint32_t tick;
+    int left, width, center_y, amp;
+    float energy, peak;
+    color_t colors[4];      // The last one is the bright trace on top
+} scope_t;
+
+/** Hundreds of small rectangles, so they are one command for the canvas. */
+static void draw_scope(const void *arg, const area_t *part) {
+    const scope_t *it = arg;
+    (void)part;
+    rdpq_set_mode_fill(it->colors[0]);
+    for (int lane = 0; lane < 4; lane++) {
+        bool top = lane == 3;
+        rdpq_set_fill_color(it->colors[lane]);
+        float phase = (float)(it->tick * (2 + lane)) * 0.05f;
+        float freq = top ? 0.03f + 0.05f * it->energy : 0.025f + (0.010f * lane) + (0.03f * it->energy);
+        int prev_x = it->left;
+        int prev_y = it->center_y;
+        for (int x = 0; x < it->width; x += top ? 3 : 4) {
+            float yv = top
+                ? fast_sinf((x * freq) + ((float)it->tick * 0.12f)) * (0.65f + 0.30f * it->peak)
+                : fast_sinf((x * freq) + phase) * (0.45f + 0.25f * lane)
+                    + fast_sinf((x * (freq * 0.47f)) - (phase * 1.7f)) * (0.25f + 0.10f * it->energy);
+            int y = it->center_y + (int)(yv * (float)it->amp);
+            rdpq_fill_rectangle(prev_x, MIN(prev_y, y), it->left + x + 2, MAX(prev_y, y) + 2);
+            prev_x = it->left + x;
+            prev_y = y;
+        }
+    }
+}
+
 static void draw_visualizer_oscilloscope(component_background_t *c) {
     if (!c) {
         clear();
@@ -567,47 +612,19 @@ static void draw_visualizer_oscilloscope(component_background_t *c) {
 
     float energy = peak * 0.75f + base * 0.25f;
     if (!have_meter) energy = 0.10f;
-    for (int lane = 0; lane < 3; lane++) {
-        int prev_x = left;
-        float phase = (float)(c->vis_tick * (2 + lane)) * 0.05f;
-        float freq = 0.025f + (0.010f * lane) + (0.03f * energy);
-        color_t col = hsv_to_rgba(((float)c->vis_tick / 180.0f) + lane * 0.08f, 0.9f, 1.0f, vis_alpha_scale(c, 0x30 + lane * 0x18));
-        int prev_y = center_y;
-        for (int x = 0; x < width; x += 4) {
-            float xf = (float)x;
-            float yv = fast_sinf((xf * freq) + phase) * (0.45f + 0.25f * lane)
-                     + fast_sinf((xf * (freq * 0.47f)) - (phase * 1.7f)) * (0.25f + 0.10f * energy);
-            int y = center_y + (int)(yv * (float)amp);
-            int draw_x = left + x;
-            int minx = prev_x < draw_x ? prev_x : draw_x;
-            int maxx = prev_x > draw_x ? prev_x : draw_x;
-            int miny = prev_y < y ? prev_y : y;
-            int maxy = prev_y > y ? prev_y : y;
-            canvas_fill(minx, miny, maxx + 2, maxy + 2, col);
-            prev_x = draw_x;
-            prev_y = y;
-        }
-    }
 
-    // Bright core trace on top.
-    int prev_x = left;
-    int prev_y = center_y;
-    color_t core = hsv_to_rgba((float)c->vis_tick / 160.0f, 0.35f, 1.0f, vis_alpha_scale(c, 0xCC));
-    for (int x = 0; x < width; x += 3) {
-        float xf = (float)x;
-        float yv = fast_sinf((xf * (0.03f + 0.05f * energy)) + ((float)c->vis_tick * 0.12f))
-                 * (0.65f + 0.30f * peak);
-        int y = center_y + (int)(yv * (float)amp);
-        int draw_x = left + x;
-        int minx = prev_x < draw_x ? prev_x : draw_x;
-        int maxx = prev_x > draw_x ? prev_x : draw_x;
-        int miny = prev_y < y ? prev_y : y;
-        int maxy = prev_y > y ? prev_y : y;
-        canvas_fill(minx, miny, maxx + 2, maxy + 2, core);
-        prev_x = draw_x;
-        prev_y = y;
+    scope_t scope = {
+        .tick = c->vis_tick, .left = left, .width = width, .center_y = center_y, .amp = amp,
+        .energy = energy, .peak = peak,
+    };
+    float hue = (float)c->vis_tick / 180.0f;
+    for (int lane = 0; lane < 3; lane++) {
+        scope.colors[lane] = hsv_to_rgba(hue + lane * 0.08f, 0.9f, 1.0f, vis_alpha_scale(c, 0x30 + lane * 0x18));
     }
-    }
+    scope.colors[3] = hsv_to_rgba((float)c->vis_tick / 160.0f, 0.35f, 1.0f, vis_alpha_scale(c, 0xCC));
+    area_t area = { left, center_y - (amp * 2), right + 2, center_y + (amp * 2) + 2 };
+    canvas_custom(area, draw_scope, &scope, sizeof(scope));
+}
 
 /**
  * @brief Prepare the background image for display.
@@ -888,6 +905,9 @@ void ui_components_background_reload_cache(void) {
     }
     if (background->image && background->image_is_main) {
         return;
+    }
+    if (!is_memory_expanded()) {
+        release_image();    // There is no room for two
     }
     surface_t *image = NULL;
     FILE *f = background->cache_location

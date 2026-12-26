@@ -1128,6 +1128,10 @@ static void add_list_fact (char *facts, size_t size, const char *list) {
         if (used + (used ? 2 : 0) + length > FACT_CHARS) {
             break;
         }
+        if (strncmp(list, "Miscellaneous,", 14) == 0) {
+            list += 14 + strspn(list + 14, " ");
+            continue;
+        }
         used += snprintf(line + used, sizeof(line) - used, "%s%.*s", used ? ", " : "", (int)length, list);
         list += length;
         list += strspn(list, ", ");
@@ -1799,7 +1803,8 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
         selected = hash;
         selected_at = ui_clock_ticks();
     }
-    if (path && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    // Two pages of text and pictures at once are too much without an Expansion Pak.
+    if (path && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -1809,6 +1814,20 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
 static void forget_bookkeeping_item (menu_t *menu) {
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
+}
+
+/** The game starts without its page, but the loading screen needs its name and box art. */
+static void prepare_launch (menu_t *menu) {
+    set_page_title(menu);
+    if (!boxart) {
+        boxart = ui_components_boxart_init(
+            menu->storage_prefix,
+            menu->load.rom_info.check_code,
+            menu->load.rom_info.game_code,
+            menu->load.rom_info.title,
+            IMAGE_BOXART_FRONT
+        );
+    }
 }
 
 void view_load_rom_init (menu_t *menu) {
@@ -1870,6 +1889,9 @@ void view_load_rom_init (menu_t *menu) {
         menu->load_pending.rom_file = false;
         menu_show_error(menu, convert_error_message(err));
         return;
+    }
+    if (menu->load_pending.rom_file) {
+        prepare_launch(menu);
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
