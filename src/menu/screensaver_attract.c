@@ -83,6 +83,7 @@ static struct {
     float clock;            // As time, but it doesn't wait for the answer
     float asking;           // Seconds since the box arrived without its cover
     float answer_at;        // In the same seconds, or 0 if there is no question
+    const library_game_t *may_ask;  // Its clue is read a frame after the cover
     rdpq_paragraph_t *question;
     float leaving;          // Seconds since the box started to fly away, or 0
     float side;             // Where the box comes from, 1 or -1
@@ -212,7 +213,7 @@ static void load_library_game(menu_t *menu, const library_game_t *info) {
     if (!game.cover && !info->is_disk) {
         game.boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
     }
-    ask(menu->storage_prefix, info);
+    game.may_ask = info;
 }
 
 /** While the box turns around, its back hides the change. */
@@ -615,6 +616,10 @@ bool screensaver_attract_open(menu_t *menu) {
 }
 
 void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool can_open) {
+    if (game.may_ask && game.time > 0.0f) {
+        ask(menu->storage_prefix, game.may_ask);
+        game.may_ask = NULL;
+    }
     game.clock += dt;
     if (game.question && game.time >= ARRIVED && game.asking < game.answer_at + ANSWER_SECONDS) {
         game.asking += dt;
