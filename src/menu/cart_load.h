@@ -76,6 +76,14 @@ typedef enum {
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
 
+/**
+ * @brief Path of the file that is loaded for the chosen ROM. That can be a mod.
+ *
+ * @param byte_swap Whether its bytes have to be swapped.
+ * @return The caller frees it.
+ */
+char *cart_load_get_rom_file (menu_t *menu, bool *byte_swap);
+
 /** @brief Path of the save file of the chosen ROM. Each mod has its own. The caller frees it. */
 path_t *cart_load_get_save_path (menu_t *menu);
 

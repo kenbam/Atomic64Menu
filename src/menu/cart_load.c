@@ -94,6 +94,13 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
     }
 }
 
+char *cart_load_get_rom_file (menu_t *menu, bool *byte_swap) {
+    const char *mod = menu->load.rom_info.settings.mod;
+    char *mod_rom = mod[0] ? rom_mod_get_rom_path(menu->storage_prefix, menu->load.rom_info.check_code, mod) : NULL;
+    *byte_swap = !mod_rom && menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP;
+    return mod_rom ? mod_rom : strdup(path_get(menu->load.rom_path));
+}
+
 path_t *cart_load_get_save_path (menu_t *menu) {
     char extension[ROM_MOD_NAME_LENGTH + 4];
     const char *mod = menu->load.rom_info.settings.mod;
@@ -124,16 +131,15 @@ static flashcart_save_type_t get_mod_save_type (const rom_info_t *rom_info, flas
 }
 
 cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
-    bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
 
     const char *mod = menu->load.rom_info.settings.mod;
-    char *mod_rom = mod[0] ? rom_mod_get_rom_path(menu->storage_prefix, menu->load.rom_info.check_code, mod) : NULL;
+    bool byte_swap;
+    char *file = cart_load_get_rom_file(menu, &byte_swap);
 
-    menu->flashcart_err = mod_rom ? flashcart_load_rom(mod_rom, false, progress) :
-        flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
-    bool complete = mod_rom != NULL;
-    free(mod_rom);
+    menu->flashcart_err = flashcart_load_rom(file, byte_swap, progress);
+    bool complete = file && strcmp(file, path_get(menu->load.rom_path)) != 0;   // Of a mod
+    free(file);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_ROM_LOAD_FAIL;
     }
