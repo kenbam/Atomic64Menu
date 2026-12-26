@@ -877,7 +877,10 @@ static void open_options (menu_t *menu) {
     if (cached_has_manual) {
         add_option("Read the manual", open_manual, NULL, NULL);
     }
-    add_option("Cheats and mods", set_menu_next_mode, (void *) (MENU_MODE_CHEATS), NULL);
+    if (disk_path) {
+        // Otherwise Start opens them
+        add_option("Cheats and mods", set_menu_next_mode, (void *) (MENU_MODE_CHEATS), NULL);
+    }
     if (menu->load.rom_info.features.controller_pak) {
         add_option("Controller Pak ▶", NULL, NULL, &set_virtual_pak_menu);
     }
