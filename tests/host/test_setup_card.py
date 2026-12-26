@@ -101,9 +101,9 @@ def test_first_run(test):
     assert '5 games found' in text and 'broken.z64' in text and 'games.zip' in text and 'neon64bu.rom (for 1 game)' in text
     assert text.count('Demo.z64') == 2      # No description and no cover
     texts = text_pack.read_pack(after['menu/texts.pack'])
-    kart = text_pack.find(texts, 'NKTE')
+    kart = texts[text_pack.code_key('NKTE')]
     assert 'release-year = 1996' in kart['metadata.ini'] and 'release-date = Dec 14, 1996' in kart['metadata.ini'] and kart['trivia.txt'] == '- One.\n- Two.'
-    assert 'release-year = 1997' in text_pack.find(texts, 'NKTJ')['metadata.ini'] and len(texts) == 3
+    assert 'release-year = 1997' in texts[text_pack.code_key('NKTJ')]['metadata.ini'] and len(texts) == 3
     # The picture of the American version also goes to the Japanese one, and a large one is made smaller.
     assert after['menu/metadata/N/K/T/J/boxart_front.png'] == read(f'{test.pictures}/N/K/T/E/boxart_front.png')
     assert struct.unpack_from('>II', after['menu/metadata/N/T/T/E/boxart_front.png'], 16) == (158, 105)
@@ -130,6 +130,14 @@ def test_second_run(test):
     assert read(test.path('menu/metadata/N/K/T/E/hook.txt')) == b'My own words.\n' and 'menu/metadata/N/K/T/E/boxart_front.png' in text
     assert read(test.path('Playlists/Couch Party Night.m3u')) == b'/kart.z64\n' and not os.path.exists(test.path('Playlists/Start Here.m3u'))
     assert key('later.z64') in read_pack(read(test.path('menu/covers.pack')))
+
+    # Texts that somebody else packed are kept.
+    ours, packed = read(test.path('menu/texts.pack')), text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Packed.'}})
+    for number, name in enumerate(('menu/texts-before.pack', 'menu/texts-before-2.pack')):
+        write(test.path('menu/texts.pack'), packed)
+        assert name in test.run()
+        assert read(test.path(name)) == packed and read(test.path('menu/texts.pack')) == ours
+    assert 'texts-before' not in test.run()
 
     # Another menu is kept once, a newer one replaces ours.
     write(test.path('sc64menu.n64'), rom('NOLD', 8))
@@ -199,7 +207,7 @@ def test_games_file(test, root):
     """The file that is made from a finished card has the same games again."""
     found, texts = {}, text_pack.read_pack(read(test.path('menu/texts.pack')))
     for code in ('NKTE', 'NKTJ', 'NTTE'):
-        for name, text in text_pack.find(texts, code).items():
+        for name, text in texts[text_pack.code_key(code)].items():
             write(f'{root}/texts/{code}/{name}', text.encode())
         found[code] = read_game(f'{root}/texts/{code}')
     assert json.loads(write_json(group(found))) == GAMES

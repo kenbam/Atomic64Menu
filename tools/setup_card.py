@@ -28,6 +28,7 @@ from make_cheat_files import clean                                              
 from make_cover_pack import GAMES, SKIP, Card, find_covers, key, read_header, read_pack, write_pack    # noqa: E402
 from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
 
+TEXTS_FILE = 'menu/texts.pack'
 MENU_FILE, OLD_MENU_FILE = 'sc64menu.n64', 'menu/sc64menu-before.n64'
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
@@ -154,6 +155,17 @@ def write_menu(card, data):
         return 'is updated'
     card.write(MENU_FILE, data, generated=True)
     return 'is on the card'
+
+
+def write_texts(card, data):
+    """Keeps texts that somebody else packed."""
+    path = card.path(TEXTS_FILE)
+    if os.path.exists(path) and card.files.get(TEXTS_FILE) != card.read_checksum(path) != zlib.crc32(data):
+        names = ['menu/texts-before.pack'] + [f'menu/texts-before-{number}.pack' for number in range(2, 100)]
+        kept = next(name for name in names if not os.path.exists(card.path(name)))
+        card.rename(TEXTS_FILE, kept)
+        print(f'{TEXTS_FILE} was not from this tool. It is now {kept}.')
+    card.write(TEXTS_FILE, data, generated=True)
 
 
 def choose_pictures(card, option):
@@ -348,7 +360,7 @@ def set_up(card, options):
         print(f'The menu {write_menu(card, menu)}.')
     elif not os.path.exists(card.path(MENU_FILE)):
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
-    card.write('menu/texts.pack', pack, generated=True)
+    write_texts(card, pack)
     write_pictures(card, pictures)
     if playlists:
         write_playlists(card, library.roms)
