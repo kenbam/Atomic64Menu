@@ -62,7 +62,7 @@ cheat_patcher:
     sw $t4, OS_MEM_SIZE($t5)
     sw $t4, OS_MEM_SIZE_X105($t5)
 
-    addiu $t4, $t3, 12
+    addiu $t4, $t3, 16
 boot_writes:
     lw $t5, 0($t4)
     beqz $t5, boot_writes_done
@@ -96,7 +96,7 @@ spare_done:
     nop
     lui $t4, CHEAT_PATCHER_ADDRESS >> 16
     ori $t4, $t4, cheat_stub - cheat_patcher
-    li $t5, cheat_stub_end - cheat_stub
+    lw $t5, 12($t3)
     li $t6, CHEAT_STUB
     bal copy_code
     nop
@@ -189,6 +189,7 @@ copy_code:
 
 # Handles every exception while the game runs. Lives right behind the vectors, in memory games leave alone.
 # The cheats are elsewhere, since there is little space here. May only change $k0 and $k1.
+.global cheat_stub
 cheat_stub:
     nop                         # ADJUST, replaced when the watch hits
     eret
@@ -271,6 +272,7 @@ stub_restore:
     j CHEAT_MOVED_VECTOR
     nop
 
+.global cheat_stub_end
 cheat_stub_end:
 .org cheat_stub + CHEAT_STUB_MAX_SIZE     # fails if the code is larger
 

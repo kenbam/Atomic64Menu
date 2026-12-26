@@ -45,4 +45,13 @@
  */
 bool cheats_install(cic_type_t cic_type, uint32_t *cheat_list);
 
+/**
+ * @brief Make the IPL3 in DMEM jump somewhere else when it would start the game.
+ *
+ * @param cic_type The CIC type.
+ * @param target Where the IPL3 should jump to.
+ * @return true if patched, false for an IPL3 that isn't known.
+ */
+bool cheats_patch_ipl3(cic_type_t cic_type, uint32_t target);
+
 #endif // CHEATS_H__
