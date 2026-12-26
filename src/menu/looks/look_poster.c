@@ -21,7 +21,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
 #define DISCOVER_Y      (368)       // The black part of Discover
-#define HEAD_Y          (46)        // Plain screens are black below this
+#define HEAD_Y          (48)        // Plain screens are black below this
 #define STRIP_Y         (20)        // Above pages without a title
 #define EDGE_LEAN       (104)       // The black side starts further left at the footer than at the top
 #define EDGE_LIST       (508)
@@ -289,7 +289,7 @@ static void panel (area_t a, look_panel_t kind) {
 
 static void tab (area_t a, bool selected) {
     if (selected) {
-        look_rect((area_t) { a.x0, a.y1 + 1, a.x1, a.y1 + 5 }, get_ink(a.y1));
+        look_rect((area_t) { a.x0, a.y1, a.x1, a.y1 + 3 }, get_ink(a.y1));
     }
 }
 
@@ -382,12 +382,12 @@ static void draw_behind (const char *text) {
 
 static void head (const char *text) {
     look_rect((area_t) { 0, STRIP_Y, 640, HEAD_Y }, ground);
-    slab(0, HEAD_Y, 640, HEAD_Y, 640, HEAD_Y, 0, HEAD_Y + 5, ground);
+    slab(0, HEAD_Y, 640, HEAD_Y, 640, HEAD_Y, 0, HEAD_Y + 4, ground);
     draw_behind(text);
     const float x = VISIBLE_AREA_X0 + 4, width = VISIBLE_AREA_WIDTH - 8;
-    const poster_block_t *block = poster_lay_out(text, width, 21, 21);
+    const poster_block_t *block = poster_lay_out(text, width, 20, 20);
     if (block && block->count == 1 && block->height > 15) {
-        poster_block(block, x, 43 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0));
+        poster_block(block, x, 44 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0));
     } else {
         look_text(&look_poster.tab_text, AUTO, x, 42, width, text);
     }
@@ -403,12 +403,18 @@ static void game_name (const look_game_t *game) {
     float height = 0;
     if (block) {
         height = block->height * scale;
-        // An edge on both sides, so that it can be read on any art. On a bright ground, it is only there on the art.
-        color_t edge_color = bright ? under : black;
-        if (scale <= 1.0f) {
-            poster_block(block, box->x - 2, bottom - height - 2, 0, 0, scale, 0.0f, edge_color);
+        // White letters have a black edge, and black ones are on a strip of the ground. Both can be read on any art.
+        for (int i = 0; bright && i < block->count; i++) {
+            float y = bottom - height + (block->lines[i].y * scale), size = block->lines[i].size * scale;
+            float right = box->x + (poster_width(block->lines[i].text) * size) + 16;
+            slab(0, y - 8, right + 10, y - 8, right, y + size + 7, 0, y + size + 7, under);
         }
-        poster_block(block, box->x + 4, bottom - height + 4, 0, 0, scale, 0.0f, edge_color);
+        if (!bright && scale <= 1.0f) {
+            poster_block(block, box->x - 2, bottom - height - 2, 0, 0, scale, 0.0f, black);
+        }
+        if (!bright) {
+            poster_block(block, box->x + 4, bottom - height + 4, 0, 0, scale, 0.0f, black);
+        }
         poster_block(block, box->x, bottom - height, 0, 0, scale, 0.0f, on);
     } else {
         const type_t *type = &look_poster.big_title;
@@ -585,7 +591,7 @@ const look_t look_poster = {
     .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .launch = launch, .close = close, .ink = ink,
     .is_flat = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
 
-    .tabs = { 36, 22, 452, 21 }, .tab_gap = 14, .actions_y = 434,
+    .tabs = { 36, 25, 452, 21 }, .tab_gap = 14, .actions_y = 434,
     .list = { 36, 66, 340, 346 }, .row_height = 24, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
     .list_art = { 548, 268, 304, 234 }, .list_about = { 440, 298, 166, 126 },
     .discover_about = { 36, 374, 568, 60 },
