@@ -485,7 +485,11 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         char games[24];
         snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
         bool has_games = now->is_folder && folder.is_known && folder.count > 0;
-        draw_about(&look->list_about, look->name_only_in_row ? NULL : &look->title, now->text, now->note, "", has_games ? games : now->detail, "");
+        if (look->name_only_in_row) {
+            draw_about(&look->list_about, NULL, "", "", "", has_games ? games : "", "");
+        } else {
+            draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->detail, "");
+        }
     }
     if (look->rest && count * height < list->h) {
         look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
