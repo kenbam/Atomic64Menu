@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define LIBDRAGON_H__
@@ -161,6 +162,29 @@ int main(void) {
     }
     n = run(40);
     assert(n.enter >= 7 && !pad_get_buttons(JOYPAD_PORT_1).raw);
+
+    // Random presses, a wobbling stick and frames of any length up to 150 ms: each press arrives once and in order.
+    srand(1);
+    for (int round = 0; round < 2000; round++) {
+        char pressed[64], seen[64];
+        int pressed_count = 0, seen_count = 0;
+        for (int i = 0; i < 40; i++) {
+            if (i < 20 && rand() % 3 == 0) {
+                bool is_a = rand() % 2;
+                pressed[pressed_count++] = is_a ? 'A' : 'B';
+                tap(is_a ? B(.a = 1) : B(.b = 1), 1 + rand() % 4);
+            }
+            stick = rand() % 2 ? JOYPAD_8WAY_LEFT : JOYPAD_8WAY_NONE;
+            wait(i < 20 ? rand() % 5 : 1);
+            actions_update(&menu);
+            if (menu.actions.enter || menu.actions.back) {
+                seen[seen_count++] = menu.actions.enter ? 'A' : 'B';
+            }
+        }
+        assert(seen_count == pressed_count && memcmp(seen, pressed, seen_count) == 0);
+    }
+    stick = JOYPAD_8WAY_NONE;
+    run(5);
 
     // During a wait of several seconds: too old, except for what is still down.
     tap(B(.a = 1), 2);
