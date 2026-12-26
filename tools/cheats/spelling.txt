@@ -266,6 +266,12 @@ sidswipe = Sideswipe
 [Star Wars Episode]
 trugets = Truguts
 
+[Star Fox]
+coneria = Corneria
+
+[Star_Fox]
+coneria = Corneria
+
 [Super Mario 64]
 sifting sand land = Shifting Sand Land
 whomps fortress' = Whomp's Fortress'
