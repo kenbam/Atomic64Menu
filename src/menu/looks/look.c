@@ -8,8 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../browser_grid.h"
 #include "../canvas.h"
 #include "../menu_files.h"
+#include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
 #include "look_draw.h"
@@ -22,7 +24,7 @@
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
-static const look_t *const looks[] = { NULL, &look_friday };
+static const look_t *const looks[] = { NULL, &look_friday, &look_atomic };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
 
@@ -118,7 +120,9 @@ static void load_images (const look_t *look) {
 
 bool look_make_room (void) {
     if (room_made == 0) {
-        canvas_keep_background(false);      // Waits for the RSP
+        browser_grid_clear();
+        while (ui_components_boxart_forget_oldest());
+        canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -414,7 +418,7 @@ void look_draw_frame (bool tabbed) {
 void look_draw_title (const char *text) {
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
-    look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21, VISIBLE_AREA_WIDTH - 24, text);
+    look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21 - look_active->title_rise, VISIBLE_AREA_WIDTH - 24, text);
 }
 
 void look_draw_dialog (area_t area) {
@@ -424,6 +428,10 @@ void look_draw_dialog (area_t area) {
     draw_panel(area, is_error ? PANEL_ERROR : PANEL_DIALOG);
     set_dialog_styles();
     is_error = false;
+}
+
+bool look_has_selection (void) {
+    return look_active && look_active->selection;
 }
 
 void look_draw_selection (area_t area) {

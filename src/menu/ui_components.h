@@ -135,6 +135,12 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Mark the selected row of a list, in the way of the look. */
+void ui_components_selected_row_draw(int x0, int y0, int x1, int y1);
+
+/** @brief The style of a text in the selected row, which is dark on the light bar of some looks. */
+menu_font_style_t ui_components_selected_row_style(menu_font_style_t style);
+
 /** @brief Get themed color of the bars in a list. */
 color_t ui_components_list_bar_color(bool selected);
 

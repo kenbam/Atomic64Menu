@@ -777,9 +777,16 @@ void canvas_end_picture (void) {
     picture.surface = NULL;
 }
 
-void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash) {
+/** Without the pixels that are still like in a fill with alpha 0. */
+static void draw_see_through (const void *arg, const area_t *part) {
+    const image_t *it = arg;
+    rdpq_set_mode_copy(true);
+    strips_copy(&it->image, part, part->x0 - it->x, part->y0 - it->y);
+}
+
+void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash, bool see_through) {
     area_t area = { x, y, x + surface->width, y + surface->height };
-    image_t *it = add(draw_image, &area, sizeof(image_t));
+    image_t *it = add(see_through ? draw_see_through : draw_image, &area, sizeof(image_t));
     if (it) {
         memset(it, 0, sizeof(*it));
         it->image = *surface;

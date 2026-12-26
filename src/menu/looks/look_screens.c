@@ -16,6 +16,7 @@
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
+#define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
@@ -32,15 +33,17 @@ static int still_frames;
 static bool is_rushing;             // The button is held
 static int last_selected = -1, last_key = -2;
 static int top;
+static area_t rows_clip;
 
 /** The large style if every word fits in it, else a smaller one. */
 static const type_t *fitting (const type_t *large, int width, const char *text) {
+    const type_t *smaller = large == &look_active->big_title ? &look_active->title : large == &look_active->title ? &look_active->row_text : NULL;
     char word[64];
     for (const char *at = text; *at;) {
         size_t length = strcspn(at, " ");
         snprintf(word, sizeof(word), "%.*s", (int)length, at);
-        if (look_text_width(large, word) > width) {
-            return large == &look_active->big_title ? fitting(&look_active->title, width, text) : large;
+        if (look_text_width(large, word) > width - 8) {
+            return smaller ? fitting(smaller, width, text) : large;
         }
         at += length + strspn(at + length, " ");
     }
@@ -243,11 +246,28 @@ static float get_slide (int hidden) {
     return fminf(hidden, at * SLIDE_SPEED);
 }
 
+static void clip_rows (void) {
+    canvas_set_clip(rows_clip.x0, rows_clip.y0, rows_clip.x1, rows_clip.y1);
+}
+
+static void draw_nothing (const void *data, const area_t *part) {
+}
+
+/** While the list scrolls all of it changes. One large area is drawn faster than many small ones that overlap. */
+static void redraw_list_at_once (void) {
+    static uint32_t frame = 0;
+    if (look_active->bar_over_text && fabsf(scroll.speed) > 20.0f) {
+        frame++;
+        canvas_custom(rows_clip, draw_nothing, &frame, sizeof(frame));
+    }
+}
+
 static void clip_to_list (void) {
     const box_t *list = &look_active->list;
     // The selected row can be larger than its place.
     int more = look_active->selected_height ? (look_active->selected_height - look_active->row_height) / 2 : 0;
-    canvas_set_clip(MAX(0, list->x - 40), list->y - more, list->x + list->w + look_active->row_overhang, list->y + list->h);
+    rows_clip = (area_t) { MAX(0, list->x - 40), list->y - more, list->x + list->w + look_active->row_overhang, list->y + list->h };
+    clip_rows();
 }
 
 static void draw_row_text (const look_row_t *row, const list_row_t *text) {
@@ -266,10 +286,12 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
         int full = look_text_width(type, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
         slide = get_slide(full - width);
         if (slide > 0.0f) {
-            int bottom = look->list.y + look->list.h;
-            canvas_set_clip(row->text_x, row->y, right, MIN(bottom, (int)(row->y + row->h)));
-            look_text_note(type, row->color, row->text_x - slide, base, full + 4, text->text, text->note);
-            clip_to_list();
+            area_t name = look_area(row->text_x, row->y, right - row->text_x, row->h);
+            if (area_intersect(&name, &rows_clip)) {
+                canvas_set_clip(name.x0, name.y0, name.x1, name.y1);
+                look_text_note(type, row->color, row->text_x - slide, base, full + 4, text->text, text->note);
+                clip_rows();
+            }
             return;
         }
     }
@@ -330,7 +352,8 @@ static void make_row_pictures (int width, int height) {
     int count = MIN(ROW_PICTURES, (look_active->list.h / height) + 3);
     int size = count * width * height * 2;
     if (heap.total - heap.used < size + COVERS_KEEP_FREE - MIN(size, ROW_MEMORY_SHARED)) {
-        if (frames_without_list > 1) {
+        // Next to rows of text there is only the cover of the selected game.
+        if (look_active->has_text_rows || frames_without_list > 1) {
             look_covers_trim();     // Those of the last screen. The memory is free in the next frame.
         }
         return;
@@ -354,10 +377,10 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     }
     float x = row->x, y = row->y;
     // With the cover in the picture, the cover itself isn't needed any more.
-    bool has_cover = (it && it->has_cover) || look_cover(text->game);
+    bool has_cover = !look_active->has_text_rows && ((it && it->has_cover) || look_cover(text->game));
     static uint32_t last_new = 0;
     // One of them in a frame if it can wait.
-    uint16_t color = color_to_packed16(look_color(text->game, text->text));
+    uint16_t color = look_active->has_text_rows ? 0 : color_to_packed16(look_color(text->game, text->text));
     if (it && last_new == row_frame) {
         has_cover = it->has_cover;
         color = it->color;
@@ -374,7 +397,9 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         it->key = key;
         it->has_cover = has_cover;
         it->color = color;
-        canvas_fill(0, 0, row->w, row->h, look_active->row_ground);
+        color_t ground = look_active->row_ground;
+        ground.a = look_active->is_ground_seen ? 0 : 255;
+        canvas_fill(0, 0, row->w, row->h, ground);
         row->text_x -= x;
         row->text_right -= x;
         row->x = row->y = 0;
@@ -386,12 +411,39 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         canvas_end_picture();
     }
     it->used = row_frame;
-    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover + (color << 1));
+    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover + (color << 1), look_active->is_ground_seen);
     return true;
 }
 
-void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
+/** The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames. */
+static const list_row_t *get_rows (int first, int last, int count, int selected, list_get_row_t get_row, void *arg) {
     static list_row_t rows[LIST_WINDOW_ROWS];
+    static int kept[LIST_WINDOW_ROWS];      // The index plus one
+    static struct { list_get_row_t get_row; void *arg; int count; } of;
+    static uint32_t frame = 0;
+    frame++;
+    bool keeps = fabsf(scroll.speed) > 20.0f && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    of.get_row = get_row;
+    of.arg = arg;
+    of.count = count;
+    for (int i = first; i <= last; i++) {
+        list_row_t *row = &rows[i % LIST_WINDOW_ROWS];
+        if (keeps && kept[i % LIST_WINDOW_ROWS] == i + 1 && i != selected && (i + frame) % ROW_TEXT_FRAMES != 0) {
+            continue;
+        }
+        kept[i % LIST_WINDOW_ROWS] = i + 1;
+        row->text[0] = row->note[0] = row->detail[0] = '\0';
+        row->style = STL_DEFAULT;
+        row->detail_style = STL_GRAY;
+        row->bar = 0;
+        row->game = -1;
+        row->is_folder = false;
+        get_row(arg, i, row);
+    }
+    return rows;
+}
+
+void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
     const look_t *look = look_active;
     const box_t *list = &look->list;
     if (count <= 0) {
@@ -404,17 +456,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
 
     int first, last;
     list_window_get(from, height, list->h, count, selected, &first, &last);
-    for (int i = first; i <= last; i++) {
-        list_row_t *row = &rows[i - first];
-        row->text[0] = row->note[0] = row->detail[0] = '\0';
-        row->style = STL_DEFAULT;
-        row->detail_style = STL_GRAY;
-        row->bar = 0;
-        row->game = -1;
-        row->is_folder = false;
-        get_row(arg, i, row);
-    }
-    const list_row_t *now = &rows[selected - first];
+    const list_row_t *rows = get_rows(first, last, count, selected, get_row, arg);
+    const list_row_t *now = &rows[selected % LIST_WINDOW_ROWS];
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
     last_selected = selected;
@@ -433,22 +476,27 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
     }
     clip_to_list();
-    if (!look->row && look->selection) {
-        look->selection(look_area(list->x, list->y + bar.value - from, list->w, height), bar.speed);
+    redraw_list_at_once();
+    area_t bar_area = look_area(list->x, list->y + bar.value - from, list->w, height);
+    if (!look->row && look->selection && !look->bar_over_text) {
+        look->selection(bar_area, bar.speed);
     }
+    look_row_t drawn[LIST_WINDOW_ROWS];
+    const list_row_t *texts[LIST_WINDOW_ROWS];
+    int drawn_count = 0;
     row_frame++;
     if (look->row_ground.a) {
         make_row_pictures(list->w, height);
     }
     frames_without_list = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
-    // The selected one comes last, because it can be larger.
-    for (int i = first; i <= last + 1; i++) {
-        if (i == selected) {
+    // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
+    for (int i = first; i <= last + !look->bar_over_text; i++) {
+        if (i == selected && !look->bar_over_text) {
             continue;
         }
         int index = i <= last ? i : selected;
-        const list_row_t *text = &rows[index - first];
+        const list_row_t *text = &rows[index % LIST_WINDOW_ROWS];
         bool on = index == selected;
         float away = on ? 0.0f : fmaxf(-1.0f, fminf(1.0f, index - (bar.value / height)));
         float y = (index * height) - from + (away * (look->row_spread + (grow / 2)));
@@ -461,16 +509,39 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .out = out, .bar = text->bar, .game = text->game, .name = text->text, .selected = on, .is_folder = text->is_folder,
             .moves = fabsf(scroll.speed) > 20.0f,
             .text_x = list->x + look->row_indent, .text_right = list->x + list->w - look->row_indent,
-            .color = on ? look->row_selected_color : look->row_text.color,
+            .color = on && !look->bar_over_text ? look->row_selected_color : look->row_text.color,
             .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
         };
-        if (!on && draw_row_picture(&row, text)) {
+        bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
+        if (!on && !is_under_bar && draw_row_picture(&row, text)) {
             continue;
         }
         if (look->row) {
             look->row(&row);
         }
-        draw_row_text(&row, text);
+        if (!look->bar_over_text) {
+            draw_row_text(&row, text);
+        } else if (drawn_count < LIST_WINDOW_ROWS) {
+            drawn[drawn_count] = row;
+            texts[drawn_count++] = text;
+        }
+    }
+    if (look->bar_over_text) {
+        // Texts are drawn faster when nothing else comes between them.
+        for (int i = 0; i < drawn_count; i++) {
+            draw_row_text(&drawn[i], texts[i]);
+        }
+        look->selection(bar_area, bar.speed);
+        if (area_intersect(&rows_clip, &bar_area)) {
+            clip_rows();
+            for (int i = 0; i < drawn_count; i++) {
+                if (drawn[i].y < rows_clip.y1 && drawn[i].y + drawn[i].h > rows_clip.y0) {
+                    drawn[i].color = drawn[i].detail_color = look->row_selected_color;
+                    drawn[i].selected = true;
+                    draw_row_text(&drawn[i], texts[i]);
+                }
+            }
+        }
     }
     canvas_reset_clip();
 
@@ -495,7 +566,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         char games[24];
         snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
         bool has_games = now->is_folder && folder.is_known && folder.count > 0;
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->detail, "", "");
+        draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->is_folder ? "" : now->detail, "", "");
     }
     if (look->rest && count * height < list->h) {
         look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
@@ -568,9 +639,12 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         char facts[48];
         format_facts(facts, sizeof(facts), info);
         int width = look_text_width(&look->fact, facts) + 2;
-        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - width - 12, library_index_text(info->title));
-        look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + 16, width, facts);
-        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, library_index_text(info->hook));
+        const char *title = library_index_text(info->title);
+        // Next to a long title there is no room for the facts.
+        bool is_long = look_text_width(&look->title, title) > about->w - width - 12;
+        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - (is_long ? 0 : width + 12), title);
+        look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + (is_long ? 36 : 16), width, facts);
+        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w - (is_long ? width + 12 : 0), library_index_text(info->hook));
     } else {
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, "No games found");
     }
