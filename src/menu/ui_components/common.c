@@ -10,6 +10,7 @@
 #include "../ui_components.h"
 #include "../fonts.h"
 #include "constants.h"
+#include "utils/utils.h"
 
 static bool text_panel_enabled = true;
 static uint8_t text_panel_alpha = 112;
@@ -386,7 +387,10 @@ void ui_components_border_draw (int x0, int y0, int x1, int y1) {
 /**
  * @brief Draw the layout with tabs.
  */
+static int second_line_chars[2];    // Of the actions bar, on the left and on the right. The clock is between them.
+
 void ui_components_layout_draw_tabbed (void) {
+    second_line_chars[0] = second_line_chars[1] = 0;
     ui_components_text_panel_draw(VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS);
 
     ui_components_border_draw(
@@ -412,6 +416,7 @@ void ui_components_layout_draw_tabbed (void) {
  * @brief Draw the layout.
  */
 void ui_components_layout_draw (void) {
+    second_line_chars[0] = second_line_chars[1] = 0;
     ui_components_text_panel_draw(VISIBLE_AREA_Y0 + BORDER_THICKNESS);
 
     ui_components_border_draw(
@@ -745,6 +750,19 @@ void ui_components_title_draw (const char *text) {
     );
 }
 
+static int count_second_line_chars (const char *text) {
+    const char *line = strchr(text, '\n');
+    int count = 0;
+    for (const char *c = line ? line + 1 : ""; *c && *c != '\n'; c++) {
+        if (*c == '^' && c[1] && c[2]) {
+            c += 2;     // A change of style
+        } else if ((*c & 0xC0) != 0x80) {
+            count++;
+        }
+    }
+    return count;
+}
+
 /**
  * @brief Draw the actions bar text with formatted content.
  * 
@@ -763,6 +781,9 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
     char *formatted = format_text(buffer, sizeof(buffer), &nbytes, fmt, va);
     va_end(va);
 
+    if (align != ALIGN_CENTER) {
+        second_line_chars[align == ALIGN_RIGHT] = count_second_line_chars(formatted);
+    }
     canvas_text(
         &(rdpq_textparms_t) {
             .style_id = style,
@@ -787,8 +808,10 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 
 void ui_components_actions_bar_clock_draw (time_t now) {
     char text[32];
+    int longest = MAX(second_line_chars[0], second_line_chars[1]);
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0) {
+    if (local && strftime(text, sizeof(text), "%m/%d %I:%M %p", local) > 0
+        && (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }
