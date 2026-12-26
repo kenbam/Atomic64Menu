@@ -174,6 +174,15 @@ void ui_components_seekbar_draw(float progress);
 void ui_components_loader_draw(float progress, const char *msg);
 
 /**
+ * @brief Draw the cartridge of a game, sliding into the console while it loads.
+ *
+ * @param progress Progress from 0.0 to 1.0.
+ * @param title Text below it, on one line.
+ * @param label Picture on the cartridge, or NULL.
+ */
+void ui_components_launch_draw(float progress, const char *title, surface_t *label);
+
+/**
  * @brief Draw a scrollbar component.
  * 
  * @param x Starting x-coordinate.
