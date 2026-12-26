@@ -704,7 +704,7 @@ static void io_finish_save(bool ok) {
 
 /**
  * @brief Continue the cache read or write for a few milliseconds.
- * @param now Write also while the music needs the time.
+ * @param now Somebody waits for the end of the save: write in large blocks, also while the music needs the time.
  */
 static void io_poll(bool now) {
     background_io_t *io = &background->io;
@@ -713,7 +713,7 @@ static void io_poll(bool now) {
     while (io->file && (get_ticks_us() - start_us) < CACHE_SLICE_US) {
         surface_t *image = io->saving ? background->image : io->image;
         size_t size = surface_size(image);
-        size_t chunk = next_chunk_size(io->done, size, io->saving ? SAVE_CHUNK_SIZE : CACHE_CHUNK_SIZE);
+        size_t chunk = next_chunk_size(io->done, size, io->saving && !now ? SAVE_CHUNK_SIZE : CACHE_CHUNK_SIZE);
 
         if (io->saving) {
             if (!now && !sound_allows_card_work(&io->waited)) {
