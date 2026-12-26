@@ -10,6 +10,8 @@ with the code, with file and line, and the input or timing that triggers them.
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
   Free memory is in many pieces: a small allocation that stays between large ones keeps them apart. Names of a list go in `name_blocks.h`,
   and nothing on the screen may depend on one large piece without a way that needs only small ones.
+  Memory of `surface_alloc` doesn't fit into the place of a surface of the same size that was freed: the alignment needs up to 100 bytes more.
+  Large pictures that are replaced use `canvas_alloc_picture` and `canvas_free_picture`. Test with little free memory, because it works while a larger piece is left.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.

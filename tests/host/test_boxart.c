@@ -15,10 +15,12 @@
 #define COMPONENTS_CONSTANTS_H__
 #define ROM_METADATA_H__
 #define ASYNC_FILE_H__
+#define CANVAS_H__
 #define CachedAddr(x)   (x)
 #define data_cache_hit_writeback_invalidate(address, size) ((void)0)
 #define data_cache_hit_invalidate(address, size) ((void)0)
 #define canvas_call_deferred(function, arg)     function(arg)
+#define canvas_alloc_picture(width, height)     surface_alloc(FMT_RGBA16, width, height)
 enum { BOXART_WIDTH_MAX = 158, BOXART_HEIGHT_MAX = 158, BOXART_WIDTH_DD = 129, BOXART_HEIGHT_DD = 112, BOXART_WIDTH = 158, BOXART_HEIGHT = 112,
     BOXART_X, BOXART_Y, BOXART_X_JP, BOXART_Y_JP, BOXART_X_DD, BOXART_Y_DD };
 #define BACKGROUND_READ_COPY_SIZE   (128 * 1024)
