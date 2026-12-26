@@ -445,7 +445,7 @@ const look_t look_friday = {
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,
-    .game_art = { 170, 408, 250, 340 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
+    .game_art = { 170, 408, 250, 262 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
     .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
     .page_title = LOOK_TYPE(NAME, RED_INK),
