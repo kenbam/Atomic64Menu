@@ -62,6 +62,8 @@ One command per line. Times are in fields, 60 per second.
 
 `press R` is the d-pad. The R button is `RT`.
 
+Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
+
 ## Reads in the background
 
 A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
