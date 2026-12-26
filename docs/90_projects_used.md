@@ -5,7 +5,7 @@ Every project, file and data set from somebody else, with its version, its licen
 
 ## The menu it is based on
 
-[N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) by Mateusz Faderewski (Polprzewodnikowy), Robin Jones (NetworkFusion) and [many others](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors). AGPL-3.0, like this menu. The two went separate ways after commit `2edd37f76` from December 3, 2025, shortly after its version 0.3.1. Later changes come over one by one, and `git log` names them. The project used to be at `Polprzewodnikowy/N64FlashcartMenu`.
+[N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu). Mateusz Faderewski (Polprzewodnikowy) began it, and built it with Robin Jones (NetworkFusion) and [many others](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors). AGPL-3.0, like this menu. The two went separate ways after commit `2edd37f76` from December 3, 2025, shortly after its version 0.3.1. Later changes come over one by one, and `git log` names them.
 
 ## Inside the menu
 
@@ -43,13 +43,12 @@ All are under the SIL Open Font License 1.1.
 | `cursorsound.wav` | [Click Buttons UI Menu Sounds](https://pixabay.com/en/sound-effects/click-buttons-ui-menu-sounds-effects-button-7-203601/) by Skyscraper_seven | [Pixabay](https://pixabay.com/en/service/license-summary/) |
 | `enter.wav`, `back.wav` | [Menu Button User Interface Pack](https://pixabay.com/en/sound-effects/menu-button-user-interface-pack-190041/) by Liecio | Pixabay |
 | `error.wav` | [Error Call to Attention](https://pixabay.com/en/sound-effects/error-call-to-attention-129258/) by Universfield | Pixabay |
-| `settings.wav` | Came with the sounds above in June 2024. Its source was not written down. | Not known |
 | `insert.wav`, `pickup.wav` | Made for this menu | AGPL-3.0 |
-| `friday_*.wav` | Calculated by `assets/look/sounds.py` | AGPL-3.0 |
+| `settings.wav`, `friday_*.wav` | Calculated by `assets/look/sounds.py` | AGPL-3.0 |
 
 ### Pictures and colors
 - The pictures of the looks are drawn by `assets/look/pictures.py` and `atomic.py`.
-- `assets/images/attract_a_button.png`, the A button in Attract Mode, was added in March 2026. Its source was not written down.
+- `assets/images/attract_a_button.png` is drawn by the script next to it.
 - The logo in the screensaver **DVD Logo** is the Nintendo 64 logo in other colors. It belongs to Nintendo.
 - The themes use the colors of [Solarized](https://github.com/altercation/solarized) (MIT), [Gruvbox](https://github.com/morhetz/gruvbox) (MIT/X11), [Nord](https://github.com/nordtheme/nord) (MIT), [Dracula](https://github.com/dracula/dracula-theme) (MIT), [Monokai](https://monokai.pro) by Wimer Hazenberg, [One Dark](https://github.com/atom/atom/tree/master/packages/one-dark-syntax) (MIT), [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) (MIT) and [Catppuccin](https://github.com/catppuccin/catppuccin) (MIT). Only the color values, no files.
 
@@ -62,7 +61,6 @@ None of this is in the menu.
 | [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) by Mateusz Faderewski | 2.20.2 | GPL-3.0 | The flashcart itself, and `sc64deployer` to try a build |
 | [Firmware that counts playtime](https://github.com/kenbam/SummerCart64) by kenbam | `v2.20.3-playtime-timer.1`, commit `8566a2b` | GPL-3.0 | Optional, for exact playtime |
 | [gopher64](https://github.com/gopher64/gopher64) by loganmc10, with [parallel-rdp](https://github.com/Themaister/parallel-rdp) (MIT) | v1.2.4, `d6c41d5bef0940e305eab866632537957a4ecdec` | GPL-3.0 | Tests in the emulator. `tools/emulator/gopher64.patch` and `testrig.rs` add what the tests need. |
-| [acutest](https://github.com/mity/acutest) by Martin Mitáš | copy from February 27, 2023, in `src/libs` | MIT | Came with N64FlashcartMenu. Nothing uses it now. |
 | [Python](https://www.python.org) | 3.8 or newer | PSF | All tools |
 | [NumPy](https://numpy.org) | any | BSD 3-Clause | Drawing the looks and their sounds |
 | [ImageMagick](https://imagemagick.org), [Poppler](https://poppler.freedesktop.org) | any | ImageMagick license, GPL | Making manuals from PDFs |
