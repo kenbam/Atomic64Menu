@@ -362,6 +362,7 @@ void view_cheats_init (menu_t *menu) {
     }
     if (count_cheats_on() > 0 && mod_is_rebuilt(menu)) {
         turn_cheats_off();
+        hint = "Cheats don't work with this mod. They are off now.";
     }
 
     bool mods_first = !cheats || (chosen_mod >= 0 && count_cheats_on() == 0);
