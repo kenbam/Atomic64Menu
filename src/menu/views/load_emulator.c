@@ -122,6 +122,12 @@ static void load (menu_t *menu) {
     }
     cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress);
 
+    if (err == CART_LOAD_ERR_EMU_NOT_FOUND) {
+        char text[128];
+        snprintf(text, sizeof(text), "The emulator for this game is missing.\n\nCopy %s to /menu/emulators.", cart_load_get_emulator_file(emu_type));
+        menu_show_error(menu, text);
+        return;
+    }
     if (err != CART_LOAD_OK) {
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;

@@ -473,32 +473,26 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
     return ok;
 }
 
+/** Name of the file in /menu/emulators. */
+const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
+    switch (emu_type) {
+        case CART_LOAD_EMU_TYPE_NES: return "neon64bu.rom";
+        case CART_LOAD_EMU_TYPE_SNES: return "sodium64.z64";
+        case CART_LOAD_EMU_TYPE_GAMEBOY: return "gb.v64";
+        case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: return "gbc.v64";
+        case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT: return "smsPlus64.z64";
+        case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF: return "Press-F.z64";
+    }
+    return "";
+}
+
 static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
 
-    switch (emu_type) {
-        case CART_LOAD_EMU_TYPE_NES:
-            path_push(path, "neon64bu.rom");
-            break;
-        case CART_LOAD_EMU_TYPE_SNES:
-            path_push(path, "sodium64.z64");
-            break;
-        case CART_LOAD_EMU_TYPE_GAMEBOY:
-            path_push(path, "gb.v64");
-            break;
-        case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR:
-            path_push(path, "gbc.v64");
-            break;
-        case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT:
-            path_push(path, "smsPlus64.z64");
-            break;
-        case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF:
-            path_push(path, "Press-F.z64");
-            break;
-    }
+    path_push(path, (char *)cart_load_get_emulator_file(emu_type));
 
     if (!file_exists(path_get(path))) {
         path_free(path);
