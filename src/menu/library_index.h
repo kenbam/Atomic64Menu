@@ -53,4 +53,7 @@ const char *library_index_text (uint32_t offset);
  */
 int library_index_find (const char *path, uint64_t check_code);
 
+/** @brief Title of the game at a path, NULL if it is not known. Stays valid. */
+const char *library_index_find_title (const char *path);
+
 #endif /* LIBRARY_INDEX_H__ */
