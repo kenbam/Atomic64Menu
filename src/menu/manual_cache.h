@@ -15,7 +15,7 @@
 
 #include "manual_file.h"
 
-#define MANUAL_BANDS_MAX    (80)    /**< Of one picture */
+#define MANUAL_BANDS_MAX    (128)    /**< Of one picture */
 
 typedef enum {
     MANUAL_NEEDED,      /**< On the screen: everything else gives way */
