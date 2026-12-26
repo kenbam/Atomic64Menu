@@ -361,6 +361,23 @@ static void put_save_back (uint32_t size) {
     f_close(&fil);
 }
 
+/** Like a folder, in a part of the card without files, while the game and the covers load. */
+static void read_in_order (void) {
+    static uint8_t bytes[SECTOR];
+    LBA_t sector = 40000 + rand() % 2000;
+    for (int i = rand() % 200; i > 0; i--, sector++) {
+        if (rand() % 4 == 0) {
+            rom_preload_poll();
+            background_load_poll(&pack);
+        }
+        if (rand() % 10 == 0) {
+            memset(bytes, rand(), SECTOR);
+            disk_write(0, bytes, sector + rand() % 5, 1);
+        }
+        CHECK(disk_read(0, bytes, sector, 1) == RES_OK && memcmp(bytes, card + sector * SECTOR, SECTOR) == 0);
+    }
+}
+
 static void finish_preload (void) {
     for (int i = 0; i < 20000 && load.active; i++) {
         rom_preload_poll();
@@ -378,6 +395,10 @@ static void test_random (int rounds) {
 
     for (int i = 0; i < rounds; i++) {
         switch (rand() % 60) {
+            case 8:
+            case 9:
+                read_in_order();
+                break;
             case 0:
                 // What is read at that moment can be the old or the new content.
                 async_file_cancel(&async);
@@ -648,6 +669,7 @@ int main (void) {
         }
         fail_write_every = i < 200 ? 0 : 3;
         put_save_back(sizes[rand() % 4]);
+        read_in_order();
         check_pack();
     }
     fail_write_every = 0;

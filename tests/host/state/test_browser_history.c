@@ -8,6 +8,9 @@ bool is_memory_expanded (void) {
     return expanded;
 }
 
+void folder_list_forget (void) {
+}
+
 void browser_grid_forget (const entry_t *list) {
     forgotten = list;
 }

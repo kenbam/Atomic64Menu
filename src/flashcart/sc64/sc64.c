@@ -226,6 +226,17 @@ static void disk_load_thb_table (flashcart_disk_parameters_t *disk_parameters, u
     *current_offset += (DISK_TRACKS * DISK_HEADS * DISK_BLOCKS * sizeof(uint32_t));
 }
 
+static flashcart_progress_callback_t *disks_progress;
+static int disks_done;
+static int disks_count;
+
+static void disk_progress (float progress) {
+    float done = (disks_done + progress) / disks_count;
+    if (done < 1.0f) {
+        disks_progress(done);
+    }
+}
+
 /**
  * @brief Load the sector table for a disk.
  * 
@@ -241,7 +252,7 @@ static bool disk_load_sector_table (char *path, uint32_t *sector_table_offset, u
         return true;
     }
 
-    if (fatfs_get_file_sectors(path, (uint32_t *) (ROM_ADDRESS + *current_offset), ADDRESS_TYPE_PI, DISK_MAX_SECTORS)) {
+    if (fatfs_get_file_sectors(path, (uint32_t *) (ROM_ADDRESS + *current_offset), ADDRESS_TYPE_PI, DISK_MAX_SECTORS, disks_progress ? disk_progress : NULL)) {
         return true;
     }
 
@@ -579,14 +590,15 @@ static flashcart_err_t sc64_load_64dd_disks (flashcart_disk_t *disks, int count,
     uint32_t mapping_offset = DISK_MAPPING_ROM_OFFSET;
     sc64_drive_type_t drive_type = (disks[0].parameters.development_drive ? DRIVE_TYPE_DEVELOPMENT : DRIVE_TYPE_RETAIL);
 
+    disks_progress = progress;
+    disks_count = count;
+
     for (mapping.count = 0; mapping.count < count; mapping.count++) {
+        disks_done = mapping.count;
         flashcart_disk_t *disk = &disks[mapping.count];
         disk_load_thb_table(&disk->parameters, &mapping.disks[mapping.count].thb_table, &mapping_offset);
         if (disk_load_sector_table(disk->path, &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
             return FLASHCART_ERR_LOAD;
-        }
-        if (progress) {
-            progress((mapping.count + 1) / (float) (count));
         }
     }
 
@@ -614,6 +626,9 @@ static flashcart_err_t sc64_load_64dd_disks (flashcart_disk_t *disks, int count,
         }
     }
 
+    if (progress) {
+        progress(1.0f);
+    }
     return FLASHCART_OK;
 }
 
@@ -659,7 +674,7 @@ static flashcart_err_t sc64_set_save_type (flashcart_save_type_t save_type) {
 static flashcart_err_t sc64_set_save_writeback (char *save_path) {
     uint32_t sectors[SAVE_WRITEBACK_MAX_SECTORS] __attribute__((aligned(8)));
 
-    if (fatfs_get_file_sectors(save_path, sectors, ADDRESS_TYPE_MEM, SAVE_WRITEBACK_MAX_SECTORS)) {
+    if (fatfs_get_file_sectors(save_path, sectors, ADDRESS_TYPE_MEM, SAVE_WRITEBACK_MAX_SECTORS, NULL)) {
         return FLASHCART_ERR_LOAD;
     }
 
