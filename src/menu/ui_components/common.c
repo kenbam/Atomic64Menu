@@ -749,6 +749,28 @@ void ui_components_main_text_draw (menu_font_style_t style, rdpq_align_t align, 
     }
 }
 
+/** @brief Draw the title of a screen on one line. A name that is too long ends with "…". */
+void ui_components_title_draw (const char *text) {
+    char *escaped = ui_components_text_escape(text);    // NULL if nothing has to be escaped
+    if (escaped) {
+        text = escaped;
+    }
+    rdpq_text_print(
+        &(rdpq_textparms_t) {
+            .style_id = STL_YELLOW,
+            .width = VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2),
+            .height = 32,
+            .align = ALIGN_CENTER,
+            .wrap = WRAP_ELLIPSES,
+        },
+        FNT_DEFAULT,
+        VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,
+        VISIBLE_AREA_Y0 + TEXT_MARGIN_VERTICAL + TEXT_OFFSET_VERTICAL,
+        text
+    );
+    free(escaped);
+}
+
 /**
  * @brief Draw the actions bar text with formatted content.
  * 

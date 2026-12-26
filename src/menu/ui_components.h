@@ -256,6 +256,13 @@ void ui_components_text_draw_in_region(const ui_region_t *region, menu_font_styl
 void ui_components_main_text_draw(menu_font_style_t style, rdpq_align_t align, rdpq_valign_t valign, char *fmt, ...);
 
 /**
+ * @brief Draw the title of a screen on one line. A name that is too long is cut.
+ *
+ * @param text The title.
+ */
+void ui_components_title_draw(const char *text);
+
+/**
  * @brief Draw the actions bar text component.
  * 
  * @param style The font style.
