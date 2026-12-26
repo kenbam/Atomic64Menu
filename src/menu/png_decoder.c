@@ -18,7 +18,7 @@ typedef struct {
     spng_ctx *ctx; /**< SPNG context */
     struct spng_ihdr ihdr; /**< SPNG image header */
     surface_t *image; /**< Image surface */
-    surface_t spare; /**< For the image if there is no other memory */
+    const surface_t *spare; /**< For the image if there is no other memory, not freed here */
     uint8_t *row_buffer; /**< Row buffer */
     int decoded_rows; /**< Number of decoded rows */
     png_callback_t *callback; /**< Callback function */
@@ -74,14 +74,10 @@ static png_err_t png_decoder_start_common (int max_width, int max_height, png_ca
 
     *decoder->image = surface_alloc(FMT_RGBA16, decoder->ihdr.width, decoder->ihdr.height);
     size_t stride = ALIGN(decoder->ihdr.width * sizeof(uint16_t), 8);
-    if (decoder->image->buffer == NULL && decoder->spare.buffer != NULL && stride * decoder->ihdr.height <= decoder->spare.stride * decoder->spare.height) {
-        *decoder->image = decoder->spare;
-        decoder->image->width = decoder->ihdr.width;
-        decoder->image->height = decoder->ihdr.height;
-        decoder->image->stride = stride;
-        decoder->spare = (surface_t) { 0 };
+    if (decoder->image->buffer == NULL && decoder->spare != NULL && decoder->spare->buffer != NULL
+        && stride * decoder->ihdr.height <= decoder->spare->stride * decoder->spare->height) {
+        *decoder->image = surface_make(decoder->spare->buffer, FMT_RGBA16, decoder->ihdr.width, decoder->ihdr.height, stride);
     }
-    surface_free(&decoder->spare);
     if (decoder->image->buffer == NULL) {
         png_decoder_deinit(true);
         return PNG_ERR_OUT_OF_MEM;
@@ -202,7 +198,6 @@ static void png_decoder_deinit (bool free_image) {
             surface_free(decoder->image);
             free(decoder->image);
         }
-        surface_free(&decoder->spare);
         if (decoder->row_buffer != NULL) {
             free(decoder->row_buffer);
         }
@@ -225,18 +220,16 @@ static void png_decoder_deinit (bool free_image) {
  * @return png_err_t Error code.
  */
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data) {
-    return png_decoder_start_with(path, max_width, max_height, (surface_t) { 0 }, callback, callback_data);
+    return png_decoder_start_with(path, max_width, max_height, NULL, callback, callback_data);
 }
 
-png_err_t png_decoder_start_with (char *path, int max_width, int max_height, surface_t spare, png_callback_t *callback, void *callback_data) {
+png_err_t png_decoder_start_with (char *path, int max_width, int max_height, const surface_t *spare, png_callback_t *callback, void *callback_data) {
     if (decoder != NULL) {
-        surface_free(&spare);
         return PNG_ERR_BUSY;
     }
 
     decoder = calloc(1, sizeof(png_decoder_t));
     if (decoder == NULL) {
-        surface_free(&spare);
         return PNG_ERR_OUT_OF_MEM;
     }
     decoder->spare = spare;
