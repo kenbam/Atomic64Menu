@@ -484,14 +484,14 @@ static const char *format_rom_destination_market (rom_destination_type_t market_
 
 static const char *format_rom_save_type (rom_save_type_t save_type, bool supports_cpak) {
     switch (save_type) {
-        case SAVE_TYPE_NONE: return supports_cpak ? "Controller PAK" : "None";
-        case SAVE_TYPE_EEPROM_4KBIT: return supports_cpak ?   "EEPROM 4kbit | Controller PAK" : "EEPROM 4kbit";
-        case SAVE_TYPE_EEPROM_16KBIT: return supports_cpak ?  "EEPROM 16kbit | Controller PAK" : "EEPROM 16kbit";
-        case SAVE_TYPE_SRAM_256KBIT: return supports_cpak ?   "SRAM 256kbit | Controller PAK" : "SRAM 256kbit";
-        case SAVE_TYPE_SRAM_BANKED: return supports_cpak ?    "SRAM 768kbit / 3 banks | Controller PAK" : "SRAM 768kbit / 3 banks";
-        case SAVE_TYPE_SRAM_1MBIT: return supports_cpak ?     "SRAM 1Mbit | Controller PAK" : "SRAM 1Mbit";
-        case SAVE_TYPE_FLASHRAM_1MBIT: return supports_cpak ? "FlashRAM 1Mbit | Controller PAK" : "FlashRAM 1Mbit";
-        case SAVE_TYPE_FLASHRAM_PKST2: return supports_cpak ? "FlashRAM (Pokemon Stadium 2) | Controller PAK" : "FlashRAM (Pokemon Stadium 2)";
+        case SAVE_TYPE_NONE: return supports_cpak ? "Controller Pak" : "None";
+        case SAVE_TYPE_EEPROM_4KBIT: return supports_cpak ?   "EEPROM 4kbit + Controller Pak" : "EEPROM 4kbit";
+        case SAVE_TYPE_EEPROM_16KBIT: return supports_cpak ?  "EEPROM 16kbit + Controller Pak" : "EEPROM 16kbit";
+        case SAVE_TYPE_SRAM_256KBIT: return supports_cpak ?   "SRAM 256kbit + Controller Pak" : "SRAM 256kbit";
+        case SAVE_TYPE_SRAM_BANKED: return supports_cpak ?    "SRAM 768kbit / 3 banks + Controller Pak" : "SRAM 768kbit / 3 banks";
+        case SAVE_TYPE_SRAM_1MBIT: return supports_cpak ?     "SRAM 1Mbit + Controller Pak" : "SRAM 1Mbit";
+        case SAVE_TYPE_FLASHRAM_1MBIT: return supports_cpak ? "FlashRAM 1Mbit + Controller Pak" : "FlashRAM 1Mbit";
+        case SAVE_TYPE_FLASHRAM_PKST2: return supports_cpak ? "FlashRAM (Pokemon Stadium 2) + Controller Pak" : "FlashRAM (Pokemon Stadium 2)";
         default: return "Unknown";
     }
 }
@@ -857,20 +857,6 @@ static size_t get_expected_save_size(rom_save_type_t save_type) {
     }
 }
 
-static const char *format_save_backend(rom_save_type_t save_type, bool supports_cpak) {
-    if (save_type == SAVE_TYPE_NONE) {
-        return supports_cpak ? "Controller Pak only (game-managed)" : "No persistent save";
-    }
-    return "SD-backed .sav via flashcart";
-}
-
-static const char *format_save_writeback_status(bool save_expected) {
-    if (!save_expected) {
-        return "N/A";
-    }
-    return flashcart_has_feature(FLASHCART_FEATURE_SAVE_WRITEBACK) ? "Enabled" : "Unavailable";
-}
-
 static bool get_save_file_path(menu_t *menu, char *out, size_t out_len) {
     if (!menu || !menu->load.rom_path || !out || out_len == 0) {
         return false;
@@ -965,7 +951,7 @@ static int get_details_visible_height(void) {
 
 /** Adds a line with a label and a value. A long value continues below its first word. Nothing is added for an empty value. */
 static void add_row (char *details, size_t size, const char *label, const char *value) {
-    const int columns = (get_details_text_width() / GLYPH_WIDTH) - VALUE_COLUMN;
+    const int columns = (get_details_text_width() / GLYPH_WIDTH) - VALUE_COLUMN - 1;
     if (!value || !value[0]) {
         return;
     }
@@ -1059,7 +1045,6 @@ static void rebuild_details_layout(menu_t *menu) {
     if (!details) {
         return;
     }
-    const char *display_name = (menu->load.rom_info.metadata.name[0] != '\0') ? menu->load.rom_info.metadata.name : rom_filename;
     char virtual_pak[128];
     char age_rating[16];
     char release_year[16];
@@ -1112,19 +1097,18 @@ static void rebuild_details_layout(menu_t *menu) {
     format_list(modes, sizeof(modes), metadata->modes);
 
     details[0] = '\0';
-    add_row(details, details_size, "Title:", display_name);
-    add_row(details, details_size, "Publisher:", metadata->author);
-    add_row(details, details_size, "Developer:", metadata->developer);
-    add_row(details, details_size, "Year:", release_year);
-    add_row(details, details_size, "Genre:", genre);
-    add_row(details, details_size, "Series:", metadata->series);
     add_row(details, details_size, "Players:", players);
+    add_row(details, details_size, "Last played:", cached_last_played_buf);
+    add_row(details, details_size, "Playtime:", cached_total_buf);
+    add_row(details, details_size, "Mod:", menu->load.rom_info.settings.mod);
+    add_row(details, details_size, "Genre:", genre);
+    add_row(details, details_size, "Year:", release_year);
+    add_row(details, details_size, "Developer:", metadata->developer);
+    add_row(details, details_size, "Publisher:", metadata->author);
+    add_row(details, details_size, "Series:", metadata->series);
     add_row(details, details_size, "Modes:", modes);
     add_row(details, details_size, "Rating:", metadata->esrb_age_rating != ROM_ESRB_AGE_RATING_NONE ?
         format_esrb_age_rating(metadata->esrb_age_rating) : age_rating);
-    add_row(details, details_size, "Mod:", menu->load.rom_info.settings.mod);
-    add_row(details, details_size, "Playtime:", cached_total_buf);
-    add_row(details, details_size, "Last played:", cached_last_played_buf);
     add_row(details, details_size, "Manual:", cached_has_manual ? "Available" : "");
     snprintf(details + strlen(details), details_size - strlen(details), "\n");
     append_detail_section(details, details_size, "Description", format_rom_description(menu));
@@ -1149,6 +1133,7 @@ static void rebuild_details_layout(menu_t *menu) {
     append_detail_section(details, details_size, "Museum", menu->load.rom_info.metadata.museum);
     append_detail_section(details, details_size, "Trivia", menu->load.rom_info.metadata.trivia);
     append_detail_section(details, details_size, "Reception", menu->load.rom_info.metadata.reception);
+    add_row(details, details_size, "File:", rom_filename);
     add_row(details, details_size, "Cheats:", format_boolean_type(menu->load.rom_info.settings.cheats_enabled));
     add_row(details, details_size, "TV region:", format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)));
     add_row(details, details_size, "Expansion Pak:", format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak));
@@ -1156,8 +1141,6 @@ static void rebuild_details_layout(menu_t *menu) {
     add_row(details, details_size, "Transfer Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak));
     add_row(details, details_size, "Controller Pak:", virtual_pak);
     add_row(details, details_size, "Save type:", format_rom_save_type(effective_save_type, supports_cpak));
-    add_row(details, details_size, "Save backend:", format_save_backend(effective_save_type, supports_cpak));
-    add_row(details, details_size, "Save writeback:", format_save_writeback_status(save_expected));
     add_row(details, details_size, "Save file:", save_path);
     add_row(details, details_size, "Save health:", cached_save_health_buf);
     add_row(details, details_size, "Save modified:", cached_save_modified_buf);
@@ -1331,7 +1314,7 @@ static void draw (menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
             "%s\n",
-            rom_filename
+            menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : rom_filename
         );
 
         int base_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
