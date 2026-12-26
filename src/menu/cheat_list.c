@@ -213,7 +213,51 @@ static char *read_text (const char *path) {
     return text;
 }
 
-cheat_list_t *cheat_list_load (const char *path) {
+/** Copies the codes of a cheat for the cheat engine, with two zeros at the end. Returns the position of those. */
+static uint32_t *copy_codes (const cheat_list_t *list, const cheat_t *cheat, uint32_t *out) {
+    for (int i = 0; i < cheat->code_count; i++) {
+        const cheat_code_t *code = &list->codes[cheat->first_code + i];
+        if (!is_enabler_code(code)) {
+            *out++ = code->address;
+            *out++ = code->value;
+        }
+    }
+    out[0] = 0;
+    out[1] = 0;
+    return out;
+}
+
+bool cheat_list_fits (const cheat_list_t *list, const cheat_t *cheat) {
+    int codes = cheat->code_count;
+    int size = cheat->size;
+    for (int i = 0; i < list->count; i++) {
+        const cheat_t *other = &list->cheats[i];
+        if (other->on && other != cheat) {
+            codes += other->code_count;
+            size += other->size;
+        }
+    }
+    return cheat->size >= 0 && codes <= CHEAT_LIST_MAX_CODES && size <= list->space;
+}
+
+/** Turns cheats off that can't be on together. The first ones in the file stay on. */
+static void turn_off_what_does_not_fit (cheat_list_t *list) {
+    int codes = 0;
+    int size = 0;
+    list->left_out = NULL;
+    for (int i = 0; i < list->count; i++) {
+        cheat_t *cheat = &list->cheats[i];
+        cheat->on = cheat->on && cheat->size >= 0;
+        if (cheat->on && (codes + cheat->code_count > CHEAT_LIST_MAX_CODES || size + cheat->size > list->space)) {
+            cheat->on = false;
+            list->left_out = list->left_out ? list->left_out : cheat->name;
+        }
+        codes += cheat->on ? cheat->code_count : 0;
+        size += cheat->on ? cheat->size : 0;
+    }
+}
+
+cheat_list_t *cheat_list_load (const char *path, const char game_code[4]) {
     cheat_list_t *list = calloc(1, sizeof(*list));
     if (!list) {
         return NULL;
@@ -269,19 +313,27 @@ cheat_list_t *cheat_list_load (const char *path) {
         codes++;
     }
 
-    int codes_on = 0;
+    int most_codes = 0;
     for (int i = 0; i < total; i++) {
         if (finish_cheat(&list->cheats[i], list->codes)) {
             cheat = &list->cheats[list->count++];
             *cheat = list->cheats[i];
-            codes_on += cheat->on ? cheat->code_count : 0;
-            cheat->on = cheat->on && codes_on <= CHEAT_LIST_MAX_CODES;
+            most_codes = cheat->code_count > most_codes ? cheat->code_count : most_codes;
         }
     }
-    if (list->count == 0) {
+    uint32_t *copy = malloc((most_codes + 1) * 2 * sizeof(*copy));
+    if (list->count == 0 || !copy) {
+        free(copy);
         cheat_list_free(list);
         return NULL;
     }
+    for (int i = 0; i < list->count; i++) {
+        copy_codes(list, &list->cheats[i], copy);
+        list->cheats[i].size = cheats_get_size(copy, game_code);
+    }
+    free(copy);
+    list->space = cheats_get_space(game_code);
+    turn_off_what_does_not_fit(list);
     return list;
 }
 
@@ -318,6 +370,7 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
                 cheat->on = mini_get_bool(ini, GROUP, key, false) && has_codes_alone(list, cheat);
             }
         }
+        turn_off_what_does_not_fit(list);
     }
     mini_free(ini);
 }
@@ -381,24 +434,14 @@ uint32_t *cheat_list_build (const cheat_list_t *list) {
         return NULL;
     }
     uint32_t *p = out;
+    p[0] = 0;
+    p[1] = 0;
     for (int i = 0; i < list->count; i++) {
         const cheat_t *cheat = &list->cheats[i];
-        if (cheat->on) {
-            uint32_t *start = p;
-            for (int j = 0; j < cheat->code_count; j++) {
-                const cheat_code_t *code = &list->codes[cheat->first_code + j];
-                if (!is_enabler_code(code)) {
-                    *p++ = code->address;
-                    *p++ = code->value;
-                }
-            }
-            if (!cheats_can_run(start, (p - start) / 2)) {
-                p = start;
-            }
+        if (cheat->on && cheat_list_fits(list, cheat)) {
+            p = copy_codes(list, cheat, p);
         }
     }
-    *p++ = 0;
-    *p++ = 0;
     return out;
 }
 

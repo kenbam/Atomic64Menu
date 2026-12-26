@@ -191,15 +191,53 @@ static void test_limits (void) {
     writable = &all_memory;
 }
 
-/** With one write that can't be done, none of the cheat runs. */
-static void test_can_run (void) {
-    assert(cheats_can_run((uint32_t[]) { 0x81400000, 0x3C08, 0x81100000, 0x0810, 0xF1100000, 1, 0x20000000, 0 }, 4));
-    assert(cheats_can_run((uint32_t[]) { 0xD0100000, 1, 0x50000402, 0, 0x807C5BF9, 1, 0x807D5C00, 1 }, 4));
-    assert(!cheats_can_run((uint32_t[]) { 0x81100000, 0x0810, 0x807C5C00, 1 }, 2));
-    assert(!cheats_can_run((uint32_t[]) { 0x81100000, 0x0810, 0x50000402, 0, 0x807C5BFA, 1 }, 3));
-    assert(!cheats_can_run((uint32_t[]) { 0x80000180, 1 }, 1) && !cheats_can_run((uint32_t[]) { 0x817FFFFF, 1 }, 1));
-    assert(!cheats_can_run((uint32_t[]) { 0xF0700000, 1 }, 1) && cheats_can_run((uint32_t[]) { 0x80700000, 1 }, 1));
-    assert(!cheats_can_run((uint32_t[]) { 0xD3100001, 1, 0x80100000, 1 }, 2));
+#define SIZE(...) cheats_get_size((uint32_t[]) { __VA_ARGS__, 0, 0 }, "NSME")
+
+/** With one code that can't be done, none of the cheat runs. */
+static void test_size (void) {
+    assert(SIZE(0x81400000, 0x3C08, 0x81100000, 0x0810, 0xF1100000, 1, 0x20000000, 0) == 24);
+    assert(SIZE(0xD0100000, 1, 0x50000402, 0, 0x807C5BF9, 1, 0x807D5C00, 1) == 16 + 4 * 12 + 12);
+    assert(SIZE(0x81100001, 0x0810, 0xD1100001, 1, 0x80100000, 1) == 24 + 32 + 12);
+    assert(SIZE(0xF0100000, 1) == 0);
+    assert(SIZE(0x81100000, 0x0810, 0x807C5C00, 1) == -1);
+    assert(SIZE(0x81100000, 0x0810, 0x50000402, 0, 0x807C5BFA, 1) == -1);
+    assert(SIZE(0x80000180, 1) == -1 && SIZE(0x817FFFFF, 1) == -1);
+    assert(SIZE(0xF0700000, 1) == -1 && SIZE(0x80700000, 1) == 12);
+    assert(SIZE(0xD3100001, 1, 0x80100000, 1) == -1);
+    // The write would run without its condition or its repetitions, or not at all
+    assert(SIZE(0x50000402, 0, 0xD0100000, 1, 0x80100000, 1) == -1);
+    assert(SIZE(0xD0100000, 1, 0xF0100000, 1, 0x80100000, 1) == -1);
+    assert(SIZE(0x81100000, 1, 0xB0100000, 1) == -1 && SIZE(0x81100000, 1, 0x90100000, 1) == -1 && SIZE(0x81100000, 1, 0xE0100000, 1) == -1);
+    assert(SIZE(0x50000002, 0, 0x80100000, 1) == -1 && SIZE(0x50000402, 0, 0x50000402, 0, 0x80100000, 1) == -1);
+    assert(SIZE(0x9011A723, 0x0C) == -1 && SIZE(0x20000000, 0) == -1 && SIZE(0x81100000, 1, 0xD0100000, 1) == -1);
+
+    // The largest cheat: 8 conditions and 255 repetitions, with 16 bits at odd addresses
+    uint32_t largest[] = {
+        0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1,
+        0x5000FF02, 1, 0x81200001, 1, 0, 0
+    };
+    assert(cheats_get_size(largest, "NSME") == (8 * 8 + 255 * 6) * 4);
+    assert(cheats_get_size(largest, "NDOE") == -1);
+}
+
+/** The size says exactly what fits. */
+static void test_space (void) {
+    static const char *const codes[] = { "NSME", "NDOE", "NPDP", "NZSE", "CZLJ" };
+    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        const special_game_t *game = cheats_find_special_game(get_game_id(codes[i]));
+        assert((game != NULL) == (i > 0));
+        size_t engine_size = game ? game->size : CHEATS_MAX_ENGINE_SIZE;
+        size_t writes = cheats_get_space(codes[i]) / 12;
+        code_t code = { .next = program, .end = program + engine_size / 4 - ENGINE_TAIL };
+        emit(&code, CHEAT_ENGINE_MARK);
+        const uint32_t end[] = { 0, 0 };
+        const uint32_t *list = end;
+        cheat_t cheat = { .type = 0x80, .address = 0x80100000, .value = 1 };
+        for (size_t j = 0; j < writes; j++) {
+            assert(emit_cheat(&code, writable, cheat, &list));
+        }
+        assert(!emit_cheat(&code, writable, cheat, &list));
+    }
 }
 
 static void test_random_codes (void) {
@@ -246,7 +284,8 @@ static void test_no_space (void) {
 int main (void) {
     test_known_codes();
     test_limits();
-    test_can_run();
+    test_size();
+    test_space();
     test_random_codes();
     test_no_space();
     return 0;

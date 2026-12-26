@@ -23,8 +23,8 @@ sorted by the check codes in the header of the ROM, so they are the source.
 
 What the tool does with the lists:
 
-- Leaves out what `src/boot/cheats.c` can't run (GameShark button, writes into the cheat engine, too large for it). When the
-  engine learns a new code type, update `cheat_codes.py` with it.
+- Leaves out what `src/boot/cheats.c` can't run (GameShark button, writes into the cheat engine, too large for it). The menu marks
+  such cheats with "Can't run". `problem()` in `cheat_codes.py` and `cheats_get_size()` have the same rules, change both.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.

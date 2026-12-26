@@ -1533,7 +1533,7 @@ static cheat_list_t *load_cheats (menu_t *menu) {
     }
     path_t *path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "datel.txt");
-    cheat_list_t *cheats = cheat_list_load(path_get(path));
+    cheat_list_t *cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code);
     path_free(path);
     if (cheats) {
         path = path_clone(menu->load.rom_path);

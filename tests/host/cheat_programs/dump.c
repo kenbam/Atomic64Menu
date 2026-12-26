@@ -28,7 +28,13 @@
 __asm__(".data\n.balign 4\n.globl cheat_patcher, cheat_stub_params, cheat_patcher_end\n"
         "cheat_patcher:\n.long 0\ncheat_stub_params:\n.long 0, 0, 0, 0\ncheat_patcher_end:\n.long 0\n.text\n");
 
-static const uint32_t games[] = { 0x4E534D, 0x4E444F, 0x4E5044, 0x4E5A53, 0x4E4450, 0x435A4C };
+static const char *const games[] = { "NSME", "NDOE", "NPDE", "NZSE", "NDPE", "CZLE" };
+#define GAMES (sizeof(games) / sizeof(games[0]))
+
+// The list of an older menu is the same for every game
+#ifndef LIST_FOR_GAME
+#define cheat_list_load(path, game_code) cheat_list_load(path)
+#endif
 
 uint8_t cic_get_seed (cic_type_t cic_type) {
     return 0x85;
@@ -49,9 +55,9 @@ static uint64_t hash (uint64_t value, const uint32_t *words, size_t count) {
 }
 
 /** Prints the size of the program, and a hash of it and of everything else that the installer sets. */
-static void print_program (uint32_t game, uint32_t *codes) {
-    ROM_CART[14] = game >> 16;
-    ROM_CART[15] = game << 16;
+static void print_program (const char *game, uint32_t *codes) {
+    ROM_CART[14] = game[0];
+    ROM_CART[15] = ((uint32_t)game[1] << 24) | (game[2] << 16);
     SP_MEM->DMEM[476] = I_JR(REG_T1);
     if (!codes || !cheats_install(CIC_6101, codes)) {
         printf("\tnothing");
@@ -73,28 +79,31 @@ int main (int argc, char **argv) {
     map(ROM_CART_BASE, 0x1000);
     map(CHEAT_PATCHER_ADDRESS, 0x100000);
     for (int i = 1; i < argc; i++) {
-        cheat_list_t *list = cheat_list_load(argv[i]);
-        for (int j = 0; list && j < list->count; j++) {
-            list->cheats[j].on = false;
+        cheat_list_t *lists[GAMES];
+        for (size_t k = 0; k < GAMES; k++) {
+            lists[k] = cheat_list_load(argv[i], games[k]);
+            for (int j = 0; lists[k] && j < lists[k]->count; j++) {
+                lists[k]->cheats[j].on = false;
+            }
         }
-        for (int j = 0; list && j < list->count; j++) {
-            cheat_t *cheat = &list->cheats[j];
+        for (int j = 0; lists[0] && j < lists[0]->count; j++) {
+            const cheat_t *cheat = &lists[0]->cheats[j];
             printf("%s\t%s\t", argv[i], cheat->name);
             for (int k = 0; k < cheat->code_count; k++) {
-                const cheat_code_t *code = &list->codes[cheat->first_code + k];
+                const cheat_code_t *code = &lists[0]->codes[cheat->first_code + k];
                 printf("%s%08X %04X", k ? "," : "", code->address, code->value);
             }
-            cheat->on = true;
-            uint32_t *codes = cheat_list_build(list);
-            cheat->on = false;
-            for (size_t k = 0; k < sizeof(games) / sizeof(games[0]); k++) {
+            for (size_t k = 0; k < GAMES; k++) {
+                lists[k]->cheats[j].on = true;
+                uint32_t *codes = cheat_list_build(lists[k]);
+                lists[k]->cheats[j].on = false;
                 print_program(games[k], codes);
+                free(codes);
             }
-            free(codes);
             printf("\n");
         }
-        if (list) {
-            cheat_list_free(list);
+        for (size_t k = 0; k < GAMES; k++) {
+            cheat_list_free(lists[k]);
         }
     }
     return 0;

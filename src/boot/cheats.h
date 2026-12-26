@@ -35,14 +35,19 @@
 #define CHEATS_MAX_SPARE_SIZE (0xF80)
 
 /**
- * @brief Check if all codes of a cheat write to memory that cheats may use in the game that is loaded.
+ * @brief Get the space that one cheat takes in a game.
  *
- * Without one of its codes a cheat can crash the game, so none of them should run then.
+ * Without one of its codes a cheat can crash the game, so all of them have to be possible: nothing may write to the exception
+ * vectors or the cheat engine, and conditions and repeaters need a code that they can apply to.
  *
- * @param codes Address and value pairs.
- * @param count How many pairs.
+ * @param codes Address and value pairs. Two zeros end the list.
+ * @param game_code The code in the header of the game.
+ * @return The size in bytes, or -1 if the cheat can't run in this game.
  */
-bool cheats_can_run(const uint32_t *codes, size_t count);
+int cheats_get_size(const uint32_t *codes, const char game_code[4]);
+
+/** @brief Get the space for all cheats that are on in a game, in bytes. */
+size_t cheats_get_space(const char game_code[4]);
 
 /**
  * @brief Prepare the game that is about to start to run with cheats.

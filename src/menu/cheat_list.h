@@ -24,6 +24,7 @@ typedef struct {
     uint32_t codes_id;  /**< Made from the codes only, to find it again with another name */
     int first_code;
     int code_count;
+    int size;           /**< The space it takes in the cheat engine, in bytes. -1 if it can't run in this game */
     bool on;
     bool unnamed;       /**< The name is only its code */
     bool broken;        /**< One of its codes can't be used. Not in a list from cheat_list_load() */
@@ -38,6 +39,8 @@ typedef struct {
     cheat_t *cheats;
     int count;
     cheat_code_t *codes;
+    int space;              /**< For all cheats that are on, in bytes */
+    const char *left_out;   /**< A cheat that was on, but there was no space for it. NULL if all fit */
 } cheat_list_t;
 
 /**
@@ -47,13 +50,14 @@ typedef struct {
  * Leaves out enabler codes, cheats for the button of a GameShark, conditions and repeaters without a code after them, and cheats
  * with a code that can't be used, such as "8033B1?? 0020".
  *
+ * @param game_code The code in the header of the game. It decides what can run, and how much.
  * @return The list, or NULL if there is no such file, or it can't be read or has no cheats.
  */
-cheat_list_t *cheat_list_load (const char *path);
+cheat_list_t *cheat_list_load (const char *path, const char game_code[4]);
 
 /**
  * @brief Sort a list for people: what is on, then lives, health, ammo, time, money, unlocks and level select, then the rest
- * from A to Z, and codes without a name at the end. Cheats that are in the file twice become one.
+ * from A to Z, codes without a name, and what can't run in this game. Cheats that are in the file twice become one.
  */
 void cheat_list_sort (cheat_list_t *list);
 
@@ -71,13 +75,14 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path);
  */
 bool cheat_list_save_choice (const cheat_list_t *list, const char *ini_path);
 
+/** @brief Whether a cheat can run together with the others that are on. */
+bool cheat_list_fits (const cheat_list_t *list, const cheat_t *cheat);
+
 /** @brief Count the codes of all cheats that are on. */
 int cheat_list_codes_on (const cheat_list_t *list);
 
 /**
  * @brief Make the list of address and value pairs for the cheat engine, with two zeros at the end.
- *
- * Leaves out cheats that write where the game that is loaded or the cheat engine doesn't allow it.
  *
  * @return The list for the caller to free, or NULL if no cheat is on.
  */

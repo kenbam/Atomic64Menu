@@ -22,7 +22,8 @@ Caveats:
 - `DE` codes are ignored.
 - Games made with libdragon are not supported. They start without cheats.
 - Games see 4 MB of memory while cheats are on, because the cheats use the rest. Games that need the Expansion Pak still see all of it.
-- Donkey Kong 64 leaves only 512 bytes free for cheats, enough for about 40 codes. Codes that do not fit are skipped.
+- Donkey Kong 64 leaves only 512 bytes free for cheats, enough for about 40 codes. The Zelda games have room for about 330.
+  The menu does not turn on a cheat that has no space left, and names one that was on before and no longer fits.
 - Codes are made for one version of a game. If a cheat does nothing, or the game crashes, the code is probably for another one.
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.
 
@@ -36,6 +37,7 @@ When a new cheat file has another name for the same cheat, the cheat stays on.
   of each save, so you can go back to one from before. See [older saves](./10_getting_started_sd.md#older-saves).
   That does not cover Controller Paks. For those, [make a backup](./15_controller_paks.md) before you turn on cheats.
 - If the game also has mods, `Left` and `Right` switch between the two lists.
+- "Can't run" marks a cheat that would change memory the cheat engine needs, or has a code type the menu does not know. These are at the end of the list.
 - "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. If one does
   nothing, turn it off and try the other. Better, make a file for your version of the game, see below.
 - Some mods are programs of their own, and cheats for the game would change the wrong memory. The menu notices this when the

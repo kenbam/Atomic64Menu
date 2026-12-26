@@ -133,8 +133,8 @@ static void toggle (menu_t *menu) {
         }
     } else {
         cheat_t *cheat = &cheats->cheats[row];
-        if (!cheat->on && cheat_list_codes_on(cheats) + cheat->code_count > CHEAT_LIST_MAX_CODES) {
-            notice = "No more cheats fit. Turn one off first.";
+        if (!cheat->on && !cheat_list_fits(cheats, cheat)) {
+            notice = cheat->size < 0 ? "This cheat can't run on this game." : "No space for this cheat. Turn another one off first.";
             sound_play_effect(SFX_ERROR);
             return;
         }
@@ -259,10 +259,13 @@ static void draw_list (void) {
         canvas_fill(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
 
         char number[16] = "";
-        if (page == PAGE_CHEATS && cheats->cheats[row].same_name > 1) {
+        bool cant_run = page == PAGE_CHEATS && cheats->cheats[row].size < 0;
+        if (cant_run) {
+            snprintf(number, sizeof(number), "Can't run");
+        } else if (page == PAGE_CHEATS && cheats->cheats[row].same_name > 1) {
             snprintf(number, sizeof(number), "Code %d", cheats->cheats[row].same_name_number);
         }
-        canvas_line(on ? STL_YELLOW : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y + 1, TEXT_WIDTH, row_name(row), number[0] ? number : NULL);
+        canvas_line(on ? STL_YELLOW : cant_run ? STL_GRAY : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y + 1, TEXT_WIDTH, row_name(row), number[0] ? number : NULL);
     }
 }
 
@@ -347,7 +350,7 @@ static void load_mods (menu_t *menu) {
 static void load_cheats (menu_t *menu) {
     path_t *path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "datel.txt");
-    cheats = cheat_list_load(path_get(path));
+    cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code);
     if (cheats) {
         path_free(path);
         path = path_clone(menu->load.rom_path);
@@ -369,6 +372,10 @@ void view_cheats_init (menu_t *menu) {
     if (count_cheats_on() > 0 && mod_is_rebuilt(menu)) {
         turn_cheats_off();
         hint = "Cheats don't work with this mod. They are off now.";
+    } else if (cheats && cheats->left_out) {
+        static char text[96];
+        snprintf(text, sizeof(text), "No space, off now: %s", cheats->left_out);
+        hint = text;
     }
 
     bool mods_first = !cheats || (chosen_mod >= 0 && count_cheats_on() == 0);

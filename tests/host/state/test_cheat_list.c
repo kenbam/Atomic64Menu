@@ -4,13 +4,19 @@
 
 static uint32_t refused;     // A code that the cheat engine doesn't take
 
-bool cheats_can_run (const uint32_t *codes, size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        if (codes[i * 2] == refused) {
-            return false;
+int cheats_get_size (const uint32_t *codes, const char game_code[4]) {
+    int size = 0;
+    for (; codes[0] || codes[1]; codes += 2) {
+        if (codes[0] == refused) {
+            return -1;
         }
+        size += 12;
     }
-    return true;
+    return size;
+}
+
+size_t cheats_get_space (const char game_code[4]) {
+    return game_code[1] == 'D' ? 36 : 100000;
 }
 
 static const cheat_t *find (const cheat_list_t *list, const char *name) {
@@ -42,7 +48,7 @@ int main (int argc, char **argv) {
     if (argc > 1) {
         int cheats = 0, most = 0;
         for (int i = 1; i < argc; i++) {
-            cheat_list_t *list = cheat_list_load(argv[i]);
+            cheat_list_t *list = cheat_list_load(argv[i], "NSME");
             if (!list) {
                 printf("no codes: %s\n", argv[i]);
                 continue;
@@ -78,7 +84,7 @@ int main (int argc, char **argv) {
         ": 80123456 0001 All arenas (use lo-res enabler)\r\n"
         ": 8010DD90 0002 Last, without a line end";
     write_file("a.txt", text);
-    cheat_list_t *list = cheat_list_load("a.txt");
+    cheat_list_t *list = cheat_list_load("a.txt", "NSME");
     CHECK(list && list->count == 8);
     CHECK(find(list, "Invisible men") && find(list, "Distortion") && find(list, "All arenas (use lo-res enabler)"));
     CHECK(find(list, "Infinite lives")->code_count == 2);
@@ -107,13 +113,13 @@ int main (int argc, char **argv) {
     // It survives a new order in the file, and beats the marks there.
     write_file("a.txt",
         "80207723 0001 Moon jump\n80207724 0002\n\n: 8033B21D 0064 Infinite lives\n: 8033B21E 0065\n");
-    list = cheat_list_load("a.txt");
+    list = cheat_list_load("a.txt", "NSME");
     cheat_list_load_choice(list, "a.ini");
     CHECK(!list->cheats[0].on && list->cheats[1].on);
 
     // The same cheat twice in a file is on once.
     write_file("twice.txt", "80207723 0001 Moon jump\n\n80207723 0001 Moon jump\n");
-    cheat_list_t *twice = cheat_list_load("twice.txt");
+    cheat_list_t *twice = cheat_list_load("twice.txt", "NSME");
     CHECK(cheat_list_save_choice(twice, "twice.ini"));
     cheat_list_load_choice(twice, "twice.ini");
     CHECK(twice->cheats[0].on && !twice->cheats[1].on);
@@ -121,7 +127,7 @@ int main (int argc, char **argv) {
 
     // A cheat with a corrected name stays on, unless another one has the same codes. With other codes it is off.
     write_file("names.txt", "80100000 0001 Infinate Lifes\n80100001 0001\n\n80100002 0001 Jump\n\n80100003 0001 Speed\n\n: 80100004 0001 Off\n");
-    cheat_list_t *names = cheat_list_load("names.txt");
+    cheat_list_t *names = cheat_list_load("names.txt", "NSME");
     for (int i = 0; i < 3; i++) {
         names->cheats[i].on = true;
     }
@@ -129,7 +135,7 @@ int main (int argc, char **argv) {
     cheat_list_free(names);
     write_file("names.txt", "80100000 0001 Infinite Lives\n80100001 0001\n\n80100002 0001 Jump High\n\n80100002 0001 Jump Higher\n\n"
         "80100003 0002 Speed\n\n80100004 0001 Still off\n");
-    names = cheat_list_load("names.txt");
+    names = cheat_list_load("names.txt", "NSME");
     cheat_list_load_choice(names, "names.ini");
     CHECK(names->count == 5 && names->cheats[0].on);
     for (int i = 1; i < 5; i++) {
@@ -138,7 +144,7 @@ int main (int argc, char **argv) {
     cheat_list_free(names);
     // The name decides between two with the same codes
     write_file("names.txt", "80100002 0001 Jump Higher\n\n80100002 0001 Jump\n");
-    names = cheat_list_load("names.txt");
+    names = cheat_list_load("names.txt", "NSME");
     cheat_list_load_choice(names, "names.ini");
     CHECK(!names->cheats[0].on && names->cheats[1].on);
     cheat_list_free(names);
@@ -151,7 +157,7 @@ int main (int argc, char **argv) {
     }
     write_file("names.ini", choice);
     free(choice);
-    names = cheat_list_load("names.txt");
+    names = cheat_list_load("names.txt", "NSME");
     cheat_list_load_choice(names, "names.ini");
     CHECK(!names->cheats[0].on && names->cheats[1].on);
     cheat_list_free(names);
@@ -190,7 +196,7 @@ int main (int argc, char **argv) {
         "50000402 0000 Repeater\n8010000A 0001\n\n"
         "D010000B 0001 Repeater at the end\n8010000B 0002\n50000402 0000\n\n"
         "Decade 12\n8010000C 0001 After a text\n");
-    list = cheat_list_load("broken.txt");
+    list = cheat_list_load("broken.txt", "NSME");
     CHECK(list && list->count == 6);
     CHECK(find(list, "After a byte order mark") && find(list, "Next name") && find(list, "Repeater") && find(list, "Before stars") && find(list, "Before zeros") && find(list, "After a text"));
     CHECK(find(list, "Next name")->code_count == 1);
@@ -200,27 +206,53 @@ int main (int argc, char **argv) {
     write_file("mixed.txt",
         "F1096820 2400 Notebook\nFF000220 0000\n811F05AA FFFF\nEE000000 0000\nD01F05AB 0001\n801F05AC 0002\n\n"
         "D0100000 0001 Condition for an enabler\nFF000220 0000\n80100001 0001\n");
-    list = cheat_list_load("mixed.txt");
+    list = cheat_list_load("mixed.txt", "NSME");
     CHECK(list && list->count == 1);
     codes = cheat_list_build(list);
     uint32_t mixed[] = { 0x811F05AA, 0xFFFF, 0xD01F05AB, 1, 0x801F05AC, 2, 0, 0 };
     CHECK(codes && memcmp(codes, mixed, sizeof(mixed)) == 0);
     free(codes);
 
-    // All of a cheat stays out if the engine can't take one of its codes.
+    cheat_list_free(list);
+
+    // All of a cheat stays off if the engine can't take one of its codes.
     refused = 0x801F05AC;
-    codes = cheat_list_build(list);
-    CHECK(codes && codes[0] == 0 && codes[1] == 0);
-    free(codes);
+    list = cheat_list_load("mixed.txt", "NSME");
+    CHECK(list->count == 1 && list->cheats[0].size < 0 && !list->cheats[0].on && !cheat_list_fits(list, &list->cheats[0]));
+    CHECK(cheat_list_build(list) == NULL && list->left_out == NULL);
     refused = 0;
     cheat_list_free(list);
 
-    CHECK(cheat_list_load("missing.txt") == NULL);
+    // What doesn't fit stays off as a whole, the first ones win. Smaller ones after it can still be on.
+    write_file("space.txt", "80100000 0001 One\n\n80100001 0001 Two and three\n80100002 0001\n80100003 0001\n\n80100004 0001 Four\n\n: 80100005 0001 Five\n\n: 80100006 0001 Six\n");
+    list = cheat_list_load("space.txt", "NDOE");
+    CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && strcmp(list->left_out, "Two and three") == 0);
+    CHECK(cheat_list_fits(list, &list->cheats[3]) && !cheat_list_fits(list, &list->cheats[1]));
+    list->cheats[3].on = true;
+    CHECK(cheat_list_fits(list, &list->cheats[3]) && !cheat_list_fits(list, &list->cheats[4]));
+    CHECK(cheat_list_save_choice(list, "space.ini"));
+    codes = cheat_list_build(list);
+    uint32_t fitting[] = { 0x80100000, 1, 0x80100004, 1, 0x80100005, 1, 0, 0 };
+    CHECK(codes && memcmp(codes, fitting, sizeof(fitting)) == 0);
+    free(codes);
+    // With more space all of them are on, and too many again in a game with less
+    cheat_list_free(list);
+    list = cheat_list_load("space.txt", "NSME");
+    CHECK(list->cheats[1].on && !list->left_out);
+    list->cheats[4].on = true;
+    CHECK(cheat_list_save_choice(list, "space.ini"));
+    cheat_list_free(list);
+    list = cheat_list_load("space.txt", "NDOE");
+    cheat_list_load_choice(list, "space.ini");
+    CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && list->cheats[4].on && strcmp(list->left_out, "Two and three") == 0);
+    cheat_list_free(list);
+
+    CHECK(cheat_list_load("missing.txt", "NSME") == NULL);
     write_file("empty.txt", "");
-    CHECK(cheat_list_load("empty.txt") == NULL);
+    CHECK(cheat_list_load("empty.txt", "NSME") == NULL);
     write_file("enabler.txt", "F1024300 2400 Must be on\n");
-    CHECK(cheat_list_load("enabler.txt") == NULL);
+    CHECK(cheat_list_load("enabler.txt", "NSME") == NULL);
     write_file("none.txt", "# nothing here\n\n");
-    CHECK(cheat_list_load("none.txt") == NULL);
+    CHECK(cheat_list_load("none.txt", "NSME") == NULL);
     return 0;
 }

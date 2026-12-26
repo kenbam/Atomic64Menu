@@ -67,6 +67,10 @@ def problem(cheat, game_code):
         return 'incomplete'
     if any(a == REPEATER and b not in WRITES for a, b in zip(kinds, kinds[1:])):
         return 'repeats something other than a write'
+    if any(a in CONDITIONS and b in BOOT_WRITES + ENABLERS for a, b in zip(kinds, kinds[1:])):
+        return 'a condition for something other than a write'
+    if any(all(k in CONDITIONS for k in kinds[i:i + MAX_CONDITIONS + 1]) for i in range(len(kinds) - MAX_CONDITIONS)):
+        return 'too many conditions'
     if any(k == REPEATER and (a >> 8 & 0xFF) == 0 for k, (a, v) in zip(kinds, cheat.codes)):
         return 'repeats nothing'
     odd = [a for a, v in cheat.codes if a >> 24 == 0xD3 and a & 1]
