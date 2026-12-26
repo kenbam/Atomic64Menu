@@ -26,6 +26,7 @@
 #include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "utils/memory.h"
 #include "pak_file.h"
 #include "views.h"
 #include "../browser_entry.h"
@@ -2498,6 +2499,8 @@ static bool roll_update (menu_t *menu) {
     return true;
 }
 
+#define PREPARE_PAGE_BYTES  (256 * 1024)    // With less, the open list needs it more
+
 static void prepare_page (menu_t *menu) {
     static const entry_t *selected = NULL;
     static uint32_t selected_at = 0;
@@ -2524,7 +2527,7 @@ static void prepare_page (menu_t *menu) {
         selected_at = ui_clock_ticks();
     }
     if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
+        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
         return;
     }
 
@@ -2859,7 +2862,7 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     if (smart_scan) {
-        ui_components_loader_draw(0.0f, "Searching library...");
+        ui_components_loader_draw(0.0f, "Looking for games...");
     }
 
     canvas_show();
@@ -2876,6 +2879,9 @@ void view_browser_open_search (menu_t *menu, void *arg) {
 }
 
 void view_browser_init (menu_t *menu) {
+    if (playlist_override.background_applied && ui_components_background_is_main()) {
+        playlist_override.background_step = BACKGROUND_TRY_CACHE;   // The background picker was open
+    }
     if (!menu->browser.valid) {
         browser_history_clear();
         if (load_directory(menu)) {
@@ -2937,4 +2943,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
     browser_apply_playlist_overrides_deferred(menu);
     prepare_page(menu);
+    if (menu->next_mode != MENU_MODE_BROWSER) {
+        browser_grid_leave(menu);
+    }
 }

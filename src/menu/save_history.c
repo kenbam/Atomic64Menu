@@ -417,6 +417,16 @@ static int find_copy (const folder_t *folder, uint32_t checksum, size_t size) {
     return -1;
 }
 
+/** Tell if a put-back that was stopped may need the copy. */
+static bool is_marked (const folder_t *folder, const save_copy_t *copy) {
+    for (int i = 0; i < folder->marker_count; i++) {
+        if (folder->markers[i].target == copy->checksum || folder->markers[i].other == copy->checksum) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Returns false if the contents are not what the name says. */
 static bool read_copy_contents (const folder_t *folder, const save_copy_t *copy, contents_t *contents) {
     char path[COPY_PATH_LENGTH];
@@ -495,9 +505,15 @@ static bool keep_contents (const game_save_t *save, folder_t *folder, size_t siz
         return false;
     }
     // The old copies only go after the new one was read back.
-    int count = history->count + 1;
+    int count = 1;
+    for (int i = 0; i < history->count; i++) {
+        count += !is_marked(folder, &history->copies[i]);
+    }
     for (int i = history->count - 1; i >= 0; i--) {
         const save_copy_t *copy = &history->copies[i];
+        if (i != known && is_marked(folder, copy)) {
+            continue;
+        }
         if (i == known || (count > SAVE_HISTORY_COPIES && (!in_use || strcmp(copy->name, in_use->name) != 0))) {
             char path[COPY_PATH_LENGTH];
             get_copy_path(folder->path, copy->name, path);
@@ -507,6 +523,10 @@ static bool keep_contents (const game_save_t *save, folder_t *folder, size_t siz
         }
     }
     return true;
+}
+
+static bool has_right_size (const game_save_t *save, size_t size) {
+    return is_save_size(size) && (save->size == 0 || size == save->size);
 }
 
 static save_present_t read_present (const game_save_t *save, size_t *size, contents_t *contents) {
@@ -522,7 +542,7 @@ static save_present_t read_present (const game_save_t *save, size_t *size, conte
         return SAVE_PRESENT_NONE;
     }
     *size = actual;
-    if (!is_save_size(actual) || (save->size > 0 && *size != save->size)) {
+    if (!has_right_size(save, *size)) {
         return SAVE_PRESENT_UNUSABLE;
     }
     // Reading can fail once and work the next time.
@@ -689,7 +709,7 @@ static save_history_err_t put_over (const game_save_t *save, folder_t *folder, c
 
 typedef enum {
     RESOLVED,       // the save is a whole one
-    RESOLVE_LOST,   // it may be a mix, but the copies that could tell are gone
+    RESOLVE_UNSURE, // it may be damaged, or somebody played on without this menu
     RESOLVE_FAILED, // it is a mix
 } resolve_t;
 
@@ -713,8 +733,8 @@ static resolve_t resolve (const game_save_t *save, folder_t *folder, size_t size
             result = RESOLVED;
         } else if (own && mix == MIX_UNKNOWN) {
             return RESOLVE_FAILED;
-        } else if (own && mix == MIX_LOST) {
-            result = RESOLVE_LOST;
+        } else if (own && !whole) {
+            result = RESOLVE_UNSURE;
         }
         if (own) {
             // If this fails it does no harm, because the contents decide.
@@ -817,11 +837,10 @@ save_keep_t save_history_keep (const game_save_t *save, time_t now) {
     size_t size;
     contents_t contents = {0};
     save_present_t present = read_present(save, &size, &contents);
-    if (present == SAVE_PRESENT_UNKNOWN) {
-        return is_unfinished(save, 0, NULL) ? SAVE_KEEP_UNFINISHED : SAVE_KEEP_FAILED;
-    }
-    if (present == SAVE_PRESENT_UNUSABLE) {
-        return SAVE_KEEP_FAILED;
+    if (present == SAVE_PRESENT_UNKNOWN || present == SAVE_PRESENT_UNUSABLE) {
+        // A put-back never changes the size.
+        bool unreadable = present == SAVE_PRESENT_UNKNOWN || has_right_size(save, size);
+        return unreadable && is_unfinished(save, 0, NULL) ? SAVE_KEEP_UNFINISHED : SAVE_KEEP_FAILED;
     }
     folder_t *folder = open_folder(save);
     if (!folder) {

@@ -18,6 +18,7 @@
 
 #define ROLL_STEPS      (12)
 #define TRIES           (8)     // The library can list games that are not on the card
+#define GAMES_PER_FRAME (100)   // Up to 7 ms on the console
 #define WIDTH           (460)
 #define HEIGHT          (212)
 #define X0              (DISPLAY_CENTER_X - (WIDTH / 2) + 20)
@@ -32,41 +33,73 @@ static int passing;             // The title that is shown while it rolls
 static int steps;               // Titles until the game
 static uint32_t next_at;
 static surface_t *cover;
+static enum { OPEN_COVERS, CHOOSE, CHECK, LOAD_COVER, READY } job;     // One per frame, so that the titles roll evenly
+static int tries;
 
 static bool get_path(menu_t *menu, int row, char *path, size_t size) {
     const library_game_t *info = library_index_get(row);
-    snprintf(path, size, "%s/%s", menu->storage_prefix, library_index_text(info->path));
-    return info->best == row && info->suggest > 0;
+    if (info->best != row || info->suggest == 0) {
+        return false;
+    }
+    library_index_get_path(row, menu->storage_prefix, path, size);
+    return true;
 }
 
-static void choose(menu_t *menu) {
-    char path[512];
-    for (int i = 0; i < TRIES; i++) {
-        game = random_game_choose(menu, library_index_count(), get_path, game);
-        if (game < 0) {
-            return;
-        }
-        get_path(menu, game, path, sizeof(path));
-        if (!file_is_missing(path)) {
-            break;
-        }
-    }
-    browser_grid_cover_free(cover);
-    cover = cover_pack_load(path);
+static void roll(void) {
+    random_game_cancel();
+    job = job == OPEN_COVERS ? OPEN_COVERS : CHOOSE;
+    tries = 0;
     steps = ROLL_STEPS;
     passing = random_number(library_index_count());
     next_at = ui_clock_ticks() + 1;
+    sound_play_effect(SFX_CURSOR);
+}
+
+/** The next part of the work. The titles don't stop before it is done. */
+static void work(menu_t *menu) {
+    char path[512];
+    if (job > CHOOSE && !get_path(menu, game, path, sizeof(path))) {
+        return;
+    }
+    switch (job) {
+        case OPEN_COVERS:
+            cover_pack_open(menu->storage_prefix);
+            job = CHOOSE;
+            break;
+        case CHOOSE: {
+            int chosen = random_game_choose_part(menu, library_index_count(), get_path, game, GAMES_PER_FRAME);
+            if (chosen == RANDOM_GAME_BUSY) {
+                break;
+            }
+            game = chosen;
+            job = CHECK;
+            if (game < 0) {
+                library_roll_close();
+            }
+            break;
+        }
+        case CHECK:
+            job = file_is_missing(path) && ++tries < TRIES ? CHOOSE : LOAD_COVER;
+            break;
+        case LOAD_COVER:
+            browser_grid_cover_free(cover);
+            cover = cover_pack_load(path);
+            job = READY;
+            break;
+        case READY:
+            break;
+    }
 }
 
 void library_roll_open(menu_t *menu) {
-    cover_pack_open(menu->storage_prefix);
-    choose(menu);
-    is_open = game >= 0;
-    sound_play_effect(SFX_CURSOR);
+    job = OPEN_COVERS;
+    roll();
+    is_open = true;
 }
 
 void library_roll_close(void) {
     is_open = false;
+    random_game_cancel();
     browser_grid_cover_free(cover);
     cover = NULL;
 }
@@ -79,13 +112,14 @@ bool library_roll_process(menu_t *menu) {
         library_roll_close();
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.lz_context) {
-        choose(menu);
-        sound_play_effect(SFX_CURSOR);
+        roll();
     } else if (menu->actions.enter && steps == 0) {
         library_roll_close();
         discover_open_game(menu, game);
-    } else if (menu->actions.enter) {
+    } else if (menu->actions.enter && job == READY) {
         steps = 0;
+    } else if (job != READY) {
+        work(menu);
     } else if (steps > 0 && (int32_t)(ui_clock_ticks() - next_at) >= 0) {
         steps--;
         next_at = ui_clock_ticks() + (steps > 4 ? 1 : 6 - steps);

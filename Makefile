@@ -168,6 +168,7 @@ SRCS = \
 	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \
+	utils/memory.c \
 	utils/safe_file.c
 
 FONTS = \

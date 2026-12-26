@@ -311,6 +311,8 @@ void ui_components_background_remove(void);
 /** @brief Check once if the user's own background could not be saved. */
 bool ui_components_background_save_failed(void);
 bool ui_components_background_has_image(void);
+/** @brief Check if the user's own background is shown, not one of a playlist. */
+bool ui_components_background_is_main(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);
 /** @brief Check if the last one couldn't be read to the end. */
 bool ui_components_background_load_failed(void);
@@ -480,6 +482,9 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.
  */
 void ui_components_boxart_poll(void);
+
+/** @brief Stop keeping the image that was used the longest time ago. Returns false if none is kept. */
+bool ui_components_boxart_forget_oldest(void);
 
 /** @brief Get the part of the screen that an image covers. `b` may be NULL. */
 void ui_components_boxart_get_area(const component_boxart_t *b, int *x, int *y, int *width, int *height);
