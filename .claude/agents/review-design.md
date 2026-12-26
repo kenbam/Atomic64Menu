@@ -14,7 +14,7 @@ words. Say which ones block the merge. What is only taste never does. Add one or
 - **Buttons.** The bottom shows every button that does something here, and none that doesn't. `A` does what is selected, `B` goes back
   one step, `Start` opens the menu or does the big thing of the page, `R` options, `L` random or the manual, `Z` the other view,
   C left and right the tabs. While typing, `B` deletes and `Start` is done. "A: Play" only stands where a game starts.
-- **Controls line.** Classic has two rows, about 60 characters each with the clock out of the way. A look shows one row and leaves out what doesn't fit, so the important ones come first.
+- **Controls line.** Classic has two rows, about 60 characters each with the clock out of the way. A look has one row on lists, Discover and the page of a game, and two on other pages, and leaves out what doesn't fit, so the important ones come first.
 - **The usual case takes one press.** What people mostly want is selected already. A new feature adds no question, page or row for somebody who doesn't use it.
 - **One selection.** Exactly one thing is selected, and it shows without color alone. A gray bar behind a large tile doesn't show
   in CRT Green, so tiles and covers get a frame. A list or menu keeps its other rows where they were when one is added.
