@@ -5,6 +5,7 @@
 
 #include "../bookkeeping.h"
 #include "../fonts.h"
+#include "../library_index.h"
 #include "../playtime.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -342,7 +343,7 @@ static void process(menu_t *menu) {
         } else if (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE) {
             menu->next_mode = MENU_MODE_PLAYTIME;
         } else if (tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME) {
-            menu->next_mode = MENU_MODE_BROWSER;
+            menu->next_mode = library_index_count() > 0 ? MENU_MODE_DISCOVER : MENU_MODE_BROWSER;
         }
         sound_play_effect(SFX_CURSOR);
     } else if (tab_context == BOOKKEEPING_TAB_CONTEXT_FAVORITE && menu->actions.options && selected_item != -1) {

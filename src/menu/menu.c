@@ -17,6 +17,7 @@
 #include "flashcart/flashcart.h"
 #include "fonts.h"
 #include "hdmi.h"
+#include "library_index.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
@@ -119,6 +120,7 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_finalize_active(&menu->playtime, menu->current_time);
     path_pop(path);
 
+    library_index_load(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
   
@@ -266,6 +268,8 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_FAVORITE, .init = view_favorite_init, .show = view_favorite_display },
     { .id = MENU_MODE_HISTORY, .init = view_history_init, .show = view_history_display },
     { .id = MENU_MODE_PLAYTIME, .init = view_playtime_init, .show = view_playtime_display },
+    { .id = MENU_MODE_DISCOVER, .init = view_discover_init, .show = view_discover_display, .deinit = view_discover_deinit },
+    { .id = MENU_MODE_SIMILAR, .init = view_similar_init, .show = view_discover_display, .deinit = view_discover_deinit },
     { .id = MENU_MODE_CHEATS, .init = view_cheats_init, .show = view_cheats_display },
     { .id = MENU_MODE_EXTRACT_FILE, .init = view_extract_file_init, .show = view_extract_file_display },
 };

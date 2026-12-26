@@ -1,0 +1,59 @@
+/**
+ * @file discover_shelves.h
+ * @brief Chooses the games for the Discover tab
+ * @ingroup menu
+ *
+ * Works on the library index and what was played, without reading the card. Versions of a game count as one.
+ */
+
+#ifndef DISCOVER_SHELVES_H__
+#define DISCOVER_SHELVES_H__
+
+#include <time.h>
+
+#include "bookkeeping.h"
+#include "playtime.h"
+
+#define SHELF_GAMES_MAX         (12)
+#define DISCOVER_PLAYERS_MAX    (4)
+#define DISCOVER_PLAYED_SECONDS (10 * 60)   /**< Less only counts as tried */
+
+typedef struct {
+    int count;
+    uint16_t games[SHELF_GAMES_MAX];
+} shelf_t;
+
+/** What is known about playing a game. Only filled in for the version that library_game_t.best names. */
+typedef struct {
+    int64_t last_played;    /**< 0 if never */
+    uint32_t seconds;
+    uint16_t last_version;  /**< The version that was played last */
+    bool favorite;
+} played_t;
+
+/** @return One per game in the library for the caller to free, or NULL if there is no memory. */
+played_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_t *bookkeeping);
+
+/** @brief The games played last. */
+shelf_t discover_continue (const played_t *played);
+
+/**
+ * @brief A few games of different kinds for this many players.
+ *
+ * @param seed The same seed gives the same games.
+ */
+shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const shelf_t *skip_too);
+
+/** @brief Random games that were never really played. */
+shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *skip);
+
+/** @brief Favorites, and games with a lot of playtime, that were not played for two months. */
+shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip);
+
+/** @brief Games like this one. */
+shelf_t discover_similar (int game);
+
+/** @brief More games of the same developer. */
+shelf_t discover_same_developer (int game, const shelf_t *skip);
+
+#endif /* DISCOVER_SHELVES_H__ */

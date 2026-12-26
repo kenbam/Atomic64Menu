@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "path.h"
+#include "utils/hash.h"
 
 #define PATH_CAPACITY_INITIAL   255
 #define PATH_CAPACITY_ALIGNMENT 32
@@ -336,4 +337,18 @@ char *path_resolve (const char *storage_prefix, const char *base_dir, const char
     memcpy(path + base_length, raw, raw_length + 1);
     path_normalize(path);
     return path;
+}
+
+uint64_t path_make_key (const char *path) {
+    const char *root = strstr(path, ":/");
+    path = root ? root + 1 : path;
+    while (*path == '/') {
+        path++;
+    }
+    uint64_t key = FNV1A_64_OFFSET_BASIS;
+    for (; *path; path++) {
+        uint8_t c = (*path >= 'A' && *path <= 'Z') ? *path + ('a' - 'A') : *path;
+        key = fnv1a64_buf_update(key, &c, 1);
+    }
+    return key;
 }

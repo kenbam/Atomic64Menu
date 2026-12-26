@@ -378,7 +378,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm);
 /**
  * @brief Box Art Structure.
  */
-typedef struct {
+typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */

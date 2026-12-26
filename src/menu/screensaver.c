@@ -72,6 +72,7 @@ static bool screensaver_mode_allowed(menu_mode_t mode) {
         case MENU_MODE_HISTORY:
         case MENU_MODE_FAVORITE:
         case MENU_MODE_PLAYTIME:
+        case MENU_MODE_DISCOVER:
         case MENU_MODE_SETTINGS_EDITOR:
         case MENU_MODE_SYSTEM_INFO:
         case MENU_MODE_FLASHCART:

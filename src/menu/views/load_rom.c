@@ -798,19 +798,34 @@ static void start_with_disk (menu_t *menu) {
     menu->next_mode = MENU_MODE_LOAD_DISK;
 }
 
-static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Add to favorites", .action = add_favorite },
-    { .text = "Open manual", .action = open_manual },
-    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) },
-    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    { .text = "Start with the console", .action = set_autoload_type },
+#define AUTOLOAD_OPTION { .text = "Start with the console", .action = set_autoload_type },
+#else
+#define AUTOLOAD_OPTION
 #endif
-    { .text = "TV type", .submenu = &set_tv_type_context_menu },
-    { .text = "Save type", .submenu = &set_save_type_context_menu },
-    { .text = "CIC type", .submenu = &set_cic_type_context_menu },
+
+#define OPTIONS_AFTER_SIMILAR \
+    { .text = "Open manual", .action = open_manual }, \
+    { .text = "Cheats and mods", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CHEATS) }, \
+    { .text = "Controller Pak", .submenu = &set_virtual_pak_menu }, \
+    AUTOLOAD_OPTION \
+    { .text = "TV type", .submenu = &set_tv_type_context_menu }, \
+    { .text = "Save type", .submenu = &set_save_type_context_menu }, \
+    { .text = "CIC type", .submenu = &set_cic_type_context_menu }, \
     COMPONENT_CONTEXT_MENU_LIST_END,
+
+static component_context_menu_t options_with_similar = { .list = {
+    { .text = "Add to favorites", .action = add_favorite },
+    { .text = "More like this", .action = discover_open_similar },
+    OPTIONS_AFTER_SIMILAR
 }};
+
+static component_context_menu_t options_without_similar = { .list = {
+    { .text = "Add to favorites", .action = add_favorite },
+    OPTIONS_AFTER_SIMILAR
+}};
+
+static component_context_menu_t *options_menu = &options_without_similar;
 
 static void format_duration (char *out, size_t out_len, uint64_t seconds) {
     uint64_t hrs = seconds / 3600;
@@ -1229,7 +1244,7 @@ static void refresh_display_text_only(menu_t *menu) {
 }
 
 static void process (menu_t *menu) {
-    if (ui_components_context_menu_process(menu, &options_context_menu)) {
+    if (ui_components_context_menu_process(menu, options_menu)) {
         return;
     }
 
@@ -1244,7 +1259,7 @@ static void process (menu_t *menu) {
         sound_play_effect(SFX_ENTER);
         menu->next_mode = MENU_MODE_CHEATS;
     } else if (menu->actions.options) {
-        ui_components_context_menu_show(&options_context_menu);
+        ui_components_context_menu_show(options_menu);
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.lz_context) {
         if (show_extra_info_message) {
@@ -1384,7 +1399,7 @@ static void draw (menu_t *menu, surface_t *d) {
             );
         }
 
-        ui_components_context_menu_draw(&options_context_menu);
+        ui_components_context_menu_draw(options_menu);
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -1664,7 +1679,8 @@ void view_load_rom_init (menu_t *menu) {
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     if (!menu->settings.rom_autoload_enabled) {
 #endif
-        ui_components_context_menu_init(&options_context_menu);
+        options_menu = discover_has_similar(menu) ? &options_with_similar : &options_without_similar;
+        ui_components_context_menu_init(options_menu);
         clip_opened = false;
         opened_at = ui_clock_ticks();
         find_disk_step = FIND_DISK_KNOWN;

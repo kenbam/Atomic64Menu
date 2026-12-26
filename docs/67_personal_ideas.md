@@ -118,8 +118,8 @@ These experiments expand on the backlog above. Their order is a suggested starti
 
 ### Discovery and game history
 
-- Use play history for **Continue playing**, never launched, forgotten favorites, random picks untouched for six months and a year in review. Show the last game and save profile wherever resume is unavailable.
-- Build four-player collections and links to other games by the same developer. Let users explore releases by month and year with contemporary artwork, manuals and historical notes. Handle missing dates explicitly.
+- **Continue playing**, never launched, forgotten favorites, picks for a number of players and links to similar games are in the [Discover tab](./31_file_browser.md). Left to try: a year in review. Show the last game and save profile wherever resume is unavailable.
+- Let users explore releases by month and year with contemporary artwork, manuals and historical notes. Handle missing dates explicitly.
 - Try per-game save profiles and automatic versioned backups. Test restoration on disposable saves with interrupted writes, a full card and profile switches.
 
 ### Runtime research

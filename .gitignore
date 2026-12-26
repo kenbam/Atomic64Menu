@@ -18,6 +18,7 @@
 !/tools/emulator/
 !/tools/mods/
 !/tools/covers/
+!/tools/library/
 !/tools/previews/
 /tools/sc64/*
 !/tools/sc64/metadata_fill_from_thegamesdb.py

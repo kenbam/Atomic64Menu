@@ -371,6 +371,41 @@ void view_playtime_init(menu_t *menu);
 void view_playtime_display(menu_t *menu, surface_t *display);
 
 /**
+ * @brief Initialize the Discover tab.
+ *
+ * @param menu Pointer to the menu structure.
+ */
+void view_discover_init(menu_t *menu);
+
+/**
+ * @brief Initialize the view with games like another one. discover_open_similar() opens it.
+ *
+ * @param menu Pointer to the menu structure.
+ */
+void view_similar_init(menu_t *menu);
+
+/**
+ * @brief Display either of them.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param display Pointer to the display surface.
+ */
+void view_discover_display(menu_t *menu, surface_t *display);
+
+/**
+ * @brief Free what either of them holds.
+ *
+ * @param menu Pointer to the menu structure.
+ */
+void view_discover_deinit(menu_t *menu);
+
+/** @brief Check whether there are games to show for the ROM that is open. */
+bool discover_has_similar(menu_t *menu);
+
+/** @brief Show games like the ROM that is open. An action for a context menu. */
+void discover_open_similar(menu_t *menu, void *arg);
+
+/**
  * @brief Initialize the cheats editor view.
  *
  * @param menu Pointer to the menu structure.

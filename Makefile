@@ -61,8 +61,10 @@ SRCS = \
 	menu/disk_library.c \
 	menu/disk_match.c \
 	menu/disk_pairs.c \
+	menu/discover_shelves.c \
 	menu/fonts.c \
 	menu/hdmi.c \
+	menu/library_index.c \
 	menu/menu.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \
@@ -106,6 +108,7 @@ SRCS = \
 	menu/views/browser.c \
 	menu/views/credits.c \
 	menu/views/cheats.c \
+	menu/views/discover.c \
 	menu/views/error.c \
 	menu/views/extract_file.c \
 	menu/views/fault.c \

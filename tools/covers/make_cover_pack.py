@@ -15,6 +15,7 @@ import sys
 import zlib
 
 WIDTH, HEIGHT = 138, 106    # Same as in cover_pack.h
+CLUSTER = 32768
 GAMES = ('.z64', '.n64', '.v64', '.rom', '.ndd', '.d64')
 SKIP = ('menu', 'system volume information', '$recycle.bin')
 
@@ -119,6 +120,18 @@ def encode(rows):
     return width, height, bytes(out)
 
 
+def read_header(path):
+    """Returns game code, title and check code of a ROM in any byte order."""
+    with open(path, 'rb') as f:
+        header = bytearray(f.read(64).ljust(64, b'\0'))
+    if header[:4] == b'\x37\x80\x40\x12':
+        header[0::2], header[1::2] = header[1::2], header[0::2]
+    elif header[:4] == b'\x40\x12\x37\x80':
+        header[0::4], header[1::4], header[2::4], header[3::4] = header[3::4], header[2::4], header[1::4], header[0::4]
+    title = header[0x20:0x34].split(b'\0')[0].decode('latin1')
+    return header[0x3B:0x3F].decode('latin1'), title, header[0x10:0x18].hex().upper()
+
+
 class Card:
     def __init__(self, roots):
         self.roots = roots      # The first one wins
@@ -160,14 +173,8 @@ class Card:
             return self.load(named)
         if path.lower().endswith(('.ndd', '.d64')):
             return None
-        with open(path, 'rb') as f:
-            header = bytearray(f.read(64))
-        if header[:4] == b'\x37\x80\x40\x12':
-            header[0::2], header[1::2] = header[1::2], header[0::2]
-        elif header[:4] == b'\x40\x12\x37\x80':
-            header[0::4], header[1::4], header[2::4], header[3::4] = header[3::4], header[2::4], header[1::4], header[0::4]
-        code, title = header[0x3B:0x3F].decode('latin1'), header[0x20:0x34].split(b'\0')[0].decode('latin1')
-        own = 'menu/metadata/rom/' + header[0x10:0x18].hex().upper()
+        code, title, check_code = read_header(path)
+        own = 'menu/metadata/rom/' + check_code
         directory = own if self.find(own) else self.directory(code, title)
         if not directory:
             return None
@@ -218,6 +225,9 @@ def main():
     for value in sorted(found):
         width, height, data = found[value]
         if id(data) not in offsets:
+            # Inside one cluster of the card, so that it takes one read.
+            left = -(start + len(pixels)) % CLUSTER
+            pixels += bytes(left if left < len(data) else 0)
             offsets[id(data)] = start + len(pixels)
             pixels += data + bytes(-len(data) % 512)
         index += struct.pack('>QIHH', value, offsets[id(data)], width, height)

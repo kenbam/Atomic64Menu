@@ -1,0 +1,541 @@
+/**
+ * @file discover.c
+ * @brief The Discover tab, and "More like this" of a game: rows of covers to pick a game from
+ * @ingroup view
+ */
+
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../browser_grid.h"
+#include "../cover_pack.h"
+#include "../discover_shelves.h"
+#include "../fonts.h"
+#include "../library_index.h"
+#include "../sound.h"
+#include "../ui_components/constants.h"
+#include "utils/fs.h"
+#include "views.h"
+
+#define ROWS_MAX        (4)
+#define ROWS_VISIBLE    (2)
+#define COLUMNS         (4)
+#define TILE_GAP        (4)
+#define TILE_X          (VISIBLE_AREA_X0 + BORDER_THICKNESS + 2)
+#define TEXT_HEIGHT     (19)
+#define ROW_Y           (VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS + 2)
+#define ROW_HEIGHT      (TEXT_HEIGHT + COVER_PACK_HEIGHT + 9)
+#define INFO_Y          (LAYOUT_ACTIONS_SEPARATOR_Y - 3 - (3 * TEXT_HEIGHT))
+#define INFO_WIDTH      ((COLUMNS * (COVER_PACK_WIDTH + TILE_GAP)) - TILE_GAP)
+#define FACTS_WIDTH     (180)
+#define HISTORY_WIDTH   (240)
+
+#define COVER_SLOTS     (20)    // The visible ones, the next row, and the next covers in this row
+#define PAGES_MAX       (8)
+
+typedef enum {
+    ROW_CONTINUE,
+    ROW_TONIGHT,
+    ROW_NOT_PLAYED,
+    ROW_FORGOTTEN,
+    ROW_SIMILAR,
+    ROW_DEVELOPER,
+} row_kind_t;
+
+typedef struct {
+    row_kind_t kind;
+    int selected;
+    shelf_t shelf;
+} row_t;
+
+typedef struct {
+    row_t rows[ROWS_MAX];
+    int count;
+    int selected;
+    path_t *game_path;      // The game this page is about, and where B on its page goes
+    menu_mode_t back_mode;
+} page_t;
+
+typedef struct {
+    int game;               // -1 if the slot is free
+    surface_t *cover;       // From the cover pack. Without one, `boxart` finds the image.
+    component_boxart_t *boxart;
+    uint32_t last_used;
+} slot_t;
+
+static page_t pages[PAGES_MAX];     // The first one is the tab, the others are "More like this"
+static int current_page = 0;
+static played_t *played = NULL;
+static int tonight_players = 1;
+
+static slot_t slots[COVER_SLOTS];
+static uint32_t frame = 0;
+static bool just_opened = false;    // Opening a page reads the card, so covers wait one frame
+
+
+static row_t *selected_row (void) {
+    page_t *page = &pages[current_page];
+    return page->count > 0 ? &page->rows[page->selected] : NULL;
+}
+
+static int selected_game (void) {
+    const row_t *row = selected_row();
+    return row && row->shelf.count > 0 ? row->shelf.games[row->selected] : -1;
+}
+
+/** Add a row, or fill it again without moving the selection. An empty one is left out, except for tonight, which can change. */
+static void set_row (page_t *page, row_kind_t kind, shelf_t shelf) {
+    int position = 0;
+    while (position < page->count && page->rows[position].kind < kind) {
+        position++;
+    }
+    bool exists = position < page->count && page->rows[position].kind == kind;
+    bool wanted = shelf.count > 0 || kind == ROW_TONIGHT;
+    row_t *row = &page->rows[position];
+    if (!exists && wanted) {
+        memmove(row + 1, row, (page->count - position) * sizeof(*row));
+        *row = (row_t) { .kind = kind };
+        page->count++;
+    } else if (exists && !wanted) {
+        page->count--;
+        memmove(row, row + 1, (page->count - position) * sizeof(*row));
+    }
+    if (wanted) {
+        row->shelf = shelf;
+        if (row->selected >= shelf.count) {
+            row->selected = shelf.count > 0 ? shelf.count - 1 : 0;
+        }
+    }
+    if (page->selected >= page->count) {
+        page->selected = page->count > 0 ? page->count - 1 : 0;
+    }
+}
+
+static const shelf_t *home_shelf (row_kind_t kind) {
+    for (int i = 0; i < pages[0].count; i++) {
+        if (pages[0].rows[i].kind == kind) {
+            return &pages[0].rows[i].shelf;
+        }
+    }
+    return NULL;
+}
+
+/** Choose other games for one of the random rows. */
+static void shuffle_row (menu_t *menu, row_kind_t kind) {
+    uint32_t seed = get_ticks() ^ (uint32_t)menu->current_time;
+    set_row(&pages[0], kind, kind == ROW_TONIGHT
+        ? discover_tonight(tonight_players, seed, home_shelf(ROW_CONTINUE), home_shelf(ROW_NOT_PLAYED))
+        : discover_not_played(played, seed, home_shelf(ROW_TONIGHT)));
+}
+
+static void build_home (menu_t *menu) {
+    page_t *page = &pages[0];
+    bool first_time = page->count == 0;
+    shelf_t recent = discover_continue(played);
+    set_row(page, ROW_CONTINUE, recent);
+    set_row(page, ROW_FORGOTTEN, discover_forgotten(played, menu->current_time, &recent));
+    if (first_time) {
+        shuffle_row(menu, ROW_TONIGHT);
+        shuffle_row(menu, ROW_NOT_PLAYED);
+    }
+}
+
+static void build_similar (page_t *page, int game) {
+    shelf_t similar = discover_similar(game);
+    set_row(page, ROW_SIMILAR, similar);
+    set_row(page, ROW_DEVELOPER, discover_same_developer(game, &similar));
+}
+
+static int find_game (menu_t *menu) {
+    return library_index_find(path_get(menu->load.rom_path), menu->load.rom_info.check_code);
+}
+
+bool discover_has_similar (menu_t *menu) {
+    int game = find_game(menu);
+    if (game < 0) {
+        return false;
+    }
+    shelf_t similar = discover_similar(game);
+    return similar.count > 0 || discover_same_developer(game, &similar).count > 0;
+}
+
+void discover_open_similar (menu_t *menu, void *arg) {
+    (void)arg;
+    int game = find_game(menu);
+    if (game < 0) {
+        return;
+    }
+    if (current_page == PAGES_MAX - 1) {
+        path_free(pages[1].game_path);
+        memmove(&pages[1], &pages[2], (PAGES_MAX - 2) * sizeof(pages[0]));
+        current_page--;
+    }
+    current_page++;
+    pages[current_page] = (page_t) {
+        .game_path = path_clone(menu->load.rom_path),
+        .back_mode = menu->load.back_mode,
+    };
+    build_similar(&pages[current_page], game);
+    menu->next_mode = MENU_MODE_SIMILAR;
+}
+
+static void slot_free (slot_t *slot) {
+    browser_grid_cover_free(slot->cover);
+    if (slot->boxart) {
+        ui_components_boxart_free(slot->boxart);
+    }
+    *slot = (slot_t) { .game = -1 };
+}
+
+static slot_t *find_slot (int game) {
+    for (int i = 0; i < COVER_SLOTS; i++) {
+        if (slots[i].game == game) {
+            slots[i].last_used = frame;
+            return &slots[i];
+        }
+    }
+    return NULL;
+}
+
+/** Returns false if it read a cover. One per frame keeps the menu smooth on a slow card. */
+static bool load_cover (menu_t *menu, int game) {
+    if (find_slot(game)) {
+        return true;
+    }
+    slot_t *slot = &slots[0];
+    for (int i = 1; i < COVER_SLOTS; i++) {
+        if (slots[i].game < 0 || (slot->game >= 0 && slots[i].last_used < slot->last_used)) {
+            slot = &slots[i];
+        }
+    }
+    slot_free(slot);
+
+    const library_game_t *info = library_index_get(game);
+    slot->game = game;
+    slot->last_used = frame;
+    slot->cover = cover_pack_load(library_index_text(info->path));
+    if (!slot->cover && !info->is_disk) {
+        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+    }
+    return false;
+}
+
+/** Load a page of covers of a row. Returns false if one was read. */
+static bool load_covers (menu_t *menu, int row, int page_offset) {
+    const page_t *page = &pages[current_page];
+    if (row >= page->count) {
+        return true;
+    }
+    const row_t *r = &page->rows[row];
+    int first = ((r->selected / COLUMNS) + page_offset) * COLUMNS;
+    for (int i = first; i < first + COLUMNS && i < r->shelf.count; i++) {
+        if (!load_cover(menu, r->shelf.games[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static int first_visible_row (void) {
+    const page_t *page = &pages[current_page];
+    int last = page->count > ROWS_VISIBLE ? page->count - ROWS_VISIBLE : 0;
+    return page->selected < last ? page->selected : last;
+}
+
+static void prepare_covers (menu_t *menu) {
+    frame++;
+    int selected = pages[current_page].selected;
+    int first = first_visible_row();
+    [[maybe_unused]] bool done = load_covers(menu, selected, 0)
+        && load_covers(menu, first, 0)
+        && load_covers(menu, first + 1, 0)
+        && load_covers(menu, first + 2, 0)
+        && load_covers(menu, selected, 1);
+}
+
+static void open_game (menu_t *menu, int game) {
+    const library_game_t *info = library_index_get(game);
+    path_t *path = path_init(menu->storage_prefix, "/");
+    path_push(path, library_index_text(info->path));
+    if (file_is_missing(path_get(path))) {
+        path_free(path);
+        menu_show_error(menu, "This game is no longer on the SD card.\nMake menu/library.idx again on a PC.");
+        return;
+    }
+    if (info->is_disk) {
+        path_free(menu->load.disk_path);
+        menu->load.disk_path = path;
+        menu->next_mode = MENU_MODE_LOAD_DISK;
+    } else {
+        path_free(menu->load.rom_path);
+        menu->load.rom_path = path;
+        menu->next_mode = MENU_MODE_LOAD_ROM;
+    }
+    menu->load.load_history_id = -1;
+    menu->load.load_favorite_id = -1;
+    menu->load.back_mode = menu->mode;
+    sound_play_effect(SFX_ENTER);
+}
+
+/** Return to the page of the game that "More like this" was opened from. */
+static void close_similar (menu_t *menu) {
+    page_t *page = &pages[current_page--];
+    path_free(menu->load.rom_path);
+    menu->load.rom_path = page->game_path;
+    menu->load.load_history_id = -1;
+    menu->load.load_favorite_id = -1;
+    menu->load.back_mode = page->back_mode;
+    page->game_path = NULL;
+    menu->next_mode = MENU_MODE_LOAD_ROM;
+}
+
+static bool move_selection (menu_t *menu) {
+    page_t *page = &pages[current_page];
+    row_t *row = selected_row();
+    int selected_before = page->selected;
+    int column_before = row->selected;
+    if (menu->actions.go_up || menu->actions.go_down) {
+        page->selected += menu->actions.go_up ? -1 : 1;
+        if (page->selected < 0 || page->selected >= page->count) {
+            page->selected = selected_before;
+            return false;
+        }
+        // Stay in the same column of the screen.
+        row = selected_row();
+        int column = ((row->selected / COLUMNS) * COLUMNS) + (column_before % COLUMNS);
+        row->selected = column < row->shelf.count ? column : row->shelf.count > 0 ? row->shelf.count - 1 : 0;
+        return true;
+    }
+    if (menu->actions.go_left && row->selected > 0) {
+        row->selected--;
+    } else if (menu->actions.go_right && row->selected < row->shelf.count - 1) {
+        row->selected++;
+    }
+    return row->selected != column_before;
+}
+
+static bool process (menu_t *menu) {
+    row_t *row = selected_row();
+    bool home = current_page == 0;
+
+    if (home && menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right)) {
+        menu->next_mode = menu->actions.go_left ? MENU_MODE_PLAYTIME : MENU_MODE_BROWSER;
+        sound_play_effect(SFX_CURSOR);
+    } else if (menu->actions.back) {
+        sound_play_effect(SFX_EXIT);
+        if (home) {
+            menu->next_mode = MENU_MODE_BROWSER;
+        } else {
+            close_similar(menu);
+        }
+    } else if (!row) {
+        return false;
+    } else if (menu->actions.enter && selected_game() >= 0) {
+        open_game(menu, selected_game());
+    } else if (row->kind == ROW_TONIGHT && menu->actions.options) {
+        tonight_players = (tonight_players % DISCOVER_PLAYERS_MAX) + 1;
+        row->selected = 0;
+        shuffle_row(menu, ROW_TONIGHT);
+        sound_play_effect(SFX_SETTING);
+    } else if ((row->kind == ROW_TONIGHT || row->kind == ROW_NOT_PLAYED) && menu->actions.lz_context) {
+        row->selected = 0;
+        shuffle_row(menu, row->kind);
+        sound_play_effect(SFX_SETTING);
+    } else if (move_selection(menu)) {
+        sound_play_effect(SFX_CURSOR);
+        return true;
+    }
+    return false;
+}
+
+static void draw_text (menu_font_style_t style, rdpq_align_t align, int y, int x, int width, const char *text) {
+    char *escaped = ui_components_text_escape(text);
+    const char *shown = escaped ? escaped : text;
+    rdpq_text_printn(&(rdpq_textparms_t) {
+        .style_id = style, .width = width, .height = 24, .align = align, .wrap = WRAP_ELLIPSES,
+    }, FNT_DEFAULT, x, y, shown, strlen(shown));
+    free(escaped);
+}
+
+static void format_played (char *out, size_t size, const played_t *game, time_t now) {
+    if (game->last_played == 0 && game->seconds == 0) {
+        snprintf(out, size, "Not played yet");
+        return;
+    }
+    unsigned long minutes = game->seconds / 60;
+    int length = minutes >= 60
+        ? snprintf(out, size, "Played %luh %02lum", minutes / 60, minutes % 60)
+        : snprintf(out, size, "%s %lum", game->seconds < DISCOVER_PLAYED_SECONDS ? "Tried for" : "Played", minutes);
+    long days = (now - game->last_played) / (24 * 60 * 60);
+    if (game->last_played == 0 || now < game->last_played || length >= (int)size) {
+        return;
+    }
+    if (days < 1) {
+        snprintf(out + length, size - length, ", today");
+    } else if (days < 14) {
+        snprintf(out + length, size - length, ", %ldd ago", days);
+    } else if (days < 60) {
+        snprintf(out + length, size - length, ", %ldw ago", days / 7);
+    } else {
+        snprintf(out + length, size - length, ", %ldmo ago", days / 30);
+    }
+}
+
+/** Three lines about the selected game. */
+static void draw_info (menu_t *menu, int game) {
+    const library_game_t *info = library_index_get(game);
+    char facts[32] = "";
+    int length = 0;
+    if (info->players_max == 1) {
+        length = snprintf(facts, sizeof(facts), "1 player");
+    } else if (info->players_max > 1) {
+        length = snprintf(facts, sizeof(facts), "%d-%d players", info->players_min, info->players_max);
+    }
+    if (info->year) {
+        snprintf(facts + length, sizeof(facts) - length, "%s%d", length ? ", " : "", info->year);
+    }
+    char history[64];
+    format_played(history, sizeof(history), &played[info->best], menu->current_time);
+
+    const char *genres = library_index_text(info->genres);
+    const char *developer = library_index_text(info->developer);
+    char kind[128];
+    snprintf(kind, sizeof(kind), "%s%s%s", genres, genres[0] && developer[0] ? " by " : "", developer);
+
+    draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH - FACTS_WIDTH - TILE_GAP, library_index_text(info->title));
+    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y, TILE_X + INFO_WIDTH - FACTS_WIDTH, FACTS_WIDTH, facts);
+    draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y + TEXT_HEIGHT, TILE_X, INFO_WIDTH, library_index_text(info->hook));
+    draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X, INFO_WIDTH - HISTORY_WIDTH - TILE_GAP, kind);
+    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X + INFO_WIDTH - HISTORY_WIDTH, HISTORY_WIDTH, history);
+}
+
+static void format_row_title (char *out, size_t size, const row_t *row) {
+    switch (row->kind) {
+        case ROW_CONTINUE: snprintf(out, size, "Continue playing"); break;
+        case ROW_TONIGHT: snprintf(out, size, "Tonight, for %d %s", tonight_players, tonight_players == 1 ? "player" : "players"); break;
+        case ROW_NOT_PLAYED: snprintf(out, size, "Not played yet"); break;
+        case ROW_FORGOTTEN: snprintf(out, size, "Forgotten favorites"); break;
+        case ROW_SIMILAR: snprintf(out, size, "More like this"); break;
+        case ROW_DEVELOPER:
+            snprintf(out, size, "More by %s", library_index_text(library_index_get(row->shelf.games[0])->developer));
+            break;
+    }
+}
+
+static void draw_row (const row_t *row, int y, bool is_selected) {
+    char text[96];
+    format_row_title(text, sizeof(text), row);
+    draw_text(is_selected ? STL_DEFAULT : STL_GRAY, ALIGN_LEFT, y, TILE_X, INFO_WIDTH - 60, text);
+    if (row->shelf.count > COLUMNS) {
+        snprintf(text, sizeof(text), "%d/%d", row->selected + 1, row->shelf.count);
+        draw_text(STL_GRAY, ALIGN_RIGHT, y, TILE_X + INFO_WIDTH - 55, 55, text);
+    }
+
+    int first = (row->selected / COLUMNS) * COLUMNS;
+    for (int i = first; i < first + COLUMNS && i < row->shelf.count; i++) {
+        const slot_t *slot = find_slot(row->shelf.games[i]);
+        const char *title = library_index_text(library_index_get(row->shelf.games[i])->title);
+        char *escaped = ui_components_text_escape(title);
+        browser_grid_draw_tile(
+            slot ? slot->cover : NULL, slot ? slot->boxart : NULL, escaped ? escaped : title,
+            TILE_X + ((i - first) * (COVER_PACK_WIDTH + TILE_GAP)), y + TEXT_HEIGHT + 2,
+            COVER_PACK_WIDTH, COVER_PACK_HEIGHT, is_selected && i == row->selected
+        );
+        free(escaped);
+    }
+}
+
+static void draw_actions (void) {
+    const row_t *row = selected_row();
+    bool tonight = row && row->kind == ROW_TONIGHT;
+    bool random = tonight || (row && row->kind == ROW_NOT_PLAYED);
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
+        "%s%s\nB: Back",
+        selected_game() >= 0 ? "A: Open" : "",
+        current_page > 0 ? "" : selected_game() >= 0 ? " | C◀ ▶: Tabs" : "C◀ ▶: Tabs"
+    );
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+        "%s\n%s", random ? "L: Other games" : "", tonight ? "R: Players" : ""
+    );
+}
+
+static void draw (menu_t *menu, surface_t *display) {
+    rdpq_attach(display, NULL);
+    ui_components_background_draw();
+    if (current_page == 0) {
+        ui_components_tabs_common_draw(4);
+        ui_components_layout_draw_tabbed();
+    } else {
+        ui_components_layout_draw();
+    }
+
+    const page_t *page = &pages[current_page];
+    int first = first_visible_row();
+    for (int i = 0; i < ROWS_VISIBLE && first + i < page->count; i++) {
+        draw_row(&page->rows[first + i], ROW_Y + (i * ROW_HEIGHT), first + i == page->selected);
+    }
+    if (first + ROWS_VISIBLE < page->count) {
+        char title[96];
+        format_row_title(title, sizeof(title), &page->rows[first + ROWS_VISIBLE]);
+        draw_text(STL_GRAY, ALIGN_LEFT, ROW_Y + (ROWS_VISIBLE * ROW_HEIGHT), TILE_X, INFO_WIDTH, title);
+    }
+    if (selected_game() >= 0) {
+        draw_info(menu, selected_game());
+    } else {
+        draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH, "No games found");
+    }
+    draw_actions();
+
+    rdpq_detach_show();
+}
+
+static void open_page (menu_t *menu) {
+    for (int i = 0; i < COVER_SLOTS; i++) {
+        slots[i].game = -1;
+    }
+    cover_pack_open(menu->storage_prefix);
+    just_opened = true;
+    free(played);
+    played = discover_get_played(&menu->playtime, &menu->bookkeeping);
+    if (!played) {
+        menu_show_error(menu, "Not enough memory");
+    }
+}
+
+void view_discover_init (menu_t *menu) {
+    for (; current_page > 0; current_page--) {
+        path_free(pages[current_page].game_path);
+        pages[current_page].game_path = NULL;
+    }
+    open_page(menu);
+    if (played) {
+        build_home(menu);
+    }
+}
+
+void view_similar_init (menu_t *menu) {
+    open_page(menu);
+}
+
+void view_discover_display (menu_t *menu, surface_t *display) {
+    if (!played) {
+        return;
+    }
+    if (!process(menu) && !just_opened) {
+        prepare_covers(menu);
+    }
+    just_opened = false;
+    draw(menu, display);
+}
+
+void view_discover_deinit (menu_t *menu) {
+    (void)menu;
+    for (int i = 0; i < COVER_SLOTS; i++) {
+        slot_free(&slots[i]);
+    }
+    free(played);
+    played = NULL;
+}
