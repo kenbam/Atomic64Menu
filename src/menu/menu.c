@@ -305,6 +305,7 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
     { .id = MENU_MODE_OLDER_SAVES, .init = view_older_saves_init, .show = view_older_saves_display },
     { .id = MENU_MODE_PLAYERS, .init = view_players_init, .show = view_players_display },
+    { .id = MENU_MODE_TAKE_SAVE, .init = view_take_save_init, .show = view_take_save_display },
     { .id = MENU_MODE_PAK_BACKUPS, .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
     { .id = MENU_MODE_PAK_FILE, .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
     { .id = MENU_MODE_FLASHCART, .init = view_flashcart_info_init, .show = view_flashcart_info_display },

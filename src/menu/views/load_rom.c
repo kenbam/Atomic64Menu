@@ -50,7 +50,7 @@
 #define TEXT_LINES          (18)
 #define SCROLL_SPEED        (6)     // Pixels per frame
 #define HEADING_MARK        '\x01'  // First letter of a line that is a heading
-#define OPTIONS_MAX         (8)
+#define OPTIONS_MAX         (9)
 #define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
 #define CHOSEN_LINES        (3)     // The name of a mod can be long
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
@@ -858,6 +858,10 @@ static void open_older_saves (menu_t *menu, void *arg) {
     older_saves_open(menu, &game_save, page_title, MENU_MODE_LOAD_ROM);
 }
 
+static void open_take_save (menu_t *menu, void *arg) {
+    take_save_open(menu, cart_load_get_save_path, page_title, MENU_MODE_LOAD_ROM);
+}
+
 /* A look shows the page as buttons, with the text behind one of them. */
 static struct {
     const char *text[5];
@@ -978,6 +982,9 @@ static void open_options (menu_t *menu) {
     }
     if (find_older_saves(menu)) {
         add_option("Older saves", open_older_saves, NULL, NULL);
+    }
+    if (rom_info_get_save_type(&menu->load.rom_info) != SAVE_TYPE_NONE && take_save_is_possible(menu, cart_load_get_save_path)) {
+        add_option("Take a save from...", open_take_save, NULL, NULL);
     }
     if (menu->load.rom_info.features.controller_pak) {
         add_option("Controller Pak ▶", NULL, NULL, &set_virtual_pak_menu);

@@ -246,6 +246,10 @@ void players_open_change(menu_t *menu, void *arg);
 /** @brief For an entry of a menu: add, rename and delete players. */
 void players_open_list(menu_t *menu, void *arg);
 
+/** @brief Start a game with the save of another player. Open it with take_save_open(). */
+void view_take_save_init(menu_t *menu);
+void view_take_save_display(menu_t *menu, surface_t *display);
+
 /** @brief Path of the save of a player for the open game. The caller frees it. */
 typedef path_t *take_save_path_t(menu_t *menu, int player);
 

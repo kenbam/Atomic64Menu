@@ -22,6 +22,7 @@ static const char *emu_fairchild_channelf_rom_extensions[] = { "chf", NULL };
 static cart_load_emu_type_t emu_type;
 static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
+static bool saves;               // The emulator
 static bool has_older_saves;
 static char played[96];
 static component_boxart_t *boxart;
@@ -64,17 +65,27 @@ static void open_older_saves (menu_t *menu, void *arg) {
     older_saves_open(menu, &game_save, title, MENU_MODE_LOAD_EMULATOR);
 }
 
-#define OLDER_SAVES_ROW (1)
+static void open_take_save (menu_t *menu, void *arg) {
+    take_save_open(menu, cart_load_get_emulator_save_path, title, MENU_MODE_LOAD_EMULATOR);
+}
 
 static component_context_menu_t options_menu = { .row_selected = -1, .list = {
     { .action = toggle_favorite },
-    [OLDER_SAVES_ROW] = { .action = open_older_saves },
-    COMPONENT_CONTEXT_MENU_LIST_END,
+    [3] = COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static void open_options (menu_t *menu) {
     options_menu.list[0].text = favorites_has(menu, path_get(menu->load.emulated_path)) ? "Remove from favorites" : "Add to favorites";
-    options_menu.list[OLDER_SAVES_ROW].text = has_older_saves ? "Older saves" : NULL;
+    int row = 1;
+    if (has_older_saves) {
+        options_menu.list[row].text = "Older saves";
+        options_menu.list[row++].action = open_older_saves;
+    }
+    if (saves && take_save_is_possible(menu, cart_load_get_emulator_save_path)) {
+        options_menu.list[row].text = "Take a save from...";
+        options_menu.list[row++].action = open_take_save;
+    }
+    options_menu.list[row].text = NULL;
     ui_components_context_menu_init(&options_menu);
     ui_components_context_menu_show(&options_menu);
     sound_play_effect(SFX_SETTING);
@@ -192,7 +203,7 @@ static void deinit (void) {
 void view_load_emulator_init (menu_t *menu) {
     options_menu.row_selected = -1;
     menu->load_pending.emulator_file = false;
-    has_older_saves = false;
+    saves = has_older_saves = false;
 
     char *path = path_get(menu->load.emulated_path);
 
@@ -222,7 +233,8 @@ void view_load_emulator_init (menu_t *menu) {
 
     save_history_t history;
     boxart = ui_components_boxart_init_file(menu->storage_prefix, path, BOXART_PLACES);
-    has_older_saves = cart_load_get_emulator_save(menu, emu_type, &game_save) && save_history_list(&game_save, &history);
+    saves = cart_load_get_emulator_save(menu, emu_type, &game_save);
+    has_older_saves = saves && save_history_list(&game_save, &history);
 }
 
 void view_load_emulator_display (menu_t *menu, surface_t *display) {
