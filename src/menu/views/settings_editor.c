@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../menu.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../settings.h"
 #include "../path.h"
@@ -616,8 +617,25 @@ static bool needs_music (menu_t *menu) {
     return menu->settings.bgm_enabled;
 }
 
+/** The logo also moves in place of a screensaver that can't start. */
 static bool needs_logo (menu_t *menu) {
-    return menu->settings.screensaver_style == SCREENSAVER_STYLE_DVD || menu->settings.screensaver_style == SCREENSAVER_STYLE_RANDOM;
+    int style = menu->settings.screensaver_style;
+    return style == SCREENSAVER_STYLE_DVD || style == SCREENSAVER_STYLE_RANDOM || !screensaver_is_available(style);
+}
+
+static void mark_unavailable_screensavers (void) {
+    static const struct { screensaver_style_t style; const char *text; } marks[] = {
+        { SCREENSAVER_STYLE_PIPES, "3D Pipes (needs an Expansion Pak)" },
+        { SCREENSAVER_STYLE_ATTRACT, "Attract Mode (needs an Expansion Pak)" },
+    };
+    for (int i = 0; set_screensaver_style_context_menu.list[i].text; i++) {
+        for (size_t j = 0; j < sizeof(marks) / sizeof(marks[0]); j++) {
+            if (set_screensaver_style_context_menu.list[i].arg == (void *)(uintptr_t)marks[j].style && !screensaver_is_available(marks[j].style)) {
+                set_screensaver_style_context_menu.list[i].text = marks[j].text;
+                set_screensaver_style_context_menu.list[i].action = NULL;
+            }
+        }
+    }
 }
 
 typedef struct {
@@ -838,6 +856,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_settings_init (menu_t *menu) {
     show_message_reset_settings = false;
+    mark_unavailable_screensavers();
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settings[i].options) {
             ui_components_context_menu_init(settings[i].options);

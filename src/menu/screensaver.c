@@ -24,6 +24,10 @@ static struct {
     uint64_t clock_us;                  // Up to where the animation is
 } screensaver;
 
+bool screensaver_is_available(screensaver_style_t style) {
+    return is_memory_expanded() || (style != SCREENSAVER_STYLE_PIPES && style != SCREENSAVER_STYLE_ATTRACT);
+}
+
 static screensaver_style_t pick_random_style(void) {
     static const screensaver_style_t styles[] = {
         SCREENSAVER_STYLE_DVD,
@@ -36,7 +40,7 @@ static screensaver_style_t pick_random_style(void) {
     screensaver_style_t style;
     do {
         style = styles[random_int(sizeof(styles) / sizeof(styles[0]))];
-    } while (style == last);
+    } while (style == last || !screensaver_is_available(style));
     return last = style;
 }
 
