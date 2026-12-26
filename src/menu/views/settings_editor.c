@@ -79,33 +79,13 @@ static void set_screensaver_style_type (menu_t *menu, void *arg) {
     settings_save_soon();
 }
 
-static void set_screensaver_smooth_mode_type (menu_t *menu, void *arg) {
-    menu->settings.screensaver_smooth_mode = (bool)(uintptr_t)(arg);
-    settings_save_soon();
-}
-
 static void set_screensaver_wait_seconds_type (menu_t *menu, void *arg) {
     menu->settings.screensaver_wait_seconds = (uint16_t)(uintptr_t)(arg);
     settings_save_soon();
 }
 
-static void set_screensaver_margin_left_type (menu_t *menu, void *arg) {
-    menu->settings.screensaver_margin_left = (uint8_t)(uintptr_t)(arg);
-    settings_save_soon();
-}
-
-static void set_screensaver_margin_right_type (menu_t *menu, void *arg) {
-    menu->settings.screensaver_margin_right = (uint8_t)(uintptr_t)(arg);
-    settings_save_soon();
-}
-
-static void set_screensaver_margin_top_type (menu_t *menu, void *arg) {
-    menu->settings.screensaver_margin_top = (uint8_t)(uintptr_t)(arg);
-    settings_save_soon();
-}
-
-static void set_screensaver_margin_bottom_type (menu_t *menu, void *arg) {
-    menu->settings.screensaver_margin_bottom = (uint8_t)(uintptr_t)(arg);
+static void set_screensaver_crt_border_type (menu_t *menu, void *arg) {
+    menu->settings.screensaver_crt_border = (bool)(uintptr_t)(arg);
     settings_save_soon();
 }
 
@@ -277,12 +257,10 @@ static int get_screensaver_style_current_selection (menu_t *menu) {
             return 2;
         case SCREENSAVER_STYLE_ATTRACT:
             return 3;
-        case SCREENSAVER_STYLE_PIPES_GL:
+        case SCREENSAVER_STYLE_MYSTIFY:
             return 4;
-        case SCREENSAVER_STYLE_MYSTIFY_GL:
-            return 5;
         case SCREENSAVER_STYLE_RANDOM:
-            return 6;
+            return 5;
         case SCREENSAVER_STYLE_DVD:
         default:
             return 0;
@@ -296,21 +274,8 @@ static component_context_menu_t set_screensaver_style_context_menu = {
         {.text = "3D Pipes", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_PIPES) },
         {.text = "Living Gradient", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_GRADIENT) },
         {.text = "Attract Mode", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_ATTRACT) },
-        {.text = "GL Pipes (Experimental)", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_PIPES_GL) },
-        {.text = "GL Mystify (Experimental)", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_MYSTIFY_GL) },
+        {.text = "Mystify", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_MYSTIFY) },
         {.text = "Random", .action = set_screensaver_style_type, .arg = (void *)(uintptr_t)(SCREENSAVER_STYLE_RANDOM) },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
-
-static int get_screensaver_smooth_mode_current_selection (menu_t *menu) {
-    return menu->settings.screensaver_smooth_mode ? 0 : 1;
-}
-
-static component_context_menu_t set_screensaver_smooth_mode_context_menu = {
-    .get_default_selection = get_screensaver_smooth_mode_current_selection,
-    .list = {
-        {.text = "On (60 FPS)", .action = set_screensaver_smooth_mode_type, .arg = (void *)(uintptr_t)(true) },
-        {.text = "Off (30 FPS)", .action = set_screensaver_smooth_mode_type, .arg = (void *)(uintptr_t)(false) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
@@ -340,48 +305,17 @@ static component_context_menu_t set_screensaver_wait_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
-static int get_screensaver_margin_selection(int v) {
-    if (v <= 0) return 0;
-    if (v <= 2) return 1;
-    if (v <= 4) return 2;
-    if (v <= 8) return 3;
-    if (v <= 12) return 4;
-    if (v <= 16) return 5;
-    if (v <= 24) return 6;
-    return 7;
-}
-static int get_screensaver_margin_left_current_selection (menu_t *menu) {
-    return get_screensaver_margin_selection(menu->settings.screensaver_margin_left);
-}
-static int get_screensaver_margin_right_current_selection (menu_t *menu) {
-    return get_screensaver_margin_selection(menu->settings.screensaver_margin_right);
-}
-static int get_screensaver_margin_top_current_selection (menu_t *menu) {
-    return get_screensaver_margin_selection(menu->settings.screensaver_margin_top);
-}
-static int get_screensaver_margin_bottom_current_selection (menu_t *menu) {
-    return get_screensaver_margin_selection(menu->settings.screensaver_margin_bottom);
+static int get_screensaver_crt_border_current_selection (menu_t *menu) {
+    return menu->settings.screensaver_crt_border ? 1 : 0;
 }
 
-#define SCREEN_MARGIN_MENU(name, getter, setter) \
-static component_context_menu_t name = { \
-    .get_default_selection = getter, \
-    .list = { \
-        {.text = "0 px", .action = setter, .arg = (void *)(uintptr_t)(0) }, \
-        {.text = "2 px", .action = setter, .arg = (void *)(uintptr_t)(2) }, \
-        {.text = "4 px", .action = setter, .arg = (void *)(uintptr_t)(4) }, \
-        {.text = "8 px", .action = setter, .arg = (void *)(uintptr_t)(8) }, \
-        {.text = "12 px", .action = setter, .arg = (void *)(uintptr_t)(12) }, \
-        {.text = "16 px", .action = setter, .arg = (void *)(uintptr_t)(16) }, \
-        {.text = "24 px", .action = setter, .arg = (void *)(uintptr_t)(24) }, \
-        {.text = "32 px", .action = setter, .arg = (void *)(uintptr_t)(32) }, \
-    COMPONENT_CONTEXT_MENU_LIST_END, \
+static component_context_menu_t set_screensaver_crt_border_context_menu = {
+    .get_default_selection = get_screensaver_crt_border_current_selection,
+    .list = {
+        {.text = "Edge of the picture", .action = set_screensaver_crt_border_type, .arg = (void *)(uintptr_t)(false) },
+        {.text = "Edge of a tube TV", .action = set_screensaver_crt_border_type, .arg = (void *)(uintptr_t)(true) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
 }};
-
-SCREEN_MARGIN_MENU(set_screensaver_margin_left_context_menu, get_screensaver_margin_left_current_selection, set_screensaver_margin_left_type)
-SCREEN_MARGIN_MENU(set_screensaver_margin_right_context_menu, get_screensaver_margin_right_current_selection, set_screensaver_margin_right_type)
-SCREEN_MARGIN_MENU(set_screensaver_margin_top_context_menu, get_screensaver_margin_top_current_selection, set_screensaver_margin_top_type)
-SCREEN_MARGIN_MENU(set_screensaver_margin_bottom_context_menu, get_screensaver_margin_bottom_current_selection, set_screensaver_margin_bottom_type)
 
 #undef SCREEN_MARGIN_MENU
 
@@ -666,11 +600,7 @@ static const setting_t settings[] = {
     { "Screensaver", .options = &set_screensaver_style_context_menu },
     { "Screensaver starts after", .options = &set_screensaver_wait_context_menu },
     { "Screensaver logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
-    { "Smooth screensaver", .options = &set_screensaver_smooth_mode_context_menu },
-    { "Logo margin, left", .options = &set_screensaver_margin_left_context_menu, .is_needed = needs_logo },
-    { "Logo margin, right", .options = &set_screensaver_margin_right_context_menu, .is_needed = needs_logo },
-    { "Logo margin, top", .options = &set_screensaver_margin_top_context_menu, .is_needed = needs_logo },
-    { "Logo margin, bottom", .options = &set_screensaver_margin_bottom_context_menu, .is_needed = needs_logo },
+    { "Logo turns around at", .options = &set_screensaver_crt_border_context_menu, .is_needed = needs_logo },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },

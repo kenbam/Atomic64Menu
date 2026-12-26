@@ -2,48 +2,20 @@
 #define MENU_SCREENSAVER_ATTRACT_H__
 
 #include "menu_state.h"
-#include "rom_info.h"
-#include "ui_components.h"
 
-typedef struct {
-    uint32_t rng;
-    float featured_time_s;
-    bool scan_started;
-    bool scan_complete;
-    bool pool_finalized;
-    int finalize_index;
-    int finalize_kept_count;
-    char **finalize_paths;
-    char (*finalize_keys)[96];
-    int *finalize_ranks;
-    bool *finalize_deduped;
-    uint32_t scanned_game_count;
-    int current_index;
-    int current_shuffle_pos;
-    int pool_count;
-    int pool_capacity;
-    char **pool;
-    int *shuffle_order;
-    int scan_stack_count;
-    int scan_stack_capacity;
-    char **scan_stack;
-    rom_info_t current_rom_info;
-    component_boxart_t *boxart;
-    char *title;
-    char *publisher;
-    char *summary;
-    rdpq_paragraph_t *description;
-    sprite_t *prompt_icon;
-    bool prompt_icon_attempted;
-} screensaver_attract_state_t;
+/** @brief Show the first game. Returns false if there is none to show. */
+bool screensaver_attract_start(menu_t *menu);
 
-void screensaver_attract_init_state(screensaver_attract_state_t *state);
-void screensaver_attract_reset(screensaver_attract_state_t *state);
-void screensaver_attract_deinit(screensaver_attract_state_t *state);
-void screensaver_attract_activate(menu_t *menu, screensaver_attract_state_t *state);
-void screensaver_attract_step(menu_t *menu, screensaver_attract_state_t *state, float dt);
-void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attract_state_t *state);
-bool screensaver_attract_open_current(menu_t *menu, screensaver_attract_state_t *state);
-bool screensaver_attract_cycle_current(menu_t *menu, screensaver_attract_state_t *state, int direction);
+/** @brief Free all memory. */
+void screensaver_attract_stop(void);
+
+/** @brief Move on by dt seconds and show the next picture. */
+void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt);
+
+/** @brief Go on to another game. */
+void screensaver_attract_next(void);
+
+/** @brief Go to the page of the game on the screen. */
+void screensaver_attract_open(menu_t *menu);
 
 #endif

@@ -90,10 +90,8 @@ SRCS = \
 	menu/screensaver_attract.c \
 	menu/screensaver_dvd.c \
 	menu/screensaver_gradient.c \
-	menu/screensaver_mystify_gl.c \
-	menu/screensaver_pipes_gl_render.c \
-	menu/screensaver_pipes_render.c \
-	menu/screensaver_pipes_state.c \
+	menu/screensaver_mystify.c \
+	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/settings.c \
 	menu/sound.c \

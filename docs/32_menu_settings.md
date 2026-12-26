@@ -14,8 +14,8 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Sound effects | Off at first. See [sound](./40_sound.md). |
 | Music, Music file | MP3 or WAV64 from `/menu/music`. Automatic plays `menu` or `bgm` from that folder. |
 | Screensaver, Screensaver starts after | The kind of screensaver, and how long without a button press. |
-| Screensaver logo, Logo margin | For the DVD logo: a PNG from `/menu/screensavers`, and how far from the edges of the TV it turns around. |
-| Smooth screensaver | 60 pictures per second in place of 30. |
+| Screensaver logo | For the DVD logo: a PNG from `/menu/screensavers`. |
+| Logo turns around at | The edge of the picture. A tube TV hides a bit of it, choose Edge of a tube TV if the logo disappears there. |
 | Start in folder | Set it with Start in this folder in the `R` menu of the file list. |
 | Show hidden files | Also shows the files of the menu itself. |
 | Separate saves folder | On: saves go in a `saves` folder next to the games. Off: next to each game. |

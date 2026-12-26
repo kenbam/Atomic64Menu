@@ -55,6 +55,20 @@ int main (void) {
     free(before);
     free(after);
 
+    // A file from before the margins became one switch, with a style that is gone.
+    char *current = read_file("config.ini");
+    write_file("config.ini", "[menu]\nscreensaver_style=5\nscreensaver_smooth_mode=true\nscreensaver_margin_left=2\nscreensaver_wait_seconds=90\n");
+    settings_load(&settings);
+    CHECK(settings.screensaver_style == SCREENSAVER_STYLE_PIPES && !settings.screensaver_crt_border);
+    CHECK(settings.screensaver_wait_seconds == 90);
+    settings_save(&settings);
+    char *rewritten = read_file("config.ini");
+    CHECK(!strstr(rewritten, "screensaver_margin") && !strstr(rewritten, "smooth_mode"));
+    free(rewritten);
+    write_file("config.ini", current);
+    free(current);
+    settings_load(&settings);
+
     // Power lost during the swap: the leftover is used, not replaced with defaults.
     CHECK(rename("config.ini", "config.ini.tmp") == 0);
     settings_load(&settings);
