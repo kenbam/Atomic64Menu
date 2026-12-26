@@ -32,6 +32,8 @@ enum Step {
     Draw(bool),
     Pak(usize, String),
     PakFail(u32),
+    CardOut,
+    Slow(u32),
     Quit,
 }
 
@@ -150,6 +152,10 @@ fn parse(text: &str) -> Vec<Step> {
             Some("pak") => out.push(Step::Pak(num(1, 1) as usize - 1, t[2..].join(" "))),
             // pakfail N: every Nth pak command has a transfer error, 0 for none
             Some("pakfail") => out.push(Step::PakFail(num(1, 0))),
+            // card out: takes the SD card out, for good
+            Some("card") => out.push(Step::CardOut),
+            // slow MS: every command of the SC64 takes this long
+            Some("slow") => out.push(Step::Slow(num(1, 0))),
             Some("quit") => out.push(Step::Quit),
             Some(other) => panic!("unknown rig command {other}"),
         }
@@ -364,6 +370,13 @@ pub fn vi_field(device: &mut device::Device) {
             Step::Mark(name) => rig.finish_segment(now, name),
             Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
             Step::PakFail(every) => PAKS.lock().unwrap().fail_every = every,
+            Step::CardOut => {
+                let mut cart = FLASHCART.lock().unwrap();
+                cart.card_out = true;
+                cart.writeback = false;
+                cart.changed = None;
+            }
+            Step::Slow(ms) => FLASHCART.lock().unwrap().command_ms = ms,
             Step::Fuzz(seed, n, mask) => {
                 rig.fuzz = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
                 rig.fuzz_left = n;
@@ -537,10 +550,12 @@ struct Flashcart {
     changed: Option<u64>,
     settings: [u32; 4],
     counted_from: u64,
+    card_out: bool,
+    command_ms: u32,
 }
 
 static FLASHCART: Mutex<Flashcart> =
-    Mutex::new(Flashcart { fields: 0, writeback: false, changed: None, settings: [0; 4], counted_from: 0 });
+    Mutex::new(Flashcart { fields: 0, writeback: false, changed: None, settings: [0; 4], counted_from: 0, card_out: false, command_ms: 0 });
 
 const SETTING_PLAYTIME_ACTIVE: usize = 1;
 const SETTING_PLAYTIME_SECONDS: usize = 3;
@@ -559,9 +574,22 @@ pub fn writeback_enable(on: bool) {
     cart.changed = None;
 }
 
+/// Initialized and SDHC, or nothing
+pub fn card_status() -> u32 {
+    if FLASHCART.lock().unwrap().card_out { 0 } else { 0b111 }
+}
+
+/// How long a command takes, in counts of the CPU.
+pub fn command_time() -> u64 {
+    FLASHCART.lock().unwrap().command_ms as u64 * 46_875
+}
+
 pub fn save_changed() {
     let mut cart = FLASHCART.lock().unwrap();
     if cart.writeback {
+        if cart.changed.is_none() {
+            note(&format!("SAVE changes field={}", cart.fields));
+        }
         cart.changed = Some(cart.fields);
     }
 }
@@ -592,7 +620,7 @@ fn flashcart_field(device: &device::Device) {
     if !cart.changed.is_some_and(|changed| cart.fields - changed >= *WRITEBACK_FIELDS) {
         return;
     }
-    cart.changed = None;
+    note(&format!("SAVE on card, last change field={}", cart.changed.take().unwrap()));
     let saves = &device.ui.storage.saves;
     let data = match device.cart.sc64.cfg[device::cart::sc64::SC64_SAVE_TYPE as usize] {
         1 => &saves.eeprom.data[..512],
