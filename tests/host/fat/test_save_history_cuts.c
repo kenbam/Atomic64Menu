@@ -584,6 +584,7 @@ int main (void) {
         { FM_EXFAT, 12000, 4096, 2048, 1 }, { FM_EXFAT, 12000, 4096, 32 * 1024, 7 }, { FM_EXFAT, 12000, 512, 2048, 1 },
         { FM_FAT32, 540000, 4096, 128 * 1024, 101 },
     };
+    CHECK(!getenv("CARD") || atoi(getenv("CARD")) < (int)(sizeof(cards) / sizeof(cards[0])));
     for (size_t i = 0; i < sizeof(cards) / sizeof(cards[0]); i++) {
         // CARD=2 runs only that card.
         if (getenv("CARD") && atoi(getenv("CARD")) != (int)i) continue;
