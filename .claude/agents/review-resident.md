@@ -14,6 +14,7 @@ The in-game-panel skill says where everything is.
 - **Buttons.** The buffer may hold a command that wasn't answered yet, or no controller. Neither may count as held.
 - **Waits.** Every loop on hardware has a limit, and the way out of it leaves the game as it was.
 - **Memory.** Only the addresses in `layout.h`, which has the only copy. Nothing at or above 0x13FE0000, the save is there.
+  Never change an `ipl3_word`, games check them.
 - **Forbidden.** Writing to the SD card or to the save, the flash memory of the SC64, firmware updates, USB.
 - **Leaving.** Only after the SC64 reports that the save is written. Never when it doesn't answer.
 - **Off means off.** A game without the panel starts with the same code path and the same memory as before.

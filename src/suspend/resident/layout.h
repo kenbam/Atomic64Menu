@@ -7,7 +7,7 @@
 #ifndef SUSPEND_LAYOUT_H__
 #define SUSPEND_LAYOUT_H__
 
-/** @brief Moves the exception vector of the game. Behind the vector for 64-bit TLB misses, which games don't use. */
+/** @brief Moves the exception vector of the game, and goes back to the game after the panel. Behind the vector for 64-bit TLB misses, which games don't use. */
 #define WATCH_ADDRESS           0x80000090
 #define WATCH_MAX_SIZE          0x70
 

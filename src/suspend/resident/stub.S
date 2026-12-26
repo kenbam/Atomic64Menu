@@ -49,7 +49,7 @@
 .set noat
 .set noreorder
 
-# A word of the IPL3 that has to stay where IPL3 left it
+# The IPL3 leaves a copy of itself here. Some games check a word of it, and stop or break something if it changed.
 .macro ipl3_word address, value
     .org stub + (\address - STUB_ADDRESS)
     .word \value
@@ -85,21 +85,24 @@ to_game:
 saved_dram_addr:
     .word 0
 
-    # Banjo-Kazooie breaks its own 3D picture if these four words change
+    # Banjo-Kazooie
     ipl3_word 0x800001D8, 0xAC2B0010
 
-# The memory of the game is back. PI_CART_ADDR has to be last, reading the cartridge changes it.
-.global resume
-resume:
-    lui $k0, 0x8000
-    lui $t1, UNCACHED_PI
-    lw $t0, PAGE(saved_dram_addr)($k0)
-    sw $t0, PI_DRAM_ADDR($t1)
-    lw $t0, PAGE(saved_cart_addr)($k0)
-    sw $t0, PI_CART_ADDR($t1)
-    b leave
-    ld $t2, PAGE(saved_t2)($k0)
+check_buttons:
+    sd $t1, PAGE(saved_t1)($k0)
 
+    # A console adds 0x38 to the address during the transfer. The buffer has whole cache lines.
+    lui $t0, SI_REGS >> 16
+    lw $t0, SI_DRAM_ADDR($t0)
+    andi $t1, $t0, 0x8
+    bnezl $t1, 1f
+    addiu $t0, $t0, -0x38
+1:
+    lui $t1, 0xA000
+    b read_buttons
+    or $t0, $t0, $t1
+
+    # Banjo-Kazooie, Diddy Kong Racing, Kirby 64, 1080 Snowboarding
     ipl3_word 0x80000200, 0xAC290000
 
 interrupt:
@@ -117,25 +120,16 @@ interrupt:
     b check_buttons
     sd $t0, PAGE(saved_t0)($k0)
 
+    # Banjo-Kazooie
     ipl3_word 0x8000022C, 0x12600004
 
 saved_t2:
     .word 0, 0
 
+    # Banjo-Kazooie
     ipl3_word 0x80000238, 0x10000003
 
-check_buttons:
-    sd $t1, PAGE(saved_t1)($k0)
-
-    # A console adds 0x38 to the address during the transfer. The buffer has whole cache lines.
-    lui $t0, SI_REGS >> 16
-    lw $t0, SI_DRAM_ADDR($t0)
-    andi $t1, $t0, 0x8
-    bnezl $t1, 1f
-    addiu $t0, $t0, -0x38
-1:
-    lui $t1, 0xA000
-    or $t0, $t0, $t1
+read_buttons:
     lw $t1, 0($t0)
     li $k1, READ_BUTTONS
     bne $t1, $k1, leave
@@ -152,7 +146,13 @@ check_buttons:
     beqzl $k1, leave
     sw $t0, PAGE(hold_start)($k0)
     subu $t0, $t0, $k1
+    b 1f
     lui $t1, HALF_SECOND >> 16
+
+    # Diddy Kong Racing
+    ipl3_word 0x80000284, 0x240B17D7
+
+1:
     sltu $t0, $t0, $t1
     bnez $t0, leave
 
@@ -165,22 +165,31 @@ wait_rcp:
     lui $t1, DPC_REGS >> 16
     lw $t1, DPC_STATUS($t1)
     andi $t0, $t0, SP_STATUS_HALT
-    beqz $t0, 1f
+    beqz $t0, try_again
     andi $t1, $t1, DPC_STATUS_BUSY
+    b 1f
     lui $t0, UNCACHED_PI
+
+    # Yoshi's Story
+    ipl3_word 0x800002B8, 0x8941680C
+
+1:
     lw $t0, PI_STATUS($t0)
     andi $t0, $t0, PI_STATUS_BUSY | PI_STATUS_INTR
     or $t0, $t0, $t1
     beqz $t0, open_panel
-1:
-    addiu $k1, $k1, -1
-    bnez $k1, wait_rcp
     nop
+try_again:
+    bnez $k1, wait_rcp
+    addiu $k1, $k1, -1
 
 leave:
     ld $t0, PAGE(saved_t0)($k0)
     j MOVED_VECTOR
     ld $t1, PAGE(saved_t1)($k0)
+
+    # Perfect Dark, Mickey's Speedway
+    ipl3_word 0x800002E8, 0xC86E2000
 
 
 # The game writes the vector. Run "addiu base, base, MOVE_VECTOR" for the base register of its
@@ -201,6 +210,18 @@ watch:
     addiu $k1, $k1, PAGE(move_vector)
     jr $k1                      # uncached, the old instruction may be in the cache
     nop
+
+# The memory of the game is back. PI_CART_ADDR has to be last, reading the cartridge changes it.
+.global resume
+resume:
+    lui $k0, 0x8000
+    lui $t1, UNCACHED_PI
+    lw $t0, PAGE(saved_dram_addr)($k0)
+    sw $t0, PI_DRAM_ADDR($t1)
+    lw $t0, PAGE(saved_cart_addr)($k0)
+    sw $t0, PI_CART_ADDR($t1)
+    b leave
+    ld $t2, PAGE(saved_t2)($k0)
 
 
 .section .transfer, "awx", %progbits

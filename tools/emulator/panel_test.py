@@ -51,7 +51,7 @@ def run(folder, options, rom, name, steps, panel):
     make_card(image, rom, [(settings, 'A/game.ini'), (config, 'menu/config.ini')])
     with open(script, 'w') as f:
         f.write('\n'.join(MENU + steps + ['quit']))
-    environment = dict(os.environ, RIG_TIMEOUT='1800', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
+    environment = dict(os.environ, RIG_TIMEOUT='600', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
     subprocess.run(['bash', os.path.join(HERE, 'run.sh'), options.menu, image, script, out, 'RIG_REAL_MEMSIZE=1',
                     'RIG_SD_READ_US=1', 'RIG_SD_READ_SECTOR_NS=0'], env=environment, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)

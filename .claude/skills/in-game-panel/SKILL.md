@@ -12,7 +12,8 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 - `src/suspend/resident/layout.h` has every address and size. C, assembly and the linker script use it.
 - `stub.S` runs on every exception, in the memory behind the exception vectors. `cheat_patcher` in `cheat_engine.S`
   puts it there, in place of the cheats, so cheats and the panel can't both be on.
-  Four words in the middle of it belong to Banjo-Kazooie and stay as they are.
+  Some games check words that the IPL3 left there, so those stay as they are (`ipl3_word`). If a game stops at the start or
+  looks broken only with the panel, search its code for reads from 0x190 to 0x3F0 first.
 - `entry.S`, `panel.c` and the rest wait in cartridge memory at 0x13F00000. The stub swaps them with 8 KB of the
   game's memory through the buffer of the SC64, and swaps them back.
 - `src/suspend/suspend.c` is the part in the menu.
