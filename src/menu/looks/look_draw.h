@@ -27,7 +27,14 @@ uint32_t look_hash (const char *text);
 
 /** @brief The cover of a game in the library, NULL if there is none or it isn't loaded yet. */
 surface_t *look_cover (int game);
+
+/** @brief Free all covers. The RSP has to be done with them. */
 void look_covers_free (void);
+
+/** @brief Free the covers that weren't drawn lately. */
+void look_covers_trim (void);
+
+#define COVERS_KEEP_FREE    (768 * 1024)    /**< Memory that is left for other things when covers are loaded */
 
 /** @brief The color that stands out on the cover, or one made from the name. */
 color_t look_color (int game, const char *name);

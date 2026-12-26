@@ -529,6 +529,18 @@ void canvas_forget (void) {
     background_content.known = false;
 }
 
+void canvas_keep_background (bool keep) {
+    if (!keep) {
+        rspq_wait();
+        surface_free(&background);
+    }
+    background_failed = !keep;
+#ifdef CANVAS_WITHOUT_BACKGROUND
+    background_failed = true;
+#endif
+    canvas_forget();
+}
+
 void canvas_check_frame (const surface_t *display) {
     if (last_shown != display->buffer) {
         forget_buffer(display->buffer);

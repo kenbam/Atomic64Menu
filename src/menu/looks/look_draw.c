@@ -21,7 +21,7 @@
 
 #define FRONT_LIGHT         (242)           // As scene3d has it on a box that faces the camera
 #define COVERS              (16)
-#define FREE_MEMORY_MIN     (768 * 1024)    // Other things need memory too
+#define RETRY_FRAMES        (60)            // After a read error
 #define NO_COVER            (1)
 
 typedef struct {
@@ -36,6 +36,7 @@ static uint32_t frame = 1;
 static int wanted = -1;             // The first cover that was missing in this frame
 static uint16_t *colors = NULL;     // One of each game of the library, 0 if its cover was not read yet
 static int color_count = 0;
+static uint32_t retry_at = 0;
 static bool is_waiting = false;
 
 void look_covers_wait (bool wait) {
@@ -109,8 +110,13 @@ static color_t find_color (const surface_t *image) {
     return RGBA32((r - low) * scale, (g - low) * scale, (b - low) * scale, 255);
 }
 
+/** The library can become larger before look_poll() sees it. */
+static uint16_t get_color (int game) {
+    return game >= 0 && colors && game < color_count ? colors[game] : 0;
+}
+
 surface_t *look_cover (int game) {
-    if (game < 0 || (colors && colors[game] == NO_COVER)) {
+    if (game < 0 || get_color(game) == NO_COVER) {
         return NULL;
     }
     for (int i = 0; i < COVERS; i++) {
@@ -139,7 +145,7 @@ static void load_cover (int game) {
     }
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
-    if (heap.total - heap.used < FREE_MEMORY_MIN) {
+    if (heap.total - heap.used < COVERS_KEEP_FREE) {
         // Another one has to go first. Its memory is free after this frame.
         cover_t *oldest = NULL;
         for (int i = 0; i < COVERS; i++) {
@@ -153,23 +159,30 @@ static void load_cover (int game) {
         }
         return;
     }
+    const char *path = library_index_text(library_index_get(game)->path);
+    if (!cover_pack_has(path)) {
+        if (colors) {
+            colors[game] = NO_COVER;
+        }
+        return;
+    }
     // The read goes on while the next frame is drawn.
-    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(library_index_text(library_index_get(game)->path)) };
-    if (!slot->image && colors) {
-        colors[game] = NO_COVER;
+    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(path) };
+    if (!slot->image) {
+        retry_at = frame + RETRY_FRAMES;
     }
 }
 
-/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
 static int favorites[FAVORITES_COUNT];
-static int favorite_count = 0;
+static int favorite_count = 0;      // How many of them were looked up
 
+/** Finding a favorite in the library takes a moment, so look at one of them in each frame. */
 static void find_favorites (const menu_t *menu) {
     static int at = 0;
     const bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[at];
     favorites[at] = item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && item->primary_path ? library_index_find(path_get(item->primary_path), 0) : -1;
+    favorite_count = MAX(favorite_count, at + 1);
     at = (at + 1) % FAVORITES_COUNT;
-    favorite_count = MAX(favorite_count, at);
 }
 
 bool look_is_favorite (int game) {
@@ -185,8 +198,14 @@ void look_poll (menu_t *menu) {
     if (!look_active) {
         return;
     }
+    look_rows_poll();
     find_favorites(menu);
     cover_pack_open(menu->storage_prefix);
+    if (color_count != library_index_count()) {
+        // The numbers of the games are different now.
+        rspq_wait();
+        look_covers_free();
+    }
     if (!colors) {
         color_count = library_index_count();
         colors = calloc(color_count + 1, sizeof(*colors));
@@ -200,19 +219,22 @@ void look_poll (menu_t *menu) {
             }
         }
     }
-    if (wanted >= 0 && !is_waiting) {
+    if (wanted >= 0 && !is_waiting && (int32_t)(frame - retry_at) >= 0) {
         load_cover(wanted);
     }
     wanted = -1;
     is_waiting = false;
     frame++;
-    look_rows_poll();
     look_text_free(false);
 }
 
 void look_covers_free (void) {
     for (int i = 0; i < COVERS; i++) {
-        browser_grid_cover_free(covers[i].image);
+        if (covers[i].image) {
+            cover_pack_wait(covers[i].image);
+            surface_free(covers[i].image);
+            free(covers[i].image);
+        }
         covers[i] = (cover_t) { 0 };
     }
     free(colors);
@@ -220,14 +242,24 @@ void look_covers_free (void) {
     wanted = -1;
 }
 
+void look_covers_trim (void) {
+    for (int i = 0; i < COVERS; i++) {
+        if (covers[i].image && covers[i].used + 2 < frame) {
+            browser_grid_cover_free(covers[i].image);
+            covers[i] = (cover_t) { 0 };
+        }
+    }
+}
+
 color_t look_color (int game, const char *name) {
     static const color_t plain[] = {
         { 118, 74, 190, 255 }, { 44, 128, 196, 255 }, { 46, 148, 96, 255 }, { 206, 96, 40, 255 }, { 190, 48, 70, 255 }, { 96, 104, 124, 255 },
     };
-    if (game >= 0 && colors && colors[game] > NO_COVER) {
-        return color_from_packed16(colors[game]);
+    uint16_t color = get_color(game);
+    if (color > NO_COVER) {
+        return color_from_packed16(color);
     }
-    return game >= 0 && colors && !colors[game] ? RGBA32(96, 100, 116, 255) : plain[look_hash(name) % 6];
+    return game >= 0 && color == 0 ? RGBA32(96, 100, 116, 255) : plain[look_hash(name) % 6];
 }
 
 area_t look_area (float x, float y, float w, float h) {

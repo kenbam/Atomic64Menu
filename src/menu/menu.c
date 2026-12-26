@@ -12,9 +12,11 @@
 
 #include "actions.h"
 #include "canvas.h"
+#include "cover_pack.h"
 #include "boot/boot.h"
 #include "disk_pairs.h"
 #include "flashcart/flashcart.h"
+#include "flashcart/rom_preload.h"
 #include "fonts.h"
 #include "hdmi.h"
 #include "library_index.h"
@@ -378,6 +380,9 @@ void menu_run (boot_params_t *boot_params) {
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
+                if (!rom_preload_poll()) {
+                    cover_pack_poll();
+                }
                 remote_end_frame();
                 continue;
             }
@@ -391,9 +396,11 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            look_poll(menu);
             start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
+                remote_stop_before_game();
                 break;
             }
 
@@ -420,7 +427,6 @@ void menu_run (boot_params_t *boot_params) {
             look_failed = false;
             menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
         }
-        look_poll(menu);
 #ifdef TEST_LOOK_SWITCHES
         test_look_switches();
 #endif
@@ -444,6 +450,10 @@ void menu_run (boot_params_t *boot_params) {
 
         usb_comm_poll(menu);
         if (display != NULL) {
+            // Last, while the CPU has nothing to do. The game comes first.
+            if (!rom_preload_poll()) {
+                cover_pack_poll();
+            }
             remote_end_frame();
         }
     }

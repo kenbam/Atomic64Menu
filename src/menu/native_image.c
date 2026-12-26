@@ -17,6 +17,8 @@ typedef struct {
     uint32_t size;
 } native_image_header_t;
 
+_Static_assert(sizeof(native_image_header_t) == NATIVE_IMAGE_HEADER_SIZE, "native_image_header_t");
+
 static native_image_error_t g_native_image_last_error = NATIVE_IMAGE_OK;
 
 static uint32_t native_image_read_be32(const uint8_t *p) {
@@ -26,7 +28,7 @@ static uint32_t native_image_read_be32(const uint8_t *p) {
         | (uint32_t)p[3];
 }
 
-static void native_image_set_last_error(native_image_error_t err) {
+void native_image_set_last_error(native_image_error_t err) {
     g_native_image_last_error = err;
 }
 
@@ -89,8 +91,8 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
     return ok;
 }
 
-FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image) {
-    if (!path || !out_image) {
+FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
+    if (!path) {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
         return NULL;
     }
@@ -123,9 +125,23 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
         || (header.width > NATIVE_IMAGE_MAX_DIM) || (header.height > NATIVE_IMAGE_MAX_DIM)
         || (max_width > 0 && (int)header.width > max_width)
         || (max_height > 0 && (int)header.height > max_height);
-    if (invalid) {
+    if (invalid || header.size != header.width * header.height * sizeof(uint16_t)) {
         fclose(f);
-        native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_HEADER);
+        native_image_set_last_error(invalid ? NATIVE_IMAGE_ERR_INVALID_HEADER : NATIVE_IMAGE_ERR_SIZE_MISMATCH);
+        return NULL;
+    }
+    *width = header.width;
+    *height = header.height;
+    if (async) {
+        async_file_open(async, f, path);
+    }
+    return f;
+}
+
+FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image, async_file_t *async) {
+    int width, height;
+    FILE *f = native_image_open_header(path, max_width, max_height, &width, &height, async);
+    if (!f) {
         return NULL;
     }
 
@@ -136,16 +152,11 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
         return NULL;
     }
 
-    *image = surface_alloc(FMT_RGBA16, header.width, header.height);
-    size_t expected_size = (size_t)image->height * (size_t)image->stride;
-    if (!image->buffer || header.size != expected_size) {
-        native_image_error_t err = !image->buffer ? NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED : NATIVE_IMAGE_ERR_SIZE_MISMATCH;
-        if (image->buffer) {
-            surface_free(image);
-        }
+    *image = surface_alloc(FMT_RGBA16, width, height);
+    if (!image->buffer) {
         free(image);
         fclose(f);
-        native_image_set_last_error(err);
+        native_image_set_last_error(NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED);
         return NULL;
     }
 
@@ -153,19 +164,19 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
     return f;
 }
 
-FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image) {
+FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image, async_file_t *async) {
     char *sidecar_path = native_image_make_sidecar_path(source_path, sidecar_extension);
     if (!sidecar_path) {
         return NULL;
     }
-    FILE *f = native_image_open(sidecar_path, max_width, max_height, image);
+    FILE *f = native_image_open(sidecar_path, max_width, max_height, image, async);
     free(sidecar_path);
     return f;
 }
 
 surface_t *native_image_load_rgba16_file(const char *path, int max_width, int max_height) {
     surface_t *image = NULL;
-    FILE *f = native_image_open(path, max_width, max_height, &image);
+    FILE *f = native_image_open(path, max_width, max_height, &image, NULL);
     if (!f) {
         return NULL;
     }

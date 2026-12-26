@@ -410,7 +410,8 @@ static int get_ui_theme_current_selection(menu_t *menu) {
 }
 
 static int get_look_current_selection (menu_t *menu) {
-    return menu->settings.look;
+    int look = menu->settings.look;
+    return look >= 0 && look < look_count() ? look : 0;
 }
 
 #define LOOKS_MAX   (8)

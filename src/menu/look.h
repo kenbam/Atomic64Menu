@@ -38,6 +38,18 @@ bool look_is_active (void);
 /** @brief Call it after each frame: loads the covers that were missing in it. */
 void look_poll (menu_t *menu);
 
+/**
+ * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
+ *
+ * Try again after each call. The first one frees what comes back by itself, the next one also the pictures of the look.
+ *
+ * @return false if there is nothing left to free.
+ */
+bool look_make_room (void);
+
+/** @brief The memory isn't needed any more. */
+void look_made_room (void);
+
 typedef enum {
     LOOK_PLAIN,         /**< All other screens: a page, with tabs or a title, and the controls */
     LOOK_LIST,          /**< A list of games, with the selected one next to it */
@@ -70,12 +82,14 @@ int look_dialog_selected_style (void);
 /** @brief Whether the components should draw a list, shelves or a game in the way of the look. */
 bool look_is_screen (look_screen_t screen);
 
-/** @brief For Discover. The rows on the screen start with `first`. */
+/** @brief A row of Discover */
 typedef struct {
     char title[96];
     const uint16_t *games;     /**< In the library */
     int count, selected;
 } look_shelf_t;
+
+/** @brief The rows on the screen, which start with `first` */
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected);
 
 /** @brief For the page of a game. Texts can be empty, but not NULL. */

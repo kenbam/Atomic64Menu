@@ -20,8 +20,8 @@ typedef struct {
 #define SC64_REGS_BASE          (0x1FFF0000UL)
 #define SC64_REGS               ((sc64_regs_t *) SC64_REGS_BASE)
 
-#define SC64_SR_CMD_ERROR       (1 << 30)
-#define SC64_SR_CPU_BUSY        (1 << 31)
+#define SC64_SR_CMD_ERROR       (1UL << 30)
+#define SC64_SR_CPU_BUSY        (1UL << 31)
 
 #define SC64_KEY_LOCK           (0xFFFFFFFFUL)
 
@@ -33,6 +33,8 @@ typedef enum {
     CMD_ID_SETTING_GET          = 'a',
     CMD_ID_SETTING_SET          = 'A',
     CMD_ID_SD_CARD_OP           = 'i',
+    CMD_ID_SD_SECTOR_SET        = 'I',
+    CMD_ID_SD_READ              = 's',
     CMD_ID_DISK_MAPPING_SET     = 'D',
     CMD_ID_WRITEBACK_PENDING    = 'w',
     CMD_ID_WRITEBACK_SD_INFO    = 'W',
@@ -47,6 +49,26 @@ typedef struct {
     uint32_t rsp[2]; /**< Command response. */
 } sc64_cmd_t;
 
+/** The read that sc64_ll_sd_read_start() started last. */
+static sc64_sd_read_t sd_read = SC64_SD_READ_OK;
+static bool sd_read_byte_swap = false;
+
+/** Returns the status register once no command is running. */
+static uint32_t sc64_ll_wait (void) {
+    uint32_t sr;
+    do {
+        sr = io_read((uint32_t) (&SC64_REGS->SR_CMD));
+    } while (sr & SC64_SR_CPU_BUSY);
+    return sr;
+}
+
+static void sc64_ll_start_cmd (const sc64_cmd_t *cmd) {
+    io_write((uint32_t) (&SC64_REGS->DATA[0]), cmd->arg[0]);
+    io_write((uint32_t) (&SC64_REGS->DATA[1]), cmd->arg[1]);
+
+    io_write((uint32_t) (&SC64_REGS->SR_CMD), (cmd->id & 0xFF));
+}
+
 /**
  * @brief Execute a command on the SummerCart64.
  * 
@@ -54,15 +76,12 @@ typedef struct {
  * @return sc64_error_t Error code.
  */
 static sc64_error_t sc64_ll_execute_cmd (sc64_cmd_t *cmd) {
-    io_write((uint32_t) (&SC64_REGS->DATA[0]), cmd->arg[0]);
-    io_write((uint32_t) (&SC64_REGS->DATA[1]), cmd->arg[1]);
+    // The SC64 ignores what is written to the registers while a command runs, and would answer with the result of that one.
+    sc64_ll_sd_read_finish();
+    sc64_ll_wait();
 
-    io_write((uint32_t) (&SC64_REGS->SR_CMD), (cmd->id & 0xFF));
-
-    uint32_t sr;
-    do {
-        sr = io_read((uint32_t) (&SC64_REGS->SR_CMD));
-    } while (sr & SC64_SR_CPU_BUSY);
+    sc64_ll_start_cmd(cmd);
+    uint32_t sr = sc64_ll_wait();
 
     if (sr & SC64_SR_CMD_ERROR) {
         return (sc64_error_t) (io_read((uint32_t) (&SC64_REGS->DATA[0])));
@@ -74,10 +93,72 @@ static sc64_error_t sc64_ll_execute_cmd (sc64_cmd_t *cmd) {
     return SC64_OK;
 }
 
+static sc64_error_t sc64_ll_sd_byte_swap (bool enabled) {
+    sc64_cmd_t cmd = {
+        .id = CMD_ID_SD_CARD_OP,
+        .arg = { 0, enabled ? 4 : 5 }
+    };
+    return sc64_ll_execute_cmd(&cmd);
+}
+
+sc64_error_t sc64_ll_sd_byte_swap_off (void) {
+    return sc64_ll_sd_byte_swap(false);
+}
+
+sc64_error_t sc64_ll_sd_read_start (void *address, uint32_t sector, uint32_t count, bool byte_swap) {
+    sc64_cmd_t set_sector = {
+        .id = CMD_ID_SD_SECTOR_SET,
+        .arg = { sector }
+    };
+    sc64_error_t error = sc64_ll_execute_cmd(&set_sector);
+    if (error == SC64_OK && byte_swap) {
+        error = sc64_ll_sd_byte_swap(true);
+    }
+    if (error != SC64_OK) {
+        return error;
+    }
+
+    sc64_cmd_t read = {
+        .id = CMD_ID_SD_READ,
+        .arg = { (uint32_t) (address), count }
+    };
+    sc64_ll_start_cmd(&read);
+    sd_read = SC64_SD_READ_RUNNING;
+    sd_read_byte_swap = byte_swap;
+    return SC64_OK;
+}
+
+static sc64_sd_read_t sc64_ll_sd_read_update (uint32_t sr) {
+    if (!(sr & SC64_SR_CPU_BUSY)) {
+        sd_read = (sr & SC64_SR_CMD_ERROR) ? SC64_SD_READ_FAILED : SC64_SD_READ_OK;
+        if (sd_read_byte_swap) {
+            // Nobody else may see swapped sectors. This only fails without a card, and then it is off already.
+            sd_read_byte_swap = false;
+            sc64_ll_sd_byte_swap_off();
+        }
+    }
+    return sd_read;
+}
+
+sc64_sd_read_t sc64_ll_sd_read_poll (void) {
+    if (sd_read == SC64_SD_READ_RUNNING) {
+        sc64_ll_sd_read_update(io_read((uint32_t) (&SC64_REGS->SR_CMD)));
+    }
+    return sd_read;
+}
+
+sc64_sd_read_t sc64_ll_sd_read_finish (void) {
+    if (sd_read == SC64_SD_READ_RUNNING) {
+        sc64_ll_sd_read_update(sc64_ll_wait());
+    }
+    return sd_read;
+}
+
 /**
  * @brief Lock the SummerCart64.
  */
 void sc64_ll_lock (void) {
+    sc64_ll_sd_read_finish();
     io_write((uint32_t) (&SC64_REGS->KEY), SC64_KEY_LOCK);
 }
 
@@ -128,14 +209,6 @@ sc64_error_t sc64_ll_set_config (sc64_cfg_id_t id, uint32_t value) {
     sc64_cmd_t cmd = {
         .id = CMD_ID_CONFIG_SET,
         .arg = { id, value }
-    };
-    return sc64_ll_execute_cmd(&cmd);
-}
-
-sc64_error_t sc64_ll_sd_byte_swap_off (void) {
-    sc64_cmd_t cmd = {
-        .id = CMD_ID_SD_CARD_OP,
-        .arg = { 0, 5 }
     };
     return sc64_ll_execute_cmd(&cmd);
 }

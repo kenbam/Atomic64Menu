@@ -16,6 +16,7 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
+#include "image_bands.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -200,16 +201,12 @@ typedef struct {
         int32_t zoom_level;
         int32_t max_zoom_level;
         int32_t loaded_page;
-        int32_t prefetched_page;
-        int32_t prefetch_failed_page;
+        int32_t load_count;
         bool has_zoom_pages;
-        bool loaded_zoom_asset;
-        bool page_loading;
-        bool prefetch_loading;
+        bool loaded_zoomed;
         float pan_x;
         float pan_y;
-        surface_t *image;
-        surface_t *prefetch_image;
+        image_bands_t *image;
         char title[ROM_METADATA_NAME_LENGTH];
     } manual;
 } menu_t;

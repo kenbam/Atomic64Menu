@@ -182,6 +182,15 @@ void remote_update (void) {
     pressed.raw = down.raw & ~before.raw;
 }
 
+void remote_stop_before_game (void) {
+    if (sector_cache_is_read_only()) {
+        // debugf doesn't work any more when a game is loaded.
+        static char message[] __attribute__((aligned(16))) = "REMOTE stopped, because a game would start\n";
+        usb_write(DATATYPE_TEXT, message, sizeof(message));
+        while (true) {}
+    }
+}
+
 joypad_buttons_t remote_get_buttons (joypad_port_t port) {
     joypad_buttons_t buttons = joypad_get_buttons(port);
     buttons.raw |= port == JOYPAD_PORT_1 ? down.raw : 0;

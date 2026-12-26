@@ -34,6 +34,9 @@ void canvas_end_background (void);
 /** @brief The way things look changed: draw everything again. */
 void canvas_forget (void);
 
+/** @brief Between two frames: give back the 600 KB with the background, or allow to use them again. */
+void canvas_keep_background (bool keep);
+
 /** @brief Call it after each frame, for the ones that were drawn without a canvas. */
 void canvas_check_frame (const surface_t *display);
 

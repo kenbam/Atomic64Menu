@@ -18,6 +18,9 @@
 /** @brief Open the pack, if it isn't open. Does nothing on a card without one. */
 void cover_pack_open (const char *storage_prefix);
 
+/** @brief Copy a bit more of the pack into cartridge memory, so that covers don't need the card. Call it once per frame. */
+void cover_pack_poll (void);
+
 /**
  * @brief Load the cover of a ROM.
  *
@@ -26,6 +29,9 @@ void cover_pack_open (const char *storage_prefix);
  *         Its pixels may still be on their way, see cover_pack_wait().
  */
 surface_t *cover_pack_load (const char *rom_path);
+
+/** @brief Whether the pack has a cover for this game. If it does and it can't be loaded, one can try again. */
+bool cover_pack_has (const char *rom_path);
 
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);
