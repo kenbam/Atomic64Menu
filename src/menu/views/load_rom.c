@@ -2048,7 +2048,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) 
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && !wait && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && !menu->safe_start && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -2163,6 +2163,9 @@ void view_load_rom_init (menu_t *menu) {
 /** Load the game while the player looks at its page. */
 static void start_preload (menu_t *menu) {
     preload_started = true;
+    if (menu->safe_start) {
+        return;
+    }
     bool byte_swap;
     char *file = cart_load_get_rom_file(menu, &byte_swap);
     if (file) {

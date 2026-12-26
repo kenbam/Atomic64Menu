@@ -78,6 +78,13 @@ void view_error_display (menu_t *menu, surface_t *display) {
     }
 }
 
+void menu_show_message (menu_t *menu, const char *message) {
+    return_mode = menu->next_mode != menu->mode ? menu->next_mode : get_return_mode(menu);
+    menu->next_mode = MENU_MODE_ERROR;
+    snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", message);
+    menu->error_message = error_message_buffer;
+}
+
 void menu_show_error (menu_t *menu, char *error_message) {
     sound_play_effect(SFX_ERROR);
     if (menu->mode != MENU_MODE_ERROR) {

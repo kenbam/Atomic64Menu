@@ -79,6 +79,8 @@ with the code, with file and line, and the input or timing that triggers them.
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.
 - **Going back.** What the Start menu opens returns to `menu->tab`, not to `MENU_MODE_BROWSER`.
 - **First view.** The menu can start on any tab, so a view can't rely on what `view_browser_init` loads.
+- **Safe start.** `menu->safe_start` is set before anything of the player is read. Whatever the menu reads or shows at the start by the player's choice, or reads ahead, checks it.
+  It never changes `menu->settings`, and no setting is saved unless the player changes it. The settings don't preview a look or picture then, because it could be what stops the menu.
 - **Settings.** What a setting changes outside `settings_t` is done in `menu_apply_settings`, for the start and for a reset. A preview in a context menu never changes the setting.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 

@@ -305,8 +305,9 @@ void ui_components_actions_bar_clock_draw(time_t now);
  * @brief Initialize the background component.
  * 
  * @param cache_location Location of the cache.
+ * @param use_own Show the user's own background. Without it, there is none until the user chooses one.
  */
-void ui_components_background_init(char *cache_location);
+void ui_components_background_init(char *cache_location, bool use_own);
 
 /**
  * @brief Free the background component resources.

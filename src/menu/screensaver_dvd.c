@@ -181,7 +181,7 @@ void screensaver_dvd_logo_try_load(menu_t *menu) {
     logo.search_done = true;
 
     char *file = menu->runtime_screensaver_logo_file ? menu->runtime_screensaver_logo_file : menu->settings.screensaver_logo_file;
-    if (file && file[0] != '\0') {
+    if (file && file[0] != '\0' && !menu->safe_start) {
         path_t *path = path_init(menu->storage_prefix, file);
         if (file_exists(path_get(path))) {
             set_logo(native_image_load_sidecar_rgba16(path_get(path), NATIVE_SIDECAR, LOGO_SIZE_MAX, LOGO_SIZE_MAX));
