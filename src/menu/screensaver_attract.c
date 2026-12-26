@@ -136,28 +136,51 @@ static void add_text(int style, const char *text) {
     rdpq_paragraph_builder_span(text, strlen(text));
 }
 
-static void make_text(const char *title, const char *hook, int year, const char *genres, int players_min, int players_max) {
-    char details[160] = "";
-    if (year > 0) {
-        snprintf(details, sizeof(details), "%d", year);
-    }
-    if (genres[0]) {
-        size_t length = strlen(details);
-        snprintf(details + length, sizeof(details) - length, "%s%s", length ? "  ·  " : "", genres);
-    }
-    if (players_max > 0) {
-        size_t length = strlen(details);
-        const char *separator = length ? "  ·  " : "";
-        if (players_min > 0 && players_min != players_max) {
-            snprintf(details + length, sizeof(details) - length, "%s%d-%d players", separator, players_min, players_max);
-        } else {
-            snprintf(details + length, sizeof(details) - length, "%s%d player%s", separator, players_max, players_max > 1 ? "s" : "");
-        }
-    }
-
+static void begin_text(void) {
     rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
         .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD,
     }, FNT_DEFAULT, NULL);
+}
+
+static bool fits_in_line(const char *text) {
+    begin_text();
+    add_text(STL_DEFAULT, text);
+    rdpq_paragraph_t *paragraph = rdpq_paragraph_builder_end();
+    bool fits = paragraph->nlines <= 1;
+    rdpq_paragraph_free(paragraph);
+    return fits;
+}
+
+static void add_detail(char *details, size_t size, const char *text) {
+    size_t length = strlen(details);
+    snprintf(details + length, size - length, "%s%s", length && text[0] ? "  ·  " : "", text);
+}
+
+static void make_text(const char *title, const char *hook, int year, const char *genres, int players_min, int players_max) {
+    char details[160], kinds[96], released[8] = "", players[24] = "";
+    snprintf(kinds, sizeof(kinds), "%s", genres);
+    if (year > 0) {
+        snprintf(released, sizeof(released), "%d", year);
+    }
+    if (players_min > 0 && players_min != players_max) {
+        snprintf(players, sizeof(players), "%d-%d players", players_min, players_max);
+    } else if (players_max > 0) {
+        snprintf(players, sizeof(players), "%d player%s", players_max, players_max > 1 ? "s" : "");
+    }
+    for (;;) {
+        details[0] = '\0';
+        add_detail(details, sizeof(details), released);
+        add_detail(details, sizeof(details), kinds);
+        add_detail(details, sizeof(details), players);
+        if (!kinds[0] || fits_in_line(details)) {
+            break;
+        }
+        // Without the last genre
+        char *comma = strrchr(kinds, ',');
+        *(comma ? comma : kinds) = '\0';
+    }
+
+    begin_text();
     add_text(STL_YELLOW, title);
     if (details[0]) {
         rdpq_paragraph_builder_newline();
