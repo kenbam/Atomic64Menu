@@ -14,6 +14,7 @@
 
 #include <libdragon.h>
 
+#include "damage.h"
 #include "menu_state.h"
 #include "ui_components.h"
 
