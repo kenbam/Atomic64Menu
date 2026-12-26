@@ -57,6 +57,7 @@
 #define CLIP_OPEN_TICKS     (10)    // Of the UI clock. The page comes first.
 
 static bool show_extra_info_message = false;
+static const char *notice = NULL;       // About what was just chosen
 static const char *launching_mod = "";
 static bool in_3d = false;           // Loading is shown as a cartridge and a slot
 static component_boxart_t *boxart;
@@ -887,14 +888,13 @@ static void set_in_game_panel (menu_t *menu, void *arg) {
         menu_show_error(menu, convert_error_message(err));
         return;
     }
+    refresh_display_text_only(menu);
     if (!enabled) {
         return;
     }
-    const char *obstacle = get_in_game_panel_obstacle(menu);
-    if (obstacle) {
-        menu_show_error(menu, (char *) (obstacle));
-    } else if (!suspend_is_tested_game(menu->load.rom_info.game_code, menu->load.rom_info.version)) {
-        menu_show_error(menu, "This game wasn't tested with it.\n\nIf the game stops or looks wrong, turn this off again.");
+    notice = get_in_game_panel_obstacle(menu);
+    if (!notice && !suspend_is_tested_game(menu->load.rom_info.game_code, menu->load.rom_info.version)) {
+        notice = "This game wasn't tested with it.\n\nIf it stops or looks wrong, turn this off again.";
     }
 }
 
@@ -1660,9 +1660,10 @@ static void process (menu_t *menu) {
     if (ui_components_context_menu_process(menu, &options_menu)) {
         return;
     }
-    if (show_extra_info_message) {
+    if (show_extra_info_message || notice) {
         if (menu->actions.enter || menu->actions.back) {
             show_extra_info_message = false;
+            notice = NULL;
             sound_play_effect(SFX_EXIT);
         }
         return;
@@ -1785,7 +1786,7 @@ static void draw_actions (menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message;
+    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message && !notice;
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     with_buttons = with_buttons && !(menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled);
 #endif
@@ -1841,6 +1842,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (load_failure_is_shown()) {
             load_failure_draw();
+        }
+
+        if (notice) {
+            ui_components_messagebox_draw("%s\n\nA: OK", notice);
         }
 
         if (show_extra_info_message) {
@@ -2250,9 +2255,8 @@ void view_load_rom_init (menu_t *menu) {
     }
 #endif 
 
-    if (show_extra_info_message) {
-        show_extra_info_message = false;
-    }
+    show_extra_info_message = false;
+    notice = NULL;
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {
         menu->load_pending.rom_file = false;

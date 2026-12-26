@@ -77,11 +77,6 @@ static int count_cheats_on (void) {
     return on;
 }
 
-/** The game starts without cheats or a mod. */
-static bool is_unchanged (void) {
-    return chosen_mod < 0 && count_cheats_on() == 0;
-}
-
 static void turn_cheats_off (void) {
     for (int i = 0; cheats && i < cheats->count; i++) {
         cheats_changed = cheats_changed || cheats->cheats[i].on;
@@ -126,9 +121,15 @@ static void leave (menu_t *menu, bool play) {
     menu->next_mode = MENU_MODE_LOAD_ROM;
 }
 
+static void hint_no_panel (menu_t *menu) {
+    bool changed = chosen_mod >= 0 || count_cheats_on() > 0;
+    if (!hint && changed && menu->load.rom_info.settings.in_game_panel) {
+        hint = "Menu in the game is off with cheats or a mod.";
+    }
+}
+
 static void toggle (menu_t *menu) {
     hint = NULL;
-    bool was_unchanged = is_unchanged();
     int row = selected[page];
     if (page == PAGE_MODS) {
         chosen_mod = row == chosen_mod ? -1 : row;
@@ -152,9 +153,7 @@ static void toggle (menu_t *menu) {
         }
         cheats_changed = true;
     }
-    if (menu->load.rom_info.settings.in_game_panel && was_unchanged && !is_unchanged()) {
-        hint = "Menu in the game is off with cheats or a mod.";
-    }
+    hint_no_panel(menu);
     sound_play_effect(SFX_SETTING);
 }
 
@@ -377,6 +376,7 @@ void view_cheats_init (menu_t *menu) {
         turn_cheats_off();
         hint = "Cheats don't work with this mod. They are off now.";
     }
+    hint_no_panel(menu);
 
     bool mods_first = !cheats || (chosen_mod >= 0 && count_cheats_on() == 0);
     page = mod_count > 0 && mods_first ? PAGE_MODS : PAGE_CHEATS;
