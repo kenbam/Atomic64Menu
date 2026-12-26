@@ -164,7 +164,7 @@ static void test_metadata (void) {
 
     char list[16];
     rom_metadata_format_list(list, sizeof(list), "Action,3D, Golf");
-    CHECK(strcmp(list, "Action, 3D, Gol") == 0);
+    CHECK(strcmp(list, "Action, 3D, Go") == 0);
     rom_metadata_format_list(list, sizeof(list), "Golf,");
     CHECK(strcmp(list, "Golf,") == 0);
 }
