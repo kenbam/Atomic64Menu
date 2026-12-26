@@ -9,6 +9,7 @@
 /filesystem/*.font64
 /filesystem/*.wav
 /filesystem/*.sprite
+/filesystem/*.nimg
 
 # Ignore external development tools
 /toolchain/
