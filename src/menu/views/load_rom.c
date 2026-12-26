@@ -1504,7 +1504,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
     }
 }
 
-static void refresh_save_info(menu_t *menu) {
+static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
     if (pt) {
@@ -1518,6 +1518,10 @@ static void refresh_save_info(menu_t *menu) {
         format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), 0, 0);
         cached_recent_sessions_buf[0] = '\0';
     }
+}
+
+static void refresh_save_info(menu_t *menu) {
+    refresh_playtime_info(menu);
     cached_save_problem_buf[0] = '\0';
     cached_save_modified_buf[0] = '\0';
 
@@ -1694,7 +1698,8 @@ static void draw_buttons (menu_t *menu) {
     format_virtual_pak(menu, pak, sizeof(pak));
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
-        .title = page_title,
+        // Its own title comes with the texts from the card.
+        .title = page_title[0] || library_game < 0 ? page_title : library_index_text(library_index_get(library_game)->title),
         .played = played,
         .sessions = short_sessions,
         .is_favorite = is_favorite,
@@ -1990,6 +1995,7 @@ static rom_err_t start_page (menu_t *menu) {
     close_page();
     page_rom = path_clone(menu->load.rom_path);
     rom_filename = path_last_get(menu->load.rom_path);
+    refresh_playtime_info(menu);        // A look shows it before the rest of the page is loaded
     rom_err_t err = rom_config_load_header(menu->load.rom_path, &menu->load.rom_info);
     if (err == ROM_OK) {
         page_step = PAGE_SETTINGS;
