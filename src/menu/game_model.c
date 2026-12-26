@@ -153,9 +153,12 @@ static color_t mix (color_t c, float amount) {
 
 static void draw_text (const char *text, int style, int x, int y, int width, int height, rdpq_align_t align, rdpq_valign_t valign) {
     if (text && text[0]) {
+        char *escaped = ui_components_text_escape(text);
+        text = escaped ? escaped : text;
         rdpq_text_printn(&(rdpq_textparms_t) {
             .style_id = style, .width = width, .height = height, .align = align, .valign = valign, .wrap = WRAP_WORD,
         }, FNT_DEFAULT, x, y, text, strlen(text));
+        free(escaped);
     }
 }
 
