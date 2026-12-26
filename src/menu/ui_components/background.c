@@ -67,6 +67,8 @@ static inline float fast_sinf(float x) {
 #include "utils/memory.h"
 
 #define FREE_MEMORY_MIN         (512 * 1024)
+#define FILLS_MAX               (48)
+#define VISUALIZER_ENERGY_STEP (0.06f)  /**< Per tick of the UI clock */
 #define CACHE_METADATA_MAGIC    (0x424B4731) /* BKG1, the dark overlay is not in the pixels yet */
 #define DARK_CACHE_MAGIC        (0x424B4732) /* BKG2 */
 #define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
@@ -108,6 +110,9 @@ typedef struct {
     float vis_bars[14];        /**< Smoothed visualizer bar values. */
     float vis_trail_1[14];     /**< First trail buffer (recent). */
     float vis_caps[14];        /**< Peak hold caps. */
+    float vis_energy;          /**< How strong the music is, without jumps. */
+    uint32_t wash_tick;        /**< What Pulse Wash shows. */
+    float wash_energy;
     uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
     bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
@@ -125,7 +130,20 @@ typedef struct {
     uint32_t size;     /**< Image buffer size, or the source PNG size in a playlist background cache. */
 } cache_metadata_t;
 
+/** One rectangle of a visualizer. */
+typedef struct {
+    area_t area;
+    color_t color;
+} fill_t;
+
+/** A visualizer that hides everything behind it. */
+typedef struct {
+    int count;
+    fill_t list[FILLS_MAX];
+} fills_t;
+
 static component_background_t *background = NULL;
+static fills_t fills;               // Until the text panel is drawn over it
 
 static bool string_ends_with(const char *s, const char *suffix) {
     if (!s || !suffix) {
@@ -144,6 +162,7 @@ static void visualizer_reset_state(component_background_t *c) {
     memset(c->vis_bars, 0, sizeof(c->vis_bars));
     memset(c->vis_trail_1, 0, sizeof(c->vis_trail_1));
     memset(c->vis_caps, 0, sizeof(c->vis_caps));
+    c->vis_energy = 0.0f;
     c->vis_tick = 0;
 }
 
@@ -235,7 +254,7 @@ static uint8_t u8_clamp(int v) {
     return (uint8_t)v;
 }
 
-static color_t hsv_to_rgba(float h, float s, float v, uint8_t a) {
+static color_t hsv_to_rgb(float h, float s, float v) {
     while (h < 0.0f) h += 1.0f;
     while (h >= 1.0f) h -= 1.0f;
 
@@ -261,16 +280,14 @@ static color_t hsv_to_rgba(float h, float s, float v, uint8_t a) {
     return RGBA32(u8_clamp((int)(r * 255.0f)),
                   u8_clamp((int)(g * 255.0f)),
                   u8_clamp((int)(b * 255.0f)),
-                  a);
+                  0xFF);
 }
 
-static uint8_t vis_alpha_scale(component_background_t *c, int alpha) {
-    static const float k[3] = {0.55f, 0.85f, 1.10f};
-    int idx = (c && c->visualizer_intensity >= 0 && c->visualizer_intensity <= 2) ? c->visualizer_intensity : 1;
-    int out = (int)(alpha * k[idx]);
-    if (out > 255) out = 255;
-    if (out < 0) out = 0;
-    return (uint8_t)out;
+/** The strength of the visualizer is its brightness. */
+static color_t vis_color(const component_background_t *c, color_t color) {
+    static const float brightness[] = { 0.5f, 0.75f, 1.0f };
+    float scale = brightness[c->visualizer_intensity];
+    return RGBA32(color.r * scale, color.g * scale, color.b * scale, 0xFF);
 }
 
 static bool visualizer_get_meter(component_background_t *c, float *out_base, float *out_peak) {
@@ -286,6 +303,60 @@ static bool visualizer_get_meter(component_background_t *c, float *out_base, flo
     if (out_base) *out_base = base;
     if (out_peak) *out_peak = peak;
     return have_meter;
+}
+
+/** Follows the music at a limited speed. Large areas that jump with a hard, fast beat can cause seizures. */
+static float follow_energy(component_background_t *c, float energy) {
+    float step = VISUALIZER_ENERGY_STEP * ui_clock_elapsed();
+    c->vis_energy += MAX(-step, MIN(energy - c->vis_energy, step));
+    return c->vis_energy;
+}
+
+static void add_fill(int x0, int y0, int x1, int y1, color_t color) {
+    assertf(fills.count < FILLS_MAX, "Too many rectangles in a visualizer");
+    fills.list[fills.count++] = (fill_t) { { x0, y0, x1, y1 }, color };
+}
+
+static void draw_fills(const void *arg, const area_t *part) {
+    const fills_t *it = arg;
+    rdpq_set_mode_fill(it->list[0].color);
+    for (int i = 0; i < it->count; i++) {
+        area_t area = it->list[i].area;
+        if (area_intersect(&area, part)) {
+            rdpq_set_fill_color(it->list[i].color);
+            rdpq_fill_rectangle(area.x0, area.y0, area.x1, area.y1);
+        }
+    }
+}
+
+/** All but the first in one command for the canvas. With dozens, finding out what changed takes longer than drawing. */
+static void show_fills(area_t part, int brightness) {
+    fills_t shown = { .count = fills.count - 1 };
+    area_t bounds = fills.list[1].area;
+    for (int i = 0; i < fills.count; i++) {
+        fill_t fill = fills.list[i];
+        fill.color.r = fill.color.r * brightness / 255;
+        fill.color.g = fill.color.g * brightness / 255;
+        fill.color.b = fill.color.b * brightness / 255;
+        if (i > 0) {
+            shown.list[i - 1] = fill;
+            bounds = area_join(&bounds, &fill.area);
+        } else if (area_intersect(&fill.area, &part)) {
+            canvas_fill(fill.area.x0, fill.area.y0, fill.area.x1, fill.area.y1, fill.color);
+        }
+    }
+    if (area_intersect(&bounds, &part)) {
+        canvas_custom(bounds, draw_fills, &shown, offsetof(fills_t, list[shown.count]));
+    }
+}
+
+bool ui_components_background_darken(int x0, int y0, int x1, int y1, uint8_t alpha) {
+    if (fills.count == 0) {
+        return false;
+    }
+    show_fills((area_t) { x0, y0, x1, y1 }, 255 - alpha);
+    fills.count = 0;
+    return true;
 }
 
 static void clear(void) {
@@ -306,15 +377,6 @@ static void draw_image(const surface_t *image) {
 }
 
 static void draw_visualizer_bars_overlay(component_background_t *c) {
-    if (!c) {
-        clear();
-        return;
-    }
-
-    if (!c->image) {
-        clear();
-    }
-
     float base = 0.0f;
     float peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
@@ -329,10 +391,10 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
     const int max_h = bottom - panel_top - 8;
 
     // Keep playlist/background image visible; darken only the visualizer strip.
-        canvas_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, RGBA32(0x05, 0x08, 0x0C, vis_alpha_scale(c, 0x72)));
-    canvas_fill(0, panel_top - 4, DISPLAY_WIDTH, panel_top - 3, RGBA32(0xC8, 0xD8, 0xFF, vis_alpha_scale(c, 0x20)));
+        canvas_fill(0, panel_top - 3, DISPLAY_WIDTH, bottom + 3, vis_color(c, RGBA32(0x05, 0x08, 0x0C, 0xFF)));
+    canvas_fill(0, panel_top - 4, DISPLAY_WIDTH, panel_top - 3, vis_color(c, RGBA32(0xC8, 0xD8, 0xFF, 0xFF)));
     for (int y = panel_top; y < bottom; y += 10) {
-        canvas_fill(0, y, DISPLAY_WIDTH, y + 1, RGBA32(0x0D, 0x13, 0x18, vis_alpha_scale(c, 0x20)));
+        canvas_fill(0, y, DISPLAY_WIDTH, y + 1, vis_color(c, RGBA32(0x0D, 0x13, 0x18, 0xFF)));
     }
 
     for (int i = 0; i < bars; i++) {
@@ -392,17 +454,17 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         int y_t1 = bottom - h_t1;
 
         float hue = (float)((c->vis_tick * 2) + (i * 10)) / 256.0f;
-        color_t trail1_col = hsv_to_rgba(hue + 0.01f, 0.85f, 0.72f, vis_alpha_scale(c, 0x40));
-        color_t fill_lo = hsv_to_rgba(hue + 0.08f, 0.90f, 0.70f, vis_alpha_scale(c, 0xCC));
-        color_t fill_mid = hsv_to_rgba(hue + 0.03f, 0.92f, 0.85f, vis_alpha_scale(c, 0xD8));
-        color_t fill_hi = hsv_to_rgba(hue, 0.95f, 1.00f, vis_alpha_scale(c, 0xE0));
-        color_t cap_col = hsv_to_rgba(hue + 0.15f, 0.55f, 1.00f, vis_alpha_scale(c, 0xF0));
+        color_t trail1_col = vis_color(c, hsv_to_rgb(hue + 0.01f, 0.85f, 0.72f));
+        color_t fill_lo = vis_color(c, hsv_to_rgb(hue + 0.08f, 0.90f, 0.70f));
+        color_t fill_mid = vis_color(c, hsv_to_rgb(hue + 0.03f, 0.92f, 0.85f));
+        color_t fill_hi = vis_color(c, hsv_to_rgb(hue, 0.95f, 1.00f));
+        color_t cap_col = vis_color(c, hsv_to_rgb(hue + 0.15f, 0.55f, 1.00f));
 
         // Trail for persistence.
         canvas_fill(x, y_t1, x + bar_w, bottom, trail1_col);
 
         // Outer bar body
-        canvas_fill(x, y, x + bar_w, bottom, RGBA32(0x14, 0x1D, 0x28, 0xD8));
+        canvas_fill(x, y, x + bar_w, bottom, vis_color(c, RGBA32(0x14, 0x1D, 0x28, 0xFF)));
 
         // Segmented rainbow fill.
         int fill_h = h - 2;
@@ -418,20 +480,12 @@ static void draw_visualizer_bars_overlay(component_background_t *c) {
         if (cap_y < y) {
             cap_y = y;
         }
-        canvas_fill(x, cap_y - 1, x + bar_w, cap_y + 2, RGBA32(0x00, 0x00, 0x00, vis_alpha_scale(c, 0x50)));
+        canvas_fill(x, cap_y - 1, x + bar_w, cap_y + 2, vis_color(c, RGBA32(0x00, 0x00, 0x00, 0xFF)));
         canvas_fill(x + 1, cap_y, x + bar_w - 1, cap_y + 1, cap_col);
     }
     }
 
 static void draw_visualizer_pulse_wash(component_background_t *c) {
-    if (!c) {
-        clear();
-        return;
-    }
-    if (!c->image) {
-        clear();
-    }
-
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
@@ -439,42 +493,40 @@ static void draw_visualizer_pulse_wash(component_background_t *c) {
     if (!have_meter) {
         energy = 0.08f + 0.04f * (float)((c->vis_tick % 60)) / 59.0f;
     }
-    if (energy > 1.0f) energy = 1.0f;
+    energy = follow_energy(c, MIN(energy, 1.0f));
+    // It changes the whole screen, and the console can't draw that 60 times a second.
+    uint32_t tick = c->vis_tick & ~1u;
+    if (tick != c->wash_tick) {
+        c->wash_tick = tick;
+        c->wash_energy = energy;
+    }
+    energy = c->wash_energy;
 
-    float hue = (float)((c->vis_tick * 2) % 512) / 512.0f;
-    color_t wash_a = hsv_to_rgba(hue, 0.85f, 0.75f + 0.20f * energy, vis_alpha_scale(c, 28 + (int)(energy * 50.0f)));
-    color_t wash_b = hsv_to_rgba(hue + 0.33f, 0.65f, 0.55f + 0.20f * energy, vis_alpha_scale(c, 20 + (int)(energy * 36.0f)));
-    color_t wash_c = hsv_to_rgba(hue + 0.66f, 0.75f, 0.45f + 0.25f * energy, vis_alpha_scale(c, 16 + (int)(energy * 30.0f)));
+    float hue = (float)((tick * 2) % 512) / 512.0f;
+    color_t wash_a = vis_color(c, hsv_to_rgb(hue, 0.85f, 0.75f + 0.20f * energy));
+    color_t wash_b = vis_color(c, hsv_to_rgb(hue + 0.33f, 0.65f, 0.55f + 0.20f * energy));
+    color_t wash_c = vis_color(c, hsv_to_rgb(hue + 0.66f, 0.75f, 0.45f + 0.25f * energy));
 
     // Full-screen layered pulse wash (few large quads = cheap).
-        canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, RGBA32(0x03, 0x05, 0x08, vis_alpha_scale(c, 0x30)));
-    canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT / 2, wash_a);
-    canvas_fill(0, DISPLAY_HEIGHT / 2, DISPLAY_WIDTH, DISPLAY_HEIGHT, wash_b);
+    add_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT / 2, wash_a);
+    add_fill(0, DISPLAY_HEIGHT / 2, DISPLAY_WIDTH, DISPLAY_HEIGHT, wash_b);
 
     int cx = DISPLAY_WIDTH / 2;
     int cy = DISPLAY_HEIGHT / 2;
     int spread = 70 + (int)(energy * 120.0f);
-    canvas_fill(cx - spread, cy - (18 + spread / 5), cx + spread, cy + (18 + spread / 5), wash_c);
-    canvas_fill(cx - (12 + spread / 4), cy - spread, cx + (12 + spread / 4), cy + spread, wash_a);
+    add_fill(cx - spread, cy - (18 + spread / 5), cx + spread, cy + (18 + spread / 5), wash_c);
+    add_fill(cx - (12 + spread / 4), cy - spread, cx + (12 + spread / 4), cy + spread, wash_a);
 
     // Moving color bands.
     for (int i = 0; i < 4; i++) {
         int band_h = 16 + (i * 6);
-        int y = (int)((c->vis_tick * (2 + i) + i * 53) % (DISPLAY_HEIGHT + band_h)) - band_h;
-        color_t band = hsv_to_rgba(hue + (float)i * 0.12f, 0.9f, 0.9f, vis_alpha_scale(c, 14 + (int)(energy * 24.0f)));
-        canvas_fill(0, y, DISPLAY_WIDTH, y + band_h, band);
+        int y = (int)((tick * (2 + i) + i * 53) % (DISPLAY_HEIGHT + band_h)) - band_h;
+        color_t band = vis_color(c, hsv_to_rgb(hue + (float)i * 0.12f, 0.9f, 0.9f));
+        add_fill(0, y, DISPLAY_WIDTH, y + band_h, band);
     }
     }
 
 static void draw_visualizer_sunburst(component_background_t *c) {
-    if (!c) {
-        clear();
-        return;
-    }
-    if (!c->image) {
-        clear();
-    }
-
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
@@ -482,35 +534,34 @@ static void draw_visualizer_sunburst(component_background_t *c) {
     if (!have_meter) {
         energy = 0.10f;
     }
-    if (energy > 1.0f) energy = 1.0f;
+    energy = follow_energy(c, MIN(energy, 1.0f));
 
     int cx = DISPLAY_WIDTH / 2;
     int cy = (DISPLAY_HEIGHT / 2) - 8;
     float hue = (float)((c->vis_tick * 3) % 512) / 512.0f;
 
-    // Dim center field to help rays pop without killing background visibility.
-        canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, RGBA32(0x02, 0x03, 0x06, vis_alpha_scale(c, 0x16)));
+    add_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, vis_color(c, RGBA32(0x02, 0x03, 0x06, 0xFF)));
 
     // Expanding pulse rings (axis-aligned rectangles).
     for (int r = 0; r < 3; r++) {
         int phase = ((int)c->vis_tick * (3 + r)) + (r * 41);
         int radius = 20 + (phase % 180) + (int)(energy * 30.0f);
         int thick = 2 + r;
-        color_t ring = hsv_to_rgba(hue + 0.08f * r, 0.85f, 0.95f, vis_alpha_scale(c, 18 + (int)(energy * 28.0f)));
-        canvas_fill(cx - radius, cy - radius, cx + radius, cy - radius + thick, ring);
-        canvas_fill(cx - radius, cy + radius - thick, cx + radius, cy + radius, ring);
-        canvas_fill(cx - radius, cy - radius, cx - radius + thick, cy + radius, ring);
-        canvas_fill(cx + radius - thick, cy - radius, cx + radius, cy + radius, ring);
+        color_t ring = vis_color(c, hsv_to_rgb(hue + 0.08f * r, 0.85f, 0.95f));
+        add_fill(cx - radius, cy - radius, cx + radius, cy - radius + thick, ring);
+        add_fill(cx - radius, cy + radius - thick, cx + radius, cy + radius, ring);
+        add_fill(cx - radius, cy - radius, cx - radius + thick, cy + radius, ring);
+        add_fill(cx + radius - thick, cy - radius, cx + radius, cy + radius, ring);
     }
 
     // Cardinal and diagonal "rays" approximated with rectangles / stepped quads.
     int ray = 50 + (int)(energy * 170.0f);
-    color_t ray1 = hsv_to_rgba(hue, 0.95f, 1.0f, vis_alpha_scale(c, 22 + (int)(energy * 40.0f)));
-    color_t ray2 = hsv_to_rgba(hue + 0.18f, 0.90f, 0.95f, vis_alpha_scale(c, 18 + (int)(energy * 30.0f)));
-    color_t core = hsv_to_rgba(hue + 0.08f, 0.35f, 1.0f, vis_alpha_scale(c, 44 + (int)(energy * 70.0f)));
+    color_t ray1 = vis_color(c, hsv_to_rgb(hue, 0.95f, 1.0f));
+    color_t ray2 = vis_color(c, hsv_to_rgb(hue + 0.18f, 0.90f, 0.95f));
+    color_t core = vis_color(c, hsv_to_rgb(hue + 0.08f, 0.35f, 1.0f));
 
-    canvas_fill(cx - 10, cy - ray, cx + 10, cy + ray, ray1);
-    canvas_fill(cx - ray, cy - 8, cx + ray, cy + 8, ray1);
+    add_fill(cx - 10, cy - ray, cx + 10, cy + ray, ray1);
+    add_fill(cx - ray, cy - 8, cx + ray, cy + 8, ray1);
 
     for (int s = 0; s < 5; s++) {
         int step = 12 + s * 14;
@@ -518,16 +569,16 @@ static void draw_visualizer_sunburst(component_background_t *c) {
         if (width < 3) width = 3;
         int len = ray - (s * 18);
         if (len < 12) len = 12;
-        canvas_fill(cx + step, cy - step - width, cx + step + len/4, cy - step + width, ray2);
-        canvas_fill(cx - step - len/4, cy - step - width, cx - step, cy - step + width, ray2);
-        canvas_fill(cx + step, cy + step - width, cx + step + len/4, cy + step + width, ray2);
-        canvas_fill(cx - step - len/4, cy + step - width, cx - step, cy + step + width, ray2);
+        add_fill(cx + step, cy - step - width, cx + step + len/4, cy - step + width, ray2);
+        add_fill(cx - step - len/4, cy - step - width, cx - step, cy - step + width, ray2);
+        add_fill(cx + step, cy + step - width, cx + step + len/4, cy + step + width, ray2);
+        add_fill(cx - step - len/4, cy + step - width, cx - step, cy + step + width, ray2);
     }
 
     // Center orb pulse.
     int core_r = 12 + (int)(energy * 22.0f);
-    canvas_fill(cx - core_r - 2, cy - core_r - 2, cx + core_r + 2, cy + core_r + 2, RGBA32(0x00, 0x00, 0x00, vis_alpha_scale(c, 0x30)));
-    canvas_fill(cx - core_r, cy - core_r, cx + core_r, cy + core_r, core);
+    add_fill(cx - core_r - 2, cy - core_r - 2, cx + core_r + 2, cy + core_r + 2, vis_color(c, RGBA32(0x00, 0x00, 0x00, 0xFF)));
+    add_fill(cx - core_r, cy - core_r, cx + core_r, cy + core_r, core);
     }
 
 /** What the traces of the oscilloscope look like in this frame. */
@@ -567,14 +618,6 @@ static void draw_scope(const void *arg, const area_t *part) {
 }
 
 static void draw_visualizer_oscilloscope(component_background_t *c) {
-    if (!c) {
-        clear();
-        return;
-    }
-    if (!c->image) {
-        clear();
-    }
-
     float base = 0.0f, peak = 0.0f;
     bool have_meter = visualizer_get_meter(c, &base, &peak);
 
@@ -584,8 +627,8 @@ static void draw_visualizer_oscilloscope(component_background_t *c) {
     const int amp = 14 + (int)(peak * 42.0f);
     const int width = right - left;
 
-        canvas_fill(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, RGBA32(0x03, 0x06, 0x0A, vis_alpha_scale(c, 0x58)));
-    canvas_fill(left, center_y, right, center_y + 1, RGBA32(0xB0, 0xD8, 0xFF, vis_alpha_scale(c, 0x26)));
+        canvas_fill(0, center_y - 42, DISPLAY_WIDTH, center_y + 42, vis_color(c, RGBA32(0x03, 0x06, 0x0A, 0xFF)));
+    canvas_fill(left, center_y, right, center_y + 1, vis_color(c, RGBA32(0xB0, 0xD8, 0xFF, 0xFF)));
 
     float energy = peak * 0.75f + base * 0.25f;
     if (!have_meter) energy = 0.10f;
@@ -596,9 +639,9 @@ static void draw_visualizer_oscilloscope(component_background_t *c) {
     };
     float hue = (float)c->vis_tick / 180.0f;
     for (int lane = 0; lane < 3; lane++) {
-        scope.colors[lane] = hsv_to_rgba(hue + lane * 0.08f, 0.9f, 1.0f, vis_alpha_scale(c, 0x30 + lane * 0x18));
+        scope.colors[lane] = vis_color(c, hsv_to_rgb(hue + lane * 0.08f, 0.9f, 1.0f));
     }
-    scope.colors[3] = hsv_to_rgba((float)c->vis_tick / 160.0f, 0.35f, 1.0f, vis_alpha_scale(c, 0xCC));
+    scope.colors[3] = vis_color(c, hsv_to_rgb((float)c->vis_tick / 160.0f, 0.35f, 1.0f));
     area_t area = { left, center_y - (amp * 2), right + 2, center_y + (amp * 2) + 2 };
     canvas_custom(area, draw_scope, &scope, sizeof(scope));
 }
@@ -1065,6 +1108,7 @@ bool ui_components_background_is_busy(void) {
  * @brief Draw the background image or clear the screen if not available.
  */
 void ui_components_background_draw(void) {
+    fills.count = 0;
     if (look_is_active()) {
         look_draw_background();
         return;
@@ -1073,27 +1117,26 @@ void ui_components_background_draw(void) {
         background->vis_tick = ui_clock_ticks() & 0x7FFFu;
     }
 
+    // Draw a visualizer in every frame: without it in between, the screen flashes.
+    bool animated = background && background->visualizer_enabled;
+    if (animated && background->visualizer_style == UI_BACKGROUND_VISUALIZER_PULSE_WASH) {
+        draw_visualizer_pulse_wash(background);
+    } else if (animated && background->visualizer_style == UI_BACKGROUND_VISUALIZER_SUNBURST) {
+        draw_visualizer_sunburst(background);
+    }
+    if (fills.count > 0) {
+        show_fills((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 255);
+        return;
+    }
+
     if (background && background->image) {
         draw_image(background->image);
-    }
-    if (background && background->visualizer_enabled) {
-        // In every frame: without a visualizer in between, the screen flashes.
-        switch (background->visualizer_style) {
-            case UI_BACKGROUND_VISUALIZER_PULSE_WASH:
-                draw_visualizer_pulse_wash(background);
-                break;
-            case UI_BACKGROUND_VISUALIZER_SUNBURST:
-                draw_visualizer_sunburst(background);
-                break;
-            case UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE:
-                draw_visualizer_oscilloscope(background);
-                break;
-            case UI_BACKGROUND_VISUALIZER_BARS:
-            default:
-                draw_visualizer_bars_overlay(background);
-                break;
-        }
-    } else if (!background || !background->image) {
+    } else {
         clear();
+    }
+    if (animated && background->visualizer_style == UI_BACKGROUND_VISUALIZER_OSCILLOSCOPE) {
+        draw_visualizer_oscilloscope(background);
+    } else if (animated) {
+        draw_visualizer_bars_overlay(background);
     }
 }

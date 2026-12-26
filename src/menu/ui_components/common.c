@@ -376,7 +376,9 @@ static void ui_components_text_panel_draw (int y0) {
         return;
     }
 
-    canvas_blend(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, text_panel_alpha));
+    if (!ui_components_background_darken(x0, y0, x1, y1, text_panel_alpha)) {
+        canvas_blend(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, text_panel_alpha));
+    }
 }
 
 void ui_components_set_text_panel (bool enabled, uint8_t alpha) {
