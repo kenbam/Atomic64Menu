@@ -17,6 +17,7 @@ int cpak_write (joypad_port_t port, uint8_t bank, uint16_t address, const void *
 int cpakfs_unmount (joypad_port_t port);
 int cpakfs_format (joypad_port_t port, bool keep);
 uint64_t get_ticks_us (void);
+bool is_memory_expanded (void);
 
 #include <dirent.h>
 typedef struct {

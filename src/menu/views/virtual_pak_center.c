@@ -297,7 +297,6 @@ static void virtual_pak_center_open_selected_slot_rom(menu_t *menu) {
 }
 
 static void virtual_pak_center_delete_selected_slot(menu_t *menu) {
-    (void)menu;
     if (slot_entry_count <= 0 || slot_selected_index < 0 || slot_selected_index >= slot_entry_count) {
         return;
     }
@@ -317,6 +316,7 @@ static void virtual_pak_center_delete_selected_slot(menu_t *menu) {
         return;
     }
 
+    menu->browser.reload = true;
     slot_delete_armed = false;
     sound_play_effect(SFX_EXIT);
     virtual_pak_center_set_message("Deleted selected slot file.");

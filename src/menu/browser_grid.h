@@ -50,13 +50,11 @@ bool browser_grid_is_enabled(menu_t *menu);
 /** @brief Switch between grid and list. Saves the choice, unless the playlist asked for one of them. */
 void browser_grid_toggle(menu_t *menu);
 
-/**
- * @brief Clear all grid state (thumbnail slots, meta index).
- *
- * Called when the browser list changes, on directory navigation,
- * or when the view mode is toggled.
- */
+/** @brief Free all covers. */
 void browser_grid_clear(void);
+
+/** @brief Free the covers of one list. Call it before the list is freed or sorted. */
+void browser_grid_forget(const entry_t *list);
 
 /**
  * @brief Format an entry name for grid display.

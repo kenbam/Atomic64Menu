@@ -1025,6 +1025,7 @@ void view_controller_pakfs_init (menu_t *menu) {
     }
 
     use_rtc = menu->current_time >= 0 ? true : false;
+    menu->browser.reload = true;    // Dumps are new files
 
     create_directory(CPAK_PATH_NO_PRE);
     create_directory(CPAK_NOTES_PATH_NO_PRE);

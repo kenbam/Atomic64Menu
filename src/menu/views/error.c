@@ -1,4 +1,5 @@
 #include "views.h"
+#include "../browser_history.h"
 #include "../sound.h"
 #include <stdio.h>
 #include <string.h>
@@ -40,6 +41,7 @@ static void deinit (menu_t *menu) {
 
 
 void view_error_init (menu_t *menu) {
+    browser_history_clear();
     if (menu->flashcart_err != FLASHCART_OK) {
         debugf(
             "Flashcart error [%d]: %s\n",

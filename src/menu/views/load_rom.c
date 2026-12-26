@@ -538,7 +538,6 @@ static void set_cic_type (menu_t *menu, void *arg) {
         menu_show_error(menu, convert_error_message(err));
     }
     refresh_display_text_only(menu);
-    menu->browser.reload = true;
 }
 
 static void set_save_type (menu_t *menu, void *arg) {
@@ -548,7 +547,6 @@ static void set_save_type (menu_t *menu, void *arg) {
         menu_show_error(menu, convert_error_message(err));
     }
     refresh_display_cache(menu);
-    menu->browser.reload = true;
 }
 
 static void set_tv_type (menu_t *menu, void *arg) {
@@ -558,7 +556,6 @@ static void set_tv_type (menu_t *menu, void *arg) {
         menu_show_error(menu, convert_error_message(err));
     }
     refresh_display_text_only(menu);
-    menu->browser.reload = true;
 }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
 static void set_autoload_type (menu_t *menu, void *arg) {
@@ -573,7 +570,6 @@ static void set_autoload_type (menu_t *menu, void *arg) {
     // FIXME: add a confirmation box here! (press start on reboot)
     menu->settings.rom_autoload_enabled = true;
     settings_save(&menu->settings);
-    menu->browser.reload = true;
 }
 #endif
 
