@@ -442,7 +442,8 @@ def test_downloads(test):
     text = test.run('--pictures', 'no')
     check(text, *both)
     assert 'No box art, as you chose. --pictures yes gets it.' in text and '--boxes' not in text
-    text = test.run('--boxes', 'no')
+    text = test.run('--boxes', 'no', '--manuals', 'no')
+    assert 'no folder' not in text
     assert 'No large pictures of the boxes, as you chose. --boxes yes gets them.' in text and '\nNo box art. --pictures yes gets it.' in text
     text = test.run('--pictures', 'yes', '--boxes', 'yes')      # Nothing there
     assert text.count('could not be downloaded') == 2 and text.count('goes on without it') == 2

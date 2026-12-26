@@ -489,7 +489,7 @@ def set_up(card, options):
         except ValueError as error:
             raise CardError(str(error)) from error
         card.write('menu/library.idx', index, generated=True)
-        if options.manuals:
+        if options.manuals not in (None, 'no'):
             try:
                 write_manuals(card, options.manuals)
             except DownloadError as error:
@@ -508,7 +508,7 @@ def main():
     parser.add_argument('card', nargs='?', help='the drive of the SD card, such as D: or /Volumes/N64')
     parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder or zip')
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
-    parser.add_argument('--manuals', metavar='yes|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
+    parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--cheats', metavar='FOLDER', help='add cheats from the folder Config/Cheats of Project64')
     parser.add_argument('--menu', metavar='FILE', help='the menu to copy, if it is not next to this tool')
