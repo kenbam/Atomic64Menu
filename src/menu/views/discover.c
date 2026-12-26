@@ -730,6 +730,7 @@ static void show_without_library (menu_t *menu, surface_t *display) {
     ui_components_tabs_common_draw(4);
     ui_components_layout_draw_tabbed();
     ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, is_loading ? "The SD card can't be read right now.\nTrying again..."
+        : menu->safe_start ? SAFE_START_NO_LIST
         : "Discover suggests what to play next.\n\nIt needs a list of your games.\nRun setup_card.py on a PC with this SD card to make one.");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "C◀ ▶: Tabs\nB: Back");
     ui_components_actions_bar_clock_draw(menu->current_time);
