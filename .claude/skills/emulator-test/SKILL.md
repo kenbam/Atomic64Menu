@@ -53,6 +53,7 @@ on Windows, without writing to it. ROMs are cut short, so games can be opened bu
 ## Limits
 
 - Real cards stall. `RIG_SD_SPIKE_EVERY=3 RIG_SD_SPIKE_US=20000` is close to a slow one.
+- There is no 64DD. A disk can be checked up to its start: what is loaded, and the commands sent to the cartridge.
 - Byte swapping of `.v64` files is ignored, so those games load but do not start.
 - The last line of a screenshot shows memory past the picture. The menu does not draw it.
 - SD times are estimates. Compare two builds, do not trust the absolute numbers.
