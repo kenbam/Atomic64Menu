@@ -389,6 +389,9 @@ static void art (const look_art_t *a, look_screen_t where) {
     float slide = where == LOOK_GAME ? fly_in(0.0f, 1.0f) : fmaxf(0.0f, a->turn);
     float angle = TILT - (slide * 0.12f), x = a->x + (slide * 150), w = a->w;
     float h = a->cover ? w * a->cover->height / a->cover->width : w * 0.74f;
+    if (where == LOOK_LIST && h > w) {
+        x += 36;        // A tall box would cover a tab.
+    }
     if (a->cover) {
         // The side of a box is so low that the name would cover it.
         float y = where == LOOK_GAME && h < 150 ? 104 : a->y - (h / 2);
