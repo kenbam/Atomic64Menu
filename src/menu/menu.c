@@ -237,7 +237,7 @@ static void menu_init (boot_params_t *boot_params) {
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
-    debugf("N64FlashcartMenu debugging...\n");
+    debugf("%s starts\n", MENU_NAME);
 }
 
 typedef const struct {

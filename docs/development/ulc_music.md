@@ -1,6 +1,6 @@
 # ULC audio codec: menu BGM CPU/stutter investigation
 
-**Status:** Proposed experiment — not implemented or benchmarked in this fork.
+**Status:** Proposed experiment — not implemented or measured.
 **Priority:** High-value audio performance investigation; evaluate before replacing the existing MP3 or WAV64 paths.
 **Added:** 2026-11-05
 
@@ -12,13 +12,13 @@ This appears well suited to the menu's long-running background music, especially
 
 **Hypothesis:** ULC-encoded `.wav64` BGM can lower decode CPU use relative to the current software MP3 path while keeping SD bandwidth and file sizes reasonable. It *might* reduce music stutter caused by CPU pressure. It **will not by itself eliminate** glitches caused by main-loop stalls, blocked mixer servicing, or I/O contention.
 
-## Current architecture in this fork (main branch, inspected 2026-11-05)
+## Current architecture (main branch, inspected 2026-11-05)
 
 - `src/menu/menu_bgm.c`: BGM supports an MP3 backend and a WAV64 backend, including per-playlist/runtime overrides and fallback files at `/menu/music/menu.wav64`, `/menu/music/menu.mp3`, `/menu/music/bgm.wav64`, and `/menu/music/bgm.mp3`. WAV64 already uses `wav64_open`, `wav64_set_loop`, and the Libdragon mixer. ULC WAV64 *should fit the same backend*; a new `.ulc` extension, music player, or backend enum is not required.
 - `src/menu/mp3_player.c`: MP3 decoding uses `minimp3` (`mp3dec_decode_frame`) from the waveform read callback, i.e. decoding takes main-CPU time while mixing. The standalone MP3 player is a separate feature and need not be changed by a BGM experiment.
 - `src/menu/sound.c`: audio runs at 44.1 kHz by default, with 8 buffers and 16 mixer channels. `sound_poll()` calls `mixer_try_play()`. `sound_reconfigure()` currently registers `wav64_init_compression(1)` (VADPCM), **not compression level 2 (ULC)**. Preserve level 1 for existing sound effects and WAV64 assets when adding ULC.
 - `src/menu/menu.c`: `menu_bgm_poll()`, `sound_poll()`, then `png_decoder_poll()` are serviced in the main menu loop, including a separate screensaver path. Long blocking operations can delay all three.
-- `.gitmodules` follows Libdragon `preview`, but the submodule is pinned to commit `401831ca7900ad72623d006db74ebca6f34287fa`. The pinned commit's `src/audio/` **does not contain `wav64_ulc.c` or `rsp_ulc.S`**; the current preview branch contains both. The fork therefore cannot use this codec without updating Libdragon and associated build tools.
+- `.gitmodules` follows Libdragon `preview`, but the submodule is pinned to commit `401831ca7900ad72623d006db74ebca6f34287fa`. The pinned commit's `src/audio/` **does not contain `wav64_ulc.c` or `rsp_ulc.S`**; the current preview branch contains both. The menu therefore cannot use this codec without updating Libdragon and associated build tools.
 
 ## Integration spike (separate branch; keep legacy playback intact)
 

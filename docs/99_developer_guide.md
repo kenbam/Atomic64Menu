@@ -47,6 +47,8 @@ They are made in the emulator. `tools/pictures/make_card.py` makes a card image 
 makes everything in `docs/images` again, or only the scripts you name.
 
 ## The code
-`doxygen` writes the documentation of the code to `output/docs`. The [changelog](../CHANGELOG.md) has what changed.
+`doxygen` writes the documentation of the code to `output/docs`. The [changelog](../CHANGELOG.md) has what is new in each release.
+
+`tools/setup/project.py` has the name and the address of the project. The Makefile, the menu and the tools take them from there.
 
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).

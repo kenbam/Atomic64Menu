@@ -53,7 +53,7 @@ static const struct {
 static const char *hidden_in_root[] = {
     "menu.bin",
     "menu",
-    "N64FlashcartMenu.n64",
+    "N64FlashcartMenu.n64",     // The menu that this one is based on
     "ED64",
     "ED64P",
     "sc64menu.n64",

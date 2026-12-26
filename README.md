@@ -113,9 +113,9 @@ The menu comes without games, without emulators, and without the startup program
 
 ## License and credits
 
-This is a fork of [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu) by [Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy), [Robin Jones (NetworkFusion)](https://github.com/networkfusion) and its [contributors](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors). Most of the ground this menu stands on is theirs. Please don't ask them for help with this version.
+This menu is based on [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu) by [Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy), [Robin Jones (NetworkFusion)](https://github.com/networkfusion) and its [contributors](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors). Most of the ground this menu stands on is theirs. Please don't ask them for help with this menu.
 
-It is a personal project and doesn't take contributions, but you are welcome to fork it under the [GNU Affero General Public License](LICENSE.md).
+It is a personal project and doesn't take contributions, but you are welcome to use, change and share it under the [GNU Affero General Public License](LICENSE.md).
 
 <details>
 <summary>Libraries, sounds, fonts and emulators</summary>

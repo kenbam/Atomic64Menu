@@ -28,6 +28,7 @@ from make_cheat_files import clean                                              
 from make_cover_pack import GAMES, SKIP, Card, find_covers, key, read_header, read_pack, write_pack    # noqa: E402
 import text_pack                                                                        # noqa: E402
 from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
+from project import HOME_PAGE                                                           # noqa: E402
 
 TEXTS_FILE = 'menu/texts.pack'
 MENU_FILE, OLD_MENU_FILE = 'sc64menu.n64', 'menu/sc64menu-before.n64'
@@ -35,7 +36,7 @@ FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
 EMULATORS = {'.nes': 'neon64bu.rom', '.sfc': 'sodium64.z64', '.smc': 'sodium64.z64', '.gb': 'gb.v64', '.gbc': 'gbc.v64',
              '.sms': 'smsPlus64.z64', '.gg': 'smsPlus64.z64', '.sg': 'smsPlus64.z64', '.chf': 'Press-F.z64'}
-DOCS = 'https://github.com/kenbam/N64FlashcartMenu/blob/main/docs'
+DOCS = f'{HOME_PAGE}/blob/main/docs'
 SHOWN = 12      # Names in each list at the end
 
 

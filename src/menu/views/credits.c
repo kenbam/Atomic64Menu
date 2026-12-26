@@ -24,7 +24,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw();
 
-    ui_components_title_draw("About this menu");
+    ui_components_title_draw(MENU_NAME);
 
     ui_components_main_text_draw(
         STL_DEFAULT,
@@ -34,14 +34,12 @@ static void draw (menu_t *menu, surface_t *d) {
         "Version: %s\n"
         "Built: %s\n"
         "\n"
-        "Based on:\n"
+        "Based on N64FlashcartMenu by Mateusz Faderewski\n"
+        "(Polprzewodnikowy), Robin Jones (NetworkFusion)\n"
+        "and its contributors:\n"
         " https://github.com/Polprzewodnikowy/N64FlashcartMenu\n"
-        "Authors:\n"
-        " Robin Jones / NetworkFusion\n"
-        " Mateusz Faderewski / Polprzewodnikowy\n"
-        "Contributors:\n"
-        " Thank you to ALL project contributors,\n"
-        " no matter how small the commit.\n"
+        "License: AGPL-3.0\n"
+        "\n"
         "Open source software used:\n"
         " libdragon (UNLICENSE License)\n"
         " libspng (BSD 2-Clause License)\n"

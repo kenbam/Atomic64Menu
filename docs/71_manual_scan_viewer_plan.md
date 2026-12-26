@@ -13,7 +13,7 @@ The key design choice is:
 That keeps the console-side feature small and predictable while still letting us harvest manuals from EPUB, CBZ, PDF, or loose scans on a PC.
 
 ### Current status
-This feature is implemented in the current customized build:
+This feature is implemented in the menu:
 - ROM details expose `Open Manual` when a manual package is present.
 - The viewer uses `manifest.ini` plus page assets under a per-game `manual/` directory.
 - Page assets can use native `.png.nimg` replacements for faster loads.

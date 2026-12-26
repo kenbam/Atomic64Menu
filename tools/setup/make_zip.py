@@ -11,13 +11,14 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
 import games as game_data     # noqa: E402
+from project import HOME_PAGE     # noqa: E402
 
 REPOSITORY = os.path.join(game_data.HERE, '..', '..')
 TOP = 'N64 menu'
 PLAIN = f'{TOP}/Without Python'
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
 
-START = """1. Copy your N64 games to the SD card, in any folders.
+START = f"""1. Copy your N64 games to the SD card, in any folders.
 2. With the card in the PC, open a terminal in this folder and run
 
      python setup_card.py D:
@@ -31,7 +32,7 @@ START = """1. Copy your N64 games to the SD card, in any folders.
 No Python? Copy everything in the folder "Without Python" to the card. You get the menu, the descriptions and the playlists
 that fill themselves, but no box art and no Discover.
 
-The guide: https://github.com/kenbam/N64FlashcartMenu/blob/main/docs/10_getting_started_sd.md
+The guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
 The menu, the tool and the descriptions are under the license in LICENSE.md.
 """
 
