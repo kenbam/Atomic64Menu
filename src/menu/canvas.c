@@ -20,6 +20,8 @@
 #define BATCH_KEYS_MAX      (256)
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
 #define COVER_PIXELS_MIN    (1000)
+#define SEGMENTS_MAX        (8)
+#define SEGMENT_MIN         (3)         // Fewer commands are drawn directly
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
@@ -63,6 +65,16 @@ static bool background_failed = true;
 static bool background_failed = false;
 #endif
 static int background_count = 0;        // Commands that are in the background
+static bool background_is_fast = false; // As fast to draw as to copy
+
+/** Commands that were the same in the last two frames, while something behind them changed everywhere. */
+static struct {
+    int first, last;
+    rspq_block_t *block;
+} segments[SEGMENTS_MAX];
+static int segment_count = 0;
+static drawn_t whole[COMMANDS_MAX];     // The last frame that was drawn as a whole
+static int whole_count = 0;
 
 static void (*before_show) (void) = NULL;
 
@@ -398,6 +410,82 @@ static void draw_damage (const damage_t *damage, int first, int last) {
     }
 }
 
+static void free_segments (void) {
+    for (int i = 0; i < segment_count; i++) {
+        // It can still be in use for the last frame.
+        rdpq_call_deferred((void (*)(void *))rspq_block_free, segments[i].block);
+    }
+    segment_count = 0;
+    whole_count = 0;
+}
+
+static bool is_kept (int first, int last) {
+    return memcmp(&whole[first], &drawn[first], (last - first) * sizeof(drawn_t)) == 0;
+}
+
+/** Whether the segments are right, and nothing else stopped changing. */
+static bool are_segments_good (void) {
+    if (segment_count == 0 || whole_count != count) {
+        return false;
+    }
+    int segment = 0, kept = 0;
+    for (int i = 0; i < count; i++) {
+        if (segment < segment_count && segments[segment].first == i) {
+            if (!is_kept(i, segments[segment].last)) {
+                return false;
+            }
+            i = segments[segment++].last - 1;
+            kept = 0;
+        } else {
+            kept = is_kept(i, i + 1) ? kept + 1 : 0;
+            if (kept >= SEGMENT_MIN && segment_count < SEGMENTS_MAX) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/** Keep how to draw everything that is like in the last frame. */
+static void find_segments (void) {
+    if (!are_segments_good()) {
+        bool is_same_page = whole_count == count;
+        free_segments();
+        area_t all = screen();
+        for (int first = 0, last; is_same_page && first < count && segment_count < SEGMENTS_MAX; first = last + 1) {
+            for (last = first; last < count && is_kept(last, last + 1); last++);
+            if (last - first >= SEGMENT_MIN && memory_is_free(BLOCK_RESERVE)) {
+                rspq_block_begin();
+                for (int i = first; i < last; i++) {
+                    run(&commands[i], &drawn[i].area, &all);
+                }
+                draw_batch();
+                segments[segment_count].first = first;
+                segments[segment_count].last = last;
+                segments[segment_count++].block = rspq_block_end();
+            }
+        }
+    }
+    memcpy(whole, drawn, count * sizeof(drawn_t));
+    whole_count = count;
+}
+
+static void draw_whole (void) {
+    area_t all = screen();
+    int segment = 0;
+    for (int i = 0; i < count; i++) {
+        if (segment < segment_count && segments[segment].first == i) {
+            draw_batch();
+            rspq_block_run(segments[segment].block);
+            rdpq_sync_pipe();       // Back to the own buffer. Otherwise the RSP writes behind the block, which the RDP may still read.
+            i = segments[segment++].last - 1;
+        } else {
+            run(&commands[i], &drawn[i].area, &all);
+        }
+    }
+    draw_batch();
+}
+
 static bool update_background (void) {
     if (background_count == 0 || canvas_draws_everything) {
         return false;
@@ -507,7 +595,6 @@ void canvas_show (void) {
         rdpq_detach_show();
         forget_buffer(target->buffer);
     } else {
-        bool has_background = update_background();
         content_t *content = find_content(target->buffer);
         if (!content) {
             // The display was opened again. The block can still be in use for the buffer that had this place.
@@ -519,11 +606,20 @@ void canvas_show (void) {
         }
         damage_t damage = { .is_joined = true };
         find_damage(&damage, content, count);
+        // While the color behind everything changes, a background would only be drawn to be copied once.
+        area_t all = screen();
+        bool is_whole = background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
+        bool has_background = !is_whole && update_background();
         // The queue is short, and filling it directly means waiting for the RDP. The old block isn't used any more, like the buffer.
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
         if (content->block) {
             rspq_block_free(content->block);
             content->block = NULL;
+        }
+        if (is_whole) {
+            find_segments();
+        } else {
+            free_segments();
         }
         if (memory_is_free(BLOCK_RESERVE)) {
             rspq_block_begin();
@@ -531,7 +627,11 @@ void canvas_show (void) {
         } else {
             rdpq_attach(target, NULL);
         }
-        draw_damage(&damage, has_background ? background_count : 0, count);
+        if (is_whole) {
+            draw_whole();
+        } else {
+            draw_damage(&damage, has_background ? background_count : 0, count);
+        }
         end_recording();
         reset_scissor();
         remote_end_step("draw");
@@ -551,9 +651,10 @@ void canvas_show (void) {
     deferred_count = 0;
 }
 
-void canvas_end_background (void) {
+void canvas_end_background (bool is_fast) {
     if (target && !immediate) {
         background_count = count;
+        background_is_fast = is_fast;
     }
 }
 
@@ -562,6 +663,7 @@ void canvas_forget (void) {
         contents[i].known = false;
     }
     background_content.known = false;
+    free_segments();
 }
 
 void canvas_keep_background (bool keep) {

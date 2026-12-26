@@ -390,7 +390,7 @@ void look_draw_frame (bool tabbed) {
         draw_panel((area_t) { VISIBLE_AREA_X0, LAYOUT_ACTIONS_SEPARATOR_Y + 6, VISIBLE_AREA_X1, VISIBLE_AREA_Y1 }, PANEL_ACTIONS);
         fonts_set_page_styles(look_active->page_styles[0] ? look_active->page_styles : NULL);
     }
-    canvas_end_background();
+    canvas_end_background(look_active->is_background_fast);
     if (tab_names && tab_count > 0) {
         draw_tabs();
     }

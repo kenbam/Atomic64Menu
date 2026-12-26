@@ -417,7 +417,7 @@ void ui_components_layout_draw_tabbed (void) {
         active_theme.border
     );
     if (!ui_components_background_is_animated()) {
-        canvas_end_background();
+        canvas_end_background(false);
     }
 }
 
@@ -446,7 +446,7 @@ void ui_components_layout_draw (void) {
         active_theme.border
     );
     if (!ui_components_background_is_animated()) {
-        canvas_end_background();
+        canvas_end_background(false);
     }
 }
 

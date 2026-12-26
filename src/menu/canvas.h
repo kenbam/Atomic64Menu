@@ -28,8 +28,12 @@ void canvas_show (void);
 /** @brief Call this at the start of the next canvas_show, to draw what comes last. Only once. */
 void canvas_before_show (void (*function) (void));
 
-/** @brief What was drawn so far rarely changes. With enough memory it is kept as one picture. */
-void canvas_end_background (void);
+/**
+ * @brief What was drawn so far rarely changes. With enough memory it is kept as one picture.
+ *
+ * @param is_fast It is as fast to draw as to copy. While all of it changes, it is drawn directly.
+ */
+void canvas_end_background (bool is_fast);
 
 /** @brief The way things look changed: draw everything again. */
 void canvas_forget (void);
