@@ -168,6 +168,9 @@ int main (void) {
     assert(strcmp(name, "My Hack") == 0 && strcmp(renamed_to, "sd:/menu/mods/0123456789ABCDEF/My Hack.ips") == 0);
     existing = renamed_to;
     assert(!rom_mod_add("sd:/", 0x0123456789ABCDEF, "sd:/A/My Hack.ips", name));
+    // The complete ROM of the same mod
+    existing = "sd:/menu/mods/0123456789ABCDEF/My Hack.z64";
+    assert(!rom_mod_add("sd:/", 0x0123456789ABCDEF, "sd:/A/My Hack.ips", name));
     assert(rom_mod_apply("/nowhere/", 1, "x", NULL) == ROM_MOD_ERR_MISSING);
     return 0;
 }

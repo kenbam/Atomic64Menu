@@ -51,6 +51,8 @@ typedef struct {
 
     /** @brief For START_ON_LAST_TAB, as numbered in start_tab.c */
     int last_tab;
+    /** @brief The game that an emulator started, until the menu is back. These games have no playtime. */
+    char *emulator_game;
 
     /** @brief Default directory to navigate to when menu loads */
     char *default_directory;

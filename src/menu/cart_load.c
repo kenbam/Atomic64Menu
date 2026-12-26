@@ -115,25 +115,25 @@ static flashcart_save_type_t convert_save_type (rom_save_type_t save_type) {
 char *cart_load_convert_error_message (cart_load_err_t err) {
     switch (err) {
         case CART_LOAD_OK: return "Cart load OK";
-        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file could not be read or created.\n\nThe card may be full. If it is not, let a PC check the card for errors.";
+        case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game can't be read from the SD card.\n\nCopy it to the SD card again.";
+        case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file can't be read or created.\n\nThe SD card may be full. If it is not, let a PC check it for errors.";
         case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
             "Open Older saves and put one back, or try to start the game again.\n\n"
-            "If this comes back, let a PC check the card for errors.";
-        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart did not accept the start mode.";
-        case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to play disk images.";
+            "If this comes back, let a PC check the SD card for errors.";
+        case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart didn't accept the way to start.";
+        case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
-        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "The 64DD system file could not be read.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "This disk image is damaged or incomplete.\n\nCopy it to the card again.";
+        case CART_LOAD_ERR_64DD_IPL_LOAD_FAIL: return "The 64DD system file can't be read.\n\nCopy it to the SD card again.";
+        case CART_LOAD_ERR_64DD_DISK_LOAD_FAIL: return "This disk is damaged or incomplete.\n\nCopy it to the SD card again.";
         case CART_LOAD_ERR_EMU_NOT_FOUND: return "The emulator for this game is missing.\n\nIt belongs in /menu/emulators.";
-        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "The emulator could not be read from the card.\n\nCopy it to /menu/emulators again.";
-        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
-        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "The saves folder could not be created.\n\nThe card may be full.";
-        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs the Expansion Pak.";
+        case CART_LOAD_ERR_EMU_LOAD_FAIL: return "The emulator can't be read from the SD card.\n\nCopy it to /menu/emulators again.";
+        case CART_LOAD_ERR_EMU_ROM_LOAD_FAIL: return "The game can't be read from the SD card.\n\nCopy it to the SD card again.";
+        case CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL: return "The saves folder can't be created.\n\nThe SD card may be full.";
+        case CART_LOAD_ERR_EXP_PAK_NOT_FOUND: return "This needs an Expansion Pak.";
         case CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED: return "Your flashcart can't do this.";
-        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the card.\n\nPick another one in Cheats and mods.";
-        case CART_LOAD_ERR_MOD_FAIL: return "The mod could not be read or is damaged.\n\nCopy it to the card again.";
-        default: return "Unknown error [CART_LOAD]";
+        case CART_LOAD_ERR_MOD_MISSING: return "The chosen mod is not on the SD card.\n\nChoose another one in Cheats and mods.";
+        case CART_LOAD_ERR_MOD_FAIL: return "The mod can't be read or is damaged.\n\nCopy it to the SD card again.";
+        default: return "Something went wrong.";
     }
 }
 
@@ -367,6 +367,8 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
+    // As in begin_start. Making the tables of the disks takes longer than the music that is mixed already.
+    sound_music_fade_out();
     menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {

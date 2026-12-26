@@ -1338,7 +1338,7 @@ static void write_details_text(menu_t *menu) {
     append_detail_section(details, details_size, "Oddities", menu->load.rom_info.metadata.oddities);
     if (menu->load.rom_info.features.controller_pak && menu->load.rom_info.settings.virtual_pak_enabled) {
         append_detail_section(details, details_size, "Virtual pak",
-            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the pak in.");
+            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the Controller Pak in.");
     }
     append_detail_section(details, details_size, "Design quirks", menu->load.rom_info.metadata.design_quirks);
     append_detail_section(details, details_size, "Things to try", menu->load.rom_info.metadata.discovery_prompts);
@@ -1644,7 +1644,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "SDK version: %.1f%c\n"
                 "Clock rate: %.2f MHz\n"
                 "\n"
-                "A: Continue",
+                "A: OK",
                 format_rom_endianness(menu->load.rom_info.endianness),
                 menu->load.rom_info.title,
                 menu->load.rom_info.game_code[0], menu->load.rom_info.game_code[1], menu->load.rom_info.game_code[2], menu->load.rom_info.game_code[3],
