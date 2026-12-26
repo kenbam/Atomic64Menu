@@ -35,6 +35,7 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_REAL_MEMSIZE=1` stores the memory size only when the game's own IPL3 does. Set it for games started with cheats.
 - `RIG_FILL=1` with that fills the upper 4 MB with 0xA5 when a game starts. What is still 0xA5 in a `dump` later is memory the game leaves alone.
 - `RIG_RENDER_THREADS` is 8 by default. It only changes how long a run takes.
+- `RIG_VULKAN` is the Vulkan driver file, set before the command. It is the software renderer by default. A graphics card is faster.
 - `RIG_CONTROLLERS=N` connects N controllers without paks. The script puts the paks in.
 - `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
 - `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.

@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import threading
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAMES = ('.z64', '.n64', '.v64')
@@ -183,7 +184,8 @@ def main():
     else:
         roms = [os.path.join(folder, name) for folder, _, names in os.walk(options.card) for name in names
                 if name.lower().endswith(GAMES) and os.path.relpath(folder, options.card).split(os.sep)[0] not in ('.', 'menu')]
-        jobs = [(f'{i:04d}', rom, None) for i, rom in enumerate(sorted(roms))]
+        # Named after the path, so that games can be added in between.
+        jobs = [(f'{zlib.crc32(os.path.relpath(rom, options.card).encode()):08x}', rom, None) for rom in sorted(roms)]
     done = set()
     if os.path.exists(os.path.join(options.out, 'results.jsonl')):
         with open(os.path.join(options.out, 'results.jsonl')) as f:
