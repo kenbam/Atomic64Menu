@@ -59,6 +59,7 @@ SRCS = \
 	menu/disk_pairing.c \
 	menu/disk_info.c \
 	menu/disk_match.c \
+	menu/disk_pairs.c \
 	menu/fonts.c \
 	menu/hdmi.c \
 	menu/menu.c \
