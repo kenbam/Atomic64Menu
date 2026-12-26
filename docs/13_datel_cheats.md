@@ -22,18 +22,22 @@ Caveats:
 - `DE` codes are ignored.
 - Games made with libdragon are not supported. They start without cheats.
 - Games see 4 MB of memory while cheats are on, because the cheats use the rest. Games that need the Expansion Pak still see all of it.
-- Donkey Kong 64 leaves only 512 bytes free for cheats, enough for about 40 codes. Codes that do not fit are skipped.
+- Donkey Kong 64 leaves only 512 bytes free for cheats, enough for about 40 codes. The Zelda games have room for about 330.
+  The menu does not turn on a cheat that has no space left, and names one that was on before and no longer fits.
 - Codes are made for one version of a game. If a cheat does nothing, or the game crashes, the code is probably for another one.
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.
 
 ### Choosing cheats
 Press `Start` on the page of a game. Turn cheats on and off with `A`, then press `Start` to play.
 The menu remembers the choice in the `.ini` file of the ROM. It never changes the cheat file.
+When a new cheat file has another name for the same cheat, the cheat stays on.
 
 - Cheats that are on come first. Then lives, health, ammo, time, money, unlocks and level select, then the rest from A to Z.
 - What a cheat changes, such as money or open levels, can stay in your save when the game saves. The menu keeps the last 8 versions
   of each save, so you can go back to one from before. See [older saves](./10_getting_started_sd.md#older-saves).
+  That does not cover Controller Paks. For those, [make a backup](./15_controller_paks.md) before you turn on cheats.
 - If the game also has mods, `Left` and `Right` switch between the two lists.
+- "Can't run" marks a cheat that would change memory the cheat engine needs, or has a code type the menu does not know. These are at the end of the list.
 - "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. If one does
   nothing, turn it off and try the other. Better, make a file for your version of the game, see below.
 - Some mods are programs of their own, and cheats for the game would change the wrong memory. The menu notices this when the
@@ -44,6 +48,7 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 
 - A line is an 8 digit address, a space, a 4 digit value, a space, and the name of the cheat.
 - Further codes of the same cheat follow without a name, or repeat the name. An empty line ends a cheat.
+- If one code of a cheat can't be used, such as `8033B1?? 0020`, the menu does not show the cheat.
 - Lines that start with `#`, `;` or `//` are comments.
 - A line that starts with `: ` is off until it is chosen in the menu.
 - Enabler codes, such as the ones with "(M)" or "Must Be On" in their name, are not needed. The menu ignores them.
@@ -56,7 +61,7 @@ Lists on the web often mix the codes for all versions of a game. A code for anot
 cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
 Download that folder as `Cheats` first. The result goes to `out`, with the folders of the card. Copy it over the card if you like it.
 `tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top.
-It replaces the cheats that were turned on, so choose them again.
+A cheat that is on stays on if the new file has the same codes for it.
 
 ### Examples
 These are for the versions named here. For Majoras Mask (USA):
@@ -75,10 +80,10 @@ FF000220 0000
 e.g. For Super Mario 64:
 ```text
 8033B21D 0064 Super mario 64 infinite lives
-80207723 0001 120 stars part 1
-8020770B 00C7 120 stars part 2
-50001101 0000 120 stars part 3
-8020770C 00FF 120 stars part 4
+80207723 0001 120 stars
+8020770B 00C7
+50001101 0000
+8020770C 00FF
 ```
 
 e.g. For Paper Mario

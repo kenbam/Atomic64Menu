@@ -4,6 +4,7 @@
 CHEAT_FILES and REPORT come from make_cheat_files.py. Writes a short list for each game: the ones in best_games.txt as they are
 there, for other games the cheats that people want most. No two cheats of a list write different values to the same place, so check_in_game.py can
 try them all at once. With its results, only games that passed get a file, without the cheats that stopped them.
+It prints the games without a file that have an old list on the card, because that one stays there.
 """
 import argparse
 import csv
@@ -69,6 +70,12 @@ def choose(cheats, names):
     return chosen
 
 
+def passed(cheats, result):
+    """The cheats that were on when the game passed. With other codes a name counts as not tried."""
+    tried = {tuple(map(tuple, cheat['codes'])) for cheat in result['cheats']} if result and result['passed'] else set()
+    return [cheat for cheat in cheats if cheat.key() in tried]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ('cheats', 'report', 'out'):
@@ -82,25 +89,29 @@ def main():
     best = best_games()
     with open(options.report, encoding='utf-8') as f:
         rows = list(csv.DictReader(f, delimiter='\t'))
+    old_stays = []
     for row in rows:
         path, code = os.path.join(options.cheats, row['ROM'] + '.datel.txt'), row['check code']
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding='utf-8') as f:
-            cheats = read_list(f.read())
+        cheats = []
+        if os.path.exists(path):
+            with open(path, encoding='utf-8') as f:
+                cheats = read_list(f.read())
         chosen = choose(cheats, best.get(code))
         missing = {new for _, new in best.get(code, [])} - {cheat.name for cheat in chosen}
-        if missing:
+        if cheats and missing:
             print(f'{row["ROM"]}: no {sorted(missing)}')
         if options.results:
-            result = results.get(code)
-            tried = result['cheats'] if result and result['passed'] else []
-            chosen = [cheat for cheat in chosen if cheat.name in tried]
+            chosen = passed(chosen, results.get(code))
         if chosen:
             out = os.path.join(options.out, row['ROM'] + '.datel.txt')
             os.makedirs(os.path.dirname(out), exist_ok=True)
             with open(out, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(write_list(chosen))
+        elif int(row['before']):
+            result = results.get(code)
+            old_stays.append(f'{row["ROM"]} ({"not tested" if cheats and not result else "failed" if cheats else "no cheats for this version"})')
+    if old_stays:
+        print('These keep the old list that is on the card:', *old_stays, sep='\n  ')
 
 
 if __name__ == '__main__':

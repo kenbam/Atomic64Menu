@@ -941,7 +941,6 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->boot_override.save = false;
     rom_info->boot_override.tv = false;
     rom_info->settings.cheats_enabled = false;
-    rom_info->settings.cheats_on = 0;
     rom_info->settings.mod[0] = '\0';
     rom_info->settings.virtual_pak_enabled = false;
     rom_info->settings.virtual_pak_slot = 1;
@@ -957,7 +956,6 @@ void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = mini_get_bool(rom_config_ini, NULL, "cheats_enabled", false);
-        rom_info->settings.cheats_on = mini_get_int(rom_config_ini, "cheats", "chosen", -1);
         snprintf(rom_info->settings.mod, sizeof(rom_info->settings.mod), "%s", mini_get_string(rom_config_ini, NULL, "mod", ""));
         rom_info->settings.virtual_pak_enabled = mini_get_bool(rom_config_ini, NULL, "virtual_pak_enabled", rom_info->settings.virtual_pak_enabled);
         int virtual_pak_slot = mini_get_int(rom_config_ini, NULL, "virtual_pak_slot", rom_info->settings.virtual_pak_slot);

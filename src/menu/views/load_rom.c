@@ -130,7 +130,7 @@ static char cached_save_problem_buf[96];
 static char cached_save_modified_buf[32];
 static path_t *manual = NULL;       // Of this game, or NULL
 static game_save_t game_save;       // Set when the options open
-static bool cached_has_cheats = false;      // There is a file with cheats
+static int cached_cheats_on = 0;            // How many cheats the game starts with
 
 static void open_page (menu_t *menu);
 static void refresh_display_cache(menu_t *menu);
@@ -892,16 +892,10 @@ static void button_open (menu_t *menu, void *arg) {
     set_menu_next_mode(menu, arg);
 }
 
-/** How many cheats the game starts with, -1 if that is unknown. */
-static int count_cheats (menu_t *menu) {
-    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
-    return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
-}
-
 /** The disk of a game can be found while the page is open. */
 static void update_buttons (menu_t *menu) {
     static char start[48];
-    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
+    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], cached_cheats_on);
     buttons.count = 0;
     add_button(start, button_play, NULL);
     add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
@@ -1200,9 +1194,7 @@ void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats)
     size_t used = snprintf(out, size, "Play%s", mod ? " with mod" : "");
     // The buttons of a look have less room.
     const char *before = !mod ? " with" : look_is_active() ? "," : " and";
-    if (cheats < 0) {
-        snprintf(out + used, size - used, "%s cheats", before);
-    } else if (cheats > 0) {
+    if (cheats > 0) {
         snprintf(out + used, size - used, "%s %d cheat%s", before, cheats, cheats == 1 ? "" : "s");
     }
 }
@@ -1499,13 +1491,34 @@ static bool mod_is_rebuilt (menu_t *menu) {
     return mod[0] && rom_mod_is_rebuilt(menu->storage_prefix, menu->load.rom_info.check_code, mod, path_get(menu->load.rom_path));
 }
 
-static void refresh_cheats_info (menu_t *menu) {
-    cached_has_cheats = false;
-    if (menu->load.rom_info.settings.cheats_enabled) {
-        path_t *path = path_clone(menu->load.rom_path);
-        path_ext_replace(path, "datel.txt");
-        cached_has_cheats = !mod_is_rebuilt(menu) && file_exists(path_get(path));
+/** The cheats for the next start, with the choice of the user. NULL if the game starts without. */
+static cheat_list_t *load_cheats (menu_t *menu) {
+    // The cheat engine lives in the memory of the Expansion Pak.
+    if (!is_memory_expanded() || !menu->load.rom_info.settings.cheats_enabled || mod_is_rebuilt(menu)) {
+        return NULL;
+    }
+    path_t *path = path_clone(menu->load.rom_path);
+    path_ext_replace(path, "datel.txt");
+    cheat_list_t *cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code);
+    path_free(path);
+    if (cheats) {
+        path = path_clone(menu->load.rom_path);
+        path_ext_replace(path, "ini");
+        cheat_list_load_choice(cheats, path_get(path));
         path_free(path);
+    }
+    return cheats;
+}
+
+/** The files can have changed since the choice, so that it has fewer cheats or none. */
+static void refresh_cheats_info (menu_t *menu) {
+    cached_cheats_on = 0;
+    cheat_list_t *cheats = load_cheats(menu);
+    if (cheats) {
+        for (int i = 0; i < cheats->count; i++) {
+            cached_cheats_on += cheats->cheats[i].on;
+        }
+        cheat_list_free(cheats);
     }
 }
 
@@ -1653,7 +1666,7 @@ static void draw_buttons (menu_t *menu) {
 
 static void draw_actions (menu_t *menu) {
     char start[48];
-    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
+    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], cached_cheats_on);
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: %s\nB: Back%s\n", start, manual ? " | L: Manual" : "");
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
@@ -1849,22 +1862,9 @@ static void load (menu_t *menu) {
         default: menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH; break;
     }
 
-    // The cheat engine lives in the memory of the Expansion Pak.
-    menu->boot_params->cheat_list = NULL;
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled && !mod_is_rebuilt(menu)) {
-        path_t *path = path_clone(menu->load.rom_path);
-        path_ext_replace(path, "datel.txt");
-        cheat_list_t *cheats = cheat_list_load(path_get(path));
-        path_free(path);
-        if (cheats) {
-            path = path_clone(menu->load.rom_path);
-            path_ext_replace(path, "ini");
-            cheat_list_load_choice(cheats, path_get(path));
-            path_free(path);
-            menu->boot_params->cheat_list = cheat_list_build(cheats);
-            cheat_list_free(cheats);
-        }
-    }
+    cheat_list_t *cheats = load_cheats(menu);
+    menu->boot_params->cheat_list = cheats ? cheat_list_build(cheats) : NULL;
+    cheat_list_free(cheats);
 }
 
 static void close_page (void) {

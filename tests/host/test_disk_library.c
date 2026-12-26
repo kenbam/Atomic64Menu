@@ -8,6 +8,8 @@ static unsigned long long fake_time;
 #include "menu/path.c"
 #include "utils/fs.c"
 
+void sound_fill(void) {}
+
 static int files_opened;
 
 /** The test files start with the ID, and the region or the version. */
