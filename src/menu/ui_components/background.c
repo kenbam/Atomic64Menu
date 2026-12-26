@@ -849,6 +849,7 @@ void ui_components_background_hide(void) {
         finish_main_save();
         io_cancel();
         set_image(NULL, false, false);
+        background->load_failed = false;
     }
 }
 

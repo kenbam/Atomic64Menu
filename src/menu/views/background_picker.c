@@ -228,7 +228,7 @@ void view_background_picker_display (menu_t *menu, surface_t *display) {
     process(menu);
     if (menu->next_mode == MENU_MODE_BACKGROUND_PICKER) {
         load_picture(menu);
-        if (selected == shown && ui_components_background_load_failed()) {
+        if (selected > 0 && selected == shown && ui_components_background_load_failed()) {
             problem = "Can't be read";
             take_when_shown = false;
         }
