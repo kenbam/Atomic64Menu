@@ -98,23 +98,40 @@ static void read_names (menu_t *menu) {
     }
 }
 
+/** What was there before is better than an empty screen. */
+static void show_problem (const char *text) {
+    problem = text;
+    take_when_shown = false;
+    if (!is_own(selected)) {
+        ui_components_background_reload_cache();
+    }
+}
+
+/** Try again after this frame, which is when a picture is freed. */
+static void try_again (void) {
+    shown = -1;
+    selected_at = ui_clock_ticks();
+}
+
 static void picture_decoded (png_err_t err, surface_t *image, void *data) {
     decoding = false;
     if (err == PNG_OK) {
         ui_components_background_replace_image_temporary(image);
         return;
     }
-    if (err == PNG_ERR_OUT_OF_MEM && (look_make_room() || !made_room)) {
+    if (err == PNG_ERR_OUT_OF_MEM && !made_room) {
         ui_components_background_hide();
         made_room = true;
-        shown = -1;
-        selected_at = ui_clock_ticks();     // The picture is freed after this frame
+        try_again();
         return;
     }
-    problem = err == PNG_ERR_OUT_OF_MEM ? (is_memory_expanded() ? "Not enough memory" : "Needs Expansion Pak")
+    if (err == PNG_ERR_OUT_OF_MEM && look_make_room()) {
+        try_again();
+        return;
+    }
+    show_problem(err == PNG_ERR_OUT_OF_MEM ? (is_memory_expanded() ? "Not enough memory" : "Needs Expansion Pak")
         : err == PNG_ERR_READ ? "Can't be read"
-        : "Not a PNG of 640x480";
-    take_when_shown = false;
+        : "Not a PNG of 640x480");
 }
 
 /** Show the selected picture, once the cursor rests. */
@@ -142,9 +159,12 @@ static void load_picture (menu_t *menu) {
     }
     path_t *path = get_path(menu, names[selected - first_picture()]);
     bool loads = ui_components_background_load_temporary_cached(path_get(path));
-    if (!loads && is_kept(path_get(path))) {
-        problem = is_memory_expanded() ? "Can't be read" : "Needs Expansion Pak";
-        take_when_shown = false;
+    if (!loads && is_kept(path_get(path)) && !made_room) {
+        ui_components_background_hide();
+        made_room = true;
+        try_again();
+    } else if (!loads && is_kept(path_get(path))) {
+        show_problem(is_memory_expanded() ? "Can't be read" : "Needs Expansion Pak");
     } else if (!loads) {
         png_err_t err = png_decoder_start(path_get(path), DISPLAY_WIDTH, DISPLAY_HEIGHT, picture_decoded, NULL);
         decoding = err == PNG_OK;
@@ -280,6 +300,7 @@ static void draw (surface_t *d) {
 void view_background_picker_init (menu_t *menu) {
     count = 0;
     selected = 0;
+    canvas_lend_to_pictures(true);
     decoding = false;
     take_when_shown = false;
     made_room = false;
@@ -310,8 +331,7 @@ void view_background_picker_display (menu_t *menu, surface_t *display) {
         load_picture(menu);
         bool is_lost = is_own(selected) && !ui_components_background_is_busy() && !ui_components_background_has_image();
         if (selected > 0 && selected == shown && !problem && (is_lost || ui_components_background_load_failed())) {
-            problem = is_memory_expanded() ? "Can't be read" : "Needs Expansion Pak";
-            take_when_shown = false;
+            show_problem(is_memory_expanded() ? "Can't be read" : "Needs Expansion Pak");
         }
         if (take_when_shown && selected == shown && !decoding && !ui_components_background_is_busy()) {
             take(menu);
@@ -322,6 +342,7 @@ void view_background_picker_display (menu_t *menu, surface_t *display) {
 
 void view_background_picker_deinit (menu_t *menu) {
     stop_loading();
+    canvas_lend_to_pictures(false);
     for (int i = 0; i < count; i++) {
         free(names[i]);
     }
