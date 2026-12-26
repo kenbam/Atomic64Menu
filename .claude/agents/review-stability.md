@@ -79,3 +79,4 @@ with the code, with file and line, and the input or timing that triggers them.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.
+`tests/host/run.sh --list` prints the parts it can run alone. A file that `test_save_history_cuts.c` starts to include has to be added there.
