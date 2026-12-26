@@ -565,6 +565,7 @@ static void draw (menu_t *menu, surface_t *display) {
     if (look_is_screen(LOOK_DISCOVER)) {
         draw_look(menu);
         draw_actions();
+        ui_components_actions_bar_note_draw();
         start_menu_draw();
         canvas_show();
         return;

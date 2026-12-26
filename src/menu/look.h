@@ -120,6 +120,8 @@ bool look_has_selection (void);         /**< Or rows are marked with a plain col
 /** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
+/** @brief Instead of the clock or the position in a list. */
+void look_draw_note (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
 void look_draw_letter (char letter);
 

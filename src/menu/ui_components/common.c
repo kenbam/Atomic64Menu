@@ -847,24 +847,38 @@ static uint32_t note_until;
 
 void ui_components_actions_bar_set_note (const char *text) {
     snprintf(note, sizeof(note), "%s", text);
-    note_until = ui_clock_ticks() + NOTE_TICKS;
+    note_until = 0;
+}
+
+/** Its time begins when it is drawn first. */
+static bool has_note (void) {
+    if (note[0] && note_until == 0) {
+        note_until = ui_clock_ticks() + NOTE_TICKS;
+    }
+    return note[0] && ui_clock_ticks() < note_until;
+}
+
+void ui_components_actions_bar_note_draw (void) {
+    if (look_is_active() && has_note()) {
+        look_draw_note(note);
+    }
 }
 
 void ui_components_actions_bar_clock_draw (time_t now) {
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    bool has_note = note[0] && ui_clock_ticks() < note_until;
-    if (!local && !has_note) {
+    bool is_note = has_note();
+    if (!local && !is_note) {
         return;
     }
     char text[32];
-    if (has_note) {
+    if (is_note) {
         snprintf(text, sizeof(text), "%s", note);
     } else {
         time_text_date(local, false, text, sizeof(text));
     }
     int longest = MAX(second_line_chars[0], second_line_chars[1]);
     if (look_is_active()) {
-        look_draw_status(text);
+        is_note ? look_draw_note(text) : look_draw_status(text);
     } else if ((2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
