@@ -41,6 +41,8 @@ built from latest commit on main branch.
 	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
 	- An `.ips` file next to its game can be used from the menu.
 	- After a read error the game can be tried again right away.
+	- If the SD card is missing or stops working, the menu says so and what to do, and goes on by itself if the card works again.
+	- The menu says when settings, history or playtime can't be read and so aren't saved. The time of the last game is kept until they can.
 	- 64DD disks start without pairing them with a game by hand, and the start is about 0.3 seconds faster per disk.
 
 - **3D**

@@ -1,4 +1,14 @@
+#include <libdragon.h>
+
+#include "flashcart/sector_cache.h"
+#include "../browser_history.h"
+#include "../menu.h"
 #include "views.h"
+
+#define CHECK_MS (1000)
+
+static uint32_t checked_at;
+static bool can_go_on;      // The menu had started, so it can go on if the card works again
 
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -23,9 +33,22 @@ static void draw (menu_t *menu, surface_t *d) {
 
 
 void view_fault_init (menu_t *menu) {
-    // Nothing to initialize (yet)
+    can_go_on = menu->mode != MENU_MODE_NONE && menu->flashcart_err == FLASHCART_ERR_SD_CARD && !menu_state_is_unreadable();
+    checked_at = TICKS_READ();
+    if (can_go_on) {
+        browser_history_clear();
+        ui_components_cover_move_stop();
+        flashcart_launch_failed();      // If the card stopped while a game was loaded
+    }
 }
 
 void view_fault_display (menu_t *menu, surface_t *display) {
+    if (can_go_on && TICKS_SINCE(checked_at) > TICKS_FROM_MS(CHECK_MS)) {
+        if (sector_cache_card_answers()) {
+            menu->flashcart_err = FLASHCART_OK;
+            menu->next_mode = menu->tab;
+        }
+        checked_at = TICKS_READ();
+    }
     draw(menu, display);
 }

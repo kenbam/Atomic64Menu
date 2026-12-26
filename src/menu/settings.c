@@ -73,6 +73,10 @@ static uint64_t last_change_us;
 /** The file is there but could not be read, so it must not be replaced with defaults. */
 static bool load_failed = false;
 
+bool settings_is_unreadable (void) {
+    return load_failed;
+}
+
 void settings_set_string (char **setting, const char *value) {
     char *copy = strdup(value);
     if (copy) {

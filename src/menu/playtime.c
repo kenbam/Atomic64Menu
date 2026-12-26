@@ -254,6 +254,10 @@ static uint64_t parse_seconds(const char *value) {
 /** The file could not be read completely, so it must not be replaced with what was. */
 static bool load_failed = false;
 
+bool playtime_is_unreadable (void) {
+    return load_failed;
+}
+
 // The file is read line by line because mini.c searches all earlier keys for every key it adds.
 static void playtime_parse_line(playtime_db_t *db, char *line) {
     line[strcspn(line, "\r\n")] = '\0';

@@ -46,6 +46,12 @@ extern sector_cache_times_t sector_cache_times;
  */
 void sector_cache_on_access (void (*step) (void));
 
+/** @brief Read the first sector from the card itself. Returns whether that worked. */
+bool sector_cache_card_answers (void);
+
+/** @brief Whether the card stopped working. Only reads from it if something has failed since the last call. */
+bool sector_cache_card_is_dead (void);
+
 #ifdef FEATURE_PERF_TRACE
 /** @brief Whether tools/console marked the menu, so that it drops all writes and a test can't change the owner's card. */
 bool sector_cache_is_read_only (void);

@@ -80,6 +80,10 @@ void bookkeeping_ini_load_list(bookkeeping_item_t *list, uint16_t count, mini_t 
 /** The file is there but could not be read, so it must not be replaced with an empty list. */
 static bool load_failed = false;
 
+bool bookkeeping_is_unreadable (void) {
+    return load_failed;
+}
+
 /**
  * @brief Load the bookkeeping history and favorites from the history file.
  * 

@@ -273,5 +273,20 @@ int main (void) {
         assert(__wrap_disk_read(0, buffer, 200, count) == RES_ERROR);
         fail_until_wait = 0;
     }
+
+    // A bad sector is not a dead card. What the cache still has doesn't hide one.
+    assert(!sector_cache_card_is_dead());
+    assert(__wrap_disk_read(0, buffer, BAD_SECTOR, 1) == RES_ERROR && !sector_cache_card_is_dead());
+    assert(__wrap_disk_read(0, buffer, 0, 1) == RES_OK);
+    fail_until_wait = 1000;
+    commands = 0;
+    assert(!sector_cache_card_is_dead() && commands == 0);
+    assert(__wrap_disk_read(0, buffer, 0, 1) == RES_OK);
+    assert(__wrap_disk_read(0, buffer, 900, 1) == RES_ERROR && sector_cache_card_is_dead());
+    assert(!sector_cache_card_answers());
+    fail_until_wait = 0;
+    fail_writes = true;
+    assert(__wrap_disk_write(0, buffer, 900, 1) == RES_ERROR && !sector_cache_card_is_dead());
+    assert(sector_cache_card_answers());
     return 0;
 }

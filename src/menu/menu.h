@@ -26,6 +26,9 @@ void menu_apply_settings(menu_t *menu);
 /** @brief True for the screens with the row of tabs. */
 bool menu_is_tab(menu_mode_t mode);
 
+/** @brief Whether the settings, history or playtime could not be read, so that the menu doesn't save them. */
+bool menu_state_is_unreadable(void);
+
 /** @brief False if this frame already did a lot. What can wait, like preparing the next page, is for another frame then. */
 bool menu_frame_has_time(void);
 

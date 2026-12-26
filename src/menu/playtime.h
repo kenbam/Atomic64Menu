@@ -42,6 +42,9 @@ typedef struct {
 
 void playtime_init(char *path);
 void playtime_load(playtime_db_t *db);
+
+/** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
+bool playtime_is_unreadable (void);
 bool playtime_save(playtime_db_t *db);
 void playtime_save_if_dirty(playtime_db_t *db);
 

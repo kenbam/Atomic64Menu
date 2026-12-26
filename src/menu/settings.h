@@ -154,6 +154,9 @@ typedef struct {
 void settings_init (char *path);
 /** @brief The settings to load */
 void settings_load (settings_t *settings);
+
+/** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
+bool settings_is_unreadable (void);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
 /** @brief Save a second after the last change or button, 5 seconds after the change at the latest. A scrolling list stops for about 100 ms. */

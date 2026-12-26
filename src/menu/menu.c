@@ -17,6 +17,7 @@
 #include "disk_pairs.h"
 #include "flashcart/flashcart.h"
 #include "flashcart/rom_preload.h"
+#include "flashcart/sector_cache.h"
 #include "fonts.h"
 #include "hdmi.h"
 #include "library_index.h"
@@ -66,6 +67,7 @@ extern int __boot_tvtype;
 
 static bool interlaced = true;
 static bool look_failed = false;
+static bool told_unreadable = false;
 
 #ifdef TEST_LOOK_SWITCHES
 /** For tests: switch the look every few frames. The page of a game keeps its text, so nothing can switch while it is open or read ahead. */
@@ -339,6 +341,10 @@ static view_t *menu_get_view (menu_mode_t id) {
     return NULL;
 }
 
+bool menu_state_is_unreadable (void) {
+    return settings_is_unreadable() || bookkeeping_is_unreadable() || playtime_is_unreadable();
+}
+
 bool menu_is_tab (menu_mode_t mode) {
     return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY || mode == MENU_MODE_FAVORITE
         || mode == MENU_MODE_PLAYTIME || mode == MENU_MODE_DISCOVER;
@@ -439,6 +445,16 @@ void menu_run (boot_params_t *boot_params) {
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
 
+        if (menu->mode != MENU_MODE_FAULT && sector_cache_card_is_dead()) {
+            // Views only know that their own file failed. This tells what to do.
+            sound_play_effect(SFX_ERROR);
+            menu->flashcart_err = FLASHCART_ERR_SD_CARD;
+            menu->next_mode = MENU_MODE_FAULT;
+        }
+        if (!told_unreadable && menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_state_is_unreadable()) {
+            told_unreadable = true;
+            menu_show_error(menu, "Your settings, history, favorites or playtime can't be read from the SD card.\n\nThe menu leaves these files as they are, so nothing new is saved. Turn the N64 off and on to try again.");
+        }
         if (look_failed && menu->mode == MENU_MODE_BROWSER) {
             look_failed = false;
             menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");

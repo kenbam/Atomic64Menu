@@ -56,6 +56,8 @@ static uint8_t *more_line_data = NULL;  // For the lines after that, with an Exp
 static int line_count = LINE_COUNT_4MB;
 static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
+static bool access_failed = false;  // Since the last sector_cache_card_is_dead()
+static BYTE failed_drive = 0;
 static int recent_line = 0;
 static int copying_line = -1;       // The DMA into it may still run
 static LBA_t expected_line = 0;     // Comes next if a file or directory is read in order
@@ -295,6 +297,13 @@ static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count)
     return RES_OK;
 }
 
+static void note_result (BYTE drive, DRESULT result) {
+    if (result != RES_OK) {
+        access_failed = true;
+        failed_drive = drive;
+    }
+}
+
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     DRESULT result = read_sectors(drive, buffer, sector, count);
     // Neither the SC64 nor libcart tries again after a CRC error.
@@ -302,10 +311,31 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
         wait_ms(RETRY_DELAY_MS);
         result = read_sectors(drive, buffer, sector, count);
     }
+    note_result(drive, result);
     if (on_access) {
         on_access();
     }
     return result;
+}
+
+bool sector_cache_card_answers (void) {
+    for (int i = 0; i < READ_ATTEMPTS; i++) {
+        if (i > 0) {
+            wait_ms(RETRY_DELAY_MS);
+        }
+        if (card_read(failed_drive, command_data, 0, 1) == RES_OK) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool sector_cache_card_is_dead (void) {
+    if (!access_failed) {
+        return false;
+    }
+    access_failed = false;
+    return !sector_cache_card_answers();
 }
 
 #ifdef FEATURE_PERF_TRACE
@@ -327,6 +357,7 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
     background_read_make_way();
     background_load_card_written(sector, count);
     DRESULT result = write_sectors(drive, buffer, sector, count);
+    note_result(drive, result);
 
     for (int i = 0; i < BLOCK_COUNT; i++) {
         if (blocks[i].drive == drive && blocks[i].first < sector + count && sector < blocks[i].first + BLOCK_SECTORS) {

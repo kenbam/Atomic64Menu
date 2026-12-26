@@ -48,6 +48,9 @@ void bookkeeping_init(char *path);
  */
 void bookkeeping_load(bookkeeping_t *history);
 
+/** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
+bool bookkeeping_is_unreadable (void);
+
 /**
  * @brief Save ROM bookkeeping.
  * 
