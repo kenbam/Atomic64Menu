@@ -21,11 +21,31 @@ static bool fail_writes = false;
 #define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
 
 #define FLASHCART_UTILS_H__
-static void pi_dma_read_data (void *src, void *dst, size_t length) {
-    memcpy(dst, src, length);
-}
+// A DMA only arrives when somebody waits for it.
+static struct {
+    const void *source;
+    void *target;
+    size_t length;
+} dma;
 
 static void dma_wait (void) {
+    if (dma.length > 0) {
+        memcpy(dma.target, dma.source, dma.length);
+        dma.length = 0;
+    }
+}
+
+static void pi_dma_read_data_start (void *src, void *dst, size_t length) {
+    dma_wait();
+    memset(dst, 0xDD, length);
+    dma.source = src;
+    dma.target = dst;
+    dma.length = length;
+}
+
+static void pi_dma_read_data (void *src, void *dst, size_t length) {
+    pi_dma_read_data_start(src, dst, length);
+    dma_wait();
 }
 
 static bool is_memory_expanded (void) {
@@ -39,6 +59,7 @@ DSTATUS __real_disk_initialize (BYTE drive) {
 }
 
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    assert(dma.length == 0);
     commands++;
     if (sector + count > CARD_SECTORS || (sector <= BAD_SECTOR && BAD_SECTOR < sector + count)) {
         memset(buffer, 0xEE, SECTOR);
@@ -49,6 +70,7 @@ DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 }
 
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+    assert(dma.length == 0);
     if (sector + count > CARD_SECTORS) {
         return RES_ERROR;
     }
@@ -86,11 +108,20 @@ int main (void) {
 
         if (rand() % 1000 == 0) {
             // A game may have been loaded there in the meantime.
+            sector_cache_use_cart_memory(NULL);
             memset(cartridge, 0xAA, sizeof(cartridge));
             sector_cache_use_cart_memory((rand() % 4) ? cartridge : NULL);
         }
         if (rand() % 20 == 0) {
             count = 1 + rand() % 200;
+        }
+        if (rand() % 50 == 0) {
+            // In order, like a directory
+            for (UINT j = 0; j < count + 30; j++) {
+                DRESULT result = __wrap_disk_read(0, buffer, sector + j, 1);
+                assert((result == RES_OK) == readable(sector + j, 1));
+                assert(result != RES_OK || memcmp(buffer, card[sector + j], SECTOR) == 0);
+            }
         }
         uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer;
         DRESULT result = __wrap_disk_read(0, target, sector, count);
