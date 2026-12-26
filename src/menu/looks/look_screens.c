@@ -15,7 +15,6 @@
 #include "utils/utils.h"
 
 #define ROW_PICTURES    (20)
-#define NEW_ROWS_MAX    (4)         // Pictures of rows made in a frame, at about 1.6 ms each
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
@@ -403,7 +402,7 @@ static void find_gap (row_picture_t *it, const look_row_t *row, const list_row_t
     }
 }
 
-/** Returns false if it has to be drawn the normal way. After a jump, some rows only show a frame or two later. */
+/** Returns false if it has to be drawn the normal way, also because there are many new ones after a jump. */
 static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     if (!look_active->row_ground.a) {
         return false;
@@ -431,8 +430,8 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         if (it->used == row_frame) {
             return false;
         }
-        if (it->picture.buffer && it->key != key && new_rows++ >= NEW_ROWS_MAX) {
-            return true;
+        if (it->picture.buffer && it->key != key && ++new_rows > look_active->new_rows) {
+            return false;
         }
         if (!it->picture.buffer || !canvas_begin_picture(&it->picture)) {
             return false;
@@ -594,7 +593,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         make_row_pictures(list->w, height);
     }
     // The first frame of a list has the whole screen to draw.
-    new_rows = frames_without_list > 1 ? NEW_ROWS_MAX : 0;
+    new_rows = frames_without_list > 1 ? look->new_rows : 0;
     frames_without_list = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
