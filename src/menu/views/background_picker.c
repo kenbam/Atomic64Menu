@@ -112,6 +112,7 @@ static void picture_decoded (png_err_t err, surface_t *image, void *data) {
         return;
     }
     problem = err == PNG_ERR_OUT_OF_MEM ? (is_memory_expanded() ? "Not enough memory" : "Needs Expansion Pak")
+        : err == PNG_ERR_READ ? "Can't be read"
         : "Not a PNG of 640x480";
     take_when_shown = false;
 }

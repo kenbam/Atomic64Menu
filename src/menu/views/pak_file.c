@@ -10,6 +10,7 @@
 
 #include "../pak_backup.h"
 #include "../pak_file_name.h"
+#include "../pad.h"
 #include "../screensaver.h"
 #include "../sound.h"
 #include "pak_file.h"
@@ -227,6 +228,7 @@ void view_pak_file_display (menu_t *menu, surface_t *display) {
     draw(display);
     if (running) {
         run(menu);
+        pad_forget();
         running = false;
     }
 }

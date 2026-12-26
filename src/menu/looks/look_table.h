@@ -60,6 +60,7 @@ typedef struct {
     float turn;             /**< 1 when the selection has just changed, then to 0 */
     float kick;             /**< Up or down with the movement of the list */
     bool is_folder;
+    const char *inside;     /**< Of a folder: "12 games", or empty */
     const surface_t *pile[LOOK_PILE];   /**< Covers of games in the folder */
 } look_art_t;
 
@@ -113,6 +114,10 @@ typedef struct {
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */
+    /** A note in its own place, which comes out and goes back in as `out` goes from 0 to 1. Default: at the end of the controls */
+    void (*slip) (const char *text, float out);
+    int16_t slip_height;                /**< Of list_about, for no text behind it */
+    void (*empty) (const char *text, const char *advice);   /**< A list without rows. Default: the text in its middle */
     void (*letter) (char letter);                           /**< While scrolling fast */
 
     /* Places */

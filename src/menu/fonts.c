@@ -297,7 +297,11 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
         look_font_count = i + 1;
     }
     for (int style = 0; style < color_count; style++) {
-        rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){ .color = colors[style] }));
+        // Dark text is on something bright, where the black edge of this font would fill the letters.
+        bool is_dark = colors[style].r + colors[style].g + colors[style].b < 384;
+        rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){
+            .color = colors[style], .outline_color = is_dark ? RGBA32(0xF6, 0xEC, 0xCE, 0xFF) : RGBA32(0, 0, 0, 0xFF),
+        }));
     }
     measure(FNT_LOOK, &look_ascent, &look_height, &look_line_height);
     int pitch;

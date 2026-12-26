@@ -71,7 +71,7 @@ void look_begin_screen (look_screen_t screen);
 int look_page_style (int style);
 
 /** @brief The selected entry of the next list is this folder. */
-void look_set_folder (const char *directory, const char *name);
+void look_set_folder (const char *directory, const char *name, int count);
 
 /** @brief The song that plays, between the title and the bar with the time. Returns false if the look has nothing for it. */
 bool look_draw_music (const char *name, float progress, bool is_playing);
@@ -103,9 +103,10 @@ typedef struct {
     int game;               /**< In the library, or -1 */
     const char *title;
     const char *played;     /**< "Played 3d ago, 12 h" */
-    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time */
+    const char *sessions;   /**< The last ones, in lines with a date, a tab and the time. NULL if they aren't known */
     bool is_favorite;
     const char *chosen;     /**< "Virtual pak 2" */
+    const char *genre, *text;   /**< For what is not in the library, can be NULL */
     const surface_t *art;   /**< NULL for the cover from the library */
     bool is_photo;          /**< The art is not the front of the box */
     const char *const *buttons;
@@ -132,6 +133,8 @@ void look_draw_status (const char *text);
 /** @brief Instead of the clock or the position in a list. */
 void look_draw_note (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
+/** @brief In place of the list when there is nothing in it. What to do about it comes after an empty line. */
+void look_draw_empty (const char *text);
 void look_draw_letter (char letter);
 
 #endif /* LOOK_H__ */
