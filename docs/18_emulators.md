@@ -13,7 +13,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 
 The [setup tool](./10_getting_started_sd.md) asks for the emulators when it finds games for them on the card. `--emulators yes` gets them without asking. An emulator that you put on the card yourself stays. To change to the one of the tool, delete yours and run the tool with `--emulators yes`. Your saves work in both.
 
-Without the tool, unpack `emulators.zip` from the [releases](https://github.com/kenbam/N64FlashcartMenu/releases) and copy the folder `menu` in it to the card. All emulators are in `/menu/emulators`. `credits.txt` there says who made them, which version it is, and where the source is.
+Without the tool, unpack `emulators.zip` from the [releases](https://github.com/kenbam/N64FlashcartMenu/releases) and copy the folder `menu` in it to the card. All emulators are in `/menu/emulators`. `credits.txt` there says who made them, which version it is, and where the source is. If a file is missing, the page of the game says which one and where it goes.
 
 Why the last two are missing in the download: every gb64 contains parts of Nintendo's development kit, and one part of smsPlus64 has a license that does not go together with the rest.
 

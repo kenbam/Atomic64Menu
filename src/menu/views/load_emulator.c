@@ -22,6 +22,7 @@ static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool has_older_saves;
 static char played[96];
+static char problem[160];               // What is missing, empty if the game can start
 static component_boxart_t *boxart;
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
@@ -83,7 +84,9 @@ static void process (menu_t *menu) {
         return;
     }
 
-    if (menu->actions.enter) {
+    if (menu->actions.enter && problem[0]) {
+        sound_play_effect(SFX_ERROR);
+    } else if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
@@ -111,8 +114,8 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "%s game\n\n%s%s",
-            format_emulator_name(emu_type), played,
+            "%s game\n\n^%02X%s%s^%02X%s%s",
+            format_emulator_name(emu_type), STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT, played,
             favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : ""
         );
         if (boxart) {
@@ -122,8 +125,9 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Play\n"
-            "B: Back"
+            "^%02XA: Play\n"
+            "^%02XB: Back",
+            problem[0] ? STL_GRAY : STL_DEFAULT, STL_DEFAULT
         );
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
         ui_components_context_menu_draw(&options_menu);
@@ -185,6 +189,7 @@ void view_load_emulator_init (menu_t *menu) {
     options_menu.row_selected = -1;
     menu->load_pending.emulator_file = false;
     has_older_saves = false;
+    problem[0] = '\0';
 
     char *path = path_get(menu->load.emulated_path);
 
@@ -211,6 +216,7 @@ void view_load_emulator_init (menu_t *menu) {
 
     game_name_from_file(file_basename(path), title, sizeof(title));
     write_played(menu, path);
+    cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
 
     save_history_t history;
     boxart = ui_components_boxart_init_file(menu->storage_prefix, path, BOXART_PLACES);
