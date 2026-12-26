@@ -85,7 +85,7 @@ static void draw (surface_t *d) {
     rdpq_attach(d, NULL);
     ui_components_background_draw();
     ui_components_layout_draw();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "RESTORE FROM THE SD CARD\n");
+    ui_components_title_draw("Restore from the SD card");
     if (count > 0) {
         pak_ui_list_draw(count, selected, row);
     } else {
