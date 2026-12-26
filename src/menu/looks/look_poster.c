@@ -289,7 +289,7 @@ static void panel (area_t a, look_panel_t kind) {
 
 static void tab (area_t a, bool selected) {
     if (selected) {
-        look_rect((area_t) { a.x0, a.y1, a.x1, a.y1 + 3 }, get_ink(a.y1));
+        look_rect((area_t) { a.x0, a.y1 - 4, a.x1, a.y1 - 1 }, get_ink(a.y1));
     }
 }
 
@@ -389,7 +389,9 @@ static void head (const char *text) {
     if (block && block->count == 1 && block->height > 15) {
         poster_block(block, x, 44 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0));
     } else {
-        look_text(&look_poster.tab_text, AUTO, x, 42, width, text);
+        type_t type = look_poster.tab_text;
+        type.align = ALIGN_LEFT;
+        look_text(&type, AUTO, x, 42, width, text);
     }
 }
 
