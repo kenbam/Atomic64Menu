@@ -12,9 +12,10 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one.
-- **Copy mode.** After `rdpq_set_mode_copy`, a rectangle that begins left of the scissor can stop the RDP of a console until it is
-  switched off, and the emulator shows nothing wrong. A `canvas_custom` function gets the part of its area to draw and has to cut what it copies to that part, or draw with
-  `canvas_image`, which does. The build with `RDP_CHECK=1` finds it, see the skill `emulator-test`.
+- **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
+  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
+  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+- **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.

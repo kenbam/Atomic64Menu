@@ -562,9 +562,9 @@ typedef struct {
 
 static void draw_page (const void *arg, const area_t *part) {
     page_t it = *(const page_t *)arg;
-    // Copy mode can't scale, and it hangs the RDP when the scissor cuts off the left side.
+    // Copy mode can't scale, and it needs a page that begins in the part.
     if (it.scale == 1.0f && part->x0 <= (int)it.x) {
-        rdpq_set_mode_copy(false);
+        canvas_set_copy_mode(part, false);
     } else {
         rdpq_set_mode_standard();
         if (it.scale != 1.0f) {

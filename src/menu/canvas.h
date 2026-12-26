@@ -102,6 +102,13 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
 typedef void canvas_draw_t (const void *data, const area_t *clip);
 void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t size);
 
+/**
+ * @brief Copy mode for a canvas_custom function. Copy only what is in the part.
+ *
+ * The scissor doesn't cut the left side, because with one that doesn't begin at 0 the RDP of a console can hang.
+ */
+void canvas_set_copy_mode (const area_t *part, bool see_through);
+
 #ifdef FEATURE_PERF_TRACE
 /** @brief For tests: draw every pixel of every frame. */
 extern bool canvas_draws_everything;

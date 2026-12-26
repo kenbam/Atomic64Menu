@@ -109,9 +109,10 @@ It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
 function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in all three looks, with a game started and a `fuzz`.
 libdragon's validator then reads every command, and the log must have no `RDPQ_VALIDATION`. The menu stops at a command that would stop
-the console. For libdragon the scissor has to begin at 0 in copy mode, and at a multiple of 4 in fill mode. `rdpq_debug.patch` replaces both checks,
-because the pixels of a console were right with every scissor from 8 to 23. What was wrong there is a rectangle in fill mode that begins left of
-the scissor, and one in copy mode probably stopped the RDP. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
+`rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
+for a rectangle that begins left of the scissor. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 
 ## Card images
 

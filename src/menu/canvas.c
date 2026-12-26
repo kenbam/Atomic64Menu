@@ -217,7 +217,8 @@ static void send (void) {
     for (int i = 0; i < sending_count; i++) {
         if (sendings[i].raw) {
             const area_t *part = &sendings[i].part;
-            rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
+            // Copies begin at the part already, see canvas_set_copy_mode()
+            rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
         rspq_block_run(sendings[i].block);
         if (sendings[i].raw) {
@@ -415,8 +416,13 @@ static void reset_scissor (void) {
     rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
 }
 
+void canvas_set_copy_mode (const area_t *part, bool see_through) {
+    rdpq_set_scissor(0, part->y0, part->x1, part->y1);
+    rdpq_set_mode_copy(see_through);
+}
+
 static void copy_image (const surface_t *image, int x, int y, const area_t *part) {
-    rdpq_set_mode_copy(false);
+    canvas_set_copy_mode(part, false);
     if (strips_can_draw(image)) {
         strips_copy(image, part, part->x0 - x, part->y0 - y);
         return;
@@ -441,7 +447,6 @@ static void copy_background (const area_t *part) {
         return;
     }
     check_recording();
-    rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
     copy_image(&background, 0, 0, part);
 }
 
@@ -945,7 +950,7 @@ void canvas_end_picture (void) {
 /** Without the pixels that are still like in a fill with alpha 0. */
 static void draw_see_through (const void *arg, const area_t *part) {
     const image_t *it = arg;
-    rdpq_set_mode_copy(true);
+    canvas_set_copy_mode(part, true);
     strips_copy(&it->image, part, part->x0 - it->x, part->y0 - it->y);
 }
 

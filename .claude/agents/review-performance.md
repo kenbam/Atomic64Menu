@@ -36,7 +36,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
 - **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
-  while the RDP draws. In copy mode, no rectangle may begin left of the scissor, see `review-stability`.
+  while the RDP draws. Copy mode has its own rule, see `review-stability`.
 - **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
   `sector_cache_on_access` is off during that time. Nothing else that the card calls may draw.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
