@@ -14,7 +14,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "menu_state.h"
-#include "ui_components.h"
+
+struct component_boxart;
 
 /**
  * @brief Load covers for about 10 ms.
@@ -46,7 +47,7 @@ void browser_grid_draw(menu_t *menu);
  * @param boxart  Used without a cover, may be NULL.
  * @param name    Shown when there is no image, with ^ and $ escaped.
  */
-void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const char *name, int x0, int y0, int width, int height, bool selected);
+void browser_grid_draw_tile(surface_t *cover, struct component_boxart *boxart, const char *name, int x0, int y0, int width, int height, bool selected);
 
 /** @brief Free an image from the cover pack once the last frame is drawn. May be NULL. */
 void browser_grid_cover_free(surface_t *cover);
