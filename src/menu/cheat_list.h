@@ -40,7 +40,8 @@ typedef struct {
     int count;
     cheat_code_t *codes;
     int space;              /**< For all cheats that are on, in bytes */
-    const char *left_out;   /**< A cheat that was on, but there was no space for it. NULL if all fit */
+    const char *left_out;   /**< The first cheat that was on, but there was no space for it. NULL if all fit */
+    int left_out_count;
 } cheat_list_t;
 
 /**

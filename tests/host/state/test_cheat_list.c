@@ -233,7 +233,7 @@ int main (int argc, char **argv) {
     // What doesn't fit stays off as a whole, the first ones win. Smaller ones after it can still be on.
     write_file("space.txt", "80100000 0001 One\n\n80100001 0001 Two and three\n80100002 0001\n80100003 0001\n\n80100004 0001 Four\n\n: 80100005 0001 Five\n\n: 80100006 0001 Six\n");
     list = cheat_list_load("space.txt", "NDOE");
-    CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && strcmp(list->left_out, "Two and three") == 0);
+    CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && strcmp(list->left_out, "Two and three") == 0 && list->left_out_count == 1);
     CHECK(cheat_list_fits(list, &list->cheats[3]) && !cheat_list_fits(list, &list->cheats[1]));
     list->cheats[3].on = true;
     CHECK(cheat_list_fits(list, &list->cheats[3]) && !cheat_list_fits(list, &list->cheats[4]));

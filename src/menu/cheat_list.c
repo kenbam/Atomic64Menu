@@ -245,12 +245,14 @@ static void turn_off_what_does_not_fit (cheat_list_t *list) {
     int codes = 0;
     int size = 0;
     list->left_out = NULL;
+    list->left_out_count = 0;
     for (int i = 0; i < list->count; i++) {
         cheat_t *cheat = &list->cheats[i];
         cheat->on = cheat->on && cheat->size >= 0;
         if (cheat->on && (codes + cheat->code_count > CHEAT_LIST_MAX_CODES || size + cheat->size > list->space)) {
             cheat->on = false;
             list->left_out = list->left_out ? list->left_out : cheat->name;
+            list->left_out_count++;
         }
         codes += cheat->on ? cheat->code_count : 0;
         size += cheat->on ? cheat->size : 0;
