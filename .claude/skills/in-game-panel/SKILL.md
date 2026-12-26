@@ -33,8 +33,8 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
 4. Saves: hold the buttons from before a save until after it. The log has `SAVE changes` and `SAVE on card`. The panel has to stay
    shut in between, and the save on the card has to be the same as without the panel. Paper Mario saves right after a new file
    gets its name. With `RIG_WRITEBACK_MS=100000` the panel never opens.
-5. `slow 1500` in the script makes the SC64 answer too late. There may be no line `SC64 IGNORED`, and the game goes on.
-
+5. `slow 1500 SKIP` in the script makes the SC64 answer too late, after SKIP commands. There may be no line `SC64 IGNORED`,
+   and the game goes on.
 6. `card out` takes the SD card out. Exit has to say so and stay in the game.
 
 A save that fails while the card stays in can't be noticed. `writeback_disable()` in the SC64 firmware then makes the command
@@ -42,7 +42,8 @@ A save that fails while the card stays in can't be noticed. `writeback_disable()
 value of the answer to `w`: 0 for fine, 1 for no card, 2 for a failed write. It has to come with a new firmware version, because
 older ones leave there what was sent.
 
-The emulator can't show wrong cache handling, reads during a cartridge transfer, or a busy RSP. Those need the console.
+The emulator can't show wrong cache handling, reads during a cartridge transfer, or a busy RSP. Those need the console:
+`console-test.md` is a list for the owner that takes 30 minutes.
 
 ## The tested list
 
