@@ -33,7 +33,7 @@ enum Step {
     Pak(usize, String),
     PakFail(u32),
     CardOut,
-    Slow(u32),
+    Slow(u32, u32),
     Quit,
 }
 
@@ -154,8 +154,8 @@ fn parse(text: &str) -> Vec<Step> {
             Some("pakfail") => out.push(Step::PakFail(num(1, 0))),
             // card out: takes the SD card out, for good
             Some("card") => out.push(Step::CardOut),
-            // slow MS: every command of the SC64 takes this long
-            Some("slow") => out.push(Step::Slow(num(1, 0))),
+            // slow MS [SKIP]: commands of the SC64 take this long, after the next SKIP
+            Some("slow") => out.push(Step::Slow(num(1, 0), num(2, 0))),
             Some("quit") => out.push(Step::Quit),
             Some(other) => panic!("unknown rig command {other}"),
         }
@@ -376,7 +376,11 @@ pub fn vi_field(device: &mut device::Device) {
                 cart.writeback = false;
                 cart.changed = None;
             }
-            Step::Slow(ms) => FLASHCART.lock().unwrap().command_ms = ms,
+            Step::Slow(ms, skip) => {
+                let mut cart = FLASHCART.lock().unwrap();
+                cart.command_ms = ms;
+                cart.slow_after = skip;
+            }
             Step::Fuzz(seed, n, mask) => {
                 rig.fuzz = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
                 rig.fuzz_left = n;
@@ -552,10 +556,11 @@ struct Flashcart {
     counted_from: u64,
     card_out: bool,
     command_ms: u32,
+    slow_after: u32,
 }
 
 static FLASHCART: Mutex<Flashcart> =
-    Mutex::new(Flashcart { fields: 0, writeback: false, changed: None, settings: [0; 4], counted_from: 0, card_out: false, command_ms: 0 });
+    Mutex::new(Flashcart { fields: 0, writeback: false, changed: None, settings: [0; 4], counted_from: 0, card_out: false, command_ms: 0, slow_after: 0 });
 
 const SETTING_PLAYTIME_ACTIVE: usize = 1;
 const SETTING_PLAYTIME_SECONDS: usize = 3;
@@ -579,9 +584,18 @@ pub fn card_status() -> u32 {
     if FLASHCART.lock().unwrap().card_out { 0 } else { 0b111 }
 }
 
-/// How long a command takes, in counts of the CPU.
-pub fn command_time() -> u64 {
-    FLASHCART.lock().unwrap().command_ms as u64 * 46_875
+/// How long a command takes, in cycles.
+pub fn command_time(command: char, data: [u32; 2]) -> u64 {
+    let mut cart = FLASHCART.lock().unwrap();
+    if cart.command_ms == 0 {
+        return 0;
+    }
+    if cart.slow_after > 0 {
+        cart.slow_after -= 1;
+        return 0;
+    }
+    note(&format!("SC64 slow {command} {} {}", data[0], data[1]));
+    cart.command_ms as u64 * RIG.lock().unwrap().as_ref().unwrap().clock / 1000
 }
 
 pub fn save_changed() {
