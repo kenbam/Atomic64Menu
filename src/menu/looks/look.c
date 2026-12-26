@@ -51,6 +51,7 @@ static int action_count;
 static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
+static bool is_clock = false;
 
 int look_count (void) {
     return sizeof(looks) / sizeof(looks[0]);
@@ -241,6 +242,24 @@ static int measure_actions (void) {
     return all;
 }
 
+/** Of the widest time, so that the clock doesn't come and go with the digits. */
+static int get_clock_width (const type_t *type) {
+    static const look_t *measured = NULL;
+    static int width;
+    if (measured != look_active) {
+        measured = look_active;
+        width = 0;
+        for (int i = 0; i < 20; i++) {
+            char text[] = "00/00 00:00 AM";
+            for (char *c = text; *c; c++) {
+                *c = *c == '0' ? '0' + (i % 10) : *c == 'A' && i >= 10 ? 'P' : *c;
+            }
+            width = MAX(width, look_text_width(type, text));
+        }
+    }
+    return width;
+}
+
 static void draw_actions (void) {
     if (!look_active) {
         return;
@@ -261,7 +280,7 @@ static void draw_actions (void) {
     int all = measure_actions();
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
-    int status_width = status[0] ? look_text_width(&type, has_status ? last : status) + 12 : 0;
+    int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status ? last : status) + 12;
     if (has_status && rows == 1) {
         // What one can do is worth more than the position.
         for (int i = 0; i < action_count && all + status_width > right - left; i++) {
@@ -453,6 +472,7 @@ static void add_action (const char *text, size_t length) {
     char *colon = strstr(plain, ": ");
     if (!colon || colon - plain >= (int)sizeof(action->key)) {
         if (!has_status) {
+            is_clock = false;
             snprintf(status, sizeof(status), "%.39s", plain);
         }
         return;
@@ -481,6 +501,7 @@ void look_draw_actions (const char *text) {
 
 void look_draw_status (const char *text) {
     if (!has_status) {
+        is_clock = true;
         snprintf(status, sizeof(status), "%s", text);
     }
 }
@@ -488,5 +509,6 @@ void look_draw_status (const char *text) {
 void look_draw_position (int selected, int count) {
     snprintf(status, sizeof(status), "%d/%d", selected + 1, count);
     last_position = count;
+    is_clock = false;
     has_status = true;
 }
