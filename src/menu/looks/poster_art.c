@@ -39,8 +39,9 @@ static void *memory;
 static uint32_t sample_pixels (const surface_t *cover) {
     uint32_t hash = (cover->width << 16) | cover->height;
     for (int i = 1; i < 8; i++) {
-        const uint32_t *line = UncachedAddr((uint8_t *)cover->buffer + ((cover->height * i / 8) * cover->stride));
-        hash = (hash ^ line[3 + (i * 3)]) * 0x9E3779B1;
+        // Lines of a picture with an odd width aren't aligned to 4 bytes.
+        const uint16_t *line = UncachedAddr((uint8_t *)cover->buffer + ((cover->height * i / 8) * cover->stride));
+        hash = (hash ^ line[MIN(6 + (i * 6), cover->width - 1)]) * 0x9E3779B1;
         hash ^= hash >> 15;
     }
     return hash;
