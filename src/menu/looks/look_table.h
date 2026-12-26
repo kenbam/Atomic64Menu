@@ -46,6 +46,7 @@ typedef struct {
     int detail_color, detail_right;     /**< Where the detail ends if it isn't at the end of the text */
     bool is_favorite;
     bool hide_detail;       /**< There is something else in its place */
+    color_t ground;         /**< Behind the name. A name that is too long fades into it, transparent for a hard edge. */
 } look_row_t;
 
 #define LOOK_PILE   (3)
@@ -140,7 +141,7 @@ typedef struct {
     uint8_t tab_selected_color, row_selected_color, button_selected_color, heading_selected_color;
 
     /* Motion */
-    float bar_stiffness, bar_damping;
+    float bar_stiffness, bar_damping;           /**< Stiffness 0: the bar is there at once */
     float scroll_stiffness, scroll_damping;     /**< Of the list, 0 for the usual ones */
     bool art_first;                     /**< The art is behind the list */
 } look_t;

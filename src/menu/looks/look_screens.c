@@ -208,6 +208,15 @@ static void clip_to_list (void) {
     canvas_set_clip(MAX(0, list->x - 40), list->y - more, list->x + list->w + look_active->row_overhang, list->y + list->h);
 }
 
+static void fade_edge (int x, int step, const look_row_t *row) {
+    color_t color = row->ground;
+    int bottom = MIN(look_active->list.y + look_active->list.h, (int)(row->y + row->h));
+    for (int i = 0; i < 4; i++, x += step) {
+        color.a = 224 - (i * 56);
+        look_glass((area_t) { x, row->y, x + 4, bottom }, color);
+    }
+}
+
 static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     const look_t *look = look_active;
     const type_t *type = row->selected ? &look->row_selected_text : &look->row_text;
@@ -233,6 +242,12 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
             int bottom = look->list.y + look->list.h;
             canvas_set_clip(row->text_x, row->y, right, MIN(bottom, (int)(row->y + row->h)));
             look_text_note(type, row->color, row->text_x - slide, base, full + 4, text->text, text->note);
+            if (row->ground.a) {
+                fade_edge(row->text_x, 4, row);
+                if (slide < full - width) {
+                    fade_edge(right - 4, -4, row);
+                }
+            }
             clip_to_list();
             return;
         }
@@ -344,7 +359,11 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     const float height = look->row_height;
     float grow = look->selected_height ? look->selected_height - height : 0;
     float from = scroll_to(count, selected, height, list->h, (grow / 2) + look->row_spread);
-    look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
+    if (look->bar_stiffness > 0.0f) {
+        look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
+    } else {
+        bar.value = selected * height;
+    }
 
     int first = MAX(0, (int)((from + 2) / height)), last = MIN(count - 1, (int)((from + list->h - 3) / height));
     first = MIN(first, selected);
