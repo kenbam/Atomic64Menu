@@ -1,0 +1,101 @@
+[Back to the index](./00_index.md)
+# Projects and data this menu uses
+
+Every project, file and data set from somebody else, with its version, its license and what it is for. The license texts that have to come along are in [licenses.txt](./licenses.txt), which is also in the package.
+
+## The menu it is based on
+
+[N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) by Mateusz Faderewski (Polprzewodnikowy), Robin Jones (NetworkFusion) and [many others](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors). AGPL-3.0, like this menu. The two went separate ways after commit `2edd37f76` from December 3, 2025, shortly after its version 0.3.1. Later changes come over one by one, and `git log` names them. The project used to be at `Polprzewodnikowy/N64FlashcartMenu`.
+
+## Inside the menu
+
+| Project | Version | License | For |
+| --- | --- | --- | --- |
+| [libdragon](https://github.com/DragonMinded/libdragon) by Shaun Taylor, Giovanni Bajo and others | `39d0d6096130836a65710da6730290701d060272` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
+| [FatFs](https://elm-chan.org/fsw/ff/) by ChaN | R0.16 patch 2, in libdragon | FatFs license, one condition | FAT32 and exFAT |
+| [libcart](https://github.com/devwizard64/libcart) by devwizard | in libdragon | MIT-0 | The SD card slot of the flashcart |
+| [newlib](https://sourceware.org/newlib/) and [GCC](https://gcc.gnu.org) | 4.4.0 of newlib, from the toolchain of libdragon | BSD and similar, GPL-3.0 with the exception for programs built with it | C library and compiler |
+| [libspng](https://github.com/randy408/libspng) by Randy | `272c9f29e5aea0241e1fe962d963e7632a1c04f0`, in `src/libs` | BSD 2-Clause | PNG pictures |
+| [mini.c](https://github.com/univrsal/mini.c) by Alex (univrsal) | `6229658b9d275fb760bcee119104bdbd7873536e`, in `src/libs` | BSD 2-Clause | Settings files |
+| [minimp3](https://github.com/lieff/minimp3) by lieff | `a86cb039a949337a271c7a342a73b3392628a882`, in `src/libs` | CC0 1.0 | MP3 music |
+| [miniz](https://github.com/richgel999/miniz) by Rich Geldreich and others | `e0a40198bfa788b9e0c5e9670f2a45fdaed9bf04`, in `src/libs` | MIT | ZIP files and compressed pictures |
+| [ares](https://github.com/ares-emulator/ares) by the ares team, Near and others | the file `mia/medium/nintendo-64.cpp`, commit not written down | ISC | The list of what each game saves to, in `src/menu/rom_info.c` |
+
+[Suprapote](https://github.com/Suprapote) and others wrote parts of N64FlashcartMenu that are still in here. `git log` has all names.
+
+### Fonts
+All are under the SIL Open Font License 1.1.
+
+| Font | Version | For |
+| --- | --- | --- |
+| [Firple](https://github.com/negset/Firple) by negset, from Fira Code and IBM Plex Sans JP | 6.200, `assets/fonts` | All text |
+| [Alfa Slab One](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/alfaslabone) by JM Solé | the commit in the link | Titles in a look |
+| [Gochi Hand](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/gochihand) by Juan Pablo del Peral | same commit | Handwriting in a look |
+| [M PLUS Rounded 1c](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/mplusrounded1c) by the Rounded M+ project | same commit | Text in a look |
+| [Passion One](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/passionone) by Fontstage | same commit | Titles in a look |
+
+`assets/look/README.txt` has the checksums.
+
+### Sounds
+
+| File in `assets/sounds` | From | License |
+| --- | --- | --- |
+| `cursorsound.wav` | [Click Buttons UI Menu Sounds](https://pixabay.com/en/sound-effects/click-buttons-ui-menu-sounds-effects-button-7-203601/) by Skyscraper_seven | [Pixabay](https://pixabay.com/en/service/license-summary/) |
+| `enter.wav`, `back.wav` | [Menu Button User Interface Pack](https://pixabay.com/en/sound-effects/menu-button-user-interface-pack-190041/) by Liecio | Pixabay |
+| `error.wav` | [Error Call to Attention](https://pixabay.com/en/sound-effects/error-call-to-attention-129258/) by Universfield | Pixabay |
+| `settings.wav` | Came with the sounds above in June 2024. Its source was not written down. | Not known |
+| `insert.wav`, `pickup.wav` | Made for this menu | AGPL-3.0 |
+| `friday_*.wav` | Calculated by `assets/look/sounds.py` | AGPL-3.0 |
+
+### Pictures and colors
+- The pictures of the looks are drawn by `assets/look/pictures.py` and `atomic.py`.
+- `assets/images/attract_a_button.png`, the A button in Attract Mode, was added in March 2026. Its source was not written down.
+- The logo in the screensaver **DVD Logo** is the Nintendo 64 logo in other colors. It belongs to Nintendo.
+- The themes use the colors of [Solarized](https://github.com/altercation/solarized) (MIT), [Gruvbox](https://github.com/morhetz/gruvbox) (MIT/X11), [Nord](https://github.com/nordtheme/nord) (MIT), [Dracula](https://github.com/dracula/dracula-theme) (MIT), [Monokai](https://monokai.pro) by Wimer Hazenberg, [One Dark](https://github.com/atom/atom/tree/master/packages/one-dark-syntax) (MIT), [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) (MIT) and [Catppuccin](https://github.com/catppuccin/catppuccin) (MIT). Only the color values, no files.
+
+## For building and testing
+
+None of this is in the menu.
+
+| Project | Version | License | For |
+| --- | --- | --- | --- |
+| [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) by Mateusz Faderewski | 2.20.2 | GPL-3.0 | The flashcart itself, and `sc64deployer` to try a build |
+| [Firmware that counts playtime](https://github.com/kenbam/SummerCart64) by kenbam | `v2.20.3-playtime-timer.1`, commit `8566a2b` | GPL-3.0 | Optional, for exact playtime |
+| [gopher64](https://github.com/gopher64/gopher64) by loganmc10, with [parallel-rdp](https://github.com/Themaister/parallel-rdp) (MIT) | v1.2.4, `d6c41d5bef0940e305eab866632537957a4ecdec` | GPL-3.0 | Tests in the emulator. `tools/emulator/gopher64.patch` and `testrig.rs` add what the tests need. |
+| [acutest](https://github.com/mity/acutest) by Martin Mitáš | copy from February 27, 2023, in `src/libs` | MIT | Came with N64FlashcartMenu. Nothing uses it now. |
+| [Python](https://www.python.org) | 3.8 or newer | PSF | All tools |
+| [NumPy](https://numpy.org) | any | BSD 3-Clause | Drawing the looks and their sounds |
+| [ImageMagick](https://imagemagick.org), [Poppler](https://poppler.freedesktop.org) | any | ImageMagick license, GPL | Making manuals from PDFs |
+| [FFmpeg](https://ffmpeg.org) | any | LGPL or GPL | Previews, and the pictures of this guide |
+| [Doxygen](https://www.doxygen.nl) and [Debian](https://www.debian.org) | from Debian trixie | GPL-2.0, various | The code reference and the build container |
+
+## In the downloads
+
+### Texts and lists
+The descriptions and trivia were written for this menu with the help of AI. Facts such as dates, publishers and numbers of players come from Wikipedia, [TheGamesDB](https://thegamesdb.net), GameFAQs, MobyGames and [OpenVGDB](https://github.com/OpenVGDB/OpenVGDB).
+
+- [libretro-database](https://github.com/libretro/libretro-database), CC BY-SA 4.0: release dates.
+- [libretro-dats](https://github.com/robloach/libretro-dats) 2026.11.14, no license: names and codes of the releases, as [No-Intro](https://no-intro.org) lists them. They are in `tools/setup/releases.json` and `tests/host/official_releases.txt`.
+- [Internet Archive](https://archive.org/details/Nintendo64Manuals_201812): names, sizes and checksums of 205 scanned manuals in `tools/setup/manuals.json`. The scans are not in any download of this project.
+
+### Box art
+The boxes belong to the publishers of the games. The pictures are in a download of their own, and `SOURCES.csv` in it says for each one where it is from.
+
+- [n64-flashcart-menu-metadata](https://github.com/n64-tools/n64-flashcart-menu-metadata) v0.1.0, Unlicense.
+- [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64) for the Nintendo 64 and the 64DD, no license.
+- Scans from [Nintendo64EVER](http://www.nintendo64ever.com), the Wiiflow cover collection and the Internet Archive.
+
+## What you add yourself
+
+The package has none of these.
+
+- **Emulators:** [neon64v2](https://github.com/hcs64/neon64v2) by hcs64 (ISC), [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon (GPL-3.0), [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT), [smsPlus64](https://github.com/fhoedemakers/smsplus64) by fhoedemakers (GPL-3.0) and [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by celerizer (MIT). See [which one is for what](./18_emulators.md).
+- **Cheats:** the files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats), GPL-2.0.
+- **The IPL of the 64DD**, which belongs to Nintendo.
+
+## Where facts and ideas are from
+
+No code was taken from these.
+
+- [N64brew Wiki](https://n64brew.dev), [micro-64.com](https://micro-64.com) and the N64 developer documents: how the console, the paks and the disks work.
+- The screensavers 3D Pipes and Mystify are after the ones of Windows, and DVD Logo after the ones of DVD players.

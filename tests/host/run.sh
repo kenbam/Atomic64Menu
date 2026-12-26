@@ -45,6 +45,8 @@ done
 for job in $jobs; do wait "$job"; done
 echo "ok test_save_history_cuts"
 
+python3 tests/host/test_projects_used.py
+echo "ok test_projects_used"
 python3 tests/host/test_make_library_index.py
 echo "ok test_make_library_index"
 python3 tests/host/test_text_pack.py
