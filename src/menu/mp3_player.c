@@ -410,8 +410,9 @@ void mp3player_stop (void) {
     if (p == NULL) {
         return;
     }
-    p->paused = false;
-    if (mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+    // Skipping to the end during a pause stops the channel, but the pause still has to end.
+    if (p->paused || mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+        p->paused = false;
         mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
         sound_music_fade_out();
     }
