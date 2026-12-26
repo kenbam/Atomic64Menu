@@ -83,6 +83,7 @@ static played_t *played = NULL;
 static int tonight_players = 1;
 static bool players_changed = false;
 static int missing_count = 0;       // When the rows were filled
+static int month_day = -1;          // The day that the row of the month is for
 
 static slot_t slots[COVER_SLOTS];
 static uint32_t frame = 0;
@@ -185,6 +186,12 @@ static void build_home (menu_t *menu) {
     if (first_time) {
         shuffle_row(menu, ROW_TONIGHT);
         shuffle_row(menu, ROW_NOT_PLAYED);
+    }
+    // The clock can be set, or the menu left on overnight.
+    struct tm *today = localtime(&menu->current_time);
+    int day = today ? (today->tm_year * 366) + today->tm_yday : -1;
+    if (first_time || day != month_day) {
+        month_day = day;
         shuffle_row(menu, ROW_MONTH);
     }
 }
