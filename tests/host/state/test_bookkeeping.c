@@ -47,6 +47,14 @@ int main (void) {
     now_us += 4000000;
     bookkeeping_poll(&books);
     CHECK(file_is("history.ini", list) && !bookkeeping_take_failure());
+    // Or at once when a game starts. Without a failure this writes nothing.
+    remove("history.ini");
+    bookkeeping_save_again(&books);
+    CHECK(access("history.ini", F_OK) != 0);
+    fill_card("history.ini");
+    bookkeeping_save(&books);
+    bookkeeping_save_again(&books);
+    CHECK(file_is("history.ini", list));
     free(list);
 
     // Power lost during the swap keeps the list.

@@ -117,6 +117,14 @@ int main (void) {
     remove("config.ini.tmp");
     settings_poll(&settings, false, false);
     CHECK(!file_is("config.ini", old));
+    fill_card("config.ini");
+    settings_save(&settings);
+    CHECK(!file_is("config.ini", old));
+    settings_save_again(&settings);         // As a game starts
+    CHECK(file_is("config.ini", old));
+    write_file("config.ini", "x");
+    settings_save_again(&settings);
+    CHECK(file_is("config.ini", "x"));
     settings_save(&settings);
     CHECK(file_is("config.ini", old));
     free(old);
