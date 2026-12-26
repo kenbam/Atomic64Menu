@@ -12,8 +12,9 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 - `src/suspend/resident/layout.h` has every address and size. C, assembly and the linker script use it.
 - `stub.S` runs on every exception, in the memory behind the exception vectors. `cheat_patcher` in `cheat_engine.S`
   puts it there, in place of the cheats, so cheats and the panel can't both be on.
-  Some games check words that the IPL3 left there, so those stay as they are (`ipl3_word`). If a game stops at the start or
-  looks broken only with the panel, search its code for reads from 0x190 to 0x3F0 first.
+  Some games check words that the IPL3 left there. `src/boot/ipl3_words.h` lists them for this handler and the one of the
+  cheats, and the build stops if one of them doesn't go around a word. If a game stops at the start or looks broken only
+  with the panel, search its code for reads from 0x120 to 0x3F0 first, and add the word to that file.
 - `entry.S`, `panel.c` and the rest wait in cartridge memory at 0x13F00000. The stub swaps them with 8 KB of the
   game's memory through the buffer of the SC64, and swaps them back.
 - `src/suspend/suspend.c` is the part in the menu.
@@ -25,7 +26,8 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
 
 1. Build, and set the rig up as in the emulator-test skill.
 2. `tools/emulator/panel_test.py MENU_ROM OUT_DIR ROM...` starts each game without the panel and with it. It opens the panel,
-   continues, plays on, and exits to the menu. `closed` has to say that no bytes, registers or interrupts changed.
+   continues, plays on, and exits to the menu. `closed` has to say that no bytes, registers or interrupts changed,
+   and `changed_words` has to be empty.
 3. Look at the pictures it puts side by side. Look at games with 3D scenes, Banjo-Kazooie most of all: its copy protection
    breaks the perspective instead of stopping the game.
 4. `RIG_WRITEBACK_MS=100000` is a card that never finishes a save. The panel has to say so and stay open.

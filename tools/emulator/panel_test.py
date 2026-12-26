@@ -31,11 +31,12 @@ def look(name):
     return ['draw 1', 'wait 30', f'shot {name}', 'draw 0']
 
 
-PLAY = ['wait 900', *look('t1'), 'press START 4 60', 'press START 4 200', 'press A 4 200', *look('t2')]
+IPL3 = [f'mem {address:08X} 32' for address in range(0x80000160, 0x80000300, 32)]
+PLAY = ['wait 900', *IPL3, *look('t1'), 'press START 4 60', 'press START 4 200', 'press A 4 200', *look('t2')]
 PLAY_ON = ['press START 4 100', 'press A 4 300', 'press A 4 400', *look('t3'), 'wait 900', *look('t4')]
 # Some games read the controller less often, so this holds longer than half a second
 OPEN = ['press RT+Z+START 100 20']
-PANEL = ['draw 1', *OPEN, 'mem 80000180 8', 'shot p1', 'press D 4 10', 'press U 4 10', 'press A 4 30', 'shot p2', 'draw 0']
+PANEL = ['draw 1', *OPEN, 'shot p1', 'press D 4 10', 'press U 4 10', 'press A 4 30', 'shot p2', 'draw 0']
 EXIT = ['draw 1', *OPEN, 'press D 4 10', 'shot p3', 'press A 4 90', 'mark menu', 'wait 260', 'shot p4']
 
 
@@ -64,6 +65,25 @@ def run(folder, options, rom, name, steps, panel):
 def crashes(log):
     """Exceptions except for the watch, with their code and address."""
     return sorted({' '.join(line.split()[2:4]) for line in log.splitlines() if line.startswith('EXC') and 'code=23' not in line})
+
+
+def memory(log):
+    """What the words behind the exception vectors were when they were first looked at."""
+    words = {}
+    for address, data in re.findall(r'^MEM \S+ (\S+) (\S+)', log, re.M):
+        for i in range(0, len(data) // 8):
+            words.setdefault(int(address, 16) % 0x1000 + i * 4, data[i * 8:i * 8 + 8])
+    return words
+
+
+def kept_words():
+    with open(os.path.join(HERE, '../../src/boot/ipl3_words.h')) as f:
+        return [int(word, 16) for word in re.findall('0x80000([0-9A-F]{3})', f.read())]
+
+
+def changed_words(off, on):
+    """The words that games check and that are different with the panel."""
+    return [f'{word:03X}' for word in kept_words() if off.get(word) != on.get(word)]
 
 
 def thumbnail(path):
@@ -95,12 +115,12 @@ def test(rom, options):
     shutil.rmtree(folder, ignore_errors=True)
     off = run(folder, options, rom, 'off', PLAY + PLAY_ON, False)
     on = run(folder, options, rom, 'on', PLAY + PANEL + PLAY_ON + EXIT, True)
-    memory = re.findall(r'^MEM \S+ (\S+) (\S+)', on, re.M)
     # The panel turns the watch off when it opens, and on again if the game goes on
     left_game = re.findall(r'^WATCHLO \S+ (\S+) pc=807F', on, re.M)[-1:] == ['00000000']
     result = {
         'rom': os.path.basename(rom),
-        'installed': 'WATCHLO' in on and dict(memory).get('80000180', '').startswith('08'),
+        'installed': 'WATCHLO' in on and memory(on).get(0x180, '').startswith('08'),
+        'changed_words': changed_words(memory(off), memory(on)),
         'closed': re.findall(r'^PANEL changed (.*)', on, re.M),
         'menu': left_game and bool(re.search(r'^SEG menu .*fps= *[1-9]', on, re.M)),
         'crashes_off': crashes(off),
