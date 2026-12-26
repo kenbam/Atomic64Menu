@@ -36,6 +36,7 @@ built from latest commit on main branch.
 	- "Look" in the settings changes how the whole menu looks, sounds and moves. "Classic" is the menu as it was.
 	- "Friday Night" is a rental store: games are boxes on shelves, also in the grid, and a slip says how long you played.
 	- "Atomic" is the see-through plastic of the later consoles, and its color goes with the game.
+	- "Poster" prints the names in huge letters, and the whole screen takes the color of the box.
 	- Looks other than "Classic" need an Expansion Pak.
 
 - **Settings and menus**
