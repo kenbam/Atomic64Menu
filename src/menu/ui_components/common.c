@@ -302,6 +302,18 @@ color_t ui_components_file_list_highlight_color(void) {
     return active_theme.file_list_highlight;
 }
 
+void ui_components_selected_row_draw(int x0, int y0, int x1, int y1) {
+    if (look_has_selection()) {
+        look_draw_selection((area_t) { x0, y0, x1, y1 });
+    } else {
+        ui_components_box_draw(x0, y0, x1, y1, active_theme.file_list_highlight);
+    }
+}
+
+menu_font_style_t ui_components_selected_row_style(menu_font_style_t style) {
+    return look_has_selection() ? (menu_font_style_t)look_dialog_selected_style() : style;
+}
+
 color_t ui_components_list_bar_color(bool selected) {
     if (look_is_active() && selected) {
         return active_theme.file_list_highlight;
