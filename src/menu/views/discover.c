@@ -23,7 +23,7 @@
 #include "utils/memory.h"
 #include "views.h"
 
-#define ROWS_MAX        (4)
+#define ROWS_MAX        (5)
 #define ROWS_VISIBLE    (2)
 #define COLUMNS         (4)
 #define TILE_GAP        (4)
@@ -44,6 +44,7 @@ typedef enum {
     ROW_CONTINUE,
     ROW_TONIGHT,
     ROW_NOT_PLAYED,
+    ROW_MONTH,
     ROW_FORGOTTEN,
     ROW_SIMILAR,
     ROW_DEVELOPER,
@@ -137,6 +138,9 @@ static const shelf_t *home_shelf (row_kind_t kind) {
 }
 
 static shelf_t get_random_shelf (menu_t *menu, row_kind_t kind) {
+    if (kind == ROW_MONTH) {
+        return discover_month(menu->current_time, home_shelf(ROW_TONIGHT), home_shelf(ROW_NOT_PLAYED));
+    }
     uint32_t seed = get_ticks() ^ (uint32_t)menu->current_time;
     return kind == ROW_TONIGHT
         ? discover_tonight(tonight_players, seed, home_shelf(ROW_CONTINUE), home_shelf(ROW_NOT_PLAYED))
@@ -175,6 +179,7 @@ static void build_home (menu_t *menu) {
     if (first_time) {
         shuffle_row(menu, ROW_TONIGHT);
         shuffle_row(menu, ROW_NOT_PLAYED);
+        shuffle_row(menu, ROW_MONTH);
     }
 }
 
@@ -190,7 +195,7 @@ static void drop_missing_games (menu_t *menu) {
         return;
     }
     missing_count = library_check_missing_count();
-    for (row_kind_t kind = ROW_TONIGHT; kind <= ROW_NOT_PLAYED; kind++) {
+    for (row_kind_t kind = ROW_TONIGHT; kind <= ROW_MONTH; kind++) {
         const shelf_t *shelf = home_shelf(kind);
         if (shelf) {
             shelf_t others = get_random_shelf(menu, kind);
@@ -537,6 +542,12 @@ static void format_row_title (char *out, size_t size, const row_t *row) {
         case ROW_CONTINUE: snprintf(out, size, "Continue playing"); break;
         case ROW_TONIGHT: snprintf(out, size, "Tonight, for %d %s", tonight_players, tonight_players == 1 ? "player" : "players"); break;
         case ROW_NOT_PLAYED: snprintf(out, size, "Not played yet"); break;
+        case ROW_MONTH: {
+            const library_facts_t *facts = library_index_get_facts(row->shelf.games[0]);
+            struct tm month = { .tm_mon = facts && facts->month > 0 ? facts->month - 1 : 0, .tm_mday = 1 };
+            strftime(out, size, "Came out in %B", &month);
+            break;
+        }
         case ROW_FORGOTTEN: snprintf(out, size, "Forgotten favorites"); break;
         case ROW_SIMILAR: snprintf(out, size, "More like this"); break;
         case ROW_DEVELOPER:

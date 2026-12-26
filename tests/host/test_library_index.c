@@ -425,6 +425,28 @@ static void test_find_code (void) {
     assert(library_index_find_code("NKTE") == position[HACK]);
 }
 
+static void test_month (void) {
+    const int names[] = { KART_USA, KART_EU, RACER, SHOOTER, PUZZLE, HACK };
+    for (int i = 0; i < 6; i++) {
+        file.facts[position[names[i]]].month = 12;
+    }
+    write_index(0);
+    assert(loads());
+    struct tm date = { .tm_year = 126, .tm_mon = 11, .tm_mday = 26, .tm_hour = 12 };
+    time_t december = mktime(&date);
+    for (int day = 0; day < 5; day++) {
+        // Not the other version, and not the hack.
+        assert(discover_month(december + (day * DAY), NULL, NULL).count == 4);
+    }
+    shelf_t shelf = discover_month(december, NULL, NULL), again = discover_month(december + 60, NULL, NULL);
+    assert(shelf.count == again.count && memcmp(shelf.games, again.games, shelf.count * sizeof(shelf.games[0])) == 0 && !contains(shelf, HACK));
+    // Three are too few.
+    shelf_t skip = { .count = 1, .games = { position[RACER] } };
+    assert(discover_month(december, &skip, NULL).count == 0 && discover_month(december, NULL, &skip).count == 0);
+    assert(discover_month(december + (10 * DAY), NULL, NULL).count == 0);
+    assert(discover_month(1000, NULL, NULL).count == 0);    // The clock is not set
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -433,6 +455,7 @@ int main (void) {
     test_paths();
     test_damaged_files();
     test_shelves();
+    test_month();
     test_tell_apart();
     test_read_errors();
     test_check();
