@@ -430,6 +430,9 @@ void look_draw_frame (bool tabbed) {
 void look_draw_title (const char *text) {
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
+    if (look_active->title_board) {
+        look_active->title_board(MIN(look_text_width(&type, text), VISIBLE_AREA_WIDTH - 24));
+    }
     look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21 - look_active->title_rise, VISIBLE_AREA_WIDTH - 24, text);
 }
 

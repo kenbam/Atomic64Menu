@@ -244,6 +244,23 @@ static void panel (area_t a, look_panel_t kind) {
     }
 }
 
+/** The upper edge of the membership card */
+static void title_board (int text_width) {
+    static const type_t type = LOOK_TYPE(BODY, STL_YELLOW, .upper = true), right = LOOK_TYPE(BODY, STL_YELLOW, .align = ALIGN_RIGHT, .upper = true);
+    look_rect((area_t) { 32, 24, 608, 45 }, blue);
+    look_rect((area_t) { 32, 45, 608, 47 }, RGBA32(176, 28, 32, 255));
+    if (text_width > 280) {
+        return;
+    }
+    look_text(&type, STL_YELLOW, 44, 41, 130, "Member");
+    int count = look_play_count();
+    if (count > 0) {
+        char rentals[24];
+        snprintf(rentals, sizeof(rentals), "%d rental%s", count, count == 1 ? "" : "s");
+        look_text(&right, STL_YELLOW, 466, 41, 130, rentals);
+    }
+}
+
 /** The sign over the shelves of the store */
 static void sign (const char *genre, bool is_favorite) {
     type_t type = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true);
@@ -439,7 +456,7 @@ const look_t look_friday = {
         .tab_inactive_border = { 52, 62, 134, 255 }, .tab_active_border = { 250, 206, 40, 255 },
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
-    .background = background, .panel = panel, .tab = tab, .row = row, .key = key, .button = button,
+    .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
     .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
@@ -449,7 +466,7 @@ const look_t look_friday = {
     .game_art = { 170, 408, 250, 262 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
     .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
-    .page_title = LOOK_TYPE(NAME, RED_INK),
+    .page_title = LOOK_TYPE(NAME, STL_DEFAULT), .title_rise = 3,
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .tab_selected_color = STL_DARK,
     .title = LOOK_TYPE(LABEL, STL_DARK, .spacing = -4), .big_title = LOOK_TYPE(BIG, STL_DARK, .spacing = -8),
     .row_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_text = LOOK_TYPE(NAME, STL_DEFAULT), .detail = LOOK_TYPE(BODY, STL_GRAY),
