@@ -129,6 +129,8 @@ typedef struct {
 
     char *error_message;
     flashcart_err_t flashcart_err;
+    flashcart_err_t fault;              /**< Why the fault screen is shown */
+    bool fault_can_end;                 /**< The menu had started before, so it can go on */
 
     time_t current_time;
     bool after_game;                    /**< A game ran before this start of the menu */
