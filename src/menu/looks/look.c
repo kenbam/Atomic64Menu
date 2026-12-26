@@ -46,7 +46,7 @@ static bool is_error = false;           // The next dialog
 
 static action_t actions[ACTIONS_MAX];
 static int action_count;
-static char status[40], short_status[8];
+static char status[40], short_status[16];
 static bool has_status = false;       // The clock can't have the place
 
 int look_count (void) {
@@ -203,7 +203,7 @@ static int draw_action (const action_t *action, int x, int y, bool measure) {
     const char *key = strcmp(action->key, "Start") == 0 ? "START" : action->key;
     bool round = key[1] == '\0' && (key[0] == 'A' || key[0] == 'B');
     int key_width = round ? KEY_HEIGHT : MAX(KEY_HEIGHT + 2, look_text_width(&type, key) + 10);
-    int width = look_text_width(&type, action->text);
+    int width = action->text[0] ? look_text_width(&type, action->text) + 5 : 0;
     if (!measure) {
         color_t color = action->is_off ? RGBA32(70, 70, 76, 255) :
             key[0] == 'A' ? RGBA32(44, 84, 224, 255) :
@@ -217,9 +217,19 @@ static int draw_action (const action_t *action, int x, int y, bool measure) {
             look_rect(area, color);
         }
         look_text(&centered, action->is_off ? STL_GRAY : key[0] == 'C' ? STL_DARK : STL_DEFAULT, x, y + 15, key_width, key);
-        look_text(&type, action->is_off ? STL_GRAY : STL_DEFAULT, x + key_width + 5, y + 15, width + 2, action->text);
+        if (width) {
+            look_text(&type, action->is_off ? STL_GRAY : STL_DEFAULT, x + key_width + 5, y + 15, width - 3, action->text);
+        }
     }
-    return key_width + 5 + width;
+    return key_width + width;
+}
+
+static int measure_actions (void) {
+    int all = 0;
+    for (int i = 0; i < action_count; i++) {
+        all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
+    }
+    return all;
 }
 
 static void draw_actions (void) {
@@ -239,14 +249,21 @@ static void draw_actions (void) {
     }
     int rows = screen == LOOK_PLAIN ? 2 : 1;
     int y = screen == LOOK_PLAIN ? LAYOUT_ACTIONS_SEPARATOR_Y + 10 : look_active->actions_y;
-    int all = 0;
-    for (int i = 0; i < action_count; i++) {
-        all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
-    }
+    int all = measure_actions();
     int status_width = status[0] ? look_text_width(&type, status) + 12 : 0;
-    if (has_status && rows == 1 && all + status_width > right - left) {
-        strcpy(status, short_status);
-        status_width = look_text_width(&type, status) + 12;
+    if (has_status && rows == 1) {
+        // What one can do is worth more than the position.
+        if (all + status_width > right - left) {
+            strcpy(status, short_status);
+            status_width = look_text_width(&type, status) + 12;
+        }
+        for (int i = 0; i < action_count && all + status_width > right - left; i++) {
+            if (strcmp(actions[i].text, "Tabs") == 0) {
+                actions[i].text[0] = '\0';
+                all = measure_actions();
+            }
+        }
+        status_width = all + status_width > right - left ? 0 : status_width;
     }
     if (rows == 2) {
         // Not a second row for a clock alone
@@ -462,6 +479,6 @@ void look_draw_status (const char *text) {
 
 void look_draw_position (int selected, int count) {
     snprintf(status, sizeof(status), "%d of %d", selected + 1, count);
-    snprintf(short_status, sizeof(short_status), "%d", selected + 1);
+    snprintf(short_status, sizeof(short_status), "%d/%d", selected + 1, count);
     has_status = true;
 }
