@@ -26,6 +26,9 @@ built from latest commit on main branch.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
 	- Games for emulators are in the history and have a playtime. They also start from the favorites. An older menu drops them from the favorites and the history.
+	- The page of a game for an emulator shows a cover, and `R` adds the game to the favorites.
+	- Games that are no longer on the card are gray in the history, the favorites and the playtime. `A` offers to remove them.
+	- "Start in folder" is chosen from the folders of the card.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 

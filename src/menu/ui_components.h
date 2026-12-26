@@ -488,6 +488,13 @@ typedef struct component_boxart {
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
 
+/**
+ * @brief Find the box art of a game for an emulator and start loading it.
+ *
+ * It has the name of the game: `Game.png` next to `Game.nes`, or /menu/metadata/nes/Game.png.
+ */
+component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path);
+
 /** @brief Whether another image can wait to be loaded. Without room, ui_components_boxart_init finds none. */
 bool ui_components_boxart_has_room(void);
 

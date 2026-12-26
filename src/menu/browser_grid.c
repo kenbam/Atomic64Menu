@@ -218,7 +218,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     if (cover) {
         return;
     }
-    if (!game_type_is_disk(path) && !game_type_is_emulated(path)) {
+    if (game_type_is_emulated(path)) {
+        slot->boxart = ui_components_boxart_init_file(menu->storage_prefix, path);
+    } else if (!game_type_is_disk(path)) {
         find_boxart(menu, slot, path);
     }
 }

@@ -9,6 +9,7 @@
  */
 
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -393,6 +394,62 @@ void ui_components_boxart_poll (void) {
     }
 }
 
+static void set_thumbnail_directory (const char *storage_prefix) {
+    if (!thumbnail_directory) {
+        path_t *path = path_init(storage_prefix, MENU_DIR_CACHE_THUMBS);
+        thumbnail_directory = strdup(path_get(path));
+        path_free(path);
+    }
+}
+
+/** Takes over `path`, which may be NULL. Returns NULL if there is no such image. */
+static component_boxart_t *start_loading (char *path) {
+    component_boxart_t *b = path ? calloc(1, sizeof(component_boxart_t)) : NULL;
+    if (!b) {
+        free(path);
+        return NULL;
+    }
+    b->path = path;
+    b->image = image_cache_get(path);
+    if (b->image) {
+        return b;
+    }
+
+    bool exists = file_exists(path) || native_image_sidecar_exists(path, NATIVE_SIDECAR);
+    if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
+        free(path);
+        free(b);
+        return NULL;
+    }
+
+    b->loading = true;
+    load_queue[load_queue_count++] = b;
+    return b;
+}
+
+component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, const char *game_path) {
+    const char *name = file_basename((char *)game_path);
+    const char *ending = strrchr(name, '.');
+    if (!ending) {
+        return NULL;
+    }
+    set_thumbnail_directory(storage_prefix);
+
+    char *path = NULL;
+    int length = ending - game_path;
+    component_boxart_t *b = asprintf(&path, "%.*s.png", length, game_path) < 0 ? NULL : start_loading(path);
+    if (b) {
+        return b;
+    }
+
+    char system[8];
+    snprintf(system, sizeof(system), "%s", ending + 1);
+    for (char *c = system; *c; c++) {
+        *c = tolower((unsigned char)*c);
+    }
+    return asprintf(&path, "%s" MENU_DIR_METADATA "/%s/%.*s.png", storage_prefix, system, (int)(ending - name), name) < 0 ? NULL : start_loading(path);
+}
+
 /**
  * @brief Find the image of a game and start loading it.
  *
@@ -404,40 +461,19 @@ void ui_components_boxart_poll (void) {
  * @return The component, or NULL when there is no such image.
  */
 component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view) {
-    if (!thumbnail_directory) {
-        path_t *path = path_init(storage_prefix, MENU_DIR_CACHE_THUMBS);
-        thumbnail_directory = strdup(path_get(path));
-        path_free(path);
-    }
+    set_thumbnail_directory(storage_prefix);
 
     char *directory = resolve_directory(storage_prefix, check_code, game_code, rom_title);
     if (!directory) {
         return NULL;
     }
 
-    component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
-    if (!b || asprintf(&b->path, "%s/%s", directory, image_file_name(current_image_view)) < 0) {
-        free(directory);
-        free(b);
-        return NULL;
+    char *path = NULL;
+    if (asprintf(&path, "%s/%s", directory, image_file_name(current_image_view)) < 0) {
+        path = NULL;
     }
     free(directory);
-
-    b->image = image_cache_get(b->path);
-    if (b->image) {
-        return b;
-    }
-
-    bool exists = file_exists(b->path) || native_image_sidecar_exists(b->path, NATIVE_SIDECAR);
-    if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
-        free(b->path);
-        free(b);
-        return NULL;
-    }
-
-    b->loading = true;
-    load_queue[load_queue_count++] = b;
-    return b;
+    return start_loading(path);
 }
 
 /**
