@@ -157,3 +157,15 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     }
     rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
 }
+
+void ui_components_list_draw_letter(char letter, int count, int selected) {
+    const int width = 44;
+    const int height = 34;
+    int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
+    int x = VISIBLE_AREA_X1 - LIST_SCROLLBAR_WIDTH - width - 4;
+    int y = top + (count > 1 ? (LAYOUT_ACTIONS_SEPARATOR_Y - top - height) * selected / (count - 1) : 0);
+    ui_components_box_draw(x, y, x + width, y + height, ui_components_list_bar_color(true));
+    rdpq_text_printn(&(rdpq_textparms_t) {
+        .width = width, .height = height, .align = ALIGN_CENTER, .valign = VALIGN_CENTER, .disable_aa_fix = true,
+    }, FNT_DEFAULT, x, y, &letter, 1);
+}

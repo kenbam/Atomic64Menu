@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <errno.h>
 #include <stdint.h>
 #include <inttypes.h>
@@ -33,6 +34,8 @@
 #include "../sound.h"
 #include "../ui_clock.h"
 
+#define LETTER_TICKS        (12)    // How long the letter stays after the list stops
+#define LETTER_ENTRIES      (60)    // Shorter lists don't show it
 #define BROWSER_MAX_ENTRIES 16384
 
 static const char *archive_extensions[] = { "zip", NULL };
@@ -241,6 +244,8 @@ typedef struct {
     int count;
     int capacity;
 } playlist_t;
+
+static uint32_t fast_scroll_at = 0;     // When C▲ or C▼ moved the selection, 0 for never
 
 /** The random game is not selected at once: the list rolls on to it, slower and slower. */
 static struct {
@@ -734,6 +739,7 @@ static void browser_list_reset (menu_t *menu) {
     menu->browser.selected = -1;
     browser_search_close();
     roll.steps = 0;
+    fast_scroll_at = 0;
 }
 
 static void browser_list_free (menu_t *menu) {
@@ -2755,6 +2761,9 @@ static void process (menu_t *menu) {
             }
             sound_play_effect(SFX_CURSOR);
             ui_components_cover_move_stop();
+            if (menu->actions.go_fast) {
+                fast_scroll_at = ui_clock_ticks();
+            }
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
@@ -2947,6 +2956,14 @@ static void draw (menu_t *menu, surface_t *d) {
             ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
+        // The names fly past too fast to read them.
+        bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
+        if (scrolls_fast && menu->browser.sort_mode != BROWSER_SORT_CUSTOM && menu->browser.entries >= LETTER_ENTRIES) {
+            char letter = toupper((unsigned char)menu->browser.entry->name[0]);
+            if (letter > ' ' && letter <= '~') {
+                ui_components_list_draw_letter(letter, menu->browser.entries, menu->browser.selected);
+            }
+        }
     }
 
     if (browser_search_is_active()) {
