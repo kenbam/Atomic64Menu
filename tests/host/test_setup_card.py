@@ -40,6 +40,8 @@ CHEATS = '[00000000-00000001-C:45]\nName=Kart (U)\n\n$Infinite\\Lives\n8033B21D 
 
 def rom(code, number=1, order='z64', title=b'A GAME', built=''):
     data = bytearray(4096)
+    if code == 'NMEN':
+        built += ', knows marks in trivia'
     data[0x800:0x800 + len(built)] = built.encode()
     data[:4], data[0x10:0x18] = b'\x80\x37\x12\x40', number.to_bytes(8, 'big')
     data[0x20:0x34], data[0x3B:0x3F] = title.ljust(20), code.encode()
@@ -213,6 +215,29 @@ def test_other_menus(test):
     test.run('--menu', test.menu)
     assert read(test.path('sc64menu.n64')) == menu(20) and read(test.path('menu/sc64menu-before-5.n64')) == unknown
     write(test.menu, rom('NMEN', 9))
+    test.clear()
+
+
+def test_older_menu_and_texts(test):
+    """A menu that doesn't know the marks in the texts never gets them, whoever put it there and why it stayed."""
+    old = rom('NOLD', built='Menu build 2026-12-01 10:00:00')
+    find_menu, menu = setup_card.find_menu, read(test.menu)
+    write(test.menu, rom('NMEN', 9, built='Menu build 2026-12-20 10:00:00'))
+    test.clear()
+    write(test.path('sc64menu.n64'), old)
+    setup_card.find_menu = lambda option: None          # The tool alone, without a menu next to it
+    assert 'is older than the texts' in test.run() and not os.path.exists(test.path('menu/texts.pack'))
+    setup_card.find_menu = find_menu
+    test.run()                                          # Both together
+    assert read(test.path('sc64menu.n64')) != old and os.path.exists(test.path('menu/texts.pack'))
+    write(f'{test.root}/old.n64', old)
+    packed = text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Older.'}}, text_pack.FROM_SETUP)
+    write(test.path('menu/texts.pack'), packed)
+    assert 'is older than the texts' in test.run('--menu', f'{test.root}/old.n64')
+    assert read(test.path('sc64menu.n64')) == old and read(test.path('menu/texts.pack')) == packed
+    write(test.path('sc64menu.n64'), old.replace(b'Menu build', b'No date   '))
+    assert 'is older than the texts' in test.run() and read(test.path('menu/texts.pack')) == packed
+    write(test.menu, menu)
     test.clear()
 
 
@@ -635,6 +660,7 @@ def main():
         test_manuals(test)
         test_menu_that_was_there(test)
         test_other_menus(test)
+        test_older_menu_and_texts(test)
         test_files_that_cannot_be_read(test)
         test_files_with_other_options(test)
         test_damaged_pictures(test)
