@@ -12,7 +12,7 @@ static int size (const area_t *area) {
     return (area->x1 - area->x0) * (area->y1 - area->y0);
 }
 
-static area_t join (const area_t *a, const area_t *b) {
+area_t area_join (const area_t *a, const area_t *b) {
     return (area_t) {
         .x0 = a->x0 < b->x0 ? a->x0 : b->x0,
         .y0 = a->y0 < b->y0 ? a->y0 : b->y0,
@@ -34,7 +34,7 @@ void damage_add (damage_t *damage, area_t area) {
         int best = -1;
         int best_extra = 0;
         for (int i = 0; i < damage->count; i++) {
-            area_t joined = join(&damage->areas[i], &area);
+            area_t joined = area_join(&damage->areas[i], &area);
             int extra = size(&joined) - size(&damage->areas[i]) - size(&area);
             if (best < 0 || extra < best_extra) {
                 best = i;
@@ -46,7 +46,7 @@ void damage_add (damage_t *damage, area_t area) {
             return;
         }
         // The larger area may now be close to another one.
-        area = join(&damage->areas[best], &area);
+        area = area_join(&damage->areas[best], &area);
         damage->areas[best] = damage->areas[--damage->count];
     }
 }

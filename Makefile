@@ -38,10 +38,14 @@ SRCS = \
 	boot/reboot.S \
 	flashcart/64drive/64drive_ll.c \
 	flashcart/64drive/64drive.c \
+	flashcart/async_file.c \
+	flashcart/background_load.c \
+	flashcart/background_read.c \
 	flashcart/flashcart_utils.c \
 	flashcart/ed64/ed64_vseries.c \
 	flashcart/ed64/ed64_xseries.c \
 	flashcart/flashcart.c \
+	flashcart/rom_preload.c \
 	flashcart/sector_cache.c \
 	flashcart/sc64/sc64_ll.c \
 	flashcart/sc64/sc64.c \
@@ -55,7 +59,17 @@ SRCS = \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
+	menu/cheat_order.c \
 	menu/clip_player.c \
+	menu/cartridge_model.c \
+	menu/console_model.c \
+	menu/console_parts.c \
+	menu/disk_model.c \
+	menu/drive_model.c \
+	menu/game_model.c \
+	menu/game_viewer.c \
+	menu/launch_scene.c \
+	menu/scene3d.c \
 	menu/cover_pack.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
@@ -64,20 +78,26 @@ SRCS = \
 	menu/discover_shelves.c \
 	menu/canvas.c \
 	menu/damage.c \
+	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/hdmi.c \
+	menu/library_check.c \
 	menu/library_index.c \
+	menu/library_roll.c \
+	menu/manual_pages.c \
 	menu/menu.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \
+	menu/folder_list.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
 	menu/name_match.c \
 	menu/native_image.c \
 	menu/path.c \
+	menu/heartbeat.c \
 	menu/perf_trace.c \
 	menu/remote.c \
 	menu/playtime.c \
@@ -90,18 +110,22 @@ SRCS = \
 	menu/screensaver_attract.c \
 	menu/screensaver_dvd.c \
 	menu/screensaver_gradient.c \
-	menu/screensaver_mystify_gl.c \
-	menu/screensaver_pipes_gl_render.c \
-	menu/screensaver_pipes_render.c \
-	menu/screensaver_pipes_state.c \
+	menu/screensaver_mystify.c \
+	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
+	menu/save_history.c \
+	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \
+	menu/start_menu.c \
+	menu/start_tab.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
+	menu/pak_file_name.c \
 	menu/pak_image.c \
 	menu/pak_io.c \
 	menu/virtual_pak.c \
+	menu/wav64_file.c \
 	menu/ui_components/background.c \
 	menu/ui_components/boxart.c \
 	menu/ui_components/common.c \
@@ -112,6 +136,7 @@ SRCS = \
 	menu/ui_components/launch.c \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
+	menu/views/background_picker.c \
 	menu/views/browser.c \
 	menu/views/credits.c \
 	menu/views/cheats.c \
@@ -126,6 +151,7 @@ SRCS = \
 	menu/views/virtual_paks.c \
 	menu/views/manual_viewer.c \
 	menu/views/load_disk.c \
+	menu/views/load_failure.c \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \
@@ -135,6 +161,7 @@ SRCS = \
 	menu/views/rtc.c \
 	menu/views/flashcart_info.c \
 	menu/views/controller_pak.c \
+	menu/views/older_saves.c \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
@@ -144,6 +171,7 @@ SRCS = \
 	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \
+	utils/memory.c \
 	utils/safe_file.c
 
 # Stays with a running game, so it is linked on its own. See src/suspend/resident/resident.ld
@@ -166,6 +194,8 @@ SOUNDS = \
 	back.wav \
 	enter.wav \
 	error.wav \
+	insert.wav \
+	pickup.wav \
 	settings.wav
 
 IMAGES = \
@@ -253,8 +283,9 @@ $(RESIDENT_PARTS): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
 $(BUILD_DIR)/suspend/resident_code.o: $(RESIDENT_PARTS)
 $(BUILD_DIR)/suspend/resident_code.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
 
-# src/flashcart/sector_cache.c
-$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=usb_write
+# src/flashcart/sector_cache.c and flashcart.c
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
 
 disassembly: $(BUILD_DIR)/$(PROJECT_NAME).elf
@@ -267,6 +298,8 @@ $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 $(@info $(shell mkdir -p ./$(OUTPUT_DIR) &> /dev/null))
 
 $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
+	@# src/flashcart/background_load.h: the rest of the cartridge memory is in use while the menu runs.
+	@[ $$(wc -c < $<) -le 4194304 ] || { echo "The menu is larger than 4 MB"; rm $<; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64

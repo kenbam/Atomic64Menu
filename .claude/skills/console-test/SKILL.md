@@ -26,8 +26,48 @@ Each `mark` ends a segment and prints a line:
 At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
 two thirds of it costs 7 ms, and a page of text 8 ms.
 
+A frame of more than 21 ms prints its steps, and what reading the card took:
+
+    LONG 46.8ms: build=1.6 page_settings=44.0 | card 0 reads 0.0ms, longest 0.0ms
+
+The names come from `remote_end_step`. Add calls to split a step further. A step that is slow without
+reads is often FatFs searching a big folder. `sound` and `usb` also contain waiting for the next frame.
+
+A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
+with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
+
+## Failed reads
+
+A test build prints each failed read of the card, and `sector_cache.c` tries three times:
+
+    CARD read of 16 at 81920 to 0x80123450 failed: 02000015
+
+The last number is `error_type_t` and the error of its type, see `cfg.c` and `sd.h` in the firmware of the SC64. Search every
+log for `CARD `. On December 26, 2026 a folder could not be opened once in about 30 runs. The cause is not known yet.
+
+## When the console goes silent
+
+Silence over USB is no proof of a hang: the test tool may have stopped listening, or a message was lost.
+A build with `FEATURE_PERF_TRACE` writes a heartbeat into the memory of the SC64 once per second. Stop the
+listener, then read it twice, a few seconds apart. This works without help of the N64:
+
+    sc64deployer dump 0x033FF000 32 beat.bin
+
+It has eight numbers: `BEAT`, beats, fields, main loops, the number of the screen, audio underruns, and the status
+registers of the RSP and the RDP. If the main loops go on, the menu runs. If only the fields go on, the menu hangs
+and interrupts still work. `FLAGS="-DNDEBUG -DFEATURE_HEARTBEAT"` adds only the heartbeat to a release build.
+It stops when a game is loaded, because the memory belongs to the game then.
+
 ## Rules
 
+- `console.py` marks the ROM, and a test build then drops all writes to the card and to the settings of the SC64, refuses to write to a Controller Pak,
+  and stops before a game would start. Only set `CARD_WRITES=1` for a test
+  of saving that uses its own files.
 - Never write the firmware of the SC64. Ask first before changing files on its card.
+- Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
+  `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
+- Run a new script in the emulator first and look at every picture: one pressed `A` in a 3D view that was still open, and started a game.
 - Back up a Controller Pak before a test writes to it.
 - `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.
+- Git Bash turns `/menu/x` into a Windows path. Set `MSYS_NO_PATHCONV=1` before `sc64deployer sd`.
+- A test of the screensaver has to start from a tab. Look at the pictures to see that it really came on.

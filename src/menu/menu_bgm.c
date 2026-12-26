@@ -5,350 +5,161 @@
  */
 
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include <libdragon.h>
 
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "mp3_player.h"
-#include "sound.h"
+#include "path.h"
 #include "utils/fs.h"
-#include "views/views.h"
 
-#define MENU_BGM_MP3_FILE           "/menu/music/menu.mp3"
-#define MENU_BGM_MP3_FILE_FALLBACK  "/menu/music/bgm.mp3"
-#define MENU_BGM_WAV64_FILE         "/menu/music/menu.wav64"
-#define MENU_BGM_WAV64_FILE_FALLBACK "/menu/music/bgm.wav64"
+#define PLAYLIST_LINGER_MS  (1500)      // The song of a closed playlist goes on this long
+#define RETRY_MS            (5000)      // After a read error
 
-/** Must match the version checked by wav64_open() and the levels enabled in sound.c. */
-#define WAV64_VERSION               10
-#define WAV64_MAX_COMPRESSION       1
+static const char *default_songs[] = {
+    "/menu/music/menu.wav64",
+    "/menu/music/menu.mp3",
+    "/menu/music/bgm.wav64",
+    "/menu/music/bgm.mp3",
+};
+#define DEFAULT_SONGS   (sizeof(default_songs) / sizeof(default_songs[0]))
+#define SONG_CHOICES    (2 + DEFAULT_SONGS)
 
-static bool menu_bgm_initialized = false;
-static bool menu_bgm_loaded = false;
-static bool menu_bgm_error = false;
-static bool menu_bgm_mp3_open = false;
-typedef enum {
-    MENU_BGM_BACKEND_NONE = 0,
-    MENU_BGM_BACKEND_MP3,
-    MENU_BGM_BACKEND_WAV64,
-} menu_bgm_backend_t;
-static menu_bgm_backend_t menu_bgm_backend = MENU_BGM_BACKEND_NONE;
-static wav64_t menu_bgm_wav64;
-static bool menu_bgm_wav64_open = false;
-static bool menu_bgm_perf_pending = false;
-static bool menu_bgm_wav64_started = false;
+static bool player_open = false;
+static bool searching = true;
+static uint64_t search_at_ms = 0;
+static size_t next_choice = 0;
+static bool read_failed = false;        // During the search
+static bool from_playlist = false;      // The song that is loaded
 
-static bool path_has_ext_ci(const char *path, const char *ext) {
-    if (!path || !ext) {
-        return false;
-    }
-    size_t path_len = strlen(path);
-    size_t ext_len = strlen(ext);
-    if (path_len < ext_len) {
-        return false;
-    }
-    return strcasecmp(path + (path_len - ext_len), ext) == 0;
-}
-
-// wav64_open() asserts on files it cannot play, such as those made by an older audioconv64.
-static bool menu_bgm_wav64_supported (const char *path) {
-    char head[6];
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return false;
-    }
-    bool ok = fread(head, 1, sizeof(head), f) == sizeof(head)
-        && memcmp(head, "WV64", 4) == 0
-        && head[4] == WAV64_VERSION
-        && head[5] >= 0 && head[5] <= WAV64_MAX_COMPRESSION;
-    fclose(f);
-    return ok;
-}
-
-static char *menu_bgm_resolve_path (menu_t *menu, const char *file_name) {
-    if (!menu || !file_name || file_name[0] == '\0') {
-        return NULL;
-    }
-
-    path_t *path = NULL;
-    if (strstr(file_name, ":/") != NULL) {
-        path = path_create((char *)file_name);
-    } else {
-        path = path_init(menu->storage_prefix, (char *)file_name);
-    }
-    if (!path) {
-        return NULL;
-    }
-
-    char *resolved = strdup(path_get(path));
-    path_free(path);
-    return resolved;
-}
-
-static void menu_bgm_stop_playback (void) {
-    switch (menu_bgm_backend) {
-        case MENU_BGM_BACKEND_MP3:
-            mp3player_stop();
-            break;
-        case MENU_BGM_BACKEND_WAV64:
-            if (menu_bgm_wav64_started) {
-                mixer_ch_stop(SOUND_MP3_PLAYER_CHANNEL);
-                sound_music_fade_out();
-                menu_bgm_wav64_started = false;
-            }
-            break;
-        default:
-            break;
+/** The songs to try, best first. */
+static const char *get_choice (const menu_t *menu, size_t choice) {
+    switch (choice) {
+        case 0: return menu->runtime_bgm_override_file;
+        case 1: return menu->settings.bgm_file;
+        default: return default_songs[choice - 2];
     }
 }
 
-static mp3player_err_t menu_bgm_load_mp3_file (menu_t *menu, const char *file_name) {
-    if (!menu_bgm_mp3_open) {
-        mp3player_err_t init_err = mp3player_init();
-        if (init_err != MP3PLAYER_OK) {
-            debugf("Menu BGM MP3 init failed (%d)\n", init_err);
-            return init_err;
+static void start_search (uint32_t delay_ms) {
+    searching = true;
+    search_at_ms = get_ticks_ms() + delay_ms;
+    next_choice = 0;
+    read_failed = false;
+}
+
+static void close_player (void) {
+    if (player_open) {
+        mp3player_deinit();
+        player_open = false;
+    }
+    from_playlist = false;
+}
+
+/** The song goes on if it is this file. */
+static mp3player_err_t load_file (char *path) {
+    const char *loaded = mp3player_get_path();
+    if (loaded && strcasecmp(loaded, path) == 0) {
+        return MP3PLAYER_OK;
+    }
+    return file_exists(path) ? mp3player_load(path) : MP3PLAYER_ERR_NO_FILE;
+}
+
+static mp3player_err_t load_song (const menu_t *menu, const char *file) {
+    if (!player_open) {
+        mp3player_err_t err = mp3player_init();
+        if (err != MP3PLAYER_OK) {
+            return err;
         }
-        menu_bgm_mp3_open = true;
+        player_open = true;
     }
 
-    char *resolved = menu_bgm_resolve_path(menu, file_name);
-    if (!resolved) {
+    char *path = path_resolve(menu->storage_prefix, menu->storage_prefix, file);
+    if (!path) {
         return MP3PLAYER_ERR_NO_FILE;
     }
-    if (!file_exists(resolved)) {
-        free(resolved);
-        return MP3PLAYER_ERR_NO_FILE;
+    mp3player_err_t err = load_file(path);
+    char *extension = strrchr(path, '.');
+    if (err != MP3PLAYER_OK && extension && strcasecmp(extension, ".wav64") == 0) {
+        // The file it was converted from usually sits next to it.
+        strcpy(extension, ".mp3");
+        if (load_file(path) == MP3PLAYER_OK) {
+            err = MP3PLAYER_OK;
+        }
     }
-
-    mp3player_err_t err = mp3player_load(resolved);
-    free(resolved);
-    if (err == MP3PLAYER_OK) {
-        menu_bgm_backend = MENU_BGM_BACKEND_MP3;
-    }
+    free(path);
     return err;
 }
 
-static bool menu_bgm_load_wav64_file (menu_t *menu, const char *file_name) {
-    char *resolved = menu_bgm_resolve_path(menu, file_name);
-    if (!resolved) {
-        return false;
-    }
-
-    if (!file_exists(resolved)) {
-        free(resolved);
-        return false;
-    }
-
-    if (!menu_bgm_wav64_supported(resolved)) {
-        debugf("Menu BGM: unsupported wav64, convert it again: %s\n", resolved);
-        free(resolved);
-        return false;
-    }
-
-    wav64_open(&menu_bgm_wav64, resolved);
-    if (menu_bgm_wav64.wave.read == NULL) {
-        free(resolved);
-        wav64_close(&menu_bgm_wav64);
-        return false;
-    }
-    wav64_set_loop(&menu_bgm_wav64, true);
-    menu_bgm_wav64_open = true;
-    menu_bgm_backend = MENU_BGM_BACKEND_WAV64;
-    free(resolved);
-    return true;
-}
-
-static mp3player_err_t menu_bgm_try_load_any (menu_t *menu, const char *file_name) {
-    if (!file_name || !file_name[0]) {
-        return MP3PLAYER_ERR_NO_FILE;
-    }
-
-    if (path_has_ext_ci(file_name, ".wav64")) {
-        if (menu_bgm_load_wav64_file(menu, file_name)) {
-            return MP3PLAYER_OK;
-        }
-        // The file it was converted from usually sits next to it.
-        char *mp3 = strdup(file_name);
-        if (!mp3) {
-            return MP3PLAYER_ERR_OUT_OF_MEM;
-        }
-        strcpy(mp3 + strlen(mp3) - strlen(".wav64"), ".mp3");
-        mp3player_err_t err = menu_bgm_load_mp3_file(menu, mp3);
-        free(mp3);
-        return err;
-    }
-    if (path_has_ext_ci(file_name, ".mp3")) {
-        return menu_bgm_load_mp3_file(menu, file_name);
-    }
-
-    if (menu_bgm_load_wav64_file(menu, file_name)) {
-        return MP3PLAYER_OK;
-    }
-    return menu_bgm_load_mp3_file(menu, file_name);
-}
-
-/** BGM init state machine — tries one fallback path per frame to avoid spikes. */
-static int menu_bgm_init_step = -1;
-
-static const char *menu_bgm_get_init_candidate(menu_t *menu, int step) {
-    switch (step) {
-        case 0:
-            if (menu->runtime_bgm_override_file && menu->runtime_bgm_override_file[0] != '\0')
-                return menu->runtime_bgm_override_file;
-            if (menu->settings.bgm_file && menu->settings.bgm_file[0] != '\0')
-                return menu->settings.bgm_file;
-            return NULL;
-        case 1: return MENU_BGM_WAV64_FILE;
-        case 2: return MENU_BGM_MP3_FILE;
-        case 3: return MENU_BGM_WAV64_FILE_FALLBACK;
-        case 4: return MENU_BGM_MP3_FILE_FALLBACK;
-        default: return NULL;
-    }
-}
-
-#define MENU_BGM_INIT_STEPS 5
-
-static void menu_bgm_init (menu_t *menu) {
-    if (menu_bgm_loaded || menu_bgm_error) {
-        menu_bgm_init_step = -1;
-        return;
-    }
-
-    if (menu_bgm_init_step < 0) {
-        return;
-    }
-
-    while (menu_bgm_init_step < MENU_BGM_INIT_STEPS) {
-        const char *candidate = menu_bgm_get_init_candidate(menu, menu_bgm_init_step);
-        menu_bgm_init_step++;
-
-        if (!candidate) {
+/** Try one song per frame. */
+static void find_song (const menu_t *menu) {
+    while (next_choice < SONG_CHOICES) {
+        const char *file = get_choice(menu, next_choice++);
+        if (!file || file[0] == '\0') {
             continue;
         }
-
-        mp3player_err_t err = menu_bgm_try_load_any(menu, candidate);
+        mp3player_err_t err = load_song(menu, file);
         if (err == MP3PLAYER_OK) {
-            menu_bgm_loaded = true;
-            menu_bgm_initialized = true;
-            menu_bgm_init_step = -1;
-            if (menu_bgm_perf_pending) {
-                browser_playlist_perf_note_bgm_reload(0);
-                menu_bgm_perf_pending = false;
-            }
-            return;
+            mp3player_set_loop(true);
+            from_playlist = file == menu->runtime_bgm_override_file;
+            searching = false;
+        } else if (err != MP3PLAYER_ERR_NO_FILE) {
+            debugf("Menu music: can't play %s (%d)\n", file, err);
+            read_failed |= err != MP3PLAYER_ERR_INVALID_FILE;
         }
-        if (err != MP3PLAYER_ERR_NO_FILE) {
-            menu_bgm_error = true;
-            menu_bgm_initialized = true;
-            menu_bgm_init_step = -1;
-            debugf("Menu BGM disabled: failed to load BGM (%d)\n", err);
-            return;
-        }
-        // Try next candidate next frame
         return;
     }
 
-    // Exhausted all candidates
-    menu_bgm_initialized = true;
-    menu_bgm_init_step = -1;
-    if (menu_bgm_perf_pending) {
-        browser_playlist_perf_note_bgm_reload(0);
-        menu_bgm_perf_pending = false;
+    close_player();
+    searching = false;
+    if (read_failed) {
+        start_search(RETRY_MS);
     }
 }
 
 void menu_bgm_poll (menu_t *menu) {
     if (menu->bgm_reload_requested) {
-        menu_bgm_deinit();
         menu->bgm_reload_requested = false;
-        menu_bgm_perf_pending = true;
-        menu_bgm_init_step = 0;
+        // Another playlist often follows, maybe with the same song.
+        bool playlist_closed = from_playlist && !menu->runtime_bgm_override_file;
+        start_search(playlist_closed ? PLAYLIST_LINGER_MS : 0);
     }
 
-    if (!menu->settings.bgm_enabled) {
-        if (menu_bgm_initialized) {
-            menu_bgm_stop_playback();
+    bool allowed = menu->settings.bgm_enabled &&
+        menu->mode != MENU_MODE_MUSIC_PLAYER &&
+        menu->mode != MENU_MODE_MANUAL_VIEWER &&
+        menu->mode != MENU_MODE_BOOT &&
+        menu->next_mode != MENU_MODE_BOOT;
+    if (!allowed) {
+        if (player_open) {
+            mp3player_stop();
         }
         return;
     }
 
-    bool music_not_allowed =
-        (menu->mode == MENU_MODE_MUSIC_PLAYER) ||
-        (menu->mode == MENU_MODE_MANUAL_VIEWER) ||
-        (menu->mode == MENU_MODE_BOOT) ||
-        (menu->next_mode == MENU_MODE_BOOT);
-
-    if (music_not_allowed) {
-        if (menu_bgm_initialized) {
-            menu_bgm_stop_playback();
-        }
+    if (searching && get_ticks_ms() >= search_at_ms) {
+        find_song(menu);
+    }
+    if (!mp3player_get_path()) {
         return;
     }
 
-    if (!menu_bgm_initialized && menu_bgm_init_step < 0) {
-        menu_bgm_init_step = 0;
+    mp3player_err_t err = mp3player_is_playing() ? MP3PLAYER_OK : mp3player_play();
+    if (err == MP3PLAYER_OK) {
+        err = mp3player_process();
     }
-    menu_bgm_init(menu);
-    if (!menu_bgm_initialized || !menu_bgm_loaded || menu_bgm_error) {
-        return;
-    }
-
-    if (menu_bgm_backend == MENU_BGM_BACKEND_WAV64) {
-        if (!menu_bgm_wav64_started) {
-            wav64_play(&menu_bgm_wav64, SOUND_MP3_PLAYER_CHANNEL);
-            mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, 0.8f, 0.8f);
-            menu_bgm_wav64_started = true;
-        }
-        return;
-    }
-
-    if (menu_bgm_backend == MENU_BGM_BACKEND_MP3) {
-        if (!mp3player_is_playing()) {
-            mp3player_set_loop(true);
-            mp3player_mute(false);
-            mp3player_err_t err = mp3player_play();
-            if (err != MP3PLAYER_OK) {
-                menu_bgm_error = true;
-                debugf("Menu BGM disabled: failed to start playback (%d)\n", err);
-                return;
-            }
-        }
-
-        mp3player_err_t err = mp3player_process();
-        if (err != MP3PLAYER_OK) {
-            menu_bgm_error = true;
-            debugf("Menu BGM disabled: playback error (%d)\n", err);
-        }
+    if (err != MP3PLAYER_OK) {
+        debugf("Menu music: stopped by an error (%d)\n", err);
+        close_player();
+        start_search(RETRY_MS);
     }
 }
 
 void menu_bgm_deinit (void) {
-    if (!menu_bgm_initialized) {
-        return;
-    }
-
-    menu_bgm_stop_playback();
-    if (menu_bgm_mp3_open) {
-        mp3player_deinit();
-        menu_bgm_mp3_open = false;
-    }
-    if (menu_bgm_backend == MENU_BGM_BACKEND_WAV64 && menu_bgm_wav64_open) {
-        wav64_close(&menu_bgm_wav64);
-        menu_bgm_wav64_open = false;
-    }
-    menu_bgm_backend = MENU_BGM_BACKEND_NONE;
-    menu_bgm_initialized = false;
-    menu_bgm_loaded = false;
-    menu_bgm_wav64_started = false;
-    menu_bgm_error = false;
-    menu_bgm_perf_pending = false;
-}
-
-void menu_bgm_request_reload (void) {
-    menu_bgm_init_step = 0;
+    close_player();
+    start_search(0);
 }

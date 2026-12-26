@@ -6,15 +6,19 @@
 Press either the `C-Up` or `C-Down` buttons to scroll by pages, rather than by elements.
 
 #### Search and settings
-Press `START` in the file list for the search, the Controller Pak, the settings, the clock and information about the console and the flashcart.
+Press `START` on any tab for the search, the settings, the Controller Pak, the virtual paks and information about the menu, the flashcart and the console. `START` or `B` closes it. The date and time are in the settings.
 
 #### Browser options
-Press `R` for more about the selected file: its details, sorting, the random button, the folder to start in, and delete. Delete asks first.
+Press `R` for more about the selected file: add it to the favorites, show covers, sorting, what `L` picks from, the folder to start in, delete and its details. Delete asks first. In the history and the playtime list, `R` adds the selected game to the favorites or removes it.
 
-#### Additional ROM information
-<!-- Could use a sample screenshot here -->
-Press either the `L` or `Z` button on the ROM information screen to open an additional window that will show additional information about the currently 
-selected ROM file, such as its endianness, regional variant, set clock rate, and much more.
+#### Random game
+`L` in a folder rolls on to one of its games. In the top folder it picks from the whole library: `A` opens the game, `L` picks another one. `R` and **L picks from** sets which games it can be. This needs `menu/library.idx`.
+
+#### Screensaver
+It starts on every screen, but not while the menu copies or reads something or asks before it deletes. Any button goes back, and does nothing else. In Attract Mode on a tab, `A` opens the game and left and right show another one. Manuals and texts wait at least five minutes.
+
+#### Pick up a game
+Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back. On the page of a 64DD disk it shows the box and the disk. This needs an Expansion Pak.
 
 ### 64DD-related
 

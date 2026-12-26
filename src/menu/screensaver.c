@@ -1,303 +1,213 @@
+#include <math.h>
 #include <stdbool.h>
+#include <stdlib.h>
 
 #include <libdragon.h>
 
+#include "actions.h"
+#include "menu.h"
 #include "screensaver.h"
 #include "screensaver_attract.h"
 #include "screensaver_dvd.h"
 #include "screensaver_gradient.h"
-#include "screensaver_mystify_gl.h"
-#include "screensaver_pipes_gl_render.h"
-#include "screensaver_pipes_render.h"
-#include "screensaver_pipes_state.h"
+#include "screensaver_mystify.h"
+#include "screensaver_pipes.h"
+#include "screensaver_random.h"
 #include "ui_clock.h"
+#include "views/views.h"
 
-#define FPS_LIMIT                (60.0f)
-#define SCREENSAVER_FPS_LIMIT    (30.0f)     // Unless smooth mode is on
+#define RANDOM_SECONDS      (240.0f)    /**< Until the random screensaver becomes another one */
+#define LONGEST_STEP_US     (100000)
+#define READING_SECONDS     (300)
+#define MEMORY_RESERVE      (128 * 1024)
 
-typedef struct {
+static struct {
     bool active;
     uint32_t idle_ticks;
-    uint64_t last_ticks_us;
-    screensaver_style_t active_style;
-    screensaver_attract_state_t attract;
-    screensaver_dvd_state_t dvd;
-    screensaver_gradient_state_t gradient;
-    screensaver_mystify_state_t mystify;
-    screensaver_pipes_state_t pipes;
-} screensaver_state_t;
+    screensaver_style_t style;
+    float style_seconds;
+    uint64_t clock_us;                  // Up to where the animation is
+} screensaver;
 
-static int screensaver_fps_mode_applied = -1;
-static screensaver_state_t screensaver = {
-    .active = false,
-    .idle_ticks = 0,
-    .last_ticks_us = 0,
-    .active_style = SCREENSAVER_STYLE_DVD,
-};
-
-static screensaver_style_t screensaver_pick_random_style(void) {
-    switch ((get_ticks_us() / 1000ULL) % 6ULL) {
-        case 1:
-            return SCREENSAVER_STYLE_PIPES;
-        case 2:
-            return SCREENSAVER_STYLE_GRADIENT;
-        case 3:
-            return SCREENSAVER_STYLE_ATTRACT;
-        case 4:
-            return SCREENSAVER_STYLE_PIPES_GL;
-        case 5:
-            return SCREENSAVER_STYLE_MYSTIFY_GL;
-        case 0:
-        default:
-            return SCREENSAVER_STYLE_DVD;
-    }
+bool screensaver_is_available(screensaver_style_t style) {
+    return is_memory_expanded() || (style != SCREENSAVER_STYLE_PIPES && style != SCREENSAVER_STYLE_ATTRACT);
 }
 
-static bool menu_has_any_input(menu_t *menu) {
-    return menu->actions.go_up ||
-        menu->actions.go_down ||
-        menu->actions.go_left ||
-        menu->actions.go_right ||
-        menu->actions.go_fast ||
-        menu->actions.enter ||
-        menu->actions.back ||
-        menu->actions.options ||
-        menu->actions.settings ||
-        menu->actions.lz_context;
+static screensaver_style_t pick_random_style(void) {
+    static const screensaver_style_t styles[] = {
+        SCREENSAVER_STYLE_DVD,
+        SCREENSAVER_STYLE_PIPES,
+        SCREENSAVER_STYLE_GRADIENT,
+        SCREENSAVER_STYLE_ATTRACT,
+        SCREENSAVER_STYLE_MYSTIFY,
+    };
+    static screensaver_style_t last = SCREENSAVER_STYLE_RANDOM;
+    screensaver_style_t style;
+    do {
+        style = styles[random_int(sizeof(styles) / sizeof(styles[0]))];
+    } while (style == last || !screensaver_is_available(style));
+    return last = style;
 }
 
-static bool screensaver_mode_allowed(menu_mode_t mode) {
-    switch (mode) {
-        case MENU_MODE_BROWSER:
-        case MENU_MODE_HISTORY:
-        case MENU_MODE_FAVORITE:
-        case MENU_MODE_PLAYTIME:
-        case MENU_MODE_DISCOVER:
-        case MENU_MODE_SETTINGS_EDITOR:
-        case MENU_MODE_SYSTEM_INFO:
-        case MENU_MODE_FLASHCART:
-        case MENU_MODE_CREDITS:
-        case MENU_MODE_CONTROLLER_PAK:
-            return true;
-        default:
-            return false;
-    }
+static bool can_start_in(menu_mode_t mode) {
+    return mode != MENU_MODE_NONE && mode != MENU_MODE_STARTUP && mode != MENU_MODE_BOOT && mode != MENU_MODE_FAULT;
 }
 
-static screensaver_style_t screensaver_get_style(const menu_t *menu) {
-    if (screensaver.active) {
-        return screensaver.active_style;
-    }
-    if (!menu) {
-        return SCREENSAVER_STYLE_DVD;
-    }
-    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_RANDOM) {
-        return screensaver_pick_random_style();
-    }
-    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_PIPES) {
-        return SCREENSAVER_STYLE_PIPES;
-    }
-    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_GRADIENT) {
-        return SCREENSAVER_STYLE_GRADIENT;
-    }
-    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_ATTRACT) {
-        return SCREENSAVER_STYLE_ATTRACT;
-    }
-    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_PIPES_GL) {
-        return SCREENSAVER_STYLE_PIPES_GL;
-    }
-    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_MYSTIFY_GL) {
-        return SCREENSAVER_STYLE_MYSTIFY_GL;
-    }
-    return SCREENSAVER_STYLE_DVD;
-}
-
-static int screensaver_get_idle_seconds(const menu_t *menu) {
-    if (!menu) {
-        return 30;
-    }
+static uint32_t get_wait_seconds(const menu_t *menu) {
+    // People read there without pressing anything.
+    bool reads = menu->mode == MENU_MODE_MANUAL_VIEWER || menu->mode == MENU_MODE_TEXT_VIEWER;
     int seconds = menu->settings.screensaver_wait_seconds;
-    if (seconds < 5) {
-        seconds = 5;
-    } else if (seconds > 300) {
-        seconds = 300;
-    }
-    return seconds;
+    return reads && seconds < READING_SECONDS ? READING_SECONDS : seconds;
 }
 
-static void screensaver_reset(menu_t *menu) {
+void screensaver_keep_awake(void) {
     screensaver.idle_ticks = 0;
-    if (!screensaver.active) {
-        return; // Called on every frame with input
-    }
-    screensaver.active = false;
-    screensaver.last_ticks_us = 0;
-    screensaver.active_style = SCREENSAVER_STYLE_DVD;
-    screensaver_attract_reset(&screensaver.attract);
-    screensaver_dvd_reset(&screensaver.dvd);
-    screensaver_gradient_reset(&screensaver.gradient);
-    screensaver_mystify_reset(&screensaver.mystify);
-    screensaver_pipes_reset(&screensaver.pipes);
-    screensaver_apply_fps_limit(menu);
 }
 
-static void screensaver_activate(menu_t *menu) {
-    screensaver_style_t style = screensaver_get_style(menu);
-    bool needs_zbuf = style == SCREENSAVER_STYLE_PIPES_GL || style == SCREENSAVER_STYLE_MYSTIFY_GL;
-    if (needs_zbuf && display_get_zbuf()->buffer == NULL) {
-        // Without memory for it, OpenGL would clear the memory at address 0 instead.
-        style = SCREENSAVER_STYLE_DVD;
+static void screensaver_stop(void) {
+    if (screensaver.style == SCREENSAVER_STYLE_ATTRACT) {
+        screensaver_attract_stop();
+    } else if (screensaver.style == SCREENSAVER_STYLE_PIPES) {
+        screensaver_pipes_stop();
+    } else if (screensaver.style == SCREENSAVER_STYLE_GRADIENT) {
+        screensaver_gradient_stop();
     }
-    screensaver.active = true;
+}
+
+static void screensaver_reset(void) {
     screensaver.idle_ticks = 0;
-    screensaver.last_ticks_us = get_ticks_us();
-    screensaver.active_style = style;
-    switch (style) {
+    if (screensaver.active) {
+        screensaver.active = false;
+        screensaver_stop();
+    }
+}
+
+/** A screen can hold much memory, like the 3D box, and it stays while the screensaver runs. */
+static bool has_memory_for(screensaver_style_t style) {
+    int needed = style == SCREENSAVER_STYLE_PIPES ? 700 * 1024
+        : style == SCREENSAVER_STYLE_ATTRACT ? 256 * 1024
+        : style == SCREENSAVER_STYLE_GRADIENT ? 16 * 1024 : 0;
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    return needed == 0 || heap.free >= needed + MEMORY_RESERVE;
+}
+
+static void screensaver_start(menu_t *menu) {
+    srand(get_ticks());
+    if (menu->mode == MENU_MODE_LOAD_ROM) {
+        view_load_rom_stop_clip();      // Attract Mode plays clips too
+    }
+    screensaver.style = menu->settings.screensaver_style;
+    if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
+        screensaver.style = pick_random_style();
+    }
+    if (!has_memory_for(screensaver.style)
+        || (screensaver.style == SCREENSAVER_STYLE_PIPES && !screensaver_pipes_start())
+        || (screensaver.style == SCREENSAVER_STYLE_GRADIENT && !screensaver_gradient_start())
+        || (screensaver.style == SCREENSAVER_STYLE_ATTRACT && !screensaver_attract_start(menu))) {
+        screensaver.style = SCREENSAVER_STYLE_DVD;
+    }
+    switch (screensaver.style) {
         case SCREENSAVER_STYLE_PIPES:
-        case SCREENSAVER_STYLE_PIPES_GL:
-            screensaver_pipes_activate(&screensaver.pipes);
-            break;
-        case SCREENSAVER_STYLE_MYSTIFY_GL:
-            screensaver_mystify_activate(&screensaver.mystify);
-            break;
-        case SCREENSAVER_STYLE_GRADIENT:
-            screensaver_gradient_activate(&screensaver.gradient);
-            break;
         case SCREENSAVER_STYLE_ATTRACT:
-            screensaver_attract_activate(menu, &screensaver.attract);
+        case SCREENSAVER_STYLE_GRADIENT:
+            break;
+        case SCREENSAVER_STYLE_MYSTIFY:
+            screensaver_mystify_start();
             break;
         case SCREENSAVER_STYLE_DVD:
         default:
-            screensaver_dvd_activate(menu, &screensaver.dvd);
+            screensaver_dvd_start(menu);
             break;
     }
+    screensaver.style_seconds = 0.0f;
+    screensaver.clock_us = get_ticks_us();
+    screensaver.active = true;
 }
 
 void screensaver_logo_try_load(menu_t *menu) {
-    screensaver_dvd_logo_try_load(menu, &screensaver.dvd);
+    screensaver_dvd_logo_try_load(menu);
 }
 
 void screensaver_logo_reload(menu_t *menu) {
-    screensaver_dvd_logo_reload(menu, &screensaver.dvd);
+    screensaver_dvd_logo_reload(menu);
 }
 
 void screensaver_update_state(menu_t *menu) {
-    if (!screensaver_mode_allowed(menu->mode) || (menu->next_mode != menu->mode)) {
-        screensaver_reset(menu);
+    if (!can_start_in(menu->mode) || (menu->next_mode != menu->mode)) {
+        screensaver_reset();
         return;
     }
 
-    if (screensaver.active &&
-        screensaver_get_style(menu) == SCREENSAVER_STYLE_ATTRACT &&
-        menu->actions.enter) {
-        screensaver_attract_open_current(menu, &screensaver.attract);
-        screensaver_reset(menu);
-        return;
-    }
-
-    if (screensaver.active && screensaver_get_style(menu) == SCREENSAVER_STYLE_ATTRACT) {
-        if (menu->actions.go_left) {
-            screensaver_attract_cycle_current(menu, &screensaver.attract, -1);
-            return;
-        }
-        if (menu->actions.go_right) {
-            screensaver_attract_cycle_current(menu, &screensaver.attract, 1);
+    if (screensaver.active && screensaver.style == SCREENSAVER_STYLE_ATTRACT && menu_is_tab(menu->mode)) {
+        if (menu->actions.enter) {
+            screensaver_attract_open(menu);
+        } else if (menu->actions.go_left || menu->actions.go_right) {
+            screensaver_attract_next();
             return;
         }
     }
 
-    if (menu_has_any_input(menu)) {
-        screensaver_reset(menu);
+    if (actions_any(menu)) {
+        screensaver_reset();
         return;
     }
 
     if (!screensaver.active) {
         screensaver.idle_ticks += ui_clock_elapsed();
-        if (screensaver.idle_ticks >= (uint32_t)screensaver_get_idle_seconds(menu) * UI_CLOCK_RATE) {
-            screensaver_activate(menu);
+        if (screensaver.idle_ticks >= get_wait_seconds(menu) * UI_CLOCK_RATE) {
+            screensaver_start(menu);
         }
     }
-}
-
-void screensaver_apply_fps_limit(menu_t *menu) {
-    int desired_mode = !screensaver.active || menu->settings.screensaver_smooth_mode;
-    if (desired_mode == screensaver_fps_mode_applied) {
-        return;
-    }
-
-    screensaver_fps_mode_applied = desired_mode;
-    display_set_fps_limit(desired_mode ? FPS_LIMIT : SCREENSAVER_FPS_LIMIT);
 }
 
 bool screensaver_is_active(void) {
     return screensaver.active;
 }
 
-void screensaver_draw(menu_t *menu, surface_t *display) {
+/** Seconds since the last picture. Pictures stay for whole fields, so an even motion needs steps of whole fields too. */
+static float screensaver_elapsed(void) {
     uint64_t now_us = get_ticks_us();
-    float target_dt = (menu && menu->settings.screensaver_smooth_mode) ? (1.0f / 60.0f) : (1.0f / SCREENSAVER_FPS_LIMIT);
-    float dt = target_dt;
-    if (screensaver.last_ticks_us != 0 && now_us > screensaver.last_ticks_us) {
-        uint64_t delta_us = now_us - screensaver.last_ticks_us;
-        if (delta_us > 100000) {
-            delta_us = 100000;
-        }
-        float measured_dt = (float)delta_us / 1000000.0f;
-        if (measured_dt > (target_dt * 0.75f) && measured_dt < (target_dt * 1.25f)) {
-            dt = target_dt;
-        } else {
-            dt = measured_dt;
-        }
+    int64_t passed_us = now_us - screensaver.clock_us;
+    if (passed_us > LONGEST_STEP_US) {
+        screensaver.clock_us = now_us;
+        return LONGEST_STEP_US / 1000000.0f;
     }
-    screensaver.last_ticks_us = now_us;
+    float field = 1.0f / display_get_refresh_rate();
+    float step = fmaxf(1.0f, roundf((passed_us / 1000000.0f) / field)) * field;
+    screensaver.clock_us += (int64_t)(step * 1000000.0f);
+    return step;
+}
 
-    screensaver_style_t style = screensaver_get_style(menu);
-
-    if (style == SCREENSAVER_STYLE_PIPES_GL) {
-        rdpq_attach(display, display_get_zbuf());
-        screensaver_pipes_step(&screensaver.pipes, dt * 1.35f);
-        screensaver_pipes_gl_draw(display, &screensaver.pipes);
-        rdpq_detach_show();
-        return;
+void screensaver_draw(menu_t *menu, surface_t *display) {
+    float dt = screensaver_elapsed();
+    screensaver.style_seconds += dt;
+    if (menu->settings.screensaver_style == SCREENSAVER_STYLE_RANDOM && screensaver.style_seconds > RANDOM_SECONDS) {
+        screensaver_stop();
+        screensaver_start(menu);
     }
 
-    if (style == SCREENSAVER_STYLE_MYSTIFY_GL) {
-        rdpq_attach(display, display_get_zbuf());
-        screensaver_mystify_step(&screensaver.mystify, dt);
-        screensaver_mystify_draw(display, &screensaver.mystify);
-        rdpq_detach_show();
-        return;
-    }
-
-    rdpq_attach_clear(display, NULL);
-
-    switch (style) {
+    switch (screensaver.style) {
         case SCREENSAVER_STYLE_PIPES:
-            screensaver_pipes_step(&screensaver.pipes, dt);
-            screensaver_pipes_draw(display, &screensaver.pipes);
+            screensaver_pipes_draw(display, dt);
+            break;
+        case SCREENSAVER_STYLE_MYSTIFY:
+            screensaver_mystify_draw(display, dt);
             break;
         case SCREENSAVER_STYLE_GRADIENT:
-            screensaver_gradient_step(&screensaver.gradient, dt);
-            screensaver_gradient_draw(display, &screensaver.gradient);
+            screensaver_gradient_draw(display, dt);
             break;
         case SCREENSAVER_STYLE_ATTRACT:
-            screensaver_attract_step(menu, &screensaver.attract, dt);
-            screensaver_attract_draw(menu, display, &screensaver.attract);
+            screensaver_attract_draw(menu, display, dt, menu_is_tab(menu->mode));
             break;
         case SCREENSAVER_STYLE_DVD:
         default:
-            screensaver_dvd_draw(menu, &screensaver.dvd, display, dt);
+            screensaver_dvd_draw(display, dt);
             break;
     }
-
-    rdpq_detach_show();
 }
 
 void screensaver_deinit(void) {
-    screensaver_attract_deinit(&screensaver.attract);
-    screensaver_dvd_deinit(&screensaver.dvd);
-    screensaver_gradient_reset(&screensaver.gradient);
-    screensaver_mystify_reset(&screensaver.mystify);
-    screensaver_pipes_reset(&screensaver.pipes);
-    screensaver_pipes_gl_deinit();
+    screensaver_reset();
+    screensaver_dvd_deinit();
 }

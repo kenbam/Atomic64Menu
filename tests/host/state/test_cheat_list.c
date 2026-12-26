@@ -50,18 +50,19 @@ int main (int argc, char **argv) {
         ": F1024300 2400 Activator\r\n: DE000400 0000\r\n\r\n"
         ": EE000000 0000 Lo-res\r\n\r\n"
         ": 8933B21D 0064 With the button\r\n\r\n"
+        ": D0207723 0001 A condition without a code\r\n\r\n"
         ": 8033B21D 0064 Infinite lives\r\n"
         ": 8033B21E 0065\r\n"
         "\r\n"
         ": 80207723 0001 Moon jump\r\n"
         ": 80207724 0002 Moon jump\r\n"
-        "D0207723 0001 On from the start\r\n"
+        "80207729 0001 On from the start\r\n"
         "\r\n"
         ": 80100000 0001\r\n"
         ": 801000XX 0001 Placeholder\r\n"
         "not a code\r\n"
         ": F1012345 0000 Invisible men\r\n"
-        ": 203577BA BAAE Distortion\r\n"
+        ": 203577BA BAAE Distortion **\r\n"
         ": 80123456 0001 All arenas (use lo-res enabler)\r\n"
         ": 8010DD90 0002 Last, without a line end";
     write_file("a.txt", text);
@@ -75,7 +76,7 @@ int main (int argc, char **argv) {
     CHECK(find(list, "Last, without a line end"));
 
     uint32_t *codes = cheat_list_build(list);
-    uint32_t expected[] = { 0xD0207723, 1, 0, 0 };
+    uint32_t expected[] = { 0x80207729, 1, 0, 0 };
     CHECK(codes && memcmp(codes, expected, sizeof(expected)) == 0);
     free(codes);
     list->cheats[2].on = false;
@@ -97,6 +98,14 @@ int main (int argc, char **argv) {
     list = cheat_list_load("a.txt");
     cheat_list_load_choice(list, "a.ini");
     CHECK(!list->cheats[0].on && list->cheats[1].on);
+
+    // The same cheat twice in a file is on once.
+    write_file("twice.txt", "80207723 0001 Moon jump\n\n80207723 0001 Moon jump\n");
+    cheat_list_t *twice = cheat_list_load("twice.txt");
+    CHECK(cheat_list_save_choice(twice, "twice.ini"));
+    cheat_list_load_choice(twice, "twice.ini");
+    CHECK(twice->cheats[0].on && !twice->cheats[1].on);
+    cheat_list_free(twice);
 
     // All off is a choice too.
     list->cheats[1].on = false;

@@ -7,6 +7,7 @@
 #include "utils/fs.h"
 
 bool power_cut_before_rename;
+bool delete_fails;
 void (*rename_hook) (void);
 
 void write_file (const char *path, const char *text) {
@@ -43,14 +44,30 @@ void fill_card (const char *path) {
     CHECK(symlink("/dev/full", tmp) == 0);
 }
 
-bool file_exists (char *path) {
+file_state_t file_get_state (const char *path, int64_t *size) {
     struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+    int result = stat(path, &st);
+    if (size) {
+        *size = result ? 0 : st.st_size;
+    }
+    if (result) {
+        return errno == ENOENT ? FILE_MISSING : FILE_ERROR;
+    }
+    // See fill_card
+    return S_ISREG(st.st_mode) || S_ISCHR(st.st_mode) ? FILE_FOUND : FILE_ERROR;
+}
+
+char *strip_fs_prefix (char *path) {
+    char *found = strstr(path, ":/");
+    return found ? found + 1 : path;
+}
+
+bool file_exists (char *path) {
+    return file_get_state(path, NULL) == FILE_FOUND;
 }
 
 bool file_is_missing (const char *path) {
-    struct stat st;
-    return stat(path, &st) != 0 && errno == ENOENT;
+    return file_get_state(path, NULL) == FILE_MISSING;
 }
 
 void break_file (const char *path) {
@@ -76,8 +93,46 @@ char *file_basename (char *path) {
 
 bool directory_create (char *path) {
     char command[600];
-    snprintf(command, sizeof(command), "mkdir -p '%s'", path);
+    snprintf(command, sizeof(command), "mkdir -p \"%s\"", path);
     return system(command) != 0;
+}
+
+bool file_create (const char *path) {
+    FILE *f = fopen(path, "wbx");
+    return f && fclose(f) == 0;
+}
+
+bool file_delete (const char *path) {
+    return !delete_fails && remove(path) == 0;
+}
+
+directory_result_t directory_read (const char *path, directory_entry_t *entry, void *arg) {
+    DIR *dir = opendir(path);
+    if (!dir) {
+        return errno == ENOENT ? DIRECTORY_MISSING : DIRECTORY_ERROR;
+    }
+    struct dirent *found;
+    while ((found = readdir(dir))) {
+        char file[1024];
+        struct stat st;
+        snprintf(file, sizeof(file), "%s/%s", path, found->d_name);
+        if (found->d_name[0] != '.' && stat(file, &st) == 0) {
+            entry(arg, found->d_name, st.st_size, S_ISDIR(st.st_mode));
+        }
+    }
+    closedir(dir);
+    return DIRECTORY_COMPLETE;
+}
+
+bool file_drop_second_name (const char *name, const char *keep) { return true; }
+
+bool file_overwrite (const char *path, size_t offset, const void *data, size_t length) {
+    FILE *f = fopen(path, "r+b");
+    bool ok = f && fseek(f, offset, SEEK_SET) == 0 && fwrite(data, 1, length, f) == length;
+    if (f) {
+        ok = fclose(f) == 0 && ok;
+    }
+    return ok;
 }
 
 bool file_rename (const char *old_path, const char *new_path) {
@@ -110,3 +165,5 @@ int dir_findfirst (const char *path, dir_t *dir) {
     dir->d_cookie = opendir(path);
     return dir->d_cookie ? dir_findnext(path, dir) : -2;
 }
+
+void sound_poll_if_low (void) {}

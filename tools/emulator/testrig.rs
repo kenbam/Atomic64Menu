@@ -56,6 +56,7 @@ pub struct Rig {
     read_sector_ns: u64,
     write_sector_ns: u64,
     spike_every: u64,
+    menu_back: bool,
     spike_us: u64,
     fail_every: u64,
     ops: u64,
@@ -157,6 +158,18 @@ fn parse(text: &str) -> Vec<Step> {
     out
 }
 
+/// The count register starts again at 0 when a game or the menu starts. The time here goes on.
+fn time(count: u64) -> u64 {
+    static CLOCK: Mutex<(u64, u64)> = Mutex::new((0, 0)); // the last count, and the time when it was 0
+    let mut clock = CLOCK.lock().unwrap();
+    let (last, start) = *clock;
+    if count < last / 2 {
+        clock.1 = start + last;
+    }
+    clock.0 = count;
+    clock.1 + count
+}
+
 impl Rig {
     fn new() -> Option<Rig> {
         let script = std::env::var("RIG_SCRIPT").ok()?;
@@ -185,6 +198,7 @@ impl Rig {
             read_sector_ns: env_u64("RIG_SD_READ_SECTOR_NS", 25000),
             write_sector_ns: env_u64("RIG_SD_WRITE_SECTOR_NS", 60000),
             spike_every: env_u64("RIG_SD_SPIKE_EVERY", 0),
+            menu_back: false,
             spike_us: env_u64("RIG_SD_SPIKE_US", 100000),
             fail_every: env_u64("RIG_SD_FAIL_EVERY", 0),
             ops: 0,
@@ -281,6 +295,7 @@ fn screenshot(device: &device::Device, path: std::path::PathBuf) {
 
 /// Logs the first exceptions that are not interrupts, system calls, TLB misses or FPU use.
 pub fn exception(now: u64, cause: u32, pc: u32, address: u32) {
+    let now = time(now);
     let code = cause >> 2 & 31;
     if matches!(code, 0 | 2 | 3 | 8 | 11) {
         return;
@@ -295,6 +310,7 @@ pub fn exception(now: u64, cause: u32, pc: u32, address: u32) {
 }
 
 pub fn watch(now: u64, value: u32, pc: u32) {
+    let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         if rig.last_watch == Some(value) {
             return;
@@ -310,7 +326,7 @@ pub fn watch(now: u64, value: u32, pc: u32) {
 
 pub fn vi_field(device: &mut device::Device) {
     flashcart_field(device);
-    let now = device.cpu.cop0.regs[COP0_COUNT_REG];
+    let now = time(device.cpu.cop0.regs[COP0_COUNT_REG]);
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
     rig.clock = device.cpu.clock_rate;
@@ -375,10 +391,7 @@ pub fn vi_field(device: &mut device::Device) {
             }
             Step::Draw(on) => unsafe { rig_skip_draw = !on as i32 },
             Step::Reset(menu) => {
-                if menu {
-                    let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
-                    device.cart.rom[..rom.len()].copy_from_slice(&rom);
-                }
+                rig.menu_back = menu;
                 device::events::create_event(device, device::events::EVENT_TYPE_NMI, rig.clock / 2);
                 device.cpu.cop0.regs[device::cop0::COP0_CAUSE_REG] |= device::cop0::COP0_CAUSE_IP4;
             }
@@ -400,11 +413,22 @@ pub fn vi_field(device: &mut device::Device) {
     }
 }
 
+/// Only at the reset itself. Before it, the running program can still load a game over the menu.
+pub fn on_reset(device: &mut device::Device) {
+    let mut guard = RIG.lock().unwrap();
+    let Some(rig) = guard.as_mut() else { return };
+    if std::mem::take(&mut rig.menu_back) {
+        let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
+        device.cart.rom[..rom.len()].copy_from_slice(&rom);
+    }
+}
+
 pub fn input() -> u32 {
     RIG.lock().unwrap().as_ref().map_or(0, |r| r.buttons)
 }
 
 pub fn origin_write(now: u64, origin: u32) {
+    let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         // Interlaced fields shift the origin by a line; only count real buffer flips.
         if origin.abs_diff(rig.last_origin) > 0x2000 {
@@ -417,6 +441,12 @@ pub fn origin_write(now: u64, origin: u32) {
             rig.seg.flips.push(now);
         }
         rig.last_origin = origin;
+    }
+}
+
+pub fn note(text: &str) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        let _ = writeln!(rig.log, "{text}");
     }
 }
 
@@ -468,6 +498,7 @@ pub fn profiling() -> bool {
 }
 
 pub fn sample(now: u64, pc: u32, ra: u32) {
+    let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         let t = (now * 1000 / rig.clock) as u32;
         for v in [t, pc, ra] {
@@ -477,6 +508,7 @@ pub fn sample(now: u64, pc: u32, ra: u32) {
 }
 
 pub fn isviewer(now: u64, text: &str) {
+    let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         let t = rig.ms(now);
         let _ = writeln!(rig.log, "LOG {t:.1} {}", text.trim_end());
@@ -486,10 +518,11 @@ pub fn isviewer(now: u64, text: &str) {
 static IDLE_SINCE: Mutex<Option<u64>> = Mutex::new(None);
 
 pub fn audio_idle(now: u64) {
-    *IDLE_SINCE.lock().unwrap() = Some(now);
+    *IDLE_SINCE.lock().unwrap() = Some(time(now));
 }
 
 pub fn audio_start(now: u64, freq: u64) {
+    let now = time(now);
     if let Some(t) = IDLE_SINCE.lock().unwrap().take() {
         if now > t {
             audio_gap(now, now - t, freq);

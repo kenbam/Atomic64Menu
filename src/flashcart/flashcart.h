@@ -162,6 +162,12 @@ bool flashcart_has_firmware_version (void);
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void);
 
+/** If the cartridge memory belongs to a game now, so that nothing else may be written there. */
+bool flashcart_is_memory_reserved (void);
+
+/** @brief The menu goes on after a launch that failed, and uses the cartridge memory again. */
+void flashcart_launch_failed (void);
+
 /**
  * @brief Load a ROM onto the flashcart.
  * 

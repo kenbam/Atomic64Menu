@@ -93,7 +93,7 @@ index b741e0d..c068c44 100644
    }
  }
 diff --git a/src/device.rs b/src/device.rs
-index ced2472..2768903 100644
+index ced2472..ea7978d 100644
 --- a/src/device.rs
 +++ b/src/device.rs
 @@ -385,6 +385,7 @@ impl Device {
@@ -104,11 +104,12 @@ index ced2472..2768903 100644
                  pc: 0xBFC00000,
                  pc_phys: 0,
                  llbit: false,
-@@ -430,6 +431,8 @@ impl Device {
+@@ -430,6 +431,9 @@ impl Device {
                      usb_buffer: vec![],
                      usb_read_type: 0,
                      usb_read_size: 0,
 +                    busy_until: 0,
++                    sd_read: None,
 +                    failed: false,
                      usb_next_read: 0,
                  },
@@ -192,15 +193,16 @@ index 3994201..05539c9 100644
          ui::storage::schedule_save(device, ui::storage::SaveTypes::Romsave);
      }
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..e93972f 100644
+index 3f97169..1d6084c 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
-@@ -32,11 +32,13 @@ pub struct Sc64 {
+@@ -32,17 +32,42 @@ pub struct Sc64 {
      pub usb_buffer: Vec<u8>,
      pub usb_read_type: u32,
      pub usb_read_size: u32, // non-zero while a received packet is waiting to be read by 'm'
 +    pub busy_until: u64,
 +    pub failed: bool,
++    pub sd_read: Option<(u64, u64, usize)>, // address, sector and bytes of a read that is not done
      pub usb_next_read: u64, // COUNT at which the next received packet becomes visible
  }
  
@@ -210,20 +212,61 @@ index 3f97169..e93972f 100644
          device.ui.storage.saves.sdcard.data.resize(SDCARD_SIZE, 0);
          let buf = std::io::Cursor::new(&mut device.ui.storage.saves.sdcard.data);
          fatfs::format_volume(buf, fatfs::FormatVolumeOptions::new()).unwrap();
-@@ -54,7 +56,11 @@ pub fn read_regs(
+     }
+ }
+ 
++fn is_busy(device: &device::Device) -> bool {
++    device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] < device.cart.sc64.busy_until
++}
++
++/// The data of a read from the card arrives when it is done.
++fn finish_sd_read(device: &mut device::Device) {
++    if is_busy(device) {
++        return;
++    }
++    let Some((address, sector, length)) = device.cart.sc64.sd_read.take() else { return };
++    let mut buf = vec![0; length];
++    crate::testrig::card_read(sector, &mut buf);
++    write_cart(device, address, &buf);
++}
++
++fn write_cart(device: &mut device::Device, address: u64, buf: &[u8]) {
++    for (n, w) in buf.chunks_exact(4).enumerate() {
++        let data = u32::from_be_bytes(w.try_into().unwrap());
++        device::memory::data_write(device, address + n as u64 * 4, data, 0xFFFFFFFF, None);
++    }
++}
++
+ pub fn read_regs(
+     device: &mut device::Device,
+     address: u64,
+@@ -54,7 +79,12 @@ pub fn read_regs(
      }
      let reg = (address & 0xFFFF) >> 2;
      match reg as usize {
 -        SC64_SCR_REG | SC64_DATA0_REG | SC64_DATA1_REG => device.cart.sc64.regs[reg as usize],
 +        SC64_SCR_REG => {
-+            let busy = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] < device.cart.sc64.busy_until;
++            finish_sd_read(device);
++            let busy = is_busy(device);
 +            ((busy as u32) << 31) | ((device.cart.sc64.failed as u32) << 30)
 +        }
 +        SC64_DATA0_REG | SC64_DATA1_REG => device.cart.sc64.regs[reg as usize],
          SC64_IDENTIFIER_REG => 0x53437632,
          _ => panic!("unknown read reg {reg} address {address:#x}"),
      }
-@@ -66,8 +72,10 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -62,12 +92,22 @@ pub fn read_regs(
+ 
+ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u32) {
+     let reg = (address & 0xFFFF) >> 2;
++    if matches!(reg as usize, SC64_SCR_REG | SC64_DATA0_REG | SC64_DATA1_REG) && !device.cart.sc64.regs_locked {
++        // The cartridge ignores these while a command runs
++        if is_busy(device) {
++            crate::testrig::note(&format!("SC64 IGNORED reg={reg} value={value:#x}"));
++            return;
++        }
++        finish_sd_read(device);
++    }
+     match reg as usize {
          SC64_KEY_REG => {
              device::memory::masked_write_32(&mut device.cart.sc64.regs[reg as usize], value, mask);
              if device.cart.sc64.regs[SC64_KEY_REG] == 0x4F434B5F {
@@ -234,7 +277,7 @@ index 3f97169..e93972f 100644
                  device.cart.sc64.regs_locked = true;
              }
          }
-@@ -82,6 +90,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -82,6 +122,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
          }
          SC64_SCR_REG => {
              if !device.cart.sc64.regs_locked {
@@ -242,7 +285,7 @@ index 3f97169..e93972f 100644
                  match char::from_u32(value & mask).unwrap() {
                      'V' => {
                          // get version
-@@ -130,6 +139,13 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -130,6 +171,13 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                                      }
                                  };
                              device::cart::sram::format_sram(device);
@@ -256,7 +299,7 @@ index 3f97169..e93972f 100644
                          }
                          std::mem::swap(
                              &mut device.cart.sc64.cfg
-@@ -140,16 +156,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -140,16 +188,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      'i' => {
                          // sd card operation
                          match device.cart.sc64.regs[SC64_DATA1_REG] {
@@ -278,7 +321,7 @@ index 3f97169..e93972f 100644
                          }
                      }
                      'I' => {
-@@ -158,12 +169,29 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -158,12 +201,26 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      's' => {
                          format_sdcard(device);
@@ -297,19 +340,16 @@ index 3f97169..e93972f 100644
                          let mut i = 0;
  
 +                        if crate::testrig::card_active() {
-+                            let mut buf = vec![0; length];
-+                            crate::testrig::card_read(device.cart.sc64.sector as u64, &mut buf);
-+                            for (n, w) in buf.chunks_exact(4).enumerate() {
-+                                let data = u32::from_be_bytes(w.try_into().unwrap());
-+                                device::memory::data_write(device, address + n as u64 * 4, data, 0xFFFFFFFF, None);
-+                            }
++                            // Until then, the old data is partly gone
++                            write_cart(device, address, &vec![0xDB; length]);
++                            device.cart.sc64.sd_read = Some((address, device.cart.sc64.sector as u64, length));
 +                            return;
 +                        }
 +
                          while i < length {
                              let data = u32::from_be_bytes(
                                  device
-@@ -190,12 +218,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -190,12 +247,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'S' => {
                          format_sdcard(device);
@@ -341,7 +381,7 @@ index 3f97169..e93972f 100644
                          while i < length {
                              let data = device::memory::data_read(
                                  device,
-@@ -340,9 +386,22 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -340,9 +415,22 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'w' => {
                          // SD card writeback pending
@@ -365,7 +405,7 @@ index 3f97169..e93972f 100644
                          let writeback_sectors_address =
                              device.cart.sc64.regs[SC64_DATA0_REG] as u64;
                          for i in 0..256 {
-@@ -369,10 +428,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -369,10 +457,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                          }
                      }
                      _ => {
@@ -877,7 +917,7 @@ index 5aba34e..9388191 100644
 +    create_event(device, EVENT_TYPE_PROFILE, 9371);
 +}
 diff --git a/src/device/exceptions.rs b/src/device/exceptions.rs
-index e510345..3e44cbd 100644
+index e510345..e0f66b4 100644
 --- a/src/device/exceptions.rs
 +++ b/src/device/exceptions.rs
 @@ -92,6 +92,32 @@ pub fn address_error_exception(device: &mut device::Device, address: u64) {
@@ -913,10 +953,11 @@ index e510345..3e44cbd 100644
  pub fn tlb_miss_exception(
      device: &mut device::Device,
      address: u64,
-@@ -168,11 +194,21 @@ pub fn reset_event(device: &mut device::Device) {
+@@ -168,11 +194,22 @@ pub fn reset_event(device: &mut device::Device) {
      device.cpu.branch_state.state = device::cpu::State::Step;
  
      device::pif::reset_pif(device, true);
++    crate::testrig::on_reset(device);
 +    // As the SC64 does. The time starts again at 0.
 +    device.cart.sc64.regs_locked = true;
 +    device.cart.sc64.busy_until = 0;

@@ -14,15 +14,19 @@
 #include "utils/safe_file.h"
 #include "utils/utils.h"
 #include "flashcart.h"
+#include "background_load.h"
+#include "background_read.h"
 #include "flashcart_utils.h"
+#include "rom_preload.h"
 #include "sector_cache.h"
 #include "ed64/ed64_vseries.h"
 #include "ed64/ed64_xseries.h"
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
 
-/** Past the menu, and below the last 8 MB that the USB debug code uses. */
-#define SC64_READ_BUFFER_ADDRESS    (0x13400000)
+/** Below the last 8 MB that the USB debug code uses. */
+#define SC64_SECTOR_CACHE_ADDRESS   (0x13400000)
+#define SC64_READ_BUFFER_ADDRESS    (SC64_SECTOR_CACHE_ADDRESS + SECTOR_CACHE_CART_MEMORY_SIZE)
 
 /** @brief Save sizes for different flashcart save types. */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
@@ -36,7 +40,9 @@ static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
     KiB(128),
 };
 
+char __real_usb_initialize (void);
 char __real_usb_write (int type, const void *data, int size);
+unsigned long __real_usb_poll (void);
 
 static bool cart_memory_reserved = false;
 
@@ -47,13 +53,47 @@ char __wrap_usb_write (int type, const void *data, int size) {
     if (size > (int)sizeof(interrupt_text) && memcmp(data, interrupt_text, sizeof(interrupt_text) - 1) == 0) {
         return 0;
     }
-    return cart_memory_reserved ? 0 : __real_usb_write(type, data, size);
+    if (cart_memory_reserved) {
+        return 0;
+    }
+    background_read_make_way();
+    return __real_usb_write(type, data, size);
 }
 
-/** From now on the cartridge memory belongs to the game. */
+char __wrap_usb_initialize (void) {
+    background_read_make_way();
+    return __real_usb_initialize();
+}
+
+/** Nothing arrived, as long as asking would mean to wait. */
+unsigned long __wrap_usb_poll (void) {
+    return background_read_is_busy() ? 0 : __real_usb_poll();
+}
+
+bool flashcart_is_memory_reserved (void) {
+    return cart_memory_reserved;
+}
+
+static void use_cart_memory (void) {
+    cart_memory_reserved = false;
+    if (cart_type == CART_SC) {
+        sector_cache_use_cart_memory((void *)SC64_SECTOR_CACHE_ADDRESS);
+        background_read_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
+    }
+}
+
+/** From now on the cartridge memory belongs to the game. What rom_preload loaded stays until something else is written there. */
 static void reserve_cart_memory (void) {
     cart_memory_reserved = true;
+    background_read_use_cart_memory(NULL);
     sector_cache_use_cart_memory(NULL);
+}
+
+void flashcart_launch_failed (void) {
+    if (cart_memory_reserved) {
+        background_load_restart_all();
+        use_cart_memory();
+    }
 }
 
 /**
@@ -230,9 +270,7 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
         return FLASHCART_ERR_SD_CARD;
     }
 
-    if (cart_type == CART_SC) {
-        sector_cache_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
-    }
+    use_cart_memory();
 
     return FLASHCART_OK;
 }
@@ -302,6 +340,7 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = byte_swap;
     err = flashcart->load_rom(rom_path, progress);
     cart_card_byteswap = false;
+    rom_preload_cancel();
 
     return err;
 }
@@ -320,6 +359,7 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     }
 
     reserve_cart_memory();
+    rom_preload_cancel();
 
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
@@ -339,6 +379,30 @@ static bool create_blank_save (const char *path, size_t size) {
 
 size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
     return (save_type < __FLASHCART_SAVE_TYPE_END) ? SAVE_SIZE[save_type] : 0;
+}
+
+static flashcart_err_t load_save_file (char *path, size_t size) {
+    int64_t actual;
+    file_state_t state = safe_file_check(path, &actual, NULL);
+    // A save that can't be read now must not be replaced by a blank one.
+    if (state == FILE_ERROR) {
+        return FLASHCART_ERR_LOAD;
+    }
+    if (state == FILE_MISSING || actual == 0) {
+        if (!create_blank_save(path, size)) {
+            return FLASHCART_ERR_LOAD;
+        }
+        actual = file_get_size(path);
+    }
+    if (actual != (int64_t)size) {
+        return FLASHCART_ERR_LOAD;
+    }
+
+    flashcart_err_t err = flashcart->load_save(path);
+    if (err != FLASHCART_OK || !flashcart->set_save_writeback) {
+        return err;
+    }
+    return flashcart->set_save_writeback(path);
 }
 
 /**
@@ -363,26 +427,10 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
         return FLASHCART_OK;
     }
 
-    if (!file_exists(save_path)) {
-        safe_file_recover(save_path);
-        if (!file_exists(save_path) && !create_blank_save(save_path, SAVE_SIZE[save_type])) {
-            return FLASHCART_ERR_LOAD;
-        }
+    if ((err = load_save_file(save_path, SAVE_SIZE[save_type])) != FLASHCART_OK) {
+        flashcart->set_save_type(FLASHCART_SAVE_TYPE_NONE);
     }
-
-    if (file_get_size(save_path) != SAVE_SIZE[save_type]) {
-        return FLASHCART_ERR_LOAD;
-    }
-
-    if ((err = flashcart->load_save(save_path)) != FLASHCART_OK) {
-        return err;
-    }
-
-    if (!flashcart->set_save_writeback) {
-        return FLASHCART_OK;
-    }
-
-    return flashcart->set_save_writeback(save_path);
+    return err;
 }
 
 /**
@@ -402,6 +450,7 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
     }
 
     reserve_cart_memory();
+    rom_preload_cancel();
 
     return flashcart->load_64dd_ipl(ipl_path, progress);
 }
@@ -424,6 +473,7 @@ flashcart_err_t flashcart_load_64dd_disks (flashcart_disk_t *disks, int count, f
     }
 
     reserve_cart_memory();
+    rom_preload_cancel();
 
     return flashcart->load_64dd_disks(disks, count, progress);
 }
@@ -450,5 +500,11 @@ flashcart_err_t flashcart_set_setting_u32 (uint32_t id, uint32_t value) {
     if (!flashcart->set_setting_u32) {
         return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
     }
+#ifdef FEATURE_PERF_TRACE
+    // The next menu would count the time after a stopped test as playtime.
+    if (sector_cache_is_read_only()) {
+        return FLASHCART_OK;
+    }
+#endif
     return flashcart->set_setting_u32(id, value);
 }

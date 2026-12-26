@@ -6,10 +6,14 @@
  * The file has a header, the games sorted by key, and the texts. All numbers are big endian.
  */
 
+#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include "game_name.h"
+#include "library_check.h"
 #include "library_index.h"
 #include "path.h"
 #include "utils/hash.h"
@@ -18,6 +22,8 @@
 #define INDEX_MAGIC     (0x4C494231)    /**< "LIB1" */
 #define MAX_GAMES       (8192)
 #define MAX_TEXT_SIZE   (1024 * 1024)
+#define CHUNK_SIZE      (32 * 1024)
+#define MAX_ERRORS      (8)             /**< When the menu starts. After that, the rest is read while it runs. */
 
 typedef struct {
     uint32_t magic;
@@ -31,6 +37,11 @@ _Static_assert(sizeof(library_game_t) == 64, "Same size as in the file");
 static library_game_t *games = NULL;    // The texts follow in the same allocation
 static const char *texts = NULL;
 static int game_count = 0;
+
+/** Another game with the same title and version. Looked up when a list shows the game. */
+enum { TWIN_KNOWN = 1, TWIN_ELSEWHERE = 2, TWIN_IN_FOLDER = 4 };
+static uint8_t *twins = NULL;           // One per game, or NULL without memory
+static uint16_t *same_title = NULL;     // The next game with the same title. The last one leads to the first.
 
 static uint32_t get_checksum (const uint32_t *words, size_t count) {
     uint32_t checksum = FNV1A_32_OFFSET_BASIS;
@@ -49,46 +60,178 @@ static bool game_is_valid (const library_game_t *game, const header_t *header) {
     return valid;
 }
 
-static library_game_t *read_index (FILE *file, header_t *header) {
-    if (fread(header, sizeof(*header), 1, file) != 1 || header->magic != INDEX_MAGIC
-        || header->count == 0 || header->count > MAX_GAMES
-        || header->text_size == 0 || header->text_size > MAX_TEXT_SIZE || header->text_size % sizeof(uint32_t) != 0) {
-        return NULL;
+/** The file while it is read. An error only repeats the last part. */
+static struct {
+    char path[64];
+    FILE *file;
+    header_t header;
+    library_game_t *games;      // NULL until the header is there
+    size_t position;            // In the file
+    bool active;
+} loading;
+
+static void stop_loading (void) {
+    if (loading.file) {
+        fclose(loading.file);
     }
-    size_t size = header->count * sizeof(library_game_t) + header->text_size;
-    library_game_t *data = malloc(size);
-    bool valid = data && fread(data, 1, size, file) == size
-        && get_checksum((const uint32_t *)data, size / sizeof(uint32_t)) == header->checksum
-        && ((const char *)data)[size - 1] == '\0';
+    free(loading.games);
+    loading.file = NULL;
+    loading.games = NULL;
+    loading.active = false;
+}
+
+/** Returns false after a read error. A file that is missing or too short ends the loading. */
+static bool read_part (void *data, size_t size) {
+    errno = 0;
+    if (!loading.file) {
+        loading.file = fopen(loading.path, "rb");
+        if (loading.file) {
+            setbuf(loading.file, NULL);
+        }
+    }
+    if (loading.file && fseek(loading.file, loading.position, SEEK_SET) == 0 && fread(data, 1, size, loading.file) == size) {
+        loading.position += size;
+        return true;
+    }
+    bool is_error = loading.file ? !feof(loading.file) : errno != ENOENT;
+    if (!is_error) {
+        stop_loading();
+        return true;
+    }
+    if (loading.file) {
+        // FatFs refuses all reads after an error, until the file is opened again.
+        fclose(loading.file);
+        loading.file = NULL;
+    }
+    return false;
+}
+
+static bool header_is_valid (const header_t *header) {
+    return header->magic == INDEX_MAGIC && header->count > 0 && header->count <= MAX_GAMES
+        && header->text_size > 0 && header->text_size <= MAX_TEXT_SIZE && header->text_size % sizeof(uint32_t) == 0;
+}
+
+static bool has_code (const char *title, const library_game_t *game) {
+    char code[sizeof(game->game_code) + 1] = {0};
+    memcpy(code, game->game_code, sizeof(game->game_code));
+    return code[0] && strstr(title, code);
+}
+
+/** A disk like "NUD-EFZE-USA" has only its code for a name. Another copy may have a real one. */
+static void name_disks (void) {
+    for (int i = 0; i < game_count; i++) {
+        if (!games[i].is_disk || !has_code(&texts[games[i].title], &games[i])) {
+            continue;
+        }
+        for (int k = 0; k < game_count; k++) {
+            if (games[k].is_disk && memcmp(games[k].game_code, games[i].game_code, sizeof(games[i].game_code)) == 0
+                && !has_code(&texts[games[k].title], &games[i])) {
+                games[i].title = games[k].title;
+                break;
+            }
+        }
+    }
+}
+
+static void link_titles (void) {
+    twins = calloc(game_count, 1);
+    same_title = malloc(game_count * sizeof(*same_title));
+    // Hash table: the first game of each bucket, then the next one with another title.
+    uint16_t *first = malloc(game_count * sizeof(*first));
+    uint16_t *next = malloc(game_count * sizeof(*next));
+    if (!twins || !same_title || !first || !next) {
+        free(twins);
+        twins = NULL;
+    } else {
+        memset(first, 0xFF, game_count * sizeof(*first));
+        for (int i = 0; i < game_count; i++) {
+            uint16_t *link = &first[games[i].title % game_count];
+            while (*link != LIBRARY_NO_GAME && games[*link].title != games[i].title) {
+                link = &next[*link];
+            }
+            same_title[i] = i;
+            if (*link == LIBRARY_NO_GAME) {
+                *link = i;
+                next[i] = LIBRARY_NO_GAME;
+            } else {
+                same_title[i] = same_title[*link];
+                same_title[*link] = i;
+            }
+        }
+    }
+    free(first);
+    free(next);
+}
+
+/** Use the games if all of them are good. */
+static void finish_loading (size_t size) {
+    const header_t *header = &loading.header;
+    bool valid = get_checksum((const uint32_t *)loading.games, size / sizeof(uint32_t)) == header->checksum
+        && ((const char *)loading.games)[size - 1] == '\0';
     for (uint32_t i = 0; valid && i < header->count; i++) {
-        valid = game_is_valid(&data[i], header);
+        valid = game_is_valid(&loading.games[i], header);
     }
-    if (!valid) {
-        free(data);
-        return NULL;
+    if (valid) {
+        games = loading.games;
+        game_count = header->count;
+        texts = (const char *)&games[game_count];
+        loading.games = NULL;
+        name_disks();
+        link_titles();
     }
-    return data;
+    stop_loading();
+}
+
+bool library_index_continue (void) {
+    if (!loading.active) {
+        return true;
+    }
+    if (!loading.games) {
+        if (!read_part(&loading.header, sizeof(loading.header))) {
+            return false;
+        }
+        if (loading.active) {
+            loading.games = header_is_valid(&loading.header)
+                ? malloc(loading.header.count * sizeof(library_game_t) + loading.header.text_size) : NULL;
+            if (!loading.games) {
+                stop_loading();
+            }
+        }
+        return true;
+    }
+    size_t size = loading.header.count * sizeof(library_game_t) + loading.header.text_size;
+    size_t done = loading.position - sizeof(loading.header);
+    size_t part = size - done < CHUNK_SIZE ? size - done : CHUNK_SIZE;
+    if (!read_part((uint8_t *)loading.games + done, part)) {
+        return false;
+    }
+    if (loading.active && done + part == size) {
+        finish_loading(size);
+    }
+    return true;
 }
 
 void library_index_load (const char *storage_prefix) {
+    stop_loading();
     free(games);
+    free(twins);
+    free(same_title);
     games = NULL;
+    twins = NULL;
+    same_title = NULL;
     game_count = 0;
 
-    char path[64];
-    snprintf(path, sizeof(path), "%s%s", storage_prefix, INDEX_FILE);
-    FILE *file = fopen(path, "rb");
-    if (!file) {
-        return;
+    snprintf(loading.path, sizeof(loading.path), "%s%s", storage_prefix, INDEX_FILE);
+    loading.position = 0;
+    loading.active = true;
+    int errors = 0;
+    while (loading.active && errors < MAX_ERRORS) {
+        errors += library_index_continue() ? 0 : 1;
     }
-    setbuf(file, NULL);
-    header_t header;
-    games = read_index(file, &header);
-    fclose(file);
-    if (games) {
-        game_count = header.count;
-        texts = (const char *)&games[game_count];
-    }
+}
+
+bool library_index_is_loading (void) {
+    return loading.active;
 }
 
 int library_index_count (void) {
@@ -101,6 +244,12 @@ const library_game_t *library_index_get (int game) {
 
 const char *library_index_text (uint32_t offset) {
     return &texts[offset];
+}
+
+void library_index_get_path (int game, const char *storage_prefix, char *path, size_t size) {
+    // Random games need the paths of the whole library in one frame, so no snprintf.
+    strlcpy(path, storage_prefix, size);
+    strlcat(path, library_index_text(games[game].path), size);
 }
 
 int library_index_find (const char *path, uint64_t check_code) {
@@ -126,7 +275,59 @@ int library_index_find (const char *path, uint64_t check_code) {
     return -1;
 }
 
-const char *library_index_find_title (const char *path) {
-    int game = library_index_find(path, 0);
-    return game >= 0 ? library_index_text(games[game].title) : NULL;
+static int find_twins (int game) {
+    const char *path = library_index_text(games[game].path);
+    const char *name = strrchr(path, '/');
+    int folder_length = name ? name - path : 0;
+    char version[GAME_VERSION_LENGTH];
+    game_name_get_version(name ? name + 1 : path, version, sizeof(version));
+
+    int found = TWIN_KNOWN;
+    for (int i = same_title[game]; i != game; i = same_title[i]) {
+        if (library_check_is_missing(i)) {
+            continue;
+        }
+        const char *other_path = library_index_text(games[i].path);
+        const char *other_name = strrchr(other_path, '/');
+        char other_version[GAME_VERSION_LENGTH];
+        game_name_get_version(other_name ? other_name + 1 : other_path, other_version, sizeof(other_version));
+        if (strcmp(version, other_version) == 0) {
+            bool same_folder = (other_name ? other_name - other_path : 0) == folder_length && strncmp(path, other_path, folder_length) == 0;
+            found |= same_folder ? TWIN_IN_FOLDER : TWIN_ELSEWHERE;
+        }
+    }
+    return found;
+}
+
+void library_index_forget_twins (int game) {
+    if (twins) {
+        twins[game] = 0;
+        for (int i = same_title[game]; i != game; i = same_title[i]) {
+            twins[i] = 0;
+        }
+    }
+}
+
+void library_index_tell_apart (int game, bool one_folder, char *note, size_t size) {
+    if (game < 0 || !twins) {
+        return;
+    }
+    if (!twins[game]) {
+        twins[game] = find_twins(game);
+    }
+    const char *path = library_index_text(games[game].path);
+    const char *name = strrchr(path, '/');
+    size_t length = strlen(note);
+    if ((twins[game] & TWIN_ELSEWHERE) && !one_folder && name && length < size) {
+        const char *folder = name;
+        while (folder > path && folder[-1] != '/') {
+            folder--;
+        }
+        snprintf(note + length, size - length, "%s%.*s", length ? ", " : "", (int)(name - folder), folder);
+        length = strlen(note);
+    }
+    const char *extension = strrchr(path, '.');
+    if ((twins[game] & TWIN_IN_FOLDER) && extension && length < size) {
+        snprintf(note + length, size - length, "%s%s", length ? ", " : "", extension);
+    }
 }

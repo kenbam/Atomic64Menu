@@ -23,14 +23,20 @@ run test_settings src/menu/settings.c
 run test_playtime src/menu/playtime.c
 run test_bookkeeping src/menu/bookkeeping.c src/menu/path.c
 run test_disk_pairs src/menu/disk_pairs.c
+run test_manual_pages src/menu/manual_pages.c
 run test_emulator_save src/menu/emulator_save.c
+run test_save_history src/menu/save_history.c
+run test_pak_file_name src/menu/pak_file_name.c
 run test_pak_image src/menu/pak_image.c
 pak="tests/host/state/sim_pak.c src/menu/pak_image.c src/menu/pak_io.c src/menu/pak_backup.c src/menu/virtual_pak.c src/menu/path.c"
 run test_pak_io $pak
 run test_pak_backup $pak
 # The simulated power cuts jump out of functions, which leaks.
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
-run test_rom_info src/menu/rom_info.c src/menu/library_index.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c src/suspend/tested_games.c
+run test_rom_info src/menu/rom_info.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c src/suspend/tested_games.c
 run test_cheat_list src/menu/cheat_list.c
+run test_cheat_order src/menu/cheat_list.c src/menu/cheat_order.c
 run test_browser_history src/menu/browser_history.c
 run test_read_ahead src/menu/read_ahead.c
+run test_folder_list src/menu/folder_list.c
+run test_wav64_file src/menu/wav64_file.c

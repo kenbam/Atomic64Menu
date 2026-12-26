@@ -25,6 +25,8 @@ typedef enum {
     SFX_ENTER,   /**< Sound effect for entering a menu */
     SFX_EXIT,    /**< Sound effect for exiting a menu */
     SFX_SETTING, /**< Sound effect for changing a setting */
+    SFX_INSERT,  /**< A cartridge goes into the slot */
+    SFX_PICKUP,  /**< A game is picked up to look at it */
 } sound_effect_t;
 
 typedef struct {
@@ -69,6 +71,8 @@ void sound_poll(void);
 
 /**
  * @brief Keep the music going inside a long operation, without slowing it down more than needed.
+ *
+ * After sound_music_fade_out() it stays silent until the next sound_poll().
  */
 void sound_poll_if_low(void);
 

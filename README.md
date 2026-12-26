@@ -50,6 +50,7 @@ The current state of support is:
 Experimental (beta):
 * ROM Datel code editor.
 * Zip archive browsing and file extraction.
+* Older saves: the last 8 versions of each game's save file, kept when the game starts.
 * Controller Pak backup and restore, also of single saves, and virtual Controller Paks for each game.
 * Game art image switching.
 
@@ -122,7 +123,7 @@ Themes and UI polish:
 * Improved text/background contrast controls (text panel + alpha).
 
 Screensaver:
-* Three selectable modes: `DVD Logo`, `3D Pipes`, and `Living Gradient`.
+* `DVD Logo`, `3D Pipes`, `Living Gradient`, `Attract Mode`, `Mystify`, or a random one.
 * Selectable logo assets for the DVD mode.
 * Motion/collision tuning improvements.
 * Idle behavior integration with menu runtime settings.

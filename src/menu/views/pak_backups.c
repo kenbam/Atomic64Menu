@@ -11,6 +11,7 @@
 #include <libdragon.h>
 
 #include "../pak_backup.h"
+#include "../pak_file_name.h"
 #include "../sound.h"
 #include "pak_file.h"
 #include "pak_ui.h"
@@ -57,26 +58,18 @@ static int compare_backups (const void *a, const void *b) {
     return first->is_note != second->is_note ? first->is_note - second->is_note : strcasecmp(second->name, first->name);
 }
 
-/** The names are like "Pak 2026-12-25 22.01 MARIO KART 64 +1". Show what is in it, and the day. */
+/** What is in it, and the day. */
 static void row (int index, char *left, size_t left_size, char *right, size_t right_size) {
-    static const char *months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     const backup_t *backup = &backups[index];
-    int year, month, day, hour, minute, length = 0;
-    const char *name = backup->name;
-    int found = sscanf(name, "%*s %d-%d-%d %d.%d %n", &year, &month, &day, &hour, &minute, &length);
-    if (found == 5 && month >= 1 && month <= 12 && length > 0 && name[length] && name[length] != '.') {
-        name += length;
-        snprintf(right, right_size, "%s %d, %d:%02d %s", months[month - 1], day, ((hour + 11) % 12) + 1, minute, hour < 12 ? "AM" : "PM");
+    struct tm when;
+    pak_file_name_split(backup->name, left, left_size, &when);
+    if (when.tm_mday > 0) {
+        size_t length = strftime(right, right_size, "%b ", &when);
+        snprintf(right + length, right_size - length, "%d, %d:%02d %s", when.tm_mday,
+            ((when.tm_hour + 11) % 12) + 1, when.tm_min, when.tm_hour < 12 ? "AM" : "PM");
+        strlcat(left, backup->is_note ? ", one save" : "", left_size);
     } else {
         snprintf(right, right_size, "%s", backup->is_note ? "one save" : "whole pak");
-    }
-    snprintf(left, left_size, "%s", name);
-    char *extension = strrchr(left, '.');
-    if (extension) {
-        *extension = '\0';
-    }
-    if (found == 5 && backup->is_note) {
-        strlcat(left, ", one save", left_size);
     }
 }
 
@@ -88,7 +81,7 @@ static void process (menu_t *menu) {
         const backup_t *backup = &backups[selected];
         path_t *path = path_create(backup->is_note ? pak_backup_notes_directory() : pak_backup_directory());
         path_push(path, backup->name);
-        pak_file_open(menu, path_get(path), backup->name, MENU_MODE_PAK_BACKUPS);
+        pak_file_open(menu, path_get(path), NULL, MENU_MODE_PAK_BACKUPS);
         path_free(path);
         sound_play_effect(SFX_ENTER);
     } else {

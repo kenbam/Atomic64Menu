@@ -15,61 +15,45 @@
 
 #include "../cart_load.h"
 #include "../disk_library.h"
+#include "../folder_list.h"
+#include "../favorites.h"
 #include "../fonts.h"
+#include "../library_check.h"
 #include "../library_index.h"
+#include "../library_roll.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
-#include "../virtual_pak.h"
-#include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "utils/memory.h"
 #include "pak_file.h"
 #include "views.h"
 #include "../browser_entry.h"
 #include "../browser_grid.h"
 #include "../browser_history.h"
 #include "../browser_search.h"
+#include "../menu.h"
 #include "../menu_paths.h"
+#include "../random_game.h"
 #include "../read_ahead.h"
+#include "../screensaver.h"
 #include "../sound.h"
+#include "../start_menu.h"
 #include "../ui_clock.h"
+#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
-#define BROWSER_MAX_ENTRIES 16384
 
-static const char *archive_extensions[] = { "zip", NULL };
-static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
-static const char *disk_extensions[] = { "ndd", NULL };
-static const char *emulator_extensions[] = { "nes", "sfc", "smc", "gb", "gbc", "sms", "gg", "sg", "chf", NULL };
-static const char *image_extensions[] = { "png", NULL };
-static const char *music_extensions[] = { "mp3", "wav64", NULL };
+#define PLAYLIST_MAX_BYTES      (4 * 1024 * 1024)
+#define PLAYLIST_MAX_LINE       (1200)
+#define PLAYLIST_READ_BUFFER    (32 * 1024)
+#define PLAYLIST_NO_MEMORY      "Not enough memory for this playlist"
+#define MEMORY_RESERVE          (64 * 1024)     // For drawing, music and the page of a game
+#define MEMORY_CHECK_ENTRIES    (64)
+
 static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
-static const char *patch_extensions[] = { "bps", "ips", "aps", "ups", "xdelta", NULL };
-static const char *playlist_extensions[] = { "m3u", "m3u8", NULL };
-// TODO: "eep", "sra", "srm", "fla" could be used if transfered from different flashcarts.
-static const char *save_extensions[] = { "sav", NULL };
-static const char *text_extensions[] = { "txt", "ini", "yml", "yaml", NULL };
-
-static const char *hidden_root_paths[] = {
-    "/menu.bin",
-    "/menu",
-    "/N64FlashcartMenu.n64",
-    "/ED64",
-    "/ED64P",
-    "/sc64menu.n64",
-    // Windows garbage
-    "/System Volume Information",
-    // macOS garbage
-    "/.fseventsd",
-    "/.Spotlight-V100",
-    "/.Trashes",
-    "/.VolumeIcon.icns",
-    "/.metadata_never_index",
-    NULL,
-};
-
 
 typedef struct {
     char *theme;
@@ -127,35 +111,6 @@ static void browser_poll_audio(uint64_t *last_us) {
         *last_us = get_ticks_us();
     }
 }
-
-struct substr { const char *str; size_t len; };
-#define substr(str) ((struct substr){ str, sizeof(str) - 1 })
-
-static const struct substr hidden_basenames[] = {
-    substr("desktop.ini"), // Windows Explorer settings
-    substr("Thumbs.db"),   // Windows Explorer thumbnails
-    substr(".DS_Store"),   // macOS Finder settings
-};
-#define HIDDEN_BASENAMES_COUNT (sizeof(hidden_basenames) / sizeof(hidden_basenames[0]))
-
-static uint32_t random_entry_state = 0x9E3779B9u;
-
-typedef enum {
-    RANDOM_MODE_ANY_GAME = 0,
-    RANDOM_MODE_UNPLAYED = 1,
-    RANDOM_MODE_UNDERPLAYED = 2,
-    RANDOM_MODE_FAVORITES = 3,
-    RANDOM_MODE_SMART = 4,
-} browser_random_mode_t;
-
-typedef struct {
-    int index;
-    uint64_t total_seconds;
-    int64_t last_played;
-    uint32_t play_count;
-    bool favorite;
-    uint64_t smart_score;
-} random_candidate_t;
 
 #define SMART_PLAYLIST_MAX_ROOTS 8
 
@@ -239,6 +194,7 @@ static uint32_t smart_results_tick = 0;
 
 /** Contents of an M3U file. */
 typedef struct {
+    uint64_t content_hash;
     playlist_props_t props;
     smart_playlist_query_t query;
     char **paths;
@@ -247,7 +203,9 @@ typedef struct {
 } playlist_t;
 
 static uint32_t fast_scroll_at = 0;     // When C▲ or C▼ moved the selection, 0 for never
-static bool open_menu = false;          // Another tab wants the menu of the Start button
+static bool opening_folder = false;     // The selected one is being read
+static bool open_search = false;        // Another tab wants it
+static menu_mode_t search_opened_from;
 
 /** The random game is not selected at once: the list rolls on to it, slower and slower. */
 static struct {
@@ -259,15 +217,12 @@ static struct {
 static char *trim_line (char *line);
 static void smart_scan_cancel(void);
 static void smart_results_clear(void);
-static int random_candidate_compare_underplayed(const void *a, const void *b);
-static int random_candidate_compare_smart(const void *a, const void *b);
 static char *browser_entry_path(menu_t *menu, int index);
-static bool path_is_favorite(menu_t *menu, const char *path);
-static int browser_pick_random_index(menu_t *menu);
 static bool browser_picker_is_active(menu_t *menu);
 static bool browser_is_picker_root(menu_t *menu);
 static void browser_close_picker(menu_t *menu, menu_mode_t next_mode);
 static bool browser_try_pick_menu_music_file(menu_t *menu);
+static bool load_directory(menu_t *menu);
 static bool browser_try_pick_screensaver_logo_file(menu_t *menu);
 static void browser_restore_playlist_overrides(menu_t *menu);
 static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_t *props);
@@ -289,29 +244,6 @@ typedef struct {
 } playlist_override_state_t;
 
 static playlist_override_state_t playlist_override = {0};
-
-static bool path_is_hidden (path_t *path) {
-    char *stripped_path = strip_fs_prefix(path_get(path));
-
-    // Check for hidden files based on full path
-    for (size_t i = 0; hidden_root_paths[i] != NULL; i++) {
-        if (strcmp(stripped_path, hidden_root_paths[i]) == 0) {
-            return true;
-        }
-    }
-
-    char *basename = file_basename(stripped_path);
-    size_t basename_len = strlen(basename);
-
-    // Check for hidden files based on filename
-    for (size_t i = 0; i < HIDDEN_BASENAMES_COUNT; i++) {
-        if (basename_len == hidden_basenames[i].len &&
-            strncmp(basename, hidden_basenames[i].str, hidden_basenames[i].len) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
 
 _Static_assert(__ENTRY_TYPE_COUNT == 14, "Update entry_type_sort_priority when adding entry types");
 static const uint8_t entry_type_sort_priority[] = {
@@ -380,6 +312,10 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     directory_create(path_get(root));
 
     if (!browser_picker_is_active(menu)) {
+        if (!menu->browser.list && !menu->browser.select_file) {
+            // The menu started on another tab. The way back needs the selected file.
+            load_directory(menu);
+        }
         path_free(menu->browser.picker_return_file);
         // After another picker, the browser was not back in its folder yet.
         menu->browser.picker_return_file = path_clone(menu->browser.select_file ? menu->browser.select_file : menu->browser.directory);
@@ -400,10 +336,6 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     menu->next_mode = MENU_MODE_BROWSER;
 }
 
-void view_browser_close_picker (menu_t *menu) {
-    browser_close_picker(menu, menu->browser.picker_return_mode);
-}
-
 static bool browser_try_pick_menu_music_file(menu_t *menu) {
     if (!menu || menu->browser.picker != BROWSER_PICKER_MENU_BGM || !menu->browser.entry) {
         return false;
@@ -411,20 +343,22 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
 
     if (menu->browser.entry->type != ENTRY_TYPE_MUSIC) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Select an MP3 file");
+            menu_show_error(menu, "Choose an MP3 or WAV64 file.");
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "Failed to resolve file path");
+        menu_show_error(menu, "There is not enough memory.");
         return true;
     }
-    if (menu->settings.bgm_file) {
-        free(menu->settings.bgm_file);
+    if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
+        free(entry_path);
+        menu_show_error(menu, "This song can't be played.");
+        return true;
     }
-    menu->settings.bgm_file = strdup(strip_fs_prefix(entry_path));
+    settings_set_string(&menu->settings.bgm_file, strip_fs_prefix(entry_path));
     free(entry_path);
     menu->bgm_reload_requested = true;
     settings_save(&menu->settings);
@@ -439,20 +373,17 @@ static bool browser_try_pick_screensaver_logo_file(menu_t *menu) {
 
     if (menu->browser.entry->type != ENTRY_TYPE_IMAGE) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Select a PNG file");
+            menu_show_error(menu, "Choose a PNG picture.");
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "Failed to resolve file path");
+        menu_show_error(menu, "There is not enough memory.");
         return true;
     }
-    if (menu->settings.screensaver_logo_file) {
-        free(menu->settings.screensaver_logo_file);
-    }
-    menu->settings.screensaver_logo_file = strdup(strip_fs_prefix(entry_path));
+    settings_set_string(&menu->settings.screensaver_logo_file, strip_fs_prefix(entry_path));
     free(entry_path);
     menu->screensaver_logo_reload_requested = true;
     settings_save(&menu->settings);
@@ -522,24 +453,6 @@ static void browser_apply_sort (menu_t *menu) {
     menu->browser.entry = &menu->browser.list[menu->browser.selected];
 }
 
-static int random_candidate_compare_underplayed(const void *a, const void *b) {
-    const random_candidate_t *lhs = (const random_candidate_t *)a;
-    const random_candidate_t *rhs = (const random_candidate_t *)b;
-    if (lhs->total_seconds < rhs->total_seconds) return -1;
-    if (lhs->total_seconds > rhs->total_seconds) return 1;
-    return lhs->index - rhs->index;
-}
-
-static int random_candidate_compare_smart(const void *a, const void *b) {
-    const random_candidate_t *lhs = (const random_candidate_t *)a;
-    const random_candidate_t *rhs = (const random_candidate_t *)b;
-    if (lhs->smart_score < rhs->smart_score) return 1;
-    if (lhs->smart_score > rhs->smart_score) return -1;
-    if (lhs->total_seconds < rhs->total_seconds) return -1;
-    if (lhs->total_seconds > rhs->total_seconds) return 1;
-    return lhs->index - rhs->index;
-}
-
 static char *browser_entry_path(menu_t *menu, int index) {
     if (!menu || index < 0 || index >= menu->browser.entries) {
         return NULL;
@@ -563,160 +476,16 @@ static char *browser_entry_path(menu_t *menu, int index) {
     return resolved;
 }
 
-static bool path_is_favorite(menu_t *menu, const char *path) {
-    if (!menu || !path) {
+static bool get_game_path(menu_t *menu, int index, char *out, size_t size) {
+    if (!browser_entry_is_game(&menu->browser.list[index])) {
         return false;
     }
-
-    char game_id[ROM_STABLE_ID_LENGTH] = {0};
-    rom_info_get_stable_id_for_path_cached(path, game_id, sizeof(game_id));
-
-    for (int i = 0; i < FAVORITES_COUNT; i++) {
-        bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[i];
-        if (item->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || item->primary_path == NULL) {
-            continue;
-        }
-        if (strcmp(path_get(item->primary_path), path) == 0) {
-            return true;
-        }
-        if (game_id[0] != '\0' &&
-            item->game_id[0] != '\0' &&
-            strcmp(item->game_id, game_id) == 0) {
-            return true;
-        }
+    char *path = browser_entry_path(menu, index);
+    if (path) {
+        snprintf(out, size, "%s", path);
     }
-    return false;
-}
-
-static int browser_pick_random_index(menu_t *menu) {
-    if (!menu || menu->browser.entries <= 0) {
-        return -1;
-    }
-
-    int mode = menu->settings.browser_random_mode;
-    if (mode < RANDOM_MODE_ANY_GAME || mode > RANDOM_MODE_SMART) {
-        mode = RANDOM_MODE_ANY_GAME;
-    }
-
-    random_candidate_t *candidates = malloc((size_t)menu->browser.entries * sizeof(random_candidate_t));
-    if (!candidates) {
-        return -1;
-    }
-
-    int count = 0;
-    for (int i = 0; i < menu->browser.entries; i++) {
-        entry_t *entry = &menu->browser.list[i];
-        if (!browser_entry_is_game(entry)) {
-            continue;
-        }
-
-        char *entry_path = browser_entry_path(menu, i);
-        if (!entry_path) {
-            continue;
-        }
-
-        bool keep = false;
-        uint64_t total_seconds = 0;
-        int64_t last_played = 0;
-        uint32_t play_count = 0;
-        bool favorite = false;
-        uint64_t smart_score = 0;
-
-        if (mode == RANDOM_MODE_ANY_GAME) {
-            keep = true;
-        } else if (mode == RANDOM_MODE_UNPLAYED) {
-            playtime_entry_t *stat = playtime_get_if_cached(&menu->playtime, entry_path);
-            keep = (stat == NULL || stat->play_count == 0);
-        } else if (mode == RANDOM_MODE_UNDERPLAYED) {
-            playtime_entry_t *stat = playtime_get_if_cached(&menu->playtime, entry_path);
-            total_seconds = stat ? stat->total_seconds : 0;
-            keep = true;
-        } else if (mode == RANDOM_MODE_FAVORITES) {
-            keep = path_is_favorite(menu, entry_path);
-        } else if (mode == RANDOM_MODE_SMART) {
-            playtime_entry_t *stat = playtime_get_if_cached(&menu->playtime, entry_path);
-            total_seconds = stat ? stat->total_seconds : 0;
-            last_played = stat ? stat->last_played : 0;
-            play_count = stat ? stat->play_count : 0;
-            favorite = path_is_favorite(menu, entry_path);
-
-            uint64_t age_days = 3650;
-            if (last_played > 0 && menu->current_time > last_played) {
-                age_days = (uint64_t)(menu->current_time - last_played) / 86400u;
-                if (age_days > 3650) {
-                    age_days = 3650;
-                }
-            }
-
-            uint64_t total_hours = total_seconds / 3600u;
-            if (total_hours > 500) {
-                total_hours = 500;
-            }
-            uint64_t capped_play_count = play_count;
-            if (capped_play_count > 200) {
-                capped_play_count = 200;
-            }
-
-            smart_score += (play_count == 0) ? 1000000u : 0u;
-            smart_score += age_days * 1000u;
-            smart_score += favorite ? 250000u : 0u;
-            smart_score += (500u - total_hours) * 100u;
-            smart_score += (200u - capped_play_count) * 50u;
-            keep = true;
-        }
-
-        if (keep) {
-            candidates[count].index = i;
-            candidates[count].total_seconds = total_seconds;
-            candidates[count].last_played = last_played;
-            candidates[count].play_count = play_count;
-            candidates[count].favorite = favorite;
-            candidates[count].smart_score = smart_score;
-            count++;
-        }
-
-        free(entry_path);
-    }
-
-    if (count == 0 && mode != RANDOM_MODE_ANY_GAME) {
-        menu->settings.browser_random_mode = RANDOM_MODE_ANY_GAME;
-        settings_save(&menu->settings);
-        free(candidates);
-        return browser_pick_random_index(menu);
-    }
-
-    int next = -1;
-    if (count > 0) {
-        random_entry_state = (random_entry_state * 1664525u) + 1013904223u + (uint32_t)menu->browser.selected + (uint32_t)menu->browser.entries + (uint32_t)mode;
-
-        if (mode == RANDOM_MODE_UNDERPLAYED || mode == RANDOM_MODE_SMART) {
-            qsort(
-                candidates,
-                (size_t)count,
-                sizeof(random_candidate_t),
-                (mode == RANDOM_MODE_SMART) ? random_candidate_compare_smart : random_candidate_compare_underplayed
-            );
-            int pool = (mode == RANDOM_MODE_SMART) ? (count / 3) : (count / 4);
-            if (pool < 1) {
-                pool = 1;
-            }
-            next = candidates[(int)(random_entry_state % (uint32_t)pool)].index;
-        } else {
-            next = candidates[(int)(random_entry_state % (uint32_t)count)].index;
-        }
-
-        if (next == menu->browser.selected && count > 1) {
-            for (int i = 0; i < count; i++) {
-                if (candidates[i].index != menu->browser.selected) {
-                    next = candidates[i].index;
-                    break;
-                }
-            }
-        }
-    }
-
-    free(candidates);
-    return next;
+    free(path);
+    return path != NULL;
 }
 
 static browser_screen_t browser_get_screen (menu_t *menu) {
@@ -797,7 +566,7 @@ static bool load_archive (menu_t *menu) {
 
     menu->browser.archive = true;
     mz_uint file_count = mz_zip_reader_get_num_files(&menu->browser.zip);
-    if (file_count > BROWSER_MAX_ENTRIES) {
+    if (file_count > FOLDER_ENTRIES_MAX) {
         browser_list_free(menu);
         return true;
     }
@@ -875,10 +644,6 @@ static void playlist_background_callback (png_err_t err, surface_t *decoded_imag
     ui_components_background_replace_image_temporary(decoded_image);
     ui_components_background_save_temporary_cache(playlist_override.background_path);
     playlist_override.background_applied = true;
-}
-
-void browser_playlist_perf_note_bgm_reload(uint32_t ms) {
-    debugf("Playlist perf: bgm reload=%lums\n", (unsigned long)ms);
 }
 
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms) {
@@ -1289,7 +1054,7 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     }
 
     int needed = menu->browser.entries + extra_entries;
-    if (needed < 0 || needed > BROWSER_MAX_ENTRIES) {
+    if (needed < 0 || needed > FOLDER_ENTRIES_MAX) {
         return false;
     }
     if (*capacity >= needed) {
@@ -1299,7 +1064,7 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     int next_capacity = (*capacity > 0) ? *capacity : 16;
     while (next_capacity < needed) {
         next_capacity *= 2;
-        if (next_capacity > BROWSER_MAX_ENTRIES) {
+        if (next_capacity > FOLDER_ENTRIES_MAX) {
             return false;
         }
     }
@@ -1314,9 +1079,19 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     return true;
 }
 
+/** If a list of this length can grow by more_entries. Looks only now and then, and short lists always can. */
+static bool browser_has_memory(int entries, int more_entries) {
+    if (entries == 0 || entries % MEMORY_CHECK_ENTRIES != 0) {
+        return true;
+    }
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    return heap.free >= (int)(MEMORY_RESERVE + more_entries * (sizeof(entry_t) + 64));
+}
+
 /** Append a ROM to the list. Takes ownership of path, also on failure. */
 static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
-    char *name = path ? strdup(file_basename(path)) : NULL;
+    char *name = (path && browser_has_memory(menu->browser.entries, 0)) ? strdup(file_basename(path)) : NULL;
     if (!name || !browser_reserve_entry_capacity(menu, capacity, 1)) {
         free(name);
         free(path);
@@ -1442,13 +1217,18 @@ static bool smart_scan_start(menu_t *menu, const smart_playlist_query_t *query, 
     return true;
 }
 
-static void smart_scan_enter_dir(void) {
-    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH &&
-        f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path))) == FR_OK) {
+/** Returns false if the card can't be read. A folder that doesn't exist is skipped. */
+static bool smart_scan_enter_dir(void) {
+    FRESULT result = FR_NO_PATH;
+    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH) {
+        result = f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path)));
+    }
+    if (result == FR_OK) {
         smart_scan->depth++;
     } else if (smart_scan->depth > 0) {
         path_pop(smart_scan->path);
     }
+    return result == FR_OK || result == FR_NO_PATH || result == FR_NO_FILE || result == FR_INVALID_NAME;
 }
 
 /** Check the ROM at the current path. Returns false when out of memory. */
@@ -1460,7 +1240,7 @@ static bool smart_scan_check_rom(void) {
     memset(&smart_scan->rom_info, 0, sizeof(smart_scan->rom_info));
     if (rom_config_load_ex(smart_scan->path, &smart_scan->rom_info, &options) != ROM_OK ||
         !smart_playlist_matches(&smart_scan->query, &smart_scan->rom_info) ||
-        smart_scan->count >= BROWSER_MAX_ENTRIES) {
+        smart_scan->count >= FOLDER_ENTRIES_MAX) {
         return true;
     }
 
@@ -1481,7 +1261,7 @@ static bool smart_scan_check_rom(void) {
     return true;
 }
 
-typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_FAILED } smart_scan_status_t;
+typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_NO_MEMORY, SMART_SCAN_READ_ERROR } smart_scan_status_t;
 
 /** Look at one folder entry. */
 static smart_scan_status_t smart_scan_step(void) {
@@ -1491,13 +1271,15 @@ static smart_scan_status_t smart_scan_step(void) {
         }
         path_free(smart_scan->path);
         smart_scan->path = path_create(smart_scan->query.roots[smart_scan->next_root++]);
-        smart_scan_enter_dir();
-        return SMART_SCAN_RUNNING;
+        return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
     }
 
     FILINFO info;
     DIR *dir = &smart_scan->dirs[smart_scan->depth - 1];
-    if (f_readdir(dir, &info) != FR_OK || info.fname[0] == '\0') {
+    if (f_readdir(dir, &info) != FR_OK) {
+        return SMART_SCAN_READ_ERROR;
+    }
+    if (info.fname[0] == '\0') {
         f_closedir(dir);
         if (--smart_scan->depth > 0) {
             path_pop(smart_scan->path);
@@ -1505,13 +1287,13 @@ static smart_scan_status_t smart_scan_step(void) {
     } else if (info.fattrib & AM_DIR) {
         if (smart_playlist_should_scan_dir(info.fname)) {
             path_push(smart_scan->path, info.fname);
-            smart_scan_enter_dir();
+            return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
         }
-    } else if (file_has_extensions(info.fname, n64_rom_extensions)) {
+    } else if (file_has_extensions(info.fname, n64_rom_extensions) && !is_macos_leftover(info.fname)) {
         path_push(smart_scan->path, info.fname);
         bool ok = smart_scan_check_rom();
         path_pop(smart_scan->path);
-        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_FAILED;
+        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_NO_MEMORY;
     }
     return SMART_SCAN_RUNNING;
 }
@@ -1845,10 +1627,7 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
         playlist_override.theme_applied = true;
     }
 
-    // Restarting the track that already plays would only add a gap.
-    bool same_bgm = want_bgm && !menu->runtime_bgm_override_file && menu->settings.bgm_file &&
-        strcmp(menu->settings.bgm_file, strip_fs_prefix(props->bgm)) == 0;
-    if (want_bgm && !same_bgm) {
+    if (want_bgm) {
         free(playlist_override.pending_bgm_path);
         playlist_override.pending_bgm_path = strdup(props->bgm);
     }
@@ -1938,31 +1717,6 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
     }
 }
 
-/** Read a whole M3U file. Returns NULL on any error. */
-static char *playlist_read_file(const char *path, size_t *size) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return NULL;
-    }
-    setbuf(f, NULL);
-
-    char *text = NULL;
-    struct stat st;
-    if (fstat(fileno(f), &st) == 0 && st.st_size > 0 && st.st_size < 65536) {
-        *size = (size_t)st.st_size;
-        text = malloc(*size + 1);
-        if (text && fread(text, 1, *size, f) != *size) {
-            free(text);
-            text = NULL;
-        }
-        if (text) {
-            text[*size] = '\0';
-        }
-    }
-    fclose(f);
-    return text;
-}
-
 static void playlist_free(playlist_t *playlist) {
     playlist_props_free(&playlist->props);
     for (int i = 0; i < playlist->count; i++) {
@@ -1972,30 +1726,43 @@ static void playlist_free(playlist_t *playlist) {
     memset(playlist, 0, sizeof(*playlist));
 }
 
-/** Parse M3U text in place. Returns false when out of memory. */
-static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
-    *playlist = (playlist_t) { .props = PLAYLIST_PROPS_DEFAULT };
+/** Read an M3U file. Returns NULL, or what went wrong. */
+static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist) {
+    *playlist = (playlist_t) { .props = PLAYLIST_PROPS_DEFAULT, .content_hash = FNV1A_64_OFFSET_BASIS };
     smart_playlist_query_init(&playlist->query);
+
+    FILE *f = fopen(file, "rb");
+    if (!f) {
+        return "This playlist can't be opened.";
+    }
+    setvbuf(f, NULL, _IOFBF, PLAYLIST_READ_BUFFER);
+    struct stat st;
+    char *error = (fstat(fileno(f), &st) != 0) ? "Couldn't open playlist"
+        : (st.st_size > PLAYLIST_MAX_BYTES) ? "This playlist is too large" : NULL;
 
     path_t *playlist_dir = path_clone(menu->browser.directory);
     path_pop(playlist_dir);
 
-    // Editors on Windows like to put a byte order mark first.
-    if (strncmp(text, "\xEF\xBB\xBF", 3) == 0) {
-        text += 3;
-    }
-
-    bool ok = true;
+    char buffer[PLAYLIST_MAX_LINE];
+    bool first_line = true;
     uint64_t audio_us = get_ticks_us();
-    while (ok && text && *text) {
-        char *line = text;
-        text = strchr(text, '\n');
-        if (text) {
-            *text++ = '\0';
-        }
+    while (!error && fgets(buffer, sizeof(buffer), f)) {
         browser_poll_audio(&audio_us);
+        size_t length = strlen(buffer);
+        playlist->content_hash = fnv1a64_buf_update(playlist->content_hash, buffer, length);
+        if (length == sizeof(buffer) - 1 && buffer[length - 1] != '\n') {
+            // No path is that long
+            int c;
+            do {
+                c = fgetc(f);
+            } while (c != '\n' && c != EOF);
+            continue;
+        }
 
-        line = trim_line(line);
+        // Editors on Windows like to put a byte order mark first.
+        bool has_mark = first_line && strncmp(buffer, "\xEF\xBB\xBF", 3) == 0;
+        first_line = false;
+        char *line = trim_line(buffer + (has_mark ? 3 : 0));
         if (line[0] == '#') {
             playlist_parse_directive(menu, playlist_dir, line, &playlist->props, &playlist->query);
             continue;
@@ -2004,6 +1771,15 @@ static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
             continue;
         }
 
+        // Leave room for the text entry that load_playlist puts on top.
+        if (playlist->count == FOLDER_ENTRIES_MAX - 1) {
+            error = "This playlist has too many games";
+            break;
+        }
+        if (!browser_has_memory(playlist->count, playlist->count)) {
+            error = PLAYLIST_NO_MEMORY;
+            break;
+        }
         char *path = playlist_resolve_path(menu, playlist_dir, line);
         if (!path) {
             continue;
@@ -2013,7 +1789,7 @@ static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
             char **paths = realloc(playlist->paths, (size_t)capacity * sizeof(char *));
             if (!paths) {
                 free(path);
-                ok = false;
+                error = PLAYLIST_NO_MEMORY;
                 break;
             }
             playlist->paths = paths;
@@ -2021,20 +1797,23 @@ static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
         }
         playlist->paths[playlist->count++] = path;
     }
+    if (!error && ferror(f)) {
+        error = "Couldn't read playlist";
+    }
 
     path_free(playlist_dir);
-    if (!ok) {
+    fclose(f);
+    if (error) {
         playlist_free(playlist);
     }
-    return ok;
+    return error;
 }
 
 /** Add the matches of a smart playlist that the M3U does not list itself. */
 static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, smart_results_t *results, int *capacity) {
     if (playlist->query.sort == SMART_PLAYLIST_SORT_RANDOM) {
         for (int i = results->count - 1; i > 0; i--) {
-            random_entry_state = (random_entry_state * 1664525u) + 1013904223u + (uint32_t)get_ticks();
-            int j = (int)((random_entry_state >> 8) % (uint32_t)(i + 1));
+            int j = random_number(i + 1);
             char *path = results->paths[i];
             results->paths[i] = results->paths[j];
             results->paths[j] = path;
@@ -2044,7 +1823,7 @@ static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, sm
     const int listed = menu->browser.entries;
     uint64_t audio_us = get_ticks_us();
     // Leave room for the text entry that load_playlist puts on top.
-    for (int i = 0; i < results->count && menu->browser.entries < BROWSER_MAX_ENTRIES - 1; i++) {
+    for (int i = 0; i < results->count && menu->browser.entries < FOLDER_ENTRIES_MAX - 1; i++) {
         bool duplicate = false;
         for (int j = 0; j < listed && !duplicate; j++) {
             duplicate = (strcmp(menu->browser.list[j].path, results->paths[i]) == 0);
@@ -2062,32 +1841,25 @@ static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, sm
  * results this only starts the search, and smart_scan is set on return.
  *
  * The current list stays in place unless the file was read and parsed.
+ * Returns NULL, or what went wrong.
  */
-static bool load_playlist (menu_t *menu, path_t *previous_directory) {
+static char *load_playlist (menu_t *menu, path_t *previous_directory) {
     [[maybe_unused]] uint64_t start_us = get_ticks_us();
     const char *playlist_path = path_get(menu->browser.directory);
 
-    size_t size = 0;
-    char *text = playlist_read_file(playlist_path, &size);
-    if (!text) {
-        return true;
-    }
-    uint64_t content_hash = fnv1a64_buf(text, size);
-
     playlist_t playlist;
-    bool parsed = playlist_parse(menu, text, &playlist);
-    free(text);
-    if (!parsed) {
-        return true;
+    char *error = playlist_read(menu, playlist_path, &playlist);
+    if (error) {
+        return error;
     }
 
     smart_results_t *results = NULL;
     if (playlist.query.enabled) {
-        results = smart_results_find(playlist_path, content_hash);
+        results = smart_results_find(playlist_path, playlist.content_hash);
         if (!results) {
-            bool started = smart_scan_start(menu, &playlist.query, content_hash);
+            bool started = smart_scan_start(menu, &playlist.query, playlist.content_hash);
             playlist_free(&playlist);
-            return !started;
+            return started ? NULL : PLAYLIST_NO_MEMORY;
         }
     }
 
@@ -2095,7 +1867,8 @@ static bool load_playlist (menu_t *menu, path_t *previous_directory) {
     menu->browser.playlist = true;
 
     int capacity = 0;
-    bool ok = (playlist.count == 0) || browser_reserve_entry_capacity(menu, &capacity, playlist.count);
+    int count = playlist.count + (results ? results->count : 0) + 1;    // One for the text entry
+    bool ok = browser_reserve_entry_capacity(menu, &capacity, count < FOLDER_ENTRIES_MAX ? count : FOLDER_ENTRIES_MAX);
     uint64_t audio_us = get_ticks_us();
     for (int i = 0; ok && i < playlist.count; i++) {
         ok = browser_append_rom(menu, playlist.paths[i], &capacity);
@@ -2106,7 +1879,7 @@ static bool load_playlist (menu_t *menu, path_t *previous_directory) {
     if (!ok) {
         playlist_free(&playlist);
         browser_list_free(menu);
-        return true;
+        return PLAYLIST_NO_MEMORY;
     }
 
     char *context_path = playlist_find_context_text_path(menu->browser.directory);
@@ -2127,7 +1900,7 @@ static bool load_playlist (menu_t *menu, path_t *previous_directory) {
 
     debugf("Playlist open: %lums, %ld entries, %s\n",
         (unsigned long)((get_ticks_us() - start_us) / 1000), (long)menu->browser.entries, playlist_path);
-    return false;
+    return NULL;
 }
 
 static void close_playlist (menu_t *menu) {
@@ -2141,112 +1914,12 @@ static void close_playlist (menu_t *menu) {
 }
 
 static bool load_directory (menu_t *menu) {
-    int result;
-    dir_t info;
-    int directory_capacity = 0;
-
     close_playlist(menu);
     browser_list_free(menu);
 
-    path_t *path = path_clone(menu->browser.directory);
-    uint64_t audio_us = get_ticks_us();
-
-    config_names_start(path_get(path));
-    result = dir_findfirst(path_get(path), &info);
-
-    while (result == 0) {
-        browser_poll_audio(&audio_us);
-        config_names_add(info.d_name);
-        // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
-        bool hide = strncmp(info.d_name, "._", 2) == 0;
-
-        if (!hide && !menu->settings.show_protected_entries) {
-            path_push(path, info.d_name);
-            hide = path_is_hidden(path);
-            path_pop(path);
-        }
-
-        if (!menu->settings.show_saves_folder) {
-            path_push(path, info.d_name);
-            // Skip the "saves" directory if it is hidden (this is case sensitive)
-            if (strcmp(info.d_name, SAVE_DIRECTORY_NAME) == 0) {
-                hide = true;
-            }
-            path_pop(path);
-        }
-
-        if (!hide) {
-            // Datel sidecar cheat files are ROM implementation details and clutter normal browsing.
-            if (info.d_type != DT_DIR && string_ends_with_ignore_case(info.d_name, ".datel.txt")) {
-                result = dir_findnext(path_get(path), &info);
-                continue;
-            }
-            // Hide metadata/config sidecars from normal browsing.
-            if (info.d_type != DT_DIR && string_ends_with_ignore_case(info.d_name, ".ini")) {
-                result = dir_findnext(path_get(path), &info);
-                continue;
-            }
-
-            if (!browser_reserve_entry_capacity(menu, &directory_capacity, 1)) {
-                path_free(path);
-                browser_list_free(menu);
-                return true;
-            }
-
-            entry_t *entry = &menu->browser.list[menu->browser.entries++];
-            memset(entry, 0, sizeof(*entry));
-
-            entry->name = strdup(info.d_name);
-            if (!entry->name) {
-                path_free(path);
-                browser_list_free(menu);
-                return true;
-            }
-            entry->path = NULL;
-
-            if (info.d_type == DT_DIR) {
-                entry->type = ENTRY_TYPE_DIR;
-            } else if (file_has_extensions(entry->name, n64_rom_extensions)) {
-                entry->type = ENTRY_TYPE_ROM;
-            } else if (file_has_extensions(entry->name, disk_extensions)) {
-                entry->type = ENTRY_TYPE_DISK;
-            } else if (file_has_extensions(entry->name, patch_extensions)) {
-                entry->type = ENTRY_TYPE_ROM_PATCH;
-            } else if (file_has_extensions(entry->name, cheat_extensions)) {
-                entry->type = ENTRY_TYPE_ROM_CHEAT;
-            } else if (file_has_extensions(entry->name, emulator_extensions)) {
-                entry->type = ENTRY_TYPE_EMULATOR;
-            } else if (file_has_extensions(entry->name, save_extensions)) {
-                entry->type = ENTRY_TYPE_SAVE;
-            } else if (file_has_extensions(entry->name, image_extensions)) {
-                entry->type = ENTRY_TYPE_IMAGE;
-            } else if (file_has_extensions(entry->name, text_extensions)) {
-                entry->type = ENTRY_TYPE_TEXT;
-            } else if (file_has_extensions(entry->name, music_extensions)) {
-                entry->type = ENTRY_TYPE_MUSIC;
-            } else if (file_has_extensions(entry->name, archive_extensions)) {
-                entry->type = ENTRY_TYPE_ARCHIVE;
-            } else if (file_has_extensions(entry->name, playlist_extensions)) {
-                entry->type = ENTRY_TYPE_PLAYLIST;
-            } else {
-                entry->type = ENTRY_TYPE_OTHER;
-            }
-
-            entry->size = info.d_size;
-            entry->index = menu->browser.entries - 1;
-        }
-
-        result = dir_findnext(path_get(path), &info);
-    }
-
-    path_free(path);
-
-    if (result < -1) {
-        browser_list_free(menu);
+    if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.entries)) {
         return true;
     }
-    config_names_finish();
-
     browser_apply_sort(menu);
 
     if (menu->browser.entries > 0) {
@@ -2259,6 +1932,7 @@ static bool load_directory (menu_t *menu) {
 
 static bool reload_directory (menu_t *menu) {
     browser_history_clear();
+    smart_results_clear();
     view_load_rom_forget(menu);
 
     if (menu->browser.playlist || menu->browser.archive) {
@@ -2266,7 +1940,6 @@ static bool reload_directory (menu_t *menu) {
         return false;
     }
 
-    smart_results_clear();
     int selected = menu->browser.selected;
 
     if (load_directory(menu)) {
@@ -2373,7 +2046,9 @@ static bool select_file (menu_t *menu, path_t *file) {
         return true;
     }
 
+    // The file may be new, for example extracted from an archive.
     browser_history_clear();
+    smart_results_clear();
     path_free(menu->browser.directory);
     menu->browser.directory = path_clone(target_file);
     path_pop(menu->browser.directory);
@@ -2406,34 +2081,37 @@ static bool select_file (menu_t *menu, path_t *file) {
     return false;
 }
 
-static bool push_playlist (menu_t *menu, char *playlist) {
+/** Returns NULL, or what went wrong. */
+static char *push_playlist (menu_t *menu, char *playlist) {
     path_t *previous_directory = path_clone(menu->browser.directory);
 
     path_push(menu->browser.directory, playlist);
 
-    if (load_playlist(menu, previous_directory)) {
+    char *error = load_playlist(menu, previous_directory);
+    if (error) {
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
-        return true;
+        return error;
     }
 
     if (smart_scan) {
         // Keep showing the folder until the search is done.
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
-        return false;
+        return NULL;
     }
 
     path_free(previous_directory);
 
-    return false;
+    return NULL;
 }
 
 static void open_playlist (menu_t *menu, char *playlist) {
-    if (push_playlist(menu, playlist)) {
+    char *error = push_playlist(menu, playlist);
+    if (error) {
         // The folder listing is still good if the file could not be read.
         menu->browser.valid = (menu->browser.list != NULL);
-        menu_show_error(menu, "Couldn't open playlist");
+        menu_show_error(menu, error);
     }
 }
 
@@ -2449,9 +2127,14 @@ static void smart_scan_run (menu_t *menu) {
     if (status == SMART_SCAN_RUNNING) {
         return;
     }
-    if (status == SMART_SCAN_FAILED || !smart_scan_store_results()) {
+    if (status == SMART_SCAN_READ_ERROR) {
         smart_scan_cancel();
-        menu_show_error(menu, "Not enough memory for this playlist");
+        menu_show_error(menu, "The SD card couldn't be read.\n\nOpen the playlist again.");
+        return;
+    }
+    if (status == SMART_SCAN_NO_MEMORY || !smart_scan_store_results()) {
+        smart_scan_cancel();
+        menu_show_error(menu, PLAYLIST_NO_MEMORY);
         return;
     }
     path_t *playlist = path_clone(smart_scan->playlist);
@@ -2463,7 +2146,7 @@ static void smart_scan_run (menu_t *menu) {
 static void open_pak_file (menu_t *menu) {
     const entry_t *entry = menu->browser.entry;
     path_t *path = entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
-    pak_file_open(menu, path_get(path), entry->name, MENU_MODE_BROWSER);
+    pak_file_open(menu, path_get(path), NULL, MENU_MODE_BROWSER);
     path_free(path);
 }
 
@@ -2485,20 +2168,21 @@ static void delete_entry (menu_t *menu) {
     if (remove(path_get(path))) {
         menu->browser.valid = false;
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Couldn't delete directory\nDirectory might not be empty");
+            menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
         } else {
-            menu_show_error(menu, "Couldn't delete file");
+            menu_show_error(menu, "This file can't be deleted.");
         }
         path_free(path);
         return;
     }
     disk_library_forget();
+    library_check_set_missing(path_get(path));
 
     path_free(path);
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "Couldn't refresh directory contents after delete operation");
+        menu_show_error(menu, "The SD card can't be read.");
     }
 }
 
@@ -2541,105 +2225,81 @@ static component_context_menu_t sort_context_menu = {
 };
 
 static void set_random_mode(menu_t *menu, void *arg) {
-    int mode = (int)(intptr_t)arg;
-    if (mode < RANDOM_MODE_ANY_GAME || mode > RANDOM_MODE_SMART) {
-        mode = RANDOM_MODE_ANY_GAME;
-    }
-    menu->settings.browser_random_mode = mode;
-    settings_save(&menu->settings);
+    menu->settings.browser_random_mode = (int)(uintptr_t)arg;
+    settings_save_soon();
 }
 
 static int get_random_mode_selection(menu_t *menu) {
-    if (!menu) {
-        return 0;
-    }
-    if (menu->settings.browser_random_mode < RANDOM_MODE_ANY_GAME || menu->settings.browser_random_mode > RANDOM_MODE_SMART) {
-        return 0;
-    }
     return menu->settings.browser_random_mode;
 }
 
 static component_context_menu_t random_mode_context_menu = {
     .get_default_selection = get_random_mode_selection,
     .list = {
-        { .text = "Any game", .action = set_random_mode, .arg = (void *)(intptr_t)RANDOM_MODE_ANY_GAME },
-        { .text = "Unplayed", .action = set_random_mode, .arg = (void *)(intptr_t)RANDOM_MODE_UNPLAYED },
-        { .text = "Underplayed", .action = set_random_mode, .arg = (void *)(intptr_t)RANDOM_MODE_UNDERPLAYED },
-        { .text = "Favorites", .action = set_random_mode, .arg = (void *)(intptr_t)RANDOM_MODE_FAVORITES },
-        { .text = "Smart", .action = set_random_mode, .arg = (void *)(intptr_t)RANDOM_MODE_SMART },
+        { .text = "Any game", .action = set_random_mode, .arg = (void *)RANDOM_FROM_ANY_GAME },
+        { .text = "Never played", .action = set_random_mode, .arg = (void *)RANDOM_FROM_NEVER_PLAYED },
+        { .text = "Hardly played", .action = set_random_mode, .arg = (void *)RANDOM_FROM_HARDLY_PLAYED },
+        { .text = "Favorites", .action = set_random_mode, .arg = (void *)RANDOM_FROM_FAVORITES },
+        { .text = "Surprise me", .action = set_random_mode, .arg = (void *)RANDOM_FROM_SURPRISE },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
+
+static void toggle_favorite(menu_t *menu, void *arg) {
+    char path[512];
+    if (get_game_path(menu, menu->browser.selected, path, sizeof(path))) {
+        favorites_toggle(menu, path);
+    }
+}
 
 static void toggle_grid (menu_t *menu, void *arg) {
     (void)arg;
     browser_grid_toggle(menu);
 }
 
-static component_context_menu_t entry_context_menu = {
-    .list = {
-        { .text = "File info", .action = show_properties },
-        { .text = "Sort...", .submenu = &sort_context_menu },
-        { .text = "Random mode...", .submenu = &random_mode_context_menu },
-        { .text = "Start in this folder", .action = set_default_directory },
-        { .text = "Delete...", .action = ask_to_delete },
-        { .action = toggle_grid },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
+#define FILE_MENU_ROWS  (8)
+static component_context_menu_t file_menu = {
+    .row_selected = -1,
+    .list = { [FILE_MENU_ROWS] = COMPONENT_CONTEXT_MENU_LIST_END },
 };
 
-static component_context_menu_t playlist_context_menu = {
-    .list = {
-        { .text = "File info", .action = show_properties },
-        { .text = "Sort...", .submenu = &sort_context_menu },
-        { .text = "Random mode...", .submenu = &random_mode_context_menu },
-        { .action = toggle_grid },
-        COMPONENT_CONTEXT_MENU_LIST_END,
+static void add_row (const char *text, void (*action) (menu_t *, void *), component_context_menu_t *submenu) {
+    int row = 0;
+    while (file_menu.list[row].text) {
+        row++;
     }
-};
+    file_menu.list[row].text = text;
+    file_menu.list[row].action = action;
+    file_menu.list[row].submenu = submenu;
+}
 
-static component_context_menu_t archive_context_menu = {
-    .list = {
-        { .text = "File info", .action = show_properties },
-        { .text = "Extract", .action = extract_entry },
-        { .text = "Sort...", .submenu = &sort_context_menu },
-        { .text = "Random mode...", .submenu = &random_mode_context_menu },
-        COMPONENT_CONTEXT_MENU_LIST_END,
+/** What can be done with the selected file and the list it is in. */
+static void open_file_menu (menu_t *menu) {
+    for (int i = 0; i < FILE_MENU_ROWS; i++) {
+        file_menu.list[i].text = NULL;
     }
-};
-
-/** The last item is only there when the folder has games. */
-static void show_file_menu (menu_t *menu, component_context_menu_t *context_menu) {
-    if (context_menu != &archive_context_menu) {
-        int last = 0;
-        while (context_menu->list[last].action != toggle_grid) {
-            last++;
+    char path[512];
+    bool is_folder = !menu->browser.archive && !menu->browser.playlist;
+    if (menu->browser.archive) {
+        add_row("Extract", extract_entry, NULL);
+    } else if (!browser_picker_is_active(menu) && get_game_path(menu, menu->browser.selected, path, sizeof(path))) {
+        add_row(favorites_has(menu, path) ? "Remove from favorites" : "Add to favorites", toggle_favorite, NULL);
+    }
+    if (browser_grid_is_available(menu)) {
+        add_row(browser_grid_is_enabled(menu) ? "Show list" : "Show covers", toggle_grid, NULL);
+    }
+    add_row("Sort ▶", NULL, &sort_context_menu);
+    if (!browser_picker_is_active(menu)) {
+        add_row("L picks from ▶", NULL, &random_mode_context_menu);
+        if (is_folder) {
+            add_row("Start in this folder", set_default_directory, NULL);
+            add_row("Delete...", ask_to_delete, NULL);
         }
-        context_menu->list[last].text = !browser_grid_is_available(menu) ? NULL
-            : browser_grid_is_enabled(menu) ? "Show list" : "Show covers";
-        ui_components_context_menu_init(context_menu);
     }
-    ui_components_context_menu_show(context_menu);
+    add_row("File info", show_properties, NULL);
+    ui_components_context_menu_init(&file_menu);
+    ui_components_context_menu_show(&file_menu);
 }
-
-static void set_menu_next_mode (menu_t *menu, void *arg) {
-    menu_mode_t next_mode = (menu_mode_t) (arg);
-    menu->next_mode = next_mode;
-}
-
-static component_context_menu_t settings_context_menu = {
-    .list = {
-        { .text = "Search...", .action = browser_search_open },
-        { .text = "Controller Pak", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAK) },
-        { .text = "Virtual paks", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_VIRTUAL_PAKS) },
-        { .text = "Settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
-        { .text = "Date and time", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
-        { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
-        { .text = "Flashcart information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
-        { .text = "N64 information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
 
 static bool grid_busy = false;
 
@@ -2673,6 +2333,10 @@ static bool roll_update (menu_t *menu) {
     return true;
 }
 
+#define PREPARE_FOLDER_US   (5000)
+#define OPEN_FOLDER_US      (12000)
+#define PREPARE_PAGE_BYTES  (256 * 1024)    // With less, the open list needs it more
+
 static void prepare_page (menu_t *menu) {
     static const entry_t *selected = NULL;
     static uint32_t selected_at = 0;
@@ -2681,6 +2345,7 @@ static void prepare_page (menu_t *menu) {
         if (menu->next_mode != MENU_MODE_LOAD_ROM) {
             view_load_rom_forget(menu);
         }
+        folder_list_forget();
         return;
     }
 
@@ -2698,34 +2363,59 @@ static void prepare_page (menu_t *menu) {
         selected = entry;
         selected_at = ui_clock_ticks();
     }
-    if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
+    if (!grid_busy && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS) {
+        library_check_poll();
+    }
+    bool is_folder = entry && entry->type == ENTRY_TYPE_DIR && is_memory_expanded();
+    if (!entry || (entry->type != ENTRY_TYPE_ROM && !is_folder) || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
+        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
         return;
     }
 
     char *path = browser_entry_path(menu, menu->browser.selected);
     if (path) {
-        // The browser has just read the directory itself, except for the games of a playlist.
-        if (!entry->path || read_ahead_directory(path)) {
+        if (is_folder && !browser_history_has(path)) {
+            folder_list_prepare(path, &menu->settings, PREPARE_FOLDER_US);
+        } else if (!is_folder && read_ahead_directory(path)) {
             view_load_rom_prepare(menu, path);
         }
         free(path);
     }
 }
 
-static void process (menu_t *menu) {
-    component_context_menu_t *active_context_menu = &entry_context_menu;
-    if (menu->browser.archive) {
-        active_context_menu = &archive_context_menu;
-    } else if (menu->browser.playlist) {
-        active_context_menu = &playlist_context_menu;
-    }
+/** There are only folders at the top, so L looks in the whole library there. */
+static bool rolls_library (menu_t *menu) {
+    return library_index_count() > 0 && path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
+        && !menu->browser.playlist && !menu->browser.archive;
+}
 
-    if (ui_components_context_menu_process(menu, active_context_menu)) {
+/** The list stays on the screen until the folder is read, which takes 10 frames with 600 files. */
+static void open_folder (menu_t *menu) {
+    char *path = browser_entry_path(menu, menu->browser.selected);
+    opening_folder = path && !browser_history_has(path) && !folder_list_prepare(path, &menu->settings, OPEN_FOLDER_US);
+    free(path);
+    if (!opening_folder && push_directory(menu, menu->browser.entry->name, false)) {
+        menu->browser.valid = false;
+        menu_show_error(menu, "This folder can't be opened.");
+    }
+}
+
+static void process (menu_t *menu) {
+    if (opening_folder) {
+        if (menu->actions.back) {
+            opening_folder = false;
+            sound_play_effect(SFX_EXIT);
+        } else {
+            open_folder(menu);
+        }
         return;
     }
 
-    if (ui_components_context_menu_process(menu, &settings_context_menu)) {
+    if (ui_components_context_menu_process(menu, &file_menu) || library_roll_process(menu)) {
+        return;
+    }
+
+    if (start_menu_process(menu)) {
         return;
     }
 
@@ -2799,9 +2489,14 @@ static void process (menu_t *menu) {
         return;
     }
 
+    if (menu->actions.lz_context && rolls_library(menu)) {
+        library_roll_open(menu);
+        return;
+    }
+
     if (menu->actions.lz_context && menu->browser.entries > 1) {
-        int next = browser_pick_random_index(menu);
-        if (next >= 0 && next < menu->browser.entries) {
+        int next = random_game_choose(menu, menu->browser.entries, get_game_path, menu->browser.selected);
+        if (next >= 0) {
             roll_start(menu, next, use_grid);
         }
     }
@@ -2816,7 +2511,7 @@ static void process (menu_t *menu) {
         !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Couldn't open last directory");
+            menu_show_error(menu, "This folder can't be opened.");
         }
         sound_play_effect(SFX_EXIT);
         return;
@@ -2834,7 +2529,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_ARCHIVE:
                 if (push_directory(menu, menu->browser.entry->name, true)) {
                     menu->browser.valid = false;
-                    menu_show_error(menu, "Couldn't open file archive");
+                    menu_show_error(menu, "This archive can't be opened.");
                 }
                 break;
             case ENTRY_TYPE_PLAYLIST:
@@ -2844,10 +2539,7 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_EXTRACT_FILE;
                 break;
             case ENTRY_TYPE_DIR:
-                if (push_directory(menu, menu->browser.entry->name, false)) {
-                    menu->browser.valid = false;
-                    menu_show_error(menu, "Couldn't open next directory");
-                }
+                open_folder(menu);
                 break;
             case ENTRY_TYPE_DISK:
                 menu->load.back_mode = MENU_MODE_BROWSER;
@@ -2895,20 +2587,21 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Couldn't open last directory");
+            menu_show_error(menu, "This folder can't be opened.");
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
-        show_file_menu(menu, active_context_menu);
+        open_file_menu(menu);
         sound_play_effect(SFX_SETTING);
+    } else if (browser_picker_is_active(menu)) {
+        return;     // A file is chosen for the settings, B goes back there
     } else if (menu->actions.settings) {
-        ui_components_context_menu_show(&settings_context_menu);
-        sound_play_effect(SFX_SETTING);
+        start_menu_open(menu);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_right) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_left) {
-        menu->next_mode = library_index_count() > 0 ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
+        menu->next_mode = library_index_count() > 0 || library_index_is_loading() ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
         sound_play_effect(SFX_CURSOR);
     }
 }
@@ -2927,8 +2620,7 @@ static const char *get_open_text (menu_t *menu) {
         return "";
     }
     switch (menu->browser.entry->type) {
-        case ENTRY_TYPE_MUSIC: return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "A: Choose | " : "A: Play | ";
-        case ENTRY_TYPE_IMAGE: return menu->browser.picker == BROWSER_PICKER_SCREENSAVER_LOGO ? "A: Choose | " : "A: Open | ";
+        case ENTRY_TYPE_MUSIC: return "A: Play | ";
         case ENTRY_TYPE_ROM_CHEAT:
         case ENTRY_TYPE_ROM_PATCH:
         case ENTRY_TYPE_SAVE:
@@ -2939,6 +2631,12 @@ static const char *get_open_text (menu_t *menu) {
 
 static void draw_actions (menu_t *menu, bool use_grid) {
     int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
+    if (browser_picker_is_active(menu)) {
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back",
+            !menu->browser.entry ? "" : menu->browser.entry->type == ENTRY_TYPE_DIR ? "A: Open" : "A: Choose");
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\n^%02XR: Options^00", entry_style);
+        return;
+    }
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
@@ -2947,7 +2645,7 @@ static void draw_actions (menu_t *menu, bool use_grid) {
         get_open_text(menu),
         use_grid ? "C◀ ▶: Tabs" : "◀ ▶: Tabs",
         path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
-        has_games(menu) ? STL_DEFAULT : STL_GRAY
+        rolls_library(menu) || has_games(menu) ? STL_DEFAULT : STL_GRAY
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
@@ -2958,12 +2656,29 @@ static void draw_actions (menu_t *menu, bool use_grid) {
     );
 }
 
+/** The names fly past too fast to read them. */
+static void draw_letter (menu_t *menu, int top) {
+    bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
+    if (!scrolls_fast || menu->browser.sort_mode == BROWSER_SORT_CUSTOM || menu->browser.entries < LETTER_ENTRIES) {
+        return;
+    }
+    char letter = toupper((unsigned char)menu->browser.entry->name[0]);
+    if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
+        ui_components_list_draw_letter(letter, top, menu->browser.entries, menu->browser.selected);
+    }
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
     ui_components_background_draw();
 
-    ui_components_tabs_common_draw(0);
+    if (browser_picker_is_active(menu)) {
+        canvas_line(STL_YELLOW, ALIGN_LEFT, VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL, VISIBLE_AREA_Y0 + 1, VISIBLE_AREA_WIDTH / 2,
+            menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo", NULL);
+    } else {
+        ui_components_tabs_common_draw(0);
+    }
 
     ui_components_layout_draw_tabbed();
 
@@ -2975,19 +2690,14 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (!browser_search_is_active() && use_grid) {
         browser_grid_draw(menu);
+        draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
-            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
+            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
+                ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.");
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
-        // The names fly past too fast to read them.
-        bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
-        if (scrolls_fast && menu->browser.sort_mode != BROWSER_SORT_CUSTOM && menu->browser.entries >= LETTER_ENTRIES) {
-            char letter = toupper((unsigned char)menu->browser.entry->name[0]);
-            if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
-                ui_components_list_draw_letter(letter, menu->browser.entries, menu->browser.selected);
-            }
-        }
+        draw_letter(menu, 0);
     }
 
     if (browser_search_is_active()) {
@@ -2998,15 +2708,9 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_actions_bar_clock_draw(menu->current_time);
 
     if (!browser_search_is_active()) {
-        if (menu->browser.archive) {
-            ui_components_context_menu_draw(&archive_context_menu);
-        } else if (menu->browser.playlist) {
-            ui_components_context_menu_draw(&playlist_context_menu);
-        } else {
-            ui_components_context_menu_draw(&entry_context_menu);
-        }
-
-        ui_components_context_menu_draw(&settings_context_menu);
+        ui_components_context_menu_draw(&file_menu);
+        library_roll_draw();
+        start_menu_draw();
     }
 
     if (confirm_delete && menu->browser.entry) {
@@ -3014,64 +2718,68 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     if (smart_scan) {
-        ui_components_loader_draw(0.0f, "Searching library...");
+        ui_components_loader_draw(0.0f, "Looking for games...");
     }
 
     canvas_show();
 }
 
-void view_browser_open_menu (menu_t *menu) {
-    open_menu = true;
+void view_browser_open_search (menu_t *menu, void *arg) {
+    if (menu->mode == MENU_MODE_BROWSER) {
+        browser_search_open(menu, MENU_MODE_BROWSER);
+        return;
+    }
+    open_search = true;
+    search_opened_from = menu->mode;
     menu->next_mode = MENU_MODE_BROWSER;
-    sound_play_effect(SFX_SETTING);
 }
 
 void view_browser_init (menu_t *menu) {
+    opening_folder = false;
+    if (playlist_override.background_applied && ui_components_background_is_main()) {
+        playlist_override.background_step = BACKGROUND_TRY_CACHE;   // The background picker was open
+    }
     if (!menu->browser.valid) {
-        ui_components_context_menu_init(&entry_context_menu);
-        ui_components_context_menu_init(&archive_context_menu);
-        ui_components_context_menu_init(&playlist_context_menu);
-        ui_components_context_menu_init(&settings_context_menu);
         browser_history_clear();
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
-            menu_show_error(menu, "Error while opening initial directory");
+            menu_show_error(menu, "The SD card can't be read.");
         } else {
             menu->browser.valid = true;
         }
     }
 
-    if (menu->next_mode == MENU_MODE_BROWSER && !menu->virtual_pak_later && virtual_pak_is_pending(NULL)) {
-        // After a game: save the virtual pak and put the player's own saves back.
-        menu->next_mode = MENU_MODE_VIRTUAL_PAKS;
-        return;
-    }
-
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Error while navigating to file");
+            menu_show_error(menu, "The SD card can't be read.");
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
     }
 
-    if (open_menu) {
-        open_menu = false;
-        ui_components_context_menu_show(&settings_context_menu);
-    }
-
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(menu, "Error while reloading current directory");
+            menu_show_error(menu, "The SD card can't be read.");
             menu->browser.valid = false;
         }
+    }
+
+    if (open_search) {
+        open_search = false;
+        browser_search_open(menu, search_opened_from);
     }
 }
 
 void view_browser_display (menu_t *menu, surface_t *display) {
+    if (confirm_delete || smart_scan) {
+        screensaver_keep_awake();
+    }
+    if (ui_components_background_save_failed()) {
+        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+    }
     if (smart_scan) {
         if (menu->actions.back) {
             sound_play_effect(SFX_EXIT);
@@ -3087,6 +2795,12 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     process(menu);
 
     draw(menu, display);
+    if (browser_search_is_active() && menu_is_tab(menu->next_mode) && menu->next_mode != MENU_MODE_BROWSER) {
+        browser_search_close();
+    }
     browser_apply_playlist_overrides_deferred(menu);
     prepare_page(menu);
+    if (menu->next_mode != MENU_MODE_BROWSER) {
+        browser_grid_leave(menu);
+    }
 }

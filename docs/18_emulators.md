@@ -14,4 +14,6 @@ Emulators should be added to the `/menu/emulators` directory on the SD card. N64
 
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
+The menu keeps [older saves](./10_getting_started_sd.md#older-saves) of these games too. Press `R` on the game page.
+
 If you are an emulator developer and are interested in adding your emulator, take a look at this [template pull request](https://github.com/Polprzewodnikowy/N64FlashcartMenu/pull/178).

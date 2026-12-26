@@ -129,7 +129,7 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 - Menu music file can be selected from `sd:/menu/music/`.
 - Menu BGM supports both `MP3` and `WAV64` (WAV64 preferred if selected/available).
 - `WAV64` (ADPCM) is recommended if you prioritize playback stability over file size.
-- `WAV64` files must come from the `audioconv64` of the libdragon version the menu is built with. The menu skips older files, so convert them again after a libdragon update.
+- `WAV64` files must come from the `audioconv64` of the libdragon version the menu is built with. The menu skips older files, so convert them again after a libdragon update. It also skips files above 48 kHz.
 - Recommended menu MP3 settings for smooth playback:
   - `32 kHz`
   - `48 kbps` stereo (use `64 kbps` for denser tracks)
@@ -170,14 +170,16 @@ Tool requirements:
 - `audioconv64` (from libdragon toolchain)
 
 ### Screensaver
-- Three screensaver types are currently available:
-  - `DVD Logo`
-  - `3D Pipes`
-  - `Living Gradient`
-- Screensaver logo can be selected from `sd:/menu/screensavers/` for the DVD mode.
-- Smooth mode is available to improve motion.
-- Per-edge screensaver margins can be tuned to account for display/scaler visible-area cropping:
-  - Left / Right / Top / Bottom margins
+- Screensavers:
+  - `DVD Logo`: turns around exactly at the edge of the picture, with a new color each time.
+  - `3D Pipes`: up to four pipes at once, with ball joints, elbows or both. The room, colors and speed change with every scene.
+  - `Living Gradient`: lights that wander, in six color themes.
+  - `Attract Mode`: game boxes from the library. The back of the box shows the video from `/menu/previews`. `A` opens the game, left and right show another one.
+  - `Mystify`: two polygons with a trail.
+  - `Random`: a different one every four minutes.
+- Attract Mode takes its games from `/menu/library.idx`. Without that file it shows favorites and games with playtime.
+- 3D Pipes and Attract Mode need the Expansion Pak. Without it the DVD logo runs in their place.
+- The logo for the DVD mode can be selected from `sd:/menu/screensavers/`. A large one shrinks to half of the picture.
 
 ### Notes on Save Files and Organization
 - Playlist-based organization does not duplicate ROM files or save files.

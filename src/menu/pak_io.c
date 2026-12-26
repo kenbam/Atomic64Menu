@@ -11,6 +11,7 @@
 
 #include <libdragon.h>
 
+#include "flashcart/sector_cache.h"
 #include "pak_image.h"
 #include "pak_io.h"
 #include "sound.h"
@@ -47,7 +48,7 @@ const char *pak_error_text (pak_err_t err) {
         case PAK_ERR_FILE_WRITE: return "The SD card can't be written. It may be full. The Controller Pak was not changed.";
         case PAK_ERR_FILE_DAMAGED: return "This file is damaged or isn't a Controller Pak backup. Nothing was changed.";
         case PAK_ERR_NOTE_DAMAGED: return "This save is damaged.";
-        case PAK_ERR_IN_USE: return "This Controller Pak still holds a virtual pak. Open Virtual Paks to put your own saves back first.";
+        case PAK_ERR_IN_USE: return "This Controller Pak still holds a virtual pak. Choose Virtual paks in the Start menu to put your own saves back first.";
         case PAK_ERR_OTHER_PAK: return "This is a different Controller Pak. Put in the one you used for the game.";
         case PAK_ERR_WAITING: return "The last virtual pak is still on your Controller Pak. Put that Controller Pak in and try again.";
         case PAK_ERR_NEEDS_PAK: return "A virtual pak needs a real Controller Pak in controller 1. Your own saves are put back after the game.";
@@ -78,6 +79,12 @@ static bool can_transfer (int port) {
 }
 
 static pak_err_t transfer_block (int port, uint16_t address, uint8_t *data, bool write) {
+#ifdef FEATURE_PERF_TRACE
+    // A test must not change the owner's pak.
+    if (write && address < BANK_SELECT && sector_cache_is_read_only()) {
+        return PAK_ERR_WRITE;
+    }
+#endif
     int status = JOYBUS_ACCESSORY_IO_STATUS_NO_PAK;
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
         if (!can_transfer(port)) {

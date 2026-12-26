@@ -13,16 +13,20 @@
 #include <usb.h>
 
 #include "canvas.h"
+#include "flashcart/sector_cache.h"
 #include "remote.h"
 #include "sound.h"
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
+#define PARTS_MAX       (24)
+#define STOP_MARK       (0x103FFFF8)
+#define STOPPED         (0x53544F50)    // STOP
 #define RCP_MHZ         (RCP_FREQUENCY / 1000000)
 
 
 typedef struct {
-    char kind;                  // p, w, m, d or s
+    char kind;                  // p, w, m, d, s or l
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
@@ -40,7 +44,7 @@ static joypad_buttons_t pressed;
 /** What happened since the last mark. */
 static struct {
     char name[NAME_LENGTH];
-    uint32_t start;
+    uint32_t start_ms;
     uint32_t last_frame;
     int frames;
     int late;                   // Took longer than one field
@@ -50,6 +54,14 @@ static struct {
     uint32_t pipe_us;           // The RDP was drawing, and not waiting for commands or memory
     uint32_t underruns;
 } segment = { .name = "boot" };
+
+/** Time since the last frame started. */
+static struct {
+    const char *name;
+    uint32_t us;
+} parts[PARTS_MAX];
+static int part_count = 0;
+static uint32_t part_start = 0;
 
 static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
@@ -105,12 +117,21 @@ static void send_picture (const char *name) {
     debugf("SHOT %s\n", name);
     usb_write(DATATYPE_HEADER, header, sizeof(header));
     usb_write(DATATYPE_SCREENSHOT, (void *)(0xA0000000 | address), header[1] * header[2] * header[3]);
+    // usb_write stops waiting after 100 ms, and drops all that comes while the picture is still on its way.
+    for (int i = 0; i < 50; i++) {
+        wait_ms(20);
+        debugf("SHOT sent\n");
+        if (!usb_timedout()) {
+            break;
+        }
+    }
     // Sending takes a while, which is not the fault of the menu.
     segment.last_frame = TICKS_READ();
 }
 
 static void end_segment (const char *next) {
-    uint32_t ms = TICKS_TO_MS(TICKS_SINCE(segment.start));
+    // The 32-bit counter only lasts 91 seconds.
+    uint32_t ms = get_ticks_ms() - segment.start_ms;
     int frames = segment.frames ? segment.frames : 1;
     debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu\n", segment.name,
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
@@ -118,7 +139,7 @@ static void end_segment (const char *next) {
         (unsigned long)(sound_get_underruns() - segment.underruns));
     uint32_t now = TICKS_READ();
     memset(&segment, 0, sizeof(segment));
-    segment.start = now;
+    segment.start_ms = get_ticks_ms();
     segment.last_frame = now;
     segment.underruns = sound_get_underruns();
     strcpy(segment.name, next);
@@ -128,6 +149,36 @@ void remote_end_frame (void) {
     if (frame_start) {
         segment.cpu_us += TICKS_TO_US(TICKS_SINCE(frame_start));
         frame_start = 0;
+    }
+}
+
+void remote_end_step (const char *name) {
+    uint32_t now = TICKS_READ();
+    int i = 0;
+    while (i < part_count && parts[i].name != name) {
+        i++;
+    }
+    if (i < PARTS_MAX) {
+        if (i == part_count) {
+            parts[part_count++].us = 0;
+        }
+        parts[i].name = name;
+        parts[i].us += TICKS_TO_US(now - part_start);
+    }
+    part_start = now;
+}
+
+static void print_long_frame (uint32_t us) {
+    char text[256];
+    int length = 0;
+    for (int i = 0; i < part_count && length < (int)sizeof(text); i++) {
+        if (parts[i].us >= 500) {
+            length += snprintf(text + length, sizeof(text) - length, " %s=%.1f", parts[i].name, parts[i].us / 1000.0f);
+        }
+    }
+    if (length > 0) {
+        debugf("LONG %.1fms:%s | card %d reads %.1fms, longest %.1fms\n", us / 1000.0f, text,
+            sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
     }
 }
 
@@ -141,10 +192,17 @@ void remote_update (void) {
     if (segment.last_frame) {
         uint32_t us = TICKS_TO_US(TICKS_SINCE(segment.last_frame));
         segment.longest_us = us > segment.longest_us ? us : segment.longest_us;
-        segment.late += us > (get_tv_type() == TV_PAL ? 25000 : 21000);
+        bool is_late = us > (get_tv_type() == TV_PAL ? 25000 : 21000);
+        segment.late += is_late;
+        if (is_late) {
+            print_long_frame(us);
+        }
         segment.frames++;
     }
     segment.last_frame = TICKS_READ();
+    part_count = 0;
+    memset(&sector_cache_times, 0, sizeof(sector_cache_times));
+    part_start = segment.last_frame;
 
     joypad_buttons_t before = down;
     down.raw = 0;
@@ -156,6 +214,8 @@ void remote_update (void) {
             canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {
             send_picture(step->name);
+        } else if (step->kind == 'l') {
+            debugf("CARD %s\n", sector_cache_is_read_only() ? "locked" : "open");
         } else if (frame < step->frames + step->pause) {
             down.raw = frame < step->frames ? step->buttons.raw : 0;
             frame++;
@@ -168,6 +228,14 @@ void remote_update (void) {
         }
     }
     pressed.raw = down.raw & ~before.raw;
+}
+
+void remote_stop_before_game (void) {
+    if (sector_cache_is_read_only()) {
+        // Text doesn't arrive any more when a game is loaded. tools/console reads this instead.
+        io_write(STOP_MARK, STOPPED);
+        while (true) {}
+    }
 }
 
 joypad_buttons_t remote_get_buttons (joypad_port_t port) {

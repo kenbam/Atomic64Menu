@@ -6,6 +6,62 @@ built from latest commit on main branch.
 - For the 64Drive, use the `menu.bin` file in the root of your SD card.
 - For the ares emulator, use the `N64FlashcartMenu.n64` file.
 
+## Release Notes 2026-12
+
+- **Speed**
+	- The menu draws only what changed and runs at up to 60 fps, with a third frame buffer when there is an Expansion Pak.
+	- Folders, game pages, box art and playlists are read in small steps between frames, and kept for the way back.
+	- Games load faster: neighboring clusters are read together, and loading does not wait for the screen.
+	- On the SummerCart64, a game is already loaded while its page is open. Covers, pictures, previews and pages of manuals are read while the menu goes on.
+
+- **Sound**
+	- Music keeps playing through slow SD access, and sound effects play right away.
+	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
+
+- **Finding games**
+	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. The grid works in every folder and takes its covers from one file.
+	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
+	- Games that were moved are found again, together with their history, favorites and playtime.
+
+	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator.
+	- `L` in the top folder picks a random game from the whole library.
+	- Games go in the favorites from every list, with `R`.
+
+- **Settings and menus**
+	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
+	- The menu of the `Start` button is shorter, and opens over every tab.
+	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
+	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
+	- A manual opens on the page where it was closed.
+
+- **Cheats, mods and 64DD**
+	- Cheats are chosen from a list and the game starts from there. The cheat engine is new and supports games with a 6101 CIC.
+	- The cheats people want most are at the top of the list, and the game page says what A starts.
+	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
+	- An `.ips` file next to its game can be used from the menu.
+	- After a read error the game can be tried again right away.
+	- 64DD disks start without pairing them with a game by hand, and the start is about 0.3 seconds faster per disk.
+
+- **3D**
+	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
+	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
+
+- **Saves and Controller Paks**
+	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.
+	- The page of a game says which virtual pak it uses.
+	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
+	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
+
+- **Fixes**
+	- Names with `$`, `^` or `%` no longer crash the menu, and neither do damaged zip files and images.
+	- The menu starts without an Expansion Pak again.
+	- A long list of smaller crashes and memory leaks, among them the screensaver that crashed after some minutes.
+
+- **For developers**
+	- libdragon `39d0d6096`, miniz 3.1.2, and fixes from newer libspng and minimp3.
+	- Emulator rig with scripted input (`tools/emulator`), tests on a console over USB, and more host tests.
+
 ## Release Notes 2026-04-03 - Tagged custom-2026.04.03
 
 This is the first release of the customized fork since upstream `0.3.1`.

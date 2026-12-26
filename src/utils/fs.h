@@ -127,6 +127,66 @@ bool directory_create(char *path);
  */
 bool file_rename(const char *old_path, const char *new_path);
 
+/** @brief Result of file_get_state(). */
+typedef enum {
+    FILE_FOUND,
+    FILE_MISSING,   /**< It is certain that there is no such file */
+    FILE_ERROR,     /**< It can't be read now, or it is a directory */
+} file_state_t;
+
+/**
+ * @brief Look for a file. Unlike stat(), this doesn't stop the console when the file system is damaged.
+ *
+ * @param size Gets the size of the file. Can be NULL.
+ */
+file_state_t file_get_state(const char *path, int64_t *size);
+
+/**
+ * @brief Create an empty file, if there is none with this name. Returns true on success.
+ *
+ * Unlike fopen(), this doesn't stop the console when the directory is damaged. After it, the file can be opened with "wb".
+ */
+bool file_create(const char *path);
+
+/** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
+bool file_delete(const char *path);
+
+/** @brief Called by directory_read() for each entry. The size of a directory is 0. */
+typedef void directory_entry_t(void *arg, const char *name, int64_t size, bool is_directory);
+
+/** @brief Result of directory_read(). */
+typedef enum {
+    DIRECTORY_COMPLETE,
+    DIRECTORY_MISSING,
+    DIRECTORY_ERROR,    /**< There may be more entries */
+} directory_result_t;
+
+/**
+ * @brief Read all entries of a directory.
+ *
+ * On exFAT a power cut can leave an incomplete entry. This reports it, while dir_findfirst() and stat() stop the console.
+ */
+directory_result_t directory_read(const char *path, directory_entry_t *entry, void *arg);
+
+/**
+ * @brief Remove a name that leads to the same data as another one.
+ *
+ * Losing power during file_rename() can leave both names. Deleting or overwriting either of them
+ * would then free the data of the other. Does nothing for files with data of their own.
+ *
+ * @param name The name to remove.
+ * @param keep The file that has to stay.
+ * @return false if they may still lead to the same data.
+ */
+bool file_drop_second_name(const char *name, const char *keep);
+
+/**
+ * @brief Write whole sectors into a file that is already there, without any change to its directory.
+ *
+ * @return true on success.
+ */
+bool file_overwrite(const char *path, size_t offset, const void *data, size_t length);
+
 /**
  * @brief Resolve a ROM path, trying the raw path then with a storage prefix.
  *
@@ -137,5 +197,13 @@ bool file_rename(const char *old_path, const char *new_path);
  * @return true if a valid file was found, false otherwise.
  */
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len);
+
+/** @brief Close a directory of dir_findfirst() that was not read to the end, given its d_cookie. */
+void directory_close (void *cookie);
+
+/** @brief What macOS leaves next to each file. Opening one that is named like a ROM hangs the console. */
+static inline bool is_macos_leftover (const char *name) {
+    return name[0] == '.' && name[1] == '_';
+}
 
 #endif // UTILS_FS_H__

@@ -4,13 +4,17 @@
 #include "../disk_library.h"
 #include "../disk_match.h"
 #include "../disk_pairs.h"
+#include "../menu.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
+#include "../remote.h"
 #include "../rom_info.h"
+#include "../rom_mod.h"
 #include "../sound.h"
 #include "../ui_clock.h"
 #include "../virtual_pak.h"
 #include "boot/boot.h"
+#include "load_failure.h"
 #include "suspend/suspend.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -27,7 +31,11 @@
 
 #include "../browser_grid.h"
 #include "../clip_player.h"
+#include "../game_name.h"
+#include "../game_viewer.h"
+#include "../launch_scene.h"
 #include "../native_image.h"
+#include "flashcart/rom_preload.h"
 
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
 #define LINE_HEIGHT         (18)
@@ -38,13 +46,16 @@
 #define HEADING_MARK        '\x01'  // First letter of a line that is a heading
 #define OPTIONS_MAX         (8)
 #define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
-#define FACT_CHARS          ((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH)
+#define CHOSEN_LINES        (3)     // The name of a mod can be long
+#define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
 #define DETAILS_PARTS       (32)
 #define DETAILS_PART_CHARS  (1200)
 #define CLIP_OPEN_TICKS     (10)    // Of the UI clock. The page comes first.
 
 static bool show_extra_info_message = false;
+static const char *launching_mod = "";
+static bool in_3d = false;           // Loading is shown as a cartridge and a slot
 static component_boxart_t *boxart;
 static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
 static char *rom_filename = NULL;
@@ -82,6 +93,7 @@ static enum {
     PAGE_DONE,
 } page_step = PAGE_FAILED;
 static bool clip_opened = false;
+static bool preload_started = false;
 static uint32_t opened_at;
 static rom_metadata_loader_t *metadata_loader = NULL;
 static bool metadata_directory_cached = false;
@@ -111,7 +123,10 @@ static char cached_recent_sessions_buf[512];
 static char cached_save_problem_buf[96];
 static char cached_save_modified_buf[32];
 static bool cached_has_manual = false;
+static game_save_t game_save;       // Set when the options open
+static bool cached_has_cheats = false;      // There is a file with cheats
 
+static void open_page (menu_t *menu);
 static void refresh_display_cache(menu_t *menu);
 static void refresh_display_text_only(menu_t *menu);
 
@@ -442,7 +457,7 @@ static void append_detail_section(char *buffer, size_t buffer_length, const char
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
-        case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nThe file may be damaged. Copy it to the SD card again.";
+        case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nCopy it to the SD card again.";
         case ROM_ERR_SAVE_IO: return "The option can't be saved.\n\nThe SD card may be full.";
         case ROM_ERR_NO_FILE: return "This game can't be opened.\n\nCopy it to the SD card again.";
         default: return "This game can't be read.";
@@ -908,6 +923,15 @@ static void add_option (const char *text, void (*action) (menu_t *menu, void *ar
     options_menu.list[row + 1].text = NULL;
 }
 
+static bool find_older_saves (menu_t *menu) {
+    save_history_t history;
+    return cart_load_get_save(menu, &game_save) && save_history_list(&game_save, &history);
+}
+
+static void open_older_saves (menu_t *menu, void *arg) {
+    older_saves_open(menu, &game_save, page_title, MENU_MODE_LOAD_ROM);
+}
+
 static void refresh_manual_info(menu_t *menu);
 
 static void open_options (menu_t *menu) {
@@ -925,6 +949,9 @@ static void open_options (menu_t *menu) {
     if (disk_path) {
         // Otherwise Start opens them
         add_option("Cheats and mods", set_menu_next_mode, (void *) (MENU_MODE_CHEATS), NULL);
+    }
+    if (find_older_saves(menu)) {
+        add_option("Older saves", open_older_saves, NULL, NULL);
     }
     if (menu->load.rom_info.features.controller_pak) {
         add_option("Controller Pak ▶", NULL, NULL, &set_virtual_pak_menu);
@@ -1187,10 +1214,38 @@ static void set_page_title (menu_t *menu) {
         snprintf(page_title, sizeof(page_title), "%s", menu->load.rom_info.metadata.name);
         return;
     }
-    snprintf(page_title, sizeof(page_title), "%s", rom_filename);
-    char *extension = strrchr(page_title, '.');
-    if (extension && extension != page_title) {
-        *extension = '\0';
+    game_name_from_file(rom_filename ? rom_filename : "", page_title, sizeof(page_title));
+}
+
+void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats) {
+    size_t used = snprintf(out, size, "Play%s", mod ? " with mod" : "");
+    const char *before = mod ? " and" : " with";
+    if (cheats < 0) {
+        snprintf(out + used, size - used, "%s cheats", before);
+    } else if (cheats > 0) {
+        snprintf(out + used, size - used, "%s %d cheat%s", before, cheats, cheats == 1 ? "" : "s");
+    }
+}
+
+/** How many cheats the game starts with, -1 if that is unknown. */
+static int count_cheats (menu_t *menu) {
+    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
+    return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
+}
+
+/** What the player chose for this game. */
+static void add_chosen_fact (const char *text) {
+    rdpq_paragraph_builder_style(STL_YELLOW);
+    for (int line = 1; *text; line++) {
+        size_t length = strlen(text);
+        if (length > FACT_CHARS && line < CHOSEN_LINES) {
+            for (length = FACT_CHARS; length > 0 && text[length] != ' '; length--);
+            length = length ? length : FACT_CHARS;
+        }
+        rdpq_paragraph_builder_span(text, length);
+        rdpq_paragraph_builder_newline();
+        text += length;
+        text += *text == ' ';
     }
 }
 
@@ -1213,6 +1268,12 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         FNT_DEFAULT,
         NULL
     );
+    add_chosen_fact(menu->load.rom_info.settings.mod);
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        char pak[16];
+        snprintf(pak, sizeof(pak), "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
+        add_chosen_fact(pak);
+    }
     if (facts[0]) {
         paragraph_builder_add_text(facts, strlen(facts));
     }
@@ -1232,12 +1293,6 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         rdpq_paragraph_builder_style(STL_GREEN);
         rdpq_paragraph_builder_span("Favorite", 8);
     }
-    const char *mod = menu->load.rom_info.settings.mod;
-    if (mod[0]) {
-        rdpq_paragraph_builder_newline();
-        rdpq_paragraph_builder_style(STL_YELLOW);
-        rdpq_paragraph_builder_span(mod, strlen(mod));
-    }
     facts_layout = rdpq_paragraph_builder_end();
 }
 
@@ -1248,6 +1303,7 @@ static void write_details_text(menu_t *menu) {
 
     free_details_layout();
 
+    set_page_title(menu);
     const size_t details_size = 32768;
     char *details = malloc(details_size);
     if (!details) {
@@ -1305,7 +1361,6 @@ static void write_details_text(menu_t *menu) {
     format_list(modes, sizeof(modes), metadata->modes);
 
     lay_out_facts(menu, players, release_year);
-    set_page_title(menu);
 
     details[0] = '\0';
     if (format_rom_description(menu)[0]) {
@@ -1328,7 +1383,7 @@ static void write_details_text(menu_t *menu) {
     append_detail_section(details, details_size, "Oddities", menu->load.rom_info.metadata.oddities);
     if (menu->load.rom_info.features.controller_pak && menu->load.rom_info.settings.virtual_pak_enabled) {
         append_detail_section(details, details_size, "Virtual pak",
-            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the pak in.");
+            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the Controller Pak in.");
     }
     append_detail_section(details, details_size, "Design quirks", menu->load.rom_info.metadata.design_quirks);
     append_detail_section(details, details_size, "Things to try", menu->load.rom_info.metadata.discovery_prompts);
@@ -1401,7 +1456,7 @@ static void refresh_save_info(menu_t *menu) {
         // Single stat() for both health and modified checks (saves 2 redundant SD ops).
         struct stat save_st;
         path_t *save_stat_path = path_init(menu->storage_prefix, init_save_path);
-        bool save_stat_ok = (stat(path_get(save_stat_path), &save_st) == 0);
+        bool save_stat_ok = file_exists(path_get(save_stat_path)) && (stat(path_get(save_stat_path), &save_st) == 0);
         path_free(save_stat_path);
 
         size_t init_expected_size = get_expected_save_size(init_save_type);
@@ -1440,7 +1495,46 @@ static void refresh_display_text_only(menu_t *menu) {
     rebuild_details_layout(menu);
 }
 
+static bool mod_is_rebuilt (menu_t *menu) {
+    const char *mod = menu->load.rom_info.settings.mod;
+    return mod[0] && rom_mod_is_rebuilt(menu->storage_prefix, menu->load.rom_info.check_code, mod, path_get(menu->load.rom_path));
+}
+
+static void refresh_cheats_info (menu_t *menu) {
+    cached_has_cheats = false;
+    if (menu->load.rom_info.settings.cheats_enabled) {
+        path_t *path = path_clone(menu->load.rom_path);
+        path_ext_replace(path, "datel.txt");
+        cached_has_cheats = !mod_is_rebuilt(menu) && file_exists(path_get(path));
+        path_free(path);
+    }
+}
+
+/** The page could not be read, or the game could not be started from it. */
+static void process_failure (menu_t *menu) {
+    switch (load_failure_process(menu)) {
+        case LOAD_FAILURE_RETRY:
+            if (page_step == PAGE_FAILED) {
+                open_page(menu);
+            } else {
+                menu->load_pending.rom_file = true;
+            }
+            break;
+        case LOAD_FAILURE_BACK:
+            if (page_step == PAGE_FAILED) {
+                menu->next_mode = menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
+            }
+            break;
+        default:
+            break;
+    }
+}
+
 static void process (menu_t *menu) {
+    if (load_failure_is_shown()) {
+        process_failure(menu);
+        return;
+    }
     if (ui_components_context_menu_process(menu, &options_menu)) {
         return;
     }
@@ -1454,6 +1548,10 @@ static void process (menu_t *menu) {
 
     if (menu->actions.enter) {
         menu->load_pending.rom_file = true;
+    } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
+        sound_play_effect(SFX_PICKUP);
+        clip_player_close();
+        game_viewer_open(game_model_create(menu), art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -1513,6 +1611,20 @@ static void draw_art (void) {
     }
 }
 
+static void draw_actions (menu_t *menu) {
+    char start[48];
+    view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: %s\nB: Back\n", start);
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+        "Start: %s\n"
+        "%s%sR: Options\n",
+        disk_path ? "Play with 64DD disk" : "Cheats and mods",
+        has_other_image() ? "◀ ▶: Pictures | " : "",
+        game_model_is_enabled(menu) ? "Z: Pick up | " : ""
+    );
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
@@ -1551,32 +1663,19 @@ static void draw (menu_t *menu, surface_t *d) {
                 (details_scroll * (height - 1)) / details_max_scroll, height, TEXT_LINES * LINE_HEIGHT);
         }
 
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "%s\n"
-            "B: Back\n"
-            , menu->load.rom_info.settings.mod[0] ? "A: Play with mod" :
-                menu->load.rom_info.settings.cheats_enabled ? "A: Play with cheats" : "A: Play"
-        );
-
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_RIGHT, VALIGN_TOP,
-            "Start: %s\n"
-            "R: Options\n",
-            disk_path ? "Play with 64DD disk" : "Cheats and mods"
-        );
-
-        if (has_other_image()) {
-            ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n◀ ▶: Pictures");
+        if (!load_failure_is_shown()) {
+            draw_actions(menu);
         }
 
         draw_art();
 
+        if (load_failure_is_shown()) {
+            load_failure_draw();
+        }
+
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
-                "ROM INFORMATION\n"
+                "ROM information\n"
                 "\n"
                 "Endianness: %s\n"
                 "Title: %.20s\n"
@@ -1590,7 +1689,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "SDK version: %.1f%c\n"
                 "Clock rate: %.2f MHz\n"
                 "\n"
-                "A: Continue",
+                "A: OK",
                 format_rom_endianness(menu->load.rom_info.endianness),
                 menu->load.rom_info.title,
                 menu->load.rom_info.game_code[0], menu->load.rom_info.game_code[1], menu->load.rom_info.game_code[2], menu->load.rom_info.game_code[3],
@@ -1614,6 +1713,9 @@ static void draw (menu_t *menu, surface_t *d) {
 }
 
 static void draw_loader_progress(float progress, const char *message) {
+    char title[sizeof(page_title) + ROM_MOD_NAME_LENGTH + 2];
+    const char *mod = launching_mod;
+    snprintf(title, sizeof(title), "%s%s%s", page_title, mod[0] ? ", " : "", mod);
     // Loading must not wait for the screen, only the last step has to be seen.
     static uint32_t last_draw = 0;
     bool done = progress >= 1.0f;
@@ -1628,42 +1730,60 @@ static void draw_loader_progress(float progress, const char *message) {
 
         ui_components_background_draw();
 
-        ui_components_launch_draw(progress, message ? message : page_title, boxart ? boxart->image : NULL);
+        ui_components_launch_draw(progress, message ? message : title, boxart ? boxart->image : NULL);
 
         canvas_show();
     }
 }
 
+static bool shows_progress = true;
+
 static void draw_progress (float progress) {
-    draw_loader_progress(progress, NULL);
+    if (!shows_progress) {
+        return;
+    }
+    if (in_3d) {
+        launch_scene_draw_progress(progress);
+    } else {
+        draw_loader_progress(progress, NULL);
+    }
+}
+
+static void draw_pak_progress (float progress, const char *message) {
+    if (in_3d) {
+        launch_scene_draw_waiting(message);
+    } else {
+        draw_loader_progress(progress, message);
+    }
 }
 
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
-    pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_loader_progress);
+    launching_mod = menu->load.rom_info.settings.mod;
+    in_3d = launch_scene_start(menu, art_area);
+    pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
-        menu_show_error(menu, (char *)pak_error_text(pak_err));
+        launch_scene_end();
+        load_failure_show(pak_error_text(pak_err), true);
         return;
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL);
-    } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress);
-    }
-#else
-    err = cart_load_n64_rom_and_save(menu, draw_progress);
+    shows_progress = menu->settings.loading_progress_bar_enabled;
 #endif
+    err = cart_load_n64_rom_and_save(menu, draw_progress);
 
     if (err != CART_LOAD_OK) {
-        menu_show_error(menu, cart_load_convert_error_message(err));
+        launch_scene_end();
+        menu->flashcart_err = FLASHCART_OK;
+        load_failure_show_cart_error(err);
         return;
     }
 
     playtime_start_session(&menu->playtime, path_get(menu->load.rom_path), menu->current_time);
 
     bookkeeping_history_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    cart_load_draw_end();
 
     menu->next_mode = MENU_MODE_BOOT;
 
@@ -1678,7 +1798,7 @@ static void load (menu_t *menu) {
 
     // The cheat engine lives in the memory of the Expansion Pak.
     menu->boot_params->cheat_list = NULL;
-    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled) {
+    if (is_memory_expanded() && menu->load.rom_info.settings.cheats_enabled && !mod_is_rebuilt(menu)) {
         path_t *path = path_clone(menu->load.rom_path);
         path_ext_replace(path, "datel.txt");
         cheat_list_t *cheats = cheat_list_load(path_get(path));
@@ -1723,8 +1843,18 @@ static void close_page (void) {
     cached_has_manual = false;
 }
 
+void view_load_rom_stop_clip (void) {
+    clip_player_close();
+    // It starts again, but not next to the 3D box.
+    clip_opened = game_viewer_is_open();
+    opened_at = ui_clock_ticks();
+}
+
 static void deinit (menu_t *menu) {
     clip_player_close();
+    rom_preload_cancel();
+    game_viewer_close();
+    launch_scene_end();
     path_free(disk_path);
     disk_path = NULL;
     details_scroll = details_scroll_target = 0;
@@ -1752,15 +1882,15 @@ static rom_err_t start_page (menu_t *menu) {
     return err;
 }
 
-static void continue_page (menu_t *menu) {
-    sound_poll_if_low();
-
+/** One step. Returns true if it needs another one of the same kind. */
+static bool run_page_step (menu_t *menu) {
     switch (page_step) {
         case PAGE_FAILED:
         case PAGE_DONE:
-            return;
+            return true;
         case PAGE_SETTINGS:
             rom_config_load_settings(menu->load.rom_path, &menu->load.rom_info);
+            refresh_cheats_info(menu);
             break;
         case PAGE_METADATA:
             metadata_loader = rom_metadata_loader_start(menu->load.rom_path, &menu->load.rom_info);
@@ -1768,7 +1898,7 @@ static void continue_page (menu_t *menu) {
         case PAGE_TEXTS:
             // Up to 18 text files, each at least one SD command
             if (rom_metadata_loader_step(metadata_loader)) {
-                return;
+                return true;
             }
             rom_metadata_loader_free(metadata_loader);
             metadata_loader = NULL;
@@ -1798,15 +1928,33 @@ static void continue_page (menu_t *menu) {
             if (!details_text) {
                 write_details_text(menu);
                 if (details_text) {
-                    return;
+                    return true;
                 }
             }
             if (lay_out_next_part()) {
-                return;
+                return true;
             }
             break;
     }
-    page_step++;
+    return false;
+}
+
+static void continue_page (menu_t *menu) {
+    static const char *const names[] = {
+        [PAGE_SETTINGS] = "page_settings", [PAGE_METADATA] = "page_metadata", [PAGE_TEXTS] = "page_texts",
+        [PAGE_IMAGE] = "page_image", [PAGE_OTHER_IMAGE] = "page_other_image", [PAGE_SAVE] = "page_save",
+        [PAGE_MANUAL] = "page_manual", [PAGE_LAYOUT] = "page_layout",
+    };
+    if (page_step == PAGE_FAILED || page_step == PAGE_DONE) {
+        return;
+    }
+    sound_poll_if_low();
+    remote_end_step("other");
+    bool again = run_page_step(menu);
+    remote_end_step(names[page_step]);
+    if (!again) {
+        page_step++;
+    }
 }
 
 static bool page_is_for (const char *path) {
@@ -1814,13 +1962,18 @@ static bool page_is_for (const char *path) {
 }
 
 void view_load_rom_prepare (menu_t *menu, const char *path) {
+    if (!menu_frame_has_time()) {
+        return;
+    }
     if (page_is_for(path)) {
         continue_page(menu);
         return;
     }
     path_free(menu->load.rom_path);
     menu->load.rom_path = path_create(path);
+    remote_end_step("other");
     start_page(menu);
+    remote_end_step("page_header");
 }
 
 void view_load_rom_forget (menu_t *menu) {
@@ -1859,6 +2012,24 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
 static void forget_bookkeeping_item (menu_t *menu) {
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
+}
+
+/** Read what is needed to start the game. After an error, the message stays on the empty page. */
+static void open_page (menu_t *menu) {
+    rom_err_t err = ROM_OK;
+    if (page_step == PAGE_FAILED || !page_is_for(path_get(menu->load.rom_path))) {
+        err = start_page(menu);
+    }
+    if (page_step == PAGE_SETTINGS) {
+        continue_page(menu);
+    }
+    if (err != ROM_OK) {
+        menu->load_pending.rom_file = false;
+        menu->load.rom_info.metadata.name[0] = '\0';     // Of the game before
+        set_page_title(menu);
+        bool missing = file_is_missing(path_get(menu->load.rom_path));
+        load_failure_show(missing ? "This game is no longer on the SD card." : convert_error_message(err), !missing);
+    }
 }
 
 /** The game starts without its page, but the loading screen needs its name and box art. */
@@ -1921,20 +2092,8 @@ void view_load_rom_init (menu_t *menu) {
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
 
-    rom_err_t err = ROM_OK;
-    if (page_step == PAGE_FAILED || !page_is_for(path_get(menu->load.rom_path))) {
-        err = start_page(menu);
-    }
-    if (page_step == PAGE_SETTINGS) {
-        continue_page(menu);
-    }
-    if (err != ROM_OK) {
-        path_free(menu->load.rom_path);
-        menu->load.rom_path = NULL;
-        menu->load_pending.rom_file = false;
-        menu_show_error(menu, convert_error_message(err));
-        return;
-    }
+    load_failure_reset();
+    open_page(menu);
     if (menu->load_pending.rom_file) {
         prepare_launch(menu);
     }
@@ -1943,6 +2102,7 @@ void view_load_rom_init (menu_t *menu) {
 #endif
         ui_components_context_menu_init(&options_menu);
         clip_opened = false;
+        preload_started = false;
         opened_at = ui_clock_ticks();
         find_disk_step = FIND_DISK_KNOWN;
         disk_library_retry_after_error();
@@ -1952,7 +2112,19 @@ void view_load_rom_init (menu_t *menu) {
 
 }
 
+/** Load the game while the player looks at its page. */
+static void start_preload (menu_t *menu) {
+    preload_started = true;
+    bool byte_swap;
+    char *file = cart_load_get_rom_file(menu, &byte_swap);
+    if (file) {
+        rom_preload_start(file, byte_swap);
+    }
+    free(file);
+}
+
 void view_load_rom_display (menu_t *menu, surface_t *display) {
+    bool shown = false;
     uint32_t start = TICKS_READ();
     while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
         continue_page(menu);
@@ -1962,20 +2134,29 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         if (!clip_opened && ui_clock_ticks() - opened_at >= CLIP_OPEN_TICKS) {
             clip_player_open(menu->storage_prefix, menu->load.rom_info.check_code);
             clip_opened = true;
+        } else if (clip_opened && !preload_started) {
+            start_preload(menu);
         } else if (clip_opened) {
             scan_metadata_images(menu);
         }
     }
-    process(menu);
-    update_scroll();
-    clip_player_poll();
+    if (game_viewer_is_open()) {
+        menu->load_pending.rom_file = game_viewer_display(menu, display, NULL) || menu->load_pending.rom_file;
+        shown = game_viewer_is_open();
+    } else {
+        process(menu);
+        update_scroll();
+        clip_player_poll();
+    }
 
     // Reads the card, so it has to happen before rdpq_attach().
     if (details_count == 0 && page_step == PAGE_DONE) {
         rebuild_details_layout(menu);
     }
 
-    draw(menu, display);
+    if (!shown) {
+        draw(menu, display);
+    }
 
     if (menu->load_pending.rom_file) {
         menu->load_pending.rom_file = false;

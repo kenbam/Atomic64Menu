@@ -4,6 +4,8 @@
  * @ingroup flashcart
  */
 
+#include <string.h>
+
 #include <libdragon.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
@@ -25,6 +27,11 @@ void pi_dma_read_data (void *src, void *dst, size_t length) {
     data_cache_hit_writeback_invalidate(dst, length);
     dma_read_async(dst, (uint32_t) (src), length);
     dma_wait();
+}
+
+void pi_dma_read_data_start (void *src, void *dst, size_t length) {
+    data_cache_hit_writeback_invalidate(dst, length);
+    dma_read_async(dst, (uint32_t) (src), length);
 }
 
 /**
@@ -59,8 +66,8 @@ void fatfs_fix_file_size (FIL *fil) {
 /** First sector of the cluster at `offset`, a cluster boundary inside the file. Moves the file position. */
 static FRESULT cluster_sector (FIL *fil, FSIZE_t offset, LBA_t *sector) {
     FATFS *fs = fil->obj.fs;
-    // On the boundary itself FatFs still points to the previous cluster.
-    FRESULT result = f_lseek(fil, offset + 1);
+    // On the boundary itself FatFs still points to the previous cluster, and inside a sector it reads that sector.
+    FRESULT result = f_lseek(fil, offset + FS_SECTOR_SIZE);
     if (result != FR_OK) {
         return result;
     }
@@ -69,6 +76,25 @@ static FRESULT cluster_sector (FIL *fil, FSIZE_t offset, LBA_t *sector) {
     }
     *sector = fs->database + ((LBA_t)fs->csize * (fil->clust - 2));
     return FR_OK;
+}
+
+FRESULT fatfs_find_sectors (FIL *fil, FSIZE_t offset, UINT size, LBA_t *sector, UINT *length) {
+    uint32_t cluster_size = fil->obj.fs->csize * FS_SECTOR_SIZE;
+    uint32_t skip = offset % cluster_size;
+    LBA_t first = 0, next = 0;
+
+    FRESULT result = cluster_sector(fil, offset - skip, &first);
+    UINT found = cluster_size - skip;
+    while (result == FR_OK && found < size) {
+        result = cluster_sector(fil, offset + found, &next);
+        if (result != FR_OK || next != first + ((skip + found) / FS_SECTOR_SIZE)) {
+            break;
+        }
+        found += cluster_size;
+    }
+    *sector = first + (skip / FS_SECTOR_SIZE);
+    *length = MIN(found, size);
+    return result;
 }
 
 FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
@@ -95,15 +121,9 @@ FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
                 result = FR_INT_ERR;
             }
         } else {
-            LBA_t first, next;
-            result = cluster_sector(fil, offset, &first);
-            while (result == FR_OK && length + cluster_size <= MIN(left, READ_MAX_SIZE)) {
-                result = cluster_sector(fil, offset + length, &next);
-                if (next != first + (length / FS_SECTOR_SIZE)) {
-                    break;
-                }
-                length += cluster_size;
-            }
+            LBA_t first;
+            UINT whole_clusters = MIN(left, MAX(READ_MAX_SIZE, cluster_size));
+            result = fatfs_find_sectors(fil, offset, whole_clusters - (whole_clusters % cluster_size), &first, &length);
             if (result == FR_OK && disk_read(fs->pdrv, out, first, length / FS_SECTOR_SIZE) != RES_OK) {
                 result = FR_DISK_ERR;
             }
@@ -128,9 +148,10 @@ FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
  * @param address Pointer to store the address of the file sectors.
  * @param type The type of address (memory or PI).
  * @param max_sectors Maximum number of sectors.
+ * @param progress Called while a long list is written, or NULL.
  * @return true if an error occurred, false otherwise.
  */
-bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t type, uint32_t max_sectors) {
+bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t type, uint32_t max_sectors, void (*progress) (float progress)) {
     FATFS *fs;
     FIL fil;
     bool error = false;
@@ -144,9 +165,13 @@ bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t type,
     fs = fil.obj.fs;
 
     uint32_t sector_count = MIN(f_size(&fil) / FS_SECTOR_SIZE, max_sectors);
+    // Writing them to the cartridge one by one takes 0.4 seconds for a disk.
+    uint32_t list[512] __attribute__((aligned(16)));
+    uint32_t listed = 0;
 
     for (uint32_t file_sector = 0; file_sector < sector_count; file_sector += fs->csize) {
-        if ((f_lseek(&fil, (file_sector * FS_SECTOR_SIZE) + (FS_SECTOR_SIZE / 2))) != FR_OK) {
+        // The end of the first sector: FatFs is in the right cluster and doesn't read the sector.
+        if ((f_lseek(&fil, (file_sector + 1) * FS_SECTOR_SIZE)) != FR_OK) {
             error = true;
             break;
         }
@@ -161,23 +186,29 @@ bool fatfs_get_file_sectors (char *path, uint32_t *address, address_type_t type,
         uint32_t cluster_sector = (fs->database + ((LBA_t) (fs->csize) * (cluster - 2)));
 
         for (uint32_t i = 0; i < fs->csize; i++) {
-            uint32_t sector = (cluster_sector + i);
-
             if ((file_sector + i) >= sector_count) {
                 break;
             }
 
-            switch (type) {
-                case ADDRESS_TYPE_MEM:
-                    *address = sector;
-                    break;
+            list[listed++] = cluster_sector + i;
 
-                case ADDRESS_TYPE_PI:
-                    io_write((uint32_t) (address), sector);
-                    break;
+            if (listed == sizeof(list) / sizeof(list[0]) || (file_sector + i + 1) == sector_count) {
+                switch (type) {
+                    case ADDRESS_TYPE_MEM:
+                        memcpy(address, list, listed * sizeof(uint32_t));
+                        break;
+
+                    case ADDRESS_TYPE_PI:
+                        pi_dma_write_data(list, address, listed * sizeof(uint32_t));
+                        break;
+                }
+
+                address += listed;
+                listed = 0;
+                if (progress) {
+                    progress((float) (file_sector + i + 1) / sector_count);
+                }
             }
-
-            address++;
         }
     }
 

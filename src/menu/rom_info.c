@@ -583,8 +583,7 @@ static const match_t database[] = {
 
 typedef struct {
     bool valid;
-    char *path;
-    uint32_t path_hash;
+    uint64_t path_hash;     // The path itself on the heap would split the memory between covers.
     char stable_id[ROM_STABLE_ID_LENGTH];
     uint32_t last_used_tick;
 } rom_stable_id_cache_entry_t;
@@ -605,13 +604,10 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_find(const char *path) {
         return NULL;
     }
 
-    uint32_t hash = (uint32_t)fnv1a64_str(path);
+    uint64_t hash = fnv1a64_str(path);
     for (int i = 0; i < ROM_STABLE_ID_CACHE_SIZE; i++) {
         rom_stable_id_cache_entry_t *entry = &rom_stable_id_cache[i];
-        if (!entry->valid || entry->path_hash != hash) {
-            continue;
-        }
-        if (strcmp(entry->path, path) == 0) {
+        if (entry->valid && entry->path_hash == hash) {
             entry->last_used_tick = ++rom_stable_id_cache_tick;
             return entry;
         }
@@ -645,14 +641,9 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_alloc(const char *path) 
     }
 
     rom_stable_id_cache_entry_t *slot = empty ? empty : oldest;
-    free(slot->path);
     memset(slot, 0, sizeof(*slot));
-    slot->path = strdup(path);
-    if (!slot->path) {
-        return NULL;
-    }
     slot->valid = true;
-    slot->path_hash = (uint32_t)fnv1a64_str(path);
+    slot->path_hash = fnv1a64_str(path);
     slot->last_used_tick = ++rom_stable_id_cache_tick;
     return slot;
 }
@@ -934,6 +925,7 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->boot_override.save = false;
     rom_info->boot_override.tv = false;
     rom_info->settings.cheats_enabled = false;
+    rom_info->settings.cheats_on = 0;
     rom_info->settings.mod[0] = '\0';
     rom_info->settings.virtual_pak_enabled = false;
     rom_info->settings.virtual_pak_slot = 1;
@@ -952,6 +944,7 @@ void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
     if (rom_config_ini) {
         // general
         rom_info->settings.cheats_enabled = mini_get_bool(rom_config_ini, NULL, "cheats_enabled", false);
+        rom_info->settings.cheats_on = mini_get_int(rom_config_ini, "cheats", "chosen", -1);
         snprintf(rom_info->settings.mod, sizeof(rom_info->settings.mod), "%s", mini_get_string(rom_config_ini, NULL, "mod", ""));
         rom_info->settings.virtual_pak_enabled = mini_get_bool(rom_config_ini, NULL, "virtual_pak_enabled", rom_info->settings.virtual_pak_enabled);
         int virtual_pak_slot = mini_get_int(rom_config_ini, NULL, "virtual_pak_slot", rom_info->settings.virtual_pak_slot);

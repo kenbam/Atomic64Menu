@@ -31,6 +31,9 @@ typedef struct {
 /** @brief The part that both have. Returns false if there is none. */
 bool area_intersect (area_t *area, const area_t *other);
 
+/** @brief The smallest area with both in it. */
+area_t area_join (const area_t *a, const area_t *b);
+
 /** @brief Add an area, joined with others where that costs few extra pixels. */
 void damage_add (damage_t *damage, area_t area);
 

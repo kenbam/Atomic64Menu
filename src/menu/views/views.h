@@ -13,6 +13,7 @@
 
 #include "../ui_components.h"
 #include "../menu_state.h"
+#include "../save_history.h"
 
 /**
  * @addtogroup view
@@ -66,12 +67,9 @@ void view_browser_deinit(menu_t *menu);
  */
 void view_browser_pick(menu_t *menu, browser_picker_t picker, const char *directory);
 
-/** @brief Go to the browser and open the menu of its Start button. */
-void view_browser_open_menu(menu_t *menu);
+/** @brief Open the search from any tab. Closing it goes back there. An action of a context menu. */
+void view_browser_open_search(menu_t *menu, void *arg);
 
-/** @brief End view_browser_pick, for views that take the file themselves. */
-void view_browser_close_picker(menu_t *menu);
-void browser_playlist_perf_note_bgm_reload(uint32_t ms);
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms);
 
 /**
@@ -218,6 +216,18 @@ void view_virtual_paks_init(menu_t *menu);
 void view_virtual_paks_display(menu_t *menu, surface_t *display);
 void view_virtual_paks_deinit(menu_t *menu);
 
+/** @brief The copies of earlier save files of a game. Open it with older_saves_open(). */
+void view_older_saves_init(menu_t *menu);
+void view_older_saves_display(menu_t *menu, surface_t *display);
+
+/**
+ * @brief Show the older saves of a game.
+ *
+ * @param title Name of the game.
+ * @param back_mode The view to go back to.
+ */
+void older_saves_open(menu_t *menu, const game_save_t *save, const char *title, menu_mode_t back_mode);
+
 /** @brief The Controller Pak backups on the SD card. */
 void view_pak_backups_init(menu_t *menu);
 void view_pak_backups_display(menu_t *menu, surface_t *display);
@@ -274,6 +284,16 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  * @param path The selected game, or NULL.
  */
 void view_load_rom_prepare_selected(menu_t *menu, const char *path);
+
+/**
+ * @brief Write what a button starts, such as "Play with mod and 1 cheat".
+ *
+ * @param cheats How many are on, or -1 if there are some.
+ */
+void view_load_rom_describe_start(char *out, size_t size, bool mod, int cheats);
+
+/** @brief Free the clip of the page. It starts again a moment after the page is drawn again. */
+void view_load_rom_stop_clip(void);
 
 /** @brief Drop what was prepared, and menu->load.rom_path with it. */
 void view_load_rom_forget(menu_t *menu);
@@ -373,6 +393,14 @@ void view_history_display(menu_t *menu, surface_t *display);
  *
  * @param menu Pointer to the menu structure.
  */
+/** @brief Choose a background picture by looking at it. */
+void view_background_picker_init(menu_t *menu);
+void view_background_picker_display(menu_t *menu, surface_t *display);
+void view_background_picker_deinit(menu_t *menu);
+
+/** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
+void view_history_select(const char *path);
+
 void view_playtime_init(menu_t *menu);
 
 /**
@@ -411,6 +439,9 @@ void view_discover_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  */
 void view_discover_deinit(menu_t *menu);
+
+/** @brief False if there was not enough memory for it. */
+bool view_discover_is_open(void);
 
 /** @brief Open the page of a game of the library. B on it returns to the current view. */
 void discover_open_game(menu_t *menu, int game);

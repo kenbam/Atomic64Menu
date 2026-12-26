@@ -1,4 +1,5 @@
 #include "../cart_load.h"
+#include "../game_name.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../sound.h"
@@ -15,7 +16,9 @@ static const char *emu_sega_8bit_rom_extensions[] = { "sms", "gg", "sg", NULL };
 static const char *emu_fairchild_channelf_rom_extensions[] = { "chf", NULL };
 
 static cart_load_emu_type_t emu_type;
-static const char *launch_title;
+static char title[GAME_NAME_LENGTH];
+static game_save_t game_save;
+static bool has_older_saves;
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
     switch (emulator_info) {
@@ -37,6 +40,11 @@ static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
 }
 
 
+static path_t *get_game_path (menu_t *menu) {
+    return menu->browser.entry->path ? path_create(menu->browser.entry->path)
+        : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+}
+
 static void process (menu_t *menu) {
     if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
@@ -44,6 +52,9 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
+    } else if (menu->actions.options && has_older_saves) {
+        sound_play_effect(SFX_ENTER);
+        older_saves_open(menu, &game_save, title, MENU_MODE_LOAD_EMULATOR);
     }
 }
 
@@ -53,11 +64,11 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 
     if (menu->load_pending.emulator_file) {
-        ui_components_launch_draw(0.0f, menu->browser.entry->name, NULL);
+        ui_components_launch_draw(0.0f, title, NULL);
     } else {
         ui_components_layout_draw();
 
-        ui_components_title_draw(menu->browser.entry->name);
+        ui_components_title_draw(title);
 
         ui_components_main_text_draw(
             STL_DEFAULT,
@@ -74,6 +85,9 @@ static void draw (menu_t *menu, surface_t *d) {
             "A: Play\n"
             "B: Back"
         );
+        if (has_older_saves) {
+            ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Older saves");
+        }
     }
 
     canvas_show();
@@ -87,14 +101,13 @@ static void draw_progress (float progress) {
 
         ui_components_background_draw();
 
-        ui_components_launch_draw(progress, launch_title, NULL);
+        ui_components_launch_draw(progress, title, NULL);
 
         canvas_show();
     }
 }
 
 static void load (menu_t *menu) {
-    launch_title = menu->browser.entry->name;
     pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));
@@ -107,6 +120,11 @@ static void load (menu_t *menu) {
         return;
     }
 
+    path_t *path = get_game_path(menu);
+    settings_set_string(&menu->settings.emulator_game, path_get(path));
+    settings_save(&menu->settings);
+    path_free(path);
+    cart_load_draw_end();
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH;
@@ -117,13 +135,9 @@ static void load (menu_t *menu) {
 
 void view_load_emulator_init (menu_t *menu) {
     menu->load_pending.emulator_file = false;
+    has_older_saves = false;
 
-    path_t *path = NULL;
-    if (menu->browser.entry && menu->browser.entry->path) {
-        path = path_create(menu->browser.entry->path);
-    } else {
-        path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    }
+    path_t *path = get_game_path(menu);
 
     if (file_has_extensions(path_get(path), emu_nes_rom_extensions)) {
         emu_type = CART_LOAD_EMU_TYPE_NES;
@@ -139,9 +153,15 @@ void view_load_emulator_init (menu_t *menu) {
         emu_type = CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF;
     } else {
         menu_show_error(menu, "This game can't be played here.");
+        path_free(path);
+        return;
     }
 
+    game_name_from_file(file_basename(path_get(path)), title, sizeof(title));
     path_free(path);
+
+    save_history_t history;
+    has_older_saves = cart_load_get_emulator_save(menu, emu_type, &game_save) && save_history_list(&game_save, &history);
 }
 
 void view_load_emulator_display (menu_t *menu, surface_t *display) {

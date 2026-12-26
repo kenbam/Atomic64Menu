@@ -16,9 +16,15 @@ typedef enum {
     SCREENSAVER_STYLE_GRADIENT = 2,
     SCREENSAVER_STYLE_RANDOM = 3,
     SCREENSAVER_STYLE_ATTRACT = 4,
-    SCREENSAVER_STYLE_PIPES_GL = 5,
-    SCREENSAVER_STYLE_MYSTIFY_GL = 6,
+    SCREENSAVER_STYLE_PIPES_OLD = 5,    /**< Only in older settings files, now SCREENSAVER_STYLE_PIPES */
+    SCREENSAVER_STYLE_MYSTIFY = 6,
 } screensaver_style_t;
+
+typedef enum {
+    START_ON_LAST_TAB = 0,
+    START_ON_FILES = 1,
+    START_ON_DISCOVER = 2,
+} start_on_t;
 
 /** @brief Settings Structure */
 typedef struct {
@@ -40,6 +46,14 @@ typedef struct {
     /** @brief Show files/directories that are filtered in the browser */
     bool show_protected_entries;
 
+    /** @brief Tab to start on, a start_on_t */
+    int start_on;
+
+    /** @brief For START_ON_LAST_TAB, as numbered in start_tab.c */
+    int last_tab;
+    /** @brief The game that an emulator started, until the menu is back. These games have no playtime. */
+    char *emulator_game;
+
     /** @brief Default directory to navigate to when menu loads */
     char *default_directory;
 
@@ -58,6 +72,9 @@ typedef struct {
     /** @brief Browser random mode (0=any game, 1=unplayed, 2=underplayed, 3=favorites, 4=smart) */
     int browser_random_mode;
 
+    /** @brief Players chosen for "Tonight" in Discover, 0 for the number of controllers. Forgotten at power off. */
+    int tonight_players;
+
     /** @brief UI theme preset (see ui_components_theme_name()) */
     int ui_theme;
 
@@ -75,26 +92,22 @@ typedef struct {
 
     /** @brief Enable Background music */
     bool bgm_enabled;
+    /** @brief Name of the background picture, to show it in the settings. The picture itself is in menu/cache. */
+    char *background_file;
     /** @brief Absolute SD path to selected menu music file (empty = auto default) */
     char *bgm_file;
 
-    /** @brief Screensaver style (0=DVD logo, 1=3D pipes, 2=Living Gradient, 3=Random, 4=Attract Mode, 5=GL Pipes, 6=GL Mystify) */
+    /** @brief Screensaver, a screensaver_style_t */
     int screensaver_style;
 
     /** @brief Absolute SD path to selected screensaver logo PNG (empty = auto default) */
     char *screensaver_logo_file;
 
-    /** @brief Use 60 FPS while screensaver is active for smoother animation */
-    bool screensaver_smooth_mode;
-
     /** @brief Idle time before screensaver activates (seconds, 5-300) */
     uint16_t screensaver_wait_seconds;
 
-    /** @brief Screensaver visible-area compensation margins (pixels) */
-    uint8_t screensaver_margin_left;
-    uint8_t screensaver_margin_right;
-    uint8_t screensaver_margin_top;
-    uint8_t screensaver_margin_bottom;
+    /** @brief Turn the DVD logo around inside the border that a CRT hides, not at the edge of the picture */
+    bool screensaver_crt_border;
 
     /** @brief Use an animated bar visualizer instead of static background image */
     bool background_visualizer_enabled;
@@ -104,6 +117,9 @@ typedef struct {
     int background_visualizer_intensity;
     /** @brief Animate selected file-list row text with theme-based rainbow shimmer */
     bool selected_row_shimmer_enabled;
+
+    /** @brief Show boxes and cartridges as 3D objects */
+    bool objects_3d_enabled;
 
     /** @brief Enable Sound effects within the menu */
     bool soundfx_enabled;
@@ -137,11 +153,13 @@ void settings_init (char *path);
 void settings_load (settings_t *settings);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
-/** @brief Save a second after the last change, each save takes over ten SD commands */
+/** @brief Save a second after the last change or button, 5 seconds after the change at the latest. A scrolling list stops for about 100 ms. */
 void settings_save_soon (void);
-/** @brief Do the save that settings_save_soon asked for when it is time, or right away if `now` is set */
-void settings_poll (settings_t *settings, bool now);
-/** @brief Reset settings to defaults */
-void settings_reset_to_defaults();
+/** @brief Change a text. Without memory it stays as it was. */
+void settings_set_string (char **setting, const char *value);
+/** @brief Do the save that settings_save_soon asked for when it is time: later while `busy`, right away if `now` is set */
+void settings_poll (settings_t *settings, bool busy, bool now);
+/** @brief Give all settings their defaults and save them. menu_apply_settings() makes them visible. */
+void settings_reset (settings_t *settings);
 
 #endif

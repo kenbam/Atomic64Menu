@@ -22,6 +22,8 @@
 #define EXTENSION_LENGTH (4)
 #define ROM_BASE        (0x10000000)
 #define ROM_MAX_SIZE    ((64 * 1024 * 1024) - (128 * 1024))     /**< The SC64 has the rest in flash memory */
+#define START_ADDRESS   (0x1000)    /**< The first code of a game. It has the size and the addresses of the program */
+#define START_SIZE      (64)
 #define PAGE_SIZE       (16 * 1024)
 #define READ_SIZE       (32 * 1024)
 
@@ -66,7 +68,8 @@ static bool read_number (FILE *f, int bytes, uint32_t *out) {
     return true;
 }
 
-static rom_mod_err_t apply (FILE *f, page_t *page) {
+static rom_mod_err_t apply (FILE *f, page_t *page, long file_size, rom_mod_progress_t *progress) {
+    uint32_t last_address = 0;
     char magic[5];
     if (fread(magic, 1, sizeof(magic), f) != sizeof(magic)) {
         return ROM_MOD_ERR_FORMAT;
@@ -110,6 +113,10 @@ static rom_mod_err_t apply (FILE *f, page_t *page) {
             }
             offset += length;
             size -= length;
+            if (progress && page->address != last_address) {
+                last_address = page->address;
+                progress((float)ftell(f) / file_size);
+            }
         }
     }
 }
@@ -126,7 +133,43 @@ char *rom_mod_get_rom_path (const char *storage_prefix, uint64_t check_code, con
     return make_path(path, sizeof(path), storage_prefix, check_code, name, ROM_EXTENSION) && file_exists(path) ? strdup(path) : NULL;
 }
 
-rom_mod_err_t rom_mod_apply (const char *storage_prefix, uint64_t check_code, const char *name) {
+static bool read_start (const char *path, uint8_t *start) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    setbuf(f, NULL);
+    int first = fgetc(f);
+    bool complete = first != EOF && fseek(f, START_ADDRESS, SEEK_SET) == 0 && fread(start, 1, START_SIZE, f) == START_SIZE;
+    fclose(f);
+
+    // Files can have their bytes swapped in groups of 2 (.v64) or 4 (.n64).
+    int swap = first == 0x37 ? 1 : first == 0x40 ? 3 : 0;
+    for (int i = 0; complete && i < START_SIZE; i++) {
+        int other = i ^ swap;
+        if (i < other) {
+            uint8_t byte = start[i];
+            start[i] = start[other];
+            start[other] = byte;
+        }
+    }
+    return complete;
+}
+
+bool rom_mod_is_rebuilt (const char *storage_prefix, uint64_t check_code, const char *name, const char *rom_path) {
+    uint8_t game[START_SIZE], modded[START_SIZE];
+    char *path = rom_mod_get_rom_path(storage_prefix, check_code, name);
+    bool rebuilt = path && read_start(path, modded) && read_start(rom_path, game) && memcmp(game, modded, START_SIZE) != 0;
+    free(path);
+    return rebuilt;
+}
+
+int64_t rom_mod_get_patch_size (const char *storage_prefix, uint64_t check_code, const char *name) {
+    char path[256];
+    return make_path(path, sizeof(path), storage_prefix, check_code, name, PATCH_EXTENSION) ? file_get_size(path) : -1;
+}
+
+rom_mod_err_t rom_mod_apply (const char *storage_prefix, uint64_t check_code, const char *name, rom_mod_progress_t *progress) {
     char path[256];
     FILE *f = make_path(path, sizeof(path), storage_prefix, check_code, name, PATCH_EXTENSION) ? fopen(path, "rb") : NULL;
     if (!f) {
@@ -134,11 +177,31 @@ rom_mod_err_t rom_mod_apply (const char *storage_prefix, uint64_t check_code, co
     }
     setvbuf(f, NULL, _IOFBF, READ_SIZE);
 
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : 0;
     page_t page = { .data = memalign(16, PAGE_SIZE) };
-    rom_mod_err_t err = page.data ? apply(f, &page) : ROM_MOD_ERR_READ;
+    rom_mod_err_t err = ROM_MOD_ERR_READ;
+    if (page.data && size > 0 && fseek(f, 0, SEEK_SET) == 0) {
+        err = apply(f, &page, size, progress);
+    }
     free(page.data);
     fclose(f);
     return err;
+}
+
+bool rom_mod_add (const char *storage_prefix, uint64_t check_code, const char *patch_path, rom_mod_name_t name) {
+    const char *file = file_basename((char *)patch_path);
+    size_t length = strlen(file);
+    if (length <= EXTENSION_LENGTH || length - EXTENSION_LENGTH >= ROM_MOD_NAME_LENGTH) {
+        return false;
+    }
+    snprintf(name, ROM_MOD_NAME_LENGTH, "%.*s", (int)(length - EXTENSION_LENGTH), file);
+
+    // The list shows a patch and a complete ROM with the same name as one mod.
+    char directory[256], rom_path[256], path[256];
+    return make_path(directory, sizeof(directory), storage_prefix, check_code, NULL, "")
+        && make_path(path, sizeof(path), storage_prefix, check_code, name, PATCH_EXTENSION)
+        && make_path(rom_path, sizeof(rom_path), storage_prefix, check_code, name, ROM_EXTENSION)
+        && !directory_create(directory) && file_is_missing(rom_path) && file_is_missing(path) && file_rename(patch_path, path);
 }
 
 static int compare_names (const void *a, const void *b) {

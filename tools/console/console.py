@@ -7,28 +7,49 @@ console.py boot ROM
 
 SC64_DEPLOYER is the path of sc64deployer. CONSOLE_POWER is a command that turns the power of the
 console on or off, with {} in place of ON or OFF.
+
+The build does not write to the SD card, so a test can't change the owner's files. CARD_WRITES=1 allows it.
 """
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 DEPLOYER = os.environ.get("SC64_DEPLOYER", "sc64deployer")
 SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|xception|ssert|rror|creenshot")
 STEPS_AT_ONCE = 100
+MARK_OFFSET = 0x3FFFF0      # As in sector_cache.c
 
 
 def power(state):
     subprocess.run(os.environ["CONSOLE_POWER"].replace("{}", state), shell=True, check=True)
 
 
+def mark_read_only(rom, marked):
+    with open(rom, "rb") as source, open(marked, "wb") as target:
+        target.write(source.read(MARK_OFFSET).ljust(MARK_OFFSET, b"\0") + b"READONLY" + bytes(8))
+    return marked
+
+
+def was_stopped():
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "mark")
+        subprocess.run([DEPLOYER, "dump", hex(MARK_OFFSET + 8), "4", path], check=True)
+        with open(path, "rb") as file:
+            return file.read() == b"STOP"
+
+
 def boot(rom):
     """The SC64 runs on USB power, so it can be filled while the console is off."""
     power("OFF")
     time.sleep(4)
-    subprocess.run([DEPLOYER, "upload", "--save-type", "none", rom], check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        if not os.environ.get("CARD_WRITES"):
+            rom = mark_read_only(rom, os.path.join(folder, "menu.n64"))
+        subprocess.run([DEPLOYER, "upload", "--save-type", "none", rom], check=True)
     power("ON")
     time.sleep(12)
 
@@ -54,7 +75,7 @@ def run(script, out, timeout=120):
     console = subprocess.Popen([DEPLOYER, "debug", "--isv", "0x03FF0000", "--no-writeback"], cwd=out,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf8", errors="replace", bufsize=1)
-    done = threading.Event()
+    done, locked = threading.Event(), threading.Event()
 
     def read():
         with open(os.path.join(out, "log.txt"), "w", encoding="utf8") as log:
@@ -63,6 +84,8 @@ def run(script, out, timeout=120):
                 log.flush()
                 if SHOWN.search(line):
                     print(line.rstrip()[:170], flush=True)
+                if "CARD locked" in line:
+                    locked.set()
                 if "REMOTE done" in line:
                     done.set()
 
@@ -70,13 +93,20 @@ def run(script, out, timeout=120):
     time.sleep(2)
     steps = read_script(script)
     try:
+        if not os.environ.get("CARD_WRITES"):
+            console.stdin.write("step lock\n")
+            done.wait(timeout)
+            if not locked.is_set():
+                sys.exit("This build could change the card. Build it from a newer version, or set CARD_WRITES=1.")
         for i in range(0, len(steps), STEPS_AT_ONCE):
             done.clear()
             for step in steps[i:i + STEPS_AT_ONCE]:
                 console.stdin.write(f"step {step}\n")
                 time.sleep(0.03)
             if not done.wait(timeout):
-                sys.exit("The console does not answer")
+                console.terminate()     # Frees the USB port
+                console.wait()
+                sys.exit("The test stopped before a game would start" if was_stopped() else "The console does not answer")
         time.sleep(1)
     finally:
         console.terminate()

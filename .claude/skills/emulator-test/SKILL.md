@@ -63,6 +63,11 @@ One command per line. Times are in fields, 60 per second.
 
 `press R` is the d-pad. The R button is `RT`.
 
+## Reads in the background
+
+A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
+state. The log has a line `SC64 IGNORED` for each register that was written while a command ran. That is always a bug.
+
 ## Cheats
 
 The log has a line for each exception that a game should not cause (`EXC`), with the code, and for each
@@ -93,6 +98,7 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
 compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
+It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
 
 ## Card images
 

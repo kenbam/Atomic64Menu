@@ -12,6 +12,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+#include "fs.h"
+
 /** @brief Open "<path>.tmp" for writing. Returns NULL on error. */
 FILE *safe_file_open (const char *path);
 
@@ -23,6 +25,15 @@ void safe_file_discard (FILE *f, const char *path);
 
 /** @brief Put back a finished "<path>.tmp" if power was lost before it could be swapped in. Returns true if it did. */
 bool safe_file_recover (const char *path);
+
+/**
+ * @brief Put back a finished "<path>.tmp" as safe_file_recover() does, and look for the file.
+ *
+ * @param size Gets the size of the file. Can be NULL.
+ * @param leftover Set if there is a "<path>.tmp" next to a file with contents. It is older or was never wanted. Can be NULL.
+ * @return FILE_MISSING only if it is certain that neither of the two has the contents.
+ */
+file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover);
 
 /** @brief Delete the file and any leftover "<path>.tmp" that would bring it back. */
 void safe_file_remove (const char *path);
