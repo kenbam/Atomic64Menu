@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../canvas.h"
+#include "../cover_pack.h"
 #include "../library_index.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
@@ -27,6 +28,8 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 #define EDGE_LIST       (508)
 #define EDGE_GAME       (396)
 #define TILT            (0.10f)
+#define GRID_Y          (52)
+#define GRID_NAME_Y     (420)       // Lower edge of the name below the grid
 #define PAPER           (12)        // White around the art, both sides
 #define BAND            (48)        // The ground changes its color in bands from the top down
 #define SWAP_SECONDS    (0.13f)
@@ -232,6 +235,10 @@ static void background (look_screen_t which) {
             look_rect((area_t) { x, 0, 640, FOOTER_Y }, black);
             look_rect((area_t) { 0, FOOTER_Y, 640, 480 }, black);
             break;
+        case LOOK_GRID:
+            draw_ground(640, FOOTER_Y);
+            look_rect((area_t) { 0, FOOTER_Y, 640, 480 }, black);
+            break;
         case LOOK_DISCOVER:
             draw_ground(640, DISCOVER_Y + 8);
             slab(0, DISCOVER_Y + 8, 640, DISCOVER_Y - 8, 640, DISCOVER_Y + 8, 0, DISCOVER_Y + 8, black);
@@ -247,6 +254,7 @@ static bool is_on_black (float x, float y) {
     switch (screen) {
         case LOOK_LIST:
         case LOOK_GAME: return y >= FOOTER_Y || x >= edge.value - (y * EDGE_LEAN / FOOTER_Y);
+        case LOOK_GRID: return y >= FOOTER_Y;
         case LOOK_DISCOVER: return y >= DISCOVER_Y;
         default: return y >= HEAD_Y;
     }
@@ -396,12 +404,13 @@ static void art (const look_art_t *a, look_screen_t where) {
 
 /** A poster with only the letter, over the art. */
 static void letter (char c) {
-    const box_t *place = &look_poster.list_art;
+    static const box_t middle = { 320, 326, 220, 220 };
+    const box_t *place = screen == LOOK_GRID ? &middle : &look_poster.list_art;
     const char text[2] = { c, '\0' };
     float h = place->h + PAPER + 2, y = place->y - (place->h / 2), size = 176;
     color_t on = is_bright(ground) ? black : white;
     sheet(place->x, y, place->w + PAPER + 2, h, TILT, ground);
-    poster_line(text, 510 - (poster_width(text) * size / 2), y - (size / 2), place->x, y, size, TILT, on);
+    poster_line(text, place->x - (screen == LOOK_GRID ? 0 : 38) - (poster_width(text) * size / 2), y - (size / 2), place->x, y, size, TILT, on);
 }
 
 /** Huge, dark, and cut by the edge of the screen: it is only there to look at. */
@@ -465,6 +474,13 @@ static void game_name (const look_game_t *game) {
     }
 }
 
+/** On a black corner it can be seen on any art. */
+static void corner_star (float left, float bottom) {
+    const float corner = 34;
+    slab(left, bottom - corner, left, bottom - corner, left + corner, bottom, left, bottom, black);
+    star(left + 11, bottom - 10, 9, look_poster.colors[STL_YELLOW]);
+}
+
 /* Discover: the selected cover is more than twice as large, and the others make room. */
 
 #define TILE_WIDTH      (100)
@@ -496,10 +512,8 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
         draw_name_poster(name, color, middle, bottom - (h / 2), w, h, angle, w);
     }
     if (look_is_favorite(game) && !selected) {
-        // The large one has its star next to the facts. On a black corner it can be seen on any art.
-        const float left = middle - (w / 2), corner = 34;
-        slab(left, bottom - corner, left, bottom - corner, left + corner, bottom, left, bottom, black);
-        star(left + 11, bottom - 10, 9, look_poster.colors[STL_YELLOW]);
+        // The large one has its star next to the facts.
+        corner_star(middle - (w / 2), bottom);
     }
 }
 
@@ -590,6 +604,105 @@ static void shelves (const look_shelf_t *shelves, int count, int first, int sele
     look_text(&look->body, STL_DEFAULT, about->x, about->y + 44, about->w, library_index_text(info->hook));
 }
 
+/* The grid: covers in their own size on the color of the selected one, which comes out. */
+
+#define GRID_TILES      (12)
+
+static void draw_grid_cover (const look_grid_tile_t *tile, float x, float bottom, float out) {
+    const surface_t *cover = tile->image;
+    const float width = COVER_PACK_WIDTH, height = COVER_PACK_HEIGHT;
+    float fit = fminf(width / cover->width, height / cover->height), s = fit * (1.0f + (0.17f * out));
+    float w = roundf(cover->width * s), h = roundf(cover->height * s), angle = tile->is_gone ? 0.0f : 0.045f * out;
+    float y = bottom - (height / 2);
+    y = fmaxf(y, y + ((GRID_Y + (h / 2) - y + 4) * out));     // Below the tabs
+    if (tile->is_selected) {
+        sheet(x, y, w + 10, h + 10, angle, white);
+    }
+    poster_picture(cover, tile->is_selected && out >= 1.0f, true, x, y, w, h, angle);
+    if (tile->is_gone) {
+        look_glass(look_area(x - (w / 2), y - (h / 2), w, h), RGBA32(16, 8, 16, 176));
+    }
+    if (!tile->is_selected && look_is_favorite(tile->game)) {
+        corner_star(x - (w / 2), y + (h / 2));
+    }
+}
+
+static void draw_grid_name (const look_grid_tile_t *tile) {
+    static const type_t small = LOOK_TYPE(BODY, AUTO_QUIET, .align = ALIGN_RIGHT);
+    const int right = 602, height = 34;
+    char text[48];
+    snprintf(text, sizeof(text), "%s%s%s", tile->note, tile->note[0] && tile->detail[0] ? ", " : "", tile->detail);
+    int x = 38, text_width = look_text_width(&small, text);
+    look_text(&small, AUTO_QUIET, x, GRID_NAME_Y - 3, right - x, text);
+    if (look_is_favorite(tile->game)) {
+        star(x + 12, GRID_NAME_Y - 16, 13, get_ink(GRID_NAME_Y));
+        x += 34;
+    }
+    int width = right - x - (text_width ? text_width + 14 : 0);
+    const poster_block_t *block = poster_lay_out(tile->name, width, height, height);
+    if (block && block->count == 1) {
+        poster_block(block, x, GRID_NAME_Y - block->height, 0, 0, 1.0f, 0.0f, get_ink(GRID_NAME_Y));
+    } else {
+        const type_t *large = &look_poster.big_title;
+        look_text(look_text_width(large, tile->name) <= width ? large : &look_poster.title, AUTO, x, GRID_NAME_Y - 3, width, tile->name);
+    }
+}
+
+static void color_from_tile (const look_grid_tile_t *tile, float shown_for) {
+    static int index = -1;
+    static const surface_t *image;
+    static color_t color;
+    if (index != tile->index || image != tile->image || shown_for == 0.0f) {
+        index = tile->index;
+        image = tile->image;
+        bool has_color = image && !tile->is_folder && surface_get_format(image) == FMT_RGBA16;
+        color = has_color ? look_image_color(image) : look_color(-1, tile->name);
+    }
+    want_color(color, image || !tile->is_loading || shown_for > 0.4f);
+}
+
+static void grid_tile (const look_grid_tile_t *tile, bool over) {
+    static const type_t label = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true);
+    static const type_t kind = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_RIGHT);
+    static struct { int index; float shown_for; spring_t out; } places[GRID_TILES];
+    typeof(places[0]) *place = &places[tile->index % GRID_TILES];
+    place->shown_for += look_dt;
+    if (place->index != tile->index || screen_for == 0.0f) {
+        place->index = tile->index;
+        place->shown_for = 0.0f;
+        place->out = (spring_t) { .started = true };
+    }
+    look_step(&place->out, tile->is_selected, 900, 58);
+    float out = fmaxf(0.0f, place->out.value);
+
+    const int width = COVER_PACK_WIDTH, height = COVER_PACK_HEIGHT, label_height = 22;
+    int middle_x = tile->place.x + (tile->place.width / 2), x = middle_x - (width / 2);
+    int bottom = tile->place.y + tile->place.height, y = bottom - height;
+    if (tile->is_selected) {
+        color_from_tile(tile, place->shown_for);
+        draw_grid_name(tile);
+    }
+    if (tile->image && !tile->is_folder) {
+        draw_grid_cover(tile, middle_x, bottom, out);
+        return;
+    }
+    if (tile->is_selected) {
+        sheet(middle_x, y + (height / 2), width + (10 * out), height + (10 * out), 0.0f, white);
+    }
+    if (tile->image) {
+        int shown = height - label_height;
+        poster_picture(tile->image, false, true, middle_x, y + (shown / 2), width, shown, 0.0f);
+        look_rect((area_t) { x, y + shown, x + width, bottom }, tile->is_selected ? white : black);
+        look_text(&label, tile->is_selected ? STL_DARK : STL_DEFAULT, x + 4, bottom - 4, width - 8, tile->name);
+    } else if (tile->is_loading && place->shown_for < 1.5f) {
+        look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
+    } else {
+        color_t color = look_color(-1, tile->name);
+        draw_name_poster(tile->name, color, middle_x, y + (height / 2), width, height, 0.0f, width);
+        look_text(&kind, is_bright(print_color(color)) ? STL_DARK : STL_DEFAULT, x, bottom - 6, width - 6, tile->kind);
+    }
+}
+
 static void close (void) {
     poster_art_free();
     ground = red;
@@ -642,14 +755,14 @@ const look_t look_poster = {
         .tab_inactive_bg = { 56, 48, 64, 255 }, .tab_active_bg = { 200, 32, 24, 255 },
     },
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .get_row_ground = get_row_ground, .key = key, .button = button,
-    .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .launch = launch, .close = close, .ink = ink,
+    .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .grid_tile = grid_tile, .draws_whole_grid = true, .launch = launch, .close = close, .ink = ink,
     .is_flat = true, .has_text_rows = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
 
     .tabs = { 36, 25, 452, 21 }, .tab_gap = 14, .actions_y = 434,
     .list = { 36, 66, 340, 346 }, .row_height = 24, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
     .list_art = { 548, 268, 304, 234 }, .list_about = { 440, 298, 166, 126 },
     .discover_about = { 36, 374, 568, 60 },
-    .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 74, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 },
+    .grid = { 38, GRID_Y, COVER_PACK_WIDTH + 4, COVER_PACK_HEIGHT + 4 }, .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 74, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 },
     .fact_gap = 2, .body_gap = 2,
 
     .tab_text = LOOK_TYPE(NARROW, AUTO, .align = ALIGN_CENTER, .upper = true), .tab_selected_color = AUTO,
