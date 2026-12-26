@@ -396,6 +396,7 @@ static void draw_part (const void *data, const area_t *clip) {
         rdpq_set_mode_standard();
         rdpq_mode_combiner(RDPQ_COMBINER1((PRIM, ENV, TEX0, ENV), (TEX0, 0, PRIM, 0)));
         rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        rdpq_mode_alphacompare(1);      // Otherwise the empty corners aren't see-through in the picture of a row
         rdpq_mode_filter(FILTER_BILINEAR);
     rdpq_mode_end();
     rdpq_set_prim_color(it->light);
