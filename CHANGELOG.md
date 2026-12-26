@@ -25,7 +25,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Cheats from a text file next to the game. The menu remembers what you turned on.
 	- Mods and translations are applied while the game loads. The ROM on the card stays as it is, and every mod has its own save.
 	- 64DD disks start like any other game. The menu finds the startup program, the cartridge game and the other disks.
-	- Games for NES, SNES, Game Boy, Master System, Game Gear and Channel F start in emulators that you add yourself.
+	- Games for NES, SNES, Game Boy, Master System, Game Gear and Channel F start in emulators. The setup tool gets the ones for NES, SNES and Channel F.
 
 - **Saves and Controller Paks**
 	- The last 8 versions of every save are kept, and an older one can be put back.

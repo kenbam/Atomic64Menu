@@ -24,7 +24,9 @@ static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool saves;               // The emulator
 static bool has_older_saves;
+static bool saves_on_request;
 static char played[96];
+static char problem[160];               // What is missing, empty if the game can start
 static component_boxart_t *boxart;
 
 static char *format_emulator_name (cart_load_emu_type_t emulator_info) {
@@ -55,6 +57,19 @@ static void write_played (menu_t *menu, const char *path) {
         time_text_duration(entry->total_seconds, total, sizeof(total));
         snprintf(played + strlen(played), sizeof(played) - strlen(played), "\n%s total", total);
     }
+}
+
+/** neon64 only saves from its own menu, and only if the header of the game says that it has a battery. */
+static bool is_saved_on_request (const char *path) {
+    uint8_t header[8];
+    FILE *f = emu_type == CART_LOAD_EMU_TYPE_NES ? fopen(path, "rb") : NULL;
+    if (!f) {
+        return false;
+    }
+    setbuf(f, NULL);
+    bool ok = fread(header, 1, sizeof(header), f) == sizeof(header);
+    fclose(f);
+    return ok && memcmp(header, "NES\x1A", 4) == 0 && (header[6] & 2);
 }
 
 static void toggle_favorite (menu_t *menu, void *arg) {
@@ -96,7 +111,9 @@ static void process (menu_t *menu) {
         return;
     }
 
-    if (menu->actions.enter) {
+    if (menu->actions.enter && problem[0]) {
+        sound_play_effect(SFX_ERROR);
+    } else if (menu->actions.enter) {
         sound_play_effect(SFX_ENTER);
         menu->load_pending.emulator_file = true;
     } else if (menu->actions.back) {
@@ -125,10 +142,11 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "%s game\n\n%s%s%s%s%s",
-            format_emulator_name(emu_type),
+            "%s game\n\n^%02X%s%s^%02X%s%s%s%s%s^%02X%s",
+            format_emulator_name(emu_type), STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT,
             player ? "Playing as " : "", player ? player : "", player ? "\n\n" : "", played,
-            favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : ""
+            favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : "",
+            STL_GRAY, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame and choose Save. Do it before you\npress reset or turn the N64 off." : ""
         );
         if (boxart) {
             ui_components_boxart_draw(boxart);
@@ -137,8 +155,9 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "A: Play\n"
-            "B: Back"
+            "^%02XA: Play\n"
+            "^%02XB: Back",
+            problem[0] ? STL_GRAY : STL_DEFAULT, STL_DEFAULT
         );
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
         ui_components_context_menu_draw(&options_menu);
@@ -203,7 +222,8 @@ static void deinit (void) {
 void view_load_emulator_init (menu_t *menu) {
     options_menu.row_selected = -1;
     menu->load_pending.emulator_file = false;
-    saves = has_older_saves = false;
+    saves = has_older_saves = saves_on_request = false;
+    problem[0] = '\0';
 
     char *path = path_get(menu->load.emulated_path);
 
@@ -230,6 +250,8 @@ void view_load_emulator_init (menu_t *menu) {
 
     game_name_from_file(file_basename(path), title, sizeof(title));
     write_played(menu, path);
+    cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
+    saves_on_request = is_saved_on_request(path);
 
     save_history_t history;
     boxart = ui_components_boxart_init_file(menu->storage_prefix, path, BOXART_PLACES);

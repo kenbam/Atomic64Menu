@@ -1,0 +1,36 @@
+{
+ "neon64v2": {
+  "url": "https://github.com/hcs64/neon64v2", "commit": "a0d110fe473f8d2a18741658a2b9fddc03259fa9", "date": "2025-01-05",
+  "file": "neon64bu.rom", "title": "neon64", "author": "Adam Gashlin (hcs)", "license": "ISC", "text": "LICENSE.txt", "systems": "NES"
+ },
+ "sodium64": {
+  "url": "https://github.com/ironangelo/sodium64", "commit": "ed21d60a80291a3e1da4269152fcf931d2f442a9", "date": "2026-12-26",
+  "file": "sodium64.z64", "title": "sodium64", "author": "Hydr8gon, with the later work of ironangelo", "license": "GPL-3.0-or-later", "text": "LICENSE", "systems": "SNES"
+ },
+ "smsplus64": {
+  "url": "https://github.com/fhoedemakers/smsplus64", "commit": "80d9502bbb595072425d2b0acb4978ddd47ef9d2", "date": "2026-11-28",
+  "file": "smsPlus64.z64", "title": "smsPlus64", "author": "Frank Hoedemakers, from SMS Plus by Charles MacDonald with the Z80 of Juergen Buchmueller", "license": "GPL-3.0", "text": "LICENSE",
+  "left out": "smsplus/z80.c may only be used for non-commercial purposes, which does not go together with the GPL",
+  "systems": "Master System, Game Gear and SG-1000"
+ },
+ "Press-F-Ultra": {
+  "url": "https://github.com/celerizer/Press-F-Ultra", "commit": "3b9929445be3ac42cafafd81ff60532dee09b559", "date": "2025-08-18",
+  "file": "Press-F.z64", "title": "Press F Ultra", "author": "Keith Bourdon (celerizer)", "license": "MIT", "text": "LICENSE", "systems": "Channel F"
+ },
+ "libpressf": {
+  "url": "https://github.com/celerizer/libpressf", "commit": "bb7b54c0c93931057e315455f08cd077fea3a60d", "date": "2025-03-25",
+  "title": "libpressf, in Press F Ultra", "author": "Keith Bourdon (celerizer)", "license": "MIT", "text": "LICENSE"
+ },
+ "FastLZ": {
+  "url": "https://github.com/ariya/FastLZ", "commit": "b1342dabcf5257ab303743c9332fe75e9147a011", "date": "2024-08-02",
+  "title": "FastLZ, in Press F Ultra", "author": "Ariya Hidayat", "license": "MIT", "text": "LICENSE.MIT"
+ },
+ "libdragon": {
+  "url": "https://github.com/DragonMinded/libdragon", "commit": "39d0d6096130836a65710da6730290701d060272", "date": "2026-09-15",
+  "title": "libdragon, in all of them", "author": "DragonMinded and the other contributors", "license": "Unlicense", "text": "LICENSE.md"
+ },
+ "bass": {
+  "url": "https://github.com/ARM9/bass", "commit": "1d8cb37f40e6c9ffad4a11b2eab68852092226ae", "date": "2019-02-22",
+  "title": "bass, only to build neon64", "author": "byuu (Near), with changes by ARM9", "license": "GPL-3.0", "tool": true
+ }
+}

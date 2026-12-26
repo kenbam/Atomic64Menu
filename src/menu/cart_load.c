@@ -476,6 +476,29 @@ const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
     return "";
 }
 
+/** Says so only if a file is surely missing, and not if the card can't be read. */
+bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t emu_type, char *text, size_t size) {
+    static const char *console_files[] = { "sl31253.bin", "sl31254.bin" };
+    path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
+    path_push(path, (char *)cart_load_get_emulator_file(emu_type));
+    bool missing = file_is_missing(path_get(path));
+    path_free(path);
+    if (missing) {
+        snprintf(text, size, "The emulator for this game is missing.\nCopy it to the SD card:\n%s/%s", EMU_LOCATION, cart_load_get_emulator_file(emu_type));
+        return true;
+    }
+    for (int i = 0; emu_type == CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF && i < 2 && !missing; i++) {
+        path = path_init(menu->storage_prefix, "/press-f");
+        path_push(path, (char *)console_files[i]);
+        missing = file_is_missing(path_get(path));
+        path_free(path);
+    }
+    if (missing) {
+        snprintf(text, size, "The emulator needs two files from the console.\nCopy them to the SD card:\n/press-f/%s\n/press-f/%s", console_files[0], console_files[1]);
+    }
+    return missing;
+}
+
 static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     if (player_get_problem()) {
         return CART_LOAD_ERR_PLAYER_UNKNOWN;

@@ -560,6 +560,70 @@ def test_downloads(test):
     test.clear()
 
 
+def test_emulators(test):
+    """Only for the games on the card, never in the place of one from the user, and nothing without the right download."""
+    test.clear()
+    emulators = setup_card.emulator_data
+    server, downloads = os.path.join(test.root, 'emulator-server'), os.path.join(test.root, 'emulator-downloads')
+    ours = {name: f'our {name}'.encode() for name in ('neon64bu.rom', 'sodium64.z64', 'Press-F.z64')}
+    before_ours = b'our sodium64 of last year'
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, 'w') as target:
+        for name, data in {**ours, 'credits.txt': b'By others'}.items():
+            target.writestr(f'menu/emulators/{name}', data)
+    zipped, there = packed.getvalue(), f'{server}/releases/download/e/emulators.zip'
+    hashed = lambda data: hashlib.sha256(data).hexdigest()
+    emulators.HERE, emulators.HOME_PAGE = downloads, pathlib.Path(server).as_uri()
+    emulators.DOWNLOAD = {'release': 'e', 'files': {'emulators.zip': [len(zipped), hashed(zipped)]},
+                          'versions': {name: [hashed(data)] + [hashed(before_ours)] * (name == 'sodium64.z64') for name, data in ours.items()}}
+
+    def on_card():
+        folder = test.path('menu/emulators')
+        return {name: read(f'{folder}/{name}') for name in os.listdir(folder)} if os.path.isdir(folder) else {}
+
+    write(test.path('kart.z64'), rom('NKTE'))
+    assert 'mulator' not in test.run()      # No games of other consoles
+    write(test.path('nes/a.nes'), b'NES')
+    write(test.path('gb/a.gb'), b'GB')
+    text = test.run()
+    assert 'No emulators. --emulators yes gets them.' in text and 'neon64bu.rom (for 1 game)' in text and not on_card()
+    assert 'No emulators, as you chose.' in test.run('--emulators', 'no') and not on_card()
+    assert 'could not be downloaded' in test.run('--emulators', 'yes') and not on_card()
+    for damaged in (zipped[:-1], zipped + b'x', zipped[:40] + b'?' + zipped[41:], b''):
+        write(there, damaged)
+        text = test.run('--emulators', 'yes')
+        assert 'is not the expected file' in text and 'Done.' in text and not on_card()
+    write(there, zipped)
+    before = all_files(test.root)
+    assert 'emulators.zip would be downloaded' in test.run('--emulators', 'yes', '--dry-run') and all_files(test.root) == before
+
+    test.run()      # Remembers nothing that nobody answered
+    state = json.loads(read(test.path('menu/setup.json')))
+    write(test.path('menu/setup.json'), json.dumps({**state, 'emulators': True}).encode())
+    text = test.run()
+    assert on_card() == {'neon64bu.rom': ours['neon64bu.rom'], 'credits.txt': b'By others'}
+    assert 'gb.v64 (for 1 game)' in text and 'neon64bu.rom (for' not in text        # Ours has none for the Game Boy
+    os.remove(test.path('menu/emulators/neon64bu.rom'))
+    test.run()
+    assert 'neon64bu.rom' not in on_card()      # The user deleted it
+
+    write(test.path('menu/emulators/sodium64.z64'), before_ours)
+    write(test.path('menu/emulators/Press-F.z64'), b'Mine')
+    text = test.run('--emulators', 'yes')
+    assert on_card() == {**ours, 'credits.txt': b'By others', 'Press-F.z64': b'Mine'}
+    assert 'Press-F.z64 in menu/emulators is not from this tool and stays' in text
+    shutil.rmtree(server)
+    assert 'could not' not in test.run('--emulators', 'yes')        # Nothing is downloaded again
+    write(test.path('menu/emulators/credits.txt'), b'My notes')
+    os.remove(test.path('menu/emulators/neon64bu.rom'))
+    text = test.run('--emulators', 'yes')
+    assert on_card()['credits.txt'] == b'My notes' and on_card()['neon64bu.rom'] == ours['neon64bu.rom'] and 'menu/emulators/credits.txt' in text
+    os.remove(test.path('menu/emulators/sodium64.z64'))
+    os.mkdir(test.path('menu/emulators/sodium64.z64'))      # Can't be read
+    assert "can't be read" in test.run('--emulators', 'yes', result=1)
+    test.clear()
+
+
 def test_manuals(test):
     """Which ones fit the games is known without the programs that make them. Without those, the rest is still set up."""
     write(test.path('GoldenEye 007.z64'), rom('NGEE', 11))
@@ -590,7 +654,7 @@ def test_full_card(test):
 
 
 def test_allowed():
-    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
+    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
         assert not ALLOWED.fullmatch(name), name
 
 
@@ -632,6 +696,7 @@ def main():
         test_stopped(test)
         test_full_card(test)
         test_downloads(test)
+        test_emulators(test)
         test_manuals(test)
         test_menu_that_was_there(test)
         test_other_menus(test)
