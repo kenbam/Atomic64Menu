@@ -75,29 +75,31 @@ int main (void) {
     assert(config_names_is_missing("sd:/games/2.ini") && !config_names_is_missing("sd:/games/1.ini"));
 
     // Opened in the middle, after the end, and after a change of the settings
-    folder_list_prepare("sd:/games", &settings);
+    folder_list_prepare("sd:/games", &settings, 5000);
     assert(!config_names_is_known("sd:/games/1.z64"));
     assert(read_all("sd:/games") == 54);
-    for (int i = 0; i < 100; i++) {
-        folder_list_prepare("sd:/games", &settings);
+    int steps = 1;
+    while (!folder_list_prepare("sd:/games", &settings, 5000)) {
+        steps++;
     }
+    assert(steps > 5 && steps < 50);
     assert(config_names_is_known("sd:/games/1.z64"));
     create("sd:/games/new");
     assert(read_all("sd:/games") == 54);
     assert(read_all("sd:/games") == 55);
-    folder_list_prepare("sd:/games", &settings);
+    folder_list_prepare("sd:/games", &settings, 5000);
     settings.show_protected_entries = false;
     assert(read_all("sd:/games") == 54);
 
     // Another folder, and forgetting in the middle
-    folder_list_prepare("sd:/games", &settings);
+    folder_list_prepare("sd:/games", &settings, 5000);
     assert(read_all("sd:/empty") == 0);
-    folder_list_prepare("sd:/games", &settings);
+    folder_list_prepare("sd:/games", &settings, 5000);
     folder_list_forget();
 
     entry_t *list = NULL;
     int32_t count = 0;
-    folder_list_prepare("sd:/missing", &settings);
+    assert(folder_list_prepare("sd:/missing", &settings, 5000));
     assert(!folder_list_read("sd:/missing", &settings, &list, &count) && !list && count == 0);
     assert(read_all("sd:/games") == 54);
     return 0;

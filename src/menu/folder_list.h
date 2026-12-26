@@ -16,8 +16,13 @@
 
 #define FOLDER_ENTRIES_MAX  (16384)
 
-/** @brief Read a folder that may be opened next a bit further. Call it once per frame. */
-void folder_list_prepare (const char *path, const settings_t *settings);
+/**
+ * @brief Read a folder a bit further. Call it once per frame.
+ *
+ * @param us  How long it may take
+ * @return true if there is nothing more to prepare
+ */
+bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t us);
 
 /**
  * @brief Read a folder, or the rest of it if it was prepared.

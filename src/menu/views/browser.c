@@ -202,6 +202,7 @@ typedef struct {
 } playlist_t;
 
 static uint32_t fast_scroll_at = 0;     // When C▲ or C▼ moved the selection, 0 for never
+static bool opening_folder = false;     // The selected one is being read
 static bool open_search = false;        // Another tab wants it
 static menu_mode_t search_opened_from;
 
@@ -2330,6 +2331,8 @@ static bool roll_update (menu_t *menu) {
     return true;
 }
 
+#define PREPARE_FOLDER_US   (5000)
+#define OPEN_FOLDER_US      (12000)
 #define PREPARE_PAGE_BYTES  (256 * 1024)    // With less, the open list needs it more
 
 static void prepare_page (menu_t *menu) {
@@ -2367,7 +2370,7 @@ static void prepare_page (menu_t *menu) {
     char *path = browser_entry_path(menu, menu->browser.selected);
     if (path) {
         if (is_folder && !browser_history_has(path)) {
-            folder_list_prepare(path, &menu->settings);
+            folder_list_prepare(path, &menu->settings, PREPARE_FOLDER_US);
         } else if (!is_folder && read_ahead_directory(path)) {
             view_load_rom_prepare(menu, path);
         }
@@ -2381,7 +2384,28 @@ static bool rolls_library (menu_t *menu) {
         && !menu->browser.playlist && !menu->browser.archive;
 }
 
+/** The list stays on the screen until the folder is read, which takes 10 frames with 600 files. */
+static void open_folder (menu_t *menu) {
+    char *path = browser_entry_path(menu, menu->browser.selected);
+    opening_folder = path && !browser_history_has(path) && !folder_list_prepare(path, &menu->settings, OPEN_FOLDER_US);
+    free(path);
+    if (!opening_folder && push_directory(menu, menu->browser.entry->name, false)) {
+        menu->browser.valid = false;
+        menu_show_error(menu, "This folder can't be opened.");
+    }
+}
+
 static void process (menu_t *menu) {
+    if (opening_folder) {
+        if (menu->actions.back) {
+            opening_folder = false;
+            sound_play_effect(SFX_EXIT);
+        } else {
+            open_folder(menu);
+        }
+        return;
+    }
+
     if (ui_components_context_menu_process(menu, &file_menu) || library_roll_process(menu)) {
         return;
     }
@@ -2510,10 +2534,7 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_EXTRACT_FILE;
                 break;
             case ENTRY_TYPE_DIR:
-                if (push_directory(menu, menu->browser.entry->name, false)) {
-                    menu->browser.valid = false;
-                    menu_show_error(menu, "This folder can't be opened.");
-                }
+                open_folder(menu);
                 break;
             case ENTRY_TYPE_DISK:
                 menu->load.back_mode = MENU_MODE_BROWSER;
@@ -2702,6 +2723,7 @@ void view_browser_open_search (menu_t *menu, void *arg) {
 }
 
 void view_browser_init (menu_t *menu) {
+    opening_folder = false;
     if (!menu->browser.valid) {
         browser_history_clear();
         if (load_directory(menu)) {

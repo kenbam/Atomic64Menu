@@ -16,7 +16,6 @@
 #include "utils/config_names.h"
 #include "utils/fs.h"
 
-#define SLICE_US        (5000)
 #define PREPARED_MAX    (2000)      // More would take too much memory for a folder that may not be opened
 #define AUDIO_US        (5000)
 
@@ -199,14 +198,15 @@ static void start (const char *path, const settings_t *settings) {
     handle_result(dir_findfirst(path, &folder.info));
 }
 
-void folder_list_prepare (const char *path, const settings_t *settings) {
+bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t us) {
     uint64_t started = get_ticks_us();
     if (!is_same(path, settings)) {
         start(path, settings);
     }
-    while (folder.path && folder.state == READING && folder.count < PREPARED_MAX && get_ticks_us() - started < SLICE_US) {
+    while (folder.path && folder.state == READING && folder.count < PREPARED_MAX && get_ticks_us() - started < us) {
         handle_result(dir_findnext(path, &folder.info));
     }
+    return !folder.path || folder.state != READING || folder.count >= PREPARED_MAX;
 }
 
 bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, int32_t *count) {
