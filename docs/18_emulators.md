@@ -42,6 +42,8 @@ Why the last two are missing in the download: every gb64 contains parts of Ninte
 - `Z` is Pause.
 
 ## Saves
+Keep the games of each console in their own folder. Two games with the same name in one folder share one save, such as `Tetris.nes` and `Tetris.gb`, and one can overwrite the save of the other.
+
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
 The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page and choose **Older saves**.
