@@ -243,6 +243,14 @@ static void show_progress (float progress) {
     shown_progress = progress;
 }
 
+static int accesses = 0;
+
+/** Here the loading screen draws a frame. */
+static void card_accessed (void) {
+    CHECK(command.left == 0 && dma.left == 0);
+    accesses++;
+}
+
 /** As the launch does it. Returns how much was already loaded. */
 static uint32_t launch (int file, bool byte_swap) {
     FIL fil;
@@ -269,6 +277,14 @@ static uint32_t launch (int file, bool byte_swap) {
         return 0;
     }
     CHECK(shown_progress == 1.0f);
+    FIL save;
+    UINT br;
+    static uint8_t bytes[4096];
+    accesses = 0;
+    sector_cache_on_access(card_accessed);
+    CHECK(f_open(&save, PATHS[PACK] + 4, FA_READ) == FR_OK && f_read(&save, bytes, sizeof(bytes), &br) == FR_OK);
+    CHECK(accesses > 0 && memcmp(bytes, contents[PACK], br) == 0);
+    sector_cache_on_access(NULL);
     CHECK(f_tell(&fil) == f_size(&fil));
     if (byte_swap) {
         static uint8_t swapped[FILE_SIZE];
