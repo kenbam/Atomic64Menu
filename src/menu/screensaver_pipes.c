@@ -35,6 +35,8 @@
 #define ELBOW_STEP          (0.1f)
 #define STRAIGHT_STEP       (0.5f)
 #define BALL_GROWTH         (1.6f)      /**< Cells per second */
+#define TEAPOT_CHANCE       (400)       /**< One in so many balls is a teapot, as in the original */
+#define TEAPOT_SIZE         (2.8f)      /**< Times the radius of a pipe */
 
 #define GLOSS_SIZE          (32)
 #define TILE_SIZE           (32)        /**< Of the squares that clear the screen */
@@ -64,6 +66,7 @@ typedef enum {
     NEWS_TILE,      // Black square
     NEWS_PIPE,
     NEWS_BALL,
+    NEWS_TEAPOT,
 } news_kind_t;
 
 /** Something to draw once in every framebuffer. */
@@ -76,7 +79,7 @@ typedef struct {
     vec3_t cell;
     float from, to;         // Part of the way through the cell, on one side of the middle
     float from_time, to_time;
-    float radius;           // Of the ball
+    float radius;           // Of the ball or teapot
     int tile;
 } news_t;
 
@@ -338,6 +341,53 @@ static void draw_ball(const news_t *item, float nearer) {
     }
 }
 
+/** A ring of the teapot, in a plane through the spout and the handle. */
+typedef struct {
+    float x, y;
+    float radius;
+    float turn;             // Of the ring, 0 lies flat
+    float slope;            // Of the surface, for the light
+} teapot_ring_t;
+
+static void draw_teapot_part(const news_t *item, const teapot_ring_t *parts, int count, float nearer) {
+    vertex_t rings[2][SIDES + 1];
+    vec3_t across = scene.axis[item->in >> 1], up = scale(scene.axis[1], -1.0f), side = scene.axis[2 - (item->in >> 1)];
+    for (int r = 0; r < count; r++) {
+        const teapot_ring_t *part = &parts[r];
+        float c = fm_cosf(part->turn), s = fm_sinf(part->turn);
+        vec3_t u = add(scale(across, c), up, s), ahead = add(scale(up, c), across, -s);
+        vec3_t center = add(add(item->cell, across, part->x * item->radius), up, part->y * item->radius);
+        float flat = fm_cosf(part->slope), steep = fm_sinf(part->slope);
+        for (int i = 0; i <= SIDES; i++) {
+            vec3_t radial = add(scale(u, circle[i].x), side, circle[i].y);
+            vertex_t *vertex = &rings[r & 1][i];
+            *vertex = make_vertex(add(center, radial, part->radius * item->radius), add(scale(radial, flat), ahead, steep), 0.0f, nearer);
+        }
+        if (r > 0) {
+            draw_strip(rings[!(r & 1)], rings[r & 1], 0.2f * item->radius, 1);
+        }
+    }
+}
+
+static void draw_teapot(const news_t *item, float nearer) {
+    static const teapot_ring_t body[] = {
+        { 0, -0.70f, 0.55f, 0, -0.9f }, { 0, -0.40f, 0.92f, 0, -0.4f }, { 0, -0.05f, 1.00f, 0, 0.0f }, { 0, 0.30f, 0.85f, 0, 0.5f },
+        { 0, 0.52f, 0.62f, 0, 0.7f }, { 0, 0.62f, 0.50f, 0, 1.0f }, { 0, 0.74f, 0.14f, 0, 1.2f }, { 0, 0.80f, 0.08f, 0, 0.0f },
+        { 0, 0.88f, 0.14f, 0, 0.0f }, { 0, 0.96f, 0.01f, 0, 1.4f },
+    };
+    static const teapot_ring_t spout[] = {
+        { 0.80f, -0.30f, 0.30f, -1.2f, 0.4f }, { 1.20f, -0.05f, 0.19f, -0.7f, 0.2f }, { 1.38f, 0.30f, 0.12f, -0.4f, 0.1f },
+        { 1.62f, 0.55f, 0.10f, -0.9f, 0.0f },
+    };
+    static const teapot_ring_t handle[] = {
+        { -0.80f, 0.35f, 0.12f, 1.57f, 0 }, { -1.25f, 0.38f, 0.12f, 1.7f, 0 }, { -1.50f, 0.20f, 0.12f, 2.6f, 0 },
+        { -1.45f, -0.08f, 0.12f, 3.5f, 0 }, { -0.90f, -0.35f, 0.12f, 4.2f, 0 },
+    };
+    draw_teapot_part(item, body, sizeof(body) / sizeof(body[0]), nearer);
+    draw_teapot_part(item, spout, sizeof(spout) / sizeof(spout[0]), nearer);
+    draw_teapot_part(item, handle, sizeof(handle) / sizeof(handle[0]), nearer);
+}
+
 static void draw_news(const news_t *item, float age, int draws_left, bool *pipe_mode) {
     if (item->kind == NEWS_TILE) {
         int columns = display_get_width() / TILE_SIZE;
@@ -369,6 +419,8 @@ static void draw_news(const news_t *item, float age, int draws_left, bool *pipe_
 
     if (item->kind == NEWS_PIPE) {
         draw_pipe(item, age);
+    } else if (item->kind == NEWS_TEAPOT) {
+        draw_teapot(item, nearer_by(draws_left));
     } else {
         draw_ball(item, nearer_by(draws_left));
     }
@@ -440,6 +492,13 @@ static vec3_t cell_position(const uint8_t cell[3]) {
 }
 
 static void start_ball(pipe_t *pipe) {
+    if (random_int(TEAPOT_CHANCE) == 0) {
+        add_news((news_t){
+            .kind = NEWS_TEAPOT, .material = pipe->material, .part = ++part_count, .cell = cell_position(pipe->cell),
+            .in = random_int(2) * 4, .radius = scene.radius * TEAPOT_SIZE,
+        });
+        return;
+    }
     pipe->ball = scene.radius;
     pipe->ball_limit = scene.radius * 1.5f;
     pipe->ball_cell = cell_position(pipe->cell);
