@@ -348,15 +348,15 @@ path_t *cart_load_find_64dd_ipl (const char *storage_prefix, disk_region_t regio
     return path;
 }
 
-#define IPL_SHARE   (0.9f)      // Of the time. The disks stay on the card, only their tables are made.
+static float ipl_share;     // Of the time. The disks stay on the card, but the table of each takes about as long.
 
 static void draw_ipl_step (float progress) {
-    start_progress = progress * IPL_SHARE;
+    start_progress = progress * ipl_share;
     draw_start(start_progress);
 }
 
 static void draw_table_step (float progress) {
-    start_progress = IPL_SHARE + (progress * (1.0f - IPL_SHARE));
+    start_progress = ipl_share + (progress * (1.0f - ipl_share));
     draw_start(start_progress);
 }
 
@@ -380,6 +380,7 @@ static cart_load_err_t load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
+    ipl_share = 1.0f / (1 + slots->count);
     menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress ? draw_ipl_step : NULL);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {
