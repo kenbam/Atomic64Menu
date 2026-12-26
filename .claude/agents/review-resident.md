@@ -11,6 +11,7 @@ The in-game-panel skill says where everything is.
   interrupts are pending. PI_CART_ADDR is last, since every read of the cartridge changes it.
 - **Cartridge.** Never run code from it, a transfer at the same time freezes the console. Every transfer waits for the one before.
 - **Caches.** Write back before a transfer reads memory. Invalidate both caches before memory that a transfer filled is used.
+- **Buttons.** The buffer may hold a command that wasn't answered yet, or no controller. Neither may count as held.
 - **Waits.** Every loop on hardware has a limit, and the way out of it leaves the game as it was.
 - **Memory.** Only the addresses in `layout.h`, which has the only copy. Nothing at or above 0x13FE0000, the save is there.
 - **Forbidden.** Writing to the SD card or to the save, the flash memory of the SC64, firmware updates, USB.

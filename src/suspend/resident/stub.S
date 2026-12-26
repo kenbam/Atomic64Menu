@@ -28,6 +28,8 @@
 # Joybus command to read a controller, with 1 byte to send and 4 to receive
 #define READ_BUTTONS            0xFF010401
 #define BUTTONS_Z_START_R       0x3010
+# No controller has this one. libultra fills the answer with ones before it sends the command.
+#define BUTTON_UNUSED           0x0040
 #define HALF_SECOND             0x01650000      /* 23.4 of 46.9 million per second */
 
 # About 100 ms, longer than a frame takes to draw
@@ -138,6 +140,8 @@ check_buttons:
     li $k1, READ_BUTTONS
     bne $t1, $k1, leave
     lhu $t1, 4($t0)
+    andi $k1, $t1, BUTTON_UNUSED
+    bnez $k1, leave
     andi $t1, $t1, BUTTONS_Z_START_R
     xori $t1, $t1, BUTTONS_Z_START_R
     bnezl $t1, leave
