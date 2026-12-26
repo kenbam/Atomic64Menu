@@ -16,6 +16,7 @@
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
+#define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
@@ -407,8 +408,35 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     return true;
 }
 
-void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
+/** The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames. */
+static const list_row_t *get_rows (int first, int last, int count, int selected, list_get_row_t get_row, void *arg) {
     static list_row_t rows[LIST_WINDOW_ROWS];
+    static int kept[LIST_WINDOW_ROWS];      // The index plus one
+    static struct { list_get_row_t get_row; void *arg; int count; } of;
+    static uint32_t frame = 0;
+    frame++;
+    bool keeps = fabsf(scroll.speed) > 20.0f && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    of.get_row = get_row;
+    of.arg = arg;
+    of.count = count;
+    for (int i = first; i <= last; i++) {
+        list_row_t *row = &rows[i % LIST_WINDOW_ROWS];
+        if (keeps && kept[i % LIST_WINDOW_ROWS] == i + 1 && i != selected && (i + frame) % ROW_TEXT_FRAMES != 0) {
+            continue;
+        }
+        kept[i % LIST_WINDOW_ROWS] = i + 1;
+        row->text[0] = row->note[0] = row->detail[0] = '\0';
+        row->style = STL_DEFAULT;
+        row->detail_style = STL_GRAY;
+        row->bar = 0;
+        row->game = -1;
+        row->is_folder = false;
+        get_row(arg, i, row);
+    }
+    return rows;
+}
+
+void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
     const look_t *look = look_active;
     const box_t *list = &look->list;
     if (count <= 0) {
@@ -421,17 +449,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
 
     int first, last;
     list_window_get(from, height, list->h, count, selected, &first, &last);
-    for (int i = first; i <= last; i++) {
-        list_row_t *row = &rows[i - first];
-        row->text[0] = row->note[0] = row->detail[0] = '\0';
-        row->style = STL_DEFAULT;
-        row->detail_style = STL_GRAY;
-        row->bar = 0;
-        row->game = -1;
-        row->is_folder = false;
-        get_row(arg, i, row);
-    }
-    const list_row_t *now = &rows[selected - first];
+    const list_row_t *rows = get_rows(first, last, count, selected, get_row, arg);
+    const list_row_t *now = &rows[selected % LIST_WINDOW_ROWS];
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
     last_selected = selected;
@@ -470,7 +489,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             continue;
         }
         int index = i <= last ? i : selected;
-        const list_row_t *text = &rows[index - first];
+        const list_row_t *text = &rows[index % LIST_WINDOW_ROWS];
         bool on = index == selected;
         float away = on ? 0.0f : fmaxf(-1.0f, fminf(1.0f, index - (bar.value / height)));
         float y = (index * height) - from + (away * (look->row_spread + (grow / 2)));
