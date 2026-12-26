@@ -32,7 +32,7 @@
 #define BAR_HEIGHT              (FONT_HEIGHT + 4)
 
 #define COLOR_BACKGROUND        (0x081020FF)
-#define COLOR_SELECTED          (0x3B7CF5FF)
+#define COLOR_SELECTED          (0x2F66D0FF)
 #define COLOR_FRAME             (0xD0D0DCFF)
 #define COLOR_TEXT              (0xFFFFFFFF)
 
