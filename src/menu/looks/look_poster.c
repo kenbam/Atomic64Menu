@@ -17,7 +17,7 @@
 #include "utils/utils.h"
 
 enum { BODY, NARROW, TITLE, LARGE };
-enum { QUIET_ON_BRIGHT = STL_DARK + 1, STYLES };
+enum { QUIET_ON_BRIGHT = STL_DARK + 1, QUIET_ON_COLOR, STYLES };
 enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
@@ -273,7 +273,7 @@ static int ink (int color, float x, float y) {
     switch (color) {
         case AUTO: return bright ? STL_DARK : STL_DEFAULT;
         case AUTO_FACT: return bright ? STL_DARK : yellow_can_be_read(x, y) ? STL_YELLOW : STL_DEFAULT;
-        case AUTO_QUIET: return bright ? QUIET_ON_BRIGHT : STL_GRAY;
+        case AUTO_QUIET: return bright ? QUIET_ON_BRIGHT : is_on_black(x, y) ? STL_GRAY : QUIET_ON_COLOR;
         default: return bright ? STL_DEFAULT : STL_DARK;
     }
 }
@@ -744,7 +744,7 @@ const look_t look_poster = {
     .colors = {
         [STL_DEFAULT] = { 255, 255, 255, 255 }, [STL_GREEN] = { 120, 232, 120, 255 }, [STL_BLUE] = { 150, 216, 255, 255 },
         [STL_YELLOW] = { 255, 212, 48, 255 }, [STL_ORANGE] = { 255, 160, 56, 255 }, [STL_RED] = { 255, 112, 96, 255 },
-        [STL_GRAY] = { 208, 202, 212, 255 }, [STL_DARK] = { 16, 8, 16, 255 }, [QUIET_ON_BRIGHT] = { 64, 48, 48, 255 },
+        [STL_GRAY] = { 208, 202, 212, 255 }, [STL_DARK] = { 16, 8, 16, 255 }, [QUIET_ON_BRIGHT] = { 64, 48, 48, 255 }, [QUIET_ON_COLOR] = { 220, 215, 223, 255 },
     },
     .color_count = STYLES,
     .images = { "letters" },
