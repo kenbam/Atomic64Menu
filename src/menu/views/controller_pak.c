@@ -179,6 +179,7 @@ static void run (menu_t *menu, task_t task) {
     char path[PAK_BACKUP_PATH_LENGTH];
     pak_err_t err;
     const char *done;
+    menu->browser.reload = true;    // Backups are new files
 
     if (task == TASK_BACKUP) {
         err = pak_backup_create(port, menu->current_time, path, pak_ui_progress);

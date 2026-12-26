@@ -153,6 +153,7 @@ static void command_receive_file (menu_t *menu) {
     }
     rom_info_forget_missing();
     disk_library_forget();
+    menu->browser.reload = true;
 
     if (usb_comm_get_char() != '\0') {
         return usb_comm_send_error("Invalid token at the end of data stream\n");

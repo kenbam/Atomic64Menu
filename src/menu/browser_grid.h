@@ -17,15 +17,16 @@
 #include "ui_components.h"
 
 /**
- * @brief Prepare visible grid tiles for the current frame.
+ * @brief Load covers for about 10 ms.
  *
- * Resolves boxart thumbnails for the current page, then the next one, for
- * about 10 ms per call.
+ * The page on the screen comes first, then the next one in the direction of
+ * the last movement.
  *
  * @param menu        Pointer to the menu structure.
  * @param defer_work  If true, skip SD I/O this frame.
+ * @return true if there is more to load
  */
-void browser_grid_prepare(menu_t *menu, bool defer_work);
+bool browser_grid_prepare(menu_t *menu, bool defer_work);
 
 /**
  * @brief Draw the grid view.
@@ -63,13 +64,14 @@ bool browser_grid_is_enabled(menu_t *menu);
 /** @brief Switch between grid and list. Saves the choice, unless the playlist asked for one of them. */
 void browser_grid_toggle(menu_t *menu);
 
-/**
- * @brief Clear all grid state (thumbnail slots, meta index).
- *
- * Called when the browser list changes, on directory navigation,
- * or when the view mode is toggled.
- */
+/** @brief Let the cover of the selected game move to its page. Call it before that page opens. */
+void browser_grid_leave_to_game(menu_t *menu);
+
+/** @brief Free all covers. */
 void browser_grid_clear(void);
+
+/** @brief Free the covers of one list. Call it before the list is freed or sorted. */
+void browser_grid_forget(const entry_t *list);
 
 /**
  * @brief Format an entry name for grid display.

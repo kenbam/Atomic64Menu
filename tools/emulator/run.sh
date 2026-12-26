@@ -10,7 +10,7 @@ cp "$script" "$out/script.txt"
 cp "$rom" "$out/menu.n64"
 export RIG_SCRIPT=$out/script.txt RIG_OUT=$out MESA_SHADER_CACHE_DIR=$rig/shcache LP_NUM_THREADS=${RIG_RENDER_THREADS:-8}
 export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11
-VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1); export VK_ICD_FILENAMES
+VK_ICD_FILENAMES=${RIG_VULKAN:-$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)}; export VK_ICD_FILENAMES
 for setting in "$@"; do export "${setting?}"; done
 unset WAYLAND_DISPLAY PULSE_SERVER
 status=0

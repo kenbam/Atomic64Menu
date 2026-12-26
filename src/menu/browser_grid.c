@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,18 +23,24 @@
 /* ======================================================================== */
 
 typedef struct {
+    const entry_t *list;        /**< NULL when free */
     int entry_index;
     surface_t *cover;           /**< From the cover pack. Without one, `boxart` finds the image. */
     component_boxart_t *boxart;
     uint32_t last_used_frame;
 } grid_thumb_slot_t;
 
-#define GRID_THUMB_SLOTS   24 /* this page and the next */
+#define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
+#define GRID_SLOTS_4MB     24
 #define GRID_PREPARE_US    10000
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
-static entry_t *grid_slots_list = NULL;
 static uint32_t grid_frame_counter = 0;
+static component_rect_t selected_area;      // Of the cover, where it was drawn last
+
+static int grid_slot_count(void) {
+    return is_memory_expanded() ? GRID_THUMB_SLOTS : GRID_SLOTS_4MB;
+}
 
 /* ======================================================================== */
 /* Per-entry ROM header meta cache (game_code + title for boxart lookup)     */
@@ -76,20 +83,13 @@ static void grid_slot_free(grid_thumb_slot_t *slot) {
     if (slot->boxart) {
         ui_components_boxart_free(slot->boxart);
     }
-    *slot = (grid_thumb_slot_t) { .entry_index = -1 };
+    *slot = (grid_thumb_slot_t) { 0 };
 }
 
-static void grid_slots_clear(void) {
+/** The covers of a list stay when another one is shown, for the way back. */
+static int grid_slot_find(const entry_t *list, int entry_index) {
     for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        grid_slot_free(&grid_slots[i]);
-    }
-    grid_slots_list = NULL;
-    grid_frame_counter = 0;
-}
-
-static int grid_slot_find(int entry_index) {
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        if (grid_slots[i].entry_index == entry_index) {
+        if (grid_slots[i].list == list && grid_slots[i].entry_index == entry_index) {
             return i;
         }
     }
@@ -99,8 +99,8 @@ static int grid_slot_find(int entry_index) {
 static int grid_slot_alloc(void) {
     int best = -1;
     uint32_t best_frame = UINT32_MAX;
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
-        if (grid_slots[i].entry_index < 0) {
+    for (int i = 0; i < grid_slot_count(); i++) {
+        if (!grid_slots[i].list) {
             return i;
         }
         if (grid_slots[i].last_used_frame < best_frame) {
@@ -181,6 +181,7 @@ static void grid_slot_resolve(menu_t *menu, int entry_index) {
     if (si < 0) {
         return;
     }
+    grid_slots[si].list = menu->browser.list;
     grid_slots[si].entry_index = entry_index;
     grid_slots[si].last_used_frame = grid_frame_counter;
 
@@ -253,12 +254,52 @@ void browser_grid_toggle(menu_t *menu) {
 
 void browser_grid_set_playlist_mode(int mode) {
     playlist_mode = mode;
-    browser_grid_clear();
 }
 
 void browser_grid_clear(void) {
-    grid_slots_clear();
+    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
+        grid_slot_free(&grid_slots[i]);
+    }
     grid_meta_index_clear();
+}
+
+void browser_grid_forget(const entry_t *list) {
+    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
+        if (list && grid_slots[i].list == list) {
+            grid_slot_free(&grid_slots[i]);
+        }
+    }
+    if (grid_meta_index_list == list) {
+        grid_meta_index_clear();
+    }
+}
+
+/** Get the cover of an entry and where it goes in its tile. Returns NULL if there is none, or not yet. */
+static surface_t *get_image(const grid_thumb_slot_t *slot, component_rect_t *area) {
+    surface_t *image = !slot ? NULL : slot->cover ? slot->cover : slot->boxart ? slot->boxart->image : NULL;
+    if (!image) {
+        return NULL;
+    }
+    float scale = 1.0f;
+    if (!slot->cover) {
+        scale = fminf(area->width / image->width, area->height / image->height);
+    }
+    int width = image->width * scale;
+    int height = image->height * scale;
+    area->x += ((int)area->width - width) / 2;
+    area->y += ((int)area->height - height) / 2;
+    area->width = width;
+    area->height = height;
+    return image;
+}
+
+void browser_grid_leave_to_game(menu_t *menu) {
+    int si = grid_slot_find(menu->browser.list, menu->browser.selected);
+    component_rect_t area = { 0 };
+    surface_t *image = get_image(si >= 0 ? &grid_slots[si] : NULL, &area);
+    if (image && selected_area.width > 0) {
+        ui_components_cover_move_start(image, selected_area);
+    }
 }
 
 static void draw_frame(int x0, int y0, int x1, int y1, color_t color) {
@@ -352,10 +393,8 @@ void browser_grid_draw(menu_t *menu) {
     int visible = entries - page_start;
     if (visible > page_size) visible = page_size;
 
-    if (grid_slots_list != menu->browser.list) {
-        grid_slots_clear();
-        grid_slots_list = menu->browser.list;
-    }
+    surface_t *moving = NULL;
+    selected_area.width = 0;
 
     for (int i = 0; i < visible; i++) {
         int entry_index = page_start + i;
@@ -365,8 +404,21 @@ void browser_grid_draw(menu_t *menu) {
         int y0 = grid_y + row * (tile_h + gap_y);
         bool is_selected = (entry_index == selected);
 
-        int si = grid_slot_find(entry_index);
+        int si = grid_slot_find(menu->browser.list, entry_index);
         grid_thumb_slot_t *slot = (si >= 0) ? &grid_slots[si] : NULL;
+        component_rect_t area = { x0, y0, tile_w, tile_h };
+        surface_t *image = get_image(slot, &area);
+        bool is_moving = false;
+        if (image && is_selected) {
+            is_moving = ui_components_cover_move_update(&area);
+            selected_area = area;
+        }
+        if (is_moving) {
+            // Only the frame here. The cover is drawn over everything else at the end.
+            moving = image;
+            browser_grid_draw_tile(NULL, NULL, "", x0, y0, tile_w, tile_h, true);
+            continue;
+        }
         char name_buf[64];
         browser_grid_draw_tile(
             slot ? slot->cover : NULL, slot ? slot->boxart : NULL,
@@ -397,58 +449,59 @@ void browser_grid_draw(menu_t *menu) {
         (entries + page_size - 1) / page_size
     );
     rdpq_set_scissor(0, 0, screen_w, screen_h);
+
+    if (moving) {
+        ui_components_image_draw_scaled(moving, selected_area);
+    }
 }
 
-void browser_grid_prepare(menu_t *menu, bool defer_work) {
-    if (!menu || !browser_grid_is_enabled(menu)) {
-        return;
+/** Load the missing covers from `first` to `last`, in that order. Returns false when the time is up. */
+static bool load_covers(menu_t *menu, int first, int last, uint64_t start_us) {
+    int step = (first <= last) ? 1 : -1;
+    for (int i = first; i != last + step; i += step) {
+        if (i < 0 || i >= menu->browser.entries || grid_slot_find(menu->browser.list, i) >= 0) {
+            continue;
+        }
+        if (get_ticks_us() - start_us > GRID_PREPARE_US) {
+            return false;
+        }
+        grid_slot_resolve(menu, i);
+    }
+    return true;
+}
+
+bool browser_grid_prepare(menu_t *menu, bool defer_work) {
+    static int last_selected = 0;
+    static bool backwards = false;
+
+    if (!browser_grid_is_enabled(menu)) {
+        return false;
     }
 
-    const int cols = 4;
-    const int rows = 3;
-    const int page_size = cols * rows;
-    int entries = menu->browser.entries;
+    const int page_size = 12;
     int selected = menu->browser.selected;
-    if (entries <= 0) {
-        return;
+    if (selected != last_selected) {
+        backwards = selected < last_selected;
+        last_selected = selected;
     }
-    if (selected < 0) selected = 0;
-    if (selected >= entries) selected = entries - 1;
-
-    int page_start = (selected / page_size) * page_size;
-    int visible = entries - page_start;
-    if (visible > page_size) visible = page_size;
-    if (visible <= 0) return;
+    int page = (selected / page_size) * page_size;
+    int page_end = page + page_size - 1;
 
     grid_frame_counter++;
-
-    if (grid_slots_list != menu->browser.list) {
-        grid_slots_clear();
-        grid_slots_list = menu->browser.list;
-    }
-
-    for (int i = 0; i < visible; i++) {
-        int si = grid_slot_find(page_start + i);
+    for (int i = page; i <= page_end; i++) {
+        int si = grid_slot_find(menu->browser.list, i);
         if (si >= 0) {
             grid_slots[si].last_used_frame = grid_frame_counter;
         }
     }
-
     if (defer_work) {
-        return;
+        return true;
     }
 
-    // Selected tile first, then the rest of this page, then the next page.
     uint64_t start_us = get_ticks_us();
-    if (grid_slot_find(selected) < 0) {
-        grid_slot_resolve(menu, selected);
+    if (!load_covers(menu, selected, selected, start_us) || !load_covers(menu, page, page_end, start_us)) {
+        return true;
     }
-    for (int ei = page_start; ei < page_start + (2 * page_size) && ei < entries; ei++) {
-        if ((get_ticks_us() - start_us) > GRID_PREPARE_US) {
-            return;
-        }
-        if (grid_slot_find(ei) < 0) {
-            grid_slot_resolve(menu, ei);
-        }
-    }
+    return backwards ? !load_covers(menu, page - 1, page - page_size, start_us)
+        : !load_covers(menu, page_end + 1, page_end + page_size, start_us);
 }

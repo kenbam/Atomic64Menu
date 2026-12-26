@@ -28,9 +28,9 @@
 #define HOMEBREW_DIRECTORY      "homebrew"
 #define NATIVE_SIDECAR          ".nimg"
 
-#define IMAGE_CACHE_SIZE        (16)
+#define IMAGE_CACHE_SIZE        (8)
 #define DIRECTORY_CACHE_SIZE    (32)
-#define LOAD_QUEUE_SIZE         (32)
+#define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
 /** An image shared by the cache and the components. `surface` must stay first. */
 typedef struct {
@@ -58,6 +58,8 @@ static cached_directory_t directory_cache[DIRECTORY_CACHE_SIZE];
 static int directory_cache_next = 0;
 
 static component_boxart_t *load_queue[LOAD_QUEUE_SIZE];
+static FILE *native_file = NULL;            // Of the first in the queue, opened in one poll and read in the next
+static surface_t *native_surface = NULL;
 static int load_queue_count = 0;
 static bool decoding = false;   // The first component in the queue owns the PNG decoder
 
@@ -276,6 +278,34 @@ static void save_thumbnail (void) {
     thumbnail_save_image = NULL;
 }
 
+static void free_native_surface (void) {
+    surface_free(native_surface);
+    free(native_surface);
+    native_surface = NULL;
+}
+
+static bool open_native_image (const char *path) {
+    native_file = native_image_open_sidecar(path, NATIVE_SIDECAR, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface);
+    if (!native_file) {
+        char *thumbnail = thumbnail_path(path);
+        if (thumbnail) {
+            native_file = native_image_open(thumbnail, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface);
+        }
+        free(thumbnail);
+    }
+    return native_file != NULL;
+}
+
+static bool read_native_image (void) {
+    bool ok = native_image_read_pixels(native_file, native_surface, 0, native_surface->height * native_surface->stride);
+    fclose(native_file);
+    native_file = NULL;
+    if (!ok) {
+        free_native_surface();
+    }
+    return ok;
+}
+
 /**
  * @brief Load the next waiting image. Call it between frames, it reads the SD card.
  */
@@ -295,22 +325,22 @@ void ui_components_boxart_poll (void) {
 
     component_boxart_t *b = load_queue[0];
 
-    // The same image may have been queued twice.
-    surface_t *cached = image_cache_get(b->path);
-    if (cached) {
-        finish_first(NULL)->image = cached;
-        return;
-    }
-
-    surface_t *surface = native_image_load_sidecar_rgba16(b->path, NATIVE_SIDECAR, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX);
-    if (!surface) {
-        char *thumbnail = thumbnail_path(b->path);
-        surface = thumbnail ? native_image_load_rgba16_file(thumbnail, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX) : NULL;
-        free(thumbnail);
-    }
-    if (surface) {
-        finish_first(surface);
-        return;
+    if (native_file) {
+        if (read_native_image()) {
+            finish_first(native_surface);
+            native_surface = NULL;
+            return;
+        }
+    } else {
+        // The same image may have been queued twice.
+        surface_t *cached = image_cache_get(b->path);
+        if (cached) {
+            finish_first(NULL)->image = cached;
+            return;
+        }
+        if (open_native_image(b->path)) {
+            return;
+        }
     }
 
     png_err_t err = png_decoder_start(b->path, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, png_callback, NULL);
@@ -387,6 +417,11 @@ void ui_components_boxart_free (component_boxart_t *b) {
             decoding = false;
             png_decoder_abort();
         }
+        if (i == 0 && native_file) {
+            fclose(native_file);
+            native_file = NULL;
+            free_native_surface();
+        }
         load_queue_count--;
         memmove(&load_queue[i], &load_queue[i + 1], (load_queue_count - i) * sizeof(load_queue[0]));
     }
@@ -394,6 +429,18 @@ void ui_components_boxart_free (component_boxart_t *b) {
     image_release(b->image);
     free(b->path);
     free(b);
+}
+
+component_rect_t ui_components_boxart_get_cover_area (const surface_t *cover) {
+    component_rect_t area = { BOXART_X, BOXART_Y, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX };
+    if (cover->width > cover->height) {
+        area.height = (cover->height * BOXART_WIDTH_MAX) / cover->width;
+    } else {
+        area.x = BOXART_X_JP;
+        area.y = BOXART_Y_JP;
+        area.width = (cover->width * BOXART_HEIGHT_MAX) / cover->height;
+    }
+    return area;
 }
 
 /**

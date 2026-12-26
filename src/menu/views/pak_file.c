@@ -165,6 +165,7 @@ static void run (menu_t *menu) {
         .header = reader->header,
         .reason = "before restore",
     };
+    menu->browser.reload = true;    // The backup is a new file
     pak_err_t err = pak_change_apply(reader->port, &change, menu->current_time, path, pak_ui_progress);
     if (err != PAK_OK) {
         sound_play_effect(SFX_ERROR);

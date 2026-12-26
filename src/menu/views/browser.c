@@ -25,11 +25,14 @@
 #include "pak_file.h"
 #include "views.h"
 #include "../browser_grid.h"
+#include "../browser_history.h"
 #include "../browser_search.h"
 #include "../menu_paths.h"
 #include "../sound.h"
+#include "../ui_clock.h"
 
 #define BROWSER_MAX_ENTRIES 16384
+#define PREPARE_PAGE_TICKS  6       // Of the UI clock, that a game has to stay selected. Not between quick presses.
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
@@ -488,7 +491,7 @@ static void browser_apply_sort (menu_t *menu) {
             break;
     }
 
-    browser_grid_clear();
+    browser_grid_forget(menu->browser.list);
 
     if (selected_name == NULL) {
         return;
@@ -732,21 +735,21 @@ static int browser_pick_random_index(menu_t *menu) {
     return next;
 }
 
-static void browser_list_free (menu_t *menu) {
-    browser_grid_clear();
+static browser_screen_t browser_get_screen (menu_t *menu) {
+    return (browser_screen_t) {
+        .list = menu->browser.list,
+        .entries = menu->browser.entries,
+        .selected = menu->browser.selected,
+        .sort_mode = menu->browser.sort_mode,
+    };
+}
 
+static void browser_list_reset (menu_t *menu) {
     if (menu->browser.archive) {
         mz_zip_reader_end(&menu->browser.zip);
     }
     menu->browser.archive = false;
     menu->browser.playlist = false;
-
-    for (int i = menu->browser.entries - 1; i >= 0; i--) {
-        free(menu->browser.list[i].name);
-        free(menu->browser.list[i].path);
-    }
-
-    free(menu->browser.list);
 
     menu->browser.list = NULL;
     menu->browser.entries = 0;
@@ -755,11 +758,45 @@ static void browser_list_free (menu_t *menu) {
     browser_search_reset_state();
 }
 
+static void browser_list_free (menu_t *menu) {
+    browser_screen_t screen = browser_get_screen(menu);
+    browser_screen_free(&screen);
+    browser_list_reset(menu);
+}
+
+/** Put the list of a folder aside for browser_list_restore. Playlists and archives are freed. */
+static void browser_list_leave (menu_t *menu, path_t *directory) {
+    if (menu->browser.playlist || menu->browser.archive || menu->browser.entries == 0) {
+        browser_list_free(menu);
+        return;
+    }
+    browser_history_put(path_get(directory), browser_get_screen(menu));
+    browser_list_reset(menu);
+}
+
+/** Show the current directory without reading the card. Returns false if its list was not kept. */
+static bool browser_list_restore (menu_t *menu) {
+    browser_screen_t screen;
+    if (!browser_history_take(path_get(menu->browser.directory), &screen)) {
+        return false;
+    }
+    browser_list_free(menu);
+    menu->browser.list = screen.list;
+    menu->browser.entries = screen.entries;
+    menu->browser.selected = screen.selected;
+    menu->browser.entry = &screen.list[screen.selected];
+    if (screen.sort_mode != menu->browser.sort_mode) {
+        browser_apply_sort(menu);
+    }
+    return true;
+}
+
 void view_browser_deinit (menu_t *menu) {
     if (!menu) {
         return;
     }
     browser_list_free(menu);
+    browser_history_clear();
     smart_scan_cancel();
     smart_results_clear();
 }
@@ -2042,7 +2079,7 @@ static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, sm
  *
  * The current list stays in place unless the file was read and parsed.
  */
-static bool load_playlist (menu_t *menu) {
+static bool load_playlist (menu_t *menu, path_t *previous_directory) {
     [[maybe_unused]] uint64_t start_us = get_ticks_us();
     const char *playlist_path = path_get(menu->browser.directory);
 
@@ -2070,7 +2107,7 @@ static bool load_playlist (menu_t *menu) {
         }
     }
 
-    browser_list_free(menu);
+    browser_list_leave(menu, previous_directory);
     menu->browser.playlist = true;
 
     int capacity = 0;
@@ -2109,11 +2146,7 @@ static bool load_playlist (menu_t *menu) {
     return false;
 }
 
-static bool load_directory (menu_t *menu) {
-    int result;
-    dir_t info;
-    int directory_capacity = 0;
-
+static void close_playlist (menu_t *menu) {
     if (menu->browser.playlist) {
         // Playlists open in their own order, folders go back to the saved one.
         menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
@@ -2121,7 +2154,14 @@ static bool load_directory (menu_t *menu) {
     if (menu->browser.playlist || playlist_override.active) {
         browser_restore_playlist_overrides(menu);
     }
+}
 
+static bool load_directory (menu_t *menu) {
+    int result;
+    dir_t info;
+    int directory_capacity = 0;
+
+    close_playlist(menu);
     browser_list_free(menu);
 
     path_t *path = path_clone(menu->browser.directory);
@@ -2244,6 +2284,9 @@ static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len)
 }
 
 static bool reload_directory (menu_t *menu) {
+    browser_history_clear();
+    view_load_rom_forget(menu);
+
     if (menu->browser.playlist || menu->browser.archive) {
         // The path is a file here, listing it as a folder fails.
         return false;
@@ -2272,8 +2315,12 @@ static bool push_directory (menu_t *menu, char *directory, bool archive) {
     path_t *previous_directory = path_clone(menu->browser.directory);
 
     path_push(menu->browser.directory, directory);
+    browser_list_leave(menu, previous_directory);
 
-    if (archive ? load_archive(menu) : load_directory(menu)) {
+    if (!archive && browser_list_restore(menu)) {
+        menu->browser.selected = 0;
+        menu->browser.entry = &menu->browser.list[0];
+    } else if (archive ? load_archive(menu) : load_directory(menu)) {
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
         return true;
@@ -2288,7 +2335,13 @@ static bool pop_directory (menu_t *menu) {
     path_t *previous_directory = path_clone(menu->browser.directory);
 
     path_pop(menu->browser.directory);
+    close_playlist(menu);
+    browser_list_leave(menu, previous_directory);
 
+    if (browser_list_restore(menu)) {
+        path_free(previous_directory);
+        return false;
+    }
     if (load_directory(menu)) {
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
@@ -2346,6 +2399,7 @@ static bool select_file (menu_t *menu, path_t *file) {
         return true;
     }
 
+    browser_history_clear();
     path_free(menu->browser.directory);
     menu->browser.directory = path_clone(target_file);
     path_pop(menu->browser.directory);
@@ -2383,7 +2437,7 @@ static bool push_playlist (menu_t *menu, char *playlist) {
 
     path_push(menu->browser.directory, playlist);
 
-    if (load_playlist(menu)) {
+    if (load_playlist(menu, previous_directory)) {
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
         return true;
@@ -2574,6 +2628,38 @@ static component_context_menu_t settings_context_menu = {
     }
 };
 
+static bool grid_busy = false;
+
+/** Load the page of the selected game a bit per frame, so that it opens at once. */
+static void prepare_page (menu_t *menu) {
+    static const entry_t *selected = NULL;
+    static uint32_t selected_at = 0;
+
+    if (menu->next_mode != MENU_MODE_BROWSER) {
+        if (menu->next_mode != MENU_MODE_LOAD_ROM) {
+            view_load_rom_forget(menu);
+        }
+        return;
+    }
+
+    const entry_t *entry = menu->browser.entry;
+    if (entry != selected) {
+        view_load_rom_forget(menu);
+        selected = entry;
+        selected_at = ui_clock_ticks();
+    }
+    if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
+        || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
+        return;
+    }
+
+    char *path = browser_entry_path(menu, menu->browser.selected);
+    if (path) {
+        view_load_rom_prepare(menu, path);
+        free(path);
+    }
+}
+
 static void process (menu_t *menu) {
     component_context_menu_t *active_context_menu = &entry_context_menu;
     if (menu->browser.archive) {
@@ -2646,6 +2732,7 @@ static void process (menu_t *menu) {
                 menu->browser.selected = menu->browser.entries - 1;
             }
             sound_play_effect(SFX_CURSOR);
+            ui_components_cover_move_stop();
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
@@ -2668,7 +2755,7 @@ static void process (menu_t *menu) {
     }
 
     // Let the playlist background have the PNG decoder before the thumbnails queue up.
-    browser_grid_prepare(menu, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
+    grid_busy = browser_grid_prepare(menu, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
 
     // Fail-safe: in empty directories/playlists, allow A or B to go up one level.
     if (menu->browser.entries == 0 &&
@@ -2728,6 +2815,9 @@ static void process (menu_t *menu) {
                 menu->load.rom_path = NULL;
                 menu->load.back_mode = MENU_MODE_BROWSER;
                 menu->next_mode = MENU_MODE_LOAD_ROM;
+                if (use_grid) {
+                    browser_grid_leave_to_game(menu);
+                }
                 break;
             case ENTRY_TYPE_ROM_CHEAT:
                 menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_CHEAT.
@@ -2895,6 +2985,7 @@ void view_browser_init (menu_t *menu) {
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&playlist_context_menu);
         ui_components_context_menu_init(&settings_context_menu);
+        browser_history_clear();
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
@@ -2945,4 +3036,5 @@ void view_browser_display (menu_t *menu, surface_t *display) {
 
     draw(menu, display);
     browser_apply_playlist_overrides_deferred(menu);
+    prepare_page(menu);
 }
