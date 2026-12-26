@@ -528,6 +528,9 @@ component_rect_t look_get_grid_place (int column, int row, int width, int height
 }
 
 void look_draw_grid_tile (const look_grid_tile_t *tile, bool over) {
+    if (over && tile->is_selected && tile->image && !tile->is_folder) {
+        look_learn_color(tile->game, tile->image);
+    }
     look_active->grid_tile(tile, over);
 }
 

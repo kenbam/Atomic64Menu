@@ -124,6 +124,8 @@ void look_draw_tabs (const char **names, int count, int selected);
 void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
+/** @brief Returns false if the look has nothing for it. */
+bool look_draw_scrollbar (area_t bar, area_t knob);
 bool look_has_selection (void);         /**< Or rows are marked with a plain color */
 #define LOOK_KEYS_HEIGHT    (20)
 /** @brief Draw the controls of a dialog, "A: Delete   B: Cancel", in the middle of `width`. Returns how wide they are. */
@@ -144,6 +146,8 @@ typedef struct {
     const char *kind;           /**< Of a game without a cover: "NES" */
     component_rect_t place;     /**< Of the tile */
     component_rect_t cover;     /**< Without a width if there is none. A folder has four of them in one picture. */
+    const surface_t *image;     /**< Of the cover */
+    int game;                   /**< Of the selected one: in the library, or -1 */
     bool is_folder, is_selected, is_loading;
 } look_grid_tile_t;
 

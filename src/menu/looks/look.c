@@ -498,6 +498,14 @@ void look_draw_dialog (area_t area) {
     is_error = false;
 }
 
+bool look_draw_scrollbar (area_t bar, area_t knob) {
+    if (!look_active || !look_active->scrollbar) {
+        return false;
+    }
+    look_active->scrollbar(bar, knob);
+    return true;
+}
+
 bool look_has_selection (void) {
     return look_active && look_active->selection;
 }

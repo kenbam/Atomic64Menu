@@ -260,9 +260,7 @@ void look_poll (menu_t *menu) {
         if (covers[i].image && !covers[i].ready) {
             cover_pack_wait(covers[i].image);
             covers[i].ready = true;
-            if (colors && !colors[covers[i].game]) {
-                colors[covers[i].game] = color_to_packed16(find_color(covers[i].image));
-            }
+            look_learn_color(covers[i].game, covers[i].image);
         }
     }
     if (wanted >= 0 && !is_waiting) {
@@ -294,6 +292,12 @@ void look_covers_trim (void) {
             browser_grid_cover_free(covers[i].image);
             covers[i] = (cover_t) { 0 };
         }
+    }
+}
+
+void look_learn_color (int game, const surface_t *cover) {
+    if (colors && game >= 0 && game < color_count && !colors[game]) {
+        colors[game] = color_to_packed16(find_color(cover));
     }
 }
 

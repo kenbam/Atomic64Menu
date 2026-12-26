@@ -107,6 +107,7 @@ typedef struct {
     /** Of a list of games. With row_ground it is kept as a picture, which is only made again when the text, game, bar, is_favorite, is_folder,
         color or cover changes. So it may not depend on anything else, like the time. */
     void (*row) (look_row_t *row);
+    void (*scrollbar) (area_t bar, area_t knob);            /**< Default: two rectangles in the colors of the palette */
     void (*selection) (area_t area, float speed);           /**< Bar of the selected row, also in pop-ups */
     void (*key) (area_t area, color_t color, bool round);   /**< A button of the controller. White text follows. */
     void (*button) (area_t area, bool selected);            /**< On the page of a game */
