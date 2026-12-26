@@ -34,4 +34,4 @@ This needs the file `menu/library.idx`, see [lists, search and Discover](./31_fi
 ## When the screensaver runs
 Any button ends it and does nothing else. In Attract Mode, `A` opens the game on the screen, and left and right show another one.
 
-Every third game of Attract Mode can arrive in a plain box with a clue: which game is this? The box shows its cover after some seconds, or when you press `A`. A second `A` opens the game.
+Every third game of Attract Mode can arrive in a plain box with a clue: which game is this? The box shows its cover after some seconds, or when you press `A`, and says for how long you have played the game. A second `A` opens the game.
