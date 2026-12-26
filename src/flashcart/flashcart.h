@@ -161,6 +161,9 @@ bool flashcart_has_firmware_version (void);
  */
 flashcart_firmware_version_t flashcart_get_firmware_version (void);
 
+/** If the cartridge memory belongs to a game now, so that nothing else may be written there. */
+bool flashcart_is_memory_reserved (void);
+
 /**
  * @brief Load a ROM onto the flashcart.
  * 
