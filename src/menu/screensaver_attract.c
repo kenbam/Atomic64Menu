@@ -96,6 +96,7 @@ static void free_game(void) {
         rdpq_paragraph_free(game.text);
     }
     if (game.cover) {
+        cover_pack_wait(game.cover);
         // The RDP may still draw from it.
         rdpq_call_deferred(free_cover, game.cover);
     }
@@ -419,6 +420,7 @@ static void draw_box(const placement_t *at, float width, float height, const sur
 static void draw_game(void) {
     const surface_t *cover = get_cover();
     if (cover && !game.color_known) {
+        cover_pack_wait(cover);
         game.color = get_edge_color(cover);
         game.color_known = true;
     }
