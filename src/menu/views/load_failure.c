@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "flashcart/flashcart.h"
 #include "../look.h"
 #include "../sound.h"
 #include "load_failure.h"
@@ -26,6 +27,7 @@ void load_failure_show (const char *message, bool can_retry) {
     shown = true;
     retry = can_retry;
     tries++;
+    flashcart_launch_failed();
     sound_play_effect(SFX_ERROR);
 }
 

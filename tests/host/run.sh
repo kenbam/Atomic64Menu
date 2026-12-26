@@ -21,6 +21,13 @@ gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefin
 "$out/test_read_to_cart"
 echo "ok test_read_to_cart"
 
+gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -iquote src -I tests/host/background -I "$out" -o "$out/test_background" tests/host/background/test_background.c \
+    -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
+"$out/test_background"
+echo "ok test_background"
+
 # The menu never formats a card, but the test does.
 mkdir "$out/format"
 cp -r "$out/fatfs/" "$out/format/fatfs"

@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 
 #include "disk_info.h"
+#include "sound.h"
 #include "utils/fs.h"
 
 #define SECTORS_PER_BLOCK                   (85)
@@ -33,7 +34,7 @@
 #define REGION_ID_JAPANESE                  (0xE848D316)
 #define REGION_ID_USA                       (0x2263EE56)
 
-#define GET_U32(b)                          (((b)[0] << 24) | ((b)[1] << 16) | ((b)[2] << 8) | (b)[3])
+#define GET_U32(b)                          (((uint32_t)(b)[0] << 24) | ((b)[1] << 16) | ((b)[2] << 8) | (b)[3])
 
 static const int tracks_per_zone[DISK_ZONES] = {
     158, 158, 149, 149, 149, 149, 149, 114, 158, 158, 149, 149, 149, 149, 149, 114
@@ -63,6 +64,7 @@ static bool load_system_area_lba (FILE *f, int lba, uint8_t *buffer) {
     if (fread(buffer, SYSTEM_AREA_LBA_LENGTH, 1, f) != 1) {
         return true;
     }
+    sound_poll_if_low();    // Up to ten of these follow each other
     return false;
 }
 
@@ -261,43 +263,120 @@ static bool read_sector (FILE *f, int lba, uint8_t *buffer) {
     return fseek(f, SYSTEM_AREA_LBA_LENGTH * lba, SEEK_SET) == 0 && fread(buffer, FS_SECTOR_SIZE, 1, f) == 1;
 }
 
-disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info) {
+static void label_finish (disk_label_t *label, disk_err_t err) {
+    if (label->file) {
+        fclose(label->file);
+        label->file = NULL;
+    }
+    label->err = err;
+}
+
+void disk_label_open (disk_label_t *label, path_t *path) {
+    memset(label, 0, sizeof(*label));
+    label->file = open_image(path, &label->err);
+}
+
+void disk_label_close (disk_label_t *label) {
+    label_finish(label, label->err);
+}
+
+/** Look at the start of a copy, which takes one short read. */
+static disk_err_t check_first_sectors (disk_label_t *label) {
     // Retail disks have a copy in the first one, development disks in the second.
     static const int lbas[] = { 0, 2 };
     uint8_t buffer[FS_SECTOR_SIZE] __attribute__((aligned(16)));
-    disk_err_t err;
+    disk_info_t *disk = &label->disk;
 
-    memset(disk_info, 0, sizeof(*disk_info));
-    FILE *f = open_image(path, &err);
-    if (!f) {
-        return err;
+    if (!read_sector(label->file, label->found ? disk_id_lbas[1] : lbas[label->copy], buffer)) {
+        return DISK_ERR_IO;
     }
-
-    bool found = false;
-    for (int i = 0; i < 2 && !found; i++) {
-        int sector_length;
-        if (!read_sector(f, lbas[i], buffer)) {
-            err = DISK_ERR_IO;
-            break;
+    if (label->found) {
+        label->checked = true;
+        if (memcmp(buffer, &buffer[SYSTEM_AREA_SECTOR_LENGTH], SYSTEM_AREA_SECTOR_LENGTH) == 0) {
+            memcpy(disk->id, buffer, sizeof(disk->id));
+            disk->version = buffer[4];
+            label->complete = true;
         }
-        found = get_region(buffer, &disk_info->region, &sector_length) && verify_system_data_lba(buffer) &&
-            memcmp(buffer, &buffer[sector_length], sector_length) == 0;
-        disk_info->disk_type = buffer[5] & 0x0F;
+        return DISK_OK;
     }
-    if (found && !read_sector(f, disk_id_lbas[1], buffer)) {
-        err = DISK_ERR_IO;
-    }
-    fclose(f);
-    if (err != DISK_OK) {
-        return err;
-    }
-    if (!found || memcmp(buffer, &buffer[SYSTEM_AREA_SECTOR_LENGTH], SYSTEM_AREA_SECTOR_LENGTH) != 0) {
-        // One of the copies is damaged, so look at all of them.
-        return disk_info_load(path, disk_info);
-    }
-    memcpy(disk_info->id, buffer, sizeof(disk_info->id));
-    disk_info->version = buffer[4];
+    int sector_length;
+    label->found = get_region(buffer, &disk->region, &sector_length) && verify_system_data_lba(buffer) &&
+        memcmp(buffer, &buffer[sector_length], sector_length) == 0;
+    disk->disk_type = buffer[5] & 0x0F;
+    label->checked = !label->found && ++label->copy == 2;
     return DISK_OK;
+}
+
+/**
+ * Look at one copy in full. This gives the same result as disk_info_load(), without looking for all the damaged copies:
+ * the last good one counts there, so this starts with that. Most of the others can be ruled out with one sector.
+ */
+static disk_err_t check_copy (disk_label_t *label) {
+    uint8_t buffer[SYSTEM_AREA_LBA_LENGTH] __attribute__((aligned(16)));
+    disk_info_t *disk = &label->disk;
+
+    if (--label->copy < 0) {
+        return DISK_ERR_INVALID;
+    }
+    if (label->found) {
+        if (load_system_area_lba(label->file, disk_id_lbas[label->copy], buffer)) {
+            return DISK_ERR_IO;
+        }
+        if (verify_system_area_lba(buffer, SYSTEM_AREA_SECTOR_LENGTH)) {
+            memcpy(disk->id, buffer, sizeof(disk->id));
+            disk->version = buffer[4];
+            label->complete = true;
+        }
+        return DISK_OK;
+    }
+
+    int lba = system_data_lbas[label->copy];
+    disk_region_t region;
+    int sector_length;
+    if (!read_sector(label->file, lba, buffer)) {
+        return DISK_ERR_IO;
+    }
+    if (!get_region(buffer, &region, &sector_length) || !verify_system_data_lba(buffer)) {
+        return DISK_OK;
+    }
+    if (load_system_area_lba(label->file, lba, buffer)) {
+        return DISK_ERR_IO;
+    }
+    if (verify_system_area_lba(buffer, sector_length) && set_defect_tracks(buffer, disk)) {
+        disk->region = region;
+        disk->disk_type = (buffer[5] & 0x0F);
+        label->found = true;
+        label->copy = DISK_ID_LBA_COUNT;
+    }
+    return DISK_OK;
+}
+
+bool disk_label_poll (disk_label_t *label) {
+    if (!label->file) {
+        return true;
+    }
+    if (label->checked) {
+        label->err = check_copy(label);
+    } else {
+        label->err = check_first_sectors(label);
+        if (label->checked && !label->complete) {
+            // One of the copies is damaged.
+            label->found = false;
+            label->copy = SYSTEM_DATA_LBA_COUNT;
+        }
+    }
+    if (label->err != DISK_OK || label->complete) {
+        label_finish(label, label->err);
+    }
+    return !label->file;
+}
+
+disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info) {
+    disk_label_t label;
+    disk_label_open(&label, path);
+    while (!disk_label_poll(&label)) {}
+    *disk_info = label.disk;
+    return label.err;
 }
 
 /**

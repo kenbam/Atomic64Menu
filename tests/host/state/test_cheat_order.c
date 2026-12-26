@@ -25,7 +25,7 @@ int main (void) {
         ": 80000013 0001 P1 Always The Bomb ***\n");
     static const char *expected[] = {
         "Rabbits", "infinite lives", "Infinite Lives", "Infinite Health P1", "Infinite Ammo", "Stop Timer", "Infinite Money", "Unlock everything",
-        "Level Select", "2nd star", "10th star", "\"Alien\" trees", "Always 1 Life", "No Health Bar", "Olive Yoshi, sometimes", "P1 Always The Bomb ***", "Zebra Mario",
+        "Level Select", "2nd star", "10th star", "\"Alien\" trees", "Always 1 Life", "No Health Bar", "Olive Yoshi, sometimes", "P1 Always The Bomb", "Zebra Mario",
     };
     cheat_list_t *list = cheat_list_load("a.txt");
     CHECK(list && list->count == 20);

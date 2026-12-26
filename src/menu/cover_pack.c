@@ -15,6 +15,8 @@
 #include <libdragon.h>
 
 #include "cover_pack.h"
+#include "flashcart/background_load.h"
+#include "flashcart/rom_preload.h"
 #include "flashcart/sector_cache.h"
 #include "native_image.h"
 #include "path.h"
@@ -24,6 +26,7 @@
 #define PACK_FILE       "menu/covers.pack"
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
 #define MAX_COVERS      (16384)
+#define MAX_LOAD_SIZE   (24 * 1024 * 1024)      /**< The rest of the cartridge memory is for the next game */
 
 typedef struct {
     uint32_t magic;
@@ -41,6 +44,7 @@ static FILE *file = NULL;
 static cover_t *covers = NULL;
 static uint32_t cover_count = 0;
 static bool opened = false;
+static background_load_t load;                  // The whole file, into cartridge memory
 static const surface_t *last_loaded = NULL;     // Only this one can still be on its way
 
 void cover_pack_open (const char *storage_prefix) {
@@ -69,6 +73,22 @@ void cover_pack_open (const char *storage_prefix) {
         return;
     }
     cover_count = header.count;
+
+    static uint32_t memory = 0;
+    static uint32_t memory_size = 0;
+    if (!memory) {
+        memory_size = MIN(ALIGN(file_get_size(path), KiB(64)), MAX_LOAD_SIZE);
+        memory = background_read_is_available() ? rom_preload_reserve(memory_size) : 0;
+    }
+    if (memory) {
+        background_load_open(&load, path, memory, 0, memory_size, false);
+    }
+}
+
+void cover_pack_poll (void) {
+    if (load.active) {
+        background_load_poll(&load);
+    }
 }
 
 static int compare_keys (const void *a, const void *b) {
@@ -77,8 +97,21 @@ static int compare_keys (const void *a, const void *b) {
     return (key > other) - (key < other);
 }
 
-/** Read pixels from the current position in the file. The last part is a DMA that runs while the menu draws. */
-static bool read_pixels (surface_t *image, size_t size) {
+/** Covers arrive one after the other, so cover_pack_wait() only has to know the last one. */
+static void start_dma (surface_t *image, uintptr_t address, size_t size) {
+    dma_wait();
+    dma_read_raw_async(image->buffer, address, size);
+}
+
+/** Read pixels from the file. The last part is a DMA that runs while the menu draws. */
+static bool read_pixels (surface_t *image, uint32_t offset, size_t size) {
+    if (offset % FS_SECTOR_SIZE == 0 && background_load_has(&load, offset, size)) {
+        start_dma(image, load.address + offset, size);
+        return true;
+    }
+    if (fseek(file, offset, SEEK_SET) != 0) {
+        return false;
+    }
     void *transfer = sector_cache_get_transfer_memory();
     if (!transfer) {
         return native_image_read_pixels(file, image, 0, size);
@@ -86,7 +119,7 @@ static bool read_pixels (surface_t *image, size_t size) {
     if (fread(transfer, 1, size, file) != size) {
         return false;
     }
-    dma_read_raw_async(image->buffer, (uintptr_t)transfer, size);
+    start_dma(image, (uintptr_t)transfer, size);
     return true;
 }
 
@@ -119,7 +152,7 @@ surface_t *cover_pack_load (const char *rom_path) {
     int size = ALIGN(cover->height * stride, FS_SECTOR_SIZE);
     *image = surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
     image->height = cover->height;
-    if (!image->buffer || fseek(file, cover->offset, SEEK_SET) != 0 || !read_pixels(image, size)) {
+    if (!image->buffer || !read_pixels(image, cover->offset, size)) {
         surface_free(image);
         free(image);
         return NULL;
@@ -136,6 +169,7 @@ void cover_pack_wait (const surface_t *cover) {
 }
 
 void cover_pack_close (void) {
+    background_load_forget(&load);
     if (file) {
         fclose(file);
     }

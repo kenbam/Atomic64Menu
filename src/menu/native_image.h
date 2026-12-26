@@ -5,6 +5,11 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+#include "flashcart/async_file.h"
+
+/** Bytes in front of the pixels in the file. */
+#define NATIVE_IMAGE_HEADER_SIZE    (16)
+
 typedef enum {
     NATIVE_IMAGE_OK = 0,
     NATIVE_IMAGE_ERR_INVALID_ARGUMENT,
@@ -28,18 +33,24 @@ typedef enum {
  */
 bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size);
 
-/** @brief Open an image and check its header. Returns the unbuffered file at the first pixel, or NULL. */
-FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height);
+/**
+ * @brief Open an image and check its header.
+ *
+ * @param async As for native_image_open().
+ * @return The unbuffered file, positioned at the first pixel, or NULL.
+ */
+FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async);
 
 /**
  * @brief Open an image, check its header and allocate the surface.
  *
  * @param image Set to the new, still blank image. The caller owns it.
+ * @param async Set up to read the pixels in the background, or NULL.
  * @return The unbuffered file, positioned at the first pixel, or NULL.
  */
-FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **image);
+FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **image, async_file_t *async);
 
-FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image);
+FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image, async_file_t *async);
 
 /** @brief Write an RGBA16 image. A file at `path` is only replaced once the new one is complete. */
 bool native_image_save(const char *path, const surface_t *image);

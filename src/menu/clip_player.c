@@ -15,6 +15,7 @@
 
 #include "canvas.h"
 #include "clip_player.h"
+#include "flashcart/async_file.h"
 #include "sound.h"
 #include "utils/utils.h"
 
@@ -38,22 +39,39 @@ typedef struct {
 
 static FILE *file = NULL;
 static header_t header;
-static uint8_t *chunks[2];  // The RDP may still read the one that was drawn last
+static async_file_t async;
+static uint8_t *chunks[2];
 static int shown;
 static int chunk;           // Number of the one that is shown, or -1
+static int loading;         // Number of the one that goes into the other buffer, or -1
+static int in_use = 0;      // The RDP may still read the other buffer, which was drawn before
 static int frame;           // -1 while the box art has its turn
 static uint32_t start;      // Of the clip, or of the turn of the box art
 static uint32_t turn_ms;
 
-static bool read_chunk (int number) {
-    uint8_t *buffer = chunks[!shown];
-    if (fseek(file, (number + 1) * CHUNK_SIZE, SEEK_SET) != 0 || fread(buffer, CHUNK_SIZE, 1, file) != 1) {
-        return false;
+static void release_buffer (void *arg) {
+    in_use--;
+}
+
+/** Continue to load a chunk into the buffer that isn't shown. */
+static background_read_state_t load_chunk (int number) {
+    if (loading != number) {
+        loading = -1;
+        async_file_cancel(&async);
+        if (in_use > 0 || !async_file_read(&async, (number + 1) * CHUNK_SIZE, chunks[!shown], CHUNK_SIZE)) {
+            return BACKGROUND_READ_RUNNING;
+        }
+        loading = number;
     }
-    data_cache_hit_writeback(buffer, CHUNK_SIZE);
+    return async_file_poll(&async);
+}
+
+static void show_loaded_chunk (void) {
     shown = !shown;
-    chunk = number;
-    return true;
+    chunk = loading;
+    loading = -1;
+    in_use++;
+    canvas_call_deferred(release_buffer, NULL);
 }
 
 void clip_player_open (const char *storage_prefix, uint64_t check_code) {
@@ -67,6 +85,7 @@ void clip_player_open (const char *storage_prefix, uint64_t check_code) {
         return;
     }
     setbuf(file, NULL);
+    async_file_open(&async, file, path);
 
     struct stat info; // A file that was only copied in part has the wrong size
     if (fread(&header, sizeof(header), 1, file) != 1 || header.magic != CLIP_MAGIC
@@ -86,6 +105,7 @@ void clip_player_open (const char *storage_prefix, uint64_t check_code) {
         }
     }
     chunk = -1;
+    loading = -1;
     clip_player_restart();
 }
 
@@ -104,11 +124,18 @@ void clip_player_poll (void) {
     int next = 0;
     if (frame < 0) {
         if (elapsed_ms < turn_ms) {
+            if (chunk != 0) {
+                load_chunk(0);
+            }
             return;
         }
     } else {
         next = (elapsed_ms * header.fps) / 1000;
         if (next == frame) {
+            int following = chunk + 1;
+            if (following * CHUNK_FRAMES < header.frame_count) {
+                load_chunk(following);
+            }
             return;
         }
         if (next >= header.frame_count) {
@@ -122,9 +149,15 @@ void clip_player_poll (void) {
     bool first = frame < 0;
     if (next / CHUNK_FRAMES != chunk) {
         sound_poll_if_low();
-        if (!read_chunk(next / CHUNK_FRAMES)) {
-            clip_player_close();
-            return;
+        switch (load_chunk(next / CHUNK_FRAMES)) {
+            case BACKGROUND_READ_DONE:
+                show_loaded_chunk();
+                break;
+            case BACKGROUND_READ_RUNNING:
+                return;     // Keep showing the last frame
+            default:
+                clip_player_close();
+                return;
         }
     }
     frame = next;
@@ -194,6 +227,7 @@ bool clip_player_get_picture (surface_t *picture, uint16_t **palette) {
 
 void clip_player_close (void) {
     if (file) {
+        async_file_cancel(&async);
         fclose(file);
         file = NULL;
     }

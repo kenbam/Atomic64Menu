@@ -1,42 +1,35 @@
 /**
  * @file image_bands.c
- * @brief A large native image in pieces
+ * @brief A large RGBA16 image in pieces
  * @ingroup menu
  */
 
 #include <stdlib.h>
-#include <libdragon.h>
 
+#include "flashcart/background_read.h"
 #include "image_bands.h"
-#include "native_image.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
-static int count_bands (int height) {
-    return (height + IMAGE_BAND_HEIGHT - 1) / IMAGE_BAND_HEIGHT;
-}
+#define BAND_SIZE_MAX   (BACKGROUND_READ_COPY_SIZE - 1024)  // The first and last sector of a read are not used completely
+#define BAND_SIZE_MIN   (16 * 1024)
 
 void image_bands_free (image_bands_t *image) {
-    for (int i = 0; image && i < count_bands(image->height); i++) {
+    for (int i = 0; image && i < image->count; i++) {
         surface_free(&image->bands[i]);
     }
     free(image);
 }
 
-static image_bands_t *alloc_bands (int width, int height, int keep_free) {
-    heap_stats_t heap;
-    sys_get_heap_stats(&heap);
-    if (heap.total - heap.used < (width * height * 2) + keep_free) {
-        return NULL;
-    }
-    int count = count_bands(height);
+static image_bands_t *alloc_with (int width, int height, int band_height) {
+    int count = (height + band_height - 1) / band_height;
     image_bands_t *image = calloc(1, sizeof(*image) + (count * sizeof(surface_t)));
     if (!image) {
         return NULL;
     }
-    image->width = width;
-    image->height = height;
+    *image = (image_bands_t) { .width = width, .height = height, .count = count, .band_height = band_height };
     for (int i = 0; i < count; i++) {
-        image->bands[i] = surface_alloc(FMT_RGBA16, width, MIN(IMAGE_BAND_HEIGHT, height - (i * IMAGE_BAND_HEIGHT)));
+        image->bands[i] = surface_alloc(FMT_RGBA16, width, MIN(band_height, height - (i * band_height)));
         if (!image->bands[i].buffer) {
             image_bands_free(image);
             return NULL;
@@ -45,23 +38,13 @@ static image_bands_t *alloc_bands (int width, int height, int keep_free) {
     return image;
 }
 
-image_bands_t *image_bands_load (const char *path, int max_width, int max_height, int keep_free) {
-    int width, height;
-    FILE *file = native_image_open_header(path, max_width, max_height, &width, &height);
-    if (!file) {
+image_bands_t *image_bands_alloc (int width, int height, int keep_free) {
+    if (memory_left() < (size_t)((width * height * 2) + keep_free)) {
         return NULL;
     }
-    image_bands_t *image = alloc_bands(width, height, keep_free);
-    native_image_error_t error = image ? NATIVE_IMAGE_OK : NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
-    for (int i = 0; image && i < count_bands(height); i++) {
-        surface_t *band = &image->bands[i];
-        if (!native_image_read_pixels(file, band, 0, band->height * band->stride)) {
-            image_bands_free(image);
-            image = NULL;
-            error = NATIVE_IMAGE_ERR_READ_DATA_FAILED;
-        }
+    image_bands_t *image = NULL;
+    for (int size = BAND_SIZE_MAX; !image && size >= BAND_SIZE_MIN; size /= 2) {
+        image = alloc_with(width, height, size / (width * 2));
     }
-    fclose(file);
-    native_image_set_last_error(error);
     return image;
 }

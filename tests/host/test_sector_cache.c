@@ -21,11 +21,19 @@ static bool fail_writes = false;
 #define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
 
 #define FLASHCART_UTILS_H__
+#define BACKGROUND_LOAD_H__
+#define BACKGROUND_READ_H__
 static void pi_dma_read_data (void *src, void *dst, size_t length) {
     memcpy(dst, src, length);
 }
 
-static void dma_wait (void) {
+static void background_read_make_way (void) {
+}
+
+static void background_load_forget_all (void) {
+}
+
+static void background_load_card_written (LBA_t sector, UINT count) {
 }
 
 static bool is_memory_expanded (void) {

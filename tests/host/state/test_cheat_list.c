@@ -62,7 +62,7 @@ int main (int argc, char **argv) {
         ": 801000XX 0001 Placeholder\r\n"
         "not a code\r\n"
         ": F1012345 0000 Invisible men\r\n"
-        ": 203577BA BAAE Distortion\r\n"
+        ": 203577BA BAAE Distortion **\r\n"
         ": 80123456 0001 All arenas (use lo-res enabler)\r\n"
         ": 8010DD90 0002 Last, without a line end";
     write_file("a.txt", text);

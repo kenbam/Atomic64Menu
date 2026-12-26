@@ -71,6 +71,25 @@ static FRESULT cluster_sector (FIL *fil, FSIZE_t offset, LBA_t *sector) {
     return FR_OK;
 }
 
+FRESULT fatfs_find_sectors (FIL *fil, FSIZE_t offset, UINT size, LBA_t *sector, UINT *length) {
+    uint32_t cluster_size = fil->obj.fs->csize * FS_SECTOR_SIZE;
+    uint32_t skip = offset % cluster_size;
+    LBA_t first = 0, next = 0;
+
+    FRESULT result = cluster_sector(fil, offset - skip, &first);
+    UINT found = cluster_size - skip;
+    while (result == FR_OK && found < size) {
+        result = cluster_sector(fil, offset + found, &next);
+        if (result != FR_OK || next != first + ((skip + found) / FS_SECTOR_SIZE)) {
+            break;
+        }
+        found += cluster_size;
+    }
+    *sector = first + (skip / FS_SECTOR_SIZE);
+    *length = MIN(found, size);
+    return result;
+}
+
 FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
     FATFS *fs = fil->obj.fs;
     uint32_t cluster_size = fs->csize * FS_SECTOR_SIZE;
@@ -95,15 +114,9 @@ FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br) {
                 result = FR_INT_ERR;
             }
         } else {
-            LBA_t first, next;
-            result = cluster_sector(fil, offset, &first);
-            while (result == FR_OK && length + cluster_size <= MIN(left, READ_MAX_SIZE)) {
-                result = cluster_sector(fil, offset + length, &next);
-                if (next != first + (length / FS_SECTOR_SIZE)) {
-                    break;
-                }
-                length += cluster_size;
-            }
+            LBA_t first;
+            UINT whole_clusters = MIN(left, MAX(READ_MAX_SIZE, cluster_size));
+            result = fatfs_find_sectors(fil, offset, whole_clusters - (whole_clusters % cluster_size), &first, &length);
             if (result == FR_OK && disk_read(fs->pdrv, out, first, length / FS_SECTOR_SIZE) != RES_OK) {
                 result = FR_DISK_ERR;
             }
