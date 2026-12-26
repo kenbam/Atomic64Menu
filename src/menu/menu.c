@@ -131,6 +131,9 @@ static void menu_init (boot_params_t *boot_params) {
     rtc_init();
     rspq_init();
     rdpq_init();
+#ifdef RDP_CHECK
+    rdpq_debug_start();
+#endif
     dfs_init(DFS_DEFAULT_LOCATION);
     menu_files_init();
 

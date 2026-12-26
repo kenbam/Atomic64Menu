@@ -1,0 +1,48 @@
+--- a/src/rdpq/rdpq_debug.c	2026-12-26 10:08:06.391610113 -0700
++++ b/src/rdpq/rdpq_debug.c	2026-12-26 10:08:06.494813657 -0700
+@@ -1011,14 +1011,14 @@
+         VALIDATE_WARN(rdp.clip.y1 <= rdp.col.height,
+             "drawing command with scissor rectangle (Y1=%d) outside of color buffer (H=%d)", rdp.clip.y1, rdp.col.height);
+     }
+-    if (rdp.som.cycle_type == 2) {
+-        VALIDATE_CRASH(rdp.clip.x0  == 0,
+-            "drawing command in COPY mode: scissor left bound (%d) must be zero", rdp.clip.x0);
+-    }
+-    if (rdp.som.cycle_type == 3) {
+-        VALIDATE_ERR(rdp.clip.x0 % 4 == 0,
+-            "drawing command in FILL mode: scissor rectangle x0 (%d) must be a multiple of 4", rdp.clip.x0);
+-    }
++}
++
++/** @brief A console draws in copy and fill mode with any scissor, but only what doesn't begin left of it. */
++static void validate_left_edge(int x0) {
++    if (rdp.som.cycle_type == 2)
++        VALIDATE_CRASH(x0 >= rdp.clip.x0, "rectangle in COPY mode begins at %d, left of the scissor (%d)", x0, rdp.clip.x0);
++    if (rdp.som.cycle_type == 3)
++        VALIDATE_ERR(x0 >= rdp.clip.x0, "rectangle in FILL mode begins at %d, left of the scissor (%d)", x0, rdp.clip.x0);
+ }
+ 
+ /** @brief Non-zero if the current CC uses the TEX0 slot aka the first texture in 1cycle mode */
+@@ -1642,12 +1642,13 @@
+         lazy_validate_rendertarget();
+         lazy_validate_rendermode();
+         validate_draw_cmd(false, true, false, false);
++        validate_left_edge(BITS(buf[0], 14, 23));
+         // Compute texture coordinates to validate tile usage
+         int w = (BITS(buf[0], 44, 55) - BITS(buf[0], 12, 23))*FX(2);
+         int h = (BITS(buf[0], 32, 43) - BITS(buf[0],  0, 11))*FX(2);
+         float s0 = BITS(buf[1], 48, 63)*FX(5), t0 = BITS(buf[1], 32, 47)*FX(5);
+         float sw = SBITS(buf[1], 16, 31)*FX(10), tw = SBITS(buf[1],  0, 15)*FX(10);
+-        if (rdp.som.cycle_type == 2) w += 1;    // copy mode has inclusive horizontal bounds
++        if (rdp.som.cycle_type == 2) w += 1, h += 1;    // copy mode has inclusive bounds
+         if (rdp.som.cycle_type == 2) sw /= 4;   // copy mode has 4x horizontal scale
+         validate_use_tile(BITS(buf[0], 24, 26), (float[]){s0, t0, s0+sw*(w-1), t0+tw*(h-1)}, 2);
+         if (rdp.som.cycle_type == 2) {
+@@ -1679,6 +1680,7 @@
+         lazy_validate_rendertarget();
+         lazy_validate_rendermode();
+         validate_draw_cmd(false, false, false, false);
++        validate_left_edge(BITS(buf[0], 14, 23));
+         break;
+     case 0x8 ... 0xF: // Triangles
+         rdp.busy.pipe = true;

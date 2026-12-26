@@ -212,7 +212,23 @@ $(FILESYSTEM_DIR)/attract_a_button.sprite: MKSPRITE_FLAGS+=-f RGBA32
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
+
+# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test
+LIBDRAGON_DIR ?= libdragon
+ifdef RDP_CHECK
+N64_CFLAGS += -DRDP_CHECK
+OBJS += $(BUILD_DIR)/rdpq_debug.o
+endif
+
 DEPS = $(OBJS:.o=.d)
+
+$(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch
+	@mkdir -p $(BUILD_DIR)
+	@patch -s -o $@ $< tools/emulator/rdpq_debug.patch
+
+$(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
+	@echo "    [CC] $<"
+	@$(N64_CC) -c $(N64_CFLAGS) -MMD -w -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/rdpq -I $(LIBDRAGON_DIR)/src/rspq -o $@ $<
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \

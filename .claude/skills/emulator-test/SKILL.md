@@ -106,6 +106,13 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
 It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
 
+The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
+function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in all three looks, with a game started and a `fuzz`.
+libdragon's validator then reads every command, and the log must have no `RDPQ_VALIDATION`. The menu stops at a command that would stop
+the console. For libdragon the scissor has to begin at 0 in copy mode, and at a multiple of 4 in fill mode. `rdpq_debug.patch` replaces both checks,
+because the pixels of a console were right with every scissor from 8 to 23. What was wrong there is a rectangle in fill mode that begins left of
+the scissor, and one in copy mode probably stopped the RDP. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+
 ## Card images
 
 The image is never changed, writes stay in memory. `copy_card.py D: B:/card.img` copies a real card
