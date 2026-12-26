@@ -46,6 +46,9 @@ extern sector_cache_times_t sector_cache_times;
  */
 void sector_cache_on_access (void (*step) (void));
 
+/** @brief Don't call the step of sector_cache_on_access() while this is on. */
+void sector_cache_hold_step (bool hold);
+
 #ifdef FEATURE_PERF_TRACE
 /** @brief Whether tools/console marked the menu, so that it drops all writes and a test can't change the owner's card. */
 bool sector_cache_is_read_only (void);
