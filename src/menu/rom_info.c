@@ -776,7 +776,7 @@ static match_t find_rom_in_database (rom_header_t *rom_header) {
     return *match;
 }
 
-static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
+static rom_cic_type_t find_cic_type (uint8_t *ipl3) {
     switch (cic_detect(ipl3)) {
         case CIC_5101: return ROM_CIC_TYPE_5101;
         case CIC_5167: return ROM_CIC_TYPE_5167;
@@ -793,6 +793,22 @@ static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
         case CIC_8501: return ROM_CIC_TYPE_8501;
         default: return ROM_CIC_TYPE_UNKNOWN;
     }
+}
+
+/** Almost all games share a few boot codes, and finding the type of one takes up to 14 ms. */
+static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
+    static struct { uint64_t hash; rom_cic_type_t type; } known[8];
+    static int count = 0;
+    uint64_t hash = fnv1a64_buf(ipl3, IPL3_LENGTH);
+    for (int i = 0; i < count && i < 8; i++) {
+        if (known[i].hash == hash) {
+            return known[i].type;
+        }
+    }
+    int slot = count++ % 8;
+    known[slot].hash = hash;
+    known[slot].type = find_cic_type(ipl3);
+    return known[slot].type;
 }
 
 static uint32_t fix_boot_address (rom_cic_type_t cic_type, uint32_t boot_address) {
