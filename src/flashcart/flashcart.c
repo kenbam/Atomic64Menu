@@ -14,6 +14,7 @@
 #include "utils/safe_file.h"
 #include "utils/utils.h"
 #include "flashcart.h"
+#include "background_load.h"
 #include "background_read.h"
 #include "flashcart_utils.h"
 #include "rom_preload.h"
@@ -73,11 +74,26 @@ bool flashcart_is_memory_reserved (void) {
     return cart_memory_reserved;
 }
 
+static void use_cart_memory (void) {
+    cart_memory_reserved = false;
+    if (cart_type == CART_SC) {
+        sector_cache_use_cart_memory((void *)SC64_SECTOR_CACHE_ADDRESS);
+        background_read_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
+    }
+}
+
 /** From now on the cartridge memory belongs to the game. What rom_preload loaded stays until something else is written there. */
 static void reserve_cart_memory (void) {
     cart_memory_reserved = true;
     background_read_use_cart_memory(NULL);
     sector_cache_use_cart_memory(NULL);
+}
+
+void flashcart_launch_failed (void) {
+    if (cart_memory_reserved) {
+        background_load_restart_all();
+        use_cart_memory();
+    }
 }
 
 /**
@@ -254,10 +270,7 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
         return FLASHCART_ERR_SD_CARD;
     }
 
-    if (cart_type == CART_SC) {
-        sector_cache_use_cart_memory((void *)SC64_SECTOR_CACHE_ADDRESS);
-        background_read_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
-    }
+    use_cart_memory();
 
     return FLASHCART_OK;
 }

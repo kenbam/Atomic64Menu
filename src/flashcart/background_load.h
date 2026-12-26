@@ -63,6 +63,9 @@ bool background_load_is_from (const background_load_t *load, FIL *fil);
 /** @brief Stop, and treat nothing as loaded. Never waits. */
 void background_load_forget (background_load_t *load);
 
+/** @brief Something else was written to the cartridge memory, so load all of it again. */
+void background_load_restart_all (void);
+
 /** @brief For another card. */
 void background_load_forget_all (void);
 

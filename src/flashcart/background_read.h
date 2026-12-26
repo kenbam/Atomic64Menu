@@ -32,7 +32,7 @@ typedef struct {
     uint32_t size;
 } background_read_t;
 
-/** @brief Allow background reads. `memory` is a PI address with BACKGROUND_READ_COPY_SIZE bytes, or NULL to end the current read and allow no more. */
+/** @brief Allow background reads. `memory` is a PI address with BACKGROUND_READ_COPY_SIZE bytes, or NULL to stop the current read, which is idle then, and allow no more. */
 void background_read_use_cart_memory (void *memory);
 
 bool background_read_is_available (void);

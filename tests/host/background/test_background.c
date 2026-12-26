@@ -257,6 +257,11 @@ static void back_to_menu (void) {
     sector_cache_use_cart_memory((void *)0x13400000);
 }
 
+static void launch_failed (void) {
+    background_load_restart_all();
+    back_to_menu();
+}
+
 static background_load_t pack;
 static uint32_t pack_address;
 
@@ -496,6 +501,51 @@ int main (void) {
     }
     CHECK(background_reads == 0);
     reset_time = 0;
+
+    // A launch while the menu reads, and it fails. The read is done anyway, with and without the memory.
+    async_file_t async;
+    static uint8_t out[64 * 1024] __attribute__((aligned(16)));
+    FILE *art = fmemopen(contents[PACK], PACK_SIZE, "rb");
+    setbuf(art, NULL);
+    for (int again = 0; again < 2; again++) {
+        open_pack();
+        while (pack.done < CLUSTER) {
+            background_load_poll(&pack);
+        }
+        async_file_open(&async, art, PATHS[PACK]);
+        CHECK(async.in_background);
+        while (!async_file_read(&async, 6000, out, sizeof(out))) {}
+        CHECK(async_file_poll(&async) == BACKGROUND_READ_RUNNING);
+        launch(GAME, false);
+        memset((void *)(uintptr_t)pack_address, 0xEE, PACK_SIZE);
+        CHECK(!background_load_has(&pack, 0, 16));
+        if (again) {
+            launch_failed();
+            CHECK(!background_load_has(&pack, 0, 16));
+        }
+        int polls = 0;
+        while (async_file_poll(&async) == BACKGROUND_READ_RUNNING) {
+            CHECK(++polls < 1000);
+        }
+        CHECK(async_file_poll(&async) == BACKGROUND_READ_DONE && (polls > 0) == again);
+        CHECK(memcmp(out, contents[PACK] + 6000, sizeof(out)) == 0);
+        memset(out, 0, sizeof(out));
+        polls = 0;
+        while (!async_file_read(&async, 512, out, sizeof(out)) && ++polls < 1000) {}
+        while (async_file_poll(&async) == BACKGROUND_READ_RUNNING && ++polls < 1000) {}
+        CHECK(async_file_poll(&async) == BACKGROUND_READ_DONE);
+        CHECK(memcmp(out, contents[PACK] + 512, sizeof(out)) == 0);
+        async_file_cancel(&async);
+        if (again) {
+            while (pack.active) {
+                background_load_poll(&pack);
+            }
+            CHECK(background_load_has(&pack, 0, PACK_SIZE));
+            CHECK(memcmp((void *)(uintptr_t)pack_address, contents[PACK], PACK_SIZE) == 0);
+        }
+        back_to_menu();
+    }
+    fclose(art);
 
     // A file in too many pieces is loaded in part.
     change_card(1);

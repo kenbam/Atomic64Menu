@@ -22,6 +22,9 @@ typedef struct {
     bool in_background;
     FIL fil;
     background_read_t read;
+    uint32_t offset;        /**< What is being read, to do it again after a launch that failed */
+    uint32_t size;
+    void *out;
 } async_file_t;
 
 /**

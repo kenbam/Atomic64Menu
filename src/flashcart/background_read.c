@@ -71,7 +71,7 @@ void background_read_use_cart_memory (void *memory) {
     sc64_ll_sd_read_finish();
     if (current) {
         dma_wait();
-        end_current(BACKGROUND_READ_FAILED);
+        end_current(BACKGROUND_READ_IDLE);
     }
     copy_buffer = memory;
 }

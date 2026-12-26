@@ -29,8 +29,11 @@ static bool read_now (async_file_t *async, uint32_t offset, void *out, uint32_t 
 
 bool async_file_read (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
     background_read_cancel(&async->read);
+    async->offset = offset;
+    async->size = size;
+    async->out = out;
 
-    if (async->in_background) {
+    if (async->in_background && background_read_is_available()) {
         uint32_t skip = offset % FS_SECTOR_SIZE;
         LBA_t sector;
         UINT length;
@@ -49,9 +52,15 @@ bool async_file_read (async_file_t *async, uint32_t offset, void *out, uint32_t 
 }
 
 background_read_state_t async_file_poll (async_file_t *async) {
-    return background_read_poll(&async->read);
+    background_read_state_t state = background_read_poll(&async->read);
+    if (state == BACKGROUND_READ_IDLE && async->size > 0) {
+        // A launch took the memory and failed.
+        return async_file_read(async, async->offset, async->out, async->size) ? async->read.state : BACKGROUND_READ_RUNNING;
+    }
+    return state;
 }
 
 void async_file_cancel (async_file_t *async) {
+    async->size = 0;
     background_read_cancel(&async->read);
 }

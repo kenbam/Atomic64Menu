@@ -127,6 +127,16 @@ void background_load_forget (background_load_t *load) {
     load->run_count = 0;
 }
 
+void background_load_restart_all (void) {
+    for (background_load_t *load = loads; load; load = load->next) {
+        background_read_cancel(&load->read);
+        load->done = load->start;
+        load->read_size = 0;
+        load->run_count = 0;
+        load->active = load->start < load->end;
+    }
+}
+
 void background_load_forget_all (void) {
     for (background_load_t *load = loads; load; load = load->next) {
         background_load_forget(load);

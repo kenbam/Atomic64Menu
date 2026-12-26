@@ -76,6 +76,7 @@ void menu_show_error (menu_t *menu, char *error_message) {
         return_mode = get_return_mode(menu);
     }
     menu->next_mode = MENU_MODE_ERROR;
+    flashcart_launch_failed();      // If that is the error
     if (error_message && error_message[0] != '\0') {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);
         menu->error_message = error_message_buffer;
