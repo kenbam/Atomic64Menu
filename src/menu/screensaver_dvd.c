@@ -28,8 +28,8 @@
 /** How far off a corner, as a part of the width, still gets bent into a hit. About one hit in two minutes. */
 #define CORNER_AIM          (0.013f)
 #define CORNER_SLACK        (3.0f)
-#define PARTY_SECONDS       (1.5f)      /**< After a corner */
-#define PARTY_COLORS        (10.0f)     /**< Per second */
+#define PARTY_SECONDS       (2.0f)      /**< More colors after a corner */
+#define COLOR_SECONDS       (0.5f)      /**< Between two colors at least. Faster flashing can cause seizures. */
 
 /** Tints for a logo in white or gray. The others change color by themselves. */
 static const color_t tints[] = {
@@ -58,6 +58,7 @@ static struct {
     float max_x, max_y;
     int wall_x, wall_y;
     float party;                        // Seconds left
+    float color_age;                    // Seconds since the last change
 } motion;
 
 static void logo_free(void) {
@@ -73,11 +74,47 @@ static void logo_free(void) {
     }
 }
 
+/** Copy a part of an image to a new, smaller one. Each pixel is the average of the ones it stands for. */
+static surface_t *shrink(const surface_t *image, int left, int top, int width, int height, int new_width, int new_height) {
+    surface_t *small = malloc(sizeof(*small));
+    if (!small) {
+        return NULL;
+    }
+    *small = surface_alloc(FMT_RGBA16, new_width, new_height);
+    if (!small->buffer) {
+        free(small);
+        return NULL;
+    }
+    for (int y = 0; y < new_height; y++) {
+        uint16_t *out = (uint16_t *)((uint8_t *)small->buffer + (y * small->stride));
+        int y0 = top + ((y * height) / new_height), y1 = top + (((y + 1) * height) / new_height);
+        for (int x = 0; x < new_width; x++) {
+            int x0 = left + ((x * width) / new_width), x1 = left + (((x + 1) * width) / new_width);
+            int r = 0, g = 0, b = 0, count = 0;
+            for (int v = y0; v < y1; v++) {
+                const uint16_t *row = (const uint16_t *)((const uint8_t *)image->buffer + (v * image->stride));
+                for (int u = x0; u < x1; u++) {
+                    if (row[u] & 1) {
+                        r += row[u] >> 11;
+                        g += (row[u] >> 6) & 31;
+                        b += (row[u] >> 1) & 31;
+                        count++;
+                    }
+                }
+            }
+            bool visible = count > 0 && count * 2 >= (y1 - y0) * (x1 - x0);
+            out[x] = visible ? ((r / count) << 11) | ((g / count) << 6) | ((b / count) << 1) | 1 : 0;
+        }
+        data_cache_hit_writeback(out, new_width * sizeof(uint16_t));
+    }
+    return small;
+}
+
 /** Use an image as the logo. It bounces on what can be seen of it: logos often have transparent or black borders. */
-static void set_logo(surface_t *image) {
+static bool set_logo(surface_t *image) {
     logo.image = image;
     if (!image) {
-        return;
+        return false;
     }
 
     int left = image->width, right = -1, top = image->height, bottom = -1;
@@ -98,9 +135,23 @@ static void set_logo(surface_t *image) {
     bool visible = right >= 0;
     logo.left = visible ? left : 0;
     logo.top = visible ? top : 0;
-    logo.width = MIN(visible ? right - left + 1 : image->width, display_get_width());
-    logo.height = MIN(visible ? bottom - top + 1 : image->height, display_get_height());
+    logo.width = visible ? right - left + 1 : image->width;
+    logo.height = visible ? bottom - top + 1 : image->height;
     logo.gray = colored <= 0;
+
+    // It needs room to move, so at most half of the picture each way.
+    float scale = fminf(display_get_width() / (2.0f * logo.width), display_get_height() / (2.0f * logo.height));
+    if (scale < 1.0f) {
+        int width = MAX(1, (int)(logo.width * scale)), height = MAX(1, (int)(logo.height * scale));
+        logo.image = shrink(image, logo.left, logo.top, logo.width, logo.height, width, height);
+        surface_free(image);
+        free(image);
+        logo.left = 0;
+        logo.top = 0;
+        logo.width = width;
+        logo.height = height;
+    }
+    return logo.image != NULL;
 }
 
 static void load_builtin_logo(void) {
@@ -110,15 +161,16 @@ static void load_builtin_logo(void) {
 static void logo_callback(png_err_t err, surface_t *image, void *data) {
     (void)data;
     logo.loading = false;
-    if (err == PNG_OK) {
-        set_logo(image);
-        return;
+    if (err != PNG_OK) {
+        if (image) {
+            surface_free(image);
+            free(image);
+        }
+        image = NULL;
     }
-    if (image) {
-        surface_free(image);
-        free(image);
+    if (!set_logo(image)) {
+        load_builtin_logo();
     }
-    load_builtin_logo();
 }
 
 void screensaver_dvd_logo_try_load(menu_t *menu) {
@@ -156,6 +208,10 @@ void screensaver_dvd_deinit(void) {
 
 /** Trade red, green and blue. That gives another color, but keeps the light and dark parts of a logo with several. */
 static void change_color(void) {
+    if (motion.color_age < COLOR_SECONDS) {
+        return;
+    }
+    motion.color_age = 0.0f;
     logo.tint = (logo.tint + 1 + random_int(sizeof(tints) / sizeof(tints[0]) - 1)) % (sizeof(tints) / sizeof(tints[0]));
     if (logo.gray) {
         return;
@@ -203,6 +259,7 @@ static void vary_angle(void) {
 }
 
 static void move(float dt) {
+    motion.color_age += dt;
     motion.x += motion.speed_x * dt;
     motion.y += motion.speed_y * dt;
 
@@ -223,9 +280,8 @@ static void move(float dt) {
         vary_angle();
     }
 
-    float party = motion.party;
-    motion.party = side && end ? PARTY_SECONDS : fmaxf(0.0f, party - dt);
-    if (side || end || (int)(party * PARTY_COLORS) != (int)(motion.party * PARTY_COLORS)) {
+    motion.party = side && end ? PARTY_SECONDS : fmaxf(0.0f, motion.party - dt);
+    if (side || end || motion.party > 0.0f) {
         change_color();
     }
 }
@@ -235,6 +291,7 @@ void screensaver_dvd_start(const menu_t *menu) {
     motion.wall_y = menu->settings.screensaver_crt_border ? OVERSCAN_HEIGHT : 0;
     motion.max_x = 0.0f; // The logo may still be loading
     motion.party = 0.0f;
+    motion.color_age = COLOR_SECONDS;
 }
 
 static void start_motion(void) {
