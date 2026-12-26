@@ -117,6 +117,7 @@ typedef struct {
 typedef struct {
     menu_mode_t mode;
     menu_mode_t next_mode;
+    menu_mode_t tab;                    /**< The tab that was open last. What Start opens goes back to it. */
 
     const char *storage_prefix;
     settings_t settings;

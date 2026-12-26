@@ -30,10 +30,12 @@
 #include "../browser_grid.h"
 #include "../browser_history.h"
 #include "../browser_search.h"
+#include "../menu.h"
 #include "../menu_paths.h"
 #include "../read_ahead.h"
 #include "../screensaver.h"
 #include "../sound.h"
+#include "../start_menu.h"
 #include "../ui_clock.h"
 #include "../wav64_file.h"
 
@@ -262,7 +264,8 @@ typedef struct {
 } playlist_t;
 
 static uint32_t fast_scroll_at = 0;     // When C▲ or C▼ moved the selection, 0 for never
-static bool open_menu = false;          // Another tab wants the menu of the Start button
+static bool open_search = false;        // Another tab wants it
+static menu_mode_t search_opened_from;
 
 /** The random game is not selected at once: the list rolls on to it, slower and slower. */
 static struct {
@@ -2656,25 +2659,6 @@ static void show_file_menu (menu_t *menu, component_context_menu_t *context_menu
     ui_components_context_menu_show(context_menu);
 }
 
-static void set_menu_next_mode (menu_t *menu, void *arg) {
-    menu_mode_t next_mode = (menu_mode_t) (arg);
-    menu->next_mode = next_mode;
-}
-
-static component_context_menu_t settings_context_menu = {
-    .list = {
-        { .text = "Search...", .action = browser_search_open },
-        { .text = "Controller Pak", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAK) },
-        { .text = "Virtual paks", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_VIRTUAL_PAKS) },
-        { .text = "Settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
-        { .text = "Date and time", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
-        { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
-        { .text = "Flashcart information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
-        { .text = "N64 information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
-        COMPONENT_CONTEXT_MENU_LIST_END,
-    }
-};
-
 static bool grid_busy = false;
 
 /** Load the page of the selected game a bit per frame, so that it opens at once. */
@@ -2759,7 +2743,7 @@ static void process (menu_t *menu) {
         return;
     }
 
-    if (ui_components_context_menu_process(menu, &settings_context_menu)) {
+    if (start_menu_process(menu)) {
         return;
     }
 
@@ -2936,8 +2920,7 @@ static void process (menu_t *menu) {
         show_file_menu(menu, active_context_menu);
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
-        ui_components_context_menu_show(&settings_context_menu);
-        sound_play_effect(SFX_SETTING);
+        start_menu_open(menu);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_right) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
@@ -3040,7 +3023,7 @@ static void draw (menu_t *menu, surface_t *d) {
             ui_components_context_menu_draw(&entry_context_menu);
         }
 
-        ui_components_context_menu_draw(&settings_context_menu);
+        start_menu_draw();
     }
 
     if (confirm_delete && menu->browser.entry) {
@@ -3054,10 +3037,14 @@ static void draw (menu_t *menu, surface_t *d) {
     canvas_show();
 }
 
-void view_browser_open_menu (menu_t *menu) {
-    open_menu = true;
+void view_browser_open_search (menu_t *menu, void *arg) {
+    if (menu->mode == MENU_MODE_BROWSER) {
+        browser_search_open(menu, MENU_MODE_BROWSER);
+        return;
+    }
+    open_search = true;
+    search_opened_from = menu->mode;
     menu->next_mode = MENU_MODE_BROWSER;
-    sound_play_effect(SFX_SETTING);
 }
 
 void view_browser_init (menu_t *menu) {
@@ -3065,7 +3052,6 @@ void view_browser_init (menu_t *menu) {
         ui_components_context_menu_init(&entry_context_menu);
         ui_components_context_menu_init(&archive_context_menu);
         ui_components_context_menu_init(&playlist_context_menu);
-        ui_components_context_menu_init(&settings_context_menu);
         browser_history_clear();
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
@@ -3091,17 +3077,17 @@ void view_browser_init (menu_t *menu) {
         menu->browser.select_file = NULL;
     }
 
-    if (open_menu) {
-        open_menu = false;
-        ui_components_context_menu_show(&settings_context_menu);
-    }
-
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
             menu_show_error(menu, "Error while reloading current directory");
             menu->browser.valid = false;
         }
+    }
+
+    if (open_search) {
+        open_search = false;
+        browser_search_open(menu, search_opened_from);
     }
 }
 
@@ -3124,6 +3110,9 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     process(menu);
 
     draw(menu, display);
+    if (browser_search_is_active() && menu_is_tab(menu->next_mode) && menu->next_mode != MENU_MODE_BROWSER) {
+        browser_search_close();
+    }
     browser_apply_playlist_overrides_deferred(menu);
     prepare_page(menu);
 }

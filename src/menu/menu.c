@@ -92,6 +92,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     menu->mode = MENU_MODE_NONE;
     menu->next_mode = MENU_MODE_STARTUP;
+    menu->tab = MENU_MODE_BROWSER;
 
     menu->flashcart_err = flashcart_init(&menu->storage_prefix);
     if (menu->flashcart_err != FLASHCART_OK) {
@@ -362,6 +363,9 @@ void menu_run (boot_params_t *boot_params) {
                     prev_view->deinit(menu);
                 }
                 menu->mode = menu->next_mode;
+                if (menu_is_tab(menu->mode) && menu->browser.picker == BROWSER_PICKER_NONE) {
+                    menu->tab = menu->mode;
+                }
 
                 view_t *next_view = menu_get_view(menu->next_mode);
                 if (next_view && next_view->init) {

@@ -90,7 +90,7 @@ static void process (menu_t *menu) {
 
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.go_left || menu->actions.go_right) {
         pak_ui_reader_move(menu->actions.go_right ? 1 : -1);
         selected = 0;

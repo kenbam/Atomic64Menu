@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "../menu.h"
 #include "../screensaver.h"
 #include "../sound.h"
@@ -588,7 +589,18 @@ static component_context_menu_t set_default_directory_context_menu = { .list = {
 }};
 
 static const char *get_default_directory (menu_t *menu) {
-    return menu->settings.default_directory;
+    const char *path = menu->settings.default_directory;
+    return path && strcmp(path, "/") != 0 ? path : "Top folder";
+}
+
+static void open_clock (menu_t *menu, void *arg) {
+    menu->next_mode = MENU_MODE_RTC;
+}
+
+static const char *get_clock (menu_t *menu) {
+    static char text[24];
+    struct tm *now = menu->current_time >= 0 ? localtime(&menu->current_time) : NULL;
+    return now && strftime(text, sizeof(text), "%b %d, %I:%M %p", now) > 0 ? text : "No clock";
 }
 
 static const char *get_music_file (menu_t *menu) {
@@ -638,6 +650,7 @@ static void mark_unavailable_screensavers (void) {
     }
 }
 
+/** A setting, or the heading of a group if it has only a name. */
 typedef struct {
     const char *name;
     component_context_menu_t *options;              // Choices. Their default selection is the current value.
@@ -647,6 +660,7 @@ typedef struct {
 } setting_t;
 
 static const setting_t settings[] = {
+    { .name = "Appearance" },
     { "Theme", .options = &set_ui_theme_context_menu },
     { "Background picture", .action = open_background_picker },
     { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu },
@@ -656,27 +670,34 @@ static const setting_t settings[] = {
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
     { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
+    { .name = "Sound" },
     { "Sound effects", .options = &set_soundfx_enabled_type_context_menu },
     { "Music", .options = &set_bgm_enabled_type_context_menu },
     { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file, .is_needed = needs_music },
-    { "Screensaver", .options = &set_screensaver_style_context_menu },
-    { "Screensaver starts after", .options = &set_screensaver_wait_context_menu },
-    { "Screensaver logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
+    { .name = "Screensaver" },
+    { "Style", .options = &set_screensaver_style_context_menu },
+    { "Starts after", .options = &set_screensaver_wait_context_menu },
+    { "Logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
     { "Logo turns around at", .options = &set_screensaver_crt_border_context_menu, .is_needed = needs_logo },
+    { .name = "Games and files" },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
     { "Show saves folder", .options = &set_show_saves_folder_type_context_menu },
+#ifdef BETA_SETTINGS
+    { "Hide file extensions", .options = &set_show_browser_file_extensions_context_menu },
+    { "Hide tags in names", .options = &set_show_browser_rom_tags_context_menu },
+#endif
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { "Loading bar", .options = &set_loading_progress_bar_enabled_context_menu },
 #else
     { "Reset restarts the game", .options = &set_use_rom_fast_reboot_context_menu },
 #endif
+    { .name = "Console" },
+    { "Date and time", .action = open_clock, .get_value = get_clock },
 #ifdef BETA_SETTINGS
     { "PAL60 (after a restart)", .options = &set_pal60_type_context_menu },
     { "PAL60 mod compatibility", .options = &set_pal60_mod_compatibility_type_context_menu },
-    { "Hide file extensions", .options = &set_show_browser_file_extensions_context_menu },
-    { "Hide tags in names", .options = &set_show_browser_rom_tags_context_menu },
     { "Rumble", .options = &set_rumble_enabled_type_context_menu },
 #endif
 };
@@ -685,24 +706,57 @@ static const setting_t settings[] = {
 #define ROW_HEIGHT      (19)
 #define ROWS            (17)
 #define LIST_Y          (VISIBLE_AREA_Y0 + 40)
-#define NAME_X          (VISIBLE_AREA_X0 + 20)
+#define HEADING_X       (VISIBLE_AREA_X0 + 16)
+#define NAME_X          (HEADING_X + 14)
 #define VALUE_X         (VISIBLE_AREA_X0 + 270)
 #define SCROLLBAR_X     (VISIBLE_AREA_X1 - 18)
 
-static int selected = 0;                    // In the rows that are shown
+static int selected = 1;                    // In the rows that are shown, never a heading
 static const setting_t *shown[SETTING_COUNT];
 static int shown_count;
+
+static bool is_heading (const setting_t *row) {
+    return !row->options && !row->action;
+}
 
 static void update_shown (menu_t *menu) {
     shown_count = 0;
     for (int i = 0; i < SETTING_COUNT; i++) {
-        if (!settings[i].is_needed || settings[i].is_needed(menu)) {
-            shown[shown_count++] = &settings[i];
+        if (settings[i].is_needed && !settings[i].is_needed(menu)) {
+            continue;
         }
+        if (is_heading(&settings[i]) && shown_count > 0 && is_heading(shown[shown_count - 1])) {
+            shown_count--;      // A group without settings
+        }
+        shown[shown_count++] = &settings[i];
     }
     if (selected >= shown_count) {
         selected = shown_count - 1;
     }
+}
+
+/** From the top to the bottom only with a new press, so that holding the button stops at the end. */
+static int find_next (int step, bool can_wrap) {
+    int row = selected;
+    do {
+        row += step;
+        if (row < 0 || row >= shown_count) {
+            if (!can_wrap) {
+                return selected;
+            }
+            row = row < 0 ? shown_count - 1 : 0;
+        }
+    } while (is_heading(shown[row]));
+    return row;
+}
+
+/** The first setting of the next group. Up goes to the first one of this group before that. */
+static int find_group (int step) {
+    int row = step > 0 ? selected : selected - 2;
+    while (row >= 0 && row < shown_count && !is_heading(shown[row])) {
+        row += step;
+    }
+    return row < 0 ? 1 : row >= shown_count ? shown_count - 1 : row + 1;
 }
 
 /** On and off are switched without opening the choices. */
@@ -731,7 +785,7 @@ static void reset_settings (menu_t *menu) {
     menu->browser.reload = true;
     menu->bgm_reload_requested = true;
     menu->screensaver_logo_reload_requested = true;
-    selected = 0;
+    selected = 1;
 }
 
 static void process (menu_t *menu) {
@@ -768,38 +822,19 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(is_switch(setting) ? SFX_SETTING : SFX_ENTER);
     } else if (menu->actions.back) {
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options) {
         show_message_reset_settings = true;
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.go_up || menu->actions.go_down) {
-        int step = menu->actions.go_fast ? 5 : 1;
-        int next = selected + (menu->actions.go_down ? step : -step);
-        next = next < 0 ? 0 : (next >= shown_count ? shown_count - 1 : next);
+        int step = menu->actions.go_down ? 1 : -1;
+        int next = menu->actions.go_fast ? find_group(step) : find_next(step, !menu->actions.repeated);
         if (next != selected) {
             selected = next;
             sound_play_effect(SFX_CURSOR);
         }
     }
-}
-
-static void draw_column (menu_font_style_t style, int x, int width, const char *text) {
-    char *escaped = ui_components_text_escape(text);    // NULL if nothing has to be escaped
-    if (escaped) {
-        text = escaped;
-    }
-    canvas_text(
-        &(rdpq_textparms_t) {
-            .style_id = style,
-            .width = width,
-            .height = (ROWS + 1) * ROW_HEIGHT,
-            .wrap = WRAP_ELLIPSES,
-            .line_spacing = TEXT_OFFSET_VERTICAL,
-        },
-        x, LIST_Y, text, strlen(text)
-    );
-    free(escaped);
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -822,15 +857,15 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_file_list_highlight_color()
     );
 
-    char names[ROWS * 32] = "";
-    char values[ROWS * 40] = "";
-    size_t names_length = 0, values_length = 0;
     for (int i = first; i < first + rows; i++) {
-        names_length += snprintf(names + names_length, sizeof(names) - names_length, "%.30s\n", shown[i]->name);
-        values_length += snprintf(values + values_length, sizeof(values) - values_length, "%.38s\n", get_value(menu, shown[i]));
+        int y = LIST_Y + ((i - first) * ROW_HEIGHT);
+        if (is_heading(shown[i])) {
+            canvas_line(STL_YELLOW, ALIGN_LEFT, HEADING_X, y, VALUE_X - HEADING_X, shown[i]->name, NULL);
+        } else {
+            canvas_line(STL_DEFAULT, ALIGN_LEFT, NAME_X, y, VALUE_X - NAME_X - 10, shown[i]->name, NULL);
+            canvas_line(STL_BLUE, ALIGN_LEFT, VALUE_X, y, SCROLLBAR_X - 8 - VALUE_X, get_value(menu, shown[i]), NULL);
+        }
     }
-    draw_column(STL_DEFAULT, NAME_X, VALUE_X - NAME_X - 10, names);
-    draw_column(STL_BLUE, VALUE_X, SCROLLBAR_X - 8 - VALUE_X, values);
 
     if (shown_count > ROWS) {
         ui_components_scrollbar_draw(SCROLLBAR_X, LIST_Y, 8, ROWS * ROW_HEIGHT, selected, shown_count, ROWS);

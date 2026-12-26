@@ -85,7 +85,7 @@ static void process_pending (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->virtual_pak_later = true;
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.options) {
         ask_give_up = true;
         sound_play_effect(SFX_SETTING);
@@ -118,7 +118,7 @@ static void process_list (menu_t *menu) {
         }
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
     } else if (menu->actions.enter && count > 0) {
         char path[512];
         char title[128];
@@ -231,7 +231,7 @@ void view_virtual_paks_display (menu_t *menu, surface_t *display) {
         last_error = virtual_pak_finish(menu->current_time, pak_ui_progress);
         if (last_error == PAK_OK) {
             sound_play_effect(SFX_ENTER);
-            menu->next_mode = MENU_MODE_BROWSER;
+            menu->next_mode = menu->tab;
         } else {
             sound_play_effect(SFX_ERROR);
         }

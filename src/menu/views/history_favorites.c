@@ -8,6 +8,7 @@
 #include "../library_index.h"
 #include "../playtime.h"
 #include "../sound.h"
+#include "../start_menu.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -194,6 +195,10 @@ static void process(menu_t *menu) {
     static const menu_mode_t left[TAB_COUNT] = { MENU_MODE_BROWSER, MENU_MODE_HISTORY, MENU_MODE_FAVORITE };
     static const menu_mode_t right[TAB_COUNT] = { MENU_MODE_FAVORITE, MENU_MODE_PLAYTIME, MENU_MODE_DISCOVER };
 
+    if (start_menu_process(menu)) {
+        return;
+    }
+
     if (confirm_remove) {
         if (menu->actions.enter || menu->actions.back) {
             confirm_remove = false;
@@ -237,7 +242,7 @@ static void process(menu_t *menu) {
         }
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.settings) {
-        view_browser_open_menu(menu);
+        start_menu_open(menu);
     } else if (tab == TAB_FAVORITES && menu->actions.options && selected >= 0) {
         confirm_remove = true;
         sound_play_effect(SFX_SETTING);
@@ -308,6 +313,7 @@ static void draw(menu_t *menu, surface_t *display) {
         tab == TAB_FAVORITES && selected >= 0 ? "R: Remove..." : ""
     );
     ui_components_actions_bar_clock_draw(menu->current_time);
+    start_menu_draw();
 
     if (confirm_remove) {
         char title[GAME_NAME_LENGTH];
