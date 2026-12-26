@@ -299,16 +299,21 @@ static void bake (int layout) {
             set_picture(&baked.image, FMT_CI8);
             draw_pane((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 2);
         baked.whole = rspq_block_end();
+        canvas_forget();        // Until now it was drawn in one color.
     }
     baked.layout = layout;
-    if (!baked.trays[layout]) {
+    if (!baked.trays[layout] && memory_is_free(KEEP_FREE)) {
         // Directly in the queue, which is short, it would wait for the RDP.
         rspq_block_begin();
         draw_trays(image, layout);
         baked.trays[layout] = rspq_block_end();
     }
     rdpq_attach(&baked.image, NULL);
-    rspq_block_run(baked.trays[layout]);
+    if (baked.trays[layout]) {
+        rspq_block_run(baked.trays[layout]);
+    } else {
+        draw_trays(image, layout);
+    }
     rdpq_detach();
 }
 
