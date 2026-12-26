@@ -4,7 +4,6 @@
 #include <sys/mman.h>
 
 #define debugf(...)
-#define data_cache_hit_writeback(address, size)
 #define inst_cache_hit_invalidate(address, size)
 #define io_read(address) (*(volatile uint32_t *)(uintptr_t)(address))
 
