@@ -56,6 +56,11 @@ static bool playtime_sc64_tracker_read(uint32_t *active, uint32_t *rom_hash, uin
     return true;
 }
 
+/** Stop counting. The game and its seconds stay for the next start of the menu. */
+static void playtime_sc64_tracker_keep(void) {
+    flashcart_set_setting_u32(SC64_SETTING_ID_PLAYTIME_ACTIVE, 0);
+}
+
 static bool playtime_sc64_tracker_clear(void) {
     if (flashcart_set_setting_u32(SC64_SETTING_ID_PLAYTIME_SECONDS, 0) != FLASHCART_OK) {
         return false;
@@ -253,6 +258,7 @@ static uint64_t parse_seconds(const char *value) {
 
 /** The file could not be read completely, so it must not be replaced with what was. */
 static bool load_failed = false;
+static bool tracker_is_counted = false;     // Its seconds are in the list, but the list is not on the card yet
 
 bool playtime_is_unreadable (void) {
     return load_failed;
@@ -319,6 +325,7 @@ void playtime_load (playtime_db_t *db) {
     safe_file_recover(playtime_path);
     FILE *f = fopen(playtime_path, "rb");
     load_failed = !f && !file_is_missing(playtime_path);
+    tracker_is_counted = false;
     if (!f) {
         playtime_save(db);
         return;
@@ -383,6 +390,10 @@ bool playtime_save (playtime_db_t *db) {
         return false;
     }
     db->dirty = false;
+    if (tracker_is_counted) {
+        tracker_is_counted = false;
+        playtime_sc64_tracker_clear();
+    }
     return true;
 }
 
@@ -405,7 +416,8 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
     bool sc64_tracker_available = playtime_sc64_tracker_read(&active, &rom_hash, &seconds);
     bool played = sc64_tracker_available && active != 0 && rom_hash != 0;
     if (sc64_tracker_available) {
-        if ((active != 0) && (rom_hash != 0) && (seconds > 0)) {
+        // Not active: an earlier start could not save it, see playtime_sc64_tracker_keep.
+        if ((rom_hash != 0) && (seconds > 0)) {
             for (uint32_t i = 0; i < db->count; i++) {
                 playtime_entry_t *entry = &db->entries[i];
                 if (!entry->path) {
@@ -452,6 +464,10 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
     bool saved = !load_failed && (!changed || playtime_save(db));
     if (sc64_tracker_available && saved) {
         playtime_sc64_tracker_clear();
+    } else if (sc64_tracker_available) {
+        // It would count the time in the menu.
+        playtime_sc64_tracker_keep();
+        tracker_is_counted = !load_failed;
     }
     return played;
 }
@@ -485,6 +501,10 @@ void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
     if (!db || !path || now < 0) {
         return;
     }
+    if (load_failed) {
+        // This session can't be saved, and starting the tracker would lose the time of the last game.
+        return;
+    }
 
     playtime_entry_t *entry = playtime_get_or_add(db, path);
     if (!entry) {
@@ -492,6 +512,7 @@ void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
     }
 
     entry->last_played = (int64_t)now;
+    tracker_is_counted = false;
     if (playtime_sc64_tracker_start(path)) {
         entry->active = false;
         entry->active_start = 0;
