@@ -227,11 +227,17 @@ static struct {
     surface_t image;
     int layout;
     rspq_block_t *whole;        // Draws all of it
+    rspq_block_t *trays[LAYOUTS];       // Make the picture for a page
 } baked;
 
 static void free_baked (void) {
     if (baked.whole) {
         rspq_block_free(baked.whole);
+    }
+    for (int i = 0; i < LAYOUTS; i++) {
+        if (baked.trays[i]) {
+            rspq_block_free(baked.trays[i]);
+        }
     }
     if (baked.image.buffer) {
         free_uncached(baked.image.buffer);
@@ -246,26 +252,9 @@ static void bake_pane (glass_t glass, int x0, int y0, int x1, int y1) {
     draw_pane((area_t) { x0, y0 / 2, x1, y1 / 2 }, 1);
 }
 
-static void bake (int layout) {
+/** Fills baked.image with the shell and the trays of this page. */
+static void draw_trays (const surface_t *image, int layout) {
     static const uint8_t corner[] = { 0, 2, 4, 8, TRAY_RADIUS };     // The light on the edge covers the steps.
-    const surface_t *image = look_image_get(SHELL);
-    if (!image || (baked.image.buffer && baked.layout == layout)) {
-        return;
-    }
-    if (!baked.image.buffer) {
-        const size_t bytes = image->width * image->height;
-        void *pixels = memory_is_free(KEEP_FREE + bytes) ? malloc_uncached_aligned(64, bytes) : NULL;
-        if (!pixels) {
-            return;
-        }
-        baked.image = surface_make(pixels, FMT_CI8, image->width, image->height, image->width);
-        rspq_block_begin();
-            set_picture(&baked.image, FMT_CI8);
-            draw_pane((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 2);
-        baked.whole = rspq_block_end();
-    }
-    baked.layout = layout;
-    rdpq_attach(&baked.image, NULL);
     rdpq_mode_begin();
         rdpq_set_mode_standard();       // Copying into 8 bits leaves out every second pixel.
         rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, 1)));
@@ -289,6 +278,34 @@ static void bake (int layout) {
             draw_edge(&tray->area, SHADOW, false, 2);
         }
     }
+}
+
+static void bake (int layout) {
+    const surface_t *image = look_image_get(SHELL);
+    if (!image || (baked.image.buffer && baked.layout == layout)) {
+        return;
+    }
+    if (!baked.image.buffer) {
+        const size_t bytes = image->width * image->height;
+        void *pixels = memory_is_free(KEEP_FREE + bytes) ? malloc_uncached_aligned(64, bytes) : NULL;
+        if (!pixels) {
+            return;
+        }
+        baked.image = surface_make(pixels, FMT_CI8, image->width, image->height, image->width);
+        rspq_block_begin();
+            set_picture(&baked.image, FMT_CI8);
+            draw_pane((area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, 2);
+        baked.whole = rspq_block_end();
+    }
+    baked.layout = layout;
+    if (!baked.trays[layout]) {
+        // Directly in the queue, which is short, it would wait for the RDP.
+        rspq_block_begin();
+        draw_trays(image, layout);
+        baked.trays[layout] = rspq_block_end();
+    }
+    rdpq_attach(&baked.image, NULL);
+    rspq_block_run(baked.trays[layout]);
     rdpq_detach();
 }
 
