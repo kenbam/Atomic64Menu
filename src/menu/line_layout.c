@@ -5,6 +5,7 @@
  */
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fonts.h"
@@ -21,7 +22,7 @@ typedef struct {
     line_layout_t line;
 } layout_t;
 
-static layout_t layouts[LINE_LAYOUTS];
+static layout_t *layouts = NULL;
 static uint32_t hashes[LINE_LAYOUTS];   // 0 when unused. Apart from the rest, to look through them quickly
 static uint32_t last_used[LINE_LAYOUTS];
 static uint32_t use_clock = 0;
@@ -80,11 +81,21 @@ static bool keep (line_layout_t *line, const rdpq_paragraph_t *paragraph) {
     return true;
 }
 
+void line_layout_free (void) {
+    free(layouts);
+    layouts = NULL;
+    memset(hashes, 0, sizeof(hashes));
+}
+
 const line_layout_t *line_layout_get (rdpq_align_t align, int width, const char *text, const char *note) {
     note = note ? note : "";
     size_t length = strlen(text);
     size_t note_length = strlen(note);
     if (length + note_length > TEXT_MAX) {
+        return NULL;
+    }
+    layouts = layouts ? layouts : malloc(LINE_LAYOUTS * sizeof(*layouts));
+    if (!layouts) {
         return NULL;
     }
 

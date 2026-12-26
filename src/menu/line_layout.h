@@ -46,7 +46,10 @@ typedef struct {
  */
 rdpq_paragraph_t *line_layout_build (int style, int note_style, rdpq_align_t align, int width, const char *text, const char *note);
 
-/** @brief The same from the last lines, or NULL if the text is too long to keep it. */
+/** @brief The same from the last lines, or NULL if the text is too long to keep it, or without memory. */
 const line_layout_t *line_layout_get (rdpq_align_t align, int width, const char *text, const char *note);
+
+/** @brief Free what line_layout_get keeps. Not while text is drawn. */
+void line_layout_free (void);
 
 #endif /* LINE_LAYOUT_H__ */

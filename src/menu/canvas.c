@@ -20,6 +20,7 @@
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define RAW_SIZE            (24 * 1024) // For one frame. What doesn't fit is drawn by libdragon, which takes longer
+#define RAW_SIZE_LOOK       (8 * 1024)  // Only the background, since libdragon draws the text of a look
 #define BLOCKS_MAX          (12)        // For one frame
 #define SENDINGS_MAX        (128)
 #define BATCH_CHARS_MAX     (1024)
@@ -47,7 +48,7 @@ typedef struct {
     rspq_block_t *blocks[BLOCKS_MAX];   // How it was drawn
     int block_count;
     void *raw;                          // Commands for the RDP that go with the blocks, NULL without memory for it
-    int raw_used;
+    int raw_size, raw_used;
 } content_t;
 
 static surface_t *target = NULL;        // Only while noting down
@@ -242,7 +243,7 @@ static void check_recording (void) {
 
 /** Room for commands that run after everything until now, NULL if libdragon has to draw. */
 static void *add_raw (int size) {
-    if (!drawing || !drawing->raw || drawing->raw_used + size > RAW_SIZE) {
+    if (!drawing || !drawing->raw || drawing->raw_used + size > drawing->raw_size) {
         return NULL;
     }
     end_recording();
@@ -649,8 +650,14 @@ void canvas_show (void) {
         while (content->block_count > 0) {
             rspq_block_free(content->blocks[--content->block_count]);
         }
-        if (!content->raw && memory_is_free(RAW_SIZE + BLOCK_RESERVE)) {
-            content->raw = memalign(16, RAW_SIZE);
+        int raw_size = fonts_get_body() == FNT_DEFAULT ? RAW_SIZE : RAW_SIZE_LOOK;
+        if (content->raw_size != raw_size) {
+            free(content->raw);
+            content->raw = NULL;
+            content->raw_size = raw_size;
+        }
+        if (!content->raw && memory_is_free(raw_size + BLOCK_RESERVE)) {
+            content->raw = memalign(16, raw_size);
         }
         content->raw_used = 0;
         text_batch_start_frame();

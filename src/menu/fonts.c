@@ -6,6 +6,7 @@
 
 #include "canvas.h"
 #include "fonts.h"
+#include "line_layout.h"
 #include "menu_files.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
@@ -338,6 +339,7 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
     if (!files) {
         return true;
     }
+    line_layout_free();     // Only for the default font
     assertf(count <= FONTS_LOOK_MAX, "Too many fonts");
     if (!menu_files_are_there()) {
         return false;
