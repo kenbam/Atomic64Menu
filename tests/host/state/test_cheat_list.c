@@ -254,6 +254,22 @@ int main (int argc, char **argv) {
     CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && list->cheats[4].on && strcmp(list->left_out, "Two and three") == 0);
     cheat_list_free(list);
 
+    // When the card is full, the cheat is on, and the key with the codes is not tried again
+    write_file("full.txt", "80100002 0001 Jump\n");
+    list = cheat_list_load("full.txt", "NSME");
+    CHECK(cheat_list_save_choice(list, "full.ini"));
+    char *full = read_file("full.ini");
+    memcpy(strstr(full, "codes_"), "other_", 6);
+    write_file("full.ini", full);
+    fill_card("full.ini");
+    for (int i = 0; i < 2; i++) {
+        list->cheats[0].on = false;
+        cheat_list_load_choice(list, "full.ini");      // The second time there is space again
+        CHECK(list->cheats[0].on && file_is("full.ini", full));
+    }
+    free(full);
+    cheat_list_free(list);
+
     CHECK(cheat_list_load("missing.txt", "NSME") == NULL);
     write_file("empty.txt", "");
     CHECK(cheat_list_load("empty.txt", "NSME") == NULL);

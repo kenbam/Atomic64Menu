@@ -367,6 +367,7 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     }
     // Without a choice, the marks in the cheat file count.
     if (mini_get_string(ini, GROUP, "chosen", NULL)) {
+        static bool save_failed;    // Then don't try again on every load
         bool new_keys = false;
         for (int i = 0; i < list->count; i++) {
             cheat_t *cheat = &list->cheats[i];
@@ -381,8 +382,8 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
                 new_keys = mini_set_bool(ini, GROUP, codes_key, true) == MINI_OK || new_keys;
             }
         }
-        if (new_keys) {
-            ini_save(ini);
+        if (new_keys && !save_failed) {
+            save_failed = !ini_save(ini);
         }
         turn_off_what_does_not_fit(list);
     }
