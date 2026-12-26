@@ -16,6 +16,7 @@
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
+#include "../look.h"
 #include "views.h"
 
 #define ROWS_MAX        (4)
@@ -479,6 +480,16 @@ static void draw_actions (void) {
 }
 
 static void draw (menu_t *menu, surface_t *display) {
+#ifdef FEATURE_LOOK
+    look_row_t look_rows[ROWS_MAX];
+    for (int i = 0; i < pages[current_page].count; i++) {
+        const row_t *r = &pages[current_page].rows[i];
+        look_rows[i] = (look_row_t) { .games = r->shelf.games, .count = r->shelf.count, .selected = r->selected };
+        format_row_title(look_rows[i].title, sizeof(look_rows[i].title), r);
+    }
+    look_draw_discover(menu, display, look_rows, pages[current_page].count, pages[current_page].selected);
+    return;
+#endif
     rdpq_attach(display, NULL);
     ui_components_background_draw();
     if (current_page == 0) {

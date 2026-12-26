@@ -32,6 +32,12 @@ N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs 
 SRCS = \
 	main.c \
 	boot/boot.c \
+	menu/look.c \
+	menu/look_screens.c \
+	menu/look_atomic.c \
+	menu/look_store.c \
+	menu/look_poster.c \
+	menu/scene3d.c \
 	boot/cheat_engine.S \
 	boot/cheats.c \
 	boot/cic.c \
@@ -168,6 +174,22 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
+
+# Test build of new looks: make FLAGS=-DFEATURE_LOOK=1
+ifneq (,$(findstring FEATURE_LOOK,$(FLAGS)))
+LOOK_FONTS = anton26:Anton-Regular:26 anton40:Anton-Regular:40 anton60:Anton-Regular:60 barlow17:BarlowSemiCondensed-SemiBold:17 barlow20:BarlowSemiCondensed-SemiBold:20 barlowb22:BarlowCondensed-Bold:22 round15:MPLUSRounded1c-Bold:15 round17:MPLUSRounded1c-Bold:17 round24:MPLUSRounded1c-Black:24 hand22:GochiHand-Regular:22 passion21:PassionOne-Bold:21 passion30:PassionOne-Bold:30 alfa16:AlfaSlabOne-Regular:16
+LOOK_IMAGES = shell_list shell_disc shell_game pill pill_s disc wood
+FILESYSTEM += $(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) $(LOOK_IMAGES:%=$(FILESYSTEM_DIR)/%.tex)
+define look_font
+$(FILESYSTEM_DIR)/$(1).font64: $(ASSETS_DIR)/look/$(2).ttf
+	@mkdir -p $(BUILD_DIR)/look && cp "$$<" $(BUILD_DIR)/look/$(1).ttf
+	@$(N64_MKFONT) --size $(3) --range 20-7E --range A0-FF --range 2013-2026 --ellipsis 2026,1 --compress 1 -o $(FILESYSTEM_DIR) $(BUILD_DIR)/look/$(1).ttf
+endef
+$(foreach f,$(LOOK_FONTS),$(eval $(call look_font,$(word 1,$(subst :, ,$(f))),$(word 2,$(subst :, ,$(f))),$(word 3,$(subst :, ,$(f))))))
+$(LOOK_IMAGES:%=$(FILESYSTEM_DIR)/%.tex) &: $(ASSETS_DIR)/look/shell.py
+	@mkdir -p $(BUILD_DIR)/look && python3 $< $(BUILD_DIR)/look
+	@$(N64_INST)/bin/mkasset -c 1 -o $(FILESYSTEM_DIR) $(BUILD_DIR)/look/*.tex >/dev/null
+endif
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second

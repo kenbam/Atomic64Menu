@@ -13,6 +13,7 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "../look.h"
 #include "views.h"
 #include "../menu_paths.h"
 #include "../rom_metadata.h"
@@ -1470,6 +1471,10 @@ static void draw_art (void) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
+#ifdef FEATURE_LOOK
+    look_draw_game(menu, d);
+    return;
+#endif
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();

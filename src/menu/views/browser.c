@@ -24,6 +24,7 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "pak_file.h"
+#include "../look.h"
 #include "views.h"
 #include "../browser_entry.h"
 #include "../browser_grid.h"
@@ -2955,6 +2956,12 @@ static void draw_actions (menu_t *menu, bool use_grid) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
+#ifdef FEATURE_LOOK
+    if (menu->browser.entries > 0) {
+        look_draw_list(menu, d);
+        return;
+    }
+#endif
     rdpq_attach(d, NULL);
 
     ui_components_background_draw();
