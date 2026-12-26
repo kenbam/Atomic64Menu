@@ -232,9 +232,10 @@ static float scroll_to (int count, int selected, float row, float height, float 
         bar.started = false;
     }
     const look_t *look = look_active;
-    look_step(&scroll, top * row, look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
     // While scrolling fast and at the end, the selected one has to stay visible.
-    scroll.value = fmaxf(((selected + 1) * row) + room - height, fminf(selected * row, scroll.value));
+    float low = ((selected + 1) * row) + room - height, high = selected * row;
+    look_step(&scroll, fmaxf(low, fminf(high, top * row)), look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
+    scroll.value = fmaxf(low, fminf(high, scroll.value));
     return scroll.value;
 }
 
