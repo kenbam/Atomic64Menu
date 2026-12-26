@@ -207,8 +207,9 @@ static void draw (surface_t *display, const char *message) {
     if (look_is_active()) {
         // The controls of a look need canvas_show()
         canvas_line(STL_YELLOW, ALIGN_CENTER, TEXT_X, TEXT_Y, TEXT_WIDTH, message ? message : "", NULL);
-        canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, TEXT_Y + 20, TEXT_WIDTH, "A: Play | B: Back", NULL);
-        canvas_line(STL_DEFAULT, ALIGN_RIGHT, TEXT_X, TEXT_Y + 20, TEXT_WIDTH, actions, NULL);
+        char keys[64];
+        snprintf(keys, sizeof(keys), "A: Play | B: Back | %s", actions);
+        look_draw_keys(keys, TEXT_X, TEXT_Y + 20, TEXT_WIDTH, false);
     } else {
         if (message) {
             ui_components_actions_bar_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", message);

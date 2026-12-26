@@ -53,14 +53,16 @@ int main (void) {
     playtime_start_session(&db, "sd:/a.z64", 1700000100);
     CHECK(tracker[1] == 1 && tracker[2] != 0);
     tracker[3] = 50;
+    uint32_t session;
     fill_card("playtime.ini");
     playtime_load(&db);
-    playtime_finalize_active(&db, 1700000200);
+    playtime_finalize_active(&db, 1700000200, &session);
     CHECK(tracker[3] == 50);
     playtime_load(&db);
     CHECK(db.entries[0].total_seconds == 100);
-    CHECK(playtime_finalize_active(&db, 1700000200));
-    CHECK(!playtime_finalize_active(&db, 1700000200));
+    CHECK(playtime_finalize_active(&db, 1700000200, &session) && session == 50);
+    CHECK(!playtime_finalize_active(&db, 1700000200, &session));
+    CHECK(session == 0);
     playtime_load(&db);
     CHECK(tracker[1] == 0 && db.entries[0].total_seconds == 150);
 

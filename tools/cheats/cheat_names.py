@@ -33,9 +33,9 @@ def like(word, model):
 
 
 def tidy(text):
-    text = re.sub(r'^[*"+\s]+|[*#.?!\s]+$|[{}]|\(\?\)', '', text).strip()
+    text = re.sub(r'^[*"+\s[]+|[*#.?!\s]+$|[{}]|\(\?\)', '', text).strip()
     text = re.sub(r'\s*[\[(](V|v|Rev ?)?1\.[0-9][\])]|\s*\((U|E|J|USA)\)', '', text)
-    text = re.sub(r'\s*\((All Levels|M)\)', '', text, flags=re.I)
+    text = re.sub(r'\s*\((All Levels|M|(GS|Cheat Device|GameShark|Use This Code)[^)]*)\)', '', text, flags=re.I)
     text = re.sub(r"\b[A-Z]{4,}('S)?\b", lambda m: m[0].capitalize() if m[0] not in KEEP else m[0], text)
     text = text.replace('&', ' and ')
     text = re.sub(r'[A-Za-z]{4,}', lambda m: like(SPELLING.get(m[0].lower(), m[0]), m[0]), text)

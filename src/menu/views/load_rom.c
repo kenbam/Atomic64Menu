@@ -13,6 +13,7 @@
 #include "../rom_info.h"
 #include "../rom_mod.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "../ui_clock.h"
 #include "../virtual_pak.h"
 #include "boot/boot.h"
@@ -464,7 +465,7 @@ static char *convert_error_message (rom_err_t err) {
         case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nCopy it to the SD card again.";
         case ROM_ERR_SAVE_IO: return "The option can't be saved.\n\nThe SD card may be full.";
         case ROM_ERR_NO_FILE: return "This game can't be opened.\n\nCopy it to the SD card again.";
-        default: return "This game can't be read.";
+        default: return "This game can't be read.\n\nCopy it to the SD card again.";
     }
 }
 
@@ -804,7 +805,7 @@ static void open_manual (menu_t *menu, void *arg) {
 
     path_t *manual_directory = NULL;
     if (!resolve_manual_directory_for_current_rom(menu, &manual_directory, NULL)) {
-        menu_show_error(menu, "The manual can't be found on the SD card.");
+        menu_show_error(menu, "The manual is no longer on the SD card.\n\nCopy it to the SD card again.");
         return;
     }
 
@@ -1024,53 +1025,6 @@ static void open_options (menu_t *menu) {
     ui_components_context_menu_show(&options_menu);
 }
 
-static void format_duration (char *out, size_t out_len, uint64_t seconds) {
-    unsigned hours = seconds / 3600;
-    unsigned minutes = (seconds % 3600) / 60;
-    if (hours > 0) {
-        snprintf(out, out_len, "%u h %u min", hours, minutes);
-    } else if (minutes > 0) {
-        snprintf(out, out_len, "%u min", minutes);
-    } else {
-        snprintf(out, out_len, "%u sec", (unsigned)seconds);
-    }
-}
-
-static void format_date (char *out, size_t out_len, int64_t timestamp) {
-    time_t t = (time_t)timestamp;
-    struct tm *tm = localtime(&t);
-    char month[8];
-    char rest[24];
-    if (!tm || strftime(month, sizeof(month), "%b", tm) == 0 || strftime(rest, sizeof(rest), "%Y, %I:%M %p", tm) == 0) {
-        snprintf(out, out_len, "Unknown");
-        return;
-    }
-    snprintf(out, out_len, "%s %d, %s", month, tm->tm_mday, rest);
-}
-
-/** Near days as a player would say them, always short enough for the column above the box art. */
-static void format_last_played (char *out, size_t out_len, int64_t timestamp, int64_t now) {
-    if (timestamp <= 0) {
-        snprintf(out, out_len, "Not played yet");
-        return;
-    }
-    int64_t days = (now / 86400) - (timestamp / 86400);
-    time_t t = (time_t)timestamp;
-    struct tm *tm = localtime(&t);
-    if (days == 0) {
-        snprintf(out, out_len, "Played today");
-    } else if (days == 1) {
-        snprintf(out, out_len, "Played yesterday");
-    } else if (days > 1 && days < 7) {
-        snprintf(out, out_len, "Played %d days ago", (int)days);
-    } else if (!tm || strftime(out, out_len, (days >= 0 && days < 300) ? "Played %b " : "Played %b %Y", tm) == 0) {
-        out[0] = '\0';
-    } else if (days >= 0 && days < 300) {
-        size_t used = strlen(out);
-        snprintf(out + used, out_len - used, "%d", tm->tm_mday);
-    }
-}
-
 static size_t get_expected_save_size(rom_save_type_t save_type) {
     switch (save_type) {
         case SAVE_TYPE_EEPROM_4KBIT: return 512;
@@ -1111,8 +1065,9 @@ static void format_recent_sessions (char *out, size_t out_len, const playtime_en
         char when_buf[64];
         char dur_buf[64];
 
-        format_date(when_buf, sizeof(when_buf), pt->recent_sessions[i].ended_at);
-        format_duration(dur_buf, sizeof(dur_buf), pt->recent_sessions[i].duration_seconds);
+        time_t ended = pt->recent_sessions[i].ended_at;
+        time_text_date(localtime(&ended), true, when_buf, sizeof(when_buf));
+        time_text_duration(pt->recent_sessions[i].duration_seconds, dur_buf, sizeof(dur_buf));
 
         size_t used = strlen(out);
         if (used >= out_len - 1) {
@@ -1490,7 +1445,7 @@ static void rebuild_details_layout(menu_t *menu) {
     }
 }
 
-/** For the page of a look: "Dec 12", a tab, "1 h 40 min". */
+/** For the page of a look: "Dec 12", a tab, "1h 40m". */
 static char short_sessions[96];
 
 static void format_short_sessions (const playtime_entry_t *pt) {
@@ -1502,7 +1457,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
         if (!tm || strftime(month, sizeof(month), "%b", tm) == 0) {
             continue;
         }
-        format_duration(length, sizeof(length), pt->recent_sessions[i].duration_seconds);
+        time_text_duration(pt->recent_sessions[i].duration_seconds, length, sizeof(length));
         size_t used = strlen(short_sessions);
         snprintf(short_sessions + used, sizeof(short_sessions) - used, "%s %d\t%s\n", month, tm->tm_mday, length);
     }
@@ -1513,13 +1468,13 @@ static void refresh_playtime_info (menu_t *menu) {
     format_short_sessions(pt);
     if (pt) {
         char total[24];
-        format_duration(total, sizeof(total), pt->total_seconds);
+        time_text_duration(pt->total_seconds, total, sizeof(total));
         snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
-        format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), pt->last_played, menu->current_time);
+        time_text_last_played(pt->last_played, menu->current_time, cached_last_played_buf, sizeof(cached_last_played_buf));
         format_recent_sessions(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), pt);
     } else {
         cached_total_buf[0] = '\0';
-        format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), 0, 0);
+        time_text_last_played(0, 0, cached_last_played_buf, sizeof(cached_last_played_buf));
         cached_recent_sessions_buf[0] = '\0';
     }
 }
@@ -1547,7 +1502,8 @@ static void refresh_save_info(menu_t *menu) {
                 snprintf(cached_save_problem_buf, sizeof(cached_save_problem_buf), "The save file has %lld bytes, not %u",
                          (long long)save_st.st_size, (unsigned int)init_expected_size);
             }
-            format_date(cached_save_modified_buf, sizeof(cached_save_modified_buf), save_st.st_mtime);
+            time_t changed = save_st.st_mtime;
+            time_text_date(localtime(&changed), true, cached_save_modified_buf, sizeof(cached_save_modified_buf));
         }
     }
 }
@@ -2166,7 +2122,7 @@ static void open_page (menu_t *menu) {
         menu->load.rom_info.metadata.name[0] = '\0';     // Of the game before
         set_page_title(menu);
         bool missing = file_is_missing(path_get(menu->load.rom_path));
-        load_failure_show(missing ? "This game is no longer on the SD card." : convert_error_message(err), !missing);
+        load_failure_show(missing ? ERROR_TEXT_GAME_MISSING : convert_error_message(err), !missing);
     }
 }
 
@@ -2224,7 +2180,7 @@ void view_load_rom_init (menu_t *menu) {
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {
         menu->load_pending.rom_file = false;
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     }
     page_is_open = true;

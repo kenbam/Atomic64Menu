@@ -35,6 +35,7 @@
 #include "../browser_history.h"
 #include "../browser_search.h"
 #include "../menu.h"
+#include "../mp3_player.h"
 #include "../menu_paths.h"
 #include "../random_game.h"
 #include "../read_ahead.h"
@@ -42,7 +43,6 @@
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../ui_clock.h"
-#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
@@ -51,7 +51,7 @@
 #define PLAYLIST_MAX_LINE       (1200)
 #define PLAYLIST_READ_BUFFER    (32 * 1024)
 #define GAME_DIRECTIVE          "#SC64_GAME="    // A game by its code, wherever it is on the card
-#define PLAYLIST_NO_MEMORY      "Not enough memory for this playlist"
+#define PLAYLIST_NO_MEMORY      "There is not enough memory for this playlist.\n\nMake it shorter."
 #define MEMORY_RESERVE          (64 * 1024)     // For drawing, music and the page of a game
 #define MEMORY_CHECK_ENTRIES    (64)
 
@@ -80,33 +80,6 @@ static void playlist_props_free(playlist_props_t *props) {
     *props = (playlist_props_t)PLAYLIST_PROPS_DEFAULT;
 }
 
-static bool string_ends_with_ignore_case(const char *value, const char *suffix) {
-    if (!value || !suffix) {
-        return false;
-    }
-    size_t value_len = strlen(value);
-    size_t suffix_len = strlen(suffix);
-    if (suffix_len == 0 || suffix_len > value_len) {
-        return false;
-    }
-    const char *tail = value + (value_len - suffix_len);
-    for (size_t i = 0; i < suffix_len; i++) {
-        char a = tail[i];
-        char b = suffix[i];
-        if (a >= 'A' && a <= 'Z') {
-            a = (char)(a - 'A' + 'a');
-        }
-        if (b >= 'A' && b <= 'Z') {
-            b = (char)(b - 'A' + 'a');
-        }
-        if (a != b) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/** Poll audio if a loop outside of drawing has run for a while since the last poll. */
 static void browser_poll_audio(uint64_t *last_us) {
     if (get_ticks_us() - *last_us > 5000) {
         sound_poll_if_low();
@@ -309,7 +282,7 @@ static void browser_close_picker(menu_t *menu, menu_mode_t next_mode) {
     menu->next_mode = next_mode;
 }
 
-void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory) {
+void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory, const char *current) {
     path_t *root = path_init(menu->storage_prefix, (char *)directory);
     directory_create(path_get(root));
 
@@ -327,6 +300,15 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     }
     path_free(menu->browser.select_file);
     menu->browser.select_file = NULL;
+    size_t length = strlen(directory);
+    if (current && strncasecmp(current, directory, length) == 0 && current[length] == '/') {
+        path_t *file = path_init(menu->storage_prefix, (char *)current);
+        if (file && file_exists(path_get(file))) {
+            menu->browser.select_file = file;
+        } else {
+            path_free(file);
+        }
+    }
     path_free(menu->browser.picker_root);
     menu->browser.picker_root = path_clone(root);
     path_free(menu->browser.directory);
@@ -346,18 +328,20 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
     if (menu->browser.entry->type != ENTRY_TYPE_MUSIC) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
             menu_show_error(menu, "Choose an MP3 or WAV64 file.");
+            return true;
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "There is not enough memory.");
+        menu_show_error(menu, ERROR_TEXT_MEMORY);
         return true;
     }
-    if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
+    mp3player_err_t err = mp3player_check(entry_path);
+    if (err != MP3PLAYER_OK) {
         free(entry_path);
-        menu_show_error(menu, "This song can't be played.");
+        menu_show_error(menu, mp3player_error_text(err));
         return true;
     }
     settings_set_string(&menu->settings.bgm_file, strip_fs_prefix(entry_path));
@@ -376,13 +360,14 @@ static bool browser_try_pick_screensaver_logo_file(menu_t *menu) {
     if (menu->browser.entry->type != ENTRY_TYPE_IMAGE) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
             menu_show_error(menu, "Choose a PNG picture.");
+            return true;
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "There is not enough memory.");
+        menu_show_error(menu, ERROR_TEXT_MEMORY);
         return true;
     }
     settings_set_string(&menu->settings.screensaver_logo_file, strip_fs_prefix(entry_path));
@@ -1766,12 +1751,12 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
 
     FILE *f = fopen(file, "rb");
     if (!f) {
-        return "This playlist can't be opened.";
+        return "This playlist can't be opened.\n\nCopy it to the SD card again.";
     }
     setvbuf(f, NULL, _IOFBF, PLAYLIST_READ_BUFFER);
     struct stat st;
-    char *error = (fstat(fileno(f), &st) != 0) ? "Couldn't open playlist"
-        : (st.st_size > PLAYLIST_MAX_BYTES) ? "This playlist is too large" : NULL;
+    char *error = (fstat(fileno(f), &st) != 0) ? "This playlist can't be opened.\n\nCopy it to the SD card again."
+        : (st.st_size > PLAYLIST_MAX_BYTES) ? "This playlist is too large.\n\nMake it shorter." : NULL;
 
     path_t *playlist_dir = path_clone(menu->browser.directory);
     path_pop(playlist_dir);
@@ -1808,7 +1793,7 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
 
         // Leave room for the text entry that load_playlist puts on top.
         if (playlist->count == FOLDER_ENTRIES_MAX - 1) {
-            error = "This playlist has too many games";
+            error = "This playlist has too many games.\n\nMake it shorter.";
             break;
         }
         if (!browser_has_memory(playlist->count, playlist->count)) {
@@ -1834,7 +1819,7 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
         playlist->paths[playlist->count++] = path;
     }
     if (!error && ferror(f)) {
-        error = "Couldn't read playlist";
+        error = "This playlist can't be read.\n\nCopy it to the SD card again.";
     }
 
     path_free(playlist_dir);
@@ -2004,7 +1989,9 @@ static bool push_directory (menu_t *menu, char *directory, bool archive) {
         menu->browser.selected = 0;
         menu->browser.entry = &menu->browser.list[0];
     } else if (archive ? load_archive(menu) : load_directory(menu)) {
-        path_free(menu->browser.directory);
+        // After the error, it is still selected.
+        path_free(menu->browser.select_file);
+        menu->browser.select_file = menu->browser.directory;
         menu->browser.directory = previous_directory;
         return true;
     }
@@ -2165,7 +2152,7 @@ static void smart_scan_run (menu_t *menu) {
     }
     if (status == SMART_SCAN_READ_ERROR) {
         smart_scan_cancel();
-        menu_show_error(menu, "The SD card couldn't be read.\n\nOpen the playlist again.");
+        menu_show_error(menu, "The SD card can't be read.\n\nOpen the playlist again.");
         return;
     }
     if (status == SMART_SCAN_NO_MEMORY || !smart_scan_store_results()) {
@@ -2206,9 +2193,10 @@ static void delete_entry (menu_t *menu) {
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
             menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
         } else {
-            menu_show_error(menu, "This file can't be deleted.");
+            menu_show_error(menu, "This file can't be deleted.\n\nIt may be write protected.");
         }
-        path_free(path);
+        path_free(menu->browser.select_file);
+        menu->browser.select_file = path;
         return;
     }
     disk_library_forget();
@@ -2218,7 +2206,7 @@ static void delete_entry (menu_t *menu) {
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "The SD card can't be read.");
+        menu_show_error(menu, ERROR_TEXT_CARD_READ);
     }
 }
 
@@ -2432,7 +2420,7 @@ static void open_folder (menu_t *menu) {
     free(path);
     if (!opening_folder && push_directory(menu, menu->browser.entry->name, false)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "This folder can't be opened.");
+        menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
     }
 }
 
@@ -2547,7 +2535,7 @@ static void process (menu_t *menu) {
         !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "This folder can't be opened.");
+            menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
         }
         sound_play_effect(SFX_EXIT);
         return;
@@ -2565,7 +2553,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_ARCHIVE:
                 if (push_directory(menu, menu->browser.entry->name, true)) {
                     menu->browser.valid = false;
-                    menu_show_error(menu, "This archive can't be opened.");
+                    menu_show_error(menu, "This archive can't be opened. It may be damaged.\n\nCopy it to the SD card again.");
                 }
                 break;
             case ENTRY_TYPE_PLAYLIST:
@@ -2582,6 +2570,10 @@ static void process (menu_t *menu) {
                 menu->next_mode = MENU_MODE_LOAD_DISK;
                 break;
             case ENTRY_TYPE_EMULATOR:
+                path_free(menu->load.emulated_path);
+                menu->load.emulated_path = menu->browser.entry->path ? path_create(menu->browser.entry->path)
+                    : path_clone_push(menu->browser.directory, menu->browser.entry->name);
+                menu->load.back_mode = MENU_MODE_BROWSER;
                 menu->next_mode = MENU_MODE_LOAD_EMULATOR;
                 break;
             case ENTRY_TYPE_IMAGE:
@@ -2623,7 +2615,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "This folder can't be opened.");
+            menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
@@ -2665,6 +2657,21 @@ static const char *get_open_text (menu_t *menu) {
     }
 }
 
+static const char *get_empty_text (menu_t *menu) {
+    if (browser_is_picker_root(menu)) {
+        return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "There are no songs yet.\n\nCopy MP3 files to /menu/music on a PC."
+            : "There are no pictures yet.\n\nCopy PNG files to /menu/screensavers on a PC.";
+    }
+    if (menu->browser.playlist) {
+        return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
+            : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
+    }
+    if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {
+        return "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like.";
+    }
+    return "Nothing here.";
+}
+
 static void draw_actions (menu_t *menu, bool use_grid) {
     int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
     if (browser_picker_is_active(menu)) {
@@ -2676,10 +2683,9 @@ static void draw_actions (menu_t *menu, bool use_grid) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "%s%s\n"
+        "%sC◀ ▶: Tabs\n"
         "^%02XB: Back^00 | ^%02XL: Random^00",
         get_open_text(menu),
-        use_grid ? "C◀ ▶: Tabs" : "◀ ▶: Tabs",
         path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
         rolls_library(menu) || has_games(menu) ? STL_DEFAULT : STL_GRAY
     );
@@ -2702,15 +2708,6 @@ static void draw_letter (menu_t *menu, int top) {
     if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
         ui_components_list_draw_letter(letter, top, menu->browser.entries, menu->browser.selected);
     }
-}
-
-static const char *get_empty_text (menu_t *menu) {
-    if (menu->browser.playlist) {
-        return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
-            : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
-    }
-    return path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
-        ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.";
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -2799,7 +2796,7 @@ void view_browser_init (menu_t *menu) {
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
-            menu_show_error(menu, "The SD card can't be read.");
+            menu_show_error(menu, ERROR_TEXT_CARD_READ);
         } else {
             menu->browser.valid = true;
         }
@@ -2808,7 +2805,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "The SD card can't be read.");
+            menu_show_error(menu, ERROR_TEXT_CARD_READ);
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
@@ -2817,7 +2814,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(menu, "The SD card can't be read.");
+            menu_show_error(menu, ERROR_TEXT_CARD_READ);
             menu->browser.valid = false;
         }
     }

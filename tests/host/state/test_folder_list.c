@@ -12,16 +12,6 @@ uint64_t get_ticks_us (void) {
     return now += 1000;
 }
 
-bool file_has_extensions (char *path, const char *extensions[]) {
-    char *extension = strrchr(path, '.');
-    for (; extension && *extensions; extensions++) {
-        if (strcmp(extension + 1, *extensions) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void directory_close (void *cookie) {
     closedir(cookie);
 }

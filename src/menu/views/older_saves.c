@@ -11,6 +11,7 @@
 #include "../save_history.h"
 #include "../screensaver.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "pak_ui.h"
 #include "views.h"
@@ -44,14 +45,8 @@ static void load_list (void) {
 
 static void format_date (int index, char *out, size_t size) {
     struct tm date;
-    char text[40];
-    if (!save_history_get_date(&history.copies[index], &date) || strftime(text, sizeof(text), "%Y, %I:%M %p", &date) == 0) {
-        snprintf(out, size, "No date");
-        return;
-    }
-    char month[8];
-    strftime(month, sizeof(month), "%b", &date);
-    snprintf(out, size, "%s %d, %s", month, date.tm_mday, text);
+    bool known = save_history_get_date(&history.copies[index], &date);
+    time_text_date(known ? &date : NULL, true, out, size);
 }
 
 static void get_row (void *arg, int index, list_row_t *row) {

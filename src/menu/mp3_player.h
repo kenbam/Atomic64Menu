@@ -158,4 +158,10 @@ float mp3player_get_duration(void);
  */
 float mp3player_get_progress(void);
 
+/** @brief Check if a file can be played. The song that is loaded goes on. */
+mp3player_err_t mp3player_check(char *path);
+
+/** @brief What to tell the user. */
+char *mp3player_error_text(mp3player_err_t err);
+
 #endif /* MP3_PLAYER_H__ */

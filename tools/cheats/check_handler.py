@@ -67,19 +67,21 @@ def memory(log):
 
 
 def low_reads(log):
-    """{address of a word: who in the game reads it}, below LOW_END. None if the emulator is too old to log it.
+    """{address of a word: {who in the game reads it: value}}, below LOW_END. None if the emulator is too old to log it.
 
     The IPL3 of the CIC 6105 reads its own words 200 to 2FC for the checksum of the game. That is before the handler is there.
     """
     if 'LOWSTART' not in log:
         return None
     reads = {}
-    for source, address, value, pc in re.findall(r'^LOWREAD (\w+) (\w+) (\w+) pc=(\w+)', log[log.rindex('LOWSTART'):], re.M):
-        if source == 'CPU' and int(pc, 16) & 0x1FFFFFFF < 0x300:
-            continue
-        length = 1 if source == 'CPU' else int(value, 16)
-        for word in range(int(address, 16) & ~3, min(int(address, 16) + length, LOW_END - LOW), 4):
-            reads.setdefault(LOW + word, set()).add(f'{source} {pc}')
+    for source, address, value, pc in re.findall(r'^LOWREAD (\w+) (\w+) (\w+) pc=(\w+)', log[log.index('LOWSTART'):], re.M):
+        start = int(address, 16)
+        if source == 'CPU':
+            if int(pc, 16) & 0x1FFFFFFF >= 0x300 and start < LOW_END - LOW:
+                reads.setdefault(LOW + (start & ~3), {})[f'CPU {pc}'] = value
+        else:
+            for word in range(start & ~3, min(start + int(value, 16), LOW_END - LOW), 4):
+                reads.setdefault(LOW + word, {})[f'{source} {pc}'] = None
     return reads
 
 
@@ -112,12 +114,18 @@ def compare(code, without, with_cheat):
     for word in ipl3_words():
         if len(before.get(word, [])) != 2 or before[word] != after.get(word):
             problems.append(f'{word:08X} is {after.get(word)} and not {before.get(word)}')
-    reads = low_reads(without)
-    if reads is None:
-        problems.append('this emulator does not log what the game reads')
-    for word, readers in sorted((reads or {}).items()):
-        if before.get(word, [])[:1] != after.get(word, [])[:1] and word != MEMORY_SIZE and (code, word) not in HARMLESS:
+    reads, reads_with = low_reads(without), low_reads(with_cheat)
+    if reads is None or reads_with is None:
+        return problems + ['this emulator does not log what the game reads']
+    for word, readers in sorted(reads.items()):
+        if word == MEMORY_SIZE or (code, word) in HARMLESS:
+            continue
+        if before.get(word, [])[:1] != after.get(word, [])[:1]:
             problems.append(f'reads {word:08X}, which is {after.get(word)} and not {before.get(word)}: {sorted(readers)[:3]}')
+        # The same place in the game can have read it before the memory was looked at
+        for reader, value in sorted(readers.items()):
+            if value != reads_with.get(word, {}).get(reader, value):
+                problems.append(f'{reader} reads {reads_with[word][reader]} from {word:08X} and not {value}')
     if after.get(SPARE_BYTE, ['?'])[0][:2] != '5A':
         problems.append('the cheat does nothing')
     return problems
@@ -141,7 +149,7 @@ def main():
         for code, job in jobs.items():
             problems = job.result() if job else ['missing']
             failed = failed or bool(problems)
-            print('BAD' if problems else 'ok ', code, GAMES.get(code, ''), '; '.join(problems), flush=True)
+            print('BAD' if problems else 'ok ', code, GAMES.get(code, ''), '; '.join(problems) or '(no difference found in this run)', flush=True)
     sys.exit(failed)
 
 
