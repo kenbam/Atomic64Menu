@@ -53,8 +53,7 @@ static entry_t *grid_meta_index_list = NULL;
 /* View enabled / runtime override                                           */
 /* ======================================================================== */
 
-static bool grid_view_enabled = false;
-static int grid_runtime_override = -1; /* -1=playlist/default, 0=list, 1=grid */
+static int playlist_mode = -1;  // What the open playlist asks for: 0 = list, 1 = grid, -1 = the user's choice
 
 /* ======================================================================== */
 /* Internal helpers                                                          */
@@ -221,32 +220,36 @@ const char *browser_grid_display_name(const char *name, char *buffer, size_t buf
     return buffer;
 }
 
-bool browser_grid_is_enabled(menu_t *menu) {
-    if (!menu) {
-        return false;
-    }
+bool browser_grid_is_available(menu_t *menu) {
     if (menu->browser.picker != BROWSER_PICKER_NONE || menu->browser.archive) {
         return false;
     }
-    if (!menu->browser.playlist) {
-        return grid_runtime_override == 1;
+    for (int i = 0; i < menu->browser.entries; i++) {
+        if (menu->browser.list[i].type == ENTRY_TYPE_ROM || menu->browser.list[i].type == ENTRY_TYPE_DISK) {
+            return true;
+        }
     }
-    if (grid_runtime_override == 0 || grid_runtime_override == 1) {
-        return (grid_runtime_override == 1);
+    return false;
+}
+
+bool browser_grid_is_enabled(menu_t *menu) {
+    bool wanted = playlist_mode >= 0 ? playlist_mode == 1 : menu->settings.grid_view;
+    return wanted && browser_grid_is_available(menu);
+}
+
+void browser_grid_toggle(menu_t *menu) {
+    if (playlist_mode >= 0) {
+        playlist_mode = !playlist_mode;
+    } else {
+        menu->settings.grid_view = !menu->settings.grid_view;
+        settings_save(&menu->settings);
     }
-    return grid_view_enabled;
+    browser_grid_clear();
 }
 
-void browser_grid_set_override(int override) {
-    grid_runtime_override = override;
-}
-
-void browser_grid_set_enabled(bool enabled) {
-    grid_view_enabled = enabled;
-}
-
-bool browser_grid_get_enabled(void) {
-    return grid_view_enabled;
+void browser_grid_set_playlist_mode(int mode) {
+    playlist_mode = mode;
+    browser_grid_clear();
 }
 
 void browser_grid_clear(void) {

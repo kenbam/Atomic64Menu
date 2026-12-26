@@ -281,8 +281,6 @@ typedef struct {
     bool background_loading;
     char *background_path;
     enum { BACKGROUND_IDLE, BACKGROUND_TRY_CACHE, BACKGROUND_TRY_DECODE } background_step;
-    bool grid_view_applied;
-    bool saved_grid_view_enabled;
     int deferred_heavy_frames;
 } playlist_override_state_t;
 
@@ -1861,11 +1859,7 @@ static void browser_restore_playlist_overrides(menu_t *menu) {
     if (playlist_override.viz_intensity_applied) {
         ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
     }
-    if (playlist_override.grid_view_applied) {
-        browser_grid_set_enabled(playlist_override.saved_grid_view_enabled);
-    }
-    browser_grid_set_override(-1);
-    browser_grid_clear();
+    browser_grid_set_playlist_mode(-1);
 
     free(playlist_override.background_path);
     free(playlist_override.pending_bgm_path);
@@ -1893,7 +1887,6 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
     }
 
     playlist_override.active = true;
-    playlist_override.saved_grid_view_enabled = browser_grid_get_enabled();
 
     if (want_theme) {
         ui_components_set_theme(theme_id);
@@ -1927,10 +1920,7 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
         playlist_override.viz_intensity_applied = true;
     }
     if (want_grid_view) {
-        browser_grid_set_enabled(props->grid_view == 1);
-        playlist_override.grid_view_applied = true;
-        browser_grid_set_override(-1);
-        browser_grid_clear();
+        browser_grid_set_playlist_mode(props->grid_view);
     }
 
     if (want_bg) {
@@ -2714,10 +2704,8 @@ static void process (menu_t *menu) {
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
 
-    if (menu->actions.toggle_view && !menu->browser.archive && menu->browser.picker == BROWSER_PICKER_NONE) {
-        bool currently_grid = browser_grid_is_enabled(menu);
-        browser_grid_set_override(currently_grid ? 0 : 1);
-        browser_grid_clear();
+    if (menu->actions.toggle_view && browser_grid_is_available(menu)) {
+        browser_grid_toggle(menu);
         sound_play_effect(SFX_SETTING);
         return;
     }
@@ -2911,7 +2899,7 @@ static void draw (menu_t *menu, surface_t *d) {
         );
     } else {
         int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
-        const char *view = (menu->browser.archive || menu->browser.picker != BROWSER_PICKER_NONE) ? "" : use_grid ? " | Z+C◀: List" : " | Z+C◀: Grid";
+        const char *view = !browser_grid_is_available(menu) ? "" : use_grid ? " | Z+C◀: List" : " | Z+C◀: Grid";
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,

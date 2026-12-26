@@ -19,6 +19,7 @@ static settings_t init = {
     .default_directory = "/",
     .use_saves_folder = true,
     .show_saves_folder = false,
+    .grid_view = false,
     .browser_sort_mode = 1,
     .browser_random_mode = 0,
     .ui_theme = 0,
@@ -97,6 +98,7 @@ void settings_load (settings_t *settings) {
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
+    settings->grid_view = mini_get_bool(ini, "menu", "grid_view", init.grid_view);
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
     settings->ui_theme = mini_get_int(ini, "menu", "ui_theme", init.ui_theme);
@@ -196,6 +198,7 @@ void settings_save (settings_t *settings) {
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
+    mini_set_bool(ini, "menu", "grid_view", settings->grid_view);
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
     mini_set_int(ini, "menu", "browser_random_mode", settings->browser_random_mode);
     mini_set_int(ini, "menu", "ui_theme", settings->ui_theme);

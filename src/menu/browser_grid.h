@@ -37,23 +37,18 @@ void browser_grid_prepare(menu_t *menu, bool defer_work);
  */
 void browser_grid_draw(menu_t *menu);
 
+/** @brief Check whether there are games to show as covers here. */
+bool browser_grid_is_available(menu_t *menu);
+
 /**
- * @brief Check whether the grid view is active for the current browser state.
+ * @brief Check whether the entries are shown as covers.
  *
- * Returns true when the browser is inside a playlist that has grid mode
- * enabled (either by directive or runtime override) and no picker is active.
- *
- * @param menu  Pointer to the menu structure.
- * @return true if grid mode should be used.
+ * True if the user turned the grid on, or the open playlist asks for it, and there are games here.
  */
 bool browser_grid_is_enabled(menu_t *menu);
 
-/**
- * @brief Set the runtime grid/list override.
- *
- * @param override  -1 = use playlist default, 0 = force list, 1 = force grid.
- */
-void browser_grid_set_override(int override);
+/** @brief Switch between grid and list. Saves the choice, unless the playlist asked for one of them. */
+void browser_grid_toggle(menu_t *menu);
 
 /**
  * @brief Clear all grid state (thumbnail slots, meta index).
@@ -76,20 +71,7 @@ void browser_grid_clear(void);
  */
 const char *browser_grid_display_name(const char *name, char *buffer, size_t buffer_size);
 
-/**
- * @brief Set the playlist-level grid-view-enabled flag.
- *
- * Called by the playlist override system when a playlist specifies
- * a grid_view directive.
- *
- * @param enabled  true to enable grid view by default.
- */
-void browser_grid_set_enabled(bool enabled);
-
-/**
- * @brief Get the current playlist-level grid-view-enabled flag.
- * @return Current value of the grid view enabled flag.
- */
-bool browser_grid_get_enabled(void);
+/** @brief Set what the open playlist asks for: 0 = list, 1 = grid, -1 = nothing. */
+void browser_grid_set_playlist_mode(int mode);
 
 #endif /* BROWSER_GRID_H__ */

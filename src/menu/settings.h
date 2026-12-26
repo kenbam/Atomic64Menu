@@ -49,6 +49,9 @@ typedef struct {
     /** @brief Show saves folder in file browser */ 
     bool show_saves_folder;
 
+    /** @brief Show games as covers in the browser */
+    bool grid_view;
+
     /** @brief Browser sort mode (0=custom, 1=A-Z, 2=Z-A) */
     int browser_sort_mode;
 
