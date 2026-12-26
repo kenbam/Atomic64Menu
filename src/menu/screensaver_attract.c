@@ -505,7 +505,8 @@ void screensaver_attract_next(void) {
 }
 
 void screensaver_attract_open(menu_t *menu) {
-    if (!game.path || file_is_missing(path_get(game.path))) {
+    // The text tells which game it is.
+    if (!game.path || get_text_shown() <= 0.0f || file_is_missing(path_get(game.path))) {
         return;
     }
     if (game.is_disk) {
