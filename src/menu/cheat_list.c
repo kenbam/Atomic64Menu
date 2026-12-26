@@ -41,24 +41,46 @@ static char *skip_spaces (char *p) {
     return p;
 }
 
-/** Splits a line. Returns false if it holds no code. `name` is empty for further codes of a cheat, `shown` is the whole code. */
-static bool parse_line (char *line, cheat_code_t *code, char **name, char **shown, bool *on) {
+/** The length of a word made of hex digits and placeholders such as "XX" and "??", or 0 for another word. */
+static int code_word_length (const char *p) {
+    int length = strcspn(p, " \t\r");
+    return (int)strspn(p, "0123456789ABCDEFabcdef?xX*") == length ? length : 0;
+}
+
+typedef enum {
+    LINE_TEXT,
+    LINE_CODE,
+    LINE_BROKEN_CODE,   /**< Meant as a code, but not usable */
+} line_type_t;
+
+/** Splits a line. `name` is empty for further codes of a cheat, `shown` is the whole code. */
+static line_type_t parse_line (char *line, cheat_code_t *code, char **name, char **shown, bool *on) {
     line = skip_spaces(line);
     *on = *line != ':';
     if (*line == ':') {
         line = skip_spaces(line + 1);
     }
 
+    line_type_t type = LINE_CODE;
     const char *p = line;
     uint32_t value;
-    if (!parse_hex(&p, 8, &code->address)) {
-        return false;
+    bool usable = parse_hex(&p, 8, &code->address);
+    if (usable) {
+        p = skip_spaces((char *)p);
+        usable = parse_hex(&p, 4, &value) && (code->address != 0 || value != 0);
     }
-    p = skip_spaces((char *)p);
-    if (!parse_hex(&p, 4, &value) || (code->address == 0 && value == 0)) {
-        return false;
+    if (usable) {
+        code->value = value;
+    } else {
+        int length = code_word_length(line);
+        if (length < 6 || strcspn(line, "0123456789?*") >= (size_t)length) {
+            return LINE_TEXT;
+        }
+        type = LINE_BROKEN_CODE;
+        p = skip_spaces(line + length);
+        length = code_word_length(p);
+        p += length <= 6 ? length : 0;
     }
-    code->value = value;
 
     // A cheat without a name shows its code.
     *name = skip_spaces((char *)p);
@@ -67,7 +89,7 @@ static bool parse_line (char *line, cheat_code_t *code, char **name, char **show
     while (end > *name && isspace((unsigned char)end[-1])) {
         *--end = '\0';
     }
-    return true;
+    return type;
 }
 
 static bool contains (const char *text, const char *word) {
@@ -94,9 +116,10 @@ static bool is_enabler_name (const char *name) {
         || (contains(name, "enabler") && !contains(name, "use "));
 }
 
-/** Applies to the code after it. At the end of a cheat, that would be the first code of another cheat. */
-static bool is_condition (const cheat_code_t *code) {
-    return ((code->address >> 24) & 0xFC) == 0xD0;
+/** Conditions and repeaters apply to the code after them. At the end of a cheat, that would be the first code of another cheat. */
+static bool needs_next_code (const cheat_code_t *code) {
+    uint8_t type = code->address >> 24;
+    return (type & 0xFC) == 0xD0 || type == 0x50;
 }
 
 /** Codes for the button on a GameShark. */
@@ -134,8 +157,8 @@ static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
         button = button || is_button_code(code);
     }
     cut_stars((char *)cheat->name);     // After the ID, which finds the user's choice again
-    bool complete = !is_condition(&codes[cheat->first_code + cheat->code_count - 1]);
-    return !enabler && !button && complete && !is_enabler_name(cheat->name);
+    bool complete = !needs_next_code(&codes[cheat->first_code + cheat->code_count - 1]);
+    return !cheat->broken && !enabler && !button && complete && !is_enabler_name(cheat->name);
 }
 
 static char *read_text (const char *path) {
@@ -185,7 +208,9 @@ cheat_list_t *cheat_list_load (const char *path) {
     int total = 0;
     int codes = 0;
     cheat_t *cheat = NULL;
-    for (char *line = list->text, *next; line; line = next) {
+    // Some editors put a mark at the start of the file
+    char *first_line = strncmp(list->text, "\xEF\xBB\xBF", 3) == 0 ? list->text + 3 : list->text;
+    for (char *line = first_line, *next; line; line = next) {
         next = strchr(line, '\n');
         if (next) {
             *next++ = '\0';
@@ -193,7 +218,8 @@ cheat_list_t *cheat_list_load (const char *path) {
 
         char *name, *shown;
         bool on;
-        if (!parse_line(line, &list->codes[codes], &name, &shown, &on)) {
+        line_type_t type = parse_line(line, &list->codes[codes], &name, &shown, &on);
+        if (type == LINE_TEXT) {
             // A line that is not a code ends a cheat, only a comment may stand in between.
             char *text = skip_spaces(line);
             if (*text != '#' && *text != ';' && *text != '/') {
@@ -208,6 +234,8 @@ cheat_list_t *cheat_list_load (const char *path) {
             cheat = &list->cheats[total++];
             *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on, .unnamed = !*name };
         }
+        // Without one of its codes a cheat does something else
+        cheat->broken = cheat->broken || type == LINE_BROKEN_CODE;
         cheat->code_count++;
         codes++;
     }

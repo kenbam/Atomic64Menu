@@ -25,6 +25,7 @@ typedef struct {
     int code_count;
     bool on;
     bool unnamed;       /**< The name is only its code */
+    bool broken;        /**< One of its codes can't be used. Not in a list from cheat_list_load() */
     // Set by cheat_list_sort()
     uint8_t group;
     uint8_t same_name;          /**< Cheats with this name. Files often have the codes for several versions of a game */
@@ -41,7 +42,8 @@ typedef struct {
 /**
  * @brief Read a cheat file: lines of "ADDRESS VALUE Name", further codes of a cheat follow without a name.
  *
- * Leaves out enabler codes, cheats for the button of a GameShark, and conditions without a code that they turn on.
+ * Leaves out enabler codes, cheats for the button of a GameShark, conditions and repeaters without a code after them, and cheats
+ * with a code that can't be used, such as "8033B1?? 0020".
  *
  * @return The list, or NULL if there is no such file, or it can't be read or has no cheats.
  */

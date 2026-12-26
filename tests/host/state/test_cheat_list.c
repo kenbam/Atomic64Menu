@@ -129,6 +129,24 @@ int main (int argc, char **argv) {
     CHECK(file_is_broken("broken.ini"));
     cheat_list_free(list);
 
+    // One code that can't be used makes the whole cheat unusable, up to the next name or empty line.
+    write_file("broken.txt",
+        "\xEF\xBB\xBF" "80100000 0001 After a byte order mark\n\n"
+        "D033B1?? 0020 Placeholder in the condition\n8033B177 0064\n\n"
+        "80100001 0001 Broken later\n8010000X 0002\n80100003 0003\n80100004 0004 Next name\n\n"
+        "80100005 006 Short value\n80100006 0001\n\n"
+        "801000077 0001 Long address\n80100008 0001\n\n"
+        "00000000 0000 Ends the list\n80100009 0001\n\n"
+        "5000AC01 0000 Repeater without a code\n\n"
+        "50000402 0000 Repeater\n8010000A 0001\n\n"
+        "D010000B 0001 Repeater at the end\n8010000B 0002\n50000402 0000\n\n"
+        "Decade 12\n8010000C 0001 After a text\n");
+    list = cheat_list_load("broken.txt");
+    CHECK(list && list->count == 4);
+    CHECK(find(list, "After a byte order mark") && find(list, "Next name") && find(list, "Repeater") && find(list, "After a text"));
+    CHECK(find(list, "Next name")->code_count == 1);
+    cheat_list_free(list);
+
     CHECK(cheat_list_load("missing.txt") == NULL);
     write_file("empty.txt", "");
     CHECK(cheat_list_load("empty.txt") == NULL);
