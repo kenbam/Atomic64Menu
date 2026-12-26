@@ -13,7 +13,7 @@ static void draw (menu_t *menu, surface_t *d) {
             "SummerCart64 2.17.0\n"
             "64drive 2.05";
     } else if (menu->flashcart_err == FLASHCART_ERR_SD_CARD) {
-        advice = "Turn the N64 off, take the card out, put it back in, and turn the N64 on again.";
+        advice = "Turn the N64 off, take the SD card out, put it back in, and turn the N64 on again.";
     }
 
     ui_components_messagebox_draw("%s\n\n%s", flashcart_convert_error_message(menu->flashcart_err), advice);

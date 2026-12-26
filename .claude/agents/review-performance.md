@@ -14,7 +14,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
   `ui_components_boxart_poll`, the page of a game in `continue_page`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice.
-- **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`.
+- **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
+  `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls

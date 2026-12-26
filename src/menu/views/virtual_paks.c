@@ -180,7 +180,7 @@ static void draw_list (void) {
         );
     }
     if (message[0]) {
-        ui_components_messagebox_draw("%s\n\nA: Continue", message);
+        ui_components_messagebox_draw("%s\n\nA: OK", message);
     }
 }
 

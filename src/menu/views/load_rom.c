@@ -1338,7 +1338,7 @@ static void write_details_text(menu_t *menu) {
     append_detail_section(details, details_size, "Oddities", menu->load.rom_info.metadata.oddities);
     if (menu->load.rom_info.features.controller_pak && menu->load.rom_info.settings.virtual_pak_enabled) {
         append_detail_section(details, details_size, "Virtual pak",
-            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the pak in.");
+            "The game saves on the real Controller Pak in controller 1. The menu keeps your own saves on the SD card and puts them back when you return, so leave the Controller Pak in.");
     }
     append_detail_section(details, details_size, "Design quirks", menu->load.rom_info.metadata.design_quirks);
     append_detail_section(details, details_size, "Things to try", menu->load.rom_info.metadata.discovery_prompts);
@@ -1644,7 +1644,7 @@ static void draw (menu_t *menu, surface_t *d) {
                 "SDK version: %.1f%c\n"
                 "Clock rate: %.2f MHz\n"
                 "\n"
-                "A: Continue",
+                "A: OK",
                 format_rom_endianness(menu->load.rom_info.endianness),
                 menu->load.rom_info.title,
                 menu->load.rom_info.game_code[0], menu->load.rom_info.game_code[1], menu->load.rom_info.game_code[2], menu->load.rom_info.game_code[3],
@@ -1691,7 +1691,12 @@ static void draw_loader_progress(float progress, const char *message) {
     }
 }
 
+static bool shows_progress = true;
+
 static void draw_progress (float progress) {
+    if (!shows_progress) {
+        return;
+    }
     if (in_3d) {
         launch_scene_draw_progress(progress);
     } else {
@@ -1719,14 +1724,9 @@ static void load (menu_t *menu) {
         return;
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL);
-    } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress);
-    }
-#else
-    err = cart_load_n64_rom_and_save(menu, draw_progress);
+    shows_progress = menu->settings.loading_progress_bar_enabled;
 #endif
+    err = cart_load_n64_rom_and_save(menu, draw_progress);
 
     if (err != CART_LOAD_OK) {
         launch_scene_end();
@@ -1738,6 +1738,7 @@ static void load (menu_t *menu) {
     playtime_start_session(&menu->playtime, path_get(menu->load.rom_path), menu->current_time);
 
     bookkeeping_history_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    cart_load_draw_end();
 
     menu->next_mode = MENU_MODE_BOOT;
 

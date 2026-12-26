@@ -185,7 +185,7 @@ static void draw (surface_t *d) {
         }
         char name[32] = "None";
         if (i > 0) {
-            snprintf(name, sizeof(name), "%.*s", (int)strcspn(names[i - 1], "."), names[i - 1]);
+            snprintf(name, sizeof(name), "%.*s", (int)(strrchr(names[i - 1], '.') - names[i - 1]), names[i - 1]);
         }
         canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, PANEL_WIDTH - 28, name, NULL);
     }
@@ -221,14 +221,15 @@ void view_background_picker_init (menu_t *menu) {
             }
         }
     }
-    shown = selected > 0 || !ui_components_background_has_image() ? selected : -1;
+    bool is_shown = !ui_components_background_has_image() || (selected > 0 && ui_components_background_is_main());
+    shown = is_shown ? selected : -1;
 }
 
 void view_background_picker_display (menu_t *menu, surface_t *display) {
     process(menu);
     if (menu->next_mode == MENU_MODE_BACKGROUND_PICKER) {
         load_picture(menu);
-        if (selected == shown && ui_components_background_load_failed()) {
+        if (selected > 0 && selected == shown && ui_components_background_load_failed()) {
             problem = "Can't be read";
             take_when_shown = false;
         }
