@@ -64,7 +64,9 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 10. **Searching**:
     - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found.
     - The search covers all games in `menu/library.idx`, and those in the open folder. Without that file it only covers the open folder.
-    - Spaces, punctuation and accents don't matter: `MARIOKA` finds Mario Kart 64. Names that start with what you type come first.
+    - Only letters that lead to a game are lit, and the cursor skips the others.
+    - Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
+    - Games you have played and favorites come first, then games for the region of your console.
 
 ### Tips
 

@@ -5,6 +5,7 @@
  */
 
 #include <ctype.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
@@ -12,31 +13,39 @@
 #include "name_match.h"
 
 /** Get one character, in lower case and without its accent. 0 if it is neither a letter nor a digit. */
-static char next_char (const char **text) {
+static inline char next_char (const char **text) {
     // U+00C0 to U+00FF, two bytes in UTF-8
     static const char bases[] = "aaaaaaaceeeeiiiidnooooo\0ouuuuy\0saaaaaaaceeeeiiiidnooooo\0ouuuuy\0y";
     unsigned char c = *(*text)++;
     if (c == 0xC3 && ((unsigned char)**text & 0xC0) == 0x80) {
         return bases[(unsigned char)*(*text)++ & 0x3F];
     }
-    return c < 0x80 && isalnum(c) ? tolower(c) : 0;
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+        return c;
+    }
+    return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : 0;
 }
 
-static int starts_with (const char *text, const char *query) {
+/** Returns what follows the query in the text, NULL if the text does not start with it. */
+static const char *skip_query (const char *text, const char *query) {
     while (*query) {
         if (!*text) {
-            return 0;
+            return NULL;
         }
         char c = next_char(&text);
         if (c == 0) {
             continue;
         }
         if (c != tolower((unsigned char)*query)) {
-            return 0;
+            return NULL;
         }
         query++;
     }
-    return 1;
+    return text;
+}
+
+uint64_t name_match_key (char c) {
+    return c >= '0' && c <= '9' ? 1ull << (26 + c - '0') : 1ull << (tolower((unsigned char)c) - 'a');
 }
 
 const char *name_skip_article (const char *name) {
@@ -49,23 +58,36 @@ const char *name_skip_article (const char *name) {
     return name;
 }
 
-name_match_t name_match (const char *name, const char *query) {
-    if (starts_with(name, query) || starts_with(name_skip_article(name), query)) {
-        return NAME_MATCH_START;
-    }
-    name_match_t found = NAME_NO_MATCH;
+static bool is_capital (char c) {
+    return c >= 'A' && c <= 'Z';
+}
+
+name_match_t name_match (const char *name, const char *query, uint64_t *next) {
+    const char *first_word = name_skip_article(name);
+    name_match_t found = *query ? NAME_NO_MATCH : NAME_MATCH_START;
     char previous = 0;
-    while (*name) {
-        const char *start = name;
-        char c = next_char(&name);
-        if (c != 0 && c == tolower((unsigned char)*query) && starts_with(start, query)) {
-            if (previous == 0) {
-                return NAME_MATCH_WORD;
-            }
-            found = NAME_MATCH_INSIDE;
+    for (const char *end = name; *end;) {
+        const char *start = end;
+        char c = next_char(&end);
+        // "GoldenEye" and "Mario64" are two words. An apostrophe is part of the word.
+        bool new_word = previous == 0 || (previous >= 'a' && (is_capital(*start) || (c >= '0' && c <= '9')));
+        if (c == 0) {
+            previous = *start == '\'' ? previous : 0;
+            continue;
         }
-        // An apostrophe is part of the word.
-        previous = c == 0 && *start == '\'' ? previous : c;
+        previous = is_capital(*start) ? *start : c;
+        const char *rest = new_word ? skip_query(start, query) : NULL;
+        if (!rest) {
+            continue;
+        }
+        found = found == NAME_MATCH_START || start <= first_word ? NAME_MATCH_START : NAME_MATCH_WORD;
+        char following = 0;
+        while (*rest && following == 0) {
+            following = next_char(&rest);
+        }
+        if (following && next) {
+            *next |= name_match_key(following);
+        }
     }
     return found;
 }
