@@ -83,8 +83,9 @@ static void free_images (void) {
 }
 
 static void unload (void) {
-    // The old look has to be gone before the new one needs the memory.
-    rspq_wait();
+    // The old look has to be gone before the new one needs the memory. Not every look has a background to keep.
+    canvas_keep_background(false);      // Waits for the RSP
+    canvas_keep_background(true);
     if (look_active && look_active->close) {
         look_active->close();
     }
