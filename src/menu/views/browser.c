@@ -2810,6 +2810,7 @@ static const char *get_empty_text (menu_t *menu) {
     }
     if (menu->browser.playlist) {
         return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
+            : menu->safe_start ? SAFE_START_NO_LIST
             : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
     }
     if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {

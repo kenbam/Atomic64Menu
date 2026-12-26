@@ -32,7 +32,7 @@ Delete `menu/config.ini`. The menu makes a new one with the settings it had at f
 
 ### The menu stops at every start
 Hold `Z` while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
-and font, and without Discover. Your settings stay as they are. Choose another look, another song or no background picture in the settings, then turn the N64 off and on.
+and font. Discover and many playlists stay empty, because the list of your games is not read. Your settings stay as they are. Choose another look, another song or no background picture in the settings, then turn the N64 off and on.
 If it still stops, delete `menu/custom.font64` if you have one, or press `R` in the settings to reset them. Holding `Z` while you press reset does the same, unless reset restarts the game.
 
 ### Letters are missing in the names of files
