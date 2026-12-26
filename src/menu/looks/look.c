@@ -291,6 +291,10 @@ void look_draw_selection (area_t area) {
     }
 }
 
+int look_get_selected_style (void) {
+    return look_active && look_active->selection ? look_active->row_selected_color : STL_DEFAULT;
+}
+
 /** Copies without the styles of the menu's texts. Returns true if the end was gray. */
 static bool copy_plain (char *out, size_t size, const char *text, size_t length) {
     bool gray = false;
