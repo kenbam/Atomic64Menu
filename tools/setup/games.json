@@ -107,6 +107,7 @@
   "hook": "Ten seconds of enormous men.",
   "warnings": "In Japanese. The wrestling needs no reading.",
   "notable": "Between the fights you decide how the big man spends his day, and some of the answers are small games of their own, such as fishing. The story starts out normal and does not stay that way.",
+  "trivia": "- A Japanese game magazine printed a comic based on it. The sequel came out in March 1999.",
   "reception": "N64 Magazine in Britain gave it 90 percent. GameSpot in America gave it 3.9 out of 10."
  },
  {
@@ -125,7 +126,7 @@
   "hook": "A sumo career, from recruit to elder.",
   "warnings": "In Japanese, and the career is mostly text. The wrestling needs no reading.",
   "notable": "Press the opposite way when the other man tries something. That is the counter, and the practice mode has a partner who shows you every throw until you can do it.",
-  "trivia": "- In the story you spend years helping a restaurant owner think up a new menu.\n? If you cannot decide how strong your man should be, a slot machine decides for you."
+  "trivia": "? If you cannot decide how strong your man should be, a slot machine decides for you."
  },
  {
   "codes": {
@@ -198,8 +199,7 @@
   "description": "Shogi is Japanese chess, and a piece you capture comes back on your side. You play against the computer or against a second person. In English the menus can be read, though the pieces keep their Japanese signs. There is no lesson for beginners, so learn the rules somewhere else first.",
   "hook": "Take a piece, then use it.",
   "warnings": "Fan translation into English.",
-  "notable": "Pick up a piece and the board shows where it can go. You may also change the starting position, so give the computer nothing but pawns and practice.",
-  "trivia": "- The English translation was made by fans in 2024, more than 25 years after the game."
+  "trivia": "- A computer that has no legal move left has lost. In Western chess that would be a draw.\n- The English translation was made by fans in 2024, more than 25 years after the game."
  },
  {
   "codes": {
@@ -351,7 +351,7 @@
   "age": 6,
   "description": "A slow, realistic baseball game in high resolution, among the best looking games of 1998. You steer the swing with the stick, and a marker shows where the pitch is heading. It moves along with a curveball, so the first look at it can fool you. There is a season, playoffs, a home run derby and an editor for your own players. The computer fields almost perfectly, which makes hits hard to come by. A cheat opens a stadium full of aliens.",
   "hook": "Aim the bat with the stick, and follow the curve.",
-  "trivia": "- The announcers are John Sterling and Michael Kay, who were calling New York Yankees games on the radio at the time.\n- Nobody had talked over All-Star Baseball before this one. It is the first in the series with play-by-play.",
+  "trivia": "- America got two baseball games for this console in two days: Ken Griffey's on May 26, 1998, and this one on May 27.\n- The announcers are John Sterling and Michael Kay, who were calling New York Yankees games on the radio at the time.\n- Nobody had talked over All-Star Baseball before this one. It is the first in the series with play-by-play.",
   "tags": "sports\nbaseball\nsimulation\nmlb\nlocal-multiplayer\nseason-mode\ncreate-a-player\nroster-management"
  },
  {
@@ -389,7 +389,7 @@
   "hook": "Shoot a hundred bugs, then a hundred more.",
   "warnings": "With an Expansion Pak the picture is sharper. Progress is kept by password or on a Controller Pak.",
   "notable": "Pick Myra. Her machine gun is the better one, and it is also your best lamp: the caves are dark, the suit has no light, and every shot shows you the room.",
-  "trivia": "? There is a mode for four in which everybody plays a bug.",
+  "trivia": "- N64 Magazine saw an early version and called it a 64-bit Starship Troopers.\n- Armorines was a comic by Valiant first. Acclaim had bought the whole publisher.\n? There is a mode for four in which everybody plays a bug.",
   "reception": "GamePro called it the best shooter of its kind on the console. Next Generation told people who wanted to kill bugs to buy bug spray.",
   "tags": "fps\nco-op\nalien-invasion\nbug-hunt\nsplit-screen\nacclaim"
  },
@@ -670,7 +670,7 @@
   "description": "Tanks drive through real cities and flatten them. The story is silly: a virus has killed nearly all the women in 2001, and gangs of men fight over the rest. The tanks are good. There are eleven kinds, from a motorcycle on tracks to a hovertank and one that throws flames sideways, and you can pick up guided missiles and nukes. Two can play the campaign together, and there are seven modes for up to four.",
   "hook": "Drive a tank through a row of houses.",
   "notable": "Two people in the campaign pay for their tanks out of one purse. When it is empty the game is over for both, so agree on who gets the expensive one.",
-  "trivia": "? One of your targets is the Eiffel Tower. Somebody has put a laser in it.\n- The Paris gang is called Les Miserables. Berlin belongs to the Cold Warriors, who have not noticed that the war is over.",
+  "trivia": "? One of your targets is the Eiffel Tower. Somebody has put a laser in it.\n- The Paris gang is called Les Miserables. Berlin belongs to the Cold Warriors, who have not noticed that the war is over.\n- Global means America, London, Paris and Berlin. You can go from Washington to London between two missions.",
   "tags": "vehicle-combat\ntank\naction\nshooter\nmultiplayer\nsplit-screen\npost-apocalypse"
  },
  {
@@ -691,7 +691,7 @@
   "hook": "Drive the tank and run the base.",
   "warnings": "Give the first two missions some patience. The orders are on a menu you have to learn.",
   "notable": "Pilot and Commander look like easy and hard, and are not. Pilot is mostly driving and Commander is mostly giving orders. You can also get out and walk. You then have a sniper rifle and very few bullets.",
-  "trivia": "- The first Battlezone was a tank game for arcades. The US Army liked it enough to have one changed for training."
+  "trivia": "- The Black Dogs have a short campaign of their own that was not in the PC game.\n- The first Battlezone was a tank game for arcades. The US Army liked it enough to have one changed for training."
  },
  {
   "codes": {
@@ -1042,7 +1042,7 @@
   "description": "You shoot colored bubbles upward, and three of a kind burst. New since Bust-A-Move 2: the bubbles hang from small anchors, and a board is done when every anchor is free. Rainbow bubbles take the color of whatever bursts beside them, so long chains are possible. Some boards are several screens high. Up to four can play at once, which the earlier one cannot do. The music is mostly the old music. For one quiet player, Bust-A-Move 2 is cleaner.",
   "hook": "The bubble game for four.",
   "notable": "You can build your own puzzles in an editor, and a challenge mode gives you a different task before every match.",
-  "trivia": "- More than a thousand of the puzzles were sent in by fans.\n? In some modes a bubble that hits the ceiling bounces back down.",
+  "trivia": "- More than a thousand of the puzzles were sent in by fans.\n? In some modes a bubble that hits the ceiling bounces back down.\n- Only on this console can four play at the same time.",
   "tags": "puzzle\narcade\nquick-sessions\ncouch-versus\nfour-player"
  },
  {
@@ -1219,7 +1219,7 @@
   "hook": "Your tongue is the whole move list.",
   "warnings": "Fan translation into English.",
   "notable": "Two more chameleons can be unlocked here, a black one and a white one, and the power-ups from the battle mode lie around in the levels.",
-  "trivia": "- The white rabbit tells you how to beat the bosses. Outside Japan he does not turn up, and you are on your own."
+  "trivia": "- The white rabbit tells you how to beat the bosses. Outside Japan he does not turn up, and you are on your own.\n- It was meant for Japan only, until Sunsoft and Nintendo decided that American children would like it."
  },
  {
   "codes": {
@@ -1280,7 +1280,7 @@
   "description": "Pick a pilot and a helicopter, load it with missiles and clear eight missions from behind the tail. You destroy tanks and planes, open the way for a rescue helicopter, and once you look after Air Force One. Fuel runs down, so you cannot take all day. The missions are much alike and the ground is a brown blur. The last mission only appears on the hard setting. Nuclear Strike has much more thought in it.",
   "hook": "Eight missions, many rockets.",
   "notable": "You cannot fly higher or lower. The helicopter follows the ground, and you aim up or down instead. What you earn in one mission pays for the missiles in the next.",
-  "trivia": "- There was going to be a mode for two. It was taken out before the end.",
+  "trivia": "- There is a little man who looks like Rambo. Fly low over him and he jumps up and hangs on to your tail.\n- There was going to be a mode for two. It was taken out before the end.",
   "tags": "action\nshooter\nhelicopter\nmission-based\nsingle-player\nn64-curio"
  },
  {
@@ -1347,7 +1347,8 @@
   "description": "Plain Japanese baseball, made by Genki for Imagineer. It is simple to get into and it does nothing special. The Powerful Pro games are better in every way.",
   "hook": "The other baseball game.",
   "warnings": "In Japanese.",
-  "notable": "You can make a player and try to get him hired. If no team wants him, that is the end of him, and you start again with somebody new."
+  "notable": "You can make a player and try to get him hired. If no team wants him, that is the end of him, and you start again with somebody new.",
+  "trivia": "- The first King came out in December 1996 and was the first baseball game on the console."
  },
  {
   "codes": {
@@ -1425,7 +1426,7 @@
   "description": "The strategy game from the PC, with tanks and buildings in 3D. Build a base, send a truck to harvest, make tanks, roll over somebody. You can fight the war from both sides, and there are extra missions besides. The films are gone, but the briefings are still spoken. Picking units with the stick is slow, and sometimes you get the wrong one, so a few missions were made easier. For one player only.",
   "hook": "Build the base. Guard the harvester.",
   "notable": "Four of the Special Ops missions are only on this cartridge, two for each side. Play them after the campaigns.",
-  "trivia": "- Looking Glass also made System Shock and Thief. They closed less than a year after this came out.\n- The same office in Texas made Destruction Derby 64.\n- In the PC films, many of the actors simply worked at the studio.",
+  "trivia": "- Looking Glass also made System Shock and Thief. They closed less than a year after this came out.\n- The same office in Texas made Destruction Derby 64.\n- The PC game was flat pictures. For this console the battlefield was rebuilt in 3D.\n- In the PC films, many of the actors simply worked at the studio.",
   "tags": "strategy\nreal-time\nsingle-player\nconsole-curio\nsci-fi-war"
  },
  {
@@ -1510,7 +1511,7 @@
   "description": "The one to pick of the three on this console. You race against the clock through Hawaii, Egypt, Germany and a dozen other places, and end up on the moon. Tap the gas twice to pull a wheelie, or flip off a ramp for time. Four can play. The driving is as shallow as ever, but there are plenty of tracks and cars, and a championship mode where points buy you better cars. Bring people, and expect noise.",
   "hook": "Wheelies past the Eiffel Tower.",
   "notable": "Showing off pays. A flip in the air takes seconds off your final time, and a wheelie gives a short push. The other cars like to pile up on the road, so get past them early.",
-  "trivia": "- Eugene Jarvis admitted that the first game had come over badly to the console, and promised to do better with this.",
+  "trivia": "- Eugene Jarvis admitted that the first game had come over badly to the console, and promised to do better with this.\n- Be fast enough in Egypt and you win a school bus.",
   "reception": "N64 Magazine gave it 14 points more than the first one. That still made only 38.",
   "tags": "racing\narcade-speed\nmultiplayer"
  },
@@ -1594,7 +1595,7 @@
   "hook": "Step on the arrows with Mickey.",
   "warnings": "Made for the dance mat. Playable with a pad.",
   "notable": "In one mode a second row of notes is played by hand, on a controller in the second port, while your feet do the first.",
-  "trivia": "? Turkey in the Straw and the Waltz of the Flowers are in here too, both danceable.",
+  "trivia": "- On the very same day Konami put a Disney dance game in the arcades and another one on the PlayStation.\n? Turkey in the Straw and the Waltz of the Flowers are in here too, both danceable.",
   "reception": "In August 2000 it was the game people wanted most on this console at Nintendo's own show in Japan."
  },
  {
@@ -1725,7 +1726,7 @@
   "description": "A shooter and the tools to make your own. Two finished games come with it, and one of them, Solid Gear, could have been sold by itself. The editor is the main thing: you change the models and textures, lay out the enemies, build a boss and write the music. It is complicated, even with a translated manual next to you, so set aside more than one evening.",
   "hook": "Play the shooter, then make a better one.",
   "warnings": "The tutorial and the manual are in Japanese, the editor menus in English. Fans have made a full English version.",
-  "notable": "You do not have to start from nothing. There are finished models in it to play with, and one of them is a box of takeaway food.",
+  "notable": "Play the two finished games before you build anything. In the cute one you shoot the heads off giant rabbits on motorcycles.",
   "trivia": "- The other finished game is called Usagi-san, which means Mr. Rabbit.",
   "reception": "It was all in Japanese to N64 Magazine, which gave it 82 percent anyway and said that the music editor was worth the money by itself."
  },
@@ -2112,7 +2113,7 @@
   "description": "This is Quest 64 as it was sold in Japan, a year after America, with new events and some of the repetition taken out. A boy named Brian looks for his father with four kinds of magic, no companions and no money: everything is found or given to him. Fights break out where you stand, and there are very many of them. The changes are small, so without Japanese the American version is easier to get along with.",
   "hook": "Quest 64, second draft.",
   "warnings": "In Japanese.",
-  "notable": "Your magic is filled up again after a boss, and defense grows faster, so you walk back to the inn less often.",
+  "notable": "Life and magic are always on the screen in this version, and you can put a marker of your own on the map.",
   "trivia": "- The American version was thought too short and too easy, so the makers used the extra year to add events.\n? The ring you fight in is a proper circle here. In America it has eight corners."
  },
  {
@@ -2180,7 +2181,7 @@
   "description": "Racing bikes of the far future, with guns. Get fast enough and there is a bang, and then every sound but your own bike is gone until you slow down. That is a lovely trick, and it earns bonus points too. Shots cost energy, and so does being hit. You have three nitros per race. Up to four can race or shoot at each other, and in arcade mode you only shoot. The picture stutters when much is going on. If you are new, start with the first Extreme-G.",
   "hook": "Break the sound barrier and hear nothing.",
   "notable": "Flat out worked in the first game. Here there are bends that want the brake, and each course comes back with other parts of the road open.",
-  "trivia": "- Acclaim held a contest to design a bike. Daniel Hoppe won, and his Wasp is in the game.",
+  "trivia": "- Acclaim held a contest to design a bike. Daniel Hoppe won, and his Wasp is in the game.\n- The far future has billboards for Diesel jeans. One of the bikes is a Honda.",
   "tags": "futuristic-racing\ncombat-racing\nmultiplayer\nhard-tracks"
  },
  {
@@ -2373,7 +2374,7 @@
   "age": 6,
   "description": "The first FIFA on this console, and it was rushed. The players react late, the picture stutters, and the passes go astray. On paper there is a lot: 160 teams, among them the national sides and the leagues of England, Germany, France, Italy and the United States, and eight cameras. The far camera stutters least. Road to World Cup 98 came out the same December and is better at nearly everything, so take that one unless you are curious.",
   "hook": "FIFA in clay boots.",
-  "notable": "The screen shows the clock and leaves out the score, so keep count. There are no substitutes either, and you learn a player's name when he scores.",
+  "notable": "Set the length of the match, the weather and the offside rule before you start. You can also switch the fouls off, if it is that kind of evening.",
   "trivia": "? In the English text the German city of Dusseldorf is spelled Dusseldrf. The German text gets it right.\n- On the American box is Jordi Cruyff, whose father Johan is on most lists of the best players there ever were.\n- It did win an award. Electronic Gaming Monthly named it the most disappointing sequel of the year.",
   "reception": "So many copies were ordered before anybody had played it that Electronic Arts dropped a plan to leave the console. Then people played it.",
   "tags": "sports\nsoccer\nmultiplayer\nlicensed-teams\nn64-curio"
@@ -2584,7 +2585,7 @@
   "hook": "A dating contest for four rivals.",
   "warnings": "Fan translation into English. There is a lot to read.",
   "notable": "Everybody moves at the same time. Dash or slow down on the way, because some meetings want you there first and others want you late.",
-  "trivia": "- Hudson put together a real pop group for it. They sang in Tokyo on Christmas Eve 1998.\n- At one point it was going to have as many as fifty girls.\n? The names of the girls were picked with the help of fortune telling."
+  "trivia": "- One girl, Reika, is in love with herself. If she takes to you, your dates with the others go wrong.\n- Hudson put together a real pop group for it. They sang in Tokyo on Christmas Eve 1998.\n- At one point it was going to have as many as fifty girls.\n? The names of the girls were picked with the help of fortune telling."
  },
  {
   "codes": {
@@ -2601,7 +2602,7 @@
   "hook": "A dating contest for four rivals.",
   "warnings": "Text-heavy, in Japanese. Fans have made an English version.",
   "notable": "Everybody moves at the same time. Dash or slow down on the way, because some meetings want you there first and others want you late.",
-  "trivia": "- Hudson put together a real pop group for it. They sang in Tokyo on Christmas Eve 1998.\n- At one point it was going to have as many as fifty girls.\n? The names of the girls were picked with the help of fortune telling."
+  "trivia": "- One girl, Reika, is in love with herself. If she takes to you, your dates with the others go wrong.\n- Hudson put together a real pop group for it. They sang in Tokyo on Christmas Eve 1998.\n- At one point it was going to have as many as fifty girls.\n? The names of the girls were picked with the help of fortune telling."
  },
  {
   "codes": {
@@ -2904,7 +2905,7 @@
   "hook": "Flying Dragon, ten months early.",
   "warnings": "In Japanese. The small fighters are saved on a Controller Pak.",
   "notable": "The small fighters wear what they win. Things you keep wearing gain experience and turn into better things, and that is the reason to play one more match.",
-  "trivia": "- The tall half is a revised version of a PlayStation game from five months earlier.\n? It gives you marks after a fight and tells you what to work on.\n- The next game dropped the tall fighters and kept the small ones: SD Hiryu no Ken Densetsu, from January 1999.",
+  "trivia": "- The tall half is a revised version of a PlayStation game from five months earlier.\n- The next game dropped the tall fighters and kept the small ones: SD Hiryu no Ken Densetsu, from January 1999.",
   "tags": "fighting\nhybrid\nloot-grind\nmartial-arts\nn64-curio"
  },
  {
@@ -3412,7 +3413,7 @@
   "description": "Powerful Pro with the real teams and players of the 2000 season. You bat by moving a cursor to where the ball will cross the plate, and pitches break late. In Success mode you raise one young player from nothing, half baseball and half role-playing game. If you own Power Pro Kun Pocket 2 for the Game Boy, you can send players across with a Transfer Pak. The year after there was only a cut-down edition, so this is the one to choose.",
   "hook": "Baseball with big heads and a career to build.",
   "warnings": "In Japanese. An ordinary match can be managed without it.",
-  "trivia": "? The faces have no mouth, no nose and no ears. Everything a player feels, he says with his eyebrows."
+  "trivia": "- On this console the series counted 4, 5, 6 and then jumped to 2000.\n? The faces have no mouth, no nose and no ears. Everything a player feels, he says with his eyebrows."
  },
  {
   "codes": {
@@ -3429,7 +3430,7 @@
   "hook": "Dolls without legs play serious baseball.",
   "warnings": "In Japanese. An ordinary match can be managed without it.",
   "notable": "Here the batter gets no hint where the ball will end up. From number 5 on there is a marker for it. If you cannot hit a thing, try a later one before you blame yourself.",
-  "trivia": "- Its Success mode has a cast of its own characters, and some of them keep turning up in the series."
+  "trivia": "- One of these round fellows left baseball for a while and drove a kart in Konami Krazy Racers.\n- Its Success mode has a cast of its own characters, and some of them keep turning up in the series."
  },
  {
   "codes": {
@@ -3446,6 +3447,7 @@
   "hook": "The 1998 one, with school days to live through.",
   "warnings": "In Japanese. An ordinary match can be managed without it.",
   "notable": "A marker now shows where the pitch is going to arrive, and for a beginner that is all the difference. There are also matches already under way that you have to rescue.",
+  "trivia": "- By then Japan had a whole shelf of baseball games for this console. America, where the sport comes from, still had none.",
   "reception": "No N64 game sold better in Japan in March 1998, although this one only came out on the 26th."
  },
  {
@@ -4009,7 +4011,8 @@
   "description": "The first mahjong game on the console, out in Japan in December 1996. You play four-handed Japanese mahjong against three opponents from the console. There are tournaments to enter. If you want to try one of the mahjong games here, try this one: the screen is clearer than in Mahjong 64, and it helps you.",
   "hook": "Konami deals the tiles.",
   "warnings": "In Japanese, and it expects you to know the rules.",
-  "notable": "When somebody drops a tile you could use, the game tells you. For learners that is worth more than any manual."
+  "notable": "When somebody drops a tile you could use, the game tells you. For learners that is worth more than any manual.",
+  "trivia": "- Konami put out a soccer game for the console on the same day, five days before Christmas 1996."
  },
  {
   "codes": {
@@ -4571,7 +4574,8 @@
   "series": "Monster Truck Madness",
   "description": "Big trucks, soft suspension, open courses. You race cross-country between checkpoints and may take any line you like, or you play the battle games, such as king of the hill. Bigfoot, Grave Digger and several wrestling trucks are here. The steering is vague. In Summit Rumble you earn points for every second on top of the hill and lose fifty when you are pushed off. There is also soccer, hockey and tag.",
   "hook": "Shove Grave Digger off a hill with three friends.",
-  "notable": "Look for the power-up that lets you fly. The truck steers better in the air than it ever does on the ground."
+  "notable": "Look for the power-up that lets you fly. The truck steers better in the air than it ever does on the ground.",
+  "trivia": "- The people who moved it over from the PC did the same for Tony Hawk soon after.\n- Microsoft published it on the PC. For this console it left the job to Rockstar."
  },
  {
   "codes": {
@@ -4762,7 +4766,7 @@
   "hook": "Galaga is one of them. Enough said.",
   "warnings": "High scores need a Controller Pak with eight free pages.",
   "notable": "In Galaga, let an enemy steal your ship, then shoot the thief and get it back. Now you have two ships side by side.",
-  "trivia": "- Ms. Pac-Man began as an unofficial kit for changing Pac-Man machines. It was called Crazy Otto and had no Pac-Man in it.\n- The president of Namco liked Ms. Pac-Man and had one wish: get rid of the hair.\n? Dig Dug has no footsteps. The composer could not make them sound right, so you walk to a tune instead.",
+  "trivia": "- Ms. Pac-Man began as an unofficial kit for changing Pac-Man machines. It was called Crazy Otto and had no Pac-Man in it.\n- The president of Namco liked Ms. Pac-Man and had one wish: get rid of the hair.\n? Dig Dug has no footsteps. The composer could not make them sound right, so you walk to a tune instead.\n- On the PlayStation, the games of this series stood in a museum you could walk through.",
   "tags": "n64-curio\narcade-compilation\nscore-chasing\nclassic-arcade\n1-2-player\nnamco"
  },
  {
@@ -4822,7 +4826,7 @@
   "age": 6,
   "description": "The best serious basketball on the console. You get the rosters of the 1999 season, more than 300 players, and can play several seasons in a row with a player you made yourself. Set plays such as the triangle offense can be called during the game. If you want no fuss, an arcade mode has bigger dunks, and there is a three-point contest. It improves on the first Courtside in small ways and has no big new idea. Four can play.",
   "hook": "Kobe's second game, and the better one.",
-  "notable": "The easy control scheme does half of the work for you, and the pro one is not hard to learn either. Give the easy one to your guest and say nothing.",
+  "notable": "With the pro controls you also steer the men without the ball: pick one, send him to the hoop and lob it to him.",
   "trivia": "- The dunks and the no-look passes are Kobe Bryant's own. He put on the suit with the dots for this one.\n- The Game Boy Color got a little brother at the same time, called NBA 3 on 3. Two men per team had to stay home.",
   "tags": "sports\nbasketball\narcade-mode\ncouch-multiplayer\nlate-90s-nba\nlicensed\nseason-mode"
  },
@@ -4885,7 +4889,6 @@
   "age": 6,
   "description": "Konami's basketball, second try on this console. It is faster and smoother than the first one, and you can create a player down to the height of his socks. Passing by button lets you pick the right man. Defense is the trouble, because the computer scores almost as it likes. The three-point contest is the best part. Courtside does the serious side better, and Hangtime the silly side.",
   "hook": "Quick on offense, half asleep on defense.",
-  "notable": "Forget passing. Run at the basket yourself, because your long shots will miss and the computer's will not.",
   "trivia": "? Glen Rice was traded while the game was being sold. So there are two boxes: Rice in Charlotte and Rice in Los Angeles.\n- In Japan it is called NBA in the Zone 2. The one before it was NBA Power Dunkers 3 there, so don't try to count.",
   "tags": "sports\nbasketball\nlicensed\nmultiplayer\nquick-sessions\nlockout-era"
  },
@@ -4905,7 +4908,7 @@
   "description": "Konami's last basketball game for the console, with 29 teams and more than 300 real players. Everybody moves a little strangely, and in defense the game hands you a different man from the one you wanted. There are exhibitions, a season and the playoffs, as every year. NBA Courtside 2 came out a few months earlier and is the better game. Keep this one for the rosters.",
   "hook": "A distant third for five-on-five basketball.",
   "notable": "The slam dunk contest is the reason to put it in. There is a three-point shootout as well, and neither asks you to defend anything.",
-  "trivia": "? The announcer is Ray Clay, the voice in the hall at Chicago Bulls games. Here he has to be excited about everybody."
+  "trivia": "? The announcer is Ray Clay, the voice in the hall at Chicago Bulls games. Here he has to be excited about everybody.\n- The ones before it were called NBA Pro in Europe. This one kept its American name there."
  },
  {
   "codes": {
@@ -5120,7 +5123,8 @@
   "series": "NFL Blitz",
   "description": "The last Blitz on the console, with 2001-02 rosters. Seven on a side, thirty yards for a first down, and you may flatten somebody after the whistle. Very little is different from Blitz 2000 or 2001, so the choice comes down to which players you want. It came out right at the end of the console's life, and you could only get it at Blockbuster, the video store. It is also the last football game for the N64.",
   "hook": "Blitz, one more time, for the 2001 season.",
-  "notable": "What is special about it is that something is missing. The minigames from Blitz 2001 are gone, so for those, load that one."
+  "notable": "What is special about it is that something is missing. The minigames from Blitz 2001 are gone, so for those, load that one.",
+  "trivia": "- No other console got a Special Edition of NFL Blitz."
  },
  {
   "codes": {
@@ -5469,7 +5473,7 @@
   "hook": "Forty hours of war, politics and good hats.",
   "warnings": "Do the tutorial, read the menus, and save before you capture anything important.",
   "notable": "Tired troops recover in towns. Take a town near the front first, and fight from there.",
-  "trivia": "- The man who invented the series had already left to make Final Fantasy Tactics.\n- It came late by more than a year. In 1997 it was called Ogre Battle 3 and due the next spring.\n- The translators left the swearing in, hoping for an older audience than this console usually had.",
+  "trivia": "- The series is named after a song by Queen, from 1974. So is the first game, The March of the Black Queen.\n- The man who invented the series had already left to make Final Fantasy Tactics.\n- It came late by more than a year. In 1997 it was called Ogre Battle 3 and due the next spring.\n- The translators left the swearing in, hoping for an older audience than this console usually had.",
   "reception": "GameSpot made it the best strategy game of 2000, ahead of StarCraft 64. It was also up for best game that nobody played.",
   "tags": "strategy-rpg\nreal-time-map\nauto-battles\npolitical-fantasy\nbranching-paths\nlong-session"
  },
@@ -5603,7 +5607,7 @@
   "description": "Racing with stubby toy cars, 114 parts and a few weapons. The parts come in eight groups. Some make the car better, others only change how it looks. A new car takes ages to reach full speed, and the others knock you about when they come near. The tracks are simple, and an editor lets you build your own. Mario Kart 64 and Diddy Kong Racing are better races. The tinkering is what those two don't have.",
   "hook": "Pull-back toy cars with parts to swap and steal.",
   "notable": "Finish in the first three and you may take a part from one of the last three. Finish in the last three and it is done to you. In a long bend your car tends to fall over.",
-  "trivia": "- They are based on pull-back toys called Choro Q. The parts come to 114.",
+  "trivia": "- They are based on pull-back toys called Choro Q. The parts come to 114.\n- You can build tracks of your own and invite three friends to drive on them.",
   "tags": "racing\narcade-racing\ntoy-cars\ncustomization\ntrack-editor\nsplit-screen"
  },
  {
@@ -5803,11 +5807,11 @@
   "date": "Aug 8, 1997",
   "players": "1-2",
   "genre": "Sports,Traditional,Baseball,Arcade",
-  "description": "Hudson's own baseball series, on its only visit to the console. It is an early one, from 1997, with the Japanese league and not much around it. Two can play. Konami's Powerful Pro games are cleverer and give you far more to do. Come here for the home run contest.",
+  "description": "Hudson's own baseball series, on its only visit to the console. It is an early one, from 1997, with the Japanese league and not much around it. Two can play. Konami's Powerful Pro games are cleverer and give you far more to do.",
   "hook": "Hudson's straight, quick baseball.",
   "warnings": "In Japanese.",
-  "notable": "The home run contest is a kindness. In a real match you can hardly hit the ball. In the contest nearly everything you touch goes over the fence.",
-  "trivia": "- America knew its ancestor as World Class Baseball. The rest of the family never left Japan."
+  "notable": "When you swing and miss, nothing shows you by how much. The computer's pitchers, on the other hand, know what they are doing.",
+  "trivia": "- The players have no faces. None at all.\n- America knew its ancestor as World Class Baseball. The rest of the family never left Japan."
  },
  {
   "codes": {
@@ -5827,6 +5831,7 @@
   "description": "Rangers walk around a small city, zap robots and rescue civilians, then climb into the big machine for the last fight. It is stiff, foggy and easy. A child who loves this one season of the show will enjoy it for a day. The giant robot parts are the best it has.",
   "hook": "Zap, zap, giant robot.",
   "notable": "When you are driving, bump into the other cars. They start to spin and float up into the sky until they are gone.",
+  "trivia": "- The PlayStation game with the same name is another game by another studio.",
   "tags": "licensed\npower-rangers\nmission-based\nmegazord\ntwo-player\nn64-curio"
  },
  {
@@ -5911,7 +5916,7 @@
   "hook": "Build a chain. Ruin somebody.",
   "warnings": "In Japanese. The rules need no reading.",
   "notable": "Two colors look alike to you? Change them in the options, one by one, or go all the way to gray and play by shape.",
-  "trivia": "- San is Japanese for three, and this is the third one. There is also a sun in it.\n- It was a success in the arcades first, among the five that earned the most in Japan early in 1997."
+  "trivia": "- San is Japanese for three, and this is the third one. There is also a sun in it.\n- Dr. Robotnik's Mean Bean Machine was Puyo Puyo as well, with Sonic's enemies painted on.\n- It was a success in the arcades first, among the five that earned the most in Japan early in 1997."
  },
  {
   "codes": {
@@ -6024,7 +6029,7 @@
   "hook": "A quiet RPG with one boy and a stick.",
   "warnings": "Needs a Controller Pak to save, and you save at inns. Put points into earth: the late spell Avalanche makes everything easier.",
   "notable": "Use your items. The game doesn't hand you a second one while you still have the first, so saving them is a waste.",
-  "trivia": "- The Japanese makers sold it to Americans first. Japan had to wait another year, and got more game for it.\n- In Europe it was called Holy Magic Century.\n? Dying costs you no experience. You wake up at the inn a little stronger than you left it.",
+  "trivia": "- The Japanese makers sold it to Americans first. Japan had to wait another year, and got more game for it.\n- In Europe it was called Holy Magic Century.\n- On the Game Boy Color it came back as a copy of Mr. Do!, the old arcade game about a digging clown.\n? Dying costs you no experience. You wake up at the inn a little stronger than you left it.",
   "tags": "rpg\nsingle-player\nelemental-magic\nfield-battles\nslow-burn\ncontroller-pak-save"
  },
  {
@@ -6366,7 +6371,7 @@
   "hook": "Breed robots at sea and send them to fight.",
   "warnings": "Text-heavy, in Japanese.",
   "notable": "Clean the ship now and then. If you don't, rats come and eat the robots that are still growing.",
-  "trivia": "? Your fighters grow in a flower bed, on board a ship that looks like a fish.\n- The Ponkottsu in the title means something like a piece of junk."
+  "trivia": "? Your fighters grow in a flower bed, on board a ship that looks like a fish.\n- The Ponkottsu in the title means something like a piece of junk.\n- Caramel is a legendary robot in parts. The parts are somewhere across the seven seas."
  },
  {
   "codes": {
@@ -6484,7 +6489,7 @@
   "description": "A board game with three boards: a temple, a sunken pirate ship and Reptar's candy island. You spin, walk and search rooms for hidden things. Cookies are your energy, and a baby without cookies is sent back to the bedroom. Boards come in three sizes, and even a small one takes about 20 minutes, with a lot of waiting. The computer plays the babies nobody wants. For small children and a patient adult.",
   "hook": "Spin, walk, look for the cookies.",
   "notable": "Begin with the first board. There the babies are on one side, and Angelica plays alone against all of you.",
-  "trivia": "- The music is by Mark Mothersbaugh, who wrote it for the cartoon as well. Before that he sang Whip It with Devo.",
+  "trivia": "- The music is by Mark Mothersbaugh, who wrote it for the cartoon as well. Before that he sang Whip It with Devo.\n? In one spot on the board two babies settle things with rock, paper, scissors.",
   "tags": "licensed\nboard-game\nparty-game\nrugrats\n4-player\nn64-curio"
  },
  {
@@ -6525,7 +6530,7 @@
   "description": "Nine animal-shaped cars race with weapons on ten tracks. It is a proper little combat racer with drifting, shortcuts and a boost, and it moves quickly. It has no famous characters, so nobody talks about it. Four can play. If Mario Kart is worn out, give it an evening.",
   "hook": "Cars that look like sharks and rhinos.",
   "notable": "Your car can jump, and a good jump clears most of what is fired at you. Hold the fire button and your own shots hit harder. They go backwards too.",
-  "trivia": "- It was going to be called Vivid Racing, after the studio, Vivid Image.\n? Each track was meant to be the natural home of one of the animals. One of them is being attacked by UFOs from the 1950s.",
+  "trivia": "- The name means Super Computer Animal Racing Simulator, and you can guess which end they started from.\n- It was going to be called Vivid Racing, after the studio, Vivid Image.\n? Each track was meant to be the natural home of one of the animals. One of them is being attacked by UFOs from the 1950s.",
   "tags": "racing\ncombat-racing\nfuturistic\nanimal-machines\nsplit-screen"
  },
  {
@@ -6643,7 +6648,7 @@
   "description": "Elmo walks, drives and swims through simple scenes and picks up one letter wherever it turns up. After each part you spell a word with what you have found. There are three difficulty settings, and the easy one uses words of three letters. It is meant for children who are only just learning the alphabet, and they may need help with the controller.",
   "hook": "For somebody learning the alphabet.",
   "notable": "The three journeys take about twenty minutes together, so it fits before bedtime with room for a second go.",
-  "trivia": "? Some adults race through this. The best of them know the whole alphabet and need less than a quarter of an hour.",
+  "trivia": "? Some adults race through this. The best of them know the whole alphabet and need less than a quarter of an hour.\n- Big Bird has the farm, Grover has outer space, and Ernie has the bottom of the sea.",
   "tags": "educational\npreschool\nsesame-street\nlicensed\nn64-curio\nsingle-player"
  },
  {
@@ -6791,7 +6796,7 @@
   "hook": "Raise taxes in Japanese.",
   "warnings": "Text-heavy, in Japanese.",
   "notable": "You can breed a monster of your own. When a wild one comes to flatten the city, yours goes out to meet it.",
-  "trivia": "- The newspaper of the PC game is a television program here.\n? Between two budgets you may bet on horses, shoot down spaceships or go on a date."
+  "trivia": "- The newspaper of the PC game is a television program here.\n? Between two budgets you may bet on horses, shoot down spaceships or go on a date.\n- In 1998 N64 Magazine still listed a version for Britain, with Infogrames as the publisher. It stayed in Japan."
  },
  {
   "codes": {
@@ -7062,7 +7067,8 @@
   "description": "The Old Course at St. Andrews in Scotland, and nothing else. This was the first golf game for the console, from November 1996, and it looks it. The real course is flat, open to the wind and full of deep bunkers, and it has hardly any trees. Golfers will know every hole. Others will wonder where the rest of the game is.",
   "hook": "The oldest course, in the oldest graphics.",
   "warnings": "Fan translation into English.",
-  "notable": "Pull the stick back as far as you want to hit, and push it forward when the red circle is at its smallest. A grid on the green shows the slopes. It helps less than you would hope."
+  "notable": "Pull the stick back as far as you want to hit, and push it forward when the red circle is at its smallest. A grid on the green shows the slopes. It helps less than you would hope.",
+  "trivia": "- The Japanese know it as The Glory of St. Andrews. You swing with the stick: back, then forward."
  },
  {
   "codes": {
@@ -7408,7 +7414,7 @@
   "hook": "Konami's answer to Puyo Puyo.",
   "warnings": "In Japanese. The rules need no reading.",
   "notable": "Three balls in a row are enough here, where Puyo Puyo wants four. Your chains will be longer than you planned.",
-  "trivia": "- Konami put the same puzzle into other games, even one about dating.",
+  "trivia": "- One of your opponents is an axolotl, three years old. His best friend is a sunfish. He is only in this version.\n- Two more ball puzzles by Konami come with it. In one you swap the balls, in the other you roll them.\n- Konami put the same puzzle into other games, even one about dating.",
   "reception": "N64 Magazine accused it of cheating. After a chain of ten, the computer just shrugged and hit back."
  },
  {
@@ -7441,8 +7447,8 @@
   "genre": "Action,Platformer,3D",
   "description": "Taz has a job as a delivery boy, and somebody will not let him do it in peace. You carry a crate through cartoon worlds, put it down to fight, pick it up again to cross gaps. Drop it, spin into it or let it fall in the water, and it is gone, and you have three. All fifty tokens in a level earn you another. A simple idea with some clever levels, by the two brothers who made Wetrix.",
   "hook": "Deliver the crate. Do not eat it.",
-  "notable": "On some tiles nobody touches your crate. Leave it there, because you also start again from the last one when you lose a life.",
-  "trivia": "? The plan was Vampire Circus, a game of hacking and slashing. The new owners of the publisher wanted a cartoon.\n- America was going to get it in October 2000. Europe had not bought enough of them.",
+  "notable": "Clear the way first and fetch the crate afterwards. If you crash, fall or drown with it, it goes back to the start.",
+  "trivia": "? The plan was Vampire Circus, a game of hacking and slashing. The new owners of the publisher wanted a cartoon.\n- The She-Devil, his better half, got tired of him lying about at home and found him this job.\n- America was going to get it in October 2000. Europe had not bought enough of them.",
   "reception": "The Official Nintendo Magazine gave it 85 percent, N64 Magazine 27, and Consoles + in France five."
  },
  {
@@ -7460,7 +7466,7 @@
   "hook": "Tetris with a pulse sensor.",
   "warnings": "The heartbeat mode needs the Bio Sensor. The rest works without it.",
   "notable": "The heart mode can be turned round, so that the pieces get simpler when your pulse goes up. Good for people who panic.",
-  "trivia": "? Years later Nintendo had a similar idea, a pulse sensor for the Wii. It was shown and never sold.",
+  "trivia": "- Nothing else on this console used the clip.\n? Years later Nintendo had a similar idea, a pulse sensor for the Wii. It was shown and never sold.",
   "reception": "The British N64 Magazine tried the clip and could not feel any difference."
  },
  {
@@ -7554,7 +7560,7 @@
   "hook": "The same raid, bought in France.",
   "warnings": "One bullet can end it. Don't send a team in before you have looked at the map.",
   "notable": "On the easy setting you can skip the planning and just go. Two can share the screen and work together.",
-  "trivia": "- Saffire could not simply convert the PC game. They built the whole thing again for this console."
+  "trivia": "- Saffire could not simply convert the PC game. They built the whole thing again for this console.\n- Before Rainbow Six the same studio made Politika, a computer game in the manner of Risk."
  },
  {
   "codes": {
@@ -7607,7 +7613,7 @@
   "hook": "The one with the manual.",
   "warnings": "Your progress is only kept on a Controller Pak.",
   "notable": "For two people and one couch, play HORSE. One does a trick, the other has to beat it, and the loser collects letters. You can change the word to something ruder.",
-  "trivia": "- Activision held it back on purpose. The first one was still selling too well here to be disturbed.\n? When it reached Europe in October 2001, it was the last game the console ever got there.",
+  "trivia": "- Activision held it back on purpose. The first one was still selling too well here to be disturbed.\n? When it reached Europe in October 2001, it was the last game the console ever got there.\n+ Its makers had a second hero, one in red and blue. Play well enough and he comes skating.",
   "reception": "The PlayStation version has 98 out of 100 on Metacritic, and hardly any game has more. This one has 84, with six short pieces of music and a year of dust on it."
  },
  {
@@ -7626,7 +7632,7 @@
   "age": 6,
   "description": "The third game adds the revert: press R as you land on a ramp and the combo stays alive. That one button makes everything longer and braver. You start in the Foundry and skate on to Canada and the Airport, among others. The engine is still the one from the second game. There is a park editor, and two can play Graffiti, where every obstacle takes the color of whoever did the last good trick on it.",
   "hook": "Come off the ramp and keep going.",
-  "trivia": "- The last official game for the console, and the only one of 2002. The GameCube had been playing it for nine months.\n? At the airport you were going to stop terrorists. After September 11 they were turned into pickpockets, in a hurry.",
+  "trivia": "- The last official game for the console, and the only one of 2002. The GameCube had been playing it for nine months.\n? At the airport you were going to stop terrorists. After September 11 they were turned into pickpockets, in a hurry.\n- It is the PlayStation game, moved over by Edge of Reality. The same people had brought the first two to this console.",
   "tags": "sports\nskateboarding\nquick-sessions\nsplit-screen\nscore-chasing\nlate-n64"
  },
  {
@@ -7928,7 +7934,7 @@
   "description": "You guide a stick through a maze without touching the sides, as in the wire game at a fair. Parts of the maze move, the time runs down, and touching a wall blows you up. It comes from a Japanese television show. You choose your stick first: the red one forgives three mistakes, the usual one none. A or Z makes it go faster. There are only six mazes, and the later ones are hard. Two can race each other.",
   "hook": "Do not touch the sides.",
   "warnings": "In Japanese. You will not need any of it.",
-  "notable": "There are six mazes. The faster you are the better your crown, from bronze to platinum.",
+  "notable": "In the later mazes the obstacles start to move, and in places the whole picture tilts as well.",
   "trivia": "- On television you won a million yen if you got through. That is even in the title of the show.\n? A PlayStation game from the same show was sold in America, under the name Irritating Stick.\n+ When you have done everything, nothing happens. There is no ending and not even a list of names."
  },
  {
@@ -7966,7 +7972,7 @@
   "description": "Car combat in a cartoon American West of the 1970s. You pick a school bus, a muscle car or a van, find rockets and mines, and shoot at everybody across a ski resort, a casino strip and an oil field. Buildings come down when you hit them, and fighting-game stick moves turn a normal weapon into a special one. Two can play as a team and four can play at once. Alone, each driver has a story of four levels, and that is done in an evening or two.",
   "hook": "A school bus with rockets, on a ski slope, in the seventies.",
   "warnings": "Your progress is saved on a Controller Pak.",
-  "notable": "In each mission there is a building to protect, and you do not have to. Some of them are gone in ten seconds whatever you do.",
+  "notable": "Read what the level wants from you. Usually there is something to protect or something to wreck, and shooting down the others is only half of the job.",
   "trivia": "? It began as the PlayStation version of Interstate '76, a PC game that already had the cars and the seventies.\n- The studio's two founders came from Sega. Before it was Luxoflux, it wanted to be Alpha Channel, and that was taken."
  },
  {
@@ -8534,7 +8540,7 @@
   "description": "AKI's grappling system arrives in the WWF, with entrances, a big roster and a create-a-wrestler mode that kept people busy for months. Road to WrestleMania walks you through a year of shows and is a bit dry. The matches are great, especially cage and tag bouts with three friends. No Mercy, a year later, looks better and has more to do. Here you can design your own championship belts, up to eight of them, and make your friends fight for them.",
   "hook": "The Attitude Era with the right engine under it.",
   "notable": "Turn the stick in a circle and your wrestler makes fun of the other one by copying his taunt.",
-  "trivia": "? In the commercial, The Rock tells Santa Claus where he can put his copies.\n- It came out five months before the show it is named after. The arena in it is from the year before.",
+  "trivia": "? In the commercial, The Rock tells Santa Claus where he can put his copies.\n- It came out five months before the show it is named after. The arena in it is from the year before.\n- Japan got it in September 2000. By then Japan had something better from the same people.",
   "reception": "It passed a million copies in about two months, before the year 2000 had properly started."
  },
  {
