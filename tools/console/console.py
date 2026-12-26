@@ -7,28 +7,41 @@ console.py boot ROM
 
 SC64_DEPLOYER is the path of sc64deployer. CONSOLE_POWER is a command that turns the power of the
 console on or off, with {} in place of ON or OFF.
+
+The build does not write to the SD card, so a test can't change the owner's files. CARD_WRITES=1 allows it.
 """
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 DEPLOYER = os.environ.get("SC64_DEPLOYER", "sc64deployer")
 SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|xception|ssert|rror|creenshot")
 STEPS_AT_ONCE = 100
+MARK_OFFSET = 0x3FFFF0      # As in sector_cache.c
 
 
 def power(state):
     subprocess.run(os.environ["CONSOLE_POWER"].replace("{}", state), shell=True, check=True)
 
 
+def mark_read_only(rom, marked):
+    with open(rom, "rb") as source, open(marked, "wb") as target:
+        target.write(source.read(MARK_OFFSET).ljust(MARK_OFFSET, b"\0") + b"READONLY")
+    return marked
+
+
 def boot(rom):
     """The SC64 runs on USB power, so it can be filled while the console is off."""
     power("OFF")
     time.sleep(4)
-    subprocess.run([DEPLOYER, "upload", "--save-type", "none", rom], check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        if not os.environ.get("CARD_WRITES"):
+            rom = mark_read_only(rom, os.path.join(folder, "menu.n64"))
+        subprocess.run([DEPLOYER, "upload", "--save-type", "none", rom], check=True)
     power("ON")
     time.sleep(12)
 
