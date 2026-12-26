@@ -179,7 +179,7 @@ Tool requirements:
   - `Random`: a different one every four minutes.
 - Attract Mode takes its games from `/menu/library.idx`. Without that file it shows favorites and games with playtime.
 - 3D Pipes and Attract Mode need the Expansion Pak. Without it the DVD logo runs in their place.
-- The logo for the DVD mode can be selected from `sd:/menu/screensavers/`.
+- The logo for the DVD mode can be selected from `sd:/menu/screensavers/`. A large one shrinks to half of the picture.
 
 ### Notes on Save Files and Organization
 - Playlist-based organization does not duplicate ROM files or save files.
