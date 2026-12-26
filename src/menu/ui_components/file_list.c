@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "../ui_components.h"
@@ -15,6 +16,7 @@
 #define LIST_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define LIST_WIDTH      (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (2 * TEXT_MARGIN_HORIZONTAL))
 #define DETAIL_GAP      (12)
+#define ROWS_NEW        (5)         // In a frame after a jump
 
 static bool selected_row_shimmer_enabled = true;
 
@@ -111,7 +113,24 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
         first = 0;
     }
 
+    // After a jump, a whole page is too much for one frame: some rows show what was in their place before, until it is their turn.
+    static bool waits[LIST_ENTRIES];
+    static struct { list_get_row_t get_row; void *arg; int count, first; uint32_t ticks; } of;
+    bool is_same = of.get_row == get_row && of.arg == arg && of.count == count && ui_clock_ticks() - of.ticks < 6;
+    if (!is_same || abs(first - of.first) > ROWS_NEW) {
+        memset(waits, is_same, sizeof(waits));
+    }
+    of.get_row = get_row;
+    of.arg = arg;
+    of.count = count;
+    of.first = first;
+    of.ticks = ui_clock_ticks();
+    int new_rows = 0;
     for (int i = 0; i < visible; i++) {
+        if (waits[i] && first + i != selected && ++new_rows > ROWS_NEW) {
+            continue;
+        }
+        waits[i] = false;
         // Clearing the whole row takes a measurable part of the frame.
         rows[i].text[0] = rows[i].note[0] = rows[i].detail[0] = '\0';
         rows[i].style = STL_DEFAULT;

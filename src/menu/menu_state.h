@@ -81,7 +81,7 @@ typedef enum {
 
 /** @brief File Entry Structure */
 typedef struct {
-    char *name;             /**< In the names of the list, or a part of path */
+    char *name;             /**< This and path are in the names of the list */
     char *path;
     entry_type_t type;
     int64_t size;

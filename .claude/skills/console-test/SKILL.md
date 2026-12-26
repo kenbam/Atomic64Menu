@@ -38,8 +38,9 @@ that this press opened, so `console.py` ends with `NOT VALID` and exit code 3. M
 The names come from `remote_end_step`. Add calls to split a step further. A step that is slow without
 reads is often FatFs searching a big folder. `sound` and `usb` also contain waiting for the next frame.
 
-A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
-with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
+A script to measure with has no `shot`. Sending the picture stops the menu for 0.3 s, and `fps` counts that: a segment
+of 150 frames says 52 where the menu ran at 60. If there is one anyway, compare `late`. The lines after a shot also get lost often.
+Keep it below 100 steps with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
 
 ## Failed reads
 
