@@ -32,7 +32,6 @@
 #define HISTORY_WIDTH   (240)
 
 #define COVER_SLOTS     (20)    // The visible ones, the next row, and the next covers in this row
-#define LOAD_US         (4000)      // The last cover of a frame can still be a slow read
 #define PAGES_MAX       (8)
 
 typedef enum {
@@ -199,13 +198,10 @@ static slot_t *find_slot (int game) {
     return NULL;
 }
 
-/** Returns false when the time for this frame is used up. */
-static bool load_cover (menu_t *menu, int game, uint64_t start_us) {
+/** Returns false if it read a cover. One per frame keeps the menu smooth on a slow card. */
+static bool load_cover (menu_t *menu, int game) {
     if (find_slot(game)) {
         return true;
-    }
-    if (get_ticks_us() - start_us > LOAD_US) {
-        return false;
     }
     slot_t *slot = &slots[0];
     for (int i = 1; i < COVER_SLOTS; i++) {
@@ -222,11 +218,11 @@ static bool load_cover (menu_t *menu, int game, uint64_t start_us) {
     if (!slot->cover && !info->is_disk) {
         slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
     }
-    return true;
+    return false;
 }
 
-/** Load a page of covers of a row. */
-static bool load_covers (menu_t *menu, int row, int page_offset, uint64_t start_us) {
+/** Load a page of covers of a row. Returns false if one was read. */
+static bool load_covers (menu_t *menu, int row, int page_offset) {
     const page_t *page = &pages[current_page];
     if (row >= page->count) {
         return true;
@@ -234,7 +230,7 @@ static bool load_covers (menu_t *menu, int row, int page_offset, uint64_t start_
     const row_t *r = &page->rows[row];
     int first = ((r->selected / COLUMNS) + page_offset) * COLUMNS;
     for (int i = first; i < first + COLUMNS && i < r->shelf.count; i++) {
-        if (!load_cover(menu, r->shelf.games[i], start_us)) {
+        if (!load_cover(menu, r->shelf.games[i])) {
             return false;
         }
     }
@@ -251,12 +247,11 @@ static void prepare_covers (menu_t *menu) {
     frame++;
     int selected = pages[current_page].selected;
     int first = first_visible_row();
-    uint64_t start_us = get_ticks_us();
-    [[maybe_unused]] bool done = load_covers(menu, selected, 0, start_us)
-        && load_covers(menu, first, 0, start_us)
-        && load_covers(menu, first + 1, 0, start_us)
-        && load_covers(menu, first + 2, 0, start_us)
-        && load_covers(menu, selected, 1, start_us);
+    [[maybe_unused]] bool done = load_covers(menu, selected, 0)
+        && load_covers(menu, first, 0)
+        && load_covers(menu, first + 1, 0)
+        && load_covers(menu, first + 2, 0)
+        && load_covers(menu, selected, 1);
 }
 
 static void open_game (menu_t *menu, int game) {
