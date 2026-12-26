@@ -38,6 +38,26 @@ Turn the console off before uploading a ROM over 50 MB. The running menu keeps d
 - `tools/emulator` runs the menu in an emulator without a window, with scripted buttons, pictures, and measured frame times. [How it works](../.claude/skills/emulator-test/SKILL.md).
 - `tools/console/console.py` does the same on a real console. [How it works](../.claude/skills/console-test/SKILL.md).
 
+## Speed
+A frame has 16.7 ms for the CPU and as much for the RDP. Everything on the screen, reading the card and decoding music has to fit. These are the budgets, measured on a console:
+
+| Work | Cost |
+| --- | --- |
+| Decoding MP3 | about 40% of the CPU |
+| One command to the card, however small | 0.7 ms, and now and then 20 to 30 ms |
+| Filling the screen | 1.1 ms of the RDP |
+| Copying a picture over the whole screen | 8 ms of the RDP |
+| A page of text | 8 ms of the RDP |
+| Music that is decoded ahead | 740 ms |
+| Free memory after the start without an Expansion Pak | about 650 KB |
+
+So anything that takes more than a few milliseconds is split over several frames, and only what changed is drawn. `.claude/agents/review-performance.md` has the rules.
+
+To measure, build with `FLAGS=-DFEATURE_PERF_TRACE` and run a script with `tools/console/console.py test`. Every `mark` in it prints the frames a second, the late frames, the longest frame, the time of the CPU and the RDP, and gaps in the
+music. The emulator does not know what drawing costs, so numbers about speed only come from a console. The table in the README is from the console run of the version that is released.
+
+`FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` draws every frame a second time in full and reports each difference. `tests/host/fat` cuts the power, or fails, at each write of the older saves. `tests/host/state` cuts it between deleting the old file and renaming the new one, for settings, playtime and the saves of emulators.
+
 ## The pictures in the README
 They are made in the emulator. `tools/pictures/make_card.py` makes a card image from a folder with games and box art, with a made-up history. Then
 
