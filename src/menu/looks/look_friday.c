@@ -294,9 +294,9 @@ static void draw_case (const look_art_t *a) {
     float h = a->w * 0.72f, x = a->x - (a->w / 2), y = a->y - h;
     look_rect(look_area(x, y, a->w, h), RGBA32(228, 226, 220, 255));
     look_rect(look_area(x, y, a->w * 0.15f, h), look_color(-1, a->name));
-    area_t label = look_area(x + (a->w * 0.20f), y + (h * 0.14f), a->w * 0.75f, h * 0.66f);
+    area_t label = look_area(x + (a->w * 0.18f), y + (h * 0.12f), a->w * 0.79f, h * 0.76f);
     look_rect(label, paper);
-    look_text_block(&type, STL_DARK, label.x0 + 3, label.y0 + 4, label.x1 - label.x0 - 6, label.y1 - label.y0 - 4, a->name);
+    look_text_block(&type, STL_DARK, label.x0 + 1, label.y0 + 2, label.x1 - label.x0 - 2, label.y1 - label.y0 - 2, a->name);
 }
 
 /** Up to three of its games, the best one in front */
