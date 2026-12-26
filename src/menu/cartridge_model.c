@@ -7,7 +7,6 @@
  */
 
 #include <math.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "cartridge_model.h"
@@ -22,6 +21,9 @@
 #define LABEL_BOTTOM    (6.5f)
 #define LABEL_TOP       (70.6f)
 #define SCAN_MM         (0.734f)    // Size of a pixel
+#define SCAN_WIDTH      (158)
+#define SCAN_HEIGHT     (158)       // Lower ones have the cartridge in the middle too, with less around it
+#define SCAN_HEIGHT_MIN (112)
 #define SCAN_BOTTOM     (132)       // Line of the bottom edge
 #define CONTACTS        (25)
 
@@ -41,7 +43,8 @@ static const struct {
     { 0x1C1C1E, "N2M N3T NAR NAY NCE NFG NJQ NPU NR6 NRK NRO NRW NSY NT2 NTK NW4 NWI NWQ NWX NZO" },   // Black
 };
 
-static surface_point_t *half = NULL;
+static surface_point_t half[ROWS * COLUMNS];
+static bool half_ready = false;
 
 
 color_t cartridge_model_get_shell (const char game_code[4]) {
@@ -54,6 +57,10 @@ color_t cartridge_model_get_shell (const char game_code[4]) {
         }
     }
     return RGBA32(0x92, 0x92, 0x98, 0xFF);
+}
+
+bool cartridge_model_is_scan (const surface_t *image) {
+    return image->width == SCAN_WIDTH && image->height >= SCAN_HEIGHT_MIN;
 }
 
 color_t cartridge_model_find_shell (const surface_t *scan) {
@@ -88,14 +95,11 @@ static void make_half (void) {
         }
     }
     scene3d_find_normals(half, COLUMNS, ROWS);
+    half_ready = true;
 }
 
 static color_t shade (color_t c, float amount) {
     return RGBA32(MIN(255, (int)(c.r * amount)), MIN(255, (int)(c.g * amount)), MIN(255, (int)(c.b * amount)), 0xFF);
-}
-
-static void rectangle (const pose_t *pose, float x0, float y0, float x1, float y1, float z, color_t color) {
-    scene3d_polygon(pose, (vec3_t[]) { { x0, y0, z }, { x1, y0, z }, { x1, y1, z }, { x0, y1, z } }, 4, front, color);
 }
 
 static void circle (const pose_t *pose, float x, float y, float radius, float z, color_t color) {
@@ -137,7 +141,7 @@ static void draw_half (const pose_t *pose, color_t shell) {
 
         // The flat grip at the bottom corner
         float in = side * 48.5f, out = side * 56.0f, z = 8.9f + LIFT;
-        rectangle(pose, MIN(in, out), 0, MAX(in, out), 21.0f, z, shade(shell, 0.92f));
+        scene3d_rectangle(pose, MIN(in, out), 0, MAX(in, out), 21.0f, z, shade(shell, 0.92f));
         scene3d_line(pose, (vec3_t) { in, 0, z }, (vec3_t) { in, 18.5f, z }, 0.8f, front, dark);
         scene3d_line(pose, (vec3_t) { in, 18.5f, z }, (vec3_t) { in + (side * 2.0f), 21.0f, z }, 0.8f, front, dark);
         scene3d_line(pose, (vec3_t) { in + (side * 2.0f), 21.0f, z }, (vec3_t) { out, 21.0f, z }, 0.8f, front, dark);
@@ -186,11 +190,12 @@ static void draw_label (const pose_t *pose, const cartridge_look_t *look) {
         int s0 = 38, s1 = 121, t0 = 35, t1 = 126;
         float x = (s1 - s0) * SCAN_MM / 2, top = (SCAN_BOTTOM - t0) * SCAN_MM, bottom = (SCAN_BOTTOM - t1) * SCAN_MM;
         scene3d_begin_images();
-        scene3d_image(pose, (vec3_t[]) { { -x, top, z }, { x, top, z }, { -x, bottom, z } }, front, look->scan, s0, t0, s1, t1);
+        int up = (SCAN_HEIGHT - look->scan->height) / 2;
+        scene3d_image(pose, (vec3_t[]) { { -x, top, z }, { x, top, z }, { -x, bottom, z } }, front, look->scan, s0, t0 - up, s1, t1 - up);
         return;
     }
     color_t dark = shade(look->shell, 0.55f);
-    rectangle(pose, -LABEL_X - 0.8f, LABEL_BOTTOM - 0.8f, LABEL_X + 0.8f, LABEL_TOP + 0.8f, z, dark);
+    scene3d_rectangle(pose, -LABEL_X - 0.8f, LABEL_BOTTOM - 0.8f, LABEL_X + 0.8f, LABEL_TOP + 0.8f, z, dark);
     if (look->cover) {
         // Boxes are wide and labels are not. Without the strip at the right of the box, a little narrower.
         const surface_t *c = look->cover;
@@ -222,13 +227,13 @@ static void draw_back (const pose_t *pose, color_t shell, bool close) {
     const float z = FRONT_Z + LIFT;
     color_t dark = shade(shell, 0.74f), ink = RGBA32(0xC8, 0xC8, 0xD0, 0xFF);
     // The label with the small print
-    rectangle(pose, -38.5f, 14.0f, 38.5f, 51.5f, z, RGBA32(0x50, 0x52, 0x5C, 0xFF));
-    rectangle(pose, -36.0f, 45.0f, -30.5f, 49.5f, z, ink);
-    rectangle(pose, -28.5f, 47.6f, -10.0f, 49.5f, z, ink);
-    rectangle(pose, -28.5f, 45.0f, -12.0f, 46.8f, z, ink);
+    scene3d_rectangle(pose, -38.5f, 14.0f, 38.5f, 51.5f, z, RGBA32(0x50, 0x52, 0x5C, 0xFF));
+    scene3d_rectangle(pose, -36.0f, 45.0f, -30.5f, 49.5f, z, ink);
+    scene3d_rectangle(pose, -28.5f, 47.6f, -10.0f, 49.5f, z, ink);
+    scene3d_rectangle(pose, -28.5f, 45.0f, -12.0f, 46.8f, z, ink);
     for (int i = 0; close && i < 9; i++) {
         float y = 40.5f - (i * 2.8f) - (i / 3 * 0.8f);
-        rectangle(pose, -36.0f, y, 34.0f - ((i * 23) % 31), y + 0.9f, z, RGBA32(0x94, 0x95, 0xA0, 0xFF));
+        scene3d_rectangle(pose, -36.0f, y, 34.0f - ((i * 23) % 31), y + 0.9f, z, RGBA32(0x94, 0x95, 0xA0, 0xFF));
     }
     // The raised oval for the name of the maker, and two screws
     for (int i = 0; i < 16; i++) {
@@ -242,7 +247,7 @@ static void draw_back (const pose_t *pose, color_t shell, bool close) {
     for (int side = -1; side <= 1; side += 2) {
         circle(pose, side * 32.6f, 65.0f, 2.6f, z, shade(shell, 0.4f));
         circle(pose, side * 32.6f, 65.0f, 1.6f, z, RGBA32(0xA8, 0x98, 0x88, 0xFF));
-        rectangle(pose, (side * 46.0f) - 4.5f, 0, (side * 46.0f) + 4.5f, 8.5f, z, shade(shell, 0.5f));
+        scene3d_rectangle(pose, (side * 46.0f) - 4.5f, 0, (side * 46.0f) + 4.5f, 8.5f, z, shade(shell, 0.5f));
     }
 }
 
@@ -255,29 +260,16 @@ static void draw_reflection (const pose_t *pose, const pose_t *back, color_t she
         scene3d_polygon(pose, (vec3_t[]) { { side * x, 0, side * z }, { side * x, 0, -side * z }, { side * x, top, -side * z }, { side * x, top, side * z } },
             4, (vec3_t) { side, 0, 0 }, shell);
     }
-    rectangle(back, -x, 0, x, top, z, shell);
-    rectangle(back, -38.5f, 14.0f, 38.5f, top, z, label);
-    rectangle(pose, -x, 0, x, top, z, shell);
-    rectangle(pose, -LABEL_X, LABEL_BOTTOM, LABEL_X, top, z, label);
-}
-
-bool cartridge_model_init (void) {
-    if (!half) {
-        half = malloc(ROWS * COLUMNS * sizeof(*half));
-        if (!half) {
-            return false;
-        }
-        make_half();
-    }
-    return true;
-}
-
-void cartridge_model_free (void) {
-    free(half);
-    half = NULL;
+    scene3d_rectangle(back, -x, 0, x, top, z, shell);
+    scene3d_rectangle(back, -38.5f, 14.0f, 38.5f, top, z, label);
+    scene3d_rectangle(pose, -x, 0, x, top, z, shell);
+    scene3d_rectangle(pose, -LABEL_X, LABEL_BOTTOM, LABEL_X, top, z, label);
 }
 
 void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
+    if (!half_ready) {
+        make_half();
+    }
     pose_t back = *pose;
     for (int i = 0; i < 3; i++) {
         back.rotation[i][0] = -back.rotation[i][0];

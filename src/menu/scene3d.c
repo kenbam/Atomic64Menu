@@ -94,9 +94,8 @@ static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c)
 static void get_light (vec3_t world, vec3_t normal, float *diffuse, float *shine) {
     *diffuse = material.ambient + (material.diffuse * fmaxf(0.0f, dot(normal, light)));
     vec3_t eye = { -world.x, (CAMERA_DISTANCE * camera_sin) - world.y, (CAMERA_DISTANCE * camera_cos) - world.z };
-    vec3_t half = { eye.x, eye.y, eye.z };
     float scale = 1.0f / sqrtf(dot(eye, eye));
-    half = (vec3_t) { (half.x * scale) + light.x, (half.y * scale) + light.y, (half.z * scale) + light.z };
+    vec3_t half = { (eye.x * scale) + light.x, (eye.y * scale) + light.y, (eye.z * scale) + light.z };
     float h = fmaxf(0.0f, dot(normal, half)) / sqrtf(dot(half, half));
     for (int i = 0; i < material.sharpness; i++) {
         h *= h;
@@ -338,6 +337,14 @@ void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t n
         { a.x - side.x, a.y - side.y, a.z - side.z }, { b.x - side.x, b.y - side.y, b.z - side.z },
         { b.x + side.x, b.y + side.y, b.z + side.z }, { a.x + side.x, a.y + side.y, a.z + side.z },
     }, 4, normal, color);
+}
+
+void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float y1, float z, color_t color) {
+    if (z > 0) {
+        scene3d_polygon(pose, (vec3_t[]) { { x0, y0, z }, { x1, y0, z }, { x1, y1, z }, { x0, y1, z } }, 4, (vec3_t) { 0, 0, 1 }, color);
+    } else {
+        scene3d_polygon(pose, (vec3_t[]) { { x1, y0, z }, { x0, y0, z }, { x0, y1, z }, { x1, y1, z } }, 4, (vec3_t) { 0, 0, -1 }, color);
+    }
 }
 
 void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, const surface_t *image, int s0, int t0, int s1, int t1) {

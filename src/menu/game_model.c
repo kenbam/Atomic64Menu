@@ -49,19 +49,16 @@ bool game_model_is_enabled (const menu_t *menu) {
 }
 
 game_model_t *game_model_create (menu_t *menu) {
-    if (!cartridge_model_init()) {
-        return NULL;
-    }
     game_model_t *model = calloc(1, sizeof(*model));
     if (!model) {
-        cartridge_model_free();
         return NULL;
     }
     const rom_info_t *rom = &menu->load.rom_info;
     model->color = gray;
     model->front = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_FRONT);
-    model->back = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_BACK);
+    // They are loaded in this order, and the back is needed last.
     model->cartridge = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_GAMEPAK_FRONT);
+    model->back = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_BACK);
     model->look.shell = cartridge_model_get_shell(rom->game_code);
 
     const char *file = menu->load.rom_path ? path_last_get(menu->load.rom_path) : "";
@@ -96,7 +93,6 @@ void game_model_free (game_model_t *model) {
     free(model->title);
     free(model->facts);
     free(model->blurb);
-    cartridge_model_free();
     // The last frame may still draw them.
     rdpq_call_deferred(free_surfaces, model);
 }
@@ -169,7 +165,7 @@ void game_model_prepare (game_model_t *model) {
         model->has_color = true;
         model->drawn = false;
     }
-    if (!model->look.scan && model->cartridge && model->cartridge->image) {
+    if (!model->look.scan && model->cartridge && model->cartridge->image && cartridge_model_is_scan(model->cartridge->image)) {
         model->look.scan = model->cartridge->image;
         model->look.shell = cartridge_model_find_shell(model->look.scan);
     }
@@ -207,15 +203,6 @@ void game_model_get_box_size (const game_model_t *model, float *width, float *he
     *width = *height * ratio;
 }
 
-static void rectangle (const pose_t *pose, float x0, float y0, float x1, float y1, float z, color_t color) {
-    // Seen from the front, or from the back when z is negative
-    if (z > 0) {
-        scene3d_polygon(pose, (vec3_t[]) { { x0, y0, z }, { x1, y0, z }, { x1, y1, z }, { x0, y1, z } }, 4, (vec3_t) { 0, 0, 1 }, color);
-    } else {
-        scene3d_polygon(pose, (vec3_t[]) { { x1, y0, z }, { x0, y0, z }, { x0, y1, z }, { x1, y1, z } }, 4, (vec3_t) { 0, 0, -1 }, color);
-    }
-}
-
 /** Games without a cover have their name on the front. */
 static void draw_title (const game_model_t *model, const pose_t *pose, float x, float z) {
     if (model->spine.buffer) {
@@ -242,10 +229,10 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
         scene3d_polygon(pose, (vec3_t[]) { { -x, y, z }, { x, y, z }, { x, y, -z }, { -x, y, -z } }, 4, (vec3_t) { 0, 1, 0 }, side);
     }
     if (!front) {
-        rectangle(pose, -x, -y, x, y, z, side);
+        scene3d_rectangle(pose, -x, -y, x, y, z, side);
     }
     if (!back) {
-        rectangle(pose, -x, -y, x, y, -z, side);
+        scene3d_rectangle(pose, -x, -y, x, y, -z, side);
     }
 
     scene3d_begin_images();

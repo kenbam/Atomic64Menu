@@ -70,6 +70,9 @@ void scene3d_begin_images (void);
  *         Without a normal, the color stays as it is, for things that glow. */
 void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color);
 
+/** @brief Upright, seen from the front, or from the back when z is negative. */
+void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float y1, float z, color_t color);
+
 /** @brief Draw the visible side of a curved surface. Seen from outside, rows go down and columns go right. */
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color);
 
