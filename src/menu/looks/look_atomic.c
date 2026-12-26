@@ -1052,10 +1052,10 @@ const look_t look_atomic = {
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .row_indent = 15, .row_base = 6,
-    .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 267, 168, 158 },
+    .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 267, 168, 155 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },
-    .grid = { 33, 58, 140, 122 }, .fact_gap = 2, .body_gap = 4, .session_height = 21,
+    .grid = { 33, 58, 140, 122 }, .fact_gap = 2, .body_gap = 1, .session_height = 21,
 
     .page_title = LOOK_TYPE(BODY, STL_YELLOW), .title_rise = 5,
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .tab_selected_color = STL_DARK,
