@@ -563,6 +563,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (has_about) {
         draw_about_panel(&look->list_about);
     }
+    box_t about_box = look->list_about;
+    about_box.h -= look_slip_height();
     // The text comes after the rest: the title one frame later, and the hook after that.
     static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } about = { .game = -1 };
     if (now->game < 0 || about.game < 0 || about.game >= library_index_count() || still_frames > 0) {
@@ -574,7 +576,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         const library_game_t *info = library_index_get(about.game);
         char facts[48];
         format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", about.detail, "",
+        draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", about.detail, "",
             about.has_hook ? library_index_text(info->hook) : "");
     } else if (has_about) {
         char inside[32] = "";

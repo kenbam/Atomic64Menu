@@ -287,14 +287,19 @@ static int get_clock_width (const type_t *type) {
 static char slip_text[32];
 static bool wants_slip = false, is_slip_taken = false;
 
+static spring_t slip_out;
+
+int look_slip_height (void) {
+    return look_active->slip && slip_out.value > 0.01f ? look_active->slip_height : 0;
+}
+
 static void draw_slip (void) {
-    static spring_t out;
     if (!look_active->slip || !slip_text[0]) {
         return;
     }
-    look_step(&out, wants_slip && !is_slip_taken ? 1.0f : 0.0f, 160, 22);
-    if (screen != LOOK_PLAIN && screen != LOOK_GAME && out.value > 0.01f) {
-        look_active->slip(slip_text, out.value);
+    look_step(&slip_out, wants_slip && !is_slip_taken ? 1.0f : 0.0f, 160, 22);
+    if (screen != LOOK_PLAIN && screen != LOOK_GAME && slip_out.value > 0.01f) {
+        look_active->slip(slip_text, slip_out.value);
     }
     wants_slip = false;
 }

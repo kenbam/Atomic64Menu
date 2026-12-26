@@ -115,6 +115,8 @@ typedef struct {
     void (*rest) (area_t area);                             /**< The part of a list without rows */
     /** A note in its own place, which comes out and goes back in as `out` goes from 0 to 1. Default: at the end of the controls */
     void (*slip) (const char *text, float out);
+    int16_t slip_height;                /**< Of list_about, for no text behind it */
+    void (*empty) (const char *text, const char *advice);   /**< A list without rows. Default: the text in its middle */
     void (*letter) (char letter);                           /**< While scrolling fast */
 
     /* Places */
