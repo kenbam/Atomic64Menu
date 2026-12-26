@@ -16,7 +16,7 @@
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
-#define IMAGE_SAMPLES       (48)
+#define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
 #define ROUND_UP(n, d)      ((((n) + (d) - 1) / (d)) * (d))
 
 typedef struct {
