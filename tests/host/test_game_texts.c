@@ -142,7 +142,10 @@ static void test_flags (size_t full) {
     file.header.flags = COMES_FIRST;
     write_pack(full);
     assert(reads("NKTE", 1, "hook.txt", "Fast."));
-    file.header.flags = 3;      // Unknown
+    file.header.flags = COMES_FIRST | 2;    // One for the tools
+    write_pack(full);
+    assert(reads("NKTE", 1, "hook.txt", "Fast."));
+    file.header.flags = 2;
     write_pack(full);
     assert(reads("NKTE", 1, "hook.txt", "Old."));
     file.header.flags = 0;
