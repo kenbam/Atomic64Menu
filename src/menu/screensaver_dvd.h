@@ -3,28 +3,18 @@
 
 #include "menu_state.h"
 
-typedef struct {
-    float prev_x;
-    float prev_y;
-    float x;
-    float y;
-    float vx;
-    float vy;
-    float accumulator_s;
-    uint8_t color_index;
-    uint32_t rng;
-    surface_t *logo_image;
-    int logo_left, logo_top, logo_width, logo_height; /**< Visible part of logo_image */
-    bool logo_loading;
-    bool logo_search_done;
-} screensaver_dvd_state_t;
+/** @brief Load the logo if there is none yet. Call it between frames, it may have to wait for the PNG decoder. */
+void screensaver_dvd_logo_try_load(menu_t *menu);
 
-void screensaver_dvd_init_state(screensaver_dvd_state_t *state);
-void screensaver_dvd_reset(screensaver_dvd_state_t *state);
-void screensaver_dvd_deinit(screensaver_dvd_state_t *state);
-void screensaver_dvd_logo_try_load(menu_t *menu, screensaver_dvd_state_t *state);
-void screensaver_dvd_logo_reload(menu_t *menu, screensaver_dvd_state_t *state);
-void screensaver_dvd_activate(menu_t *menu, screensaver_dvd_state_t *state);
-void screensaver_dvd_draw(menu_t *menu, screensaver_dvd_state_t *state, surface_t *display, float dt);
+/** @brief Load the logo again, after another one was chosen. */
+void screensaver_dvd_logo_reload(menu_t *menu);
+
+void screensaver_dvd_start(const menu_t *menu);
+
+/** @brief Move on by dt seconds and show the next picture. */
+void screensaver_dvd_draw(surface_t *display, float dt);
+
+/** @brief Free the logo. */
+void screensaver_dvd_deinit(void);
 
 #endif

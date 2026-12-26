@@ -23,7 +23,7 @@ Files must be in `PNG` format and use the following dimensions:
 * American/European N64 boxart sprites: 158x112
 * Japanese N64 boxart sprites: 112x158
 * 64DD boxart sprites: 129x112
-* GamePak front and back sprites: 158x112
+* GamePak front and back sprites: 158x112 or 158x158, with the cartridge as wide as the image and in the middle
 * Boxart top/bottom spines: 158x22
 * Boxart left/right spines: 112x22
 
