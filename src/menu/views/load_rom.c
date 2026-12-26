@@ -28,6 +28,7 @@
 
 #include "../browser_grid.h"
 #include "../clip_player.h"
+#include "../game_name.h"
 #include "../game_viewer.h"
 #include "../launch_scene.h"
 #include "../native_image.h"
@@ -1169,11 +1170,7 @@ static void set_page_title (menu_t *menu) {
         snprintf(page_title, sizeof(page_title), "%s", menu->load.rom_info.metadata.name);
         return;
     }
-    snprintf(page_title, sizeof(page_title), "%s", rom_filename);
-    char *extension = strrchr(page_title, '.');
-    if (extension && extension != page_title) {
-        *extension = '\0';
-    }
+    game_name_from_file(rom_filename ? rom_filename : "", page_title, sizeof(page_title));
 }
 
 void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats) {

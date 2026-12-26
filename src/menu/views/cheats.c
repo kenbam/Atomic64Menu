@@ -5,6 +5,7 @@
  */
 
 #include "../cheat_list.h"
+#include "../game_name.h"
 #include "../rom_mod.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -277,8 +278,10 @@ static void draw (menu_t *menu, surface_t *display) {
 
     canvas_line(STL_YELLOW, ALIGN_CENTER, PANEL_X0, TITLE_Y, PANEL_WIDTH, page == PAGE_MODS ? "M O D S" : "G A M E   G E N I E", NULL);
 
-    const char *name = menu->load.rom_info.metadata.name[0] ? menu->load.rom_info.metadata.name : path_last_get(menu->load.rom_path);
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_WIDTH - 24, name, NULL);
+    const char *name = menu->load.rom_info.metadata.name;
+    char file_name[GAME_NAME_LENGTH];
+    game_name_from_file(path_last_get(menu->load.rom_path), file_name, sizeof(file_name));
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, TITLE_Y + 25, PANEL_WIDTH - 24, name[0] ? name : file_name, NULL);
 
     if (row_count(page) == 0) {
         canvas_line(STL_DEFAULT, ALIGN_CENTER, PANEL_X0 + 12, VISIBLE_AREA_Y0 + 180, PANEL_WIDTH - 24, notice, NULL);
