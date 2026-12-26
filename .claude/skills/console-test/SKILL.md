@@ -41,7 +41,8 @@ It stops when a game is loaded, because the memory belongs to the game then.
 
 ## Rules
 
-- `console.py` marks the ROM, and a test build then drops all writes to the card. Only set `CARD_WRITES=1` for a test
+- `console.py` marks the ROM, and a test build then drops all writes to the card, refuses to write to a Controller Pak,
+  and stops before a game would start. Only set `CARD_WRITES=1` for a test
   of saving that uses its own files.
 - Never write the firmware of the SC64. Ask first before changing files on its card.
 - Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save

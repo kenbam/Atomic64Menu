@@ -366,6 +366,7 @@ void menu_run (boot_params_t *boot_params) {
             start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
+                remote_stop_before_game();
                 break;
             }
 
