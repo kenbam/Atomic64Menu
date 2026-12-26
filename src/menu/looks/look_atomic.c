@@ -5,7 +5,7 @@
  *
  * The shell is one picture with 256 shades and a palette. It is drawn in narrow strips, each with its own color, so
  * a new color flows out of the cover over the shell, and each frame only redraws the strips it goes through.
- * Behind the dark trays with the texts it changes in larger steps, because the texts are drawn again too.
+ * Large trays change at once: the windows when it starts, the dark ones with the texts one by one when it is over.
  */
 
 #include <malloc.h>
@@ -24,12 +24,13 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define STRIP           (16)
 #define STRIPS          (DISPLAY_WIDTH / STRIP)
 #define CHUNK           (240)           // Lines that fit in the texture memory at once
-#define COLUMN          (3)             // Strips with the same color behind a dark tray
-#define TALL            (100)           // Only behind trays from this height
-#define FLOW_WIDTH      (48.0f)         // The bright edge of the new color. More steps would draw each strip more often.
-#define FLOW_SPEED      (5000.0f)       // Each frame of it is a slow one, so it has to be short.
+#define TALL            (100)           // Trays from this height change their color at once, because there is a lot on them
+#define TRAY_FRAMES     (3)             // Between two of them. Each buffer of the screen has to be drawn again.
+#define FLOW_WIDTH      (32.0f)         // The bright edge of the new color. More steps would draw each strip more often.
+#define FLOW_SPEED      (2400.0f)       // More strips in a frame would take longer than the frame.
 #define FLOW_DT_MAX     (0.02f)         // A slow frame must not make the next one slower
 #define FLOW_WAIT       (0.12f)         // Until the color follows a single step
+#define PALETTES_WAIT   (0.04f)
 #define FLOW_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
 #define BUSY            (0.80f)
 #define SHINE_WIDTH     (120.0f)
@@ -62,7 +63,9 @@ static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
 };
 
 static struct {
-    color_t color[STRIPS], dark[STRIPS];
+    color_t color[STRIPS], tray[TRAYS_MAX];
+    int tray_wait;              // Frames
+    uint8_t touches[STRIPS];    // The tall trays behind it, one bit for each
     uint8_t light[STRIPS];
     color_t from, to, wanted;
     float wanted_for, wait;     // Seconds
@@ -126,12 +129,13 @@ static uint16_t *get_palette (color_t base, glass_t glass, int light) {
 typedef struct {
     int16_t x0, x1, y0, y1;     // At even lines
     uint8_t layout, light, unused[2];
-    color_t base, dark;
+    color_t base, tray[TRAYS_MAX];
 } strip_t;
 
 typedef struct {
     int16_t x0, y0, x1, y1;
-    int glass;
+    uint8_t glass;
+    int8_t tray;                // Of the tall one, or -1
 } pane_t;
 
 /** How far the edge is from the side, this far from the upper or lower end. */
@@ -140,13 +144,17 @@ static int round_edge (int radius, float line) {
     return up <= 0.0f ? 0 : lroundf(radius - sqrtf((radius * radius) - (up * up)));
 }
 
-static int add_pane (pane_t *panes, int count, const strip_t *strip, int glass, int x0, int y0, int x1, int y1) {
+static bool is_tall (const tray_t *tray) {
+    return tray->area.y1 - tray->area.y0 >= TALL;
+}
+
+static int add_pane (pane_t *panes, int count, const strip_t *strip, const tray_t *tray, int x0, int y0, int x1, int y1) {
     x0 = MAX(x0, strip->x0);
     x1 = MIN(x1, strip->x1);
     y0 = MAX(y0, strip->y0);
     y1 = MIN(y1, strip->y1);
     if (x0 < x1 && y0 < y1) {
-        panes[count++] = (pane_t) { x0, y0, x1, y1, glass };
+        panes[count++] = (pane_t) { x0, y0, x1, y1, tray ? tray->glass : PLASTIC, tray && is_tall(tray) ? tray - trays[strip->layout] : -1 };
     }
     return count;
 }
@@ -158,22 +166,25 @@ static int find_panes (const strip_t *strip, pane_t *panes) {
     int count = 0, done = strip->y0;
     for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
         if (strip->x0 >= tray->area.x0 + tray->radius && strip->x1 <= tray->area.x1 - tray->radius) {
-            count = add_pane(panes, count, strip, PLASTIC, strip->x0, done, strip->x1, tray->area.y0);
+            count = add_pane(panes, count, strip, NULL, strip->x0, done, strip->x1, tray->area.y0);
             done = MAX(done, tray->area.y1);
         }
     }
-    count = add_pane(panes, count, strip, PLASTIC, strip->x0, done, strip->x1, strip->y1);
+    count = add_pane(panes, count, strip, NULL, strip->x0, done, strip->x1, strip->y1);
     for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
         area_t a = tray->area;
+        if (strip->x1 <= a.x0 || strip->x0 >= a.x1) {
+            continue;
+        }
         bool has_corner = strip->x0 < a.x0 + tray->radius || strip->x1 > a.x1 - tray->radius;
         int round = has_corner ? tray->radius : 0;
         for (int i = 0; i < 4 && has_corner; i++) {
             int from = corner[i], to = MIN(corner[i + 1], round);
             int edge = round_edge(round, (from + to) / 2.0f);
-            count = add_pane(panes, count, strip, tray->glass, a.x0 + edge, a.y0 + from, a.x1 - edge, a.y0 + to);
-            count = add_pane(panes, count, strip, tray->glass, a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from);
+            count = add_pane(panes, count, strip, tray, a.x0 + edge, a.y0 + from, a.x1 - edge, a.y0 + to);
+            count = add_pane(panes, count, strip, tray, a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from);
         }
-        count = add_pane(panes, count, strip, tray->glass, a.x0, a.y0 + round, a.x1, a.y1 - round);
+        count = add_pane(panes, count, strip, tray, a.x0, a.y0 + round, a.x1, a.y1 - round);
     }
     return count;
 }
@@ -183,26 +194,26 @@ static void draw_strip (const void *data, const area_t *clip) {
     pane_t panes[1 + (TRAYS_MAX * 10)];
     int count = find_panes(strip, panes);
     const surface_t *image = look_image_get(SHELL);
-    surface_t shades;
     if (image) {
-        shades = surface_make(image->buffer, FMT_CI8, image->width, image->height, image->stride);
         rdpq_mode_begin();
             rdpq_set_mode_standard();
             rdpq_mode_combiner(RDPQ_COMBINER_TEX);
             rdpq_mode_filter(FILTER_BILINEAR);
             rdpq_mode_tlut(TLUT_RGBA16);
         rdpq_mode_end();
+        rdpq_set_tile(TILE0, FMT_CI8, 0, STRIP, NULL);
     }
     color_t plain_color = black;
-    int glass = -1, loaded_to = -1, loaded_from = 0, loaded_x = 0;
+    int glass = -1, tray = -1, loaded_to = -1, loaded_from = 0, loaded_x = 0;
     for (const pane_t *pane = panes; pane < &panes[count]; pane++) {
         if (pane->y1 <= clip->y0 || pane->y0 >= clip->y1 || pane->x1 <= clip->x0 || pane->x0 >= clip->x1) {
             continue;
         }
-        color_t base = pane->glass == DARK ? strip->dark : strip->base;
-        if (pane->glass != glass) {
+        if (pane->glass != glass || pane->tray != tray) {
             glass = pane->glass;
-            uint16_t *palette = image ? get_palette(base, glass, glass == DARK ? 0 : strip->light) : NULL;
+            tray = pane->tray;
+            color_t base = tray >= 0 ? strip->tray[tray] : strip->base;
+            uint16_t *palette = image ? get_palette(base, glass, glass == DARK || tray >= 0 ? 0 : strip->light) : NULL;
             if (!palette) {
                 static const float plain[GLASSES] = { 0.34f, 0.18f, 0.10f };
                 plain_color = shade(base, plain[glass]);
@@ -210,21 +221,22 @@ static void draw_strip (const void *data, const area_t *clip) {
                 image = NULL;
             } else {
                 rdpq_tex_upload_tlut(palette, 0, 256);
+                rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), FMT_CI8, image->stride, image->height);
             }
         }
         if (!image) {
             look_fill(pane->x0, pane->y0, pane->x1, pane->y1, plain_color, clip);
             continue;
         }
-        for (int x0 = pane->x0, x1; x0 < pane->x1; x0 = x1) {
+        for (int x0 = MAX(pane->x0, clip->x0 & ~(STRIP - 1)), x1; x0 < MIN(pane->x1, clip->x1); x0 = x1) {
             int left = x0 & ~(STRIP - 1);
             x1 = MIN(pane->x1, left + STRIP);
-            for (int y0 = pane->y0, y1; y0 < pane->y1; y0 = y1) {
+            for (int y0 = MAX(pane->y0, clip->y0 & ~1), y1; y0 < MIN(pane->y1, clip->y1); y0 = y1) {
                 if (left != loaded_x || y0 < loaded_from || y0 >= loaded_to) {
                     loaded_x = left;
                     loaded_from = y0;
-                    loaded_to = MIN(MIN(strip->y1, DISPLAY_HEIGHT), y0 + CHUNK);
-                    rdpq_tex_upload_sub(TILE0, &shades, NULL, left, y0 / 2, left + STRIP, MIN(image->height, (loaded_to / 2) + 1));
+                    loaded_to = MIN(MIN(strip->y1, (clip->y1 + 1) & ~1), y0 + CHUNK);
+                    rdpq_load_tile(TILE0, left, y0 / 2, left + STRIP, MIN(image->height, (loaded_to / 2) + 1));
                 }
                 y1 = MIN(pane->y1, loaded_to);
                 rdpq_texture_rectangle_scaled(TILE0, x0, y0, x1, y1, x0, y0 / 2, x1, y1 / 2);
@@ -241,19 +253,52 @@ static void add_strip (int layout, int first, int count, int y0, int y1) {
     strip.y0 = y0;
     strip.y1 = y1;
     strip.layout = layout;
-    strip.light = count > 1 ? 0 : shell.light[first];
-    strip.dark = shell.dark[first];
-    strip.base = count > 1 ? strip.dark : shell.color[first];
+    // Only the colors that it shows
+    for (int i = 0; i < TRAYS_MAX && shell.touches[first] >> i; i++) {
+        const tray_t *tray = &trays[layout][i];
+        if ((shell.touches[first] & (1 << i)) && y1 > tray->area.y0 && y0 < tray->area.y1) {
+            strip.tray[i] = shell.tray[i];
+        }
+    }
+    if (count == 1) {
+        strip.light = shell.light[first];
+        strip.base = shell.color[first];
+    }
     if (y0 < y1) {
         canvas_custom((area_t) { strip.x0, y0, strip.x1, y1 }, draw_strip, &strip, sizeof(strip));
     }
 }
 
+/** On another page all of it is drawn again anyway. */
+static void finish_flow (void) {
+    shell.flow = 0.0f;
+    for (int i = 0; i < STRIPS; i++) {
+        shell.color[i] = shell.to;
+    }
+    for (int i = 0; i < TRAYS_MAX; i++) {
+        shell.tray[i] = shell.to;
+    }
+}
+
+static void find_touches (int layout) {
+    memset(shell.touches, 0, sizeof(shell.touches));
+    for (int i = 0; i < TRAYS_MAX * STRIPS; i++) {
+        const tray_t *tray = &trays[layout][i / STRIPS];
+        int x = (i % STRIPS) * STRIP;
+        bool touches = tray->radius && is_tall(tray) && x + STRIP > tray->area.x0 && x < tray->area.x1;
+        shell.touches[i % STRIPS] |= touches << (i / STRIPS);
+    }
+}
+
 static void draw_shell (int layout) {
+    if (drawn != layout) {
+        finish_flow();
+        find_touches(layout);
+    }
     drawn = layout;
     int done[STRIPS] = { 0 };
     for (const tray_t *tray = trays[layout]; tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
-        if (tray->glass != DARK || tray->area.y1 - tray->area.y0 < TALL) {
+        if (!is_tall(tray)) {
             continue;
         }
         int first = (tray->area.x0 + tray->radius + STRIP - 1) / STRIP, end = (tray->area.x1 - tray->radius) / STRIP;
@@ -261,10 +306,7 @@ static void draw_shell (int layout) {
             add_strip(layout, i, 1, done[i], tray->area.y0);
             done[i] = tray->area.y1;
         }
-        for (int i = first, next; i < end; i = next) {
-            next = MIN(end, ((i / COLUMN) + 1) * COLUMN);
-            add_strip(layout, i, next - i, tray->area.y0, tray->area.y1);
-        }
+        add_strip(layout, first, end - first, tray->area.y0, tray->area.y1);
     }
     for (int i = 0; i < STRIPS; i++) {
         add_strip(layout, i, 1, done[i], DISPLAY_HEIGHT);
@@ -280,6 +322,17 @@ static bool is_same (color_t a, color_t b) {
     return color_to_packed32(a) == color_to_packed32(b);
 }
 
+static void change_trays (bool flows) {
+    shell.tray_wait -= shell.tray_wait > 0;
+    for (int i = 0; i < TRAYS_MAX && shell.tray_wait == 0; i++) {
+        const tray_t *tray = &trays[drawn][i];
+        if (tray->radius && is_tall(tray) && !is_same(shell.tray[i], shell.to) && !(flows && tray->glass == DARK)) {
+            shell.tray[i] = shell.to;
+            shell.tray_wait = TRAY_FRAMES;
+        }
+    }
+}
+
 /** Where the light and the color are now. */
 static void move_colors (void) {
     if (!shell.started) {
@@ -287,18 +340,25 @@ static void move_colors (void) {
         shell.started = true;
         shell.from = shell.to = shell.wanted = smoke;
         shell.shine = -3.0f;
-        for (int i = 0; i < STRIPS; i++) {
-            shell.color[i] = shell.dark[i] = smoke;
-        }
+        finish_flow();
+        find_touches(drawn);
     }
     bool flows = shell.flow > 0.0f;
     shell.wanted_for += look_dt;
+    if (!is_same(shell.wanted, shell.to) && shell.wanted_for > PALETTES_WAIT) {
+        // One in each frame, because the first frames of the flow have enough to do.
+        static const struct { uint8_t glass, light; } first[] = { { WINDOW, 0 }, { PLASTIC, LIGHTS }, { PLASTIC, 0 }, { DARK, 0 } };
+        static int next = 0;
+        next = (next + 1) % 4;
+        get_palette(shell.wanted, first[next].glass, first[next].light);
+    }
     if (!flows && !is_same(shell.wanted, shell.to) && shell.wanted_for > shell.wait) {
         shell.from = shell.to;
         shell.to = shell.wanted;
         shell.origin = shell.wanted_origin;
         flows = true;
     }
+    change_trays(flows);
     shell.flow = flows ? shell.flow + (fminf(look_dt, FLOW_DT_MAX) * FLOW_SPEED) : 0.0f;
     if (flows || shell.shine >= 0.0f) {
         shell.shine = flows ? -SHINE_EVERY : shell.shine + (look_dt * SHINE_SPEED);
@@ -312,17 +372,16 @@ static void move_colors (void) {
         return;
     }
     shell.moved = moves;
+    // It reaches both ends at the same time, so fewer strips change in a frame.
+    const float way = fmaxf(shell.origin, DISPLAY_WIDTH - shell.origin);
     for (int i = 0; i < STRIPS; i++) {
         float x = (i + 0.5f) * STRIP, light = 0.0f;
         if (flows) {
-            float behind = shell.flow - fabsf(x - shell.origin);
+            float side = x < shell.origin ? shell.origin : DISPLAY_WIDTH - shell.origin;
+            float behind = shell.flow - (fabsf(x - shell.origin) * way / side);
             shell.color[i] = behind > 0.0f ? shell.to : shell.from;
             light = behind > 0.0f && behind < FLOW_WIDTH ? 1.0f : 0.0f;
             done = done && behind >= FLOW_WIDTH;
-            float middle = ((i / COLUMN) + 0.5f) * COLUMN * STRIP;
-            bool passed = shell.flow > fabsf(middle - shell.origin);
-            shell.dark[i] = passed ? shell.to : shell.from;
-            done = done && passed;
         } else if (shell.shine > 0.0f) {
             float t = 1.0f - (fabsf(x - shell.shine + (SHINE_WIDTH / 2)) / (SHINE_WIDTH / 2));
             light = t > 0.0f ? t * t * (3.0f - (2.0f * t)) * 0.5f : 0.0f;
@@ -331,6 +390,7 @@ static void move_colors (void) {
     }
     if (flows && done) {
         shell.flow = 0.0f;
+        shell.tray_wait = TRAY_FRAMES;
         lamp.speed += 14.0f;
     }
 }
@@ -401,6 +461,9 @@ static void draw_part (const void *data, const area_t *clip) {
     rdpq_mode_end();
     rdpq_set_prim_color(it->light);
     rdpq_set_env_color(it->dark);
+    const tex_format_t format = surface_get_format(image);
+    rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), format, TEX_FORMAT_BYTES2PIX(format, image->stride), image->height);
+    rdpq_set_tile(TILE0, format, 0, (TEX_FORMAT_PIX2BYTES(format, p->w) + 7) & ~7, NULL);
     const int cx = p->corner_s ? it->corner : 0, cy = p->corner_t ? it->corner : 0;
     const int x[] = { a->x0, a->x0 + cx, a->x1 - cx, a->x1 }, y[] = { a->y0, a->y0 + cy, a->y1 - cy, a->y1 };
     const int s[] = { 0, p->corner_s, p->w - p->corner_s, p->w }, t[] = { 0, p->corner_t, p->h - p->corner_t, p->h };
@@ -414,12 +477,11 @@ static void draw_part (const void *data, const area_t *clip) {
                 continue;
             }
             if (!is_loaded) {
-                surface_t slice = surface_make_sub((surface_t *)image, p->s, p->t + t[from], p->w, height);
-                rdpq_tex_upload(TILE0, &slice, NULL);
+                rdpq_load_tile(TILE0, p->s, p->t + t[from], p->s + p->w, p->t + t[from] + height);
                 is_loaded = true;
             }
             rdpq_texture_rectangle_scaled(TILE0, x[column], y[row], x[column + 1], y[row + 1],
-                s[column], it->is_upside_down ? height : 0, s[column + 1], it->is_upside_down ? 0 : height);
+                p->s + s[column], p->t + t[it->is_upside_down ? from + 1 : from], p->s + s[column + 1], p->t + t[it->is_upside_down ? from : from + 1]);
         }
     }
 }
