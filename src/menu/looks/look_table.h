@@ -90,6 +90,8 @@ typedef struct {
     bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
+    const char *menu_folder;                    /**< About the folder of the menu itself */
+    bool hides_empty_about;                     /**< No panel for a folder without games */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
 
     const char *sounds;                 /**< For sound_use_effects() */

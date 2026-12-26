@@ -429,7 +429,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.",
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
