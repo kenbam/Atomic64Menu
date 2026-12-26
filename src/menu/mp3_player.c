@@ -1,6 +1,6 @@
 /**
  * @file mp3_player.c
- * @brief MP3 Player component implementation
+ * @brief Player for MP3 and WAV64 files
  * @ingroup ui_components
  */
 
@@ -22,11 +22,16 @@
 
 #define SEEK_PREDECODE_FRAMES   (5)
 #define PROBE_BYTES_MAX         (256 * 1024)    // Without a frame in the first part, it is not an MP3
+#define WAV64_VOLUME            (0.8f)
 #define MP3_MAX_FRAME_SAMPLES   (MINIMP3_MAX_SAMPLES_PER_FRAME / 2)
+
+static const char *wav64_extensions[] = { "wav64", NULL };
 
 /** @brief MP3 File Information Structure. */
 typedef struct {
-    bool loaded; /**< Indicates if the MP3 file is loaded */
+    bool loaded; /**< Indicates if a file is loaded */
+    bool is_wav64; /**< It is a WAV64, so only wav64 is used and nothing of the MP3 */
+    wav64_t wav64; /**< The WAV64 file */
 
     FILE *f; /**< File pointer */
     size_t file_size; /**< Size of the file */
@@ -40,7 +45,7 @@ typedef struct {
     mp3d_sample_t decode_scratch[MINIMP3_MAX_SAMPLES_PER_FRAME]; /**< Scratch buffer for one decoded frame */
 
     int seek_predecode_frames; /**< Number of frames to pre-decode when seeking */
-    float duration; /**< Duration of the MP3 file */
+    float duration; /**< Duration in seconds */
     float bitrate; /**< Bitrate of the MP3 file */
 
     bool loop; /**< Start again at the end of the file */
@@ -210,20 +215,6 @@ mp3player_err_t mp3player_init (void) {
 
     mp3player_reset_decoder();
 
-    p->loaded = false;
-
-    p->wave = (waveform_t) {
-        .name = "mp3player",
-        .bits = 16,
-        .channels = 2,
-        .frequency = 44100,
-        .len = WAVEFORM_MAX_LEN - 1,
-        .loop_len = WAVEFORM_MAX_LEN - 1,
-        .read = mp3player_wave_read,
-        .ctx = p,
-        .append_units = MP3_MAX_FRAME_SAMPLES,
-    };
-
     return MP3PLAYER_OK;
 }
 
@@ -240,21 +231,17 @@ void mp3player_deinit (void) {
     p = NULL;
 }
 
-/**
- * @brief Load an MP3 file.
- * 
- * @param path Path to the MP3 file.
- * @return mp3player_err_t Error code.
- */
-mp3player_err_t mp3player_load (char *path) {
-    if (p == NULL) {
-        return MP3PLAYER_ERR_NO_FILE;
+static mp3player_err_t load_wav64 (const char *path) {
+    mp3player_err_t err = wav64_file_check(path);
+    if (err != MP3PLAYER_OK) {
+        return err;
     }
+    wav64_open(&p->wav64, path);
+    p->duration = p->wav64.wave.len / p->wav64.wave.frequency;
+    return MP3PLAYER_OK;
+}
 
-    if (p->loaded) {
-        mp3player_unload();
-    }
-
+static mp3player_err_t load_mp3 (const char *path) {
     if ((p->f = fopen(path, "rb")) == NULL) {
         return MP3PLAYER_ERR_IO;
     }
@@ -264,6 +251,18 @@ mp3player_err_t mp3player_load (char *path) {
         return MP3PLAYER_ERR_IO;
     }
     p->file_size = st.st_size;
+
+    p->wave = (waveform_t) {
+        .name = "mp3player",
+        .bits = 16,
+        .channels = 2,
+        .frequency = 44100,
+        .len = WAVEFORM_MAX_LEN - 1,
+        .loop_len = WAVEFORM_MAX_LEN - 1,
+        .read = mp3player_wave_read,
+        .ctx = p,
+        .append_units = MP3_MAX_FRAME_SAMPLES,
+    };
 
     mp3player_reset_decoder();
 
@@ -288,7 +287,6 @@ mp3player_err_t mp3player_load (char *path) {
 
         int samples = mp3dec_decode_frame(&p->dec, p->buffer_ptr, p->buffer_left, NULL, &p->info);
         if (samples > 0) {
-            p->loaded = true;
             p->data_start = ftell(p->f) - p->buffer_left + p->info.frame_offset;
 
             p->buffer_ptr += p->info.frame_offset;
@@ -318,7 +316,25 @@ mp3player_err_t mp3player_load (char *path) {
 }
 
 /**
- * @brief Unload the MP3 file.
+ * @brief Load an MP3 or WAV64 file.
+ * 
+ * @param path Path to the file.
+ * @return mp3player_err_t Error code.
+ */
+mp3player_err_t mp3player_load (char *path) {
+    if (p == NULL) {
+        return MP3PLAYER_ERR_NO_FILE;
+    }
+
+    mp3player_unload();
+    p->is_wav64 = file_has_extensions(path, wav64_extensions);
+    mp3player_err_t err = p->is_wav64 ? load_wav64(path) : load_mp3(path);
+    p->loaded = (err == MP3PLAYER_OK);
+    return err;
+}
+
+/**
+ * @brief Unload the file.
  */
 void mp3player_unload (void) {
     if (p == NULL) {
@@ -328,8 +344,19 @@ void mp3player_unload (void) {
     mp3player_stop();
     if (p->loaded) {
         p->loaded = false;
-        fclose(p->f);
+        if (p->is_wav64) {
+            wav64_close(&p->wav64);
+        } else {
+            fclose(p->f);
+        }
     }
+}
+
+/**
+ * @brief Check if a file is loaded.
+ */
+bool mp3player_is_loaded (void) {
+    return (p != NULL) && p->loaded;
 }
 
 /**
@@ -342,7 +369,7 @@ mp3player_err_t mp3player_process (void) {
         return MP3PLAYER_OK;
     }
 
-    if (ferror(p->f)) {
+    if (!p->is_wav64 && ferror(p->f)) {
         mp3player_unload();
         return MP3PLAYER_ERR_IO;
     }
@@ -374,11 +401,14 @@ bool mp3player_is_playing (void) {
  * @return true if finished, false otherwise.
  */
 bool mp3player_is_finished (void) {
-    if (p == NULL) {
+    if ((p == NULL) || !p->loaded) {
         return false;
     }
+    if (p->is_wav64) {
+        return !mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
+    }
 
-    return p->loaded && feof(p->f) && (p->buffer_left == 0);
+    return feof(p->f) && (p->buffer_left == 0);
 }
 
 /**
@@ -399,10 +429,18 @@ mp3player_err_t mp3player_play (void) {
         sound_music_hold(false);
     }
     if (!mp3player_is_playing()) {
-        if (mp3player_is_finished() && !mp3player_rewind()) {
-            return MP3PLAYER_ERR_IO;
+        float volume = 1.0f;
+        if (p->is_wav64) {
+            wav64_set_loop(&p->wav64, p->loop);
+            wav64_play(&p->wav64, SOUND_MP3_PLAYER_CHANNEL);
+            volume = WAV64_VOLUME;
+        } else {
+            if (mp3player_is_finished() && !mp3player_rewind()) {
+                return MP3PLAYER_ERR_IO;
+            }
+            mixer_ch_play(SOUND_MP3_PLAYER_CHANNEL, &p->wave);
         }
-        mixer_ch_play(SOUND_MP3_PLAYER_CHANNEL, &p->wave);
+        mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, volume, volume);
     }
     return MP3PLAYER_OK;
 }
@@ -438,16 +476,6 @@ mp3player_err_t mp3player_toggle (void) {
 }
 
 /**
- * @brief Mute or unmute the MP3 player.
- * 
- * @param mute True to mute, false to unmute.
- */
-void mp3player_mute (bool mute) {
-    float volume = mute ? 0.0f : 1.0f;
-    mixer_ch_set_vol(SOUND_MP3_PLAYER_CHANNEL, volume, volume);
-}
-
-/**
  * @brief Start again at the end of the file instead of stopping.
  */
 void mp3player_set_loop (bool loop) {
@@ -470,7 +498,7 @@ mp3player_err_t mp3player_seek (int seconds) {
     // NOTE: Rough approximation using average bitrate to calculate number of bytes to be skipped.
     //       Good enough but not very accurate for variable bitrate files.
 
-    if (!p->loaded) {
+    if (!mp3player_can_seek()) {
         return MP3PLAYER_ERR_NO_FILE;
     }
 
@@ -516,29 +544,11 @@ float mp3player_get_duration (void) {
 }
 
 /**
- * @brief Get the bitrate of the MP3 file.
- * 
- * @return float Bitrate in kbps.
+ * @brief Check if mp3player_seek() works for this file.
  */
-float mp3player_get_bitrate (void) {
-    if ((p == NULL) || !p->loaded) {
-        return 0.0f;
-    }
-
-    return p->bitrate;
-}
-
-/**
- * @brief Get the sample rate of the MP3 file.
- * 
- * @return int Sample rate in Hz.
- */
-int mp3player_get_samplerate (void) {
-    if ((p == NULL) || !p->loaded) {
-        return 0;
-    }
-
-    return p->info.hz;
+bool mp3player_can_seek (void) {
+    // audioconv64 stores no points to continue decoding from.
+    return (p != NULL) && p->loaded && !p->is_wav64;
 }
 
 /**
@@ -552,6 +562,9 @@ float mp3player_get_progress (void) {
 
     if ((p == NULL) || !p->loaded) {
         return 0.0f;
+    }
+    if (p->is_wav64) {
+        return mp3player_is_finished() ? 1.0f : mixer_ch_get_pos(SOUND_MP3_PLAYER_CHANNEL) / p->wav64.wave.len;
     }
 
     long data_size = p->file_size - p->data_start;

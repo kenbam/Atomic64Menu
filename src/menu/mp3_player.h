@@ -1,6 +1,6 @@
 /**
  * @file mp3_player.h
- * @brief MP3 Player
+ * @brief Player for MP3 and WAV64 files
  * @ingroup menu 
  */
 
@@ -46,11 +46,11 @@ mp3player_err_t mp3player_init(void);
 void mp3player_deinit(void);
 
 /**
- * @brief Load an MP3 file.
+ * @brief Load an MP3 or WAV64 file.
  * 
- * This function loads an MP3 file from the specified path.
+ * The extension tells which one it is. The file that was loaded before is closed.
  * 
- * @param path Path to the MP3 file.
+ * @param path Path to the file.
  * @return mp3player_err_t Error code indicating the result of the load operation.
  */
 mp3player_err_t mp3player_load(char *path);
@@ -61,6 +61,9 @@ mp3player_err_t mp3player_load(char *path);
  * This function unloads the currently loaded MP3 file.
  */
 void mp3player_unload(void);
+
+/** @brief Check if a file is loaded. */
+bool mp3player_is_loaded(void);
 
 /**
  * @brief Process the MP3 player.
@@ -115,20 +118,16 @@ void mp3player_stop(void);
 mp3player_err_t mp3player_toggle(void);
 
 /**
- * @brief Mute or unmute the MP3 player.
- * 
- * This function mutes or unmutes the MP3 player.
- * 
- * @param mute true to mute, false to unmute.
- */
-void mp3player_mute(bool mute);
-
-/**
  * @brief Start again at the end of the file instead of stopping.
  *
  * @param loop true to repeat the file.
  */
 void mp3player_set_loop(bool loop);
+
+/**
+ * @brief Check if mp3player_seek() works for this file. It does not for a WAV64.
+ */
+bool mp3player_can_seek(void);
 
 /**
  * @brief Seek to a specific position in the MP3 file.
@@ -148,24 +147,6 @@ mp3player_err_t mp3player_seek(int seconds);
  * @return float Duration of the MP3 file in seconds.
  */
 float mp3player_get_duration(void);
-
-/**
- * @brief Get the bitrate of the MP3 file.
- * 
- * This function gets the bitrate of the currently loaded MP3 file.
- * 
- * @return float Bitrate of the MP3 file in kbps.
- */
-float mp3player_get_bitrate(void);
-
-/**
- * @brief Get the sample rate of the MP3 file.
- * 
- * This function gets the sample rate of the currently loaded MP3 file.
- * 
- * @return int Sample rate of the MP3 file in Hz.
- */
-int mp3player_get_samplerate(void);
 
 /**
  * @brief Get the current playback progress.

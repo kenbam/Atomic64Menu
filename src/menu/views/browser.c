@@ -34,6 +34,7 @@
 #include "../read_ahead.h"
 #include "../sound.h"
 #include "../ui_clock.h"
+#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
@@ -411,7 +412,7 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
 
     if (menu->browser.entry->type != ENTRY_TYPE_MUSIC) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Select an MP3 file");
+            menu_show_error(menu, "Select an MP3 or WAV64 file");
         }
         return false;
     }
@@ -419,6 +420,11 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
         menu_show_error(menu, "Failed to resolve file path");
+        return true;
+    }
+    if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
+        free(entry_path);
+        menu_show_error(menu, "This song can't be played");
         return true;
     }
     if (menu->settings.bgm_file) {
