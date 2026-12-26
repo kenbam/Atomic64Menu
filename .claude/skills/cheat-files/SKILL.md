@@ -61,3 +61,20 @@ of its list on, presses Start and A for a minute and saves pictures. A game that
 of the cheats until the one to blame is known. It does not test that each cheat does what its name says.
 Crashes are the `EXC` lines in `events.log`. Code 23 is normal. After a change to `cheat_engine.S` see the emulator-test skill. A picture has to show the effect:
 a value that stays in memory only shows that the engine runs.
+
+## Check the cheat engine on a console
+
+An emulator is not enough after a change to `src/boot`. A `cache` instruction with an odd address stopped every game with an `F1` code on
+the console, and worked in the emulator. `tests/console/cheats` has a small game of our own for this. `starter.c` puts it into the memory of the SC64 and starts
+it with the boot code of the menu and a list of codes. The game reports what it finds in its memory. Nothing is written to the card.
+
+    cd tests/console/cheats
+    make IPL3_ROM=game.z64          # a game with CIC 6102, only its IPL3 is used
+    python3 check.py console *.z64  # needs SC64_DEPLOYER and CONSOLE_POWER, see the console-test skill
+
+The IPL3 belongs to Nintendo, so don't share these ROMs. `all_codes` has one code of each kind. `late_vectors` writes its exception vectors like games that load that
+code later. That one still hangs on a console. `clear_memory` clears the memory that the cheats are in, and `no_cheats` shows that the codes make the difference. Start each three times.
+In an emulator, `run.sh` prints the same as `PAGE` lines, and `check.py log NAME events.log` compares them.
+
+To find where a start stops, write a number to 0x133FE000 after each step, also in `cheat_engine.S`, and read it with `sc64deployer dump 0x033FE000 32 marks.bin`.
+Not tested this way: the reset button, another CIC than 6102, and the addresses for Donkey Kong 64 and Perfect Dark.
