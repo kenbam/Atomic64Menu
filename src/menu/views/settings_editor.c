@@ -633,6 +633,7 @@ typedef struct {
     const char *(*get_value) (menu_t *menu);        // If the value is not one of the choices
     void (*action) (menu_t *menu, void *arg);       // Instead of choices
     bool (*is_needed) (menu_t *menu);               // Left out while another setting makes it useless
+    bool starts_group;                              // Looks draw a line above it
 } setting_t;
 
 static const setting_t settings[] = {
@@ -646,21 +647,21 @@ static const setting_t settings[] = {
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
     { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
-    { "Sound effects", .options = &set_soundfx_enabled_type_context_menu },
+    { "Sound effects", .options = &set_soundfx_enabled_type_context_menu, .starts_group = true },
     { "Music", .options = &set_bgm_enabled_type_context_menu },
     { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file, .is_needed = needs_music },
-    { "Screensaver", .options = &set_screensaver_style_context_menu },
+    { "Screensaver", .options = &set_screensaver_style_context_menu, .starts_group = true },
     { "Screensaver starts after", .options = &set_screensaver_wait_context_menu },
     { "Screensaver logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
     { "Logo turns around at", .options = &set_screensaver_crt_border_context_menu, .is_needed = needs_logo },
-    { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
+    { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory, .starts_group = true },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
     { "Show saves folder", .options = &set_show_saves_folder_type_context_menu },
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { "Loading bar", .options = &set_loading_progress_bar_enabled_context_menu },
 #else
-    { "Reset restarts the game", .options = &set_use_rom_fast_reboot_context_menu },
+    { "Reset restarts the game", .options = &set_use_rom_fast_reboot_context_menu, .starts_group = true },
 #endif
 #ifdef BETA_SETTINGS
     { "PAL60 (after a restart)", .options = &set_pal60_type_context_menu },
@@ -804,6 +805,10 @@ static void draw (menu_t *menu, surface_t *d) {
     char values[ROWS * 40] = "";
     size_t names_length = 0, values_length = 0;
     for (int i = first; i < first + rows; i++) {
+        if (look_is_active() && shown[i]->starts_group && i > first) {
+            int y = LIST_Y + ((i - first) * ROW_HEIGHT) - 3;
+            canvas_fill(NAME_X, y, SCROLLBAR_X - 8, y + 2, ui_components_list_bar_color(false));
+        }
         names_length += snprintf(names + names_length, sizeof(names) - names_length, "%.30s\n", shown[i]->name);
         values_length += snprintf(values + values_length, sizeof(values) - values_length, "%.38s\n", get_value(menu, shown[i]));
     }
