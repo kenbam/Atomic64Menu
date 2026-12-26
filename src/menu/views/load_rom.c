@@ -1637,6 +1637,7 @@ static void process (menu_t *menu) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
         game_viewer_open(game_model_create(menu), art_area);
+        game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu) + 1);  // The next one is for loading
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
