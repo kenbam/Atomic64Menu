@@ -22,7 +22,6 @@ static struct {
     screensaver_style_t style;
     float style_seconds;
     uint64_t clock_us;                  // Up to where the animation is
-    screensaver_attract_state_t attract;
 } screensaver;
 
 static screensaver_style_t pick_random_style(void) {
@@ -87,7 +86,7 @@ static int screensaver_get_idle_seconds(const menu_t *menu) {
 
 static void screensaver_stop(void) {
     if (screensaver.style == SCREENSAVER_STYLE_ATTRACT) {
-        screensaver_attract_reset(&screensaver.attract);
+        screensaver_attract_stop();
     } else if (screensaver.style == SCREENSAVER_STYLE_PIPES) {
         screensaver_pipes_stop();
     } else if (screensaver.style == SCREENSAVER_STYLE_GRADIENT) {
@@ -110,15 +109,14 @@ static void screensaver_start(menu_t *menu) {
         screensaver.style = pick_random_style();
     }
     if ((screensaver.style == SCREENSAVER_STYLE_PIPES && !screensaver_pipes_start())
-        || (screensaver.style == SCREENSAVER_STYLE_GRADIENT && !screensaver_gradient_start())) {
+        || (screensaver.style == SCREENSAVER_STYLE_GRADIENT && !screensaver_gradient_start())
+        || (screensaver.style == SCREENSAVER_STYLE_ATTRACT && !screensaver_attract_start(menu))) {
         screensaver.style = SCREENSAVER_STYLE_DVD;
     }
     switch (screensaver.style) {
         case SCREENSAVER_STYLE_PIPES:
-        case SCREENSAVER_STYLE_GRADIENT:
-            break;
         case SCREENSAVER_STYLE_ATTRACT:
-            screensaver_attract_activate(menu, &screensaver.attract);
+        case SCREENSAVER_STYLE_GRADIENT:
             break;
         case SCREENSAVER_STYLE_MYSTIFY:
             screensaver_mystify_start();
@@ -149,9 +147,9 @@ void screensaver_update_state(menu_t *menu) {
 
     if (screensaver.active && screensaver.style == SCREENSAVER_STYLE_ATTRACT) {
         if (menu->actions.enter) {
-            screensaver_attract_open_current(menu, &screensaver.attract);
+            screensaver_attract_open(menu);
         } else if (menu->actions.go_left || menu->actions.go_right) {
-            screensaver_attract_cycle_current(menu, &screensaver.attract, 1);
+            screensaver_attract_next();
             return;
         }
     }
@@ -206,10 +204,7 @@ void screensaver_draw(menu_t *menu, surface_t *display) {
             screensaver_gradient_draw(display, dt);
             break;
         case SCREENSAVER_STYLE_ATTRACT:
-            rdpq_attach_clear(display, NULL);
-            screensaver_attract_step(menu, &screensaver.attract, dt);
-            screensaver_attract_draw(menu, display, &screensaver.attract);
-            rdpq_detach_show();
+            screensaver_attract_draw(menu, display, dt);
             break;
         case SCREENSAVER_STYLE_DVD:
         default:
@@ -220,6 +215,5 @@ void screensaver_draw(menu_t *menu, surface_t *display) {
 
 void screensaver_deinit(void) {
     screensaver_reset();
-    screensaver_attract_deinit(&screensaver.attract);
     screensaver_dvd_deinit();
 }
