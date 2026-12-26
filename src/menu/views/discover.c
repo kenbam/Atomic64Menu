@@ -452,15 +452,14 @@ static void draw_actions (void) {
     bool random = tonight || (row && row->kind == ROW_NOT_PLAYED);
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-        "^%02XA: Open^00\nB: Back", selected_game() >= 0 ? STL_DEFAULT : STL_GRAY
+        "%s%s\nB: Back",
+        selected_game() >= 0 ? "A: Open" : "",
+        current_page > 0 ? "" : selected_game() >= 0 ? " | C◀ ▶: Tabs" : "C◀ ▶: Tabs"
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
         "%s\n%s", random ? "L: Other games" : "", tonight ? "R: Players" : ""
     );
-    if (current_page == 0) {
-        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "◀ C: Change Tab ▶");
-    }
 }
 
 static void draw (menu_t *menu, surface_t *display) {
