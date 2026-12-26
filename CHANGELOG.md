@@ -16,7 +16,7 @@ built from latest commit on main branch.
 
 - **Sound**
 	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
-	- Music keeps playing through slow SD access, and sound effects play right away.
+	- Music keeps playing through slow SD access, also while a new background is saved, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
 - **Finding games**
@@ -66,6 +66,7 @@ built from latest commit on main branch.
 
 - **3D**
 	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
+	- The 3D box shows scans of its back, top and sides from one file, `menu/boxes.pack` (`tools/covers/make_box_pack.py`). Sides without a scan take their colors from the front.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 
 - **Saves and Controller Paks**
