@@ -185,7 +185,7 @@ static void open_playtime_entry(menu_t *menu) {
         menu->next_mode = MENU_MODE_LOAD_ROM;
         sound_play_effect(SFX_ENTER);
     } else {
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
     }
     games[selected].path = entry->path;
 }

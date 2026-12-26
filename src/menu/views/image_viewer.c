@@ -22,8 +22,8 @@ static uint64_t hint_until_ms;      // 0 until the picture is shown
 
 static char *convert_error_message (png_err_t err) {
     switch (err) {
-        case PNG_ERR_OUT_OF_MEM: return "There isn't enough memory to show this picture.";
-        case PNG_ERR_NO_FILE: return "This picture can't be opened.";
+        case PNG_ERR_OUT_OF_MEM: return "There is not enough memory to show this picture.\n\nMake it smaller.";
+        case PNG_ERR_NO_FILE: return "This picture can't be opened.\n\nCopy it to the SD card again.";
         default: return "This picture can't be shown.\n\nUse a PNG of 640 x 480 or smaller.";
     }
 }

@@ -50,7 +50,7 @@
 #define PLAYLIST_MAX_BYTES      (4 * 1024 * 1024)
 #define PLAYLIST_MAX_LINE       (1200)
 #define PLAYLIST_READ_BUFFER    (32 * 1024)
-#define PLAYLIST_NO_MEMORY      "Not enough memory for this playlist"
+#define PLAYLIST_NO_MEMORY      "There is not enough memory for this playlist.\n\nMake it shorter."
 #define MEMORY_RESERVE          (64 * 1024)     // For drawing, music and the page of a game
 #define MEMORY_CHECK_ENTRIES    (64)
 
@@ -345,18 +345,19 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
     if (menu->browser.entry->type != ENTRY_TYPE_MUSIC) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
             menu_show_error(menu, "Choose an MP3 or WAV64 file.");
+            return true;
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "There is not enough memory.");
+        menu_show_error(menu, ERROR_TEXT_MEMORY);
         return true;
     }
     if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
         free(entry_path);
-        menu_show_error(menu, "This song can't be played.");
+        menu_show_error(menu, "This song can't be played.\n\nIt may be damaged. Choose another one.");
         return true;
     }
     settings_set_string(&menu->settings.bgm_file, strip_fs_prefix(entry_path));
@@ -375,13 +376,14 @@ static bool browser_try_pick_screensaver_logo_file(menu_t *menu) {
     if (menu->browser.entry->type != ENTRY_TYPE_IMAGE) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
             menu_show_error(menu, "Choose a PNG picture.");
+            return true;
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "There is not enough memory.");
+        menu_show_error(menu, ERROR_TEXT_MEMORY);
         return true;
     }
     settings_set_string(&menu->settings.screensaver_logo_file, strip_fs_prefix(entry_path));
@@ -1734,12 +1736,12 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
 
     FILE *f = fopen(file, "rb");
     if (!f) {
-        return "This playlist can't be opened.";
+        return "This playlist can't be opened.\n\nCopy it to the SD card again.";
     }
     setvbuf(f, NULL, _IOFBF, PLAYLIST_READ_BUFFER);
     struct stat st;
-    char *error = (fstat(fileno(f), &st) != 0) ? "Couldn't open playlist"
-        : (st.st_size > PLAYLIST_MAX_BYTES) ? "This playlist is too large" : NULL;
+    char *error = (fstat(fileno(f), &st) != 0) ? "This playlist can't be opened.\n\nCopy it to the SD card again."
+        : (st.st_size > PLAYLIST_MAX_BYTES) ? "This playlist is too large.\n\nMake it shorter." : NULL;
 
     path_t *playlist_dir = path_clone(menu->browser.directory);
     path_pop(playlist_dir);
@@ -1774,7 +1776,7 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
 
         // Leave room for the text entry that load_playlist puts on top.
         if (playlist->count == FOLDER_ENTRIES_MAX - 1) {
-            error = "This playlist has too many games";
+            error = "This playlist has too many games.\n\nMake it shorter.";
             break;
         }
         if (!browser_has_memory(playlist->count, playlist->count)) {
@@ -1799,7 +1801,7 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
         playlist->paths[playlist->count++] = path;
     }
     if (!error && ferror(f)) {
-        error = "Couldn't read playlist";
+        error = "This playlist can't be read.\n\nCopy it to the SD card again.";
     }
 
     path_free(playlist_dir);
@@ -2130,7 +2132,7 @@ static void smart_scan_run (menu_t *menu) {
     }
     if (status == SMART_SCAN_READ_ERROR) {
         smart_scan_cancel();
-        menu_show_error(menu, "The SD card couldn't be read.\n\nOpen the playlist again.");
+        menu_show_error(menu, "The SD card can't be read.\n\nOpen the playlist again.");
         return;
     }
     if (status == SMART_SCAN_NO_MEMORY || !smart_scan_store_results()) {
@@ -2171,7 +2173,7 @@ static void delete_entry (menu_t *menu) {
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
             menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
         } else {
-            menu_show_error(menu, "This file can't be deleted.");
+            menu_show_error(menu, "This file can't be deleted.\n\nIt may be write protected.");
         }
         path_free(path);
         return;
@@ -2183,7 +2185,7 @@ static void delete_entry (menu_t *menu) {
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "The SD card can't be read.");
+        menu_show_error(menu, ERROR_TEXT_CARD_READ);
     }
 }
 
@@ -2397,7 +2399,7 @@ static void open_folder (menu_t *menu) {
     free(path);
     if (!opening_folder && push_directory(menu, menu->browser.entry->name, false)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "This folder can't be opened.");
+        menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
     }
 }
 
@@ -2512,7 +2514,7 @@ static void process (menu_t *menu) {
         !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "This folder can't be opened.");
+            menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
         }
         sound_play_effect(SFX_EXIT);
         return;
@@ -2530,7 +2532,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_ARCHIVE:
                 if (push_directory(menu, menu->browser.entry->name, true)) {
                     menu->browser.valid = false;
-                    menu_show_error(menu, "This archive can't be opened.");
+                    menu_show_error(menu, "This archive can't be opened. It may be damaged.\n\nCopy it to the SD card again.");
                 }
                 break;
             case ENTRY_TYPE_PLAYLIST:
@@ -2592,7 +2594,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "This folder can't be opened.");
+            menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
@@ -2760,7 +2762,7 @@ void view_browser_init (menu_t *menu) {
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
-            menu_show_error(menu, "The SD card can't be read.");
+            menu_show_error(menu, ERROR_TEXT_CARD_READ);
         } else {
             menu->browser.valid = true;
         }
@@ -2769,7 +2771,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "The SD card can't be read.");
+            menu_show_error(menu, ERROR_TEXT_CARD_READ);
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
@@ -2778,7 +2780,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(menu, "The SD card can't be read.");
+            menu_show_error(menu, ERROR_TEXT_CARD_READ);
             menu->browser.valid = false;
         }
     }

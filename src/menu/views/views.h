@@ -490,6 +490,12 @@ void view_extract_file_display(menu_t *menu, surface_t *display);
  */
 void menu_show_error(menu_t *menu, char *error_message);
 
+/** For errors that more than one screen shows. */
+#define ERROR_TEXT_GAME_MISSING "This game is no longer on the SD card.\n\nCopy it to the card to play it."
+#define ERROR_TEXT_CARD_READ    "The SD card can't be read.\n\nTurn the N64 off, take the card out, put it back in, and try again."
+#define ERROR_TEXT_CARD_FULL    "The choice can't be saved.\n\nThe SD card may be full."
+#define ERROR_TEXT_MEMORY       "There is not enough memory.\n\nTurn the N64 off and on again."
+
 /** @} */ /* view */
 
 #endif // VIEWS_H__

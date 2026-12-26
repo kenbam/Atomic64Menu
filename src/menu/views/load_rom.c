@@ -463,7 +463,7 @@ static char *convert_error_message (rom_err_t err) {
         case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nCopy it to the SD card again.";
         case ROM_ERR_SAVE_IO: return "The option can't be saved.\n\nThe SD card may be full.";
         case ROM_ERR_NO_FILE: return "This game can't be opened.\n\nCopy it to the SD card again.";
-        default: return "This game can't be read.";
+        default: return "This game can't be read.\n\nCopy it to the SD card again.";
     }
 }
 
@@ -803,7 +803,7 @@ static void open_manual (menu_t *menu, void *arg) {
 
     path_t *manual_directory = NULL;
     if (!resolve_manual_directory_for_current_rom(menu, &manual_directory, NULL)) {
-        menu_show_error(menu, "The manual can't be found on the SD card.");
+        menu_show_error(menu, "The manual is no longer on the SD card.\n\nCopy it to the SD card again.");
         return;
     }
 
@@ -2099,7 +2099,7 @@ static void open_page (menu_t *menu) {
         menu->load.rom_info.metadata.name[0] = '\0';     // Of the game before
         set_page_title(menu);
         bool missing = file_is_missing(path_get(menu->load.rom_path));
-        load_failure_show(missing ? "This game is no longer on the SD card." : convert_error_message(err), !missing);
+        load_failure_show(missing ? ERROR_TEXT_GAME_MISSING : convert_error_message(err), !missing);
     }
 }
 
@@ -2157,7 +2157,7 @@ void view_load_rom_init (menu_t *menu) {
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {
         menu->load_pending.rom_file = false;
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     }
 

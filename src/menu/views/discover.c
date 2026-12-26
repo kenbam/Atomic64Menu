@@ -324,7 +324,7 @@ void discover_open_game (menu_t *menu, int game) {
     if (file_is_missing(path_get(path))) {
         library_check_set_missing(path_get(path));
         path_free(path);
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     }
     if (info->is_disk) {
@@ -616,7 +616,7 @@ static void open_page (menu_t *menu) {
     }
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
     if (!played) {
-        menu_show_error(menu, "Not enough memory");
+        menu_show_error(menu, ERROR_TEXT_MEMORY);
     }
 }
 

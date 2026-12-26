@@ -145,7 +145,7 @@ void view_load_emulator_init (menu_t *menu) {
     char *path = path_get(menu->load.emulated_path);
 
     if (file_is_missing(path)) {
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     }
     if (file_has_extensions(path, emu_nes_rom_extensions)) {

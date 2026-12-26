@@ -43,7 +43,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 
     look_begin_error();
-    ui_components_messagebox_draw("%s\n\nA: OK", menu->error_message ? menu->error_message : "Something went wrong.");
+    ui_components_messagebox_draw("%s\n\nA: OK", menu->error_message ? menu->error_message : "Something went wrong.\n\nTurn the N64 off and on again.");
 
     canvas_show();
 }
@@ -88,7 +88,7 @@ void menu_show_error (menu_t *menu, char *error_message) {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);
         menu->error_message = error_message_buffer;
     } else {
-        snprintf(error_message_buffer, sizeof(error_message_buffer), "Something went wrong.");
+        snprintf(error_message_buffer, sizeof(error_message_buffer), "Something went wrong.\n\nTurn the N64 off and on again.");
         menu->error_message = error_message_buffer;
     }
 }

@@ -36,10 +36,10 @@ void favorites_toggle(menu_t *menu, const char *path) {
     if (favorite >= 0) {
         bookkeeping_favorite_remove(&menu->bookkeeping, favorite);
     } else if (menu->bookkeeping.favorite_items[FAVORITES_COUNT - 1].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
-        menu_show_error(menu, "The favorites are full.\n\nRemove one first.");
+        menu_show_error(menu, "The favorites are full.\n\nRemove one in the Favorites tab first.");
         return;
     } else if (file_is_missing(path)) {
-        menu_show_error(menu, "This game is no longer on the SD card.");
+        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     } else {
         path_t *item = path_create(path);

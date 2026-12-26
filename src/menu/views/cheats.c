@@ -113,7 +113,7 @@ static void leave (menu_t *menu, bool play) {
         cheats_changed = true;
     }
     if (!save_choice(menu)) {
-        menu_show_error(menu, "Couldn't save the choice. Is the SD card full?");
+        menu_show_error(menu, ERROR_TEXT_CARD_FULL);
         return;
     }
     sound_play_effect(play ? SFX_ENTER : SFX_EXIT);

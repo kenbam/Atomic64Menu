@@ -40,20 +40,20 @@ const char *pak_error_text (pak_err_t err) {
         case PAK_ERR_MISSING: return "There is no Controller Pak in this controller.";
         case PAK_ERR_READ: return "The Controller Pak can't be read. Take it out, put it back in, and try again.";
         case PAK_ERR_WRITE: return "The Controller Pak didn't keep what was written. Take it out, put it back in, and try again. If this happens again, its battery may be empty.";
-        case PAK_ERR_CHANGED: return "The Controller Pak was changed. Nothing was written.";
+        case PAK_ERR_CHANGED: return "The Controller Pak was changed. Nothing was written. Check what is on it now, and try again.";
         case PAK_ERR_TOO_SMALL: return "This needs a larger Controller Pak. Nothing was changed.";
         case PAK_ERR_NO_ROOM: return "There isn't enough room on the Controller Pak. Nothing was changed.";
         case PAK_ERR_MEMORY: return "Not enough memory. Nothing was changed.";
         case PAK_ERR_FILE_READ: return "The file on the SD card can't be read. Nothing was changed.";
         case PAK_ERR_FILE_WRITE: return "The SD card can't be written. It may be full. The Controller Pak was not changed.";
         case PAK_ERR_FILE_DAMAGED: return "This file is damaged or isn't a Controller Pak backup. Nothing was changed.";
-        case PAK_ERR_NOTE_DAMAGED: return "This save is damaged.";
+        case PAK_ERR_NOTE_DAMAGED: return "This save is damaged and can't be copied.";
         case PAK_ERR_IN_USE: return "This Controller Pak still holds a virtual pak. Choose Virtual paks in the Start menu to put your own saves back first.";
         case PAK_ERR_OTHER_PAK: return "This is a different Controller Pak. Put in the one you used for the game.";
         case PAK_ERR_WAITING: return "The last virtual pak is still on your Controller Pak. Put that Controller Pak in and try again.";
         case PAK_ERR_NEEDS_PAK: return "A virtual pak needs a real Controller Pak in controller 1. Your own saves are put back after the game.";
     }
-    return "Unknown error.";
+    return "The Controller Pak can't be used. Take it out, put it back in, and try again.";
 }
 
 bool pak_io_is_present (int port) {
