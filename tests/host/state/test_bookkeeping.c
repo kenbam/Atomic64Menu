@@ -59,6 +59,16 @@ int main (void) {
     bookkeeping_load(&books);
     CHECK(books.favorite_items[0].bookkeeping_type == BOOKKEEPING_TYPE_EMULATED && books.favorite_items[0].game_id[0] == '\0');
 
+    // The others move up, and it stays removed.
+    write_file("history.ini", "[history]\n0_primary_path=sd:/a.z64\n0_type=1\n1_primary_path=sd:/b.z64\n1_type=1\n2_primary_path=sd:/c.z64\n2_type=1\n");
+    bookkeeping_load(&books);
+    bookkeeping_history_remove(&books, 1);
+    bookkeeping_history_remove(&books, 5);
+    bookkeeping_load(&books);
+    CHECK(strcmp(path_get(books.history_items[0].primary_path), "sd:/a.z64") == 0);
+    CHECK(strcmp(path_get(books.history_items[1].primary_path), "sd:/c.z64") == 0);
+    CHECK(books.history_items[2].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY);
+
     free_list(books.history_items, HISTORY_COUNT);
     free_list(books.favorite_items, FAVORITES_COUNT);
     return 0;

@@ -95,4 +95,7 @@ int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *pr
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection);
 
+/** @brief Remove a game from the history. `selection` is its index. */
+void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection);
+
 #endif /* BOOKKEEPING_H__ */

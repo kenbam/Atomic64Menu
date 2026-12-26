@@ -5,6 +5,7 @@
 #include "../disk_match.h"
 #include "../disk_pairs.h"
 #include "../library_index.h"
+#include "../list_view.h"
 #include "../look.h"
 #include "../menu.h"
 #include "../playtime.h"
@@ -294,7 +295,7 @@ static bool resolve_manual_directory_for_current_rom (menu_t *menu, path_t **out
     return true;
 }
 
-static bool resolve_bookkeeping_rom_path(menu_t *menu, bookkeeping_item_t *item) {
+bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item) {
     if (!menu || !item) {
         return false;
     }
@@ -1465,9 +1466,12 @@ static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
     if (pt) {
-        char total[24];
-        time_text_duration(pt->total_seconds, total, sizeof(total));
-        snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        cached_total_buf[0] = '\0';
+        if (pt->total_seconds > 0) {
+            char total[24];
+            time_text_duration(pt->total_seconds, total, sizeof(total));
+            snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        }
         time_text_last_played(pt->last_played, menu->current_time, cached_last_played_buf, sizeof(cached_last_played_buf));
         format_recent_sessions(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), pt);
     } else {
@@ -1939,7 +1943,9 @@ static void deinit (menu_t *menu) {
     details_scroll = details_scroll_target = 0;
 
     ui_components_cover_move_stop();
-    if (menu->next_mode == MENU_MODE_BROWSER && browser_grid_is_enabled(menu) && art_area.width > 0) {
+    bool to_grid = menu->next_mode == MENU_MODE_BROWSER ? view_browser_is_grid(menu)
+        : menu->next_mode != MENU_MODE_DISCOVER && menu_is_tab(menu->next_mode) && list_view_is_grid(menu);
+    if (to_grid && art_area.width > 0) {
         ui_components_cover_move_start(NULL, art_area);
     }
 
@@ -2069,7 +2075,7 @@ void view_load_rom_free_prepared (void) {
     }
 }
 
-void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
+void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) {
     static uint64_t selected = 0;
     static uint32_t selected_at = 0;
 
@@ -2088,7 +2094,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -2139,12 +2145,12 @@ void view_load_rom_init (menu_t *menu) {
         if(menu->load.load_history_id != -1) {
             path_free(menu->load.rom_path);
             bookkeeping_item_t *item = &menu->bookkeeping.history_items[menu->load.load_history_id];
-            resolve_bookkeeping_rom_path(menu, item);
+            view_load_rom_find_moved(menu, item);
             menu->load.rom_path = item->primary_path ? path_clone(item->primary_path) : NULL;
         } else if(menu->load.load_favorite_id != -1) {
             path_free(menu->load.rom_path);
             bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[menu->load.load_favorite_id];
-            resolve_bookkeeping_rom_path(menu, item);
+            view_load_rom_find_moved(menu, item);
             menu->load.rom_path = item->primary_path ? path_clone(item->primary_path) : NULL;
         } else if(menu->load.rom_path && path_has_value(menu->load.rom_path)) {
             // rom_path pre-set by caller (e.g. playtime view) — use it as-is.

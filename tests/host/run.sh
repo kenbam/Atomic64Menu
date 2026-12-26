@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds and runs the host tests with address and undefined behavior checks.
 set -e
+# No crash dumps from tests that fail
+prlimit --core=1:1 --pid $$ 2>/dev/null || true
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

@@ -283,8 +283,12 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
  *
  * @param path The selected game, or NULL.
+ * @param wait Something else has to be read first. What is prepared for this game stays.
  */
-void view_load_rom_prepare_selected(menu_t *menu, const char *path);
+void view_load_rom_prepare_selected(menu_t *menu, const char *path, bool wait);
+
+/** @brief Look for a game of the history or the favorites that was moved. Can take seconds. Returns false if it is gone. */
+bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item);
 
 /**
  * @brief Write what a button starts, such as "Play with mod and 1 cheat".
@@ -412,8 +416,17 @@ void view_background_picker_deinit(menu_t *menu);
  */
 bool view_background_picker_keep_own(menu_t *menu, bool in_any_folder);
 
+/** @brief Whether the open folder or playlist has something to show as covers. */
+bool view_browser_can_be_grid(menu_t *menu);
+
+/** @brief Whether the open folder or playlist is shown as covers. */
+bool view_browser_is_grid(menu_t *menu);
+
 /** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
 void view_history_select(const char *path);
+
+/** @brief When one of these lists opens next, say that the selected game is gone from the card. */
+void view_history_say_missing(void);
 
 void view_playtime_init(menu_t *menu);
 
