@@ -419,6 +419,12 @@ pub fn origin_write(now: u64, origin: u32) {
     }
 }
 
+pub fn note(text: &str) {
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        let _ = writeln!(rig.log, "{text}");
+    }
+}
+
 /// Returns (cycles the command stays busy, whether it fails).
 pub fn sd_op(write: bool, sectors: u64) -> (u64, bool) {
     let mut guard = RIG.lock().unwrap();
