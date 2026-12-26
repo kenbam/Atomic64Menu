@@ -14,11 +14,18 @@
 static struct { async_file_t *async; uint32_t size; uint8_t *out; int frames; } current;
 static bool is_card_there = true, has_expansion = true;
 static int opened, started, missing_sheet;
+static size_t largest_piece = 1 << 20;     // Of the free memory
+static int large_left = 100;               // Pieces of more than 32 KB
 
 #define LOOK_H__
 static bool look_make_room (void) { return false; }
 static void rspq_wait (void) {}
-static void *malloc_uncached_aligned (int align, size_t size) { return memalign(align, size); }
+static void *malloc_uncached_aligned (int align, size_t size) {
+    if (size > largest_piece || (size > 32 * 1024 && large_left-- <= 0)) {
+        return NULL;
+    }
+    return memalign(align, size);
+}
 static void free_uncached (void *data) { free(data); }
 #include "menu/manual_cache.c"
 
@@ -134,6 +141,31 @@ int main (void) {
         manual_cache_clear();
         manual_file_close();
     }
+
+    // The free memory is in small pieces. The next manual gets large bands again.
+    open_old();
+    manual_cache_clear();
+    int large = manual_cache_band_height(manual_file_get(0, MANUAL_SHEET));
+    largest_piece = 20 * 1024;
+    CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
+    CHECK(manual_cache_band_height(manual_file_get(0, MANUAL_SHEET)) < large);
+    manual_cache_clear();
+    CHECK(manual_cache_band_height(manual_file_get(0, MANUAL_SHEET)) == large);
+
+    // The larger pieces run out in the middle of a sheet.
+    largest_piece = 1 << 20;
+    large_left = 3;
+    CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
+    manual_cache_clear();
+
+    large_left = 100;
+
+    // Nothing fits, and there is a message.
+    largest_piece = 1024;
+    CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_NO_MEMORY && !complete);
+    manual_cache_clear();
+    manual_file_close();
+    largest_piece = 1 << 20;
 
     // The widest strip that a file may have fits in the small buffers.
     has_expansion = false;

@@ -487,6 +487,7 @@ static bool get_game_path(menu_t *menu, int index, char *out, size_t size) {
 static browser_screen_t browser_get_screen (menu_t *menu) {
     return (browser_screen_t) {
         .list = menu->browser.list,
+        .names = menu->browser.names,
         .entries = menu->browser.entries,
         .selected = menu->browser.selected,
         .sort_mode = menu->browser.sort_mode,
@@ -511,6 +512,7 @@ static void browser_list_reset (menu_t *menu) {
     menu->browser.playlist = false;
 
     menu->browser.list = NULL;
+    menu->browser.names = NULL;
     menu->browser.entries = 0;
     menu->browser.entry = NULL;
     menu->browser.selected = -1;
@@ -543,6 +545,7 @@ static bool browser_list_restore (menu_t *menu) {
     }
     browser_list_free(menu);
     menu->browser.list = screen.list;
+    menu->browser.names = screen.names;
     menu->browser.entries = screen.entries;
     menu->browser.selected = screen.selected;
     menu->browser.entry = &screen.list[screen.selected];
@@ -593,7 +596,7 @@ static bool load_archive (menu_t *menu) {
             return true;
         }
 
-        entry->name = strdup(info.m_filename);
+        entry->name = name_blocks_add(&menu->browser.names, info.m_filename);
         if (!entry->name) {
             browser_list_free(menu);
             return true;
@@ -1098,15 +1101,13 @@ static bool browser_has_memory(int entries, int more_entries) {
 
 /** Append a ROM to the list. Takes ownership of path, also on failure. */
 static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
-    char *name = (path && browser_has_memory(menu->browser.entries, 0)) ? strdup(file_basename(path)) : NULL;
-    if (!name || !browser_reserve_entry_capacity(menu, capacity, 1)) {
-        free(name);
+    if (!path || !browser_has_memory(menu->browser.entries, 0) || !browser_reserve_entry_capacity(menu, capacity, 1)) {
         free(path);
         return false;
     }
 
     menu->browser.list[menu->browser.entries] = (entry_t) {
-        .name = name,
+        .name = file_basename(path),
         .path = path,
         .type = ENTRY_TYPE_ROM,
         .size = -1,
@@ -1132,14 +1133,12 @@ static bool playlist_prepend_text_entry(menu_t *menu, const char *entry_path, in
     menu->browser.entries++;
     entry_t *entry = &menu->browser.list[0];
     memset(entry, 0, sizeof(*entry));
-    entry->name = strdup(file_basename((char *)entry_path));
     entry->path = strdup(entry_path);
+    entry->name = entry->path ? file_basename(entry->path) : NULL;
     entry->type = ENTRY_TYPE_TEXT;
     entry->size = -1;
 
-    if (!entry->name || !entry->path) {
-        free(entry->name);
-        free(entry->path);
+    if (!entry->path) {
         if (menu->browser.entries > 1) {
             memmove(&menu->browser.list[0], &menu->browser.list[1], (size_t)(menu->browser.entries - 1) * sizeof(entry_t));
         }
@@ -1928,7 +1927,6 @@ static void keep_folders (menu_t *menu) {
         if (entry->type == ENTRY_TYPE_DIR) {
             menu->browser.list[kept++] = *entry;
         } else {
-            free(entry->name);
             free(entry->path);
         }
     }
@@ -1940,7 +1938,7 @@ static bool load_directory (menu_t *menu) {
     close_playlist(menu);
     browser_list_free(menu);
 
-    if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.entries)) {
+    if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.names, &menu->browser.entries)) {
         return true;
     }
     if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {

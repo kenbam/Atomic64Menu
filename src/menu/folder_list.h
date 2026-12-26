@@ -30,7 +30,7 @@ bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t
  * @param[out] list The files in the order of the card. The caller owns it. NULL if there are none.
  * @return false if the card can't be read or memory is full.
  */
-bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, int32_t *count);
+bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, name_block_t **names, int32_t *count);
 
 /** @brief How many files a folder had when it was read last. -1 if that was too long ago, or never. */
 int32_t folder_list_get_count (const char *path);

@@ -38,9 +38,10 @@ ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
 run test_rom_info src/menu/rom_info.c src/menu/game_type.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c
 run test_cheat_list src/menu/cheat_list.c
 run test_cheat_order src/menu/cheat_list.c src/menu/cheat_order.c
-run test_browser_history src/menu/browser_history.c
+run test_browser_history src/menu/browser_history.c src/menu/name_blocks.c
 run test_read_ahead src/menu/read_ahead.c
-run test_folder_list src/menu/folder_list.c
+run test_folder_list src/menu/folder_list.c src/menu/name_blocks.c -Wl,--wrap=malloc,--wrap=realloc
+run test_name_blocks src/menu/name_blocks.c -Wl,--wrap=malloc
 run test_browser_search src/menu/name_match.c src/menu/path.c src/menu/game_name.c src/menu/time_text.c
 run test_time_text src/menu/time_text.c
 run test_wav64_file src/menu/wav64_file.c

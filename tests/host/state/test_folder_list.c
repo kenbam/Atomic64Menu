@@ -6,7 +6,17 @@
 #include "utils/fs.h"
 
 static uint64_t now = 0;
+static int allowed = 1 << 30;      // Allocations until there is no memory
 static settings_t settings;
+
+void *__real_malloc (size_t size);
+void *__real_realloc (void *data, size_t size);
+void *__wrap_malloc (size_t size) {
+    return allowed-- > 0 ? __real_malloc(size) : NULL;
+}
+void *__wrap_realloc (void *data, size_t size) {
+    return allowed-- > 0 ? __real_realloc(data, size) : NULL;
+}
 
 uint64_t get_ticks_us (void) {
     return now += 1000;
@@ -23,16 +33,67 @@ static void create (const char *path) {
 /** Returns how many files there are, and checks the types. */
 static int read_all (const char *path) {
     entry_t *list = NULL;
+    name_block_t *names = NULL;
     int32_t count = 0;
-    assert(folder_list_read(path, &settings, &list, &count));
+    assert(folder_list_read(path, &settings, &list, &names, &count));
     for (int i = 0; i < count; i++) {
         assert(list[i].index == i && !list[i].path);
         assert(list[i].type == (strstr(list[i].name, ".z64") ? ENTRY_TYPE_ROM : strstr(list[i].name, "saves") || strstr(list[i].name, "menu")
             ? ENTRY_TYPE_DIR : ENTRY_TYPE_OTHER));
-        free(list[i].name);
     }
     free(list);
+    name_blocks_free(&names);
     return count;
+}
+
+static int by_name (const void *a, const void *b) {
+    return strcmp(((const entry_t *)a)->name, ((const entry_t *)b)->name);
+}
+
+/** Files are renamed and deleted while the list is open, and it is sorted. */
+static void check_changes (void) {
+    mkdir("sd:/changes", 0777);
+    create("sd:/changes/c.z64");
+    assert(read_all("sd:/changes") == 1);
+    create("sd:/changes/a.z64");
+    create("sd:/changes/b.z64");
+    entry_t *list = NULL;
+    name_block_t *names = NULL;
+    int32_t count = 0;
+    assert(folder_list_read("sd:/changes", &settings, &list, &names, &count) && count == 3);
+    remove("sd:/changes/a.z64");
+    rename("sd:/changes/b.z64", "sd:/changes/d.z64");
+    assert(read_all("sd:/changes") == 2);
+    qsort(list, count, sizeof(*list), by_name);
+    assert(!strcmp(list[0].name, "a.z64") && !strcmp(list[1].name, "b.z64") && !strcmp(list[2].name, "c.z64"));
+    free(list);
+    name_blocks_free(&names);
+}
+
+/** Thousands of files with long names, and no memory at every point of reading them. */
+static void check_many (void) {
+    mkdir("sd:/many", 0777);
+    char path[300];
+    for (int i = 0; i < 5000; i++) {
+        snprintf(path, sizeof(path), "sd:/many/%0*d.z64", i % 2 ? 251 : 8, i);
+        create(path);
+    }
+    int start = allowed;
+    assert(read_all("sd:/many") == 5000);
+    int needed = start - allowed;
+    assert(needed > 100 && needed < 400);
+    for (int i = 0; i < needed; i++) {
+        entry_t *list = NULL;
+        name_block_t *names = NULL;
+        int32_t count = 0;
+        allowed = i;
+        bool ok = folder_list_read("sd:/many", &settings, &list, &names, &count);
+        allowed = 1 << 30;
+        assert(ok || (!list && !names && count == 0));
+        free(list);
+        name_blocks_free(&names);
+    }
+    assert(read_all("sd:/many") == 5000);
 }
 
 int main (void) {
@@ -85,9 +146,13 @@ int main (void) {
     folder_list_forget();
 
     entry_t *list = NULL;
+    name_block_t *names = NULL;
     int32_t count = 0;
     assert(folder_list_prepare("sd:/missing", &settings, 5000));
-    assert(!folder_list_read("sd:/missing", &settings, &list, &count) && !list && count == 0);
+    assert(!folder_list_read("sd:/missing", &settings, &list, &names, &count) && !list && !names && count == 0);
     assert(read_all("sd:/games") == 54);
+
+    check_changes();
+    check_many();
     return 0;
 }
