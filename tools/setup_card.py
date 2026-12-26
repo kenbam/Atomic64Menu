@@ -11,6 +11,7 @@ import concurrent.futures
 import contextlib
 import errno
 import os
+import re
 import sys
 import zlib
 
@@ -186,15 +187,19 @@ def find_pictures(source, roms):
     return found
 
 
-def write_playlists(card):
-    """The menu finds the games in them itself. A playlist that the user deleted stays away."""
+def write_playlists(card, roms):
+    """The menu finds the games in them itself. A playlist that the user deleted stays away, and one without any game waits."""
+    owned = {rom.code[:3] for rom in roms}
     for folder in (os.path.join(HERE, 'playlists'), os.path.join(HERE, '..', 'playlists', 'examples')):
         if os.path.isdir(folder):
             for name in sorted(os.listdir(folder)):
                 relative = f'Playlists/{name}'
                 if name.endswith('.m3u') and not card.was_deleted(relative):
                     with open(os.path.join(folder, name), 'rb') as f:
-                        card.write(relative, f.read())
+                        data = f.read()
+                    named = {code[:3] for codes in re.findall(r'#SC64_GAME=([\w,]+)', data.decode()) for code in codes.split(',')}
+                    if not named or named & owned:
+                        card.write(relative, data)
             return
 
 
@@ -354,7 +359,7 @@ def set_up(card, options):
     write_all(card, texts, 'descriptions')
     write_all(card, pictures, 'pictures')
     if playlists:
-        write_playlists(card)
+        write_playlists(card, library.roms)
     if options.cheats:
         write_cheats(card, library.roms, options.cheats)
 

@@ -107,6 +107,7 @@ def test_first_run(test):
     covers = read_pack(after['menu/covers.pack'])
     assert covers.keys() == {key(name) for name in own if name.endswith(('z64', 'v64', 'n64')) and name.split('/')[0] != 'Homebrew'}
     assert after['menu/library.idx'][:4] == b'LIB1' and 'Playlists/Start Here.m3u' in after
+    assert 'Playlists/Surprise Me.m3u' in after and 'Playlists/Story Night.m3u' not in after     # None of its games
     # Only the copy has no cheats yet.
     assert b'8033B21D 0064' in after['New Folder/kart copy.datel.txt'] and 'Pok\u00e9mon/K\u00e4rt (Japan).datel.txt' not in after
 
@@ -118,12 +119,12 @@ def test_second_run(test):
 
     # What the user changed or deleted stays that way. A new game gets everything.
     write(test.path('menu/metadata/N/K/T/E/hook.txt'), b'My own words.\n')
-    write(test.path('Playlists/Story Night.m3u'), b'/kart.z64\n')
+    write(test.path('Playlists/Couch Party Night.m3u'), b'/kart.z64\n')
     os.remove(test.path('Playlists/Start Here.m3u'))
     write(test.path('later.z64'), rom('NKTE', 7))
     text = test.run('--pictures', test.pictures)
     assert read(test.path('menu/metadata/N/K/T/E/hook.txt')) == b'My own words.\n' and 'menu/metadata/N/K/T/E/hook.txt' in text
-    assert read(test.path('Playlists/Story Night.m3u')) == b'/kart.z64\n' and not os.path.exists(test.path('Playlists/Start Here.m3u'))
+    assert read(test.path('Playlists/Couch Party Night.m3u')) == b'/kart.z64\n' and not os.path.exists(test.path('Playlists/Start Here.m3u'))
     assert key('later.z64') in read_pack(read(test.path('menu/covers.pack')))
 
     # Another menu is kept once, a newer one replaces ours.
@@ -148,7 +149,7 @@ def test_stopped(test):
             raise KeyboardInterrupt
         put(card, relative, data)
     SetupCard.put = stopping_put
-    for stop in range(1, 27, 3):
+    for stop in range(1, 20, 2):
         for name in expected:
             if name.startswith(('menu/metadata/', 'menu/setup.json', 'menu/library.idx', 'menu/covers.pack', 'Playlists/')) and name != 'Playlists/Mine.m3u':
                 os.remove(test.path(name))
