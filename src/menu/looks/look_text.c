@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <ctype.h>
 #include <math.h>
 #include <string.h>
 
@@ -75,6 +76,52 @@ static int count_letters (const char *text, int length) {
     return count;
 }
 
+static int measure (const type_t *type, const char *text, int length) {
+    rdpq_paragraph_t *line = lay_out(type, STL_DEFAULT, LINE_MAX, 0, WRAP_NONE, text, length);
+    int width = line->nchars ? ceilf(line->bbox.x1) : 0;
+    rdpq_paragraph_free(line);
+    return width;
+}
+
+/** Words that are wider than the whole block get a place to break, after a hyphen if there is one. */
+static void break_words (const type_t *type, int width, const char *text, char *out, size_t size) {
+    size_t at = 0;
+    int hyphen = measure(type, "-", 1) + 2, room = width - 4;     // Letters are a bit wider than what is seen of them.
+    while (*text && at + 1 < size) {
+        int length = strcspn(text, " ");
+        int part = length;
+        while (part > 1 && measure(type, text, part) > room - (part < length ? hyphen : 0)) {
+            do {
+                part--;
+            } while (part > 1 && (text[part] & 0xC0) == 0x80);
+        }
+        bool is_broken = part < length;
+        bool adds_hyphen = is_broken;
+        for (int i = part; is_broken && i > 1; i--) {
+            if (text[i - 1] == '-' || (i > 2 && islower((uint8_t)text[i - 1]) && isupper((uint8_t)text[i]))) {
+                part = i;
+                adds_hyphen = text[i - 1] != '-';
+                break;
+            }
+        }
+        part = MIN(part, (int)(size - at) - 3);
+        if (part <= 0 && length > 0) {
+            break;
+        }
+        memcpy(out + at, text, part);
+        at += part;
+        text += part;
+        if (adds_hyphen) {
+            out[at++] = '-';
+        }
+        if (is_broken || *text == ' ') {
+            out[at++] = ' ';
+        }
+        text += !is_broken && *text == ' ';
+    }
+    out[at] = '\0';
+}
+
 /** Words that don't fit any more are left out without a sign, so end with dots instead. */
 static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width, int height, const char *text, bool *is_cut) {
     char shorter[TEXT_MAX + 4];
@@ -83,6 +130,15 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
     int length = strlen(text);
     rdpq_paragraph_t *block = lay_out(type, color, width, height, WRAP_WORD, text, length);
     int missing = count_letters(text, length) - block->nchars;
+    char broken[TEXT_MAX];
+    if (missing > 0 && length < TEXT_MAX / 2) {
+        break_words(type, width, text, broken, sizeof(broken));
+        text = broken;
+        length = strlen(text);
+        rdpq_paragraph_free(block);
+        block = lay_out(type, color, width, height, WRAP_WORD, text, length);
+        missing = count_letters(text, length) - block->nchars;
+    }
     *is_cut = missing > 0;
     for (int tries = 0; missing > 0 && tries < 12 && length > 1; tries++) {
         length = MIN(length - 1, TEXT_MAX);

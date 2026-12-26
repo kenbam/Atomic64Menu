@@ -2,7 +2,7 @@
 # Questions and problems
 
 ### Does it work with my flashcart?
-Only with the SummerCart64. For another one, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
+Only with the SummerCart64. For another one, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
 
 ### Do I need an Expansion Pak?
 No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the
@@ -15,7 +15,7 @@ Many hacks need an Expansion Pak, and some only work in emulators. Old ones may 
 The card has no `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
 
 ### The playtime of a game is far too long
-You turned the console off without going back to the menu. The time counts until the menu starts again, see [history and playtime](./31_file_browser.md#history-and-playtime).
+You turned the console off without going back to the menu, and the original firmware can't tell the menu when. Press reset first, or install the [firmware that counts in the cartridge](../README.md#the-cartridge-counts-your-playtime). With that firmware, a USB cable that stayed connected can also be the reason.
 
 ### All my ROMs are ZIP files
 The menu can take a file out of a ZIP, but not play from it. This takes all of them out at once, in PowerShell on Windows, in the folder with the ZIP files:

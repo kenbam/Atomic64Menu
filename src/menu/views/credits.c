@@ -37,7 +37,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "N64FlashcartMenu, on which this menu is based, and for\n"
         "the SummerCart64. Thank you, Robin Jones (NetworkFusion)\n"
         "and everybody who worked on it with you:\n"
-        " github.com/Polprzewodnikowy/N64FlashcartMenu\n"
+        " github.com/n64brew/N64FlashcartMenu\n"
         "Suprapote, Christopher Bonhage, IlDucci, Ross Gouldthorpe,\n"
         "VicesOfTheMind, thekovic, dpranker, LuEnCam, XLuma, Fazana,\n"
         "Giovanni Bajo, Guillermo Horacio Romero Villa, kaylagator,\n"

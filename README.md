@@ -1,8 +1,8 @@
 # A menu for the SummerCart64
 
-Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions.
+Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
 
-It only works with the [SummerCart64](https://summercart64.dev). For another flashcart, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
+It only works with the [SummerCart64](https://summercart64.dev). For another flashcart, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
 
 <p align="center"><img src="docs/images/first.webp" width="640" alt="A list of games in see-through plastic changes its color with each game. One opens, and its cartridge slides into an N64."></p>
 
@@ -30,13 +30,28 @@ Folders are lists with clean names, or a grid of covers with `Z`. [More about li
 | --- | --- |
 | <img src="docs/images/playtime.webp" alt="Games sorted by playtime, with a bar behind each name."> | <img src="docs/images/playlist.webp" alt="A playlist of racing games in pink and purple."> |
 
+## The cartridge counts your playtime
+
+Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64) for the SummerCart64. No other menu we looked at does this.
+
+The cartridge counts the seconds of a game, and every 15 seconds it stores the count in memory that doesn't need the console's power. The next time you turn the N64 on, the menu asks for the count and adds it to the right game. At most the last 15 seconds are missing.
+
+The firmware is optional. With the original firmware the menu only knows when a game started and when the menu came back. Press reset and wait for the menu before you switch off, and the time is right. If you switch off in the middle of a game, the time runs until you turn the N64 on again, even if that is the next day.
+
+- **Get it:** [v2.20.3-playtime-timer.1](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) from April 2026. It is a pre-release, made from the original firmware 2.20.2 and later changes to it.
+- **Install it:** over USB, with the [official instructions](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). Make the backup that they describe. You go back the same way, with the file of the [official release](https://github.com/Polprzewodnikowy/SummerCart64/releases). The setup tool for the SD card never touches the firmware.
+- **Check it:** press `Start` in the menu, choose **About** and **The flashcart**. **Exact playtime** says "Yes" with this firmware. "No" means that the menu counts with the clock.
+- **USB counts too:** the cartridge also gets power from a USB cable. If you switch off in a game and leave the cable connected, it goes on counting.
+
+[More about history and playtime](docs/31_file_browser.md#history-and-playtime)
+
 ## Start it
 
 The page of a game says why to play it, who made it, and how long you have played it.
 
 <p align="center"><img src="docs/images/game.webp" width="640" alt="The page of GoldenEye 007, with a description, players, year, playtime and box art."></p>
 
-Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. Both are made from the box art on your card, and need an Expansion Pak.
+Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides if you want them, 170 MB for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
 
 | Box and cartridge | The start of a game |
 | --- | --- |
@@ -80,17 +95,88 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 | <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> |
 | <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> |
 
-The classic look has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
+The third look is **Classic**. It has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
 
 | Color themes | Music |
 | --- | --- |
 | <img src="docs/images/themes.webp" alt="The settings. The colors of the menu change while the cursor moves through the names of the themes."> | <img src="docs/images/music.webp" alt="The music player with a waveform and the position in the song."> |
 
-Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract Mode with boxes from your library, Living Gradient, Mystify, and the DVD logo.
+<p align="center"><img src="docs/images/all-themes.webp" width="640" alt="The same list of games in all 13 color themes, each with its name."></p>
+
+Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract Mode with boxes from your library, Living Gradient, Mystify, and DVD Logo.
 
 | 3D Pipes | Attract Mode |
 | --- | --- |
 | <img src="docs/images/pipes.webp" alt="Colored pipes grow through a dark room."> | <img src="docs/images/attract.webp" alt="Boxes of games turn in 3D, one after the other."> |
+
+## Everything it does
+
+**Find a game**
+- [Discover](docs/31_file_browser.md#discover): the last games you played, four for tonight, games you never started, and favorites you forgot
+- [Search](docs/31_file_browser.md#search) in the whole card while you type
+- [Lists with clean names](docs/31_file_browser.md#lists), sorted from A to Z, Z to A, or as they are on the card, and a [grid of covers](docs/31_file_browser.md#covers)
+- [History, favorites and playtime](docs/31_file_browser.md#history-and-playtime), which stay with a game when you move its file
+- [Playlists](docs/20_playlists.md) you write, and playlists that fill themselves by genre, players, year, developer, series and more. Each can have its own theme, background, music and visualizer.
+- [A random game](docs/11_menu_controls.md#random-games) with `L`: any, never played, hardly played, a favorite, or a surprise
+- More like this: similar games, and others by the same developer
+- `C-Up` and `C-Down` move by a page, and `R` has [more for the selected file](docs/11_menu_controls.md): favorites, sorting, details, and deleting
+- [The menu starts](docs/32_menu_settings.md#games-and-files) on Files, on Discover or on the last tab, and in the folder you choose
+
+**Know a game**
+- [Descriptions, trivia and facts](docs/19_gamepak_boxart.md#texts) for about 450 games. Versions from other countries share them, and your own texts win.
+- [Box art](docs/19_gamepak_boxart.md#pictures), and the box and the cartridge in 3D
+- [Manuals](docs/21_game_manuals.md), page by page, with zoom
+- [Short videos](docs/31_file_browser.md#videos-of-a-game) that you make yourself
+
+**Play it**
+- Games load while their page is open
+- [Cheats](docs/13_datel_cheats.md), and [mods and translations](docs/14_rom_patches.md) from IPS patches. A tool for your PC turns other patches into these.
+- [64DD disks](docs/17_64dd.md), with the cartridge game or the other disks they need
+- [NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F](docs/18_emulators.md) games in emulators that you add
+- [Save type, CIC and TV type](docs/12_rom_configuration.md) are set for you, and you can change them for each game
+- [The reset button](docs/32_menu_settings.md#games-and-files) can start the last game again
+
+**Keep it**
+- [The last 8 versions of every save](docs/23_saves.md), and saves in a folder of their own or next to the games
+- [Controller Paks](docs/15_controller_paks.md): back up, restore, and copy or delete a single save
+- [Virtual paks](docs/15_controller_paks.md), one for each game if you like
+- [Exact playtime](#the-cartridge-counts-your-playtime) with the firmware for it
+
+**Look and listen**
+- Three [looks](docs/32_menu_settings.md#looks): Classic, Friday Night and Atomic
+- 13 themes for Classic: Classic, Solarized, Gruvbox, CRT Green, Retrowave, Nord, Dracula, Amber Terminal, Ocean Teal, Monokai, One Dark, Tokyo Night and Catppuccin
+- Five [screensavers](docs/32_menu_settings.md#screensavers): 3D Pipes, Attract Mode, Living Gradient, Mystify and DVD Logo with your own logo, or a random one
+- [Background pictures](docs/16_background_images.md), with a dark area behind the text if you want one, and a shimmer on the selected row
+- [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-a-file)
+- Four [visualizers](docs/41_music.md#visualizers): Bars, Pulse Wash, Sunburst and Oscilloscope, in three strengths
+- [Sound effects](docs/32_menu_settings.md#sound), with their own set in Friday Night
+
+**Look after the card**
+- [A setup tool](docs/10_getting_started_sd.md) for Windows, macOS and Linux that never changes your games, saves or settings
+- [An update](docs/80_update_the_menu.md) replaces one file
+- Open ZIP files and take files out of them, look at pictures and texts, and show [hidden files](docs/32_menu_settings.md#games-and-files)
+- See the header and the check code of a ROM, and pages about the menu, the flashcart and the console
+- [Set the clock](docs/32_menu_settings.md#console) of the flashcart
+
+Something doesn't work? [Questions and problems](docs/81_faq.md) · Want to build the menu? [Developer guide](docs/99_developer_guide.md) · [What this menu is made of](docs/90_projects_used.md)
+
+## Fast, and tested on a real N64
+
+A frame takes 16.6 ms at 60 frames a second, and the menu tries to have each one ready in that time. Music goes on without gaps, also on a slow card. When the power goes or the card is full while a file is written, the old version stays. A new save on an exFAT card is [the exception](docs/23_saves.md#older-saves), so FAT32 is safer. Without an Expansion Pak you get everything except cheats, the looks Friday Night and Atomic, the 3D views, and the screensavers 3D Pipes and Attract Mode.
+
+The menu only draws what changed. It reads the card in small pieces between two frames, and music comes first.
+
+Every version runs on a real N64 with a SummerCart64 and in an emulator before it comes out, with random button presses on thousands of screens and with a card that is far too slow. Tests on a PC cut the power at each write while an older save is kept or put back, and at the riskiest step of saving settings and playtime. A special build draws every frame twice, once only the changes and once everything, and compares them.
+
+<!-- Gap: the numbers come from the console run of the version that is released. Fill in version and date, or leave the table out. -->
+| On a real N64, version VERSION, DATE | Classic | Friday Night | Atomic |
+| --- | --- | --- | --- |
+| A list, at rest | | | |
+| A list, holding the stick | | | |
+| Discover | | | |
+| Changing tabs | | | |
+
+The numbers are frames a second, and in brackets how many frames came late. Changing tabs in Friday Night and Atomic does not reach 60, because the whole screen is new. [How it is measured](docs/99_developer_guide.md#speed)
 
 ## Get started
 
@@ -107,15 +193,14 @@ The menu comes without games, without emulators, and without the startup program
 
 ## What to know before
 
-- **Playtime** counts until the menu starts again, because the SummerCart64 can't tell the menu when the console went off. Press reset and wait for the menu before you turn it off, and the time is right. [More about playtime](docs/31_file_browser.md#history-and-playtime)
 - **Cheats** are made for one version of a game. The wrong code can crash it.
 - **The pictures here** come from an emulator, frame by frame, with a made-up history.
 
 ## Thank you
 
-[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
+[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist. The [firmware that counts playtime](https://github.com/kenbam/SummerCart64) is the SummerCart64 firmware with a change by [kenbam](https://github.com/kenbam).
 
-These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
+These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
 
 And to those whose work this menu runs on or learns from:
 
@@ -132,31 +217,4 @@ This is a separate project with its own direction. Please bring questions about 
 
 The menu is under the [GNU Affero General Public License](LICENSE.md). It is a personal project and doesn't take contributions, but you are welcome to use, change and share it.
 
-<details>
-<summary>Libraries, sounds, fonts and emulators</summary>
-
-### Libraries
-* [libdragon](https://github.com/DragonMinded/libdragon/tree/preview) - [UNLICENSE License](https://github.com/DragonMinded/libdragon/blob/preview/LICENSE.md)
-* [libspng](https://github.com/randy408/libspng) - [BSD 2-Clause License](https://github.com/randy408/libspng/blob/master/LICENSE)
-* [mini.c](https://github.com/univrsal/mini.c) - [BSD 2-Clause License](https://github.com/univrsal/mini.c?tab=BSD-2-Clause-1-ov-file#readme)
-* [minimp3](https://github.com/lieff/minimp3) - [CC0 1.0 Universal](https://github.com/lieff/minimp3/blob/master/LICENSE)
-* [miniz](https://github.com/richgel999/miniz) - [MIT License](https://github.com/richgel999/miniz/blob/master/LICENSE)
-
-### Sounds
-See [License](https://pixabay.com/en/service/license-summary/) for the following sounds:
-* [Cursor sound](https://pixabay.com/en/sound-effects/click-buttons-ui-menu-sounds-effects-button-7-203601/) by Skyscraper_seven (Free to use)
-* [Actions (Enter, Back) sound](https://pixabay.com/en/sound-effects/menu-button-user-interface-pack-190041/) by Liecio (Free to use)
-* [Error sound](https://pixabay.com/en/sound-effects/error-call-to-attention-129258/) by Universfield (Free to use)
-
-### Emulators
-* [neon64v2](https://github.com/hcs64/neon64v2) by *hcs64* - [ISC License](https://github.com/hcs64/neon64v2/blob/master/LICENSE.txt)
-* [sodium64](https://github.com/Hydr8gon/sodium64) by *Hydr8gon* - [GPL-3.0 License](https://github.com/Hydr8gon/sodium64/blob/master/LICENSE)
-* [gb64](https://github.com/lambertjamesd/gb64) by *lambertjamesd* - [MIT License](https://github.com/lambertjamesd/gb64/blob/master/LICENSE)
-* [smsPlus64](https://github.com/fhoedemakers/smsplus64) by *fhoedmakers* - [GPL-3.0 License](https://github.com/fhoedemakers/smsplus64/blob/main/LICENSE)
-* [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by *celerizer* - [MIT License](https://github.com/celerizer/Press-F-Ultra/blob/master/LICENSE)
-
-### Fonts
-* [Firple](https://github.com/negset/Firple) by *negset* - SIL Open Font License 1.1
-* [Alfa Slab One](https://fonts.google.com/specimen/Alfa+Slab+One), [Gochi Hand](https://fonts.google.com/specimen/Gochi+Hand), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c) and [Passion One](https://fonts.google.com/specimen/Passion+One) in the looks - SIL Open Font License 1.1, see `assets/look`
-
-</details>
+Libraries, fonts, sounds and data have their own licenses: [Projects and data this menu uses](docs/90_projects_used.md).

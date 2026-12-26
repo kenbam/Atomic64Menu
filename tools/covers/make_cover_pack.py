@@ -8,6 +8,7 @@ menu/metadata names their images, as {"path of the disk": "path of the image"}.
 With -o FILE the pack goes to FILE, and the card is only read.
 """
 import argparse
+import contextlib
 import json
 import os
 import struct
@@ -36,12 +37,16 @@ def read_nimg(path):
     return rows
 
 
+# What reading a damaged picture can raise
+DAMAGED = (OSError, ValueError, LookupError, ArithmeticError, MemoryError, struct.error, zlib.error)
+
+
 def read_png(path):
     with open(path, 'rb') as f:
         data = f.read()
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('not a PNG')
-    p, idat, palette = 8, b'', b''
+    p, idat, palette, width, height = 8, b'', b'', 0, 0
     while p < len(data):
         size, kind = struct.unpack('>I4s', data[p:p + 8])
         body = data[p + 8:p + 8 + size]
@@ -52,10 +57,15 @@ def read_png(path):
             palette = body
         elif kind == b'IDAT':
             idat += body
+    if not width or not height:
+        raise ValueError('damaged')
     if depth != 8 or interlace:
         raise ValueError('only 8 bit PNGs without interlacing')
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
-    raw, stride = zlib.decompress(idat), width * channels
+    stride = width * channels
+    raw = zlib.decompressobj().decompress(idat, height * (stride + 1))
+    if len(raw) < height * (stride + 1):
+        raise ValueError('damaged')
     previous, rows, alpha = bytearray(stride), [], []
     for y in range(height):
         start = y * (stride + 1)
@@ -153,8 +163,11 @@ class Card:
         for root in reversed(roots):
             for name in ('menu/metadata/by-path.json', 'by-path.json'):
                 if os.path.exists(os.path.join(root, name)):
-                    with open(os.path.join(root, name), encoding='utf8') as f:
-                        self.by_path.update((key(path), image) for path, image in json.load(f).items())
+                    try:
+                        with open(os.path.join(root, name), encoding='utf8') as f:
+                            self.by_path.update({key(path): str(image) for path, image in json.load(f).items()})
+                    except (OSError, ValueError, AttributeError) as error:
+                        print(f'Left out {os.path.join(root, name)}: {error}', file=sys.stderr)
 
     def find(self, relative):
         for root in self.roots:
@@ -199,8 +212,8 @@ class Card:
         if image and image not in self.images:
             try:
                 self.images[image] = encode((read_nimg if image.endswith('.nimg') else read_png)(image))
-            except (ValueError, KeyError, struct.error, zlib.error) as e:
-                print(f'{image}: {e}', file=sys.stderr)
+            except DAMAGED as e:
+                print(f'{image}: {e if str(e) else "damaged"}', file=sys.stderr)
                 self.images[image] = None
         return self.images.get(image)
 
@@ -219,20 +232,34 @@ def key(relative):
     return value
 
 
-def find_covers(card, root):
-    """Returns the cover for each key, and the games without one."""
-    found, missing = {}, []
+def has_readable_name(relative):
+    """The menu needs UTF-8. On Linux a name can have any bytes."""
+    try:
+        return bool(relative.encode())
+    except UnicodeEncodeError:
+        return False
+
+
+def walk_games(root):
+    """The paths of all ROMs and disks, from the root of the card."""
     for folder, folders, files in os.walk(root):
         folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
         for name in sorted(files):
             if name.lower().endswith(GAMES) and not name.startswith('.'):
-                path = os.path.join(folder, name)
-                relative = os.path.relpath(path, root)
-                cover = card.cover(path, relative)
-                if cover:
-                    found[key(relative)] = cover
-                else:
-                    missing.append(path)
+                yield os.path.relpath(os.path.join(folder, name), root)
+
+
+def find_covers(card, root):
+    """Returns the cover for each key, and the games without one."""
+    found, missing = {}, []
+    for relative in walk_games(root):
+        path, cover = os.path.join(root, relative), None
+        with contextlib.suppress(OSError):
+            cover = card.cover(path, relative) if has_readable_name(relative) else None
+        if cover:
+            found[key(relative)] = cover
+        else:
+            missing.append(path)
     return found, missing
 
 
@@ -271,6 +298,7 @@ def main():
     parser.add_argument('overlay', nargs='*')
     parser.add_argument('-o', '--output')
     arguments = parser.parse_args()
+    sys.stdout.reconfigure(errors='replace')
 
     found, missing = find_covers(Card(arguments.overlay + [arguments.card]), arguments.card)
     data = write_pack(found)

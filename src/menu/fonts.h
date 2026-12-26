@@ -7,6 +7,9 @@
 #ifndef FONTS_H__
 #define FONTS_H__
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include <libdragon.h>
 
 /**
@@ -111,6 +114,24 @@ float fonts_get_width(const char *text);
 
 /** @brief All characters of the default font are as wide, a bit less than this. */
 #define FONT_CHAR_WIDTH     (9.2f)
+
+/** @brief What libdragon knows about a glyph. The pixels are relative to where the character is. */
+typedef struct {
+    uint8_t advance;
+    int8_t x0, y0, x1, y1;
+    uint8_t s, t;               /**< In the texture */
+    uint8_t atlas : 6;
+    uint8_t tile : 2;
+} font_glyph_t;
+
+/** @brief The glyphs of the default font, or NULL if only libdragon can draw it. */
+const font_glyph_t *fonts_get_glyphs(void);
+
+/** @brief Whether a texture of the default font is too large for the texture memory, so that only libdragon can draw it. */
+bool fonts_loads_each_glyph(int atlas);
+
+/** @brief A number that changes with the colors of the styles. */
+int fonts_get_colors_version(void);
 
 /** @brief Height of a line of text in pixels. */
 int fonts_get_line_height(void);

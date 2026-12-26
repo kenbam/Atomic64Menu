@@ -1,4 +1,4 @@
-"""Makes the sound effects of the looks: python3 sounds.py. They are calculated, there are no recordings in them."""
+"""Makes the sound effects of the looks, and settings.wav: python3 sounds.py. They are calculated, there are no recordings in them."""
 import math
 import os
 import random
@@ -41,8 +41,24 @@ def save(name, out, peak):
         f.writeframes(b"".join(struct.pack("<h", int(v * 32767)) for v in out))
 
 
+def note(out, start, length, parts, fade):
+    """A struck bar. `parts` are its frequencies with their levels, and the higher ones die away sooner."""
+    first = parts[0][0]
+    for i in range(int(start * RATE), min(len(out), int((start + length) * RATE))):
+        t = i / RATE - start
+        edge = min(1.0, t / 0.002) * (1 - (t / length) ** 2)
+        out[i] += edge * sum(level * math.sin(2 * math.pi * f * t) * math.exp(-t / fade * (f / first) ** 0.5) for f, level in parts)
+
+
 def falling(x):
     return (1 - x) ** 2
+
+
+def settings():
+    out = sound(0.17)
+    for start, length, frequency in ((0, 0.075, 988), (0.051, 0.115, 1175)):
+        note(out, start, length, ((frequency, 1.0), (frequency * 2.55, 0.25), (frequency * 3, 0.16), (frequency * 5, 0.05)), 0.12)
+    save("settings", out, 0.255)
 
 
 def friday():
@@ -87,4 +103,5 @@ def friday():
     save("friday_settings", out, 0.30)
 
 
+settings()
 friday()

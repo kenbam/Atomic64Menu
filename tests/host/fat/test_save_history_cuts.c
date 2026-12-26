@@ -29,6 +29,7 @@ static int changed_count;
 static int writes, reads;
 static int writes_until_cut = -1;   // then nothing works any more
 static int fail_write = -1, fail_read = -1;
+static int commands, outage_start = -1, outage_end;     // in between everything fails
 static bool power = true;
 
 DWORD get_fattime (void) { return 0x5A210000; }
@@ -44,8 +45,13 @@ DRESULT disk_ioctl (BYTE drive, BYTE command, void *buffer) {
     return RES_OK;
 }
 
+static bool in_outage (void) {
+    int command = commands++;
+    return outage_start >= 0 && command >= outage_start && command < outage_end;
+}
+
 DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
-    if (!power || reads++ == fail_read) {
+    if (!power || in_outage() || reads++ == fail_read) {
         return RES_ERROR;
     }
     CHECK(sector + count <= (LBA_t)card_sectors);
@@ -55,6 +61,9 @@ DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 
 DRESULT disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     CHECK(sector + count <= (LBA_t)card_sectors);
+    if (in_outage()) {
+        return RES_ERROR;
+    }
     for (UINT i = 0; i < count; i++) {
         if (!power || writes == writes_until_cut) {
             power = false;
@@ -92,7 +101,7 @@ static FATFS fs;
 static void turn_on (void) {
     power = true;
     writes = reads = 0;
-    writes_until_cut = fail_write = fail_read = -1;
+    writes_until_cut = fail_write = fail_read = outage_start = -1;
     CHECK(f_mount(&fs, "", 1) == FR_OK);
 }
 
@@ -148,6 +157,7 @@ static int sim_stat (const char *path, struct stat *st) {
 #define remove(path)        set_errno(f_unlink(fat_path(path)))
 #define mkdir(path, mode)   set_errno(f_mkdir(fat_path(path)))
 void sound_poll_if_low (void) {}
+void sound_fill (void) {}
 
 #include "menu/path.c"
 #include "utils/fs.c"
@@ -572,6 +582,66 @@ static void test_damaged_folder (void) {
     CHECK(save_history_list(save, &history) && history.count == 2);
 }
 
+static bool save_safely (const char *path, int number, size_t size) {
+    make_contents(number, size);
+    FILE *f = safe_file_open(path);
+    if (!f) {
+        return false;
+    }
+    fwrite(buffer, 1, size, f);
+    return safe_file_commit(f, path);
+}
+
+/** The card stops for some commands, or for good, while a file is saved. Unlike after a cut, the menu goes on with what FatFs has in memory. */
+static void test_outage (BYTE format) {
+    static const char *path = "sd:/menu/config.ini", *other = "sd:/menu/history.ini";
+    static const int lengths[] = { 1, 2, 5, 12, 40, 1000000 };
+    size_t size = save_size + 100;
+    prepare(format, 9, 3);
+    CHECK(save_safely(path, 1, size) && save_safely(other, 2, size));
+    write_contents(game_path, 20, save_size);
+    remember_card();
+    uint64_t copies = read_copies();
+    copies &= ~(1ull << read_copy(history.count - 1));      // The oldest may go
+    for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        for (int step = 0;; step++) {
+            snprintf(situation, sizeof(situation), "outage of %d from %d, size %zu, cluster %d", lengths[i], step, size, cluster);
+            turn_on();
+            commands = 0;
+            outage_start = step;
+            outage_end = step + lengths[i];
+            bool saved = save_safely(path, 3, size);
+            bool kept = keep(NOW);
+            bool saved_other = save_safely(other, 4, size);
+            bool happened = commands > step;
+            faults_tried++;
+            if (i % 2 == 0) {
+                // The card works again, and the menu saves once more.
+                outage_start = -1;
+                CHECK(file_get_state(path, NULL) != FILE_MISSING || file_get_state("sd:/menu/config.ini.tmp", NULL) == FILE_FOUND);
+                CHECK(save_safely(path, 5, size) && read_number(path, size) == 5);
+                saved = false;
+            }
+            turn_on();
+
+            CHECK(safe_file_check(path, NULL, NULL) == FILE_FOUND && safe_file_check(other, NULL, NULL) == FILE_FOUND);
+            fill_free_clusters();
+            int number = read_number(path, size), other_number = read_number(other, size);
+            CHECK(i % 2 == 0 ? number == 5 : saved ? number == 3 : number == 1 || number == 3);
+            CHECK(saved_other ? other_number == 4 : other_number == 2 || other_number == 4);
+            check_present(20);
+            uint64_t after = read_copies();
+            CHECK((after & copies) == copies && (!kept || (after & (1ull << 20))));
+            CHECK(save_safely(path, 6, size) && read_number(path, size) == 6);
+            restore_card();
+            if (!happened) {
+                break;
+            }
+        }
+    }
+    turn_on();
+}
+
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
@@ -617,6 +687,9 @@ int main (void) {
                 test_unreadable();
                 test_damaged_folder();
             }
+        }
+        if (stride == 1) {
+            test_outage(format);
         }
         prepare(format, 9, 0);
         test_full_card();

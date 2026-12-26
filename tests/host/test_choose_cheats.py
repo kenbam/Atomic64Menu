@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Chooses cheats for made-up games and checks the best known games."""
+import json
 import os
 import re
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'cheats'))
-from cheat_codes import Cheat           # noqa: E402
-from choose_cheats import SAVED, best_games, choose   # noqa: E402
+from cheat_codes import Cheat, write_list   # noqa: E402
+from check_in_game import done_already, tried   # noqa: E402
+from choose_cheats import SAVED, best_games, choose, passed   # noqa: E402
 
 
 def names(cheats, best=None):
@@ -21,6 +24,18 @@ def main():
     unwanted = [Cheat(name, [(0x80100030 + i, 1)]) for i, name in enumerate(('Infinite Lives, Player 2', 'Code 1', 'Always Dark (2)', 'Infinite Ammo: 5', 'Fog'))]
     assert names([levels, health, same, other, lives, *unwanted]) == ['Infinite Lives', 'Infinite Health', 'Infinite Energy', 'All Levels' + SAVED]
     assert names([health, lives], [('Infinite Lives', 'Lives'), ('Not there', 'X')]) == ['Lives']
+
+    # A result counts for the codes that were tried. A name can stand for others later
+    result = json.loads(json.dumps({'cheats': tried([lives, health]), 'to blame': tried([levels]), 'passed': True}))
+    changed = Cheat('Infinite Lives', [(0x80100001, 9)])
+    assert passed([changed, health, levels], result) == [health]
+    assert passed([lives], dict(result, passed=False)) == passed([lives], None) == []
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'a.txt')
+        for cheats, done in ([lives, health, levels], True), ([health], True), ([changed, health], False):
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(write_list(cheats))
+            assert done_already(path, result) == done
 
     games = best_games()
     assert len(games) > 40

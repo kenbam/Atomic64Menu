@@ -101,11 +101,11 @@ class GameTexts:
     def __init__(self, find):
         self.find, self.pack, self.first = find, {}, False
         if path := find('menu/texts.pack'):
-            with open(path, 'rb') as f:
-                data = f.read()
             try:
+                with open(path, 'rb') as f:
+                    data = f.read()
                 self.pack, self.first = text_pack.read_pack(data), text_pack.pack_flags(data) & text_pack.COMES_FIRST
-            except ValueError as error:     # The menu ignores it too
+            except (OSError, ValueError) as error:     # The menu ignores it too
                 print(f'{path}: {error}', file=sys.stderr)
 
     def places(self, code, check_code):
@@ -132,8 +132,16 @@ class GameTexts:
         """Returns the facts from these places, until there is a name and a description. The player's folder may only have one text."""
         facts, has_description = {}, False
         for _, packed, folder in places:
-            for name in read_ini(self.read(folder, text_pack.INI) or '', facts) + read_ini(packed.get(text_pack.INI, ''), facts):
-                text = self.read(folder, name)
+            try:
+                own = self.read(folder, text_pack.INI) or ''
+            except OSError as error:        # Like the menu, which doesn't show the facts of another game for this one
+                print(f'{folder}/{text_pack.INI}: {error.strerror}', file=sys.stderr)
+                break
+            for name in read_ini(own, facts) + read_ini(packed.get(text_pack.INI, ''), facts):
+                try:
+                    text = self.read(folder, name)
+                except OSError:
+                    text = 'unreadable'
                 has_description = has_description or bool(packed.get(name) if text is None else text)
             is_mine = folder and folder.startswith(MY_TEXTS)
             if not is_mine and facts.get('name') and (facts.get('hook') or has_description):

@@ -32,14 +32,16 @@ Open a terminal in the unpacked folder `N64 menu`. On Windows, right-click in th
 It asks up to three questions:
 
 - **Box art, about 42 MB. Download it?** This is a download of its own, and nothing else needs it. Without it, games show a plain picture. `SOURCES.csv` in it says where each picture comes from. The pictures belong to the publishers of the games.
-- **Large pictures of the boxes for the 3D view, about 173 MB?** With these you can pick up a box and read the back.
+- **Large pictures of the boxes for the 3D view, about 170 MB?** With these you can pick up a box and read the back.
 - **Add some playlists?** See [Playlists](./20_playlists.md) for what they are.
+
+If you say no, you can still change your mind: add `--pictures yes` or `--boxes yes` the next time.
 
 If a download fails, the rest is set up all the same. Run the tool again to try once more.
 
 Then it copies the menu, the texts and the pictures, and makes the list that Discover needs. For 360 games this takes about half a minute on a fast disk, and longer on a slow card. At the end it names what is missing, such as a game it does not know.
 
-Your games, saves, settings and playlists are never changed. To see what the tool would do without writing anything, add `--dry-run`.
+Your games, saves, settings and playlists are never changed. To see what the tool would do, add `--dry-run`. Then it writes nothing and downloads nothing.
 
 ## 5. Play
 Eject the card, put it in the SummerCart64, and turn the console on.
@@ -75,6 +77,10 @@ Copy everything in the folder `Without Python` to the card. You get the menu, th
 | "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
 | `python` is not found, or opens a store | Install Python from the link above. On Windows, tick **Add python.exe to PATH** in its installer, and open a new terminal. |
 | Discover asks for a list of your games | Run the tool again with the card in the computer. |
+| `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
+| "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
+| A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
+| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. |
 | The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |
 | The console shows no menu | `sc64menu.n64` must be at the top of the card and not in a folder. |
 
@@ -103,4 +109,4 @@ SD:\
 You can also skip the package and run `python tools/setup_card.py D:` right in the source folder.
 
 ## Another flashcart?
-This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
+This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).

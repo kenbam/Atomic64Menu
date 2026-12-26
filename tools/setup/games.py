@@ -36,7 +36,9 @@ class Games:
         for code, own in releases.items():
             changes = dict(own)
             self.like[code] = like = changes.pop('like', None)
-            if code not in self.by_code:
+            if game := self.by_code.get(code):      # Only what is missing there
+                game.update((name, value) for name, value in changes.items() if not game.get(name))
+            else:
                 found[code] = {**(self.by_code.get(like) or self.find(code) or {}), **changes}
                 if not like and 'description' not in changes:
                     changes_only[code] = changes

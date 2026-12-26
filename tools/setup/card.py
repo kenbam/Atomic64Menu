@@ -14,6 +14,8 @@ STATE_FILE = 'menu/setup.json'
 # Nothing else on the card is ever written.
 ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|boxes\.pack|sc64menu-before\.n64)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
 FILE_SYSTEMS = ('fat', 'fat32', 'vfat', 'msdos', 'exfat', 'fuseblk')    # fuseblk can be exFAT on Linux
+# Not possible on the card, or it leads out of the folder on Windows
+BAD_NAME = re.compile(r'|.*[\\:*?"<>|\0-\x1f].*|.*[. ]|(con|prn|aux|nul|com\d|lpt\d)(\..*)?', re.I | re.S)
 RESERVE = 32 * 1024 * 1024      # Left free for saves and the menu's own files
 
 
@@ -40,15 +42,26 @@ class SetupCard:
     def path(self, relative):
         return os.path.join(self.root, *relative.split('/'))
 
+    @staticmethod
+    def check_name(relative):
+        """The title of a homebrew game can have any characters. Raises ValueError."""
+        if not ALLOWED.fullmatch(relative) or any(BAD_NAME.fullmatch(part) for part in relative.split('/')):
+            raise ValueError('not a name for a file on the card')
+
     def write(self, relative, data, generated=False):
         """Writes a file, unless the user changed it. A generated file is always replaced. Returns what happened."""
+        self.check_name(relative)
         path, checksum = self.path(relative), zlib.crc32(data)
         known, result = self.files.get(relative), 'new'
         if os.path.exists(path):
             result = 'updated'
-            if os.path.getsize(path) == len(data) and (known == checksum or self.read_checksum(path) == checksum):
+            try:
+                there = self.read_checksum(path)
+            except OSError:
+                there = 'unreadable'
+            if there == checksum:
                 result = 'same'
-            elif not generated and self.read_checksum(path) != known:
+            elif not generated and there != known:
                 result = 'kept'
                 self.kept.append(relative)
         if result in ('new', 'updated'):
@@ -63,8 +76,7 @@ class SetupCard:
         return relative in self.files and not os.path.exists(self.path(relative))
 
     def put(self, relative, data):
-        if not ALLOWED.fullmatch(relative) or '..' in relative.split('/'):
-            raise ValueError(f'must not write {relative}')
+        self.check_name(relative)
         self.bytes += len(data)
         if self.dry_run:
             return
@@ -119,6 +131,10 @@ def file_system(root):
     return max(inside)[1].lower() if inside else ''
 
 
+def disk_of(path):
+    return os.path.splitdrive(os.path.abspath(path))[0].lower() if os.name == 'nt' else os.stat(path).st_dev
+
+
 def find_cards():
     """Folders of the drives that can be taken out."""
     if os.name == 'nt':
@@ -139,7 +155,8 @@ def check(root, any_folder=False):
     if not os.path.ismount(root):
         raise CardError(f'{root} is a folder and not the card itself. Give the drive, such as D: or /Volumes/N64.\n'
                         'To make a folder that you copy to a card later, add --folder.')
-    if any(os.path.exists(os.path.join(root, name)) for name in ('Windows', 'Users', 'etc', 'System')):
+    own = os.path.expanduser('~'), os.environ.get('SystemRoot', os.sep)
+    if disk_of(root) in [disk_of(path) for path in own if os.path.exists(path)]:
         raise CardError(f'{root} is a disk of this computer and not an SD card.')
     kind = file_system(root)
     if kind and kind not in FILE_SYSTEMS:

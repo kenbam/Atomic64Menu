@@ -11,6 +11,7 @@
 #include "../flashcart/flashcart.h"
 #include "../utils/hash.h"
 #include "playtime.h"
+#include "save_retry.h"
 #include "utils/fs.h"
 #include "utils/safe_file.h"
 
@@ -40,11 +41,12 @@ static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const c
     return 0;
 }
 
-static bool playtime_sc64_tracker_read(uint32_t *active, uint32_t *rom_hash, uint32_t *seconds) {
-    if (!active || !rom_hash || !seconds) {
+/** Stop counting and read the time. The game and its seconds stay in the flashcart. */
+static bool playtime_sc64_tracker_stop(uint32_t *active, uint32_t *rom_hash, uint32_t *seconds) {
+    if (flashcart_get_setting_u32(SC64_SETTING_ID_PLAYTIME_ACTIVE, active) != FLASHCART_OK) {
         return false;
     }
-    if (flashcart_get_setting_u32(SC64_SETTING_ID_PLAYTIME_ACTIVE, active) != FLASHCART_OK) {
+    if (*active != 0 && flashcart_set_setting_u32(SC64_SETTING_ID_PLAYTIME_ACTIVE, 0) != FLASHCART_OK) {
         return false;
     }
     if (flashcart_get_setting_u32(SC64_SETTING_ID_PLAYTIME_ROM_HASH, rom_hash) != FLASHCART_OK) {
@@ -54,6 +56,11 @@ static bool playtime_sc64_tracker_read(uint32_t *active, uint32_t *rom_hash, uin
         return false;
     }
     return true;
+}
+
+bool playtime_is_counted_by_flashcart (void) {
+    uint32_t seconds;
+    return flashcart_get_setting_u32(SC64_SETTING_ID_PLAYTIME_SECONDS, &seconds) == FLASHCART_OK;
 }
 
 static bool playtime_sc64_tracker_clear(void) {
@@ -260,10 +267,30 @@ static uint64_t parse_seconds(const char *value) {
 
 /** The file could not be read completely, so it must not be replaced with what was. */
 static bool load_failed = false;
+static save_retry_t retry;
+
+// The session in the flashcart that is part of the list. It is saved with the list, so a save that breaks doesn't count it twice.
+static uint32_t counted_hash = 0;
+static uint32_t counted_seconds = 0;
+static bool counted_is_unsaved = false;
+
+bool playtime_is_unreadable (void) {
+    return load_failed;
+}
 
 // The file is read line by line because mini.c searches all earlier keys for every key it adds.
 static void playtime_parse_line(playtime_db_t *db, char *line) {
     line[strcspn(line, "\r\n")] = '\0';
+
+    // Older versions of the menu skip this line.
+    if (strncmp(line, "tracker=", 8) == 0) {
+        uint32_t rom_hash, seconds;
+        if (sscanf(line + 8, "%" SCNx32 " %" SCNu32, &rom_hash, &seconds) == 2) {
+            counted_hash = rom_hash;
+            counted_seconds = seconds;
+        }
+        return;
+    }
 
     char *field;
     unsigned long index = strtoul(line, &field, 10);
@@ -322,6 +349,8 @@ void playtime_load (playtime_db_t *db) {
     safe_file_recover(playtime_path);
     FILE *f = fopen(playtime_path, "rb");
     load_failed = !f && !file_is_missing(playtime_path);
+    counted_hash = counted_seconds = 0;
+    counted_is_unsaved = false;
     if (!f) {
         playtime_save(db);
         return;
@@ -360,10 +389,14 @@ bool playtime_save (playtime_db_t *db) {
     db->dirty = true;
     FILE *f = safe_file_open(playtime_path);
     if (!f) {
+        save_retry_note(&retry, false);
         return false;
     }
 
     fprintf(f, "[stats]\ncount=%" PRIu32 "\n", db->count);
+    if (counted_hash != 0) {
+        fprintf(f, "tracker=%08" PRIx32 " %" PRIu32 "\n", counted_hash, counted_seconds);
+    }
     for (uint32_t i = 0; i < db->count; i++) {
         unsigned int n = i;
         playtime_entry_t *entry = &db->entries[i];
@@ -382,11 +415,23 @@ bool playtime_save (playtime_db_t *db) {
         }
     }
 
-    if (!safe_file_commit(f, playtime_path)) {
-        return false;
+    bool saved = safe_file_commit(f, playtime_path);
+    save_retry_note(&retry, saved);
+    if (saved) {
+        db->dirty = false;
+        counted_is_unsaved = false;
     }
-    db->dirty = false;
-    return true;
+    return saved;
+}
+
+void playtime_poll (playtime_db_t *db) {
+    if (save_retry_is_due(&retry)) {
+        playtime_save(db);
+    }
+}
+
+bool playtime_take_failure (void) {
+    return save_retry_take_failure(&retry);
 }
 
 void playtime_save_if_dirty (playtime_db_t *db) {
@@ -395,7 +440,40 @@ void playtime_save_if_dirty (playtime_db_t *db) {
     }
 }
 
-bool playtime_finalize_active (playtime_db_t *db, time_t now, uint32_t *session) {
+static playtime_entry_t *playtime_get_or_add(playtime_db_t *db, const char *path) {
+    char game_id[ROM_STABLE_ID_LENGTH] = {0};
+    rom_info_get_stable_id_for_path(path, game_id, sizeof(game_id));
+
+    playtime_entry_t *entry = playtime_get(db, path);
+    if (!entry) {
+        entry = playtime_add_entry(db, path, game_id);
+    } else {
+        playtime_entry_set_identity(entry, path, game_id);
+    }
+    return entry;
+}
+
+static uint32_t playtime_path_hash(const char *path) {
+    char game_id[ROM_STABLE_ID_LENGTH] = {0};
+    rom_info_get_stable_id_for_path(path, game_id, sizeof(game_id));
+    return playtime_tracker_key_hash(NULL, path, game_id);
+}
+
+/** Add the session in the flashcart to its game. */
+static void playtime_count_tracker(playtime_entry_t *entry, uint32_t rom_hash, uint32_t seconds, time_t now) {
+    entry->total_seconds += seconds;
+    entry->last_session_seconds = seconds;
+    entry->last_played = (int64_t)now;
+    if (entry->play_count == 0) {
+        entry->play_count = 1;      // The save at the start of this session failed
+    }
+    playtime_push_recent_session(entry, seconds, (int64_t)now);
+    counted_hash = rom_hash;
+    counted_seconds = seconds;
+    counted_is_unsaved = true;
+}
+
+bool playtime_finalize_active (playtime_db_t *db, const char *last_game, time_t now, uint32_t *session) {
     *session = 0;
     if (!db || now < 0) {
         return false;
@@ -406,26 +484,26 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now, uint32_t *session)
     uint32_t active = 0;
     uint32_t rom_hash = 0;
     uint32_t seconds = 0;
-    bool sc64_tracker_available = playtime_sc64_tracker_read(&active, &rom_hash, &seconds);
+    bool sc64_tracker_available = playtime_sc64_tracker_stop(&active, &rom_hash, &seconds);
     bool played = sc64_tracker_available && active != 0 && rom_hash != 0;
-    if (sc64_tracker_available) {
-        if ((active != 0) && (rom_hash != 0) && (seconds > 0)) {
-            for (uint32_t i = 0; i < db->count; i++) {
-                playtime_entry_t *entry = &db->entries[i];
-                if (!entry->path) {
-                    continue;
-                }
-                if (playtime_tracker_key_hash(entry, NULL, NULL) != rom_hash) {
-                    continue;
-                }
-                entry->total_seconds += (uint64_t)seconds;
-                entry->last_session_seconds = (uint64_t)seconds;
-                *session = seconds;
-                entry->last_played = (int64_t)now;
-                playtime_push_recent_session(entry, (uint64_t)seconds, (int64_t)now);
-                changed = true;
-                break;
+    // Not active: an earlier start did not finish with it.
+    if (sc64_tracker_available && active == 0 && rom_hash != 0 && rom_hash == counted_hash && seconds == counted_seconds) {
+        playtime_sc64_tracker_clear();
+    } else if (sc64_tracker_available && rom_hash != 0 && seconds > 0) {
+        playtime_entry_t *game = NULL;
+        for (uint32_t i = 0; i < db->count && !game; i++) {
+            if (db->entries[i].path && playtime_tracker_key_hash(&db->entries[i], NULL, NULL) == rom_hash) {
+                game = &db->entries[i];
             }
+        }
+        if (!game && last_game && playtime_path_hash(last_game) == rom_hash) {
+            game = playtime_get_or_add(db, last_game);
+        }
+        // A game that is not found stays in the flashcart until it is started again, or another one is.
+        if (game) {
+            playtime_count_tracker(game, rom_hash, seconds, now);
+            *session = active ? seconds : 0;     // What to say about the game that just ended
+            changed = true;
         }
     }
 
@@ -454,25 +532,11 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now, uint32_t *session)
         played = true;
     }
 
-    // Keep the time in the flashcart until it is on the card.
-    bool saved = !changed || playtime_save(db);
-    if (sc64_tracker_available && saved) {
-        playtime_sc64_tracker_clear();
+    // The flashcart keeps the time, and the next start clears it if it is on the card.
+    if (changed && !load_failed && !playtime_save(db) && !playtime_save(db)) {
+        save_retry_tell(&retry);
     }
     return played;
-}
-
-static playtime_entry_t *playtime_get_or_add(playtime_db_t *db, const char *path) {
-    char game_id[ROM_STABLE_ID_LENGTH] = {0};
-    rom_info_get_stable_id_for_path(path, game_id, sizeof(game_id));
-
-    playtime_entry_t *entry = playtime_get(db, path);
-    if (!entry) {
-        entry = playtime_add_entry(db, path, game_id);
-    } else {
-        playtime_entry_set_identity(entry, path, game_id);
-    }
-    return entry;
 }
 
 void playtime_mark_played (playtime_db_t *db, const char *path, time_t now) {
@@ -491,13 +555,28 @@ void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
     if (!db || !path || now < 0) {
         return;
     }
+    if (load_failed) {
+        // This session can't be saved, and starting the tracker would lose the time of the last game.
+        return;
+    }
 
     playtime_entry_t *entry = playtime_get_or_add(db, path);
     if (!entry) {
         return;
     }
 
+    uint32_t active, rom_hash, seconds;
+    if (playtime_sc64_tracker_stop(&active, &rom_hash, &seconds) && rom_hash != 0 && seconds > 0
+        && (rom_hash != counted_hash || seconds != counted_seconds) && playtime_path_hash(path) == rom_hash) {
+        playtime_count_tracker(entry, rom_hash, seconds, now);
+    }
+    if (counted_is_unsaved && !playtime_save(db)) {
+        // Only the flashcart has the time of the last game, so this session isn't counted. The menu told so when it started.
+        return;
+    }
+
     entry->last_played = (int64_t)now;
+    counted_hash = counted_seconds = 0;
     if (playtime_sc64_tracker_start(path)) {
         entry->active = false;
         entry->active_start = 0;

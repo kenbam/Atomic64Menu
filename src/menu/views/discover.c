@@ -17,6 +17,7 @@
 #include "../library_check.h"
 #include "../library_index.h"
 #include "../look.h"
+#include "../menu.h"
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../time_text.h"
@@ -778,7 +779,7 @@ void view_discover_display (menu_t *menu, surface_t *display) {
     draw(menu, display);
     if (menu->next_mode != menu->mode) {
         view_load_rom_prepare_selected(menu, NULL, false);
-    } else if (!moved) {
+    } else if (!moved && menu_frame_has_time()) {
         bool checked = library_check_poll();
         drop_missing_games(menu);
         if (prepare_covers(menu) && checked) {

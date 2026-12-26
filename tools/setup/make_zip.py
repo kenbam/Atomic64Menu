@@ -33,7 +33,8 @@ No Python? Copy everything in the folder "Without Python" to the card. You get t
 that fill themselves, but no box art and no Discover.
 
 The guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
-The menu, the tool and the descriptions are under the license in LICENSE.md.
+The menu, the tool and the descriptions are under the license in LICENSE.md. The other file about licenses has those of the
+projects that are in the menu.
 """
 
 
@@ -45,7 +46,8 @@ def tracked(*paths):
 
 def find_files():
     """Returns {path in the zip: content or path of the file}."""
-    files = {f'{TOP}/START HERE.txt': START.encode(), f'{TOP}/LICENSE.md': os.path.join(REPOSITORY, 'LICENSE.md')}
+    files = {f'{TOP}/START HERE.txt': START.encode(), f'{TOP}/LICENSE.md': os.path.join(REPOSITORY, 'LICENSE.md'),
+             f'{TOP}/licenses of other projects.txt': os.path.join(REPOSITORY, 'docs', 'licenses.txt')}
     for path in tracked('tools/setup_card.py', 'tools/setup', 'tools/covers', 'tools/library', 'tools/cheats', 'tools/manuals'):
         if os.path.basename(path) not in ('make_zip.py', 'make_games_file.py', 'check_in_game.py', 'check_handler.py'):
             files[f'{TOP}/{path.split("/", 1)[1]}'] = os.path.join(REPOSITORY, path)

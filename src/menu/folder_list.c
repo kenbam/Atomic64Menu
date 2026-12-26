@@ -88,6 +88,40 @@ static struct {
     int32_t capacity;
 } folder;
 
+static struct { uint32_t path; int32_t count; } counts[32];     // The last ones, in a circle
+static int next_count = 0;
+
+static uint32_t hash_path (const char *path) {
+    uint32_t hash = 2166136261u;
+    while (*path) {
+        hash = (hash ^ (uint8_t)*path++) * 16777619u;
+    }
+    return hash;
+}
+
+static void remember_count (void) {
+    uint32_t path = hash_path(folder.path);
+    int at = next_count;
+    for (int i = 0; i < (int)(sizeof(counts) / sizeof(counts[0])); i++) {
+        at = counts[i].path == path ? i : at;
+    }
+    if (at == next_count) {
+        next_count = (next_count + 1) % (sizeof(counts) / sizeof(counts[0]));
+    }
+    counts[at].path = path;
+    counts[at].count = folder.count;
+}
+
+int32_t folder_list_get_count (const char *path) {
+    uint32_t hash = hash_path(path);
+    for (int i = 0; i < (int)(sizeof(counts) / sizeof(counts[0])); i++) {
+        if (counts[i].path == hash) {
+            return counts[i].count;
+        }
+    }
+    return -1;
+}
+
 static bool is_in (const char *name, const char *names[]) {
     for (; *names; names++) {
         if (strcmp(name, *names) == 0) {
@@ -174,6 +208,7 @@ static void handle_result (int result) {
     } else if (result == -1) {
         config_names_finish(folder.names);
         folder.state = COMPLETE;
+        remember_count();
     } else {
         debugf("CARD folder %s failed after %d files: %s\n", folder.path, (int)folder.count, strerror(errno));
         if (folder.info.d_cookie) {

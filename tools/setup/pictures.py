@@ -6,12 +6,13 @@ import struct
 import zipfile
 import zlib
 
-from download import fetch
+from download import fetch, is_right
 from games import MORE_REGIONS
-from make_cover_pack import read_png, resize
+from make_cover_pack import DAMAGED, read_png, resize
 from project import HOME_PAGE
 
 NAMES = ('boxart_front', 'boxart_back', 'boxart_top', 'boxart_bottom', 'boxart_left', 'boxart_right', 'gamepak_front', 'gamepak_back')
+EUROPE = 'DFISXYZU'       # And Australia. They mostly have the European box.
 MAX_SIDE = 158              # Larger ones are not shown, see boxart.c
 MAX_BYTES = 256 * 1024
 MAX_SOURCE_BYTES = 32 * 1024 * 1024
@@ -44,24 +45,26 @@ def write_png(rows):
 
 def shrink(path):
     """Returns the PNG at this path, not larger than the menu shows. Raises ValueError if it can't be read."""
-    if os.path.getsize(path) > MAX_SOURCE_BYTES:
+    try:
+        with open(path, 'rb') as f:
+            data = f.read(MAX_SOURCE_BYTES + 1)
+    except OSError as error:
+        raise ValueError(error.strerror) from error
+    if len(data) > MAX_SOURCE_BYTES:
         raise ValueError('too large')
-    with open(path, 'rb') as f:
-        data = f.read()
     size = size_of(data)
     if not size or not all(size):
         raise ValueError('not a PNG')
-    width, height = size
     if max(size) <= MAX_SIDE and len(data) <= MAX_BYTES:
         return data
     try:
         rows = read_png(path)
-    except (KeyError, IndexError, struct.error, zlib.error) as error:
-        raise ValueError('damaged') from error
-    width, height = len(rows[0]), len(rows)
-    box = (158, 112) if width > height * 1.25 else (112, 158) if height > width * 1.25 else (129, 112)
-    scale = min(box[0] / width, box[1] / height)
-    return write_png(resize(rows, max(1, round(width * scale)), max(1, round(height * scale))))
+        width, height = len(rows[0]), len(rows)
+        box = (158, 112) if width > height * 1.25 else (112, 158) if height > width * 1.25 else (129, 112)
+        scale = min(box[0] / width, box[1] / height)
+        return write_png(resize(rows, max(1, round(width * scale)), max(1, round(height * scale))))
+    except DAMAGED as error:
+        raise ValueError(str(error) if isinstance(error, ValueError) else 'damaged') from error
 
 
 class Pictures:
@@ -71,7 +74,8 @@ class Pictures:
 
     def find_game(self, code, like=None):
         """From another region if there is no front for this one. `like` is the same game with another code."""
-        for other in filter(None, (code, like, *(code[:3] + region for region in MORE_REGIONS))):
+        regions = 'P' * (code[3] in EUROPE) + MORE_REGIONS
+        for other in filter(None, (code, like, *(code[:3] + region for region in regions))):
             found = self.find('/'.join(other))
             if 'boxart_front' in found:
                 return found
@@ -100,8 +104,8 @@ class ZipPictures(Pictures):
         if entry.file_size <= MAX_BYTES:
             try:
                 data = self.zip.read(entry)
-            except zipfile.BadZipFile as error:
-                raise ValueError('damaged') from error
+            except (zipfile.BadZipFile, RuntimeError, EOFError, *DAMAGED) as error:      # RuntimeError: has a password, or is packed in another way
+                raise ValueError('damaged, or packed in a way that this tool can\'t read') from error
             size = size_of(data)
         if not size or not 0 < min(size) <= max(size) <= MAX_SIDE:
             raise ValueError('not a picture for the menu')
@@ -139,6 +143,10 @@ def plain(name):
 
 def size_of_download(name):
     return DOWNLOADS['files'][name][0]
+
+
+def is_downloaded(name):
+    return is_right(os.path.join(HERE, 'download', name), *DOWNLOADS['files'][name])
 
 
 def download(name, progress):

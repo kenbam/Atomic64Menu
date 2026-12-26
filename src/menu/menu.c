@@ -17,6 +17,7 @@
 #include "disk_pairs.h"
 #include "flashcart/flashcart.h"
 #include "flashcart/rom_preload.h"
+#include "flashcart/sector_cache.h"
 #include "fonts.h"
 #include "hdmi.h"
 #include "game_texts.h"
@@ -30,6 +31,7 @@
 #include "menu.h"
 #include "mp3_player.h"
 #include "heartbeat.h"
+#include "pad.h"
 #include "perf_trace.h"
 #include "remote.h"
 #include "playtime.h"
@@ -68,6 +70,7 @@ extern int __boot_tvtype;
 
 static bool interlaced = true;
 static bool look_failed = false;
+static bool told_unreadable = false;
 
 #ifdef TEST_LOOK_SWITCHES
 /** For tests: switch the look every few frames. The page of a game keeps its text, so nothing can switch while it is open or read ahead. */
@@ -124,7 +127,8 @@ static void menu_init (boot_params_t *boot_params) {
     menu->tab = MENU_MODE_BROWSER;
 
     menu->flashcart_err = flashcart_init(&menu->storage_prefix);
-    if (menu->flashcart_err != FLASHCART_OK) {
+    menu->fault = menu->flashcart_err;
+    if (menu->fault != FLASHCART_OK) {
         menu->next_mode = MENU_MODE_FAULT;
     }
 
@@ -133,6 +137,9 @@ static void menu_init (boot_params_t *boot_params) {
     rtc_init();
     rspq_init();
     rdpq_init();
+#ifdef RDP_CHECK
+    rdpq_debug_start();
+#endif
     dfs_init(DFS_DEFAULT_LOCATION);
     menu_files_init();
 
@@ -169,7 +176,9 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time, &menu->after_game_seconds);
+    path_t *last_game = menu->bookkeeping.history_items[0].primary_path;
+    menu->after_game = playtime_finalize_active(&menu->playtime, path_has_value(last_game) ? path_get(last_game) : NULL,
+        menu->current_time, &menu->after_game_seconds);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
@@ -240,6 +249,9 @@ static void menu_init (boot_params_t *boot_params) {
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
     debugf("%s starts\n", MENU_NAME);
+#ifdef RDP_CHECK
+    debugf("RDP_CHECK is on\n");
+#endif
 }
 
 typedef const struct {
@@ -263,7 +275,12 @@ static void menu_deinit (menu_t *menu) {
 
     menu_bgm_deinit();
 
-    playtime_save_if_dirty(&menu->playtime);
+    // The last tries before the game starts. A card that hangs would hold it up for each of them.
+    if (!sector_cache_card_is_dead()) {
+        settings_save_again(&menu->settings);
+        bookkeeping_save_again(&menu->bookkeeping);
+        playtime_save_if_dirty(&menu->playtime);
+    }
     playtime_free(&menu->playtime);
 
     screensaver_deinit();
@@ -289,6 +306,7 @@ static void menu_deinit (menu_t *menu) {
     rdpq_close();
     rspq_close();
     rtc_close();
+    pad_close();
     timer_close();
     joypad_close();
 
@@ -343,6 +361,10 @@ static view_t *menu_get_view (menu_mode_t id) {
     return NULL;
 }
 
+bool menu_state_is_unreadable (void) {
+    return settings_is_unreadable() || bookkeeping_is_unreadable() || playtime_is_unreadable();
+}
+
 bool menu_is_tab (menu_mode_t mode) {
     return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY || mode == MENU_MODE_FAVORITE
         || mode == MENU_MODE_PLAYTIME || mode == MENU_MODE_DISCOVER;
@@ -360,12 +382,29 @@ bool menu_frame_has_time (void) {
     return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
 }
 
+/** Views only know that their own file failed. This tells what to do. A game that is loaded still starts. */
+static void show_dead_card (menu_t *menu) {
+    if (menu->mode == MENU_MODE_FAULT || menu->mode == MENU_MODE_BOOT || menu->next_mode == MENU_MODE_BOOT || screensaver_is_active()) {
+        return;
+    }
+    if (menu->fault == FLASHCART_OK && sector_cache_card_is_dead()) {
+        sound_play_effect(SFX_ERROR);
+        menu->fault = FLASHCART_ERR_SD_CARD;
+        menu->fault_can_end = !menu_state_is_unreadable();
+    }
+    if (menu->fault != FLASHCART_OK) {
+        // The open view runs once more and cleans up. It may pick another view, so this is set until the fault is shown.
+        menu->next_mode = MENU_MODE_FAULT;
+    }
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
     static uint32_t menu_frame_counter = 0;
     while (true) {
         menu_frame_counter++;
+        show_dead_card(menu);
         perf_trace_poll();
         heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
@@ -422,6 +461,8 @@ void menu_run (boot_params_t *boot_params) {
                 break;
             }
 
+            bool was_tab = menu_is_tab(menu->mode);
+            bool is_new = menu->mode != menu->next_mode;
             while (menu->mode != menu->next_mode) {
                 view_t *prev_view = menu_get_view(menu->mode);
                 if (prev_view && prev_view->deinit) {
@@ -439,10 +480,25 @@ void menu_run (boot_params_t *boot_params) {
                 }
                 remote_end_step("init");
             }
+            if (is_new && !(was_tab && menu_is_tab(menu->mode))) {
+                pad_forget();       // A second press must not start the game on a page that nobody has seen
+            }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
 
+        if (!told_unreadable && menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_state_is_unreadable()) {
+            told_unreadable = true;
+            menu_show_error(menu, "Your settings, history, favorites or playtime can't be read from the SD card.\n\nThe menu leaves these files as they are, so nothing new is saved. Turn the N64 off and on to try again.");
+        }
+        if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
+            bool settings_failed = settings_take_failure();
+            if (bookkeeping_take_failure() || settings_failed) {
+                menu_show_error(menu, "Your last changes can't be saved.\n\nThe SD card may be full or write-protected.");
+            } else if (playtime_take_failure()) {
+                menu_show_error(menu, "The time of your last game can't be saved.\n\nThe SD card may be full or write-protected. Until it works, games you start aren't counted.");
+            }
+        }
         if (look_failed && menu->mode == MENU_MODE_BROWSER) {
             look_failed = false;
             menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
@@ -454,7 +510,11 @@ void menu_run (boot_params_t *boot_params) {
         static bool in_settings = false;
         bool left_settings = in_settings && menu->mode != MENU_MODE_SETTINGS_EDITOR;
         in_settings = menu->mode == MENU_MODE_SETTINGS_EDITOR;
-        settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
+        if (menu->fault == FLASHCART_OK) {
+            settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
+            bookkeeping_poll(&menu->bookkeeping);
+            playtime_poll(&menu->playtime);
+        }
 
         if (menu->screensaver_logo_reload_requested) {
             screensaver_logo_reload(menu);

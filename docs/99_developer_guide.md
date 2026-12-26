@@ -18,6 +18,8 @@ The dev container in `.devcontainer` has everything, for Docker or Podman and an
        make -j sc64 FLAGS=-DNDEBUG
 
 The result is `output/sc64menu.n64`. Copy it to the top folder of the SD card, or try it over USB. After an update of the submodule, build the SDK again.
+A release build (`-DNDEBUG`) stops if the source in `libdragon` is not at the commit of the submodule, or if another version is installed. If the source is somewhere else,
+set `LIBDRAGON_DIR`. Without git, set `LIBDRAGON_COMMIT` too.
 
 `MENU_VERSION=...` sets the version on the screen **This menu**. More flags for `FLAGS`:
 
@@ -38,6 +40,26 @@ Turn the console off before uploading a ROM over 50 MB. The running menu keeps d
 - `tools/emulator` runs the menu in an emulator without a window, with scripted buttons, pictures, and measured frame times. [How it works](../.claude/skills/emulator-test/SKILL.md).
 - `tools/console/console.py` does the same on a real console. [How it works](../.claude/skills/console-test/SKILL.md).
 
+## Speed
+A frame has 16.7 ms for the CPU and as much for the RDP. Everything on the screen, reading the card and decoding music has to fit. These are the budgets, measured on a console:
+
+| Work | Cost |
+| --- | --- |
+| Decoding MP3 | about 40% of the CPU |
+| One command to the card, however small | 0.7 ms, and now and then 20 to 30 ms |
+| Filling the screen | 1.1 ms of the RDP |
+| Copying a picture over the whole screen | 8 ms of the RDP |
+| A page of text | 8 ms of the RDP |
+| Music that is decoded ahead | 740 ms |
+| Free memory after the start without an Expansion Pak | about 650 KB |
+
+So anything that takes more than a few milliseconds is split over several frames, and only what changed is drawn. `.claude/agents/review-performance.md` has the rules.
+
+To measure, build with `FLAGS=-DFEATURE_PERF_TRACE` and run a script with `tools/console/console.py test`. Every `mark` in it prints the frames a second, the late frames, the longest frame, the time of the CPU and the RDP, and gaps in the
+music. The emulator does not know what drawing costs, so numbers about speed only come from a console. The table in the README is from the console run of the version that is released.
+
+`FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` draws every frame a second time in full and reports each difference. `tests/host/fat` cuts the power, or fails, at each write of the older saves. `tests/host/state` cuts it between deleting the old file and renaming the new one, for settings, playtime and the saves of emulators.
+
 ## The pictures in the README
 They are made in the emulator. `tools/pictures/make_card.py` makes a card image from a folder with games and box art, with a made-up history. Then
 
@@ -51,6 +73,6 @@ makes everything in `docs/images` again, or only the scripts you name.
 
 `tools/setup/project.py` has the name and the address of the project. The Makefile, the menu and the tools take them from there.
 
-The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip` and `boxes.pack` are files of a release, and `tools/setup/box-art.json` has its tag, their sizes and SHA-256. When one of them changes, change it there too, before you make the package.
+The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip` and `boxes.pack` have a release of their own, with a tag such as `box-art-1`. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get a new release with the next tag, so that an older setup tool still finds the files it knows. Create it with `gh release create --latest=false`, because the guide links to the latest release for the menu.
 
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).

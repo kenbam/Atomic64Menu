@@ -6,7 +6,8 @@ MENU_NAME := $(shell sed -n "s/^NAME = '\([^']*\)'.*/\1/p" tools/setup/project.p
 SOURCE_DIR = src
 ASSETS_DIR = assets
 FILESYSTEM_DIR = filesystem
-BUILD_DIR = build
+# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test. It needs all files built with it.
+BUILD_DIR = $(if $(RDP_CHECK),build/rdp_check,build)
 OUTPUT_DIR = output
 
 MENU_VERSION ?= "Rolling release"
@@ -77,6 +78,7 @@ SRCS = \
 	menu/disk_match.c \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
+	menu/box_pack.c \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \
@@ -93,6 +95,8 @@ SRCS = \
 	menu/list_view.c \
 	menu/library_index.c \
 	menu/library_roll.c \
+	menu/image_copy.c \
+	menu/line_layout.c \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \
@@ -119,6 +123,7 @@ SRCS = \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
+	menu/pad.c \
 	menu/remote.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
@@ -134,11 +139,13 @@ SRCS = \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
+	menu/save_retry.c \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
+	menu/text_batch.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
 	menu/pak_file_name.c \
@@ -219,7 +226,36 @@ $(FILESYSTEM_DIR)/attract_a_button.sprite: MKSPRITE_FLAGS+=-f RGBA32
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
+
+# The source of libdragon that is installed. A release (-DNDEBUG) only builds with the right one.
+LIBDRAGON_DIR ?= libdragon
+ifneq ($(findstring NDEBUG,$(FLAGS)),)
+$(OBJS): | check-libdragon
+check-libdragon:
+	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
+.PHONY: check-libdragon
+endif
+ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
+OBJS += $(BUILD_DIR)/menu/font_start_check.o
+$(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
+else
+$(warning No source of libdragon in '$(LIBDRAGON_DIR)', so the build doesn't compare its fonts. Set LIBDRAGON_DIR)
+endif
+
+ifdef RDP_CHECK
+N64_CFLAGS += -DRDP_CHECK
+OBJS += $(BUILD_DIR)/rdpq_debug.o
+endif
+
 DEPS = $(OBJS:.o=.d)
+
+$(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch
+	@mkdir -p $(BUILD_DIR)
+	@patch -s -o $@ $< tools/emulator/rdpq_debug.patch
+
+$(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
+	@echo "    [CC] $<"
+	@$(N64_CC) -c $(N64_CFLAGS) -MMD -w -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/rdpq -I $(LIBDRAGON_DIR)/src/rspq -o $@ $<
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \

@@ -1,6 +1,7 @@
 #include "views.h"
 #include "../browser_history.h"
 #include "../look.h"
+#include "../pad.h"
 #include "../sound.h"
 #include <stdio.h>
 #include <string.h>
@@ -83,6 +84,7 @@ void menu_show_error (menu_t *menu, char *error_message) {
         return_mode = get_return_mode(menu);
     }
     menu->next_mode = MENU_MODE_ERROR;
+    pad_forget();
     flashcart_launch_failed();      // If that is the error
     if (error_message && error_message[0] != '\0') {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);

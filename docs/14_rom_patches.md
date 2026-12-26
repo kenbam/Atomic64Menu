@@ -18,7 +18,7 @@ It goes to `menu/mods/<check code of the original ROM>/<name>.ips`. A mod that c
 `<name>.z64`, which starts as fast as any game. The folder makes sure that a mod is only offered for the
 ROM it was made for.
 
-IPS patches and patched `.z64` ROMs work without the tool, if you put them in the right folder. The page `Extra Info` of a game shows its check code.
+IPS patches and patched `.z64` ROMs work without the tool, if you put them in the right folder. Its check code is on the page of the game: `R`, **Advanced**, **ROM information**.
 
 ## Limits
 - An IPS patch can change the first 64 MB minus 128 KB.

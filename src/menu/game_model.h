@@ -25,14 +25,15 @@ typedef struct game_model game_model_t;
 /** @brief 3D needs the Expansion Pak, and can be turned off in the settings. */
 bool game_model_is_enabled (const menu_t *menu);
 
-/** @brief Prepare the models of the game that is open. Images that are not loaded yet follow. */
-game_model_t *game_model_create (menu_t *menu);
+/** @brief Prepare the models of the game that is open. Images that are not loaded yet follow.
+ *         `with_scans` also loads the large images of all sides, to look at them closely. */
+game_model_t *game_model_create (menu_t *menu, bool with_scans);
 
 /** @brief The same for a 64DD disk. The disk only has to stay for the call. */
-game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, const char *title, const char *description);
+game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, const char *title, const char *description, bool with_scans);
 void game_model_free (game_model_t *model);
 
-/** @brief Wait a moment for the images, if they are not there yet. */
+/** @brief Wait a moment for the front, and give up large images that are not there yet. Call it before a start. */
 void game_model_load_images (game_model_t *model);
 
 /** @brief Draw text on the box and on the label of a disk. Call it before attaching to the display. */
@@ -44,7 +45,7 @@ void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t 
 game_model_kind_t game_model_get_content (const game_model_t *model);
 
 /** @brief The size of the front of the box. */
-void game_model_get_box_size (const game_model_t *model, float *width, float *height);
+void game_model_get_box_size (game_model_t *model, float *width, float *height);
 
 /** @brief The strongest color of the cover. */
 color_t game_model_get_color (const game_model_t *model);

@@ -16,7 +16,8 @@ import make_manuals as tool   # noqa: E402
 GAMES = {
     'Super Racer 64 (USA).z64': b'NSRE', 'Super Racer 64 (Europe).z64': b'NSRP', 'Super Racer 2 (USA).z64': b'NS2E',
     'The Puzzle - Deluxe (USA).z64': b'NPZE', 'My Homebrew.z64': b'NEDE',
-    'Hacks/A Racer Hack.z64': b'NSRE',
+    'Hacks/A Racer Hack.z64': b'NSRE', 'Bomb Party (USA).z64': b'NBPE', 'A/Bomb Party (Japan) [T-En by X].z64': b'NXPE',
+    'A/Super Racer 64 (Japan) [T-En by X].z64': b'NSRE',
 }
 
 
@@ -101,6 +102,7 @@ def test_matching(library):
     assert stem('64 - super racer') == 'Super Racer 64 (USA)'
     assert stem('Puzzle, The - Deluxe') == 'The Puzzle - Deluxe (USA)'
     assert stem('Puzzle') == ['The Puzzle - Deluxe (USA)']
+    assert stem('Bomb Party (USA)') == 'Bomb Party (USA)'
     assert stem('Super Racer 3') == []                  # Not part 2
     assert stem('Super Racers 64') == ['Super Racer 64 (USA)']
     assert library.find_given('nsre').stem == 'Super Racer 64 (USA)'       # Not the hack

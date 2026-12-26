@@ -34,6 +34,8 @@
 #define FADE_SAMPLES        (12288)     // About 280 ms, a multiple of RING_CHUNK
 #define FADE_MARGIN         (1024)      // Left alone, the audio interrupt may be reading it
 
+#define CARD_WORK_WAIT_POLLS (4)        // Longest wait for a step. A background has 75, so 5 s in all
+
 #define METER_SAMPLES       (512)
 
 #define SFX_VOICES          (3)
@@ -70,6 +72,7 @@ static uint32_t *ring = NULL;
 static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
+static bool music_failed = false;           // Its file could not be read
 static volatile bool starting = false;       // The ring was empty and gets START_SAMPLES before it is heard
 static volatile uint32_t underruns = 0;
 static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
@@ -307,7 +310,9 @@ void sound_deinit (void) {
  * @brief Mix music ahead of time. Call it often, also inside long operations.
  */
 void sound_poll (void) {
-    if (!sound_initialized || music_held) {
+    static uint32_t level = 0;      // After the last call
+    // After a failed read it would only be noise. Sound effects go on.
+    if (!sound_initialized || music_held || music_failed) {
         return;
     }
     if (!mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
@@ -329,18 +334,25 @@ void sound_poll (void) {
 
     // A song that is read can't have a start screen drawn in between: libdragon stops the console for drawing inside the mixer.
     sector_cache_hold_step(true);
+    uint32_t enough = (level < 2048) ? 2048 : (level > RING_SAMPLES / 2) ? RING_SAMPLES / 2 : level;
     uint32_t start = TICKS_READ();
     for (uint32_t i = 0; i < chunks; i++) {
-        // Filling up in one go would cost a frame.
-        if (i > 0 && ring_write - ring_read >= 2048 && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
+        // Filling up in one go would cost a frame. But what was played since the last call comes back, or slow frames empty it.
+        if (i > 0 && ring_write - ring_read >= enough && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
             break;
         }
         uint32_t *chunk = &ring[ring_write & (RING_SAMPLES - 1)];
+        uint32_t failures = sector_cache_get_failures();
         mixer_poll((int16_t *)chunk, RING_CHUNK);
+        if (sector_cache_get_failures() != failures) {
+            music_failed = true;    // This chunk is noise
+            break;
+        }
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
         ring_write += RING_CHUNK;
     }
     sector_cache_hold_step(false);
+    level = ring_write - ring_read;
     if (ring_write - ring_read >= START_SAMPLES) {
         starting = false;
     }
@@ -353,6 +365,34 @@ void sound_poll_if_low (void) {
     if (ring_write != fade_end && ring_write - ring_read < RING_SAMPLES / 2) {
         sound_poll();
     }
+}
+
+void sound_fill (void) {
+    uint32_t before;
+    int calls = 0;
+    do {
+        before = ring_write;
+        if (ring_write != fade_end) {
+            sound_poll();
+        }
+    } while (ring_write != before && ++calls < RING_SAMPLES / RING_CHUNK);
+}
+
+bool sound_allows_card_work (int *waited) {
+    bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != fade_end
+        && ring_write - ring_read < RING_SAMPLES / 2 && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
+    if (music_needs_time && *waited < CARD_WORK_WAIT_POLLS) {
+        (*waited)++;
+        return false;
+    }
+    *waited = 0;
+    return true;
+}
+
+bool sound_music_take_failure (void) {
+    bool failed = music_failed;
+    music_failed = false;
+    return failed;
 }
 
 /**

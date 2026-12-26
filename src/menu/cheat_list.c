@@ -12,6 +12,7 @@
 
 #include <mini.c/src/mini.h>
 
+#include "boot/cheats.h"
 #include "cheat_list.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
@@ -19,6 +20,8 @@
 
 #define MAX_FILE_SIZE   (1024 * 1024)
 #define GROUP           "cheats"
+#define KEY_LENGTH      (sizeof("codes_") + 8)
+#define HASH_START      (2166136261u)
 
 /** Reads exactly `digits` hex digits. Codes with placeholders such as "XX" are not usable. */
 static bool parse_hex (const char **p, int digits, uint32_t *out) {
@@ -41,24 +44,60 @@ static char *skip_spaces (char *p) {
     return p;
 }
 
-/** Splits a line. Returns false if it holds no code. `name` is empty for further codes of a cheat, `shown` is the whole code. */
-static bool parse_line (char *line, cheat_code_t *code, char **name, char **shown, bool *on) {
+/** The length of a word made of hex digits and placeholders such as "XX" and "??", or 0 for another word. */
+static int code_word_length (const char *p) {
+    int length = strcspn(p, " \t\r");
+    return (int)strspn(p, "0123456789ABCDEFabcdef?xX*") == length ? length : 0;
+}
+
+static bool has_any (const char *text, int length, const char *characters) {
+    return (int)strcspn(text, characters) < length;
+}
+
+typedef enum {
+    LINE_TEXT,
+    LINE_CODE,
+    LINE_BROKEN_CODE,   /**< Meant as a code, but not usable */
+} line_type_t;
+
+/** Splits a line. `name` is empty for further codes of a cheat, `shown` is the whole code. */
+static line_type_t parse_line (char *line, cheat_code_t *code, char **name, char **shown, bool *on) {
     line = skip_spaces(line);
+    *code = (cheat_code_t){0};
     *on = *line != ':';
     if (*line == ':') {
         line = skip_spaces(line + 1);
     }
 
+    line_type_t type = LINE_CODE;
     const char *p = line;
     uint32_t value;
-    if (!parse_hex(&p, 8, &code->address)) {
-        return false;
+    bool usable = parse_hex(&p, 8, &code->address);
+    if (usable) {
+        p = skip_spaces((char *)p);
+        usable = parse_hex(&p, 4, &value);
     }
-    p = skip_spaces((char *)p);
-    if (!parse_hex(&p, 4, &value) || (code->address == 0 && value == 0)) {
-        return false;
+    if (usable && code->address == 0 && value == 0) {
+        return LINE_TEXT;       // The end of a list for the cheat engine
     }
-    code->value = value;
+    if (usable) {
+        code->value = value;
+    } else {
+        int length = code_word_length(line);
+        p = skip_spaces(line + length);
+        int value_length = code_word_length(p);
+        // Words such as "Decade", and lines of stars
+        if (length < 6 || !has_any(line, length, "0123456789ABCDEFabcdef") || !has_any(line, length, "0123456789?xX*")) {
+            return LINE_TEXT;
+        }
+        // "8033B21D0064" has no space in it. "1000000 Points" is a name
+        bool joined = length == 12;
+        if (length != 8 && !joined && (value_length == 0 || value_length > 6)) {
+            return LINE_TEXT;
+        }
+        type = LINE_BROKEN_CODE;
+        p += !joined && value_length <= 6 ? value_length : 0;
+    }
 
     // A cheat without a name shows its code.
     *name = skip_spaces((char *)p);
@@ -67,7 +106,7 @@ static bool parse_line (char *line, cheat_code_t *code, char **name, char **show
     while (end > *name && isspace((unsigned char)end[-1])) {
         *--end = '\0';
     }
-    return true;
+    return type;
 }
 
 static bool contains (const char *text, const char *word) {
@@ -94,9 +133,14 @@ static bool is_enabler_name (const char *name) {
         || (contains(name, "enabler") && !contains(name, "use "));
 }
 
-/** Applies to the code after it. At the end of a cheat, that would be the first code of another cheat. */
-static bool is_condition (const cheat_code_t *code) {
-    return ((code->address >> 24) & 0xFC) == 0xD0;
+/** Some lists give every line of a cheat a name of its own. */
+static bool is_repeater (const cheat_code_t *code) {
+    return code->address >> 24 == 0x50;
+}
+
+/** Conditions and repeaters apply to the code after them. At the end of a cheat, that would be the first code of another cheat. */
+static bool needs_next_code (const cheat_code_t *code) {
+    return ((code->address >> 24) & 0xFC) == 0xD0 || is_repeater(code);
 }
 
 /** Codes for the button on a GameShark. */
@@ -125,17 +169,25 @@ static void cut_stars (char *name) {
 static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
     bool enabler = true;
     bool button = false;
-    cheat->id = hash(2166136261u, cheat->name, strlen(cheat->name));
+    cheat->id = hash(HASH_START, cheat->name, strlen(cheat->name));
+    cheat->codes_id = HASH_START;
     for (int i = 0; i < cheat->code_count; i++) {
         const cheat_code_t *code = &codes[cheat->first_code + i];
         cheat->id = hash(cheat->id, &code->address, sizeof(code->address));
         cheat->id = hash(cheat->id, &code->value, sizeof(code->value));
+        cheat->codes_id = hash(cheat->codes_id, &code->address, sizeof(code->address));
+        cheat->codes_id = hash(cheat->codes_id, &code->value, sizeof(code->value));
         enabler = enabler && is_enabler_code(code);
         button = button || is_button_code(code);
     }
     cut_stars((char *)cheat->name);     // After the ID, which finds the user's choice again
-    bool complete = !is_condition(&codes[cheat->first_code + cheat->code_count - 1]);
-    return !enabler && !button && complete && !is_enabler_name(cheat->name);
+    bool complete = true;
+    for (int i = 0; i < cheat->code_count; i++) {
+        const cheat_code_t *code = &codes[cheat->first_code + i];
+        // cheat_list_build() leaves out the enabler codes
+        complete = complete && !(needs_next_code(code) && (i + 1 == cheat->code_count || is_enabler_code(code + 1)));
+    }
+    return !cheat->broken && !enabler && !button && complete && !is_enabler_name(cheat->name);
 }
 
 static char *read_text (const char *path) {
@@ -161,7 +213,53 @@ static char *read_text (const char *path) {
     return text;
 }
 
-cheat_list_t *cheat_list_load (const char *path) {
+/** Copies the codes of a cheat for the cheat engine, with two zeros at the end. Returns the position of those. */
+static uint32_t *copy_codes (const cheat_list_t *list, const cheat_t *cheat, uint32_t *out) {
+    for (int i = 0; i < cheat->code_count; i++) {
+        const cheat_code_t *code = &list->codes[cheat->first_code + i];
+        if (!is_enabler_code(code)) {
+            *out++ = code->address;
+            *out++ = code->value;
+        }
+    }
+    out[0] = 0;
+    out[1] = 0;
+    return out;
+}
+
+bool cheat_list_fits (const cheat_list_t *list, const cheat_t *cheat) {
+    int codes = cheat->code_count;
+    int size = cheat->size;
+    for (int i = 0; i < list->count; i++) {
+        const cheat_t *other = &list->cheats[i];
+        if (other->on && other != cheat) {
+            codes += other->code_count;
+            size += other->size;
+        }
+    }
+    return cheat->size >= 0 && codes <= CHEAT_LIST_MAX_CODES && size <= list->space;
+}
+
+/** Turns cheats off that can't be on together. The first ones in the file stay on. */
+static void turn_off_what_does_not_fit (cheat_list_t *list) {
+    int codes = 0;
+    int size = 0;
+    list->left_out = NULL;
+    list->left_out_count = 0;
+    for (int i = 0; i < list->count; i++) {
+        cheat_t *cheat = &list->cheats[i];
+        cheat->on = cheat->on && cheat->size >= 0;
+        if (cheat->on && (codes + cheat->code_count > CHEAT_LIST_MAX_CODES || size + cheat->size > list->space)) {
+            cheat->on = false;
+            list->left_out = list->left_out ? list->left_out : cheat->name;
+            list->left_out_count++;
+        }
+        codes += cheat->on ? cheat->code_count : 0;
+        size += cheat->on ? cheat->size : 0;
+    }
+}
+
+cheat_list_t *cheat_list_load (const char *path, const char game_code[4]) {
     cheat_list_t *list = calloc(1, sizeof(*list));
     if (!list) {
         return NULL;
@@ -185,7 +283,9 @@ cheat_list_t *cheat_list_load (const char *path) {
     int total = 0;
     int codes = 0;
     cheat_t *cheat = NULL;
-    for (char *line = list->text, *next; line; line = next) {
+    // Some editors put a mark at the start of the file
+    char *first_line = strncmp(list->text, "\xEF\xBB\xBF", 3) == 0 ? list->text + 3 : list->text;
+    for (char *line = first_line, *next; line; line = next) {
         next = strchr(line, '\n');
         if (next) {
             *next++ = '\0';
@@ -193,7 +293,8 @@ cheat_list_t *cheat_list_load (const char *path) {
 
         char *name, *shown;
         bool on;
-        if (!parse_line(line, &list->codes[codes], &name, &shown, &on)) {
+        line_type_t type = parse_line(line, &list->codes[codes], &name, &shown, &on);
+        if (type == LINE_TEXT) {
             // A line that is not a code ends a cheat, only a comment may stand in between.
             char *text = skip_spaces(line);
             if (*text != '#' && *text != ';' && *text != '/') {
@@ -203,29 +304,62 @@ cheat_list_t *cheat_list_load (const char *path) {
         }
 
         // Some files repeat the name for each code.
-        bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0);
+        bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0 || is_repeater(&list->codes[codes - 1]));
         if (!more) {
             cheat = &list->cheats[total++];
             *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on, .unnamed = !*name };
         }
+        // Without one of its codes a cheat does something else
+        cheat->broken = cheat->broken || type == LINE_BROKEN_CODE;
         cheat->code_count++;
         codes++;
     }
 
-    int codes_on = 0;
+    int most_codes = 0;
     for (int i = 0; i < total; i++) {
         if (finish_cheat(&list->cheats[i], list->codes)) {
             cheat = &list->cheats[list->count++];
             *cheat = list->cheats[i];
-            codes_on += cheat->on ? cheat->code_count : 0;
-            cheat->on = cheat->on && codes_on <= CHEAT_LIST_MAX_CODES;
+            most_codes = cheat->code_count > most_codes ? cheat->code_count : most_codes;
         }
     }
-    if (list->count == 0) {
+    uint32_t *copy = malloc((most_codes + 1) * 2 * sizeof(*copy));
+    if (list->count == 0 || !copy) {
+        free(copy);
         cheat_list_free(list);
         return NULL;
     }
+    for (int i = 0; i < list->count; i++) {
+        copy_codes(list, &list->cheats[i], copy);
+        list->cheats[i].size = cheats_get_size(copy, game_code);
+    }
+    free(copy);
+    list->space = cheats_get_space(game_code);
+    turn_off_what_does_not_fit(list);
     return list;
+}
+
+static void make_key (char key[KEY_LENGTH], const char *prefix, uint32_t id) {
+    snprintf(key, KEY_LENGTH, "%s%08lx", prefix, (unsigned long)id);
+}
+
+/** The same cheat can be in the file twice, once is enough. */
+static bool is_first (const cheat_list_t *list, int index) {
+    for (int i = 0; i < index; i++) {
+        if (list->cheats[i].id == list->cheats[index].id) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool has_codes_alone (const cheat_list_t *list, const cheat_t *cheat) {
+    for (int i = 0; i < list->count; i++) {
+        if (list->cheats[i].codes_id == cheat->codes_id && list->cheats[i].id != cheat->id) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
@@ -235,15 +369,25 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     }
     // Without a choice, the marks in the cheat file count.
     if (mini_get_string(ini, GROUP, "chosen", NULL)) {
+        static bool save_failed;    // Then don't try again on every load
+        bool new_keys = false;
         for (int i = 0; i < list->count; i++) {
-            char key[12];
-            snprintf(key, sizeof(key), "%08lx", (unsigned long)list->cheats[i].id);
-            list->cheats[i].on = mini_get_bool(ini, GROUP, key, false);
-            if (list->cheats[i].on) {
-                // The same cheat can be in the file twice, once is enough.
-                mini_delete_value(ini, GROUP, key);
+            cheat_t *cheat = &list->cheats[i];
+            char key[KEY_LENGTH], codes_key[KEY_LENGTH];
+            make_key(key, "", cheat->id);
+            make_key(codes_key, "codes_", cheat->codes_id);
+            bool by_name = mini_get_bool(ini, GROUP, key, false);
+            bool by_codes = mini_get_bool(ini, GROUP, codes_key, false);
+            cheat->on = (by_name || (by_codes && has_codes_alone(list, cheat))) && is_first(list, i);
+            // Older menus only wrote the first key
+            if (by_name && !by_codes) {
+                new_keys = mini_set_bool(ini, GROUP, codes_key, true) == MINI_OK || new_keys;
             }
         }
+        if (new_keys && !save_failed) {
+            save_failed = !ini_save(ini);
+        }
+        turn_off_what_does_not_fit(list);
     }
     mini_free(ini);
 }
@@ -272,8 +416,10 @@ bool cheat_list_save_choice (const cheat_list_t *list, const char *ini_path) {
     clear_group(ini, GROUP);
     for (int i = 0; i < list->count; i++) {
         if (list->cheats[i].on) {
-            char key[12];
-            snprintf(key, sizeof(key), "%08lx", (unsigned long)list->cheats[i].id);
+            char key[KEY_LENGTH];
+            make_key(key, "", list->cheats[i].id);
+            mini_set_bool(ini, GROUP, key, true);
+            make_key(key, "codes_", list->cheats[i].codes_id);
             mini_set_bool(ini, GROUP, key, true);
             on++;
         }
@@ -305,17 +451,14 @@ uint32_t *cheat_list_build (const cheat_list_t *list) {
         return NULL;
     }
     uint32_t *p = out;
+    p[0] = 0;
+    p[1] = 0;
     for (int i = 0; i < list->count; i++) {
         const cheat_t *cheat = &list->cheats[i];
-        if (cheat->on) {
-            for (int j = 0; j < cheat->code_count; j++) {
-                *p++ = list->codes[cheat->first_code + j].address;
-                *p++ = list->codes[cheat->first_code + j].value;
-            }
+        if (cheat->on && cheat_list_fits(list, cheat)) {
+            p = copy_codes(list, cheat, p);
         }
     }
-    *p++ = 0;
-    *p++ = 0;
     return out;
 }
 

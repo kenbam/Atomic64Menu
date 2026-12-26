@@ -70,6 +70,8 @@ def main():
     parser.add_argument('--report')
     options = parser.parse_args()
 
+    if os.path.realpath(options.out) == os.path.realpath(options.card):
+        parser.error('OUT must be another folder than CARD, the old cheat files are still needed')
     known = project64.read(options.database)
     checked = {}
     if options.checked:

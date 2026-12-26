@@ -10,7 +10,7 @@ def save_file(path, data):
             f.flush()
             os.fsync(f.fileno())
         os.replace(path + '.tmp', path)
-    except OSError:
+    except BaseException:       # Also Ctrl+C
         with contextlib.suppress(OSError):
             os.remove(path + '.tmp')
         raise
