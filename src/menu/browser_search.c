@@ -11,6 +11,7 @@
 
 #include <libdragon.h>
 
+#include "actions.h"
 #include "browser_entry.h"
 #include "browser_search.h"
 #include "discover_shelves.h"
@@ -25,6 +26,7 @@
 #include "utils/fs.h"
 #include "views/views.h"
 
+#define SEARCH_US       (6000)      // Per frame
 #define KEY_ROWS        (3)
 #define KEY_COLUMNS     (12)
 #define KEY_WIDTH       (44)
@@ -43,6 +45,15 @@ static bool search_active = false;
 static bool in_results = false;
 static char query[24];
 static uint64_t next_keys = 0;          // Which letters lead to a game, see name_match_key()
+
+/** A search takes a few frames in a large library. The last results stay until it is done. */
+static uint8_t *ranks = NULL;           // Of a game, by its number. The files of the folder follow. NULL if no search runs.
+static int ranked_games = 0;
+static int ranked_entries = 0;
+static int next_candidate = 0;
+static uint64_t found_keys = 0;
+static int next_selected = 0;
+static int missing_count = 0;           // Of the library, when the search started
 static menu_mode_t return_mode = MENU_MODE_BROWSER;
 static int key_row = 0;
 static int key_column = 0;
@@ -166,7 +177,7 @@ static name_match_t match_file(const char *name, bool is_folder) {
     length = length < sizeof(text) ? length : sizeof(text) - 1;
     memcpy(text, name, length);
     text[length] = '\0';
-    return name_match(text, query, &next_keys);
+    return name_match(text, query, &found_keys);
 }
 
 /** The first letter of the region is in the last one of the game code. */
@@ -181,10 +192,10 @@ static uint8_t rank_game(int game) {
     if (library_check_is_missing(game)) {
         return 0;
     }
-    name_match_t match = name_match(library_index_text(info->title), query, &next_keys);
-    if (match == NAME_NO_MATCH) {
-        match = match_file(file_basename((char *)library_index_text(info->path)), false);
-    }
+    name_match_t match = name_match(library_index_text(info->title), query, &found_keys);
+    // Also for the letters that follow in the name of the file.
+    name_match_t file_match = match_file(file_basename((char *)library_index_text(info->path)), false);
+    match = match != NAME_NO_MATCH ? match : file_match;
     if (match == NAME_NO_MATCH || !query[0]) {
         return match;
     }
@@ -232,31 +243,13 @@ static void leave_dead_key(void) {
     }
 }
 
-/** Find everything that matches, the games the player knows first. */
-static void find_results(menu_t *menu) {
-    int games = searches_library(menu) && sort_library() ? library_index_count() : 0;
-    int candidates = games + menu->browser.entries;
+/** Sort by rank, the games the player knows first. */
+static void show_results(void) {
+    int candidates = ranked_games + ranked_entries;
     free(results);
-    results = malloc((candidates + 1) * sizeof(*results));
-    uint8_t *ranks = malloc(candidates + 1);    // Of a game, by its number. The files follow.
     result_count = 0;
-    selected = 0;
-    next_keys = 0;
-    if (!results || !ranks) {
-        free(ranks);
-        return;
-    }
-
-    for (int i = 0; i < games; i++) {
-        ranks[i] = rank_game(i);
-    }
-    for (int i = 0; i < menu->browser.entries; i++) {
-        entry_t *entry = &menu->browser.list[i];
-        // The library has the other games. Folders and files only show up once there is something to look for.
-        bool skip = games > 0 && (browser_entry_is_game(entry) ? browser_entry_is_in_library(menu, entry) : !query[0]);
-        ranks[games + i] = skip ? 0 : match_file(entry->name, entry->type == ENTRY_TYPE_DIR);
-    }
-    for (int i = 0; i < 2 * known_count && games > 0 && query[0]; i++) {
+    results = malloc((candidates + 1) * sizeof(*results));
+    for (int i = 0; results && i < 2 * known_count && ranked_games > 0 && query[0]; i++) {
         // Those that start with the query, then the others.
         int game = known_games[i % known_count].game;
         bool at_start = ranks[game] % 2 == NAME_MATCH_START % 2;
@@ -265,16 +258,61 @@ static void find_results(menu_t *menu) {
             ranks[game] = 0;
         }
     }
-    for (int rank = RANK_MAX; rank > 0; rank--) {
+    for (int rank = RANK_MAX; results && rank > 0; rank--) {
         for (int i = 0; i < candidates; i++) {
-            int candidate = i < games ? sorted_games[i] : i;
+            int candidate = i < ranked_games ? sorted_games[i] : i;
             if (ranks[candidate] == rank) {
-                results[result_count++] = i < games ? candidate : -1 - (i - games);
+                results[result_count++] = i < ranked_games ? candidate : -1 - (i - ranked_games);
             }
         }
     }
     free(ranks);
+    ranks = NULL;
+    selected = next_selected < result_count ? next_selected : result_count > 0 ? result_count - 1 : 0;
+    in_results = in_results && result_count > 0;
+    next_keys = found_keys;
     leave_dead_key();
+}
+
+/** Look for everything that matches, and select a row then. */
+static void start_search(menu_t *menu, int row) {
+    ranked_games = searches_library(menu) && sort_library() ? library_index_count() : 0;
+    ranked_entries = menu->browser.entries;
+    next_candidate = 0;
+    found_keys = 0;
+    next_selected = row;
+    missing_count = library_check_missing_count();
+    free(ranks);
+    ranks = malloc(ranked_games + ranked_entries + 1);
+    if (!ranks) {
+        result_count = 0;
+    }
+}
+
+/** Go on with the search for a few milliseconds, or to the end. */
+static void continue_search(menu_t *menu, bool to_the_end) {
+    uint64_t start = get_ticks_us();
+    if (missing_count != library_check_missing_count() || ranked_entries != menu->browser.entries) {
+        start_search(menu, selected);
+    }
+    while (ranks && (to_the_end || get_ticks_us() - start < SEARCH_US)) {
+        int end = next_candidate + 16;
+        for (; next_candidate < end && next_candidate < ranked_games + ranked_entries; next_candidate++) {
+            if (next_candidate < ranked_games) {
+                ranks[next_candidate] = rank_game(next_candidate);
+                continue;
+            }
+            // The library has the other games. Folders and files only show up once there is something to look for.
+            entry_t *entry = &menu->browser.list[next_candidate - ranked_games];
+            bool is_game = browser_entry_is_game(entry);
+            bool in_library = ranked_games > 0 && is_game && browser_entry_is_in_library(menu, entry);
+            uint8_t rank = in_library ? 0 : match_file(entry->name, entry->type == ENTRY_TYPE_DIR);
+            ranks[next_candidate] = ranked_games > 0 && !is_game && !query[0] ? 0 : rank;
+        }
+        if (next_candidate == ranked_games + ranked_entries) {
+            show_results();
+        }
+    }
 }
 
 bool browser_search_is_active(void) {
@@ -289,6 +327,8 @@ void browser_search_close(void) {
     free(known_games);
     known_games = NULL;
     known_count = 0;
+    free(ranks);
+    ranks = NULL;
 }
 
 /** Back to the tab it was opened from. The browser closes it then, after drawing it once more. */
@@ -310,7 +350,7 @@ void browser_search_open(menu_t *menu, menu_mode_t opened_from) {
     if (searches_library(menu)) {
         find_known_games(menu);
     }
-    find_results(menu);
+    start_search(menu, 0);
 }
 
 char *browser_search_get_selected_rom(menu_t *menu) {
@@ -360,12 +400,12 @@ static void process_keyboard(menu_t *menu) {
     if (menu->actions.enter && can_type) {
         query[length] = keys[key_row][key_column];
         query[length + 1] = '\0';
-        find_results(menu);
+        start_search(menu, 0);
         sound_play_effect(SFX_ENTER);
     } else if (menu->actions.back) {
         if (length > 0) {
             query[length - 1] = '\0';
-            find_results(menu);
+            start_search(menu, 0);
         } else {
             leave(menu);
         }
@@ -389,6 +429,7 @@ bool browser_search_process(menu_t *menu) {
     if (!search_active) {
         return false;
     }
+    continue_search(menu, actions_any(menu));
     if (menu->actions.settings) {
         leave(menu);
         sound_play_effect(SFX_EXIT);
@@ -455,7 +496,7 @@ void browser_search_draw(menu_t *menu) {
     } else {
         draw_text(STL_GRAY, ALIGN_LEFT, QUERY_Y, searches_library(menu) ? "Search all games" : "Search this folder");
     }
-    snprintf(text, sizeof(text), result_count == 0 ? "Nothing found" : query[0] ? "%d found" : searches_library(menu) ? "%d games" : "%d", result_count);
+    snprintf(text, sizeof(text), !results ? "" : result_count == 0 ? "Nothing found" : query[0] ? "%d found" : searches_library(menu) ? "%d games" : "%d", result_count);
     draw_text(result_count > 0 ? STL_GRAY : STL_ORANGE, ALIGN_RIGHT, QUERY_Y, text);
 
     draw_keyboard();
