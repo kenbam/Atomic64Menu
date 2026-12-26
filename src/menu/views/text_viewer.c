@@ -15,12 +15,14 @@
 
 #define MAX_FILE_SIZE KiB(128)
 #define TEXT_VIEWER_CONTENT_WIDTH   (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
-#define TEXT_VIEWER_CONTENT_HEIGHT  (LAYOUT_ACTIONS_SEPARATOR_Y - OVERSCAN_HEIGHT - (TEXT_MARGIN_VERTICAL * 2))
+#define TEXT_VIEWER_LINE_HEIGHT     (18)
+#define TEXT_VIEWER_LINES           (20)
+#define TEXT_VIEWER_CONTENT_HEIGHT  (TEXT_VIEWER_LINES * TEXT_VIEWER_LINE_HEIGHT)
 // rdpq_paragraph asserts at 2048 pixels, so long files are laid out in sections.
 #define TEXT_VIEWER_SECTION_HEIGHT  (2040)
 #define TEXT_VIEWER_SECTION_COST    (1600)
 #define TEXT_VIEWER_LINE_COST       (16)
-#define TEXT_VIEWER_SCROLL_STEP     (TEXT_VIEWER_CONTENT_HEIGHT / LIST_ENTRIES)
+#define TEXT_VIEWER_SCROLL_STEP     (TEXT_VIEWER_LINE_HEIGHT)
 
 /** @brief Part of the text */
 typedef struct {
@@ -204,7 +206,7 @@ static void draw (menu_t *menu, surface_t *d) {
         rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
     }
 
-    ui_components_list_scrollbar_draw(text->current_line, text->lines, LIST_ENTRIES);
+    ui_components_list_scrollbar_draw(text->current_line, text->lines, TEXT_VIEWER_LINES);
 
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
