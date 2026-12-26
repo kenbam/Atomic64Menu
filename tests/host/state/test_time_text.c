@@ -37,7 +37,8 @@ int main (void) {
 
     CHECK(strcmp(duration(40), "40 sec") == 0);
     CHECK(strcmp(duration(25 * 60 + 59), "25 min") == 0);
-    CHECK(strcmp(duration(100 * 60), "1 h 40 min") == 0);
+    CHECK(strcmp(duration(100 * 60), "1h 40m") == 0);
+    CHECK(strcmp(duration(65 * 60), "1h 05m") == 0);
 
     // Played at 11 PM, and now it is 1 AM.
     int64_t now = 1800000000 / DAY * DAY + 3600;

@@ -1441,7 +1441,7 @@ static void rebuild_details_layout(menu_t *menu) {
     }
 }
 
-/** For the page of a look: "Dec 12", a tab, "1 h 40 min". */
+/** For the page of a look: "Dec 12", a tab, "1h 40m". */
 static char short_sessions[96];
 
 static void format_short_sessions (const playtime_entry_t *pt) {

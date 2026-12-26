@@ -29,11 +29,12 @@ void time_text_date (const struct tm *when, bool with_year, char *out, size_t si
         ((when->tm_hour + 11) % 12) + 1, when->tm_min, when->tm_hour < 12 ? "AM" : "PM");
 }
 
+/** Short, because looks draw it on a label of a fixed size. */
 void time_text_duration (uint64_t seconds, char *out, size_t size) {
     unsigned hours = seconds / 3600;
     unsigned minutes = (seconds % 3600) / 60;
     if (hours > 0) {
-        snprintf(out, size, "%u h %u min", hours, minutes);
+        snprintf(out, size, "%uh %02um", hours, minutes);
     } else if (minutes > 0) {
         snprintf(out, size, "%u min", minutes);
     } else {
