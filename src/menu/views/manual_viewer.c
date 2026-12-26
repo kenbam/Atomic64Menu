@@ -8,7 +8,9 @@
 #include "views.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
+#include "utils/utils.h"
 #include "../fonts.h"
+#include "../look.h"
 #include "../manual_pages.h"
 #include "../native_image.h"
 #include "../png_decoder.h"
@@ -23,6 +25,8 @@
 #define MANUAL_PAN_STEP_FAST_PIXELS     64.0f
 #define MANUAL_MAX_BLIT_COORD           1023
 #define MANUAL_NATIVE_SIDECAR           ".nimg"
+#define KEEP_FREE                       (128 * 1024)
+#define KEEP_FREE_NEXT                  (512 * 1024)    // The next page is only loaded to be faster
 #define MANUAL_TMEM_BYTES               4096
 #define MANUAL_HINTS_MS                 3000
 #define MANUAL_HINTS_Y                  (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
@@ -48,16 +52,14 @@ static void manual_reset_pan (menu_t *menu) {
 static void manual_free_current_image (menu_t *menu) {
     if (menu->manual.image) {
         rspq_wait(); // The last frame may still be drawing it
-        surface_free(menu->manual.image);
-        free(menu->manual.image);
+        image_bands_free(menu->manual.image);
         menu->manual.image = NULL;
     }
 }
 
 static void manual_free_prefetch_image (menu_t *menu) {
     if (menu->manual.prefetch_image) {
-        surface_free(menu->manual.prefetch_image);
-        free(menu->manual.prefetch_image);
+        image_bands_free(menu->manual.prefetch_image);
         menu->manual.prefetch_image = NULL;
     }
     menu->manual.prefetched_page = -1;
@@ -98,6 +100,7 @@ static void manual_deinit (menu_t *menu) {
     menu->manual.prefetch_loading = false;
     menu->manual.title[0] = '\0';
     manual_reset_pan(menu);
+    look_made_room();
 }
 
 static bool manual_build_page_path (path_t *directory, int page_index, char *out, size_t out_len) {
@@ -167,6 +170,12 @@ static float manual_get_base_scale_for_size (int page_width, int page_height) {
     return base_scale;
 }
 
+static image_bands_t *load_page (const char *page_path, int keep_free) {
+    char path[520];
+    snprintf(path, sizeof(path), "%s" MANUAL_NATIVE_SIDECAR, page_path);
+    return image_bands_load(path, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT, keep_free);
+}
+
 static bool manual_start_page_load (menu_t *menu) {
     if (!menu->manual.pages_directory || menu->manual.page_count <= 0) {
         return false;
@@ -202,7 +211,9 @@ static bool manual_start_page_load (menu_t *menu) {
     menu->manual.loaded_zoom_asset = use_zoom_asset;
     manual_free_prefetch_image(menu);
 
-    menu->manual.image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
+    do {
+        menu->manual.image = load_page(page_path, KEEP_FREE);
+    } while (!menu->manual.image && native_image_get_last_error() == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED && look_make_room());
     if (!menu->manual.image) {
         debugf("manual: native load failed for %s: %s\n", page_path, native_image_error_string(native_image_get_last_error()));
         menu_show_error(menu, "This page of the manual can't be read.");
@@ -239,7 +250,7 @@ static void manual_maybe_start_prefetch (menu_t *menu) {
         return;
     }
 
-    surface_t *native_image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
+    image_bands_t *native_image = load_page(page_path, KEEP_FREE_NEXT);
     if (!native_image) {
         menu->manual.prefetch_failed_page = target_page;
         return;
@@ -444,7 +455,7 @@ static void process (menu_t *menu) {
     }
 }
 
-static void draw_surface_region (surface_t *image, float draw_x, float draw_y, int src_x, int src_y, int src_width, int src_height, float total_scale) {
+static void draw_region (const image_bands_t *image, float draw_x, float draw_y, int src_x, int src_y, int src_width, int src_height, float total_scale) {
     if (!image || src_width <= 0 || src_height <= 0) {
         return;
     }
@@ -494,15 +505,18 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
         if (strip_height > max_strip_rows) {
             strip_height = max_strip_rows;
         }
+        const surface_t *band = &image->bands[strip_y / IMAGE_BAND_HEIGHT];
+        int band_y = strip_y - (strip_y % IMAGE_BAND_HEIGHT);
+        strip_height = MIN(strip_height, band_y + IMAGE_BAND_HEIGHT - strip_y);
 
         rdpq_tex_upload_sub(
             TILE0,
-            image,
+            band,
             NULL,
             src_x,
-            strip_y,
+            strip_y - band_y,
             src_x + src_width,
-            strip_y + strip_height
+            strip_y - band_y + strip_height
         );
         rdpq_texture_rectangle_scaled(
             TILE0,
@@ -511,9 +525,9 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
             draw_x + ((float)src_width * total_scale),
             draw_y + ((float)((strip_y - src_y) + strip_height) * total_scale),
             src_x,
-            strip_y,
+            strip_y - band_y,
             src_x + src_width,
-            strip_y + strip_height
+            strip_y - band_y + strip_height
         );
 
         strip_y += strip_height;
@@ -522,8 +536,8 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
 }
 
 typedef struct {
-    surface_t image;
-    int page;               // Another page can use the same memory
+    const image_bands_t *image;
+    int page, is_zoom_page;     // Another page can use the same memory
     float x, y, scale;
     int src_x, src_y, src_width, src_height;
 } page_t;
@@ -537,7 +551,7 @@ static void draw_page (const void *arg, const area_t *part) {
         rdpq_set_mode_standard();
         rdpq_mode_filter(FILTER_BILINEAR);
     }
-    draw_surface_region(&it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
+    draw_region(it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
 }
 
 static void draw_full_page (menu_t *menu, surface_t *display) {
@@ -569,8 +583,9 @@ static void draw_full_page (menu_t *menu, surface_t *display) {
     float draw_y = ((float)display->height - draw_h) * 0.5f;
 
     page_t page = {
-        .image = *menu->manual.image,
+        .image = menu->manual.image,
         .page = menu->manual.current_page,
+        .is_zoom_page = menu->manual.loaded_zoom_asset,
         .x = draw_x, .y = draw_y, .scale = total_scale,
         .src_x = src_x, .src_y = src_y, .src_width = src_width, .src_height = src_height,
     };

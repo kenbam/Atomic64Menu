@@ -38,6 +38,18 @@ bool look_is_active (void);
 /** @brief Call it after each frame: loads the covers that were missing in it. */
 void look_poll (menu_t *menu);
 
+/**
+ * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
+ *
+ * Try again after each call. The first one frees what comes back by itself, the next one also the pictures of the look.
+ *
+ * @return false if there is nothing left to free.
+ */
+bool look_make_room (void);
+
+/** @brief The memory isn't needed any more. */
+void look_made_room (void);
+
 typedef enum {
     LOOK_PLAIN,         /**< All other screens: a page, with tabs or a title, and the controls */
     LOOK_LIST,          /**< A list of games, with the selected one next to it */

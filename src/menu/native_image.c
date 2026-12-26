@@ -26,7 +26,7 @@ static uint32_t native_image_read_be32(const uint8_t *p) {
         | (uint32_t)p[3];
 }
 
-static void native_image_set_last_error(native_image_error_t err) {
+void native_image_set_last_error(native_image_error_t err) {
     g_native_image_last_error = err;
 }
 
@@ -89,8 +89,8 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
     return ok;
 }
 
-FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image) {
-    if (!path || !out_image) {
+FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height) {
+    if (!path) {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
         return NULL;
     }
@@ -123,9 +123,20 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
         || (header.width > NATIVE_IMAGE_MAX_DIM) || (header.height > NATIVE_IMAGE_MAX_DIM)
         || (max_width > 0 && (int)header.width > max_width)
         || (max_height > 0 && (int)header.height > max_height);
-    if (invalid) {
+    if (invalid || header.size != header.width * header.height * sizeof(uint16_t)) {
         fclose(f);
-        native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_HEADER);
+        native_image_set_last_error(invalid ? NATIVE_IMAGE_ERR_INVALID_HEADER : NATIVE_IMAGE_ERR_SIZE_MISMATCH);
+        return NULL;
+    }
+    *width = header.width;
+    *height = header.height;
+    return f;
+}
+
+FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image) {
+    int width, height;
+    FILE *f = native_image_open_header(path, max_width, max_height, &width, &height);
+    if (!f) {
         return NULL;
     }
 
@@ -136,16 +147,11 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
         return NULL;
     }
 
-    *image = surface_alloc(FMT_RGBA16, header.width, header.height);
-    size_t expected_size = (size_t)image->height * (size_t)image->stride;
-    if (!image->buffer || header.size != expected_size) {
-        native_image_error_t err = !image->buffer ? NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED : NATIVE_IMAGE_ERR_SIZE_MISMATCH;
-        if (image->buffer) {
-            surface_free(image);
-        }
+    *image = surface_alloc(FMT_RGBA16, width, height);
+    if (!image->buffer) {
         free(image);
         fclose(f);
-        native_image_set_last_error(err);
+        native_image_set_last_error(NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED);
         return NULL;
     }
 

@@ -29,6 +29,7 @@ static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
+static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
 static int tab_count, tab_selected;
@@ -68,12 +69,7 @@ const surface_t *look_image_get (int index) {
     return images[index].buffer ? &images[index] : NULL;
 }
 
-static void unload (void) {
-    // The old look has to be gone before the new one needs the memory.
-    rspq_wait();
-    look_text_free(true);
-    look_covers_free();
-    look_rows_free();
+static void free_images (void) {
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -81,12 +77,24 @@ static void unload (void) {
         sprites[i] = NULL;
         images[i] = (surface_t) { 0 };
     }
+}
+
+static void unload (void) {
+    // The old look has to be gone before the new one needs the memory.
+    rspq_wait();
+    look_text_free(true);
+    look_covers_free();
+    look_rows_free();
+    free_images();
     look_active = NULL;
 }
 
 /** sprite_load() stops the menu when the memory is full, so try it first. A look has to work without its pictures. */
 static void load_images (const look_t *look) {
     for (int i = 0; i < LOOK_IMAGES_MAX && look->images[i]; i++) {
+        if (sprites[i]) {
+            continue;
+        }
         char path[48];
         snprintf(path, sizeof(path), "rom:/%s.sprite", look->images[i]);
         FILE *file = fopen(path, "rb");
@@ -99,6 +107,35 @@ static void load_images (const look_t *look) {
             images[i] = sprite_get_pixels(sprites[i]);
         }
     }
+}
+
+bool look_make_room (void) {
+    if (room_made == 0) {
+        canvas_keep_background(false);      // Waits for the RSP
+        look_text_free(true);
+        look_covers_free();
+        look_rows_free();
+        room_made = 1;
+        return true;
+    }
+    if (room_made == 1 && look_active) {
+        rspq_wait();
+        free_images();
+        canvas_forget();
+        room_made = 2;
+        return true;
+    }
+    return false;
+}
+
+void look_made_room (void) {
+    if (room_made == 2 && look_active) {
+        load_images(look_active);
+    }
+    if (room_made > 0) {
+        canvas_keep_background(true);
+    }
+    room_made = 0;
 }
 
 bool look_use (int number, int theme) {
