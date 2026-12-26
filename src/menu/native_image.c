@@ -91,7 +91,7 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
     return ok;
 }
 
-FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height) {
+FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
     if (!path) {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
         return NULL;
@@ -132,12 +132,15 @@ FILE *native_image_open_header(const char *path, int max_width, int max_height, 
     }
     *width = header.width;
     *height = header.height;
+    if (async) {
+        async_file_open(async, f, path);
+    }
     return f;
 }
 
 FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **out_image, async_file_t *async) {
     int width, height;
-    FILE *f = native_image_open_header(path, max_width, max_height, &width, &height);
+    FILE *f = native_image_open_header(path, max_width, max_height, &width, &height, async);
     if (!f) {
         return NULL;
     }
@@ -158,9 +161,6 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
     }
 
     *out_image = image;
-    if (async) {
-        async_file_open(async, f, path);
-    }
     return f;
 }
 

@@ -33,8 +33,13 @@ typedef enum {
  */
 bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t size);
 
-/** @brief Open an image and check its header. Returns the unbuffered file at the first pixel, or NULL. */
-FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height);
+/**
+ * @brief Open an image and check its header.
+ *
+ * @param async As for native_image_open().
+ * @return The unbuffered file, positioned at the first pixel, or NULL.
+ */
+FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async);
 
 /**
  * @brief Open an image, check its header and allocate the surface.
