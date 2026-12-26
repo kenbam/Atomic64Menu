@@ -2604,6 +2604,7 @@ static void prepare_page (menu_t *menu) {
 
     const entry_t *entry = menu->browser.entry;
     if (entry != selected) {
+        view_load_rom_forget(menu);
         selected = entry;
         selected_at = ui_clock_ticks();
     }
