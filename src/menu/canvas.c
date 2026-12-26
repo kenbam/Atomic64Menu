@@ -8,15 +8,15 @@
 #include <string.h>
 
 #include "canvas.h"
+#include "line_layout.h"
 #include "remote.h"
+#include "text_batch.h"
 #include "utils/memory.h"
 
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (16)
-#define BATCH_CHARS_MAX     (1024)
-#define BATCH_KEYS_MAX      (256)
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
@@ -99,34 +99,8 @@ typedef struct {
     char text[];
 } line_t;
 
-/** Characters of lines that were noted down one after the other. They are drawn together. */
-static struct {
-    area_t clip;
-    area_t visible;
-    int count;
-    rdpq_paragraph_char_t chars[BATCH_CHARS_MAX];
-    int key_count;
-    struct {
-        uint32_t key;
-        int count;
-    } keys[BATCH_KEYS_MAX];
-} batch;
-
-/** Index of the texture and style of a character. Most characters have the same as the last one. */
-static int find_key (uint32_t sort_key, int last) {
-    uint32_t key = sort_key >> 8;       // The rest is a part of the position
-    if (last < batch.key_count && batch.keys[last].key == key) {
-        return last;
-    }
-    for (int i = 0; i < batch.key_count; i++) {
-        if (batch.keys[i].key == key) {
-            return i;
-        }
-    }
-    batch.keys[batch.key_count].key = key;
-    batch.keys[batch.key_count].count = 0;
-    return batch.key_count++;
-}
+static area_t batch_clip;       // Of the lines in the batch
+static area_t batch_visible;
 
 /** Draw what was recorded. Everything after this is drawn directly. */
 static void end_recording (void) {
@@ -152,76 +126,43 @@ static void check_recording (void) {
     }
 }
 
-/** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
 static void draw_batch (void) {
-    static rdpq_paragraph_t *sorted = NULL;
-    if (batch.count == 0) {
-        return;
+    if (text_batch_count() > 0) {
+        check_recording();
+        rdpq_set_scissor(batch_visible.x0, batch_visible.y0, batch_visible.x1, batch_visible.y1);
+        text_batch_draw();
     }
-    check_recording();
-    if (!sorted) {
-        sorted = calloc(1, sizeof(rdpq_paragraph_t) + ((BATCH_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t)));
-        assertf(sorted, "Out of memory");
-    }
-    // Outlines overlap, so the order has to be the same with any other lines in the batch.
-    int positions[BATCH_KEYS_MAX];
-    for (int i = 0; i < batch.key_count; i++) {
-        positions[i] = 0;
-        for (int j = 0; j < batch.key_count; j++) {
-            positions[i] += batch.keys[j].key < batch.keys[i].key ? batch.keys[j].count : 0;
-        }
-    }
-    for (int i = 0, key = 0; i < batch.count; i++) {
-        key = find_key(batch.chars[i].sort_key, key);
-        sorted->chars[positions[key]++] = batch.chars[i];
-    }
-    sorted->chars[batch.count] = (rdpq_paragraph_char_t) { 0 };
-    sorted->nchars = batch.count;
-    rdpq_set_scissor(batch.visible.x0, batch.visible.y0, batch.visible.x1, batch.visible.y1);
-    rdpq_paragraph_render(sorted, 0, 0);
-    batch.count = 0;
-    batch.key_count = 0;
 }
 
 static void draw_line (const void *arg, const area_t *part) {
     const line_t *it = arg;
-    rdpq_paragraph_builder_begin(&(rdpq_textparms_t) {
-        .style_id = it->style,
-        .width = it->width,
-        .height = 2 * fonts_get_line_height(),      // Only the first line gets used
-        .align = it->align,
-        .wrap = WRAP_ELLIPSES,
-        .disable_aa_fix = true,
-    }, FNT_DEFAULT, NULL);
-    rdpq_paragraph_builder_span(it->text, strlen(it->text));
-    if (it->note) {
-        const char *note = it->text + it->note;
-        rdpq_paragraph_builder_style(STL_GRAY);
-        rdpq_paragraph_builder_span("  ", 2);
-        rdpq_paragraph_builder_span(note, strlen(note));
+    const char *note = it->note ? it->text + it->note : NULL;
+    const line_layout_t *line = line_layout_get(it->align, it->width, it->text, note);
+    if (!line) {
+        draw_batch();
+        check_recording();
+        rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
+        rdpq_paragraph_t *paragraph = line_layout_build(it->style, it->align, it->width, it->text, note);
+        rdpq_paragraph_render(paragraph, it->x, it->y);
+        rdpq_paragraph_free(paragraph);
+        return;
     }
-    rdpq_paragraph_t *line = rdpq_paragraph_builder_end();
 
-    int count = line->nchars < BATCH_KEYS_MAX ? line->nchars : BATCH_KEYS_MAX;
-    if (memcmp(&batch.clip, &it->clip, sizeof(area_t)) != 0 || batch.count + count > BATCH_CHARS_MAX || batch.key_count + count > BATCH_KEYS_MAX) {
+    if (line->count == 0) {
+        return;
+    }
+    if (text_batch_count() > 0 && memcmp(&batch_clip, &it->clip, sizeof(area_t)) != 0) {
         draw_batch();
     }
-    if (batch.count == 0) {
-        batch.clip = it->clip;
-        batch.visible = *part;
+    if (!text_batch_add(line, it->x, it->y, it->style)) {
+        draw_batch();
+        text_batch_add(line, it->x, it->y, it->style);
     }
-    batch.visible = area_join(&batch.visible, part);
-    int x = it->x + lroundf(line->x0);
-    int y = it->y + lroundf(line->y0);
-    for (int i = 0, key = 0; i < count; i++) {
-        rdpq_paragraph_char_t c = line->chars[i];
-        c.x += x;
-        c.y += y;
-        key = find_key(c.sort_key, key);
-        batch.keys[key].count++;
-        batch.chars[batch.count++] = c;
+    if (text_batch_count() == line->count) {
+        batch_clip = it->clip;
+        batch_visible = *part;
     }
-    rdpq_paragraph_free(line);
+    batch_visible = area_join(&batch_visible, part);
 }
 
 static void run (const command_t *command, const area_t *area, const area_t *part) {

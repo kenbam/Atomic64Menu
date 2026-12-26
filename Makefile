@@ -85,6 +85,7 @@ SRCS = \
 	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_roll.c \
+	menu/line_layout.c \
 	menu/manual_pages.c \
 	menu/menu.c \
 	menu/browser_entry.c \
@@ -119,6 +120,7 @@ SRCS = \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
+	menu/text_batch.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
 	menu/pak_file_name.c \
