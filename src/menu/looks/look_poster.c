@@ -610,6 +610,7 @@ static void shelves (const look_shelf_t *shelves, int count, int first, int sele
 /* The grid: covers in their own size on the color of the selected one, which comes out. */
 
 #define GRID_TILES      (12)
+#define STEP_WAIT       (0.2f)
 
 static void draw_grid_cover (const look_grid_tile_t *tile, float x, float bottom, float out) {
     const surface_t *cover = tile->image;
@@ -672,6 +673,24 @@ static void color_from_tile (const look_grid_tile_t *tile, float shown_for) {
     want_color(color, is_known && (image || !tile->is_loading || shown_for > 0.4f));
 }
 
+/** A button is held: the covers stay in their places, because several moving at once take too long. */
+static bool is_scrolling (const look_grid_tile_t *tile) {
+    static int index = -1;
+    static float still_for;
+    static bool is_fast;
+    if (tile->is_selected) {
+        still_for += look_dt;
+        if (index != tile->index) {
+            is_fast = still_for < STEP_WAIT;
+            index = tile->index;
+            still_for = 0.0f;
+        } else if (still_for >= STEP_WAIT) {
+            is_fast = false;
+        }
+    }
+    return is_fast;
+}
+
 static void grid_tile (const look_grid_tile_t *tile, bool over) {
     static const type_t label = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true);
     static const type_t kind = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_RIGHT);
@@ -683,7 +702,11 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         place->shown_for = 0.0f;
         place->out = (spring_t) { .started = true };
     }
-    look_step(&place->out, tile->is_selected, 900, 58);
+    if (is_scrolling(tile)) {
+        place->out = (spring_t) { .started = true };
+    } else {
+        look_step(&place->out, tile->is_selected, 900, 58);
+    }
     float out = fmaxf(0.0f, place->out.value);
 
     const int width = COVER_PACK_WIDTH, height = COVER_PACK_HEIGHT, label_height = 22;
