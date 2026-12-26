@@ -3,7 +3,7 @@
 
 Writes CARD/menu/library.idx, which the Discover tab and "More like this" read.
 Run it again after adding games, or changing metadata or playlists. Files in an OVERLAY folder win over those on the card.
-Playlists in the folders Custom, Fun, History and Ranked say which games are worth suggesting.
+Playlists in the folders Playlists, Custom, Fun, History and Ranked say which games are worth suggesting.
 With -o FILE the index goes to FILE, and the card is only read.
 """
 import argparse
@@ -27,7 +27,7 @@ NONE = 0xFFFF
 MENU_FILES = ('sc64menu.n64', 'n64flashcartmenu.n64')
 DISKS = ('.ndd', '.d64')
 DISK_CODE_OFFSET = 0x43670
-CURATED = ('custom', 'fun', 'history', 'ranked')    # Other playlists list everything of a kind
+CURATED = ('playlists', 'custom', 'fun', 'history', 'ranked')    # Other playlists list everything of a kind
 HACKS = ('aftermarket', 'hacks', 'homebrew')        # These share the game code of another game
 VAGUE = {'Driving', 'General', 'Miscellaneous', 'Traditional', 'Individual', 'Team', 'Alternative', '2D', '3D', 'Sim', 'Other'}
 SERIES_SCORE, LIST_SCORE, PLAYERS_SCORE, DEVELOPER_SCORE, SIMILAR_MINIMUM = 12, 0.4, 1, 1, 3
@@ -140,7 +140,7 @@ def find_versions(games):
 
 
 def read_playlists(card):
-    """Returns the paths in each playlist of the curated folders."""
+    """Returns the keys of the paths and the game codes in each playlist of the curated folders."""
     names = {}
     for root in card.roots:
         for folder in sorted(os.listdir(root)):
@@ -153,7 +153,9 @@ def read_playlists(card):
     for name, path in names.items():
         with open(path, encoding='utf-8-sig', errors='replace') as f:
             lines = [line.strip().replace('\\', '/') for line in f]
-        lists[name] = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
+        keys = {key(re.sub(r'^\w+:', '', line).lstrip('/')) for line in lines if line and line[0] != '#'}
+        codes = [re.match(r'#SC64_GAME=((?:\w{4},)*\w{4})(?!\S)', line, re.I) for line in lines]
+        lists[name] = keys, {code[:3].upper() for match in codes if match for code in match[1].split(',')}
     return lists
 
 
@@ -213,7 +215,8 @@ def build(card_root, overlays):
     versions_of = {id(game): versions for versions in find_versions(games) for game in versions}
 
     by_key = {key(game.path): game for game in games}
-    for name, paths in read_playlists(card).items():
+    for name, (paths, codes) in read_playlists(card).items():
+        paths = paths | {key(game.path) for game in games if game.code[:3] in codes and not game.hack and not game.disk}
         for path in paths & by_key.keys():
             for version in versions_of[id(by_key[path])]:
                 version.lists.add(name)

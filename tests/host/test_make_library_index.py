@@ -62,6 +62,7 @@ with tempfile.TemporaryDirectory() as root:
     write(f'{card}/menu/metadata/N/P/Z/metadata.ini', META.format('Puzzle', '', 'Puzzle', '1-2', 'Rare', ''))
     write(f'{card}/menu/metadata/N/T/X/J/metadata.ini', META.format('Text', '', 'Puzzle', '1', '', ''))
     write(f'{card}/Fun/Best.m3u', '\ufeff# best\nsd:/eu/karting (Europe).n64\n#EXT\n/USA/Puzzle.z64\r\nsd:/gone.z64\n')
+    write(f'{card}/Playlists/Codes.m3u', '#SC64_VIEW=GRID\n#SC64_GAME=NXXE,NK2P Kart 2\n#SC64_GAME=NTX Not a code\n')
     write(f'{card}/Genres/All.m3u', 'sd:/USA/Kart 2.z64\n')
 
     games = read(tool.write_index(*tool.build(card, [overlay])))
@@ -73,7 +74,7 @@ with tempfile.TemporaryDirectory() as root:
     assert europe['best'] == kart['index'] == kart['best'] and europe['check_code'] == 2
     assert hack['best'] == hack['index'] and hack['title'] == 'Kart Hack' and hack['players'] == (1, 4)
     # Games in a good playlist are suggested more, whatever version it lists. Japanese ones and unknown files are not.
-    assert kart['suggest'] > games['USA/Kart 2.z64']['suggest'] > 0
+    assert kart['suggest'] == games['USA/Kart 2.z64']['suggest'] == games['USA/Puzzle.z64']['suggest'] > 4
     assert games['JP/Text (Japan).z64']['suggest'] == games['short.z64']['suggest'] == games['Disk (Japan).ndd']['suggest'] == 0
     assert games['Disk (Japan).ndd']['disk'] == 1 and games['Disk (Japan).ndd']['code'] == b'DMPJ'
     assert games['USA/Kart 2.z64']['index'] in kart['similar'] and europe['similar'] == kart['similar']
