@@ -18,6 +18,7 @@
 #include "../folder_list.h"
 #include "../favorites.h"
 #include "../fonts.h"
+#include "../game_check.h"
 #include "../library_check.h"
 #include "../list_view.h"
 #include "../library_index.h"
@@ -2190,6 +2191,7 @@ static void delete_entry (menu_t *menu) {
     }
     disk_library_forget();
     library_check_set_missing(path_get(path));
+    game_check_forget();
 
     path_free(path);
 

@@ -2,19 +2,23 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../actions.h"
 #include "../bookkeeping.h"
 #include "../browser_grid.h"
 #include "../fonts.h"
+#include "../game_check.h"
 #include "../game_name.h"
 #include "../game_type.h"
 #include "../favorites.h"
 #include "../library_index.h"
 #include "../list_view.h"
 #include "../look.h"
+#include "../menu.h"
 #include "../playtime.h"
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../time_text.h"
+#include "../ui_clock.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -31,6 +35,7 @@ typedef struct {
     playtime_entry_t *playtime;     // NULL if the game was never played
     const char *path;
     int game;                       // In the library, or -1
+    int check;                      // For game_check_is_missing()
 } game_t;
 
 static tab_t tab = TAB_HISTORY;
@@ -42,8 +47,9 @@ static struct {
     char *path;
 } last_selected[TAB_COUNT];
 
-static bool open_selected = false;     // In the playtime list
-static bool confirm_remove = false;
+static bool open_selected = false;
+static enum { ASK_NOTHING, ASK_REMOVE, ASK_MISSING } question = ASK_NOTHING;
+static bool say_missing = false;
 
 
 static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
@@ -93,6 +99,7 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
         .playtime = playtime,
         .path = path,
         .game = library_index_find(path, 0),
+        .check = game_check_add(path),
     };
 }
 
@@ -158,6 +165,10 @@ void view_history_select(const char *path) {
     }
 }
 
+void view_history_say_missing(void) {
+    say_missing = true;
+}
+
 static void open_emulated_game(menu_t *menu, const char *path) {
     path_free(menu->load.emulated_path);
     menu->load.emulated_path = path_create(path);
@@ -166,7 +177,16 @@ static void open_emulated_game(menu_t *menu, const char *path) {
     sound_play_effect(SFX_ENTER);
 }
 
-/** Finding a game that moved can take seconds, so this comes after drawing. */
+/** After searching for it: the game is gone, or the card can't be read. */
+static void ask_missing(menu_t *menu) {
+    if (file_is_missing(games[selected].path)) {
+        question = ASK_MISSING;
+        sound_play_effect(SFX_ERROR);
+    } else {
+        menu_show_error(menu, ERROR_TEXT_CARD_READ);
+    }
+}
+
 static void open_playtime_entry(menu_t *menu) {
     playtime_entry_t *entry = games[selected].playtime;
     if (game_type_is_disk(entry->path)) {
@@ -188,7 +208,7 @@ static void open_playtime_entry(menu_t *menu) {
         menu->next_mode = MENU_MODE_LOAD_ROM;
         sound_play_effect(SFX_ENTER);
     } else {
-        menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
+        ask_missing(menu);
     }
     games[selected].path = entry->path;
 }
@@ -206,8 +226,38 @@ static void open_item(menu_t *menu) {
     sound_play_effect(SFX_ENTER);
 }
 
-static void remove_favorite(menu_t *menu) {
-    bookkeeping_favorite_remove(&menu->bookkeeping, games[selected].item);
+/** Finding a game that moved can take seconds, so this comes after drawing. */
+static void open_game(menu_t *menu) {
+    const char *path = games[selected].path;
+    bool is_emulated = game_type_is_emulated(path);
+    if (!game_type_is_disk(path) && file_is_missing(path)) {
+        // Of the others, only a disk has its own search.
+        bool is_moved = false;
+        if (!is_emulated && tab != TAB_PLAYTIME) {
+            bookkeeping_item_t *item = &get_items(menu)[games[selected].item];
+            is_moved = view_load_rom_find_moved(menu, item);
+            games[selected].path = path_get(item->primary_path);
+        }
+        if (!is_moved && (tab != TAB_PLAYTIME || is_emulated)) {
+            ask_missing(menu);
+            return;
+        }
+    }
+    if (tab == TAB_PLAYTIME) {
+        open_playtime_entry(menu);
+    } else {
+        open_item(menu);
+    }
+}
+
+static void remove_game(menu_t *menu) {
+    if (tab == TAB_FAVORITES) {
+        bookkeeping_favorite_remove(&menu->bookkeeping, games[selected].item);
+    } else if (tab == TAB_HISTORY) {
+        bookkeeping_history_remove(&menu->bookkeeping, games[selected].item);
+    } else {
+        playtime_remove(&menu->playtime, games[selected].playtime);
+    }
     load_games(menu);
     if (selected >= game_count) {
         selected = game_count - 1;
@@ -236,13 +286,15 @@ static void process(menu_t *menu) {
         return;
     }
 
-    if (confirm_remove) {
-        if (menu->actions.enter || menu->actions.back) {
-            confirm_remove = false;
-            sound_play_effect(menu->actions.enter ? SFX_ENTER : SFX_EXIT);
+    if (question != ASK_NOTHING) {
+        // A is harmless when the question comes as a surprise.
+        bool remove = question == ASK_REMOVE ? menu->actions.enter : menu->actions.options;
+        if (remove || menu->actions.enter || menu->actions.back) {
+            question = ASK_NOTHING;
+            sound_play_effect(remove ? SFX_ENTER : SFX_EXIT);
         }
-        if (menu->actions.enter) {
-            remove_favorite(menu);
+        if (remove) {
+            remove_game(menu);
         }
         return;
     }
@@ -266,11 +318,7 @@ static void process(menu_t *menu) {
             sound_play_effect(SFX_CURSOR);
         }
     } else if (menu->actions.enter && selected >= 0) {
-        if (tab == TAB_PLAYTIME) {
-            open_selected = true;
-        } else {
-            open_item(menu);
-        }
+        open_selected = true;
     } else if (menu->actions.back) {
         menu->next_mode = MENU_MODE_BROWSER;
         sound_play_effect(SFX_EXIT);
@@ -289,7 +337,7 @@ static void process(menu_t *menu) {
         list_view_toggle(menu);
         sound_play_effect(SFX_SETTING);
     } else if (tab == TAB_FAVORITES && menu->actions.options && selected >= 0) {
-        confirm_remove = true;
+        question = ASK_REMOVE;
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.options && selected >= 0) {
         favorites_toggle(menu, games[selected].path);
@@ -317,6 +365,14 @@ static void get_row(void *arg, int index, list_row_t *row) {
         row->bar = (float)game->playtime->total_seconds / (float)games[0].playtime->total_seconds;
     } else if (game->playtime) {
         time_text_days_ago(game->playtime->last_played, menu->current_time, row->detail, sizeof(row->detail));
+    }
+    if (game_check_is_missing(game->check)) {
+        row->style = row->detail_style = STL_GRAY;
+        if (tab == TAB_PLAYTIME) {
+            strcpy(row->note, "Not found");
+        } else {
+            strcpy(row->detail, "Not found");
+        }
     }
 }
 
@@ -364,10 +420,19 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_actions_bar_clock_draw(menu->current_time);
     start_menu_draw();
 
-    if (confirm_remove) {
+    if (question != ASK_NOTHING) {
         char title[GAME_NAME_LENGTH];
         get_title(&games[selected], title, sizeof(title));
-        ui_components_messagebox_draw("Remove %s from the favorites?\n\nA: Remove   B: Cancel", title);
+        if (question == ASK_REMOVE) {
+            ui_components_messagebox_draw("Remove %s from the favorites?\n\nA: Remove   B: Cancel", title);
+        } else if (tab == TAB_PLAYTIME) {
+            char total[24];
+            time_text_duration(games[selected].playtime->total_seconds, total, sizeof(total));
+            ui_components_messagebox_draw("%s is no longer on the SD card.\n\nCopy it to the card to play it. "
+                "Removing it here also deletes its playtime, %s.\n\nA: OK   R: Remove", title, total);
+        } else {
+            ui_components_messagebox_draw("%s is no longer on the SD card.\n\nCopy it to the card to play it.\n\nA: OK   R: Remove from this list", title);
+        }
     }
 
     canvas_show();
@@ -375,10 +440,21 @@ static void draw(menu_t *menu, surface_t *display) {
 
 static void init(menu_t *menu, tab_t new_tab) {
     tab = new_tab;
-    confirm_remove = false;
     open_selected = false;
     load_games(menu);
     restore_selection();
+    question = say_missing && selected >= 0 ? ASK_MISSING : ASK_NOTHING;
+    say_missing = false;
+}
+
+/** While the player does nothing. */
+static void check_games(menu_t *menu) {
+    static uint32_t busy_at = 0;
+    if (actions_any(menu)) {
+        busy_at = ui_clock_ticks();
+    } else if (ui_clock_ticks() - busy_at >= PREPARE_PAGE_TICKS && !ui_components_background_is_busy() && menu_frame_has_time()) {
+        game_check_poll();
+    }
 }
 
 static void show(menu_t *menu, surface_t *display) {
@@ -390,10 +466,12 @@ static void show(menu_t *menu, surface_t *display) {
     draw(menu, display);
     if (open_selected) {
         open_selected = false;
-        open_playtime_entry(menu);
+        open_game(menu);
+    } else if (menu->next_mode == menu->mode) {
+        check_games(menu);
     }
 
-    bool is_rom = selected >= 0 && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
+    bool is_rom = selected >= 0 && !game_check_is_missing(games[selected].check) && !game_type_is_disk(games[selected].path) && !game_type_is_emulated(games[selected].path);
     view_load_rom_prepare_selected(menu, is_rom && !grid_busy ? games[selected].path : NULL);
 
     if (menu->next_mode != menu->mode) {

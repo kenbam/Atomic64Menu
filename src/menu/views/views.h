@@ -286,6 +286,9 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  */
 void view_load_rom_prepare_selected(menu_t *menu, const char *path);
 
+/** @brief Look for a game of the history or the favorites that was moved. Can take seconds. Returns false if it is gone. */
+bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item);
+
 /**
  * @brief Write what a button starts, such as "Play with mod and 1 cheat".
  *
@@ -420,6 +423,9 @@ bool view_browser_is_grid(menu_t *menu);
 
 /** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
 void view_history_select(const char *path);
+
+/** @brief When one of these lists opens next, say that the selected game is gone from the card. */
+void view_history_say_missing(void);
 
 void view_playtime_init(menu_t *menu);
 

@@ -295,7 +295,7 @@ static bool resolve_manual_directory_for_current_rom (menu_t *menu, path_t **out
     return true;
 }
 
-static bool resolve_bookkeeping_rom_path(menu_t *menu, bookkeeping_item_t *item) {
+bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item) {
     if (!menu || !item) {
         return false;
     }
@@ -2141,12 +2141,12 @@ void view_load_rom_init (menu_t *menu) {
         if(menu->load.load_history_id != -1) {
             path_free(menu->load.rom_path);
             bookkeeping_item_t *item = &menu->bookkeeping.history_items[menu->load.load_history_id];
-            resolve_bookkeeping_rom_path(menu, item);
+            view_load_rom_find_moved(menu, item);
             menu->load.rom_path = item->primary_path ? path_clone(item->primary_path) : NULL;
         } else if(menu->load.load_favorite_id != -1) {
             path_free(menu->load.rom_path);
             bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[menu->load.load_favorite_id];
-            resolve_bookkeeping_rom_path(menu, item);
+            view_load_rom_find_moved(menu, item);
             menu->load.rom_path = item->primary_path ? path_clone(item->primary_path) : NULL;
         } else if(menu->load.rom_path && path_has_value(menu->load.rom_path)) {
             // rom_path pre-set by caller (e.g. playtime view) — use it as-is.
