@@ -79,6 +79,18 @@ the "cartridge save memory".
         └── b_rom_whatever.sav
 ```
 
+### Older saves
+Each time a game starts, the menu keeps a copy of its save file if it changed, up to 8 for each game. To go back to one, open the game,
+press `R`, and choose **Older saves**. The save you have now is copied first, so you can undo it.
+
+This works for N64 games and for the emulators that save to the card. It does not cover 64DD disks, Controller Paks, or save states.
+
+The copies are in `/menu/save_history`, one folder for each game, with names such as `007 2026-12-25 2001 K3F9ZQ.sav`: a number that
+goes up, the date and time, and a checksum. They are normal save files, so you can also copy one from a PC. The menu does not offer a renamed copy.
+A game keeps its copies when you move it to another folder. When you rename it, it starts with none, and the old ones stay on the card.
+
+If a save has the wrong size or can't be read, the menu makes no copy of it. Putting an older save back then renames the bad file to `<name>.sav.bak`.
+
 ### Transferring saves from an ED64
 If you are transferring a file from a different flashcart, such as the ED64, you must change the file extension to `sav`. 
 For example, a save file called `Glover (USA).eep` should have its extension changed to `Glover (USA).sav` to work with N64FlashcartMenu.
