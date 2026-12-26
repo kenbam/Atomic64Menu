@@ -113,6 +113,15 @@ path_t *cart_load_get_save_path (menu_t *menu) {
  * @param progress Progress callback function.
  * @return cart_load_err_t Error code.
  */
+/** A mod can need another save type than the game. Its header then has the game code "ED", like homebrew. */
+static flashcart_save_type_t get_mod_save_type (const rom_info_t *rom_info, flashcart_save_type_t save_type) {
+    uint32_t id = io_read(0x1000003C);
+    if (rom_info->boot_override.save || (id >> 16) != (('E' << 8) | 'D')) {
+        return save_type;
+    }
+    return convert_save_type(rom_info_homebrew_save_type(id & 0xFF));
+}
+
 cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
@@ -128,6 +137,7 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
         if (err != ROM_MOD_OK) {
             return err == ROM_MOD_ERR_MISSING ? CART_LOAD_ERR_MOD_MISSING : CART_LOAD_ERR_MOD_FAIL;
         }
+        save_type = get_mod_save_type(&menu->load.rom_info, save_type);
     }
 
     if (menu->settings.use_saves_folder && save_type != FLASHCART_SAVE_TYPE_NONE && create_saves_subdirectory(menu->load.rom_path)) {

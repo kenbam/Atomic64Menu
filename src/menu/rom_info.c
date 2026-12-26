@@ -840,6 +840,18 @@ static rom_tv_type_t determine_tv_type (rom_destination_type_t rom_destination_c
         }
 }
 
+rom_save_type_t rom_info_homebrew_save_type (uint8_t version) {
+    switch (version >> 4) {
+        case 1: return SAVE_TYPE_EEPROM_4KBIT;
+        case 2: return SAVE_TYPE_EEPROM_16KBIT;
+        case 3: return SAVE_TYPE_SRAM_256KBIT;
+        case 4: return SAVE_TYPE_SRAM_BANKED;
+        case 5: return SAVE_TYPE_FLASHRAM_1MBIT;
+        case 6: return SAVE_TYPE_SRAM_1MBIT;
+        default: return SAVE_TYPE_NONE;
+    }
+}
+
 static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info_t *rom_info) {
     rom_info->cic_type = detect_cic_type(rom_header->ipl3);
 
@@ -847,16 +859,7 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
         if (rom_header->version & (1 << 0)) {
             match->data.feat |= FEAT_RTC;
         }
-        switch ((rom_header->version & 0xF0) >> 4) {
-            case 0: match->data.save = SAVE_TYPE_NONE; break;
-            case 1: match->data.save = SAVE_TYPE_EEPROM_4KBIT; break;
-            case 2: match->data.save = SAVE_TYPE_EEPROM_16KBIT; break;
-            case 3: match->data.save = SAVE_TYPE_SRAM_256KBIT; break;
-            case 4: match->data.save = SAVE_TYPE_SRAM_BANKED; break;
-            case 5: match->data.save = SAVE_TYPE_FLASHRAM_1MBIT; break;
-            case 6: match->data.save = SAVE_TYPE_SRAM_1MBIT; break;
-            default: match->data.save = SAVE_TYPE_NONE; break;
-        }
+        match->data.save = rom_info_homebrew_save_type(rom_header->version);
     }
 
     rom_info->clock_rate = (rom_header->clock_rate == CLOCK_RATE_DEFAULT) ? 62.5f : (rom_header->clock_rate & ~(CLOCK_RATE_DEFAULT)) / 1000000.0f;

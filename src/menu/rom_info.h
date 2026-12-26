@@ -359,6 +359,9 @@ rom_err_t rom_config_override_cic_type(path_t *path, rom_info_t *rom_info, rom_c
  */
 rom_save_type_t rom_info_get_save_type(rom_info_t *rom_info);
 
+/** @brief Save type from the version byte of a header with the game code "ED", which homebrew and some mods use. */
+rom_save_type_t rom_info_homebrew_save_type(uint8_t version);
+
 /**
  * @brief Override the save type for the ROM.
  * 
