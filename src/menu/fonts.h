@@ -89,8 +89,9 @@ rdpq_paragraph_t *fonts_end(void);
  * @brief For pages of a look that are bright: use these styles in place of the normal ones.
  *
  * @param styles One for each of the FONTS_PAGE_STYLES normal styles, all of them above STL_GRAY, or NULL to stop.
+ * @return What it was before.
  */
-void fonts_set_page_styles(const uint8_t *styles);
+const uint8_t *fonts_set_page_styles(const uint8_t *styles);
 
 /** @brief The style to use for text that is noted down now. */
 int fonts_page_style(int style);
