@@ -28,6 +28,7 @@
 #include "menu.h"
 #include "mp3_player.h"
 #include "heartbeat.h"
+#include "pad.h"
 #include "perf_trace.h"
 #include "remote.h"
 #include "playtime.h"
@@ -286,6 +287,7 @@ static void menu_deinit (menu_t *menu) {
     rspq_close();
     rtc_close();
     timer_close();
+    pad_close();
     joypad_close();
 
     flashcart_deinit();

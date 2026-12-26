@@ -20,7 +20,7 @@ built from latest commit on main branch.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. When one game is left, it is selected and `A` opens it.
 	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`. It works without an Expansion Pak too, with coarser covers.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
@@ -33,6 +33,7 @@ built from latest commit on main branch.
 	- Games go in the favorites from every list, with `R`.
 
 - **Settings and menus**
+	- A short press counts even while the menu is busy.
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
 	- Dates and times look the same on every screen, like "Dec 5, 4:03 AM" and "1h 40m".
