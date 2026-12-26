@@ -21,7 +21,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
 #define DISCOVER_Y      (368)       // The black part of Discover
-#define HEAD_Y          (48)        // Plain screens are black below this
+#define HEAD_Y          (46)        // Plain screens are black below this
 #define STRIP_Y         (20)        // Above pages without a title
 #define EDGE_LEAN       (104)       // The black side starts further left at the footer than at the top
 #define EDGE_LIST       (508)
@@ -311,7 +311,7 @@ static void row (look_row_t *r) {
     if (r->selected) {
         // The name and the time always fit in it.
         float h = fmaxf(34, r->h);
-        bar(look_area(-20, middle - (h / 2), r->x + r->w + 28 - (18 * fmaxf(0.0f, 1.0f - r->out)), h), 10, false, on);
+        bar(look_area(-20, middle - (h / 2), r->x + r->w + 28 - (8 * fmaxf(0.0f, 1.0f - r->out)), h), 10, false, on);
         r->detail_color = ON_BAR;
         r->ground = on;
     } else if (r->bar > 0) {
@@ -416,7 +416,7 @@ static void draw_behind (const char *text) {
 
 static void head (const char *text) {
     look_rect((area_t) { 0, STRIP_Y, 640, HEAD_Y }, ground);
-    slab(0, HEAD_Y, 640, HEAD_Y, 640, HEAD_Y, 0, HEAD_Y + 4, ground);
+    slab(0, HEAD_Y, 640, HEAD_Y, 640, HEAD_Y, 0, HEAD_Y + 2, ground);
     draw_behind(text);
     const float x = VISIBLE_AREA_X0 + 4, width = VISIBLE_AREA_WIDTH - 8;
     const poster_block_t *block = poster_lay_out(text, width, 20, 20);
