@@ -10,6 +10,7 @@ import concurrent.futures
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,8 @@ import zlib
 from library_test import make_card
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# RIG_RUN can name another command with the same arguments, one that uses another computer for example
+RUN = shlex.split(os.environ.get('RIG_RUN', '')) or ['bash', os.path.join(HERE, 'run.sh')]
 WIDTH, HEIGHT, COLUMNS = 320, 240, 6
 MENU = ['draw 0', 'wait 300', 'press A 4 120', 'press A 4 1']
 
@@ -54,9 +57,8 @@ def run(folder, options, rom, name, steps, panel):
     with open(script, 'w') as f:
         f.write('\n'.join(step for step in MENU + steps + ['quit'] if not (options.draw and step == 'draw 0')))
     environment = dict(os.environ, RIG_TIMEOUT='600', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
-    subprocess.run(['bash', os.path.join(HERE, 'run.sh'), options.menu, image, script, out, 'RIG_REAL_MEMSIZE=1',
-                    'RIG_SD_READ_US=1', 'RIG_SD_READ_SECTOR_NS=0'], env=environment, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL)
+    subprocess.run([*RUN, options.menu, image, script, out, 'RIG_REAL_MEMSIZE=1', 'RIG_SD_READ_US=1',
+                    'RIG_SD_READ_SECTOR_NS=0'], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os.remove(image)
     with open(os.path.join(out, 'events.log'), errors='replace') as f:
         return f.read()
