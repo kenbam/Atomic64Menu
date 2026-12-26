@@ -33,6 +33,7 @@ N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs 
 SRCS = \
 	main.c \
 	boot/boot.c \
+	boot/cheat_engine.S \
 	boot/cheats.c \
 	boot/cic.c \
 	boot/reboot.S \

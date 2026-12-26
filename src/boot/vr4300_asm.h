@@ -10,42 +10,6 @@
 #include <stdint.h>
 
 /**
- * @brief VR4300 Instruction Structure
- * 
- * This structure represents a VR4300 instruction, which can be of different types (R-type, I-type, J-type, etc.).
- */
-typedef union {
-    uint32_t raw; /**< Raw 32-bit instruction */
-
-    struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t rs : 5;    /**< Source register */
-        uint32_t rt : 5;    /**< Target register */
-        uint32_t imm : 16; /**< Immediate value */
-    } i_type; /**< I-type instruction format */
-
-    struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t target : 26; /**< Target Address field */
-    } j_type; /**< J-type instruction format */
-
-    struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t rs : 5;    /**< Source register */
-        uint32_t rt : 5;    /**< Target register */
-        uint32_t rd : 5;    /**< Destination register */
-        uint32_t sa : 5;    /**< Shift amount */
-        uint32_t funct : 6; /**< Function field */
-    } r_type; /**< Alternate R-type instruction format */
-
-    struct {
-        uint32_t op : 6;    /**< Opcode field */
-        uint32_t co : 1;    /**< Coprocessor operation bit */
-        uint32_t funct : 25; /**< Function field */
-    } c_type; /**< C-type instruction format */
-} vr4300_instruction_t;
-
-/**
  * @brief VR4300 Opcode Enumeration
  * 
  * Enumeration for different opcodes used in VR4300 instructions.
@@ -375,39 +339,26 @@ typedef enum {
     __C0_FUNCT_RESERVED_63,
 } vr4300_c0_funct;
 
+#define __ASM_OP(o) ((uint32_t)(o) << 26)
 #define __ASM_I_INST(o, s, t, i) \
-    (((vr4300_instruction_t){.i_type = {.op = (o), .rs = (s), .rt = (t), .imm = (i)&0xFFFF}}).raw)
-#define __ASM_J_INST(o, t) (((vr4300_instruction_t){.j_type = {.op = (o), .target = (t)&0x3FFFFFF}}).raw)
+    (__ASM_OP(o) | ((uint32_t)(s) << 21) | ((uint32_t)(t) << 16) | ((uint32_t)(i) & 0xFFFF))
+#define __ASM_J_INST(o, t) (__ASM_OP(o) | ((uint32_t)(t) & 0x3FFFFFF))
 #define __ASM_R_INST(o, s, t, d, a, f) \
-    (((vr4300_instruction_t){.r_type = {.op = (o), .rs = (s), .rt = (t), .rd = (d), .sa = (a), .funct = (f)}}).raw)
-#define __ASM_C_INST(o, c, f) (((vr4300_instruction_t){.c_type = {.op = (o), .co = (c), .funct = (f)}}).raw)
+    (__ASM_OP(o) | ((uint32_t)(s) << 21) | ((uint32_t)(t) << 16) | ((uint32_t)(d) << 11) | ((uint32_t)(a) << 6) | (uint32_t)(f))
 
 #define A_OFFSET(a) ((int16_t)((a)&0xFFFF))
 #define A_BASE(a) ((uint16_t)((((a) >> 16) & 0xFFFF) + (A_OFFSET(a) < 0 ? 1 : 0)))
 
-#define I_ADDIU(rt, rs, immediate) __ASM_I_INST(OP_ADDIU, rs, rt, immediate)
-#define I_AND(rd, rs, rt) __ASM_R_INST(OP_SPECIAL, rs, rt, rd, 0, FUNCT_AND)
-#define I_ANDI(rt, rs, immediate) __ASM_I_INST(OP_ANDI, rs, rt, immediate)
 #define I_BEQ(rs, rt, offset) __ASM_I_INST(OP_BEQ, rs, rt, offset)
-#define I_BGTZ(rs, offset) __ASM_I_INST(OP_BGTZ, rs, 0, offset)
 #define I_BNE(rs, rt, offset) __ASM_I_INST(OP_BNE, rs, rt, offset)
-#define I_BNEL(rs, rt, offset) __ASM_I_INST(OP_BNEL, rs, rt, offset)
-#define I_CACHE(op, offset, base) __ASM_I_INST(OP_CACHE, base, op, offset)
-#define I_ERET() __ASM_C_INST(OP_COP0, 1, C0_FUNCT_ERET)
-#define I_J(target) __ASM_J_INST(OP_J, (target >> 2))
+#define I_J(target) __ASM_J_INST(OP_J, ((target) >> 2))
 #define I_JR(rs) __ASM_R_INST(OP_SPECIAL, rs, REG_ZERO, REG_ZERO, 0, FUNCT_JR)
 #define I_LBU(rt, offset, base) __ASM_I_INST(OP_LBU, base, rt, offset)
 #define I_LHU(rt, offset, base) __ASM_I_INST(OP_LHU, base, rt, offset)
 #define I_LUI(rt, immediate) __ASM_I_INST(OP_LUI, 0, rt, immediate)
-#define I_LW(rt, offset, base) __ASM_I_INST(OP_LW, base, rt, offset)
-#define I_MFC0(rt, rd) __ASM_R_INST(OP_COP0, COPZ_RS_MF, rt, rd, 0, 0)
-#define I_MTC0(rt, rd) __ASM_R_INST(OP_COP0, COPZ_RS_MT, rt, rd, 0, 0)
 #define I_NOP() __ASM_R_INST(OP_SPECIAL, REG_ZERO, REG_ZERO, REG_ZERO, 0, FUNCT_SSL)
-#define I_OR(rd, rs, rt) __ASM_R_INST(OP_SPECIAL, rs, rt, rd, 0, FUNCT_OR)
 #define I_ORI(rt, rs, immediate) __ASM_I_INST(OP_ORI, rs, rt, immediate)
 #define I_SB(rt, offset, base) __ASM_I_INST(OP_SB, base, rt, offset)
 #define I_SH(rt, offset, base) __ASM_I_INST(OP_SH, base, rt, offset)
-#define I_SRL(rd, rt, sa) __ASM_R_INST(OP_SPECIAL, 0, rt, rd, sa, FUNCT_SRL)
-#define I_SW(rt, offset, base) __ASM_I_INST(OP_SW, base, rt, offset)
 
 #endif /* VR4300_ASM_H__ */
