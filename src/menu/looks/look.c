@@ -64,16 +64,14 @@ const surface_t *look_image_get (int index) {
     return images[index].buffer ? &images[index] : NULL;
 }
 
-static void free_sprite (void *sprite) {
-    sprite_free(sprite);
-}
-
 static void unload (void) {
+    // The old look has to be gone before the new one needs the memory.
+    rspq_wait();
     look_text_free(true);
     look_covers_free();
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
-            canvas_call_deferred(free_sprite, sprites[i]);
+            sprite_free(sprites[i]);
         }
         sprites[i] = NULL;
         images[i] = (surface_t) { 0 };

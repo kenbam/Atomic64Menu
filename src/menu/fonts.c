@@ -243,10 +243,6 @@ static void measure (int font, float *ascent, float *height, int *pitch) {
     rdpq_paragraph_free(lines);
 }
 
-static void free_font (void *font) {
-    rdpq_font_free(font);
-}
-
 static size_t file_size (const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -266,9 +262,11 @@ static bool has_memory_for_font (const char *path) {
 }
 
 static void free_look_fonts (void) {
+    // The RSP can still be in a block of a font. This also makes it leave the memory of the block.
+    rspq_wait();
     for (int i = 0; i < look_font_count; i++) {
         rdpq_text_unregister_font(FNT_LOOK + i);
-        canvas_call_deferred(free_font, look_fonts[i]);
+        rdpq_font_free(look_fonts[i]);
     }
     look_font_count = 0;
 }
@@ -279,8 +277,6 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
     if (!files) {
         return true;
     }
-    // The old ones have to be gone before the new ones need the memory.
-    rspq_wait();
     assertf(count <= FONTS_LOOK_MAX, "Too many fonts");
     for (int i = 0; i < count; i++) {
         char path[48];
