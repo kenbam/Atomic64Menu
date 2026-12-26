@@ -273,8 +273,7 @@ void ui_components_set_theme(int theme_id) {
 }
 
 void ui_components_set_palette(const ui_theme_palette_t *palette) {
-    active_theme = *palette;
-    canvas_forget();
+    active_theme = *palette;        // The canvas sees new colors by itself
 }
 
 int ui_components_get_theme(void) {
