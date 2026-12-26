@@ -231,7 +231,7 @@ int main (void) {
                 assert(result != RES_OK || memcmp(buffer, card[sector + j], SECTOR) == 0);
             }
         }
-        uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer;
+        uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer + (count < 200 && rand() % 2 ? 8 : 0);
         DRESULT result = __wrap_disk_read(0, target, sector, count);
         assert((result == RES_OK) == readable(sector, count));
         assert(result != RES_OK || memcmp(target, card[sector], count * SECTOR) == 0);
