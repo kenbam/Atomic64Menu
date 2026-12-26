@@ -223,6 +223,7 @@ static void menu_deinit (menu_t *menu) {
     }
     view_browser_deinit(menu);
     path_free(menu->browser.picker_root);
+    path_free(menu->browser.picker_return_file);
     path_free(menu->browser.directory);
     free(menu);
 
@@ -301,7 +302,12 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             ui_clock_update();
             actions_update(menu);
+            bool was_asleep = screensaver_is_active();
             screensaver_update_state(menu);
+            if (was_asleep && !screensaver_is_active()) {
+                // The press only ends the screensaver.
+                memset(&menu->actions, 0, sizeof(menu->actions));
+            }
             screensaver_apply_fps_limit(menu);
 
             if (screensaver_is_active()) {
