@@ -20,6 +20,7 @@
 #include "launch_scene.h"
 #include "sound.h"
 #include "ui_components/constants.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define FRAME_MS        (24)        // Between two frames, for loading
@@ -33,6 +34,8 @@
 #define DISK_TITLE_Y    (424)       // Below the disk
 #define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
+#define DRAWING_BYTES   (640 * 1024)    // For the drawings of the console and the picture of the cartridge
+#define DRIVE_BYTES     (160 * 1024)    // For the drawings of the drive and the disk
 #define PICTURE_WIDTH   (256)
 #define PICTURE_HEIGHT  (184)
 
@@ -106,6 +109,11 @@ static void take_from_page (item_t *item, component_rect_t from) {
 }
 
 static bool begin (const char *name) {
+    // Without memory for a drawing, libdragon stops the menu.
+    if (!memory_is_free(disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES)) {
+        launch_scene_end();
+        return false;
+    }
     title = strdup(name);
     started = get_ticks_ms();
     last_frame = started - DISK_FRAME_MS;
