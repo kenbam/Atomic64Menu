@@ -357,6 +357,12 @@ static void scan_metadata_images(menu_t *menu) {
         path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
         path_push(path, game_code_path);
         found |= find_images_in(path_get(path));
+        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+            if (!(found & (1u << i))
+                && ui_components_boxart_find_packed(menu->storage_prefix, path_get(path), metadata_image_filename_cache[i], NULL) == FILE_FOUND) {
+                found |= 1u << i;
+            }
+        }
         path_free(path);
     }
     for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
@@ -1534,7 +1540,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(game_model_create(menu), art_area);
+        game_viewer_open(game_model_create(menu, true), art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {

@@ -17,7 +17,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **The page of a game**
 	- A description, players, year, trivia, how long you have played, and pictures of the box and the cartridge.
-	- `Z` picks up the box or the cartridge in 3D.
+	- `Z` picks up the box or the cartridge in 3D. The back and the sides of the box are scans, if you want the 170 MB on your card.
 	- The game loads while its page is open. The cartridge slides into an N64 while you wait for the rest.
 	- Scanned manuals, page by page.
 

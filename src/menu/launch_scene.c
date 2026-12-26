@@ -149,7 +149,7 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     disk_start = 1.0f;
     if (!take_from_viewer(&cartridge)) {
         set_camera();
-        cartridge.model = game_model_create(menu);
+        cartridge.model = game_model_create(menu, false);
         if (!cartridge.model) {
             launch_scene_end(false);
             return false;
@@ -188,7 +188,7 @@ bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_
         take_from_page(&disk, from);
     }
     if (has_cartridge) {
-        cartridge.model = game_model_create(menu);
+        cartridge.model = game_model_create(menu, false);
         if (!cartridge.model) {
             launch_scene_end(false);
             return false;

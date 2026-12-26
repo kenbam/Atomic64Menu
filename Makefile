@@ -77,6 +77,7 @@ SRCS = \
 	menu/disk_match.c \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
+	menu/box_pack.c \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \
