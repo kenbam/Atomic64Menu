@@ -203,6 +203,12 @@ void settings_poll (settings_t *settings, bool busy, bool now) {
     }
 }
 
+void settings_save_again (settings_t *settings) {
+    if (retry.pending) {
+        settings_save(settings);
+    }
+}
+
 bool settings_take_failure (void) {
     return save_retry_take_failure(&retry);
 }

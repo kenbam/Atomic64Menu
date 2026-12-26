@@ -264,6 +264,9 @@ static void menu_deinit (menu_t *menu) {
 
     menu_bgm_deinit();
 
+    // The last tries before the game starts
+    settings_save_again(&menu->settings);
+    bookkeeping_save_again(&menu->bookkeeping);
     playtime_save_if_dirty(&menu->playtime);
     playtime_free(&menu->playtime);
 

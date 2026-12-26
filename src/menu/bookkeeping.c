@@ -153,6 +153,12 @@ void bookkeeping_poll (bookkeeping_t *history) {
     }
 }
 
+void bookkeeping_save_again (bookkeeping_t *history) {
+    if (retry.pending) {
+        bookkeeping_save(history);
+    }
+}
+
 bool bookkeeping_take_failure (void) {
     return save_retry_take_failure(&retry);
 }

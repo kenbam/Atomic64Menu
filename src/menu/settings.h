@@ -161,6 +161,8 @@ void settings_save (settings_t *settings);
 void settings_save_soon (void);
 /** @brief Change a text. Without memory it stays as it was. */
 void settings_set_string (char **setting, const char *value);
+/** @brief Try a failed save again now. For the start of a game. */
+void settings_save_again (settings_t *settings);
 /** @brief Whether a change could not be saved, also not later. True once until a save works again. */
 bool settings_take_failure (void);
 /** @brief Do the save that settings_save_soon asked for when it is time: later while `busy`, right away if `now` is set */
