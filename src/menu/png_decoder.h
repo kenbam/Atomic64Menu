@@ -54,9 +54,9 @@ png_err_t png_decoder_start (char *path, int max_width, int max_height, png_call
 /**
  * @brief The same with memory for the image, in case there is no other piece that is large enough.
  *
- * @param spare Taken over by the decoder. The decoded image may use its memory. Can be empty.
+ * @param spare Stays with the caller and has to last as long as the image, which may be in it. Can be empty.
  */
-png_err_t png_decoder_start_with (char *path, int max_width, int max_height, surface_t spare, png_callback_t *callback, void *callback_data);
+png_err_t png_decoder_start_with (char *path, int max_width, int max_height, const surface_t *spare, png_callback_t *callback, void *callback_data);
 
 /**
  * @brief Start decoding a PNG already loaded into memory.
