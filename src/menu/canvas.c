@@ -20,7 +20,6 @@
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define RAW_SIZE            (24 * 1024) // For one frame. What doesn't fit is drawn by libdragon, which takes longer
-#define RAW_SIZE_LOOK       (8 * 1024)  // Only the background, since libdragon draws the text of a look
 #ifndef BLOCKS_MAX                      // Tests make it smaller
 #define BLOCKS_MAX          (32)        // For one frame
 #endif
@@ -50,7 +49,7 @@ typedef struct {
     rspq_block_t *blocks[BLOCKS_MAX];   // How it was drawn
     int block_count;
     void *raw;                          // Commands for the RDP that go with the blocks, NULL without memory for it
-    int raw_size, raw_used;
+    int raw_used;
 } content_t;
 
 static surface_t *target = NULL;        // Only while noting down
@@ -167,6 +166,7 @@ static struct {
     struct {
         uint32_t key;
         int count;
+        int glyph;              // Any of them
     } keys[BATCH_KEYS_MAX];
 } batch;
 
@@ -256,7 +256,7 @@ static void check_recording (void) {
 
 /** Room for commands that run after everything until now, NULL if libdragon has to draw. */
 static void *add_raw (int size) {
-    if (!drawing || !drawing->raw || drawing->raw_used + size > drawing->raw_size) {
+    if (!drawing || !drawing->raw || drawing->raw_used + size > RAW_SIZE) {
         return NULL;
     }
     end_recording();
@@ -276,7 +276,7 @@ static void add_sending (rspq_block_t *block, void *raw, int size, const area_t 
 
 /** Returns false if libdragon has to draw the batch. */
 static bool put_batch (void) {
-    void *raw = lines_need_libdragon ? NULL : add_raw(text_batch_count() * TEXT_BATCH_CHAR_BYTES);
+    void *raw = lines_need_libdragon ? NULL : add_raw(text_batch_count() * sizeof(text_command_t));
     if (!raw) {
         return false;
     }
@@ -291,10 +291,60 @@ static bool put_batch (void) {
     return count > 0;
 }
 
+/** Returns false if libdragon has to draw the characters. */
+static bool put_paragraphs (const int *order) {
+    text_command_t *raw = add_raw(batch.count * sizeof(text_command_t));
+    if (!raw) {
+        return false;
+    }
+    rspq_block_t *setups[batch.key_count];
+    text_command_t *next[batch.key_count];
+    const font_glyph_t *glyphs[batch.key_count];
+    text_command_t *end = raw;
+    for (int i = 0; i < batch.key_count; i++) {
+        int k = order[i];
+        uint32_t key = batch.keys[k].key;
+        setups[k] = text_commands_get_setup(key >> 16, (key >> 8) & 0xFF, key & 0xFF, batch.keys[k].glyph);
+        if (!setups[k]) {
+            return false;
+        }
+        glyphs[k] = fonts_get_glyphs(key >> 16);
+        next[k] = end;
+        end += batch.keys[k].count;
+    }
+    for (int i = 0, key = 0; i < batch.count; i++) {
+        const rdpq_paragraph_char_t *c = &batch.chars[i];
+        key = find_key(c->sort_key, key);
+        text_commands_put(next[key]++, &glyphs[key][c->glyph], c->x, c->y);
+    }
+    data_cache_hit_writeback(raw, batch.count * sizeof(text_command_t));
+    for (int i = 0; i < batch.key_count; i++) {
+        int k = order[i];
+        add_sending(setups[k], next[k] - batch.keys[k].count, batch.keys[k].count * sizeof(text_command_t), &batch.visible);
+    }
+    if (memory_is_short) {
+        send();
+    }
+    return true;
+}
+
 /** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
 static void draw_paragraphs (void) {
     static rdpq_paragraph_t *sorted = NULL;
     if (batch.count == 0) {
+        return;
+    }
+    // Outlines overlap, so the order has to be the same with any other lines in the batch.
+    int order[BATCH_KEYS_MAX];
+    for (int i = 0; i < batch.key_count; i++) {
+        int j = i;
+        for (; j > 0 && batch.keys[order[j - 1]].key > batch.keys[i].key; j--) {
+            order[j] = order[j - 1];
+        }
+        order[j] = i;
+    }
+    if (put_paragraphs(order)) {
+        batch.count = batch.key_count = 0;
         return;
     }
     check_recording();
@@ -302,13 +352,10 @@ static void draw_paragraphs (void) {
         sorted = calloc(1, sizeof(rdpq_paragraph_t) + ((BATCH_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t)));
         assertf(sorted, "Out of memory");
     }
-    // Outlines overlap, so the order has to be the same with any other lines in the batch.
     int positions[BATCH_KEYS_MAX];
-    for (int i = 0; i < batch.key_count; i++) {
-        positions[i] = 0;
-        for (int j = 0; j < batch.key_count; j++) {
-            positions[i] += batch.keys[j].key < batch.keys[i].key ? batch.keys[j].count : 0;
-        }
+    for (int i = 0, position = 0; i < batch.key_count; i++) {
+        positions[order[i]] = position;
+        position += batch.keys[order[i]].count;
     }
     for (int i = 0, key = 0; i < batch.count; i++) {
         key = find_key(batch.chars[i].sort_key, key);
@@ -353,6 +400,7 @@ static void batch_text (const rdpq_paragraph_t *line, int x, int y, const area_t
         c.y += y;
         key = find_key(c.sort_key, key);
         batch.keys[key].count++;
+        batch.keys[key].glyph = c.glyph;
         batch.chars[batch.count++] = c;
     }
 }
@@ -668,17 +716,11 @@ void canvas_show (void) {
         while (content->block_count > 0) {
             rspq_block_free(content->blocks[--content->block_count]);
         }
-        int raw_size = fonts_get_body() == FNT_DEFAULT ? RAW_SIZE : RAW_SIZE_LOOK;
-        if (content->raw_size != raw_size) {
-            free(content->raw);
-            content->raw = NULL;
-            content->raw_size = raw_size;
-        }
-        if (!content->raw && memory_is_free(raw_size + BLOCK_RESERVE)) {
-            content->raw = memalign(16, raw_size);
+        if (!content->raw && memory_is_free(RAW_SIZE + BLOCK_RESERVE)) {
+            content->raw = memalign(16, RAW_SIZE);
         }
         content->raw_used = 0;
-        text_batch_start_frame();
+        text_commands_start_frame();
         drawing = content;
         memory_is_short = false;
         draw_damage(&damage, has_background ? background_count : 0, count);
