@@ -24,7 +24,7 @@ built from latest commit on main branch.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
-	- Games for emulators are in the history and have a playtime. They also start from the favorites.
+	- Games for emulators are in the history and have a playtime. They also start from the favorites. An older menu drops them from the favorites and the history.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
@@ -54,7 +54,7 @@ built from latest commit on main branch.
 	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.
 	- The page of a game says which virtual pak it uses.
 	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
-	- New Controller Pak backups go to `menu/pak_backups`. The ones in `cpak_saves` stay there and are still in the list.
+	- New Controller Pak backups go to `menu/pak_backups`. The ones in `cpak_saves` stay there and are still in the list. Don't delete `menu` to install a new version, or the new ones are gone.
 	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
 
 - **Fixes**

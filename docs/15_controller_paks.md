@@ -19,7 +19,9 @@ The backup goes to `SD:/menu/pak_backups/`. Its name has the date and the first 
 
 Earlier versions of the menu kept backups in `SD:/cpak_saves/`. The list shows them too, and the menu leaves them where they are. You can move them to `SD:/menu/pak_backups/` on a computer.
 
-A whole backup replaces everything on the pak. A single save is added to what is there. You can also open `.pak`, `.mpk`, `.paknote` and `.mpkn` files in the file list.
+A whole backup replaces everything on the pak. A single save is added to what is there. You can also open `.pak`, `.mpk`, `.paknote` and `.mpkn` files in the file list. It hides `/menu`, so use `Restore from the SD card` for the backups there.
+
+Don't delete `SD:/menu` when you install a new version. Your backups, virtual paks, older saves, history and playtime are in it.
 
 Before the menu erases, deletes or replaces anything on a pak, it backs up the pak to the SD card. If that backup fails, the pak stays as it is. After writing, the menu reads the pak back to check it.
 

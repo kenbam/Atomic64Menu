@@ -57,7 +57,32 @@ static int compare_backups (const void *a, const void *b) {
     const backup_t *first = a;
     const backup_t *second = b;
     // The names start with the date, so this puts the newest first.
-    return first->is_note != second->is_note ? first->is_note - second->is_note : strcasecmp(second->name, first->name);
+    int order = first->is_note != second->is_note ? first->is_note - second->is_note : strcasecmp(second->name, first->name);
+    return order ? order : strcmp(second->folder, first->folder);
+}
+
+static size_t title_length (const char *name) {
+    const char *extension = strrchr(name, '.');
+    return extension ? (size_t)(extension - name) : strlen(name);
+}
+
+/** What tells two backups apart that look the same in the list: the folder, or the ending. NULL if there is no other. */
+static const char *get_difference (int index) {
+    const backup_t *backup = &backups[index];
+    size_t length = title_length(backup->name);
+    for (int i = index - 1; i <= index + 1; i += 2) {
+        if (i < 0 || i >= count || backups[i].is_note != backup->is_note) {
+            continue;
+        }
+        const char *other = backups[i].name;
+        if (strcasecmp(other, backup->name) == 0) {
+            return strstr(backup->folder, "cpak_saves") ? "in cpak_saves" : "in pak_backups";
+        }
+        if (title_length(other) == length && strncasecmp(other, backup->name, length) == 0) {
+            return backup->name + length;
+        }
+    }
+    return NULL;
 }
 
 /** What is in it, and the day. */
@@ -70,6 +95,11 @@ static void row (int index, char *left, size_t left_size, char *right, size_t ri
         strlcat(left, backup->is_note ? ", one save" : "", left_size);
     } else {
         snprintf(right, right_size, "%s", backup->is_note ? "one save" : "whole pak");
+    }
+    const char *difference = get_difference(index);
+    if (difference) {
+        strlcat(left, ", ", left_size);
+        strlcat(left, difference, left_size);
     }
 }
 
