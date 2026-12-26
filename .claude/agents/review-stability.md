@@ -37,6 +37,11 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Folders.** Whatever lists files leaves out names that start with `._`. macOS puts them on every card.
 - **Kept lists.** The browser keeps folders in memory (`browser_history.c`), the results of smart playlists (`smart_results_clear`), and the page of the
   selected game (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
-- **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
+- **Screensaver.** It starts over any screen and that screen stays in memory. A view that reads, copies, or asks before it deletes calls
+  `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.
+- **Going back.** What the Start menu opens returns to `menu->tab`, not to `MENU_MODE_BROWSER`.
+- **First view.** The menu can start on any tab, so a view can't rely on what `view_browser_init` loads.
+- **Settings.** What a setting changes outside `settings_t` is done in `menu_apply_settings`, for the start and for a reset. A preview in a context menu never changes the setting.
+  A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.
