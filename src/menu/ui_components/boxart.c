@@ -37,6 +37,7 @@
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
 #define SCAN_FREE_BYTES         (512 * 1024)    // With less, the 3D box stays with the small images
 #define READ_PART_SIZE          (BACKGROUND_READ_COPY_SIZE / 2)     // Larger reads than the background can take stop the menu
+#define CHECK_PART_SIZE         (20 * 1024)     // Per frame, takes less than 1 ms. A multiple of 16.
 #define DIRECTORY_CACHE_SIZE    (32)
 #define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
@@ -73,6 +74,7 @@ static bool native_reading = false;
 static uint32_t native_start = 0;           // Where the pixels are in the file
 static size_t native_done = 0;              // Bytes of the pixels that were read
 static box_pack_checksum_t native_checksum;  // Of a picture in the pack
+static size_t native_checked = 0;           // Bytes that are in it
 static bool native_failed = false;          // The card could not be read
 static int load_queue_count = 0;
 static bool decoding = false;   // The first component in the queue owns the PNG decoder
@@ -355,7 +357,7 @@ static void save_thumbnail (void) {
 static void close_native_file (void) {
     async_file_cancel(&native_async);
     native_reading = false;
-    native_done = 0;
+    native_done = native_checked = 0;
     fclose(native_file);
     native_file = NULL;
 }
@@ -403,18 +405,32 @@ static bool open_native_image (const component_boxart_t *b) {
     return native_file != NULL;
 }
 
+/** The pixels are in uncached memory, where reading every word from the memory takes much longer. */
+static void check_next_part (void) {
+    size_t size = MIN(native_done - native_checked, CHECK_PART_SIZE);
+    uint8_t *part = CachedAddr((uint8_t *)native_surface->buffer + native_checked);
+    data_cache_hit_invalidate(part, ALIGN(size, 16));    // The surface ends with a whole cache line
+    box_pack_add_to_checksum(&native_checksum, part, size);
+    native_checked += size;
+}
+
 static background_read_state_t read_native_image (const component_boxart_t *b) {
     size_t size = native_surface->height * native_surface->stride;
-    size_t part = MIN(size - native_done, READ_PART_SIZE);
-    native_reading = native_reading || async_file_read(&native_async, native_start + native_done,
-        (uint8_t *)native_surface->buffer + native_done, part);
-    background_read_state_t state = native_reading ? async_file_poll(&native_async) : BACKGROUND_READ_RUNNING;
-    if (state == BACKGROUND_READ_DONE && b->is_packed) {
-        box_pack_add_to_checksum(&native_checksum, (uint8_t *)native_surface->buffer + native_done, part);
+    if (b->is_packed && native_checked < native_done) {
+        check_next_part();
     }
-    if (state == BACKGROUND_READ_DONE && native_done + part < size) {
-        native_done += part;
-        native_reading = false;
+    background_read_state_t state = BACKGROUND_READ_DONE;
+    if (native_done < size) {
+        size_t part = MIN(size - native_done, READ_PART_SIZE);
+        native_reading = native_reading || async_file_read(&native_async, native_start + native_done,
+            (uint8_t *)native_surface->buffer + native_done, part);
+        state = native_reading ? async_file_poll(&native_async) : BACKGROUND_READ_RUNNING;
+        if (state == BACKGROUND_READ_DONE) {
+            native_done += part;
+            native_reading = false;
+        }
+    }
+    if (state == BACKGROUND_READ_DONE && (native_done < size || (b->is_packed && native_checked < size))) {
         return BACKGROUND_READ_RUNNING;
     }
     if (state != BACKGROUND_READ_RUNNING) {
