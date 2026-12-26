@@ -53,7 +53,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   `settings_save_soon`: writing them takes over 100 ms.
 - **Memory on 4 MB.** About 650 KB are free after the start. What is only kept to be faster checks `memory_is_free`
   and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
-  heap for each opened game splits the memory until no cover fits any more.
+  heap for each opened game splits the memory until no cover fits any more. Names and paths of a list go into
+  `name_blocks`. Nothing asks for a large piece "to be safe": 200 KB can be free in pieces of 27 KB.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.
