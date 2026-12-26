@@ -29,6 +29,7 @@
 #define TEXT_Y          (LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL)
 #define FACT_Y          (394)       // The last line
 #define FACT_CHARS      (108)       // Two lines
+#define FACT_LINE       (60)
 #define LINE_HEIGHT     (19)
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 
@@ -94,6 +95,7 @@ static void update_fact (void) {
     char text[FACT_LENGTH];
     forget_fact();
     if (back && facts_pick(facts, facts_turn++, 60.0f, FACT_CHARS, NULL, text)) {
+        facts_break_lines(text, FACT_LINE);
         char *escaped = ui_components_text_escape(text);
         const char *shown = escaped ? escaped : text;
         fact = fonts_build(&(rdpq_textparms_t) {

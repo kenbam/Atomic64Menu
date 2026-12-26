@@ -126,6 +126,45 @@ static bool read_line (const char *line, const char *end, const char *title, cha
     return !(title && names_game(fact, title));
 }
 
+/** Returns how many lines it takes, and breaks them if wanted. */
+static int wrap (char *fact, int longest, bool breaks) {
+    int lines = 1, length = 0;
+    char *space = NULL;
+    for (char *c = fact; *c; c++) {
+        length += (*c & 0xC0) != 0x80;      // Not for the rest of a character in UTF-8
+        if (*c == ' ') {
+            // Its own width doesn't matter at the end of a line.
+            bool fits = length - 1 <= longest;
+            space = fits || !space ? c : space;
+            if (fits) {
+                continue;
+            }
+        } else if (length <= longest) {
+            continue;
+        }
+        if (!space) {
+            continue;       // A word that is too long
+        }
+        if (breaks) {
+            *space = '\n';
+        }
+        lines++;
+        c = space;
+        space = NULL;
+        length = 0;
+    }
+    return lines;
+}
+
+void facts_break_lines (char *fact, int longest) {
+    int lines = wrap(fact, longest, false);
+    int width = strlen(fact) / lines / 2;
+    while (width < longest && wrap(fact, width, false) > lines) {
+        width++;
+    }
+    wrap(fact, width, true);
+}
+
 void facts_hide_marks (char *text) {
     for (char *line = text; line; line = strchr(line, '\n')) {
         line += *line == '\n';

@@ -38,6 +38,9 @@ float facts_get_seconds (const char *text);
  */
 bool facts_pick (const char *text, unsigned int turn, float seconds, size_t length, const char *title, char *fact);
 
+/** @brief Break a fact into as few lines as possible, all about as long, with a new line in place of a space. */
+void facts_break_lines (char *fact, int longest);
+
 /** @brief Make the lines of trivia.txt look alike, for the page that has all of them. */
 void facts_hide_marks (char *text);
 

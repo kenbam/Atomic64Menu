@@ -90,6 +90,36 @@ static void test_names(void) {
     assert(names_game(longest, longest) && !names_game("b", longest));
 }
 
+static void check_lines(const char *fact, int longest, const char *expected) {
+    char text[FACT_LENGTH];
+    strcpy(text, fact);
+    facts_break_lines(text, longest);
+    assert(strcmp(text, expected) == 0);
+}
+
+static void test_lines(void) {
+    check_lines("", 20, "");
+    check_lines("Short", 20, "Short");
+    check_lines("One of your targets is the Eiffel Tower. Somebody has put a laser in it.", 60, "One of your targets is the Eiffel\nTower. Somebody has put a laser in it.");
+    check_lines("aaa bbb ccc ddd", 11, "aaa bbb\nccc ddd");
+    check_lines("aaaaaaaaaaaa b", 5, "aaaaaaaaaaaa\nb");
+    check_lines("\xC3\xA9\xC3\xA9\xC3\xA9 aaa", 7, "\xC3\xA9\xC3\xA9\xC3\xA9 aaa");
+    for (unsigned int seed = 0; seed < 20000; seed++) {
+        srand(seed);
+        char text[FACT_LENGTH], broken[FACT_LENGTH];
+        int length = rand() % 160;
+        for (int i = 0; i < length; i++) {
+            text[i] = rand() % 6 ? 'a' : ' ';
+        }
+        text[length] = '\0';
+        strcpy(broken, text);
+        facts_break_lines(broken, 1 + (rand() % 60));
+        for (int i = 0; i <= length; i++) {
+            assert(broken[i] == text[i] || (broken[i] == '\n' && text[i] == ' '));
+        }
+    }
+}
+
 static void test_marks(void) {
     for (int turn = 0; turn < 4; turn++) {
         check("+ The butler did it\n? A clue\n+ And the maid", turn, 60, 200, NULL, "A clue");
@@ -137,6 +167,7 @@ int main(void) {
     test_short_times();
     test_title();
     test_names();
+    test_lines();
     test_marks();
     test_bad_files();
     return 0;
