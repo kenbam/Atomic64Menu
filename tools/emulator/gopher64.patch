@@ -332,6 +332,44 @@ index 3f97169..6576380 100644
                      }
                  }
              }
+diff --git a/src/device/controller.rs b/src/device/controller.rs
+index 714ed70..d958ca5 100644
+--- a/src/device/controller.rs
++++ b/src/device/controller.rs
+@@ -45,6 +45,7 @@ pub fn process(
+             } else {
+                 CONT_STATUS_PAK_PRESENT
+             };
++            let status = if crate::testrig::use_paks() { crate::testrig::pak_status(channel) } else { status };
+             let [lo, hi] = CONT_FLAVOR.to_le_bytes();
+             let reply = [lo, hi, status];
+             write_reply(rx, &reply);
+@@ -72,6 +73,13 @@ pub fn process(
+             let mut reply = [0; PAK_CHUNK_SIZE + 1];
+             let data = reply.first_chunk_mut::<PAK_CHUNK_SIZE>().unwrap();
+             write_reply(data, rx);
++            if crate::testrig::use_paks() {
++                let ok = crate::testrig::pak_transfer(channel, address, data, false);
++                let crc = data_crc(data);
++                reply[PAK_CHUNK_SIZE] = if ok { crc } else { !crc };
++                write_reply(rx, &reply);
++                return Ok(JoybusAction::None);
++            }
+             match pak_type {
+                 PakType::MemPak => mempak::read(device, channel, address, data),
+                 PakType::RumblePak => rumble::read(address, data),
+@@ -90,6 +98,11 @@ pub fn process(
+                 return Err(JoybusError::Timeout);
+             };
+             let address = u16::from_be_bytes([*hi, *lo & 0xe0]);
++            if crate::testrig::use_paks() {
++                let ok = crate::testrig::pak_transfer(channel, address, &mut data.to_vec(), true);
++                write_reply(rx, &[if ok { data_crc(data) } else { !data_crc(data) }]);
++                return Ok(JoybusAction::None);
++            }
+             match pak_type {
+                 PakType::MemPak => mempak::write(device, channel, address, data),
+                 PakType::RumblePak => rumble::write(device, channel, address, last_byte),
 diff --git a/src/device/cop0.rs b/src/device/cop0.rs
 index 749a6c1..6848f33 100644
 --- a/src/device/cop0.rs
@@ -876,6 +914,21 @@ index 7e6498a..44e3280 100644
  // Uncached CPU write costs (n64-systembench: RDRAM U32W, RCP I/O W)
  fn write_cycles(phys_address: u64) -> u64 {
      match phys_address as usize {
+diff --git a/src/device/pif.rs b/src/device/pif.rs
+index e4da5cf..22ff5cd 100644
+--- a/src/device/pif.rs
++++ b/src/device/pif.rs
+@@ -235,7 +235,9 @@ pub fn process_ram(device: &mut device::Device) {
+ }
+ 
+ fn controller_connected(device: &device::Device, port: usize) -> bool {
+-    if let Some(netplay) = &device.netplay {
++    if crate::testrig::use_paks() {
++        crate::testrig::controller_connected(port)
++    } else if let Some(netplay) = &device.netplay {
+         netplay.connected[port]
+     } else if let Some(playback) = &device.bk2_playback {
+         playback.connected(port)
 diff --git a/src/device/rdram.rs b/src/device/rdram.rs
 index e8f6740..e2d0fc0 100644
 --- a/src/device/rdram.rs

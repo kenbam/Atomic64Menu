@@ -50,7 +50,7 @@ The current state of support is:
 Experimental (beta):
 * ROM Datel code editor.
 * Zip archive browsing and file extraction.
-* Controller Pak backup and restore (including individual notes).
+* Controller Pak backup and restore, also of single saves, and virtual Controller Paks for each game.
 * Game art image switching.
 
 ## Enhanced features in this customized build

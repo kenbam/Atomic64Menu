@@ -88,6 +88,9 @@ SRCS = \
 	menu/settings.c \
 	menu/sound.c \
 	menu/ui_clock.c \
+	menu/pak_backup.c \
+	menu/pak_image.c \
+	menu/pak_io.c \
 	menu/virtual_pak.c \
 	menu/ui_components/background.c \
 	menu/ui_components/boxart.c \
@@ -107,7 +110,7 @@ SRCS = \
 	menu/views/history_favorites.c \
 	menu/views/image_viewer.c \
 	menu/views/text_viewer.c \
-	menu/views/virtual_pak_center.c \
+	menu/views/virtual_paks.c \
 	menu/views/manual_viewer.c \
 	menu/views/load_disk.c \
 	menu/views/load_emulator.c \
@@ -118,10 +121,10 @@ SRCS = \
 	menu/views/settings_editor.c \
 	menu/views/rtc.c \
 	menu/views/flashcart_info.c \
-	menu/views/cpakfs_manager.c \
-	menu/views/cpak_dump_info.c \
-	menu/views/cpak_note_dump_info.c \
-	utils/cpakfs_utils.c \
+	menu/views/controller_pak.c \
+	menu/views/pak_backups.c \
+	menu/views/pak_file.c \
+	menu/views/pak_ui.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/safe_file.c

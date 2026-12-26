@@ -30,6 +30,8 @@ enum Step {
     Poke(u32, u32),
     Reset,
     Draw(bool),
+    Pak(usize, String),
+    PakFail(u32),
     Quit,
 }
 
@@ -141,6 +143,10 @@ fn parse(text: &str) -> Vec<Step> {
             // draw 0: leaves out drawing, for runs that only look at memory
             Some("draw") => out.push(Step::Draw(num(1, 1) != 0)),
             Some("reset") => out.push(Step::Reset),
+            // pak PORT none|rumble|FILE, with FILE in the output folder
+            Some("pak") => out.push(Step::Pak(num(1, 1) as usize - 1, t[2..].join(" "))),
+            // pakfail N: every Nth pak command has a transfer error, 0 for none
+            Some("pakfail") => out.push(Step::PakFail(num(1, 0))),
             Some("quit") => out.push(Step::Quit),
             Some(other) => panic!("unknown rig command {other}"),
         }
@@ -337,6 +343,8 @@ pub fn vi_field(device: &mut device::Device) {
             }
             Step::Shot(name) => screenshot(device, rig.out.join(format!("{name}.ppm"))),
             Step::Mark(name) => rig.finish_segment(now, name),
+            Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
+            Step::PakFail(every) => PAKS.lock().unwrap().fail_every = every,
             Step::Fuzz(seed, n, mask) => {
                 rig.fuzz = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
                 rig.fuzz_left = n;
@@ -374,6 +382,8 @@ pub fn vi_field(device: &mut device::Device) {
                 if std::env::var("RIG_DUMP_CART").is_ok() {
                     std::fs::write(rig.out.join("cart.bin"), &device.cart.rom).unwrap();
                 }
+                save_paks(&rig.out);
+                card_save();
                 if let Ok(p) = std::env::var("RIG_SD_OUT") {
                     std::fs::write(p, &device.ui.storage.saves.sdcard.data).unwrap();
                 }
@@ -489,8 +499,27 @@ struct Card {
 static CARD: std::sync::LazyLock<Option<std::sync::Mutex<Card>>> = std::sync::LazyLock::new(|| {
     let path = std::env::var_os("RIG_CARD")?;
     let file = std::fs::File::open(path).expect("RIG_CARD");
-    Some(std::sync::Mutex::new(Card { file, written: Default::default() }))
+    let mut written = std::collections::HashMap::new();
+    if let Some(state) = std::env::var_os("RIG_CARD_STATE")
+        && let Ok(data) = std::fs::read(state)
+    {
+        for entry in data.chunks_exact(8 + 512) {
+            written.insert(u64::from_le_bytes(entry[..8].try_into().unwrap()), entry[8..].try_into().unwrap());
+        }
+    }
+    Some(std::sync::Mutex::new(Card { file, written }))
 });
+
+/// Keeps the written sectors in RIG_CARD_STATE, so that the next run continues with this card.
+fn card_save() {
+    let (Some(path), Some(card)) = (std::env::var_os("RIG_CARD_STATE"), CARD.as_ref()) else { return };
+    let mut data = vec![];
+    for (sector, contents) in &card.lock().unwrap().written {
+        data.extend(sector.to_le_bytes());
+        data.extend(contents);
+    }
+    std::fs::write(path, data).unwrap();
+}
 
 pub fn card_active() -> bool {
     CARD.is_some()
@@ -536,4 +565,100 @@ pub fn card_write(sector: u64, data: &[u8]) {
     for (i, s) in data.chunks_exact(512).enumerate() {
         card.written.insert(sector + i as u64, s.try_into().unwrap());
     }
+}
+
+/// What is in a controller. Memory paks have one or more banks of 32 KB.
+#[derive(Clone, PartialEq)]
+enum Pak {
+    None,
+    Rumble,
+    Memory { data: Vec<u8>, bank: usize },
+}
+
+struct Paks {
+    ports: [Pak; 4],
+    changed: [bool; 4],
+    fail_every: u32,
+    commands: u32,
+}
+
+static PAKS: Mutex<Paks> = Mutex::new(Paks {
+    ports: [Pak::None, Pak::None, Pak::None, Pak::None],
+    changed: [false; 4],
+    fail_every: 0,
+    commands: 0,
+});
+
+/// Without it, port 1 has the pak of the emulator. With it, the paks come from the script.
+static USE_PAKS: LazyLock<bool> = LazyLock::new(|| *ACTIVE && std::env::var("RIG_CONTROLLERS").is_ok());
+
+pub fn use_paks() -> bool {
+    *USE_PAKS
+}
+
+pub fn controller_connected(port: usize) -> bool {
+    (port as u64) < env_u64("RIG_CONTROLLERS", 1)
+}
+
+fn insert_pak(port: usize, what: &str, out: &std::path::Path) {
+    assert!(use_paks(), "the pak command needs RIG_CONTROLLERS=N");
+    let mut paks = PAKS.lock().unwrap();
+    paks.ports[port] = match what {
+        "none" => Pak::None,
+        "rumble" => Pak::Rumble,
+        file => Pak::Memory { data: std::fs::read(out.join(file)).expect("pak file"), bank: 0 },
+    };
+    paks.changed[port] = true;
+}
+
+fn save_paks(out: &std::path::Path) {
+    for (port, pak) in PAKS.lock().unwrap().ports.iter().enumerate() {
+        if let Pak::Memory { data, .. } = pak {
+            std::fs::write(out.join(format!("pak{}.bin", port + 1)), data).unwrap();
+        }
+    }
+}
+
+/// The last byte of the reply to a status command: a pak is there, none, or it is new.
+pub fn pak_status(port: usize) -> u8 {
+    let mut paks = PAKS.lock().unwrap();
+    let changed = std::mem::take(&mut paks.changed[port]);
+    match paks.ports[port] {
+        Pak::None => 2,
+        _ if changed => 3,
+        _ => 1,
+    }
+}
+
+/// Reads or writes 32 bytes. Returns whether the checksum in the reply is right.
+pub fn pak_transfer(port: usize, address: u16, data: &mut [u8], write: bool) -> bool {
+    let mut paks = PAKS.lock().unwrap();
+    paks.commands += 1;
+    let failed = paks.fail_every != 0 && paks.commands % paks.fail_every == 0;
+    match &mut paks.ports[port] {
+        Pak::None => return false,
+        Pak::Rumble => {
+            if !write {
+                data.fill(if address & 0xF000 == 0x8000 { 0x80 } else { 0 });
+            }
+        }
+        Pak::Memory { data: memory, bank } => {
+            let banks = memory.len() / 0x8000;
+            let offset = *bank * 0x8000 + address as usize;
+            if address == 0x8000 && write {
+                *bank = data[0] as usize % banks;
+            } else if address >= 0x8000 {
+                if !write {
+                    data.fill(0);
+                }
+            } else if failed {
+                // Neither side can trust what arrived.
+            } else if write {
+                memory[offset..offset + data.len()].copy_from_slice(data);
+            } else {
+                data.copy_from_slice(&memory[offset..offset + data.len()]);
+            }
+        }
+    }
+    !failed
 }

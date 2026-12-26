@@ -66,12 +66,7 @@
   - design notes: `docs/71_manual_scan_viewer_plan.md`.
 
 ## Libdragon Preview Branch Ideas
-- Controller Pak manager upgrades:
-  - expose `cpakfs_fsck()` as a first-class `Verify / Repair` flow in the pak manager.
-  - add recovery-oriented UX: detect corruption, explain likely outcomes, offer read-only inspect before repair.
-  - surface multi-bank pak support explicitly in UI for Datel-style large paks.
-  - add bank-aware backup / restore / clone tools instead of treating every pak as a simple single-image case.
-  - consider `Recover notes` and `Export recovered notes to SD` actions when fsck can salvage partial data.
+- Controller Pak: repair a damaged pak and keep the saves that are still whole. Now it can only be backed up and erased.
 - Typography / localization:
   - expand `mkfont` usage beyond a single override font into curated language/font packs.
   - support larger glyph subsets, icon fonts, stronger outlines, and better regional coverage without recompiling.

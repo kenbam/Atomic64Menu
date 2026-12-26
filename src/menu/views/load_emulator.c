@@ -2,6 +2,8 @@
 #include "boot/boot.h"
 #include "utils/fs.h"
 #include "../sound.h"
+#include "../virtual_pak.h"
+#include "pak_ui.h"
 #include "views.h"
 
 
@@ -96,6 +98,11 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
+    pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
+    if (pak_err != PAK_OK) {
+        menu_show_error(menu, (char *)pak_error_text(pak_err));
+        return;
+    }
     cart_load_err_t err = cart_load_emulator(menu, emu_type, draw_progress);
 
     if (err != CART_LOAD_OK) {

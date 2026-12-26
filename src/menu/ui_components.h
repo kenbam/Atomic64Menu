@@ -43,8 +43,6 @@ typedef struct {
     uint64_t size;                      /**< File size in bytes */
     uint64_t compressed;                /**< File size in bytes while compressed */
     uint32_t crc32;                     /**< Checksum for compressed files */
-    bool is_controller_pak_dump;        /**< file is a controller pak dump */
-    bool is_controller_pak_dump_note;   /**< file is a controller pak dump note */
 } file_info_t;
 
 /**
