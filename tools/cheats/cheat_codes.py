@@ -2,7 +2,8 @@
 import re
 from dataclasses import dataclass, field
 
-CODE = re.compile(r'([0-9A-F]{8})\s+([0-9A-F]{4})(?![0-9A-F])\s*(.*)', re.I)
+CODE = re.compile(r'([0-9A-F]{8})(?![0-9A-F])\s*([0-9A-F]{4})(?![0-9A-F])\s*(.*)', re.I)
+CODE_WORD = re.compile(r'[0-9A-Fx?*]+(?!\S)', re.I)
 WRITES = (0x80, 0x81, 0xA0, 0xA1)
 BOOT_WRITES = (0xF0, 0xF1)
 CONDITIONS = (0xD0, 0xD1, 0xD2, 0xD3)
@@ -13,7 +14,11 @@ MAX_CONDITIONS = 8
 # From src/boot/cheats.h and special_games in src/boot/cheats.c, by the middle of the game code
 ENGINE_SIZE = 0x10000
 ENGINE_SIZES = {'NDO': 0x200, 'NPD': 0x2000, 'NZS': 0xF80, 'NDP': 0xF80, 'CZL': 0xF80}
-SEES_ALL_MEMORY = ('NDO', 'NPD', 'NZS', 'NDP')      # The others see 4 MB while cheats are on
+ENGINES = {'NDO': 0x805FAE00, 'NPD': 0x8075C000}    # The others have it at ENGINE
+ENGINE = 0x807C5C00
+VECTORS_END = 0x80000300
+PATCHER = 0x80700000
+MEMORY_END = 0x80800000
 ENGINE_TAIL = 16
 
 
@@ -36,11 +41,11 @@ class Cheat:
             elif kind in WRITES or kind in BOOT_WRITES:
                 count, step, increment = repeat or (1, 0, 0)
                 for i in range(count):
-                    yield 0x80000000 | (address & 0x7FFFFF) + i * step, (value + i * increment) & 0xFFFF, 1 + (kind & 1)
+                    yield 0x80000000 + (address & 0xFFFFFF) + i * step, (value + i * increment) & 0xFFFF, 1 + (kind & 1)
                 repeat = None
 
     def conditions(self):
-        return [(0x80000000 | (a & 0x7FFFFF), v, 1 + (a >> 24 & 1)) for a, v in self.codes if a >> 24 in CONDITIONS]
+        return [(0x80000000 | (a & 0xFFFFFF), v, 1 + (a >> 24 & 1)) for a, v in self.codes if a >> 24 in CONDITIONS]
 
 
 def engine_bytes(cheat):
@@ -69,30 +74,51 @@ def problem(cheat, game_code):
         return 'compares 16 bits at an odd address'
     if engine_bytes(cheat) + ENGINE_TAIL > ENGINE_SIZES.get(game_code[:3], ENGINE_SIZE):
         return 'too large'
-    addresses = [a for a, v, w in cheat.writes()]
-    if max(addresses) >= 0x80400000 and game_code[:3] not in SEES_ALL_MEMORY:
-        return 'in memory the game does not see'
-    if min(addresses) < 0x80000300:
+    engine = ENGINES.get(game_code[:3], ENGINE)
+    writes = [(a, a + w) for a, v, w in cheat.writes()]
+    if max(end for _, end in writes) > MEMORY_END or any(a >= MEMORY_END for a, v, w in cheat.conditions()):
+        return 'past the end of the memory'
+    if min(writes)[0] < VECTORS_END:
         return 'in the exception vectors'
+    if any(start < engine + ENGINE_SIZES.get(game_code[:3], ENGINE_SIZE) and end > engine for start, end in writes):
+        return 'in the cheat engine'
+    if any(a >> 24 in BOOT_WRITES and (a & 0xFFFFFF) + 2 > PATCHER - 0x80000000 for a, v in cheat.codes):
+        return 'in the part that starts the cheat engine'
     return None
 
 
+def is_broken_code(line):
+    """Whether a line without a usable code was meant as one."""
+    word = CODE_WORD.match(line)
+    if not word or len(word[0]) < 6 or not re.search('[0-9A-F]', word[0], re.I) or not re.search('[0-9x?*]', word[0], re.I):
+        return False
+    value = CODE_WORD.match(line[word.end():].strip())
+    return len(word[0]) == 8 or bool(value) and len(value[0]) <= 6
+
+
 def read_list(text):
-    """The menu's cheat files (.datel.txt). The same rules as cheat_list_load()."""
-    cheats, current = [], None
-    for line in text.splitlines():
+    """The menu's cheat files (.datel.txt). The same rules as cheat_list_load(), tests/host/test_cheat_lines.py compares them."""
+    cheats, current, broken = [], None, []
+    for line in text.removeprefix('\ufeff').split('\n'):
         line = line.strip()
-        match = CODE.fullmatch(line.lstrip(':').strip())
-        if not match:
-            if not line.startswith(('#', ';', '/')):
-                current = None
-            continue
-        address, value, name = int(match[1], 16), int(match[2], 16), match[3].strip()
-        if current is None or (name and name != current.name):
-            current = Cheat(name or f'{match[1]} {match[2]}')
+        code = line.removeprefix(':').strip()
+        match = CODE.fullmatch(code)
+        address, value, name = (int(match[1], 16), int(match[2], 16), match[3].strip()) if match else (0, 0, '')
+        if address == value == 0:
+            if is_broken_code(code) and not match:
+                name = re.sub(r'^\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?', '', code, flags=re.I)
+            else:
+                if not line.startswith(('#', ';', '/')):
+                    current = None
+                continue
+        after_repeater = current and current.codes[-1][0] >> 24 == REPEATER
+        if current is None or (name and name != current.name and not after_repeater):
+            current = Cheat(name or code)
             cheats.append(current)
         current.codes.append((address, value))
-    return cheats
+        if address == value == 0:
+            broken.append(current)
+    return [cheat for cheat in cheats if not any(cheat is other for other in broken)]
 
 
 def write_list(cheats):

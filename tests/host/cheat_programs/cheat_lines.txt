@@ -1,0 +1,67 @@
+﻿80100000 0001 After a byte order mark
+
+D033B1?? 0020 Placeholder in the condition
+8033B177 0064
+
+80100001 0001 Broken later
+8010000X 0002
+80100003 0003
+80100004 0004 Next name
+
+80100005 006 Short value
+80100006 0001
+
+801000077 0001 Long address
+80100008 0001
+
+: 80100009 0001 Not cut by stars
+********************
+8010000A 0001 After stars
+???????? ????
+8010000B 0001 Placeholders only are a text
+
+8010000C 0001 Not cut by zeros
+00000000 0000
+8010000D 0001 After zeros
+
+5000AC01 0000 Repeater without a code
+
+50000402 0000 Repeater
+8010000E 0001
+
+50000402 0000 First part
+8010000F 0001 Second part
+80100010 0001 Third part
+
+D0100011 0001 Condition without a code
+
+D0100012 0001 Condition without a code, no empty line
+D0100013 0001 Condition
+80100013 0002
+
+80100014 0001 Repeater at the end
+50000402 0000
+
+8010001580100015 0001 Two addresses
+
+80100016 0001 With a comment
+; a comment
+80100016 0002
+Decade 12
+80100017 0001
+1000000 Points
+80100018 0001
+80100018
+80100018 0003
+
+:80100019 0001   Spaces and tabs	
+	:	80100019	0002
+
+8010001A00FF No space between them
+8010001B 0001Name right after it
+80100018 01 Fun
+
+8010001C 0001 Same name
+8010001D 0002 Same name
+
+8190001E 0001 Address past the memory

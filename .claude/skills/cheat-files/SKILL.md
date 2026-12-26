@@ -23,12 +23,18 @@ sorted by the check codes in the header of the ROM, so they are the source.
 
 What the tool does with the lists:
 
-- Leaves out what `src/boot/cheats.c` can't run (GameShark button, addresses above 4 MB, too large for the engine). When the
+- Leaves out what `src/boot/cheats.c` can't run (GameShark button, writes into the cheat engine, too large for it). When the
   engine learns a new code type, update `cheat_codes.py` with it.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.
 - The choice of cheats in the `.ini` of a game is by name and codes. New files make it empty.
+
+## After a change to `cheat_list.c` or `cheats.c`
+
+`python3 tests/host/cheat_programs/compare.py OLD NEW FILES` runs the code of two source trees on cheat files and prints every
+cheat whose program for the engine differs. Get OLD with `git archive`. Run it over the lists of the card and those in `OUT`, and
+have a reason for each line it prints. `cheat_codes.py` has to follow the same rules, `tests/host/test_cheat_lines.py` checks that.
 
 ## A ROM that no database knows
 
