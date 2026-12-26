@@ -104,8 +104,7 @@ static bool has_ending (const char *name, const char *ending) {
 }
 
 static bool is_hidden (const char *name) {
-    // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
-    if (strncmp(name, "._", 2) == 0) {
+    if (is_macos_leftover(name)) {
         return true;
     }
     if (!folder.show_protected && (is_in(name, hidden_everywhere) || (folder.is_root && is_in(name, hidden_in_root)))) {

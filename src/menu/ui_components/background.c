@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,7 +64,8 @@ static inline float fast_sinf(float x) {
 #include "utils/hash.h"
 
 #define FREE_MEMORY_MIN         (512 * 1024)
-#define CACHE_METADATA_MAGIC    (0x424B4731)
+#define CACHE_METADATA_MAGIC    (0x424B4731) /* BKG1, the dark overlay is not in the pixels yet */
+#define DARK_CACHE_MAGIC        (0x424B4732) /* BKG2 */
 #define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
 
@@ -77,10 +79,10 @@ typedef struct {
     FILE *file;           /**< NULL when idle. */
     bool saving;          /**< Writing background->image, otherwise reading into image. */
     bool darkened;        /**< Loaded pixels already have the dark overlay. */
-    bool is_main;         /**< Reading the user's own background. */
+    bool is_main;         /**< It is the user's own background. */
     surface_t *image;     /**< Image being read. */
     size_t done;          /**< Pixel bytes transferred so far. */
-    char *path;           /**< File being written. */
+    char *path;           /**< File being written. For the user's own background, it gets the real name at the end. */
     uint32_t source_size; /**< Size of the PNG the written file was decoded from. */
 } background_io_t;
 
@@ -100,6 +102,8 @@ typedef struct {
     float vis_caps[14];        /**< Peak hold caps. */
     uint32_t vis_tick;         /**< Animation time, in ticks of the UI clock. */
     background_io_t io;        /**< Cache read or write in progress. */
+    bool save_failed;          /**< The user's own background is not on the card. */
+    bool load_failed;          /**< The last temporary background can't be read. */
 } component_background_t;
 
 /**
@@ -200,7 +204,7 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
     }
 
     uint32_t pixels_size = meta.width * meta.height * sizeof(uint16_t);
-    uint32_t expected = (magic == CACHE_METADATA_MAGIC) ? pixels_size : source_size;
+    uint32_t expected = (magic == VARIANT_CACHE_MAGIC) ? source_size : pixels_size;
     if (meta.size != expected || st.st_size < (off_t)(sizeof(meta) + pixels_size)) {
         fclose(f);
         return NULL;
@@ -220,39 +224,6 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
     }
     *out_image = image;
     return f;
-}
-
-static void save_surface_to_cache_file(const char *cache_path, surface_t *image) {
-    if (!cache_path || !image) {
-        return;
-    }
-
-    FILE *f = fopen(cache_path, "wb");
-    if (!f) {
-        return;
-    }
-    setbuf(f, NULL);
-
-    size_t size = surface_size(image);
-    cache_metadata_t cache_metadata = {
-        .magic = CACHE_METADATA_MAGIC,
-        .width = image->width,
-        .height = image->height,
-        .size = size,
-    };
-
-    bool ok = (fwrite(&cache_metadata, sizeof(cache_metadata), 1, f) == 1);
-    for (size_t done = 0; ok && done < size;) {
-        size_t chunk = next_chunk_size(done, size);
-        ok = (fwrite((uint8_t *)image->buffer + done, chunk, 1, f) == 1);
-        done += chunk;
-        if (!rdpq_is_attached()) {
-            sound_poll_if_low();
-        }
-    }
-    if (fclose(f) != 0 || !ok) {
-        remove(cache_path);
-    }
 }
 
 static uint8_t u8_clamp(int v) {
@@ -702,16 +673,21 @@ static void io_start_load(FILE *file, surface_t *image, bool darkened, bool is_m
 static void io_finish_save(bool ok) {
     background_io_t *io = &background->io;
     cache_metadata_t meta = {
-        .magic = VARIANT_CACHE_MAGIC,
+        .magic = io->is_main ? DARK_CACHE_MAGIC : VARIANT_CACHE_MAGIC,
         .width = background->image->width,
         .height = background->image->height,
-        .size = io->source_size,
+        .size = io->is_main ? surface_size(background->image) : io->source_size,
     };
     ok = ok && fseek(io->file, 0, SEEK_SET) == 0 && fwrite(&meta, sizeof(meta), 1, io->file) == 1;
     ok = (fclose(io->file) == 0) && ok;
     io->file = NULL;
+    if (ok && io->is_main) {
+        // The old one stays until the new one is complete.
+        ok = file_rename(io->path, background->cache_location);
+    }
     if (!ok) {
         remove(io->path);
+        background->save_failed = background->save_failed || io->is_main;
     }
     io_cancel();
 }
@@ -738,6 +714,7 @@ static void io_poll(void) {
         }
 
         if (!native_image_read_pixels(io->file, image, io->done, chunk)) {
+            background->load_failed = true;
             io_cancel();
             return;
         }
@@ -749,6 +726,13 @@ static void io_poll(void) {
             io_cancel();
             set_image(image, !darkened, is_main);
         }
+    }
+}
+
+/** The file is still being written from the image that is about to go. */
+static void finish_main_save(void) {
+    while (background->io.file && background->io.saving && background->io.is_main) {
+        io_poll();
     }
 }
 
@@ -782,6 +766,7 @@ void ui_components_background_init(char *cache_location) {
  */
 void ui_components_background_free(void) {
     if (background) {
+        finish_main_save();
         io_cancel();
         release_image();
         release_main_image();
@@ -797,24 +782,92 @@ static void replace_image(surface_t *image, bool is_main) {
         free(image);
         return;
     }
+    finish_main_save();
     io_cancel();
     set_image(image, true, is_main);
 }
 
-/**
- * @brief Replace the background image and update cache/display list.
- *
- * @param image Pointer to the new background image surface.
- */
-void ui_components_background_replace_image(surface_t *image) {
-    if (background) {
-        save_surface_to_cache_file(background->cache_location, image);
+/** Save the image that is shown now, a slice per frame. */
+static void io_start_save(char *path, bool is_main, uint32_t source_size) {
+    FILE *f = path ? fopen(path, "wb") : NULL;
+    if (!f) {
+        free(path);
+        background->save_failed = background->save_failed || is_main;
+        return;
     }
+
+    setbuf(f, NULL);
+    // The real header is written last, over this one.
+    cache_metadata_t blank = {0};
+    fwrite(&blank, sizeof(blank), 1, f);
+
+    background->io = (background_io_t){
+        .file = f,
+        .saving = true,
+        .is_main = is_main,
+        .path = path,
+        .source_size = source_size,
+    };
+    // The RDP may still be darkening the pixels that get written.
+    rspq_wait();
+}
+
+void ui_components_background_replace_image(surface_t *image) {
     replace_image(image, true);
+    ui_components_background_keep();
 }
 
 void ui_components_background_replace_image_temporary(surface_t *image) {
     replace_image(image, false);
+}
+
+void ui_components_background_keep(void) {
+    if (!background || !background->image || !background->cache_location) {
+        return;
+    }
+    finish_main_save();
+    io_cancel();
+    release_main_image();
+    background->image_is_main = true;
+    char *path = NULL;
+    if (asprintf(&path, "%s.tmp", background->cache_location) < 0) {
+        path = NULL;
+    }
+    io_start_save(path, true, 0);
+}
+
+bool ui_components_background_save_failed(void) {
+    bool failed = background && background->save_failed;
+    if (failed) {
+        background->save_failed = false;
+    }
+    return failed;
+}
+
+void ui_components_background_hide(void) {
+    if (background) {
+        finish_main_save();
+        io_cancel();
+        set_image(NULL, false, false);
+    }
+}
+
+void ui_components_background_remove(void) {
+    if (background) {
+        ui_components_background_hide();
+        release_main_image();
+        if (background->cache_location) {
+            remove(background->cache_location);
+        }
+    }
+}
+
+bool ui_components_background_load_failed(void) {
+    return background && background->load_failed;
+}
+
+bool ui_components_background_has_image(void) {
+    return background && background->image;
 }
 
 /**
@@ -829,7 +882,9 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     if (!background || !background->cache_location || !source_path) {
         return false;
     }
+    finish_main_save();
     io_cancel();
+    background->load_failed = false;
 
     surface_t *image = NULL;
     FILE *f = NULL;
@@ -863,28 +918,9 @@ void ui_components_background_save_temporary_cache(const char *source_path) {
     if (!background || !background->cache_location || !source_path || !background->image) {
         return;
     }
+    finish_main_save();
     io_cancel();
-
-    char *cache_path = make_variant_cache_path(background->cache_location, source_path);
-    FILE *f = cache_path ? fopen(cache_path, "wb") : NULL;
-    if (!f) {
-        free(cache_path);
-        return;
-    }
-
-    setbuf(f, NULL);
-    // The real header is written last, over this one.
-    cache_metadata_t blank = {0};
-    fwrite(&blank, sizeof(blank), 1, f);
-
-    background->io = (background_io_t){
-        .file = f,
-        .saving = true,
-        .path = cache_path,
-        .source_size = (uint32_t)file_get_size((char *)source_path),
-    };
-    // The RDP may still be darkening the pixels that get written.
-    rspq_wait();
+    io_start_save(make_variant_cache_path(background->cache_location, source_path), false, (uint32_t)file_get_size((char *)source_path));
 }
 
 /**
@@ -895,6 +931,7 @@ void ui_components_background_reload_cache(void) {
         return;
     }
 
+    finish_main_save();
     io_cancel();
     if (background->main_image) {
         release_image();
@@ -910,11 +947,17 @@ void ui_components_background_reload_cache(void) {
         release_image();    // There is no room for two
     }
     surface_t *image = NULL;
-    FILE *f = background->cache_location
-        ? open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image)
-        : NULL;
+    bool darkened = true;
+    FILE *f = NULL;
+    if (background->cache_location) {
+        f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image);
+        if (!f) {
+            darkened = false;
+            f = open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image);
+        }
+    }
     if (f) {
-        io_start_load(f, image, false, true);
+        io_start_load(f, image, darkened, true);
     } else {
         release_image();
     }

@@ -1,6 +1,10 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include "../library_index.h"
+#include "../menu.h"
+#include "../screensaver.h"
 #include "../sound.h"
 #include "../settings.h"
 #include "../path.h"
@@ -38,6 +42,7 @@ static void set_show_saves_folder_type (menu_t *menu, void *arg) {
 
 static void set_objects_3d (menu_t *menu, void *arg) {
     menu->settings.objects_3d_enabled = (bool)(uintptr_t)(arg);
+    settings_save_soon();
 }
 
 static void set_soundfx_enabled_type (menu_t *menu, void *arg) {
@@ -55,10 +60,7 @@ static void set_bgm_enabled_type (menu_t *menu, void *arg) {
 static void set_menu_music_file_auto (menu_t *menu, void *arg) {
     (void)arg;
 
-    if (menu->settings.bgm_file) {
-        free(menu->settings.bgm_file);
-    }
-    menu->settings.bgm_file = strdup("");
+    settings_set_string(&menu->settings.bgm_file, "");
     menu->bgm_reload_requested = true;
     settings_save_soon();
 }
@@ -70,10 +72,7 @@ static void open_menu_music_picker (menu_t *menu, void *arg) {
 static void set_screensaver_logo_file_auto (menu_t *menu, void *arg) {
     (void)arg;
 
-    if (menu->settings.screensaver_logo_file) {
-        free(menu->settings.screensaver_logo_file);
-    }
-    menu->settings.screensaver_logo_file = strdup("");
+    settings_set_string(&menu->settings.screensaver_logo_file, "");
     menu->screensaver_logo_reload_requested = true;
     settings_save_soon();
 }
@@ -120,8 +119,16 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
     settings_save_soon();
 }
 
+static void preview_theme (menu_t *menu, void *arg) {
+    ui_components_set_theme((int)(uintptr_t)arg);
+}
+
+static void preview_text_panel_alpha (menu_t *menu, void *arg) {
+    ui_components_set_text_panel(true, (uint8_t)(uintptr_t)arg);
+}
+
 static void open_background_picker (menu_t *menu, void *arg) {
-    view_browser_pick(menu, BROWSER_PICKER_BACKGROUND, "/menu/backgrounds");
+    menu->next_mode = MENU_MODE_BACKGROUND_PICKER;
 }
 
 #ifndef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -154,6 +161,14 @@ static void set_selected_row_shimmer_enabled_type (menu_t *menu, void *arg) {
     menu->settings.selected_row_shimmer_enabled = (bool)(uintptr_t)(arg);
     ui_components_set_selected_row_shimmer(menu->settings.selected_row_shimmer_enabled);
     settings_save_soon();
+}
+
+static void preview_visualizer_style (menu_t *menu, void *arg) {
+    ui_components_background_set_visualizer_style((int)(uintptr_t)arg);
+}
+
+static void preview_visualizer_intensity (menu_t *menu, void *arg) {
+    ui_components_background_set_visualizer_intensity((int)(uintptr_t)arg);
 }
 
 #ifdef BETA_SETTINGS
@@ -358,6 +373,7 @@ static int get_text_panel_alpha_current_selection (menu_t *menu) {
 
 static component_context_menu_t set_text_panel_alpha_context_menu = {
     .get_default_selection = get_text_panel_alpha_current_selection,
+    .preview = preview_text_panel_alpha,
     .list = {
         {.text = "Very Low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(48) },
         {.text = "Low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(80) },
@@ -377,6 +393,7 @@ static int get_ui_theme_current_selection(menu_t *menu) {
 
 static component_context_menu_t set_ui_theme_context_menu = {
     .get_default_selection = get_ui_theme_current_selection,
+    .preview = preview_theme,
     .list = {
         {.text = "Classic", .action = set_ui_theme_type, .arg = (void *)(uintptr_t)(0) },
         {.text = "Solarized", .action = set_ui_theme_type, .arg = (void *)(uintptr_t)(1) },
@@ -504,6 +521,7 @@ static int get_background_visualizer_style_current_selection (menu_t *menu) {
 
 static component_context_menu_t set_background_visualizer_style_context_menu = {
     .get_default_selection = get_background_visualizer_style_current_selection,
+    .preview = preview_visualizer_style,
     .list = {
         {.text = "Bars", .action = set_background_visualizer_style_type, .arg = (void *)(uintptr_t)(0) },
         {.text = "Pulse Wash", .action = set_background_visualizer_style_type, .arg = (void *)(uintptr_t)(1) },
@@ -520,6 +538,7 @@ static int get_background_visualizer_intensity_current_selection (menu_t *menu) 
 
 static component_context_menu_t set_background_visualizer_intensity_context_menu = {
     .get_default_selection = get_background_visualizer_intensity_current_selection,
+    .preview = preview_visualizer_intensity,
     .list = {
         {.text = "Subtle", .action = set_background_visualizer_intensity_type, .arg = (void *)(uintptr_t)(0) },
         {.text = "Normal", .action = set_background_visualizer_intensity_type, .arg = (void *)(uintptr_t)(1) },
@@ -553,9 +572,27 @@ static component_context_menu_t set_rumble_enabled_type_context_menu = {
 }};
 #endif
 
+static void set_start_on (menu_t *menu, void *arg) {
+    menu->settings.start_on = (int)(uintptr_t)arg;
+    settings_save_soon();
+}
+
+static int get_start_on_selection (menu_t *menu) {
+    int start_on = menu->settings.start_on;
+    return start_on == START_ON_LAST_TAB ? 0 : start_on == START_ON_DISCOVER && library_index_count() > 0 ? 2 : 1;
+}
+
+static component_context_menu_t set_start_on_context_menu = {
+    .get_default_selection = get_start_on_selection,
+    .list = {
+        {.text = "Last tab", .action = set_start_on, .arg = (void *)START_ON_LAST_TAB },
+        {.text = "Files", .action = set_start_on, .arg = (void *)START_ON_FILES },
+        {.text = "Discover", .action = set_start_on, .arg = (void *)START_ON_DISCOVER },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static void set_default_directory_top (menu_t *menu, void *arg) {
-    free(menu->settings.default_directory);
-    menu->settings.default_directory = strdup("/");
+    settings_set_string(&menu->settings.default_directory, "/");
     settings_save_soon();
 }
 
@@ -565,7 +602,31 @@ static component_context_menu_t set_default_directory_context_menu = { .list = {
 }};
 
 static const char *get_default_directory (menu_t *menu) {
-    return menu->settings.default_directory;
+    const char *path = menu->settings.default_directory;
+    return path && strcmp(path, "/") != 0 ? path : "Top folder";
+}
+
+static void open_clock (menu_t *menu, void *arg) {
+    menu->next_mode = MENU_MODE_RTC;
+}
+
+static const char *get_clock (menu_t *menu) {
+    static char text[24];
+    struct tm *now = menu->current_time >= 0 ? localtime(&menu->current_time) : NULL;
+    return now && strftime(text, sizeof(text), "%b %d, %I:%M %p", now) > 0 ? text : "No clock";
+}
+
+static const char *get_background (menu_t *menu) {
+    static char name[40];
+    const char *file = menu->settings.background_file;
+    if (!ui_components_background_has_image()) {
+        return "None";
+    }
+    if (!file || !file[0]) {
+        return "Your own";
+    }
+    snprintf(name, sizeof(name), "%.*s", (int)strcspn(file, "."), file);
+    return name;
 }
 
 static const char *get_music_file (menu_t *menu) {
@@ -594,10 +655,28 @@ static bool needs_music (menu_t *menu) {
     return menu->settings.bgm_enabled;
 }
 
+/** The logo also moves in place of a screensaver that can't start. */
 static bool needs_logo (menu_t *menu) {
-    return menu->settings.screensaver_style == SCREENSAVER_STYLE_DVD || menu->settings.screensaver_style == SCREENSAVER_STYLE_RANDOM;
+    int style = menu->settings.screensaver_style;
+    return style == SCREENSAVER_STYLE_DVD || style == SCREENSAVER_STYLE_RANDOM || !screensaver_is_available(style);
 }
 
+static void mark_unavailable_screensavers (void) {
+    static const struct { screensaver_style_t style; const char *text; } marks[] = {
+        { SCREENSAVER_STYLE_PIPES, "3D Pipes (needs an Expansion Pak)" },
+        { SCREENSAVER_STYLE_ATTRACT, "Attract Mode (needs an Expansion Pak)" },
+    };
+    for (int i = 0; set_screensaver_style_context_menu.list[i].text; i++) {
+        for (size_t j = 0; j < sizeof(marks) / sizeof(marks[0]); j++) {
+            if (set_screensaver_style_context_menu.list[i].arg == (void *)(uintptr_t)marks[j].style && !screensaver_is_available(marks[j].style)) {
+                set_screensaver_style_context_menu.list[i].text = marks[j].text;
+                set_screensaver_style_context_menu.list[i].action = NULL;
+            }
+        }
+    }
+}
+
+/** A setting, or the heading of a group if it has only a name. */
 typedef struct {
     const char *name;
     component_context_menu_t *options;              // Choices. Their default selection is the current value.
@@ -607,8 +686,9 @@ typedef struct {
 } setting_t;
 
 static const setting_t settings[] = {
+    { .name = "Appearance" },
     { "Theme", .options = &set_ui_theme_context_menu },
-    { "Background picture", .action = open_background_picker },
+    { "Background picture", .action = open_background_picker, .get_value = get_background },
     { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu },
     { "Darken strength", .options = &set_text_panel_alpha_context_menu, .is_needed = needs_text_panel },
     { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu },
@@ -616,27 +696,35 @@ static const setting_t settings[] = {
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
     { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
+    { .name = "Sound" },
     { "Sound effects", .options = &set_soundfx_enabled_type_context_menu },
     { "Music", .options = &set_bgm_enabled_type_context_menu },
     { "Music file", .options = &set_menu_music_file_context_menu, .get_value = get_music_file, .is_needed = needs_music },
-    { "Screensaver", .options = &set_screensaver_style_context_menu },
-    { "Screensaver starts after", .options = &set_screensaver_wait_context_menu },
-    { "Screensaver logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
+    { .name = "Screensaver" },
+    { "Style", .options = &set_screensaver_style_context_menu },
+    { "Starts after", .options = &set_screensaver_wait_context_menu },
+    { "Logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
     { "Logo turns around at", .options = &set_screensaver_crt_border_context_menu, .is_needed = needs_logo },
+    { .name = "Games and files" },
+    { "Start on", .options = &set_start_on_context_menu },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
     { "Show saves folder", .options = &set_show_saves_folder_type_context_menu },
+#ifdef BETA_SETTINGS
+    { "Hide file extensions", .options = &set_show_browser_file_extensions_context_menu },
+    { "Hide tags in names", .options = &set_show_browser_rom_tags_context_menu },
+#endif
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     { "Loading bar", .options = &set_loading_progress_bar_enabled_context_menu },
 #else
     { "Reset restarts the game", .options = &set_use_rom_fast_reboot_context_menu },
 #endif
+    { .name = "Console" },
+    { "Date and time", .action = open_clock, .get_value = get_clock },
 #ifdef BETA_SETTINGS
     { "PAL60 (after a restart)", .options = &set_pal60_type_context_menu },
     { "PAL60 mod compatibility", .options = &set_pal60_mod_compatibility_type_context_menu },
-    { "Hide file extensions", .options = &set_show_browser_file_extensions_context_menu },
-    { "Hide tags in names", .options = &set_show_browser_rom_tags_context_menu },
     { "Rumble", .options = &set_rumble_enabled_type_context_menu },
 #endif
 };
@@ -645,24 +733,57 @@ static const setting_t settings[] = {
 #define ROW_HEIGHT      (19)
 #define ROWS            (17)
 #define LIST_Y          (VISIBLE_AREA_Y0 + 40)
-#define NAME_X          (VISIBLE_AREA_X0 + 20)
+#define HEADING_X       (VISIBLE_AREA_X0 + 16)
+#define NAME_X          (HEADING_X + 14)
 #define VALUE_X         (VISIBLE_AREA_X0 + 270)
 #define SCROLLBAR_X     (VISIBLE_AREA_X1 - 18)
 
-static int selected = 0;                    // In the rows that are shown
+static int selected = 1;                    // In the rows that are shown, never a heading
 static const setting_t *shown[SETTING_COUNT];
 static int shown_count;
+
+static bool is_heading (const setting_t *row) {
+    return !row->options && !row->action;
+}
 
 static void update_shown (menu_t *menu) {
     shown_count = 0;
     for (int i = 0; i < SETTING_COUNT; i++) {
-        if (!settings[i].is_needed || settings[i].is_needed(menu)) {
-            shown[shown_count++] = &settings[i];
+        if (settings[i].is_needed && !settings[i].is_needed(menu)) {
+            continue;
         }
+        if (is_heading(&settings[i]) && shown_count > 0 && is_heading(shown[shown_count - 1])) {
+            shown_count--;      // A group without settings
+        }
+        shown[shown_count++] = &settings[i];
     }
     if (selected >= shown_count) {
         selected = shown_count - 1;
     }
+}
+
+/** From the top to the bottom only with a new press, so that holding the button stops at the end. */
+static int find_next (int step, bool can_wrap) {
+    int row = selected;
+    do {
+        row += step;
+        if (row < 0 || row >= shown_count) {
+            if (!can_wrap) {
+                return selected;
+            }
+            row = row < 0 ? shown_count - 1 : 0;
+        }
+    } while (is_heading(shown[row]));
+    return row;
+}
+
+/** The first setting of the next group. Up goes to the first one of this group before that. */
+static int find_group (int step) {
+    int row = step > 0 ? selected : selected - 2;
+    while (row >= 0 && row < shown_count && !is_heading(shown[row])) {
+        row += step;
+    }
+    return row < 0 ? 1 : row >= shown_count ? shown_count - 1 : row + 1;
 }
 
 /** On and off are switched without opening the choices. */
@@ -676,10 +797,20 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
         const char *value = setting->get_value(menu);
         return value ? value : "";
     }
-    if (!setting->options) {
-        return "Choose...";
-    }
     return setting->options->list[setting->options->get_default_selection(menu)].text;
+}
+
+static void reset_settings (menu_t *menu) {
+    settings_reset(&menu->settings);
+    ui_components_background_remove();
+    menu_apply_settings(menu);
+    if (!menu->browser.playlist) {
+        menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
+    }
+    menu->browser.reload = true;
+    menu->bgm_reload_requested = true;
+    menu->screensaver_logo_reload_requested = true;
+    selected = 1;
 }
 
 static void process (menu_t *menu) {
@@ -691,8 +822,8 @@ static void process (menu_t *menu) {
     if (show_message_reset_settings) {
         if (menu->actions.enter) {
             show_message_reset_settings = false;
-            settings_reset_to_defaults();
-            menu_show_error(menu, "The settings are reset.\n\nRestart the N64 to use them.");
+            reset_settings(menu);
+            sound_play_effect(SFX_ENTER);
         } else if (menu->actions.back) {
             show_message_reset_settings = false;
             sound_play_effect(SFX_EXIT);
@@ -716,38 +847,19 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(is_switch(setting) ? SFX_SETTING : SFX_ENTER);
     } else if (menu->actions.back) {
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = menu->tab;
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options) {
         show_message_reset_settings = true;
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.go_up || menu->actions.go_down) {
-        int step = menu->actions.go_fast ? 5 : 1;
-        int next = selected + (menu->actions.go_down ? step : -step);
-        next = next < 0 ? 0 : (next >= shown_count ? shown_count - 1 : next);
+        int step = menu->actions.go_down ? 1 : -1;
+        int next = menu->actions.go_fast ? find_group(step) : find_next(step, !menu->actions.repeated);
         if (next != selected) {
             selected = next;
             sound_play_effect(SFX_CURSOR);
         }
     }
-}
-
-static void draw_column (menu_font_style_t style, int x, int width, const char *text) {
-    char *escaped = ui_components_text_escape(text);    // NULL if nothing has to be escaped
-    if (escaped) {
-        text = escaped;
-    }
-    canvas_text(
-        &(rdpq_textparms_t) {
-            .style_id = style,
-            .width = width,
-            .height = (ROWS + 1) * ROW_HEIGHT,
-            .wrap = WRAP_ELLIPSES,
-            .line_spacing = TEXT_OFFSET_VERTICAL,
-        },
-        x, LIST_Y, text, strlen(text)
-    );
-    free(escaped);
 }
 
 static void draw (menu_t *menu, surface_t *d) {
@@ -770,29 +882,33 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_file_list_highlight_color()
     );
 
-    char names[ROWS * 32] = "";
-    char values[ROWS * 40] = "";
-    size_t names_length = 0, values_length = 0;
     for (int i = first; i < first + rows; i++) {
-        names_length += snprintf(names + names_length, sizeof(names) - names_length, "%.30s\n", shown[i]->name);
-        values_length += snprintf(values + values_length, sizeof(values) - values_length, "%.38s\n", get_value(menu, shown[i]));
+        int y = LIST_Y + ((i - first) * ROW_HEIGHT);
+        if (is_heading(shown[i])) {
+            canvas_line(STL_YELLOW, ALIGN_LEFT, HEADING_X, y, VALUE_X - HEADING_X, shown[i]->name, NULL);
+        } else {
+            canvas_line(STL_DEFAULT, ALIGN_LEFT, NAME_X, y, VALUE_X - NAME_X - 10, shown[i]->name, NULL);
+            canvas_line(STL_BLUE, ALIGN_LEFT, VALUE_X, y, SCROLLBAR_X - 8 - VALUE_X, get_value(menu, shown[i]), NULL);
+        }
     }
-    draw_column(STL_DEFAULT, NAME_X, VALUE_X - NAME_X - 10, names);
-    draw_column(STL_BLUE, VALUE_X, SCROLLBAR_X - 8 - VALUE_X, values);
 
     if (shown_count > ROWS) {
         ui_components_scrollbar_draw(SCROLLBAR_X, LIST_Y, 8, ROWS * ROW_HEIGHT, selected, shown_count, ROWS);
     }
 
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: Change\nB: Back");
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "R: Reset settings\n");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "R: Reset settings");
 
     if (shown[selected]->options) {
         ui_components_context_menu_draw(shown[selected]->options);
     }
 
     if (show_message_reset_settings) {
-        ui_components_messagebox_draw("Reset all settings?\n\nA: Reset   B: Cancel");
+        ui_components_messagebox_draw(
+            "Put all settings back to how they were at first?\n\n"
+            "Games, saves and favorites stay.\n\n"
+            "A: Reset        B: Cancel"
+        );
     }
 
     canvas_show();
@@ -800,6 +916,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_settings_init (menu_t *menu) {
     show_message_reset_settings = false;
+    mark_unavailable_screensavers();
+    if (library_index_count() == 0) {
+        set_start_on_context_menu.list[2].text = NULL;     // There is no Discover
+    }
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settings[i].options) {
             ui_components_context_menu_init(settings[i].options);
@@ -808,6 +928,9 @@ void view_settings_init (menu_t *menu) {
 }
 
 void view_settings_display (menu_t *menu, surface_t *display) {
+    if (ui_components_background_save_failed()) {
+        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+    }
     update_shown(menu);
     process(menu);
     update_shown(menu);

@@ -295,14 +295,22 @@ void ui_components_background_init(char *cache_location);
  */
 void ui_components_background_free(void);
 
-/**
- * @brief Replace the background image.
- * 
- * @param image New background image.
- */
+/** @brief Show another background from now on. It is saved in the next frames, see ui_components_background_save_failed. */
 void ui_components_background_replace_image(surface_t *image);
+/** @brief Show another background until ui_components_background_reload_cache. */
 void ui_components_background_replace_image_temporary(surface_t *image);
+/** @brief Make the temporary background the user's own. */
+void ui_components_background_keep(void);
+/** @brief Show no picture until ui_components_background_reload_cache. */
+void ui_components_background_hide(void);
+/** @brief Show no picture from now on. */
+void ui_components_background_remove(void);
+/** @brief Check once if the user's own background could not be saved. */
+bool ui_components_background_save_failed(void);
+bool ui_components_background_has_image(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);
+/** @brief Check if the last one couldn't be read to the end. */
+bool ui_components_background_load_failed(void);
 void ui_components_background_save_temporary_cache(const char *source_path);
 void ui_components_background_reload_cache(void);
 
@@ -380,8 +388,11 @@ typedef struct component_context_menu {
     struct component_context_menu *submenu; /**< Pointer to the submenu */
     const char *title; /**< Shown above the rows if it is not NULL. A submenu gets the text of its row. */
     int (*get_default_selection)(menu_t *menu); /**< Optional function to get the default selected row */
+    /** Optional. Shows what a row does while it is selected, without changing a setting: it gets the argument of
+     *  the row, and that of the default selection when the menu closes without a choice. */
+    void (*preview)(menu_t *menu, void *arg);
     struct {
-        const char *text; /**< Text of the menu item */
+        const char *text; /**< Text of the menu item. One without action and submenu is gray and can't be selected. */
         void (*action)(menu_t *menu, void *arg); /**< Action function for the menu item */
         void *arg; /**< Argument for the action function */
         struct component_context_menu *submenu; /**< Pointer to the submenu */
@@ -444,6 +455,9 @@ component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.
  */
 void ui_components_boxart_poll(void);
+
+/** @brief Stop keeping the image that was used the longest time ago. Returns false if none is kept. */
+bool ui_components_boxart_forget_oldest(void);
 
 /** @brief Get the part of the screen that an image covers. `b` may be NULL. */
 void ui_components_boxart_get_area(const component_boxart_t *b, int *x, int *y, int *width, int *height);

@@ -37,4 +37,11 @@ typedef struct {
 extern sector_cache_times_t sector_cache_times;
 #endif
 
+/**
+ * @brief Set what is called after each access to the card, so that a screen can move during a long operation. NULL for nothing.
+ *
+ * FatFs is busy at that time, so it must not use the card.
+ */
+void sector_cache_on_access (void (*step) (void));
+
 #endif /* SECTOR_CACHE_H__ */

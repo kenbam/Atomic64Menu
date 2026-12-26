@@ -55,6 +55,8 @@ static int copying_line = -1;       // The DMA into it may still run
 static LBA_t expected_line = 0;     // Comes next if a file or directory is read in order
 
 DSTATUS __real_disk_initialize (BYTE drive);
+static void (*on_access) (void) = NULL;
+
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
 
@@ -241,7 +243,11 @@ static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT c
     return RES_OK;
 }
 
-DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+void sector_cache_on_access (void (*step) (void)) {
+    on_access = step;
+}
+
+static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     // ROM files are read straight into the memory of the cartridge.
     bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
     if (in_rdram && cart_memory && count > COMMAND_SECTORS && ((uintptr_t)buffer % 8) == 0) {
@@ -272,6 +278,14 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     return RES_OK;
 }
 
+DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    DRESULT result = read_sectors(drive, buffer, sector, count);
+    if (on_access) {
+        on_access();
+    }
+    return result;
+}
+
 DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     dma_wait();
     DRESULT result = __real_disk_write(drive, buffer, sector, count);
@@ -298,6 +312,9 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
             buffer + ((start - sector) * FF_MAX_SS),
             (end - start) * FF_MAX_SS
         );
+    }
+    if (on_access) {
+        on_access();
     }
     return result;
 }

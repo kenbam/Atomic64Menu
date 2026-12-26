@@ -94,6 +94,11 @@ static bool is_enabler_name (const char *name) {
         || (contains(name, "enabler") && !contains(name, "use "));
 }
 
+/** Applies to the code after it. At the end of a cheat, that would be the first code of another cheat. */
+static bool is_condition (const cheat_code_t *code) {
+    return ((code->address >> 24) & 0xFC) == 0xD0;
+}
+
 /** Codes for the button on a GameShark. */
 static bool is_button_code (const cheat_code_t *code) {
     uint8_t type = code->address >> 24;
@@ -120,7 +125,8 @@ static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
         enabler = enabler && is_enabler_code(code);
         button = button || is_button_code(code);
     }
-    return !enabler && !button && !is_enabler_name(cheat->name);
+    bool complete = !is_condition(&codes[cheat->first_code + cheat->code_count - 1]);
+    return !enabler && !button && complete && !is_enabler_name(cheat->name);
 }
 
 static char *read_text (const char *path) {
@@ -191,7 +197,7 @@ cheat_list_t *cheat_list_load (const char *path) {
         bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0);
         if (!more) {
             cheat = &list->cheats[total++];
-            *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on };
+            *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on, .unnamed = !*name };
         }
         cheat->code_count++;
         codes++;
@@ -224,6 +230,10 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
             char key[12];
             snprintf(key, sizeof(key), "%08lx", (unsigned long)list->cheats[i].id);
             list->cheats[i].on = mini_get_bool(ini, GROUP, key, false);
+            if (list->cheats[i].on) {
+                // The same cheat can be in the file twice, once is enough.
+                mini_delete_value(ini, GROUP, key);
+            }
         }
     }
     mini_free(ini);

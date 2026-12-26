@@ -9,6 +9,7 @@
 
 #include "canvas.h"
 #include "remote.h"
+#include "utils/memory.h"
 
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
@@ -78,8 +79,11 @@ static area_t screen (void) {
     return (area_t) { 0, 0, display_get_width(), display_get_height() };
 }
 
+/** Without may_alias the compiler can leave out what was just stored in the struct. */
+typedef uint32_t __attribute__((may_alias)) word_t;
+
 static uint32_t hash_words (uint32_t hash, const void *bytes, size_t size) {
-    const uint32_t *words = bytes;
+    const word_t *words = bytes;
     for (size_t i = 0; i < size / 4; i++) {
         hash = (hash ^ words[i]) * 0x9E3779B1;
         hash ^= hash >> 15;
@@ -124,12 +128,6 @@ static int find_key (uint32_t sort_key, int last) {
     return batch.key_count++;
 }
 
-static bool has_block_reserve (void) {
-    void *reserve = malloc(BLOCK_RESERVE);
-    free(reserve);
-    return reserve != NULL;
-}
-
 /** Draw what was recorded. Everything after this is drawn directly. */
 static void end_recording (void) {
     static uint64_t nothing[2] __attribute__((aligned(16))) = { 0xC000000000000000, 0xC000000000000000 };
@@ -149,7 +147,7 @@ static void end_recording (void) {
  * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
  */
 static void check_recording (void) {
-    if (recording && !has_block_reserve()) {
+    if (recording && !memory_is_free(BLOCK_RESERVE)) {
         end_recording();
     }
 }
@@ -402,7 +400,7 @@ void canvas_show (void) {
             rspq_block_free(content->block);
             content->block = NULL;
         }
-        if (has_block_reserve()) {
+        if (memory_is_free(BLOCK_RESERVE)) {
             rspq_block_begin();
             recording = content;
         } else {

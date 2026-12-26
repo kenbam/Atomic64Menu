@@ -15,11 +15,6 @@ uint64_t get_ticks_us (void) {
 void sound_poll_if_low (void) {
 }
 
-char *strip_fs_prefix (char *path) {
-    char *found = strstr(path, ":/");
-    return found ? found + 1 : path;
-}
-
 bool file_has_extensions (char *path, const char *extensions[]) {
     char *extension = strrchr(path, '.');
     for (; extension && *extensions; extensions++) {
