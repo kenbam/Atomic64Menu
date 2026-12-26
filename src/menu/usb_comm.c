@@ -16,6 +16,7 @@
 #include "disk_library.h"
 #include "folder_list.h"
 #include "library_check.h"
+#include "manuals.h"
 #include "remote.h"
 #include "usb_comm.h"
 #include "utils/config_names.h"
@@ -144,6 +145,7 @@ static void command_receive_file (menu_t *menu) {
     path_free(path);
     folder_list_forget();
     config_names_forget();
+    manuals_forget();
 
     while (remaining > 0) {
         int block_size = MIN(remaining, sizeof(data));

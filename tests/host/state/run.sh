@@ -41,3 +41,6 @@ run test_read_ahead src/menu/read_ahead.c
 run test_folder_list src/menu/folder_list.c
 run test_time_text src/menu/time_text.c
 run test_wav64_file src/menu/wav64_file.c
+run test_manual_cache -I tests/host/mock src/menu/manual_file.c
+run test_manual_viewer -I tests/host/mock src/menu/path.c -lm
+run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c
