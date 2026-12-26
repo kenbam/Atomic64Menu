@@ -57,6 +57,27 @@ extern int __boot_tvtype;
 
 static bool interlaced = true;
 
+void menu_apply_settings (menu_t *menu) {
+    settings_t *settings = &menu->settings;
+    if (settings->ui_theme < 0 || settings->ui_theme >= ui_components_theme_count()) {
+        settings->ui_theme = 0;
+    }
+    ui_components_set_theme(settings->ui_theme);
+    ui_components_set_text_panel(settings->text_panel_enabled, settings->text_panel_alpha);
+    ui_components_background_set_visualizer(settings->background_visualizer_enabled);
+    ui_components_background_set_visualizer_style(settings->background_visualizer_style);
+    ui_components_background_set_visualizer_intensity(settings->background_visualizer_intensity);
+    sound_bgm_meter_enable(settings->background_visualizer_enabled);
+    ui_components_set_selected_row_shimmer(settings->selected_row_shimmer_enabled);
+    sound_use_sfx(settings->soundfx_enabled);
+    if (settings->browser_sort_mode < BROWSER_SORT_CUSTOM || settings->browser_sort_mode > BROWSER_SORT_ZA) {
+        settings->browser_sort_mode = BROWSER_SORT_AZ;
+    }
+    if (settings->browser_random_mode < 0 || settings->browser_random_mode > 4) {
+        settings->browser_random_mode = 0;
+    }
+}
+
 /**
  * @brief Initialize the menu system.
  * 
@@ -95,12 +116,6 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
-    int max_theme = ui_components_theme_count() - 1;
-    if (menu->settings.ui_theme < 0 || menu->settings.ui_theme > max_theme) {
-        menu->settings.ui_theme = 0;
-    }
-    ui_components_set_theme(menu->settings.ui_theme);
-    ui_components_set_text_panel(menu->settings.text_panel_enabled, menu->settings.text_panel_alpha);
     path_pop(path);
 
     path_push(path, MENU_ROM_LOAD_HISTORY_FILE);
@@ -157,12 +172,10 @@ static void menu_init (boot_params_t *boot_params) {
     directory_create(path_get(path));
     path_push(path, BACKGROUND_CACHE_FILE);
     ui_components_background_init(path_get(path));
-    ui_components_background_set_visualizer(menu->settings.background_visualizer_enabled);
-    ui_components_background_set_visualizer_style(menu->settings.background_visualizer_style);
-    ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
-    sound_bgm_meter_enable(menu->settings.background_visualizer_enabled);
-    ui_components_set_selected_row_shimmer(menu->settings.selected_row_shimmer_enabled);
     path_pop(path);
+
+    // After fonts_init, which gives the text its first colors.
+    menu_apply_settings(menu);
 
     screensaver_logo_try_load(menu);
     path_pop(path);
@@ -172,18 +185,10 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_free(path);
 
-    sound_use_sfx(menu->settings.soundfx_enabled);
-
     menu->browser.directory = path_init(menu->storage_prefix, menu->settings.default_directory);
     if (!directory_exists(path_get(menu->browser.directory))) {
         path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, "/");
-    }
-    if (menu->settings.browser_sort_mode < BROWSER_SORT_CUSTOM || menu->settings.browser_sort_mode > BROWSER_SORT_ZA) {
-        menu->settings.browser_sort_mode = BROWSER_SORT_AZ;
-    }
-    if (menu->settings.browser_random_mode < 0 || menu->settings.browser_random_mode > 4) {
-        menu->settings.browser_random_mode = 0;
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
