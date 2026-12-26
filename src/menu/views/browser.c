@@ -2122,7 +2122,7 @@ static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, sm
  * The current list stays in place unless the file was read and parsed.
  */
 static bool load_playlist (menu_t *menu) {
-    uint64_t start_us = get_ticks_us();
+    [[maybe_unused]] uint64_t start_us = get_ticks_us();
     const char *playlist_path = path_get(menu->browser.directory);
 
     size_t size = 0;

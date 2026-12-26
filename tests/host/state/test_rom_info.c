@@ -20,6 +20,18 @@ bool file_has_extensions (char *path, const char *extensions[]) {
     return false;
 }
 
+static bool card_error = false;
+
+int64_t file_get_size (char *path) {
+    struct stat st;
+    return !card_error && stat(path, &st) == 0 ? st.st_size : -1;
+}
+
+bool directory_exists (char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 static void write_rom (const char *path, const char *game_code, uint8_t version) {
     uint8_t header[4096] = { 0x40, 0x12, 0x37, 0x80 };
     memcpy(&header[0x20], "A TITLE FULL OF TEXT", 20);
@@ -66,7 +78,8 @@ static void test_lookup (void) {
     CHECK(strcmp(found, "./roms/sub/moved.z64") == 0);
     CHECK(!rom_info_resolve_stable_id_path("./", "NXXE-99-0000000000000000", "/old/moved.z64", found, sizeof(found)));
 
-    // roms/short.z64 can't be read, so it may be the missing game and the search is repeated.
+    // After a read error any file may be the missing game, so the search is repeated.
+    card_error = true;
     write_rom("roms/a.z64", "NAAA", 1);
     CHECK(rom_info_get_stable_id_for_path("roms/a.z64", id, sizeof(id)));
     remove("roms/a.z64");
@@ -74,8 +87,8 @@ static void test_lookup (void) {
     write_rom("roms/a.z64", "NAAA", 1);
     CHECK(rom_info_resolve_stable_id_path("./", id, NULL, found, sizeof(found)));
 
-    // A complete search is not repeated until a file is added.
-    remove("roms/short.z64");
+    // A complete search is not repeated until a file is added. A file too short to be a ROM is no error.
+    card_error = false;
     write_rom("roms/b.z64", "NBBB", 1);
     CHECK(rom_info_get_stable_id_for_path("roms/b.z64", id, sizeof(id)));
     remove("roms/b.z64");
