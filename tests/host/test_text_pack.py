@@ -112,6 +112,10 @@ with tempfile.TemporaryDirectory() as root:
     except ValueError:
         pass
 
+    # Spoilers come last on the page of the game, everything else keeps its order.
+    assert text_pack.clean(b'+ He dies\r\n- B\n+ She too\n? A\n', 'Trivia.txt') == '- B\n? A\n+ He dies\n+ She too'
+    assert text_pack.clean(b'+ B\n- A', 'warnings.txt') == '+ B\n- A'
+
     # Clues that say which game it is
     for title, clue, found in [
         ("Yoshi's Story", "The studio's first game with a babysitter's job", None), ('GoldenEye 007', 'Golden Eye was a house', 'goldeneye'),

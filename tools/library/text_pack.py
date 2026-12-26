@@ -62,8 +62,11 @@ def decode(data):
     return data.decode('utf-8-sig') if is_utf8(data) else data.decode('cp1252', errors='replace')
 
 
-def clean(data):
-    return decode(data).replace('\r', '').replace('\0', '').rstrip()
+def clean(data, name):
+    text = decode(data).replace('\r', '').replace('\0', '').rstrip()
+    if name.lower() == 'trivia.txt':
+        text = '\n'.join(sorted(text.split('\n'), key=lambda line: line.startswith('+ ')))    # Spoilers last
+    return text
 
 
 def read_folder(root):
@@ -76,7 +79,7 @@ def read_folder(root):
             if name.lower() == INI or name.lower().endswith('.txt') and not name.startswith('.'):
                 paths.append(os.path.join(folder, name))
                 with open(paths[-1], 'rb') as f:
-                    games.setdefault(key, {})[name.lower()] = clean(f.read())
+                    games.setdefault(key, {})[name.lower()] = clean(f.read(), name)
     return games, paths
 
 
@@ -187,11 +190,12 @@ def is_packed(games, folders, own, root, path):
     """Whether a file can go: the pack has exactly its text, and no other folder has another one, which the next run would pack."""
     with open(path, 'rb') as f:
         data = f.read()
-    if not is_utf8(data) or not clean(data):    # An empty file says that there is no text
-        return False
     key, name = folder_key(os.path.relpath(os.path.dirname(path), root)), os.path.basename(path).lower()
+    text = clean(data, name)
+    if not is_utf8(data) or not text:   # An empty file says that there is no text
+        return False
     others = [texts[key][name] for texts in folders if texts is not own and name in texts.get(key, {})]
-    return all(text == clean(data) for text in [games.get(key, {}).get(name), *others])
+    return all(other == text for other in [games.get(key, {}).get(name), *others])
 
 
 def delete(root, paths):
