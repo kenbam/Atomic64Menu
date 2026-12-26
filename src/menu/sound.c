@@ -367,6 +367,17 @@ void sound_poll_if_low (void) {
     }
 }
 
+void sound_fill (void) {
+    uint32_t before;
+    int calls = 0;
+    do {
+        before = ring_write;
+        if (ring_write != fade_end) {
+            sound_poll();
+        }
+    } while (ring_write != before && ++calls < RING_SAMPLES / RING_CHUNK);
+}
+
 bool sound_allows_card_work (int *waited) {
     bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != fade_end
         && ring_write - ring_read < RING_SAMPLES / 2 && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
