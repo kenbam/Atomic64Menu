@@ -182,7 +182,7 @@
   "age": 6,
   "description": "Futuristic racing on six tracks with loops and tunnels, early and rough. It looks like Wipeout, but the machines fly, so you can take a corner high or low. There are no weapons and no pickups. The other racers hardly make mistakes, and one of yours can leave you in last place for the rest of the race. F-Zero X and Wipeout 64 both do this better. The flying is still good, and time trial lets you have it without the other racers.",
   "hook": "Fast, bare and hard to hold.",
-  "notable": "The stick also makes you climb and dive, and it does that the other way round from what most people expect. Give yourself a race or two to get used to it.",
+  "notable": "The stick also makes you climb and dive. If that feels the wrong way round, the options can swap the two.",
   "trivia": "- It was in the shops more than six months before F-Zero X.\n- One magazine sent two reviewers. One found the music catchy, and the other could not stand it.\n+ One of the vehicles you can unlock is a Nintendo 64 controller.",
   "tags": "racing\nfuturistic\nanti-grav\ntechnical\n2p-versus\ncurio"
  },
@@ -288,7 +288,7 @@
   "date": "August 1999",
   "players": "1-4",
   "genre": "Sports,Traditional,Tennis",
-  "description": "Plain tennis with a few real players of the time, Michael Chang first of all. You can play singles, doubles, a tournament or a world tour with eleven stops. There is also a mode where the ball is a bomb, which is good for one evening. Running about feels sticky, so start toward the ball early. Until Mario Tennis it was the only tennis for the console in American shops.",
+  "description": "Plain tennis with a few real players of the time, Michael Chang first of all. You can play singles, doubles, a tournament or a world tour with eleven stops. There is also a mode where the ball leaves bombs, which is good for one evening. Running about feels sticky, so start toward the ball early. Until Mario Tennis it was the only tennis for the console in American shops.",
   "hook": "Tennis for people who object to Mario.",
   "notable": "In the bomb game, every spot where the ball lands gets a bomb, and stepping on one knocks you flat. The computer players keep forgetting where they are. Special shots can be switched on too, and some go through a hole in the air.",
   "trivia": "- The French box has Yannick Noah's name on it, so in France this is Yannick Noah All Star Tennis '99."
@@ -388,7 +388,7 @@
   "description": "A first-person shooter against swarms of bugs, on the Turok 2 engine. You wear armor, hold down the trigger and work through five places, on Earth and in space. Tony has the slow, strong gun and Myra the fast one. That is loud fun for a level or two, and then the corridors start to repeat. Two can play the whole campaign in split screen, which is the best way to use it. There are four versus modes for up to four.",
   "hook": "Shoot a hundred bugs, then a hundred more.",
   "warnings": "With an Expansion Pak the picture is sharper. Progress is kept by password or on a Controller Pak.",
-  "notable": "Pick Myra. Her machine gun is the better one, and it is also your best lamp: the caves are dark, the suit has no light, and every shot shows you the room.",
+  "notable": "Some places are dark, so pick up the infrared goggles when you see them. The special weapon of each area hits harder if you hold the trigger for up to three seconds.",
   "trivia": "- N64 Magazine saw an early version and called it a 64-bit Starship Troopers.\n- Armorines was a comic by Valiant first. Acclaim had bought the whole publisher.\n? There is a mode for four in which everybody plays a bug.",
   "reception": "GamePro called it the best shooter of its kind on the console. Next Generation told people who wanted to kill bugs to buy bug spray.",
   "tags": "fps\nco-op\nalien-invasion\nbug-hunt\nsplit-screen\nacclaim"
@@ -491,7 +491,7 @@
   "age": 6,
   "description": "Lamborghinis and six tracks. The cars slide nicely through a bend, the scenery goes by smoothly even with four on the screen, and nobody will get lost. Win championships and you unlock faster cars from other makers. The Lamborghinis are the slowest of the lot, so the start is the hardest part. It is short and rather empty, and fine for half an hour.",
   "hook": "Two Lamborghinis and a clean road.",
-  "notable": "In split screen the computer drivers stay in the race with you, which most racers of the time gave up on. The tires wear out and send you to the pits for a small button game. You can switch that off.",
+  "notable": "In split screen the computer drivers stay in the race with you, which was rare at the time. The tires wear out and send you to the pits, where you whirl the stick in circles until they are changed. You can switch pit stops off.",
   "trivia": "- Two of the eight cars are Lamborghinis. The other six look a lot like a Porsche, two Ferraris, a Viper, a McLaren and a Bugatti.\n- Taito sold it in Japan as Super Speed Race 64, a new member of a family of arcade racers it had started in the 1970s.\n- The Japanese version has weather, fog and races at night. The rest of us got it dry and by daylight.",
   "reception": "A man at Electronic Gaming Monthly called it his favorite racer on the console, which was a year old. More than 500,000 copies were sold.",
   "tags": "racing\ncars\nroad-racing\nsplit-screen\npit-stops\nsimulation-leaning"
@@ -526,8 +526,7 @@
   "genre": "Miscellaneous,Board Games",
   "description": "A Japanese board game about getting rich by bad means. Roll, buy shops and houses, knock two houses together for a hotel, and take over what the others have built. The first one to reach the target sum and get to the bank wins. Up to four can play. The computer players have a remark for everything that happens. All the jokes are in the text, in Japanese.",
   "hook": "Monopoly with worse decisions.",
-  "warnings": "Text-heavy, in Japanese.",
-  "notable": "You can buy shares in the other players. Bet on the right one and you win with a single shop to your name."
+  "warnings": "Text-heavy, in Japanese."
  },
  {
   "codes": {
@@ -605,7 +604,7 @@
   "age": 6,
   "description": "Bass fishing with a boat, a sonar and a box of lures. The water is a flat, dull surface, so you cannot see the fish from above, and the fish finder is not much help. When one bites, it comes to the boat without much of a fight. Two can play. If you want one fishing game for this console, take Bass Hunter 64.",
   "hook": "Bass fishing. Finding a fish is the hard part.",
-  "notable": "There is a casting game with moving rings, and you can fish from the shore. The shore is a good place to start, since the fish are close by and there is no boat to mind.",
+  "notable": "There is a casting game. You hit colored circles on the lake against the clock, and enough points buy you more time. It is a good way to learn how to throw before a fish is involved.",
   "trivia": "? The voice with the advice is Shaw Grigsby, a man who catches bass for a living.",
   "reception": "GameSpot gave it 7.9 and IGN gave it 3.1. One guess at the gap is that not everybody had played Bass Hunter 64 first.",
   "tags": "sports\nfishing\nsim\nlicensed\ntwo-player\nslow-burn"
@@ -648,7 +647,7 @@
   "age": 13,
   "description": "The first BattleTanx. You drive a tank through ruined American cities, from New York to San Francisco, and shoot your way to the exit or into the other gang's base. Buildings come down when you hit them, which opens new roads. The main contest is capture the flag, and the flag is a woman called a QueenLord. The campaign has 17 levels and can be finished in a day. Four people can play against each other. The second game adds co-op and more tanks.",
   "hook": "Split-screen tanks, city optional.",
-  "notable": "Before the first shot, go through the control settings. In some of them you can turn the gun by itself and shoot sideways while driving on. The computer tanks have done it all along.",
+  "notable": "Before the first shot, go through the control settings. In the default one the gun points where the tank points. Driver and Gunner let you turn the gun by itself and shoot sideways while driving on.",
   "trivia": "- 3DO used to sell a console of its own. It failed, the company went over to making games, and this was one of the first.\n? Among the gangs are the Dark Angels, all women, and the Psycho Brigade, who come from a psychiatric hospital.",
   "tags": "vehicle-combat\ntank\nmultiplayer\naction\narcade\nsplit-screen\npost-apocalypse"
  },
@@ -690,7 +689,7 @@
   "description": "The Cold War is secretly being fought on the Moon and other worlds. You float around in a hover tank and shoot, and at the same time you collect scrap, build units and order them about, all from the cockpit. It is a console version of a clever PC game. Learning the command menu takes a mission or two. Then you are running a war from the driving seat, and nothing else here does that.",
   "hook": "Drive the tank and run the base.",
   "warnings": "Give the first two missions some patience. The orders are on a menu you have to learn.",
-  "notable": "Pilot and Commander look like easy and hard, and are not. Pilot is mostly driving and Commander is mostly giving orders. You can also get out and walk. You then have a sniper rifle and very few bullets.",
+  "notable": "Pilot is mostly driving and shooting. In Commander you also give the orders. You can get out and walk, too: shoot an enemy pilot with the sniper rifle, and you can take his vehicle.",
   "trivia": "- The Black Dogs have a short campaign of their own that was not in the PC game.\n- The first Battlezone was a tank game for arcades. The US Army liked it enough to have one changed for training."
  },
  {
@@ -1041,8 +1040,8 @@
   "age": 6,
   "description": "You shoot colored bubbles upward, and three of a kind burst. New since Bust-A-Move 2: the bubbles hang from small anchors, and a board is done when every anchor is free. Rainbow bubbles take the color of whatever bursts beside them, so long chains are possible. Some boards are several screens high. Up to four can play at once, which the earlier one cannot do. The music is mostly the old music. For one quiet player, Bust-A-Move 2 is cleaner.",
   "hook": "The bubble game for four.",
-  "notable": "You can build your own puzzles in an editor, and a challenge mode gives you a different task before every match.",
-  "trivia": "- More than a thousand of the puzzles were sent in by fans.\n? In some modes a bubble that hits the ceiling bounces back down.\n- Only on this console can four play at the same time.",
+  "notable": "You can build your own puzzles in an editor. The ready-made ones in challenge mode are in no order of difficulty and you can start with any of them, so leave out one that annoys you.",
+  "trivia": "- The 1,025 ready-made puzzles were built by Japanese experts at the game, who are credited for them.\n? In some modes a bubble that hits the ceiling bounces back down.\n- Only on this console can four play at the same time.",
   "tags": "puzzle\narcade\nquick-sessions\ncouch-versus\nfour-player"
  },
  {
@@ -1097,7 +1096,7 @@
   "genre": "Driving,Racing,Arcade",
   "description": "California Speed for Europe, finished as far as a test cartridge and then dropped. You race from one end of a track to the other through towns, desert, a shopping mall and the inside of a computer, with ordinary traffic in the way, and turn flips and wheelies as you go. It plays like the American one, so use that unless you want to look at a prototype.",
   "hook": "The European version, which never went on sale.",
-  "notable": "The first track alone goes through a city, over a beach, into an aquarium and across a golf course. Another is the whole state in miniature, skyscrapers and all.",
+  "notable": "Monterey runs along the beach and into the aquarium, and Santa Cruz goes over an old roller coaster. One of the tracks you unlock is the whole state as a small model.",
   "trivia": "- This one comes from a test cartridge dated April 26, 1999. Europe was meant to get it that autumn.\n? Two billboards in the desert carry a strange message. In 2016 an artist explained it: a stand-in picture that nobody took out.\n- One of the producers, Steve Ritchie, is known for pinball tables."
  },
  {
@@ -1118,7 +1117,7 @@
   "description": "You are meant to run people over, except that here they are zombies with green blood. The cars slide about as if on ice, the towns are empty, and in busy places the picture nearly stops. The PC original let you bend and tear your car to pieces. That is gone too. The average of all reviews is 29 percent, one of the lowest on the console. Two can play in split screen, if you have a friend to spare.",
   "hook": "A bad port of a naughty game.",
   "warnings": "It has bugs that can end a race early. South Park Rally or Vigilante 8 do the same thing far better.",
-  "notable": "You win by finishing the laps, by wrecking the three other cars or by flattening enough zombies. The laps are the easy way.",
+  "notable": "You win by passing all the checkpoints in order, by wrecking every other car or by flattening every last zombie. Finish with money in hand, or the win does not count.",
   "trivia": "? On the PC you run over people. Here they are zombies, and they go up in green mist.\n- GameSpot put it up for the worst game of 2000. It did not win that either.",
   "reception": "N64 Magazine in Britain gave it 8 percent, and Hyper in Australia gave it 85.",
   "tags": "n64-curio\nvehicular-combat\nsplit-screen\nzombie-apocalypse\nrough-port"
@@ -1218,7 +1217,7 @@
   "description": "The Japanese version of Chameleon Twist, put into English. A blue chameleon uses his tongue to swing on poles, vault gaps and swallow enemies to fire back. The levels are bare rooms with good ideas in them, and it is over in an evening. The rooms are harder than in the American version and there is more to find in them, so if you play only one, take this.",
   "hook": "Your tongue is the whole move list.",
   "warnings": "Fan translation into English.",
-  "notable": "Two more chameleons can be unlocked here, a black one and a white one, and the power-ups from the battle mode lie around in the levels.",
+  "notable": "Beat the game once and you can play as a white chameleon. A black one waits as an extra boss. The power-ups from the battle mode lie around in the levels of this version.",
   "trivia": "- The white rabbit tells you how to beat the bosses. Outside Japan he does not turn up, and you are on your own.\n- It was meant for Japan only, until Sunsoft and Nintendo decided that American children would like it."
  },
  {
@@ -1279,7 +1278,7 @@
   "age": 13,
   "description": "Pick a pilot and a helicopter, load it with missiles and clear eight missions from behind the tail. You destroy tanks and planes, open the way for a rescue helicopter, and once you look after Air Force One. Fuel runs down, so you cannot take all day. The missions are much alike and the ground is a brown blur. The last mission only appears on the hard setting. Nuclear Strike has much more thought in it.",
   "hook": "Eight missions, many rockets.",
-  "notable": "You cannot fly higher or lower. The helicopter follows the ground, and you aim up or down instead. What you earn in one mission pays for the missiles in the next.",
+  "notable": "You cannot fly higher or lower, because the helicopter follows the ground. Take plenty of missiles along: what is left after a mission is turned back into money.",
   "trivia": "- There is a little man who looks like Rambo. Fly low over him and he jumps up and hangs on to your tail.\n- There was going to be a mode for two. It was taken out before the end.",
   "tags": "action\nshooter\nhelicopter\nmission-based\nsingle-player\nn64-curio"
  },
@@ -1296,7 +1295,7 @@
   "description": "The second game with the little pull-back toy cars. It never left Japan. The cars still float a little, but you know what they will do, and they hardly ever roll over in a sharp turn. Parts are what you play for: whoever finishes in the first three may take one from the cars behind, and every engine, tire or gadget changes how the car drives. In this version you can read what the parts do.",
   "hook": "Penny Racers 2, with a shop you can read.",
   "warnings": "Fan translation into English.",
-  "notable": "Your car starts without a weapon. A weapon is a part like any other and takes the place of something else, so you may prefer to be fast.",
+  "notable": "With a Transfer Pak it works together with a Game Boy Color game from the same series, Choro Q Hyper Customable GB.",
   "trivia": "- Choro is from choro-choro, Japanese for dashing about. The toys have been doing it since 1978."
  },
  {
@@ -1313,7 +1312,6 @@
   "description": "The sequel to Penny Racers, and it never left Japan. You race little pull-back cars, the kind you find in a drawer, and spend what you win on engines, tires and silly parts. There is a grand prix, single races, a time trial and a versus mode. Reading the shop is trial and error, because it is all in Japanese. The racing needs no words.",
   "hook": "Toy cars with a parts shop. Japan only.",
   "warnings": "In Japanese. In the shop, the pictures have to do.",
-  "notable": "The cars in the first game fell over in long bends. Here they stay on their wheels, go faster and turn tighter.",
   "trivia": "- Hacha mecha means a wild, senseless mess. That is the official name of the race."
  },
  {
@@ -1510,7 +1508,7 @@
   "age": 6,
   "description": "The one to pick of the three on this console. You race against the clock through Hawaii, Egypt, Germany and a dozen other places, and end up on the moon. Tap the gas twice to pull a wheelie, or flip off a ramp for time. Four can play. The driving is as shallow as ever, but there are plenty of tracks and cars, and a championship mode where points buy you better cars. Bring people, and expect noise.",
   "hook": "Wheelies past the Eiffel Tower.",
-  "notable": "Showing off pays. A flip in the air takes seconds off your final time, and a wheelie gives a short push. The other cars like to pile up on the road, so get past them early.",
+  "notable": "Showing off pays. A flip in the air takes seconds off your final time, and a wheelie gives a short push. The cars in front also get out of the way of a wheelie.",
   "trivia": "- Eugene Jarvis admitted that the first game had come over badly to the console, and promised to do better with this.\n- Be fast enough in Egypt and you win a school bus.",
   "reception": "N64 Magazine gave it 14 points more than the first one. That still made only 38.",
   "tags": "racing\narcade-speed\nmultiplayer"
@@ -1594,7 +1592,7 @@
   "description": "Dance Dance Revolution with Mickey and the others. Arrows go up and you hit them in time, with your feet if you have the mat. The music is made of old Disney songs and some written for this game, partly sung, in Japanese and English. You play three songs in a row and get the credits, as in an arcade. It is easy by the standard of the series. On a normal pad it is a finger exercise.",
   "hook": "Step on the arrows with Mickey.",
   "warnings": "Made for the dance mat. Playable with a pad.",
-  "notable": "In one mode a second row of notes is played by hand, on a controller in the second port, while your feet do the first.",
+  "notable": "In Session mode your feet follow the usual arrows on the mat while your hands play a second set on a controller.",
   "trivia": "- On the very same day Konami put a Disney dance game in the arcades and another one on the PlayStation.\n? Turkey in the Straw and the Waltz of the Flowers are in here too, both danceable.",
   "reception": "In August 2000 it was the game people wanted most on this console at Nintendo's own show in Japan."
  },
@@ -1653,7 +1651,7 @@
   "description": "Drive a commuter train. Pull away on time, keep to the limit, and stop at an exact mark on the platform. It is slow work and strangely gripping, since one second late costs you. It was made to be played with a special controller shaped like the driver's levers, and a pad works too. Hardly anything else on this console is like it.",
   "hook": "Stop a train on the line, on the second.",
   "warnings": "In Japanese. Signs show the speed limit in figures.",
-  "notable": "Start braking half a kilometer before the platform. The emergency brake works too, but it sends the passengers flying and costs you points.",
+  "notable": "C-Up is the emergency brake. Used near a station it costs ten points, and so does speeding up again when you are nearly there. Brake early and gently.",
   "trivia": "? Around 1991 Taito's managers found trains too plain and boring, and put the idea away for years.\n- A mode for reckless drivers, racing past stations, was planned and thrown out.\n- The man behind it said the levers on the arcade cabinet were eighty percent of the game."
  },
  {
@@ -1896,7 +1894,7 @@
   "description": "An early 3D platformer with Doraemon and friends, looking for the pieces of three fairy stones. The worlds are bright, small and foggy, and each of the five characters moves a bit differently. It came out in the first Japanese year of the console and it shows. A curiosity unless you know the cartoon.",
   "hook": "A small Mario 64 with a robot cat and his friends.",
   "warnings": "In Japanese. It is running and jumping, so you get far without reading.",
-  "notable": "You can change to somebody else at any time. Shizuka, the girl, jumps higher than the rest."
+  "notable": "You can change to somebody else in most places. Shizuka, the girl, jumps higher than the rest of the gang, and Suneo is fast and hits hard."
  },
  {
   "codes": {
@@ -1987,7 +1985,7 @@
   "age": 13,
   "description": "A 3D fighter with people in armored suits, and one of the weakest on the console: the fighters are much alike and the moves have no punch. Its ideas are better. The computer plays the part of different people, who each pick a fighter and have habits of their own. You can also train a robot by fighting it. It copies your style, and you can send it against the others, or against a friend's robot from a memory card.",
   "hook": "A weak fighter with a robot you can train.",
-  "notable": "Stand near the edge. The computer likes to run off it while it is chasing you.",
+  "notable": "In an open arena, hold Z and run around the computer's fighter near the edge. It gets confused and can fall off by itself.",
   "trivia": "? It is by Keita Amemiya, a film director who is good at monsters and people in armor. See Zeiram, from 1991.",
   "reception": "Two French magazines played the same game: Consoles + gave it 86 percent, Joypad 14.",
   "tags": "fighting\narena\ntokusatsu\nrobot-training\nring-outs\ncurio"
@@ -2157,7 +2155,7 @@
   "age": 6,
   "description": "Superbikes with guns on tracks like roller coasters. It is properly fast, so fast that you learn a course by crashing into it. Falling off only costs you time. The weapons are heavy, with missiles that home in and mines left in the road behind you. Fog and dark colors make it hard to read at first. There are three championships of 4, 8 and 12 tracks, and four can race, steal flags or fight in split screen. If F-Zero X is clean, this is dirty.",
   "hook": "Too fast to see, and you have rockets.",
-  "notable": "You get three nitros per round and nothing refills them. Look out for the Wally Warp, a weapon that puts whoever it touches at the back of the field.",
+  "notable": "You get three nitros per race, so keep them for a straight. The Wally Warp comes in two parts: drop the exit first and the entrance farther on. Whoever drives into the entrance is thrown back to the exit.",
   "trivia": "- While they were making it, it was called Ultimate Racer.",
   "reception": "It had sold 700,000 copies by October 1998, according to N64 Magazine, which had given it 87 percent.",
   "tags": "racing\nfuturistic\ncombat-racing\narcade-speed\nsplit-screen\ntechno"
@@ -2202,7 +2200,7 @@
   "age": 6,
   "description": "The 1997 Formula One season: real drivers, all 17 tracks, rain, breakdowns, and a set of challenges that put you into moments from that year. It is a proper simulation and it runs well. You will spin for the first hour. With the driving aids on it is a good Sunday race. The best single-seater game on the console.",
   "hook": "The whole 1997 season, rain included.",
-  "notable": "Try the challenges first. One puts you in Damon Hill's car in Hungary, in a race he lost within sight of the flag. Tap the gas twice to floor it, and the brake twice to lock the wheels and spin round.",
+  "notable": "Try the challenges first. One puts you in Damon Hill's car in Hungary, in a race he lost on the last lap. Tap the gas twice to floor it.",
   "trivia": "? Jacques Villeneuve is missing. His seat belongs to a shadow called Driver Williams, who happens to have all his results.\n- The voices only fit on the cartridge because Factor 5, the Rogue Squadron people, knew how to squeeze them.",
   "reception": "GamePro told everybody without enormous patience to keep away. Europe spent more than 20 million euros on it in 1998.",
   "tags": "formula-one\nsim-racing\nlicensed\nsplit-screen\nwet-weather\nchallenge-mode\nn64-curio"
@@ -2220,7 +2218,7 @@
   "genre": "Driving,Racing,Formula One",
   "description": "The 1998 Formula One season, by the makers of the first F-1 World Grand Prix. It has the same careful driving, weather, breakdowns and race moments to relive, with the cars and drivers of the next year. On this console it came out only in Europe. The changes are small, so if you have no favorite season, start with the first one.",
   "hook": "Formula One, the season of 1998.",
-  "notable": "You can sit back and watch the races of 1998 from any camera. The right man wins. What happens on the way there is made up.",
+  "notable": "Broadcast Mode shows you the races of 1998 as if on television. The accidents did not make it in. The Canadian Grand Prix, which began with a pile-up that year, starts without a scratch.",
   "reception": "N64 Magazine wrote that it was better than Monaco Grand Prix and gave it 15 points less. It was too much like the first one, which had just become cheaper."
  },
  {
@@ -2507,7 +2505,7 @@
   "description": "You fly in every direction at once, in tunnels, with missiles following. It is like Descent, and up and down stop meaning anything after two minutes. Every shot lights up the walls in color. The N64 has its own set of missions, many with a clock, and they are hard. How well you do decides which one comes next. There are six kinds of battle for up to four, and computer pilots can fill the empty seats. Bring a strong stomach.",
   "hook": "Which way is up? It does not matter.",
   "warnings": "Can make you motion sick.",
-  "notable": "If you know Turok, take the fourth control setting, and the whole thing makes more sense. You can also watch your ship from behind. It turns see-through for you, and the crosshair goes missing.",
+  "notable": "If you know Turok, take the fourth control setting, and the whole thing makes more sense. You can also watch your ship from behind.",
   "trivia": "- It was ProjectX and then Condemned before it was Forsaken.\n? The PC version was often packed in with graphics cards, to show what they could do.\n- The music is by The Swarm, two men who also did some for Re-Volt.",
   "tags": "fps\nsix-degrees-of-freedom\nsci-fi\nsplit-screen\nrumble\ncontroller-pak-save"
  },
@@ -2680,7 +2678,7 @@
   "description": "Goemon again, seen from the side this time. The path bends through towns and ghost villages as you run along it, and a day and night clock changes what is about. Four characters each have a weapon and a trick. A second player can join in and even be carried on the first one's back. The robot fights are still here. Some late levels are really hard. It is among the best co-op games on the console.",
   "hook": "A side-scroller for two, with a giant robot.",
   "warnings": "Saves only to a Controller Pak, seven pages. You save at the inn in a town.",
-  "notable": "In the robot fights only one of you steers. The other one waits until the baton is handed over, so agree on that before it starts.",
+  "notable": "In the robot fights one of you sits in the cockpit and the other moves the second robot out on the field. Throw the baton with R and you swap. Hit the enemy in turn, and it becomes a joint attack.",
   "trivia": "? The Japanese version has a rock song at the start and another one for the robot. The rest of the world got silence.\n- Copies of Hybrid Heaven came with a coupon: twenty dollars back if you bought this one too.\n- The next Goemon on this console is a board game with cards, and it stayed in Japan.",
   "reception": "160,000 copies in the whole world, for a game that averaged 80 percent.",
   "tags": "platformer\nco-op\n2.5d\nsurreal-comedy\ngiant-robot\njapanese-folklore"
@@ -3042,7 +3040,7 @@
   "age": 6,
   "description": "Bass fishing with a magazine's name on it, on lakes in Pennsylvania and Florida. You drive the boat out, choose a lure and cast. Then the screen splits: your angler above, the lure under water below, so you can see a fish think about it. How deep the bass are depends on the season and the weather. There are tournaments, and a mode for simply fishing. It is slow, and the water and the banks are pretty.",
   "hook": "Read the water, then choose a lure.",
-  "notable": "You start with four lures and one corner of one lake. Good fishing pays for the rest. The text before each tournament tells you, if you read it, how deep the bass are that day.",
+  "notable": "You start with four lures and one corner of one lake. Points from tournaments pay for the rest. The menu has a map and a depth finder, so look at them before you cast.",
   "trivia": "- A Game Boy version was announced in June 1998. That one got away.",
   "reception": "N64 Magazine liked it well enough and then admitted that it would sooner go fishing in Ocarina of Time.",
   "tags": "fishing sim\nsingle-player\nlicensed outdoors\nslow-paced\nlate-n64 curio"
@@ -3203,10 +3201,10 @@
   "year": 1997,
   "players": "1-4",
   "genre": "Sports,Traditional,Soccer,Sim",
-  "description": "A Japanese club soccer game by Imagineer with flat, drawn players. A and B kick the ball in some direction, and a third button passes it to somebody, but you don't choose who. The goalkeepers stop nearly everything. Up to four can play. It is a bad soccer game and quite a funny one. For good soccer from the same years, take Konami's Perfect Striker.",
-  "hook": "One stick moves half the team.",
+  "description": "A Japanese club soccer game by Imagineer with flat, drawn players. The buttons are pass, long pass, shoot and dribble, and none of them does quite what you meant. After an offside the game shows you who was standing where. Up to four can play. It is a clumsy soccer game that is more fun than it has any right to be. For good soccer from the same years, take Konami's Perfect Striker.",
+  "hook": "You pass. The ball goes somewhere.",
   "warnings": "Fan translation into English.",
-  "notable": "You never steer one man. Everybody near the ball moves with your stick and kicks when you kick, as in table soccer. After four red cards, the referee cannot send off anyone else. Use that.",
+  "notable": "A pass does not look for a teammate. Watch the map and play the ball in front of somebody who is running. There is also a button for dribbling, which knocks the ball ahead of you.",
   "reception": "N64 Magazine went through everything that is wrong with it and then gave it 66 percent, because it was having fun."
  },
  {
@@ -3324,7 +3322,6 @@
   "age": 6,
   "description": "Motocross with a real champion's name on it. There are eight stadium tracks, eight outdoors, a stunt mode and a simple track editor. The bikes are easy to control, and invisible walls keep you on the track, so it is hardly a challenge. The engines sound awful. Excitebike 64 came out two months later and does all of this better.",
   "hook": "Dirt bikes and big jumps. There are better ones.",
-  "notable": "One of the places for doing tricks is on the Moon.",
   "tags": "racing\nmotocross\narcade\nsplit-screen\ntrack-editor\nfreestyle"
  },
  {
@@ -3763,7 +3760,7 @@
   "age": 6,
   "description": "You build a car out of bricks, and a driver to sit in it, and then race them through castles, pirate islands and space. Colored bricks on the track give you weapons and shields, and white bricks make the next one stronger, up to three. The steering is twitchy, and whoever gets away at the front is hard to catch. Win a circuit and you get more bricks to build with. Two can race. Your cars are only kept if you have a Controller Pak.",
   "hook": "Build it, race it, rebuild it.",
-  "notable": "Collect three white bricks and then a green one. The green boost turns into a wormhole that throws you far up the track, and it beats every weapon in the game.",
+  "notable": "Collect three white bricks and then a green one. The green boost turns into a wormhole that throws you far up the track.",
   "trivia": "? Cars were meant to break into bricks when they crashed. It was too hard to do, and had to wait for the sequel.\n- Where you put the bricks counts. They change the weight and the balance of the car.\n- In 2021 the studio said that it still got letters about this game several times a week.",
   "tags": "racing\nkart-racer\nlego\ncustomization\nsplit-screen\npower-ups\nlicensed"
  },
@@ -4380,7 +4377,7 @@
   "age": 6,
   "description": "Rare, who made Diddy Kong Racing, sent Mickey round the United States to rescue Pluto. The tracks are full of small jokes about where they are, and the driving is soft. It is much easier than Mario Kart and it looks better than nearly any racer on the console. The perfect kart game for a child.",
   "hook": "Rare's other kart racer, with a mouse.",
-  "notable": "Keep your slides short. In Mario Kart a long one earns you a boost, and here it spins you round.",
+  "notable": "Hold R to slide, and do it in nearly every corner. Don't press into the bend for too long, or you spin off into the grass.",
   "trivia": "- The Weasels stole Pluto for the diamonds on his collar. The diamonds are glass.\n- Nintendo set aside five million dollars to advertise it.",
   "tags": "racing\nkart-racer\ndisney\nrare\nmultiplayer\ntransfer-pak"
  },
@@ -4419,7 +4416,7 @@
   "age": 6,
   "description": "Six arcade games on one cartridge: Defender, Joust, Robotron 2084, Root Beer Tapper, Sinistar and Spy Hunter. They play like the originals, with a little lost in the sound and the picture, and small things such as the aliens in Defender are hard to see on a television. Joust with two players is the pick, and Tapper is the one guests understand. In Robotron you walk with the stick and shoot in any direction with the C buttons.",
   "hook": "Six coin-ops from the early eighties, Joust included.",
-  "notable": "The menu has a quiz about the six games. It is short, and it knows more about Sinistar than your guests do.",
+  "notable": "The menu has a quiz called Arcade Trivia, multiple choice, about video games and their history. You can stop whenever you have been embarrassed enough.",
   "trivia": "- The birds in Joust were going to be eagles. Eagles walk badly, so the designer took an ostrich and let it fly.\n- The roar in Sinistar is a gorilla. The voice belongs to a radio host.\n? Tapper served Budweiser at first and was meant for bars. Root beer came in when it went to where the kids were.\n- Robotron has two sticks because its designer had hurt his hand in a car crash and could not press a fire button.\n- Spy Hunter was going to be James Bond. There was no license, so it plays the theme of Peter Gunn.",
   "tags": "arcade-compilation\nscore-chasing\nquick-sessions\nretro-arcade\nmuseum-curio\ntwo-player"
  },
@@ -4459,7 +4456,7 @@
   "age": 6,
   "description": "Bowling with aliens on twelve lanes. You aim, set the power and add some spin, and the opponent throws power-ups at you that shrink your ball or slow it down. Four can play and nobody needs the rules explained. The balls take forever to reach the pins, and a strike earns you a mumble and a little confetti. It is good for one round with the family. For better bowling, look for Super Bowling.",
   "hook": "Ten pins in space, with cheating.",
-  "notable": "Everybody can bowl at the same time in four little windows. Save your nasty power-up for the last second. The balls roll so slowly that there is plenty of time to be mean.",
+  "notable": "If somebody shrinks your ball to a pea, answer with a Mega Ball. If they send a bomb, clone your ball first and two still reach the pins. The balls roll so slowly that there is time for it.",
   "trivia": "- Capcom meant to bring it to Japan as Space Bowler Milo. Then it looked at how the console was selling there.",
   "tags": "sports\nbowling\nsci-fi\nmultiplayer\narcade-chaos\nquick-sessions"
  },
@@ -4765,7 +4762,7 @@
   "description": "Six old arcade games: Pac-Man, Ms. Pac-Man, Galaga, Galaxian, Pole Position and Dig Dug. They are good copies. You can change the number of lives, as the owner of the machine could. Two people take turns, with one controller or two. There are no extras at all. Good for ten minutes while you wait for somebody.",
   "hook": "Galaga is one of them. Enough said.",
   "warnings": "High scores need a Controller Pak with eight free pages.",
-  "notable": "In Galaga, let an enemy steal your ship, then shoot the thief and get it back. Now you have two ships side by side.",
+  "notable": "In Galaga, let an enemy steal your ship, then shoot the thief and you have two ships side by side. Wait until he is flying. Shoot him in formation and the stolen ship fights for the other side.",
   "trivia": "- Ms. Pac-Man began as an unofficial kit for changing Pac-Man machines. It was called Crazy Otto and had no Pac-Man in it.\n- The president of Namco liked Ms. Pac-Man and had one wish: get rid of the hair.\n? Dig Dug has no footsteps. The composer could not make them sound right, so you walk to a tune instead.\n- On the PlayStation, the games of this series stood in a museum you could walk through.",
   "tags": "n64-curio\narcade-compilation\nscore-chasing\nclassic-arcade\n1-2-player\nnamco"
  },
@@ -4806,7 +4803,7 @@
   "age": 6,
   "description": "Stock car racing by EA, with 31 drivers of the 1998 season and a few legends you have to earn. You drive in traffic on long ovals while your crew chief tells you who is beside you and when to pit. Tires and fuel run down, and sitting right behind another car saves some of both. If you follow the sport, there is a lot here to adjust. If you don't, most of the tracks will feel the same.",
   "hook": "Stock cars, long ovals, a crew chief in your ear.",
-  "notable": "Turn the car round and drive the wrong way, if you like. The others go round you and carry on as if this happened every Sunday.",
+  "notable": "To pass, sit right behind a car until the draft meter is up. Then pull out high, dive down below it and floor it. The manual calls this the slingshot.",
   "reception": "N64 Magazine counted 17 tracks and found that 15 were enormous ovals. In America it was among the twenty best-selling console games of its first month.",
   "tags": "racing\nstock-car\nsimulation\nlicensed-season\nsplit-screen\nrumble"
  },
@@ -4867,7 +4864,7 @@
   "age": 6,
   "description": "Konami's first basketball game for this console. It has the teams of the 1997-98 season, playoffs and a player editor. The picture is so blurry that you will check the cable, the controls are clumsy, and changing to another man does not always work. Michael Jordan is replaced by somebody with no name. The two that came after it are better.",
   "hook": "The console's first serious basketball, and a clumsy one.",
-  "notable": "Running has its own button, because the stick cannot tell a walk from a run. Hold it down and head for the basket yourself, since your teammates are not much help.",
+  "notable": "The stick cannot tell a walk from a run, so running has its own button: hold Z. On defense you have to change men yourself, and C right gives you the one closest to the ball.",
   "trivia": "- Same game, three names. In Japan it is NBA Power Dunkers 3, and in Europe NBA Pro 98.",
   "reception": "IGN thought that no game on the console had been this blurry before. The PlayStation version got better marks.",
   "tags": "sports\nbasketball\nlicensed\nlocal-multiplayer\nquick-sessions\nlate-90s-nba"
@@ -5343,7 +5340,7 @@
   "age": 13,
   "description": "You fly helicopters and drive other machines over open maps with a list of jobs: rescue those people, destroy that radar, bring supplies to somebody. The order you do things in matters, because fuel and ammunition are always short. The helicopter keeps its own height, so you cannot crash into a hill. With the Expansion Pak the picture is sharper and runs more smoothly. If you liked Desert Strike, this is the same idea in 3D.",
   "hook": "Helicopter jobs, never enough fuel.",
-  "notable": "The helicopter is only the start. There are about ten other things to climb into, a tank among them, and choosing the right one is half of a mission.",
+  "notable": "The helicopter is only the start. There are 15 machines in all, and some missions put you in a jeep, a tank, a hovercraft or a Harrier jet.",
   "trivia": "- The next one was going to be Future Strike. It turned into Future Cop: LAPD, in which you walk about as a robot.\n- The studio that brought it here was called Pacific Coast Power & Light. It also made Road Rash 64.",
   "tags": "single-player\nhelicopter-combat\nvehicle-switching\nmission-based\nmilitary-action\nn64-curio"
  },
@@ -5606,7 +5603,7 @@
   "age": 6,
   "description": "Racing with stubby toy cars, 114 parts and a few weapons. The parts come in eight groups. Some make the car better, others only change how it looks. A new car takes ages to reach full speed, and the others knock you about when they come near. The tracks are simple, and an editor lets you build your own. Mario Kart 64 and Diddy Kong Racing are better races. The tinkering is what those two don't have.",
   "hook": "Pull-back toy cars with parts to swap and steal.",
-  "notable": "Finish in the first three and you may take a part from one of the last three. Finish in the last three and it is done to you. In a long bend your car tends to fall over.",
+  "notable": "Finish in the first three and you may take a part from one of the losers. Finish lower and it is done to you. If that hurts too much, switch off Take under Parts Select in the options.",
   "trivia": "- They are based on pull-back toys called Choro Q. The parts come to 114.\n- You can build tracks of your own and invite three friends to drive on them.",
   "tags": "racing\narcade-racing\ntoy-cars\ncustomization\ntrack-editor\nsplit-screen"
  },
@@ -5647,7 +5644,7 @@
   "series": "PGA European Tour",
   "description": "A straight golf simulation with the license of the European Tour. There are four courses, all copied from real ones. You set your aim, time the swing and read the green while the weather changes and Peter Alliss, the BBC's man for golf, comments on it. The scenery is plain and the courses run out quickly. It is a fair pick if Mario Golf is too cheerful for you. Up to four can play.",
   "hook": "Serious golf, European edition.",
-  "notable": "You can choose how to swing: the old way, with a power bar, or by pulling the stick back and pushing it forward. Putt very gently. A quarter of the power can be too much.",
+  "notable": "You can choose how to swing: with a power bar, or by pulling the stick back and flicking it forward. When you putt, the arrow bends with the slope and shows where the ball will roll.",
   "trivia": "? Nick Faldo, Colin Montgomerie and about sixty other real golfers are in it, and they share four courses."
  },
  {
@@ -5790,7 +5787,7 @@
   "genre": "Driving,Racing,Snow / Water",
   "esrb": "E",
   "age": 6,
-  "description": "Snowmobiles jump down snowy tracks and you do tricks for speed. Prize money buys a better sled. It is quick, simple and bright, with not much sense of weight. It is a small budget game, and fine for half an hour. Hardly any other game on this console has snowmobiles.",
+  "description": "Snowmobiles jump down snowy tracks and you do tricks for speed. Winning gets you a better sled. It is quick, simple and bright, with not much sense of weight. It is a small budget game, and fine for half an hour. Hardly any other game on this console has snowmobiles.",
   "hook": "Snowmobiles, for a change.",
   "notable": "On the cross-country tracks you can hold the gas, bounce off everything and still do well. On the stadium tracks one touch of the wall throws you off.",
   "trivia": "- A French company sold the PC version cheaply in 2001, as SnowCross.",
@@ -6149,7 +6146,7 @@
   "age": 13,
   "description": "You are a monster. Climb a building, punch it, eat somebody out of a window, and go on when the street is flat. There are over a hundred cities, and you will feel each of them if you play alone. With three people it is a good stupid half hour, because you can also punch each other. The billboard in the first town decides where you go next: hit it when it shows the region you want. If you take too long, jets bomb the city for you.",
   "hook": "Eat Cleveland.",
-  "notable": "Three can play here. On the PlayStation and the Saturn it was two.",
+  "notable": "Three can play on this console. On the PlayStation and the Saturn it was two.",
   "trivia": "? Next Generation told the makers off for drawing the monsters by hand when everybody else had gone over to polygons.",
   "tags": "n64-curio\nlocal-multiplayer\narcade-chaos\nmonster-mayhem"
  },
@@ -6529,7 +6526,7 @@
   "age": 6,
   "description": "Nine animal-shaped cars race with weapons on ten tracks. It is a proper little combat racer with drifting, shortcuts and a boost, and it moves quickly. It has no famous characters, so nobody talks about it. Four can play. If Mario Kart is worn out, give it an evening.",
   "hook": "Cars that look like sharks and rhinos.",
-  "notable": "Your car can jump, and a good jump clears most of what is fired at you. Hold the fire button and your own shots hit harder. They go backwards too.",
+  "notable": "Your car can jump, and that clears some of what is fired at you. Hold the fire button before you let go: seekers fly farther and stoppers last longer. Pull the stick down to fire backward.",
   "trivia": "- The name means Super Computer Animal Racing Simulator, and you can guess which end they started from.\n- It was going to be called Vivid Racing, after the studio, Vivid Image.\n? Each track was meant to be the natural home of one of the animals. One of them is being attacked by UFOs from the 1950s.",
   "tags": "racing\ncombat-racing\nfuturistic\nanimal-machines\nsplit-screen"
  },
@@ -6589,7 +6586,7 @@
   "age": 6,
   "description": "The first Rush, straight from the arcade. Six long tracks go up and down hills like the ones in the films, full of shortcuts and drops. You can also race them mirrored and backward. You will explode often. Two can play. Turn the fog off in the options, if you dare.",
   "hook": "Fall off a hill at 120 miles an hour.",
-  "notable": "Practice mode has far more time on the clock, so look for the hidden stunt area there. In Death Race the wrecks stay on the road, and if you crash you are one of them.",
+  "notable": "Practice mode has practically no time limit, so use it to find the hidden stunt area on track 6. In Death Race the wrecks stay on the road, and if you crash you are one of them.",
   "trivia": "- The team started from real maps of San Francisco. At 150 miles an hour they were no fun, so it made up a better city.\n- An ad in the box promised the next Rush for this console in fall 1998. It was a mistake. It meant the arcade.",
   "tags": "racing\narcade-racer\nstunt-racing\nshortcut-hunting\nsan-francisco\ntwo-player"
  },
@@ -6628,7 +6625,7 @@
   "description": "Small cartoon fighters from the Flying Dragon series, which you power up with items. It comes after Flying Dragon and leaves out the tall, serious fighters. The fights are flat, quick and simple, and there is a story in Japanese. Flying Dragon has the same people in English.",
   "hook": "Little fighters with a lot of equipment.",
   "warnings": "In Japanese.",
-  "notable": "There is a story to fight through, and it is a long one for a fighting game.",
+  "notable": "Play the story. The hero Ryuhi gets advice by telepathy from his dead master, and a fighter named Red Falcon jams the line.",
   "trivia": "- Jack and Ryu from Kung-Fu Heroes, an old NES game by the same company, are in it too."
  },
  {
@@ -6645,9 +6642,9 @@
   "series": "Sesame Street",
   "esrb": "EC",
   "age": 3,
-  "description": "Elmo walks, drives and swims through simple scenes and picks up one letter wherever it turns up. After each part you spell a word with what you have found. There are three difficulty settings, and the easy one uses words of three letters. It is meant for children who are only just learning the alphabet, and they may need help with the controller.",
+  "description": "Elmo walks, drives and swims through simple scenes and picks up one letter wherever it turns up. Find enough of them and a bonus world opens, with pictures and words that lack their first letter. There are three difficulty settings, and the easy one sticks to capitals. It is meant for children who are only just learning the alphabet, and they may need help with the controller.",
   "hook": "For somebody learning the alphabet.",
-  "notable": "The three journeys take about twenty minutes together, so it fits before bedtime with room for a second go.",
+  "notable": "On easy a child may pick six wrong letters before the world starts over, on medium four, on hard two. The hard one also wants the small letter when it shows the big one, and the other way round.",
   "trivia": "? Some adults race through this. The best of them know the whole alphabet and need less than a quarter of an hour.\n- Big Bird has the farm, Grover has outer space, and Ernie has the bottom of the sea.",
   "tags": "educational\npreschool\nsesame-street\nlicensed\nn64-curio\nsingle-player"
  },
@@ -6667,7 +6664,7 @@
   "age": 3,
   "description": "Elmo runs and drives through 3D places from Sesame Street and collects numbers. Sometimes a single number is wanted, sometimes a group with the right number of things in it, so there is some real counting. The bonus rounds have small sums, with plus and minus. It is made for very young children, and it is over quickly.",
   "hook": "For somebody learning to count.",
-  "notable": "If it is too long for your child, choose the easy setting. The sums stay the same, there are just fewer of them.",
+  "notable": "On Easy your child has to find 12 numbers and may get six wrong. On Hard it is 20, with only two mistakes allowed. You can change the level at any time at the far right end of Sesame Street.",
   "tags": "3d-exploration\nedutainment\nlicensed\nmath\nn64-curio\npreschool\nsesame-street\nsingle-player"
  },
  {
@@ -7284,7 +7281,7 @@
   "age": 6,
   "description": "Cartoon bowling with a power meter like the one in golf games. One press sets the strength, another the accuracy, and once you have the knack it plays very well. You beat other bowlers in their own alleys to unlock them, and up to four can play. In America it is one of the hardest games to find for this console.",
   "hook": "A small, late, very good bowling game.",
-  "notable": "Two people bowl at the same time, each at his own speed, so there is no waiting. Golf mode sets up the pins, and you clear them with as few balls as you can.",
+  "notable": "Choose Double Lane and two people bowl at the same time, so there is no waiting. Golf mode has nine holes: it sets up the pins, and you clear them with as few balls as you can.",
   "trivia": "- The producer of the Super Nintendo original was Yoshihisa Kishimoto, better known for making Double Dragon.\n- Few people bought it when it was new. Now a complete one, box and all, costs more than a thousand dollars.",
   "tags": "bowling\nsports\nparty-game\nunlockables\noddball-stages\nquick-sessions"
  },
@@ -7652,7 +7649,7 @@
   "age": 6,
   "description": "Motorbikes on roads and dirt, by the team that made Top Gear Overdrive, with real Hondas, Yamahas and Kawasakis. The dirt bikes forgive a lot, and the road bikes are very fast on narrow roads. A trick in the air fills your turbo, so every jump is worth something. There is a championship, a time trial and a mode just for tricks. One track is in space.",
   "hook": "Top Gear on two wheels.",
-  "notable": "The ground is open, and cutting across it is half the race. With an Expansion Pak you also get an editor for the dirt tracks.",
+  "notable": "Most tracks have shortcuts, and they are not hard to find, so look around on the first lap. With an Expansion Pak you also get an editor for the dirt tracks.",
   "trivia": "? The engines you hear are real ones, recorded at a motorcycle dealer.\n- Four players were planned. Two of them had to go before it came out.\n- The same studio made Baldur's Gate: Dark Alliance afterwards.",
   "tags": "racing\nmotorcycles\narcade-speed\nn64-curio\nplay-editor\nlocal-multiplayer"
  },
@@ -7794,9 +7791,9 @@
   "series": "Triple Play",
   "esrb": "E",
   "age": 6,
-  "description": "EA's baseball, with single games, a whole season, playoffs and a home run contest. Catching is the good part: your other fielders run to sensible places by themselves, and you always know where to go. Batting is only a matter of timing and feels imprecise. The picture is drab, the animation jerks, and there is a comedy noise on every foul ball. Ken Griffey Jr.'s game is the better one for two people.",
-  "hook": "Good in the field, dull at bat.",
-  "notable": "At bat you only need the right moment, no aiming. In the field, look for the marker that shows where the ball will come down.",
+  "description": "EA's baseball, with single games, a whole season, playoffs and a home run contest. A pitches, A bats and A catches, so you hit something from the first inning on. That makes it a good first baseball game and a dull tenth one. The animation jerks, the players throw like old men, and there is a comedy noise on every foul ball. All-Star Baseball 2000 goes much deeper.",
+  "hook": "Baseball on one button.",
+  "notable": "On the easiest setting an arrow shows which way to push the stick to reach the ball, and a big red bullseye marks where to stand for a high one. Start there if baseball is new to you.",
   "trivia": "? On the PlayStation two men talk about the match. Only one of them fit on the cartridge, so Jim Hughson talks alone.\n- The statistics are from 1998, the summer when Mark McGwire hit 70 home runs and Sammy Sosa hit 66.",
   "tags": "sports\nbaseball\nmlb\narcade-sim\nquick-sessions\nlocal-versus\nhome-run-derby"
  },
@@ -7915,7 +7912,7 @@
   "age": 6,
   "description": "Snowboarding between 1080 and Snowboard Kids. There are seven courses, a stunt mode, and split screen for two. The courses are wide and look so much alike that you will think there are three. The speedometer says sixty and it feels like a walk. If you fall, or somebody bumps into you, it takes ages to get going again. 1080 does all of it better. The names of the tricks are the reason to put it in once.",
   "hook": "The announcer just called that a tuna salad.",
-  "notable": "Listen to what the announcer calls your tricks. One is a tuna salad and one is stale fish air. Keep off the walls of the big pipe. They look like a halfpipe and will throw you down.",
+  "notable": "Press Z in the air for a tail grab, Z and right for a tail poke, and Z and down for a tuna salad. The half-pipes look tricky and are easy.",
   "trivia": "? Underneath this is Top Gear Rally. The studio had learned about slippery roads there and only had to add the snow.\n- Kemco's people in Japan wanted a story, because they thought Wave Race would have sold better with one.\n+ Boss Game Studios did write a story, as a joke. In America it was hidden in the game.",
   "reception": "It was put off for four months to make it as good as possible. In the meantime 1080 came out, and everybody compared the two.",
   "tags": "snowboarding\narcade-racing\nbig-air-tricks\nsplit-screen\nunlock-chasing"
@@ -7992,7 +7989,7 @@
   "description": "The sequel adds time travel, brighter colors and upgrades. Salvage from wrecks makes your car faster and tougher, and pickups let it hover, ski or float. The arenas are busier than before, with things to set off in most of them. It is less tidy than the first game, and the missions make you do odd jobs in the middle of a fight. With friends it is the better pick.",
   "hook": "Vigilante 8 again, and now your car can grow skis.",
   "warnings": "The sharper picture needs an Expansion Pak.",
-  "notable": "The computer drivers fight back now. In the first game they ran for the repair kit as soon as you scratched them.",
+  "notable": "To total an enemy, shoot him down to his last dot of health and finish him with your special weapon. That leaves three salvage icons behind and not just one, so your car gets better sooner.",
   "trivia": "- The first title was Vigilante 12, because there were four more people in it.\n? The famous school bus was turned into a prison bus. The publisher was worried about violence.\n- There was a comic book to go with it, and it lasted one issue."
  },
  {
@@ -8440,7 +8437,7 @@
   "description": "A serious GT racer from late in the console's life. You start with a poor team, place well, and get offered a drive by a better one. The cars are heavy and slide a long way, so brake early and steer into it. Their names are invented because there was no license, and the game looks better than almost any other racer here, even without the Expansion Pak. It takes an hour to stop spinning. After that it is the closest thing the N64 has to Gran Turismo.",
   "hook": "Brake earlier. No, earlier than that.",
   "warnings": "The computer drivers show no mercy, and bad results cost you standing.",
-  "notable": "Some teams cannot stand each other. Drive for Eurospec and Lassiter will hold it against you. If you stay with one team, you build up loyalty and get at its better cars.",
+  "notable": "Some teams cannot stand each other. Drive for one and the other will never hire you, so look around before you sign.",
   "trivia": "- The studio had made Top Gear Rally two years before.",
   "reception": "N64 Magazine gave it 91 percent. It had a hard time all the same, because Gran Turismo was out on the PlayStation and had real cars."
  },
