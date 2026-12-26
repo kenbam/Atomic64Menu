@@ -9,6 +9,7 @@
 
 #include "../canvas.h"
 #include "../library_index.h"
+#include "../players.h"
 #include "list_window.h"
 #include "look_draw.h"
 #include "utils/utils.h"
@@ -726,7 +727,8 @@ static int draw_sessions (const box_t *box, const char *sessions) {
     if (is_new) {
         type_t type = look->fact;
         type.color = look->session.color;
-        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, look->never_played);
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2,
+            look->never_played_by_you && players_shown_name() ? look->never_played_by_you : look->never_played);
         return height;
     }
     type_t right = look->session;

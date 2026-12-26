@@ -8,7 +8,9 @@
 #include <time.h>
 
 #include "../canvas.h"
+#include "../player_start.h"
 #include "../player_tile.h"
+#include "../players.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -253,8 +255,10 @@ static void title_board (int text_width) {
     if (text_width > 280) {
         return;
     }
-    look_text(&type, STL_YELLOW, 44, 41, 130, "Member");
-    int count = look_play_count();
+    // Before the question is answered, it is nobody's card.
+    bool is_known = player_is_chosen();
+    look_text(&type, STL_YELLOW, 44, 41, 130, is_known && players_shown_name() ? players_shown_name() : "Member");
+    int count = is_known ? look_play_count() : 0;
     if (count > 0) {
         char rentals[24];
         snprintf(rentals, sizeof(rentals), "%d rental%s", count, count == 1 ? "" : "s");
@@ -518,7 +522,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
