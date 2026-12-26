@@ -287,7 +287,7 @@ static int get_clock_width (const type_t *type) {
 static char slip_text[32];
 static bool wants_slip = false, is_slip_taken = false;
 
-static spring_t slip_out;
+static spring_t slip_out = { .started = true };      // It starts inside.
 
 int look_slip_height (void) {
     return look_active->slip && slip_out.value > 0.01f ? look_active->slip_height : 0;
