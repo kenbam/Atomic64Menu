@@ -470,13 +470,6 @@ static void draw_mark_piece(vertex_t *line, const placement_t *at, float x, floa
     float z = BOX_DEPTH / -2;
     line[0] = make_vertex(at, (vec3_t){ x + (across_x * MARK_LINE), y + (across_y * MARK_LINE), z }, normal, 0, 0);
     line[1] = make_vertex(at, (vec3_t){ x - (across_x * MARK_LINE), y - (across_y * MARK_LINE), z }, normal, 0, 0);
-    if (at->mirrored) {
-        // As the front around it, where the light goes evenly from the bottom to nothing at the top
-        float light = make_vertex(at, (vec3_t){ x, UNKNOWN_HEIGHT / 2, z }, normal, 0, 0).r * ((y / UNKNOWN_HEIGHT) + 0.5f);
-        for (int i = 0; i < 2; i++) {
-            line[i].r = line[i].g = line[i].b = light;
-        }
-    }
     if (last[0].inv_w > 0.0f) {
         rdpq_triangle(&TRIFMT_SHADE, &last[0].x, &last[1].x, &line[0].x);
         rdpq_triangle(&TRIFMT_SHADE, &line[0].x, &last[1].x, &line[1].x);
@@ -498,6 +491,10 @@ static void draw_unknown(const placement_t *at, float width, float height) {
         rdpq_set_prim_color(RGBA32(0xE8, 0xE8, 0xE8, 0xFF));
         draw_face(at, (vec3_t){ left + (0.25f * strip), 0.32f * height, z }, (vec3_t){ 0.5f * strip, 0, 0 }, (vec3_t){ 0, 0.12f * height, 0 }, front, NULL);
         x = strip / -2;
+    }
+
+    if (at->mirrored) {
+        return;     // The clue is there.
     }
 
     rdpq_set_prim_color(fonts_get_color(STL_YELLOW));
