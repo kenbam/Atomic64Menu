@@ -40,6 +40,7 @@ The firmware is optional. With the original firmware the menu only knows when a 
 
 - **Get it:** [v2.20.3-playtime-timer.1](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) from April 2026. It is a pre-release, made from the original firmware 2.20.2 and later changes to it.
 - **Install it:** over USB, with the [official instructions](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). Make the backup that they describe. You go back the same way, with the file of the [official release](https://github.com/Polprzewodnikowy/SummerCart64/releases). The setup tool for the SD card never touches the firmware.
+- **Check it:** press `Start` in the menu, choose **About** and **The flashcart**. **Exact playtime** says "Yes" with this firmware. "No" means that the menu counts with the clock.
 - **USB counts too:** the cartridge also gets power from a USB cable. If you switch off in a game and leave the cable connected, it goes on counting.
 
 [More about history and playtime](docs/31_file_browser.md#history-and-playtime)

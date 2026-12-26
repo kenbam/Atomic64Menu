@@ -57,7 +57,7 @@ that is the next day. Press reset to come back to the menu before you stop, and 
 
 There is a [firmware](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) that counts in the cartridge instead. It counts every second and stores the count every 15 seconds, so you can switch the console off at any time
 and lose 15 seconds at most. The menu notices it by itself, and everything else works the same without it. It is a pre-release from April 2026, and you install it like
-[an official one](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). The cartridge also counts when a USB cable gives it power, so take the cable out, or press reset before you switch off.
+[an official one](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). To see if your firmware counts, press `Start` and choose **About** and **The flashcart**. The version there is 2.20.2 with both firmwares, so look at **Exact playtime**. "No" means that the menu counts with the clock, as described above. The cartridge also counts when a USB cable gives it power, so take the cable out, or press reset before you switch off.
 
 ## Videos of a game
 The page of a game shows a short video in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. You have to make these files
