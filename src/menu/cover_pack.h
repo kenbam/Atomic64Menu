@@ -38,6 +38,8 @@ bool cover_pack_is_waiting (void);
 /** @brief The pack has no cover for the last one, or it can't be read. Otherwise a load that failed may work on a later frame, like after memory was freed. */
 bool cover_pack_is_missing (void);
 
+/** @brief There is no pack, or it can't be read. False until somebody asked for a cover. */
+bool cover_pack_is_gone (void);
 /** @brief The pack could not be read several times in a row. A load still tries again every few seconds, as the card can come back. */
 bool cover_pack_is_unreadable (void);
 

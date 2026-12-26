@@ -9,7 +9,6 @@
 
 #include <libdragon.h>
 
-#include "browser_grid.h"
 #include "browser_history.h"
 #include "folder_list.h"
 
@@ -29,7 +28,6 @@ static kept_screen_t kept[MAX_SCREENS];
 static uint32_t added_count = 0;
 
 void browser_screen_free (browser_screen_t *screen) {
-    browser_grid_forget(screen->list);
     for (int32_t i = 0; i < screen->entries; i++) {
         free(screen->list[i].name);
         free(screen->list[i].path);

@@ -91,6 +91,12 @@ int main (void) {
     }
     CHECK(db.count == 4096);
 
+    // Remove one in the middle and the last one.
+    playtime_remove(&db, playtime_get(&db, "sd:/7.z64"));
+    playtime_remove(&db, playtime_get(&db, "sd:/new1.z64"));
+    CHECK(db.count == 4094 && db.dirty && !playtime_get(&db, "sd:/7.z64") && !playtime_get(&db, "sd:/new1.z64"));
+    CHECK(playtime_get(&db, "sd:/8.z64") && playtime_get(&db, "sd:/6.z64") && playtime_get(&db, "sd:/new0.z64"));
+
     playtime_free(&db);
     free(first);
     return 0;

@@ -1,0 +1,26 @@
+/**
+ * @file game_check.h
+ * @brief Which games of the history, the favorites and the playtime are still on the card
+ * @ingroup menu
+ *
+ * They don't have to be in the library. Reads their folders a few files at a time.
+ */
+
+#ifndef GAME_CHECK_H__
+#define GAME_CHECK_H__
+
+#include <stdbool.h>
+
+/** @brief Check this game too. Returns a number for game_check_is_missing(), or -1 if there are too many. */
+int game_check_add (const char *path);
+
+/** @brief Check for about 2 ms. Returns true when there is nothing left to check. */
+bool game_check_poll (void);
+
+/** @brief The game is not where it was. False as long as that is not known, or when the card can't be read. */
+bool game_check_is_missing (int number);
+
+/** @brief Check all of them again. Call it when files on the card have changed. */
+void game_check_forget (void);
+
+#endif /* GAME_CHECK_H__ */

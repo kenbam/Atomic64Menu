@@ -5,7 +5,9 @@
 #include "../disk_match.h"
 #include "../disk_pairs.h"
 #include "../library_index.h"
+#include "../list_view.h"
 #include "../look.h"
+#include "../manuals.h"
 #include "../menu.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
@@ -126,7 +128,7 @@ static char page_title[256];
 static char cached_recent_sessions_buf[512];
 static char cached_save_problem_buf[96];
 static char cached_save_modified_buf[32];
-static bool cached_has_manual = false;
+static path_t *manual = NULL;       // Of this game, or NULL
 static game_save_t game_save;       // Set when the options open
 static int cached_cheats_on = 0;            // How many cheats the game starts with
 
@@ -255,46 +257,28 @@ static bool resolve_metadata_directory_for_current_rom(menu_t *menu, char *resol
 }
 
 
-static bool resolve_manual_directory_for_current_rom (menu_t *menu, path_t **out_manual_directory, const char *subdirectory) {
-    if (!menu || !out_manual_directory) {
-        return false;
+/** A file in menu/manuals, or the folder of an older manual next to the metadata. The caller frees the path. */
+static path_t *find_manual (menu_t *menu) {
+    path_t *path = manuals_find(path_get(menu->load.rom_path), menu->load.rom_info.game_code);
+    char folder[64];
+    if (path || !resolve_metadata_directory_for_current_rom(menu, folder, sizeof(folder))) {
+        return path;
     }
-
-    path_t *metadata_directory = path_init(menu->storage_prefix, MENU_DIR_METADATA);
-    if (!metadata_directory) {
-        return false;
+    path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
+    if (path) {
+        path_push(path, folder);
+        path_push(path, "manual");
+        path_push(path, "manifest.ini");
+        if (file_get_state(path_get(path), NULL) == FILE_FOUND) {
+            path_pop(path);
+            return path;
+        }
+        path_free(path);
     }
-
-    char metadata_rel[64];
-    if (!resolve_metadata_directory_for_current_rom(menu, metadata_rel, sizeof(metadata_rel))) {
-        path_free(metadata_directory);
-        return false;
-    }
-    path_push(metadata_directory, metadata_rel);
-
-    path_push(metadata_directory, "manual");
-    if (subdirectory && subdirectory[0] != '\0') {
-        path_push(metadata_directory, (char *)subdirectory);
-    }
-    if (!directory_exists(path_get(metadata_directory))) {
-        path_free(metadata_directory);
-        return false;
-    }
-
-    path_t *manifest_path = path_clone(metadata_directory);
-    path_push(manifest_path, "manifest.ini");
-    bool ok = file_exists(path_get(manifest_path));
-    path_free(manifest_path);
-    if (!ok) {
-        path_free(metadata_directory);
-        return false;
-    }
-
-    *out_manual_directory = metadata_directory;
-    return true;
+    return NULL;
 }
 
-static bool resolve_bookkeeping_rom_path(menu_t *menu, bookkeeping_item_t *item) {
+bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item) {
     if (!menu || !item) {
         return false;
     }
@@ -781,34 +765,8 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu->next_mode = next_mode;
 }
 
-static void manual_prepare_launch (menu_t *menu, path_t *manual_directory) {
-    if (menu->manual.directory) {
-        path_free(menu->manual.directory);
-    }
-    if (menu->manual.pages_directory) {
-        path_free(menu->manual.pages_directory);
-        menu->manual.pages_directory = NULL;
-    }
-    if (menu->manual.zoom_pages_directory) {
-        path_free(menu->manual.zoom_pages_directory);
-        menu->manual.zoom_pages_directory = NULL;
-    }
-
-    menu->manual.directory = manual_directory;
-    menu->manual.return_mode = MENU_MODE_LOAD_ROM;
-    menu->next_mode = MENU_MODE_MANUAL_VIEWER;
-}
-
 static void open_manual (menu_t *menu, void *arg) {
-    (void)arg;
-
-    path_t *manual_directory = NULL;
-    if (!resolve_manual_directory_for_current_rom(menu, &manual_directory, NULL)) {
-        menu_show_error(menu, "The manual is no longer on the SD card.\n\nCopy it to the SD card again.");
-        return;
-    }
-
-    manual_prepare_launch(menu, manual_directory);
+    view_manual_viewer_open(menu, path_clone(manual));
 }
 
 /** Get the disk that the game was started with last, if it is still there. */
@@ -898,8 +856,6 @@ static void open_older_saves (menu_t *menu, void *arg) {
     older_saves_open(menu, &game_save, page_title, MENU_MODE_LOAD_ROM);
 }
 
-static void refresh_manual_info(menu_t *menu);
-
 /* A look shows the page as buttons, with the text behind one of them. */
 static struct {
     const char *text[5];
@@ -949,6 +905,8 @@ static void update_buttons (menu_t *menu) {
     if (disk_path) {
         // Last, so that no other button moves when it appears
         add_button("Play with 64DD disk", button_play_with_disk, NULL);
+    } else if (manual) {
+        add_button("Manual", open_manual, NULL);    // L opens it too
     }
     buttons.selected = buttons.selected < buttons.count ? buttons.selected : 0;
 }
@@ -989,16 +947,21 @@ static bool process_buttons (menu_t *menu) {
     return false;
 }
 
+/** Doesn't wait for the page to find it. */
+static bool has_manual (menu_t *menu) {
+    if (!manual && page_step < PAGE_MANUAL) {
+        manual = find_manual(menu);
+    }
+    return manual;
+}
+
 static void open_options (menu_t *menu) {
     options_menu.row_count = 0;
     add_option(find_favorite(menu) < 0 ? "Add to favorites" : "Remove from favorites", toggle_favorite, NULL, NULL);
     if (discover_has_similar(menu)) {
         add_option("More like this", discover_open_similar, NULL, NULL);
     }
-    if (!cached_has_manual && page_step < PAGE_MANUAL) {
-        refresh_manual_info(menu);
-    }
-    if (cached_has_manual) {
+    if (has_manual(menu)) {
         add_option("Read the manual", open_manual, NULL, NULL);
     }
     if (disk_path) {
@@ -1456,9 +1419,12 @@ static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
     if (pt) {
-        char total[24];
-        time_text_duration(pt->total_seconds, total, sizeof(total));
-        snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        cached_total_buf[0] = '\0';
+        if (pt->total_seconds > 0) {
+            char total[24];
+            time_text_duration(pt->total_seconds, total, sizeof(total));
+            snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        }
         time_text_last_played(pt->last_played, menu->current_time, cached_last_played_buf, sizeof(cached_last_played_buf));
         format_recent_sessions(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), pt);
     } else {
@@ -1498,9 +1464,8 @@ static void refresh_save_info(menu_t *menu) {
 }
 
 static void refresh_manual_info(menu_t *menu) {
-    path_t *manual_dir = NULL;
-    cached_has_manual = resolve_manual_directory_for_current_rom(menu, &manual_dir, NULL);
-    path_free(manual_dir);
+    path_free(manual);
+    manual = find_manual(menu);
 }
 
 static void refresh_display_cache(menu_t *menu) {
@@ -1609,6 +1574,8 @@ static void process (menu_t *menu) {
     } else if (menu->actions.settings) {
         sound_play_effect(SFX_ENTER);
         menu->next_mode = MENU_MODE_CHEATS;
+    } else if (menu->actions.lz_context && has_manual(menu)) {
+        open_manual(menu, NULL);
     } else if (menu->actions.options) {
         open_options(menu);
         sound_play_effect(SFX_SETTING);
@@ -1684,6 +1651,9 @@ static void draw_buttons (menu_t *menu) {
     if (game_model_is_enabled(menu)) {
         look_draw_actions("Z: Pick up");
     }
+    if (manual) {
+        look_draw_actions("L: Manual");
+    }
     if (has_other_image()) {
         look_draw_actions("◀ ▶: Pictures");
     }
@@ -1696,7 +1666,7 @@ static void draw_buttons (menu_t *menu) {
 static void draw_actions (menu_t *menu) {
     char start[48];
     view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], cached_cheats_on);
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: %s\nB: Back\n", start);
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: %s\nB: Back%s\n", start, manual ? " | L: Manual" : "");
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
         "Start: %s\n"
@@ -1917,7 +1887,8 @@ static void close_page (void) {
         metadata_image_available[i] = false;
     }
 
-    cached_has_manual = false;
+    path_free(manual);
+    manual = NULL;
 }
 
 void view_load_rom_stop_clip (void) {
@@ -1938,7 +1909,9 @@ static void deinit (menu_t *menu) {
     details_scroll = details_scroll_target = 0;
 
     ui_components_cover_move_stop();
-    if (menu->next_mode == MENU_MODE_BROWSER && browser_grid_is_enabled(menu) && art_area.width > 0) {
+    bool to_grid = menu->next_mode == MENU_MODE_BROWSER ? view_browser_is_grid(menu)
+        : menu->next_mode != MENU_MODE_DISCOVER && menu_is_tab(menu->next_mode) && list_view_is_grid(menu);
+    if (to_grid && art_area.width > 0) {
         ui_components_cover_move_start(NULL, art_area);
     }
 
@@ -2068,7 +2041,7 @@ void view_load_rom_free_prepared (void) {
     }
 }
 
-void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
+void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) {
     static uint64_t selected = 0;
     static uint32_t selected_at = 0;
 
@@ -2087,7 +2060,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -2138,12 +2111,12 @@ void view_load_rom_init (menu_t *menu) {
         if(menu->load.load_history_id != -1) {
             path_free(menu->load.rom_path);
             bookkeeping_item_t *item = &menu->bookkeeping.history_items[menu->load.load_history_id];
-            resolve_bookkeeping_rom_path(menu, item);
+            view_load_rom_find_moved(menu, item);
             menu->load.rom_path = item->primary_path ? path_clone(item->primary_path) : NULL;
         } else if(menu->load.load_favorite_id != -1) {
             path_free(menu->load.rom_path);
             bookkeeping_item_t *item = &menu->bookkeeping.favorite_items[menu->load.load_favorite_id];
-            resolve_bookkeeping_rom_path(menu, item);
+            view_load_rom_find_moved(menu, item);
             menu->load.rom_path = item->primary_path ? path_clone(item->primary_path) : NULL;
         } else if(menu->load.rom_path && path_has_value(menu->load.rom_path)) {
             // rom_path pre-set by caller (e.g. playtime view) — use it as-is.

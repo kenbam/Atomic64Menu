@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 typedef uint8_t BYTE;
-typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST } FRESULT;
+typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
     return unlink(path) == 0 ? FR_OK : FR_NO_FILE;
