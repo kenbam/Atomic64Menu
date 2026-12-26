@@ -5,7 +5,8 @@ PROJECT_NAME = N64FlashcartMenu
 SOURCE_DIR = src
 ASSETS_DIR = assets
 FILESYSTEM_DIR = filesystem
-BUILD_DIR = build
+# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test. It needs all files built with it.
+BUILD_DIR = $(if $(RDP_CHECK),build/rdp_check,build)
 OUTPUT_DIR = output
 
 MENU_VERSION ?= "Rolling release"
@@ -224,7 +225,6 @@ else
 $(warning No source of libdragon in '$(LIBDRAGON_DIR)', so the build doesn't compare its fonts. Set LIBDRAGON_DIR)
 endif
 
-# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test
 ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
