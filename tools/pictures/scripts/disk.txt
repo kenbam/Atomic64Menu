@@ -1,0 +1,8 @@
+wait 400
+press A 3 100
+press D 3 20
+press A 3 260
+record disk-start 2 # hold 1 first 18
+press A 3 104
+record -
+quit

@@ -24,6 +24,7 @@
 !/tools/cheats/
 !/tools/library/
 !/tools/previews/
+!/tools/pictures/
 /tools/sc64/*
 !/tools/sc64/metadata_fill_from_thegamesdb.py
 !/tools/sc64/metadata_fill_from_region_siblings.py

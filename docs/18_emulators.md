@@ -1,8 +1,8 @@
-[Return to the index](./00_index.md)
-## Emulators
-N64FlashcartMenu supports multiple emulators that are compatible with the N64. At the time of writing, current emulator support includes NES, SNES, GB, GBC, SMS, GG, and CHF ROMs.
+[Back to the index](./00_index.md)
+# NES, SNES, Game Boy and other systems
 
-Emulators should be added to the `/menu/emulators` directory on the SD card. N64FlashcartMenu currently supports the following emulators and associated ROM file names:
+Open a game for one of these systems like an N64 game. The menu starts it in an emulator that runs on the N64. The emulators are projects of
+their own and are not part of the menu. Put them in `/menu/emulators` on the SD card, with these names:
 - **NES**: [Neon64 v1.2/v0.3c/v2](https://github.com/hcs64/neon64v2/releases) by *visor / hcs64* - `neon64bu.rom`
 - **SNES**: [sodium64](https://github.com/Hydr8gon/sodium64/releases) by *Hydr8gon* - `sodium64.z64`
 - **Game Boy**/**GB Color**: [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by *lambertjamesd* - `gb.v64`/`gbc.v64` ("Download Emulator" button)
@@ -14,8 +14,6 @@ Emulators should be added to the `/menu/emulators` directory on the SD card. N64
 
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
-The menu keeps [older saves](./10_getting_started_sd.md#older-saves) of these games too. Press `R` on the game page.
+The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page.
 
 These games are in the history and the favorites, have a playtime and start from there like N64 games.
-
-If you are an emulator developer and are interested in adding your emulator, take a look at this [template pull request](https://github.com/Polprzewodnikowy/N64FlashcartMenu/pull/178).
