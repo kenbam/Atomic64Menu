@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +36,7 @@ typedef struct {
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
+static component_rect_t selected_area;      // Of the cover, where it was drawn last
 
 static int grid_slot_count(void) {
     return is_memory_expanded() ? GRID_THUMB_SLOTS : GRID_SLOTS_4MB;
@@ -268,6 +270,34 @@ void browser_grid_forget(const entry_t *list) {
     }
 }
 
+/** Get the cover of an entry and where it goes in its tile. Returns NULL if there is none, or not yet. */
+static surface_t *get_image(const grid_thumb_slot_t *slot, component_rect_t *area) {
+    surface_t *image = !slot ? NULL : slot->cover ? slot->cover : slot->boxart ? slot->boxart->image : NULL;
+    if (!image) {
+        return NULL;
+    }
+    float scale = 1.0f;
+    if (!slot->cover) {
+        scale = fminf(area->width / image->width, area->height / image->height);
+    }
+    int width = image->width * scale;
+    int height = image->height * scale;
+    area->x += ((int)area->width - width) / 2;
+    area->y += ((int)area->height - height) / 2;
+    area->width = width;
+    area->height = height;
+    return image;
+}
+
+void browser_grid_leave_to_game(menu_t *menu) {
+    int si = grid_slot_find(menu->browser.list, menu->browser.selected);
+    component_rect_t area = { 0 };
+    surface_t *image = get_image(si >= 0 ? &grid_slots[si] : NULL, &area);
+    if (image && selected_area.width > 0) {
+        ui_components_cover_move_start(image, selected_area);
+    }
+}
+
 static void draw_frame(int x0, int y0, int x1, int y1, color_t color) {
     rdpq_mode_push();
         rdpq_set_mode_fill(color);
@@ -314,6 +344,9 @@ void browser_grid_draw(menu_t *menu) {
     int visible = entries - page_start;
     if (visible > page_size) visible = page_size;
 
+    surface_t *moving = NULL;
+    selected_area.width = 0;
+
     for (int i = 0; i < visible; i++) {
         int entry_index = page_start + i;
         int col = i % cols;
@@ -325,34 +358,25 @@ void browser_grid_draw(menu_t *menu) {
 
         int si = grid_slot_find(menu->browser.list, entry_index);
         grid_thumb_slot_t *slot = (si >= 0) ? &grid_slots[si] : NULL;
-        if (slot && slot->cover) {
-            rdpq_mode_push();
-                rdpq_set_mode_copy(false);
-                rdpq_tex_blit(slot->cover, x0 + (tile_w - slot->cover->width) / 2, y0 + (tile_h - slot->cover->height) / 2, NULL);
-            rdpq_mode_pop();
-        } else if (slot && slot->boxart && slot->boxart->image) {
-            surface_t *img = slot->boxart->image;
-            float sx = (float)tile_w / (float)img->width;
-            float sy = (float)tile_h / (float)img->height;
-            float s = (sx < sy) ? sx : sy;
-            int draw_w = (int)(img->width * s);
-            int draw_h = (int)(img->height * s);
-            if (draw_w < 1) draw_w = 1;
-            if (draw_h < 1) draw_h = 1;
-            int draw_x = x0 + (tile_w - draw_w) / 2;
-            int draw_y = y0 + (tile_h - draw_h) / 2;
-
-            rdpq_mode_push();
-                rdpq_set_mode_standard();
-                rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-                rdpq_mode_filter(FILTER_BILINEAR);
-                rdpq_set_scissor(x0, y0, x1, y0 + tile_h);
-                rdpq_tex_blit(img, draw_x, draw_y, &(rdpq_blitparms_t){
-                    .scale_x = s,
-                    .scale_y = s,
-                });
-                rdpq_set_scissor(0, 0, screen_w, screen_h);
-            rdpq_mode_pop();
+        component_rect_t area = { x0, y0, tile_w, tile_h };
+        surface_t *image = get_image(slot, &area);
+        if (image && is_selected) {
+            if (ui_components_cover_move_update(&area)) {
+                moving = image;
+            }
+            selected_area = area;
+        }
+        if (image && is_selected && moving) {
+            // Drawn over everything else at the end
+        } else if (image) {
+            if (slot->cover) {
+                rdpq_mode_push();
+                    rdpq_set_mode_copy(false);
+                    rdpq_tex_blit(image, area.x, area.y, NULL);
+                rdpq_mode_pop();
+            } else {
+                ui_components_image_draw_scaled(image, area);
+            }
         } else {
             char name_buf[64];
             const char *label;
@@ -399,6 +423,10 @@ void browser_grid_draw(menu_t *menu) {
         (entries + page_size - 1) / page_size
     );
     rdpq_set_scissor(0, 0, screen_w, screen_h);
+
+    if (moving) {
+        ui_components_image_draw_scaled(moving, selected_area);
+    }
 }
 
 /** Load the missing covers from `first` to `last`, in that order. Returns false when the time is up. */

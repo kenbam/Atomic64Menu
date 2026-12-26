@@ -51,6 +51,9 @@ bool browser_grid_is_enabled(menu_t *menu);
 /** @brief Switch between grid and list. Saves the choice, unless the playlist asked for one of them. */
 void browser_grid_toggle(menu_t *menu);
 
+/** @brief Let the cover of the selected game move to its page. Call it before that page opens. */
+void browser_grid_leave_to_game(menu_t *menu);
+
 /** @brief Free all covers. */
 void browser_grid_clear(void);
 

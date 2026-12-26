@@ -2680,6 +2680,7 @@ static void process (menu_t *menu) {
                 menu->browser.selected = menu->browser.entries - 1;
             }
             sound_play_effect(SFX_CURSOR);
+            ui_components_cover_move_stop();
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
@@ -2762,6 +2763,9 @@ static void process (menu_t *menu) {
                 menu->load.rom_path = NULL;
                 menu->load.back_mode = MENU_MODE_BROWSER;
                 menu->next_mode = MENU_MODE_LOAD_ROM;
+                if (use_grid) {
+                    browser_grid_leave_to_game(menu);
+                }
                 break;
             case ENTRY_TYPE_ROM_CHEAT:
                 menu->next_mode = MENU_MODE_FILE_INFO; // FIXME: Implement MENU_MODE_LOAD_ROM_CHEAT.

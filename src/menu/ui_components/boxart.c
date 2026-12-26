@@ -396,6 +396,18 @@ void ui_components_boxart_free (component_boxart_t *b) {
     free(b);
 }
 
+component_rect_t ui_components_boxart_get_cover_area (const surface_t *cover) {
+    component_rect_t area = { BOXART_X, BOXART_Y, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX };
+    if (cover->width > cover->height) {
+        area.height = (cover->height * BOXART_WIDTH_MAX) / cover->width;
+    } else {
+        area.x = BOXART_X_JP;
+        area.y = BOXART_Y_JP;
+        area.width = (cover->width * BOXART_HEIGHT_MAX) / cover->height;
+    }
+    return area;
+}
+
 /**
  * @brief Draw the boxart image or a loading placeholder.
  *

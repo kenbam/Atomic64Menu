@@ -42,6 +42,7 @@ static void deinit (menu_t *menu) {
 
 void view_error_init (menu_t *menu) {
     browser_history_clear();
+    ui_components_cover_move_stop();
     if (menu->flashcart_err != FLASHCART_OK) {
         debugf(
             "Flashcart error [%d]: %s\n",

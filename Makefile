@@ -93,6 +93,7 @@ SRCS = \
 	menu/ui_components/boxart.c \
 	menu/ui_components/common.c \
 	menu/ui_components/context_menu.c \
+	menu/ui_components/cover_move.c \
 	menu/ui_components/file_info.c \
 	menu/ui_components/file_list.c \
 	menu/ui_components/tabs.c \

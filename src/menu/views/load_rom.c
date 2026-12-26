@@ -22,6 +22,7 @@
 #include <sys/stat.h>
 #include <libdragon.h>
 
+#include "../browser_grid.h"
 #include "../clip_player.h"
 #include "../native_image.h"
 
@@ -32,6 +33,7 @@
 
 static bool show_extra_info_message = false;
 static component_boxart_t *boxart;
+static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
 static char *rom_filename = NULL;
 static path_t *disk_path = NULL;    // Expansion disk that works with this game
 static int64_t rom_size;
@@ -1290,6 +1292,30 @@ static void process (menu_t *menu) {
     }
 }
 
+/** Until the box art is loaded, the cover from the grid takes its place. */
+static void draw_art (void) {
+    int x, y, width, height;
+    ui_components_boxart_get_area(boxart, &x, &y, &width, &height);
+
+    bool loaded = boxart && boxart->image;
+    surface_t *image = loaded ? boxart->image : ui_components_cover_move_get_image();
+    bool moving = false;
+    art_area = (component_rect_t) { 0 };
+    if (image) {
+        art_area = loaded ? (component_rect_t) { x, y, width, height } : ui_components_boxart_get_cover_area(image);
+        moving = ui_components_cover_move_update(&art_area);
+    }
+
+    if (image && (moving || !loaded)) {
+        ui_components_image_draw_scaled(image, art_area);
+    } else if (boxart) {
+        ui_components_boxart_draw(boxart);
+    }
+    if (!moving) {
+        clip_player_draw(x, y, width, height);
+    }
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     rdpq_attach(d, NULL);
 
@@ -1338,12 +1364,7 @@ static void draw (menu_t *menu, surface_t *d) {
             disk_path ? "Play with 64DD disk" : "Cheats & mods"
         );
 
-        if (boxart != NULL) {
-            ui_components_boxart_draw(boxart);
-        }
-        int art_x, art_y, art_width, art_height;
-        ui_components_boxart_get_area(boxart, &art_x, &art_y, &art_width, &art_height);
-        clip_player_draw(art_x, art_y, art_width, art_height);
+        draw_art();
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
@@ -1495,6 +1516,12 @@ static void deinit (menu_t *menu) {
     path_free(disk_path);
     disk_path = NULL;
     details_scroll = 0;
+
+    ui_components_cover_move_stop();
+    if (menu->next_mode == MENU_MODE_BROWSER && browser_grid_is_enabled(menu) && art_area.width > 0) {
+        ui_components_cover_move_start(NULL, art_area);
+    }
+
     // The browser still has this game selected, and may open it again.
     if (menu->next_mode != MENU_MODE_BROWSER || current_metadata_image_index != 0) {
         close_page();
