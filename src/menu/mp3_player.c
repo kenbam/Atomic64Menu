@@ -21,6 +21,7 @@
 #include <minimp3/minimp3.h>
 
 #define SEEK_PREDECODE_FRAMES   (5)
+#define PROBE_BYTES_MAX         (256 * 1024)    // Without a frame in the first part, it is not an MP3
 #define MP3_MAX_FRAME_SAMPLES   (MINIMP3_MAX_SAMPLES_PER_FRAME / 2)
 
 /** @brief MP3 File Information Structure. */
@@ -266,7 +267,8 @@ mp3player_err_t mp3player_load (char *path) {
 
     mp3player_reset_decoder();
 
-    while (!(feof(p->f) && p->buffer_left == 0)) {
+    size_t probed = 0;
+    while (probed < PROBE_BYTES_MAX && !(feof(p->f) && p->buffer_left == 0)) {
         mp3player_fill_buffer();
 
         if (ferror(p->f)) {
@@ -304,6 +306,7 @@ mp3player_err_t mp3player_load (char *path) {
         if (p->info.frame_bytes == 0) {
             break;
         }
+        probed += p->info.frame_bytes;
         mp3player_consume_frame();
     }
 
