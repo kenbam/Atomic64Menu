@@ -28,8 +28,7 @@ from pictures import write_png                          # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALL_GAMES = games.Games      # Test puts others in its place
-# The modem is no game. For the others nobody has written anything yet.
-WITHOUT_TEXTS = set('CMDJ N64J NB6J NFSJ NGPJ NHFJ NHKJ NIBJ NKMJ NMAJ NMSJ NO2J NPKJ NRAJ NTBJ NUMJ NUTJ NYKJ'.split())
+WITHOUT_TEXTS = {'CMDJ'}     # The modem is no game
 KART = {'name': 'Kart', 'publisher': 'Nintendo', 'developer': 'Nintendo', 'year': 1996, 'players': '1-4', 'genre': 'Racing',
         'hook': 'Go fast.', 'description': 'Karts go around a track.', 'trivia': '- One.\n- Two.', 'date': 'Dec 14, 1996'}
 GAMES = [{'codes': {'NKTE': {}, 'NKTJ': {'year': 1997}}, **KART},
