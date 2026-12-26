@@ -1,0 +1,6 @@
+The libdragon of the menu has one more argument here.
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -144 +144 @@
+-    if (cpakfs_fsck(JOYPAD_PORT_1, false, NULL))
++    if (cpakfs_fsck(JOYPAD_PORT_1, false, NULL, NULL))
