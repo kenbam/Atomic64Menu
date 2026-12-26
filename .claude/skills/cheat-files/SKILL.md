@@ -1,0 +1,44 @@
+---
+name: cheat-files
+description: Make the cheat files (.datel.txt) of a card for the exact version of each ROM, and check them in the emulator. Use when cheats do nothing or crash a game, when games were added to a card, or when a cheat list shows "Code 1" and "Code 2".
+---
+
+# Cheat files
+
+A code is an address in the memory of one version of a game. Most lists on the web mix the versions. The files of Project64 are
+sorted by the check codes in the header of the ROM, so they are the source.
+
+## Make the files
+
+1. Get `Config/Cheats` of https://github.com/project64/project64 at commit `1bde8589e95478a7e82bfa67e84c3face0802e1b`
+   (2024-02-29). `git rev-parse HEAD:Config/Cheats` must say `48e8f574ac9145877d5a3e00743c228d20766b60`. Keep it outside of this
+   repository. It is text and is only read as text, nothing in the Project64 repository gets built or run.
+2. `python tools/cheats/make_cheat_files.py CARD Config/Cheats OUT --report report.tsv`. CARD is only read. For a card image, the
+   first 64 bytes of each ROM next to the old cheat files are enough.
+3. Look at OUT, run the emulator check below, then copy OUT over the card.
+
+What the tool does with the lists:
+
+- Leaves out what `src/boot/cheats.c` can't run (GameShark button, addresses above 4 MB, too large for the engine). When the
+  engine learns a new code type, update `cheat_codes.py` with it.
+- Makes one cheat for each choice, except for choices such as every item for every slot.
+- Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
+  list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.
+- The choice of cheats in the `.ini` of a game is by name and codes. New files make it empty.
+
+## A ROM that no database knows
+
+1. Dump the memory of the running game twice in the emulator (`dump`, with `RIG_4MB=1`) as `CHECK_CODE-1.ram` and `-2.ram`.
+2. `python tools/cheats/decide_version.py DUMPS report.tsv CARD decided.json`. The code of a game names the addresses of its
+   variables. A list for the right version hits many of them, one for another version hits as few as chance does.
+   The right version came first for all 10 games with known codes this was tried on.
+3. Make the files again with `--checked decided.json`. A low score does not prove that a list is wrong: codes for data that is
+   only reached through pointers score nothing. Try these in the game.
+
+## Check in the emulator
+
+`python tools/cheats/check_in_game.py MENU_ROM OUT report.tsv ROMS RESULTS` starts every game through the menu with its most
+wanted cheats on, presses Start and A for a minute and saves pictures. A game that crashes or stops drawing is tried again with
+half of the cheats until the one to blame is known. Put its codes in `leave_out` of the `--checked` file.
+Crashes are the `EXC` lines in `events.log`. Code 23 is normal. After a change to `cheat_engine.S` see the emulator-test skill. A picture has to show the effect:
+a value that stays in memory only shows that the engine runs.
