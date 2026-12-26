@@ -96,11 +96,12 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
-1. Get `sc64menu.n64` and copy it to the top folder of the SD card. There is no release of this version yet, so [build it](docs/99_developer_guide.md#build) for now.
-2. Copy your games to the card, in any folders you like except `menu`.
-3. Put the card in the SummerCart64 and turn on the N64.
+1. Copy your games to the card, in any folders you like except `menu`.
+2. Get `n64-menu.zip` and unpack it on your computer. There is no download yet, so [make it from the source](docs/10_getting_started_sd.md#make-the-package-yourself) for now.
+3. With the card in the computer, open a terminal in the unpacked folder and run `python setup_card.py D:`, with the letter of your card. It needs [Python](https://www.python.org/downloads/) and nothing else. It copies the menu, the texts and some playlists, gets the box art if you want it, and prepares Discover.
+4. Put the card in the SummerCart64 and turn on the N64.
 
-That is enough to play. [Setting up a card](docs/10_getting_started_sd.md) adds the box art, the texts and Discover.
+[Setting up a card](docs/10_getting_started_sd.md) has every step, macOS and Linux, and a way without Python.
 
 The menu comes without games, without emulators, and without the startup programs of the 64DD.
 

@@ -1,0 +1,9 @@
+# A card fresh from the setup tool. It needs one of its own, see make_pictures.py.
+wait 500
+shot setup-files
+repeat 2
+press D 3 14
+end
+press A 3 160
+shot setup-playlists
+quit

@@ -156,7 +156,7 @@ def delete(root, paths):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('metadata', nargs='+')
+    parser.add_argument('metadata', nargs='*')
     parser.add_argument('-o', '--output', required=True)
     parser.add_argument('--delete', action='store_true', help='remove the files that are in the pack now')
     parser.add_argument('--first', action='store_true', help='the pack comes before the files in menu/metadata')
@@ -173,7 +173,7 @@ def main():
             sys.exit(f'{options.output}: {error}. Nothing was changed. Give another name, or delete it.')
     games = merge([old] + [texts for texts, _ in found])
     if not games:
-        sys.exit('There are no texts in ' + ', '.join(options.metadata))
+        sys.exit('There are no texts in ' + ', '.join(options.metadata or [options.output]))
     data = write_pack(games, first)
     if read_pack(data) != games:
         sys.exit('The pack is not what was read. Nothing was changed.')

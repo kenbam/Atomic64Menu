@@ -1,22 +1,24 @@
-[Return to the index](./00_index.md)
-## Set up your SD card
+[Back to the index](./00_index.md)
+# Set up an SD card
 
-You need a SummerCart64, an SD card, a computer with a card reader, and your own N64 ROMs. It takes about 15 minutes, and most of that is copying your games.
+You need a SummerCart64, an SD card, a computer with a card reader, and your own N64 ROMs. An Expansion Pak is worth having, but nothing here depends on it. Setting up takes a few minutes, and copying the games takes as long as your card needs.
 
 At the end the menu has box art, descriptions, playlists, and a Discover tab that suggests what to play. Saves work without any setup.
 
-### 1. Check the card
+## 1. Check the card
 Most SD cards are ready as they are. The SummerCart64 reads FAT32 and exFAT. If your card has another format, copy what you need off it and format it as exFAT.
 
-### 2. Copy your games to the card
+A new SummerCart64 needs no preparation. Its [quick start guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md) shows where the card goes.
+
+## 2. Copy your games to the card
 Any folders and any file names are fine, and so are `.z64`, `.n64` and `.v64` files. Unpack `.zip` files first. Keep your games out of the folder `menu`, which belongs to the menu.
 
 Nobody can give you the games. This project has none, and no links to any.
 
-### 3. Get the menu package
-There is no finished download yet. Until there is, make it from the source, see [below](#make-the-package-yourself). You get a file `n64-menu.zip`. Unpack it anywhere on the computer.
+## 3. Get the package
+The package is `n64-menu.zip`. It has the menu, the setup tool, the texts for the games, and some playlists. There is no download yet, so [make it from the source](#make-the-package-yourself) for now. Unpack it anywhere on the computer.
 
-### 4. Run the setup tool
+## 4. Run the setup tool
 The tool needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
 Open a terminal in the unpacked folder `N64 menu`. On Windows, right-click in the folder and choose **Open in Terminal**. Then run the line for your computer, with the drive of your card:
@@ -36,40 +38,41 @@ Then it copies the menu, the texts and the pictures, and makes the list that Dis
 
 Your games, saves, settings and playlists are never changed. To see what the tool would do without writing anything, add `--dry-run`.
 
-### 5. Play
+## 5. Play
 Eject the card, put it in the SummerCart64, and turn the console on.
 
-![The first screen with a few games](images/setup_files.png)
+![The first screen with a few games](images/setup-files.webp)
 
-`Left` and `Right` switch between the tabs. `A` opens a game, and `A` again starts it. `Start` opens the search and the settings. All buttons are in [Basic Controls](./11_menu_controls.md).
+`C-Left` and `C-Right` change the tab. `A` opens a game, and `A` again starts it. `Start` opens the search and the settings. Here are [all buttons](./11_menu_controls.md).
 
-### When you add games later
+## When you add games later
 Copy them to the card and run the tool again. It only adds what is new, so this takes a few seconds. It leaves alone what you changed: a text you wrote, a picture you replaced, or a playlist you deleted.
 
-### Without Python
+## Without Python
 Copy everything in the folder `Without Python` to the card. You get the menu, the texts for all games, and the playlists that fill themselves. Box art, Discover and the search over the whole card need the tool.
 
-### More
-- **Your own box art:** `--pictures FOLDER` takes PNG files from a folder on your computer. They can have the names of your ROMs. See [Game Art Images](./19_gamepak_boxart.md).
-- **Your own texts:** put a text file in `menu/my-texts/NKTE`, where `NKTE` is the game code. It replaces the text of the package, and an empty file removes it. The names are `hook.txt`, `description.txt`, `notable.txt`, `trivia.txt`, `reception.txt`, `warnings.txt` and `metadata.ini`. Nothing but you writes to that folder.
-- **Many text files from an older setup:** files in `menu/metadata` win over the package. To use the new texts and leave the old files where they are, run `python library/text_pack.py FOLDER -o texts.pack --first` with a folder of texts, and copy the result to `menu/texts.pack`. To pack the old files themselves, give the `menu/metadata` of the card as the folder.
+## More
+- **Your own box art:** `--pictures FOLDER` takes PNG files from a folder on your computer. They can have the names of your ROMs. See [Box art and texts](./19_gamepak_boxart.md).
+- **Your own texts:** put a text file in `menu/my-texts/NKTE`, where `NKTE` is the game code. It replaces the text of the package, and an empty file removes it. For a hack, use its check code as the name of the folder. The names are `hook.txt`, `description.txt`, `notable.txt`, `trivia.txt`, `reception.txt`, `warnings.txt` and `metadata.ini`. `hook.txt` is the line "In short" on the page of a game, and `short-desc` in `metadata.ini` is the line in Discover. Nothing but you writes to that folder.
+- **Many text files from an older setup:** files in `menu/metadata` win over the package. To make the package win and keep the files, run `python library/text_pack.py -o D:/menu/texts.pack --first`. To pack the files themselves, run `python library/text_pack.py D:/menu/metadata -o D:/menu/texts.pack`. The setup tool leaves such a pack alone. Delete it to get the texts of the package back.
 - **Cheats:** download the folder `Config/Cheats` of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats) and add `--cheats FOLDER`. You get cheats for exactly your version of each game. Games that already have a cheat file keep it. Cheats need an Expansion Pak, see [Cheats](./13_datel_cheats.md).
 - **Prepare a folder first:** `--folder` sets up a folder on your computer that you copy to a card later.
-- **Games of other consoles** need an emulator on the card, see [Emulators](./18_emulators.md).
+- **Games of other consoles** need an emulator on the card, see [which ones](./18_emulators.md).
 - **64DD disks** need the IPL file of the drive, see [64DD](./17_64dd.md).
 - **Saves:** where they are and how to bring your old ones, see [Saves](./23_saves.md).
 
-### If something is wrong
+## If something is wrong
 | What you see | What to do |
 | --- | --- |
 | "The card is formatted as NTFS" | Format it as exFAT. This deletes what is on it. |
 | "The card is write protected" | Move the small switch on the side of the card or its adapter. |
 | "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
+| `python` is not found, or opens a store | Install Python from the link above. On Windows, tick **Add python.exe to PATH** in its installer, and open a new terminal. |
 | Discover asks for a list of your games | Run the tool again with the card in the computer. |
 | The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |
 | The console shows no menu | `sc64menu.n64` must be at the top of the card and not in a folder. |
 
-### What is on the card afterwards
+## What is on the card afterwards
 ```plaintext
 SD:\
 ├── sc64menu.n64            the menu
@@ -87,11 +90,11 @@ SD:\
     └── 64ddipl\            you add these
 ```
 
-### Make the package yourself
-1. Build the menu, see the [Developer Guide](./99_developer_guide.md). The result is `output/sc64menu.n64`.
+## Make the package yourself
+1. [Build the menu](./99_developer_guide.md#build). The result is `output/sc64menu.n64`.
 2. Run `python tools/setup/make_zip.py`. The result is `output/n64-menu.zip`.
 
 You can also skip the package and run `python tools/setup_card.py D:` right in the source folder.
 
-### Another flashcart?
-This menu is only for the SummerCart64. For others, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
+## Another flashcart?
+This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).

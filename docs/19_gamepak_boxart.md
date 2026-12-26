@@ -1,8 +1,8 @@
 [Back to the index](./00_index.md)
 # Box art and texts
 
-Pictures and texts are in `/menu/metadata` on the SD card, one folder for each game. How to get them is on the page about
-[setting up a card](./10_getting_started_sd.md). This page is for changing them or adding your own.
+The [setup tool](./10_getting_started_sd.md) puts box art in `/menu/metadata` on the SD card, one folder for each game, and the texts for all games in
+`/menu/texts.pack`. This page is for changing them or adding your own.
 
 ## Where the folder of a game is
 The path is the game code, one letter for each folder. The page **ROM information** of a game shows its code: open the game, press `R`, choose **Advanced**.
@@ -32,7 +32,10 @@ Left and right on the page of a game go through the pictures that are there. The
 A picture can also be a `.nimg` file, such as `boxart_front.png.nimg`. It loads faster, and the menu takes it first. The PNG doesn't have to be there then.
 
 ## Texts
-`metadata.ini` in the folder of a game says what the lists, the search for similar games and smart playlists know about it:
+Your own texts go in `/menu/my-texts/NKTE`, where `NKTE` is the game code, or in a folder with the check code for one exact ROM. They win over the ones that came with
+the menu, file by file, and an empty file removes a text. The setup tool never writes there. Text files in `/menu/metadata` work too.
+
+`metadata.ini` in one of these folders says what the lists, the search for similar games and smart playlists know about it:
 
 ```ini
 [meta]
@@ -49,6 +52,6 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 ```
 
 `author` is the publisher. `esrb` is E, E10+, T, M or AO. Longer texts are files of their own next to it: `description.txt`, `why_play.txt`, `trivia.txt`,
-`reception.txt` and some more. **About this game** shows them.
+`reception.txt` and some more. **About this game** shows them. `hook.txt` is the line "In short" there, and `short-desc` is the line in Discover.
 
-After changing pictures or texts, run `tools/covers/make_cover_pack.py` and `tools/library/make_library_index.py` again, so that the grid and Discover know about it.
+After changing pictures or texts, run the setup tool again, so that the grid and Discover know about it.

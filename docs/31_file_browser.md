@@ -11,7 +11,7 @@
 - **Discover** suggests what to play.
 
 Discover, the titles in the lists and the search in the whole card need the file `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
-Run it again after you add games, or change texts or playlists. Without the file, lists show file names, the search covers the open folder, and Discover has nothing to suggest.
+Run the tool again after you add games, or change texts or playlists. Without the file, lists show file names, the search covers the open folder, and Discover has nothing to suggest.
 
 ## Lists
 A game shows its title. The version or region follows in gray, and the folder when two rows would look the same. At the right is when you played it last.

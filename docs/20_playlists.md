@@ -1,11 +1,11 @@
-[Return to the index](./00_index.md)
-## Playlists
+[Back to the index](./00_index.md)
+# Playlists
 
 A playlist is a small text file that lists games. It opens like a folder. The games stay where they are, so one game can be in many playlists and still has one save.
 
-![The folder with the example playlists](images/setup_playlists.png)
+![The folder with the example playlists](images/setup-playlists.webp)
 
-### The ones you get
+## The ones you get
 The [setup tool](./10_getting_started_sd.md) puts these in the folder `Playlists`. They only show the games you have. One without any of your games is left out until you add some.
 
 | Playlist | What it shows |
@@ -25,7 +25,7 @@ The [setup tool](./10_getting_started_sd.md) puts these in the folder `Playlists
 
 Change them or delete them as you like. The setup tool does not bring back what you deleted, and does not overwrite what you changed.
 
-### Make your own
+## Make your own
 Open a text editor, write one game per line, and save the file as `Friday.m3u` anywhere on the card outside the folder `menu`.
 
 ```
@@ -47,7 +47,7 @@ The menu takes the version you have, from any region. What follows the code is o
 
 The menu itself can't make a playlist. For a quick list on the console, use the favorites: press `R` on a game in any list.
 
-### Playlists that fill themselves
+## Playlists that fill themselves
 Write rules in place of games. The menu looks through the card and shows every game that fits all of them. New games show up on their own.
 
 ```
@@ -78,7 +78,7 @@ The list opens at once if the [setup tool](./10_getting_started_sd.md) ran after
 
 Games that you list in the same file come first.
 
-### Give it a look of its own
+## Give it a look of its own
 These lines change the menu while the playlist is open. Everything goes back when you leave it.
 
 | Line | What it does |
@@ -97,5 +97,5 @@ Other lines that start with `#` are comments.
 
 A text file with the same name and an underscore in front, such as `_Friday.txt` next to `Friday.m3u`, shows up as the first entry. Use it for house rules.
 
-### Playlists and Discover
+## Playlists and Discover
 Discover suggests a game more often when it is in a playlist of the folders `Playlists`, `Custom`, `Fun`, `History` or `Ranked`. Put lists that hold everything, such as one per genre, in a folder of their own inside. Those don't count.
