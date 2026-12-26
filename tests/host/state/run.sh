@@ -35,3 +35,4 @@ run test_rom_info src/menu/rom_info.c src/menu/library_index.c src/menu/rom_meta
 run test_cheat_list src/menu/cheat_list.c
 run test_browser_history src/menu/browser_history.c
 run test_read_ahead src/menu/read_ahead.c
+run test_wav64_file src/menu/wav64_file.c

@@ -24,10 +24,5 @@ void menu_bgm_poll (menu_t *menu);
  */
 void menu_bgm_deinit (void);
 
-/**
- * @brief Request a BGM reload (restarts the init state machine).
- */
-void menu_bgm_request_reload (void);
-
 
 #endif /* MENU_BGM_H__ */
