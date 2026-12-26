@@ -49,6 +49,7 @@ void view_fault_display (menu_t *menu, surface_t *display) {
             // A change of the last moments may not have reached the card.
             settings_save_soon();
             bookkeeping_save(&menu->bookkeeping);
+            playtime_save_if_dirty(&menu->playtime);
         }
         checked_at = TICKS_READ();
     }

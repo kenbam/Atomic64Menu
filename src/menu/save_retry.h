@@ -24,6 +24,9 @@ void save_retry_note (save_retry_t *retry, bool saved);
 /** @brief Whether it is time to save again. */
 bool save_retry_is_due (const save_retry_t *retry);
 
+/** @brief Tell the player already now. */
+void save_retry_tell (save_retry_t *retry);
+
 /** @brief Whether to tell the player that it failed for good. True once until a save works again. */
 bool save_retry_take_failure (save_retry_t *retry);
 

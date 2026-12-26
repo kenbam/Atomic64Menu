@@ -170,7 +170,9 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time, &menu->after_game_seconds);
+    path_t *last_game = menu->bookkeeping.history_items[0].primary_path;
+    menu->after_game = playtime_finalize_active(&menu->playtime, path_has_value(last_game) ? path_get(last_game) : NULL,
+        menu->current_time, &menu->after_game_seconds);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
@@ -471,6 +473,8 @@ void menu_run (boot_params_t *boot_params) {
             bool settings_failed = settings_take_failure();
             if (bookkeeping_take_failure() || settings_failed) {
                 menu_show_error(menu, "Your last changes can't be saved.\n\nThe SD card may be full or write-protected.");
+            } else if (playtime_take_failure()) {
+                menu_show_error(menu, "The time of your last game can't be saved.\n\nThe SD card may be full or write-protected. Until it works, games you start aren't counted.");
             }
         }
         if (look_failed && menu->mode == MENU_MODE_BROWSER) {
@@ -487,6 +491,7 @@ void menu_run (boot_params_t *boot_params) {
         if (menu->fault == FLASHCART_OK) {
             settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
             bookkeeping_poll(&menu->bookkeeping);
+            playtime_poll(&menu->playtime);
         }
 
         if (menu->screensaver_logo_reload_requested) {

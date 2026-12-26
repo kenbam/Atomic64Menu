@@ -29,6 +29,10 @@ bool save_retry_is_due (const save_retry_t *retry) {
     return retry->pending && get_ticks_us() - retry->failed_at_us > RETRY_DELAY_US;
 }
 
+void save_retry_tell (save_retry_t *retry) {
+    retry->tell = retry->told = true;
+}
+
 bool save_retry_take_failure (save_retry_t *retry) {
     bool tell = retry->tell;
     retry->tell = false;

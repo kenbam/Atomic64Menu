@@ -50,8 +50,17 @@ void playtime_save_if_dirty(playtime_db_t *db);
 
 /** @brief Change the path of an entry. Returns false if there is not enough memory. */
 bool playtime_set_path(playtime_entry_t *entry, const char *path);
-/** @brief Count the time of the game that ran before the menu. Returns true if there was one, and sets `seconds` to its time. */
-bool playtime_finalize_active(playtime_db_t *db, time_t now, uint32_t *seconds);
+/**
+ * @brief Count the time of the game that ran before the menu. Returns true if there was one, and sets `seconds` to its time.
+ * `last_game` is the newest game of the history, for a game whose first save failed. It may be NULL.
+ */
+bool playtime_finalize_active(playtime_db_t *db, const char *last_game, time_t now, uint32_t *seconds);
+
+/** @brief Save again a few seconds after a save failed. */
+void playtime_poll(playtime_db_t *db);
+/** @brief Whether to tell the player that the time of the last game could not be saved. True once. */
+bool playtime_take_failure(void);
+
 void playtime_start_session(playtime_db_t *db, const char *path, time_t now);
 /** Set the time a game was played last, when the time itself is counted for something else such as its disk. */
 void playtime_mark_played(playtime_db_t *db, const char *path, time_t now);
