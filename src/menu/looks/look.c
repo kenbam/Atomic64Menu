@@ -14,6 +14,7 @@
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
@@ -272,14 +273,20 @@ static int get_clock_width (const type_t *type) {
     static int width;
     if (measured != look_active) {
         measured = look_active;
+        int day = 0;
         width = 0;
         for (int i = 0; i < 20; i++) {
-            char text[] = "00/00 00:00 AM";
-            for (char *c = text; *c; c++) {
+            char text[32];
+            time_text_date(&(struct tm) { .tm_mon = i % 12 }, false, text, sizeof(text));
+            text[strcspn(text, " ")] = '\0';
+            width = MAX(width, look_text_width(type, text));
+            char rest[] = " 00, 00:00 AM";
+            for (char *c = rest; *c; c++) {
                 *c = *c == '0' ? '0' + (i % 10) : *c == 'A' && i >= 10 ? 'P' : *c;
             }
-            width = MAX(width, look_text_width(type, text));
+            day = MAX(day, look_text_width(type, rest));
         }
+        width += day;
     }
     return width;
 }
