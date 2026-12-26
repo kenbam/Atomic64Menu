@@ -15,6 +15,7 @@ built from latest commit on main branch.
 	- On the SummerCart64, a game is already loaded while its page is open. Covers, pictures, previews and pages of manuals are read while the menu goes on.
 
 - **Sound**
+	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
 	- Music keeps playing through slow SD access, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
