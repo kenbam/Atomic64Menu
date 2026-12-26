@@ -16,7 +16,7 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -30,7 +30,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "B: Back"
     );
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 
@@ -43,7 +43,7 @@ void view_file_info_init (menu_t *menu) {
     }
 
     if (stat(path_get(path), &st)) {
-        menu_show_error(menu, "Couldn't obtain file information");
+        menu_show_error(menu, "This file can't be read.");
         info = (file_info_t){0};
     } else {
         info = (file_info_t){

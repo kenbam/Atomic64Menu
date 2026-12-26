@@ -1,0 +1,80 @@
+/**
+ * @file canvas.h
+ * @brief Drawing that skips what is already on the screen
+ *
+ * Views draw everything in every frame. Between canvas_begin and canvas_show the calls are only
+ * noted down. canvas_show compares them with what the framebuffer already shows, and lets the RDP
+ * draw the areas that changed. Without canvas_begin the functions draw at once.
+ *
+ * Don't call rdpq functions between canvas_begin and canvas_show. Use canvas_custom for them.
+ *
+ * @ingroup menu
+ */
+
+#ifndef CANVAS_H__
+#define CANVAS_H__
+
+#include <libdragon.h>
+
+#include "damage.h"
+#include "fonts.h"
+
+/** @brief Use instead of rdpq_attach. */
+void canvas_begin (surface_t *display);
+
+/** @brief Use instead of rdpq_detach_show. */
+void canvas_show (void);
+
+/** @brief What was drawn so far rarely changes. With enough memory it is kept as one picture. */
+void canvas_end_background (void);
+
+/** @brief The way things look changed: draw everything again. */
+void canvas_forget (void);
+
+/** @brief Call it after each frame, for the ones that were drawn without a canvas. */
+void canvas_check_frame (const surface_t *display);
+
+/** @brief As rdpq_call_deferred, but also waits for the frame that is being noted down. */
+void canvas_call_deferred (void (*function) (void *), void *arg);
+
+/** @brief Draw only inside this area until canvas_reset_clip. */
+void canvas_set_clip (int x0, int y0, int x1, int y1);
+void canvas_reset_clip (void);
+
+void canvas_fill (int x0, int y0, int x1, int y1, color_t color);
+
+/** @brief A color with alpha over what is there. */
+void canvas_blend (int x0, int y0, int x1, int y1, color_t color);
+
+/** @brief An opaque image, without scaling if parms is NULL. */
+void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparms_t *parms);
+
+/** @brief As rdpq_text_printn with the menu's font. */
+void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *text, int length);
+
+/**
+ * @brief One line of text, cut with "…" if it is too long. "$" and "^" have no meaning in it.
+ *
+ * @param note Gray text behind it, or NULL.
+ */
+void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int width, const char *text, const char *note);
+
+/** @brief As rdpq_paragraph_render. With `free_after`, the canvas frees the paragraph. */
+void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_after);
+
+/**
+ * @brief Any other drawing.
+ *
+ * @param area Nothing outside of it is drawn.
+ * @param draw Gets a copy of the data and the part of the area to draw. It has to set the RDP mode.
+ * @param data Has to differ when the pixels differ.
+ */
+typedef void canvas_draw_t (const void *data, const area_t *clip);
+void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t size);
+
+#ifdef FEATURE_PERF_TRACE
+/** @brief For tests: draw every pixel of every frame. */
+extern bool canvas_draws_everything;
+#endif
+
+#endif /* CANVAS_H__ */

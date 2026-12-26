@@ -23,6 +23,8 @@
 #define MANUAL_MAX_BLIT_COORD           1023
 #define MANUAL_NATIVE_SIDECAR           ".nimg"
 #define MANUAL_TMEM_BYTES               4096
+#define MANUAL_HINTS_MS                 3000
+#define MANUAL_HINTS_Y                  (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
 
 static int manual_align_up (int value, int alignment) {
     if (alignment <= 1) {
@@ -31,7 +33,11 @@ static int manual_align_up (int value, int alignment) {
     return ((value + alignment - 1) / alignment) * alignment;
 }
 
-static bool manual_show_ui;
+static uint64_t hints_until_ms;     // They cover a part of the page
+
+static void show_hints (void) {
+    hints_until_ms = get_ticks_ms() + MANUAL_HINTS_MS;
+}
 
 static void manual_reset_pan (menu_t *menu) {
     menu->manual.pan_x = 0.0f;
@@ -177,7 +183,7 @@ static bool manual_start_page_load (menu_t *menu) {
         found = manual_build_page_path(menu->manual.pages_directory, menu->manual.current_page, page_path, sizeof(page_path));
     }
     if (!found) {
-        menu_show_error(menu, "Manual page image is missing");
+        menu_show_error(menu, "This page of the manual is missing.");
         return false;
     }
 
@@ -197,11 +203,8 @@ static bool manual_start_page_load (menu_t *menu) {
 
     menu->manual.image = native_image_load_sidecar_rgba16(page_path, MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT);
     if (!menu->manual.image) {
-        native_image_error_t native_err = native_image_get_last_error();
-        char errbuf[96];
-        snprintf(errbuf, sizeof(errbuf), "Manual page load failed: %s", native_image_error_string(native_err));
-        debugf("manual: native load failed for %s: %s\n", page_path, native_image_error_string(native_err));
-        menu_show_error(menu, errbuf);
+        debugf("manual: native load failed for %s: %s\n", page_path, native_image_error_string(native_image_get_last_error()));
+        menu_show_error(menu, "This page of the manual can't be read.");
         return false;
     }
 
@@ -303,6 +306,7 @@ static void manual_change_page (menu_t *menu, int delta) {
         return;
     }
 
+    show_hints();
     menu->manual.current_page = next_page;
     manual_reset_pan(menu);
     if (menu->manual.zoom_level > 1) {
@@ -336,6 +340,7 @@ static void manual_set_zoom_level (menu_t *menu, int zoom_level) {
     }
 
     bool old_zoom_asset = manual_should_use_zoom_asset(menu);
+    show_hints();
     menu->manual.zoom_level = zoom_level;
     bool new_zoom_asset = manual_should_use_zoom_asset(menu);
     manual_clamp_pan(menu);
@@ -374,7 +379,11 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.settings) {
-        manual_show_ui = !manual_show_ui;
+        if (get_ticks_ms() < hints_until_ms) {
+            hints_until_ms = 0;
+        } else {
+            show_hints();
+        }
         sound_play_effect(SFX_SETTING);
         return;
     }
@@ -510,6 +519,25 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
     }
 }
 
+typedef struct {
+    surface_t image;
+    int page;               // Another page can use the same memory
+    float x, y, scale;
+    int src_x, src_y, src_width, src_height;
+} page_t;
+
+static void draw_page (const void *arg, const area_t *part) {
+    page_t it = *(const page_t *)arg;
+    // Copy mode can't scale, it leaves black lines between the strips.
+    if (it.scale == 1.0f) {
+        rdpq_set_mode_copy(false);
+    } else {
+        rdpq_set_mode_standard();
+        rdpq_mode_filter(FILTER_BILINEAR);
+    }
+    draw_surface_region(&it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
+}
+
 static void draw_full_page (menu_t *menu, surface_t *display) {
     if (!menu->manual.image) {
         return;
@@ -538,61 +566,52 @@ static void draw_full_page (menu_t *menu, surface_t *display) {
     float draw_x = ((float)display->width - draw_w) * 0.5f;
     float draw_y = ((float)display->height - draw_h) * 0.5f;
 
-    rdpq_mode_push();
-        rdpq_set_mode_copy(false);
-        draw_surface_region(menu->manual.image, draw_x, draw_y, src_x, src_y, src_width, src_height, total_scale);
-    rdpq_mode_pop();
+    page_t page = {
+        .image = *menu->manual.image,
+        .page = menu->manual.current_page,
+        .x = draw_x, .y = draw_y, .scale = total_scale,
+        .src_x = src_x, .src_y = src_y, .src_width = src_width, .src_height = src_height,
+    };
+    canvas_custom((area_t) { 0, 0, display->width, display->height }, draw_page, &page, sizeof(page));
 }
 
 static void draw (menu_t *menu, surface_t *display) {
-    rdpq_attach_clear(display, NULL);
+    canvas_begin(display);
 
     ui_components_background_draw();
 
     if (menu->manual.page_loading) {
-        ui_components_loader_draw(png_decoder_get_progress(), "Loading manual page...");
+        ui_components_loader_draw(png_decoder_get_progress(), "Loading...");
     } else if (menu->manual.image) {
         draw_full_page(menu, display);
     } else {
-        ui_components_messagebox_draw("Manual page could not be loaded");
+        ui_components_messagebox_draw("This page can't be shown.");
     }
 
-    if (manual_show_ui) {
-        char left[256];
-        const char *asset_label = "";
-        if (menu->manual.loaded_zoom_asset) {
-            asset_label = " (hi-res)";
-        }
-        snprintf(left, sizeof(left), "%s\nPage %d / %d\nZoom %dx%s",
-            menu->manual.title[0] ? menu->manual.title : "Manual",
-            (int)(menu->manual.current_page + 1),
-            (int)menu->manual.page_count,
-            (int)menu->manual.zoom_level,
-            asset_label);
-
+    if (get_ticks_ms() < hints_until_ms) {
+        ui_components_box_draw(VISIBLE_AREA_X0, MANUAL_HINTS_Y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
         ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "%s", left
+            STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
+            "Page %d of %d\n"
+            "B: Back",
+            (int)menu->manual.current_page + 1, (int)menu->manual.page_count
         );
-
+        bool zoomed = menu->manual.zoom_level > 1;
+        bool can_zoom = menu->manual.zoom_level < menu->manual.max_zoom_level;
         ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_RIGHT, VALIGN_TOP,
-            "A: Next Page\n"
-            "C-L/C-R: Prev/Next\n"
-            "L/R: Zoom Out/In\n"
-            "Stick/D-Pad: Pan\n"
-            "Start: Toggle UI\n"
-            "B: Back"
+            STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
+            "%s\n%s%s",
+            zoomed ? "Stick: Move   A: Next page" : "◀ ▶: Page",
+            zoomed ? "L: Smaller" : "",
+            can_zoom ? (zoomed ? "   R: Larger" : "R: Larger") : ""
         );
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static bool manual_open (menu_t *menu) {
-    manual_show_ui = true;
+    show_hints();
     menu->manual.page_loading = false;
     menu->manual.image = NULL;
     menu->manual.loaded_page = -1;
@@ -603,7 +622,7 @@ static bool manual_open (menu_t *menu) {
     manual_reset_pan(menu);
 
     if (!menu->manual.directory) {
-        menu_show_error(menu, "Manual directory is not set");
+        menu_show_error(menu, "The manual on the SD card is incomplete.");
         return false;
     }
 
@@ -612,7 +631,7 @@ static bool manual_open (menu_t *menu) {
     mini_t *ini = ini_load(path_get(manifest_path));
     path_free(manifest_path);
     if (!ini) {
-        menu_show_error(menu, "Manual manifest is missing");
+        menu_show_error(menu, "The manual on the SD card is incomplete.");
         return false;
     }
 
@@ -629,7 +648,7 @@ static bool manual_open (menu_t *menu) {
     mini_free(ini);
 
     if (menu->manual.page_count <= 0) {
-        menu_show_error(menu, "Manual manifest has no pages");
+        menu_show_error(menu, "The manual on the SD card is incomplete.");
         return false;
     }
     if (menu->manual.current_page < 0) {
@@ -645,7 +664,7 @@ static bool manual_open (menu_t *menu) {
     menu->manual.pages_directory = path_clone(menu->manual.directory);
     path_push(menu->manual.pages_directory, (char *)pages_dir_name);
     if (!directory_exists(path_get(menu->manual.pages_directory))) {
-        menu_show_error(menu, "Manual pages directory is missing");
+        menu_show_error(menu, "The manual on the SD card is incomplete.");
         return false;
     }
 

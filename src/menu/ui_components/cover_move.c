@@ -54,13 +54,8 @@ bool ui_components_cover_move_update (component_rect_t *place) {
 }
 
 void ui_components_image_draw_scaled (surface_t *image, component_rect_t place) {
-    rdpq_mode_push();
-        rdpq_set_mode_standard();
-        rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-        rdpq_mode_filter(FILTER_BILINEAR);
-        rdpq_tex_blit(image, place.x, place.y, &(rdpq_blitparms_t) {
-            .scale_x = place.width / image->width,
-            .scale_y = place.height / image->height,
-        });
-    rdpq_mode_pop();
+    canvas_image(image, place.x, place.y, &(rdpq_blitparms_t) {
+        .scale_x = place.width / image->width,
+        .scale_y = place.height / image->height,
+    });
 }

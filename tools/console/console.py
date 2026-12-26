@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Test the menu on a console with an SC64 on USB. Needs a build with FEATURE_PERF_TRACE.
+
+console.py test ROM SCRIPT OUT_DIR    start a build, run a script, write log.txt and the pictures
+console.py run SCRIPT OUT_DIR         the same with the build that runs already
+console.py boot ROM
+
+SC64_DEPLOYER is the path of sc64deployer. CONSOLE_POWER is a command that turns the power of the
+console on or off, with {} in place of ON or OFF.
+"""
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+DEPLOYER = os.environ.get("SC64_DEPLOYER", "sc64deployer")
+SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|xception|ssert|rror|creenshot")
+STEPS_AT_ONCE = 100
+
+
+def power(state):
+    subprocess.run(os.environ["CONSOLE_POWER"].replace("{}", state), shell=True, check=True)
+
+
+def boot(rom):
+    """The SC64 runs on USB power, so it can be filled while the console is off."""
+    power("OFF")
+    time.sleep(4)
+    subprocess.run([DEPLOYER, "upload", "--save-type", "none", rom], check=True)
+    power("ON")
+    time.sleep(12)
+
+
+def read_script(path):
+    steps, loops = [], []
+    for line in open(path):
+        line = line.split("#")[0].strip()
+        if line.startswith("repeat"):
+            loops.append((len(steps), int(line.split()[1])))
+        elif line == "end":
+            start, times = loops.pop()
+            steps += steps[start:] * (times - 1)
+        elif line == "quit":
+            break
+        elif line:
+            steps.append(line)
+    return steps
+
+
+def run(script, out, timeout=120):
+    os.makedirs(out, exist_ok=True)
+    console = subprocess.Popen([DEPLOYER, "debug", "--isv", "0x03FF0000", "--no-writeback"], cwd=out,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, encoding="utf8", errors="replace", bufsize=1)
+    done = threading.Event()
+
+    def read():
+        with open(os.path.join(out, "log.txt"), "w", encoding="utf8") as log:
+            for line in console.stdout:
+                log.write(f"{time.time():.2f} {line}")
+                log.flush()
+                if SHOWN.search(line):
+                    print(line.rstrip()[:170], flush=True)
+                if "REMOTE done" in line:
+                    done.set()
+
+    threading.Thread(target=read, daemon=True).start()
+    time.sleep(2)
+    steps = read_script(script)
+    try:
+        for i in range(0, len(steps), STEPS_AT_ONCE):
+            done.clear()
+            for step in steps[i:i + STEPS_AT_ONCE]:
+                console.stdin.write(f"step {step}\n")
+                time.sleep(0.03)
+            if not done.wait(timeout):
+                sys.exit("The console does not answer")
+        time.sleep(1)
+    finally:
+        console.terminate()
+        console.wait()
+
+
+if __name__ == "__main__":
+    command, args = (sys.argv[1:2] or [""])[0], sys.argv[2:]
+    if command in ("test", "boot") and args:
+        boot(args.pop(0))
+    if command in ("test", "run") and len(args) == 2:
+        run(*args)
+    elif command != "boot":
+        sys.exit(__doc__)

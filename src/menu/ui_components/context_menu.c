@@ -5,6 +5,8 @@
  */
 
 #include "../ui_components.h"
+#include <string.h>
+
 #include "../fonts.h"
 #include "../sound.h"
 #include "constants.h"
@@ -32,6 +34,7 @@ void ui_components_context_menu_init(component_context_menu_t *cm) {
     cm->row_count = 0;
     cm->hide_pending = false;
     cm->parent = NULL;
+    cm->submenu = NULL;
     for (int i = 0; (cm->list[i].text) != NULL; i++) {
         cm->row_count += 1;
     }
@@ -81,6 +84,7 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
         if (cm->list[cm->row_selected].submenu) {
             cm->submenu = cm->list[cm->row_selected].submenu;
             ui_components_context_menu_init(cm->submenu);
+            cm->submenu->title = cm->list[cm->row_selected].text;
             // Use custom default selection if available, otherwise default to 0
             if (cm->submenu->get_default_selection) {
                 cm->submenu->row_selected = cm->submenu->get_default_selection(menu);
@@ -131,10 +135,24 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
             .align = ALIGN_CENTER,
             .valign = VALIGN_CENTER,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
+            .disable_aa_fix = true,
         },
         FNT_DEFAULT,
         NULL
     );
+
+    int title_lines = cm->title ? 1 : 0;
+    if (cm->title) {
+        rdpq_paragraph_builder_style(STL_YELLOW);
+        // Without the arrow or the dots of the row it comes from
+        size_t length = strcspn(cm->title, "▶");
+        while (length > 0 && (cm->title[length - 1] == ' ' || cm->title[length - 1] == '.')) {
+            length--;
+        }
+        rdpq_paragraph_builder_span(cm->title, length);
+        rdpq_paragraph_builder_newline();
+        rdpq_paragraph_builder_style(STL_DEFAULT);
+    }
 
     for (int i = 0; i < cm->row_count; i++) {
         const char *text = cm->list[i].text;
@@ -154,7 +172,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
     int highlight_x0 = DISPLAY_CENTER_X - (width / 2);
     int highlight_x1 = DISPLAY_CENTER_X + (width / 2);
     int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / layout->nlines;
-    int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected) * highlight_height);
+    int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected + title_lines) * highlight_height);
 
     ui_components_box_draw(
         highlight_x0,
@@ -164,9 +182,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
         ui_components_context_menu_highlight_color()
     );
 
-    rdpq_paragraph_render(layout, VISIBLE_AREA_X0, VISIBLE_AREA_Y0);
-
-    rdpq_paragraph_free(layout);
+    canvas_paragraph(layout, VISIBLE_AREA_X0, VISIBLE_AREA_Y0, true);
 
     if (top->hide_pending) {
         top->hide_pending = false;

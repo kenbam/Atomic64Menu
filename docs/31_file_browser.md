@@ -9,7 +9,8 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 - **File information**: View detailed information about each file, including size and date modified.
 - **Load files**: Load files from the file system.
 - **Extract files**: Extract files from ZIP archives.
-- **Switching tabs**: Switch between the file browser, favorites and history tabs.
+- **Switching tabs**: Switch between the files, the history, the favorites, the playtime and Discover.
+- **Search**: Find a game anywhere on the SD card.
 - **Discover**: Get suggestions of what to play.
 - **Playlist views**: Open `.m3u` playlists with fixed entries or metadata-driven smart rules.
 
@@ -18,6 +19,8 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 1. **Navigating Files**:
     - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
     - Press the `A` Button to open a directory or load a supported file.
+    - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray. At the right is when you played it last. `R` and **File info** shows the name of the file.
+    - Press `L` for a random game.
 
 2. **Performing File Operations**:
     - Highlight the file or directory you want to operate on.
@@ -25,10 +28,10 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - Select the desired operation (delete, show properties, set as default, extract) and follow the on-screen prompts.
 
 3. **Viewing Settings menu**:
-    - Press the `Z` Button to display the menu.
+    - Press the `Start` Button to display the menu. It works on all tabs.
 
 4. **Switching tabs**:
-    - Press the `C-Right` and `C-Left` Buttons to switch between the tabs. In a grid of covers this works too.
+    - Press `Left` and `Right` to switch between the tabs. In a grid of covers use `C-Left` and `C-Right`.
 
 5. **Extract files**:
     - Press the `A` Button on a ZIP file to open the archive.
@@ -42,7 +45,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - When a playlist sets appearance overrides, those changes apply only while that playlist is open.
 
 7. **Showing covers**:
-    - Hold `Z` and press `C-Left` to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice.
+    - Press `R` and choose **Show covers**, or hold `Z` and press `C-Left`, to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice.
     - The grid is fast when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the grid still works, but it reads each ROM and image separately.
 8. **Previews**:
     - The page of a game shows gameplay in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. Make the files on a PC with `tools/emulator/library_test.py --clips` and `tools/previews/make_previews.py`.
@@ -57,6 +60,11 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
     - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file.
     - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
+
+10. **Searching**:
+    - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found.
+    - The search covers all games in `menu/library.idx`, and those in the open folder. Without that file it only covers the open folder.
+    - Spaces, punctuation and accents don't matter: `MARIOKA` finds Mario Kart 64. Names that start with what you type come first.
 
 ### Tips
 

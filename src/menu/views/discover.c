@@ -28,8 +28,6 @@
 #define ROW_HEIGHT      (TEXT_HEIGHT + COVER_PACK_HEIGHT + 9)
 #define INFO_Y          (LAYOUT_ACTIONS_SEPARATOR_Y - 3 - (3 * TEXT_HEIGHT))
 #define INFO_WIDTH      ((COLUMNS * (COVER_PACK_WIDTH + TILE_GAP)) - TILE_GAP)
-#define FACTS_WIDTH     (180)
-#define HISTORY_WIDTH   (240)
 
 #define COVER_SLOTS     (20)    // The visible ones, the next row, and the next covers in this row
 #define PAGES_MAX       (8)
@@ -254,7 +252,7 @@ static bool prepare_covers (menu_t *menu) {
         && load_covers(menu, selected, 1);
 }
 
-static void open_game (menu_t *menu, int game) {
+void discover_open_game (menu_t *menu, int game) {
     const library_game_t *info = library_index_get(game);
     path_t *path = path_init(menu->storage_prefix, "/");
     path_push(path, library_index_text(info->path));
@@ -329,10 +327,12 @@ static bool process (menu_t *menu) {
         } else {
             close_similar(menu);
         }
+    } else if (home && menu->actions.settings) {
+        view_browser_open_menu(menu);
     } else if (!row) {
         return false;
     } else if (menu->actions.enter && selected_game() >= 0) {
-        open_game(menu, selected_game());
+        discover_open_game(menu, selected_game());
     } else if (row->kind == ROW_TONIGHT && menu->actions.options) {
         tonight_players = (tonight_players % DISCOVER_PLAYERS_MAX) + 1;
         row->selected = 0;
@@ -350,12 +350,7 @@ static bool process (menu_t *menu) {
 }
 
 static void draw_text (menu_font_style_t style, rdpq_align_t align, int y, int x, int width, const char *text) {
-    char *escaped = ui_components_text_escape(text);
-    const char *shown = escaped ? escaped : text;
-    rdpq_text_printn(&(rdpq_textparms_t) {
-        .style_id = style, .width = width, .height = 24, .align = align, .wrap = WRAP_ELLIPSES,
-    }, FNT_DEFAULT, x, y, shown, strlen(shown));
-    free(escaped);
+    canvas_line(style, align, x, y, width, text, NULL);
 }
 
 static void format_played (char *out, size_t size, const played_t *game, time_t now) {
@@ -382,6 +377,16 @@ static void format_played (char *out, size_t size, const played_t *game, time_t 
     }
 }
 
+/** A line with a gray text at the right, and the space that is left for another one. */
+static void draw_line (int y, menu_font_style_t style, const char *text, const char *right_text) {
+    int width = INFO_WIDTH;
+    if (right_text[0]) {
+        draw_text(STL_GRAY, ALIGN_RIGHT, y, TILE_X, INFO_WIDTH, right_text);
+        width -= (strlen(right_text) * FONT_CHAR_WIDTH) + (2 * TILE_GAP);
+    }
+    draw_text(style, ALIGN_LEFT, y, TILE_X, width, text);
+}
+
 /** Three lines about the selected game. */
 static void draw_info (menu_t *menu, int game) {
     const library_game_t *info = library_index_get(game);
@@ -403,11 +408,9 @@ static void draw_info (menu_t *menu, int game) {
     char kind[128];
     snprintf(kind, sizeof(kind), "%s%s%s", genres, genres[0] && developer[0] ? " by " : "", developer);
 
-    draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH - FACTS_WIDTH - TILE_GAP, library_index_text(info->title));
-    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y, TILE_X + INFO_WIDTH - FACTS_WIDTH, FACTS_WIDTH, facts);
-    draw_text(STL_DEFAULT, ALIGN_LEFT, INFO_Y + TEXT_HEIGHT, TILE_X, INFO_WIDTH, library_index_text(info->hook));
-    draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X, INFO_WIDTH - HISTORY_WIDTH - TILE_GAP, kind);
-    draw_text(STL_GRAY, ALIGN_RIGHT, INFO_Y + (2 * TEXT_HEIGHT), TILE_X + INFO_WIDTH - HISTORY_WIDTH, HISTORY_WIDTH, history);
+    draw_line(INFO_Y, STL_DEFAULT, library_index_text(info->title), facts);
+    draw_line(INFO_Y + TEXT_HEIGHT, STL_DEFAULT, library_index_text(info->hook), "");
+    draw_line(INFO_Y + (2 * TEXT_HEIGHT), STL_GRAY, kind, history);
 }
 
 static void format_row_title (char *out, size_t size, const row_t *row) {
@@ -458,12 +461,14 @@ static void draw_actions (void) {
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-        "%s\n%s", random ? "L: Other games" : "", tonight ? "R: Players" : ""
+        "%s%s\n%s%s",
+        random && current_page > 0 ? "L: Other games" : "", current_page > 0 ? "" : "Start: Search, settings",
+        random && current_page == 0 ? "L: Other games" : "", tonight ? " | R: Players" : ""
     );
 }
 
 static void draw (menu_t *menu, surface_t *display) {
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
     if (current_page == 0) {
         ui_components_tabs_common_draw(4);
@@ -488,8 +493,9 @@ static void draw (menu_t *menu, surface_t *display) {
         draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH, "No games found");
     }
     draw_actions();
+    ui_components_actions_bar_clock_draw(menu->current_time);
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 /** Load the page of the selected game, so that it opens at once. */

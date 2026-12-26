@@ -120,15 +120,15 @@ static void draw_question (void) {
 
 static void draw (surface_t *d) {
     const pak_reader_t *reader = pak_ui_reader();
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
     ui_components_background_draw();
     ui_components_layout_draw();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s\n", file_title);
+    ui_components_title_draw(file_title);
 
     if (load_error != PAK_OK) {
         ui_components_main_text_draw(STL_ORANGE, ALIGN_CENTER, VALIGN_CENTER, "%s", pak_error_text(load_error));
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back");
-        rdpq_detach_show();
+        canvas_show();
         return;
     }
 
@@ -151,7 +151,7 @@ static void draw (surface_t *d) {
     if (message[0]) {
         ui_components_messagebox_draw("%s\n\nA: Continue", message);
     }
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void run (menu_t *menu) {

@@ -1011,10 +1011,32 @@ index 090e301..8f9aa9e 100644
      let reg = (address & 0xFFFF) >> 2;
      if reg as usize == RI_SELECT_REG {
 diff --git a/src/device/vi.rs b/src/device/vi.rs
-index 593659b..8d00f1d 100644
+index 593659b..a098992 100644
 --- a/src/device/vi.rs
 +++ b/src/device/vi.rs
-@@ -171,6 +171,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -137,7 +137,10 @@ pub fn read_regs(
+     _access_size: device::memory::AccessSize,
+ ) -> u32 {
+     let reg = ((address & 0xffff) >> 2) as usize;
+-    let value = if reg == VI_CURRENT_REG {
++    // Some mods read past the last register.
++    let value = if reg >= VI_REGS_COUNT {
++        0
++    } else if reg == VI_CURRENT_REG {
+         current_line(device)
+     } else {
+         device.vi.regs[reg]
+@@ -148,6 +151,9 @@ pub fn read_regs(
+ 
+ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u32) {
+     let reg = ((address & 0xffff) >> 2) as usize;
++    if reg >= VI_REGS_COUNT {
++        return;
++    }
+     if reg == VI_CURRENT_REG {
+         device::mi::clear_rcp_interrupt(device, device::mi::MI_INTR_VI);
+         return;
+@@ -171,6 +177,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
          }
          VI_ORIGIN_REG if changed != 0 && !netplay::in_rollback(device.netplay.as_ref()) => {
              let _ = device.ui.video.fps_tx.as_ref().unwrap().send(true);
@@ -1022,7 +1044,7 @@ index 593659b..8d00f1d 100644
          }
          _ => {}
      }
-@@ -182,7 +183,9 @@ pub fn update_screen(device: &mut device::Device) {
+@@ -182,7 +189,9 @@ pub fn update_screen(device: &mut device::Device) {
      if !in_rollback {
          // Weave serrated output in the renderer even if the guest counter is progressive.
          ui::video::set_register(VI_CURRENT_REG as u32, device.vi.scanout_field as u32);
@@ -1033,7 +1055,7 @@ index 593659b..8d00f1d 100644
      }
  
      let (speed_limiter_toggled, paused) = ui::video::check_callback(device);
-@@ -198,6 +201,7 @@ pub fn update_screen(device: &mut device::Device) {
+@@ -198,6 +207,7 @@ pub fn update_screen(device: &mut device::Device) {
              .frame_counter
              .is_multiple_of(device.ui.speed_limiter.limit_freq)
          && device.ui.speed_limiter.enabled
@@ -1041,7 +1063,7 @@ index 593659b..8d00f1d 100644
      {
          speed_limiter(device);
      }
-@@ -230,6 +234,7 @@ pub fn update_screen(device: &mut device::Device) {
+@@ -230,6 +240,7 @@ pub fn update_screen(device: &mut device::Device) {
  
  pub fn field_event(device: &mut device::Device) {
      let start = device.cpu.next_event_count;
@@ -1049,7 +1071,7 @@ index 593659b..8d00f1d 100644
      if device.vi.regs[VI_V_SYNC_REG] & VI_V_MASK != 0
          && let Some(playback) = &mut device.bk2_playback
      {
-@@ -268,6 +273,9 @@ pub fn init(device: &mut device::Device) {
+@@ -268,6 +279,9 @@ pub fn init(device: &mut device::Device) {
      device.vi.regs[VI_V_INTR_REG] = VI_V_MASK;
      device.vi.regs[VI_H_SYNC_REG] = 0x7ff;
      schedule_field(device, device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG]);

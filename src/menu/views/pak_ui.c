@@ -133,7 +133,7 @@ static rdpq_paragraph_t *build_column (int first, int count, pak_ui_row_t row, b
     int width = VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
     rdpq_paragraph_builder_begin(
         &(rdpq_textparms_t) {
-            .width = right ? width : width - 110,
+            .width = right ? width : width - 155,
             .height = PAK_UI_ROWS * LINE_HEIGHT,
             .align = right ? ALIGN_RIGHT : ALIGN_LEFT,
             .wrap = WRAP_ELLIPSES,
@@ -175,10 +175,8 @@ void pak_ui_list_draw (int count, int selected, pak_ui_row_t row) {
         int row_y = y + ((selected - first) * height);
         ui_components_box_draw(VISIBLE_AREA_X0, row_y, VISIBLE_AREA_X1, row_y + height, ui_components_get_highlight_color());
     }
-    rdpq_paragraph_render(left, x, y);
-    rdpq_paragraph_render(right, x, y);
-    rdpq_paragraph_free(left);
-    rdpq_paragraph_free(right);
+    canvas_paragraph(left, x, y, true);
+    canvas_paragraph(right, x, y, true);
 
     if (count > PAK_UI_ROWS) {
         ui_components_scrollbar_draw(LIST_SCROLLBAR_X, y, LIST_SCROLLBAR_WIDTH, LAYOUT_ACTIONS_SEPARATOR_Y - y, selected, count, PAK_UI_ROWS);
@@ -211,10 +209,10 @@ void pak_ui_progress (float progress, const char *message) {
     surface_t *display = display_try_get();
     if (display) {
         last_draw = TICKS_READ();
-        rdpq_attach(display, NULL);
+        canvas_begin(display);
         ui_components_background_draw();
         ui_components_loader_draw(progress, message);
-        rdpq_detach_show();
+        canvas_show();
     }
 }
 

@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <errno.h>
 #include <stdint.h>
 #include <inttypes.h>
@@ -12,6 +13,7 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
+#include "../config_names.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../fonts.h"
@@ -24,6 +26,7 @@
 #include "utils/hash.h"
 #include "pak_file.h"
 #include "views.h"
+#include "../browser_entry.h"
 #include "../browser_grid.h"
 #include "../browser_history.h"
 #include "../browser_search.h"
@@ -32,6 +35,8 @@
 #include "../sound.h"
 #include "../ui_clock.h"
 
+#define LETTER_TICKS        (12)    // How long the letter stays after the list stops
+#define LETTER_ENTRIES      (60)    // Shorter lists don't show it
 #define BROWSER_MAX_ENTRIES 16384
 
 static const char *archive_extensions[] = { "zip", NULL };
@@ -132,11 +137,6 @@ static const struct substr hidden_basenames[] = {
     substr(".DS_Store"),   // macOS Finder settings
 };
 #define HIDDEN_BASENAMES_COUNT (sizeof(hidden_basenames) / sizeof(hidden_basenames[0]))
-
-static const struct substr hidden_prefixes[] = {
-    substr("._"), // macOS "AppleDouble" metadata files
-};
-#define HIDDEN_PREFIXES_COUNT (sizeof(hidden_prefixes) / sizeof(hidden_prefixes[0]))
 
 static uint32_t random_entry_state = 0x9E3779B9u;
 
@@ -246,13 +246,21 @@ typedef struct {
     int capacity;
 } playlist_t;
 
+static uint32_t fast_scroll_at = 0;     // When C▲ or C▼ moved the selection, 0 for never
+static bool open_menu = false;          // Another tab wants the menu of the Start button
+
+/** The random game is not selected at once: the list rolls on to it, slower and slower. */
+static struct {
+    int target;
+    int steps;      // Rows left, 0 when it does not roll
+    uint32_t next_at;
+} roll;
+
 static char *trim_line (char *line);
 static void smart_scan_cancel(void);
 static void smart_results_clear(void);
-static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len);
 static int random_candidate_compare_underplayed(const void *a, const void *b);
 static int random_candidate_compare_smart(const void *a, const void *b);
-static bool browser_entry_is_game(const entry_t *entry);
 static char *browser_entry_path(menu_t *menu, int index);
 static bool path_is_favorite(menu_t *menu, const char *path);
 static int browser_pick_random_index(menu_t *menu);
@@ -302,14 +310,6 @@ static bool path_is_hidden (path_t *path) {
             return true;
         }
     }
-    // Check for hidden files based on filename prefix
-    for (size_t i = 0; i < HIDDEN_PREFIXES_COUNT; i++) {
-        if (basename_len > hidden_prefixes[i].len &&
-            strncmp(basename, hidden_prefixes[i].str, hidden_prefixes[i].len) == 0) {
-            return true;
-        }
-    }
-
     return false;
 }
 
@@ -522,15 +522,6 @@ static void browser_apply_sort (menu_t *menu) {
     menu->browser.entry = &menu->browser.list[menu->browser.selected];
 }
 
-static const char *browser_sort_mode_string (menu_t *menu) {
-    switch (menu->browser.sort_mode) {
-        case BROWSER_SORT_CUSTOM: return "Custom";
-        case BROWSER_SORT_AZ: return "A-Z";
-        case BROWSER_SORT_ZA: return "Z-A";
-        default: return "A-Z";
-    }
-}
-
 static int random_candidate_compare_underplayed(const void *a, const void *b) {
     const random_candidate_t *lhs = (const random_candidate_t *)a;
     const random_candidate_t *rhs = (const random_candidate_t *)b;
@@ -547,13 +538,6 @@ static int random_candidate_compare_smart(const void *a, const void *b) {
     if (lhs->total_seconds < rhs->total_seconds) return -1;
     if (lhs->total_seconds > rhs->total_seconds) return 1;
     return lhs->index - rhs->index;
-}
-
-static bool browser_entry_is_game(const entry_t *entry) {
-    if (!entry) {
-        return false;
-    }
-    return entry->type == ENTRY_TYPE_ROM || entry->type == ENTRY_TYPE_DISK || entry->type == ENTRY_TYPE_EMULATOR;
 }
 
 static char *browser_entry_path(menu_t *menu, int index) {
@@ -755,7 +739,9 @@ static void browser_list_reset (menu_t *menu) {
     menu->browser.entries = 0;
     menu->browser.entry = NULL;
     menu->browser.selected = -1;
-    browser_search_reset_state();
+    browser_search_close();
+    roll.steps = 0;
+    fast_scroll_at = 0;
 }
 
 static void browser_list_free (menu_t *menu) {
@@ -1337,14 +1323,12 @@ static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
         return false;
     }
 
-    playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, path);
     menu->browser.list[menu->browser.entries] = (entry_t) {
         .name = name,
         .path = path,
         .type = ENTRY_TYPE_ROM,
         .size = -1,
         .index = menu->browser.entries,
-        .last_played = playtime ? playtime->last_played : 0,
     };
     menu->browser.entries++;
     return true;
@@ -2167,13 +2151,16 @@ static bool load_directory (menu_t *menu) {
     path_t *path = path_clone(menu->browser.directory);
     uint64_t audio_us = get_ticks_us();
 
+    config_names_start(path_get(path));
     result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
         browser_poll_audio(&audio_us);
-        bool hide = false;
+        config_names_add(info.d_name);
+        // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
+        bool hide = strncmp(info.d_name, "._", 2) == 0;
 
-        if (!menu->settings.show_protected_entries) {
+        if (!hide && !menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
             hide = path_is_hidden(path);
             path_pop(path);
@@ -2258,6 +2245,7 @@ static bool load_directory (menu_t *menu) {
         browser_list_free(menu);
         return true;
     }
+    config_names_finish();
 
     browser_apply_sort(menu);
 
@@ -2267,20 +2255,6 @@ static bool load_directory (menu_t *menu) {
     }
 
     return false;
-}
-
-static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len) {
-    if (!buffer || buffer_len == 0) {
-        return "";
-    }
-    struct tm *time_info = localtime(&now);
-    if (!time_info) {
-        return "";
-    }
-    if (strftime(buffer, buffer_len, "%m/%d %I:%M %p", time_info) == 0) {
-        return "";
-    }
-    return buffer;
 }
 
 static bool reload_directory (menu_t *menu) {
@@ -2539,13 +2513,32 @@ static void set_default_directory (menu_t *menu, void *arg) {
     settings_save(&menu->settings);
 }
 
-static void cycle_sort_mode (menu_t *menu, void *arg) {
-    (void)arg;
-    menu->browser.sort_mode = (browser_sort_t)(((int)menu->browser.sort_mode + 1) % 3);
-    menu->settings.browser_sort_mode = (int)menu->browser.sort_mode;
-    settings_save(&menu->settings);
+static void set_sort_mode (menu_t *menu, void *arg) {
+    menu->browser.sort_mode = (browser_sort_t)(uintptr_t)arg;
+    if (!menu->browser.playlist) {
+        menu->settings.browser_sort_mode = (int)menu->browser.sort_mode;
+        settings_save(&menu->settings);
+    }
     browser_apply_sort(menu);
 }
+
+static int get_sort_mode_selection (menu_t *menu) {
+    switch (menu->browser.sort_mode) {
+        case BROWSER_SORT_ZA: return 1;
+        case BROWSER_SORT_CUSTOM: return 2;
+        default: return 0;
+    }
+}
+
+static component_context_menu_t sort_context_menu = {
+    .get_default_selection = get_sort_mode_selection,
+    .list = {
+        { .text = "A to Z", .action = set_sort_mode, .arg = (void *)(uintptr_t)BROWSER_SORT_AZ },
+        { .text = "Z to A", .action = set_sort_mode, .arg = (void *)(uintptr_t)BROWSER_SORT_ZA },
+        { .text = "Original order", .action = set_sort_mode, .arg = (void *)(uintptr_t)BROWSER_SORT_CUSTOM },
+        COMPONENT_CONTEXT_MENU_LIST_END,
+    }
+};
 
 static void set_random_mode(menu_t *menu, void *arg) {
     int mode = (int)(intptr_t)arg;
@@ -2578,13 +2571,19 @@ static component_context_menu_t random_mode_context_menu = {
     }
 };
 
+static void toggle_grid (menu_t *menu, void *arg) {
+    (void)arg;
+    browser_grid_toggle(menu);
+}
+
 static component_context_menu_t entry_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
-        { .text = "Next sorting", .action = cycle_sort_mode },
+        { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         { .text = "Start in this folder", .action = set_default_directory },
         { .text = "Delete...", .action = ask_to_delete },
+        { .action = toggle_grid },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -2592,8 +2591,9 @@ static component_context_menu_t entry_context_menu = {
 static component_context_menu_t playlist_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
-        { .text = "Next sorting", .action = cycle_sort_mode },
+        { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
+        { .action = toggle_grid },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
@@ -2602,11 +2602,25 @@ static component_context_menu_t archive_context_menu = {
     .list = {
         { .text = "File info", .action = show_properties },
         { .text = "Extract", .action = extract_entry },
-        { .text = "Next sorting", .action = cycle_sort_mode },
+        { .text = "Sort...", .submenu = &sort_context_menu },
         { .text = "Random mode...", .submenu = &random_mode_context_menu },
         COMPONENT_CONTEXT_MENU_LIST_END,
     }
 };
+
+/** The last item is only there when the folder has games. */
+static void show_file_menu (menu_t *menu, component_context_menu_t *context_menu) {
+    if (context_menu != &archive_context_menu) {
+        int last = 0;
+        while (context_menu->list[last].action != toggle_grid) {
+            last++;
+        }
+        context_menu->list[last].text = !browser_grid_is_available(menu) ? NULL
+            : browser_grid_is_enabled(menu) ? "Show list" : "Show covers";
+        ui_components_context_menu_init(context_menu);
+    }
+    ui_components_context_menu_show(context_menu);
+}
 
 static void set_menu_next_mode (menu_t *menu, void *arg) {
     menu_mode_t next_mode = (menu_mode_t) (arg);
@@ -2616,11 +2630,10 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
 static component_context_menu_t settings_context_menu = {
     .list = {
         { .text = "Search...", .action = browser_search_open },
-        { .text = "Random mode...", .submenu = &random_mode_context_menu },
         { .text = "Controller Pak", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAK) },
         { .text = "Virtual paks", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_VIRTUAL_PAKS) },
-        { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
-        { .text = "Time (RTC) settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
+        { .text = "Settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
+        { .text = "Date and time", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_RTC) },
         { .text = "Menu information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CREDITS) },
         { .text = "Flashcart information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_FLASHCART) },
         { .text = "N64 information", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SYSTEM_INFO) },
@@ -2631,6 +2644,35 @@ static component_context_menu_t settings_context_menu = {
 static bool grid_busy = false;
 
 /** Load the page of the selected game a bit per frame, so that it opens at once. */
+static void roll_start (menu_t *menu, int target, bool use_grid) {
+    int steps = use_grid ? 8 : 12;
+    int before = target > menu->browser.selected ? target : menu->browser.entries - 1 - target;
+    roll.target = target;
+    roll.steps = steps < before ? steps : before;
+    roll.next_at = ui_clock_ticks();
+}
+
+/** Returns true if the selection moved. */
+static bool roll_update (menu_t *menu) {
+    if (roll.steps == 0) {
+        return false;
+    }
+    bool pressed = menu->actions.go_up || menu->actions.go_down || menu->actions.go_left || menu->actions.go_right
+        || menu->actions.enter || menu->actions.back || menu->actions.options || menu->actions.settings
+        || menu->actions.lz_context || menu->actions.toggle_view;
+    if (!pressed && (int32_t)(ui_clock_ticks() - roll.next_at) < 0) {
+        return false;
+    }
+    roll.steps = pressed ? 0 : roll.steps - 1;
+    roll.next_at = ui_clock_ticks() + (roll.steps > 4 ? 1 : 6 - roll.steps);
+    bool from_above = roll.target > menu->browser.selected;
+    menu->browser.selected = from_above ? roll.target - roll.steps : roll.target + roll.steps;
+    menu->browser.entry = &menu->browser.list[menu->browser.selected];
+    ui_components_cover_move_stop();
+    sound_play_effect(SFX_CURSOR);
+    return true;
+}
+
 static void prepare_page (menu_t *menu) {
     static const entry_t *selected = NULL;
     static uint32_t selected_at = 0;
@@ -2639,6 +2681,14 @@ static void prepare_page (menu_t *menu) {
         if (menu->next_mode != MENU_MODE_LOAD_ROM) {
             view_load_rom_forget(menu);
         }
+        return;
+    }
+
+    if (browser_search_is_active()) {
+        char *rom = browser_search_get_selected_rom(menu);
+        view_load_rom_prepare_selected(menu, rom);
+        free(rom);
+        selected = NULL;
         return;
     }
 
@@ -2695,7 +2745,7 @@ static void process (menu_t *menu) {
     }
 
     int scroll_speed = menu->actions.go_fast ? 10 : 1;
-    bool moved_selection = false;
+    bool moved_selection = roll_update(menu);
     bool use_grid = browser_grid_is_enabled(menu);
 
     if (menu->browser.entries > 1) {
@@ -2736,6 +2786,9 @@ static void process (menu_t *menu) {
             }
             sound_play_effect(SFX_CURSOR);
             ui_components_cover_move_stop();
+            if (menu->actions.go_fast) {
+                fast_scroll_at = ui_clock_ticks();
+            }
         }
         menu->browser.entry = &menu->browser.list[menu->browser.selected];
     }
@@ -2749,12 +2802,8 @@ static void process (menu_t *menu) {
     if (menu->actions.lz_context && menu->browser.entries > 1) {
         int next = browser_pick_random_index(menu);
         if (next >= 0 && next < menu->browser.entries) {
-            menu->browser.selected = next;
-            menu->browser.entry = &menu->browser.list[menu->browser.selected];
-            moved_selection = true;
-            sound_play_effect(SFX_CURSOR);
+            roll_start(menu, next, use_grid);
         }
-        return;
     }
 
     // Let the playlist background have the PNG decoder before the thumbnails queue up.
@@ -2850,7 +2899,7 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
-        ui_components_context_menu_show(active_context_menu);
+        show_file_menu(menu, active_context_menu);
         sound_play_effect(SFX_SETTING);
     } else if (menu->actions.settings) {
         ui_components_context_menu_show(&settings_context_menu);
@@ -2864,8 +2913,53 @@ static void process (menu_t *menu) {
     }
 }
 
+static bool has_games (menu_t *menu) {
+    for (int i = 0; i < menu->browser.entries; i++) {
+        if (browser_entry_is_game(&menu->browser.list[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static const char *get_open_text (menu_t *menu) {
+    if (!menu->browser.entry) {
+        return "";
+    }
+    switch (menu->browser.entry->type) {
+        case ENTRY_TYPE_MUSIC: return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "A: Choose | " : "A: Play | ";
+        case ENTRY_TYPE_IMAGE: return menu->browser.picker == BROWSER_PICKER_SCREENSAVER_LOGO ? "A: Choose | " : "A: Open | ";
+        case ENTRY_TYPE_ROM_CHEAT:
+        case ENTRY_TYPE_ROM_PATCH:
+        case ENTRY_TYPE_SAVE:
+        case ENTRY_TYPE_OTHER: return "A: Info | ";
+        default: return "A: Open | ";
+    }
+}
+
+static void draw_actions (menu_t *menu, bool use_grid) {
+    int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_LEFT, VALIGN_TOP,
+        "%s%s\n"
+        "^%02XB: Back^00 | ^%02XL: Random^00",
+        get_open_text(menu),
+        use_grid ? "C◀ ▶: Tabs" : "◀ ▶: Tabs",
+        path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
+        has_games(menu) ? STL_DEFAULT : STL_GRAY
+    );
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_RIGHT, VALIGN_TOP,
+        "Start: Search, settings\n"
+        "^%02XR: Options^00",
+        entry_style
+    );
+}
+
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -2879,85 +2973,29 @@ static void draw (menu_t *menu, surface_t *d) {
         browser_search_draw(menu);
     }
 
-    ui_components_set_file_list_top_inset(0);
-
     if (!browser_search_is_active() && use_grid) {
         browser_grid_draw(menu);
     } else if (!browser_search_is_active()) {
-        ui_components_set_file_list_last_played_context(&menu->playtime, menu->current_time);
-        ui_components_file_list_draw(menu->browser.list, menu->browser.entries, menu->browser.selected);
-    }
-
-    const char *action = NULL;
-
-    if (menu->browser.entry) {
-        switch (menu->browser.entry->type) {
-            case ENTRY_TYPE_DIR: action = "A: Enter"; break;
-            case ENTRY_TYPE_ROM: action = "A: Load"; break;
-            case ENTRY_TYPE_DISK: action = "A: Load"; break;
-            case ENTRY_TYPE_IMAGE: action = menu->browser.picker == BROWSER_PICKER_SCREENSAVER_LOGO ? "A: Select" : "A: Show"; break;
-            case ENTRY_TYPE_TEXT: action = "A: View"; break;
-            case ENTRY_TYPE_MUSIC: action = menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "A: Select" : "A: Play"; break;
-            case ENTRY_TYPE_ARCHIVE: action = "A: Open"; break;
-            case ENTRY_TYPE_PLAYLIST: action = "A: Open"; break;
-            default: action = "A: Info"; break;
+        if (menu->browser.entries == 0) {
+            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
+        }
+        ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
+        // The names fly past too fast to read them.
+        bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
+        if (scrolls_fast && menu->browser.sort_mode != BROWSER_SORT_CUSTOM && menu->browser.entries >= LETTER_ENTRIES) {
+            char letter = toupper((unsigned char)menu->browser.entry->name[0]);
+            if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
+                ui_components_list_draw_letter(letter, menu->browser.entries, menu->browser.selected);
+            }
         }
     }
 
     if (browser_search_is_active()) {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "%s",
-            browser_search_in_results() ? "A: Open | R: Keyboard\nB: Close" : "A: Type | R: Results\nB: Close"
-        );
+        browser_search_draw_actions();
     } else {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_LEFT, VALIGN_TOP,
-            "%s%s\n"
-            "^%02XB: Back^00 | ^%02XL: %s^00",
-            menu->browser.entries == 0 ? "" : action,
-            use_grid ? " | C◀ ▶: Tabs" : menu->browser.entries == 0 ? "◀ ▶: Tabs" : " | ◀ ▶: Tabs",
-            path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
-            menu->browser.entries > 1 ? STL_DEFAULT : STL_GRAY,
-            "Random"
-        );
+        draw_actions(menu, use_grid);
     }
-
-    if (browser_search_is_active()) {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_RIGHT, VALIGN_TOP,
-            "\n"
-            "Sort:%s",
-            browser_sort_mode_string(menu)
-        );
-    } else {
-        int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
-        const char *view = !browser_grid_is_available(menu) ? "" : use_grid ? " | Z+C◀: List" : " | Z+C◀: Grid";
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_RIGHT, VALIGN_TOP,
-            "^%02XStart: Settings^00%s\n"
-            "^%02XR: Options^00 | Sort:%s",
-            entry_style,
-            view,
-            entry_style,
-            browser_sort_mode_string(menu)
-        );
-    }
-
-    if (menu->current_time >= 0) {
-        char datetime[32];
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "\n"
-            "%s",
-            format_clock_12h(menu->current_time, datetime, sizeof(datetime))
-        );
-    }
+    ui_components_actions_bar_clock_draw(menu->current_time);
 
     if (!browser_search_is_active()) {
         if (menu->browser.archive) {
@@ -2979,7 +3017,13 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_loader_draw(0.0f, "Searching library...");
     }
 
-    rdpq_detach_show();
+    canvas_show();
+}
+
+void view_browser_open_menu (menu_t *menu) {
+    open_menu = true;
+    menu->next_mode = MENU_MODE_BROWSER;
+    sound_play_effect(SFX_SETTING);
 }
 
 void view_browser_init (menu_t *menu) {
@@ -3011,6 +3055,11 @@ void view_browser_init (menu_t *menu) {
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
+    }
+
+    if (open_menu) {
+        open_menu = false;
+        ui_components_context_menu_show(&settings_context_menu);
     }
 
     if (menu->browser.reload) {

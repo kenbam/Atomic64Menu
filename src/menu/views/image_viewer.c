@@ -1,27 +1,29 @@
 #include <stdlib.h>
+#include "../fonts.h"
 #include "../sound.h"
+#include "../ui_components/constants.h"
 
 #include "../native_image.h"
 #include "../png_decoder.h"
 #include "views.h"
 
 #define IMAGE_NATIVE_SIDECAR ".nimg"
+#define HINT_MS     (4000)
+#define HINT_Y      (VISIBLE_AREA_Y1 - 28)
 
 
 static bool show_message;
 static bool image_loading;
 static bool image_set_as_background;
 static surface_t *image;
+static uint64_t hint_until_ms;      // 0 until the picture is shown
 
 
 static char *convert_error_message (png_err_t err) {
     switch (err) {
-        case PNG_ERR_INT: return "Internal PNG decoder error";
-        case PNG_ERR_BUSY: return "PNG decode already in process";
-        case PNG_ERR_OUT_OF_MEM: return "PNG decode failed due to insufficient memory";
-        case PNG_ERR_NO_FILE: return "PNG decoder couldn't open file";
-        case PNG_ERR_BAD_FILE: return "Invalid PNG file";
-        default: return "Unknown PNG decoder error";
+        case PNG_ERR_OUT_OF_MEM: return "There isn't enough memory to show this picture.";
+        case PNG_ERR_NO_FILE: return "This picture can't be opened.";
+        default: return "This picture can't be shown.\n\nUse a PNG of 640 x 480 or smaller.";
     }
 }
 
@@ -62,34 +64,37 @@ static void process (menu_t *menu) {
 
 static void draw (menu_t *menu, surface_t *d) {
     if (!image) {
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
 
         ui_components_background_draw();
 
-        ui_components_loader_draw(png_decoder_get_progress(), "Loading image...");
+        ui_components_loader_draw(png_decoder_get_progress(), "Loading...");
     } else {
-        rdpq_attach_clear(d, NULL);
+        if (hint_until_ms == 0) {
+            hint_until_ms = get_ticks_ms() + HINT_MS;
+        }
+        canvas_begin(d);
+        canvas_fill(0, 0, d->width, d->height, RGBA32(0x00, 0x00, 0x00, 0xFF));
 
         uint16_t x = (d->width / 2) - (image->width / 2);
         uint16_t y = (d->height / 2) - (image->height / 2);
 
-        rdpq_mode_push();
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(image, x, y, NULL);
-        rdpq_mode_pop();
+        canvas_image(image, x, y, NULL);
 
         if (show_message) {
             ui_components_messagebox_draw(
-                "Use %s as background?\n\n"
-                "A: Use   B: Cancel",
-                menu->browser.entry->name
+                "Use this picture as background?\n\n"
+                "A: Use        B: Cancel"
             );
         } else if (image_set_as_background) {
-            ui_components_messagebox_draw("Preparing background…");
+            ui_components_messagebox_draw("Saving the background...");
+        } else if (get_ticks_ms() < hint_until_ms) {
+            ui_components_box_draw(VISIBLE_AREA_X0, HINT_Y, VISIBLE_AREA_X1, HINT_Y + 28, RGBA32(0x00, 0x00, 0x00, 0xFF));
+            canvas_line(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, HINT_Y + 5, VISIBLE_AREA_WIDTH, "A: Use as background        B: Back", NULL);
         }
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void deinit (menu_t *menu) {
@@ -114,6 +119,7 @@ void view_image_viewer_init (menu_t *menu) {
     image_loading = true;
     image_set_as_background = false;
     image = NULL;
+    hint_until_ms = 0;
 
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 

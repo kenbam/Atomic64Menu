@@ -32,23 +32,13 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
-    if (menu->error_message) {
-        ui_components_messagebox_draw("%s", menu->error_message);
-    } else {
-        ui_components_messagebox_draw("Unspecified error");
-    }
+    ui_components_messagebox_draw("%s\n\nA: OK", menu->error_message ? menu->error_message : "Something went wrong.");
 
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT,
-        ALIGN_LEFT, VALIGN_TOP,
-        "A: OK\n\n"
-    );
-
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static void deinit (menu_t *menu) {
@@ -90,7 +80,7 @@ void menu_show_error (menu_t *menu, char *error_message) {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);
         menu->error_message = error_message_buffer;
     } else {
-        snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", "Unspecified error");
+        snprintf(error_message_buffer, sizeof(error_message_buffer), "Something went wrong.");
         menu->error_message = error_message_buffer;
     }
 }

@@ -6,8 +6,7 @@
 /output
 
 # Ignore generated files in the libdragon FS
-/filesystem/Firple-Bold.font64
-/filesystem/FiraMonoBold.font64
+/filesystem/*.font64
 /filesystem/*.wav
 /filesystem/*.sprite
 
@@ -15,6 +14,7 @@
 /toolchain/
 /tools/*
 !/tools/sc64/
+!/tools/console/
 !/tools/emulator/
 !/tools/mods/
 !/tools/covers/

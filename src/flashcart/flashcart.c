@@ -5,6 +5,7 @@
  */
 
 #include <stddef.h>
+#include <string.h>
 #include <libcart/cart.h>
 #include <libdragon.h>
 #include <usb.h>
@@ -41,6 +42,11 @@ static bool cart_memory_reserved = false;
 
 /** Debug output to USB goes through the last 8 MB of cartridge memory, where a large game has its data. */
 char __wrap_usb_write (int type, const void *data, int size) {
+    // libdragon prints this from an interrupt, possibly while the card is being read with the same registers.
+    static const char interrupt_text[] = "VI WARNING";
+    if (size > (int)sizeof(interrupt_text) && memcmp(data, interrupt_text, sizeof(interrupt_text) - 1) == 0) {
+        return 0;
+    }
     return cart_memory_reserved ? 0 : __real_usb_write(type, data, size);
 }
 
@@ -156,14 +162,14 @@ static flashcart_t *flashcart = &((flashcart_t) {
 char *flashcart_convert_error_message (flashcart_err_t err) {
     switch (err) {
         case FLASHCART_OK: return "No error";
-        case FLASHCART_ERR_OUTDATED: return "Outdated flashcart firmware";
-        case FLASHCART_ERR_SD_CARD: return "Error during SD card initialization";
-        case FLASHCART_ERR_BBFS: return "Error during iQue NAND initialization";
+        case FLASHCART_ERR_OUTDATED: return "The firmware of the flashcart is too old.";
+        case FLASHCART_ERR_SD_CARD: return "The SD card can't be read.";
+        case FLASHCART_ERR_BBFS: return "The memory of the iQue can't be read.";
         case FLASHCART_ERR_ARGS: return "Invalid argument passed to flashcart function";
-        case FLASHCART_ERR_LOAD: return "Error during loading data into flashcart";
-        case FLASHCART_ERR_INT: return "Internal flashcart error";
+        case FLASHCART_ERR_LOAD: return "The flashcart can't load the menu data.";
+        case FLASHCART_ERR_INT: return "The flashcart reported an error.";
         case FLASHCART_ERR_FUNCTION_NOT_SUPPORTED: return "Flashcart doesn't support this function";
-        default: return "Unknown flashcart error";
+        default: return "The flashcart doesn't answer.";
     }
 }
 
