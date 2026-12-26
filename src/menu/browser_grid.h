@@ -28,7 +28,9 @@ typedef struct {
     grid_file_t (*get_path)(void *arg, int index, char *path, size_t size);
     /** Whether a game is no longer on the card. May be NULL. */
     bool (*is_gone)(void *arg, int index);
-    void *arg;                  /**< For all three */
+    /** Whether the folder has a PNG with the name of an emulated game. NULL to look on the card, which takes long in a large folder. */
+    bool (*has_picture)(void *arg, int index);
+    void *arg;                  /**< For all of them */
 } browser_grid_list_t;
 
 /** @brief Move the selection with the D-pad, and by pages with C-Up and C-Down. Returns false if it is where it was. */

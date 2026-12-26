@@ -213,7 +213,7 @@ void view_load_emulator_init (menu_t *menu) {
     write_played(menu, path);
 
     save_history_t history;
-    boxart = ui_components_boxart_init_file(menu->storage_prefix, path);
+    boxart = ui_components_boxart_init_file(menu->storage_prefix, path, true);
     has_older_saves = cart_load_get_emulator_save(menu, emu_type, &game_save) && save_history_list(&game_save, &history);
 }
 

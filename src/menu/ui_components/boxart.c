@@ -439,7 +439,7 @@ static component_boxart_t *start_loading (char *path) {
     return b;
 }
 
-component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, const char *game_path) {
+component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, const char *game_path, bool next_to_game) {
     const char *name = file_basename((char *)game_path);
     const char *ending = strrchr(name, '.');
     if (!ending) {
@@ -450,9 +450,11 @@ component_boxart_t *ui_components_boxart_init_file (const char *storage_prefix, 
 
     char *path = NULL;
     int length = ending - game_path;
-    component_boxart_t *b = asprintf(&path, "%.*s.png", length, game_path) < 0 ? NULL : start_loading(path);
-    if (b) {
-        return b;
+    if (next_to_game) {
+        component_boxart_t *b = asprintf(&path, "%.*s.png", length, game_path) < 0 ? NULL : start_loading(path);
+        if (b) {
+            return b;
+        }
     }
 
     char system[8];

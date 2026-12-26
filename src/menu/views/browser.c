@@ -2361,10 +2361,25 @@ static void open_file_menu (menu_t *menu) {
 
 static bool grid_busy = false;
 
+static bool has_picture (void *arg, int index) {
+    const menu_t *menu = arg;
+    const char *name = menu->browser.list[index].name;
+    const char *ending = strrchr(name, '.');
+    size_t length = ending ? (size_t)(ending - name) : strlen(name);
+    for (int i = 0; i < menu->browser.entries; i++) {
+        const char *other = menu->browser.list[i].name;
+        if (strncasecmp(other, name, length) == 0 && strcasecmp(other + length, ".png") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static browser_grid_list_t get_grid (menu_t *menu) {
     return (browser_grid_list_t) {
         .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
-        .get_row = browser_entry_get_row, .get_path = get_grid_path, .arg = menu,
+        .get_row = browser_entry_get_row, .get_path = get_grid_path,
+        .has_picture = menu->browser.playlist ? NULL : has_picture, .arg = menu,
     };
 }
 

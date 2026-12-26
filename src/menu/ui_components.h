@@ -495,8 +495,10 @@ bool ui_components_boxart_try_later(void);
  * @brief Find the box art of a game for an emulator and start loading it.
  *
  * It has the name of the game: `Game.png` next to `Game.nes`, or /menu/metadata/nes/Game.png.
+ *
+ * @param next_to_game False if it is known that there is none next to the game. Looking for a file reads the whole folder.
  */
-component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path);
+component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path, bool next_to_game);
 
 /** @brief Whether another image can wait to be loaded. Without room, ui_components_boxart_init finds none. */
 bool ui_components_boxart_has_room(void);
