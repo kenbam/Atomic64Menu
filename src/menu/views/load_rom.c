@@ -312,8 +312,8 @@ bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item) {
     return true;
 }
 
-/** Returns a bit for each image in a directory, in the order of metadata_image_filename_cache. */
-static uint8_t find_images_in (const char *directory) {
+/** Returns a bit for each image in a directory or for it in the pack, in the order of metadata_image_filename_cache. */
+static uint8_t find_images_in (const char *storage_prefix, const char *directory) {
     static const char *const names[] = {
         "boxart_front.png",
         "boxart_back.png",
@@ -338,6 +338,11 @@ static uint8_t find_images_in (const char *directory) {
             }
         }
     }
+    for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+        if (!(found & (1u << i)) && ui_components_boxart_find_packed(storage_prefix, directory, metadata_image_filename_cache[i], NULL) == FILE_FOUND) {
+            found |= 1u << i;
+        }
+    }
     return found;
 }
 
@@ -350,19 +355,13 @@ static void scan_metadata_images(menu_t *menu) {
     uint8_t found = 0;
     path_t *own = rom_metadata_own_directory(menu->storage_prefix, menu->load.rom_info.check_code);
     if (own) {
-        found = find_images_in(path_get(own));
+        found = find_images_in(menu->storage_prefix, path_get(own));
         path_free(own);
     }
     if (resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path))) {
         path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
         path_push(path, game_code_path);
-        found |= find_images_in(path_get(path));
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            if (!(found & (1u << i))
-                && ui_components_boxart_find_packed(menu->storage_prefix, path_get(path), metadata_image_filename_cache[i], NULL) == FILE_FOUND) {
-                found |= 1u << i;
-            }
-        }
+        found |= find_images_in(menu->storage_prefix, path_get(path));
         path_free(path);
     }
     for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
@@ -2036,7 +2035,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) 
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && !wait && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && !menu->safe_start && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -2151,6 +2150,9 @@ void view_load_rom_init (menu_t *menu) {
 /** Load the game while the player looks at its page. */
 static void start_preload (menu_t *menu) {
     preload_started = true;
+    if (menu->safe_start) {
+        return;
+    }
     bool byte_swap;
     char *file = cart_load_get_rom_file(menu, &byte_swap);
     if (file) {

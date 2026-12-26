@@ -66,6 +66,8 @@ with the code, with file and line, and the input or timing that triggers them.
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It never writes to an `ipl3_word`: some games check those and stop.
   Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
+- **What only the console refuses.** Emulators accept some machine code that stops a real N64. In `src/boot` and in code that is written
+  at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). A change to `src/boot` runs `tests/console/cheats` on a console before a release.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.
@@ -79,6 +81,8 @@ with the code, with file and line, and the input or timing that triggers them.
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.
 - **Going back.** What the Start menu opens returns to `menu->tab`, not to `MENU_MODE_BROWSER`.
 - **First view.** The menu can start on any tab, so a view can't rely on what `view_browser_init` loads.
+- **Safe start.** `menu->safe_start` is set before anything of the player is read. Whatever the menu reads or shows at the start by the player's choice, or reads ahead, checks it.
+  It never changes `menu->settings`, and no setting is saved unless the player changes it. The settings don't preview a look or picture then, because it could be what stops the menu.
 - **Settings.** What a setting changes outside `settings_t` is done in `menu_apply_settings`, for the start and for a reset. A preview in a context menu never changes the setting.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 

@@ -262,7 +262,8 @@ FILESYSTEM = \
 	$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64 \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
-	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
+	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES)) \
+	$(FILESYSTEM_DIR)/build.txt
 
 # Fonts and pictures of the looks. NAME:FONT:SIZE, and every name is another one than that of the font,
 # because some names are reserved for the original files.
@@ -339,6 +340,10 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/images/%.png $(wildcard $(N64_MKSPRITE
 $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo-retro.png tools/sc64/menu_assets.sh
 	@echo "    [NIMG] $@"
 	@bash tools/sc64/menu_assets.sh screensaver-native "$<" "$@"
+
+# tools/setup_card.py finds the date in the ROM, where the program is compressed
+$(FILESYSTEM_DIR)/build.txt: .FORCE
+	@echo Menu build $(BUILD_TIMESTAMP) > $@
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
