@@ -167,11 +167,9 @@ Infinite Course Out Time = No Time Limit Off the Course
 
 [1FBAF1612C1C54F1] 1080 Snowboarding
 Infinite Lives and Continues
-Infinite Damage All Players and Levels = Falls Don't Hurt
 ! Enable All Levels and Boarders = All Levels and Boarders
 
 [2829657EA0621877] Mario Party
-Max 99 Coins, Mini Game = 99 Coins in Mini-Games
 Mini Game Island, 99 Coins = Mini-Game Island: 99 Coins
 Mini Game, Infinite 99 lives = Mini-Game Island: Infinite Lives
 Mini Game Island, Always Clear Level = Mini-Game Island: Always Win

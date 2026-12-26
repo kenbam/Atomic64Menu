@@ -106,26 +106,31 @@ def blame(options, rom, check_code, cheats, keys, name):
     return out
 
 
+def run_with_pictures(options, rom, check_code, cheats, keys):
+    draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
+    for shot in shots:
+        shutil.copyfile(shot, os.path.join(options.out, 'shots', f'{check_code}-{os.path.basename(shot)}'))
+    shutil.rmtree(folder, ignore_errors=True)
+    return draws, crashes
+
+
 def test(options, rom, path, check_code, keys):
     with open(path, encoding='utf-8') as f:
         cheats = read_list(f.read())
     title = os.path.splitext(os.path.basename(path))[0].replace('.datel', '')
     result = {'check_code': check_code, 'game': title, 'cheats': [cheat.name for cheat in cheats], 'to blame': [], 'passed': False}
     try:
-        draws, crashes, shots, folder = run(options, rom, check_code, cheats, keys, check_code)
-        for shot in shots:
-            shutil.copyfile(shot, os.path.join(options.out, 'shots', f'{check_code}-{os.path.basename(shot)}'))
-        shutil.rmtree(folder, ignore_errors=True)
+        draws, crashes = run_with_pictures(options, rom, check_code, cheats, keys)
         result.update(draws=draws, crashes=crashes[:3], passed=bool(draws and not crashes))
         if (not draws or crashes) and not options.no_blame:
-            keys = [key for key in keys if not key.startswith(('shot', 'draw 1'))]
-            if not run(options, rom, check_code, [], keys, check_code)[0]:
+            blind = [key for key in keys if not key.startswith(('shot', 'draw 1'))]
+            if not run(options, rom, check_code, [], blind, check_code)[0]:
                 raise ValueError('stops without cheats too')
-            guilty = blame(options, rom, check_code, cheats, keys, check_code)
+            guilty = blame(options, rom, check_code, cheats, blind, check_code)
             result['to blame'] = [{'name': cheat.name, 'codes': cheat.codes} for cheat in guilty]
             innocent = [cheat for cheat in cheats if cheat not in guilty]
             if guilty and innocent:
-                draws, crashes, _, _ = run(options, rom, check_code, innocent, keys, check_code)
+                draws, crashes = run_with_pictures(options, rom, check_code, innocent, keys)
                 result['passed'] = bool(draws and not crashes)
                 result['cheats'] = [cheat.name for cheat in innocent]
             shutil.rmtree(os.path.join(options.out, 'run-' + check_code), ignore_errors=True)
@@ -134,7 +139,7 @@ def test(options, rom, path, check_code, keys):
     with lock:
         with open(os.path.join(options.out, 'results.jsonl'), 'a') as f:
             f.write(json.dumps(result) + '\n')
-        print('ok ' if result.get('draws') and not result.get('crashes') else 'BAD', check_code, title, [c['name'] for c in result['to blame']], result.get('error', ''), flush=True)
+        print('ok ' if result['passed'] else 'BAD', check_code, title, [c['name'] for c in result['to blame']], result.get('error', ''), flush=True)
 
 
 def main():
