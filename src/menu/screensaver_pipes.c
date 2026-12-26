@@ -463,7 +463,7 @@ static bool cell_is_free(const int cell[3]) {
     return !scene.taken[cell[0]][cell[1]][cell[2]];
 }
 
-/** Choose where to go on, or return false if the pipe is boxed in. */
+/** Choose where to go on and keep that cell for the pipe, or return false if it is boxed in. */
 static bool choose_direction(pipe_t *pipe, bool first) {
     uint8_t options[6];
     int count = 0;
@@ -480,6 +480,9 @@ static bool choose_direction(pipe_t *pipe, bool first) {
         return false;
     }
     pipe->out = !first && straight && random_int(100) < pipe->straightness ? pipe->in : options[random_int(count)];
+    int next[3] = { pipe->cell[0], pipe->cell[1], pipe->cell[2] };
+    next[pipe->out >> 1] += (pipe->out & 1) ? -1 : 1;
+    scene.taken[next[0]][next[1]][next[2]] = 1;
     return true;
 }
 
@@ -542,7 +545,6 @@ static void enter_next_cell(pipe_t *pipe) {
     pipe->cell[pipe->out >> 1] += (pipe->out & 1) ? -1 : 1;
     pipe->in = pipe->out;
     pipe->way = 0.0f;
-    scene.taken[pipe->cell[0]][pipe->cell[1]][pipe->cell[2]] = 1;
     scene.cells_left--;
     pipe->last = scene.cells_left <= 0 || !choose_direction(pipe, false);
     if (pipe->last) {
