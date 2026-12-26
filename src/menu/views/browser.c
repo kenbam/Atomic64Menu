@@ -409,19 +409,19 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
 
     if (menu->browser.entry->type != ENTRY_TYPE_MUSIC) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Select an MP3 or WAV64 file");
+            menu_show_error(menu, "Choose an MP3 or WAV64 file.");
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "Failed to resolve file path");
+        menu_show_error(menu, "There is not enough memory.");
         return true;
     }
     if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
         free(entry_path);
-        menu_show_error(menu, "This song can't be played");
+        menu_show_error(menu, "This song can't be played.");
         return true;
     }
     settings_set_string(&menu->settings.bgm_file, strip_fs_prefix(entry_path));
@@ -439,14 +439,14 @@ static bool browser_try_pick_screensaver_logo_file(menu_t *menu) {
 
     if (menu->browser.entry->type != ENTRY_TYPE_IMAGE) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Select a PNG file");
+            menu_show_error(menu, "Choose a PNG picture.");
         }
         return false;
     }
 
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
-        menu_show_error(menu, "Failed to resolve file path");
+        menu_show_error(menu, "There is not enough memory.");
         return true;
     }
     settings_set_string(&menu->settings.screensaver_logo_file, strip_fs_prefix(entry_path));
@@ -1799,7 +1799,7 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
 
     FILE *f = fopen(file, "rb");
     if (!f) {
-        return "Couldn't open playlist";
+        return "This playlist can't be opened.";
     }
     setvbuf(f, NULL, _IOFBF, PLAYLIST_READ_BUFFER);
     struct stat st;
@@ -2311,7 +2311,7 @@ static void smart_scan_run (menu_t *menu) {
 static void open_pak_file (menu_t *menu) {
     const entry_t *entry = menu->browser.entry;
     path_t *path = entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
-    pak_file_open(menu, path_get(path), entry->name, MENU_MODE_BROWSER);
+    pak_file_open(menu, path_get(path), NULL, MENU_MODE_BROWSER);
     path_free(path);
 }
 
@@ -2333,9 +2333,9 @@ static void delete_entry (menu_t *menu) {
     if (remove(path_get(path))) {
         menu->browser.valid = false;
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Couldn't delete directory\nDirectory might not be empty");
+            menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
         } else {
-            menu_show_error(menu, "Couldn't delete file");
+            menu_show_error(menu, "This file can't be deleted.");
         }
         path_free(path);
         return;
@@ -2346,7 +2346,7 @@ static void delete_entry (menu_t *menu) {
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "Couldn't refresh directory contents after delete operation");
+        menu_show_error(menu, "The SD card can't be read.");
     }
 }
 
@@ -2644,7 +2644,7 @@ static void process (menu_t *menu) {
         !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Couldn't open last directory");
+            menu_show_error(menu, "This folder can't be opened.");
         }
         sound_play_effect(SFX_EXIT);
         return;
@@ -2662,7 +2662,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_ARCHIVE:
                 if (push_directory(menu, menu->browser.entry->name, true)) {
                     menu->browser.valid = false;
-                    menu_show_error(menu, "Couldn't open file archive");
+                    menu_show_error(menu, "This archive can't be opened.");
                 }
                 break;
             case ENTRY_TYPE_PLAYLIST:
@@ -2674,7 +2674,7 @@ static void process (menu_t *menu) {
             case ENTRY_TYPE_DIR:
                 if (push_directory(menu, menu->browser.entry->name, false)) {
                     menu->browser.valid = false;
-                    menu_show_error(menu, "Couldn't open next directory");
+                    menu_show_error(menu, "This folder can't be opened.");
                 }
                 break;
             case ENTRY_TYPE_DISK:
@@ -2723,7 +2723,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Couldn't open last directory");
+            menu_show_error(menu, "This folder can't be opened.");
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.entry) {
@@ -2857,7 +2857,7 @@ void view_browser_init (menu_t *menu) {
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
-            menu_show_error(menu, "Error while opening initial directory");
+            menu_show_error(menu, "The SD card can't be read.");
         } else {
             menu->browser.valid = true;
         }
@@ -2866,7 +2866,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "Error while navigating to file");
+            menu_show_error(menu, "The SD card can't be read.");
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
@@ -2875,7 +2875,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(menu, "Error while reloading current directory");
+            menu_show_error(menu, "The SD card can't be read.");
             menu->browser.valid = false;
         }
     }

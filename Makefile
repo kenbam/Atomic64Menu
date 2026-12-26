@@ -110,6 +110,7 @@ SRCS = \
 	menu/start_tab.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
+	menu/pak_file_name.c \
 	menu/pak_image.c \
 	menu/pak_io.c \
 	menu/virtual_pak.c \

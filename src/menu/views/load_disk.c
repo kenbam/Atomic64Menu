@@ -370,7 +370,7 @@ static void draw_details (menu_t *menu) {
 
     append(text, sizeof(text), "^%02X%s", STL_GRAY,
         disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" :
-        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk for developers");
+        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk");
     if (is_favorite) {
         append(text, sizeof(text), "   ^%02XFavorite", STL_GREEN);
     }

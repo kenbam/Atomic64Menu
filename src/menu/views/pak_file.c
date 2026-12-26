@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../pak_file_name.h"
 #include "../screensaver.h"
 #include "../sound.h"
 #include "pak_file.h"
@@ -43,7 +44,17 @@ bool pak_file_is_note (const char *name) {
 
 void pak_file_open (menu_t *menu, const char *path, const char *title, menu_mode_t return_mode) {
     snprintf(file_path, sizeof(file_path), "%s", path);
-    snprintf(file_title, sizeof(file_title), "%s", title);
+    if (title) {
+        snprintf(file_title, sizeof(file_title), "%s", title);
+    } else {
+        struct tm when;
+        pak_file_name_split(file_basename(file_path), file_title, sizeof(file_title), &when);
+        size_t length = strlen(file_title);
+        if (when.tm_mday > 0 && length + 24 < sizeof(file_title)) {
+            length += strftime(file_title + length, sizeof(file_title) - length, ", %B ", &when);
+            snprintf(file_title + length, sizeof(file_title) - length, "%d", when.tm_mday);
+        }
+    }
     back_mode = return_mode;
     menu->next_mode = MENU_MODE_PAK_FILE;
 }
