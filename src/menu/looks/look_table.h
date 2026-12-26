@@ -48,6 +48,8 @@ typedef struct {
     bool hide_detail;       /**< There is something else in its place */
 } look_row_t;
 
+#define LOOK_PILE   (3)
+
 /** @brief The art of the selected game. */
 typedef struct {
     int game;
@@ -58,6 +60,7 @@ typedef struct {
     float turn;             /**< 1 when the selection has just changed, then to 0 */
     float kick;             /**< Up or down with the movement of the list */
     bool is_folder;
+    const surface_t *pile[LOOK_PILE];   /**< Covers of games in the folder */
 } look_art_t;
 
 typedef enum {
@@ -82,6 +85,7 @@ typedef struct {
     uint8_t page_styles[FONTS_PAGE_STYLES], error_styles[FONTS_PAGE_STYLES];
     uint8_t dialog_shade;                       /**< How dark the screen behind a dialog is, 0 to 255 */
     int dialog_selected_color;
+    const char *never_played;                   /**< In place of the play sessions */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
 
     /* Shapes */
@@ -96,9 +100,12 @@ typedef struct {
     void (*tile) (const look_art_t *tile, float lift, bool selected);
     void (*art) (const look_art_t *art, look_screen_t screen);
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
+    void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
+    void (*rest) (area_t area);                             /**< The part of a list without rows */
     void (*letter) (char letter);                           /**< While scrolling fast */
 
     /* Places */
+    int16_t tab_drop;                   /**< The selected tab comes down from this far above */
     box_t tabs;                         /**< Has to end above y 48. The width is for all tabs. */
     int16_t tab_gap;
     int16_t actions_y;                  /**< Of the list, Discover and the game page */

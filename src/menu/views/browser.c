@@ -2964,6 +2964,9 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (!browser_search_is_active() && !browser_grid_is_enabled(menu) && menu->browser.entries > 0) {
         look_begin_screen(LOOK_LIST);
+        if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
+            look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name);
+        }
     }
     ui_components_background_draw();
 

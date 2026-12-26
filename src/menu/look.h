@@ -52,6 +52,12 @@ void look_begin_screen (look_screen_t screen);
 /** @brief The style on a plain page, for text that is laid out before the page is drawn. */
 int look_page_style (int style);
 
+/** @brief The selected entry of the next list is this folder. */
+void look_set_folder (const char *directory, const char *name);
+
+/** @brief The song that plays, between the title and the bar with the time. Returns false if the look has nothing for it. */
+bool look_draw_music (const char *name, float progress, bool is_playing);
+
 /** @brief Call it before the message box of an error. */
 void look_begin_error (void);
 

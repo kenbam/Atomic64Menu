@@ -276,16 +276,25 @@ static void draw_tabs (void) {
     int selected = MAX(0, MIN(tab_selected, count - 1));
     look_step(&tab_x, x[selected], 300, 26);
     look_step(&tab_width, width[selected], 300, 26);
+    static spring_t drop;
+    static int last_selected = -1;
+    if (selected != last_selected) {
+        drop.value = last_selected < 0 ? 0 : -look->tab_drop;
+        drop.speed = 0;
+        last_selected = selected;
+    }
+    look_step(&drop, 0, 500, 16);
+    int down = lroundf(drop.value);
     if (look->tab) {
         for (int i = 0; i < count; i++) {
             look->tab(look_area(x[i], box.y, width[i], box.h), false);
         }
-        look->tab(look_area(tab_x.value, box.y, tab_width.value, box.h), true);
+        look->tab(look_area(tab_x.value, box.y + down, tab_width.value, box.h), true);
     }
     type_t type = look->tab_text;
     type.align = ALIGN_CENTER;
     for (int i = 0; i < count; i++) {
-        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5, width[i], tab_names[i]);
+        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (i == selected ? down : 0), width[i], tab_names[i]);
     }
 }
 

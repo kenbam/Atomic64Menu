@@ -60,16 +60,71 @@ static float art_width (const box_t *place, const surface_t *cover) {
     return cover && place->h ? fminf(place->w, (float)place->h * cover->width / cover->height) : place->w;
 }
 
+/** What is in the selected folder. */
+static struct {
+    char path[256];
+    bool is_wanted, is_known;
+    int count, best[LOOK_PILE];
+} folder;
+
+void look_set_folder (const char *directory, const char *name) {
+    const char *start = strchr(directory, ':');
+    start = start ? start + 1 : directory;
+    start += *start == '/';
+    char path[sizeof(folder.path)];
+    size_t length = strlen(start);
+    int needed = snprintf(path, sizeof(path), "%s%s%s/", start, length && start[length - 1] != '/' ? "/" : "", name);
+    if (needed >= (int)sizeof(path)) {
+        return;
+    }
+    if (strcmp(path, folder.path) != 0) {
+        strcpy(folder.path, path);
+        folder.is_known = false;
+    }
+    folder.is_wanted = true;
+}
+
+static void look_into_folder (void) {
+    folder.count = 0;
+    size_t length = strlen(folder.path);
+    int points[LOOK_PILE] = { -1, -1, -1 };
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        if (strncasecmp(library_index_text(game->path), folder.path, length) != 0) {
+            continue;
+        }
+        folder.count++;
+        for (int j = 0; j < LOOK_PILE; j++) {
+            if (game->suggest > points[j]) {
+                for (int k = LOOK_PILE - 1; k > j; k--) {
+                    points[k] = points[k - 1];
+                    folder.best[k] = folder.best[k - 1];
+                }
+                points[j] = game->suggest;
+                folder.best[j] = i;
+                break;
+            }
+        }
+    }
+    folder.is_known = true;
+}
+
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
     }
     cover = cover ? cover : look_cover(game);
     float width = art_width(place, cover);
-    look_active->art(&(look_art_t) {
+    look_art_t it = {
         .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder,
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
-    }, screen);
+    };
+    int pile = 0;
+    for (int i = 0; is_folder && folder.is_known && i < MIN(folder.count, LOOK_PILE); i++) {
+        it.pile[pile] = look_cover(folder.best[i]);
+        pile += it.pile[pile] != NULL;
+    }
+    look_active->art(&it, screen);
 }
 
 static void draw_about_panel (const box_t *box) {
@@ -194,6 +249,14 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
     last_selected = selected;
 
+    if (!folder.is_wanted) {
+        folder.path[0] = '\0';
+        folder.is_known = false;
+    } else if (!folder.is_known && still_for > 0.15f) {
+        look_into_folder();
+    }
+    folder.is_wanted = false;
+
     if (look->art_first) {
         draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
     }
@@ -241,9 +304,25 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         format_facts(facts, sizeof(facts), info);
         draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail, library_index_text(info->hook));
     } else {
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", now->detail, "");
+        char games[24];
+        snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
+        bool has_games = now->is_folder && folder.is_known && folder.count > 0;
+        draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->detail, "");
+    }
+    if (look->rest && count * height < list->h) {
+        look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
     }
     look_draw_position(selected, count);
+}
+
+bool look_draw_music (const char *name, float progress, bool is_playing) {
+    static float angle = 0.0f;
+    if (!look_active || !look_active->music) {
+        return false;
+    }
+    angle = fmodf(angle + (is_playing ? look_dt * 2.4f : 0.0f), 2.0f * (float)M_PI);
+    look_active->music(name, progress, angle);
+    return true;
 }
 
 void look_draw_letter (char letter) {
@@ -313,11 +392,19 @@ static int draw_sessions (const box_t *box, const char *sessions) {
         count++;
     }
     count = MIN(count, box->h > 200 ? 2 : 1);
-    if (!look->session_height || count == 0) {
+    if (!look->session_height || (count == 0 && !look->never_played)) {
         return 0;
     }
+    bool is_new = count == 0;
+    count = MAX(count, 1);
     int height = (count * look->session_height) + 8, y = box->y + box->h - height;
     look_rect((area_t) { box->x, y, box->x + box->w, y + 2 }, look->colors[look->session.color]);
+    if (is_new) {
+        type_t type = look->fact;
+        type.color = look->session.color;
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, look->never_played);
+        return height;
+    }
     type_t right = look->session;
     right.align = ALIGN_RIGHT;
     for (int i = 0; i < count; i++) {

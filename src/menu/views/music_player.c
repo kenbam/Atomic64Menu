@@ -1,5 +1,6 @@
 #include "../menu_bgm.h"
 #include "../mp3_player.h"
+#include "../look.h"
 #include "../sound.h"
 #include "../fonts.h"
 #include "../ui_components/constants.h"
@@ -95,9 +96,10 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_seekbar_draw(mp3player_get_progress());
 
-    ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
-
-    draw_levels();
+    if (!look_draw_music(song_name, mp3player_get_progress(), mp3player_is_playing())) {
+        ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
+        draw_levels();
+    }
 
     float duration = mp3player_get_duration();
     char played[16];
