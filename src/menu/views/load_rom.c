@@ -29,6 +29,8 @@
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
 #define VALUE_COLUMN        (16)
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
+#define DETAILS_PARTS       (32)
+#define DETAILS_PART_CHARS  (1200)
 #define CLIP_OPEN_TICKS     (10)    // Of the UI clock. The page comes first.
 
 static bool show_extra_info_message = false;
@@ -41,7 +43,14 @@ static int disks_seen;
 static enum { FIND_DISK_DONE, FIND_DISK_KNOWN, FIND_DISK_SEARCH } find_disk_step = FIND_DISK_DONE;
 static int details_scroll = 0;
 static int details_max_scroll = 0;
-static rdpq_paragraph_t *details_layout = NULL;
+/** Text of the page. In parts, because the letters of one paragraph can't be more than 2048 pixels apart. */
+static struct {
+    rdpq_paragraph_t *part;
+    int y;
+    int height;
+} details_layout[DETAILS_PARTS];
+static int details_count = 0;
+static int details_ascent;
 static bool boxart_retry_pending = false;
 static path_t *page_rom = NULL;     // The page is for this ROM, whether it is open or only prepared
 /** What to load next for the page. Each step is short, so that the browser can prepare the page of the selected game. */
@@ -905,10 +914,11 @@ static void format_recent_sessions (char *out, size_t out_len, const playtime_en
     }
 }
 
-static void paragraph_builder_add_text(const char *text) {
+static void paragraph_builder_add_text(const char *text, size_t length) {
     const char *start = text;
+    const char *end = text + length;
     const char *p = text;
-    while (*p) {
+    while (p < end) {
         if (*p == '\n') {
             if (p > start) {
                 rdpq_paragraph_builder_span(start, (size_t)(p - start));
@@ -926,10 +936,10 @@ static void paragraph_builder_add_text(const char *text) {
 }
 
 static void free_details_layout(void) {
-    if (details_layout != NULL) {
-        rdpq_paragraph_free(details_layout);
-        details_layout = NULL;
+    for (int i = 0; i < details_count; i++) {
+        rdpq_paragraph_free(details_layout[i].part);
     }
+    details_count = 0;
 }
 
 static int get_details_text_width(void) {
@@ -993,6 +1003,48 @@ static void format_list (char *out, size_t size, const char *list) {
         }
     }
     out[used] = '\0';
+}
+
+static void lay_out_details (char *text) {
+    size_t length = strlen(text);
+    while (length > 0 && text[length - 1] == '\n') {
+        length--;
+    }
+
+    int y = 0;
+    while (length > 0 && details_count < DETAILS_PARTS) {
+        size_t size = length;
+        if (size > DETAILS_PART_CHARS) {
+            // End after a line, or after a word of a very long one.
+            size = DETAILS_PART_CHARS;
+            while (size > 0 && text[size - 1] != '\n') {
+                size--;
+            }
+            for (size = size ? size : DETAILS_PART_CHARS; size < length && text[size - 1] != '\n' && text[size - 1] != ' '; size++);
+        }
+
+        rdpq_paragraph_builder_begin(
+            &(rdpq_textparms_t) { .width = get_details_text_width(), .wrap = WRAP_WORD, .line_spacing = TEXT_LINE_SPACING_ADJUST },
+            FNT_DEFAULT,
+            NULL
+        );
+        rdpq_paragraph_builder_style(STL_DEFAULT);
+        paragraph_builder_add_text(text, size);
+        if (size == length) {
+            rdpq_paragraph_builder_newline();
+        }
+        rdpq_paragraph_t *part = rdpq_paragraph_builder_end();
+        if (details_count == 0) {
+            details_ascent = -part->bbox.y0;
+        }
+        details_layout[details_count].part = part;
+        details_layout[details_count].y = y;
+        details_layout[details_count].height = part->advance_y;
+        details_count++;
+        y += part->advance_y;
+        text += size;
+        length -= size;
+    }
 }
 
 static void rebuild_details_layout(menu_t *menu) {
@@ -1112,34 +1164,14 @@ static void rebuild_details_layout(menu_t *menu) {
     add_row(details, details_size, "Last session:", cached_last_session_buf);
     append_detail_section(details, details_size, "Recent sessions", cached_recent_sessions_buf);
 
-    rdpq_paragraph_builder_begin(
-        &(rdpq_textparms_t) {
-            .width = get_details_text_width(),
-            .height = 2048,
-            .wrap = WRAP_WORD,
-            .line_spacing = TEXT_LINE_SPACING_ADJUST,
-        },
-        FNT_DEFAULT,
-        NULL
-    );
-    rdpq_paragraph_builder_style(STL_DEFAULT);
-    paragraph_builder_add_text(details);
+    lay_out_details(details);
     free(details);
-    details_layout = rdpq_paragraph_builder_end();
 
-    if (details_layout != NULL) {
-        int total_height = details_layout->bbox.y1 - details_layout->bbox.y0;
-        int visible_height = get_details_visible_height();
-        details_max_scroll = total_height > visible_height ? (total_height - visible_height) : 0;
-        if (details_scroll > details_max_scroll) {
-            details_scroll = details_max_scroll;
-        }
-        if (details_scroll < 0) {
-            details_scroll = 0;
-        }
-    } else {
-        details_max_scroll = 0;
-        details_scroll = 0;
+    int text_height = details_count ? details_layout[details_count - 1].y + details_layout[details_count - 1].height : 0;
+    int hidden_height = text_height - get_details_visible_height();
+    details_max_scroll = hidden_height > 0 ? hidden_height : 0;
+    if (details_scroll > details_max_scroll) {
+        details_scroll = details_max_scroll;
     }
 }
 
@@ -1310,8 +1342,11 @@ static void draw (menu_t *menu, surface_t *d) {
         int clip_y1 = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
 
         rdpq_set_scissor(base_x, clip_y0, base_x + text_width, clip_y1);
-        if (details_layout != NULL) {
-            rdpq_paragraph_render(details_layout, base_x, base_y - details_scroll);
+        for (int i = 0; i < details_count; i++) {
+            int y = base_y - details_scroll + details_layout[i].y;
+            if (y < clip_y1 && y + details_layout[i].height > clip_y0) {
+                rdpq_paragraph_render(details_layout[i].part, base_x, y + details_ascent);
+            }
         }
         rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
 
@@ -1673,7 +1708,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     clip_player_poll();
 
     // Reads the card, so it has to happen before rdpq_attach().
-    if (details_layout == NULL && page_step == PAGE_DONE) {
+    if (details_count == 0 && page_step == PAGE_DONE) {
         rebuild_details_layout(menu);
     }
 
