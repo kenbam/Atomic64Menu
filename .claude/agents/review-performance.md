@@ -45,5 +45,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   heap for each opened game splits the memory until no cover fits any more.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
+Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.
+
 If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,
 use `emulator-test`, but it does not know what drawing costs. Count the pixels: the RDP is the limit at 640x480.
