@@ -11,6 +11,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
+  Recording a block without memory stops the menu, so check `memory_is_free` before a large one.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
