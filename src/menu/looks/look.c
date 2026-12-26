@@ -10,6 +10,7 @@
 
 #include "../canvas.h"
 #include "../ui_components/constants.h"
+#include "../sound.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -74,6 +75,7 @@ static void unload (void) {
     }
     look_text_free(true);
     look_covers_free();
+    look_rows_free();
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -105,6 +107,9 @@ static void load_images (const look_t *look) {
 
 bool look_use (int number, int theme) {
     const look_t *look = number > 0 && number < look_count() && look_can_change() ? looks[number] : NULL;
+    if (look && look == look_active) {
+        return true;
+    }
     unload();
     if (look) {
         int count = 0;
@@ -115,12 +120,14 @@ bool look_use (int number, int theme) {
             look_active = look;
             ui_components_set_palette(&look->palette);
             load_images(look);
+            sound_use_effects(look->sounds);
             tab_x.started = tab_width.started = false;
             return true;
         }
     }
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
+    sound_use_effects(NULL);
     return number == 0 || !look_can_change();
 }
 
@@ -270,7 +277,7 @@ static void draw_tabs (void) {
         width[i] = look_text_width(&look->tab_text, tab_names[i]);
         text += width[i];
     }
-    int room = (box.w - text - ((count - 1) * look->tab_gap)) / count;
+    int room = count == 1 ? 40 : (box.w - text - ((count - 1) * look->tab_gap)) / count;
     for (int i = 0, at = box.x; i < count; i++) {
         x[i] = at;
         width[i] += room;
@@ -279,16 +286,25 @@ static void draw_tabs (void) {
     int selected = MAX(0, MIN(tab_selected, count - 1));
     look_step(&tab_x, x[selected], 300, 26);
     look_step(&tab_width, width[selected], 300, 26);
+    static spring_t drop;
+    static int last_selected = -1;
+    if (selected != last_selected) {
+        drop.value = last_selected < 0 ? 0 : -look->tab_drop;
+        drop.speed = 0;
+        last_selected = selected;
+    }
+    look_step(&drop, 0, 500, 16);
+    int down = lroundf(drop.value);
     if (look->tab) {
         for (int i = 0; i < count; i++) {
             look->tab(look_area(x[i], box.y, width[i], box.h), false);
         }
-        look->tab(look_area(tab_x.value, box.y, tab_width.value, box.h), true);
+        look->tab(look_area(tab_x.value, box.y + down, tab_width.value, box.h), true);
     }
     type_t type = look->tab_text;
     type.align = ALIGN_CENTER;
     for (int i = 0; i < count; i++) {
-        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5, width[i], tab_names[i]);
+        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (i == selected ? down : 0), width[i], tab_names[i]);
     }
 }
 

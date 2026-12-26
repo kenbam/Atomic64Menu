@@ -479,6 +479,9 @@ void ui_components_loader_draw (float progress, const char *msg) {
     int x1 = LOADER_X + LOADER_WIDTH;
     int y1 = LOADER_Y + LOADER_HEIGHT;
 
+    if (look_is_active()) {
+        ui_components_dialog_draw(LOADER_WIDTH + 60, 124);
+    }
     ui_components_border_draw(x0, y0, x1, y1);
     ui_components_progressbar_draw(x0, y0, x1, y1, progress);
 

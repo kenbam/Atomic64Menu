@@ -2,9 +2,11 @@
 ## Background Images
 
 ### How to add a background image
-First copy an image in .PNG format to anywhere on the SD card. Then when the N64FlashcartMenu is loaded on the N64, browse to the image and then select it to show it on the screen. Press the `A` Button again to open up the confirmation message, which will ask if you want to set a new background image.
-<!-- Could use a sample screenshot here -->
-Press the `A` Button to confirm and set the image as your new background or press the `B` Button to cancel and return to the image display screen.
+Copy PNG pictures of 640x480 or smaller to `/menu/backgrounds` on the SD card. Press `START`, open **Settings** and choose **Background picture**. The menu shows each picture as you move over its name. `A` takes it, `B` keeps the old one, and **None** is black.
+
+A picture in another folder works too: open it in the file list and press `A` twice.
+
+The menu keeps its own copy, so the PNG can go away afterwards. Without an Expansion Pak there is often not enough memory for a background, above all with a large library.
 
 ### Optional native sidecar
 Background images can optionally include a native sidecar next to the PNG:

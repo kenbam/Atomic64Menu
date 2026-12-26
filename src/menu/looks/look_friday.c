@@ -5,6 +5,7 @@
  */
 
 #include <math.h>
+#include <time.h>
 
 #include "../canvas.h"
 #include "look_draw.h"
@@ -19,6 +20,8 @@ enum { WOOD, GLOW };
 
 static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(0, 0, 0, 255), paper = RGBA32(246, 236, 206, 255);
 static const color_t yellow = RGBA32(250, 206, 40, 255), blue = RGBA32(52, 62, 134, 255), string = RGBA32(150, 140, 130, 255);
+
+static const color_t tray = RGBA32(20, 10, 16, 255);
 
 static void draw_plank (area_t a, float light) {
     look_tint(look_image_get(WOOD), a, true, look_mix(black, RGBA32(104, 48, 22, 255), light), look_mix(black, RGBA32(236, 160, 88, 255), light));
@@ -36,7 +39,7 @@ static void background (look_screen_t screen) {
     switch (screen) {
         case LOOK_LIST:
             draw_glow(520, 170, 240, 230);
-            look_rect((area_t) { 24, 50, 416, COUNTER_Y }, RGBA32(20, 10, 16, 255));
+            look_rect((area_t) { 24, 50, 432, COUNTER_Y }, tray);
             break;
         case LOOK_DISCOVER:
             draw_glow(320, 110, 640, 140);
@@ -89,10 +92,10 @@ static void draw_key (const void *data, const area_t *clip) {
     int edges = it->round ? sizeof(round_edge) : sizeof(soft_edge);
     rdpq_set_mode_fill(it->color);
     for (int i = 0; i < edges; i++) {
-        rdpq_fill_rectangle(a->x0 + edge[i], a->y0 + i, a->x1 - edge[i], a->y0 + i + 1);
-        rdpq_fill_rectangle(a->x0 + edge[i], a->y1 - i - 1, a->x1 - edge[i], a->y1 - i);
+        look_fill(a->x0 + edge[i], a->y0 + i, a->x1 - edge[i], a->y0 + i + 1, it->color, clip);
+        look_fill(a->x0 + edge[i], a->y1 - i - 1, a->x1 - edge[i], a->y1 - i, it->color, clip);
     }
-    rdpq_fill_rectangle(a->x0, a->y0 + edges, a->x1, a->y1 - edges);
+    look_fill(a->x0, a->y0 + edges, a->x1, a->y1 - edges, it->color, clip);
 }
 
 static void key (area_t area, color_t color, bool round) {
@@ -106,28 +109,23 @@ typedef struct {
     bool selected, moves;
 } spine_t;
 
-static void fill (int x0, int y0, int x1, int y1, color_t color) {
-    rdpq_set_fill_color(color);
-    rdpq_fill_rectangle(x0, y0, x1, y1);
-}
-
 static void draw_spine (const void *data, const area_t *clip) {
     const spine_t *it = data;
     int x0 = it->area.x0, y0 = it->area.y0, x1 = it->area.x1, y1 = it->area.y1;
     rdpq_set_mode_fill(it->color);
     if (it->selected) {
-        fill(x0, y0, x1, y1, white);
+        look_fill(x0, y0, x1, y1, white, clip);
         x0 += 2;
         y0 += 2;
         x1 -= 2;
         y1 -= 2;
     }
-    fill(x0, y0, x1, y1, it->color);
-    fill(x0, y0, x0 + 20, y1, look_mix(it->color, black, 0.45f));
-    fill(x0 + 7, y0 + 5, x0 + 13, y1 - 5, look_mix(it->color, white, 0.75f));
+    look_fill(x0, y0, x1, y1, it->color, clip);
+    look_fill(x0, y0, x0 + 20, y1, look_mix(it->color, black, 0.45f), clip);
+    look_fill(x0 + 7, y0 + 5, x0 + 13, y1 - 5, look_mix(it->color, white, 0.75f), clip);
     if (!it->moves) {
-        fill(x0, y0, x1, y0 + 2, look_mix(it->color, white, it->selected ? 0.75f : 0.45f));
-        fill(x0, y1 - 2, x1, y1, look_mix(it->color, black, 0.55f));
+        look_fill(x0, y0, x1, y0 + 2, look_mix(it->color, white, it->selected ? 0.75f : 0.45f), clip);
+        look_fill(x0, y1 - 2, x1, y1, look_mix(it->color, black, 0.55f), clip);
     }
 }
 
@@ -173,7 +171,7 @@ static void row (look_row_t *r) {
         look_rect(look_area(r->x + pull, r->y, 90, r->h), blue);
         look_rect(look_area(r->x + pull, r->y + 4, r->w, r->h - 5), r->selected ? yellow : paper);
         r->color = STL_DARK;
-        r->detail_color = GRAY_INK;
+        r->detail_color = r->selected ? STL_DARK : GRAY_INK;
         r->text_right += pull;
         return;
     }
@@ -286,9 +284,37 @@ static void draw_case (const look_art_t *a) {
     look_text_block(&type, STL_DARK, label.x0 + 3, label.y0 + 4, label.x1 - label.x0 - 6, label.y1 - label.y0 - 4, a->name);
 }
 
+/** Up to three of its games, the best one in front */
+static void draw_pile (const look_art_t *a) {
+    static const float x[] = { 0.06f, -0.16f, 0.18f }, y[] = { 0.0f, 0.16f, 0.24f }, roll[] = { -0.04f, 0.10f, -0.16f };
+    for (int i = LOOK_PILE - 1; i >= 0; i--) {
+        const surface_t *cover = a->pile[i];
+        if (cover) {
+            float h = fminf(a->w * 0.76f * cover->height / cover->width, 100.0f), w = h * cover->width / cover->height;
+            look_box(cover, RGBA32(150, 40, 44, 255), a->x + (x[i] * a->w), a->y - (h / 2) - (y[i] * h), w, 0.0f, 0.0f, roll[i]);
+        }
+    }
+}
+
+static void draw_folder (const look_art_t *a) {
+    float h = a->w * 0.66f, x = a->x - (a->w / 2), y = a->y - h;
+    look_rect(look_area(x, y - 12, a->w * 0.42f, 14), blue);
+    look_rect(look_area(x, y, a->w, h), blue);
+    look_rect(look_area(x + (a->w * 0.46f), y - 5, a->w * 0.46f, 20), paper);
+    look_rect(look_area(x, y + 14, a->w, h - 14), look_mix(blue, white, 0.14f));
+}
+
 static void art (const look_art_t *a, look_screen_t screen) {
     // It stands on the floor.
     look_glass(look_area(a->x - (a->w / 2), a->y - 5, a->w + 6, 9), RGBA32(0, 0, 0, 110));
+    if (a->is_folder && a->pile[0]) {
+        draw_pile(a);
+        return;
+    }
+    if (a->is_folder) {
+        draw_folder(a);
+        return;
+    }
     if (!a->cover) {
         draw_case(a);
         return;
@@ -312,8 +338,75 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         float s = 1.0f + (0.12f * lift);
         look_box(t->cover, t->color, t->x, t->y + 3 - (h * s / 2), w * s, -0.3f * lift, 0.05f, 0);
     } else {
-        look_box(t->cover, t->color, t->x, t->y - (h / 2), w, t->kick * 0.1f, 0, 0);
+        look_box(t->cover, t->color, t->x, t->y - (h / 2), w, 0, 0, 0);
     }
+}
+
+typedef struct {
+    float x, y, tape, turn;
+} reel_t;
+
+/** The tape that is on it, and the hub with teeth. */
+static void draw_reel (const void *data, const area_t *clip) {
+    const reel_t *it = data;
+    const float radius[] = { it->tape, 19.0f };
+    const color_t colors[] = { RGBA32(70, 40, 30, 255), RGBA32(236, 232, 224, 255) };
+    float middle[2] = { it->x, it->y };
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_mode_antialias(AA_STANDARD);
+    for (int c = 0; c < 2; c++) {
+        rdpq_set_prim_color(colors[c]);
+        for (int i = 0; i < 16; i++) {
+            float a = i * (float)M_PI / 8, b = (i + 1) * (float)M_PI / 8, r = radius[c];
+            rdpq_triangle(&TRIFMT_FILL, middle, (float[]) { it->x + (r * cosf(a)), it->y + (r * sinf(a)) }, (float[]) { it->x + (r * cosf(b)), it->y + (r * sinf(b)) });
+        }
+    }
+    rdpq_set_prim_color(RGBA32(24, 20, 26, 255));
+    for (int i = 0; i < 6; i++) {
+        float a = it->turn + (i * (float)M_PI / 3), x = cosf(a), y = sinf(a);
+        rdpq_triangle(&TRIFMT_FILL, (float[]) { it->x + (8 * x), it->y + (8 * y) },
+            (float[]) { it->x + (17 * x) - (4 * y), it->y + (17 * y) + (4 * x) }, (float[]) { it->x + (17 * x) + (4 * y), it->y + (17 * y) - (4 * x) });
+    }
+}
+
+/** A cassette with the name of the song on its label. The tape goes from one reel to the other. */
+static void music (const char *name, float progress, float turn) {
+    static const type_t type = LOOK_TYPE(HAND, INK, .align = ALIGN_CENTER), side = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER);
+    const area_t body = { 154, 62, 486, 278 }, label = { 174, 78, 466, 206 }, window = { 214, 128, 426, 196 };
+    look_glass((area_t) { body.x0 + 6, body.y0 + 6, body.x1 + 6, body.y1 + 6 }, RGBA32(0, 0, 0, 130));
+    look_rect(body, RGBA32(52, 48, 60, 255));
+    look_rect((area_t) { body.x0, body.y0, body.x1, body.y0 + 4 }, RGBA32(104, 98, 114, 255));
+    look_rect((area_t) { 206, 236, 434, body.y1 }, RGBA32(70, 66, 80, 255));
+    look_rect(label, paper);
+    look_rect((area_t) { label.x0, 114, label.x1, 122 }, RGBA32(176, 28, 32, 255));
+    look_rect((area_t) { label.x0, 122, label.x1, label.y1 }, yellow);
+    look_text(&type, INK, label.x0 + 8, 106, label.x1 - label.x0 - 16, name);
+    look_text(&side, STL_DARK, label.x0 + 2, 172, 38, "A");
+    look_rect(window, RGBA32(24, 20, 26, 255));
+    canvas_set_clip(window.x0, window.y0, window.x1, window.y1);
+    for (int i = 0; i < 2; i++) {
+        float part = i ? progress : 1.0f - progress;
+        // As much tape as there is time
+        reel_t it = { i ? 376 : 264, 162, roundf(sqrtf((22 * 22) + (part * ((56 * 56) - (22 * 22))))), turn };
+        canvas_custom(look_area(it.x - it.tape - 1, it.y - it.tape - 1, (it.tape * 2) + 2, (it.tape * 2) + 2), draw_reel, &it, sizeof(it));
+    }
+    canvas_reset_clip();
+}
+
+static void rest (area_t a) {
+    if (a.y1 - a.y0 < 130) {
+        return;
+    }
+    static const type_t type = LOOK_TYPE(BIG, RED_INK, .align = ALIGN_CENTER, .upper = true);
+    int x = (a.x0 + a.x1) / 2, y = (a.y0 + a.y1) / 2;
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    bool is_friday = tm && tm->tm_wday == 5 && tm->tm_hour >= 18;
+    int color = is_friday ? STL_YELLOW : RED_INK;
+    draw_board((area_t) { x - 96, y - 40, x + 96, y + 40 }, is_friday ? blue : paper);
+    look_text(&type, color, x - 90, y - 6, 180, is_friday ? "It's Friday," : "Be kind,");
+    look_text(&type, color, x - 90, y + 26, 180, is_friday ? "stay late" : "rewind");
 }
 
 static void letter (char c) {
@@ -335,7 +428,8 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK,
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.",
+    .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
         .border = { 52, 62, 134, 255 }, .progress_done = { 250, 206, 40, 255 }, .progress_bg = { 120, 84, 60, 255 },
@@ -345,9 +439,9 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
 
-    .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .actions_y = 433,
+    .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,

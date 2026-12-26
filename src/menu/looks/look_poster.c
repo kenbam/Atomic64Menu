@@ -315,6 +315,15 @@ static void row (look_row_t *r) {
     }
 }
 
+/** While the list scrolls, and after that until the next color. */
+static color_t get_row_ground (const look_row_t *r) {
+    static color_t scrolled;
+    if (r->moves) {
+        scrolled = ground;
+    }
+    return swap_y < 0.0f && r->bar <= 0 && is_same(scrolled, ground) ? ground : RGBA32(0, 0, 0, 0);
+}
+
 static void key (area_t a, color_t color, bool round) {
     static const uint8_t edge[] = { 6, 4, 3, 2, 1, 1 };
     if (!round) {
@@ -340,6 +349,21 @@ static void button (area_t a, bool selected) {
     bar(look_area(a.x0 + x, a.y0, a.x1 - a.x0 - 8, a.y1 - a.y0), 8, true, selected ? white : charcoal);
 }
 
+/** Posters of games in the folder, the best one in front. */
+static void draw_pile (const look_art_t *a, float slide) {
+    static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -62, -76, TILT }, { 34, -158, -0.07f }, { -76, -172, 0.17f } };
+    for (int i = LOOK_PILE - 1; i >= 0; i--) {
+        const surface_t *cover = a->pile[i];
+        if (!cover) {
+            continue;
+        }
+        float x = a->x + places[i].x + (slide * (1.0f + (i * 0.3f))), y = a->y + places[i].y;
+        float s = fminf(172.0f / cover->width, 126.0f / cover->height), w = cover->width * s, h = cover->height * s;
+        sheet(x, y, w + 9, h + 9, places[i].angle, white);
+        poster_picture(cover, false, false, x, y, w, h, places[i].angle);
+    }
+}
+
 static void art (const look_art_t *a, look_screen_t where) {
     static float waiting_for = 0.0f;
     bool waits = is_waiting(a->game, a->cover, a->color);
@@ -352,6 +376,8 @@ static void art (const look_art_t *a, look_screen_t where) {
     if (a->cover) {
         sheet(x, a->y - (h / 2), w + PAPER, h + PAPER, angle, white);
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, a->y - (h / 2), w, h, angle);
+    } else if (a->pile[0]) {
+        draw_pile(a, slide * 150);
     } else if (!waits || waiting_for > 0.4f) {
         draw_name_poster(a->name, a->color, x, a->y - (h / 2), w, h, angle, fminf(w, 616 - a->x + (w / 2)));
     }
@@ -589,7 +615,7 @@ const look_t look_poster = {
         .tab_inactive_border = { 56, 48, 64, 255 }, .tab_active_border = { 255, 255, 255, 255 },
         .tab_inactive_bg = { 56, 48, 64, 255 }, .tab_active_bg = { 200, 32, 24, 255 },
     },
-    .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
+    .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .get_row_ground = get_row_ground, .key = key, .button = button,
     .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .launch = launch, .close = close, .ink = ink,
     .is_flat = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
 

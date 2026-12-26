@@ -314,8 +314,10 @@ static struct {
 
 static const uint8_t *page_styles = NULL;
 
-void fonts_set_page_styles (const uint8_t *styles) {
+const uint8_t *fonts_set_page_styles (const uint8_t *styles) {
+    const uint8_t *before = page_styles;
     page_styles = styles;
+    return before;
 }
 
 int fonts_page_style (int style) {

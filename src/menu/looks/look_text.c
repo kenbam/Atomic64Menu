@@ -61,11 +61,13 @@ static const char *change_case (const type_t *type, const char *text, char *out,
 }
 
 static rdpq_paragraph_t *lay_out (const type_t *type, int color, int width, int height, rdpq_textwrap_t wrap, const char *text, int length) {
+    const uint8_t *styles = fonts_set_page_styles(NULL);    // The color is what it says.
     fonts_begin_font(FNT_LOOK + type->font, &(rdpq_textparms_t) {
         .style_id = color, .width = width, .height = height, .wrap = wrap, .line_spacing = type->spacing, .disable_aa_fix = true,
         .align = height ? type->align : ALIGN_LEFT,
     });
     fonts_add(color, text, length);
+    fonts_set_page_styles(styles);
     return fonts_end();
 }
 
