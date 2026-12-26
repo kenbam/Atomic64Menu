@@ -15,6 +15,7 @@
 #include "../strips.h"
 #include "../cover_pack.h"
 #include "../library_index.h"
+#include "../menu.h"
 #include "../scene3d.h"
 #include "look_draw.h"
 #include "utils/memory.h"
@@ -145,7 +146,7 @@ static void load_cover (int game) {
     }
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
-    if (heap.total - heap.used < COVERS_KEEP_FREE) {
+    if (heap.total - heap.used + look_rows_memory() < COVERS_KEEP_FREE) {
         // Another one has to go first. Its memory is free after this frame.
         cover_t *oldest = NULL;
         for (int i = 0; i < COVERS; i++) {
@@ -191,7 +192,7 @@ void look_poll (menu_t *menu) {
     if (!look_active) {
         return;
     }
-    look_rows_poll();
+    look_rows_poll(!menu_is_tab(menu->mode));
     find_favorites(menu);
     cover_pack_open(menu->storage_prefix);
     if (color_count != library_index_count()) {
