@@ -34,9 +34,20 @@ typedef struct {
     uint32_t recent_sessions_count;
 } playtime_entry_t;
 
+/** A session on its way to the file with the months. See playtime_months.h. */
+typedef struct {
+    int64_t started_at;
+    uint32_t seconds;
+    bool is_open;               // Its time isn't known yet
+    bool is_counted;            // The other file has it, but playtime.ini still lists it
+    char *game;                 // The game id, or the path without one
+} playtime_new_session_t;
+
 typedef struct {
     playtime_entry_t *entries;
     uint32_t count;
+    playtime_new_session_t *sessions;
+    uint32_t session_count;
     bool dirty;
 } playtime_db_t;
 
@@ -58,8 +69,11 @@ bool playtime_set_path(playtime_entry_t *entry, const char *path);
  */
 bool playtime_finalize_active(playtime_db_t *db, const char *last_game, time_t now, uint32_t *seconds);
 
-/** @brief Save again a few seconds after a save failed. */
-void playtime_poll(playtime_db_t *db);
+/**
+ * @brief Save again a few seconds after a save failed, and count the new sessions for their month.
+ * @param is_busy The player presses something or a game starts, so the months wait.
+ */
+void playtime_poll(playtime_db_t *db, bool is_busy);
 /** @brief Whether to tell the player that the time of the last game could not be saved. True once. */
 bool playtime_take_failure(void);
 

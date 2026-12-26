@@ -543,7 +543,7 @@ void menu_run (boot_params_t *boot_params) {
         if (menu->fault == FLASHCART_OK) {
             settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
             bookkeeping_poll(&menu->bookkeeping);
-            playtime_poll(&menu->playtime);
+            playtime_poll(&menu->playtime, actions_any(menu) || menu->mode == MENU_MODE_BOOT || menu->next_mode != menu->mode);
         }
 
         if (menu->screensaver_logo_reload_requested) {
