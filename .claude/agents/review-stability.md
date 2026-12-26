@@ -23,7 +23,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Game saves.** Only `save_history_restore` replaces a save file, because it keeps the present one first. Before that it reads the
   copy, since a name with the right checksum proves nothing. Whatever starts a game with a save calls `save_history_keep` before
   `flashcart_load_save`, and starts the game even if that fails, but not when it returns `SAVE_KEEP_UNFINISHED`. A marker file only says
-  which copies a save can be a mix of. Never write to a save because of it without comparing the contents. If a start fails after the save was loaded, set the save type to none.
+  which copies a save can be a mix of. Never write to a save because of it without comparing the contents, and never delete a copy that a marker names. If a start fails after the save was loaded, set the save type to none.
 - **Losing power.** A rename can leave two names for the same data, and deleting one damages the other, so call `file_drop_second_name`
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
