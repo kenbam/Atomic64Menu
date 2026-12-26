@@ -546,6 +546,9 @@ int look_draw_keys (const char *text, int x, int y, int width, bool measure) {
         text += length;
         text += strspn(text, " |\n");
     }
+#ifdef FEATURE_PERF_TRACE
+    assertf(!*text, "More than %d buttons in a dialog", KEYS_MAX);
+#endif
     if (!measure) {
         x += (width - all) / 2;
         for (int i = 0; i < count; i++) {
