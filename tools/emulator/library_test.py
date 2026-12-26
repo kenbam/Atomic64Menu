@@ -22,6 +22,7 @@ GAMES = ('.z64', '.n64', '.v64')
 RUN = ['wait 150', 'press B 4 20', 'press A 4 40', 'press A 4 90', 'shot page', 'mark launch', 'press A 4 1',
        'wait 700', 'mark play', 'wait 500', 'shot t1', 'press START 4 60', 'press START 4 300', 'shot t2', 'wait 400', 'shot t3', 'quit']
 CLIP_FRAMES = 120
+SDRAM_SIZE = 64 * 1024 * 1024 - 128 * 1024    # The SC64 has the rest of a large game in flash memory, which is not in the dump
 lock = threading.Lock()
 
 
@@ -126,6 +127,7 @@ def test(name, rom, mod, options):
             with open(settings, 'w') as f:
                 f.write(f"mod={mod['name']}\n")
             extra = [(mod['file'], f"menu/mods/{mod['check_code'].upper()}/{os.path.basename(mod['file'])}"), (settings, 'A/game.ini')]
+        expected = expected[:SDRAM_SIZE]
         make_card(image, rom, extra)
         with open(script, 'w') as f:
             f.write('\n'.join(run_steps(options.clips)))
