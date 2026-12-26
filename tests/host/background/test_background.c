@@ -35,6 +35,7 @@ static bool card_present = true;
 static int fail_every = 0;
 static int foreground_reads = 0;
 static int background_reads = 0;
+static uint32_t sectors_to_cartridge = 0;
 static uint32_t reset_time = 0;
 
 // The command that runs, and the DMA that runs. Their data arrives at the end.
@@ -43,9 +44,11 @@ static struct { int left; uint8_t *ram; uint32_t pi; size_t size; } dma;
 static uint32_t data[2], sector_register;
 static bool command_failed;
 static bool swap_bytes = false;
+static bool launching = false;
+static bool launch_swaps = false;   // As libcart does it
 
 static uint8_t *cartridge (uint32_t address, size_t size) {
-    CHECK(address >= CARTRIDGE + 4 * 1024 * 1024 && address + size <= CARTRIDGE + 0x3800000);
+    CHECK(address >= CARTRIDGE + (launching ? 0 : 4 * 1024 * 1024) && address + size <= CARTRIDGE + 0x3800000);
     return (uint8_t *)(uintptr_t)address;
 }
 
@@ -144,7 +147,12 @@ DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     if (!card_present || sector + count > CARD_SECTORS) {
         return RES_ERROR;
     }
-    memcpy(buffer, card + sector * SECTOR, count * SECTOR);
+    sectors_to_cartridge += PhysicalAddr(buffer) ? count : 0;
+    if (launch_swaps && PhysicalAddr(buffer)) {
+        swab(card + sector * SECTOR, buffer, count * SECTOR);
+    } else {
+        memcpy(buffer, card + sector * SECTOR, count * SECTOR);
+    }
     return RES_OK;
 }
 
@@ -229,7 +237,7 @@ static void write_to_file (int file) {
 /** As the launch does it. Returns how much was already loaded. */
 static uint32_t launch (int file, bool byte_swap) {
     FIL fil;
-    uint32_t start, end;
+    uint8_t *loaded = (void *)(uintptr_t)CARTRIDGE;
     background_read_use_cart_memory(NULL);
     sector_cache_use_cart_memory(NULL);
     CHECK(!background_read_is_available());
@@ -238,18 +246,28 @@ static uint32_t launch (int file, bool byte_swap) {
         return 0;
     }
     fatfs_fix_file_size(&fil);
-    rom_preload_take(PATHS[file], byte_swap, &fil, &start, &end);
-    if (end > start) {
-        CHECK(start == 4 * 1024 * 1024 && end <= f_size(&fil));
-        const uint8_t *loaded = (void *)(uintptr_t)CARTRIDGE;
-        for (uint32_t i = start; i < MIN(end, SIZES[file]); i++) {
-            CHECK(loaded[byte_swap ? i ^ 1 : i] == contents[file][i]);
-        }
+    uint32_t done = load.done - load.start;
+    memset(loaded, 0xEE, 4 * 1024 * 1024);
+    launching = true;
+    launch_swaps = byte_swap;
+    sectors_to_cartridge = 0;
+    FRESULT result = rom_preload_finish(PATHS[file], byte_swap, &fil, f_size(&fil), NULL);
+    launching = launch_swaps = false;
+    CHECK(load.done == 0);
+    if (result != FR_OK) {
+        CHECK(!card_present);
+        return 0;
     }
-    uint32_t again_start, again_end;
-    rom_preload_take(PATHS[file], byte_swap, &fil, &again_start, &again_end);
-    CHECK(again_start == again_end);
-    return end - start;
+    CHECK(f_tell(&fil) == f_size(&fil));
+    if (byte_swap) {
+        static uint8_t swapped[FILE_SIZE];
+        swab(loaded, swapped, SIZES[file]);
+        loaded = swapped;
+    }
+    CHECK(memcmp(loaded, contents[file], SIZES[file]) == 0);
+    uint32_t saved = f_size(&fil) - sectors_to_cartridge * SECTOR;
+    CHECK(saved == 0 || saved == done);
+    return saved;
 }
 
 static void back_to_menu (void) {
@@ -469,6 +487,7 @@ int main (void) {
     rom_preload_start(PATHS[GAME], false);
     finish_preload();
     CHECK(f_unlink(PATHS[GAME] + 4) == FR_OK && f_rename(PATHS[MOD] + 4, PATHS[GAME] + 4) == FR_OK);
+    memcpy(contents[GAME], contents[MOD], FILE_SIZE);
     CHECK(load.done > load.start && launch(GAME, false) == 0);
     back_to_menu();
     change_card(512);

@@ -8,9 +8,12 @@
 #include <string.h>
 
 #include "background_load.h"
+#include "flashcart_utils.h"
 #include "rom_preload.h"
+#include "utils/utils.h"
 
 #define ROM_ADDRESS     (0x10000000)
+#define PROGRESS_STEP   (128 * 1024)
 
 static background_load_t load;
 static char *rom_path = NULL;
@@ -50,11 +53,38 @@ uint32_t rom_preload_reserve (uint32_t size) {
     return memory_end;
 }
 
-void rom_preload_take (const char *path, bool byte_swap, FIL *fil, uint32_t *start, uint32_t *end) {
+/** Get what is already loaded, as offsets in the ROM. There is nothing the second time. */
+static void take (const char *path, bool byte_swap, FIL *fil, uint32_t *start, uint32_t *end) {
     *start = *end = 0;
     if (rom_path && strcmp(rom_path, path) == 0 && load.byte_swap == byte_swap && background_load_is_from(&load, fil)) {
         *start = load.start;
         *end = load.done;
     }
     rom_preload_cancel();
+}
+
+static FRESULT load_part (FIL *fil, uint32_t offset, uint32_t end, void (*progress) (float progress)) {
+    FRESULT result = f_lseek(fil, offset);
+    while (result == FR_OK && offset < end) {
+        UINT size = MIN(end - offset, PROGRESS_STEP);
+        UINT read;
+        result = fatfs_read_to_cart(fil, (void *)(uintptr_t)(ROM_ADDRESS + offset), size, &read);
+        if (result == FR_OK && read != size) {
+            result = FR_INT_ERR;
+        }
+        offset += size;
+        if (result == FR_OK && progress) {
+            progress(offset / (float)f_size(fil));
+        }
+    }
+    return result;
+}
+
+FRESULT rom_preload_finish (const char *path, bool byte_swap, FIL *fil, uint32_t size, void (*progress) (float progress)) {
+    uint32_t start, end;
+    take(path, byte_swap, fil, &start, &end);
+    start = MIN(start, size);
+    end = MIN(end, size);
+    FRESULT result = load_part(fil, 0, start, progress);
+    return result == FR_OK ? load_part(fil, end, size, progress) : result;
 }

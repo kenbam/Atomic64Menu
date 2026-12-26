@@ -389,37 +389,9 @@ static flashcart_err_t sc64_load_rom (char *rom_path, flashcart_progress_callbac
     size_t shadow_size = shadow_enabled ? MIN(rom_size - sdram_size, KiB(128)) : 0;
     size_t extended_size = extended_enabled ? rom_size - MiB(64) : 0;
 
-    uint32_t loaded_start, loaded_end;
-    rom_preload_take(rom_path, cart_card_byteswap, &fil, &loaded_start, &loaded_end);
-    if (f_lseek(&fil, 0) != FR_OK) {
-        f_close(&fil);
-        return FLASHCART_ERR_LOAD;
-    }
-
-    size_t chunk_size = KiB(128);
-    size_t offset = 0;
-    while (offset < sdram_size) {
-        if (offset == loaded_start && loaded_end > loaded_start) {
-            offset = loaded_end;
-            if (f_lseek(&fil, offset) != FR_OK) {
-                f_close(&fil);
-                return FLASHCART_ERR_LOAD;
-            }
-            continue;
-        }
-        size_t block_size = MIN((offset < loaded_start ? loaded_start : sdram_size) - offset, chunk_size);
-        if (fatfs_read_to_cart(&fil, (void *) (ROM_ADDRESS + offset), block_size, &br) != FR_OK) {
-            // libcart leaves byte swapping on after an error, and FatFs must not see swapped sectors.
-            sc64_ll_sd_byte_swap_off();
-            f_close(&fil);
-            return FLASHCART_ERR_LOAD;
-        }
-        offset += block_size;
-        if (progress) {
-            progress(f_tell(&fil) / (float) (f_size(&fil)));
-        }
-    }
-    if (f_tell(&fil) != sdram_size) {
+    if (rom_preload_finish(rom_path, cart_card_byteswap, &fil, sdram_size, progress) != FR_OK) {
+        // libcart leaves byte swapping on after an error, and FatFs must not see swapped sectors.
+        sc64_ll_sd_byte_swap_off();
         f_close(&fil);
         return FLASHCART_ERR_LOAD;
     }

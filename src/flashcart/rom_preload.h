@@ -27,14 +27,14 @@ void rom_preload_cancel (void);
 uint32_t rom_preload_reserve (uint32_t size);
 
 /**
- * @brief Get what is already loaded of the ROM that is about to start. There is nothing the second time.
+ * @brief Load the ROM that is about to start, except for what is already there.
  *
  * Call it before anything else is written into cartridge memory.
  *
- * @param fil The open ROM file, with its size rounded up to whole sectors. Moves the file position.
- * @param start Offset in the ROM.
- * @param end The same as `start` if everything has to be loaded.
+ * @param fil The open ROM file, with its size rounded up to whole sectors. Its position is at `size` after this.
+ * @param size How much of the file to load.
+ * @param progress Gets a value from 0 to 1, or NULL.
  */
-void rom_preload_take (const char *path, bool byte_swap, FIL *fil, uint32_t *start, uint32_t *end);
+FRESULT rom_preload_finish (const char *path, bool byte_swap, FIL *fil, uint32_t size, void (*progress) (float progress));
 
 #endif /* ROM_PRELOAD_H__ */
