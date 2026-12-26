@@ -21,21 +21,42 @@
 #define BOX_DEPTH       (0.26f)
 #define BOX_AREA        (1.72f)     // Width times height, so boxes of any shape look equally large
 
-#define BACK_WIDTH      (316)
-#define BACK_HEIGHT     (224)
-#define SPINE_WIDTH     (316)
-#define SPINE_HEIGHT    (48)
+// Whole tiles of the texture memory, as the scans
+#define BACK_WIDTH      (320)
+#define BACK_HEIGHT     (220)
+#define SPINE_WIDTH     (320)
+#define SPINE_HEIGHT    (44)
+#define SPINE_MARK      (40)        // The corner with the logo
 #define LABEL_WIDTH     (160)       // Of a disk, with the shape of the real one
 #define LABEL_HEIGHT    (88)
 #define STRIP_WIDTH     (200)
 #define STRIP_HEIGHT    (26)
 #define STRIP_MARK      (46)        // The black part of the strip
 
+typedef enum {
+    SIDE_FRONT,
+    SIDE_BACK,
+    SIDE_TOP,
+    SIDE_BOTTOM,
+    SIDE_LEFT,
+    SIDE_RIGHT,
+    SIDE_COUNT,
+} side_t;
+
+/** Where the image of a side starts and how it lies. From the center of the box, so that 1 is its edge. */
+typedef struct {
+    vec3_t corners[3];      // Top left, top right, bottom left
+    vec3_t normal;
+} side_shape_t;
+
 struct game_model {
     component_boxart_t *front;
     component_boxart_t *back;
+    component_boxart_t *scans[SIDE_COUNT];  // Large ones of the whole box, if there are any
+    const surface_t *measured[SIDE_COUNT];  // The image that `bars` is for
+    int bars[SIDE_COUNT];           // The height of the black bars above and below
+    color_t edges[SIDE_COUNT];      // Of the front, for the sides without an image
     component_boxart_t *cartridge;  // A scan of the front
-    int back_top, back_bottom;      // The part of the back without black bars, 0 until it is known
     cartridge_look_t look;
     bool is_disk;
     disk_look_t disk_look;
@@ -53,15 +74,45 @@ struct game_model {
 };
 
 static const color_t gray = RGBA32(0x70, 0x72, 0x78, 0xFF);
+static const color_t paper = RGBA32(0xE8, 0xE8, 0xE2, 0xFF);     // Also the outline of STL_INK
+
+// The title is on the top of a wide box, and on both sides of a high one, where its start is up on the left and down on the right.
+static const side_shape_t shapes[SIDE_COUNT] = {
+    [SIDE_FRONT] = { { { -1, 1, 1 }, { 1, 1, 1 }, { -1, -1, 1 } }, { 0, 0, 1 } },
+    [SIDE_BACK] = { { { 1, 1, -1 }, { -1, 1, -1 }, { 1, -1, -1 } }, { 0, 0, -1 } },
+    [SIDE_TOP] = { { { -1, 1, -1 }, { 1, 1, -1 }, { -1, 1, 1 } }, { 0, 1, 0 } },
+    [SIDE_BOTTOM] = { { { -1, -1, 1 }, { 1, -1, 1 }, { -1, -1, -1 } }, { 0, -1, 0 } },
+    [SIDE_LEFT] = { { { -1, 1, 1 }, { -1, -1, 1 }, { -1, 1, -1 } }, { -1, 0, 0 } },
+    [SIDE_RIGHT] = { { { 1, -1, 1 }, { 1, 1, 1 }, { 1, -1, -1 } }, { 1, 0, 0 } },
+};
 
 
 bool game_model_is_enabled (const menu_t *menu) {
     return menu->settings.objects_3d_enabled && is_memory_expanded();
 }
 
-static void make_surfaces (game_model_t *model) {
-    model->spine = surface_alloc(FMT_RGBA16, SPINE_WIDTH, SPINE_HEIGHT);
-    if (!model->back) {
+/** Call it after the front was requested. The images are loaded in this order. */
+static void load_sides (game_model_t *model, menu_t *menu, uint64_t check_code, const char *game_code, const char *rom_title, bool with_scans) {
+    #define LOAD(type) ui_components_boxart_init(menu->storage_prefix, check_code, game_code, rom_title, type)
+    if (with_scans) {
+        model->scans[SIDE_BACK] = LOAD(IMAGE_BOX_BACK);
+    }
+    if (model->scans[SIDE_BACK]) {
+        model->scans[SIDE_FRONT] = LOAD(IMAGE_BOX_FRONT);
+        model->scans[SIDE_TOP] = LOAD(IMAGE_BOX_TOP);
+        model->scans[SIDE_LEFT] = LOAD(IMAGE_BOX_LEFT);
+        model->scans[SIDE_RIGHT] = LOAD(IMAGE_BOX_RIGHT);
+    } else {
+        model->back = LOAD(IMAGE_BOXART_BACK);
+    }
+    if (!model->scans[SIDE_TOP]) {
+        model->scans[SIDE_TOP] = LOAD(IMAGE_BOXART_TOP);
+    }
+    #undef LOAD
+    if (!model->front || (!model->scans[SIDE_TOP] && !model->scans[SIDE_LEFT])) {
+        model->spine = surface_alloc(FMT_RGBA16, SPINE_WIDTH, SPINE_HEIGHT);
+    }
+    if (!model->back && !model->scans[SIDE_BACK]) {
         model->back_text = surface_alloc(FMT_RGBA16, BACK_WIDTH, BACK_HEIGHT);
     }
 }
@@ -70,7 +121,7 @@ static char *copy_text (const char *text) {
     return text[0] ? strdup(text) : NULL;
 }
 
-game_model_t *game_model_create (menu_t *menu) {
+game_model_t *game_model_create (menu_t *menu, bool with_scans) {
     game_model_t *model = calloc(1, sizeof(*model));
     if (!model) {
         return NULL;
@@ -78,9 +129,8 @@ game_model_t *game_model_create (menu_t *menu) {
     const rom_info_t *rom = &menu->load.rom_info;
     model->color = gray;
     model->front = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_FRONT);
-    // They are loaded in this order, and the back is needed last.
     model->cartridge = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_GAMEPAK_FRONT);
-    model->back = ui_components_boxart_init(menu->storage_prefix, rom->check_code, rom->game_code, rom->title, IMAGE_BOXART_BACK);
+    load_sides(model, menu, rom->check_code, rom->game_code, rom->title, with_scans);
     model->look.shell = cartridge_model_get_shell(rom->game_code);
 
     const char *file = menu->load.rom_path ? path_last_get(menu->load.rom_path) : "";
@@ -91,7 +141,6 @@ game_model_t *game_model_create (menu_t *menu) {
         rom->metadata.genre) < 0) {
         model->facts = NULL;
     }
-    make_surfaces(model);
     return model;
 }
 
@@ -106,7 +155,6 @@ game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, con
     model->disk_look.shell = disk_model_get_shell(disk->region == DISK_REGION_DEVELOPMENT);
     if (disk->id[0]) {
         model->front = ui_components_boxart_init(menu->storage_prefix, 0, disk->id, NULL, IMAGE_BOXART_FRONT);
-        model->back = ui_components_boxart_init(menu->storage_prefix, 0, disk->id, NULL, IMAGE_BOXART_BACK);
         snprintf(model->code, sizeof(model->code), "%.4s-%s", disk->id, regions[disk->region]);
     }
     model->title = copy_text(title);
@@ -114,7 +162,7 @@ game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, con
     model->facts = copy_text(model->code);
     model->label = surface_alloc(FMT_RGBA16, LABEL_WIDTH, LABEL_HEIGHT);
     model->strip = surface_alloc(FMT_RGBA16, STRIP_WIDTH, STRIP_HEIGHT);
-    make_surfaces(model);
+    load_sides(model, menu, 0, disk->id, NULL, true);
     return model;
 }
 
@@ -134,6 +182,9 @@ void game_model_free (game_model_t *model) {
     ui_components_boxart_free(model->front);
     ui_components_boxart_free(model->back);
     ui_components_boxart_free(model->cartridge);
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        ui_components_boxart_free(model->scans[i]);
+    }
     free(model->title);
     free(model->facts);
     free(model->blurb);
@@ -175,11 +226,35 @@ static color_t find_color (const surface_t *image) {
     #undef CHANNEL
 }
 
-/** Scans of the back often have black bars above and below. */
-static void find_picture (const surface_t *image, int *top, int *bottom) {
-    bool dark = true;
-    int bar = -1;
-    while (dark && ++bar < image->height / 4) {
+static color_t find_average (const surface_t *image, int x0, int y0, int x1, int y1) {
+    int sum[3] = { 0 }, count = 0;
+    for (int y = y0; y < y1; y++) {
+        const uint16_t *line = (uint16_t *)(image->buffer + (y * image->stride));
+        for (int x = x0; x < x1; x++, count++) {
+            color_t c = color_from_packed16(line[x]);
+            sum[0] += c.r;
+            sum[1] += c.g;
+            sum[2] += c.b;
+        }
+    }
+    count = MAX(count, 1);
+    return RGBA32(sum[0] / count, sum[1] / count, sum[2] / count, 0xFF);
+}
+
+/** A side continues with the color of the edge of the front. The outermost pixels are often not clean. */
+static void find_edges (game_model_t *model, const surface_t *image) {
+    int right = image->width - 2, bottom = image->height - 2;
+    model->edges[SIDE_LEFT] = find_average(image, 2, 2, 5, bottom);
+    model->edges[SIDE_RIGHT] = find_average(image, right - 3, 2, right, bottom);
+    model->edges[SIDE_TOP] = find_average(image, 2, 2, right, 5);
+    model->edges[SIDE_BOTTOM] = find_average(image, 2, bottom - 3, right, bottom);
+}
+
+/** Small images often have black bars above and below, to make them square. */
+static int find_bars (const surface_t *image) {
+    bool dark = image->width == image->height;
+    int bar = dark ? -1 : 0;
+    while (dark && ++bar < (image->height / 2) - 8) {
         const uint16_t *first = (uint16_t *)(image->buffer + (bar * image->stride));
         const uint16_t *last = (uint16_t *)(image->buffer + ((image->height - 1 - bar) * image->stride));
         for (int x = 0; x < image->width && dark; x += 3) {
@@ -187,8 +262,7 @@ static void find_picture (const surface_t *image, int *top, int *bottom) {
             dark = MAX(a.r, MAX(a.g, a.b)) < 40 && MAX(b.r, MAX(b.g, b.b)) < 40;
         }
     }
-    *top = MAX(bar, 0);
-    *bottom = image->height - *top;
+    return bar;
 }
 
 static color_t mix (color_t c, float amount) {
@@ -212,7 +286,7 @@ static void draw_text (const char *text, int style, int x, int y, int width, int
 
 /** The picture of the box, or black print on a light label with a mark as the real ones have. */
 static void draw_disk_labels (game_model_t *model) {
-    const color_t paper = RGBA32(0xE8, 0xE8, 0xE2, 0xFF), black = RGBA32(0x14, 0x14, 0x18, 0xFF);
+    const color_t black = RGBA32(0x14, 0x14, 0x18, 0xFF);
     const surface_t *front = model->front ? model->front->image : NULL;
     if (model->label.buffer) {
         rdpq_attach(&model->label, NULL);
@@ -252,9 +326,29 @@ static void draw_disk_labels (game_model_t *model) {
     }
 }
 
+/** As on the real boxes: the title, and a corner in the color of the strip on the front with the logo on white. */
+static void draw_spine (game_model_t *model) {
+    const surface_t *front = model->front ? model->front->image : NULL;
+    bool is_wide = !front || front->width > front->height;
+    int mark = is_wide ? SPINE_WIDTH - SPINE_MARK : 0;
+    rdpq_attach(&model->spine, NULL);
+    rdpq_clear(is_wide ? mix(model->color, 0.75f) : paper);
+    draw_text(model->title, is_wide ? STL_DEFAULT : STL_INK, is_wide ? 8 : SPINE_MARK + 8, 0,
+        SPINE_WIDTH - (front ? SPINE_MARK : 0) - 16, SPINE_HEIGHT, ALIGN_CENTER, VALIGN_CENTER);
+    if (front) {
+        rdpq_set_mode_fill(is_wide ? model->edges[SIDE_RIGHT] : model->color);
+        rdpq_fill_rectangle(mark, 0, mark + SPINE_MARK, SPINE_HEIGHT);
+        rdpq_set_mode_fill(paper);
+        rdpq_fill_rectangle(mark + 5, 7, mark + SPINE_MARK - 5, SPINE_HEIGHT - 7);
+        draw_text("64", STL_INK, mark + 5, 7, SPINE_MARK - 10, SPINE_HEIGHT - 14, ALIGN_CENTER, VALIGN_CENTER);
+    }
+    rdpq_detach();
+}
+
 void game_model_prepare (game_model_t *model) {
     if (!model->has_color && model->front && model->front->image) {
         model->color = find_color(model->front->image);
+        find_edges(model, model->front->image);
         model->has_color = true;
         model->drawn = false;
     }
@@ -269,10 +363,7 @@ void game_model_prepare (game_model_t *model) {
     model->drawn = true;
     draw_disk_labels(model);
     if (model->spine.buffer) {
-        rdpq_attach(&model->spine, NULL);
-        rdpq_clear(mix(model->color, 0.75f));
-        draw_text(model->title, STL_DEFAULT, 6, 0, SPINE_WIDTH - 12, SPINE_HEIGHT, ALIGN_CENTER, VALIGN_CENTER);
-        rdpq_detach();
+        draw_spine(model);
     }
     if (model->back_text.buffer) {
         rdpq_attach(&model->back_text, NULL);
@@ -310,44 +401,64 @@ static void draw_title (const game_model_t *model, const pose_t *pose, float x, 
     }
 }
 
+static const surface_t *get_image (const component_boxart_t *image) {
+    return image ? image->image : NULL;
+}
+
+/** Until the large scans are there, or without them, the small images do. */
+static const surface_t *get_side (const game_model_t *model, side_t side, bool is_wide) {
+    const surface_t *scan = get_image(model->scans[side]);
+    if (scan) {
+        return scan;
+    }
+    switch (side) {
+        case SIDE_FRONT: return get_image(model->front);
+        case SIDE_BACK: return model->back_text.buffer ? &model->back_text : get_image(model->back);
+        case SIDE_TOP: return is_wide && model->spine.buffer ? &model->spine : NULL;
+        case SIDE_LEFT:
+        case SIDE_RIGHT: return !is_wide && model->spine.buffer ? &model->spine : NULL;
+        default: return NULL;
+    }
+}
+
 static void draw_box (game_model_t *model, const pose_t *pose) {
-    const surface_t *front = model->front ? model->front->image : NULL;
-    const surface_t *back = model->back ? model->back->image : model->back_text.buffer ? &model->back_text : NULL;
-    float x, y, z = BOX_DEPTH / 2;
-    game_model_get_box_size(model, &x, &y);
-    x /= 2;
-    y /= 2;
-    color_t side = mix(model->color, 0.75f);
+    vec3_t size = { 0, 0, BOX_DEPTH / 2 };
+    game_model_get_box_size(model, &size.x, &size.y);
+    size.x /= 2;
+    size.y /= 2;
+    vec3_t corners[SIDE_COUNT][4];
+    const surface_t *images[SIDE_COUNT];
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        images[i] = get_side(model, i, size.x > size.y);
+        for (int j = 0; j < 3; j++) {
+            vec3_t c = shapes[i].corners[j];
+            corners[i][j] = (vec3_t) { c.x * size.x, c.y * size.y, c.z * size.z };
+        }
+        vec3_t *c = corners[i];
+        c[3] = (vec3_t) { c[1].x + c[2].x - c[0].x, c[1].y + c[2].y - c[0].y, c[1].z + c[2].z - c[0].z };
+    }
 
     scene3d_begin_plain();
-    scene3d_polygon(pose, (vec3_t[]) { { x, -y, z }, { x, -y, -z }, { x, y, -z }, { x, y, z } }, 4, (vec3_t) { 1, 0, 0 }, side);
-    scene3d_polygon(pose, (vec3_t[]) { { -x, -y, -z }, { -x, -y, z }, { -x, y, z }, { -x, y, -z } }, 4, (vec3_t) { -1, 0, 0 }, side);
-    scene3d_polygon(pose, (vec3_t[]) { { -x, -y, -z }, { x, -y, -z }, { x, -y, z }, { -x, -y, z } }, 4, (vec3_t) { 0, -1, 0 }, side);
-    if (!model->spine.buffer) {
-        scene3d_polygon(pose, (vec3_t[]) { { -x, y, z }, { x, y, z }, { x, y, -z }, { -x, y, -z } }, 4, (vec3_t) { 0, 1, 0 }, side);
-    }
-    if (!front) {
-        scene3d_rectangle(pose, -x, -y, x, y, z, side);
-    }
-    if (!back) {
-        scene3d_rectangle(pose, -x, -y, x, y, -z, side);
-    }
-
-    scene3d_begin_images();
-    if (front) {
-        scene3d_image(pose, (vec3_t[]) { { -x, y, z }, { x, y, z }, { -x, -y, z } }, (vec3_t) { 0, 0, 1 }, front, 0, 0, front->width, front->height);
-    }
-    if (!front) {
-        draw_title(model, pose, x, z);
-    }
-    if (back) {
-        if (model->back_bottom == 0) {
-            find_picture(back, &model->back_top, &model->back_bottom);
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        if (!images[i]) {
+            const vec3_t *c = corners[i];
+            bool has_edge = model->has_color && i >= SIDE_TOP;
+            scene3d_polygon(pose, (vec3_t[]) { c[0], c[2], c[3], c[1] }, 4, shapes[i].normal, has_edge ? model->edges[i] : mix(model->color, 0.75f));
         }
-        scene3d_image(pose, (vec3_t[]) { { x, y, -z }, { -x, y, -z }, { x, -y, -z } }, (vec3_t) { 0, 0, -1 }, back, 0, model->back_top, back->width, model->back_bottom);
     }
-    if (model->spine.buffer) {
-        scene3d_image(pose, (vec3_t[]) { { -x, y, -z }, { x, y, -z }, { -x, y, z } }, (vec3_t) { 0, 1, 0 }, &model->spine, 0, 0, SPINE_WIDTH, SPINE_HEIGHT);
+    scene3d_begin_images();
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        if (images[i]) {
+            if (model->measured[i] != images[i]) {
+                model->measured[i] = images[i];
+                model->bars[i] = find_bars(images[i]);
+            }
+            int bar = model->bars[i];
+            scene3d_image(pose, corners[i], shapes[i].normal, images[i], 0, bar, images[i]->width, images[i]->height - bar);
+        }
+    }
+    if (!images[SIDE_FRONT]) {
+        draw_title(model, pose, size.x, size.z);
     }
 }
 

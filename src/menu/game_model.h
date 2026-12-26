@@ -25,8 +25,9 @@ typedef struct game_model game_model_t;
 /** @brief 3D needs the Expansion Pak, and can be turned off in the settings. */
 bool game_model_is_enabled (const menu_t *menu);
 
-/** @brief Prepare the models of the game that is open. Images that are not loaded yet follow. */
-game_model_t *game_model_create (menu_t *menu);
+/** @brief Prepare the models of the game that is open. Images that are not loaded yet follow.
+ *         `with_scans` also loads the large images of all sides, to look at them closely. */
+game_model_t *game_model_create (menu_t *menu, bool with_scans);
 
 /** @brief The same for a 64DD disk. The disk only has to stay for the call. */
 game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, const char *title, const char *description);

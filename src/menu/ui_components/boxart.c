@@ -24,6 +24,7 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/memory.h"
+#include "utils/utils.h"
 
 #define OLD_BOXART_DIRECTORY    "menu/boxart"
 #define HOMEBREW_DIRECTORY      "homebrew"
@@ -31,6 +32,8 @@
 
 #define IMAGE_CACHE_SIZE        (8)
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
+#define SCAN_FREE_BYTES         (512 * 1024)    // With less, the 3D box stays with the small images
+#define READ_PART_SIZE          (BACKGROUND_READ_COPY_SIZE / 2)     // Larger reads than the background can take stop the menu
 #define DIRECTORY_CACHE_SIZE    (32)
 #define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
@@ -64,6 +67,7 @@ static FILE *native_file = NULL;            // Of the first in the queue, opened
 static surface_t *native_surface = NULL;
 static async_file_t native_async;
 static bool native_reading = false;
+static size_t native_done = 0;              // Bytes of the pixels that were read
 static int load_queue_count = 0;
 static bool decoding = false;   // The first component in the queue owns the PNG decoder
 
@@ -263,6 +267,11 @@ static const char *image_file_name (file_image_type_t view) {
         case IMAGE_BOXART_RIGHT: return "boxart_right.png";
         case IMAGE_BOXART_BOTTOM: return "boxart_bottom.png";
         case IMAGE_BOXART_TOP: return "boxart_top.png";
+        case IMAGE_BOX_FRONT: return "box_front";
+        case IMAGE_BOX_BACK: return "box_back";
+        case IMAGE_BOX_TOP: return "box_top";
+        case IMAGE_BOX_LEFT: return "box_left";
+        case IMAGE_BOX_RIGHT: return "box_right";
         default: return "boxart_front.png";
     }
 }
@@ -275,7 +284,7 @@ static component_boxart_t *finish_first (surface_t *surface) {
 
     b->loading = false;
     b->image = surface ? image_share(surface) : NULL;
-    if (b->image) {
+    if (b->image && !b->is_scan) {   // They are too large to keep
         image_cache_put(b->path, b->image);
     }
     return b;
@@ -307,6 +316,7 @@ static void save_thumbnail (void) {
 static void close_native_file (void) {
     async_file_cancel(&native_async);
     native_reading = false;
+    native_done = 0;
     fclose(native_file);
     native_file = NULL;
 }
@@ -317,9 +327,14 @@ static void free_native_surface (void) {
     native_surface = NULL;
 }
 
-static bool open_native_image (const char *path) {
-    native_file = native_image_open_sidecar(path, NATIVE_SIDECAR, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface, &native_async);
-    if (!native_file) {
+static bool open_native_image (const component_boxart_t *b) {
+    if (b->is_scan && !memory_is_free(SCAN_FREE_BYTES)) {
+        return false;
+    }
+    const char *path = b->path;
+    int width = b->is_scan ? BOX_SCAN_SIZE_MAX : BOXART_WIDTH_MAX, height = b->is_scan ? BOX_SCAN_SIZE_MAX : BOXART_HEIGHT_MAX;
+    native_file = native_image_open_sidecar(path, NATIVE_SIDECAR, width, height, &native_surface, &native_async);
+    if (!native_file && !b->is_scan) {
         char *thumbnail = thumbnail_path(path);
         if (thumbnail) {
             native_file = native_image_open(thumbnail, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, &native_surface, &native_async);
@@ -330,9 +345,16 @@ static bool open_native_image (const char *path) {
 }
 
 static background_read_state_t read_native_image (void) {
-    native_reading = native_reading || async_file_read(&native_async, NATIVE_IMAGE_HEADER_SIZE,
-        native_surface->buffer, native_surface->height * native_surface->stride);
+    size_t size = native_surface->height * native_surface->stride;
+    size_t part = MIN(size - native_done, READ_PART_SIZE);
+    native_reading = native_reading || async_file_read(&native_async, NATIVE_IMAGE_HEADER_SIZE + native_done,
+        (uint8_t *)native_surface->buffer + native_done, part);
     background_read_state_t state = native_reading ? async_file_poll(&native_async) : BACKGROUND_READ_RUNNING;
+    if (state == BACKGROUND_READ_DONE && native_done + part < size) {
+        native_done += part;
+        native_reading = false;
+        return BACKGROUND_READ_RUNNING;
+    }
     if (state != BACKGROUND_READ_RUNNING) {
         close_native_file();
     }
@@ -376,12 +398,12 @@ void ui_components_boxart_poll (void) {
             finish_first(NULL)->image = cached;
             return;
         }
-        if (open_native_image(b->path)) {
+        if (open_native_image(b)) {
             return;
         }
     }
 
-    png_err_t err = png_decoder_start(b->path, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, png_callback, NULL);
+    png_err_t err = b->is_scan ? PNG_ERR_BAD_FILE : png_decoder_start(b->path, BOXART_WIDTH_MAX, BOXART_HEIGHT_MAX, png_callback, NULL);
     if (err == PNG_OK) {
         decoding = true;
     } else if (err != PNG_ERR_BUSY) {
@@ -418,13 +440,14 @@ component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint6
         return NULL;
     }
     free(directory);
+    b->is_scan = current_image_view >= IMAGE_BOX_FRONT && current_image_view <= IMAGE_BOX_RIGHT;
 
     b->image = image_cache_get(b->path);
     if (b->image) {
         return b;
     }
 
-    bool exists = file_exists(b->path) || native_image_sidecar_exists(b->path, NATIVE_SIDECAR);
+    bool exists = (!b->is_scan && file_exists(b->path)) || native_image_sidecar_exists(b->path, NATIVE_SIDECAR);
     if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
         free(b->path);
         free(b);
