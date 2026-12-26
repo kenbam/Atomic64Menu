@@ -111,6 +111,7 @@ SRCS = \
 	menu/pak_image.c \
 	menu/pak_io.c \
 	menu/virtual_pak.c \
+	menu/wav64_file.c \
 	menu/ui_components/background.c \
 	menu/ui_components/boxart.c \
 	menu/ui_components/common.c \

@@ -71,7 +71,6 @@ void view_browser_open_menu(menu_t *menu);
 
 /** @brief End view_browser_pick, for views that take the file themselves. */
 void view_browser_close_picker(menu_t *menu);
-void browser_playlist_perf_note_bgm_reload(uint32_t ms);
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms);
 
 /**
