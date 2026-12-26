@@ -65,11 +65,12 @@ static bool interlaced = true;
 static bool look_failed = false;
 
 #ifdef TEST_LOOK_SWITCHES
-/** For tests: switch the look every few frames. The page of a game keeps its text, and nothing can switch while it is open. */
+/** For tests: switch the look every few frames. The page of a game keeps its text, so nothing can switch while it is open or read ahead. */
 static void test_look_switches (void) {
     static int frames = 0, switches = 0;
     if (menu->mode != MENU_MODE_LOAD_ROM && switches < TEST_LOOK_SWITCHES && ++frames % 9 == 0) {
         heap_stats_t heap;
+        view_load_rom_forget(menu);
         sys_get_heap_stats(&heap);
         bool done = look_use(++switches % look_count(), menu->settings.ui_theme);
         debugf("LOOK switch %d: %s, %d bytes were used\n", switches, done ? "ok" : "failed", heap.used);
