@@ -75,13 +75,18 @@ bool screen_open (void) {
     int width = visible_pixels(cpu_io_read(&VI->H_LIMITS), cpu_io_read(&VI->H_SCALE), 1);
     int height = visible_pixels(cpu_io_read(&VI->V_LIMITS), cpu_io_read(&VI->V_SCALE), 2);
     screen.pixel_size = (type == VI_CR_TYPE_16) ? 2 : 4;
-    screen.stride = (cpu_io_read(&VI->H_WIDTH) & VI_SCALE_MASK) * screen.pixel_size;
+    // Some games, like Rayman 2, show the first pixels of the next line at the right edge
+    int line_width = cpu_io_read(&VI->H_WIDTH) & VI_SCALE_MASK;
+    if (width > line_width) {
+        width = line_width;
+    }
+    screen.stride = line_width * screen.pixel_size;
     screen.scale_x = (width > LARGE_WIDTH) ? 2 : 1;
     screen.scale_y = (height > LARGE_HEIGHT) ? 2 : 1;
 
     int left = (width - WIDTH * screen.scale_x) / 2;
     int top = (height - HEIGHT * screen.scale_y) / 2;
-    if ((left < 0) || (top < 0) || (width * screen.pixel_size > screen.stride) || (origin % screen.pixel_size)) {
+    if ((left < 0) || (top < 0) || (origin % screen.pixel_size)) {
         return false;
     }
 
