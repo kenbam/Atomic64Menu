@@ -623,10 +623,6 @@ static void draw_row_signs (bool is_folder, bool is_favorite, float x, float y) 
 }
 
 static void selection (area_t area, float speed) {
-    // It stretches when it moves fast.
-    int more = lroundf(fminf(10.0f, fabsf(speed) * 0.014f));
-    area.y0 -= speed > 0.0f ? more : 0;
-    area.y1 += speed < 0.0f ? more : 0;
     bar_y = (area.y0 + area.y1) / 2.0f;
     add_gel(area, shade(shell_at(area.x0), 0.36f), white);
     // Only once, because pop-ups have a bar too
