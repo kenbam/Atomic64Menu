@@ -96,17 +96,35 @@ static void playtime_entry_free(playtime_entry_t *entry) {
     entry->path = NULL;
 }
 
+bool playtime_set_path(playtime_entry_t *entry, const char *path) {
+    char *dup = strdup(path);
+    if (!dup) {
+        return false;
+    }
+    free(entry->path);
+    entry->path = dup;
+    entry->path_hash = (uint32_t)fnv1a64_str(path);
+    return true;
+}
+
+static playtime_entry_t *playtime_find_path(playtime_db_t *db, const char *path) {
+    // A playlist looks up hundreds of paths that start the same.
+    uint32_t hash = (uint32_t)fnv1a64_str(path);
+    for (uint32_t i = 0; i < db->count; i++) {
+        if (db->entries[i].path_hash == hash && db->entries[i].path && strcmp(db->entries[i].path, path) == 0) {
+            return &db->entries[i];
+        }
+    }
+    return NULL;
+}
+
 static void playtime_entry_set_identity(playtime_entry_t *entry, const char *path, const char *game_id) {
     if (!entry) {
         return;
     }
 
     if (path && path[0] != '\0' && (!entry->path || strcmp(entry->path, path) != 0)) {
-        char *dup = strdup(path);
-        if (dup) {
-            free(entry->path);
-            entry->path = dup;
-        }
+        playtime_set_path(entry, path);
     }
 
     if (game_id && game_id[0] != '\0') {
@@ -187,10 +205,9 @@ playtime_entry_t *playtime_get (playtime_db_t *db, const char *path) {
     }
 
     // Fast path: direct path match (no SD I/O).
-    for (uint32_t i = 0; i < db->count; i++) {
-        if (db->entries[i].path && strcmp(db->entries[i].path, path) == 0) {
-            return &db->entries[i];
-        }
+    playtime_entry_t *entry = playtime_find_path(db, path);
+    if (entry) {
+        return entry;
     }
 
     // Slow path: compute stable ID and match by game identity.
@@ -211,10 +228,9 @@ playtime_entry_t *playtime_get_if_cached (playtime_db_t *db, const char *path) {
     }
 
     // Fast path: direct path match (no SD I/O).
-    for (uint32_t i = 0; i < db->count; i++) {
-        if (db->entries[i].path && strcmp(db->entries[i].path, path) == 0) {
-            return &db->entries[i];
-        }
+    playtime_entry_t *entry = playtime_find_path(db, path);
+    if (entry) {
+        return entry;
     }
 
     // Fallback: stable ID match using only the in-memory cache.

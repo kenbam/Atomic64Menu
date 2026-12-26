@@ -21,7 +21,8 @@ typedef struct {
 } playtime_session_t;
 
 typedef struct {
-    char *path;
+    char *path;                 // set it with playtime_set_path
+    uint32_t path_hash;
     char game_id[ROM_STABLE_ID_LENGTH];
     uint64_t total_seconds;
     uint64_t last_session_seconds;
@@ -43,6 +44,9 @@ void playtime_init(char *path);
 void playtime_load(playtime_db_t *db);
 bool playtime_save(playtime_db_t *db);
 void playtime_save_if_dirty(playtime_db_t *db);
+
+/** @brief Change the path of an entry. Returns false if there is not enough memory. */
+bool playtime_set_path(playtime_entry_t *entry, const char *path);
 void playtime_finalize_active(playtime_db_t *db, time_t now);
 void playtime_start_session(playtime_db_t *db, const char *path, time_t now);
 /** Set the time a game was played last, when the time itself is counted for something else such as its disk. */

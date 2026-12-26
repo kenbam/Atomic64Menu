@@ -20,6 +20,7 @@
 #include "rom_metadata.h"
 #include "sound.h"
 #include "utils/fs.h"
+#include "utils/hash.h"
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
 
@@ -580,6 +581,7 @@ static const match_t database[] = {
 typedef struct {
     bool valid;
     char *path;
+    uint32_t path_hash;
     char stable_id[ROM_STABLE_ID_LENGTH];
     uint32_t last_used_tick;
 } rom_stable_id_cache_entry_t;
@@ -600,9 +602,10 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_find(const char *path) {
         return NULL;
     }
 
+    uint32_t hash = (uint32_t)fnv1a64_str(path);
     for (int i = 0; i < ROM_STABLE_ID_CACHE_SIZE; i++) {
         rom_stable_id_cache_entry_t *entry = &rom_stable_id_cache[i];
-        if (!entry->valid || !entry->path) {
+        if (!entry->valid || entry->path_hash != hash) {
             continue;
         }
         if (strcmp(entry->path, path) == 0) {
@@ -646,6 +649,7 @@ static rom_stable_id_cache_entry_t *rom_stable_id_cache_alloc(const char *path) 
         return NULL;
     }
     slot->valid = true;
+    slot->path_hash = (uint32_t)fnv1a64_str(path);
     slot->last_used_tick = ++rom_stable_id_cache_tick;
     return slot;
 }

@@ -93,8 +93,7 @@ static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
     char resolved_path[512];
     if (resolve_existing_rom_path(menu->storage_prefix, entry->path, resolved_path, sizeof(resolved_path))) {
         if (!entry->path || strcmp(entry->path, resolved_path) != 0) {
-            free(entry->path);
-            entry->path = strdup(resolved_path);
+            playtime_set_path(entry, resolved_path);
             menu->playtime.dirty = true;
         }
         return true;
@@ -107,10 +106,8 @@ static bool resolve_playtime_entry_path(menu_t *menu, playtime_entry_t *entry) {
         return false;
     }
 
-    free(entry->path);
-    entry->path = strdup(resolved_path);
     menu->playtime.dirty = true;
-    return (entry->path != NULL);
+    return playtime_set_path(entry, resolved_path);
 }
 
 static void buffer_appendf(char *buffer, size_t length, int *cursor, const char *fmt, ...) {
