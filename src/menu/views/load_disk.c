@@ -57,10 +57,10 @@ static bookkeeping_item_t *moved_item;  // History or favorite with the old path
 
 static char *convert_disk_error_message (disk_err_t err) {
     switch (err) {
-        case DISK_ERR_IO: return "The disk image could not be read.\nIs the SD card okay?";
-        case DISK_ERR_NO_FILE: return "The disk image could not be opened";
-        case DISK_ERR_INVALID: return "This is not a complete 64DD disk image.\nIt has to be an .ndd file of 64,931,840 bytes.";
-        default: return "Unknown disk error";
+        case DISK_ERR_IO: return "This disk can't be read.\n\nCopy it to the SD card again.";
+        case DISK_ERR_NO_FILE: return "This disk is no longer on the SD card.";
+        case DISK_ERR_INVALID: return "This disk is incomplete or damaged.\n\nCopy it to the SD card again.";
+        default: return "This disk can't be read.";
     }
 }
 
@@ -132,10 +132,10 @@ static void check_requirements (menu_t *menu) {
         case CART_LOAD_OK:
             break;
         case CART_LOAD_ERR_64DD_PRESENT:
-            snprintf(problem, sizeof(problem), "A 64DD drive is connected to the console. Disconnect it to use disks from the SD card.");
+            snprintf(problem, sizeof(problem), "A real 64DD is connected. Turn the N64 off and remove it to use disks from the SD card.");
             return;
         case CART_LOAD_ERR_EXP_PAK_NOT_FOUND:
-            snprintf(problem, sizeof(problem), "64DD disks need an Expansion Pak. Turn the console off to insert one.");
+            snprintf(problem, sizeof(problem), "64DD disks need an Expansion Pak. Turn the N64 off to insert one.");
             return;
         default:
             snprintf(problem, sizeof(problem), "This flashcart can't run 64DD disks.");
@@ -146,7 +146,7 @@ static void check_requirements (menu_t *menu) {
     if (!ipl_path) {
         const disk_ipl_t *ipl = disk_match_ipl(disk.region);
         snprintf(problem, sizeof(problem),
-            "The %s 64DD IPL is missing. It is the startup program of the drive. Put it on the SD card as\n/menu/64ddipl/%s",
+            "The %s 64DD system file is missing. Put it on the SD card as\n/menu/64ddipl/%s",
             ipl->name, ipl->file_name);
     }
     path_free(ipl_path);
@@ -221,7 +221,7 @@ static void find_game_anywhere (menu_t *menu) {
     set_game(disk_library_find_game(&disk));
     if (!game && !problem[0]) {
         snprintf(problem, sizeof(problem),
-            "This disk only works together with the cartridge game %s, which is not on the SD card. Put its ROM in any folder.",
+            "This disk needs the cartridge game %s. Copy that game to any folder on the SD card.",
             needed_title);
     }
     after_game();
@@ -338,7 +338,7 @@ static void append_status (char *text, size_t size) {
         append(text, size, "^%02X%s", STL_RED, problem);
     } else if (step == STEP_FIND_GAME || step == STEP_FIND_GAME_ANYWHERE) {
         append(text, size, "^%02XLooking for %s%s%s", STL_YELLOW, needed_title,
-            step == STEP_FIND_GAME_ANYWHERE ? " in every ROM on the SD card..." : "...",
+            step == STEP_FIND_GAME_ANYWHERE ? " on the whole SD card..." : "...",
             start_requested ? "\nThe disk starts when it is found." : "");
     } else if (step == STEP_FIND_SET) {
         append(text, size, "^%02XLooking for the other disks...", STL_YELLOW);
@@ -357,10 +357,7 @@ static void draw_details (menu_t *menu) {
 
     append(text, sizeof(text), "^%02X%s", STL_GRAY,
         disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" :
-        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk for development drives");
-    if (disk.id[0]) {
-        append(text, sizeof(text), ", %.4s", disk.id);
-    }
+        disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk for developers");
     append(text, sizeof(text), "^%02X\n\n", STL_DEFAULT);
 
     append_status(text, sizeof(text));
@@ -385,7 +382,7 @@ static void draw_details (menu_t *menu) {
     }
 
     if (disk.disk_type != DISK_TYPE_6 && !problem[0]) {
-        append(text, sizeof(text), "^%02XThe game saves into the disk file on the SD card. Let it finish saving before you turn the console off.", STL_GRAY);
+        append(text, sizeof(text), "^%02XLet the game finish saving before you turn the N64 off.", STL_GRAY);
     }
 
     ui_region_t region = ui_components_content_region_get(false, TITLE_HEIGHT, 0);
@@ -401,7 +398,7 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
     ui_components_layout_draw();
 
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s", disk_title);
+    ui_components_title_draw(disk_title);
 
     if (step == STEP_FIND_DISK) {
         ui_region_t region = ui_components_content_region_get(false, TITLE_HEIGHT, 0);
@@ -435,8 +432,6 @@ static void draw (menu_t *menu, surface_t *d) {
     rdpq_detach_show();
 }
 
-static const char *progress_message;
-
 static void draw_progress (float progress) {
     // Loading must not wait for the screen, only the last step has to be seen.
     static uint32_t last_draw = 0;
@@ -450,7 +445,7 @@ static void draw_progress (float progress) {
         last_draw = TICKS_READ();
         rdpq_attach(d, NULL);
         ui_components_background_draw();
-        ui_components_loader_draw(progress, progress_message);
+        ui_components_launch_draw(progress, disk_title, boxart ? boxart->image : NULL);
         rdpq_detach_show();
     }
 }
@@ -490,7 +485,7 @@ static bool load_game (menu_t *menu) {
 
     rom_load_options_t options = { .include_config = true, .include_long_description = false };
     if (rom_config_load_ex(menu->load.rom_path, &menu->load.rom_info, &options) != ROM_OK) {
-        menu_show_error(menu, "The cartridge game could not be read");
+        menu_show_error(menu, "The cartridge game of this disk can't be read.\n\nCopy it to the SD card again.");
         return false;
     }
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, pak_ui_progress);
@@ -502,7 +497,6 @@ static bool load_game (menu_t *menu) {
     // The 64DD tables use the cartridge memory after 32 MB, where a mod may have data. The disks expect the original game anyway.
     menu->load.rom_info.settings.mod[0] = '\0';
 
-    progress_message = "Loading game...";
     cart_load_err_t err = cart_load_n64_rom_and_save(menu, draw_progress);
     if (err != CART_LOAD_OK) {
         menu_show_error(menu, cart_load_convert_error_message(err));
@@ -550,7 +544,6 @@ static void load (menu_t *menu) {
         }
     }
 
-    progress_message = "Loading disk...";
     cart_load_err_t err = cart_load_64dd_ipl_and_disks(menu, draw_progress);
     if (err != CART_LOAD_OK) {
         // The game alone may be set to start after a reset.
@@ -635,7 +628,7 @@ void view_load_disk_init (menu_t *menu) {
         }
     }
     if (!menu->load.disk_path) {
-        menu_show_error(menu, "The disk image could not be opened");
+        menu_show_error(menu, "This disk can't be opened.");
         deinit(menu);
         return;
     }
