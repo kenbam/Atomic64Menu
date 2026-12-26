@@ -1,10 +1,4 @@
-# Rolling release
-built from latest commit on main branch.  
-**Note**: the attached source code files may be out of date.
-
-- For the SummerCart64, use the `sc64menu.n64` file in the root of your SD card.
-- For the 64Drive, use the `menu.bin` file in the root of your SD card.
-- For the ares emulator, use the `N64FlashcartMenu.n64` file.
+# Changelog
 
 ## Release Notes 2026-12
 
@@ -286,7 +280,7 @@ audio stability, and general UX/performance tuning.
 
 
 - **Documentation**
-	- Moved ED64 documentation to [98_flashcart_wip.md](./docs/98_flashcart_wip.md)
+	- Moved ED64 documentation to 98_flashcart_wip.md
 	- Other minor fixes.
 
 - **Refactor**
@@ -318,7 +312,7 @@ audio stability, and general UX/performance tuning.
 	- Added ability to reset the menu setting to default from the menu UI.
 	- Updated the UI font to Firple-Bold which supports more characters.
 	- Shows info message within the loading progress bar.
-	- Add the ability to display ESRB age ratings (see [documentation](./docs/65_experimental.md)).
+	- Add the ability to display ESRB age ratings (see [documentation](./docs/19_gamepak_boxart.md)).
 	- Add Beta Datel code GUI (see [documentation](./docs/13_datel_cheats.md)).
 	- Add ability to load boxart from ROMs that use the homebrew header (see [documentation](./docs/19_gamepak_boxart.md)).
 	- Add ability to extract files from ZIP archives (thanks [VicesOfTheMind](https://github.com/VicesOfTheMind)).

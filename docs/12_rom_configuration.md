@@ -1,23 +1,17 @@
-[Return to the index](./00_index.md)
-## ROM Configuration
+[Back to the index](./00_index.md)
+# Options of a ROM
 
-The N64FlashcartMenu allows overriding the ROM's default configuration that is provided from the internal database.
+The menu knows the save type and the CIC of every known game, so most people never need this page. For a hack or homebrew that saves
+the wrong way or stays black, open the game, press `R` and choose **Advanced**.
 
-The internal database is contained within `rom_info.c`.
+Many old hacks were changed to use CIC 6102 and another save type. For those, set both by hand.
 
-The N64FlashcartMenu expects that you are using a flashcart that has an [UltraCIC](https://n64brew.dev/wiki/Checking_Integrated_Circuit) available.
+The choice is in the file `<ROM name>.ini` next to the game. Delete this file to go back to automatic.
 
-> [!TIP]
-> Some old ROM hacks may have adjusted the ROM code to manipulate the expected CIC and save type in order to allow compatibility with more available chips (usually 6102) as was used on flashcarts prior to 2018. If it does, you may need to override the internal database using the override settings.
+## Homebrew
+Homebrew names its save type in the [homebrew header](https://n64brew.dev/wiki/ROM_Header#Advanced_Homebrew_ROM_Header), and the menu uses it.
 
-If you override the defaults and want to go back to the default ones, delete the `<rom name>.ini` file.
-
-### Homebrew Header
-The N64FlashcartMenu fully supports the [homebrew header](https://n64brew.dev/wiki/ROM_Header#Advanced_Homebrew_ROM_Header)
-
-### Available Overrides
-
-#### CIC type
+## CIC type
 The Checking Integrated Circuit [CIC](https://n64brew.dev/wiki/Checking_Integrated_Circuit) was a physical security chip used by retail Nintendo 64 game cartridges that prevented unlicensed and pirated game cartridges from running and used in conjunction with the [PIF](https://n64brew.dev/wiki/PIF-NUS). 
 
 > [!WARNING]
@@ -25,7 +19,7 @@ The Checking Integrated Circuit [CIC](https://n64brew.dev/wiki/Checking_Integrat
 
 For more detailed information regarding the various CIC chips, please visit [micro-64.com's game CIC database](http://micro-64.com/database/gamecic.shtml).
 
-#### Save type
+## Save type
 Games that have been programmed to include an internal save system might use various types of chips, methods and sizes.
 
 > [!WARNING]
@@ -33,8 +27,7 @@ Games that have been programmed to include an internal save system might use var
 
 For more detailed information regarding the various saving methods, please visit [micro-64.com's game save database](http://micro-64.com/database/gamesave.shtml)
 
-#### TV Region type
-<!-- Should we quickly explain regions? -->
+## TV type
 All ROMs are generally programmed to work with a single type of television output setting, whether it's NTSC, PAL or MPAL or their multiple variants. Forcing the region will generally make the ROM work on your display, however:
 
 1. Be aware that not every CRT from the 1990s and 2000s is compatible with both NTSC and PAL standards.
@@ -43,6 +36,3 @@ All ROMs are generally programmed to work with a single type of television outpu
    - Speed issues
    - Audio/visual desynchronization
    - Other unexpected/unwanted behaviors
-
-### Autoload
-See the [Autoload N64 ROMs](./22_autoload_roms.md) page.
