@@ -40,6 +40,7 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
 - `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
+- `RIG_4MB=1` before the command runs without an Expansion Pak. Do this before each release: a console without one has about 300 KB to spare.
 
 ## Scripts
 
