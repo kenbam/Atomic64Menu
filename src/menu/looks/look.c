@@ -297,10 +297,12 @@ static void draw_actions (void) {
         status_width = all + status_width > right - left ? 0 : status_width;
     }
     if (rows == 2) {
-        // Not a second row for a clock alone
-        if (all <= right - left) {
+        // Not a second row for a clock alone, but for any other text
+        if (all + status_width <= right - left) {
             rows = 1;
-            status_width = all + status_width <= right - left ? status_width : 0;
+        } else if (is_clock && all <= right - left) {
+            rows = 1;
+            status_width = 0;
         }
     }
     int first = 0;
@@ -477,6 +479,15 @@ static void add_action (const char *text, size_t length) {
     action_t *action = &actions[action_count];
     char plain[ACTION_CHARS + 12];
     action->is_off = copy_plain(plain, sizeof(plain), text, length);
+    // "◀ Controller 1 ▶" is chosen with left and right.
+    size_t arrow = strlen("◀ "), end = strlen(plain);
+    if (end > 2 * arrow && end - (2 * arrow) < sizeof(action->text) && strncmp(plain, "◀ ", arrow) == 0 && strcmp(&plain[end - arrow], " ▶") == 0) {
+        strcpy(action->key, "◀ ▶");
+        snprintf(action->text, sizeof(action->text), "%.*s", (int)(end - (2 * arrow)), &plain[arrow]);
+        action->order = 10;
+        action_count++;
+        return;
+    }
     char *colon = strstr(plain, ": ");
     if (!colon || colon - plain >= (int)sizeof(action->key)) {
         if (!has_status) {
