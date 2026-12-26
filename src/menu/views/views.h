@@ -274,6 +274,13 @@ void view_load_rom_prepare(menu_t *menu, const char *path);
  */
 void view_load_rom_prepare_selected(menu_t *menu, const char *path);
 
+/**
+ * @brief Write what a button starts, such as "Play with mod and 1 cheat".
+ *
+ * @param cheats How many are on, or -1 if there are some.
+ */
+void view_load_rom_describe_start(char *out, size_t size, bool mod, int cheats);
+
 /** @brief Drop what was prepared, and menu->load.rom_path with it. */
 void view_load_rom_forget(menu_t *menu);
 
