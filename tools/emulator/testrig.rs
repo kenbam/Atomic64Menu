@@ -28,7 +28,7 @@ enum Step {
     Mem(u32, u32),
     Dump(String),
     Poke(u32, u32),
-    Reset,
+    Reset(bool),
     Draw(bool),
     Pak(usize, String),
     PakFail(u32),
@@ -142,7 +142,9 @@ fn parse(text: &str) -> Vec<Step> {
             Some("dump") => out.push(Step::Dump(t[1].into())),
             // draw 0: leaves out drawing, for runs that only look at memory
             Some("draw") => out.push(Step::Draw(num(1, 1) != 0)),
-            Some("reset") => out.push(Step::Reset),
+            Some("reset") => out.push(Step::Reset(false)),
+            // menu: puts the menu back into cartridge memory and resets, to leave a game
+            Some("menu") => out.push(Step::Reset(true)),
             // pak PORT none|rumble|FILE, with FILE in the output folder
             Some("pak") => out.push(Step::Pak(num(1, 1) as usize - 1, t[2..].join(" "))),
             // pakfail N: every Nth pak command has a transfer error, 0 for none
@@ -371,7 +373,11 @@ pub fn vi_field(device: &mut device::Device) {
                 device.rdram.mem[phys as usize ^ device.byte_swap] = value as u8;
             }
             Step::Draw(on) => unsafe { rig_skip_draw = !on as i32 },
-            Step::Reset => {
+            Step::Reset(menu) => {
+                if menu {
+                    let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
+                    device.cart.rom[..rom.len()].copy_from_slice(&rom);
+                }
                 device::events::create_event(device, device::events::EVENT_TYPE_NMI, rig.clock / 2);
                 device.cpu.cop0.regs[device::cop0::COP0_CAUSE_REG] |= device::cop0::COP0_CAUSE_IP4;
             }

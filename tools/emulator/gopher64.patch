@@ -819,7 +819,7 @@ index 5aba34e..9388191 100644
 +    create_event(device, EVENT_TYPE_PROFILE, 9371);
 +}
 diff --git a/src/device/exceptions.rs b/src/device/exceptions.rs
-index e510345..b4c0cee 100644
+index e510345..3e44cbd 100644
 --- a/src/device/exceptions.rs
 +++ b/src/device/exceptions.rs
 @@ -92,6 +92,32 @@ pub fn address_error_exception(device: &mut device::Device, address: u64) {
@@ -855,7 +855,16 @@ index e510345..b4c0cee 100644
  pub fn tlb_miss_exception(
      device: &mut device::Device,
      address: u64,
-@@ -173,6 +199,12 @@ pub fn reset_event(device: &mut device::Device) {
+@@ -168,11 +194,21 @@ pub fn reset_event(device: &mut device::Device) {
+     device.cpu.branch_state.state = device::cpu::State::Step;
+ 
+     device::pif::reset_pif(device, true);
++    // As the SC64 does. The time starts again at 0.
++    device.cart.sc64.regs_locked = true;
++    device.cart.sc64.busy_until = 0;
++    device.cart.sc64.usb_next_read = 0;
+ 
+     ui::video::onscreen_message("Game reset", ui::video::MESSAGE_LENGTH_MESSAGE_SHORT);
  }
  
  fn exception_general(device: &mut device::Device, vector_offset: u32) {

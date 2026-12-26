@@ -53,7 +53,8 @@ One command per line. Times are in fields, 60 per second.
     poke 80000358 00    (writes one byte)
     dump NAME           (writes all of the RDRAM to NAME.ram)
     draw 0              (leaves out drawing until draw 1, much faster, but it hangs Paper Mario and Majora's Mask)
-    reset               (presses the reset button)
+    reset               (presses the reset button, which restarts a game that is running)
+    menu                (the same, but back to the menu)
     pak 1 FILE          (a pak from the output folder, or none, or rumble)
     pakfail 50          (every 50th pak command fails, 0 for none)
     quit
