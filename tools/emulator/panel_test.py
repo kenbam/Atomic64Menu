@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import zlib
 
 from library_test import make_card
@@ -35,7 +36,7 @@ PLAY_ON = ['press START 4 100', 'press A 4 300', 'press A 4 400', *look('t3'), '
 # Some games read the controller less often, so this holds longer than half a second
 OPEN = ['press RT+Z+START 100 20']
 PANEL = ['draw 1', *OPEN, 'mem 80000180 8', 'shot p1', 'press D 4 10', 'press U 4 10', 'press A 4 30', 'shot p2', 'draw 0']
-EXIT = [*OPEN, 'press D 4 10', 'shot p3', 'draw 1', 'press A 4 90', 'mark menu', 'wait 260', 'shot p4']
+EXIT = ['draw 1', *OPEN, 'press D 4 10', 'shot p3', 'press A 4 90', 'mark menu', 'wait 260', 'shot p4']
 
 
 def run(folder, options, rom, name, steps, panel):
@@ -128,7 +129,11 @@ def main():
     roms = [rom for rom in options.roms if os.path.basename(rom) not in done]
     with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
         for future in concurrent.futures.as_completed([pool.submit(test, rom, options) for rom in roms]):
-            line = json.dumps(future.result())
+            try:
+                line = json.dumps(future.result())
+            except (OSError, subprocess.SubprocessError) as error:
+                print(error, file=sys.stderr)
+                continue
             print(line, flush=True)
             with open(results, 'a') as f:
                 f.write(line + '\n')
