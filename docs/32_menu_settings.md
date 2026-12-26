@@ -31,7 +31,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Games and files | What it does |
 | --- | --- |
 | Start on | The tab after turning on: Files, Discover, or the last one you used. After a game, that game is selected. |
-| Start in folder | Set it with Start in this folder in the `R` menu of the file list. |
+| Start in folder | Where the file list starts after turning on. Open the folder and press `R`. The `R` menu of the file list has it too, as Start in this folder. |
 | Show hidden files | Also shows the files of the menu itself. |
 | Separate saves folder | On: saves go in a `saves` folder next to the games. Off: next to each game. |
 | Show saves folder | Shows those folders in the file list. |

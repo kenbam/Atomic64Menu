@@ -267,6 +267,9 @@ static void browser_close_picker(menu_t *menu, menu_mode_t next_mode) {
         return;
     }
 
+    if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
+        browser_history_clear();    // Its lists have no files
+    }
     menu->browser.picker = BROWSER_PICKER_NONE;
     menu->browser.picker_return_mode = MENU_MODE_BROWSER;
     if (menu->browser.picker_root) {
@@ -300,10 +303,13 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     }
     path_free(menu->browser.select_file);
     menu->browser.select_file = NULL;
-    size_t length = strlen(directory);
-    if (current && strncasecmp(current, directory, length) == 0 && current[length] == '/') {
+    size_t length = path_is_root(root) ? 0 : strlen(directory);
+    if (picker == BROWSER_PICKER_START_FOLDER) {
+        browser_history_clear();
+    }
+    if (current && strncasecmp(current, directory, length) == 0 && current[length] == '/' && current[length + 1]) {
         path_t *file = path_init(menu->storage_prefix, (char *)current);
-        if (file && file_exists(path_get(file))) {
+        if (file && (file_exists(path_get(file)) || (picker == BROWSER_PICKER_START_FOLDER && directory_exists(path_get(file))))) {
             menu->browser.select_file = file;
         } else {
             path_free(file);
@@ -1900,12 +1906,29 @@ static void close_playlist (menu_t *menu) {
     }
 }
 
+static void keep_folders (menu_t *menu) {
+    int kept = 0;
+    for (int i = 0; i < menu->browser.entries; i++) {
+        entry_t *entry = &menu->browser.list[i];
+        if (entry->type == ENTRY_TYPE_DIR) {
+            menu->browser.list[kept++] = *entry;
+        } else {
+            free(entry->name);
+            free(entry->path);
+        }
+    }
+    menu->browser.entries = kept;
+}
+
 static bool load_directory (menu_t *menu) {
     close_playlist(menu);
     browser_list_free(menu);
 
     if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.entries)) {
         return true;
+    }
+    if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
+        keep_folders(menu);
     }
     browser_apply_sort(menu);
 
@@ -2603,6 +2626,10 @@ static void process (menu_t *menu) {
             menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
         }
         sound_play_effect(SFX_EXIT);
+    } else if (menu->actions.options && menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
+        set_default_directory(menu, NULL);
+        browser_close_picker(menu, MENU_MODE_SETTINGS_EDITOR);
+        sound_play_effect(SFX_ENTER);
     } else if (menu->actions.options && menu->browser.entry) {
         open_file_menu(menu);
         sound_play_effect(SFX_SETTING);
@@ -2643,6 +2670,9 @@ static const char *get_open_text (menu_t *menu) {
 }
 
 static const char *get_empty_text (menu_t *menu) {
+    if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
+        return "There are no folders in here.";
+    }
     if (browser_is_picker_root(menu)) {
         return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "There are no songs yet.\n\nCopy MP3 files to /menu/music on a PC."
             : "There are no pictures yet.\n\nCopy PNG files to /menu/screensavers on a PC.";
@@ -2658,6 +2688,10 @@ static void draw_actions (menu_t *menu) {
     if (browser_picker_is_active(menu)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back",
             !menu->browser.entry ? "" : menu->browser.entry->type == ENTRY_TYPE_DIR ? "A: Open" : "A: Choose");
+        if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
+            ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Start here");
+            return;
+        }
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\n^%02XR: Options^00", entry_style);
         return;
     }
@@ -2703,8 +2737,14 @@ static void draw (menu_t *menu, surface_t *d) {
     ui_components_background_draw();
 
     if (browser_picker_is_active(menu)) {
+        static char folder[48];
         static const char *title;
         title = menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo";
+        if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
+            bool is_top = path_is_root(menu->browser.directory);
+            snprintf(folder, sizeof(folder), "Start in %s", is_top ? "the top folder" : path_last_get(menu->browser.directory));
+            title = folder;
+        }
         if (look_is_active()) {
             look_draw_tabs(&title, 1, 0);
         } else {

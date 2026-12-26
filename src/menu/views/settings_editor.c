@@ -642,8 +642,18 @@ static void set_default_directory_top (menu_t *menu, void *arg) {
     settings_save_soon();
 }
 
-static component_context_menu_t set_default_directory_context_menu = { .list = {
-    {.text = "Use the top folder", .action = set_default_directory_top },
+static void open_start_folder_picker (menu_t *menu, void *arg) {
+    view_browser_pick(menu, BROWSER_PICKER_START_FOLDER, "/", menu->settings.default_directory);
+}
+
+static int get_default_directory_selection (menu_t *menu) {
+    const char *path = menu->settings.default_directory;
+    return path && strcmp(path, "/") != 0 ? 1 : 0;
+}
+
+static component_context_menu_t set_default_directory_context_menu = { .get_default_selection = get_default_directory_selection, .list = {
+    {.text = "Top folder", .action = set_default_directory_top },
+    {.text = "Choose a folder...", .action = open_start_folder_picker },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
