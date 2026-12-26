@@ -24,6 +24,11 @@ typedef struct {
     int first_code;
     int code_count;
     bool on;
+    bool unnamed;       /**< The name is only its code */
+    // Set by cheat_list_sort()
+    uint8_t group;
+    uint8_t same_name;          /**< Cheats with this name. Files often have the codes for several versions of a game */
+    uint8_t same_name_number;   /**< Which of them it is, from 1 */
 } cheat_t;
 
 typedef struct {
@@ -36,11 +41,17 @@ typedef struct {
 /**
  * @brief Read a cheat file: lines of "ADDRESS VALUE Name", further codes of a cheat follow without a name.
  *
- * Leaves out enabler codes, and cheats for the button of a GameShark.
+ * Leaves out enabler codes, cheats for the button of a GameShark, and conditions without a code that they turn on.
  *
  * @return The list, or NULL if there is no such file, or it can't be read or has no cheats.
  */
 cheat_list_t *cheat_list_load (const char *path);
+
+/**
+ * @brief Sort a list for people: what is on, then lives, health, ammo, time, money, unlocks and level select, then the rest
+ * from A to Z, and codes without a name at the end. Cheats that are in the file twice become one.
+ */
+void cheat_list_sort (cheat_list_t *list);
 
 /** @brief Turn on the cheats that were on when the game was started last. */
 void cheat_list_load_choice (cheat_list_t *list, const char *ini_path);

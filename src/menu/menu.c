@@ -19,9 +19,11 @@
 #include "hdmi.h"
 #include "library_index.h"
 #include "look.h"
+#include "manual_pages.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "mp3_player.h"
 #include "heartbeat.h"
 #include "perf_trace.h"
 #include "remote.h"
@@ -30,9 +32,11 @@
 #include "screensaver.h"
 #include "settings.h"
 #include "sound.h"
+#include "start_tab.h"
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
+#include "save_history.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -42,6 +46,7 @@
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_ROM_LOAD_HISTORY_FILE  "history.ini"
 #define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
+#define MENU_MANUAL_PAGES_FILE      "manual_pages.ini"
 #define MENU_ROM_PLAYTIME_FILE      "playtime.ini"
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
@@ -72,6 +77,31 @@ static void test_look_switches (void) {
 }
 #endif
 
+void menu_apply_settings (menu_t *menu) {
+    settings_t *settings = &menu->settings;
+    if (settings->ui_theme < 0 || settings->ui_theme >= ui_components_theme_count()) {
+        settings->ui_theme = 0;
+    }
+    // Sets the theme too
+    if (!look_use(settings->look, settings->ui_theme)) {
+        settings->look = 0;
+        look_failed = look_can_change();
+    }
+    ui_components_set_text_panel(settings->text_panel_enabled, settings->text_panel_alpha);
+    ui_components_background_set_visualizer(settings->background_visualizer_enabled);
+    ui_components_background_set_visualizer_style(settings->background_visualizer_style);
+    ui_components_background_set_visualizer_intensity(settings->background_visualizer_intensity);
+    sound_bgm_meter_enable(settings->background_visualizer_enabled);
+    ui_components_set_selected_row_shimmer(settings->selected_row_shimmer_enabled);
+    sound_use_sfx(settings->soundfx_enabled);
+    if (settings->browser_sort_mode < BROWSER_SORT_CUSTOM || settings->browser_sort_mode > BROWSER_SORT_ZA) {
+        settings->browser_sort_mode = BROWSER_SORT_AZ;
+    }
+    if (settings->browser_random_mode < 0 || settings->browser_random_mode > 4) {
+        settings->browser_random_mode = 0;
+    }
+}
+
 /**
  * @brief Initialize the menu system.
  * 
@@ -85,6 +115,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     menu->mode = MENU_MODE_NONE;
     menu->next_mode = MENU_MODE_STARTUP;
+    menu->tab = MENU_MODE_BROWSER;
 
     menu->flashcart_err = flashcart_init(&menu->storage_prefix);
     if (menu->flashcart_err != FLASHCART_OK) {
@@ -110,12 +141,6 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
-    int max_theme = ui_components_theme_count() - 1;
-    if (menu->settings.ui_theme < 0 || menu->settings.ui_theme > max_theme) {
-        menu->settings.ui_theme = 0;
-    }
-    ui_components_set_theme(menu->settings.ui_theme);
-    ui_components_set_text_panel(menu->settings.text_panel_enabled, menu->settings.text_panel_alpha);
     path_pop(path);
 
     path_push(path, MENU_ROM_LOAD_HISTORY_FILE);
@@ -129,16 +154,21 @@ static void menu_init (boot_params_t *boot_params) {
     disk_pairs_init(path_get(path));
     path_pop(path);
 
+    path_push(path, MENU_MANUAL_PAGES_FILE);
+    manual_pages_init(path_get(path));
+    path_pop(path);
+
     path_push(path, MENU_ROM_PLAYTIME_FILE);
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    playtime_finalize_active(&menu->playtime, menu->current_time);
+    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
+    save_history_init(menu->storage_prefix);
   
     if (menu->settings.pal60_compatibility_mode) { // hardware VI mods that dont really understand the output
         tv_type = get_tv_type();
@@ -179,12 +209,10 @@ static void menu_init (boot_params_t *boot_params) {
     directory_create(path_get(path));
     path_push(path, BACKGROUND_CACHE_FILE);
     ui_components_background_init(path_get(path));
-    ui_components_background_set_visualizer(menu->settings.background_visualizer_enabled);
-    ui_components_background_set_visualizer_style(menu->settings.background_visualizer_style);
-    ui_components_background_set_visualizer_intensity(menu->settings.background_visualizer_intensity);
-    sound_bgm_meter_enable(menu->settings.background_visualizer_enabled);
-    ui_components_set_selected_row_shimmer(menu->settings.selected_row_shimmer_enabled);
     path_pop(path);
+
+    // After fonts_init, which gives the text its first colors.
+    menu_apply_settings(menu);
 
     screensaver_logo_try_load(menu);
     path_pop(path);
@@ -194,18 +222,10 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_free(path);
 
-    sound_use_sfx(menu->settings.soundfx_enabled);
-
     menu->browser.directory = path_init(menu->storage_prefix, menu->settings.default_directory);
     if (!directory_exists(path_get(menu->browser.directory))) {
         path_free(menu->browser.directory);
         menu->browser.directory = path_init(menu->storage_prefix, "/");
-    }
-    if (menu->settings.browser_sort_mode < BROWSER_SORT_CUSTOM || menu->settings.browser_sort_mode > BROWSER_SORT_ZA) {
-        menu->settings.browser_sort_mode = BROWSER_SORT_AZ;
-    }
-    if (menu->settings.browser_random_mode < 0 || menu->settings.browser_random_mode > 4) {
-        menu->settings.browser_random_mode = 0;
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
@@ -276,9 +296,11 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_MUSIC_PLAYER, .init = view_music_player_init, .show = view_music_player_display },
     { .id = MENU_MODE_CREDITS, .init = view_credits_init, .show = view_credits_display },
     { .id = MENU_MODE_SETTINGS_EDITOR, .init = view_settings_init, .show = view_settings_display },
+    { .id = MENU_MODE_BACKGROUND_PICKER, .init = view_background_picker_init, .show = view_background_picker_display, .deinit = view_background_picker_deinit },
     { .id = MENU_MODE_RTC, .init = view_rtc_init, .show = view_rtc_display },
     { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display },
     { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
+    { .id = MENU_MODE_OLDER_SAVES, .init = view_older_saves_init, .show = view_older_saves_display },
     { .id = MENU_MODE_PAK_BACKUPS, .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
     { .id = MENU_MODE_PAK_FILE, .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
     { .id = MENU_MODE_FLASHCART, .init = view_flashcart_info_init, .show = view_flashcart_info_display },
@@ -311,6 +333,11 @@ static view_t *menu_get_view (menu_mode_t id) {
     return NULL;
 }
 
+bool menu_is_tab (menu_mode_t mode) {
+    return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY || mode == MENU_MODE_FAVORITE
+        || mode == MENU_MODE_PLAYTIME || mode == MENU_MODE_DISCOVER;
+}
+
 /**
  * @brief Run the menu system.
  * 
@@ -333,13 +360,16 @@ void menu_run (boot_params_t *boot_params) {
             screensaver_update_state(menu);
             if (was_asleep && !screensaver_is_active()) {
                 // The press only ends the screensaver.
-                memset(&menu->actions, 0, sizeof(menu->actions));
+                actions_ignore_until_released(menu);
             }
 
             if (screensaver_is_active()) {
                 screensaver_draw(menu, display);
                 canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
+                if (menu->mode == MENU_MODE_MUSIC_PLAYER) {
+                    mp3player_process();
+                }
                 menu_bgm_poll(menu);
                 sound_poll();
                 png_decoder_poll();
@@ -359,6 +389,7 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
                 break;
@@ -370,6 +401,9 @@ void menu_run (boot_params_t *boot_params) {
                     prev_view->deinit(menu);
                 }
                 menu->mode = menu->next_mode;
+                if (menu_is_tab(menu->mode) && menu->browser.picker == BROWSER_PICKER_NONE) {
+                    menu->tab = menu->mode;
+                }
 
                 view_t *next_view = menu_get_view(menu->next_mode);
                 if (next_view && next_view->init) {

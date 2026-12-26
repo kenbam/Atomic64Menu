@@ -4,6 +4,8 @@
 
 #include <libdragon.h>
 
+#include "actions.h"
+#include "menu.h"
 #include "screensaver.h"
 #include "screensaver_attract.h"
 #include "screensaver_dvd.h"
@@ -12,9 +14,12 @@
 #include "screensaver_pipes.h"
 #include "screensaver_random.h"
 #include "ui_clock.h"
+#include "views/views.h"
 
 #define RANDOM_SECONDS      (240.0f)    /**< Until the random screensaver becomes another one */
 #define LONGEST_STEP_US     (100000)
+#define READING_SECONDS     (300)
+#define MEMORY_RESERVE      (128 * 1024)
 
 static struct {
     bool active;
@@ -23,6 +28,10 @@ static struct {
     float style_seconds;
     uint64_t clock_us;                  // Up to where the animation is
 } screensaver;
+
+bool screensaver_is_available(screensaver_style_t style) {
+    return is_memory_expanded() || (style != SCREENSAVER_STYLE_PIPES && style != SCREENSAVER_STYLE_ATTRACT);
+}
 
 static screensaver_style_t pick_random_style(void) {
     static const screensaver_style_t styles[] = {
@@ -36,54 +45,23 @@ static screensaver_style_t pick_random_style(void) {
     screensaver_style_t style;
     do {
         style = styles[random_int(sizeof(styles) / sizeof(styles[0]))];
-    } while (style == last);
+    } while (style == last || !screensaver_is_available(style));
     return last = style;
 }
 
-static bool menu_has_any_input(menu_t *menu) {
-    return menu->actions.go_up ||
-        menu->actions.go_down ||
-        menu->actions.go_left ||
-        menu->actions.go_right ||
-        menu->actions.go_fast ||
-        menu->actions.enter ||
-        menu->actions.back ||
-        menu->actions.options ||
-        menu->actions.settings ||
-        menu->actions.lz_context ||
-        menu->actions.toggle_view ||
-        menu->actions.look;
+static bool can_start_in(menu_mode_t mode) {
+    return mode != MENU_MODE_NONE && mode != MENU_MODE_STARTUP && mode != MENU_MODE_BOOT && mode != MENU_MODE_FAULT;
 }
 
-static bool screensaver_mode_allowed(menu_mode_t mode) {
-    switch (mode) {
-        case MENU_MODE_BROWSER:
-        case MENU_MODE_HISTORY:
-        case MENU_MODE_FAVORITE:
-        case MENU_MODE_PLAYTIME:
-        case MENU_MODE_DISCOVER:
-        case MENU_MODE_SETTINGS_EDITOR:
-        case MENU_MODE_SYSTEM_INFO:
-        case MENU_MODE_FLASHCART:
-        case MENU_MODE_CREDITS:
-        case MENU_MODE_CONTROLLER_PAK:
-            return true;
-        default:
-            return false;
-    }
-}
-
-static int screensaver_get_idle_seconds(const menu_t *menu) {
-    if (!menu) {
-        return 30;
-    }
+static uint32_t get_wait_seconds(const menu_t *menu) {
+    // People read there without pressing anything.
+    bool reads = menu->mode == MENU_MODE_MANUAL_VIEWER || menu->mode == MENU_MODE_TEXT_VIEWER;
     int seconds = menu->settings.screensaver_wait_seconds;
-    if (seconds < 5) {
-        seconds = 5;
-    } else if (seconds > 300) {
-        seconds = 300;
-    }
-    return seconds;
+    return reads && seconds < READING_SECONDS ? READING_SECONDS : seconds;
+}
+
+void screensaver_keep_awake(void) {
+    screensaver.idle_ticks = 0;
 }
 
 static void screensaver_stop(void) {
@@ -104,13 +82,27 @@ static void screensaver_reset(void) {
     }
 }
 
+/** A screen can hold much memory, like the 3D box, and it stays while the screensaver runs. */
+static bool has_memory_for(screensaver_style_t style) {
+    int needed = style == SCREENSAVER_STYLE_PIPES ? 700 * 1024
+        : style == SCREENSAVER_STYLE_ATTRACT ? 256 * 1024
+        : style == SCREENSAVER_STYLE_GRADIENT ? 16 * 1024 : 0;
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    return needed == 0 || heap.free >= needed + MEMORY_RESERVE;
+}
+
 static void screensaver_start(menu_t *menu) {
     srand(get_ticks());
+    if (menu->mode == MENU_MODE_LOAD_ROM) {
+        view_load_rom_stop_clip();      // Attract Mode plays clips too
+    }
     screensaver.style = menu->settings.screensaver_style;
     if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
         screensaver.style = pick_random_style();
     }
-    if ((screensaver.style == SCREENSAVER_STYLE_PIPES && !screensaver_pipes_start())
+    if (!has_memory_for(screensaver.style)
+        || (screensaver.style == SCREENSAVER_STYLE_PIPES && !screensaver_pipes_start())
         || (screensaver.style == SCREENSAVER_STYLE_GRADIENT && !screensaver_gradient_start())
         || (screensaver.style == SCREENSAVER_STYLE_ATTRACT && !screensaver_attract_start(menu))) {
         screensaver.style = SCREENSAVER_STYLE_DVD;
@@ -142,12 +134,12 @@ void screensaver_logo_reload(menu_t *menu) {
 }
 
 void screensaver_update_state(menu_t *menu) {
-    if (!screensaver_mode_allowed(menu->mode) || (menu->next_mode != menu->mode)) {
+    if (!can_start_in(menu->mode) || (menu->next_mode != menu->mode)) {
         screensaver_reset();
         return;
     }
 
-    if (screensaver.active && screensaver.style == SCREENSAVER_STYLE_ATTRACT) {
+    if (screensaver.active && screensaver.style == SCREENSAVER_STYLE_ATTRACT && menu_is_tab(menu->mode)) {
         if (menu->actions.enter) {
             screensaver_attract_open(menu);
         } else if (menu->actions.go_left || menu->actions.go_right) {
@@ -156,14 +148,14 @@ void screensaver_update_state(menu_t *menu) {
         }
     }
 
-    if (menu_has_any_input(menu)) {
+    if (actions_any(menu)) {
         screensaver_reset();
         return;
     }
 
     if (!screensaver.active) {
         screensaver.idle_ticks += ui_clock_elapsed();
-        if (screensaver.idle_ticks >= (uint32_t)screensaver_get_idle_seconds(menu) * UI_CLOCK_RATE) {
+        if (screensaver.idle_ticks >= get_wait_seconds(menu) * UI_CLOCK_RATE) {
             screensaver_start(menu);
         }
     }
@@ -206,7 +198,7 @@ void screensaver_draw(menu_t *menu, surface_t *display) {
             screensaver_gradient_draw(display, dt);
             break;
         case SCREENSAVER_STYLE_ATTRACT:
-            screensaver_attract_draw(menu, display, dt);
+            screensaver_attract_draw(menu, display, dt, menu_is_tab(menu->mode));
             break;
         case SCREENSAVER_STYLE_DVD:
         default:

@@ -104,6 +104,9 @@ static void load_images (const look_t *look) {
 
 bool look_use (int number, int theme) {
     const look_t *look = number > 0 && number < look_count() && look_can_change() ? looks[number] : NULL;
+    if (look && look == look_active) {
+        return true;
+    }
     unload();
     if (look) {
         int count = 0;
@@ -271,7 +274,7 @@ static void draw_tabs (void) {
         width[i] = look_text_width(&look->tab_text, tab_names[i]);
         text += width[i];
     }
-    int room = (box.w - text - ((count - 1) * look->tab_gap)) / count;
+    int room = count == 1 ? 40 : (box.w - text - ((count - 1) * look->tab_gap)) / count;
     for (int i = 0, at = box.x; i < count; i++) {
         x[i] = at;
         width[i] += room;

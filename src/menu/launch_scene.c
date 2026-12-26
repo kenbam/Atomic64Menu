@@ -16,6 +16,7 @@
 #include "game_viewer.h"
 #include "launch_scene.h"
 #include "sound.h"
+#include "ui_components/constants.h"
 #include "utils/utils.h"
 
 #define FRAME_MS        (24)        // Between two frames, for loading
@@ -24,11 +25,15 @@
 #define CENTER_Y        (268.0f)
 #define CONSOLE_SCALE   (0.0073f)
 #define HOVER           (12.0f)     // Between the cartridge and the slot, in millimeters
+#define TITLE_Y         (380)       // Below the console
+#define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
+#define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define PICTURE_WIDTH   (256)
 #define PICTURE_HEIGHT  (184)
 
 static game_model_t *model = NULL;
 static char *title = NULL;
+static char *mod = NULL;            // Below the title
 static game_model_kind_t start_kind;
 static pose_t start_pose;
 static float start_yaw;
@@ -73,6 +78,7 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     start_yaw = atan2f(start_pose.rotation[0][2], start_pose.rotation[0][0]);
     const char *name = menu->load.rom_info.metadata.name;
     title = strdup(name[0] ? name : path_last_get(menu->load.rom_path));
+    mod = strdup(menu->load.rom_info.settings.mod);
     started = get_ticks_ms();
     last_frame = started - FRAME_MS;
     loading = false;
@@ -89,6 +95,8 @@ void launch_scene_end (void) {
     model = NULL;
     free(title);
     title = NULL;
+    free(mod);
+    mod = NULL;
     console_model_free();
     if (picture.buffer) {
         rspq_wait();
@@ -170,7 +178,8 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     if (t < 1.0f) {
         game_model_draw(model, changing && t < 0.5f ? GAME_MODEL_BOX : GAME_MODEL_CARTRIDGE, &pose);
     }
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM, "%s\n%s", title ? title : "", message ? message : "");
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, TEXT_X, TITLE_Y, TEXT_WIDTH, title ? title : "", NULL);
+    canvas_line(message ? STL_DEFAULT : STL_YELLOW, ALIGN_CENTER, TEXT_X, TITLE_Y + 20, TEXT_WIDTH, message ? message : mod ? mod : "", NULL);
     draw_percent(&console, progress);
     rdpq_detach_show();
 }
