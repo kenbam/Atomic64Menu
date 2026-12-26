@@ -373,6 +373,8 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
+    // As in begin_start. Making the tables of the disks takes longer than the music that is mixed already.
+    sound_music_fade_out();
     menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {

@@ -18,6 +18,7 @@
 
 #define ROLL_STEPS      (12)
 #define TRIES           (8)     // The library can list games that are not on the card
+#define GAMES_PER_FRAME (100)   // Up to 7 ms on the console
 #define WIDTH           (460)
 #define HEIGHT          (212)
 #define X0              (DISPLAY_CENTER_X - (WIDTH / 2) + 20)
@@ -45,6 +46,7 @@ static bool get_path(menu_t *menu, int row, char *path, size_t size) {
 }
 
 static void roll(void) {
+    random_game_cancel();
     job = job == OPEN_COVERS ? OPEN_COVERS : CHOOSE;
     tries = 0;
     steps = ROLL_STEPS;
@@ -64,13 +66,18 @@ static void work(menu_t *menu) {
             cover_pack_open(menu->storage_prefix);
             job = CHOOSE;
             break;
-        case CHOOSE:
-            game = random_game_choose(menu, library_index_count(), get_path, game);
+        case CHOOSE: {
+            int chosen = random_game_choose_part(menu, library_index_count(), get_path, game, GAMES_PER_FRAME);
+            if (chosen == RANDOM_GAME_BUSY) {
+                break;
+            }
+            game = chosen;
             job = CHECK;
             if (game < 0) {
                 library_roll_close();
             }
             break;
+        }
         case CHECK:
             job = file_is_missing(path) && ++tries < TRIES ? CHOOSE : LOAD_COVER;
             break;
@@ -92,6 +99,7 @@ void library_roll_open(menu_t *menu) {
 
 void library_roll_close(void) {
     is_open = false;
+    random_game_cancel();
     browser_grid_cover_free(cover);
     cover = NULL;
 }
