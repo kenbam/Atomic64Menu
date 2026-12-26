@@ -24,6 +24,7 @@
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "views/views.h"
+#include "utils/fs.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
@@ -49,6 +50,7 @@
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs while the grid is open
 #define OTHER_BYTES_4MB (120 * 1024)
 #define PAGE_BYTES      (400 * 1024)    // What another screen needs
+#define ROM_HEADER_SIZE_MIN (64)
 #define RETRY_TICKS     (30)            // After a read error
 
 /** The cover of a game, or some covers of a folder. It stays when another list is shown, for the way back. */
@@ -65,6 +67,7 @@ typedef struct {
     surface_t *unfinished;              /**< Becomes `cover` when all are in it, because the menu doesn't draw the same surface twice */
     bool failed;                        /**< The card could not be read */
     uint32_t tried_at;
+    uint8_t places;                     /**< Where to look for the image of an emulated game, see BOXART_PLACES */
 } slot_t;
 
 static slot_t slots[SLOTS];
@@ -190,17 +193,35 @@ void browser_grid_leave(const browser_grid_list_t *list) {
         }
     }
     while (ui_components_boxart_forget_oldest());
+    rspq_wait();    // What the last frame shows is only free after that
 }
 
 void browser_grid_clear(void) {
-    rspq_wait();    // What the last frame shows is only free after that
     for (int i = 0; i < SLOTS; i++) {
         slot_free(&slots[i]);
     }
 }
 
+static void note_failure(slot_t *slot) {
+    slot->failed = true;
+    slot->tried_at = ui_clock_ticks();
+}
+
+/** Read the header of a ROM. Returns false if that is useless or, after an error of the card, has to be tried again. */
+static bool read_header(slot_t *slot, const char *path, rom_quick_info_t *info) {
+    if (rom_info_read_quick(path, info) == ROM_OK) {
+        return true;
+    }
+    int64_t size;
+    file_state_t state = file_get_state(path, &size);
+    if (state == FILE_ERROR || (state == FILE_FOUND && size >= ROM_HEADER_SIZE_MIN)) {
+        note_failure(slot);
+    }
+    return false;
+}
+
 /** Find the image of a game that the pack doesn't have. The library knows what is in the header of the ROM. */
-static void find_boxart(menu_t *menu, slot_t *slot, const char *path) {
+static void find_boxart(menu_t *menu, slot_t *slot, const char *path, bool is_gone) {
     rom_quick_info_t info = { 0 };
     int game = library_index_find(path, 0);
     if (game >= 0) {
@@ -209,11 +230,28 @@ static void find_boxart(menu_t *menu, slot_t *slot, const char *path) {
     }
     // Homebrew has its images by title, which the library doesn't have.
     bool is_homebrew = info.game_code[1] == 'E' && info.game_code[2] == 'D';
-    if ((!info.game_code[0] || is_homebrew) && rom_info_read_quick(path, &info) != ROM_OK) {
-        slot->failed = true;
+    if ((!info.game_code[0] || is_homebrew) && (is_gone || !read_header(slot, path, &info))) {
         return;
     }
     slot->boxart = ui_components_boxart_init(menu->storage_prefix, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
+    if (!slot->boxart && ui_components_boxart_try_later()) {
+        note_failure(slot);
+    }
+}
+
+/** Look in one place per frame for the image of an emulated game. */
+static void continue_emulated(menu_t *menu, const browser_grid_list_t *list, int index, slot_t *slot) {
+    char path[512];
+    list->get_path(list->arg, index, path, sizeof(path));
+    int place = slot->places & -slot->places;
+    slot->places &= ~place;
+    slot->boxart = ui_components_boxart_init_file(menu->storage_prefix, path, place);
+    if (slot->boxart) {
+        slot->places = 0;
+        slot->failed = false;
+    } else if (ui_components_boxart_try_later()) {
+        note_failure(slot);
+    }
 }
 
 /** Average of four pixels */
@@ -250,8 +288,8 @@ static surface_t *make_small(surface_t *cover) {
     if (small) {
         *small = surface_alloc(FMT_RGBA16, cover->width / 2, cover->height);
     }
+    cover_pack_wait(cover);     // Also before it is freed
     if (small && small->buffer) {
-        cover_pack_wait(cover);
         const uint8_t *pixels = CachedAddr(cover->buffer);
         data_cache_hit_invalidate((void *)pixels, ALIGN(cover->height * cover->stride, 16));
         for (int y = 0; y < small->height; y++) {
@@ -289,6 +327,9 @@ static void continue_folder(slot_t *slot) {
         slot->unfinished = slot->unfinished ? slot->unfinished : make_folder();
         if (slot->unfinished) {
             add_to_folder(slot->unfinished, slot->loaded++, slot->next);
+        } else {
+            slot->games_left = 0;
+            note_failure(slot);
         }
         browser_grid_cover_free(slot->next);
         slot->next = NULL;
@@ -300,18 +341,21 @@ static void continue_folder(slot_t *slot) {
             slot->games_left--;
         } else if (cover_pack_is_unreadable()) {
             slot->games_left = 0;
-            slot->failed = true;
-            slot->tried_at = ui_clock_ticks();
+            note_failure(slot);
         }
     } else {
         slot->games_left = 0;
+        bool has_covers = slot->unfinished != NULL;
         slot->cover = make_small(slot->unfinished);
         slot->unfinished = NULL;
+        if (has_covers && !slot->cover) {
+            note_failure(slot);
+        }
     }
 }
 
 static bool is_unfinished(const slot_t *slot) {
-    return slot->is_folder && (slot->games_left > 0 || slot->next || slot->unfinished);
+    return slot->places || (slot->is_folder && (slot->games_left > 0 || slot->next || slot->unfinished));
 }
 
 /** Start to load the cover of one game or folder. */
@@ -330,23 +374,20 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         return;     // Try again in the next frame
     }
     slot_t *slot = take_slot();
-    if (cover && !(cover = make_small(cover))) {
-        return;
-    }
-    *slot = (slot_t) { .key = key, .cover = cover, .last_used_frame = frame, .tried_at = ui_clock_ticks() };
+    *slot = (slot_t) { .key = key, .last_used_frame = frame };
     if (cover) {
-        return;
+        slot->cover = make_small(cover);
+        if (!slot->cover) {
+            note_failure(slot);
+        }
+    } else if (game_type_is_emulated(path)) {
+        slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
+    } else if (!game_type_is_disk(path)) {
+        find_boxart(menu, slot, path, list->is_gone && list->is_gone(list->arg, index));
     }
-    if (game_type_is_disk(path)) {
-        slot->failed = cover_pack_is_unreadable();
-        return;
+    if (!slot->cover && !slot->boxart && cover_pack_is_unreadable()) {
+        note_failure(slot);
     }
-    if (game_type_is_emulated(path)) {
-        slot->boxart = ui_components_boxart_init_file(menu->storage_prefix, path, !list->has_picture || list->has_picture(list->arg, index));
-    } else {
-        find_boxart(menu, slot, path);
-    }
-    slot->failed = slot->failed || (!slot->boxart && (cover_pack_is_unreadable() || ui_components_boxart_try_later()));
 }
 
 /** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
@@ -355,6 +396,9 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
     for (int i = first; i != last + step; i += step) {
         uint64_t key = get_key(list, i);
         slot_t *slot = find_slot(key);
+        if (slot && slot->boxart && slot->boxart->try_again && !slot->failed) {
+            note_failure(slot);
+        }
         bool again = slot && slot->failed && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
         bool goes_on = slot && is_unfinished(slot);
         if (key == 0 || (slot && !again && !goes_on)) {
@@ -363,8 +407,12 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
         if (!has_room(menu, visible) || !ui_components_boxart_has_room()) {
             return true;
         }
-        if (goes_on) {
+        if (goes_on && slot->is_folder) {
             continue_folder(slot);
+            return false;
+        }
+        if (goes_on) {
+            continue_emulated(menu, list, i, slot);
             return false;
         }
         if (slot) {

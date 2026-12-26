@@ -475,6 +475,7 @@ typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */
+    bool try_again; /**< The card could not be read, or there was not enough memory */
 } component_boxart_t;
 
 /**
@@ -496,9 +497,13 @@ bool ui_components_boxart_try_later(void);
  *
  * It has the name of the game: `Game.png` next to `Game.nes`, or /menu/metadata/nes/Game.png.
  *
- * @param next_to_game False if it is known that there is none next to the game. Looking for a file reads the whole folder.
+ * @param places Where to look, some of BOXART_PLACES. Looking for a file reads the whole folder, so the grid looks in one per frame.
  */
-component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path, bool next_to_game);
+component_boxart_t *ui_components_boxart_init_file(const char *storage_prefix, const char *game_path, int places);
+
+#define BOXART_NEXT_TO_GAME     (3)     /**< The PNG and its .nimg */
+#define BOXART_IN_METADATA      (12)
+#define BOXART_PLACES           (BOXART_NEXT_TO_GAME | BOXART_IN_METADATA)
 
 /** @brief Whether another image can wait to be loaded. Without room, ui_components_boxart_init finds none. */
 bool ui_components_boxart_has_room(void);
