@@ -27,12 +27,13 @@ static int top;
 
 /** The large style if every word fits in it, else a smaller one. */
 static const type_t *fitting (const type_t *large, int width, const char *text) {
+    const type_t *smaller = large == &look_active->big_title ? &look_active->title : large == &look_active->title ? &look_active->row_text : NULL;
     char word[64];
     for (const char *at = text; *at;) {
         size_t length = strcspn(at, " ");
         snprintf(word, sizeof(word), "%.*s", (int)length, at);
-        if (look_text_width(large, word) > width) {
-            return large == &look_active->big_title ? fitting(&look_active->title, width, text) : large;
+        if (look_text_width(large, word) > width - 8) {
+            return smaller ? fitting(smaller, width, text) : large;
         }
         at += length + strspn(at + length, " ");
     }
