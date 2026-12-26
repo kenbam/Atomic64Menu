@@ -52,6 +52,9 @@ bool sector_cache_card_answers (void);
 /** @brief Whether the card stopped working. Only reads from it if something has failed since the last call. */
 bool sector_cache_card_is_dead (void);
 
+/** @brief Don't call the step of sector_cache_on_access() while this is on. */
+void sector_cache_hold_step (bool hold);
+
 #ifdef FEATURE_PERF_TRACE
 /** @brief Whether tools/console marked the menu, so that it drops all writes and a test can't change the owner's card. */
 bool sector_cache_is_read_only (void);
