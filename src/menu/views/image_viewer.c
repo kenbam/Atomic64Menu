@@ -23,7 +23,7 @@ static char *convert_error_message (png_err_t err) {
     switch (err) {
         case PNG_ERR_OUT_OF_MEM: return "There isn't enough memory to show this picture.";
         case PNG_ERR_NO_FILE: return "This picture can't be opened.";
-        default: return "This picture can't be shown.\n\nIt has to be a PNG of at most 640 by 480.";
+        default: return "This picture can't be shown.\n\nUse a PNG of 640 x 480 or smaller.";
     }
 }
 
