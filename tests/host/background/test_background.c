@@ -33,6 +33,7 @@
 static uint8_t card[CARD_SECTORS * SECTOR];
 static bool card_present = true;
 static int fail_every = 0;
+static int fail_write_every = 0;
 static int foreground_reads = 0;
 static int background_reads = 0;
 static uint32_t sectors_to_cartridge = 0;
@@ -161,8 +162,9 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
     if (!card_present) {
         return RES_ERROR;
     }
-    memcpy(card + sector * SECTOR, buffer, count * SECTOR);
-    return RES_OK;
+    bool fail = fail_write_every && rand() % fail_write_every == 0;
+    memcpy(card + sector * SECTOR, buffer, (fail ? rand() % count : count) * SECTOR);
+    return fail ? RES_ERROR : RES_OK;
 }
 
 DWORD get_fattime (void) { return 0x5A210000; }
@@ -234,6 +236,13 @@ static void write_to_file (int file) {
     memcpy(contents[file] + offset, bytes, sizeof(bytes));
 }
 
+static float shown_progress;
+
+static void show_progress (float progress) {
+    CHECK(progress > shown_progress && progress <= 1.0f);
+    shown_progress = progress;
+}
+
 /** As the launch does it. Returns how much was already loaded. */
 static uint32_t launch (int file, bool byte_swap) {
     FIL fil;
@@ -251,13 +260,15 @@ static uint32_t launch (int file, bool byte_swap) {
     launching = true;
     launch_swaps = byte_swap;
     sectors_to_cartridge = 0;
-    FRESULT result = rom_preload_finish(PATHS[file], byte_swap, &fil, f_size(&fil), NULL);
+    shown_progress = 0.0f;
+    FRESULT result = rom_preload_finish(PATHS[file], byte_swap, &fil, f_size(&fil), show_progress);
     launching = launch_swaps = false;
     CHECK(load.done == 0);
     if (result != FR_OK) {
         CHECK(!card_present);
         return 0;
     }
+    CHECK(shown_progress == 1.0f);
     CHECK(f_tell(&fil) == f_size(&fil));
     if (byte_swap) {
         static uint8_t swapped[FILE_SIZE];
@@ -293,6 +304,45 @@ static void check_pack (void) {
     if (background_load_has(&pack, offset, size)) {
         CHECK(memcmp((void *)(uintptr_t)(pack_address + offset), contents[PACK] + offset, size) == 0);
     }
+}
+
+/** As save_history.c does it, while the game and the covers load. What is read back has to be what the card has. */
+static void put_save_back (uint32_t size) {
+    static uint8_t bytes[128 * 1024], read[128 * 1024];
+    FIL fil;
+    UINT count;
+    uint32_t start = SECTOR * (rand() % ((FILE_SIZE - size) / SECTOR));
+    uint32_t chunk = MIN(size, 16 * 1024);
+    for (uint32_t i = 0; i < size; i++) {
+        bytes[i] = rand();
+    }
+    // It is in both caches
+    CHECK(f_open(&fil, PATHS[MOD] + 4, FA_READ) == FR_OK && f_lseek(&fil, start) == FR_OK);
+    CHECK(f_read(&fil, read, 512, &count) == FR_OK && f_close(&fil) == FR_OK);
+
+    for (uint32_t done = 0; done < size; done += chunk) {
+        rom_preload_poll();
+        background_load_poll(&pack);
+        CHECK(f_open(&fil, PATHS[MOD] + 4, FA_READ | FA_WRITE) == FR_OK && f_lseek(&fil, start + done) == FR_OK);
+        FRESULT result = f_write(&fil, bytes + done, chunk, &count);
+        CHECK(result == FR_OK || fail_write_every);
+        rom_preload_poll();
+        fil.flag &= ~0x40;     // Like file_overwrite(), nothing in the directory changes
+        f_close(&fil);
+    }
+    CHECK(f_open(&fil, PATHS[MOD] + 4, FA_READ) == FR_OK && f_lseek(&fil, start) == FR_OK);
+    for (uint32_t done = 0; done < size; done += chunk) {
+        LBA_t sector;
+        UINT found;
+        CHECK(f_lseek(&fil, start + done) == FR_OK && f_read(&fil, read + done, chunk, &count) == FR_OK && count == chunk);
+        for (uint32_t i = 0; i < chunk; i += found) {
+            CHECK(fatfs_find_sectors(&fil, start + done + i, chunk - i, &sector, &found) == FR_OK);
+            CHECK(memcmp(read + done + i, card + sector * SECTOR, found) == 0);
+        }
+    }
+    CHECK(fail_write_every || memcmp(read, bytes, size) == 0);
+    memcpy(contents[MOD] + start, read, size);
+    f_close(&fil);
 }
 
 static void finish_preload (void) {
@@ -574,6 +624,20 @@ int main (void) {
     back_to_menu();
 
     change_card(40);
+    for (int i = 0; i < 400; i++) {
+        static const uint32_t sizes[] = { 512, 2048, 32 * 1024, 128 * 1024 };
+        if (!load.active) {
+            rom_preload_start(PATHS[rand() % 2], false);
+            open_pack();
+        }
+        fail_write_every = i < 200 ? 0 : 3;
+        put_save_back(sizes[rand() % 4]);
+        check_pack();
+    }
+    fail_write_every = 0;
+    finish_preload();
+    launch(MOD, false);
+    back_to_menu();
     test_random(50000);
     fail_every = 20;
     test_random(50000);

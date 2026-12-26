@@ -63,7 +63,8 @@ static void take (const char *path, bool byte_swap, FIL *fil, uint32_t *start, u
     rom_preload_cancel();
 }
 
-static FRESULT load_part (FIL *fil, uint32_t offset, uint32_t end, void (*progress) (float progress)) {
+/** `ready` is what is loaded after this part already. */
+static FRESULT load_part (FIL *fil, uint32_t offset, uint32_t end, uint32_t ready, void (*progress) (float progress)) {
     FRESULT result = f_lseek(fil, offset);
     while (result == FR_OK && offset < end) {
         UINT size = MIN(end - offset, PROGRESS_STEP);
@@ -74,7 +75,7 @@ static FRESULT load_part (FIL *fil, uint32_t offset, uint32_t end, void (*progre
         }
         offset += size;
         if (result == FR_OK && progress) {
-            progress(offset / (float)f_size(fil));
+            progress(MIN(1.0f, (offset + ready) / (float)f_size(fil)));
         }
     }
     return result;
@@ -85,6 +86,6 @@ FRESULT rom_preload_finish (const char *path, bool byte_swap, FIL *fil, uint32_t
     take(path, byte_swap, fil, &start, &end);
     start = MIN(start, size);
     end = MIN(end, size);
-    FRESULT result = load_part(fil, 0, start, progress);
-    return result == FR_OK ? load_part(fil, end, size, progress) : result;
+    FRESULT result = load_part(fil, 0, start, end - start, progress);
+    return result == FR_OK ? load_part(fil, end, size, 0, progress) : result;
 }
