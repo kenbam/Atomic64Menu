@@ -317,12 +317,17 @@ bool menu_is_tab (menu_mode_t mode) {
  * 
  * @param boot_params Pointer to the boot parameters structure.
  */
+static uint32_t frame_start = 0;
+static int frames_without_time = 0;
+
+bool menu_frame_has_time (void) {
+    return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
     static uint32_t menu_frame_counter = 0;
-    uint32_t frame_start = 0;
-    int frames_without_images = 0;
     while (true) {
         menu_frame_counter++;
         perf_trace_poll();
@@ -332,7 +337,7 @@ void menu_run (boot_params_t *boot_params) {
 
         if (display != NULL) {
             frame_start = TICKS_READ();
-            frames_without_images++;
+            frames_without_time++;
             ui_clock_update();
             actions_update(menu);
             bool was_asleep = screensaver_is_active();
@@ -416,10 +421,9 @@ void menu_run (boot_params_t *boot_params) {
         remote_end_step("png");
         ui_components_background_poll();
         remote_end_step("background");
-        // A cover takes up to 8 ms and can wait for a frame with less to do.
-        if (TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_images > 3) {
+        if (menu_frame_has_time()) {
             ui_components_boxart_poll();
-            frames_without_images = 0;
+            frames_without_time = 0;
         }
         remote_end_step("boxart");
 

@@ -4,6 +4,7 @@
 #include "../disk_library.h"
 #include "../disk_match.h"
 #include "../disk_pairs.h"
+#include "../menu.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
 #include "../remote.h"
@@ -1910,6 +1911,9 @@ static bool page_is_for (const char *path) {
 }
 
 void view_load_rom_prepare (menu_t *menu, const char *path) {
+    if (!menu_frame_has_time()) {
+        return;
+    }
     if (page_is_for(path)) {
         continue_page(menu);
         return;
