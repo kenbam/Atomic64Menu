@@ -103,21 +103,22 @@ def megabytes(size):
     return f'{size / 1e6:.0f} MB' if size >= 1e6 else 'less than 1 MB'
 
 
-def ask(question, default):
+def ask(question):
+    """Returns None if nobody can answer."""
     if not sys.stdin.isatty():
-        return default
+        return None
     while True:
         try:
             answer = input(f'{question} (y/n) ').strip().lower()
-        except EOFError:        # Nobody can answer
-            return default
+        except EOFError:
+            return None
         if answer[:1] in ('y', 'n'):
             return answer[0] == 'y'
 
 
 def choose_card():
     cards = find_cards()
-    if len(cards) == 1 and ask(f'Is {cards[0]} your SD card?', False):
+    if len(cards) == 1 and ask(f'Is {cards[0]} your SD card?'):
         return cards[0]
     if len(cards) > 1:
         print('Drives that can be taken out: ' + ', '.join(cards))
@@ -184,15 +185,13 @@ def write_texts(card, data):
     card.save_state()
 
 
-def wants(card, name, option, question):
+def wants(card, name, option, question, default=False):
     """Remembers the answer."""
     if option:
         return option == 'yes'
     if card.state.get(name) is None:
-        if not sys.stdin.isatty():
-            return False
-        card.state[name] = ask(question, False)
-    return card.state[name]
+        card.state[name] = ask(question)
+    return default if card.state[name] is None else card.state[name]
 
 
 def download(name):
@@ -313,14 +312,6 @@ def write_manuals(card, option):
     manual_data.make(card.root, paths)
 
 
-def wants_playlists(card, option):
-    if option:
-        return option == 'yes'
-    if card.state.get('playlists') is None and sys.stdin.isatty():
-        card.state['playlists'] = ask('\nAdd some playlists, such as Couch Party Night and Hidden Gems?', True)
-    return card.state.get('playlists', True)
-
-
 def fit(card, pack, pictures, roms):
     """Leaves out pictures if the card is nearly full. Returns the pictures and what to say."""
     needed = card.needed([len(pack)]) + 1_000_000
@@ -429,7 +420,7 @@ def set_up(card, options):
 
     menu = find_menu(options.menu)
     source = choose_pictures(card, options.pictures) if library.roms else None
-    playlists = wants_playlists(card, options.playlists)
+    playlists = wants(card, 'playlists', options.playlists, '\nAdd some playlists, such as Couch Party Night and Hidden Gems?', True)
     pictures, note = fit(card, pack, find_pictures(source, library.roms, known), library.roms)
     if note:
         print(note)
