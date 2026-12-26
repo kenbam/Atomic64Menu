@@ -41,7 +41,7 @@
 # The IPL3 leaves a copy of itself behind the vectors. Some games check a word of it. When it changed
 # they stop or break something. The code is placed around these words, and copy_code skips them.
 .macro ipl3_word address, start, start_address
-    .org \start + (\address - \start_address)
+    .org \start + (\address - \start_address), 0xFF     # what fills a gap is KEPT as well
     .word KEPT
 .endm
 
