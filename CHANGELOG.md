@@ -38,5 +38,5 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Up to 60 fps.
 
 - **Setting up a card**
-	- `setup_card.py` prepares a card on Windows, macOS or Linux. It copies the menu, texts for more than 600 games, playlists, and box art if you want it. After you add games, run it again. It leaves alone what you changed.
+	- `setup_card.py` prepares a card on Windows, macOS or Linux. It copies the menu, texts for about 400 games, playlists, and box art if you want it. After you add games, run it again. It leaves alone what you changed.
 	- Your own texts go in `menu/my-texts`, and win.
