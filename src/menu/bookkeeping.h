@@ -33,6 +33,7 @@ typedef struct {
 typedef struct {
     bookkeeping_item_t history_items[HISTORY_COUNT]; /**< History items */
     bookkeeping_item_t favorite_items[FAVORITES_COUNT]; /**< Favorite items */
+    uint32_t favorite_changes; /**< Counts the changes of the favorites since the start */
 } bookkeeping_t;
 
 /**
