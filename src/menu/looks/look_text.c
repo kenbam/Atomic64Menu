@@ -11,8 +11,9 @@
 #include "look_draw.h"
 #include "utils/utils.h"
 
-#define SETS            (48)
-#define WAYS            (4)
+#define ENTRIES         (256)
+#define TRIES           (24)        // Places where a text can be. A screen has up to 100 texts.
+#define FREE_PER_FRAME  (4)
 #define KEEP_FRAMES     (120)
 #define TEXT_MAX        (400)
 #define LINE_MAX        (1200)      // libdragon stops at 2048 pixels
@@ -26,20 +27,16 @@ typedef struct {
     bool is_cut;
 } entry_t_;
 
-static entry_t_ entries[SETS][WAYS];
+static entry_t_ entries[ENTRIES];
 static uint32_t frame = 1;
 
 void look_text_free (bool all) {
     frame++;
-    // Some of the sets in each frame
-    int first = all ? 0 : frame % SETS, last = all ? SETS - 1 : first;
-    for (int i = first; i <= last; i++) {
-        for (int j = 0; j < WAYS; j++) {
-            entry_t_ *it = &entries[i][j];
-            if (it->text && (all || frame - it->used > KEEP_FRAMES)) {
-                rdpq_paragraph_free(it->text);
-                *it = (entry_t_) { 0 };
-            }
+    for (int i = 0; i < (all ? ENTRIES : FREE_PER_FRAME); i++) {
+        entry_t_ *it = &entries[((all ? 0 : frame * FREE_PER_FRAME) + i) % ENTRIES];
+        if (it->text && (all || frame - it->used > KEEP_FRAMES)) {
+            rdpq_paragraph_free(it->text);
+            *it = (entry_t_) { 0 };
         }
     }
 }
@@ -103,19 +100,20 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
 static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text) {
     char changed[TEXT_MAX];
     uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (type->align * 7) + type->upper);
-    entry_t_ *set = entries[(key ^ (key >> 16)) % SETS], *oldest = &set[0];
-    for (int i = 0; i < WAYS; i++) {
-        if (set[i].text && set[i].key == key) {
-            set[i].used = frame;
-            return &set[i];
+    entry_t_ *oldest = NULL;
+    for (int i = 0; i < TRIES; i++) {
+        entry_t_ *it = &entries[(((key * 0x9E3779B1) >> 16) + i) % ENTRIES];
+        if (it->text && it->key == key) {
+            it->used = frame;
+            return it;
         }
-        if (!set[i].text || (oldest->text && set[i].used < oldest->used)) {
-            oldest = &set[i];
+        if (!oldest || (oldest->text && (!it->text || it->used < oldest->used))) {
+            oldest = it;
         }
     }
     if (oldest->text) {
         if (oldest->used == frame) {
-            return NULL;        // All four are in this frame. The caller leaves it for the next one.
+            return NULL;        // All of them are in this frame.
         }
         rdpq_paragraph_free(oldest->text);
     }
