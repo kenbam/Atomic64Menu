@@ -23,12 +23,14 @@
 #include "constants.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "utils/memory.h"
 
 #define OLD_BOXART_DIRECTORY    "menu/boxart"
 #define HOMEBREW_DIRECTORY      "homebrew"
 #define NATIVE_SIDECAR          ".nimg"
 
 #define IMAGE_CACHE_SIZE        (8)
+#define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
 #define DIRECTORY_CACHE_SIZE    (32)
 #define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
@@ -109,7 +111,27 @@ static surface_t *image_cache_get (const char *path) {
     return NULL;
 }
 
+bool ui_components_boxart_forget_oldest (void) {
+    cached_image_t *oldest = NULL;
+    for (int i = 0; i < IMAGE_CACHE_SIZE; i++) {
+        if (image_cache[i].path && (!oldest || image_cache[i].last_used < oldest->last_used)) {
+            oldest = &image_cache[i];
+        }
+    }
+    if (!oldest) {
+        return false;
+    }
+    free(oldest->path);
+    image_release(oldest->image);
+    *oldest = (cached_image_t) { 0 };
+    return true;
+}
+
 static void image_cache_put (const char *path, surface_t *image) {
+    if (!memory_is_free(CACHE_FREE_BYTES)) {
+        ui_components_boxart_forget_oldest();
+        return;
+    }
     cached_image_t *slot = &image_cache[0];
     for (int i = 0; i < IMAGE_CACHE_SIZE; i++) {
         if (!image_cache[i].path) {
