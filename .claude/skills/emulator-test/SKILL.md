@@ -80,6 +80,11 @@ behind the exception vectors, without cheats and with one that changes nothing. 
 loses its 3D when a word is wrong. If a game stops or looks broken with any cheat, search its code for reads from 0x130 to 0x300
 and add the word to `src/boot/ipl3_words.h`.
 
+`RIG_LOW_READS=1` logs which words below 0x400 a game reads, one `LOWREAD` line for each place in its code. The test turns it on
+and reports every word below 0x320 that a game reads and that is different with a cheat. A game that starts with cheats is 27 frames earlier,
+because the IPL3 doesn't initialize the memory. The test lines both runs up. Skipping the drawing (`draw 0`) changes what a game
+shows if it copies its screen, as Yoshi's Story and Banjo-Kazooie do.
+
 The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
 a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
 
