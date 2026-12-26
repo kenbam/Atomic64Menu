@@ -19,7 +19,7 @@ import threading
 import time
 
 DEPLOYER = os.environ.get("SC64_DEPLOYER", "sc64deployer")
-SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|xception|ssert|rror|creenshot")
+SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|PAD |xception|ssert|rror|creenshot")
 STEPS_AT_ONCE = 100
 MARK_OFFSET = 0x3FFFF0      # As in sector_cache.c
 
