@@ -73,7 +73,7 @@ it with the boot code of the menu and a list of codes. The game reports what it 
     python3 check.py console *.z64  # needs SC64_DEPLOYER and CONSOLE_POWER, see the console-test skill
 
 The IPL3 belongs to Nintendo, so don't share these ROMs. `all_codes` has one code of each kind. `late_vectors` writes its exception vectors like games that load that
-code later. That one still hangs on a console. `clear_memory` clears the memory that the cheats are in, and `no_cheats` shows that the codes make the difference. Start each three times.
+code later. `clear_memory` clears the memory that the cheats are in, and `no_cheats` shows that the codes make the difference. Start each three times.
 In an emulator, `run.sh` prints the same as `PAGE` lines, and `check.py log NAME events.log` compares them.
 
 To find where a start stops, write a number to 0x133FE000 after each step, also in `cheat_engine.S`, and read it with `sc64deployer dump 0x033FE000 32 marks.bin`.

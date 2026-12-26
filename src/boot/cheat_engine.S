@@ -35,6 +35,7 @@
 #define SPARE_SUM               (ADJUST + 20)
 #define SAVED                   0x274
 #define STUB_CODE               (CHEAT_STUB + 24)
+#define EARLY_JUMP              0x15C
 #define KEPT                    0xFFFFFFFF
 #define JUMP(address)           (0x08000000 | (((address) & 0x0FFFFFFF) >> 2))
 
@@ -295,10 +296,10 @@ restore_done:
     lw $t1, (SAVED + 4)($k0)
     beqz $k1, stub_run
     lw $t2, (SAVED + 8)($k0)
+    mtc0 $zero, C0_WATCH_LO     # before the store to the vector, see cheat_early
     li $k1, JUMP(CHEAT_MOVED_VECTOR)
-    sw $k1, VECTOR($k0)
     b leave_to_game
-    cache HIT_WRITE_BACK_D, VECTOR($k0)
+    nop
 
     # Yoshi's Story, Cruis'n World
     ipl3_word 0x800002B8, cheat_stub, CHEAT_STUB
@@ -319,7 +320,8 @@ restore_word:
     ipl3_word 0x800002E8, cheat_stub, CHEAT_STUB
 
 leave_to_game:
-    cache HIT_INVALIDATE_I, VECTOR($k0)
+    sw $k1, VECTOR($k0)
+    sync_line VECTOR, $k0
     j CHEAT_MOVED_VECTOR
     nop
 
@@ -334,32 +336,34 @@ cheat_stub_end:
 cheat_early:
     mfc0 $k0, C0_CAUSE
     andi $k0, $k0, CAUSE_EXC_MASK
-    bnez $k0, 1f
+    beqz $k0, early_timer
+    lui $k1, 0x8000
+
+    # A store to the watched address while the watch is on would raise it again after the eret
+    mtc0 $zero, C0_WATCH_LO
+    mfc0 $k0, C0_STATUS
+    ori $k0, $k0, STATUS_IE_IM7
+    xori $k0, $k0, STATUS_IE_IM7
+    mtc0 $k0, C0_STATUS
+    mtc0 $zero, C0_COMPARE
+    lw $k0, EARLY_JUMP($k1)
+    sw $k0, VECTOR($k1)
+    sync_line VECTOR, $k1
+    li $k0, WATCH_VECTOR
+.org cheat_early + (EARLY_JUMP - (CHEAT_EARLY & 0xFFFF))
+    j STUB_CODE
+    mtc0 $k0, C0_WATCH_LO
+
+    # Yoshi's Story, Cruis'n World
+    ipl3_word 0x80000164, cheat_early, CHEAT_EARLY
+
+early_timer:
     mfc0 $k0, C0_COUNT
     addiu $k0, $k0, WATCH_TIMER_PERIOD
     mtc0 $k0, C0_COMPARE
     li $k0, WATCH_VECTOR
     mtc0 $k0, C0_WATCH_LO
     eret
-1:
-    mfc0 $k0, C0_STATUS
-    ori $k0, $k0, STATUS_IE_IM7
-    xori $k0, $k0, STATUS_IE_IM7
-    mtc0 $k0, C0_STATUS
-    mtc0 $zero, C0_COMPARE
-    lui $k1, 0x8000
-    b early_done
-    lui $k0, JUMP(STUB_CODE) >> 16
-
-    # Yoshi's Story, Cruis'n World
-    ipl3_word 0x80000164, cheat_early, CHEAT_EARLY
-
-early_done:
-    ori $k0, $k0, JUMP(STUB_CODE) & 0xFFFF
-    sw $k0, VECTOR($k1)
-    sync_line VECTOR, $k1
-    j STUB_CODE
-    nop
 cheat_early_end:
 .org cheat_early + (CHEAT_VECTOR - CHEAT_EARLY)
 
