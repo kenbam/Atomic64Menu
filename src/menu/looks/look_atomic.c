@@ -26,7 +26,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define STRIPS          (DISPLAY_WIDTH / STRIP)
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
 #define CHUNK_LINES     (32)            // On the screen. The picture has half of them.
-#define MELT_STIFFNESS  (30.0f)         // About a second, soft at both ends
+#define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
 #define MELT_WAIT       (0.12f)         // Until the color follows a single step
 #define MELT_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
 #define BUSY            (0.80f)
@@ -62,7 +62,8 @@ static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
 
 static struct {
     color_t color, to, wanted;
-    look_hue_t at, speed;     // Of the color
+    look_hue_t at, speed;       // Of the color
+    look_hue_t lead, lead_speed;
     bool melts;
     float wanted_for, wait;     // Seconds
     float shine;                // Where it is, and how long until the next one if negative
@@ -303,6 +304,14 @@ static bool is_same (color_t a, color_t b) {
     return color_to_packed32(a) == color_to_packed32(b);
 }
 
+static void follow (float *at, float *speed, float target) {
+    for (float time = look_dt; time > 0.0f; time -= 0.01f) {
+        float dt = fminf(time, 0.01f);
+        *speed += (((target - *at) * MELT_RATE * MELT_RATE) - (*speed * 2.0f * MELT_RATE)) * dt;
+        *at += *speed * dt;
+    }
+}
+
 /** A step to the color of the game. A new one in between only bends the way. */
 static void melt (void) {
     if (!is_same(shell.wanted, shell.to) && shell.wanted_for > shell.wait) {
@@ -311,27 +320,24 @@ static void melt (void) {
     }
     // While one goes through the games it waits, because then the whole list moves too.
     if (!shell.melts || (shell.wait == MELT_WAIT_BUSY && shell.wanted_for < shell.wait)) {
-        shell.speed = (look_hue_t) { 0 };
+        shell.lead = shell.at;
+        shell.speed = shell.lead_speed = (look_hue_t) { 0 };
         return;
     }
     if (shell.at.chroma < 0.04f) {
-        shell.at.hue = look_hue_from(shell.to).hue;
+        shell.at.hue = shell.lead.hue = look_hue_from(shell.to).hue;
     }
+    // The color follows one that follows the wanted one, which makes it soft at both ends.
     const look_hue_t to = look_hue_near(look_hue_from(shell.to), shell.at);
-    float *at[] = { &shell.at.lightness, &shell.at.chroma, &shell.at.hue };
-    float *speed[] = { &shell.speed.lightness, &shell.speed.chroma, &shell.speed.hue };
-    const float target[] = { to.lightness, to.chroma, to.hue }, damping = 2.0f * sqrtf(MELT_STIFFNESS);
-    float left = 0.0f;
-    for (int i = 0; i < 3; i++) {
-        for (float time = look_dt; time > 0.0f; time -= 0.01f) {
-            float dt = fminf(time, 0.01f);
-            *speed[i] += (((target[i] - *at[i]) * MELT_STIFFNESS) - (*speed[i] * damping)) * dt;
-            *at[i] += *speed[i] * dt;
-        }
-        left = fmaxf(left, fabsf(target[i] - *at[i]) * (i == 2 ? to.chroma : 1.0f));
-    }
+    follow(&shell.lead.lightness, &shell.lead_speed.lightness, to.lightness);
+    follow(&shell.lead.chroma, &shell.lead_speed.chroma, to.chroma);
+    follow(&shell.lead.hue, &shell.lead_speed.hue, to.hue);
+    follow(&shell.at.lightness, &shell.speed.lightness, shell.lead.lightness);
+    follow(&shell.at.chroma, &shell.speed.chroma, shell.lead.chroma);
+    follow(&shell.at.hue, &shell.speed.hue, shell.lead.hue);
     shell.color = look_hue_to_color(shell.at);
-    if (left < 0.004f) {
+    float left = fabsf(to.lightness - shell.at.lightness) + fabsf(to.chroma - shell.at.chroma) + (fabsf(to.hue - shell.at.hue) * to.chroma);
+    if (left < 0.006f) {
         shell.color = shell.to;
         shell.at = to;
         shell.melts = false;
