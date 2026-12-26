@@ -8,6 +8,8 @@ with the code, with file and line, and the input or timing that triggers them.
 
 - **Memory.** The heap is about 7 MB with an Expansion Pak and 3 MB without. Check every large
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
+  Free memory is in many pieces: a small allocation that stays between large ones keeps them apart. Names of a list go in `name_blocks.h`,
+  and nothing on the screen may depend on one large piece without a way that needs only small ones.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
