@@ -38,8 +38,9 @@ GAMES = [{'codes': {'NKTE': {}, 'NKTJ': {'year': 1997}}, **KART},
 CHEATS = '[00000000-00000001-C:45]\nName=Kart (U)\n\n$Infinite\\Lives\n8033B21D 0064\n'
 
 
-def rom(code, number=1, order='z64', title=b'A GAME'):
+def rom(code, number=1, order='z64', title=b'A GAME', built=''):
     data = bytearray(4096)
+    data[0x800:0x800 + len(built)] = built.encode()
     data[:4], data[0x10:0x18] = b'\x80\x37\x12\x40', number.to_bytes(8, 'big')
     data[0x20:0x34], data[0x3B:0x3F] = title.ljust(20), code.encode()
     if order == 'v64':
@@ -78,9 +79,11 @@ class Test:
         write(f'{root}/games.json', write_json(GAMES).encode())
         load = setup_card.game_data.Games
         setup_card.game_data.Games = lambda: load(f'{root}/games.json', '')
+        find_menu = setup_card.find_menu        # Without --menu it is the one next to the tool
+        setup_card.find_menu = lambda option: find_menu(option or self.menu)
 
     def run(self, *options, result=0):
-        sys.argv = ['setup_card.py', self.card, '--folder', '--menu', self.menu, *options]
+        sys.argv = ['setup_card.py', self.card, '--folder', *options]
         output = io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             assert setup_card.main() == result, output.getvalue()
@@ -169,32 +172,101 @@ def test_second_run(test):
     os.remove(test.path('menu/setup.json'))
     assert 'texts.pack' not in test.run() and read(test.path('menu/texts.pack')) == ours
 
-    # Another menu is kept once, a newer one replaces ours.
-    write(test.path('sc64menu.n64'), rom('NOLD', 8, title=b'OTHER'))
+
+def test_other_menus(test):
+    """No menu is replaced without a copy, and a newer one or one of unknown age only if the user says so."""
+    def menu(day, number=1):
+        return rom('NMEN', number, title=b'The menu', built=f'Menu build 2026-12-{day} 10:00:00 +00:00\n')
+    test.clear()
+    write(test.menu, menu(20))
+    # Menus of somebody else, each with its own copy. The same one again needs no second copy.
+    first, second = (rom('NOLD', number, title=b'OTHER') for number in (8, 9))
+    for there, name in ((first, 'sc64menu-before.n64'), (second, 'sc64menu-before-2.n64'), (first, 'sc64menu-before.n64')):
+        write(test.path('sc64menu.n64'), there)
+        assert f'now menu/{name}' in test.run() and read(test.path(f'menu/{name}')) == there and read(test.path('sc64menu.n64')) == menu(20)
+    assert not os.path.exists(test.path('menu/sc64menu-before-3.n64'))
+
+    # A newer release that was copied by hand, with its texts
+    texts = text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Newer.'}}, text_pack.FROM_SETUP)
+    before = all_files(test.path('menu'))
+    write(test.path('sc64menu.n64'), menu(21))
+    write(test.path('menu/texts.pack'), texts)
+    text = test.run()
+    assert 'is newer' in text and '--menu' in text and read(test.path('sc64menu.n64')) == menu(21) and read(test.path('menu/texts.pack')) == texts
+    # The same after the newer tool wrote it
+    write(test.menu, menu(21))
     test.run()
-    assert read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
-    # Of a second one the first stays, and the user hears about it.
-    write(test.path('sc64menu.n64'), rom('NOLD', 9, title=b'OTHER'))
-    assert 'which is gone' in test.run() and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
-    write(test.menu, rom('NMEN', 10))
+    write(test.menu, menu(20))
+    assert 'is newer' in test.run() and read(test.path('sc64menu.n64')) == menu(21)
+    assert all_files(test.path('menu')).keys() == before.keys()
+    test.run('--menu', test.menu)
+    assert read(test.path('sc64menu.n64')) == menu(20)
+    # An older one that was copied by hand is updated, and a damaged one is made new. Both leave a copy.
+    for number, there in enumerate((menu(19), menu(20, 2)), 3):
+        write(test.path('sc64menu.n64'), there)
+        test.run()
+        assert read(test.path('sc64menu.n64')) == menu(20) and read(test.path(f'menu/sc64menu-before-{number}.n64')) == there
+    # Without a date nobody knows
+    unknown = rom('NMEN', 3, title=b'The menu')
+    write(test.path('sc64menu.n64'), unknown)
+    assert 'so it stays' in test.run() and read(test.path('sc64menu.n64')) == unknown
+    test.run('--menu', test.menu)
+    assert read(test.path('sc64menu.n64')) == menu(20) and read(test.path('menu/sc64menu-before-5.n64')) == unknown
+    write(test.menu, rom('NMEN', 9))
+    test.clear()
+
+
+def test_files_that_cannot_be_read(test):
+    """A menu or texts that are there and can't be read are not taken for missing ones."""
+    test.clear()
     test.run()
-    assert read(test.path('sc64menu.n64')) == rom('NMEN', 10) and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
+    real = open
+    for name in ('sc64menu.n64', 'menu/texts.pack'):
+        before = all_files(test.card)
+
+        def broken_open(path, *options, name=os.path.basename(name), **more):
+            if os.path.basename(str(path)) == name and str(path).startswith(test.card):
+                raise OSError(5, 'Input/output error')
+            return real(path, *options, **more)
+        card_module.open = broken_open
+        text = test.run(result=1)
+        del card_module.open
+        assert f"{name} is on the card and can't be read" in text and all_files(test.card) == before, text
+    test.clear()
+
+
+def test_files_with_other_options(test):
+    """Small covers and a list that somebody made with other options are still there after they are made new."""
+    test.clear()
+    write(test.path('kart.z64'), rom('NKTE'))
+    test.run('--pictures', test.pictures)
+    good = all_files(test.card)
+    for name, copy in (('menu/library.idx', 'menu/library-before.idx'), ('menu/covers.pack', 'menu/covers-before.pack')):
+        write(test.path(name), b'Other options')
+        text = test.run('--pictures', test.pictures)
+        assert copy in text and read(test.path(copy)) == b'Other options' and read(test.path(name)) == good[name]
+        assert copy not in test.run('--pictures', test.pictures)
+    test.clear()
 
 
 def test_damaged_files(test):
-    """A file of this tool that the card damaged is made new, and never replaces the menu that was there first."""
+    """A file of this tool that the card damaged is made new. Of those that somebody else could have changed, a copy stays."""
     test.run('--pictures', test.pictures)
+    os.remove(test.path('menu/library-before.idx'))         # From the run without setup.json
     good = all_files(test.card)
-    os.remove(test.path('menu/sc64menu-before.n64'))        # The damaged one doesn't take its place either
-    good.pop('menu/sc64menu-before.n64')
-    for name in ('sc64menu.n64', 'menu/library.idx', 'menu/covers.pack', 'menu/texts.pack'):
-        write(test.path(name), good[name][:100] + bytes([good[name][100] ^ 1]) + good[name][101:])
+    copies = {'menu/library.idx': 'menu/library-before.idx', 'menu/covers.pack': 'menu/covers-before.pack', 'menu/texts.pack': None}
+    for name, copy in copies.items():
+        damaged = good[name][:100] + bytes([good[name][100] ^ 1]) + good[name][101:]
+        write(test.path(name), damaged)
         text = test.run('--pictures', test.pictures)
-        assert all_files(test.card) == good, (name, text)
-        assert ('damaged or changed' in text) == (name == 'sc64menu.n64'), text
+        now, expected = all_files(test.card), {**good, copy: damaged} if copy else good
+        assert now == expected, (name, [name for name in now.keys() | expected.keys() if now.get(name) != expected.get(name)])
+        if copy:
+            os.remove(test.path(copy))
     # A pixel of a cover, which the next run would take over
     write(test.path('menu/covers.pack'), good['menu/covers.pack'][:-600] + b'?' + good['menu/covers.pack'][-599:])
     test.run('--pictures', test.pictures)
+    os.remove(test.path('menu/covers-before.pack'))
     assert all_files(test.card) == good
 
     # Whether the user changed a playlist or the card did, nobody knows. So it is named, and can be had again.
@@ -215,7 +287,7 @@ def test_menu_that_was_there(test):
     test.clear()
     write(test.path('sc64menu.n64'), read(test.menu))
     assert 'is up to date' in test.run()
-    write(test.menu, rom('NMEN', 11))
+    write(test.menu, rom('NMEN', 11, built='Menu build 2026-12-20 10:00:00'))
     assert 'is updated' in test.run() and not os.path.exists(test.path('menu/sc64menu-before.n64'))
     test.clear()
 
@@ -542,6 +614,13 @@ def test_emulators(test):
     assert 'Press-F.z64 in menu/emulators is not from this tool and stays' in text
     shutil.rmtree(server)
     assert 'could not' not in test.run('--emulators', 'yes')        # Nothing is downloaded again
+    write(test.path('menu/emulators/credits.txt'), b'My notes')
+    os.remove(test.path('menu/emulators/neon64bu.rom'))
+    text = test.run('--emulators', 'yes')
+    assert on_card()['credits.txt'] == b'My notes' and on_card()['neon64bu.rom'] == ours['neon64bu.rom'] and 'menu/emulators/credits.txt' in text
+    os.remove(test.path('menu/emulators/sodium64.z64'))
+    os.mkdir(test.path('menu/emulators/sodium64.z64'))      # Can't be read
+    assert "can't be read" in test.run('--emulators', 'yes', result=1)
     test.clear()
 
 
@@ -620,6 +699,9 @@ def main():
         test_emulators(test)
         test_manuals(test)
         test_menu_that_was_there(test)
+        test_other_menus(test)
+        test_files_that_cannot_be_read(test)
+        test_files_with_other_options(test)
         test_damaged_pictures(test)
         test_unreadable_files(test)
         test_names(test)

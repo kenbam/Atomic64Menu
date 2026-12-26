@@ -13,7 +13,6 @@ import errno
 import os
 import re
 import sys
-import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -35,7 +34,8 @@ from project import HOME_PAGE                                                   
 
 TEXTS_FILE = 'menu/texts.pack'
 BOXES_FILE = 'menu/boxes.pack'
-MENU_FILE, OLD_MENU_FILE = 'sc64menu.n64', 'menu/sc64menu-before.n64'
+MENU_FILE = 'sc64menu.n64'
+BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
 TITLE = slice(0x20, 0x34)        # In the header of a ROM
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
@@ -154,34 +154,63 @@ def find_menu(option):
     return None
 
 
-def write_menu(card, data):
-    """Keeps the first menu of somebody else that was there."""
-    old = b''
-    with contextlib.suppress(OSError):
-        with open(card.path(MENU_FILE), 'rb') as f:
-            old = f.read()
-    is_ours = old == data or zlib.crc32(old) == card.files.get(MENU_FILE)
-    is_damaged = not is_ours and MENU_FILE in card.files and old[TITLE] == data[TITLE]
-    is_foreign = bool(old) and not is_ours and not is_damaged
-    keep = is_foreign and not os.path.exists(card.path(OLD_MENU_FILE))
-    if keep:
-        card.put(OLD_MENU_FILE, old)
+def build_date(rom):
+    """When a menu was built, to compare as text, or '' if it doesn't say."""
+    found = BUILD.search(rom)
+    return found[1].decode() if found else ''
+
+
+def keep_menu(card, data):
+    """Returns the name of the copy. No other copy is replaced."""
+    count = 1
+    while True:
+        name = f'menu/sc64menu-before{f"-{count}" if count > 1 else ""}.n64'
+        there = card.read(name)
+        if there is None:
+            card.put(name, data)
+        if there in (None, data):
+            return name
+        count += 1
+
+
+def write_menu(card, data, is_chosen):
+    """Only a menu that the user chose replaces a newer one, or one that doesn't say how old it is.
+    Returns whether the one on the card is newer, and what to say."""
+    old = card.read(MENU_FILE)
+    is_ours = old is not None and (old == data or card.is_ours(MENU_FILE, old))
+    if old is not None and old != data and not is_chosen and (is_ours or old[TITLE] == data[TITLE]):
+        there, here = build_date(old), build_date(data)
+        if there > here:
+            return True, f'on the card is newer than the one of this tool, so it stays. To go back to the older one, add --menu {MENU_FILE}'
+        if not there and not is_ours:
+            return False, f'on the card is damaged or from somewhere else, so it stays. To replace it, add --menu {MENU_FILE}'
+    copy = keep_menu(card, old) if old and not is_ours else None
     result = card.write(MENU_FILE, data, generated=True)
-    if is_foreign:
-        return f'replaces another one, which is now {OLD_MENU_FILE}' if keep else \
-            f'replaces another one, which is gone. {OLD_MENU_FILE} is still the first one that was there'
-    if is_damaged:
-        return 'was damaged or changed and is made new'
-    return {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
+    card.save_state()
+    return False, f'replaces another one, which is now {copy}' if copy else \
+        {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
-def is_strange_pack(card, path):
+def write_made_new(card, relative, data):
+    """Files that are made from what is on the card. If somebody made one with other options, a copy of it stays."""
+    try:
+        old = card.read(relative)
+    except CardError:
+        print(f'{relative} can\'t be read. It is made new.')
+        old = None
+    if old is not None and old != data and not card.is_ours(relative, old):
+        copy = '-before'.join(os.path.splitext(relative))
+        card.put(copy, old)
+        print(f'{relative} was changed or is not from this tool. It is made new, and the old one is now {copy}.')
+    card.write(relative, data, generated=True)
+    card.save_state()
+
+
+def is_strange_pack(card, data):
     """Somebody else packed these texts, and the menu can read them."""
     try:
-        with open(path, 'rb') as f:
-            data = f.read()
         text_pack.read_pack(data)
-    except (OSError, ValueError):
+    except ValueError:
         print(f'{TEXTS_FILE} is damaged or from an older version. It is made new.')
         card.files.pop(TEXTS_FILE, None)
         return False
@@ -189,8 +218,8 @@ def is_strange_pack(card, path):
 
 
 def write_texts(card, data):
-    path = card.path(TEXTS_FILE)
-    if os.path.exists(path) and is_strange_pack(card, path):
+    old = card.read(TEXTS_FILE)
+    if old is not None and is_strange_pack(card, old):
         print(f'{TEXTS_FILE} is not from this tool, so it stays. For the texts of this tool, delete it and run this again.')
         return
     card.write(TEXTS_FILE, data, generated=True)
@@ -320,7 +349,7 @@ def write_emulators(card, emulated, option):
             end_line()
         for name in new:
             card.write(paths[name], files[name], generated=True)
-        card.write(f'{emulator_data.FOLDER}/{emulator_data.CREDITS}', files[emulator_data.CREDITS], generated=True)
+        card.write(f'{emulator_data.FOLDER}/{emulator_data.CREDITS}', files[emulator_data.CREDITS])
     own = [name for name, what in there.items() if what == 'own']
     if own and option:
         print(f'{", ".join(own)} in {emulator_data.FOLDER} {"is" if len(own) == 1 else "are"} not from this tool and '
@@ -408,10 +437,10 @@ def write_covers(card):
     Returns the games without a cover, and the pictures that can't be read."""
     reader = Card([card.root])
     remembered, old = card.state.get('covers', {}), {}
-    with contextlib.suppress(OSError):
-        if card.read_checksum(card.path('menu/covers.pack')) == card.files.get('menu/covers.pack'):
-            with open(card.path('menu/covers.pack'), 'rb') as f:
-                old = read_pack(f.read())
+    with contextlib.suppress(CardError):
+        data = card.read('menu/covers.pack')
+        if data and card.is_ours('menu/covers.pack', data):
+            old = read_pack(data)
 
     wanted, checksums = {}, {}
     load, reader.load = reader.load, lambda relative: relative if reader.find(relative) else None
@@ -445,7 +474,7 @@ def write_covers(card):
 
     pack = {value: covers[relative] for value, relative in found.items() if covers[relative]}
     card.state['covers'] = {relative: (checksums[relative], f'{wanted[relative][0]:x}') for relative in wanted if covers[relative]}
-    card.write('menu/covers.pack', write_pack(pack), generated=True)
+    write_made_new(card, 'menu/covers.pack', write_pack(pack))
     return missing, [relative for relative in wanted if not covers[relative]]
 
 
@@ -492,13 +521,15 @@ def set_up(card, options):
         print(note)
 
     print()
+    is_newer = False
     if menu:
-        result = write_menu(card, menu)
+        is_newer, result = write_menu(card, menu, options.menu)
         if not card.dry_run:
             print(f'The menu {result}.')
     elif not os.path.exists(card.path(MENU_FILE)):
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
-    write_texts(card, pack)
+    if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
+        write_texts(card, pack)
     write_pictures(card, pictures)
     if source and options.pictures in (None, 'yes') or options.boxes:
         write_boxes(card, options.boxes)
@@ -520,7 +551,7 @@ def set_up(card, options):
             index = write_index(*build(card.root, []))
         except ValueError as error:
             raise CardError(str(error)) from error
-        card.write('menu/library.idx', index, generated=True)
+        write_made_new(card, 'menu/library.idx', index)
         if options.manuals not in (None, 'no'):
             try:
                 write_manuals(card, options.manuals)

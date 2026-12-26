@@ -76,6 +76,8 @@ def main():
             if isinstance(content, str):
                 with open(content, 'rb') as f:
                     content = f.read()
+                if b'\0' not in content:       # The line endings depend on the clone
+                    content = content.replace(b'\r\n', b'\n')
             entry = zipfile.ZipInfo(name, DATE)
             entry.compress_type, entry.external_attr = zipfile.ZIP_DEFLATED, 0o100644 << 16
             target.writestr(entry, content)

@@ -275,10 +275,14 @@ static bool is_gone(void *arg, int index) {
 
 static void get_row(void *arg, int index, list_row_t *row);
 
+static int get_grid_game(void *arg, int index) {
+    return games[index].game;
+}
+
 static browser_grid_list_t get_grid(menu_t *menu) {
     return (browser_grid_list_t) {
         .id = games, .count = game_count, .selected = selected,
-        .get_row = get_row, .get_path = get_grid_path, .is_gone = is_gone, .arg = menu,
+        .get_row = get_row, .get_path = get_grid_path, .is_gone = is_gone, .get_game = get_grid_game, .arg = menu,
     };
 }
 
@@ -386,9 +390,7 @@ static void draw(menu_t *menu, surface_t *display) {
 
     canvas_begin(display);
     bool is_grid = game_count > 0 && list_view_is_grid(menu);
-    if (!is_grid) {
-        look_begin_screen(LOOK_LIST);
-    }
+    look_begin_screen(is_grid ? LOOK_GRID : LOOK_LIST);
     ui_components_background_draw();
     ui_components_tabs_common_draw(1 + tab);
     ui_components_layout_draw_tabbed();

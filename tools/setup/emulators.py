@@ -20,11 +20,10 @@ def size():
 
 def state(card, name):
     """What is on the card: 'missing', 'newest', 'older' is another version of ours, 'own' is from the user."""
-    path = card.path(f'{FOLDER}/{name}')
-    if not os.path.exists(path):
+    data = card.read(f'{FOLDER}/{name}')
+    if data is None:
         return 'missing'
-    with open(path, 'rb') as f:
-        digest = hashlib.sha256(f.read()).hexdigest()
+    digest = hashlib.sha256(data).hexdigest()
     versions = DOWNLOAD['versions'][name]
     return 'newest' if digest == versions[0] else 'older' if digest in versions else 'own'
 

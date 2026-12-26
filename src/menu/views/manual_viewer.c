@@ -34,7 +34,6 @@
 #define BLOCK_PITCH         (MANUAL_BLOCK / 2)      // Bytes per line of a block in the texture memory
 #define OLD_COLUMNS         (120)       // With a neighbor pixel for scaling, 16 lines of these fill the texture memory
 #define OLD_LINES           (15)
-#define BANDS_ON_SCREEN_MAX (40)
 
 typedef enum { ZOOM_SHEET, ZOOM_PAGE, ZOOM_LARGE } zoom_t;
 
@@ -358,7 +357,7 @@ typedef struct {
     int picture_width, picture_height, band_height;
     bool old;
     int first_band;
-    void *bands[BANDS_ON_SCREEN_MAX];
+    void *bands[MANUAL_BANDS_MAX];
     uint32_t serials;       // The same memory can get other pixels
 } drawing_t;
 
@@ -417,7 +416,7 @@ static void draw_strips (const drawing_t *it) {
 static void draw_old (const drawing_t *it, bool scaled) {
     const view_t *view = &it->view;
     float x_end = view->x + view->width, y_end = view->y + view->height;
-    for (int i = 0; i < BANDS_ON_SCREEN_MAX && (it->first_band + i) * it->band_height < y_end; i++) {
+    for (int i = 0; i < MANUAL_BANDS_MAX && (it->first_band + i) * it->band_height < y_end; i++) {
         if (!it->bands[i]) {
             continue;
         }
@@ -474,7 +473,7 @@ static void draw_page (void) {
     drawing.picture_height = picture->height;
     drawing.band_height = manual_cache_band_height(picture);
     drawing.first_band = (int)shown.y / drawing.band_height;
-    for (int i = 0; i < BANDS_ON_SCREEN_MAX; i++) {
+    for (int i = 0; i < MANUAL_BANDS_MAX; i++) {
         uint32_t serial = 0;
         if ((drawing.first_band + i) * drawing.band_height < shown.y + shown.height) {
             drawing.bands[i] = manual_cache_get(shown.sheet, shown.part, drawing.first_band + i, &serial);

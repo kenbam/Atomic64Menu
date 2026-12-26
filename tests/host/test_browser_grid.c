@@ -148,6 +148,11 @@ void sound_play_effect(sound_effect_t effect) { }
 bool memory_is_free(size_t size) { return true; }
 uint32_t ui_clock_ticks(void) { return ticks; }
 bool game_type_is_disk(const char *path) { return false; }
+bool look_is_screen(look_screen_t screen) { return false; }
+bool look_draws_whole_grid(void) { return false; }
+component_rect_t look_get_grid_place(int column, int row, int width, int height, int grow) { return (component_rect_t) { 0 }; }
+void look_draw_grid_tile(const look_grid_tile_t *tile, bool over) { }
+void look_draw_grid_position(int selected, int count, int page, int pages) { }
 bool game_type_is_emulated(const char *path) { return strstr(path, ".nes"); }
 uint64_t path_make_key(const char *path) { return 1 + (unsigned char)path[0]; }
 

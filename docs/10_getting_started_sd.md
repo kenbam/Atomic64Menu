@@ -81,6 +81,8 @@ Copy everything in the folder `Without Python` to the card. You get the menu, th
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
 | The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. |
+| "The menu on the card is newer", or "from somewhere else" | It stays. To replace it with the one of the package, add `--menu sc64menu.n64`. |
+| A file with `-before` in its name | A copy of a menu, list or cover file that was not from the tool. Delete it if you don't miss anything. |
 | The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |
 | The console shows no menu | `sc64menu.n64` must be at the top of the card and not in a folder. |
 

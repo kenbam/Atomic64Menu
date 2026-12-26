@@ -8,6 +8,8 @@ with the code, with file and line, and the input or timing that triggers them.
 
 - **Memory.** The heap is about 7 MB with an Expansion Pak and 3 MB without. Check every large
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
+  Free memory is in many pieces: a small allocation that stays between large ones keeps them apart. Names of a list go in `name_blocks.h`,
+  and nothing on the screen may depend on one large piece without a way that needs only small ones.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
@@ -20,6 +22,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+- **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
+  begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
@@ -64,6 +68,9 @@ with the code, with file and line, and the input or timing that triggers them.
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It never writes to an `ipl3_word`: some games check those and stop.
   Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
+- **What only the console refuses.** Emulators accept some machine code that stops a real N64. In `src/boot` and in code that is written
+  at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
+  while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.
@@ -77,6 +84,8 @@ with the code, with file and line, and the input or timing that triggers them.
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.
 - **Going back.** What the Start menu opens returns to `menu->tab`, not to `MENU_MODE_BROWSER`.
 - **First view.** The menu can start on any tab, so a view can't rely on what `view_browser_init` loads.
+- **Safe start.** `menu->safe_start` is set before anything of the player is read. Whatever the menu reads or shows at the start by the player's choice, or reads ahead, checks it.
+  It never changes `menu->settings`, and no setting is saved unless the player changes it. The settings don't preview a look or picture then, because it could be what stops the menu.
 - **Settings.** What a setting changes outside `settings_t` is done in `menu_apply_settings`, for the start and for a reset. A preview in a context menu never changes the setting.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 

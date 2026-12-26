@@ -68,8 +68,12 @@ file_state_t ui_components_boxart_find_packed (const char *storage_prefix, const
 
 // The pack has the large front, the large back and the top of one game.
 static file_state_t pack_state = FILE_FOUND;
+static bool pack_has_own = false;       // The large back of the exact ROM too
+static char packed_directory[64];
 file_state_t box_pack_find (const char *storage_prefix, const char *directory, box_pack_picture_t picture, box_pack_entry_t *entry) {
     bool is_there = strcmp(directory, "./menu/metadata/N/K/T/E") == 0 && (picture == BOX_PACK_LARGE_FRONT || picture == BOX_PACK_LARGE_BACK || picture == BOX_PACK_TOP);
+    is_there |= pack_has_own && strcmp(directory, "./menu/metadata/rom/1122334455667788") == 0 && picture == BOX_PACK_LARGE_BACK;
+    snprintf(packed_directory, sizeof(packed_directory), "%s", directory);
     *entry = (box_pack_entry_t) { .offset = 512, .width = 8, .height = 4 };
     return pack_state != FILE_FOUND || is_there ? pack_state : FILE_MISSING;
 }
@@ -113,6 +117,13 @@ int main (void) {
     CHECK(strcmp(shown(CHECK_CODE, "NKTE", IMAGE_BOX_FRONT), "menu/metadata/N/K/T/E/box_front") == 0);
     CHECK(strcmp(shown(CHECK_CODE, "NKTE", IMAGE_BOX_BACK), "menu/metadata/N/K/T/E/box_back") == 0);
     CHECK(strcmp(shown(CHECK_CODE, "NKTE", IMAGE_BOX_LEFT), "") == 0 && !ui_components_boxart_try_later());
+    // First for the exact ROM, then for the folder that loose images come from: another region if there is none for this one.
+    pack_has_own = true;
+    CHECK(strcmp(shown(CHECK_CODE, "NKTE", IMAGE_BOX_BACK), "menu/metadata/rom/1122334455667788/box_back") == 0);
+    CHECK(strcmp(packed_directory, "./menu/metadata/rom/1122334455667788") == 0);
+    CHECK(strcmp(shown(1, "NKTE", IMAGE_BOX_BACK), "menu/metadata/N/K/T/E/box_back") == 0);
+    pack_has_own = false;
+    CHECK(strcmp(shown(1, "NKTP", IMAGE_BOX_BACK), "menu/metadata/N/K/T/E/box_back") == 0 && strcmp(packed_directory, "./menu/metadata/N/K/T/E") == 0);
     pack_state = FILE_ERROR;
     CHECK(strcmp(shown(CHECK_CODE, "NKTE", IMAGE_BOX_BACK), "") == 0 && ui_components_boxart_try_later());
     pack_state = FILE_FOUND;

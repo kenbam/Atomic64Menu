@@ -551,6 +551,7 @@ static void draw_keyboard(void) {
 
 void browser_search_draw(menu_t *menu) {
     char text[48];
+    look_draw_query(query);
     if (query[0]) {
         snprintf(text, sizeof(text), "%s_", query);
         draw_text(STL_YELLOW, ALIGN_LEFT, QUERY_Y, text);

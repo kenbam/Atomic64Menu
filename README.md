@@ -87,7 +87,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 
 ## Make it yours
 
-**Looks** change the whole menu. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. Both need an Expansion Pak.
+**Looks** change the whole menu. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. **Poster** prints the names in huge letters on the color of the box. All three need an Expansion Pak.
 
 | Friday Night | Atomic |
 | --- | --- |
@@ -95,7 +95,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 | <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> |
 | <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> |
 
-The third look is **Classic**. It has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
+The fourth look is **Classic**. It has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
 
 | Color themes | Music |
 | --- | --- |
@@ -143,7 +143,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - [Exact playtime](#the-cartridge-counts-your-playtime) with the firmware for it
 
 **Look and listen**
-- Three [looks](docs/32_menu_settings.md#looks): Classic, Friday Night and Atomic
+- Four [looks](docs/32_menu_settings.md#looks): Classic, Friday Night, Atomic and Poster
 - 13 themes for Classic: Classic, Solarized, Gruvbox, CRT Green, Retrowave, Nord, Dracula, Amber Terminal, Ocean Teal, Monokai, One Dark, Tokyo Night and Catppuccin
 - Five [screensavers](docs/32_menu_settings.md#screensavers): 3D Pipes, Attract Mode, Living Gradient, Mystify and DVD Logo with your own logo, or a random one
 - [Background pictures](docs/16_background_images.md), with a dark area behind the text if you want one, and a shimmer on the selected row
@@ -198,7 +198,7 @@ The menu comes without games and without the startup programs of the 64DD. Emula
 
 ## Thank you
 
-[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist. The [firmware that counts playtime](https://github.com/kenbam/SummerCart64) is the SummerCart64 firmware with a change by [kenbam](https://github.com/kenbam).
+[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
 
 These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
 
