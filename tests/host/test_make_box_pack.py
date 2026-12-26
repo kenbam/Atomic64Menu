@@ -10,7 +10,7 @@ import zlib
 sys.dont_write_bytecode = True
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'covers')
 sys.path.insert(0, TOOLS)
-from make_box_pack import folder_key, make_pictures, read_pack     # noqa: E402
+from make_box_pack import MAX_GAMES, add_pictures, folder_key, make_pictures, read_pack, save_pack     # noqa: E402
 
 
 def write_png(path, width, height, color):
@@ -65,6 +65,27 @@ with tempfile.TemporaryDirectory() as root:
     make(os.path.join(more, 'N', 'K', 'T', 'E'), {'back': (680, 480)})
     result, data = run(more)
     assert result.returncode == 0 and len(read_pack(data)) == 3, 'the old games stay'
+
+    again = os.path.join(root, 'again')
+    make(os.path.join(again, 'N', 'G', 'E', 'E'), {'back': (720, 500)})
+    result, data = run(again)
+    assert set(read_pack(data)[folder_key('N/G/E/E')]) == {0, 1, 2, 5, 6}, 'the old front and top stay'
+
+    wide_box, high_box = {1: (320, 220, b''), 2: (320, 44, b'')}, {1: (200, 280, b'')}
+    games = {1: wide_box}
+    add_pictures(games, 1, high_box)
+    assert games == {1: high_box}, 'no top of another shape'
+
+    for games in ({i: {} for i in range(MAX_GAMES + 1)}, {1: {0: 'damaged'}}):
+        try:
+            save_pack(games, pack)
+        except ValueError:
+            pass
+        else:
+            assert False
+        assert not os.path.exists(pack + '.tmp')
+        with open(pack, 'rb') as f:
+            assert f.read() == data
 
     with open(pack, 'r+b') as f:
         f.truncate(len(data) - 100 * 1024)

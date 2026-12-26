@@ -3,8 +3,8 @@
 
 Packs the back, the top and the sides of boxes into one file. Copy it to the card as menu/boxes.pack.
 PICTURES is a folder with PNGs named like in menu/metadata: N/G/E/E/boxart_back.png, boxart_front.png, boxart_top.png and so on.
-Pictures that are 680 pixels wide or more look best. Games in a later folder win.
-If FILE exists, the games in it stay, and the folders add to them or replace them.
+Pictures that are 680 pixels wide or more look best. Pictures in a later folder win.
+If FILE exists, its pictures stay, and the folders add to them or replace them.
 Pictures of a game in menu/metadata on the card come before those in the pack, except on the 3D box.
 """
 import argparse
@@ -22,6 +22,7 @@ HEADER = struct.Struct('>II')
 ENTRY = struct.Struct('>IHH')
 SLOTS = 16
 SECTOR = 512
+MAX_GAMES = 8192
 
 # As large as on the screen for the 3D box, in whole tiles of the texture memory (40x44), or it takes longer to draw.
 WIDE = {'front': (320, 220), 'back': (320, 220), 'top': (320, 44)}
@@ -62,6 +63,8 @@ def make_pictures(paths):
 
 def write_pack(games, file):
     """games: {key of the folder: {slot: (width, height, pixels)}}"""
+    if len(games) > MAX_GAMES:
+        raise ValueError(f'the menu reads only {MAX_GAMES} games from a pack, and these are {len(games)}')
     offset = -(-(HEADER.size + len(games) * (8 + ENTRY.size * SLOTS)) // SECTOR) * SECTOR
     tables, pixels = bytearray(), []
     for game in sorted(games):
@@ -115,9 +118,32 @@ def find_pictures(roots):
     for root in roots:
         for folder, _, names in os.walk(root):
             paths = {name[7:-4]: os.path.join(folder, name) for name in names if name.startswith('boxart_') and name.endswith('.png')}
-            if 'back' in paths:
-                jobs[os.path.relpath(folder, root)] = paths
-    return jobs
+            if paths:
+                jobs.setdefault(os.path.relpath(folder, root), {}).update(paths)
+    return {relative: paths for relative, paths in jobs.items() if 'back' in paths}
+
+
+def add_pictures(games, game, pictures):
+    """The old ones stay, unless the box has another shape now."""
+    old = games.get(game, {})
+    back = LARGE_SLOTS['back'], SMALL_SLOTS['back']
+    if any(slot in old and slot in pictures and old[slot][:2] != pictures[slot][:2] for slot in back):
+        old = {}
+    games[game] = {**old, **pictures}
+
+
+def save_pack(games, path):
+    """Never leaves half a file."""
+    try:
+        with open(path + '.tmp', 'wb') as f:
+            write_pack(games, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(path + '.tmp', path)
+    except BaseException:
+        if os.path.exists(path + '.tmp'):
+            os.remove(path + '.tmp')
+        raise
 
 
 def main():
@@ -140,13 +166,14 @@ def main():
             if error:
                 print(f'{relative}: {error}')
             if pictures:
-                games[folder_key(relative)] = pictures
+                add_pictures(games, folder_key(relative), pictures)
             print(f'{done} of {len(jobs)}', end='\r', flush=True)
     if not games:
         sys.exit('There are no pictures in ' + ', '.join(options.pictures))
-    with open(options.output + '.tmp', 'wb') as f:
-        write_pack(games, f)
-    os.replace(options.output + '.tmp', options.output)
+    try:
+        save_pack(games, options.output)
+    except (OSError, ValueError) as error:
+        sys.exit(f'{options.output}: {error}. Nothing was changed.')
     print(f'{options.output}: {len(games)} games, {os.path.getsize(options.output) >> 20} MB, {failed} failed')
     return failed > 0
 

@@ -67,7 +67,7 @@ Make it on a PC, from a folder with PNGs named as above (`N/G/E/E/boxart_back.pn
 
 `python tools/covers/make_box_pack.py scans -o D:/menu/boxes.pack`
 
-- It needs only Python. Run it again with more scans to add games to the file.
+- It needs only Python. Run it again with more scans to add games and pictures to the file.
 - A game needs `boxart_back.png`, the other sides are optional. With `boxart_front.png`, the 3D box has a sharper front too.
 - The front still needs its own image in `sd:/menu/metadata/`, or the menu does not look for the game in the file.
 - Text has to be readable without turning the image. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
