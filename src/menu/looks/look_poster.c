@@ -573,7 +573,12 @@ static void shelves (const look_shelf_t *shelves, int count, int first, int sele
     size_t used = strlen(facts);
     snprintf(facts + used, sizeof(facts) - used, "%s%s", used && genres[0] ? ", " : "", genres);
     const box_t *about = &look->discover_about;
-    look_text(&look->fact, STL_YELLOW, about->x, about->y + 22, about->w, facts);
+    int indent = 0;
+    if (look_is_favorite(game)) {
+        star(about->x + 8, about->y + 14, 9, look_poster.colors[STL_YELLOW]);
+        indent = 22;
+    }
+    look_text(&look->fact, STL_YELLOW, about->x + indent, about->y + 22, about->w - indent, facts);
     look_text(&look->body, STL_DEFAULT, about->x, about->y + 44, about->w, library_index_text(info->hook));
 }
 
