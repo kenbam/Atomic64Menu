@@ -123,6 +123,20 @@ the console. One check is that the scissor begins at 0 in copy mode: with anothe
 for a rectangle that begins left of the scissor. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 
+## Flashing
+
+Fast flashing of a large area can cause seizures. Record every field for 11 seconds and check the pictures:
+
+    record NAME 1
+    wait 660
+    record -
+
+    tools/emulator/check_flashing.py OUT_DIR
+
+What follows the music needs the worst case, a loud beat a little faster than three times a second. Put this on the card as `/menu/music/menu.mp3`:
+
+    ffmpeg -f lavfi -i "aevalsrc='0.95*sin(2*PI*60*t)*lt(mod(t,0.29),0.1)':s=44100:d=29" -ac 2 beat.mp3
+
 ## Card images
 
 The image is never changed, writes stay in memory. `copy_card.py D: B:/card.img` copies a real card

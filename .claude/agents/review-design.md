@@ -40,5 +40,7 @@ words. Say which ones block the merge. What is only taste never does. Add one or
   Dialogs use `ui_components_messagebox_draw`, so that a look can draw the keys.
 - **4 MB.** Without an Expansion Pak it works or its row isn't there. Pictures give way before text.
 - **Calm.** Nothing blinks, jumps or flickers. Movement starts with a press and is over in 0.3 seconds. The screen is still when nobody touches it, except for the music, a video or the look's own light. 60 fps, see `review-performance`.
+- **No flashing.** No quarter of the screen changes between clearly light and dark, or to strong red and back, more than three times in a second. That can cause seizures.
+  Check everything that moves by itself or with the music with `tools/emulator/check_flashing.py`, see `emulator-test`. A flash blocks the merge.
 - **Sounds.** Move `SFX_CURSOR`, open or do `SFX_ENTER`, back `SFX_EXIT`, change a value or open a menu `SFX_SETTING`, not possible `SFX_ERROR`. One sound for each press, no sound without one, and everything can be understood without sound.
 - **Found again.** The page in `docs` that explains it changes in the same branch, with the same words as on the screen.

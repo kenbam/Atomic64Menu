@@ -65,3 +65,5 @@ python3 tests/host/test_make_manuals.py
 echo "ok test_make_manuals"
 python3 tests/host/test_choose_cheats.py
 echo "ok test_choose_cheats"
+python3 tests/host/test_check_flashing.py
+echo "ok test_check_flashing"
