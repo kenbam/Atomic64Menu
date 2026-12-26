@@ -6,6 +6,8 @@
 #include "../menu.h"
 #include "../screensaver.h"
 #include "../sound.h"
+#include "../look.h"
+#include "../menu_files.h"
 #include "../settings.h"
 #include "../path.h"
 #include "../ui_components/constants.h"
@@ -117,6 +119,27 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
     menu->settings.ui_theme = theme;
     ui_components_set_theme(menu->settings.ui_theme);
     settings_save_soon();
+}
+
+static void use_look (menu_t *menu, int look) {
+    if (!look_use(look, menu->settings.ui_theme)) {
+        if (menu_files_are_there()) {
+            menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
+            look = 0;
+        } else {
+            menu_show_error(menu, "Turn the N64 off and on to use this look.\n\nA game that didn't start has replaced its files.");
+        }
+    }
+    menu->settings.look = look;
+}
+
+static void set_look (menu_t *menu, void *arg) {
+    use_look(menu, (int)(uintptr_t)arg);
+    settings_save_soon();
+}
+
+static void preview_look (menu_t *menu, void *arg) {
+    look_use((int)(uintptr_t)arg, menu->settings.ui_theme);
 }
 
 static void preview_theme (menu_t *menu, void *arg) {
@@ -391,6 +414,18 @@ static int get_ui_theme_current_selection(menu_t *menu) {
     return menu->settings.ui_theme;
 }
 
+static int get_look_current_selection (menu_t *menu) {
+    int look = menu->settings.look;
+    return look >= 0 && look < look_count() ? look : 0;
+}
+
+#define LOOKS_MAX   (8)
+static component_context_menu_t set_look_context_menu = {
+    .get_default_selection = get_look_current_selection,
+    .preview = preview_look,
+    .list = { [LOOKS_MAX] = COMPONENT_CONTEXT_MENU_LIST_END },
+};
+
 static component_context_menu_t set_ui_theme_context_menu = {
     .get_default_selection = get_ui_theme_current_selection,
     .preview = preview_theme,
@@ -640,16 +675,24 @@ static const char *get_screensaver_logo (menu_t *menu) {
     return file && file[0] ? file_basename((char *)file) : "DVD logo";
 }
 
+static bool needs_classic (menu_t *menu) {
+    return !look_is_active();
+}
+
+static bool needs_look (menu_t *menu) {
+    return look_can_change();
+}
+
 static bool needs_objects_3d (menu_t *menu) {
     return is_memory_expanded();
 }
 
 static bool needs_text_panel (menu_t *menu) {
-    return menu->settings.text_panel_enabled;
+    return needs_classic(menu) && menu->settings.text_panel_enabled;
 }
 
 static bool needs_visualizer (menu_t *menu) {
-    return menu->settings.background_visualizer_enabled;
+    return needs_classic(menu) && menu->settings.background_visualizer_enabled;
 }
 
 static bool needs_music (menu_t *menu) {
@@ -688,12 +731,13 @@ typedef struct {
 
 static const setting_t settings[] = {
     { .name = "Appearance" },
-    { "Theme", .options = &set_ui_theme_context_menu },
-    { "Background picture", .action = open_background_picker, .get_value = get_background },
-    { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu },
+    { "Look", .options = &set_look_context_menu, .is_needed = needs_look },
+    { "Theme", .options = &set_ui_theme_context_menu, .is_needed = needs_classic },
+    { "Background picture", .action = open_background_picker, .get_value = get_background, .is_needed = needs_classic },
+    { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu, .is_needed = needs_classic },
     { "Darken strength", .options = &set_text_panel_alpha_context_menu, .is_needed = needs_text_panel },
-    { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu },
-    { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu },
+    { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu, .is_needed = needs_classic },
+    { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu, .is_needed = needs_classic },
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
     { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
@@ -877,19 +921,16 @@ static void draw (menu_t *menu, surface_t *d) {
     int rows = shown_count - first < ROWS ? shown_count - first : ROWS;
 
     int highlight_y = LIST_Y + ((selected - first) * ROW_HEIGHT);
-    ui_components_box_draw(
-        VISIBLE_AREA_X0 + BORDER_THICKNESS, highlight_y,
-        SCROLLBAR_X - 4, highlight_y + ROW_HEIGHT,
-        ui_components_file_list_highlight_color()
-    );
+    ui_components_selected_row_draw(VISIBLE_AREA_X0 + BORDER_THICKNESS, highlight_y, SCROLLBAR_X - 4, highlight_y + ROW_HEIGHT);
 
     for (int i = first; i < first + rows; i++) {
         int y = LIST_Y + ((i - first) * ROW_HEIGHT);
         if (is_heading(shown[i])) {
             canvas_line(STL_YELLOW, ALIGN_LEFT, HEADING_X, y, VALUE_X - HEADING_X, shown[i]->name, NULL);
         } else {
-            canvas_line(STL_DEFAULT, ALIGN_LEFT, NAME_X, y, VALUE_X - NAME_X - 10, shown[i]->name, NULL);
-            canvas_line(STL_BLUE, ALIGN_LEFT, VALUE_X, y, SCROLLBAR_X - 8 - VALUE_X, get_value(menu, shown[i]), NULL);
+            bool on = i == selected;
+            canvas_line(on ? ui_components_selected_row_style(STL_DEFAULT) : STL_DEFAULT, ALIGN_LEFT, NAME_X, y, VALUE_X - NAME_X - 10, shown[i]->name, NULL);
+            canvas_line(on ? ui_components_selected_row_style(STL_BLUE) : STL_BLUE, ALIGN_LEFT, VALUE_X, y, SCROLLBAR_X - 8 - VALUE_X, get_value(menu, shown[i]), NULL);
         }
     }
 
@@ -917,6 +958,11 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_settings_init (menu_t *menu) {
     show_message_reset_settings = false;
+    for (int i = 0; i < look_count() && i < LOOKS_MAX; i++) {
+        set_look_context_menu.list[i].text = look_name(i);
+        set_look_context_menu.list[i].action = set_look;
+        set_look_context_menu.list[i].arg = (void *)(uintptr_t)i;
+    }
     mark_unavailable_screensavers();
     if (library_index_count() == 0) {
         set_start_on_context_menu.list[2].text = NULL;     // There is no Discover

@@ -210,7 +210,7 @@ void remote_end_step (const char *name) {
     part_start = now;
 }
 
-static void note_long_frame (uint32_t us) {
+static void note_long_frame (uint32_t us, uint32_t rdp_us) {
     char text[256];
     int length = 0;
     for (int i = 0; i < part_count && length < (int)sizeof(text); i++) {
@@ -218,15 +218,16 @@ static void note_long_frame (uint32_t us) {
             length += snprintf(text + length, sizeof(text) - length, " %s=%.1f", parts[i].name, parts[i].us / 1000.0f);
         }
     }
-    if (length > 0 && long_frames_length + 300 < (int)sizeof(long_frames)) {
-        long_frames_length += sprintf(long_frames + long_frames_length, "LONG %.1fms:%s | card %d reads %.1fms, longest %.1fms\n",
-            us / 1000.0f, text, sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
+    if (length > 0 && long_frames_length + 320 < (int)sizeof(long_frames)) {
+        long_frames_length += sprintf(long_frames + long_frames_length, "LONG %.1fms:%s | rdp %.1fms | card %d reads %.1fms, longest %.1fms\n", us / 1000.0f, text, rdp_us / 1000.0f,
+            sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
     }
 }
 
 void remote_update (void) {
     // The counters run at the speed of the RCP and are 24 bits wide.
-    segment.drawing_us += (*DP_BUSY & 0xFFFFFF) / RCP_MHZ;
+    uint32_t rdp_us = (*DP_BUSY & 0xFFFFFF) / RCP_MHZ;
+    segment.drawing_us += rdp_us;
     segment.pipe_us += (*DP_PIPE_BUSY & 0xFFFFFF) / RCP_MHZ;
     *DP_STATUS = DP_WSTATUS_RESET_PIPE_COUNTER | DP_WSTATUS_RESET_CMD_COUNTER;
     frame_start = TICKS_READ();
@@ -237,7 +238,7 @@ void remote_update (void) {
         bool is_late = us > (get_tv_type() == TV_PAL ? 25000 : 21000);
         segment.late += is_late;
         if (is_late) {
-            note_long_frame(us);
+            note_long_frame(us, rdp_us);
         }
         segment.frames++;
     }

@@ -31,6 +31,9 @@
 #define LINE_COUNT_4MB  (64)
 #define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
 #define READ_ONLY_MARK  (0x103FFFF0)
+#define SC64_ERROR      (0x1FFF0004)    // Of the last command, see error_type_t in its firmware
+#define READ_ATTEMPTS   (3)
+#define RETRY_DELAY_MS  (10)
 
 // Second level, in cartridge memory. It takes one command to fill a block of any size there.
 #define BLOCK_SECTORS   (64)
@@ -79,6 +82,9 @@ static DRESULT card_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     background_read_make_way();
     DRESULT result = __real_disk_read(drive, buffer, sector, count);
 #ifdef FEATURE_PERF_TRACE
+    if (result != RES_OK) {
+        debugf("CARD read of %u at %lu to %p failed: %08lx\n", count, (uint32_t)sector, buffer, io_read(SC64_ERROR));
+    }
     uint32_t us = TICKS_TO_US(TICKS_SINCE(start));
     sector_cache_times.commands++;
     sector_cache_times.us += us;
@@ -302,6 +308,11 @@ static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count)
 
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     DRESULT result = read_sectors(drive, buffer, sector, count);
+    // Neither the SC64 nor libcart tries again after a CRC error.
+    for (int i = 1; result == RES_ERROR && i < READ_ATTEMPTS; i++) {
+        wait_ms(RETRY_DELAY_MS);
+        result = read_sectors(drive, buffer, sector, count);
+    }
     call_step();
     return result;
 }

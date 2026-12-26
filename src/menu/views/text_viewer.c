@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 
+#include "../look.h"
 #include "../ui_components/constants.h"
 #include "../fonts.h"
 #include "../sound.h"
@@ -99,6 +100,7 @@ static const char *add_section (const char *contents, const char *end) {
 
     // The builder takes plain text, "^" and "$" have no special meaning.
     rdpq_paragraph_builder_begin(&section_parms, FNT_DEFAULT, NULL);
+    rdpq_paragraph_builder_style(look_page_style(STL_DEFAULT));
     int cost = 0;
     while (contents < end && cost < TEXT_VIEWER_SECTION_COST) {
         const char *newline = memchr(contents, '\n', end - contents);

@@ -76,10 +76,26 @@ static void test_resolve_random(void) {
     }
 }
 
+static void test_create_knows_root(void) {
+    path_t *path = path_create("sd:/roms/a.z64");
+    path_t *copy = path_clone(path);
+    path_pop(copy);
+    assert(strcmp(path_get(copy), "sd:/roms") == 0 && !path_is_root(copy));
+    path_pop(copy);
+    assert(strcmp(path_get(copy), "sd:/") == 0 && path_is_root(copy));
+    path_pop(copy);
+    assert(strcmp(path_get(copy), "sd:/") == 0);
+    path_push(copy, "roms");
+    assert(strcmp(path_get(copy), "sd:/roms") == 0);
+    path_free(copy);
+    path_free(path);
+}
+
 int main(void) {
     test_resolve();
     test_resolve_random();
     test_long_path_keeps_root();
     test_push_onto_empty();
+    test_create_knows_root();
     return 0;
 }

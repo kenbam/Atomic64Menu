@@ -41,10 +41,10 @@ typedef struct {
 /**
  * @brief Lay out one line of text with libdragon. What does not fit ends with "…".
  *
- * @param note  Gray text behind it, or NULL
+ * @param note  Text behind it, or NULL
  * @return To free with rdpq_paragraph_free
  */
-rdpq_paragraph_t *line_layout_build (int style, rdpq_align_t align, int width, const char *text, const char *note);
+rdpq_paragraph_t *line_layout_build (int style, int note_style, rdpq_align_t align, int width, const char *text, const char *note);
 
 /** @brief The same from the last lines, or NULL if the text is too long to keep it. */
 const line_layout_t *line_layout_get (rdpq_align_t align, int width, const char *text, const char *note);

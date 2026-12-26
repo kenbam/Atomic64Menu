@@ -12,6 +12,8 @@
 #include <stdbool.h>
 #include <libdragon.h>
 
+#include "damage.h"
+
 typedef struct {
     float x, y, z;
 } vec3_t;
@@ -56,6 +58,9 @@ bool scene3d_is_mirrored (void);
 
 /** @brief Fill the screen with a gradient from `top` to `bottom` between two lines. */
 void scene3d_gradient (int y0, int y1, color_t top, color_t bottom);
+
+/** @brief The part of it that is in the area. Cutting it with the scissor is not enough, see canvas_custom(). */
+void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part);
 
 /** @brief Shapes with a plain color follow. */
 void scene3d_begin_plain (void);

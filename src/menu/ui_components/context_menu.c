@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#include "../look.h"
 #include "../ui_components.h"
 #include <string.h>
 
@@ -152,7 +153,8 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
 
     cm = get_current_submenu(cm);
 
-    rdpq_paragraph_builder_begin(
+    look_begin_dialog();
+    fonts_begin(
         &(rdpq_textparms_t) {
             .width = VISIBLE_AREA_WIDTH,
             .height = VISIBLE_AREA_HEIGHT,
@@ -160,33 +162,29 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
             .valign = VALIGN_CENTER,
             .line_spacing = TEXT_LINE_SPACING_ADJUST,
             .disable_aa_fix = true,
-        },
-        FNT_DEFAULT,
-        NULL
+        }
     );
 
     int title_lines = cm->title ? 1 : 0;
     if (cm->title) {
-        rdpq_paragraph_builder_style(STL_YELLOW);
         // Without the arrow or the dots of the row it comes from
         size_t length = strcspn(cm->title, "▶");
         while (length > 0 && (cm->title[length - 1] == ' ' || cm->title[length - 1] == '.')) {
             length--;
         }
-        rdpq_paragraph_builder_span(cm->title, length);
+        fonts_add(STL_YELLOW, cm->title, length);
         rdpq_paragraph_builder_newline();
     }
 
     for (int i = 0; i < cm->row_count; i++) {
         const char *text = cm->list[i].text;
-        rdpq_paragraph_builder_style(is_selectable(cm, i) ? STL_DEFAULT : STL_GRAY);
-        rdpq_paragraph_builder_span(text, strlen(text));
+        fonts_add(!is_selectable(cm, i) ? STL_GRAY : i == cm->row_selected ? look_dialog_selected_style() : STL_DEFAULT, text, strlen(text));
         if (cm->list[i + 1].text != NULL) {
             rdpq_paragraph_builder_newline();
         }
     }
 
-    rdpq_paragraph_t *layout = rdpq_paragraph_builder_end();
+    rdpq_paragraph_t *layout = fonts_end();
 
     int width = layout->bbox.x1 - layout->bbox.x0 + MESSAGEBOX_MARGIN;
     int height = layout->bbox.y1 - layout->bbox.y0 + MESSAGEBOX_MARGIN;
@@ -198,7 +196,9 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
     int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / layout->nlines;
     int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected + title_lines) * highlight_height);
 
-    ui_components_box_draw(
+    if (look_is_active()) {
+        look_draw_selection((area_t) { highlight_x0, highlight_y, highlight_x1, highlight_y + highlight_height });
+    } else ui_components_box_draw(
         highlight_x0,
         highlight_y,
         highlight_x1,

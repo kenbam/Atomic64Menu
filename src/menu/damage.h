@@ -40,4 +40,12 @@ void damage_add (damage_t *damage, area_t area);
 /** @brief Every pixel that can differ between two pictures drawn in this order is in one of the areas. */
 void damage_find (damage_t *damage, const drawn_t *before, int before_count, const drawn_t *after, int after_count);
 
+/**
+ * @brief Find what still shows of an area when other areas are drawn over it.
+ *
+ * @param out Gets up to DAMAGE_AREAS_MAX areas, which don't overlap. They can have some covered pixels too.
+ * @return How many there are.
+ */
+int damage_uncovered (area_t area, const area_t *covers, int count, area_t *out);
+
 #endif /* DAMAGE_H__ */

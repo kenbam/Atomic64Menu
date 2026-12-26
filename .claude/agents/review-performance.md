@@ -29,6 +29,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
   so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
+- **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
+  draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us. Each separate damaged area draws everything in it again and
+  costs 1-2 ms on a full screen. Commands have to keep their order from frame to frame: a row that moves to the end makes the whole list change.
 - **Work that can wait.** Covers and the page of the selected game are only prepared if `menu_frame_has_time`. A single
   file opened in a folder of 600 costs 16 ms of CPU time in FatFs, so do one per frame. Change settings with
   `settings_save_soon`: writing them takes over 100 ms.

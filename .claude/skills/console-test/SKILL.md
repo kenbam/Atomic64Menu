@@ -36,6 +36,15 @@ reads is often FatFs searching a big folder. `sound` and `usb` also contain wait
 A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
 with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
 
+## Failed reads
+
+A test build prints each failed read of the card, and `sector_cache.c` tries three times:
+
+    CARD read of 16 at 81920 to 0x80123450 failed: 02000015
+
+The last number is `error_type_t` and the error of its type, see `cfg.c` and `sd.h` in the firmware of the SC64. Search every
+log for `CARD `.
+
 ## When the console goes silent
 
 Silence over USB is no proof of a hang: the test tool may have stopped listening, or a message was lost.

@@ -33,22 +33,21 @@ static uint32_t hash_text (uint32_t hash, const char *text, size_t length) {
     return hash;
 }
 
-rdpq_paragraph_t *line_layout_build (int style, rdpq_align_t align, int width, const char *text, const char *note) {
-    rdpq_paragraph_builder_begin(&(rdpq_textparms_t) {
+rdpq_paragraph_t *line_layout_build (int style, int note_style, rdpq_align_t align, int width, const char *text, const char *note) {
+    fonts_begin(&(rdpq_textparms_t) {
         .style_id = style,
         .width = width,
         .height = 2 * fonts_get_line_height(),      // Only the first line gets used
         .align = align,
         .wrap = WRAP_ELLIPSES,
         .disable_aa_fix = true,
-    }, FNT_DEFAULT, NULL);
-    rdpq_paragraph_builder_span(text, strlen(text));
+    });
+    fonts_add(style, text, strlen(text));
     if (note && note[0]) {
-        rdpq_paragraph_builder_style(STL_GRAY);
-        rdpq_paragraph_builder_span("  ", 2);
-        rdpq_paragraph_builder_span(note, strlen(note));
+        fonts_add(note_style, "  ", 2);
+        fonts_add(note_style, note, strlen(note));
     }
-    return rdpq_paragraph_builder_end();
+    return fonts_end();
 }
 
 static bool keep (line_layout_t *line, const rdpq_paragraph_t *paragraph) {
@@ -111,7 +110,7 @@ const line_layout_t *line_layout_get (rdpq_align_t align, int width, const char 
     it->note_length = note_length;
     memcpy(it->text, text, length);
     memcpy(it->text + length, note, note_length);
-    rdpq_paragraph_t *paragraph = line_layout_build(STL_DEFAULT, align, width, text, note);
+    rdpq_paragraph_t *paragraph = line_layout_build(STL_DEFAULT, STL_GRAY, align, width, text, note);
     it->fits = keep(&it->line, paragraph);
     rdpq_paragraph_free(paragraph);
     return it->fits ? &it->line : NULL;

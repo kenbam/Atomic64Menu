@@ -6,11 +6,11 @@
 #include <math.h>
 
 #include "views.h"
-#include "utils/memory.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
 #include "utils/utils.h"
 #include "../fonts.h"
+#include "../look.h"
 #include "../manual_pages.h"
 #include "../native_image.h"
 #include "../sound.h"
@@ -27,8 +27,8 @@
 #define MANUAL_TMEM_BYTES               4096
 #define MANUAL_HINTS_MS                 3000
 #define MANUAL_LOADER_AFTER_MS          300     // Most pages are there sooner
-#define MANUAL_READ_SIZE                BACKGROUND_READ_COPY_SIZE
 #define MANUAL_FREE_MEMORY_MIN          (512 * 1024)
+#define MANUAL_FREE_MEMORY_LOW          (64 * 1024)     // For the page one wants to see
 #define MANUAL_HINTS_Y                  (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
 
 static int manual_align_up (int value, int alignment) {
@@ -42,11 +42,11 @@ static uint64_t hints_until_ms;     // They cover a part of the page
 
 /** The page that is being read, or was read ahead. There is one if `image` is set, and it is complete once `file` is NULL. */
 static struct {
-    surface_t *image;
+    image_bands_t *image;
     FILE *file;
     async_file_t async;
     bool reading;           // The next part is on its way
-    size_t done;
+    int bands_done;
     int page;
     bool zoomed;            // For a higher zoom level, even if there is no larger picture of this page
     uint64_t started_ms;
@@ -63,12 +63,9 @@ static void manual_reset_pan (menu_t *menu) {
     menu->manual.pan_y = 0.0f;
 }
 
-static void free_image (surface_t **image) {
-    if (*image) {
-        surface_free(*image);
-        free(*image);
-        *image = NULL;
-    }
+static void free_image (image_bands_t **image) {
+    image_bands_free(*image);
+    *image = NULL;
 }
 
 static void manual_free_current_image (menu_t *menu) {
@@ -114,6 +111,7 @@ static void manual_deinit (menu_t *menu) {
     menu->manual.has_zoom_pages = false;
     menu->manual.title[0] = '\0';
     manual_reset_pan(menu);
+    look_made_room();
 }
 
 static bool manual_should_use_zoom_asset (menu_t *menu) {
@@ -161,35 +159,45 @@ static float manual_get_base_scale_for_size (int page_width, int page_height) {
 }
 
 /** Returns false if the page can't be read. native_image_get_last_error() knows why. */
-static bool open_page (path_t *directory, int page) {
+static bool open_page (path_t *directory, int page, int keep_free) {
     char name[32];
     path_t *path = path_clone(directory);
     if (!path) {
         return false;
     }
-    snprintf(name, sizeof(name), "%0*d.png", MANUAL_PAGE_FILENAME_DIGITS, page + 1);
+    snprintf(name, sizeof(name), "%0*d.png" MANUAL_NATIVE_SIDECAR, MANUAL_PAGE_FILENAME_DIGITS, page + 1);
     path_push(path, name);
-    load.file = native_image_open_sidecar(path_get(path), MANUAL_NATIVE_SIDECAR, MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT, &load.image, &load.async);
+    int width, height;
+    load.file = native_image_open_header(path_get(path), MANUAL_MAX_PAGE_WIDTH, MANUAL_MAX_PAGE_HEIGHT, &width, &height, &load.async);
     path_free(path);
-    return load.file != NULL;
+    if (!load.file) {
+        return false;
+    }
+    load.image = image_bands_alloc(width, height, keep_free);
+    if (!load.image) {
+        load_close_file();
+        native_image_set_last_error(NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED);
+    }
+    return load.image != NULL;
 }
 
-static bool load_start (menu_t *menu, int page, bool zoomed) {
+/** Fails if less memory than `keep_free` would be left. */
+static bool load_start (menu_t *menu, int page, bool zoomed, int keep_free) {
     load_drop();
     load.reading = false;
-    load.done = 0;
+    load.bands_done = 0;
     load.page = page;
     load.zoomed = zoomed;
     load.started_ms = get_ticks_ms();
     if (zoomed) {
-        if (open_page(menu->manual.zoom_pages_directory, page)) {
+        if (open_page(menu->manual.zoom_pages_directory, page, keep_free)) {
             return true;
         }
         if (native_image_get_last_error() != NATIVE_IMAGE_ERR_OPEN_FAILED) {
             return false;
         }
     }
-    return open_page(menu->manual.pages_directory, page);
+    return open_page(menu->manual.pages_directory, page, keep_free);
 }
 
 /** Returns false after a read error. */
@@ -197,22 +205,21 @@ static bool load_poll (void) {
     if (!load.file) {
         return true;
     }
-    size_t size = (size_t)load.image->height * load.image->stride;
-    size_t offset = NATIVE_IMAGE_HEADER_SIZE + load.done;
-    size_t part = MIN(MANUAL_READ_SIZE - (offset % MANUAL_READ_SIZE), size - load.done);
+    const surface_t *band = &load.image->bands[load.bands_done];
+    size_t offset = NATIVE_IMAGE_HEADER_SIZE + ((size_t)load.bands_done * load.image->band_height * band->stride);
 
-    load.reading = load.reading || async_file_read(&load.async, offset, (uint8_t *)load.image->buffer + load.done, part);
+    load.reading = load.reading || async_file_read(&load.async, offset, band->buffer, band->height * band->stride);
     background_read_state_t state = load.reading ? async_file_poll(&load.async) : BACKGROUND_READ_RUNNING;
     if (state == BACKGROUND_READ_RUNNING) {
         return true;
     }
     load.reading = false;
-    load.done += part;
+    load.bands_done++;
     if (state != BACKGROUND_READ_DONE) {
         load_drop();
         return false;
     }
-    if (load.done == size) {
+    if (load.bands_done == load.image->count) {
         load_close_file();
     }
     return true;
@@ -231,6 +238,10 @@ static bool is_shown (menu_t *menu) {
     return menu->manual.loaded_page == menu->manual.current_page && menu->manual.loaded_zoomed == manual_should_use_zoom_asset(menu);
 }
 
+static bool has_no_memory (void) {
+    return native_image_get_last_error() == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
+}
+
 static bool start_current_page (menu_t *menu) {
     int page = menu->manual.current_page;
     bool zoomed = manual_should_use_zoom_asset(menu);
@@ -238,12 +249,12 @@ static bool start_current_page (menu_t *menu) {
         return true;
     }
 
-    bool started = load_start(menu, page, zoomed);
-    bool no_memory = started ? memory_left() < MANUAL_FREE_MEMORY_MIN : native_image_get_last_error() == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
-    if (no_memory && menu->manual.image) {
-        load_drop();
+    bool started = load_start(menu, page, zoomed, MANUAL_FREE_MEMORY_MIN);
+    if (!started && has_no_memory()) {
         manual_free_current_image(menu);
-        started = load_start(menu, page, zoomed);
+        do {
+            started = load_start(menu, page, zoomed, MANUAL_FREE_MEMORY_LOW);
+        } while (!started && has_no_memory() && look_make_room());
     }
     if (!started) {
         switch (native_image_get_last_error()) {
@@ -266,7 +277,7 @@ static void read_ahead (menu_t *menu) {
     if (load.image || !is_memory_expanded() || menu->manual.zoom_level > 1 || page < 0 || page == unreadable_page) {
         return;
     }
-    if (!load_start(menu, page, false) || memory_left() < MANUAL_FREE_MEMORY_MIN) {
+    if (!load_start(menu, page, false, MANUAL_FREE_MEMORY_MIN)) {
         load_drop();
         unreadable_page = page;
     }
@@ -462,7 +473,7 @@ static void process (menu_t *menu) {
     }
 }
 
-static void draw_surface_region (surface_t *image, float draw_x, float draw_y, int src_x, int src_y, int src_width, int src_height, float total_scale) {
+static void draw_region (const image_bands_t *image, float draw_x, float draw_y, int src_x, int src_y, int src_width, int src_height, float total_scale) {
     if (!image || src_width <= 0 || src_height <= 0) {
         return;
     }
@@ -512,15 +523,18 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
         if (strip_height > max_strip_rows) {
             strip_height = max_strip_rows;
         }
+        const surface_t *band = &image->bands[strip_y / image->band_height];
+        int line = strip_y % image->band_height;
+        strip_height = MIN(strip_height, image->band_height - line);
 
         rdpq_tex_upload_sub(
             TILE0,
-            image,
+            band,
             NULL,
             src_x,
-            strip_y,
+            line,
             src_x + src_width,
-            strip_y + strip_height
+            line + strip_height
         );
         rdpq_texture_rectangle_scaled(
             TILE0,
@@ -529,9 +543,9 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
             draw_x + ((float)src_width * total_scale),
             draw_y + ((float)((strip_y - src_y) + strip_height) * total_scale),
             src_x,
-            strip_y,
+            line,
             src_x + src_width,
-            strip_y + strip_height
+            line + strip_height
         );
 
         strip_y += strip_height;
@@ -540,7 +554,7 @@ static void draw_surface_region (surface_t *image, float draw_x, float draw_y, i
 }
 
 typedef struct {
-    surface_t image;
+    const image_bands_t *image;
     int load_count;         // Another page can use the same memory
     float x, y, scale;
     int src_x, src_y, src_width, src_height;
@@ -555,7 +569,7 @@ static void draw_page (const void *arg, const area_t *part) {
         rdpq_set_mode_standard();
         rdpq_mode_filter(FILTER_BILINEAR);
     }
-    draw_surface_region(&it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
+    draw_region(it.image, it.x, it.y, it.src_x, it.src_y, it.src_width, it.src_height, it.scale);
 }
 
 static void draw_full_page (menu_t *menu, surface_t *display) {
@@ -587,7 +601,7 @@ static void draw_full_page (menu_t *menu, surface_t *display) {
     float draw_y = ((float)display->height - draw_h) * 0.5f;
 
     page_t page = {
-        .image = *menu->manual.image,
+        .image = menu->manual.image,
         .load_count = menu->manual.load_count,
         .x = draw_x, .y = draw_y, .scale = total_scale,
         .src_x = src_x, .src_y = src_y, .src_width = src_width, .src_height = src_height,
@@ -603,7 +617,7 @@ static void draw (menu_t *menu, surface_t *display) {
     if (menu->manual.image) {
         draw_full_page(menu, display);
     } else if (load.file && get_ticks_ms() - load.started_ms > MANUAL_LOADER_AFTER_MS) {
-        ui_components_loader_draw((float)load.done / (load.image->height * load.image->stride), "Loading...");
+        ui_components_loader_draw((float)load.bands_done / load.image->count, "Loading...");
     }
 
     if (get_ticks_ms() < hints_until_ms) {

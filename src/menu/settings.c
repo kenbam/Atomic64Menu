@@ -24,6 +24,7 @@ static settings_t init = {
     .grid_view = false,
     .browser_sort_mode = 1,
     .browser_random_mode = 0,
+    .look = 0,
     .ui_theme = 0,
     .text_panel_enabled = true,
     .text_panel_alpha = 112,
@@ -102,6 +103,7 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     settings->grid_view = mini_get_bool(ini, "menu", "grid_view", init.grid_view);
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
+    settings->look = mini_get_int(ini, "menu", "look", init.look);
     settings->tonight_players = mini_get_int(ini, "menu", "tonight_players", 0);
     if (settings->tonight_players < 0 || settings->tonight_players > 4 || (settings->tonight_players != 0 && sys_reset_type() == RESET_COLD)) {
         settings->tonight_players = 0;
@@ -217,6 +219,7 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu", "grid_view", settings->grid_view);
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
     mini_set_int(ini, "menu", "browser_random_mode", settings->browser_random_mode);
+    mini_set_int(ini, "menu", "look", settings->look);
     mini_set_int(ini, "menu", "tonight_players", settings->tonight_players);
     mini_set_int(ini, "menu", "ui_theme", settings->ui_theme);
     mini_set_bool(ini, "menu", "text_panel_enabled", settings->text_panel_enabled);

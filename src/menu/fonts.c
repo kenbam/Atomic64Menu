@@ -4,8 +4,13 @@
 
 #include <libdragon.h>
 
+#include "canvas.h"
 #include "fonts.h"
+#include "menu_files.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
+
+#define FONT_UNPACKED_MAX   (4)     // Times the size of the file
 
 typedef struct {
     color_t style[7];
@@ -39,6 +44,12 @@ static rdpq_font_t *default_font = NULL;
 static const font_glyph_t *default_glyphs = NULL;
 static int line_height = 0;
 static int colors_version = 0;
+static float default_ascent, default_height;    // Of one line, without the space to the next
+
+static rdpq_font_t *look_fonts[FONTS_LOOK_MAX];
+static int look_font_count = 0;
+static float look_ascent, look_height;
+static int look_line_height;
 
 static const font_theme_t font_themes[] = {
     {
@@ -284,6 +295,251 @@ int fonts_get_colors_version (void) {
 
 int fonts_get_line_height (void) {
     return line_height;
+}
+
+static void measure (int font, float *ascent, float *height, int *pitch) {
+    int length = 3;
+    rdpq_paragraph_t *lines = rdpq_paragraph_build(&(rdpq_textparms_t) { 0 }, font, "A\nA", &length);
+    *pitch = abs(lines->chars[1].y - lines->chars[0].y);
+    *ascent = -lines->bbox.y0;
+    *height = lines->bbox.y1 - lines->bbox.y0 - *pitch;
+    rdpq_paragraph_free(lines);
+}
+
+static size_t file_size (const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return 0;
+    }
+    fseek(f, 0, SEEK_END);
+    size_t size = ftell(f);
+    fclose(f);
+    return size;
+}
+
+/** rdpq_font_load() stops the menu when the memory is full. */
+static bool has_memory_for_font (const char *path) {
+    return memory_is_free((file_size(path) * FONT_UNPACKED_MAX) + (16 * 1024));
+}
+
+static void free_look_fonts (void) {
+    // The RSP can still be in a block of a font. This also makes it leave the memory of the block.
+    rspq_wait();
+    for (int i = 0; i < look_font_count; i++) {
+        rdpq_text_unregister_font(FNT_LOOK + i);
+        rdpq_font_free(look_fonts[i]);
+    }
+    look_font_count = 0;
+}
+
+bool fonts_use (const char *const *files, int count, const color_t *colors, int color_count) {
+    free_look_fonts();
+    canvas_forget();
+    if (!files) {
+        return true;
+    }
+    assertf(count <= FONTS_LOOK_MAX, "Too many fonts");
+    if (!menu_files_are_there()) {
+        return false;
+    }
+    for (int i = 0; i < count; i++) {
+        char path[48];
+        snprintf(path, sizeof(path), "rom:/%s.font64", files[i]);
+        if (!font_is_supported(path) || !has_memory_for_font(path)) {
+            free_look_fonts();
+            return false;
+        }
+        look_fonts[i] = rdpq_font_load(path);
+        for (int style = 0; style < color_count; style++) {
+            rdpq_font_style(look_fonts[i], style, &((rdpq_fontstyle_t){ .color = colors[style] }));
+        }
+        rdpq_text_register_font(FNT_LOOK + i, look_fonts[i]);
+        look_font_count = i + 1;
+    }
+    for (int style = 0; style < color_count; style++) {
+        rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){ .color = colors[style] }));
+    }
+    colors_version++;
+    measure(FNT_LOOK, &look_ascent, &look_height, &look_line_height);
+    int pitch;
+    measure(FNT_DEFAULT, &default_ascent, &default_height, &pitch);
+    return true;
+}
+
+int fonts_get_body (void) {
+    return look_font_count > 0 ? FNT_LOOK : FNT_DEFAULT;
+}
+
+static struct {
+    rdpq_textparms_t parms;     // The builder of libdragon keeps the address
+    int font;
+    bool as_default;            // At the lines of the default font
+    int16_t column[2];          // The tab stop for the next column, and the end of the list
+} building;
+
+static const uint8_t *page_styles = NULL;
+
+const uint8_t *fonts_set_page_styles (const uint8_t *styles) {
+    const uint8_t *before = page_styles;
+    page_styles = styles;
+    return before;
+}
+
+int fonts_page_style (int style) {
+    return page_styles && style < FONTS_PAGE_STYLES ? page_styles[style] : style;
+}
+
+void fonts_begin_font (int font, const rdpq_textparms_t *parms) {
+    building.parms = *parms;
+    building.font = font;
+    building.as_default = false;
+    rdpq_paragraph_builder_begin(&building.parms, font, NULL);
+}
+
+void fonts_begin (const rdpq_textparms_t *parms) {
+    building.parms = *parms;
+    building.font = fonts_get_body();
+    building.as_default = building.font != FNT_DEFAULT;
+    if (building.as_default) {
+        building.parms.line_spacing += line_height - look_line_height;
+        if (building.parms.height && look_height > default_height) {
+            // A line that is too high is left out.
+            building.parms.height += ceilf(look_height - default_height) + 1;
+        }
+    }
+    rdpq_paragraph_builder_begin(&building.parms, building.font, NULL);
+}
+
+static uint32_t next_character (const char **text, const char *end) {
+    uint8_t first = *(*text)++;
+    int more = first >= 0xF0 ? 3 : first >= 0xE0 ? 2 : first >= 0xC0 ? 1 : 0;
+    uint32_t character = more ? first & (0x3F >> more) : first;
+    while (more-- > 0 && *text < end) {
+        character = (character << 6) | (*(*text)++ & 0x3F);
+    }
+    return character;
+}
+
+void fonts_add (int style, const char *text, int length) {
+    style = fonts_page_style(style);
+    rdpq_paragraph_builder_style(style);
+    if (building.font == FNT_DEFAULT) {
+        rdpq_paragraph_builder_span(text, length);
+        return;
+    }
+    // Letters that the font doesn't have come from the default one.
+    const rdpq_font_t *font = rdpq_text_get_font(building.font);
+    const char *end = text + length;
+    const char *start = text;
+    bool missing = false;
+    while (text < end) {
+        const char *at = text;
+        uint32_t character = next_character(&text, end);
+        bool is_missing = character > ' ' && rdpq_font_get_glyph_index(font, character) < 0;
+        if (character > ' ' && is_missing != missing) {
+            rdpq_paragraph_builder_span(start, at - start);
+            start = at;
+            missing = is_missing;
+            rdpq_paragraph_builder_font(missing ? FNT_DEFAULT : building.font);
+            rdpq_paragraph_builder_style(style);
+        }
+    }
+    rdpq_paragraph_builder_span(start, end - start);
+    if (missing) {
+        rdpq_paragraph_builder_font(building.font);
+        rdpq_paragraph_builder_style(style);
+    }
+}
+
+rdpq_paragraph_t *fonts_end (void) {
+    rdpq_paragraph_t *text = rdpq_paragraph_builder_end();
+    if (building.as_default) {
+        // As if the font was as high as the default one
+        int down = lroundf(default_ascent - look_ascent);
+        if (building.parms.height) {
+            for (int i = 0; i < text->nchars; i++) {
+                text->chars[i].y += down;
+            }
+            text->bbox.y1 += default_height - look_height;
+        } else {
+            text->bbox.y0 -= default_ascent - look_ascent;
+            text->bbox.y1 += (default_height - default_ascent) - (look_height - look_ascent);
+        }
+    }
+    return text;
+}
+
+static int hex (char c) {
+    return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10;
+}
+
+/** Texts for the default font have columns that are made with spaces, which only fit letters of the same width. */
+static void add_columns (int style, const char *line, const char *text, int length) {
+    const char *end = text + length;
+    while (text < end) {
+        const char *spaces = text;
+        while (spaces < end && !(spaces > line && spaces[0] == ' ' && spaces + 1 < end && spaces[1] == ' ')) {
+            spaces++;
+        }
+        fonts_add(style, text, spaces - text);
+        for (text = spaces; text < end && *text == ' ';) {
+            text++;
+        }
+        if (spaces < end && text < end) {
+            building.column[0] = (text - line) * FONT_CHAR_WIDTH;
+            fonts_add(style, "\t", 1);
+        }
+    }
+}
+
+rdpq_paragraph_t *fonts_build (const rdpq_textparms_t *parms, const char *text, int length) {
+    if (fonts_get_body() == FNT_DEFAULT) {
+        return rdpq_paragraph_build(parms, FNT_DEFAULT, text, &length);
+    }
+    fonts_begin(parms);
+    if (parms->align == ALIGN_LEFT && !parms->tabstops) {
+        building.parms.tabstops = building.column;
+    }
+    const char *end = text + length;
+    const char *line = text;
+    int style = parms->style_id;
+    while (text < end) {
+        const char *start = text;
+        while (text < end && *text != '^' && *text != '$' && *text != '\n') {
+            text++;
+        }
+        if (building.parms.tabstops == building.column) {
+            add_columns(style, line, start, text - start);
+        } else {
+            fonts_add(style, start, text - start);
+        }
+        if (text >= end) {
+            break;
+        }
+        if (*text == '\n') {
+            rdpq_paragraph_builder_newline();
+            line = ++text;
+        } else if (text + 1 < end && text[1] == *text) {
+            fonts_add(style, text, 1);
+            text += 2;
+        } else {
+            style = *text == '^' && text + 2 < end ? (hex(text[1]) << 4) | hex(text[2]) : style;
+            text += 3;
+        }
+    }
+    return fonts_end();
+}
+
+float fonts_get_width (const char *text) {
+    const char *end = text + strlen(text);
+    const rdpq_font_t *font = look_font_count > 0 ? look_fonts[0] : NULL;
+    float width = 0;
+    while (text < end) {
+        uint32_t character = next_character(&text, end);
+        rdpq_font_gmetrics_t metrics;
+        width += font && rdpq_font_get_glyph_metrics(font, character, &metrics) ? metrics.xadvance : FONT_CHAR_WIDTH;
+    }
+    return width;
 }
 
 

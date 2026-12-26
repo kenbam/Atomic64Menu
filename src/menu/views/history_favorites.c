@@ -7,6 +7,7 @@
 #include "../game_name.h"
 #include "../favorites.h"
 #include "../library_index.h"
+#include "../look.h"
 #include "../playtime.h"
 #include "../sound.h"
 #include "../start_menu.h"
@@ -282,6 +283,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     menu_t *menu = arg;
     const game_t *game = &games[index];
     get_title(game, row->text, sizeof(row->text));
+    row->game = game->game;
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
@@ -301,6 +303,9 @@ static void draw(menu_t *menu, surface_t *display) {
     };
 
     canvas_begin(display);
+    if (game_count > 0) {
+        look_begin_screen(LOOK_LIST);
+    }
     ui_components_background_draw();
     ui_components_tabs_common_draw(1 + tab);
     ui_components_layout_draw_tabbed();
@@ -321,8 +326,9 @@ static void draw(menu_t *menu, surface_t *display) {
         STL_DEFAULT,
         ALIGN_RIGHT, VALIGN_TOP,
         "Start: Search, settings\n%s",
-        selected < 0 ? "" : tab == TAB_FAVORITES ? "R: Remove..."
-            : favorites_has(menu, games[selected].path) ? "R: Remove favorite" : "R: Add to favorites"
+        selected < 0 ? "" : tab == TAB_FAVORITES ? (look_is_active() ? "R: Remove" : "R: Remove...")
+            : favorites_has(menu, games[selected].path) ? (look_is_active() ? "R: Unfavorite" : "R: Remove favorite")
+            : look_is_active() ? "R: Favorite" : "R: Add to favorites"
     );
     ui_components_actions_bar_clock_draw(menu->current_time);
     start_menu_draw();

@@ -25,3 +25,4 @@ void dma_read_async (void *ram, uint32_t pi, size_t size);
 void dma_write_raw_async (void *ram, uint32_t pi, size_t size);
 uint32_t io_read (uint32_t address);
 void io_write (uint32_t address, uint32_t value);
+static inline void wait_ms (unsigned long ms) {}
