@@ -142,9 +142,13 @@ static bool make_plain (char *out, size_t size, const char *text) {
             c = base[more - 0x80];
             text++;
         } else if (c == 0xE2 && more == 0x80 && text[2]) {
-            // Dashes and quotes
+            // Dashes, quotes and three dots
             text += 2;
-            c = (uint8_t)*text < 0x98 ? '-' : '\'';
+            c = (uint8_t)*text < 0x98 ? '-' : (uint8_t)*text < 0xA0 ? '\'' : '.';
+            if ((uint8_t)*text == 0xA6 && used < size - 3) {
+                out[used++] = c;
+                out[used++] = c;
+            }
         }
         if (c != ' ' && !strchr(letters, c)) {
             return false;
