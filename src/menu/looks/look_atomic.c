@@ -669,6 +669,7 @@ static void row (look_row_t *r) {
 /* Games */
 
 #define LABEL_LINE  (17)
+#define NAME_WAIT   (0.1f)          // Seconds. Laying out the name of each game that one passes takes too long.
 
 /** Words that are too long for the label are cut, so the others stay. */
 static void draw_label_text (area_t label, const char *name) {
@@ -701,7 +702,7 @@ static void draw_label_text (area_t label, const char *name) {
 }
 
 /** Without a cover: its name on the label of a see-through one. */
-static void draw_cartridge (const look_art_t *a, float x, float y, float w, float light) {
+static void draw_cartridge (const look_art_t *a, const char *label_text, float x, float y, float w, float light) {
     float h = w * 76 / 112;
     color_t color = pick_color(a->game, a->name, false, a->color);
     look_tint(look_image_get(CARTRIDGE), look_area(x - (w / 2), y - (h / 2), w, h), false, shade(color, 0.08f * light), look_mix(black, look_mix(color, white, 0.30f), light));
@@ -714,7 +715,7 @@ static void draw_cartridge (const look_art_t *a, float x, float y, float w, floa
     if (a->is_folder) {
         draw_folder(x - (w * 0.17f), y - (h * 0.14f), w * 0.34f);
     } else {
-        draw_label_text(label, a->name);
+        draw_label_text(label, label_text);
     }
 }
 
@@ -735,6 +736,11 @@ static void draw_pile (const look_art_t *a) {
 }
 
 static void art (const look_art_t *a, look_screen_t screen) {
+    static uint32_t last_name = 0;
+    static float name_for = 0.0f;
+    uint32_t name = look_hash(a->name);
+    name_for = name == last_name ? name_for + look_dt : 0.0f;
+    last_name = name;
     want_color(a, a->x);
     float h = a->w * (a->cover ? (float)a->cover->height / a->cover->width : 76 / 112.0f);
     float y = a->y - (h / 2) + (sinf(look_time * 1.3f) * 3.0f);
@@ -744,7 +750,7 @@ static void art (const look_art_t *a, look_screen_t screen) {
     } else if (a->cover) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
     } else {
-        draw_cartridge(a, a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f);
+        draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f);
     }
 }
 
@@ -771,7 +777,7 @@ static void music (const char *name, float progress, float turn) {
     look_text(&type, STL_DEFAULT, 50, 72, 540, name);
     add_contacts(DISPLAY_CENTER_X - 102, 262, 17, 16);
     add_shadow(DISPLAY_CENTER_X, 262, 220, 24, 220 - (int)(up * 90));
-    draw_cartridge(&song, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f);
+    draw_cartridge(&song, name, DISPLAY_CENTER_X, 178 - (up * 9), 226, 1.0f);
 }
 
 static int selected_shelf_y;
@@ -792,7 +798,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         look_light(look_image_get(GLOW), (area_t) { area.x0 - 30, area.y0 - 26, area.x1 + 30, area.y1 + 26 }, RGBA32(MIN(255, color.r + 70), MIN(255, color.g + 70), MIN(255, color.b + 70), 220));
     }
     if (!t->cover) {
-        draw_cartridge(t, x, y, w * s, is_dim ? 0.67f : 1.0f);
+        draw_cartridge(t, t->name, x, y, w * s, is_dim ? 0.67f : 1.0f);
     } else {
         canvas_image(t->cover, area.x0, area.y0, &(rdpq_blitparms_t) { .scale_x = (float)(area.x1 - area.x0) / t->cover->width, .scale_y = (float)(area.y1 - area.y0) / t->cover->height, .filtering = true });
     }
