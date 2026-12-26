@@ -326,7 +326,9 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         }
         it->key = key;
         it->has_cover = has_cover;
-        canvas_fill(0, 0, row->w, row->h, look_active->row_ground);
+        color_t ground = look_active->row_ground;
+        ground.a = look_active->is_ground_seen ? 0 : 255;
+        canvas_fill(0, 0, row->w, row->h, ground);
         row->text_x -= x;
         row->text_right -= x;
         row->x = row->y = 0;
@@ -338,7 +340,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         canvas_end_picture();
     }
     it->used = row_frame;
-    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover);
+    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover, look_active->is_ground_seen);
     return true;
 }
 
@@ -421,7 +423,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .color = on && !look->bar_over_text ? look->row_selected_color : look->row_text.color,
             .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
         };
-        if (!on && draw_row_picture(&row, text)) {
+        bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
+        if (!on && !is_under_bar && draw_row_picture(&row, text)) {
             continue;
         }
         if (look->row) {

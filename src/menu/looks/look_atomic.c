@@ -826,6 +826,7 @@ const look_t look_atomic = {
         .tab_inactive_border = { 60, 58, 70, 255 }, .tab_active_border = { 230, 230, 240, 255 },
         .tab_inactive_bg = { 30, 26, 34, 255 }, .tab_active_bg = { 84, 88, 92, 255 },
     },
+    .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
     .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter,

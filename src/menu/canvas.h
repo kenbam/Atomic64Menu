@@ -108,7 +108,8 @@ void canvas_end_picture (void);
  * @brief Show such a picture.
  *
  * @param hash What is in it. The pixels can't be compared, because the RDP may not have drawn them yet.
+ * @param see_through Without the parts that were only filled with a color with alpha 0
  */
-void canvas_picture (const surface_t *picture, int x, int y, uint32_t hash);
+void canvas_picture (const surface_t *picture, int x, int y, uint32_t hash, bool see_through);
 
 #endif /* CANVAS_H__ */
