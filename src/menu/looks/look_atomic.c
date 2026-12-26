@@ -27,9 +27,8 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
 #define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
-#define MELT_WAIT       (0.12f)         // Until the color follows a single step
-#define MELT_WAIT_BUSY  (0.30f)         // While one runs through the games it rests, so moving is fast
-#define BUSY            (0.30f)         // Between two games
+#define MELT_WAIT_MAX   (0.30f)         // Until the color follows, even if the page of the game is still being read
+#define RUN_WAIT        (0.50f)         // Faster steps than this are running through the games
 #define SHINE_WIDTH     (120.0f)
 #define SHINE_SPEED     (420.0f)
 #define SHINE_EVERY     (9.0f)
@@ -68,7 +67,9 @@ static struct {
     look_hue_t lead, lead_speed;
     bool melts;
     float pace;                 // 1 is full speed
-    float wanted_for, wait;     // Seconds
+    uint32_t game;              // Hash of its name
+    float game_for;             // Seconds since it is selected
+    bool runs;                  // One runs through the games
     float shine;                // Where it is, and how long until the next one if negative
     bool started;
 } shell;
@@ -387,13 +388,13 @@ static void follow (float *at, float *speed, float target) {
 
 /** A step to the color of the game. A new one in between only bends the way. */
 static void melt (void) {
-    if (!is_same(shell.wanted, shell.to) && shell.wanted_for > shell.wait) {
+    // It comes to rest while there is other work: each step draws the whole screen.
+    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : 0.0f);
+    if (!rests && !is_same(shell.wanted, shell.to)) {
         shell.to = shell.wanted;
         shell.melts = true;
     }
-    // While one runs through the games it comes to rest softly, because then the whole list moves too.
-    bool rests = shell.wait == MELT_WAIT_BUSY && shell.wanted_for < shell.wait;
-    shell.pace += ((rests ? 0.0f : 1.0f) - shell.pace) * fminf(1.0f, look_dt * 8.0f);
+    shell.pace += ((rests ? 0.0f : 1.0f) - shell.pace) * fminf(1.0f, look_dt * 16.0f);
     if (!shell.melts || (rests && shell.pace < 0.05f)) {
         return;
     }
@@ -429,7 +430,7 @@ static void move_colors (void) {
         shell.at = look_hue_from(smoke);
         shell.shine = -3.0f;
     }
-    shell.wanted_for += look_dt;
+    shell.game_for += look_dt;
     melt();
     if (shell.melts) {
         shell.shine = -SHINE_EVERY;
@@ -453,17 +454,18 @@ static color_t pick_color (int game, const char *name, color_t color) {
 }
 
 static void want_color (const look_art_t *art) {
+    uint32_t game = look_hash(art->name);
+    if (game != shell.game) {
+        shell.game = game;
+        shell.runs = shell.game_for < RUN_WAIT;
+        shell.game_for = 0.0f;
+    }
     if (!art->cover && is_same(art->color, RGBA32(96, 100, 116, 255))) {
         // Its cover is still being read. The color of the last game isn't wanted any more.
         shell.wanted = shell.to;
         return;
     }
-    color_t color = pick_color(art->game, art->name, art->color);
-    if (!is_same(color, shell.wanted)) {
-        shell.wanted = color;
-        shell.wait = shell.wanted_for < BUSY ? MELT_WAIT_BUSY : MELT_WAIT;
-        shell.wanted_for = 0.0f;
-    }
+    shell.wanted = pick_color(art->game, art->name, art->color);
 }
 
 /* Parts on the shell */

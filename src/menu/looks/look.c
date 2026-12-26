@@ -74,6 +74,10 @@ bool look_is_active (void) {
     return look_active != NULL;
 }
 
+bool look_is_busy (void) {
+    return look_covers_are_loading() || view_load_rom_is_preparing();
+}
+
 const surface_t *look_image_get (int index) {
     return images[index].buffer ? &images[index] : NULL;
 }

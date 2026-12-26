@@ -42,6 +42,9 @@ color_t look_color (int game, const char *name);
 /** @brief Whether look_color() is the one of the cover, which is kept when the cover isn't. */
 bool look_has_cover_color (int game);
 
+/** @brief Whether covers or the page of the selected game are still being read. What moves only for show can wait for it. */
+bool look_is_busy (void);
+
 /** @brief One of look_t.images, or NULL. */
 const surface_t *look_image_get (int index);
 
