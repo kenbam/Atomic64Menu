@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import setup_card                                       # noqa: E402
 import games                                            # noqa: E402
+import manuals                                          # noqa: E402
 import make_games_file                                  # noqa: E402
 import text_pack                                        # noqa: E402
 from card import ALLOWED, SetupCard                     # noqa: E402
@@ -194,6 +195,21 @@ def test_stopped(test):
     SetupCard.put = put
 
 
+def test_manuals(test):
+    """Which ones fit the games is known without the programs that make them. Without those, the rest is still set up."""
+    write(test.path('GoldenEye 007.z64'), rom('NGEE', 11))
+    assert list(manuals.choose(test.card)) == ['007 - GoldenEye (USA)']
+    write(test.path('menu/manuals/GoldenEye 007 (NGEE).manual'), b'')
+    assert not manuals.choose(test.card)
+    shutil.rmtree(test.path('menu/manuals'))
+    path, os.environ['PATH'] = os.environ['PATH'], ''
+    text = test.run('--manuals', 'yes')
+    os.environ['PATH'] = path
+    assert 'missing on this computer: ImageMagick, Poppler.' in text and 'Done.' in text
+    os.remove(test.path('GoldenEye 007.z64'))
+    test.run()
+
+
 def test_full_card(test):
     free = SetupCard.free
     shutil.rmtree(test.path('menu/metadata'))
@@ -247,6 +263,7 @@ def main():
         test_games_file(test, root)
         test_second_run(test)
         test_stopped(test)
+        test_manuals(test)
         test_full_card(test)
 
 

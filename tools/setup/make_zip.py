@@ -46,7 +46,7 @@ def tracked(*paths):
 def find_files():
     """Returns {path in the zip: content or path of the file}."""
     files = {f'{TOP}/START HERE.txt': START.encode(), f'{TOP}/LICENSE.md': os.path.join(REPOSITORY, 'LICENSE.md')}
-    for path in tracked('tools/setup_card.py', 'tools/setup', 'tools/covers', 'tools/library', 'tools/cheats'):
+    for path in tracked('tools/setup_card.py', 'tools/setup', 'tools/covers', 'tools/library', 'tools/cheats', 'tools/manuals'):
         if os.path.basename(path) not in ('make_zip.py', 'make_games_file.py', 'check_in_game.py', 'check_handler.py'):
             files[f'{TOP}/{path.split("/", 1)[1]}'] = os.path.join(REPOSITORY, path)
     for path in tracked('playlists/examples'):

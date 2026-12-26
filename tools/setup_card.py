@@ -17,9 +17,10 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
-sys.path[:0] = [os.path.join(HERE, name) for name in ('setup', 'covers', 'library', 'cheats')]
+sys.path[:0] = [os.path.join(HERE, name) for name in ('setup', 'covers', 'library', 'cheats', 'manuals')]
 
 import games as game_data                                                               # noqa: E402
+import manuals as manual_data                                                           # noqa: E402
 import pictures as picture_data                                                         # noqa: E402
 import project64                                                                        # noqa: E402
 from card import CardError, SetupCard, check, find_cards                                # noqa: E402
@@ -248,6 +249,28 @@ def write_cheats(card, roms, folder):
         print(f'Cheats for {plural(count, "more game")}.')
 
 
+def write_manuals(card, option):
+    """From a folder of the user, or the ones of a public set that fit the games on the card."""
+    if option != 'yes' and not os.path.exists(option):
+        raise CardError(f'There is no folder {option}.')
+    manual_data.check_tools()
+    if option != 'yes':
+        manual_data.make(card.root, [option])
+        return
+    names = manual_data.choose(card.root)
+    if not names:
+        print('\nNo more manuals for the games on the card.')
+        return
+    size = sum(size for size, _ in names.values())
+    print(f'\nManuals for {plural(len(names), "game")}, from archive.org/details/{manual_data.SET}: {megabytes(size)} to download.')
+    if card.free() < len(names) * manual_data.SIZE_ON_CARD:
+        raise CardError(f'The card needs about {megabytes(len(names) * manual_data.SIZE_ON_CARD)} for them, and has less.')
+    paths = manual_data.download(names, os.path.join(HERE, 'setup', 'download', 'manuals'),
+                                 lambda done, size: show(f'Downloading manuals: {done * 100 // size}%'))
+    end_line()
+    manual_data.make(card.root, paths)
+
+
 def wants_playlists(card, option):
     if option:
         return option == 'yes'
@@ -395,6 +418,11 @@ def set_up(card, options):
         except ValueError as error:
             raise CardError(str(error)) from error
         card.write('menu/library.idx', index, generated=True)
+        if options.manuals:
+            try:
+                write_manuals(card, options.manuals)
+            except manual_data.ManualsError as error:
+                print(f'\n{error}')
     print(f'{plural(card.count["new"], "new file")}, {card.count["updated"]} updated, {card.count["same"]} unchanged.')
     print_list('You changed these, so they stay as they are:', card.kept)
     broken = {os.path.basename(path).lower() for path in library.not_roms} | set(MENU_FILES)
@@ -406,6 +434,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('card', nargs='?', help='the drive of the SD card, such as D: or /Volumes/N64')
     parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder')
+    parser.add_argument('--manuals', metavar='yes|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--cheats', metavar='FOLDER', help='add cheats from the folder Config/Cheats of Project64')
     parser.add_argument('--menu', metavar='FILE', help='the menu to copy, if it is not next to this tool')
