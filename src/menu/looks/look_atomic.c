@@ -324,6 +324,8 @@ static void draw_strip (const void *data, const area_t *clip) {
         }
         return;
     }
+    // In copy mode the RDP can hang if this doesn't start at the left edge of the screen. Nothing outside of the clip is drawn anyway.
+    rdpq_set_scissor(0, clip->y0, clip->x1, clip->y1);
     rdpq_mode_begin();
         rdpq_set_mode_copy(false);      // Four pixels in a clock
         rdpq_mode_tlut(TLUT_RGBA16);
