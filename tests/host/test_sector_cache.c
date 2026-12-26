@@ -114,6 +114,54 @@ static bool readable (LBA_t sector, UINT count) {
     return sector + count <= CARD_SECTORS && !(sector <= BAD_SECTOR && BAD_SECTOR < sector + count);
 }
 
+static void check_read (LBA_t sector) {
+    static uint8_t bytes[SECTOR];
+    DRESULT result = __wrap_disk_read(0, bytes, sector, 1);
+    assert((result == RES_OK) == readable(sector, 1));
+    assert(result != RES_OK || memcmp(bytes, card[sector], SECTOR) == 0);
+}
+
+/** A line that is copied ahead, and only used after `others` other lines. The one after it must not take its place. */
+static void read_copied_line_late (int others) {
+    __wrap_disk_initialize(0);
+    sector_cache_use_cart_memory(cartridge);
+    check_read(4);
+    check_read(8);
+    assert(lines[copying_line].first == 12);
+    for (int i = 0; i < others; i++) {
+        check_read(i < 118 ? 996 - i * LINE_SECTORS : 440 - (i - 118) * LINE_SECTORS);
+    }
+    for (int i = 0; i < 2; i++) {
+        for (LBA_t sector = 8; sector < 24; sector++) {
+            check_read(sector);
+        }
+    }
+}
+
+/** With a few lines, each of them is soon the oldest. */
+static void test_few_lines (int count) {
+    line_count = count;
+    __wrap_disk_initialize(0);
+    line_count = count;
+    sector_cache_use_cart_memory(cartridge);
+    for (int i = 0; i < 20000; i++) {
+        LBA_t sector = rand() % 200;
+        for (int j = rand() % 12; j > 0; j--, sector += 1 + rand() % LINE_SECTORS) {
+            check_read(sector);
+        }
+        for (int j = rand() % (count + 4); j > 0; j--) {
+            check_read(600 + rand() % 400);
+        }
+        if (rand() % 3 == 0) {
+            check_read(sector);     // Go on in order
+        }
+        if (rand() % 4 == 0) {
+            background_step();
+        }
+    }
+    line_count = LINE_COUNT;
+}
+
 int main (void) {
     static uint8_t buffer[200 * SECTOR] __attribute__((aligned(16)));
     srand(1);
@@ -170,6 +218,13 @@ int main (void) {
         DRESULT result = __wrap_disk_read(0, target, sector, count);
         assert((result == RES_OK) == readable(sector, count));
         assert(result != RES_OK || memcmp(target, card[sector], count * SECTOR) == 0);
+    }
+
+    for (int others = 100; others < 132; others++) {
+        read_copied_line_late(others);
+    }
+    for (int count = 5; count < 12; count++) {
+        test_few_lines(count);
     }
 
     // A card that was swapped must not be served from the old one.

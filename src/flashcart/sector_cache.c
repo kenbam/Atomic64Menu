@@ -189,6 +189,7 @@ static uint8_t *line_get (BYTE drive, LBA_t first) {
     bool in_order = first == expected_line;
     bool was_copying = index >= 0 && index == copying_line;
     if (was_copying) {
+        lines[index].last_used = ++use_clock;   // Or copy_next_line() could take it, if it was copied long ago
         dma_wait();
         copying_line = -1;
     }
@@ -218,10 +219,8 @@ static uint8_t *line_get (BYTE drive, LBA_t first) {
         }
     }
 
-    if (index != recent_line) {
-        expected_line = first + LINE_SECTORS;
-        recent_line = index;
-    }
+    expected_line = first + LINE_SECTORS;
+    recent_line = index;
     lines[index].last_used = ++use_clock;
     return line_buffer(index);
 }
