@@ -589,16 +589,14 @@ void screensaver_attract_next(void) {
     game.wants_next = true;
 }
 
-void screensaver_attract_open(menu_t *menu) {
+bool screensaver_attract_open(menu_t *menu) {
     if (game.question && !is_answered()) {
-        if (game.asking > 0.0f) {
-            game.answer_at = fminf(game.answer_at, game.asking);
-        }
-        return;
+        game.answer_at = fminf(game.answer_at, game.asking);
+        return false;
     }
     // The text tells which game it is.
     if (!game.path || get_text_shown() <= 0.0f || file_is_missing(path_get(game.path))) {
-        return;
+        return true;
     }
     if (game.is_disk) {
         path_free(menu->load.disk_path);
@@ -613,6 +611,7 @@ void screensaver_attract_open(menu_t *menu) {
     menu->load.load_favorite_id = -1;
     menu->load.back_mode = menu->mode;
     sound_play_effect(SFX_ENTER);
+    return true;
 }
 
 void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool can_open) {

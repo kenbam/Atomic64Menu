@@ -154,7 +154,9 @@ void screensaver_update_state(menu_t *menu) {
 
     if (screensaver.active && screensaver.style == SCREENSAVER_STYLE_ATTRACT && menu_is_tab(menu->mode)) {
         if (menu->actions.enter) {
-            screensaver_attract_open(menu);
+            if (!screensaver_attract_open(menu)) {
+                return;
+            }
         } else if (menu->actions.go_left || menu->actions.go_right) {
             screensaver_attract_next();
             return;
