@@ -27,6 +27,7 @@
 
 #define GAME_SECONDS        (17.0f)
 #define FLY_SECONDS         (1.1f)
+#define RETRY_SECONDS       (1.0f)      /**< After no game was found */
 #define TURN_SECONDS        (1.0f)
 #define BACK_START          (5.5f)      /**< When the box turns to its back */
 #define BACK_END            (14.0f)
@@ -504,7 +505,7 @@ void screensaver_attract_next(void) {
 }
 
 void screensaver_attract_open(menu_t *menu) {
-    if (file_is_missing(path_get(game.path))) {
+    if (!game.path || file_is_missing(path_get(game.path))) {
         return;
     }
     if (game.is_disk) {
@@ -527,10 +528,10 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
     if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
         game.leaving += dt;
     }
-    if (game.leaving >= FLY_SECONDS) {
+    if (game.path ? game.leaving >= FLY_SECONDS : game.time >= RETRY_SECONDS) {
         pick_game(menu);
     }
-    if (!game.clip_opened && game.leaving == 0.0f && game.time >= CLIP_OPEN) {
+    if (game.path && !game.clip_opened && game.leaving == 0.0f && game.time >= CLIP_OPEN) {
         game.clip_opened = true;
         clip_player_open(menu->storage_prefix, game.check_code);
     }
