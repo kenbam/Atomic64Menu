@@ -15,9 +15,11 @@
 #include <libdragon.h>
 
 #include "cover_pack.h"
+#include "flashcart/sector_cache.h"
 #include "native_image.h"
 #include "path.h"
 #include "utils/fs.h"
+#include "utils/utils.h"
 
 #define PACK_FILE       "menu/covers.pack"
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
@@ -39,6 +41,7 @@ static FILE *file = NULL;
 static cover_t *covers = NULL;
 static uint32_t cover_count = 0;
 static bool opened = false;
+static const surface_t *last_loaded = NULL;     // Only this one can still be on its way
 
 void cover_pack_open (const char *storage_prefix) {
     if (opened) {
@@ -74,6 +77,19 @@ static int compare_keys (const void *a, const void *b) {
     return (key > other) - (key < other);
 }
 
+/** Read pixels from the current position in the file. The last part is a DMA that runs while the menu draws. */
+static bool read_pixels (surface_t *image, size_t size) {
+    void *transfer = sector_cache_get_transfer_memory();
+    if (!transfer) {
+        return native_image_read_pixels(file, image, 0, size);
+    }
+    if (fread(transfer, 1, size, file) != size) {
+        return false;
+    }
+    dma_read_raw_async(image->buffer, (uintptr_t)transfer, size);
+    return true;
+}
+
 surface_t *cover_pack_load (const char *rom_path) {
     if (!file) {
         return NULL;
@@ -88,14 +104,25 @@ surface_t *cover_pack_load (const char *rom_path) {
     if (!image) {
         return NULL;
     }
-    *image = surface_alloc(FMT_RGBA16, cover->width, cover->height);
-    if (!image->buffer || fseek(file, cover->offset, SEEK_SET) != 0
-        || !native_image_read_pixels(file, image, 0, image->height * image->stride)) {
+    // Whole sectors, as they are in the file. Reading a part of the last one takes a second command.
+    int stride = cover->width * sizeof(uint16_t);
+    int size = ALIGN(cover->height * stride, FS_SECTOR_SIZE);
+    *image = surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
+    image->height = cover->height;
+    if (!image->buffer || fseek(file, cover->offset, SEEK_SET) != 0 || !read_pixels(image, size)) {
         surface_free(image);
         free(image);
         return NULL;
     }
+    last_loaded = image;
     return image;
+}
+
+void cover_pack_wait (const surface_t *cover) {
+    if (cover && cover == last_loaded) {
+        dma_wait();
+        last_loaded = NULL;
+    }
 }
 
 void cover_pack_close (void) {

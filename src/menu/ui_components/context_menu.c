@@ -34,6 +34,7 @@ void ui_components_context_menu_init(component_context_menu_t *cm) {
     cm->row_count = 0;
     cm->hide_pending = false;
     cm->parent = NULL;
+    cm->submenu = NULL;
     for (int i = 0; (cm->list[i].text) != NULL; i++) {
         cm->row_count += 1;
     }
@@ -143,7 +144,12 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
     int title_lines = cm->title ? 1 : 0;
     if (cm->title) {
         rdpq_paragraph_builder_style(STL_YELLOW);
-        rdpq_paragraph_builder_span(cm->title, strcspn(cm->title, "▶"));
+        // Without the arrow or the dots of the row it comes from
+        size_t length = strcspn(cm->title, "▶");
+        while (length > 0 && (cm->title[length - 1] == ' ' || cm->title[length - 1] == '.')) {
+            length--;
+        }
+        rdpq_paragraph_builder_span(cm->title, length);
         rdpq_paragraph_builder_newline();
         rdpq_paragraph_builder_style(STL_DEFAULT);
     }

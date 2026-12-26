@@ -23,8 +23,12 @@ void cover_pack_open (const char *storage_prefix);
  *
  * @param rom_path Path with or without the storage prefix.
  * @return A surface for the caller to free, or NULL if the pack has no cover for it.
+ *         Its pixels may still be on their way, see cover_pack_wait().
  */
 surface_t *cover_pack_load (const char *rom_path);
+
+/** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
+void cover_pack_wait (const surface_t *cover);
 
 /** @brief Close the file and free the index. */
 void cover_pack_close (void);

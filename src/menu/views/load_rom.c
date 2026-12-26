@@ -871,11 +871,16 @@ static void add_option (const char *text, void (*action) (menu_t *menu, void *ar
     options_menu.list[row + 1].text = NULL;
 }
 
+static void refresh_manual_info(menu_t *menu);
+
 static void open_options (menu_t *menu) {
     options_menu.row_count = 0;
     add_option(find_favorite(menu) < 0 ? "Add to favorites" : "Remove from favorites", toggle_favorite, NULL, NULL);
     if (discover_has_similar(menu)) {
         add_option("More like this", discover_open_similar, NULL, NULL);
+    }
+    if (!cached_has_manual && page_step < PAGE_MANUAL) {
+        refresh_manual_info(menu);
     }
     if (cached_has_manual) {
         add_option("Read the manual", open_manual, NULL, NULL);
@@ -1125,6 +1130,10 @@ static void add_list_fact (char *facts, size_t size, const char *list) {
         size_t length = strcspn(list, ",");
         if (used + (used ? 2 : 0) + length > FACT_CHARS) {
             break;
+        }
+        if (strncmp(list, "Miscellaneous,", 14) == 0) {
+            list += 14 + strspn(list + 14, " ");
+            continue;
         }
         used += snprintf(line + used, sizeof(line) - used, "%s%.*s", used ? ", " : "", (int)length, list);
         list += length;

@@ -773,6 +773,7 @@ void ui_components_title_draw (const char *text) {
             .height = 32,
             .align = ALIGN_CENTER,
             .wrap = WRAP_ELLIPSES,
+            .disable_aa_fix = true,
         },
         FNT_DEFAULT,
         VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL,

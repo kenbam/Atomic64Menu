@@ -2980,7 +2980,7 @@ static void draw (menu_t *menu, surface_t *d) {
         bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
         if (scrolls_fast && menu->browser.sort_mode != BROWSER_SORT_CUSTOM && menu->browser.entries >= LETTER_ENTRIES) {
             char letter = toupper((unsigned char)menu->browser.entry->name[0]);
-            if (letter > ' ' && letter <= '~') {
+            if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
                 ui_components_list_draw_letter(letter, menu->browser.entries, menu->browser.selected);
             }
         }

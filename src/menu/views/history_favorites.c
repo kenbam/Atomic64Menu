@@ -312,9 +312,7 @@ static void draw(menu_t *menu, surface_t *display) {
     if (confirm_remove) {
         char title[GAME_NAME_LENGTH];
         get_title(&games[selected], title, sizeof(title));
-        char *escaped = ui_components_text_escape(title);
-        ui_components_messagebox_draw("Remove %s from the favorites?\n\nA: Remove   B: Cancel", escaped ? escaped : "it");
-        free(escaped);
+        ui_components_messagebox_draw("Remove %s from the favorites?\n\nA: Remove   B: Cancel", title);
     }
 
     rdpq_detach_show();
