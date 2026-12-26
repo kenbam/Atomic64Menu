@@ -19,7 +19,7 @@
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
-static const look_t *const looks[] = { NULL, &look_friday };
+static const look_t *const looks[] = { NULL, &look_friday, &look_atomic };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
 

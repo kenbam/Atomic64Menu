@@ -75,6 +75,7 @@ SRCS = \
 	menu/hdmi.c \
 	menu/library_index.c \
 	menu/looks/look.c \
+	menu/looks/look_atomic.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_screens.c \
@@ -191,11 +192,17 @@ LOOK_FONTS = \
 	store21:PassionOne-Bold:21 \
 	store30:PassionOne-Bold:30 \
 	label16:AlfaSlabOne-Regular:16 \
-	pen24:GochiHand-Regular:24
+	pen24:GochiHand-Regular:24 \
+	gel17:MPLUSRounded1c-Bold:17 \
+	gel20:MPLUSRounded1c-Black:20 \
+	gel26:MPLUSRounded1c-Black:26
 
 LOOK_IMAGES = \
 	wood.png \
-	glow.png
+	glow.png \
+	shell.png \
+	parts.png \
+	cartridge.png
 
 FILESYSTEM += \
 	$(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) \
@@ -203,15 +210,22 @@ FILESYSTEM += \
 
 $(FILESYSTEM_DIR)/wood.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
 $(FILESYSTEM_DIR)/glow.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+$(FILESYSTEM_DIR)/shell.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+$(FILESYSTEM_DIR)/parts.sprite: MKSPRITE_FLAGS+=-f IA16 --compress 1
+$(FILESYSTEM_DIR)/cartridge.sprite: MKSPRITE_FLAGS+=-f IA16 --compress 1
+
+LOOK_GLYPHS = --range 20-7E --range A0-FF --range 2013-2026 --ellipsis 2026,1
+# The ellipsis of M PLUS is at half height, as in Japanese.
+MPLUS_GLYPHS = --range 20-7E --range A0-FF --range 2013-2022 --ellipsis 2E,3
 
 define look_font
 $(FILESYSTEM_DIR)/$(1).font64: $(ASSETS_DIR)/look/$(2).ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
 	@echo "    [FONT] $$@"
 	@mkdir -p $(BUILD_DIR)/look
 	@cp "$$<" $(BUILD_DIR)/look/$(1).ttf
-	@$(N64_MKFONT) --size $(3) --range 20-7E --range A0-FF --range 2013-2026 --ellipsis 2026,1 --compress 1 -o $(FILESYSTEM_DIR) $(BUILD_DIR)/look/$(1).ttf
+	@$(N64_MKFONT) --size $(3) $(4) --compress 1 -o $(FILESYSTEM_DIR) $(BUILD_DIR)/look/$(1).ttf
 endef
-$(foreach f,$(LOOK_FONTS),$(eval $(call look_font,$(word 1,$(subst :, ,$(f))),$(word 2,$(subst :, ,$(f))),$(word 3,$(subst :, ,$(f))))))
+$(foreach f,$(LOOK_FONTS),$(eval $(call look_font,$(word 1,$(subst :, ,$(f))),$(word 2,$(subst :, ,$(f))),$(word 3,$(subst :, ,$(f))),$(if $(findstring MPLUS,$(f)),$(MPLUS_GLYPHS),$(LOOK_GLYPHS)))))
 
 $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) $(N64_MKSPRITE).exe)
 	@echo "    [SPRITE] $@"
