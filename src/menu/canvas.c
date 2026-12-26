@@ -272,7 +272,6 @@ static void draw_label (const void *arg, const area_t *part) {
 static void run (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
-        check_recording();
         if (command->draw == draw_line) {
             draw_line(command->data, &visible);
             return;
@@ -282,6 +281,7 @@ static void run (const command_t *command, const area_t *area, const area_t *par
             return;
         }
         draw_batch();
+        check_recording();
         rdpq_set_scissor(visible.x0, visible.y0, visible.x1, visible.y1);
         command->draw(command->data, &visible);
     }
