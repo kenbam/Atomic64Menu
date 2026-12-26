@@ -27,13 +27,19 @@ void cover_pack_poll (void);
  * @brief Load the cover of a ROM.
  *
  * @param rom_path Path with or without the storage prefix.
- * @return A surface for the caller to free, or NULL if the pack has no cover for it.
+ * @return A surface for the caller to free, or NULL, see cover_pack_is_missing().
  *         Its pixels may still be on their way, see cover_pack_wait().
  */
 surface_t *cover_pack_load (const char *rom_path);
 
 /** @brief After a read error: the last cover was not loaded, but may be if you try again on a later frame. False after several tries. */
 bool cover_pack_is_waiting (void);
+
+/** @brief The pack has no cover for the last one, or it can't be read. Otherwise a load that failed may work on a later frame, like after memory was freed. */
+bool cover_pack_is_missing (void);
+
+/** @brief The pack could not be read several times in a row. A load still tries again every few seconds, as the card can come back. */
+bool cover_pack_is_unreadable (void);
 
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);

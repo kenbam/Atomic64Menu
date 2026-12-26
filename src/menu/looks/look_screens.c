@@ -594,7 +594,14 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
     }
     now = &about;
-    draw_about_panel(&look->list_about);
+    // What the folder before had stays until this one is looked through.
+    static bool is_empty = false;
+    bool is_menu = now->is_folder && strcasecmp(folder.path, "menu/") == 0;
+    is_empty = now->is_folder && !is_menu && (folder.is_known ? folder.count == 0 : is_empty);
+    bool has_about = !is_empty || !look->hides_empty_about;
+    if (has_about) {
+        draw_about_panel(&look->list_about);
+    }
     // The text comes after the rest: the title one frame later, and the hook after that.
     static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } text = { .game = -1 };
     if (now->game < 0 || text.game < 0 || text.game >= library_index_count() || still_frames > 0 || look->art_first) {
@@ -612,14 +619,17 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         } else {
             draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", text.detail, "", hook);
         }
-    } else {
-        char games[24];
-        snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
-        bool has_games = now->is_folder && folder.is_known && folder.count > 0;
+    } else if (has_about) {
+        char inside[32] = "";
+        if (is_menu) {
+            snprintf(inside, sizeof(inside), "%s", look->menu_folder ? look->menu_folder : "Files of this menu");
+        } else if (folder.is_known && folder.count > 0) {
+            snprintf(inside, sizeof(inside), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
+        }
         if (look->name_only_in_row) {
-            draw_about(&look->list_about, NULL, "", "", "", has_games ? games : "", "", "");
+            draw_about(&look->list_about, NULL, "", "", "", now->is_folder ? inside : "", "", "");
         } else {
-            draw_about(&look->list_about, &look->title, now->text, now->note, "", has_games ? games : now->is_folder ? "" : now->detail, "", "");
+            draw_about(&look->list_about, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
         }
     }
     if (look->rest && count * height < list->h) {

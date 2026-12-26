@@ -10,6 +10,7 @@
 
 #include <libdragon.h>
 
+#include "menu_paths.h"
 #include "pak_backup.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -20,6 +21,8 @@
 
 static char pak_directory[64];
 static char note_directory[64];
+static char old_pak_directory[64];
+static char old_note_directory[64];
 
 // Undoing and redoing a change shouldn't leave a file each time.
 static char last_backup_path[PAK_BACKUP_PATH_LENGTH];
@@ -27,16 +30,16 @@ static uint64_t last_backup_hash;
 
 
 void pak_backup_init (const char *storage_prefix) {
-    snprintf(pak_directory, sizeof(pak_directory), "%scpak_saves", storage_prefix);
-    snprintf(note_directory, sizeof(note_directory), "%scpak_saves/notes", storage_prefix);
+    snprintf(pak_directory, sizeof(pak_directory), "%s" MENU_DIR_PAK_BACKUPS, storage_prefix);
+    snprintf(note_directory, sizeof(note_directory), "%s" MENU_DIR_PAK_BACKUPS "/notes", storage_prefix);
+    snprintf(old_pak_directory, sizeof(old_pak_directory), "%scpak_saves", storage_prefix);
+    snprintf(old_note_directory, sizeof(old_note_directory), "%scpak_saves/notes", storage_prefix);
 }
 
-const char *pak_backup_directory (void) {
-    return pak_directory;
-}
-
-const char *pak_backup_notes_directory (void) {
-    return note_directory;
+const char *pak_backup_get_folder (int index, bool *of_notes) {
+    static const char *const folders[] = { pak_directory, old_pak_directory, note_directory, old_note_directory };
+    *of_notes = index >= 2;
+    return index < (int)(sizeof(folders) / sizeof(folders[0])) ? folders[index] : NULL;
 }
 
 void pak_new_serial (uint8_t serial[24]) {

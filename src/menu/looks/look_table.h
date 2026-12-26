@@ -93,6 +93,8 @@ typedef struct {
     bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
+    const char *menu_folder;                    /**< About the folder of the menu itself */
+    bool hides_empty_about;                     /**< No panel for a folder without games */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
 
     const char *sounds;                 /**< For sound_use_effects() */
@@ -100,6 +102,7 @@ typedef struct {
     /* Shapes */
     void (*background) (look_screen_t screen);              /**< The whole screen. Rarely changes, so it can be expensive. */
     void (*panel) (area_t area, look_panel_t kind);         /**< Default: border and dialog_bg of the palette */
+    void (*title_board) (int text_width);                   /**< Behind the title of a plain screen. */
     void (*tab) (area_t area, bool selected);               /**< The selected one is drawn last and moves */
     /** Of a list of games. With row_ground it is kept as a picture, which is only made again when the text, game, bar, is_favorite, is_folder,
         color or cover changes. So it may not depend on anything else, like the time. */

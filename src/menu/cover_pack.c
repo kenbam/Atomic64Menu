@@ -51,6 +51,7 @@ static uint32_t cover_count = 0;
 static int errors = 0;                  // In a row
 static uint64_t failed_at = 0;
 static bool waiting = false;            // For the last cover
+static bool missing = false;            // The last cover
 static background_load_t load;                  // The whole file, into cartridge memory
 static int load_errors = 0;
 static uint64_t load_failed_at = 0;
@@ -63,6 +64,11 @@ void cover_pack_open (const char *storage_prefix) {
     }
 }
 
+static void note_error (void) {
+    errors += errors <= MAX_ERRORS ? 1 : 0;
+    failed_at = get_ticks_us();
+}
+
 /** Returns false if the file is missing or too short, then trying again is useless. */
 static bool note_failure (void) {
     bool is_error = file ? !feof(file) : errno != ENOENT;
@@ -72,14 +78,21 @@ static bool note_failure (void) {
         file = NULL;
     }
     if (is_error) {
-        errors += errors <= MAX_ERRORS ? 1 : 0;
-        failed_at = get_ticks_us();
+        note_error();
     }
     return is_error;
 }
 
 bool cover_pack_is_waiting (void) {
     return waiting;
+}
+
+bool cover_pack_is_missing (void) {
+    return missing;
+}
+
+bool cover_pack_is_unreadable (void) {
+    return errors > MAX_ERRORS;
 }
 
 static bool is_too_early (int error_count, uint64_t last_error) {
@@ -122,14 +135,22 @@ static bool open_pack (void) {
         }
         header_t header;
         if (fread(&header, sizeof(header), 1, file) == 1) {
-            bool valid = header.magic == PACK_MAGIC && header.count <= MAX_COVERS;
-            covers = valid ? malloc(header.count * sizeof(*covers)) : NULL;
-            if (!covers) {
+            bool valid = header.magic == PACK_MAGIC && header.count > 0 && header.count <= MAX_COVERS;
+            if (!valid) {
                 give_up();
+                return false;
+            }
+            covers = malloc(header.count * sizeof(*covers));
+            if (!covers) {
+                // There may be memory for it later.
+                fclose(file);
+                file = NULL;
+                note_error();
                 return false;
             }
             if (fread(covers, sizeof(*covers), header.count, file) == header.count) {
                 cover_count = header.count;
+                errors = 0;
                 start_background_load();
                 return true;
             }
@@ -196,12 +217,15 @@ static bool prepare_file (void) {
 
 surface_t *cover_pack_load (const char *rom_path) {
     waiting = false;
+    missing = false;
     if (!pack_path[0] || (!covers && !prepare_file())) {
+        missing = !pack_path[0];
         return NULL;
     }
     uint64_t key = path_make_key(rom_path);
     const cover_t *cover = bsearch(&key, covers, cover_count, sizeof(*covers), compare_keys);
     if (!cover || cover->width == 0 || cover->height == 0 || cover->width > COVER_PACK_WIDTH || cover->height > COVER_PACK_HEIGHT) {
+        missing = true;
         return NULL;
     }
     // Whole sectors, as they are in the file. Reading a part of the last one takes a second command.
@@ -218,10 +242,14 @@ surface_t *cover_pack_load (const char *rom_path) {
     }
     *image = surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
     image->height = cover->height;
-    bool loaded = image->buffer && read_pixels(image, cover->offset, size, in_cartridge);
-    if (!loaded) {
-        if (!image->buffer || !note_failure() || errors > MAX_ERRORS) {
+    if (!image->buffer) {
+        free(image);
+        return NULL;
+    }
+    if (!read_pixels(image, cover->offset, size, in_cartridge)) {
+        if (!note_failure() || errors > MAX_ERRORS) {
             errors = 0;     // Go on with the next cover
+            missing = true;
         }
         waiting = errors > 0;
         surface_free(image);

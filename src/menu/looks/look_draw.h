@@ -99,6 +99,8 @@ void look_rows_poll (bool is_page);
 
 /** @brief Whether the game is one of the favorites. Known a moment after the look was loaded. */
 bool look_is_favorite (int game);
+/** @brief How often a game was started */
+int look_play_count (void);
 
 /** @brief At the right of the controls, instead of the clock. */
 void look_draw_position (int selected, int count);
