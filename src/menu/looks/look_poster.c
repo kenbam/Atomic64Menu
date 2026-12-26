@@ -351,7 +351,7 @@ static void button (area_t a, bool selected) {
 
 /** Posters of games in the folder, the best one in front. */
 static void draw_pile (const look_art_t *a, float slide) {
-    static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -62, -76, TILT }, { 34, -158, -0.07f }, { -76, -172, 0.17f } };
+    static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -50, -62, TILT }, { 34, -146, -0.07f }, { -64, -142, 0.17f } };
     for (int i = LOOK_PILE - 1; i >= 0; i--) {
         const surface_t *cover = a->pile[i];
         if (!cover) {
