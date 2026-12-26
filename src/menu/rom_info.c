@@ -932,7 +932,7 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->settings.virtual_pak_slot = 1;
 }
 
-static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
+void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
     path_t *rom_info_path = path_clone(path);
 
     path_ext_replace(rom_info_path, "ini");
@@ -1370,14 +1370,9 @@ rom_err_t rom_config_setting_set_mod (path_t *path, rom_info_t *rom_info, const 
     return save_rom_config_string_setting_to_file(path, NULL, "mod", rom_info->settings.mod, "");
 }
 
-rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_options_t *options) {
+rom_err_t rom_config_load_header (path_t *path, rom_info_t *rom_info) {
     FILE *f;
     rom_header_t rom_header;
-    rom_load_options_t defaults = {
-        .include_config = true,
-        .include_long_description = true,
-    };
-    const rom_load_options_t *effective = options ? options : &defaults;
 
     if ((f = fopen(path_get(path), "rb")) == NULL) {
         return ROM_ERR_NO_FILE;
@@ -1397,21 +1392,32 @@ rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_
 
     extract_rom_info(&match, &rom_header, rom_info);
 
-    if (effective->include_config) {
-        load_rom_config_from_file(path, rom_info);
-    }
-    rom_metadata_load(path, rom_info, effective->include_long_description);
-
-    if (path != NULL) {
-        char stable_id[ROM_STABLE_ID_LENGTH] = {0};
-        if (rom_info_get_stable_id(rom_info, stable_id, sizeof(stable_id))) {
-            rom_stable_id_cache_entry_t *slot = rom_stable_id_cache_alloc(path_get(path));
-            if (slot) {
-                snprintf(slot->stable_id, sizeof(slot->stable_id), "%s", stable_id);
-            }
+    char stable_id[ROM_STABLE_ID_LENGTH] = {0};
+    if (rom_info_get_stable_id(rom_info, stable_id, sizeof(stable_id))) {
+        rom_stable_id_cache_entry_t *slot = rom_stable_id_cache_alloc(path_get(path));
+        if (slot) {
+            snprintf(slot->stable_id, sizeof(slot->stable_id), "%s", stable_id);
         }
     }
 
+    return ROM_OK;
+}
+
+rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_options_t *options) {
+    rom_load_options_t defaults = {
+        .include_config = true,
+        .include_long_description = true,
+    };
+    const rom_load_options_t *effective = options ? options : &defaults;
+
+    rom_err_t err = rom_config_load_header(path, rom_info);
+    if (err != ROM_OK) {
+        return err;
+    }
+    if (effective->include_config) {
+        rom_config_load_settings(path, rom_info);
+    }
+    rom_metadata_load(path, rom_info, effective->include_long_description);
     return ROM_OK;
 }
 

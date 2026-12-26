@@ -10,6 +10,7 @@
  * The linker puts these functions in front of the ones in libdragon, see --wrap in the Makefile.
  */
 
+#include <malloc.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -20,7 +21,10 @@
 #include "sector_cache.h"
 
 #define LINE_SECTORS    (16)    // As many as libcart reads into RDRAM with one command
-#define LINE_COUNT      (16)
+// Finding a file reads its whole directory in order. If that is larger than the cache, nothing in here ever helps.
+// 256 KB is enough for about 1300 files with long names.
+#define LINE_COUNT      (32)
+#define LINE_COUNT_4MB  (16)
 #define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
 
 // Second level, in cartridge memory. It takes one command to fill a block of any size there.
@@ -38,7 +42,9 @@ typedef struct {
 
 static line_t lines[LINE_COUNT];
 static line_t blocks[BLOCK_COUNT];
-static uint8_t line_data[LINE_COUNT][LINE_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
+static uint8_t line_data[LINE_COUNT_4MB][LINE_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
+static uint8_t *more_line_data = NULL;  // For the lines after that, with an Expansion Pak
+static int line_count = LINE_COUNT_4MB;
 static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
 
@@ -46,14 +52,22 @@ DSTATUS __real_disk_initialize (BYTE drive);
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
 
+static uint8_t *line_buffer (int index) {
+    return (index < LINE_COUNT_4MB) ? line_data[index] : more_line_data + ((index - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
+}
+
 DSTATUS __wrap_disk_initialize (BYTE drive) {
+    if (!more_line_data && is_memory_expanded()) {
+        more_line_data = memalign(16, (LINE_COUNT - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
+        line_count = more_line_data ? LINE_COUNT : LINE_COUNT_4MB;
+    }
     memset(lines, 0, sizeof(lines));
     memset(blocks, 0, sizeof(blocks));
     return __real_disk_initialize(drive);
 }
 
 static int line_find (BYTE drive, LBA_t first) {
-    for (int i = 0; i < LINE_COUNT; i++) {
+    for (int i = 0; i < line_count; i++) {
         if (lines[i].valid && lines[i].first == first && lines[i].drive == drive) {
             return i;
         }
@@ -63,7 +77,7 @@ static int line_find (BYTE drive, LBA_t first) {
 
 static int line_oldest (void) {
     int oldest = 0;
-    for (int i = 1; i < LINE_COUNT; i++) {
+    for (int i = 1; i < line_count; i++) {
         if (lines[i].last_used < lines[oldest].last_used) {
             oldest = i;
         }
@@ -106,14 +120,14 @@ static uint8_t *line_get (BYTE drive, LBA_t first) {
     int index = line_find(drive, first);
     if (index >= 0) {
         lines[index].last_used = ++use_clock;
-        return line_data[index];
+        return line_buffer(index);
     }
 
     index = line_oldest();
-    bool valid = line_read_block(drive, line_data[index], first)
-        || __real_disk_read(drive, line_data[index], first, LINE_SECTORS) == RES_OK;
+    uint8_t *data = line_buffer(index);
+    bool valid = line_read_block(drive, data, first) || __real_disk_read(drive, data, first, LINE_SECTORS) == RES_OK;
     lines[index] = (line_t){ .valid = valid, .drive = drive, .first = first, .last_used = valid ? ++use_clock : 0 };
-    return valid ? line_data[index] : NULL;
+    return valid ? data : NULL;
 }
 
 void sector_cache_use_cart_memory (void *memory) {
@@ -179,7 +193,7 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
         }
     }
 
-    for (int i = 0; i < LINE_COUNT; i++) {
+    for (int i = 0; i < line_count; i++) {
         line_t *line = &lines[i];
         if (!line->valid || line->drive != drive || line->first >= sector + count || sector >= line->first + LINE_SECTORS) {
             continue;
@@ -191,7 +205,7 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
         LBA_t start = (sector > line->first) ? sector : line->first;
         LBA_t end = (sector + count < line->first + LINE_SECTORS) ? sector + count : line->first + LINE_SECTORS;
         memcpy(
-            line_data[i] + ((start - line->first) * FF_MAX_SS),
+            line_buffer(i) + ((start - line->first) * FF_MAX_SS),
             buffer + ((start - sector) * FF_MAX_SS),
             (end - start) * FF_MAX_SS
         );

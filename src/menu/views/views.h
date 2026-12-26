@@ -256,6 +256,16 @@ void view_load_rom_init(menu_t *menu);
 void view_load_rom_display(menu_t *menu, surface_t *display);
 
 /**
+ * @brief Do one short step of loading the page of a game before it is opened.
+ *
+ * Call it once per frame while the game stays selected. This sets menu->load.rom_path.
+ */
+void view_load_rom_prepare(menu_t *menu, const char *path);
+
+/** @brief Drop what was prepared, and menu->load.rom_path with it. */
+void view_load_rom_forget(menu_t *menu);
+
+/**
  * @brief Initialize the load disk view.
  *
  * @param menu Pointer to the menu structure.

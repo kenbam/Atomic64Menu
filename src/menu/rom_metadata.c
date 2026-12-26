@@ -90,6 +90,7 @@ struct rom_metadata_loader_s {
     path_t *directory;
     rom_info_t *rom_info;
     path_t *game_directory;     // Comes after the directory of this exact ROM
+    bool ini_loaded;            // Of the current directory
     bool region_directory;      // The parent is for all regions
     int next;                   // Next text to read
     char files[TEXT_FIELD_COUNT][128];
@@ -534,7 +535,7 @@ static bool use_next_directory (rom_metadata_loader_t *loader) {
     } else {
         return false;
     }
-    load_metadata_ini(loader);
+    loader->ini_loaded = false;
     return true;
 }
 
@@ -592,14 +593,21 @@ rom_metadata_loader_t *rom_metadata_loader_start (path_t *rom_path, rom_info_t *
     if (own) {
         loader->game_directory = loader->directory;
         loader->directory = own;
+    } else {
+        // Reads the directories above it into the cache, so that the next step is not all of the work.
+        directory_exists(path_get(loader->directory));
     }
-    load_metadata_ini(loader);
     return loader;
 }
 
 bool rom_metadata_loader_step (rom_metadata_loader_t *loader) {
     if (!loader) {
         return false;
+    }
+    if (!loader->ini_loaded) {
+        load_metadata_ini(loader);
+        loader->ini_loaded = true;
+        return true;
     }
     if (loader->next == 0) {
         find_text_files(loader);
@@ -633,8 +641,9 @@ void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_lon
         while (rom_metadata_loader_step(loader)) {
         }
     } else {
-        while (use_next_directory(loader)) {
-        }
+        do {
+            load_metadata_ini(loader);
+        } while (use_next_directory(loader));
     }
     rom_metadata_loader_free(loader);
 }

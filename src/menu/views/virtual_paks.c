@@ -108,6 +108,7 @@ static void process_list (menu_t *menu) {
                 snprintf(message, sizeof(message), "It can't be deleted. The SD card may be write-protected.");
             }
             ask_delete = false;
+            menu->browser.reload = true;
             load_list();
             sound_play_effect(message[0] ? SFX_ERROR : SFX_ENTER);
         } else if (menu->actions.back) {

@@ -31,6 +31,8 @@ with the code, with file and line, and the input or timing that triggers them.
   is tried in the emulator with several games.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
+- **Kept lists.** The browser keeps folders in memory (`browser_history.c`) and the page of the selected game
+  (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
 - **Settings.** A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.

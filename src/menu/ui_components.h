@@ -400,6 +400,43 @@ void ui_components_boxart_poll(void);
 /** @brief Get the part of the screen that an image covers. `b` may be NULL. */
 void ui_components_boxart_get_area(const component_boxart_t *b, int *x, int *y, int *width, int *height);
 
+/** @brief A part of the screen */
+typedef struct {
+    float x;
+    float y;
+    float width;
+    float height;
+} component_rect_t;
+
+/** @brief Get where the box art goes that a cover of the grid was made from. */
+component_rect_t ui_components_boxart_get_cover_area(const surface_t *cover);
+
+/**
+ * @brief Let the next view move a cover from its place on the screen to where that view has it.
+ *
+ * @param image Cover to show until the view has a better image. It must stay valid until
+ *              ui_components_cover_move_stop. May be NULL.
+ * @param from Where it is now
+ */
+void ui_components_cover_move_start(surface_t *image, component_rect_t from);
+
+/** @brief End the move at once and forget the image. */
+void ui_components_cover_move_stop(void);
+
+/** @brief Get the image given to ui_components_cover_move_start. It stays available after the move. */
+surface_t *ui_components_cover_move_get_image(void);
+
+/**
+ * @brief Get where to draw the cover in this frame.
+ *
+ * @param place Where it ends up. Changed to where it is now.
+ * @return false when the cover does not move
+ */
+bool ui_components_cover_move_update(component_rect_t *place);
+
+/** @brief Draw an image over a part of the screen. */
+void ui_components_image_draw_scaled(surface_t *image, component_rect_t place);
+
 /**
  * @brief Free the box art component resources.
  * 

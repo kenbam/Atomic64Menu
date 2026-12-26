@@ -74,16 +74,13 @@ void safe_file_discard (FILE *f, const char *path) {
     }
 }
 
-void safe_file_recover (const char *path) {
-    if (has_contents(path)) {
-        return;
-    }
+bool safe_file_recover (const char *path) {
     char *tmp_path = get_tmp_path(path);
     // The directory entry gets its size when the file is closed, so a non-empty leftover is complete.
-    if (tmp_path && has_contents(tmp_path)) {
-        file_rename(tmp_path, path);
-    }
+    // Looking for it first takes one search of the directory in the usual case.
+    bool recovered = tmp_path && has_contents(tmp_path) && !has_contents(path) && file_rename(tmp_path, path);
     free(tmp_path);
+    return recovered;
 }
 
 void safe_file_remove (const char *path) {

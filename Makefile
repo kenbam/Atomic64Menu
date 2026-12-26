@@ -65,6 +65,7 @@ SRCS = \
 	menu/hdmi.c \
 	menu/menu.c \
 	menu/browser_grid.c \
+	menu/browser_history.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
@@ -96,6 +97,7 @@ SRCS = \
 	menu/ui_components/boxart.c \
 	menu/ui_components/common.c \
 	menu/ui_components/context_menu.c \
+	menu/ui_components/cover_move.c \
 	menu/ui_components/file_info.c \
 	menu/ui_components/file_list.c \
 	menu/ui_components/tabs.c \
