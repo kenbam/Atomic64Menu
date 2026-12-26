@@ -5,7 +5,9 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "look.h"
 #include "menu.h"
+#include "menu_files.h"
 #include "screensaver.h"
 #include "screensaver_attract.h"
 #include "screensaver_dvd.h"
@@ -27,6 +29,7 @@ static struct {
     screensaver_style_t style;
     float style_seconds;
     uint64_t clock_us;                  // Up to where the animation is
+    bool made_room;                     // In the memory of the look
 } screensaver;
 
 bool screensaver_is_available(screensaver_style_t style) {
@@ -79,6 +82,10 @@ static void screensaver_reset(void) {
     if (screensaver.active) {
         screensaver.active = false;
         screensaver_stop();
+        if (screensaver.made_room) {
+            screensaver.made_room = false;
+            look_made_room();
+        }
     }
 }
 
@@ -92,6 +99,19 @@ static bool has_memory_for(screensaver_style_t style) {
     return needed == 0 || heap.free >= needed + MEMORY_RESERVE;
 }
 
+static bool try_to_start(menu_t *menu, screensaver_style_t style) {
+    if (!has_memory_for(style)) {
+        return false;
+    }
+    switch (style) {
+        case SCREENSAVER_STYLE_PIPES: return screensaver_pipes_start();
+        case SCREENSAVER_STYLE_GRADIENT: return screensaver_gradient_start();
+        case SCREENSAVER_STYLE_ATTRACT: return screensaver_attract_start(menu);
+        case SCREENSAVER_STYLE_MYSTIFY: screensaver_mystify_start(); return true;
+        default: screensaver_dvd_start(menu); return true;
+    }
+}
+
 static void screensaver_start(menu_t *menu) {
     srand(get_ticks());
     if (menu->mode == MENU_MODE_LOAD_ROM) {
@@ -101,24 +121,15 @@ static void screensaver_start(menu_t *menu) {
     if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
         screensaver.style = pick_random_style();
     }
-    if (!has_memory_for(screensaver.style)
-        || (screensaver.style == SCREENSAVER_STYLE_PIPES && !screensaver_pipes_start())
-        || (screensaver.style == SCREENSAVER_STYLE_GRADIENT && !screensaver_gradient_start())
-        || (screensaver.style == SCREENSAVER_STYLE_ATTRACT && !screensaver_attract_start(menu))) {
-        screensaver.style = SCREENSAVER_STYLE_DVD;
-    }
-    switch (screensaver.style) {
-        case SCREENSAVER_STYLE_PIPES:
-        case SCREENSAVER_STYLE_ATTRACT:
-        case SCREENSAVER_STYLE_GRADIENT:
-            break;
-        case SCREENSAVER_STYLE_MYSTIFY:
-            screensaver_mystify_start();
-            break;
-        case SCREENSAVER_STYLE_DVD:
-        default:
-            screensaver_dvd_start(menu);
-            break;
+    bool room_is_ours = screensaver.made_room || !look_has_made_room();
+    while (!try_to_start(menu, screensaver.style)) {
+        // Attract Mode also fails without games, and the pictures of a look only come back from the files of the menu.
+        bool needs_memory = !has_memory_for(screensaver.style) || screensaver.style != SCREENSAVER_STYLE_ATTRACT;
+        if (needs_memory && screensaver_is_available(screensaver.style) && menu_files_are_there() && look_make_room()) {
+            screensaver.made_room = room_is_ours;
+        } else {
+            screensaver.style = SCREENSAVER_STYLE_DVD;
+        }
     }
     screensaver.style_seconds = 0.0f;
     screensaver.clock_us = get_ticks_us();

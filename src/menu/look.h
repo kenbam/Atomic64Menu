@@ -38,6 +38,9 @@ bool look_is_active (void);
 /** @brief Call it after each frame: loads the covers that were missing in it. */
 void look_poll (menu_t *menu);
 
+/** @brief Whether the look still has to load a cover that was drawn in this frame. */
+bool look_covers_are_loading (void);
+
 /**
  * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
  *
@@ -46,6 +49,9 @@ void look_poll (menu_t *menu);
  * @return false if there is nothing left to free.
  */
 bool look_make_room (void);
+
+/** @brief Whether somebody still needs the memory of look_make_room(). Only they may give it back. */
+bool look_has_made_room (void);
 
 /** @brief The memory isn't needed any more. */
 void look_made_room (void);
