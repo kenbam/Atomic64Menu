@@ -282,7 +282,12 @@ void sound_poll (void) {
         chunks = free_samples / RING_CHUNK;
     }
 
+    uint32_t start = TICKS_READ();
     for (uint32_t i = 0; i < chunks; i++) {
+        // Filling up in one go would cost a frame.
+        if (i > 0 && ring_write - ring_read >= 2048 && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
+            break;
+        }
         uint32_t *chunk = &ring[ring_write & (RING_SAMPLES - 1)];
         mixer_poll((int16_t *)chunk, RING_CHUNK);
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
