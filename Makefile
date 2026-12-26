@@ -92,6 +92,7 @@ SRCS = \
 	menu/looks/look_atomic.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
+	menu/looks/look_hue.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
 	menu/manual_pages.c \

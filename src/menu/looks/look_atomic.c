@@ -3,9 +3,8 @@
  * @brief Atomic: a see-through console with its circuit board. The plastic takes the color of the selected game.
  * @ingroup menu
  *
- * The shell is one picture with 256 shades and a palette. It is drawn in narrow strips, each with its own color, so
- * a new color flows out of the cover over the shell, and each frame only redraws the strips it goes through.
- * Large trays change at once: the windows when it starts, the dark ones with the texts one by one when it is over.
+ * The shell is one picture with 256 shades and a palette for each kind of glass. How to draw it is kept for each page,
+ * so a new color only takes new palettes, and the shell can melt from one color into the next with a step in each frame.
  */
 
 #include <malloc.h>
@@ -15,6 +14,8 @@
 #include "../canvas.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
+#include "look_hue.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 enum { BODY, BIG, HUGE };
@@ -23,15 +24,11 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 
 #define STRIP           (16)
 #define STRIPS          (DISPLAY_WIDTH / STRIP)
-#define CHUNK           (240)           // Lines that fit in the texture memory at once
-#define TALL            (100)           // Trays from this height change their color at once, because there is a lot on them
-#define TRAY_FRAMES     (3)             // Between two of them. Each buffer of the screen has to be drawn again.
-#define FLOW_WIDTH      (32.0f)         // The bright edge of the new color. More steps would draw each strip more often.
-#define FLOW_SPEED      (2400.0f)       // More strips in a frame would take longer than the frame.
-#define FLOW_DT_MAX     (0.02f)         // A slow frame must not make the next one slower
-#define FLOW_WAIT       (0.12f)         // Until the color follows a single step
-#define PALETTES_WAIT   (0.04f)
-#define FLOW_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
+#define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
+#define CHUNK_LINES     (32)            // On the screen. The picture has half of them.
+#define MELT_STIFFNESS  (30.0f)         // About a second, soft at both ends
+#define MELT_WAIT       (0.12f)         // Until the color follows a single step
+#define MELT_WAIT_BUSY  (0.50f)         // While one goes through the games it stays, so moving is fast
 #define BUSY            (0.80f)
 #define SHINE_WIDTH     (120.0f)
 #define SHINE_SPEED     (420.0f)
@@ -39,6 +36,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define LIGHTS          (6)             // The brightest one
 #define PALETTES        (48)
 #define TRAYS_MAX       (4)
+#define KEEP_FREE       (256 * 1024)    // For the rest of the menu
 #define TRAY_RADIUS     (14)
 
 static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(0, 0, 0, 255);
@@ -63,15 +61,12 @@ static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
 };
 
 static struct {
-    color_t color[STRIPS], tray[TRAYS_MAX];
-    int tray_wait;              // Frames
-    uint8_t touches[STRIPS];    // The tall trays behind it, one bit for each
-    uint8_t light[STRIPS];
-    color_t from, to, wanted;
+    color_t color, to, wanted;
+    look_hue_t at, speed;     // Of the color
+    bool melts;
     float wanted_for, wait;     // Seconds
-    float flow, origin, wanted_origin;
     float shine;                // Where it is, and how long until the next one if negative
-    bool started, moved;
+    bool started;
 } shell;
 
 static int page = NOTHING;          // Of the last plain screen
@@ -127,16 +122,10 @@ static uint16_t *get_palette (color_t base, glass_t glass, int light) {
 }
 
 typedef struct {
-    int16_t x0, x1, y0, y1;     // At even lines
-    uint8_t layout, light, unused[2];
-    color_t base, tray[TRAYS_MAX];
+    color_t color;
+    uint8_t layout, light;
+    uint8_t unused[2];
 } strip_t;
-
-typedef struct {
-    int16_t x0, y0, x1, y1;
-    uint8_t glass;
-    int8_t tray;                // Of the tall one, or -1
-} pane_t;
 
 /** How far the edge is from the side, this far from the upper or lower end. */
 static int round_edge (int radius, float line) {
@@ -144,192 +133,209 @@ static int round_edge (int radius, float line) {
     return up <= 0.0f ? 0 : lroundf(radius - sqrtf((radius * radius) - (up * up)));
 }
 
-static bool is_tall (const tray_t *tray) {
-    return tray->area.y1 - tray->area.y0 >= TALL;
+static void set_mode (const surface_t *image) {
+    rdpq_mode_begin();
+        rdpq_set_mode_copy(false);      // Each line twice, at four pixels in a clock
+        rdpq_mode_tlut(TLUT_RGBA16);
+    rdpq_mode_end();
+    rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), FMT_CI8, image->stride, image->height);
+    rdpq_set_tile(TILE0, FMT_CI8, 0, CHUNK_WIDTH, NULL);
 }
 
-static int add_pane (pane_t *panes, int count, const strip_t *strip, const tray_t *tray, int x0, int y0, int x1, int y1) {
-    x0 = MAX(x0, strip->x0);
-    x1 = MIN(x1, strip->x1);
-    y0 = MAX(y0, strip->y0);
-    y1 = MIN(y1, strip->y1);
-    if (x0 < x1 && y0 < y1) {
-        panes[count++] = (pane_t) { x0, y0, x1, y1, tray ? tray->glass : PLASTIC, tray && is_tall(tray) ? tray - trays[strip->layout] : -1 };
-    }
-    return count;
-}
-
-/** What can be seen in a strip, from the back to the front. */
-static int find_panes (const strip_t *strip, pane_t *panes) {
-    static const uint8_t corner[] = { 0, 2, 4, 8, TRAY_RADIUS };     // The light on the edge covers the steps.
-    const tray_t *first = trays[strip->layout], *end = first + TRAYS_MAX;
-    int count = 0, done = strip->y0;
-    for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
-        if (strip->x0 >= tray->area.x0 + tray->radius && strip->x1 <= tray->area.x1 - tray->radius) {
-            count = add_pane(panes, count, strip, NULL, strip->x0, done, strip->x1, tray->area.y0);
-            done = MAX(done, tray->area.y1);
+/** A part of the shell. Wide chunks, because each line of a rectangle takes the RDP as long as many pixels. */
+static void draw_pane (int x0, int y0, int x1, int y1, const area_t *clip, int *loaded) {
+    x0 = MAX(x0, clip->x0);
+    x1 = MIN(x1, clip->x1);
+    y0 = MAX(y0, clip->y0);
+    y1 = MIN(y1, clip->y1);
+    for (int y = y0, below; y < y1; y = below) {
+        int row = y / CHUNK_LINES;
+        below = MIN(y1, (row + 1) * CHUNK_LINES);
+        for (int x = x0, next; x < x1; x = next) {
+            int column = x / CHUNK_WIDTH, chunk = (row * 16) + column;
+            next = MIN(x1, (column + 1) * CHUNK_WIDTH);
+            if (*loaded != chunk) {
+                *loaded = chunk;
+                rdpq_load_tile(TILE0, column * CHUNK_WIDTH, row * CHUNK_LINES / 2, (column + 1) * CHUNK_WIDTH, (row + 1) * CHUNK_LINES / 2);
+            }
+            rdpq_texture_rectangle_scaled(TILE0, x, y, next, below, x, y / 2.0f, next, below / 2.0f);
         }
     }
-    count = add_pane(panes, count, strip, NULL, strip->x0, done, strip->x1, strip->y1);
-    for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
-        area_t a = tray->area;
-        if (strip->x1 <= a.x0 || strip->x0 >= a.x1) {
+}
+
+/** Everything between the trays, and what is under their corners. */
+static void draw_plastic (int layout, const area_t *clip, int *loaded) {
+    const tray_t *first = trays[layout], *end = first + TRAYS_MAX;
+    for (int y0 = 0, y1; y0 < DISPLAY_HEIGHT; y0 = y1) {
+        y1 = (y0 / CHUNK_LINES + 1) * CHUNK_LINES;
+        for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
+            int from = tray->area.y0 + tray->radius, to = tray->area.y1 - tray->radius;
+            y1 = from > y0 ? MIN(y1, from) : to > y0 ? MIN(y1, to) : y1;
+        }
+        for (int x0 = 0, x1; x0 < DISPLAY_WIDTH; x0 = x1) {
+            const tray_t *over = NULL;
+            x1 = DISPLAY_WIDTH;
+            for (const tray_t *tray = first; tray < end && tray->radius; tray++) {
+                if (y0 >= tray->area.y0 + tray->radius && y1 <= tray->area.y1 - tray->radius && x0 < tray->area.x1) {
+                    over = x0 >= tray->area.x0 ? tray : over;
+                    x1 = MIN(x1, x0 >= tray->area.x0 ? tray->area.x1 : tray->area.x0);
+                }
+            }
+            if (!over) {
+                draw_pane(x0, y0, x1, y1, clip, loaded);
+            }
+        }
+    }
+}
+
+/** The palette is already loaded. */
+static void draw_glass (const surface_t *image, int layout, glass_t glass, const area_t *clip) {
+    static const uint8_t corner[] = { 0, 2, 4, 8, TRAY_RADIUS };     // The light on the edge covers the steps.
+    int loaded = -1;
+    set_mode(image);
+    if (glass == PLASTIC) {
+        draw_plastic(layout, clip, &loaded);
+        return;
+    }
+    for (const tray_t *tray = trays[layout]; tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
+        const area_t a = tray->area;
+        if (tray->glass != glass) {
             continue;
         }
-        bool has_corner = strip->x0 < a.x0 + tray->radius || strip->x1 > a.x1 - tray->radius;
-        int round = has_corner ? tray->radius : 0;
-        for (int i = 0; i < 4 && has_corner; i++) {
-            int from = corner[i], to = MIN(corner[i + 1], round);
-            int edge = round_edge(round, (from + to) / 2.0f);
-            count = add_pane(panes, count, strip, tray, a.x0 + edge, a.y0 + from, a.x1 - edge, a.y0 + to);
-            count = add_pane(panes, count, strip, tray, a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from);
+        for (int i = 0; i < 4; i++) {
+            int from = corner[i], to = MIN(corner[i + 1], tray->radius);
+            int edge = round_edge(tray->radius, (from + to) / 2.0f);
+            draw_pane(a.x0 + edge, a.y0 + from, a.x1 - edge, a.y0 + to, clip, &loaded);
+            draw_pane(a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from, clip, &loaded);
         }
-        count = add_pane(panes, count, strip, tray, a.x0, a.y0 + round, a.x1, a.y1 - round);
+        draw_pane(a.x0, a.y0 + tray->radius, a.x1, a.y1 - tray->radius, clip, &loaded);
     }
-    return count;
+}
+
+/** How to draw all of the shell, without the palettes. */
+static struct {
+    const void *image;
+    rspq_block_t *glass[GLASSES];
+} kept[LAYOUTS];
+
+static void keep_layout (int layout) {
+    const surface_t *image = look_image_get(SHELL);
+    if (!image || kept[layout].image == image->buffer || !memory_is_free(KEEP_FREE)) {
+        return;
+    }
+    const area_t clip = { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT };
+    for (glass_t glass = PLASTIC; glass < GLASSES; glass++) {
+        if (kept[layout].glass[glass]) {
+            rdpq_call_deferred((void (*)(void *))rspq_block_free, kept[layout].glass[glass]);
+        }
+        rspq_block_begin();
+        draw_glass(image, layout, glass, &clip);
+        kept[layout].glass[glass] = rspq_block_end();
+    }
+    kept[layout].image = image->buffer;
 }
 
 static void draw_strip (const void *data, const area_t *clip) {
     const strip_t *strip = data;
-    pane_t panes[1 + (TRAYS_MAX * 10)];
-    int count = find_panes(strip, panes);
     const surface_t *image = look_image_get(SHELL);
-    if (image) {
-        rdpq_mode_begin();
-            rdpq_set_mode_standard();
-            rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-            rdpq_mode_filter(FILTER_BILINEAR);
-            rdpq_mode_tlut(TLUT_RGBA16);
-        rdpq_mode_end();
-        rdpq_set_tile(TILE0, FMT_CI8, 0, STRIP, NULL);
-    }
-    color_t plain_color = black;
-    int glass = -1, tray = -1, loaded_to = -1, loaded_from = 0, loaded_x = 0;
-    for (const pane_t *pane = panes; pane < &panes[count]; pane++) {
-        if (pane->y1 <= clip->y0 || pane->y0 >= clip->y1 || pane->x1 <= clip->x0 || pane->x0 >= clip->x1) {
-            continue;
-        }
-        if (pane->glass != glass || pane->tray != tray) {
-            glass = pane->glass;
-            tray = pane->tray;
-            color_t base = tray >= 0 ? strip->tray[tray] : strip->base;
-            uint16_t *palette = image ? get_palette(base, glass, glass == DARK || tray >= 0 ? 0 : strip->light) : NULL;
-            if (!palette) {
-                static const float plain[GLASSES] = { 0.34f, 0.18f, 0.10f };
-                plain_color = shade(base, plain[glass]);
-                rdpq_set_mode_fill(plain_color);
-                image = NULL;
-            } else {
-                rdpq_tex_upload_tlut(palette, 0, 256);
-                rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), FMT_CI8, image->stride, image->height);
-            }
-        }
-        if (!image) {
-            look_fill(pane->x0, pane->y0, pane->x1, pane->y1, plain_color, clip);
-            continue;
-        }
-        for (int x0 = MAX(pane->x0, clip->x0 & ~(STRIP - 1)), x1; x0 < MIN(pane->x1, clip->x1); x0 = x1) {
-            int left = x0 & ~(STRIP - 1);
-            x1 = MIN(pane->x1, left + STRIP);
-            for (int y0 = MAX(pane->y0, clip->y0 & ~1), y1; y0 < MIN(pane->y1, clip->y1); y0 = y1) {
-                if (left != loaded_x || y0 < loaded_from || y0 >= loaded_to) {
-                    loaded_x = left;
-                    loaded_from = y0;
-                    loaded_to = MIN(MIN(strip->y1, (clip->y1 + 1) & ~1), y0 + CHUNK);
-                    rdpq_load_tile(TILE0, left, y0 / 2, left + STRIP, MIN(image->height, (loaded_to / 2) + 1));
+    bool is_whole = clip->x0 == 0 && clip->y0 == 0 && clip->x1 == DISPLAY_WIDTH && clip->y1 == DISPLAY_HEIGHT;
+    // Light only falls on the plastic.
+    for (glass_t glass = PLASTIC; glass < (strip->light ? WINDOW : GLASSES); glass++) {
+        uint16_t *palette = image ? get_palette(strip->color, glass, strip->light) : NULL;
+        if (!palette) {
+            static const float plain[GLASSES] = { 0.34f, 0.18f, 0.10f };
+            color_t color = shade(strip->color, plain[glass]);
+            rdpq_set_mode_fill(color);
+            for (const tray_t *tray = trays[strip->layout]; glass != PLASTIC && tray < &trays[strip->layout][TRAYS_MAX] && tray->radius; tray++) {
+                if (tray->glass == glass) {
+                    look_fill(tray->area.x0, tray->area.y0, tray->area.x1, tray->area.y1, color, clip);
                 }
-                y1 = MIN(pane->y1, loaded_to);
-                rdpq_texture_rectangle_scaled(TILE0, x0, y0, x1, y1, x0, y0 / 2, x1, y1 / 2);
             }
+            if (glass == PLASTIC) {
+                look_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, color, clip);
+            }
+            continue;
+        }
+        rdpq_tex_upload_tlut(palette, 0, 256);
+        if (is_whole && kept[strip->layout].image == image->buffer) {
+            rspq_block_run(kept[strip->layout].glass[glass]);
+            rdpq_sync_pipe();       // Back to the own buffer, like in draw_whole of the canvas
+        } else {
+            draw_glass(image, strip->layout, glass, clip);
         }
     }
 }
 
-static void add_strip (int layout, int first, int count, int y0, int y1) {
+static void add_strip (int layout, int x0, int x1, int y0, int y1, int light) {
     strip_t strip;
     memset(&strip, 0, sizeof(strip));
-    strip.x0 = first * STRIP;
-    strip.x1 = (first + count) * STRIP;
-    strip.y0 = y0;
-    strip.y1 = y1;
+    strip.color = shell.color;
     strip.layout = layout;
-    // Only the colors that it shows
-    for (int i = 0; i < TRAYS_MAX && shell.touches[first] >> i; i++) {
-        const tray_t *tray = &trays[layout][i];
-        if ((shell.touches[first] & (1 << i)) && y1 > tray->area.y0 && y0 < tray->area.y1) {
-            strip.tray[i] = shell.tray[i];
-        }
-    }
-    if (count == 1) {
-        strip.light = shell.light[first];
-        strip.base = shell.color[first];
-    }
-    if (y0 < y1) {
-        canvas_custom((area_t) { strip.x0, y0, strip.x1, y1 }, draw_strip, &strip, sizeof(strip));
-    }
-}
-
-/** On another page all of it is drawn again anyway. */
-static void finish_flow (void) {
-    shell.flow = 0.0f;
-    for (int i = 0; i < STRIPS; i++) {
-        shell.color[i] = shell.to;
-    }
-    for (int i = 0; i < TRAYS_MAX; i++) {
-        shell.tray[i] = shell.to;
-    }
-}
-
-static void find_touches (int layout) {
-    memset(shell.touches, 0, sizeof(shell.touches));
-    for (int i = 0; i < TRAYS_MAX * STRIPS; i++) {
-        const tray_t *tray = &trays[layout][i / STRIPS];
-        int x = (i % STRIPS) * STRIP;
-        bool touches = tray->radius && is_tall(tray) && x + STRIP > tray->area.x0 && x < tray->area.x1;
-        shell.touches[i % STRIPS] |= touches << (i / STRIPS);
-    }
+    strip.light = light;
+    canvas_custom((area_t) { x0, y0, x1, y1 }, draw_strip, &strip, sizeof(strip));
 }
 
 static void draw_shell (int layout) {
-    if (drawn != layout) {
-        finish_flow();
-        find_touches(layout);
-    }
     drawn = layout;
-    int done[STRIPS] = { 0 };
-    for (const tray_t *tray = trays[layout]; tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
-        if (!is_tall(tray)) {
-            continue;
-        }
-        int first = (tray->area.x0 + tray->radius + STRIP - 1) / STRIP, end = (tray->area.x1 - tray->radius) / STRIP;
-        for (int i = first; i < end; i++) {
-            add_strip(layout, i, 1, done[i], tray->area.y0);
-            done[i] = tray->area.y1;
-        }
-        add_strip(layout, first, end - first, tray->area.y0, tray->area.y1);
+    keep_layout(layout);
+    add_strip(layout, 0, DISPLAY_WIDTH, 0, DISPLAY_HEIGHT, 0);
+    if (shell.shine <= 0.0f) {
+        return;
     }
-    for (int i = 0; i < STRIPS; i++) {
-        add_strip(layout, i, 1, done[i], DISPLAY_HEIGHT);
+    for (int x = 0; x < DISPLAY_WIDTH; x += STRIP) {
+        float t = 1.0f - (fabsf(x + (STRIP / 2) - shell.shine + (SHINE_WIDTH / 2)) / (SHINE_WIDTH / 2));
+        int light = t > 0.0f ? lroundf(t * t * (3.0f - (2.0f * t)) * LIGHTS / 2) : 0;
+        int done = 0;
+        for (const tray_t *tray = trays[layout]; light > 0 && tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
+            // Without what is on the trays, which would be drawn again too
+            if (x >= tray->area.x0 + tray->radius && x + STRIP <= tray->area.x1 - tray->radius) {
+                add_strip(layout, x, x + STRIP, done, tray->area.y0, light);
+                done = tray->area.y1;
+            }
+        }
+        if (light > 0) {
+            add_strip(layout, x, x + STRIP, done, DISPLAY_HEIGHT, light);
+        }
     }
-}
-
-/** The color of the shell at this place, without the light. */
-static color_t shell_at (float x) {
-    return shell.color[MAX(0, MIN(STRIPS - 1, (int)x / STRIP))];
 }
 
 static bool is_same (color_t a, color_t b) {
     return color_to_packed32(a) == color_to_packed32(b);
 }
 
-static void change_trays (bool flows) {
-    shell.tray_wait -= shell.tray_wait > 0;
-    for (int i = 0; i < TRAYS_MAX && shell.tray_wait == 0; i++) {
-        const tray_t *tray = &trays[drawn][i];
-        if (tray->radius && is_tall(tray) && !is_same(shell.tray[i], shell.to) && !(flows && tray->glass == DARK)) {
-            shell.tray[i] = shell.to;
-            shell.tray_wait = TRAY_FRAMES;
+/** A step to the color of the game. A new one in between only bends the way. */
+static void melt (void) {
+    if (!is_same(shell.wanted, shell.to) && shell.wanted_for > shell.wait) {
+        shell.to = shell.wanted;
+        shell.melts = true;
+    }
+    // While one goes through the games it waits, because then the whole list moves too.
+    if (!shell.melts || (shell.wait == MELT_WAIT_BUSY && shell.wanted_for < shell.wait)) {
+        shell.speed = (look_hue_t) { 0 };
+        return;
+    }
+    if (shell.at.chroma < 0.04f) {
+        shell.at.hue = look_hue_from(shell.to).hue;
+    }
+    const look_hue_t to = look_hue_near(look_hue_from(shell.to), shell.at);
+    float *at[] = { &shell.at.lightness, &shell.at.chroma, &shell.at.hue };
+    float *speed[] = { &shell.speed.lightness, &shell.speed.chroma, &shell.speed.hue };
+    const float target[] = { to.lightness, to.chroma, to.hue }, damping = 2.0f * sqrtf(MELT_STIFFNESS);
+    float left = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        for (float time = look_dt; time > 0.0f; time -= 0.01f) {
+            float dt = fminf(time, 0.01f);
+            *speed[i] += (((target[i] - *at[i]) * MELT_STIFFNESS) - (*speed[i] * damping)) * dt;
+            *at[i] += *speed[i] * dt;
         }
+        left = fmaxf(left, fabsf(target[i] - *at[i]) * (i == 2 ? to.chroma : 1.0f));
+    }
+    shell.color = look_hue_to_color(shell.at);
+    if (left < 0.004f) {
+        shell.color = shell.to;
+        shell.at = to;
+        shell.melts = false;
+        lamp.speed += 14.0f;
     }
 }
 
@@ -338,60 +344,19 @@ static void move_colors (void) {
     if (!shell.started) {
         // A new console is still switched off.
         shell.started = true;
-        shell.from = shell.to = shell.wanted = smoke;
+        shell.color = shell.to = shell.wanted = smoke;
+        shell.at = look_hue_from(smoke);
         shell.shine = -3.0f;
-        finish_flow();
-        find_touches(drawn);
     }
-    bool flows = shell.flow > 0.0f;
     shell.wanted_for += look_dt;
-    if (!is_same(shell.wanted, shell.to) && shell.wanted_for > PALETTES_WAIT) {
-        // One in each frame, because the first frames of the flow have enough to do.
-        static const struct { uint8_t glass, light; } first[] = { { WINDOW, 0 }, { PLASTIC, LIGHTS }, { PLASTIC, 0 }, { DARK, 0 } };
-        static int next = 0;
-        next = (next + 1) % 4;
-        get_palette(shell.wanted, first[next].glass, first[next].light);
-    }
-    if (!flows && !is_same(shell.wanted, shell.to) && shell.wanted_for > shell.wait) {
-        shell.from = shell.to;
-        shell.to = shell.wanted;
-        shell.origin = shell.wanted_origin;
-        flows = true;
-    }
-    change_trays(flows);
-    shell.flow = flows ? shell.flow + (fminf(look_dt, FLOW_DT_MAX) * FLOW_SPEED) : 0.0f;
-    if (flows || shell.shine >= 0.0f) {
-        shell.shine = flows ? -SHINE_EVERY : shell.shine + (look_dt * SHINE_SPEED);
+    melt();
+    if (shell.melts) {
+        shell.shine = -SHINE_EVERY;
+    } else if (shell.shine > 0.0f) {
+        shell.shine += look_dt * SHINE_SPEED;
         shell.shine = shell.shine > DISPLAY_WIDTH + SHINE_WIDTH ? -SHINE_EVERY : shell.shine;
     } else {
         shell.shine = shell.shine + look_dt >= 0.0f ? 0.001f : shell.shine + look_dt;
-    }
-    bool done = true;
-    bool moves = flows || shell.shine > 0.0f;
-    if (!moves && !shell.moved) {
-        return;
-    }
-    shell.moved = moves;
-    // It reaches both ends at the same time, so fewer strips change in a frame.
-    const float way = fmaxf(shell.origin, DISPLAY_WIDTH - shell.origin);
-    for (int i = 0; i < STRIPS; i++) {
-        float x = (i + 0.5f) * STRIP, light = 0.0f;
-        if (flows) {
-            float side = x < shell.origin ? shell.origin : DISPLAY_WIDTH - shell.origin;
-            float behind = shell.flow - (fabsf(x - shell.origin) * way / side);
-            shell.color[i] = behind > 0.0f ? shell.to : shell.from;
-            light = behind > 0.0f && behind < FLOW_WIDTH ? 1.0f : 0.0f;
-            done = done && behind >= FLOW_WIDTH;
-        } else if (shell.shine > 0.0f) {
-            float t = 1.0f - (fabsf(x - shell.shine + (SHINE_WIDTH / 2)) / (SHINE_WIDTH / 2));
-            light = t > 0.0f ? t * t * (3.0f - (2.0f * t)) * 0.5f : 0.0f;
-        }
-        shell.light[i] = lroundf(light * LIGHTS);
-    }
-    if (flows && done) {
-        shell.flow = 0.0f;
-        shell.tray_wait = TRAY_FRAMES;
-        lamp.speed += 14.0f;
     }
 }
 
@@ -406,7 +371,7 @@ static color_t pick_color (int game, const char *name, color_t color) {
     return look_has_cover_color(game) ? color : sold[look_hash(name) % (sizeof(sold) / sizeof(sold[0]))];
 }
 
-static void want_color (const look_art_t *art, float x) {
+static void want_color (const look_art_t *art) {
     if (!art->cover && is_same(art->color, RGBA32(96, 100, 116, 255))) {
         // Its cover is still being read. The color of the last game isn't wanted any more.
         shell.wanted = shell.to;
@@ -415,10 +380,9 @@ static void want_color (const look_art_t *art, float x) {
     color_t color = pick_color(art->game, art->name, art->color);
     if (!is_same(color, shell.wanted)) {
         shell.wanted = color;
-        shell.wait = shell.wanted_for < BUSY ? FLOW_WAIT_BUSY : FLOW_WAIT;
+        shell.wait = shell.wanted_for < BUSY ? MELT_WAIT_BUSY : MELT_WAIT;
         shell.wanted_for = 0.0f;
     }
-    shell.wanted_origin = x;
 }
 
 /* Parts on the shell */
@@ -566,9 +530,7 @@ static void add_vents (int x0, int y0, int count) {
 
 /** The power light. It flares up when a new game gives the shell its color. */
 static void add_lamp (void) {
-    if (shell.flow == 0.0f) {
-        look_step(&lamp, 1.0f, 60, 7);
-    }
+    look_step(&lamp, 1.0f, 60, 7);
     int bright = lroundf(fmaxf(0.3f, fminf(1.6f, lamp.value)) * 10);
     look_light(look_image_get(GLOW), look_area(592 - 20, 34 - 20, 40, 40), RGBA32(255, 30, 20, MIN(255, bright * 15)));
     add_part(&led, look_area(592 - 7, 34 - 7, 14, 14), 0, look_mix(black, RGBA32(150, 0, 0, 255), MIN(10, bright) / 10.0f), RGBA32(255, 90, 70, 255));
@@ -600,8 +562,7 @@ static void add_details (int layout) {
 
 static void background (look_screen_t screen) {
     move_colors();
-    // The box keeps still while the color flows, which is enough to draw.
-    look_time = shell.flow > 0.0f ? look_time : fmodf(look_time + look_dt, 1000.0f);
+    look_time = fmodf(look_time + look_dt, 1000.0f);
     // Whether a plain screen has a page, or a screen has tabs, is only known when it is drawn, but it is mostly like in the last frame.
     page = has_page || screen != LOOK_PLAIN ? page : NOTHING;
     has_page = false;
@@ -629,7 +590,7 @@ static void panel (area_t area, look_panel_t kind) {
             break;
         case PANEL_DIALOG:
         case PANEL_ERROR: {
-            color_t color = kind == PANEL_ERROR ? RGBA32(255, 30, 24, 255) : shell_at(DISPLAY_CENTER_X);
+            color_t color = kind == PANEL_ERROR ? RGBA32(255, 30, 24, 255) : shell.color;
             area_t a = { area.x0 - 8, area.y0 - 8, area.x1 + 8, area.y1 + 8 };
             look_glass((area_t) { a.x0 + 8, a.y1 - 8, a.x1 - 8, a.y1 + 5 }, RGBA32(0, 0, 0, 110));
             look_glass((area_t) { a.x0 + 14, a.y1 + 5, a.x1 - 14, a.y1 + 9 }, RGBA32(0, 0, 0, 70));
@@ -649,7 +610,7 @@ static void panel (area_t area, look_panel_t kind) {
 static void tab (area_t area, bool selected) {
     has_tabs = true;
     if (selected) {
-        add_gel(area, shade(shell_at(area.x0), 0.34f), white);
+        add_gel(area, shade(shell.color, 0.34f), white);
     }
 }
 
@@ -687,14 +648,14 @@ static void draw_row_signs (bool is_folder, bool is_favorite, float x, float y) 
 
 static void selection (area_t area, float speed) {
     bar_y = (area.y0 + area.y1) / 2.0f;
-    add_gel(area, shade(shell_at(area.x0), 0.36f), white);
+    add_gel(area, shade(shell.color, 0.36f), white);
     // Only once, because pop-ups have a bar too
     draw_row_signs(on_bar.is_folder, on_bar.is_favorite, on_bar.x, on_bar.y);
     on_bar.is_folder = on_bar.is_favorite = false;
 }
 
 static void button (area_t area, bool selected) {
-    color_t color = shell_at(area.x0);
+    color_t color = shell.color;
     add_gel(area, selected ? shade(color, 0.36f) : black, selected ? white : look_mix(color, black, 0.42f));
 }
 
@@ -800,7 +761,7 @@ static void art (const look_art_t *a, look_screen_t screen) {
     uint32_t name = look_hash(a->name);
     name_for = name == last_name ? name_for + look_dt : 0.0f;
     last_name = name;
-    want_color(a, a->x);
+    want_color(a);
     float h = a->w * (a->cover ? (float)a->cover->height / a->cover->width : 76 / 112.0f);
     float y = a->y - (h / 2) + (sinf(look_time * 1.3f) * 3.0f);
     add_shadow(a->x + 4, a->y + 10, a->w * 1.15f, 26, 190);
@@ -832,7 +793,7 @@ static void music (const char *name, float progress, float turn) {
     static const type_t type = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER);
     look_art_t song = { .game = -1, .name = name };
     float up = fabsf(sinf(turn));
-    want_color(&song, DISPLAY_CENTER_X);
+    want_color(&song);
     look_text(&type, STL_DEFAULT, 50, 72, 540, name);
     add_contacts(DISPLAY_CENTER_X - 102, 262, 17, 16);
     add_shadow(DISPLAY_CENTER_X, 262, 220, 24, 220 - (int)(up * 90));
@@ -852,7 +813,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     area_t area = look_area(x - (w * s / 2), y - (h * s / 2), w * s, h * s);
     bool is_dim = !selected && (t->y < selected_shelf_y || t->y > selected_shelf_y + 158);
     if (selected) {
-        want_color(t, x);
+        want_color(t);
         color_t color = pick_color(t->game, t->name, t->color);
         look_light(look_image_get(GLOW), (area_t) { area.x0 - 30, area.y0 - 26, area.x1 + 30, area.y1 + 26 }, RGBA32(MIN(255, color.r + 70), MIN(255, color.g + 70), MIN(255, color.b + 70), 220));
     }
@@ -862,7 +823,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         canvas_image(t->cover, area.x0, area.y0, &(rdpq_blitparms_t) { .scale_x = (float)(area.x1 - area.x0) / t->cover->width, .scale_y = (float)(area.y1 - area.y0) / t->cover->height, .filtering = true });
     }
     if (selected) {
-        add_part(&ring, (area_t) { area.x0 - 7, area.y0 - 7, area.x1 + 7, area.y1 + 7 }, 12, shade(shell_at(x), 0.3f), white);
+        add_part(&ring, (area_t) { area.x0 - 7, area.y0 - 7, area.x1 + 7, area.y1 + 7 }, 12, shade(shell.color, 0.3f), white);
     } else if (is_dim && t->cover) {
         look_glass(area, RGBA32(0, 0, 0, 84));
     }
@@ -872,7 +833,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(HUGE, STL_DARK, .align = ALIGN_CENTER);
     area_t area = look_area(338, fmaxf(60, fminf(362, bar_y - 28)), 56, 56);
-    add_part(&knob, area, 0, shade(shell_at(366), 0.36f), white);
+    add_part(&knob, area, 0, shade(shell.color, 0.36f), white);
     look_text(&type, STL_DARK, area.x0, area.y0 + 37, 56, (char[]) { c, '\0' });
 }
 
@@ -893,7 +854,7 @@ const look_t look_atomic = {
         .tab_inactive_border = { 60, 58, 70, 255 }, .tab_active_border = { 230, 230, 240, 255 },
         .tab_inactive_bg = { 30, 26, 34, 255 }, .tab_active_bg = { 84, 88, 92, 255 },
     },
-    .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .has_text_rows = true,
+    .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .is_background_fast = true, .has_text_rows = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
     .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter,
