@@ -19,8 +19,8 @@ import zlib
 from library_test import make_card
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# RIG_RUN can name another command with the same arguments, one that uses another computer for example
-RUN = shlex.split(os.environ.get('RIG_RUN', '')) or ['bash', os.path.join(HERE, 'run.sh')]
+# PANEL_TEST_RUN can name another command with the same arguments, one that uses another computer for example
+RUN = shlex.split(os.environ.get('PANEL_TEST_RUN', '')) or ['bash', os.path.join(HERE, 'run.sh')]
 WIDTH, HEIGHT, COLUMNS = 320, 240, 6
 MENU = ['draw 0', 'wait 300', 'press A 4 120', 'press A 4 1']
 
