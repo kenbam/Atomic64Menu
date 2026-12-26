@@ -79,8 +79,9 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_OK: return "Cart load OK";
         case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game could not be read from the card.\n\nCopy it to the card again.";
         case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file could not be read or created.\n\nThe card may be full. If it is not, let a PC check the card for errors.";
-        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Power was lost while an older save was put back. The save in use now may be incomplete.\n\n"
-            "Open Older saves and put one back, or try to start the game again.";
+        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
+            "Open Older saves and put one back, or try to start the game again.\n\n"
+            "If this comes back, let a PC check the card for errors.";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart did not accept the start mode.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to play disk images.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
