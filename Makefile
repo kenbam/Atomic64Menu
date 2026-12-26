@@ -163,7 +163,12 @@ SOUNDS = \
 	error.wav \
 	insert.wav \
 	pickup.wav \
-	settings.wav
+	settings.wav \
+	friday_cursorsound.wav \
+	friday_enter.wav \
+	friday_back.wav \
+	friday_error.wav \
+	friday_settings.wav
 
 IMAGES = \
 	attract_a_button.png
