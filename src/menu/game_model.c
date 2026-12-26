@@ -277,6 +277,7 @@ static float get_ratio (game_model_t *model) {
     front = front ? front : get_image(model->sides[SIDE_BACK]);
     if (model->ratio == 0.0f && front) {
         model->ratio = (float)front->width / (front->height - (2 * find_bars(front)));
+        model->drawn = false;   // The spine is different on a high box
     }
     return model->ratio > 0.0f ? model->ratio : 1.41f;
 }
