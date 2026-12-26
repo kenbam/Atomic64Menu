@@ -11,6 +11,7 @@
 
 #include "browser_grid.h"
 #include "browser_history.h"
+#include "folder_list.h"
 
 #define MAX_SCREENS         (8)
 #define MAX_BYTES           (256 * 1024)
@@ -104,6 +105,15 @@ void browser_history_put (const char *path, browser_screen_t screen) {
     }
 }
 
+bool browser_history_has (const char *path) {
+    for (int i = 0; i < MAX_SCREENS; i++) {
+        if (kept[i].path && strcmp(kept[i].path, path) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool browser_history_take (const char *path, browser_screen_t *screen) {
     for (int i = 0; i < MAX_SCREENS; i++) {
         if (kept[i].path && strcmp(kept[i].path, path) == 0) {
@@ -117,6 +127,7 @@ bool browser_history_take (const char *path, browser_screen_t *screen) {
 }
 
 void browser_history_clear (void) {
+    folder_list_forget();
     for (int i = 0; i < MAX_SCREENS; i++) {
         if (kept[i].path) {
             drop(&kept[i]);

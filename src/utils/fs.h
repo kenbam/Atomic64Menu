@@ -138,4 +138,7 @@ bool file_rename(const char *old_path, const char *new_path);
  */
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len);
 
+/** @brief Close a directory of dir_findfirst() that was not read to the end, given its d_cookie. */
+void directory_close (void *cookie);
+
 #endif // UTILS_FS_H__

@@ -1,0 +1,33 @@
+/**
+ * @file folder_list.h
+ * @brief Reads the files of a folder, also before it is opened
+ * @ingroup menu
+ *
+ * FatFs needs 0.1 ms for a file, so a folder of hundreds takes several frames.
+ */
+
+#ifndef FOLDER_LIST_H__
+#define FOLDER_LIST_H__
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "menu_state.h"
+
+#define FOLDER_ENTRIES_MAX  (16384)
+
+/** @brief Read a folder that may be opened next a bit further. Call it once per frame. */
+void folder_list_prepare (const char *path, const settings_t *settings);
+
+/**
+ * @brief Read a folder, or the rest of it if it was prepared.
+ *
+ * @param[out] list The files in the order of the card. The caller owns it. NULL if there are none.
+ * @return false if the card can't be read or memory is full.
+ */
+bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, int32_t *count);
+
+/** @brief Drop what was prepared. Call it when files on the card may have changed. */
+void folder_list_forget (void);
+
+#endif

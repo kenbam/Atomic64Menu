@@ -275,3 +275,9 @@ bool resolve_existing_rom_path(const char *storage_prefix, const char *current_p
     }
     return false;
 }
+
+// libdragon has no function for this. It does the same at the end of a directory.
+void directory_close (void *cookie) {
+    f_closedir(cookie);
+    free(cookie);
+}

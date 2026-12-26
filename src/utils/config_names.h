@@ -4,7 +4,7 @@
  * @ingroup utils
  *
  * Most games have none, and finding that out takes two searches of a folder with hundreds of files.
- * The browser and read_ahead.c read all names anyway, so they leave the ones of settings files here.
+ * folder_list.c and read_ahead.c read all names anyway, so they leave the ones of settings files here.
  */
 
 #ifndef CONFIG_NAMES_H__
