@@ -133,6 +133,7 @@ SRCS = \
 	menu/views/virtual_paks.c \
 	menu/views/manual_viewer.c \
 	menu/views/load_disk.c \
+	menu/views/load_failure.c \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \

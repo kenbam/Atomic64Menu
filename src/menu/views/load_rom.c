@@ -12,6 +12,7 @@
 #include "../ui_clock.h"
 #include "../virtual_pak.h"
 #include "boot/boot.h"
+#include "load_failure.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "views.h"
@@ -118,6 +119,7 @@ static char cached_save_modified_buf[32];
 static bool cached_has_manual = false;
 static bool cached_has_cheats = false;      // There is a file with cheats
 
+static void open_page (menu_t *menu);
 static void refresh_display_cache(menu_t *menu);
 static void refresh_display_text_only(menu_t *menu);
 
@@ -448,7 +450,7 @@ static void append_detail_section(char *buffer, size_t buffer_length, const char
 
 static char *convert_error_message (rom_err_t err) {
     switch (err) {
-        case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nThe file may be damaged. Copy it to the SD card again.";
+        case ROM_ERR_LOAD_IO: return "This game can't be read.\n\nCopy it to the SD card again.";
         case ROM_ERR_SAVE_IO: return "The option can't be saved.\n\nThe SD card may be full.";
         case ROM_ERR_NO_FILE: return "This game can't be opened.\n\nCopy it to the SD card again.";
         default: return "This game can't be read.";
@@ -1448,7 +1450,31 @@ static void refresh_cheats_info (menu_t *menu) {
     }
 }
 
+/** The page could not be read, or the game could not be started from it. */
+static void process_failure (menu_t *menu) {
+    switch (load_failure_process(menu)) {
+        case LOAD_FAILURE_RETRY:
+            if (page_step == PAGE_FAILED) {
+                open_page(menu);
+            } else {
+                menu->load_pending.rom_file = true;
+            }
+            break;
+        case LOAD_FAILURE_BACK:
+            if (page_step == PAGE_FAILED) {
+                menu->next_mode = menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
+            }
+            break;
+        default:
+            break;
+    }
+}
+
 static void process (menu_t *menu) {
+    if (load_failure_is_shown()) {
+        process_failure(menu);
+        return;
+    }
     if (ui_components_context_menu_process(menu, &options_menu)) {
         return;
     }
@@ -1577,9 +1603,15 @@ static void draw (menu_t *menu, surface_t *d) {
                 (details_scroll * (height - 1)) / details_max_scroll, height, TEXT_LINES * LINE_HEIGHT);
         }
 
-        draw_actions(menu);
+        if (!load_failure_is_shown()) {
+            draw_actions(menu);
+        }
 
         draw_art();
+
+        if (load_failure_is_shown()) {
+            load_failure_draw();
+        }
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
@@ -1667,7 +1699,8 @@ static void load (menu_t *menu) {
     in_3d = launch_scene_start(menu, art_area);
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
-        menu_show_error(menu, (char *)pak_error_text(pak_err));
+        launch_scene_end();
+        load_failure_show(pak_error_text(pak_err), true);
         return;
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
@@ -1681,7 +1714,9 @@ static void load (menu_t *menu) {
 #endif
 
     if (err != CART_LOAD_OK) {
-        menu_show_error(menu, cart_load_convert_error_message(err));
+        launch_scene_end();
+        menu->flashcart_err = FLASHCART_OK;
+        load_failure_show_cart_error(err);
         return;
     }
 
@@ -1883,6 +1918,24 @@ static void forget_bookkeeping_item (menu_t *menu) {
     menu->load.load_favorite_id = -1;
 }
 
+/** Read what is needed to start the game. After an error, the message stays on the empty page. */
+static void open_page (menu_t *menu) {
+    rom_err_t err = ROM_OK;
+    if (page_step == PAGE_FAILED || !page_is_for(path_get(menu->load.rom_path))) {
+        err = start_page(menu);
+    }
+    if (page_step == PAGE_SETTINGS) {
+        continue_page(menu);
+    }
+    if (err != ROM_OK) {
+        menu->load_pending.rom_file = false;
+        menu->load.rom_info.metadata.name[0] = '\0';     // Of the game before
+        set_page_title(menu);
+        bool missing = file_is_missing(path_get(menu->load.rom_path));
+        load_failure_show(missing ? "This game is no longer on the SD card." : convert_error_message(err), !missing);
+    }
+}
+
 /** The game starts without its page, but the loading screen needs its name and box art. */
 static void prepare_launch (menu_t *menu) {
     set_page_title(menu);
@@ -1943,20 +1996,8 @@ void view_load_rom_init (menu_t *menu) {
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
 
-    rom_err_t err = ROM_OK;
-    if (page_step == PAGE_FAILED || !page_is_for(path_get(menu->load.rom_path))) {
-        err = start_page(menu);
-    }
-    if (page_step == PAGE_SETTINGS) {
-        continue_page(menu);
-    }
-    if (err != ROM_OK) {
-        path_free(menu->load.rom_path);
-        menu->load.rom_path = NULL;
-        menu->load_pending.rom_file = false;
-        menu_show_error(menu, convert_error_message(err));
-        return;
-    }
+    load_failure_reset();
+    open_page(menu);
     if (menu->load_pending.rom_file) {
         prepare_launch(menu);
     }
