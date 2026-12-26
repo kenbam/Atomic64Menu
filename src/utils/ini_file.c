@@ -75,11 +75,6 @@ mini_t *ini_load (const char *path) {
     return ini;
 }
 
-mini_t *ini_load_or_create (const char *path) {
-    mini_t *ini = ini_load(path);
-    return ini ? ini : mini_create(path);
-}
-
 bool ini_save (const mini_t *ini) {
     // Before writing, because a failure can leave a part of it.
     config_names_written(ini->path);
