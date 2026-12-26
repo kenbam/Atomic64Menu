@@ -31,7 +31,7 @@
 #include "../ui_clock.h"
 
 #define BROWSER_MAX_ENTRIES 16384
-#define PREPARE_PAGE_TICKS  3       // Of the UI clock, that a game has to stay selected
+#define PREPARE_PAGE_TICKS  6       // Of the UI clock, that a game has to stay selected. Not between quick presses.
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
