@@ -46,6 +46,7 @@ typedef struct {
     int detail_color, detail_right;     /**< Where the detail ends if it isn't at the end of the text */
     bool is_favorite;
     bool hide_detail;       /**< There is something else in its place */
+    float drawn_to;         /**< How far to the right the look drew something that belongs to the name. Only for is_ground_seen. */
 } look_row_t;
 
 #define LOOK_PILE   (3)

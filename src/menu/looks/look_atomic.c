@@ -679,7 +679,9 @@ static void row (look_row_t *r) {
     r->text_x += r->is_folder ? 24 : 0;
     r->hide_detail = r->is_folder;      // It only says "Folder".
     if (r->bar > 0.0f) {
-        look_rect(look_area(r->text_x, r->y + r->h - 3, fmaxf(4.0f, r->bar * (r->text_right - r->text_x)), 2), gold);
+        float width = fmaxf(4.0f, r->bar * (r->text_right - r->text_x));
+        look_rect(look_area(r->text_x, r->y + r->h - 3, width, 2), gold);
+        r->drawn_to = r->text_x + width;
     }
 }
 

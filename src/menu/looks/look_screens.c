@@ -19,6 +19,7 @@
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
+#define ROW_GAP_MARGIN  (4)
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
@@ -305,6 +306,7 @@ typedef struct {
     uint32_t key, used;
     uint16_t color;
     bool has_cover;
+    int16_t gap_x0, gap_x1;     // The empty part between the name and the detail
 } row_picture_t;
 
 static row_picture_t row_pictures[ROW_PICTURES];
@@ -365,6 +367,19 @@ static void make_row_pictures (int width, int height) {
     }
 }
 
+/** Where nothing was drawn, if what is behind it stays. The RDP takes as long for an empty pixel as for any other. */
+static void find_gap (row_picture_t *it, const look_row_t *row, const list_row_t *text) {
+    const look_t *look = look_active;
+    int width = text->detail[0] && !row->hide_detail ? look_text_width(&look->detail, text->detail) + 1 : 0;
+    float end = row->text_x + look_text_width(&look->row_text, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
+    it->gap_x0 = MIN(it->picture.width, (int)fmaxf(end, row->drawn_to) + ROW_GAP_MARGIN);
+    it->gap_x1 = width ? (int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN : it->picture.width;
+    it->gap_x1 &= ~3;       // Textures begin at a multiple of 8 bytes.
+    if (!look->is_ground_seen || it->gap_x1 - it->gap_x0 < 2 * ROW_GAP_MARGIN) {
+        it->gap_x0 = it->gap_x1 = it->picture.width;
+    }
+}
+
 /** Returns false if it has to be drawn the normal way. After a jump, some rows only show a frame or two later. */
 static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     if (!look_active->row_ground.a) {
@@ -414,9 +429,17 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         }
         draw_row_text(row, text);
         canvas_end_picture();
+        find_gap(it, row, text);
     }
     it->used = row_frame;
-    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover + (color << 1), look_active->is_ground_seen);
+    const int parts[2][2] = { { 0, it->gap_x0 }, { it->gap_x1, it->picture.width } };
+    for (int i = 0; i < 2; i++) {
+        int from = parts[i][0], width = parts[i][1] - from;
+        if (width > 0) {
+            surface_t part = surface_make_sub(&it->picture, from, 0, width, it->picture.height);
+            canvas_picture(&part, floorf(x + 0.5f) + from, floorf(y + 0.5f), key + has_cover + (color << 1), look_active->is_ground_seen);
+        }
+    }
     return true;
 }
 
