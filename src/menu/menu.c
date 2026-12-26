@@ -21,6 +21,7 @@
 #include "hdmi.h"
 #include "library_index.h"
 #include "look.h"
+#include "menu_files.h"
 #include "manual_pages.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
@@ -131,6 +132,7 @@ static void menu_init (boot_params_t *boot_params) {
     rspq_init();
     rdpq_init();
     dfs_init(DFS_DEFAULT_LOCATION);
+    menu_files_init();
 
     actions_init();
     sound_init();

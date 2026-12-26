@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "../canvas.h"
+#include "../menu_files.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
 #include "look_draw.h"
@@ -93,6 +94,9 @@ static void unload (void) {
 
 /** sprite_load() stops the menu when the memory is full, so try it first. A look has to work without its pictures. */
 static void load_images (const look_t *look) {
+    if (!menu_files_are_there()) {
+        return;
+    }
     for (int i = 0; i < LOOK_IMAGES_MAX && look->images[i]; i++) {
         if (sprites[i]) {
             continue;
@@ -147,6 +151,9 @@ bool look_use (int number, int theme) {
     const look_t *look = number > 0 && look_can_change() ? looks[number] : NULL;
     if (look && look == look_active) {
         return true;
+    }
+    if (look && !menu_files_are_there()) {
+        return false;
     }
     unload();
     if (look) {

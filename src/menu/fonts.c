@@ -6,6 +6,7 @@
 
 #include "canvas.h"
 #include "fonts.h"
+#include "menu_files.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
 
@@ -278,6 +279,9 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
         return true;
     }
     assertf(count <= FONTS_LOOK_MAX, "Too many fonts");
+    if (!menu_files_are_there()) {
+        return false;
+    }
     for (int i = 0; i < count; i++) {
         char path[48];
         snprintf(path, sizeof(path), "rom:/%s.font64", files[i]);

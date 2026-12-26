@@ -7,6 +7,7 @@
 #include "../screensaver.h"
 #include "../sound.h"
 #include "../look.h"
+#include "../menu_files.h"
 #include "../settings.h"
 #include "../path.h"
 #include "../ui_components/constants.h"
@@ -122,8 +123,12 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
 
 static void use_look (menu_t *menu, int look) {
     if (!look_use(look, menu->settings.ui_theme)) {
-        menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
-        look = 0;
+        if (menu_files_are_there()) {
+            menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
+            look = 0;
+        } else {
+            menu_show_error(menu, "Turn the N64 off and on to use this look.\n\nA game that didn't start has replaced its files.");
+        }
     }
     menu->settings.look = look;
 }

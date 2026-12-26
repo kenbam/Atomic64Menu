@@ -689,7 +689,7 @@ static void load (menu_t *menu) {
 
 static void deinit (menu_t *menu) {
     game_viewer_close();
-    launch_scene_end();
+    launch_scene_end(menu->next_mode == MENU_MODE_BOOT);
     in_3d = false;
     ui_components_boxart_free(boxart);
     boxart = NULL;
@@ -807,7 +807,7 @@ void view_load_disk_display (menu_t *menu, surface_t *display) {
         if (menu->next_mode == MENU_MODE_LOAD_DISK) {
             // It failed. The page says why.
             game_viewer_close();
-            launch_scene_end();
+            launch_scene_end(false);
             in_3d = false;
         }
     }
