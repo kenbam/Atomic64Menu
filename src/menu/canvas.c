@@ -21,7 +21,9 @@
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define RAW_SIZE            (24 * 1024) // For one frame. What doesn't fit is drawn by libdragon, which takes longer
 #define RAW_SIZE_LOOK       (8 * 1024)  // Only the background, since libdragon draws the text of a look
-#define BLOCKS_MAX          (12)        // For one frame
+#ifndef BLOCKS_MAX                      // Tests make it smaller
+#define BLOCKS_MAX          (32)        // For one frame
+#endif
 #define SENDINGS_MAX        (128)
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
@@ -145,6 +147,7 @@ static bool lines_need_libdragon;
 static void end_recording (void) {
     if (recording) {
         recording = false;
+        assertf(sending_count < SENDINGS_MAX, "Too much to send");
         rspq_block_t *block = rspq_block_end();
         drawing->blocks[drawing->block_count++] = block;
         sendings[sending_count].block = block;
@@ -222,6 +225,10 @@ static void send (void) {
         }
     }
     sending_count = 0;
+    // libdragon doesn't know what the raw commands used.
+    rdpq_sync_pipe();
+    rdpq_sync_tile();
+    rdpq_sync_load();
 }
 
 /**
@@ -251,7 +258,7 @@ static void *add_raw (int size) {
 }
 
 static void add_sending (rspq_block_t *block, void *raw, int size, const area_t *part) {
-    if (sending_count + 1 == SENDINGS_MAX) {
+    if (sending_count >= SENDINGS_MAX - 1) {      // end_recording() needs one
         send();
     }
     sendings[sending_count].block = block;
@@ -527,15 +534,15 @@ static bool update_background (void) {
         if (background_failed || !is_memory_expanded()) {
             return false;
         }
-        background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
-        background_failed = !background.buffer;
-        if (background_failed) {
-            return false;
-        }
         if (!copy_mode) {
             rspq_block_begin();
             rdpq_set_mode_copy(false);
             copy_mode = rspq_block_end();
+        }
+        background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
+        background_failed = !background.buffer;
+        if (background_failed) {
+            return false;
         }
     }
     damage_t damage;
