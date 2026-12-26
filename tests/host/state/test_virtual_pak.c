@@ -322,7 +322,7 @@ static void test_list (void) {
     virtual_pak_entry_t *entries;
     CHECK(virtual_pak_list(&entries, find_title, NULL) == 2);
     CHECK(strcmp(entries[0].title, "A game") == 0 && strcmp(entries[0].game_id, "GAME") == 0 && entries[0].number == 1);
-    CHECK(strcmp(entries[1].title, "Unknown game") == 0 && entries[1].number == 3);
+    CHECK(strcmp(entries[1].title, "Unknown game (ZELD)") == 0 && entries[1].number == 3);
     CHECK(virtual_pak_delete(&entries[1]));
     free(entries);
 

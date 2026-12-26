@@ -448,7 +448,7 @@ static void load_title (virtual_pak_entry_t *entry, virtual_pak_find_title_t fin
     size_t size = sizeof(entry->title);
     if (!load_saved_title(entry->game_id, title, size) && !(find_title && find_title(entry->game_id, title, size))
         && (strlen(entry->game_id) < 4 || !load_metadata_title(entry->game_id, title, size)) && !load_note_title(entry, title, size)) {
-        snprintf(title, size, "Unknown game");
+        snprintf(title, size, "Unknown game (%.4s)", entry->game_id);     // The code on the cartridge
     }
 }
 
