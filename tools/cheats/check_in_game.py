@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """check_in_game.py MENU_ROM CHEAT_FILES REPORT ROMS OUT [-j JOBS] [-m TEXT] [-n COUNT] [--keys FILE]
 
-REPORT and CHEAT_FILES come from make_cheat_files.py. Starts every ROM below ROMS that has a cheat file through the menu, in the emulator, with its most wanted cheats on. It
-presses Start and A for a minute, takes pictures, and checks that the game still draws at the end and did not crash. When it
-doesn't, it halves the cheats until it knows which one is to blame. Results go to OUT/results.jsonl. Run it again to continue.
+REPORT and CHEAT_FILES come from make_cheat_files.py. Starts every ROM below ROMS that has a cheat file through the menu, in the
+emulator, with its most wanted cheats on. It presses Start and A for a minute, takes pictures, and checks that the game still
+draws at the end and did not crash. When it doesn't, it halves the cheats until it knows which one is to blame. Results go to OUT/results.jsonl. Run it again to continue.
 --keys names a file with other key presses for some games: {"check code": ["wait 60", ...]}
 """
 import argparse
@@ -29,6 +29,7 @@ WANTED = [re.compile(text, re.I) for text in (
     r'infinite.*(time|timer)|stop.*(time|clock)', r'infinite.*(money|cash|coin|rupee|nitro|boost|turbo)|(max|lots).*(money|cash|coin)', r'\b(all|everything|unlock)', r'infinite|max|always')]
 MASH = ['START', 'A', 'A', 'START', 'A', 'A', 'A']
 PICTURES = 8
+HUNG_SECONDS = 30
 NOT_FIRST = re.compile(r'Player [2-4]|File [B-D2-4]|\bbeta\b|unused|press|multi|vs\b|zero|always the|invisible|enem|opponent|cpu', re.I)
 lock = threading.Lock()
 
@@ -57,8 +58,28 @@ def most_wanted(cheats, count):
     return out or cheats[:1]
 
 
+def stop_when_hung(process, command):
+    """Waits for the process, and kills everything with this command line when it hardly uses the CPU anymore."""
+    before = None
+    while True:
+        try:
+            process.wait(HUNG_SECONDS)
+            return
+        except subprocess.TimeoutExpired:
+            used = 0
+            for pid in subprocess.run(['pgrep', '-f', command], stdout=subprocess.PIPE, text=True, check=False).stdout.split():
+                try:
+                    with open(f'/proc/{pid}/stat') as f:
+                        used += sum(map(int, f.read().rsplit(')', 1)[1].split()[11:13])) / os.sysconf('SC_CLK_TCK')
+                except OSError:
+                    pass
+            if before is not None and used - before < HUNG_SECONDS / 15:
+                subprocess.run(['pkill', '-KILL', '-f', command], check=False)
+            before = used
+
+
 def run(options, rom, check_code, cheats, keys, name):
-    """Returns (still draws, crashes, picture paths)."""
+    """Returns (still draws, or None if the emulator hung, crashes, picture paths, folder)."""
     folder = os.path.join(options.out, 'run-' + name)
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
@@ -72,20 +93,22 @@ def run(options, rom, check_code, cheats, keys, name):
     end = ['draw 1', 'mark last', 'wait 300', 'shot end', f'mem {first:08X} 16', 'quit']
     with open(script, 'w') as f:
         f.write('\n'.join(['wait 150', 'press B 4 20', 'press A 4 40', 'press A 4 90', 'mark launch', 'press A 4 60', *keys, *end]))
-    environment = dict(os.environ, RIG_TIMEOUT='300', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
-    subprocess.run(['bash', os.path.join(EMULATOR, 'run.sh'), options.menu, image, script, folder, 'RIG_REAL_MEMSIZE=1'], env=environment,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    # An emulator that hangs outlives its timeout
-    subprocess.run(['pkill', '-KILL', '-f', re.escape(os.path.join(folder, 'menu.n64'))], check=False)
+    environment = dict(os.environ, RIG_TIMEOUT='1800', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
+    emulator = subprocess.Popen(['bash', os.path.join(EMULATOR, 'run.sh'), options.menu, image, script, folder, 'RIG_REAL_MEMSIZE=1'],
+                                env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    stop_when_hung(emulator, re.escape(os.path.join(folder, 'menu.n64')))
     with open(os.path.join(folder, 'events.log'), errors='replace') as f:
         log = f.read()
     # 23 is the watch of the cheat engine, 0 to 2 and 8 to 11 are normal in games
     crashes = [line for line in re.findall(r'^EXC.*', log, re.M) if not re.search(r'code[= ]*23\b', line)]
     last = re.search(r'^SEG last .*?fps= *([\d.]+)', log, re.M)
+    if not last and 'draw 0' in keys:
+        # Some games hang the emulator when it skips drawing
+        return run(options, rom, check_code, cheats, [key for key in keys if not key.startswith('draw')], name)
     shots = [os.path.join(folder, f'{shot}.ppm') for shot in [*(f'p{i}' for i in range(20)), 'end']]
     shots = [shot for shot in shots if os.path.exists(shot)]
     subprocess.run(['python3', os.path.join(EMULATOR, 'ppm_to_png.py'), *shots], check=False, stdout=subprocess.DEVNULL)
-    return bool(last) and float(last[1]) > 0, crashes, [shot[:-3] + 'png' for shot in shots], folder
+    return float(last[1]) > 0 if last else None, crashes, [shot[:-3] + 'png' for shot in shots], folder
 
 
 def blame(options, rom, check_code, cheats, keys, name):
@@ -114,6 +137,8 @@ def test(options, rom, path, check_code, keys):
         result.update(draws=draws, crashes=crashes[:3])
         if (not draws or crashes) and not options.no_blame:
             keys = [key for key in keys if not key.startswith(('shot', 'draw 1'))]
+            if not run(options, rom, check_code, [], keys, check_code)[0]:
+                raise ValueError('stops without cheats too')
             guilty = blame(options, rom, check_code, cheats, keys, check_code)
             result['to blame'] = [{'name': cheat.name, 'codes': cheat.codes} for cheat in guilty]
             result['without'] = run(options, rom, check_code, [cheat for cheat in cheats if cheat not in guilty] or cheats[:1], keys, check_code)[:2]
