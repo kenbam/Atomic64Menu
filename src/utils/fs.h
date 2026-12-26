@@ -127,6 +127,37 @@ bool directory_create(char *path);
  */
 bool file_rename(const char *old_path, const char *new_path);
 
+/** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
+bool file_delete(const char *path);
+
+/** @brief Called by directory_read() for each entry. The size of a directory is 0. */
+typedef void directory_entry_t(void *arg, const char *name, int64_t size, bool is_directory);
+
+/** @brief Result of directory_read(). */
+typedef enum {
+    DIRECTORY_COMPLETE,
+    DIRECTORY_MISSING,
+    DIRECTORY_ERROR,    /**< There may be more entries */
+} directory_result_t;
+
+/**
+ * @brief Read all entries of a directory.
+ *
+ * On exFAT a power cut can leave an incomplete entry. This reports it, while dir_findfirst() and stat() stop the console.
+ */
+directory_result_t directory_read(const char *path, directory_entry_t *entry, void *arg);
+
+/**
+ * @brief Remove a name that leads to the same data as another one.
+ *
+ * Losing power during file_rename() can leave both names. Deleting or overwriting either of them
+ * would then free the data of the other. Does nothing for files with data of their own.
+ *
+ * @param name The name to remove.
+ * @param keep The file that has to stay.
+ */
+void file_drop_second_name(const char *name, const char *keep);
+
 /**
  * @brief Resolve a ROM path, trying the raw path then with a storage prefix.
  *

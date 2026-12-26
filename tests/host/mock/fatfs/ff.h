@@ -8,7 +8,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_EXIST } FRESULT;
+typedef uint8_t BYTE;
+typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
     return unlink(path) == 0 ? FR_OK : FR_NO_FILE;
@@ -23,6 +24,16 @@ static inline FRESULT f_rename(const char *from, const char *to) {
     }
     return rename(from, to) == 0 ? FR_OK : FR_DISK_ERR;
 }
+
+// Two names never lead to the same data here.
+#define FA_READ     0x01
+#define FA_WRITE    0x02
+typedef struct {
+    struct { uint64_t objsize; uint32_t sclust; BYTE stat; } obj;
+    BYTE flag;
+} FIL;
+static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) { return FR_NO_FILE; }
+static inline FRESULT f_close(FIL *file) { return FR_OK; }
 
 // Folders are read from "card" in the current one.
 #define AM_HID  0x02

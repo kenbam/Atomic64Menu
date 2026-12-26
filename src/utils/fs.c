@@ -256,6 +256,49 @@ bool file_rename(const char *old_path, const char *new_path) {
     return (result == FR_OK);
 }
 
+bool file_delete(const char *path) {
+    return f_unlink(strip_fs_prefix((char *)path)) == FR_OK;
+}
+
+directory_result_t directory_read(const char *path, directory_entry_t *entry, void *arg) {
+    DIR dir;
+    FILINFO info;
+    FRESULT result = f_opendir(&dir, strip_fs_prefix((char *)path));
+    if (result != FR_OK) {
+        return (result == FR_NO_FILE || result == FR_NO_PATH) ? DIRECTORY_MISSING : DIRECTORY_ERROR;
+    }
+    while ((result = f_readdir(&dir, &info)) == FR_OK && info.fname[0]) {
+        entry(arg, info.fname, info.fsize, (info.fattrib & AM_DIR) != 0);
+    }
+    f_closedir(&dir);
+    return result == FR_OK ? DIRECTORY_COMPLETE : DIRECTORY_ERROR;
+}
+
+void file_drop_second_name(const char *name, const char *keep) {
+    const BYTE modified = 0x40; // FA_MODIFIED, which FatFs keeps to itself
+    const char *name_fat = strip_fs_prefix((char *)name);
+    FIL file;
+    if (f_open(&file, name_fat, FA_READ | FA_WRITE) != FR_OK) {
+        return;
+    }
+    FIL other;
+    bool same = false;
+    if (f_open(&other, strip_fs_prefix((char *)keep), FA_READ) == FR_OK) {
+        same = file.obj.sclust != 0 && file.obj.sclust == other.obj.sclust;
+        f_close(&other);
+    }
+    if (same) {
+        // An empty file has no data that f_unlink could free.
+        file.obj.sclust = 0;
+        file.obj.objsize = 0;
+        file.obj.stat = 0;
+        file.flag |= modified;
+    }
+    if (f_close(&file) == FR_OK && same) {
+        f_unlink(name_fat);
+    }
+}
+
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len) {
     if (!current_path || current_path[0] == '\0' || !out || out_len == 0) {
         return false;

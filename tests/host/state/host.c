@@ -80,6 +80,30 @@ bool directory_create (char *path) {
     return system(command) != 0;
 }
 
+bool file_delete (const char *path) {
+    return remove(path) == 0;
+}
+
+directory_result_t directory_read (const char *path, directory_entry_t *entry, void *arg) {
+    DIR *dir = opendir(path);
+    if (!dir) {
+        return errno == ENOENT ? DIRECTORY_MISSING : DIRECTORY_ERROR;
+    }
+    struct dirent *found;
+    while ((found = readdir(dir))) {
+        char file[1024];
+        struct stat st;
+        snprintf(file, sizeof(file), "%s/%s", path, found->d_name);
+        if (found->d_name[0] != '.' && stat(file, &st) == 0) {
+            entry(arg, found->d_name, st.st_size, S_ISDIR(st.st_mode));
+        }
+    }
+    closedir(dir);
+    return DIRECTORY_COMPLETE;
+}
+
+void file_drop_second_name (const char *name, const char *keep) {}
+
 bool file_rename (const char *old_path, const char *new_path) {
     if (rename_hook) {
         rename_hook();
