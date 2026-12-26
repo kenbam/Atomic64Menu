@@ -165,7 +165,7 @@ static void draw_list (void) {
         const char *name = is_mod ? mods[row] : cheats->cheats[row - mod_count].name;
         canvas_line(style, ALIGN_LEFT, TEXT_X, LIST_Y + (i * ROW_HEIGHT) + 1, PANEL_X1 - (is_mod ? 70 : 26) - TEXT_X, name, NULL);
         if (is_mod) {
-            canvas_line(STL_BLUE, ALIGN_RIGHT, PANEL_X1 - 66, LIST_Y + (i * ROW_HEIGHT) + 1, 40, "MOD", NULL);
+            canvas_line(STL_BLUE, ALIGN_RIGHT, PANEL_X1 - 76, LIST_Y + (i * ROW_HEIGHT) + 1, 50, "MOD", NULL);
         }
     }
 
