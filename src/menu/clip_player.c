@@ -9,6 +9,7 @@
 
 #include <malloc.h>
 #include <stdio.h>
+#include <sys/stat.h>
 
 #include <libdragon.h>
 
@@ -67,10 +68,12 @@ void clip_player_open (const char *storage_prefix, uint64_t check_code) {
     }
     setbuf(file, NULL);
 
+    struct stat info; // A file that was only copied in part has the wrong size
     if (fread(&header, sizeof(header), 1, file) != 1 || header.magic != CLIP_MAGIC
         || header.width == 0 || header.width % 8 != 0 || header.height == 0
         || PALETTE_SIZE + (header.width * header.height) > FRAME_SIZE
-        || header.frame_count == 0 || header.fps == 0 || header.fps > 60) {
+        || header.frame_count == 0 || header.fps == 0 || header.fps > 60
+        || fstat(fileno(file), &info) != 0 || info.st_size != CHUNK_SIZE + (header.frame_count * FRAME_SIZE)) {
         clip_player_close();
         return;
     }

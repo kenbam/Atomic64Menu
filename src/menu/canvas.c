@@ -15,6 +15,7 @@
 #define DEFERRED_MAX        (16)
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
+#define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (48)
 #define ROUND_UP(n, d)      ((((n) + (d) - 1) / (d)) * (d))
@@ -45,6 +46,7 @@ static uint8_t data[DATA_SIZE] __attribute__((aligned(8)));
 static size_t data_used = 0;
 
 static content_t contents[BUFFERS_MAX];
+static content_t *recording = NULL;     // Whose block is being recorded
 static int next_content = 0;
 
 static content_t background_content;
@@ -148,12 +150,43 @@ static void render (rdpq_paragraph_t *text, float x, float y) {
     }
 }
 
+static bool has_block_reserve (void) {
+    void *reserve = malloc(BLOCK_RESERVE);
+    free(reserve);
+    return reserve != NULL;
+}
+
+/** Draw what was recorded. Everything after this is drawn directly. */
+static void end_recording (void) {
+    static uint64_t nothing[2] __attribute__((aligned(16))) = { 0xC000000000000000, 0xC000000000000000 };
+    if (recording) {
+        data_cache_hit_writeback(nothing, sizeof(nothing));
+        recording->block = rspq_block_end();
+        rdpq_attach(target, NULL);
+        rspq_block_run(recording->block);
+        // Until another buffer is used, the RSP puts the next commands into the free end of the block, even after it was freed.
+        rdpq_exec(nothing, sizeof(nothing));
+        recording = NULL;
+    }
+}
+
+/**
+ * libdragon stops the console when a block runs out of memory, and drawing can't be taken back halfway.
+ * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
+ */
+static void check_recording (void) {
+    if (recording && !has_block_reserve()) {
+        end_recording();
+    }
+}
+
 /** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
 static void draw_batch (void) {
     static rdpq_paragraph_t *sorted = NULL;
     if (batch.count == 0) {
         return;
     }
+    check_recording();
     if (!sorted) {
         sorted = calloc(1, sizeof(rdpq_paragraph_t) + ((BATCH_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t)));
         assertf(sorted, "Out of memory");
@@ -236,6 +269,7 @@ static void draw_label (const void *arg, const area_t *part) {
 static void run (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
+        check_recording();
         if (command->draw == draw_line) {
             draw_line(command->data, &visible);
             return;
@@ -283,6 +317,7 @@ static void remember (content_t *content, int new_count) {
 static void draw_damage (const damage_t *damage, int first, int last) {
     for (int i = 0; i < damage->count; i++) {
         const area_t *part = &damage->areas[i];
+        check_recording();
         if (first > 0) {
             rdpq_set_scissor(part->x0, part->y0, part->x1, part->y1);
             copy_image(&background, 0, 0, part);
@@ -417,13 +452,17 @@ void canvas_show (void) {
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
         if (content->block) {
             rspq_block_free(content->block);
+            content->block = NULL;
         }
-        rspq_block_begin();
+        if (has_block_reserve()) {
+            rspq_block_begin();
+            recording = content;
+        } else {
+            rdpq_attach(target, NULL);
+        }
         draw_damage(&damage, has_background ? background_count : 0, count);
+        end_recording();
         reset_scissor();
-        content->block = rspq_block_end();
-        rdpq_attach(target, NULL);
-        rspq_block_run(content->block);
 #ifdef CANVAS_CHECK
         check();
 #endif

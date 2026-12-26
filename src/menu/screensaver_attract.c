@@ -27,6 +27,7 @@
 
 #define GAME_SECONDS        (17.0f)
 #define FLY_SECONDS         (1.1f)
+#define RETRY_SECONDS       (1.0f)      /**< After no game was found */
 #define TURN_SECONDS        (1.0f)
 #define BACK_START          (5.5f)      /**< When the box turns to its back */
 #define BACK_END            (14.0f)
@@ -65,7 +66,9 @@ typedef struct {
 
 static struct {
     float time;
+    float leaving;          // Seconds since the box started to fly away, or 0
     float side;             // Where the box comes from, 1 or -1
+    bool wants_next;
     bool clip_opened;
     path_t *path;
     bool is_disk;
@@ -96,6 +99,7 @@ static void free_game(void) {
         rdpq_paragraph_free(game.text);
     }
     if (game.cover) {
+        cover_pack_wait(game.cover);
         // The RDP may still draw from it.
         rdpq_call_deferred(free_cover, game.cover);
     }
@@ -104,12 +108,8 @@ static void free_game(void) {
 }
 
 static void add_text(int style, const char *text) {
-    // The text renderer stops at a stray $ or ^.
-    char *escaped = ui_components_text_escape(text);
-    const char *shown = escaped ? escaped : text;
     rdpq_paragraph_builder_style(style);
-    rdpq_paragraph_builder_span(shown, strlen(shown));
-    free(escaped);
+    rdpq_paragraph_builder_span(text, strlen(text));
 }
 
 static void make_text(const char *title, const char *hook, int year, const char *genres, int players_min, int players_max) {
@@ -419,6 +419,7 @@ static void draw_box(const placement_t *at, float width, float height, const sur
 static void draw_game(void) {
     const surface_t *cover = get_cover();
     if (cover && !game.color_known) {
+        cover_pack_wait(cover);
         game.color = get_edge_color(cover);
         game.color_known = true;
     }
@@ -429,7 +430,7 @@ static void draw_game(void) {
 
     float in = 1.0f - fminf(1.0f, game.time / FLY_SECONDS);
     in = in * in * in;
-    float out = fmaxf(0.0f, 1.0f - ((GAME_SECONDS - game.time) / FLY_SECONDS));
+    float out = fminf(1.0f, game.leaving / FLY_SECONDS);
     out = out * out * out;
 
     float turned, back = 0.0f;
@@ -450,8 +451,13 @@ static void draw_game(void) {
     draw_box(&at, width, height, cover);
 }
 
+/** How much of the text can be seen, 0 to 1. */
+static float get_text_shown(void) {
+    return smooth((game.time - TEXT_START) / TEXT_SECONDS) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
+}
+
 static void draw_text(void) {
-    float shown = smooth((game.time - TEXT_START) / TEXT_SECONDS) - smooth((game.time - GAME_SECONDS + FLY_SECONDS) / TEXT_SECONDS);
+    float shown = get_text_shown();
     if (shown <= 0.0f) {
         return;
     }
@@ -495,11 +501,12 @@ void screensaver_attract_stop(void) {
 }
 
 void screensaver_attract_next(void) {
-    game.time = fmaxf(game.time, GAME_SECONDS - FLY_SECONDS);
+    game.wants_next = true;
 }
 
 void screensaver_attract_open(menu_t *menu) {
-    if (file_is_missing(path_get(game.path))) {
+    // The text tells which game it is.
+    if (!game.path || get_text_shown() <= 0.0f || file_is_missing(path_get(game.path))) {
         return;
     }
     if (game.is_disk) {
@@ -519,10 +526,13 @@ void screensaver_attract_open(menu_t *menu) {
 
 void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
     game.time += dt;
-    if (game.time >= GAME_SECONDS) {
+    if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
+        game.leaving += dt;
+    }
+    if (game.path ? game.leaving >= FLY_SECONDS : game.time >= RETRY_SECONDS) {
         pick_game(menu);
     }
-    if (!game.clip_opened && game.time >= CLIP_OPEN) {
+    if (game.path && !game.clip_opened && game.leaving == 0.0f && game.time >= CLIP_OPEN) {
         game.clip_opened = true;
         clip_player_open(menu->storage_prefix, game.check_code);
     }

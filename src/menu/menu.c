@@ -22,6 +22,7 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
+#include "heartbeat.h"
 #include "perf_trace.h"
 #include "remote.h"
 #include "playtime.h"
@@ -322,6 +323,7 @@ void menu_run (boot_params_t *boot_params) {
     while (true) {
         menu_frame_counter++;
         perf_trace_poll();
+        heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
 
         if (display != NULL) {
