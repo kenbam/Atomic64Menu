@@ -22,6 +22,7 @@
 #define COVER_PIXELS_MIN    (1000)
 #define SEGMENTS_MAX        (8)
 #define SEGMENT_MIN         (3)         // Fewer commands are drawn directly
+#define SEGMENTS_AGE        (30)        // Frames until they are given up
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
@@ -75,6 +76,7 @@ static struct {
 static int segment_count = 0;
 static drawn_t whole[COMMANDS_MAX];     // The last frame that was drawn as a whole
 static int whole_count = 0;
+static int frames_since_whole = 0;
 
 static void (*before_show) (void) = NULL;
 
@@ -423,51 +425,53 @@ static bool is_kept (int first, int last) {
     return memcmp(&whole[first], &drawn[first], (last - first) * sizeof(drawn_t)) == 0;
 }
 
-/** Whether the segments are right, and nothing else stopped changing. */
-static bool are_segments_good (void) {
-    if (segment_count == 0 || whole_count != count) {
-        return false;
+static void add_segment (int place, int first, int last) {
+    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !memory_is_free(BLOCK_RESERVE)) {
+        return;
     }
-    int segment = 0, kept = 0;
-    for (int i = 0; i < count; i++) {
-        if (segment < segment_count && segments[segment].first == i) {
-            if (!is_kept(i, segments[segment].last)) {
-                return false;
-            }
-            i = segments[segment++].last - 1;
-            kept = 0;
-        } else {
-            kept = is_kept(i, i + 1) ? kept + 1 : 0;
-            if (kept >= SEGMENT_MIN && segment_count < SEGMENTS_MAX) {
-                return false;
-            }
-        }
+    area_t all = screen();
+    rspq_block_begin();
+    for (int i = first; i < last; i++) {
+        run(&commands[i], &drawn[i].area, &all);
     }
-    return true;
+    draw_batch();
+    memmove(&segments[place + 1], &segments[place], (segment_count - place) * sizeof(segments[0]));
+    segments[place].first = first;
+    segments[place].last = last;
+    segments[place].block = rspq_block_end();
+    segment_count++;
 }
 
-/** Keep how to draw everything that is like in the last frame. */
+/** Keeps the segments that are still right, and records what else stopped changing. */
 static void find_segments (void) {
-    if (!are_segments_good()) {
-        bool is_same_page = whole_count == count;
-        free_segments();
-        area_t all = screen();
-        for (int first = 0, last; is_same_page && first < count && segment_count < SEGMENTS_MAX; first = last + 1) {
-            for (last = first; last < count && is_kept(last, last + 1); last++);
-            if (last - first >= SEGMENT_MIN && memory_is_free(BLOCK_RESERVE)) {
-                rspq_block_begin();
-                for (int i = first; i < last; i++) {
-                    run(&commands[i], &drawn[i].area, &all);
-                }
-                draw_batch();
-                segments[segment_count].first = first;
-                segments[segment_count].last = last;
-                segments[segment_count++].block = rspq_block_end();
-            }
+    int good = 0;
+    for (int i = 0; i < segment_count; i++) {
+        if (segments[i].last <= count && is_kept(segments[i].first, segments[i].last)) {
+            segments[good++] = segments[i];
+        } else {
+            rdpq_call_deferred((void (*)(void *))rspq_block_free, segments[i].block);
+        }
+    }
+    segment_count = good;
+    int next = 0;
+    for (int i = 0, first = 0; i <= count; i++) {
+        bool is_segment = next < segment_count && segments[next].first == i;
+        bool goes_on = !is_segment && i < count && i < whole_count && is_kept(i, i + 1);
+        // Never the background and what is on it in one, because they change at other times
+        if (!goes_on || i == background_count) {
+            int before = segment_count;
+            add_segment(next, first, i);
+            next += segment_count - before;
+            first = goes_on ? i : i + 1;
+        }
+        if (is_segment) {
+            i = segments[next++].last - 1;
+            first = i + 1;
         }
     }
     memcpy(whole, drawn, count * sizeof(drawn_t));
     whole_count = count;
+    frames_since_whole = 0;
 }
 
 static void draw_whole (void) {
@@ -618,7 +622,7 @@ void canvas_show (void) {
         }
         if (is_whole) {
             find_segments();
-        } else {
+        } else if (++frames_since_whole == SEGMENTS_AGE) {
             free_segments();
         }
         if (memory_is_free(BLOCK_RESERVE)) {
