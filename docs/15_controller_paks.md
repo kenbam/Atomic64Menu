@@ -1,9 +1,9 @@
-[Return to the index](./00_index.md)
-## Controller Paks
+[Back to the index](./00_index.md)
+# Controller Paks
 
 The menu can back up a Controller Pak, put a backup on a pak, and give each game paks of its own on the SD card.
 
-### Back up a Controller Pak
+## Back up a Controller Pak
 1. Put the pak in a controller.
 2. In the file list, press `Start` and choose `Controller Pak`. It lists the saves on the pak. Left and right select another controller.
 3. Press `A`.
@@ -12,7 +12,7 @@ The backup goes to `SD:/menu/pak_backups/`. Its name has the date and the first 
 
 `R` opens more options: restore, copy one save, delete one save, or erase the pak.
 
-### Restore a backup
+## Restore a backup
 1. On the Controller Pak screen, press `R` and choose `Restore from the SD card`.
 2. Choose a backup and press `A` to see the saves in it.
 3. Press `A` to put it on the pak.
@@ -25,7 +25,7 @@ Don't delete `SD:/menu` when you install a new version. Your backups, virtual pa
 
 Before the menu erases, deletes or replaces anything on a pak, it backs up the pak to the SD card. If that backup fails, the pak stays as it is. After writing, the menu reads the pak back to check it.
 
-### Virtual paks
+## Virtual paks
 A virtual pak is a Controller Pak on the SD card. Each game can have four. You still need one real Controller Pak in controller 1, because that is where the game saves.
 
 1. Open a game, press `R` and choose `Controller Pak`.
@@ -38,6 +38,6 @@ If the pak is not there when you return, the menu waits for it. Choose `B: Later
 
 To see or delete virtual paks, press `Start` in the file list and choose `Virtual paks`. The files are in `SD:/menu/virtual_paks/`.
 
-### What it can't do
+## What it can't do
 - Turning the console off while a pak is being written leaves that pak half written. The backup is on the SD card. For a virtual pak, the menu finishes the work the next time it starts.
 - A virtual pak only works in controller 1.

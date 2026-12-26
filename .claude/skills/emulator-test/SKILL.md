@@ -51,6 +51,7 @@ One command per line. Times are in fields, 60 per second.
     wait 60             press D 4 8         (hold 4 fields, release 8)
     mark NAME           press CL+Z          (starts a segment)
     shot NAME           repeat 3 ... end
+    record NAME 2       (a picture every 2 fields, until a record without a name)
     fuzz SEED 600 START (random buttons, never START)
     mem 8018EDEC 8      (logs memory as the CPU sees it)
     poke 80000358 00    (writes one byte)
@@ -64,7 +65,7 @@ One command per line. Times are in fields, 60 per second.
     card out            (pull the card. After `card in` it only works again once it is initialized, as on the SC64)
     quit
 
-`press R` is the d-pad. The R button is `RT`. `SU`, `SD`, `SL` and `SR` push the stick, also with buttons: `press SU+A 30`.
+`press R` is the d-pad. The R button is `RT`. `X80` and `Y-80` are the stick, as in `press X40+Y-20 60 0`, and `SU`, `SD`, `SL` and `SR` push it all the way, also with buttons: `press SU+A 30`.
 
 Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
