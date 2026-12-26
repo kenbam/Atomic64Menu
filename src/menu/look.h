@@ -82,12 +82,14 @@ int look_dialog_selected_style (void);
 /** @brief Whether the components should draw a list, shelves or a game in the way of the look. */
 bool look_is_screen (look_screen_t screen);
 
-/** @brief For Discover. The rows on the screen start with `first`. */
+/** @brief A row of Discover */
 typedef struct {
     char title[96];
     const uint16_t *games;     /**< In the library */
     int count, selected;
 } look_shelf_t;
+
+/** @brief The rows on the screen, which start with `first` */
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected);
 
 /** @brief For the page of a game. Texts can be empty, but not NULL. */

@@ -233,6 +233,7 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
 typedef struct {
     surface_t picture;
     uint32_t key, used;
+    uint16_t color;
     bool has_cover;
 } row_picture_t;
 
@@ -242,8 +243,8 @@ static int frames_without_list = 0;
 
 void look_rows_poll (void) {
     if (++frames_without_list == ROW_KEEP_FRAMES) {
-        look_rows_free();
         rspq_wait();
+        look_rows_free();
     }
 }
 
@@ -298,10 +299,12 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     bool has_cover = (it && it->has_cover) || look_cover(text->game);
     static uint32_t last_new = 0;
     // One of them in a frame if it can wait.
-    if (it && it->has_cover != has_cover && last_new == row_frame) {
+    uint16_t color = color_to_packed16(look_color(text->game, text->text));
+    if (it && last_new == row_frame) {
         has_cover = it->has_cover;
+        color = it->color;
     }
-    if (!it || it->has_cover != has_cover) {
+    if (!it || it->has_cover != has_cover || it->color != color) {
         last_new = row_frame;
         it = it ? it : oldest;
         if (it->used == row_frame) {
@@ -312,6 +315,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         }
         it->key = key;
         it->has_cover = has_cover;
+        it->color = color;
         canvas_fill(0, 0, row->w, row->h, look_active->row_ground);
         row->text_x -= x;
         row->text_right -= x;
@@ -324,7 +328,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         canvas_end_picture();
     }
     it->used = row_frame;
-    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover);
+    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover + (color << 1));
     return true;
 }
 
@@ -358,11 +362,11 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     last_selected = selected;
     look_covers_wait(is_rushing);
 
+    folder.is_known = folder.is_known && folder.library == library_index_count();
     if (!folder.is_wanted) {
         folder.path[0] = '\0';
         folder.is_known = false;
     } else if (!folder.is_known && still_for > 0.15f) {
-    folder.is_known = folder.is_known && folder.library == library_index_count();
         look_into_folder();
     }
     folder.is_wanted = false;
@@ -459,8 +463,10 @@ void look_draw_letter (char letter) {
 
 static void draw_shelf (const look_shelf_t *shelf, int y, bool selected) {
     const look_t *look = look_active;
-    char position[16];
-    snprintf(position, sizeof(position), "%d/%d", shelf->selected + 1, shelf->count);
+    char position[16] = "";
+    if (shelf->count > 0) {
+        snprintf(position, sizeof(position), "%d/%d", shelf->selected + 1, shelf->count);
+    }
     int color = selected ? look->heading_selected_color : look->heading.color;
     int width = look_text_width(&look->heading, shelf->title), more = look_text_width(&look->heading, position);
     if (look->shelf) {
@@ -507,6 +513,8 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - width - 12, library_index_text(info->title));
         look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + 16, width, facts);
         look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, library_index_text(info->hook));
+    } else {
+        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, "No games found");
     }
 }
 

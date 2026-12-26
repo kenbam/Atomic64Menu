@@ -1276,7 +1276,8 @@ static void set_page_title (menu_t *menu) {
 
 void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats) {
     size_t used = snprintf(out, size, "Play%s", mod ? " with mod" : "");
-    const char *before = mod ? " and" : " with";
+    // The buttons of a look have less room.
+    const char *before = !mod ? " with" : look_is_active() ? "," : " and";
     if (cheats < 0) {
         snprintf(out + used, size - used, "%s cheats", before);
     } else if (cheats > 0) {

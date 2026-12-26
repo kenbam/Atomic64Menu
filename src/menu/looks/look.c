@@ -46,7 +46,7 @@ static bool is_error = false;           // The next dialog
 
 static action_t actions[ACTIONS_MAX];
 static int action_count;
-static char status[40];
+static char status[40], short_status[8];
 static bool has_status = false;       // The clock can't have the place
 
 int look_count (void) {
@@ -139,7 +139,10 @@ void look_made_room (void) {
 }
 
 bool look_use (int number, int theme) {
-    const look_t *look = number > 0 && number < look_count() && look_can_change() ? looks[number] : NULL;
+    if (number < 0 || number >= look_count()) {
+        number = 0;     // From the settings of a newer menu
+    }
+    const look_t *look = number > 0 && look_can_change() ? looks[number] : NULL;
     if (look && look == look_active) {
         return true;
     }
@@ -236,12 +239,16 @@ static void draw_actions (void) {
     }
     int rows = screen == LOOK_PLAIN ? 2 : 1;
     int y = screen == LOOK_PLAIN ? LAYOUT_ACTIONS_SEPARATOR_Y + 10 : look_active->actions_y;
+    int all = 0;
+    for (int i = 0; i < action_count; i++) {
+        all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
+    }
     int status_width = status[0] ? look_text_width(&type, status) + 12 : 0;
+    if (has_status && rows == 1 && all + status_width > right - left) {
+        strcpy(status, short_status);
+        status_width = look_text_width(&type, status) + 12;
+    }
     if (rows == 2) {
-        int all = 0;
-        for (int i = 0; i < action_count; i++) {
-            all += draw_action(&actions[i], 0, 0, true) + (i ? 10 : 0);
-        }
         // Not a second row for a clock alone
         if (all <= right - left) {
             rows = 1;
@@ -455,5 +462,6 @@ void look_draw_status (const char *text) {
 
 void look_draw_position (int selected, int count) {
     snprintf(status, sizeof(status), "%d of %d", selected + 1, count);
+    snprintf(short_status, sizeof(short_status), "%d", selected + 1);
     has_status = true;
 }
