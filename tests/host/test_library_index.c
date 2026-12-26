@@ -290,8 +290,8 @@ static void test_check (void) {
     assert(SHELF_IS(discover_continue(played), RACER));
     assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
     for (uint32_t seed = 0; seed < 200; seed++) {
-        assert(!contains(discover_tonight(1, seed, NULL, NULL), ZELDA));
-        assert(!contains(discover_not_played(played, seed, NULL), ZELDA));
+        assert(!contains(discover_tonight(1, seed, NULL, 0), ZELDA));
+        assert(!contains(discover_not_played(played, seed, NULL, 0), ZELDA));
     }
 
     shelf_t shelf = { .count = 3, .games = { position[ZELDA], position[RACER], position[KART_USA] } };
@@ -333,20 +333,20 @@ static void test_shelves (void) {
 
     bool seen[COUNT] = {0};
     for (uint32_t seed = 0; seed < 2000; seed++) {
-        shelf_t shelf = discover_not_played(played, seed, NULL);
+        shelf_t shelf = discover_not_played(played, seed, NULL, 0);
         assert(shelf.count == 5 && !contains(shelf, ZELDA) && !contains(shelf, KART_USA) && !contains(shelf, HACK) && !contains(shelf, UNKNOWN));
 
-        shelf = discover_tonight(1, seed, NULL, NULL);
+        shelf = discover_tonight(1, seed, NULL, 0);
         assert(shelf.count == 4);
         for (int i = 0; i < shelf.count; i++) {
             for (int j = 0; j < i; j++) {
                 assert(library_index_get(shelf.games[i])->genres != library_index_get(shelf.games[j])->genres);
             }
         }
-        shelf = discover_tonight(4, seed, NULL, NULL);
+        shelf = discover_tonight(4, seed, NULL, 0);
         assert(shelf.count == 3 && !contains(shelf, ZELDA) && !contains(shelf, RACER) && contains(shelf, KART_USA) && contains(shelf, PUZZLE));
-        assert(!contains(discover_tonight(4, seed, NULL, &recent), KART_USA));
-        shelf_t again = discover_tonight(4, seed, NULL, NULL);
+        assert(!contains(discover_tonight(4, seed, (const shelf_t *[]) { NULL, &recent }, 2), KART_USA));
+        shelf_t again = discover_tonight(4, seed, NULL, 0);
         assert(memcmp(&shelf, &again, sizeof(shelf)) == 0);
         for (int name = 0; name < COUNT; name++) {
             seen[name] |= contains(shelf, name);

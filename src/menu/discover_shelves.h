@@ -42,16 +42,17 @@ shelf_t discover_continue (const played_t *played);
  * @brief A few games of different kinds for this many players.
  *
  * @param seed The same seed gives the same games.
+ * @param skip Shelves whose games are left out. NULL is an empty one.
  */
-shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const shelf_t *skip_too);
+shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip, int skip_count);
 
 /** @brief Random games that were never really played. */
-shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *skip);
+shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count);
 
 /** @brief Favorites, and games with a lot of playtime, that were not played for two months. */
 shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip);
 
-/** @brief Games that came out in the month of `now`, the best known first. Others on another day. Empty if there are only a few. */
+/** @brief Random games that came out in the month of `now`, the same ones all day. Empty if there are only a few or the clock is not set. */
 shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count);
 
 /** @brief Games like this one. */

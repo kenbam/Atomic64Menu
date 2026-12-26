@@ -28,6 +28,15 @@ static bool shelf_contains (const shelf_t *shelf, int game) {
     return false;
 }
 
+static bool shelves_contain (const shelf_t *const *shelves, int count, int game) {
+    for (int i = 0; i < count; i++) {
+        if (shelf_contains(shelves[i], game)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void shelf_add (shelf_t *shelf, int game) {
     if (shelf->count < SHELF_GAMES_MAX) {
         shelf->games[shelf->count++] = game;
@@ -134,7 +143,7 @@ static void shelf_add_random (shelf_t *shelf, uint8_t *weights, int games, uint3
     }
 }
 
-shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const shelf_t *skip_too) {
+shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
     if (!weights) {
@@ -143,7 +152,7 @@ shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
         if (game->best == i && !library_check_is_missing(i) && game->players_min <= players && game->players_max >= players
-            && !shelf_contains(skip, i) && !shelf_contains(skip_too, i)) {
+            && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
         }
     }
@@ -152,7 +161,7 @@ shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const
     return shelf;
 }
 
-shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *skip) {
+shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
     if (!weights) {
@@ -160,7 +169,8 @@ shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_
     }
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
-        if (game->best == i && !library_check_is_missing(i) && played[i].seconds < DISCOVER_PLAYED_SECONDS && !shelf_contains(skip, i)) {
+        if (game->best == i && !library_check_is_missing(i) && played[i].seconds < DISCOVER_PLAYED_SECONDS
+            && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
         }
     }
@@ -180,11 +190,9 @@ shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count) 
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
         const library_facts_t *facts = library_index_get_facts(i);
-        if (facts && facts->month == today->tm_mon + 1 && game->best == i && !library_check_is_missing(i)) {
+        if (facts && facts->month == today->tm_mon + 1 && game->best == i && !library_check_is_missing(i)
+            && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
-        }
-        for (int k = 0; k < skip_count; k++) {
-            weights[i] = shelf_contains(skip[k], i) ? 0 : weights[i];
         }
     }
     shelf_add_random(&shelf, weights, SHELF_GAMES_MAX, (today->tm_year * 366) + today->tm_yday, false);
