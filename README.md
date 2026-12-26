@@ -4,7 +4,7 @@ Turn on your N64, find something to play, and start it. This menu replaces the o
 
 It only works with the [SummerCart64](https://summercart64.dev). For another flashcart, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).
 
-<p align="center"><img src="docs/images/first.webp" width="640" alt="Rows of covers in see-through plastic. A game opens, its box turns in 3D, and its cartridge slides into an N64."></p>
+<p align="center"><img src="docs/images/first.webp" width="640" alt="A list of games in see-through plastic changes its color with each game. One opens, and its cartridge slides into an N64."></p>
 
 **[Set up your SD card](docs/10_getting_started_sd.md)** · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
@@ -95,7 +95,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
-1. Download `sc64menu.n64` from the [releases](https://github.com/kenbam/N64FlashcartMenu/releases) and copy it to the top folder of the SD card.
+1. Get `sc64menu.n64` and copy it to the top folder of the SD card. There is no release of this version yet, so [build it](docs/99_developer_guide.md#build) for now.
 2. Copy your games to the card, in any folders you like except `menu`.
 3. Put the card in the SummerCart64 and turn on the N64.
 
@@ -105,7 +105,7 @@ The menu comes without games, without emulators, and without the startup program
 
 ## What to know before
 
-- **Playtime** counts until the menu starts again. Press reset before you turn the console off, or the time goes on.
+- **Playtime** counts until the menu starts again, because the SummerCart64 can't tell the menu when the console went off. Press reset and wait for the menu before you turn it off, and the time is right. [More about playtime](docs/31_file_browser.md#history-and-playtime)
 - **Cheats** are made for one version of a game. The wrong code can crash it.
 - **The pictures here** come from an emulator, frame by frame, with a made-up history.
 

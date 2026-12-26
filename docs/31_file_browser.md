@@ -52,8 +52,12 @@ On the page of a game, `R` and **More like this** shows similar games and others
 ## History and playtime
 The menu writes down which games you start and for how long you play. Games that you move to another folder keep their history, favorites and playtime.
 
-The time ends when the menu starts again. The firmware of the SummerCart64 can't tell the menu when the console went off, so a game that you leave by
-turning the console off counts until you turn it on again. Press reset to come back to the menu before you stop, and the time is right.
+The original firmware of the SummerCart64 only gives the menu a clock, and doesn't say when the console went off. So the menu writes down when a game
+starts, and the time ends when the menu starts again. A game that you leave by turning the console off counts until you turn it on again, even if
+that is the next day. Press reset to come back to the menu before you stop, and the time is right.
+
+There is a [changed firmware](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) that counts only while the flashcart has power, from the console or a USB cable.
+It is a test version. The menu notices it by itself, and everything else works the same without it.
 
 ## Videos of a game
 The page of a game shows a short video in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. You have to make these files
