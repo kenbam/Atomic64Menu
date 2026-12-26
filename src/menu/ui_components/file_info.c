@@ -11,6 +11,7 @@
 #include "../ui_components.h"
 #include "../utils/fs.h"
 #include "../fonts.h"
+#include "../time_text.h"
 #include "constants.h"
 
 static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
@@ -90,7 +91,7 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
 
     char text[256];
     char size[24];
-    char date[32] = "Unknown";
+    char date[40];
     size_t length = snprintf(text, sizeof(text), "Type:      %s\n", format_file_type(filename, info));
     if (!info->directory) {
         format_size(size, sizeof(size), info->size);
@@ -100,10 +101,7 @@ void ui_components_file_info_draw(char* filename, file_info_t *info) {
         format_size(size, sizeof(size), info->compressed);
         length += snprintf(text + length, sizeof(text) - length, "Packed:    %s\n", size);
     }
-    struct tm *time_info = localtime(&info->mtime);
-    if (time_info) {
-        strftime(date, sizeof(date), "%b %d, %Y, %I:%M %p", time_info);
-    }
+    time_text_date(localtime(&info->mtime), true, date, sizeof(date));
     length += snprintf(text + length, sizeof(text) - length, "Changed:   %s\n", date);
     if (info->encrypted) {
         snprintf(text + length, sizeof(text) - length, "\nThis file has a password and can't be extracted.");

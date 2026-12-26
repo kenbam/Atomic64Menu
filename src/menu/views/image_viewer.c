@@ -5,6 +5,7 @@
 
 #include "../native_image.h"
 #include "../png_decoder.h"
+#include "utils/fs.h"
 #include "views.h"
 
 #define IMAGE_NATIVE_SIDECAR ".nimg"
@@ -22,8 +23,8 @@ static uint64_t hint_until_ms;      // 0 until the picture is shown
 
 static char *convert_error_message (png_err_t err) {
     switch (err) {
-        case PNG_ERR_OUT_OF_MEM: return "There isn't enough memory to show this picture.";
-        case PNG_ERR_NO_FILE: return "This picture can't be opened.";
+        case PNG_ERR_OUT_OF_MEM: return "There is not enough memory to show this picture.\n\nMake it smaller.";
+        case PNG_ERR_NO_FILE: return "This picture can't be opened.\n\nCopy it to the SD card again.";
         default: return "This picture can't be shown.\n\nUse a PNG of 640 x 480 or smaller.";
     }
 }
@@ -114,9 +115,11 @@ static void deinit (menu_t *menu) {
     }
 
     if (image) {
-        if (image_set_as_background) {
+        if (image_set_as_background && view_background_picker_keep_own(menu, true)) {
+            path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
             ui_components_background_replace_image(image);
-            settings_set_string(&menu->settings.background_file, menu->browser.entry->name);
+            settings_set_string(&menu->settings.background_file, strip_fs_prefix(path_get(path)));
+            path_free(path);
             settings_save_soon();
         } else {
             rspq_wait(); // The last frame may still be drawing it

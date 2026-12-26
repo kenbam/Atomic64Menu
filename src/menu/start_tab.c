@@ -7,6 +7,7 @@
 #include "actions.h"
 #include "library_index.h"
 #include "start_tab.h"
+#include "time_text.h"
 #include "ui_clock.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -40,17 +41,24 @@ static void select_game (menu_t *menu, const char *path) {
 /** Discover needs nothing, the last game is always its first one. */
 static void select_last_game (menu_t *menu) {
     const bookkeeping_item_t *last = &menu->bookkeeping.history_items[0];
-    if (menu->settings.emulator_game[0] != '\0') {
-        select_game(menu, menu->settings.emulator_game);
-        settings_set_string(&menu->settings.emulator_game, "");
-        settings_save(&menu->settings);
-    } else if (menu->after_game && last->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(last->primary_path)) {
+    if (menu->after_game && last->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(last->primary_path)) {
         select_game(menu, path_get(last->primary_path));
+    }
+}
+
+/** The time that was just added to the playtime. A game that was only tried is not worth it. */
+static void show_time_played (menu_t *menu) {
+    if (menu->after_game_seconds >= 60) {
+        char duration[24], note[32];
+        time_text_duration(menu->after_game_seconds, duration, sizeof(duration));
+        snprintf(note, sizeof(note), "Played %s", duration);
+        ui_components_actions_bar_set_note(note);
     }
 }
 
 void start_tab_open (menu_t *menu) {
     select_last_game(menu);
+    show_time_played(menu);
     menu->tab = get_tab(&menu->settings);
     menu->next_mode = menu->tab;
 }

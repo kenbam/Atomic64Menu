@@ -56,7 +56,7 @@ static bool pak_is_unchanged (void) {
 static int count_backups (void) {
     int count = 0;
     dir_t dir;
-    for (int r = dir_findfirst("./cpak_saves", &dir); r == 0; r = dir_findnext("./cpak_saves", &dir)) {
+    for (int r = dir_findfirst("./menu/pak_backups", &dir); r == 0; r = dir_findnext("./menu/pak_backups", &dir)) {
         count += strstr(dir.d_name, ".pak") != NULL;
     }
     return count;
@@ -68,12 +68,12 @@ static void test_backup (void) {
     sim_reset();
     insert_with_saves(0, 1, 3);
     CHECK(pak_backup_create(0, NOW, path, NULL) == PAK_OK && file_has(path, before, BANK));
-    CHECK(strcmp(path, "./cpak_saves/Pak 2026-06-28 14.03 AARIO KART 64 +2.pak") == 0);
+    CHECK(strcmp(path, "./menu/pak_backups/Pak 2026-06-28 14.03 AARIO KART 64 +2.pak") == 0);
     // The same minute, and the same saves on another pak.
     CHECK(pak_backup_create(0, NOW, path, NULL) == PAK_OK && file_has(path, before, BANK));
-    CHECK(strcmp(path, "./cpak_saves/Pak 2026-06-28 14.03 AARIO KART 64 +2 (2).pak") == 0);
+    CHECK(strcmp(path, "./menu/pak_backups/Pak 2026-06-28 14.03 AARIO KART 64 +2 (2).pak") == 0);
     // The clock was never set.
-    CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK && strcmp(path, "./cpak_saves/Pak AARIO KART 64 +2.pak") == 0);
+    CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK && strcmp(path, "./menu/pak_backups/Pak AARIO KART 64 +2.pak") == 0);
 
     insert_with_saves(0, 4, 1);
     CHECK(pak_backup_create(0, NOW, path, NULL) == PAK_OK && file_has(path, before, 4 * BANK));
@@ -86,7 +86,7 @@ static void test_backup (void) {
     CHECK(pak_image_add_note(sim[0].data, note, sizeof(note)));
     memcpy(header, sim[0].data, sizeof(header));
     CHECK(pak_backup_note(0, header, 0, NOW, path, NULL) == PAK_OK);
-    CHECK(strcmp(path, "./cpak_saves/notes/Save 2026-06-28 14.03 ABC.D.paknote") == 0);
+    CHECK(strcmp(path, "./menu/pak_backups/notes/Save 2026-06-28 14.03 ABC.D.paknote") == 0);
     uint8_t *loaded;
     size_t size;
     CHECK(pak_note_file_load(path, &loaded, &size) == PAK_OK && size == sizeof(note) && memcmp(loaded, note, size) == 0);
@@ -94,16 +94,16 @@ static void test_backup (void) {
 
     // The card is full.
     CHECK(pak_backup_new_path(NULL, NULL, 1, path));
-    fill_card("./cpak_saves/Pak.pak");
+    fill_card("./menu/pak_backups/Pak.pak");
     sim_reset();
     insert_with_saves(0, 1, 0);
     CHECK(pak_backup_create(0, 0, path, NULL) == PAK_ERR_FILE_WRITE && path[0] == '\0');
-    CHECK(file_is_missing("./cpak_saves/Pak.pak") && file_is_missing("./cpak_saves/Pak.pak.tmp"));
+    CHECK(file_is_missing("./menu/pak_backups/Pak.pak") && file_is_missing("./menu/pak_backups/Pak.pak.tmp"));
 
     // The pak is pulled out.
     sim_action = remove_pak;
     sim_action_at = 700;
-    CHECK(pak_backup_create(0, 0, path, NULL) == PAK_ERR_MISSING && file_is_missing("./cpak_saves/Pak.pak"));
+    CHECK(pak_backup_create(0, 0, path, NULL) == PAK_ERR_MISSING && file_is_missing("./menu/pak_backups/Pak.pak"));
 }
 
 static void test_files (void) {
@@ -172,7 +172,7 @@ static void test_changes (void) {
 
     // Erasing. The card is full: nothing happens.
     change = (pak_change_t) { .type = PAK_CHANGE_ERASE, .header = header, .reason = "before erase" };
-    fill_card("./cpak_saves/Pak AARIO KART 64 +2 before erase.pak");
+    fill_card("./menu/pak_backups/Pak AARIO KART 64 +2 before erase.pak");
     CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_FILE_WRITE && pak_is_unchanged());
     CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && file_has(path, before, BANK));
     CHECK(pak_image_list(sim[0].data, &contents) && contents.count == 0);
@@ -226,6 +226,16 @@ static void test_changes (void) {
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_ERR_NO_ROOM && pak_is_unchanged());
 }
 
+/** Backups of an earlier version stay where they are, so there are two folders for each kind. */
+static void test_folders (void) {
+    static const char *const folders[] = { "./menu/pak_backups", "./cpak_saves", "./menu/pak_backups/notes", "./cpak_saves/notes" };
+    bool of_notes;
+    for (int i = 0; i < 4; i++) {
+        CHECK(strcmp(pak_backup_get_folder(i, &of_notes), folders[i]) == 0 && of_notes == (i >= 2));
+    }
+    CHECK(pak_backup_get_folder(4, &of_notes) == NULL && file_is_missing("./cpak_saves"));
+}
+
 int main (void) {
     setenv("TZ", "UTC", 1);
     pak_backup_init("./");
@@ -233,5 +243,6 @@ int main (void) {
     test_backup();
     test_files();
     test_changes();
+    test_folders();
     return 0;
 }

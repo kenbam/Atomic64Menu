@@ -66,14 +66,18 @@ bool virtual_pak_owns_label (const uint8_t *label);
 /** @brief Describe the setting of the selected game. */
 void virtual_pak_describe (menu_t *menu, char *out, size_t out_len);
 
+/** @brief Find the name of a game by its ID, for a virtual pak without one. Returns false if it is not known. */
+typedef bool (*virtual_pak_find_title_t) (const char *game_id, char *title, size_t size);
+
 /**
  * @brief List all virtual paks, sorted by title.
  *
  * @param entries Set to the list, to free after use.
+ * @param find_title For a game whose name is not next to the pak, or NULL.
  * @param progress Called for each game, or NULL.
  * @return int Length of the list, or -1 if there was not enough memory.
  */
-int virtual_pak_list (virtual_pak_entry_t **entries, pak_progress_t progress);
+int virtual_pak_list (virtual_pak_entry_t **entries, virtual_pak_find_title_t find_title, pak_progress_t progress);
 
 /** @brief Get the path of the file. */
 void virtual_pak_get_path (const virtual_pak_entry_t *entry, char *path, size_t path_length);
