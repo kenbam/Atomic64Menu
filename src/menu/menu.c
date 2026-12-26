@@ -347,6 +347,13 @@ bool menu_is_tab (menu_mode_t mode) {
  * 
  * @param boot_params Pointer to the boot parameters structure.
  */
+static uint32_t frame_start = 0;
+static int frames_without_time = 0;
+
+bool menu_frame_has_time (void) {
+    return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
@@ -356,8 +363,11 @@ void menu_run (boot_params_t *boot_params) {
         perf_trace_poll();
         heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
+        remote_end_step("wait");
 
         if (display != NULL) {
+            frame_start = TICKS_READ();
+            frames_without_time++;
             ui_clock_update();
             actions_update(menu);
             bool was_asleep = screensaver_is_active();
@@ -396,7 +406,9 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            remote_end_step("view");
             look_poll(menu);
+            remote_end_step("look");
             start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
@@ -409,6 +421,7 @@ void menu_run (boot_params_t *boot_params) {
                 if (prev_view && prev_view->deinit) {
                     prev_view->deinit(menu);
                 }
+                remote_end_step("deinit");
                 menu->mode = menu->next_mode;
                 if (menu_is_tab(menu->mode) && menu->browser.picker == BROWSER_PICKER_NONE) {
                     menu->tab = menu->mode;
@@ -418,6 +431,7 @@ void menu_run (boot_params_t *boot_params) {
                 if (next_view && next_view->init) {
                     next_view->init(menu);
                 }
+                remote_end_step("init");
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
@@ -431,7 +445,10 @@ void menu_run (boot_params_t *boot_params) {
         test_look_switches();
 #endif
 
-        settings_poll(&menu->settings, menu->mode != MENU_MODE_SETTINGS_EDITOR);
+        static bool in_settings = false;
+        bool left_settings = in_settings && menu->mode != MENU_MODE_SETTINGS_EDITOR;
+        in_settings = menu->mode == MENU_MODE_SETTINGS_EDITOR;
+        settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
 
         if (menu->screensaver_logo_reload_requested) {
             screensaver_logo_reload(menu);
@@ -439,16 +456,26 @@ void menu_run (boot_params_t *boot_params) {
         } else {
             screensaver_logo_try_load(menu);
         }
+        remote_end_step("settings");
 
         menu_bgm_poll(menu);
+        remote_end_step("music");
 
         sound_poll();
+        remote_end_step("sound");
 
         png_decoder_poll();
+        remote_end_step("png");
         ui_components_background_poll();
-        ui_components_boxart_poll();
+        remote_end_step("background");
+        if (menu_frame_has_time()) {
+            ui_components_boxart_poll();
+            frames_without_time = 0;
+        }
+        remote_end_step("boxart");
 
         usb_comm_poll(menu);
+        remote_end_step("usb");
         if (display != NULL) {
             // Last, while the CPU has nothing to do. The game comes first.
             if (!rom_preload_poll()) {

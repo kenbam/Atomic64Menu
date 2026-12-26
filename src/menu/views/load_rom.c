@@ -6,8 +6,10 @@
 #include "../disk_pairs.h"
 #include "../library_index.h"
 #include "../look.h"
+#include "../menu.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
+#include "../remote.h"
 #include "../rom_info.h"
 #include "../rom_mod.h"
 #include "../sound.h"
@@ -1299,6 +1301,13 @@ static void add_chosen_fact (const char *text) {
     }
 }
 
+/** Leaves the text alone if the game doesn't use one. */
+static void format_virtual_pak (menu_t *menu, char *out, size_t size) {
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        snprintf(out, size, "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
+    }
+}
+
 static void lay_out_facts (menu_t *menu, const char *players, const char *release_year) {
     const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
     char facts[512] = "";
@@ -1317,11 +1326,9 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         }
     );
     add_chosen_fact(menu->load.rom_info.settings.mod);
-    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
-        char pak[16];
-        snprintf(pak, sizeof(pak), "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
-        add_chosen_fact(pak);
-    }
+    char pak[16] = "";
+    format_virtual_pak(menu, pak, sizeof(pak));
+    add_chosen_fact(pak);
     if (facts[0]) {
         paragraph_builder_add_text(facts, strlen(facts));
     }
@@ -1618,7 +1625,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(menu, art_area);
+        game_viewer_open(game_model_create(menu), art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -1682,13 +1689,17 @@ static void draw_buttons (menu_t *menu) {
     char played[80];
     snprintf(played, sizeof(played), "%s%s%s", cached_last_played_buf, cached_total_buf[0] ? ", " : "", cached_total_buf);
     update_buttons(menu);
+    char pak[16] = "";
+    format_virtual_pak(menu, pak, sizeof(pak));
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
         .title = page_title,
         .played = played,
         .sessions = short_sessions,
         .is_favorite = is_favorite,
+        .chosen = pak,
         .art = boxart ? boxart->image : NULL,
+        .is_photo = metadata_image_filename_cache[current_metadata_image_index] != IMAGE_BOXART_FRONT,
         .buttons = buttons.text,
         .button_count = buttons.count,
         .button_selected = buttons.selected,
@@ -1982,13 +1993,12 @@ static rom_err_t start_page (menu_t *menu) {
     return err;
 }
 
-static void continue_page (menu_t *menu) {
-    sound_poll_if_low();
-
+/** One step. Returns true if it needs another one of the same kind. */
+static bool run_page_step (menu_t *menu) {
     switch (page_step) {
         case PAGE_FAILED:
         case PAGE_DONE:
-            return;
+            return true;
         case PAGE_SETTINGS:
             rom_config_load_settings(menu->load.rom_path, &menu->load.rom_info);
             refresh_cheats_info(menu);
@@ -1999,7 +2009,7 @@ static void continue_page (menu_t *menu) {
         case PAGE_TEXTS:
             // Up to 18 text files, each at least one SD command
             if (rom_metadata_loader_step(metadata_loader)) {
-                return;
+                return true;
             }
             rom_metadata_loader_free(metadata_loader);
             metadata_loader = NULL;
@@ -2029,15 +2039,33 @@ static void continue_page (menu_t *menu) {
             if (!details_text) {
                 write_details_text(menu);
                 if (details_text) {
-                    return;
+                    return true;
                 }
             }
             if (lay_out_next_part()) {
-                return;
+                return true;
             }
             break;
     }
-    page_step++;
+    return false;
+}
+
+static void continue_page (menu_t *menu) {
+    static const char *const names[] = {
+        [PAGE_SETTINGS] = "page_settings", [PAGE_METADATA] = "page_metadata", [PAGE_TEXTS] = "page_texts",
+        [PAGE_IMAGE] = "page_image", [PAGE_OTHER_IMAGE] = "page_other_image", [PAGE_SAVE] = "page_save",
+        [PAGE_MANUAL] = "page_manual", [PAGE_LAYOUT] = "page_layout",
+    };
+    if (page_step == PAGE_FAILED || page_step == PAGE_DONE) {
+        return;
+    }
+    sound_poll_if_low();
+    remote_end_step("other");
+    bool again = run_page_step(menu);
+    remote_end_step(names[page_step]);
+    if (!again) {
+        page_step++;
+    }
 }
 
 static bool page_is_for (const char *path) {
@@ -2045,13 +2073,18 @@ static bool page_is_for (const char *path) {
 }
 
 void view_load_rom_prepare (menu_t *menu, const char *path) {
+    if (!menu_frame_has_time()) {
+        return;
+    }
     if (page_is_for(path)) {
         continue_page(menu);
         return;
     }
     path_free(menu->load.rom_path);
     menu->load.rom_path = path_create(path);
+    remote_end_step("other");
     start_page(menu);
+    remote_end_step("page_header");
 }
 
 void view_load_rom_forget (menu_t *menu) {
@@ -2220,7 +2253,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         }
     }
     if (game_viewer_is_open()) {
-        game_viewer_display(menu, display);
+        menu->load_pending.rom_file = game_viewer_display(menu, display, NULL) || menu->load_pending.rom_file;
         shown = game_viewer_is_open();
     } else {
         process(menu);

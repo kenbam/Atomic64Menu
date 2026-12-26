@@ -68,9 +68,9 @@ static void start (background_read_t *read, uint32_t sector, uint32_t count, voi
 }
 
 void background_read_use_cart_memory (void *memory) {
+    dma_wait();     // Of the sector cache too
     sc64_ll_sd_read_finish();
     if (current) {
-        dma_wait();
         end_current(BACKGROUND_READ_IDLE);
     }
     copy_buffer = memory;

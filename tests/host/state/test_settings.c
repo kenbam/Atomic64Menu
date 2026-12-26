@@ -1,4 +1,5 @@
 #include "host.h"
+#include <libdragon.h>
 #include "menu/settings.h"
 
 static void free_strings (settings_t *settings) {
@@ -11,6 +12,9 @@ static void free_strings (settings_t *settings) {
 
 static uint64_t now_us;
 uint64_t get_ticks_us (void) { return now_us; }
+
+static reset_type_t reset_type = RESET_WARM;
+reset_type_t sys_reset_type (void) { return reset_type; }
 
 int main (void) {
     settings_t settings = {0};
@@ -31,28 +35,60 @@ int main (void) {
     settings_load(&settings);
     CHECK(settings.screensaver_wait_seconds == 300 && strcmp(settings.emulator_game, "sd:/NES/Game.nes") == 0);
 
+    // The number of players stays after a reset, and not after the power was off.
+    settings.tonight_players = 3;
+    settings_save(&settings);
+    settings_load(&settings);
+    CHECK(settings.tonight_players == 3);
+    reset_type = RESET_COLD;
+    settings_load(&settings);
+    CHECK(settings.tonight_players == 0);
+    settings_poll(&settings, false, true);
+    reset_type = RESET_WARM;
+    settings_load(&settings);
+    CHECK(settings.tonight_players == 0);
+
     // Several changes in a row are saved once, a second after the last or when asked.
     char *before = read_file("config.ini");
     settings.screensaver_wait_seconds = 60;
     settings_save_soon();
     now_us += 900000;
-    settings_poll(&settings, false);
+    settings_poll(&settings, false, false);
     settings.screensaver_wait_seconds = 300;
     settings.soundfx_enabled = !settings.soundfx_enabled;
     settings_save_soon();
     now_us += 900000;
-    settings_poll(&settings, false);
+    settings_poll(&settings, false, false);
     CHECK(file_is("config.ini", before));
     now_us += 200000;
-    settings_poll(&settings, false);
+    settings_poll(&settings, true, false);
+    now_us += 900000;
+    settings_poll(&settings, false, false);
+    CHECK(file_is("config.ini", before));
+    now_us += 200000;
+    settings_poll(&settings, false, false);
     char *after = read_file("config.ini");
+    // Someone who never stops pressing buttons
+    settings.screensaver_wait_seconds = 90;
+    settings_save_soon();
+    for (int i = 0; i < 49; i++) {
+        now_us += 100000;
+        settings_poll(&settings, true, false);
+    }
+    CHECK(file_is("config.ini", after));
+    now_us += 200000;
+    settings_poll(&settings, true, false);
+    CHECK(!file_is("config.ini", after));
+    settings.screensaver_wait_seconds = 300;
+    settings_save(&settings);
+    CHECK(file_is("config.ini", after));
     CHECK(strcmp(before, after) != 0);
     settings.soundfx_enabled = !settings.soundfx_enabled;
     settings_save_soon();
-    settings_poll(&settings, true);
+    settings_poll(&settings, false, true);
     CHECK(file_is("config.ini", before));
     remove("config.ini");
-    settings_poll(&settings, true);
+    settings_poll(&settings, false, true);
     CHECK(!file_exists("config.ini"));
     write_file("config.ini", before);
     free(before);

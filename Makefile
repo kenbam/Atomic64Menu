@@ -63,6 +63,9 @@ SRCS = \
 	menu/clip_player.c \
 	menu/cartridge_model.c \
 	menu/console_model.c \
+	menu/console_parts.c \
+	menu/disk_model.c \
+	menu/drive_model.c \
 	menu/game_model.c \
 	menu/game_viewer.c \
 	menu/launch_scene.c \
@@ -81,6 +84,7 @@ SRCS = \
 	menu/game_name.c \
 	menu/hdmi.c \
 	menu/image_bands.c \
+	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_roll.c \
 	menu/looks/list_window.c \
@@ -95,6 +99,7 @@ SRCS = \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \
+	menu/folder_list.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \

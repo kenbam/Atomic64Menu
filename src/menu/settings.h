@@ -72,6 +72,9 @@ typedef struct {
     /** @brief Browser random mode (0=any game, 1=unplayed, 2=underplayed, 3=favorites, 4=smart) */
     int browser_random_mode;
 
+    /** @brief Players chosen for "Tonight" in Discover, 0 for the number of controllers. Forgotten at power off. */
+    int tonight_players;
+
     /** @brief UI theme preset (see ui_components_theme_name()) */
     int look;
 
@@ -153,12 +156,12 @@ void settings_init (char *path);
 void settings_load (settings_t *settings);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
-/** @brief Save a second after the last change, each save takes over ten SD commands */
+/** @brief Save a second after the last change or button, 5 seconds after the change at the latest. A scrolling list stops for about 100 ms. */
 void settings_save_soon (void);
 /** @brief Change a text. Without memory it stays as it was. */
 void settings_set_string (char **setting, const char *value);
-/** @brief Do the save that settings_save_soon asked for when it is time, or right away if `now` is set */
-void settings_poll (settings_t *settings, bool now);
+/** @brief Do the save that settings_save_soon asked for when it is time: later while `busy`, right away if `now` is set */
+void settings_poll (settings_t *settings, bool busy, bool now);
 /** @brief Give all settings their defaults and save them. menu_apply_settings() makes them visible. */
 void settings_reset (settings_t *settings);
 

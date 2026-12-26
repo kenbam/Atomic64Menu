@@ -64,8 +64,10 @@ void settings_init (char *path) {
 }
 
 #define SAVE_DELAY_US   (1000000)
+#define SAVE_LATEST_US  (5000000)
 
 static bool save_pending = false;
+static uint64_t first_change_us;
 static uint64_t last_change_us;
 
 /** The file is there but could not be read, so it must not be replaced with defaults. */
@@ -102,6 +104,11 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
     settings->look = mini_get_int(ini, "menu", "look", init.look);
+    settings->tonight_players = mini_get_int(ini, "menu", "tonight_players", 0);
+    if (settings->tonight_players < 0 || settings->tonight_players > 4 || (settings->tonight_players != 0 && sys_reset_type() == RESET_COLD)) {
+        settings->tonight_players = 0;
+        settings_save_soon();
+    }
     settings->ui_theme = mini_get_int(ini, "menu", "ui_theme", init.ui_theme);
     settings->text_panel_enabled = mini_get_bool(ini, "menu", "text_panel_enabled", init.text_panel_enabled);
     int text_panel_alpha = mini_get_int(ini, "menu", "text_panel_alpha", init.text_panel_alpha);
@@ -173,12 +180,19 @@ void settings_load (settings_t *settings) {
 }
 
 void settings_save_soon (void) {
-    save_pending = true;
     last_change_us = get_ticks_us();
+    if (!save_pending) {
+        first_change_us = last_change_us;
+    }
+    save_pending = true;
 }
 
-void settings_poll (settings_t *settings, bool now) {
-    if (save_pending && (now || get_ticks_us() - last_change_us > SAVE_DELAY_US)) {
+void settings_poll (settings_t *settings, bool busy, bool now) {
+    if (busy) {
+        last_change_us = get_ticks_us();
+    }
+    uint64_t time = get_ticks_us();
+    if (save_pending && (now || time - last_change_us > SAVE_DELAY_US || time - first_change_us > SAVE_LATEST_US)) {
         settings_save(settings);
     }
 }
@@ -206,6 +220,7 @@ void settings_save (settings_t *settings) {
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
     mini_set_int(ini, "menu", "browser_random_mode", settings->browser_random_mode);
     mini_set_int(ini, "menu", "look", settings->look);
+    mini_set_int(ini, "menu", "tonight_players", settings->tonight_players);
     mini_set_int(ini, "menu", "ui_theme", settings->ui_theme);
     mini_set_bool(ini, "menu", "text_panel_enabled", settings->text_panel_enabled);
     mini_set_int(ini, "menu", "text_panel_alpha", settings->text_panel_alpha);

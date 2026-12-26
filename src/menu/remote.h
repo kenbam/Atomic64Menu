@@ -23,6 +23,9 @@ void remote_stop_before_game (void);
 /** @brief The work for a frame is done. Call it at the end of the main loop. */
 void remote_end_frame (void);
 
+/** @brief The step with this name is done. A frame that took too long prints what its steps took. */
+void remote_end_step (const char *name);
+
 /** @brief As the joypad functions, but with the buttons of the script in controller 1. */
 joypad_buttons_t remote_get_buttons (joypad_port_t port);
 joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port);
@@ -32,6 +35,7 @@ joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
 
 #define remote_update()                         ((void)0)
 #define remote_end_frame()                      ((void)0)
+#define remote_end_step(name)                   ((void)(name))
 #define remote_stop_before_game()               ((void)0)
 #define remote_get_buttons(port)                joypad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        joypad_get_buttons_pressed(port)
