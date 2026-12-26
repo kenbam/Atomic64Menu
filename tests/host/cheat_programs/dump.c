@@ -1,4 +1,4 @@
-/** Prints what the menu makes of every cheat in the cheat files, see compare.py. Built without address checks, they need the same memory. */
+/** Prints what the menu makes of every cheat in the cheat files, see compare.py. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -10,6 +10,15 @@
 
 #pragma GCC diagnostic ignored "-Wpointer-to-int-cast"
 #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
+#include "boot/boot_io.h"
+#include "boot/cheat_engine.h"
+// The address checks of the compiler need the memory from 0x7FFF8000. Only the offset counts for the cheats
+#undef CHEAT_PATCHER_ADDRESS
+#undef CHEAT_ENGINE_SOURCE
+#define CHEAT_PATCHER_ADDRESS 0x60700000
+#define CHEAT_ENGINE_SOURCE 0x60710000
+#define cpu_io_read(address) (*(address))
+#define cpu_io_write(address, value) (*(address) = (value))
 #define cheat_t installer_cheat_t
 #include "boot/cheats.c"
 #undef cheat_t
@@ -43,7 +52,7 @@ static uint64_t hash (uint64_t value, const uint32_t *words, size_t count) {
 static void print_program (uint32_t game, uint32_t *codes) {
     ROM_CART[14] = game >> 16;
     ROM_CART[15] = game << 16;
-    UNCACHED(SP_MEM)->DMEM[476] = I_JR(REG_T1);
+    SP_MEM->DMEM[476] = I_JR(REG_T1);
     if (!codes || !cheats_install(CIC_6101, codes)) {
         printf("\tnothing");
         return;
@@ -60,7 +69,7 @@ static void print_program (uint32_t game, uint32_t *codes) {
 }
 
 int main (int argc, char **argv) {
-    map((uintptr_t)UNCACHED(SP_MEM), sizeof(sp_mem_t));
+    map(SP_MEM_BASE, sizeof(sp_mem_t));
     map(ROM_CART_BASE, 0x1000);
     map(CHEAT_PATCHER_ADDRESS, 0x100000);
     for (int i = 1; i < argc; i++) {

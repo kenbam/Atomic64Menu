@@ -19,7 +19,7 @@ def build(tree, program):
     """The tests and libraries always come from this tree."""
     source, state = os.path.join(tree, 'src'), os.path.join(HERE, '..', 'state')
     subprocess.run([
-        'gcc', '-std=gnu17', '-O1', '-w', '-iquote', state, '-iquote', source, '-I', state, '-I', os.path.join(TREE, 'src', 'libs'),
+        'gcc', '-std=gnu17', '-O1', '-g', '-w', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-iquote', state, '-iquote', source, '-I', state, '-I', os.path.join(TREE, 'src', 'libs'),
         '-o', program, os.path.join(HERE, 'dump.c'), os.path.join(state, 'host.c'),
         *(os.path.join(source, name) for name in ('menu/cheat_list.c', 'utils/safe_file.c', 'utils/ini_file.c', 'utils/config_names.c')),
         os.path.join(TREE, 'src', 'libs', 'mini.c', 'src', 'mini.c')], check=True)
