@@ -1,0 +1,372 @@
+/**
+ * @file look_draw.c
+ * @brief Colors, covers and shapes for the looks
+ * @ingroup menu
+ */
+
+#include <malloc.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../browser_grid.h"
+#include "../canvas.h"
+#include "../cover_pack.h"
+#include "../library_index.h"
+#include "../scene3d.h"
+#include "look_draw.h"
+#include "utils/utils.h"
+
+#define COVERS              (26)
+#define FREE_MEMORY_MIN     (768 * 1024)    // Other things need memory too
+#define NO_COVER            (1)
+
+typedef struct {
+    int game;
+    surface_t *image;       // NULL if the place is free
+    bool ready;
+    uint32_t used;
+} cover_t;
+
+static cover_t covers[COVERS];
+static uint32_t frame = 1;
+static int wanted = -1;             // The first cover that was missing in this frame
+static uint16_t *colors = NULL;     // One of each game of the library, 0 if its cover was not read yet
+static int color_count = 0;
+
+void look_step (spring_t *spring, float target, float stiffness, float damping) {
+    if (!spring->started) {
+        *spring = (spring_t) { .value = target, .started = true };
+    }
+    // Small steps, so that it moves the same at 30 and 60 fps
+    for (float left = look_dt; left > 0.0f; left -= 0.004f) {
+        float dt = fminf(left, 0.004f);
+        spring->speed += (((target - spring->value) * stiffness) - (spring->speed * damping)) * dt;
+        spring->value += spring->speed * dt;
+    }
+    if (fabsf(target - spring->value) < 0.004f && fabsf(spring->speed) < 0.08f) {
+        spring->value = target;
+        spring->speed = 0.0f;
+    }
+}
+
+color_t look_mix (color_t a, color_t b, float t) {
+    return RGBA32(a.r + ((b.r - a.r) * t), a.g + ((b.g - a.g) * t), a.b + ((b.b - a.b) * t), 255);
+}
+
+float look_luma (color_t c) {
+    return ((c.r * 0.30f) + (c.g * 0.59f) + (c.b * 0.11f)) / 255.0f;
+}
+
+uint32_t look_hash (const char *text) {
+    uint32_t hash = 2166136261u;
+    while (*text) {
+        hash = (hash ^ (uint8_t)*text++) * 16777619u;
+    }
+    return hash ^ (hash >> 13);
+}
+
+/** The color that stands out most: the fullest of 12 hues, weighted by how strong it is. */
+static color_t find_color (const surface_t *image) {
+    float sum[12][4] = { 0 };
+    // American boxes all have the same red strip at the right
+    int right = image->width > image->height ? image->width * 3 / 4 : image->width - 4;
+    for (int y = 4; y < image->height - 4; y += 3) {
+        const uint16_t *line = (uint16_t *)((uint8_t *)image->buffer + (y * image->stride));
+        for (int x = 4; x < right; x += 3) {
+            color_t c = color_from_packed16(line[x]);
+            int high = MAX(c.r, MAX(c.g, c.b)), low = MIN(c.r, MIN(c.g, c.b)), range = high - low;
+            if (range < 40) {
+                continue;
+            }
+            float hue = high == c.r ? (float)(c.g - c.b) / range : high == c.g ? 2.0f + ((float)(c.b - c.r) / range) : 4.0f + ((float)(c.r - c.g) / range);
+            float *bin = sum[((int)((hue + 6.25f) * 2.0f)) % 12];
+            bin[0] += c.r * range;
+            bin[1] += c.g * range;
+            bin[2] += c.b * range;
+            bin[3] += range;
+        }
+    }
+    int best = 0;
+    for (int i = 1; i < 12; i++) {
+        best = sum[i][3] > sum[best][3] ? i : best;
+    }
+    const float *s = sum[best];
+    if (s[3] < 6000.0f) {
+        return RGBA32(104, 110, 128, 255);
+    }
+    float r = s[0] / s[3], g = s[1] / s[3], b = s[2] / s[3];
+    float high = fmaxf(r, fmaxf(g, b)), low = fminf(r, fminf(g, b)) * 0.6f;
+    float scale = 196.0f / (high - low);
+    return RGBA32((r - low) * scale, (g - low) * scale, (b - low) * scale, 255);
+}
+
+surface_t *look_cover (int game) {
+    if (game < 0 || (colors && colors[game] == NO_COVER)) {
+        return NULL;
+    }
+    for (int i = 0; i < COVERS; i++) {
+        if (covers[i].image && covers[i].game == game) {
+            covers[i].used = frame;
+            return covers[i].ready ? covers[i].image : NULL;
+        }
+    }
+    wanted = wanted < 0 ? game : wanted;
+    return NULL;
+}
+
+static void load_cover (int game) {
+    cover_t *slot = &covers[0];
+    for (int i = 0; i < COVERS && slot->image; i++) {
+        if (!covers[i].image || covers[i].used < slot->used) {
+            slot = &covers[i];
+        }
+    }
+    if (slot->image) {
+        if (slot->used == frame) {
+            return;
+        }
+        browser_grid_cover_free(slot->image);
+        slot->image = NULL;
+    }
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    if (heap.total - heap.used < FREE_MEMORY_MIN) {
+        return;
+    }
+    // The read goes on while the next frame is drawn.
+    *slot = (cover_t) { .game = game, .used = frame, .image = cover_pack_load(library_index_text(library_index_get(game)->path)) };
+    if (!slot->image && colors) {
+        colors[game] = NO_COVER;
+    }
+}
+
+void look_poll (menu_t *menu) {
+    if (!look_active) {
+        return;
+    }
+    cover_pack_open(menu->storage_prefix);
+    if (!colors) {
+        color_count = library_index_count();
+        colors = calloc(color_count + 1, sizeof(*colors));
+    }
+    for (int i = 0; i < COVERS; i++) {
+        if (covers[i].image && !covers[i].ready) {
+            cover_pack_wait(covers[i].image);
+            covers[i].ready = true;
+            if (colors && !colors[covers[i].game]) {
+                colors[covers[i].game] = color_to_packed16(find_color(covers[i].image));
+            }
+        }
+    }
+    if (wanted >= 0) {
+        load_cover(wanted);
+        wanted = -1;
+    }
+    frame++;
+    look_text_free(false);
+}
+
+void look_covers_free (void) {
+    for (int i = 0; i < COVERS; i++) {
+        browser_grid_cover_free(covers[i].image);
+        covers[i] = (cover_t) { 0 };
+    }
+    free(colors);
+    colors = NULL;
+    wanted = -1;
+}
+
+color_t look_color (int game, const char *name) {
+    static const color_t plain[] = {
+        { 118, 74, 190, 255 }, { 44, 128, 196, 255 }, { 46, 148, 96, 255 }, { 206, 96, 40, 255 }, { 190, 48, 70, 255 }, { 96, 104, 124, 255 },
+    };
+    if (game >= 0 && colors && colors[game] > NO_COVER) {
+        return color_from_packed16(colors[game]);
+    }
+    return game >= 0 && colors && !colors[game] ? RGBA32(96, 100, 116, 255) : plain[look_hash(name) % 6];
+}
+
+area_t look_area (float x, float y, float w, float h) {
+    return (area_t) { floorf(x + 0.5f), floorf(y + 0.5f), floorf(x + w + 0.5f), floorf(y + h + 0.5f) };
+}
+
+void look_rect (area_t a, color_t color) {
+    canvas_fill(a.x0, a.y0, a.x1, a.y1, color);
+}
+
+void look_glass (area_t a, color_t color) {
+    canvas_blend(a.x0, a.y0, a.x1, a.y1, color);
+}
+
+typedef struct {
+    float corners[8];
+    color_t colors[4];
+} quad_t;
+
+static void draw_quad (const void *data, const area_t *clip) {
+    const quad_t *quad = data;
+    float v[4][6];
+    bool opaque = true;
+    for (int i = 0; i < 4; i++) {
+        color_t c = quad->colors[i];
+        v[i][0] = quad->corners[i * 2];
+        v[i][1] = quad->corners[(i * 2) + 1];
+        v[i][2] = c.r / 255.0f;
+        v[i][3] = c.g / 255.0f;
+        v[i][4] = c.b / 255.0f;
+        v[i][5] = c.a / 255.0f;
+        opaque = opaque && c.a == 255;
+    }
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
+    rdpq_mode_dithering(DITHER_BAYER_BAYER);
+    if (!opaque) {
+        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    }
+    rdpq_triangle(&TRIFMT_SHADE, v[0], v[1], v[2]);
+    rdpq_triangle(&TRIFMT_SHADE, v[0], v[2], v[3]);
+}
+
+void look_quad (const float corners[8], const color_t colors4[4]) {
+    quad_t quad;
+    memcpy(quad.corners, corners, sizeof(quad.corners));
+    memcpy(quad.colors, colors4, sizeof(quad.colors));
+    float x0 = corners[0], x1 = x0, y0 = corners[1], y1 = y0;
+    for (int i = 1; i < 4; i++) {
+        x0 = fminf(x0, corners[i * 2]);
+        x1 = fmaxf(x1, corners[i * 2]);
+        y0 = fminf(y0, corners[(i * 2) + 1]);
+        y1 = fmaxf(y1, corners[(i * 2) + 1]);
+    }
+    canvas_custom((area_t) { floorf(x0), floorf(y0), ceilf(x1), ceilf(y1) }, draw_quad, &quad, sizeof(quad));
+}
+
+typedef struct {
+    int16_t y0, y1;
+    color_t top, bottom;
+} gradient_t;
+
+static void draw_gradient (const void *data, const area_t *clip) {
+    const gradient_t *it = data;
+    scene3d_gradient(it->y0, it->y1, it->top, it->bottom);
+}
+
+void look_gradient (area_t area, color_t top, color_t bottom) {
+    gradient_t it = { area.y0, area.y1, top, bottom };
+    canvas_custom(area, draw_gradient, &it, sizeof(it));
+}
+
+typedef struct {
+    surface_t image;
+    area_t area;
+    color_t dark, light;
+    bool repeat, is_light;
+} tint_t;
+
+static void draw_tint (const void *data, const area_t *clip) {
+    const tint_t *it = data;
+    const area_t *a = &it->area;
+    rdpq_set_mode_standard();
+    if (it->is_light) {
+        rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, PRIM), (TEX0, 0, PRIM, 0)));
+        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        rdpq_mode_dithering(DITHER_BAYER_BAYER);
+    } else {
+        tex_format_t format = surface_get_format(&it->image);
+        bool has_alpha = format == FMT_IA4 || format == FMT_IA8 || format == FMT_IA16;
+        rdpq_mode_combiner(has_alpha ? RDPQ_COMBINER1((PRIM, ENV, TEX0, ENV), (0, 0, 0, TEX0)) : RDPQ_COMBINER1((PRIM, ENV, TEX0, ENV), (0, 0, 0, 1)));
+        if (has_alpha) {
+            rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        }
+        rdpq_set_env_color(it->dark);
+    }
+    rdpq_mode_filter(it->repeat ? FILTER_POINT : FILTER_BILINEAR);
+    rdpq_set_prim_color(it->light);
+    if (it->repeat) {
+        // The picture has to fit in the texture memory, with a power of two as its size.
+        rdpq_tex_upload(TILE0, &it->image, &(rdpq_texparms_t) { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
+        rdpq_texture_rectangle(TILE0, a->x0, a->y0, a->x1, a->y1, 0, 0);
+    } else {
+        rdpq_tex_blit(&it->image, a->x0, a->y0, &(rdpq_blitparms_t) {
+            .scale_x = (float)(a->x1 - a->x0) / it->image.width, .scale_y = (float)(a->y1 - a->y0) / it->image.height, .filtering = true,
+        });
+    }
+}
+
+static void add_tint (const surface_t *image, area_t area, bool repeat, bool is_light, color_t dark, color_t light) {
+    if (image) {
+        tint_t it;
+        memset(&it, 0, sizeof(it));
+        it.image = *image;
+        it.area = area;
+        it.dark = dark;
+        it.light = light;
+        it.repeat = repeat;
+        it.is_light = is_light;
+        canvas_custom(area, draw_tint, &it, sizeof(it));
+    } else if (!is_light) {
+        look_rect(area, look_mix(dark, light, 0.5f));
+    }
+}
+
+void look_tint (const surface_t *image, area_t area, bool repeat, color_t dark, color_t light) {
+    add_tint(image, area, repeat, false, dark, light);
+}
+
+void look_light (const surface_t *image, area_t area, color_t color) {
+    add_tint(image, area, false, true, color, color);
+}
+
+typedef struct {
+    surface_t cover;
+    uint32_t pixels;        // Another cover can get the memory of one that was freed
+    color_t color;
+    float x, y, width, yaw, pitch, roll;
+} draw_box_t;
+
+static void draw_box (const void *data, const area_t *clip) {
+    const draw_box_t *it = data;
+    const surface_t *image = it->cover.buffer ? &it->cover : NULL;
+    float w = image ? image->width : 138, h = image ? image->height : 100;
+    float hx = it->width / 480.0f, hy = hx * h / w, hz = hx * 0.17f;
+    scene3d_set_camera(0.0f, display_get_width() / 2, display_get_height() / 2);
+    pose_t pose = scene3d_pose(it->yaw, it->pitch, it->roll, scene3d_from_screen(it->x, it->y), 1.0f);
+    scene3d_set_material(&(material_t) { .ambient = 0.46f, .diffuse = 0.62f, .shine = 0.12f, .sharpness = 5 });
+    scene3d_begin_plain();
+    color_t side = look_mix(it->color, RGBA32(0, 0, 0, 255), 0.18f);
+    #define SIDE(nx, ny, nz, ...) scene3d_polygon(&pose, (vec3_t[]) { __VA_ARGS__ }, 4, (vec3_t) { nx, ny, nz }, side)
+    SIDE(-1, 0, 0, { -hx, hy, -hz }, { -hx, -hy, -hz }, { -hx, -hy, hz }, { -hx, hy, hz });
+    SIDE(1, 0, 0, { hx, hy, hz }, { hx, -hy, hz }, { hx, -hy, -hz }, { hx, hy, -hz });
+    SIDE(0, 1, 0, { -hx, hy, -hz }, { -hx, hy, hz }, { hx, hy, hz }, { hx, hy, -hz });
+    SIDE(0, -1, 0, { -hx, -hy, hz }, { -hx, -hy, -hz }, { hx, -hy, -hz }, { hx, -hy, hz });
+    if (image) {
+        scene3d_begin_images();
+        scene3d_image(&pose, (vec3_t[]) { { -hx, hy, hz }, { hx, hy, hz }, { -hx, -hy, hz } }, (vec3_t) { 0, 0, 1 }, image, 0, 0, w, h);
+    } else {
+        SIDE(0, 0, 1, { -hx, hy, hz }, { -hx, -hy, hz }, { hx, -hy, hz }, { hx, hy, hz });
+    }
+    #undef SIDE
+}
+
+void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll) {
+    draw_box_t it;
+    memset(&it, 0, sizeof(it));
+    float height = width * 0.72f;
+    if (cover) {
+        it.cover = *cover;
+        const uint32_t *middle = UncachedAddr((uint8_t *)cover->buffer + ((cover->height / 2) * cover->stride));
+        it.pixels = middle[4] ^ (middle[9] * 31) ^ (middle[14] * 961);
+        height = width * cover->height / cover->width;
+    }
+    it.color = color;
+    it.x = x;
+    it.y = y;
+    it.width = width;
+    it.yaw = yaw;
+    it.pitch = pitch;
+    it.roll = roll;
+    // Large enough for any turn
+    float half_w = (width * 0.62f) + (height * 0.5f * fabsf(roll)) + 6, half_h = (height * 0.62f) + (width * 0.5f * fabsf(roll)) + 6;
+    canvas_custom((area_t) { x - half_w, y - half_h, x + half_w, y + half_h }, draw_box, &it, sizeof(it));
+}

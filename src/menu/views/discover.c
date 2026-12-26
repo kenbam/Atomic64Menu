@@ -13,6 +13,7 @@
 #include "../discover_shelves.h"
 #include "../fonts.h"
 #include "../library_index.h"
+#include "../look.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
@@ -382,7 +383,7 @@ static void draw_line (int y, menu_font_style_t style, const char *text, const c
     int width = INFO_WIDTH;
     if (right_text[0]) {
         draw_text(STL_GRAY, ALIGN_RIGHT, y, TILE_X, INFO_WIDTH, right_text);
-        width -= (strlen(right_text) * FONT_CHAR_WIDTH) + (2 * TILE_GAP);
+        width -= fonts_get_width(right_text) + (2 * TILE_GAP);
     }
     draw_text(style, ALIGN_LEFT, y, TILE_X, width, text);
 }
@@ -467,14 +468,40 @@ static void draw_actions (void) {
     );
 }
 
+/** In the shapes of the look. */
+static void draw_look (menu_t *menu) {
+    static look_shelf_t shelves[ROWS_VISIBLE];
+    const page_t *page = &pages[current_page];
+    int first = first_visible_row(), count = 0;
+    for (; count < ROWS_VISIBLE && first + count < page->count; count++) {
+        const row_t *row = &page->rows[first + count];
+        look_shelf_t *shelf = &shelves[count];
+        format_row_title(shelf->title, sizeof(shelf->title), row);
+        shelf->games = row->shelf.games;
+        shelf->count = row->shelf.count;
+        shelf->selected = row->selected;
+    }
+    look_draw_shelves(shelves, count, first, page->selected);
+}
+
 static void draw (menu_t *menu, surface_t *display) {
     canvas_begin(display);
+    if (selected_game() >= 0) {
+        look_begin_screen(LOOK_DISCOVER);
+    }
     ui_components_background_draw();
     if (current_page == 0) {
         ui_components_tabs_common_draw(4);
         ui_components_layout_draw_tabbed();
     } else {
         ui_components_layout_draw();
+    }
+
+    if (look_is_screen(LOOK_DISCOVER)) {
+        draw_look(menu);
+        draw_actions();
+        canvas_show();
+        return;
     }
 
     const page_t *page = &pages[current_page];

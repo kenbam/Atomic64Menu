@@ -22,6 +22,7 @@ static settings_t init = {
     .grid_view = false,
     .browser_sort_mode = 1,
     .browser_random_mode = 0,
+    .look = 0,
     .ui_theme = 0,
     .text_panel_enabled = true,
     .text_panel_alpha = 112,
@@ -98,6 +99,7 @@ void settings_load (settings_t *settings) {
     settings->grid_view = mini_get_bool(ini, "menu", "grid_view", init.grid_view);
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
+    settings->look = mini_get_int(ini, "menu", "look", init.look);
     settings->ui_theme = mini_get_int(ini, "menu", "ui_theme", init.ui_theme);
     settings->text_panel_enabled = mini_get_bool(ini, "menu", "text_panel_enabled", init.text_panel_enabled);
     int text_panel_alpha = mini_get_int(ini, "menu", "text_panel_alpha", init.text_panel_alpha);
@@ -185,6 +187,7 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu", "grid_view", settings->grid_view);
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
     mini_set_int(ini, "menu", "browser_random_mode", settings->browser_random_mode);
+    mini_set_int(ini, "menu", "look", settings->look);
     mini_set_int(ini, "menu", "ui_theme", settings->ui_theme);
     mini_set_bool(ini, "menu", "text_panel_enabled", settings->text_panel_enabled);
     mini_set_int(ini, "menu", "text_panel_alpha", settings->text_panel_alpha);

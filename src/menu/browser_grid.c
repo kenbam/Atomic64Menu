@@ -351,8 +351,8 @@ static void draw_caption(menu_t *menu, int selected, int x0, int x1, int y) {
     list_row_t row = { 0 };
     browser_entry_get_row(menu, selected, &row);
     char text[24];
-    int length = snprintf(text, sizeof(text), "%d/%d", selected + 1, (int)menu->browser.entries);
-    int width = x1 - x0 - (length * FONT_CHAR_WIDTH) - 12;
+    snprintf(text, sizeof(text), "%d/%d", selected + 1, (int)menu->browser.entries);
+    int width = x1 - x0 - fonts_get_width(text) - 12;
     canvas_line(STL_GRAY, ALIGN_RIGHT, x0, y, x1 - x0, text, NULL);
     canvas_line(STL_DEFAULT, ALIGN_LEFT, x0, y, width, row.text, row.note);
 }

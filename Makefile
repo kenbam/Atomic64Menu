@@ -32,12 +32,6 @@ N64_CFLAGS += -MP -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/l
 SRCS = \
 	main.c \
 	boot/boot.c \
-	menu/look.c \
-	menu/look_screens.c \
-	menu/look_atomic.c \
-	menu/look_store.c \
-	menu/look_poster.c \
-	menu/scene3d.c \
 	boot/cheat_engine.S \
 	boot/cheats.c \
 	boot/cic.c \
@@ -80,6 +74,11 @@ SRCS = \
 	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_index.c \
+	menu/looks/look.c \
+	menu/looks/look_draw.c \
+	menu/looks/look_friday.c \
+	menu/looks/look_screens.c \
+	menu/looks/look_text.c \
 	menu/menu.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
@@ -185,21 +184,37 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
 
-# Test build of new looks: make FLAGS=-DFEATURE_LOOK=1
-ifneq (,$(findstring FEATURE_LOOK,$(FLAGS)))
-LOOK_FONTS = anton26:Anton-Regular:26 anton40:Anton-Regular:40 anton60:Anton-Regular:60 barlow17:BarlowSemiCondensed-SemiBold:17 barlow20:BarlowSemiCondensed-SemiBold:20 barlowb22:BarlowCondensed-Bold:22 round15:MPLUSRounded1c-Bold:15 round17:MPLUSRounded1c-Bold:17 round24:MPLUSRounded1c-Black:24 hand22:GochiHand-Regular:22 passion21:PassionOne-Bold:21 passion30:PassionOne-Bold:30 alfa16:AlfaSlabOne-Regular:16
-LOOK_IMAGES = shell_list shell_disc shell_game pill pill_s disc wood
-FILESYSTEM += $(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) $(LOOK_IMAGES:%=$(FILESYSTEM_DIR)/%.tex)
+# Fonts and pictures of the looks. NAME:FONT:SIZE, and every name is another one than that of the font,
+# because some names are reserved for the original files.
+LOOK_FONTS = \
+	store21:PassionOne-Bold:21 \
+	store30:PassionOne-Bold:30 \
+	label16:AlfaSlabOne-Regular:16 \
+	pen24:GochiHand-Regular:24
+
+LOOK_IMAGES = \
+	wood.png \
+	glow.png
+
+FILESYSTEM += \
+	$(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) \
+	$(addprefix $(FILESYSTEM_DIR)/, $(LOOK_IMAGES:%.png=%.sprite))
+
+$(FILESYSTEM_DIR)/wood.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+$(FILESYSTEM_DIR)/glow.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+
 define look_font
-$(FILESYSTEM_DIR)/$(1).font64: $(ASSETS_DIR)/look/$(2).ttf
-	@mkdir -p $(BUILD_DIR)/look && cp "$$<" $(BUILD_DIR)/look/$(1).ttf
+$(FILESYSTEM_DIR)/$(1).font64: $(ASSETS_DIR)/look/$(2).ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
+	@echo "    [FONT] $$@"
+	@mkdir -p $(BUILD_DIR)/look
+	@cp "$$<" $(BUILD_DIR)/look/$(1).ttf
 	@$(N64_MKFONT) --size $(3) --range 20-7E --range A0-FF --range 2013-2026 --ellipsis 2026,1 --compress 1 -o $(FILESYSTEM_DIR) $(BUILD_DIR)/look/$(1).ttf
 endef
 $(foreach f,$(LOOK_FONTS),$(eval $(call look_font,$(word 1,$(subst :, ,$(f))),$(word 2,$(subst :, ,$(f))),$(word 3,$(subst :, ,$(f))))))
-$(LOOK_IMAGES:%=$(FILESYSTEM_DIR)/%.tex) &: $(ASSETS_DIR)/look/shell.py
-	@mkdir -p $(BUILD_DIR)/look && python3 $< $(BUILD_DIR)/look
-	@$(N64_INST)/bin/mkasset -c 1 -o $(FILESYSTEM_DIR) $(BUILD_DIR)/look/*.tex >/dev/null
-endif
+
+$(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) $(N64_MKSPRITE).exe)
+	@echo "    [SPRITE] $@"
+	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second

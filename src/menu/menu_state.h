@@ -84,6 +84,7 @@ typedef struct {
     int64_t size;
     int32_t index;
     bool looked_up;         /**< If title and last_played are known, see browser_entry.c */
+    int game;               /**< In the library, -1 if it is not in it */
     const char *title;      /**< From the library, NULL if the game is not in it */
     time_t last_played;
 } entry_t;

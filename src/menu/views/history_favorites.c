@@ -6,6 +6,7 @@
 #include "../fonts.h"
 #include "../game_name.h"
 #include "../library_index.h"
+#include "../look.h"
 #include "../playtime.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -24,6 +25,7 @@ typedef struct {
     playtime_entry_t *playtime;     // NULL if the game was never played
     const char *path;
     const char *title;              // NULL if the game is not in the library
+    int library_game;               // -1 if it is not in the library
 } game_t;
 
 static tab_t tab = TAB_HISTORY;
@@ -91,6 +93,7 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
         .playtime = playtime,
         .path = path,
         .title = library_index_find_title(path),
+        .library_game = library_index_find(path, 0),
     };
 }
 
@@ -267,6 +270,7 @@ static void get_row(void *arg, int index, list_row_t *row) {
     menu_t *menu = arg;
     const game_t *game = &games[index];
     get_title(game, row->text, sizeof(row->text));
+    row->game = game->library_game;
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     if (tab == TAB_PLAYTIME) {
         format_duration(row->detail, sizeof(row->detail), game->playtime->total_seconds);
@@ -285,6 +289,9 @@ static void draw(menu_t *menu, surface_t *display) {
     };
 
     canvas_begin(display);
+    if (game_count > 0) {
+        look_begin_screen(LOOK_LIST);
+    }
     ui_components_background_draw();
     ui_components_tabs_common_draw(1 + tab);
     ui_components_layout_draw_tabbed();

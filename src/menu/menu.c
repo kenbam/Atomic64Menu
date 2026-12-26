@@ -18,6 +18,7 @@
 #include "fonts.h"
 #include "hdmi.h"
 #include "library_index.h"
+#include "look.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
@@ -55,6 +56,20 @@ extern int __boot_tvtype;
 /* -- */
 
 static bool interlaced = true;
+static bool look_failed = false;
+
+#ifdef TEST_LOOK_SWITCHES
+/** For tests: switch the look every few frames. The page of a game keeps its text, and nothing can switch while it is open. */
+static void test_look_switches (void) {
+    static int frames = 0, switches = 0;
+    if (menu->mode != MENU_MODE_LOAD_ROM && switches < TEST_LOOK_SWITCHES && ++frames % 9 == 0) {
+        heap_stats_t heap;
+        sys_get_heap_stats(&heap);
+        bool done = look_use(++switches % look_count(), menu->settings.ui_theme);
+        debugf("LOOK switch %d: %s, %d bytes were used\n", switches, done ? "ok" : "failed", heap.used);
+    }
+}
+#endif
 
 /**
  * @brief Initialize the menu system.
@@ -150,6 +165,13 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_push(path, MENU_CUSTOM_FONT_FILE);
     fonts_init(path_get(path));
+#ifdef TEST_LOOK
+    menu->settings.look = TEST_LOOK;    // For tests: start with this look
+#endif
+    if (!look_use(menu->settings.look, menu->settings.ui_theme)) {
+        menu->settings.look = 0;
+        look_failed = look_can_change();
+    }
     path_pop(path);
 
     path_push(path, MENU_CACHE_DIRECTORY);
@@ -355,6 +377,15 @@ void menu_run (boot_params_t *boot_params) {
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
+
+        if (look_failed && menu->mode == MENU_MODE_BROWSER) {
+            look_failed = false;
+            menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
+        }
+        look_poll(menu);
+#ifdef TEST_LOOK_SWITCHES
+        test_look_switches();
+#endif
 
         settings_poll(&menu->settings, menu->mode != MENU_MODE_SETTINGS_EDITOR);
 

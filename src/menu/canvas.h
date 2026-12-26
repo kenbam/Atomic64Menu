@@ -25,6 +25,9 @@ void canvas_begin (surface_t *display);
 /** @brief Use instead of rdpq_detach_show. */
 void canvas_show (void);
 
+/** @brief Call this at the start of the next canvas_show, to draw what comes last. Only once. */
+void canvas_before_show (void (*function) (void));
+
 /** @brief What was drawn so far rarely changes. With enough memory it is kept as one picture. */
 void canvas_end_background (void);
 
@@ -49,6 +52,9 @@ void canvas_blend (int x0, int y0, int x1, int y1, color_t color);
 /** @brief An opaque image, without scaling if parms is NULL. */
 void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparms_t *parms);
 
+/** @brief As much of an image as fits in the area, from this position in it. Without scaling. */
+void canvas_image_part (const surface_t *image, area_t area, int s, int t);
+
 /** @brief As rdpq_text_printn with the menu's font. */
 void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *text, int length);
 
@@ -61,6 +67,15 @@ void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int
 
 /** @brief As rdpq_paragraph_render. With `free_after`, the canvas frees the paragraph. */
 void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_after);
+
+/**
+ * @brief Laid-out text of a look, up to 256 characters. The caller keeps it until after canvas_show.
+ *
+ * It is drawn together with the text before and after it.
+ *
+ * @param hash Differs when the text or its font differ.
+ */
+void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, float y);
 
 /**
  * @brief Any other drawing.

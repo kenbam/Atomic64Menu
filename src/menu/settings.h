@@ -59,6 +59,9 @@ typedef struct {
     int browser_random_mode;
 
     /** @brief UI theme preset (see ui_components_theme_name()) */
+    int look;
+
+    /** @brief Color theme of the Classic look */
     int ui_theme;
 
     /** @brief Draw semi-transparent panel behind main content text areas */

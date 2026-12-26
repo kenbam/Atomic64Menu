@@ -17,6 +17,7 @@
 #include "../disk_library.h"
 #include "../fonts.h"
 #include "../library_index.h"
+#include "../look.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
@@ -2961,6 +2962,9 @@ static void draw_actions (menu_t *menu, bool use_grid) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
+    if (!browser_search_is_active() && !browser_grid_is_enabled(menu) && menu->browser.entries > 0) {
+        look_begin_screen(LOOK_LIST);
+    }
     ui_components_background_draw();
 
     ui_components_tabs_common_draw(0);

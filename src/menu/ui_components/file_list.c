@@ -8,6 +8,7 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../look.h"
 #include "../ui_clock.h"
 #include "constants.h"
 
@@ -83,6 +84,10 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
     if (count <= 0) {
         return;
     }
+    if (!top && look_is_screen(LOOK_LIST)) {
+        look_draw_list(count, selected, get_row, arg);
+        return;
+    }
 
     int row_height = fonts_get_line_height();
     int y = (top ? top : VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS) + 2;
@@ -108,15 +113,17 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
         rows[i].style = STL_DEFAULT;
         rows[i].detail_style = STL_GRAY;
         rows[i].bar = 0;
+        rows[i].game = -1;
+        rows[i].is_folder = false;
         get_row(arg, first + i, &rows[i]);
     }
 
-    int detail_chars = 0;
+    float detail_width = 0;
     for (int i = 0; i < visible; i++) {
-        int chars = count_chars(rows[i].detail);
-        detail_chars = chars > detail_chars ? chars : detail_chars;
+        float width = fonts_get_width(rows[i].detail);
+        detail_width = width > detail_width ? width : detail_width;
     }
-    int text_width = LIST_WIDTH - (detail_chars ? (detail_chars * FONT_CHAR_WIDTH) + DETAIL_GAP : 0);
+    int text_width = LIST_WIDTH - (detail_width > 0 ? detail_width + DETAIL_GAP : 0);
 
     bool has_scrollbar = count > visible;
     int right = VISIBLE_AREA_X1 - (has_scrollbar ? LIST_SCROLLBAR_WIDTH : 0);
@@ -149,6 +156,10 @@ void ui_components_list_draw(int top, int count, int selected, list_get_row_t ge
 }
 
 void ui_components_list_draw_letter(char letter, int count, int selected) {
+    if (look_is_screen(LOOK_LIST)) {
+        look_draw_letter(letter);
+        return;
+    }
     const int width = 44;
     const int height = 34;
     int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;

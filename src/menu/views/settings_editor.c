@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../sound.h"
+#include "../look.h"
 #include "../settings.h"
 #include "../path.h"
 #include "../ui_components/constants.h"
@@ -117,6 +118,16 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
     }
     menu->settings.ui_theme = theme;
     ui_components_set_theme(menu->settings.ui_theme);
+    settings_save_soon();
+}
+
+static void set_look (menu_t *menu, void *arg) {
+    int look = (int)(uintptr_t)arg;
+    if (!look_use(look, menu->settings.ui_theme)) {
+        look = 0;
+        menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
+    }
+    menu->settings.look = look;
     settings_save_soon();
 }
 
@@ -375,6 +386,16 @@ static int get_ui_theme_current_selection(menu_t *menu) {
     return menu->settings.ui_theme;
 }
 
+static int get_look_current_selection (menu_t *menu) {
+    return menu->settings.look;
+}
+
+#define LOOKS_MAX   (8)
+static component_context_menu_t set_look_context_menu = {
+    .get_default_selection = get_look_current_selection,
+    .list = { [LOOKS_MAX] = COMPONENT_CONTEXT_MENU_LIST_END },
+};
+
 static component_context_menu_t set_ui_theme_context_menu = {
     .get_default_selection = get_ui_theme_current_selection,
     .list = {
@@ -578,16 +599,24 @@ static const char *get_screensaver_logo (menu_t *menu) {
     return file && file[0] ? file_basename((char *)file) : "DVD logo";
 }
 
+static bool needs_classic (menu_t *menu) {
+    return !look_is_active();
+}
+
+static bool needs_look (menu_t *menu) {
+    return look_can_change();
+}
+
 static bool needs_objects_3d (menu_t *menu) {
     return is_memory_expanded();
 }
 
 static bool needs_text_panel (menu_t *menu) {
-    return menu->settings.text_panel_enabled;
+    return needs_classic(menu) && menu->settings.text_panel_enabled;
 }
 
 static bool needs_visualizer (menu_t *menu) {
-    return menu->settings.background_visualizer_enabled;
+    return needs_classic(menu) && menu->settings.background_visualizer_enabled;
 }
 
 static bool needs_music (menu_t *menu) {
@@ -607,12 +636,13 @@ typedef struct {
 } setting_t;
 
 static const setting_t settings[] = {
-    { "Theme", .options = &set_ui_theme_context_menu },
-    { "Background picture", .action = open_background_picker },
-    { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu },
+    { "Look", .options = &set_look_context_menu, .is_needed = needs_look },
+    { "Theme", .options = &set_ui_theme_context_menu, .is_needed = needs_classic },
+    { "Background picture", .action = open_background_picker, .is_needed = needs_classic },
+    { "Darken behind text", .options = &set_text_panel_enabled_type_context_menu, .is_needed = needs_classic },
     { "Darken strength", .options = &set_text_panel_alpha_context_menu, .is_needed = needs_text_panel },
-    { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu },
-    { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu },
+    { "Shimmer on selected row", .options = &set_selected_row_shimmer_enabled_context_menu, .is_needed = needs_classic },
+    { "Visualizer", .options = &set_background_visualizer_enabled_type_context_menu, .is_needed = needs_classic },
     { "Visualizer style", .options = &set_background_visualizer_style_context_menu, .is_needed = needs_visualizer },
     { "Visualizer strength", .options = &set_background_visualizer_intensity_context_menu, .is_needed = needs_visualizer },
     { "3D boxes and cartridges", .options = &set_objects_3d_context_menu, .is_needed = needs_objects_3d },
@@ -800,6 +830,11 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_settings_init (menu_t *menu) {
     show_message_reset_settings = false;
+    for (int i = 0; i < look_count() && i < LOOKS_MAX; i++) {
+        set_look_context_menu.list[i].text = look_name(i);
+        set_look_context_menu.list[i].action = set_look;
+        set_look_context_menu.list[i].arg = (void *)(uintptr_t)i;
+    }
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settings[i].options) {
             ui_components_context_menu_init(settings[i].options);

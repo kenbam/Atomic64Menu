@@ -25,6 +25,7 @@ static void look_up (menu_t *menu, entry_t *entry) {
     }
     entry->looked_up = true;
     path_t *path = entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
+    entry->game = library_index_find(path_get(path), 0);
     entry->title = library_index_find_title(path_get(path));
     playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, path_get(path));
     entry->last_played = playtime ? playtime->last_played : 0;
@@ -71,7 +72,9 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
     entry_t *entry = &menu->browser.list[index];
     browser_entry_get_title(menu, entry, row->text, sizeof(row->text));
     row->style = get_style(entry->type);
+    row->is_folder = entry->type == ENTRY_TYPE_DIR || entry->type == ENTRY_TYPE_PLAYLIST;
     if (browser_entry_is_game(entry)) {
+        row->game = entry->game;
         game_name_get_version(entry->name, row->note, sizeof(row->note));
         ui_components_list_format_date(row->detail, sizeof(row->detail), entry->last_played, menu->current_time);
     } else if (entry->type == ENTRY_TYPE_DIR) {
