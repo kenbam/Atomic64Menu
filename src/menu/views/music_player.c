@@ -1,3 +1,4 @@
+#include "../look.h"
 #include "../menu_bgm.h"
 #include "../mp3_player.h"
 #include "../sound.h"
@@ -53,11 +54,12 @@ static void update_levels (void) {
 
 /** The sound of the last two seconds, moving to the left. */
 static void draw_levels (void) {
+    color_t color = look_is_active() ? ui_components_get_progress_color() : PROGRESSBAR_DONE_COLOR;
     for (int i = 0; i < LEVELS; i++) {
         int height = 2 + (int)(levels[i] * LEVEL_HEIGHT);
         height = height > LEVEL_HEIGHT ? LEVEL_HEIGHT : height;
         int x = SEEKBAR_X + SEEKBAR_WIDTH - ((i + 1) * LEVEL_STEP);
-        canvas_fill(x, LEVEL_Y - height, x + LEVEL_STEP - 3, LEVEL_Y + height, PROGRESSBAR_DONE_COLOR);
+        canvas_fill(x, LEVEL_Y - height, x + LEVEL_STEP - 3, LEVEL_Y + height, color);
     }
 }
 
@@ -93,9 +95,15 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw();
 
+    if (look_is_active()) {
+        ui_components_title_draw(song_name);
+    }
+
     ui_components_seekbar_draw(mp3player_get_progress());
 
-    ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
+    if (!look_is_active()) {
+        ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
+    }
 
     draw_levels();
 

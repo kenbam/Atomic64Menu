@@ -135,6 +135,9 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Get themed color of the part of a progress bar that is done. */
+color_t ui_components_get_progress_color(void);
+
 /** @brief Get themed color of the bars in a list. */
 color_t ui_components_list_bar_color(bool selected);
 

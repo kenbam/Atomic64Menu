@@ -300,6 +300,10 @@ color_t ui_components_file_list_highlight_color(void) {
     return active_theme.file_list_highlight;
 }
 
+color_t ui_components_get_progress_color(void) {
+    return active_theme.progress_done;
+}
+
 color_t ui_components_list_bar_color(bool selected) {
     if (look_is_active() && selected) {
         return active_theme.file_list_highlight;
