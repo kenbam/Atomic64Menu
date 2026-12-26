@@ -316,6 +316,7 @@ void bookkeeping_favorite_add(bookkeeping_t *bookkeeping, path_t *primary_path, 
     bookkeeping_item_fill_game_id(&new_item);
 
     if (bookkeeping_insert_top(bookkeeping->favorite_items, FAVORITES_COUNT, &new_item)) {
+        bookkeeping->favorite_changes++;
         bookkeeping_save(bookkeeping);
     }
 }
@@ -343,6 +344,7 @@ void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection) {
     if(bookkeeping->favorite_items[selection].bookkeeping_type != BOOKKEEPING_TYPE_EMPTY) {
         bookkeeping_move_items_up(bookkeeping->favorite_items, selection, FAVORITES_COUNT - 1);
         bookkeeping_clear_item(&bookkeeping->favorite_items[FAVORITES_COUNT - 1], false);
+        bookkeeping->favorite_changes++;
         bookkeeping_save(bookkeeping);
     }
 }
