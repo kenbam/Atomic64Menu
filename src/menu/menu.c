@@ -18,6 +18,7 @@
 #include "fonts.h"
 #include "hdmi.h"
 #include "library_index.h"
+#include "manual_pages.h"
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
@@ -43,6 +44,7 @@
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_ROM_LOAD_HISTORY_FILE  "history.ini"
 #define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
+#define MENU_MANUAL_PAGES_FILE      "manual_pages.ini"
 #define MENU_ROM_PLAYTIME_FILE      "playtime.ini"
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
@@ -130,6 +132,10 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_push(path, MENU_DISK_PAIRS_FILE);
     disk_pairs_init(path_get(path));
+    path_pop(path);
+
+    path_push(path, MENU_MANUAL_PAGES_FILE);
+    manual_pages_init(path_get(path));
     path_pop(path);
 
     path_push(path, MENU_ROM_PLAYTIME_FILE);

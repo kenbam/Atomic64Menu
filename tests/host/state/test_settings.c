@@ -4,6 +4,7 @@
 static void free_strings (settings_t *settings) {
     free(settings->default_directory);
     free(settings->bgm_file);
+    free(settings->background_file);
     free(settings->screensaver_logo_file);
 }
 

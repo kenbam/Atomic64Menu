@@ -74,6 +74,7 @@ SRCS = \
 	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_index.c \
+	menu/manual_pages.c \
 	menu/menu.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
