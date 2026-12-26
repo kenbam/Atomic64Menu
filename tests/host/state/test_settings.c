@@ -1,4 +1,5 @@
 #include "host.h"
+#include <libdragon.h>
 #include "menu/settings.h"
 
 static void free_strings (settings_t *settings) {
@@ -11,6 +12,9 @@ static void free_strings (settings_t *settings) {
 
 static uint64_t now_us;
 uint64_t get_ticks_us (void) { return now_us; }
+
+static reset_type_t reset_type = RESET_WARM;
+reset_type_t sys_reset_type (void) { return reset_type; }
 
 int main (void) {
     settings_t settings = {0};
@@ -30,6 +34,19 @@ int main (void) {
     settings_save(&settings);
     settings_load(&settings);
     CHECK(settings.screensaver_wait_seconds == 300 && strcmp(settings.emulator_game, "sd:/NES/Game.nes") == 0);
+
+    // The number of players stays after a reset, and not after the power was off.
+    settings.tonight_players = 3;
+    settings_save(&settings);
+    settings_load(&settings);
+    CHECK(settings.tonight_players == 3);
+    reset_type = RESET_COLD;
+    settings_load(&settings);
+    CHECK(settings.tonight_players == 0);
+    settings_poll(&settings, true);
+    reset_type = RESET_WARM;
+    settings_load(&settings);
+    CHECK(settings.tonight_players == 0);
 
     // Several changes in a row are saved once, a second after the last or when asked.
     char *before = read_file("config.ini");

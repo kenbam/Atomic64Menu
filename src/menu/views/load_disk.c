@@ -93,9 +93,9 @@ static const char *region_name (char code) {
 
 /** As in the list of the files. */
 static void get_disk_name (const char *path, char *out, size_t size) {
-    const char *title = library_index_find_title(path);
-    if (title) {
-        snprintf(out, size, "%s", title);
+    int in_library = library_index_find(path, 0);
+    if (in_library >= 0) {
+        snprintf(out, size, "%s", library_index_text(library_index_get(in_library)->title));
     } else {
         game_name_from_file(file_basename((char *)path), out, size);
     }
@@ -134,7 +134,7 @@ static void load_metadata (menu_t *menu) {
     }
     memcpy(info->game_code, disk.id, sizeof(info->game_code));
     rom_metadata_load(menu->load.disk_path, info, false);
-    if (info->metadata.name[0] && !library_index_find_title(path_get(menu->load.disk_path))) {
+    if (info->metadata.name[0] && library_index_find(path_get(menu->load.disk_path), 0) < 0) {
         snprintf(disk_title, sizeof(disk_title), "%s", info->metadata.name);
     }
     snprintf(disk_description, sizeof(disk_description), "%s", info->metadata.short_desc);

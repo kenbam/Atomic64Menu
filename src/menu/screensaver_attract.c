@@ -14,6 +14,7 @@
 #include "clip_player.h"
 #include "cover_pack.h"
 #include "fonts.h"
+#include "library_check.h"
 #include "library_index.h"
 #include "path.h"
 #include "rom_info.h"
@@ -169,20 +170,23 @@ static void load_library_game(menu_t *menu, const library_game_t *info) {
     }
 }
 
+static int get_weight(int i) {
+    const library_game_t *info = library_index_get(i);
+    return info->best == i && !library_check_is_missing(i) ? info->suggest : 0;
+}
+
 static bool pick_from_library(menu_t *menu) {
     int total = 0;
     for (int i = 0; i < library_index_count(); i++) {
-        const library_game_t *info = library_index_get(i);
-        total += info->best == i ? info->suggest : 0;
+        total += get_weight(i);
     }
     for (int attempt = 0; total > 0 && attempt < PICK_ATTEMPTS; attempt++) {
         int position = random_int(total);
         int i = -1;
-        const library_game_t *info;
         do {
-            info = library_index_get(++i);
-            position -= info->best == i ? info->suggest : 0;
+            position -= get_weight(++i);
         } while (position >= 0);
+        const library_game_t *info = library_index_get(i);
         if (!was_recent(library_index_text(info->path))) {
             load_library_game(menu, info);
             return true;

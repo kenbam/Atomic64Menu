@@ -184,7 +184,9 @@ void remote_update (void) {
 
 void remote_stop_before_game (void) {
     if (sector_cache_is_read_only()) {
-        debugf("REMOTE stopped, because a game would start\n");
+        // debugf doesn't work any more when a game is loaded.
+        static char message[] __attribute__((aligned(16))) = "REMOTE stopped, because a game would start\n";
+        usb_write(DATATYPE_TEXT, message, sizeof(message));
         while (true) {}
     }
 }

@@ -72,6 +72,9 @@ typedef struct {
     /** @brief Browser random mode (0=any game, 1=unplayed, 2=underplayed, 3=favorites, 4=smart) */
     int browser_random_mode;
 
+    /** @brief Players chosen for "Tonight" in Discover, 0 for the number of controllers. Forgotten at power off. */
+    int tonight_players;
+
     /** @brief UI theme preset (see ui_components_theme_name()) */
     int ui_theme;
 
