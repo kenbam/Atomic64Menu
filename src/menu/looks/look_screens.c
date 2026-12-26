@@ -10,6 +10,7 @@
 #include "../canvas.h"
 #include "../library_index.h"
 #include "list_window.h"
+#include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -480,6 +481,24 @@ void look_draw_empty (const char *text) {
     y += look_text_block(&type, type.color, list->x + 24, y, list->w - 48, 90, first) + 10;
     type.font = look->fact.font;
     look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
+}
+
+component_rect_t look_get_grid_place (int column, int row, int width, int height, int grow) {
+    const box_t *grid = &look_active->grid;
+    int x = grid->x + (column * grid->w), bottom = grid->y + (row * grid->h) + height, taller = grow * height / width;
+    return (component_rect_t) { x - (grow / 2), bottom - height - taller, width + grow, height + taller };
+}
+
+void look_draw_grid_tile (const look_grid_tile_t *tile, bool over) {
+    look_active->grid_tile(tile, over);
+}
+
+void look_draw_grid_position (int selected, int count, int page, int pages) {
+    look_draw_position(selected, count);
+    if (pages > 1) {
+        const box_t *grid = &look_active->grid;
+        ui_components_scrollbar_draw(VISIBLE_AREA_X1 - 5, grid->y, 5, grid->h * 3 - 4, page, pages, 1);
+    }
 }
 
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {

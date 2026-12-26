@@ -119,6 +119,7 @@ typedef struct {
     int16_t slip_height;                /**< Of list_about, for no text behind it */
     void (*empty) (const char *text, const char *advice);   /**< A list without rows. Default: the text in its middle */
     void (*letter) (char letter);                           /**< While scrolling fast */
+    void (*grid_tile) (const look_grid_tile_t *tile, bool over);    /**< See look_draw_grid_tile(). Default: the grid is a plain screen */
 
     /* Places */
     int16_t tab_drop;                   /**< The selected tab comes down from this far above */
@@ -127,6 +128,7 @@ typedef struct {
     int16_t actions_y;                  /**< Of the list, Discover and the game page */
     box_t list, list_about, discover_about, game_title, game_about, buttons;
     box_t list_art, game_art;           /**< x and y of the middle of the lower edge, width */
+    box_t grid;                         /**< The upper left corner of the first tile, and from there to the next column and row */
     int16_t row_height, row_base, row_selected_base, row_indent, row_overhang, row_spread, selected_height;
     int16_t shelf_y, shelf_height, tile_y, heading_x, heading_base;
     int16_t fact_gap, body_gap;
