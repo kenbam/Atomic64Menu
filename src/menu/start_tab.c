@@ -57,6 +57,10 @@ static void show_time_played (menu_t *menu) {
 }
 
 void start_tab_open (menu_t *menu) {
+    if (menu->safe_start) {
+        menu->tab = menu->next_mode = MENU_MODE_BROWSER;
+        return;
+    }
     select_last_game(menu);
     show_time_played(menu);
     menu->tab = get_tab(&menu->settings);
@@ -71,7 +75,7 @@ void start_tab_remember (menu_t *menu) {
     }
     int last = menu->settings.last_tab;
     bool known = last >= 0 && last < TAB_COUNT && tabs[last] == menu->tab;
-    if (menu->settings.start_on != START_ON_LAST_TAB || known
+    if (menu->settings.start_on != START_ON_LAST_TAB || known || menu->safe_start
         || (!starts_game && ui_clock_ticks() - idle_since < SAVE_TICKS)) {
         return;
     }

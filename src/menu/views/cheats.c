@@ -23,7 +23,7 @@
 #define NOTE_Y          (LIST_END + 6)
 #define TEXT_X          (PANEL_X0 + 38)
 #define TEXT_WIDTH      (PANEL_X1 - 26 - TEXT_X)
-#define TEXT_CHARS      (TEXT_WIDTH / 9)    // All letters of the font are equally wide
+#define TEXT_SPARE      (14)    // Lines come out a bit wider than fonts_get_width() says
 
 #define PANEL_COLOR     RGBA32(0x08, 0x08, 0x0A, 0xFF)
 #define GOLD_COLOR      RGBA32(0xE0, 0xA8, 0x20, 0xFF)
@@ -59,6 +59,57 @@ static bool row_is_on (int row) {
 
 static const char *row_name (int row) {
     return page == PAGE_MODS ? mods[row] : cheats->cheats[row].name;
+}
+
+static bool cant_run (int row) {
+    return page == PAGE_CHEATS && cheats->cheats[row].size < 0;
+}
+
+/** What stands behind the name in the list. */
+static const char *row_note (int row) {
+    static char number[16];
+    if (cant_run(row)) {
+        return "Can't run";
+    }
+    if (page == PAGE_MODS || cheats->cheats[row].same_name < 2) {
+        return "";
+    }
+    snprintf(number, sizeof(number), "Code %d", cheats->cheats[row].same_name_number);
+    return number;
+}
+
+/** How many bytes of a text fit in the width with "…" behind them, or all of them. */
+static int get_cut (const char *text, float width) {
+    char part[128];
+    int length = strlen(text);
+    float full = fonts_get_width(text);
+    if (full <= width) {
+        return length;
+    }
+    int cut = length * width / full;
+    cut = cut > (int)sizeof(part) - 4 ? (int)sizeof(part) - 4 : cut;
+    for (; cut > 0; cut--) {
+        // Letters such as "é" have more than one byte, and no space before the "…"
+        if ((text[cut] & 0xC0) == 0x80 || text[cut - 1] == ' ') {
+            continue;
+        }
+        snprintf(part, sizeof(part), "%.*s…", cut, text);
+        if (fonts_get_width(part) <= width) {
+            break;
+        }
+    }
+    return cut;
+}
+
+static void shorten (char *out, size_t size, const char *text, float width) {
+    int cut = get_cut(text, width);
+    snprintf(out, size, "%.*s%s", cut, text, text[cut] ? "…" : "");
+}
+
+/** The space for a name in front of its note. */
+static float row_name_width (int row) {
+    const char *note = row_note(row);
+    return TEXT_WIDTH - (note[0] ? fonts_get_width("  ") + fonts_get_width(note) + TEXT_SPARE : 0);
 }
 
 static bool has_tabs (void) {
@@ -140,8 +191,8 @@ static void toggle (menu_t *menu) {
         }
     } else {
         cheat_t *cheat = &cheats->cheats[row];
-        if (!cheat->on && cheat_list_codes_on(cheats) + cheat->code_count > CHEAT_LIST_MAX_CODES) {
-            notice = "No more cheats fit. Turn one off first.";
+        if (!cheat->on && !cheat_list_fits(cheats, cheat)) {
+            notice = cheat->size < 0 ? "This cheat can't run on this game." : "No space for this cheat. Turn another one off first.";
             sound_play_effect(SFX_ERROR);
             return;
         }
@@ -226,11 +277,12 @@ static void draw_tab (page_t tab, const char *name, int on) {
 /** The end of a name that is too long for its row, or a hint. */
 static void draw_note (void) {
     const char *name = row_name(selected[page]);
+    int cut = get_cut(name, row_name_width(selected[page]));
     char note[128] = "";
     if (hint) {
         snprintf(note, sizeof(note), "%s", hint);
-    } else if (strlen(name) > TEXT_CHARS) {
-        const char *rest = name + TEXT_CHARS - 2;
+    } else if (name[cut]) {
+        const char *rest = name + cut;
         while (rest > name && *rest != ' ') {
             rest--;
         }
@@ -266,11 +318,12 @@ static void draw_list (void) {
         canvas_fill(PANEL_X0 + 16, y + 4, PANEL_X0 + 28, y + 16, on ? GOLD_COLOR : DARK_GOLD_COLOR);
         canvas_fill(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
 
-        char number[16] = "";
-        if (page == PAGE_CHEATS && cheats->cheats[row].same_name > 1) {
-            snprintf(number, sizeof(number), "Code %d", cheats->cheats[row].same_name_number);
+        char name[128];
+        const char *note = row_note(row);
+        if (note[0]) {
+            shorten(name, sizeof(name), row_name(row), row_name_width(row));
         }
-        canvas_line(on ? STL_YELLOW : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y + 1, TEXT_WIDTH, row_name(row), number[0] ? number : NULL);
+        canvas_line(on ? STL_YELLOW : cant_run(row) ? STL_GRAY : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y + 1, TEXT_WIDTH, note[0] ? name : row_name(row), note);
     }
 }
 
@@ -313,9 +366,9 @@ static void draw (menu_t *menu, surface_t *display) {
     view_load_rom_describe_start(start, sizeof(start), chosen_mod >= 0, on);
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-        "A: %s\n"
+        "%s\n"
         "B: Back%s",
-        row_is_on(selected[page]) ? "Turn off" : "Turn on",
+        cant_run(selected[page]) ? "" : row_is_on(selected[page]) ? "A: Turn off" : "A: Turn on",
         !has_tabs() ? "" : page == PAGE_CHEATS ? " | ◀ ▶: Mods" : " | ◀ ▶: Cheats"
     );
     ui_components_actions_bar_text_draw(
@@ -355,7 +408,7 @@ static void load_mods (menu_t *menu) {
 static void load_cheats (menu_t *menu) {
     path_t *path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "datel.txt");
-    cheats = cheat_list_load(path_get(path));
+    cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code);
     if (cheats) {
         path_free(path);
         path = path_clone(menu->load.rom_path);
@@ -377,6 +430,16 @@ void view_cheats_init (menu_t *menu) {
     if (count_cheats_on() > 0 && mod_is_rebuilt(menu)) {
         turn_cheats_off();
         hint = "Cheats don't work with this mod. They are off now.";
+    } else if (cheats && cheats->left_out) {
+        static char text[128];
+        const char *start = "Turned off, no space: ";
+        char name[128], more[24] = "";
+        if (cheats->left_out_count > 1) {
+            snprintf(more, sizeof(more), " and %d more", cheats->left_out_count - 1);
+        }
+        shorten(name, sizeof(name), cheats->left_out, TEXT_WIDTH - fonts_get_width(start) - fonts_get_width(more) - TEXT_SPARE);
+        snprintf(text, sizeof(text), "%s%s%s", start, name, more);
+        hint = text;
     }
     hint_no_panel(menu);
 

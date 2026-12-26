@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../actions.h"
 #include "../browser_grid.h"
 #include "../bookkeeping.h"
 #include "../canvas.h"
@@ -240,6 +241,9 @@ void look_poll (menu_t *menu) {
         return;
     }
     look_rows_poll(!menu_is_tab(menu->mode));
+    if (actions_any(menu)) {
+        look_take_slip();
+    }
     find_favorites(menu);
     count_plays(&menu->playtime);
     cover_pack_open(menu->storage_prefix);

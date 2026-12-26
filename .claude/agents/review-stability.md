@@ -8,11 +8,21 @@ with the code, with file and line, and the input or timing that triggers them.
 
 - **Memory.** The heap is about 7 MB with an Expansion Pak and 3 MB without. Check every large
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
+  Free memory is in many pieces: a small allocation that stays between large ones keeps them apart. Names of a list go in `name_blocks.h`,
+  and nothing on the screen may depend on one large piece without a way that needs only small ones.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
+- **Buttons.** Views read `menu->actions`. The buttons of the controllers come from `pad.h`, which notes every press between two frames. `joypad_get_buttons_pressed` misses presses, because a timer polls too.
+  After work that stops the menu for long, call `pad_forget` before the result is shown. Otherwise an old press closes it.
+- **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
+- **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
+- **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
+  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
+  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+- **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
@@ -22,6 +32,9 @@ with the code, with file and line, and the input or timing that triggers them.
   file. Pictures and other large files go to a `.tmp` first, then `file_rename`. A file from the card can be cut short, have Windows line endings, or miss its last newline.
 - **SD errors.** `f_readdir` ends a folder with an empty name. Any other result than `FR_OK` is an error, and what was read up to then is not kept. After a read error, FatFs refuses every read of that file until it is opened again.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` or `safe_file_check()` says so. A read error must keep it.
+- **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
+- **Leaving a view.** Views clean up in their display function when `next_mode` is another view. Code outside a view sets `next_mode` and lets the view run once more. It never changes `menu->mode`.
+- **Playtime.** The flashcart keeps the seconds of the last game until `playtime.ini` has them, with the same `tracker` line. A game only starts a new count when that is done. The one exception is a game that is in neither the list nor the newest history entry: its time waits until the same game starts, and is lost if another one starts first.
 - **Game saves.** Only `save_history_restore` replaces a save file, because it keeps the present one first. Before that it reads the
   copy, since a name with the right checksum proves nothing. Whatever starts a game with a save calls `save_history_keep` before
   `flashcart_load_save`, and starts the game even if that fails, but not when it returns `SAVE_KEEP_UNFINISHED`. A marker file only says
@@ -53,6 +66,8 @@ with the code, with file and line, and the input or timing that triggers them.
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It goes around the words in `ipl3_words.h`: some games check those and stop.
   Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
+- **What only the console refuses.** Emulators accept some machine code that stops a real N64. In `src/boot` and in code that is written
+  at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). A change to `src/boot` runs `tests/console/cheats` on a console before a release.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.
@@ -60,10 +75,14 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Kept lists.** The browser keeps folders in memory (`browser_history.c`), the results of smart playlists (`smart_results_clear`), and the page of the
   selected game (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
 - **Missing games.** The library can name files that are gone. Whatever suggests a game asks `library_check_is_missing`, and only a folder that was read to the end makes a game missing. Whatever writes a game file calls `library_check_set_there`.
+- **The setup tool.** `tools/setup_card.py` writes only what `ALLOWED` in `tools/setup/card.py` names, and never a file that the user changed or deleted. `tests/host/test_setup_card.py` stops it at every file.
+- **Texts about games.** Their places and order are in `game_texts_open` and, for the tools, in `tools/library/game_texts.py`. Change both, and `tests/host/texts/test_text_order.py`. What `metadata.ini` can say is in `tests/host/texts/metadata.txt`, which both read.
 - **Screensaver.** It starts over any screen and that screen stays in memory. A view that reads, searches, copies, or asks before it deletes calls
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.
 - **Going back.** What the Start menu opens returns to `menu->tab`, not to `MENU_MODE_BROWSER`.
 - **First view.** The menu can start on any tab, so a view can't rely on what `view_browser_init` loads.
+- **Safe start.** `menu->safe_start` is set before anything of the player is read. Whatever the menu reads or shows at the start by the player's choice, or reads ahead, checks it.
+  It never changes `menu->settings`, and no setting is saved unless the player changes it. The settings don't preview a look or picture then, because it could be what stops the menu.
 - **Settings.** What a setting changes outside `settings_t` is done in `menu_apply_settings`, for the start and for a reset. A preview in a context menu never changes the setting.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 

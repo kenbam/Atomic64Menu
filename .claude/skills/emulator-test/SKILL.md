@@ -8,6 +8,8 @@ description: Build the menu and run it headless in an emulator with scripted inp
 Everything runs in WSL. `tools/emulator` holds the rig: gopher64 at a fixed commit, patched to take
 scripted input, delay SD access, and log frames and audio. Work files go to `~/n64`, or `$RIG_HOME`.
 
+A change that somebody can see needs pictures of every screen and state, in all looks, for `.claude/agents/review-design.md` before it is merged.
+
 ## Setup
 
 `tools/emulator/setup.sh` downloads and builds the emulator. The build has no network access.
@@ -31,6 +33,8 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_SD_READ_US` and `RIG_SD_WRITE_US` set the time per SD command, 700 and 3000 by default.
 - `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
+- `RIG_SD_DEAD_FROM=N` makes every SD command from the Nth on fail, or only `RIG_SD_DEAD_COUNT` of them.
+- `RIG_CARD_OUT=1` starts without a card in the slot.
 - `RIG_DUMP_CART=1` writes the cartridge memory to `cart.bin` at the end, to compare with the ROM that was launched.
 - `RIG_REAL_MEMSIZE=1` stores the memory size only when the game's own IPL3 does. Set it for games started with cheats.
 - `RIG_FILL=1` with that fills the upper 4 MB with 0xA5 when a game starts. What is still 0xA5 in a `dump` later is memory the game leaves alone.
@@ -50,6 +54,7 @@ One command per line. Times are in fields, 60 per second.
     wait 60             press D 4 8         (hold 4 fields, release 8)
     mark NAME           press CL+Z          (starts a segment)
     shot NAME           repeat 3 ... end
+    record NAME 2       (a picture every 2 fields, until a record without a name)
     fuzz SEED 600 START (random buttons, never START)
     mem 8018EDEC 8      (logs memory as the CPU sees it)
     poke 80000358 00    (writes one byte)
@@ -59,9 +64,13 @@ One command per line. Times are in fields, 60 per second.
     menu                (the same, but back to the menu)
     pak 1 FILE          (a pak from the output folder, or none, or rumble)
     pakfail 50          (every 50th pak command fails, 0 for none)
+    card dead 300       (every SD command fails for 300 fields, without a number until `card ok`)
+    card out            (pull the card. After `card in` it only works again once it is initialized, as on the SC64)
     quit
 
-`press R` is the d-pad. The R button is `RT`. `SU`, `SD`, `SL` and `SR` push the stick, also with buttons: `press SU+A 30`.
+`press R` is the d-pad. The R button is `RT`. `X80` and `Y-80` are the stick, as in `press X40+Y-20 60 0`, and `SU`, `SD`, `SL` and `SR` push it all the way, also with buttons: `press SU+A 30`.
+
+Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
 ## Reads in the background
 
@@ -112,6 +121,14 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
 compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
 It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
+
+The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
+function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in all three looks, with a game started and a `fuzz`.
+libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`. These files go to `build/rdp_check`. The menu stops at a command that would stop
+the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
+`rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
+for a rectangle that begins left of the scissor. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 
 ## Card images
 

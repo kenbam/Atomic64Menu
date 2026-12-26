@@ -331,9 +331,6 @@ static void process(menu_t *menu) {
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_right && changes_tab) {
         menu->next_mode = right[tab];
-        if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading()) {
-            menu->next_mode = MENU_MODE_BROWSER;
-        }
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.settings) {
         start_menu_open(menu, game_count > 0);
@@ -389,7 +386,7 @@ static void draw(menu_t *menu, surface_t *display) {
 
     canvas_begin(display);
     bool is_grid = game_count > 0 && list_view_is_grid(menu);
-    if (game_count > 0 && !is_grid) {
+    if (!is_grid) {
         look_begin_screen(LOOK_LIST);
     }
     ui_components_background_draw();
@@ -397,7 +394,7 @@ static void draw(menu_t *menu, surface_t *display) {
     ui_components_layout_draw_tabbed();
 
     if (game_count == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", empty[tab]);
+        ui_components_list_draw_empty(empty[tab]);
     }
     if (is_grid) {
         browser_grid_list_t grid = get_grid(menu);

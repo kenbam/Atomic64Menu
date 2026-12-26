@@ -15,7 +15,6 @@
 #define MAX_SCREENS         (8)
 #define MAX_BYTES           (256 * 1024)
 #define MAX_BYTES_4MB       (64 * 1024)
-#define ALLOCATION_BYTES    (16)
 
 typedef struct {
     char *path;     /**< NULL when free */
@@ -29,20 +28,16 @@ static uint32_t added_count = 0;
 
 void browser_screen_free (browser_screen_t *screen) {
     for (int32_t i = 0; i < screen->entries; i++) {
-        free(screen->list[i].name);
         free(screen->list[i].path);
     }
     free(screen->list);
+    name_blocks_free(&screen->names);
     *screen = (browser_screen_t) { 0 };
 }
 
 static size_t screen_bytes (const browser_screen_t *screen) {
     // A list grows by doubling, so half of it can be empty.
-    size_t bytes = screen->entries * 2 * sizeof(entry_t);
-    for (int32_t i = 0; i < screen->entries; i++) {
-        bytes += strlen(screen->list[i].name) + ALLOCATION_BYTES;
-    }
-    return bytes;
+    return (screen->entries * 2 * sizeof(entry_t)) + name_blocks_size(screen->names);
 }
 
 static void drop (kept_screen_t *slot) {

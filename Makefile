@@ -1,11 +1,13 @@
-PROJECT_NAME = N64FlashcartMenu
+PROJECT_NAME = menu
+MENU_NAME := $(shell sed -n "s/^NAME = '\([^']*\)'.*/\1/p" tools/setup/project.py)
 
 .DEFAULT_GOAL := all
 
 SOURCE_DIR = src
 ASSETS_DIR = assets
 FILESYSTEM_DIR = filesystem
-BUILD_DIR = build
+# RDP_CHECK=1 checks each command for the RDP, see .claude/skills/emulator-test. It needs all files built with it.
+BUILD_DIR = $(if $(RDP_CHECK),build/rdp_check,build)
 OUTPUT_DIR = output
 
 MENU_VERSION ?= "Rolling release"
@@ -76,6 +78,7 @@ SRCS = \
 	menu/disk_match.c \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
+	menu/box_pack.c \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \
@@ -87,9 +90,12 @@ SRCS = \
 	menu/time_text.c \
 	menu/hdmi.c \
 	menu/library_check.c \
+	menu/game_texts.c \
 	menu/list_view.c \
 	menu/library_index.c \
 	menu/library_roll.c \
+	menu/image_copy.c \
+	menu/line_layout.c \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \
@@ -107,6 +113,7 @@ SRCS = \
 	menu/browser_grid.c \
 	menu/browser_history.c \
 	menu/folder_list.c \
+	menu/name_blocks.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
@@ -116,6 +123,7 @@ SRCS = \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
+	menu/pad.c \
 	menu/remote.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
@@ -131,11 +139,13 @@ SRCS = \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
+	menu/save_retry.c \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
+	menu/text_batch.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
 	menu/pak_file_name.c \
@@ -231,17 +241,47 @@ $(FILESYSTEM_DIR)/attract_a_button.sprite: MKSPRITE_FLAGS+=-f RGBA32
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
+
+# The source of libdragon that is installed. A release (-DNDEBUG) only builds with the right one.
+LIBDRAGON_DIR ?= libdragon
+ifneq ($(findstring NDEBUG,$(FLAGS)),)
+$(OBJS): | check-libdragon
+check-libdragon:
+	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
+.PHONY: check-libdragon
+endif
+ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
+OBJS += $(BUILD_DIR)/menu/font_start_check.o
+$(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
+else
+$(warning No source of libdragon in '$(LIBDRAGON_DIR)', so the build doesn't compare its fonts. Set LIBDRAGON_DIR)
+endif
+
+ifdef RDP_CHECK
+N64_CFLAGS += -DRDP_CHECK
+OBJS += $(BUILD_DIR)/rdpq_debug.o
+endif
+
 RESIDENT_DIR = $(BUILD_DIR)/resident
 RESIDENT_OBJS = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(RESIDENT_SRCS))))
 RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer panel)
 DEPS = $(OBJS:.o=.d) $(RESIDENT_OBJS:.o=.d)
+
+$(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch
+	@mkdir -p $(BUILD_DIR)
+	@patch -s -o $@ $< tools/emulator/rdpq_debug.patch
+
+$(BUILD_DIR)/rdpq_debug.o: $(BUILD_DIR)/rdpq_debug.c
+	@echo "    [CC] $<"
+	@$(N64_CC) -c $(N64_CFLAGS) -MMD -w -I $(LIBDRAGON_DIR)/src -I $(LIBDRAGON_DIR)/src/rdpq -I $(LIBDRAGON_DIR)/src/rspq -o $@ $<
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
 	$(FILESYSTEM_DIR)/Firple-Bold-4MB.font64 \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
-	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES))
+	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES)) \
+	$(FILESYSTEM_DIR)/build.txt
 
 # Fonts and pictures of the looks. NAME:FONT:SIZE, and every name is another one than that of the font,
 # because some names are reserved for the original files.
@@ -319,10 +359,15 @@ $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo
 	@echo "    [NIMG] $@"
 	@bash tools/sc64/menu_assets.sh screensaver-native "$<" "$@"
 
+# tools/setup_card.py finds the date in the ROM, where the program is compressed
+$(FILESYSTEM_DIR)/build.txt: .FORCE
+	@echo Menu build $(BUILD_TIMESTAMP) > $@
+
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
-$(BUILD_DIR)/menu/views/credits.o: FLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
+$(BUILD_DIR)/menu/menu.o $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_NAME='"$(MENU_NAME)"'
+$(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
 
 RESIDENT_FLAGS = -march=vr4300 -mtune=vr4300 -mabi=o64 -msoft-float -G0 -g -MMD -MP -iquote $(SOURCE_DIR) -iquote $(SOURCE_DIR)/suspend/resident
 RESIDENT_CFLAGS = $(RESIDENT_FLAGS) -std=gnu17 -Os -ffreestanding -fno-tree-loop-distribute-patterns -ffunction-sections -Wall -Wextra -Werror
@@ -360,7 +405,7 @@ disassembly: $(BUILD_DIR)/$(PROJECT_NAME).elf
 	@$(N64_OBJDUMP) -S $< > $(BUILD_DIR)/$(PROJECT_NAME).lst
 .PHONY: disassembly
 
-$(PROJECT_NAME).z64: N64_ROM_TITLE=$(PROJECT_NAME)
+$(PROJECT_NAME).z64: N64_ROM_TITLE="$(MENU_NAME)"
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 
 $(@info $(shell mkdir -p ./$(OUTPUT_DIR) &> /dev/null))

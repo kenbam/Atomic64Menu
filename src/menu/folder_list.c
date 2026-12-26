@@ -53,7 +53,7 @@ static const struct {
 static const char *hidden_in_root[] = {
     "menu.bin",
     "menu",
-    "N64FlashcartMenu.n64",
+    "N64FlashcartMenu.n64",     // The menu that this one is based on
     "ED64",
     "ED64P",
     "sc64menu.n64",
@@ -84,9 +84,44 @@ static struct {
     dir_t info;         // Open while reading
     int names;
     entry_t *list;
+    name_block_t *file_names;
     int32_t count;
     int32_t capacity;
 } folder;
+
+static struct { uint32_t path; int32_t count; } counts[32];     // The last ones, in a circle
+static int next_count = 0;
+
+static uint32_t hash_path (const char *path) {
+    uint32_t hash = 2166136261u;
+    while (*path) {
+        hash = (hash ^ (uint8_t)*path++) * 16777619u;
+    }
+    return hash;
+}
+
+static void remember_count (void) {
+    uint32_t path = hash_path(folder.path);
+    int at = next_count;
+    for (int i = 0; i < (int)(sizeof(counts) / sizeof(counts[0])); i++) {
+        at = counts[i].path == path ? i : at;
+    }
+    if (at == next_count) {
+        next_count = (next_count + 1) % (sizeof(counts) / sizeof(counts[0]));
+    }
+    counts[at].path = path;
+    counts[at].count = folder.count;
+}
+
+int32_t folder_list_get_count (const char *path) {
+    uint32_t hash = hash_path(path);
+    for (int i = 0; i < (int)(sizeof(counts) / sizeof(counts[0])); i++) {
+        if (counts[i].path == hash) {
+            return counts[i].count;
+        }
+    }
+    return -1;
+}
 
 static bool is_in (const char *name, const char *names[]) {
     for (; *names; names++) {
@@ -139,7 +174,7 @@ static bool add_file (void) {
         folder.list = list;
         folder.capacity = capacity;
     }
-    char *name = strdup(folder.info.d_name);
+    char *name = name_blocks_add(&folder.file_names, folder.info.d_name);
     if (!name) {
         return false;
     }
@@ -154,9 +189,7 @@ static bool add_file (void) {
 }
 
 static void free_entries (void) {
-    for (int32_t i = 0; i < folder.count; i++) {
-        free(folder.list[i].name);
-    }
+    name_blocks_free(&folder.file_names);
     free(folder.list);
     folder.list = NULL;
     folder.count = 0;
@@ -174,6 +207,7 @@ static void handle_result (int result) {
     } else if (result == -1) {
         config_names_finish(folder.names);
         folder.state = COMPLETE;
+        remember_count();
     } else {
         debugf("CARD folder %s failed after %d files: %s\n", folder.path, (int)folder.count, strerror(errno));
         if (folder.info.d_cookie) {
@@ -214,7 +248,7 @@ bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t
     return !folder.path || folder.state != READING || folder.count >= PREPARED_MAX;
 }
 
-bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, int32_t *count) {
+bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, name_block_t **names, int32_t *count) {
     if (!is_same(path, settings) || folder.state == FAILED) {
         start(path, settings);
     }
@@ -229,8 +263,10 @@ bool folder_list_read (const char *path, const settings_t *settings, entry_t **l
     bool ok = folder.path && folder.state == COMPLETE;
     if (ok) {
         *list = folder.list;
+        *names = folder.file_names;
         *count = folder.count;
         folder.list = NULL;
+        folder.file_names = NULL;
         folder.count = 0;
     }
     folder_list_forget();

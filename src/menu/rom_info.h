@@ -188,7 +188,6 @@ typedef struct {
 
     struct {
         bool cheats_enabled;        /**< Cheats enabled */
-        int cheats_on;              /**< How many were chosen, -1 if unknown */
         char mod[ROM_MOD_NAME_LENGTH]; /**< Mod to apply, or empty */
         bool virtual_pak_enabled;   /**< Use a virtual controller pak for this ROM */
         uint8_t virtual_pak_slot;   /**< Virtual controller pak slot (1-based) */

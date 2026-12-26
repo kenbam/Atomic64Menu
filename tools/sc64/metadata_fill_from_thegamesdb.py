@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 
-UA = "N64FlashcartMenuMetadataTool/1.0 (TheGamesDB)"
+UA = "n64-menu-metadata/1.0 (TheGamesDB)"
 API_ENV_KEY = "THEGAMESDB_API_KEY"
 N64_PLATFORM_ID = 3
 DEFAULT_DELAY_MS = 125

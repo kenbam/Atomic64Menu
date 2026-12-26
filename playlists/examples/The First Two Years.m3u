@@ -1,0 +1,4 @@
+# Everything from 1996 and 1997, oldest first.
+# The menu fills this one itself, by the rules below. New games show up on their own.
+#SC64_FILTER_YEAR=1996-1997
+#SC64_SMART_SORT=YEAR

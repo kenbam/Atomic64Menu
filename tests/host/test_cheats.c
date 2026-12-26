@@ -21,6 +21,9 @@ uint8_t cic_get_seed (cic_type_t cic_type) {
 
 #define MEMORY_SIZE (0x800000)
 
+static const writable_t all_memory = { .end = MEMORY_SIZE, .engine = MEMORY_SIZE, .engine_end = MEMORY_SIZE };
+static const writable_t *writable = &all_memory;
+
 static uint8_t engine_memory[MEMORY_SIZE];
 static uint8_t model_memory[MEMORY_SIZE];
 static uint32_t program[0x4000];
@@ -87,6 +90,7 @@ static void model (const uint32_t *codes) {
         while (codes[0] >> 26 == 0xD0 >> 2) {
             uint8_t *p = at(model_memory, 0x80000000 | (codes[0] & 0x7FFFFF));
             bool wide = codes[0] & (1 << 24), differs = codes[0] & (1 << 25);
+            active &= !(codes[0] & 0x800000);
             uint32_t now = wide ? ((p[0] << 8) | p[1]) : p[0];
             bool equal = now == (codes[1] & (wide ? 0xFFFF : 0xFF));
             active &= equal != differs;
@@ -105,11 +109,18 @@ static void model (const uint32_t *codes) {
         }
         uint32_t type = codes[0] >> 24;
         if (active && (type == 0x80 || type == 0x81 || type == 0xA0 || type == 0xA1)) {
-            uint32_t address = codes[0] & 0x7FFFFF, value = codes[1];
-            for (int i = 0; i < count; i++, address += step, value += increment) {
-                if (address < 0x300) {
+            uint32_t address = codes[0] & 0xFFFFFF, value = codes[1];
+            for (int i = 0; i < count; i++) {
+                uint32_t start = address + i * step, last = start + (type & 1);
+                bool low = writable->behind_vectors && ((start >= 0x10 && last < 0x80) || (start >= 0x90 && last < 0x100));
+                if (low) {
                     continue;
                 }
+                if (start < 0x300 || last >= writable->end || (last >= writable->engine && start < writable->engine_end)) {
+                    count = 0;
+                }
+            }
+            for (int i = 0; i < count; i++, address += step, value += increment) {
                 if (type & 1) {
                     model_memory[address] = value >> 8;
                     model_memory[address + 1] = value;
@@ -127,7 +138,7 @@ static size_t run_and_compare (const uint32_t *codes) {
     const uint32_t *list = codes;
     cheat_t cheat;
     while (cheats_get_next(&list, &cheat)) {
-        emit_cheat(&code, cheat, &list);
+        emit_cheat(&code, writable, cheat, &list);
     }
     memcpy(model_memory, engine_memory, sizeof(model_memory));
     run(program, code.next);
@@ -163,6 +174,81 @@ static void test_known_codes (void) {
     assert(run_and_compare((uint32_t[]) { 0x50000402, 1, 0, 0 }) == 0);
 }
 
+/** What the game doesn't see, and the memory of the engine, are left alone. */
+static void test_limits (void) {
+    writable_t usual = get_writable(NULL);
+    writable = &usual;
+    assert(run_and_compare((uint32_t[]) { 0x817FFFFF, 1, 0xA17C5C00, 1, 0x80900000, 1, 0x81FFFFFF, 1, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0xD0900000, 0, 0x80100000, 1, 0, 0 }) == 0);
+    // Some have a short one behind the first two vectors, and nothing else there
+    assert(run_and_compare((uint32_t[]) { 0x81000054, 0x3C08, 0x80000010, 1, 0x8100007E, 1, 0x80000090, 1, 0x810000FE, 1, 0, 0 }) == 15);
+    assert(run_and_compare((uint32_t[]) { 0x8000000F, 1, 0x8100007F, 1, 0x8100008F, 1, 0x810000FF, 1, 0x80000100, 1, 0x80000000, 1, 0x80000110, 1, 0, 0 }) == 0);
+    writable_t boot = get_boot_writable(NULL);
+    assert(!can_write(&boot, 0xF0, 0x80000060) && can_write(&boot, 0xF0, 0x80000300));
+    // Many cheats have a routine above the 4 MB that the game sees
+    assert(run_and_compare((uint32_t[]) { 0x81400000, 0x3C08, 0x807FFFFF, 1, 0, 0 }) == 6);
+    // Nothing of a repeater that runs over the end
+    assert(run_and_compare((uint32_t[]) { 0x50000401, 0, 0x807FFFFE, 1, 0, 0 }) == 0);
+    // A condition without a write would have the jump at the end of the engine in its delay slot
+    assert(run_and_compare((uint32_t[]) { 0xD01451FD, 0x20, 0x81FFFFFF, 0x4398, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0xD01451FD, 0x20, 0x81696A78, 0x4398, 0, 0 }) == 7);
+
+    static const writable_t inside = { .end = MEMORY_SIZE, .engine = 0x5FAE00, .engine_end = 0x5FB000 };
+    writable = &inside;
+    assert(run_and_compare((uint32_t[]) { 0x805FAE00, 1, 0x815FADFF, 1, 0x805FAFFF, 1, 0, 0 }) == 0);
+    assert(run_and_compare((uint32_t[]) { 0x805FADFF, 1, 0x805FB000, 1, 0, 0 }) == 6);
+    writable = &all_memory;
+}
+
+#define SIZE(...) cheats_get_size((uint32_t[]) { __VA_ARGS__, 0, 0 }, "NSME")
+
+/** With one code that can't be done, none of the cheat runs. */
+static void test_size (void) {
+    assert(SIZE(0x81400000, 0x3C08, 0x81100000, 0x0810, 0xF1100000, 1, 0x20000000, 0) == 24);
+    assert(SIZE(0xD0100000, 1, 0x50000402, 0, 0x807C5BF9, 1, 0x807D5C00, 1) == 16 + 4 * 12 + 12);
+    assert(SIZE(0x81100001, 0x0810, 0xD1100001, 1, 0x80100000, 1) == 24 + 32 + 12);
+    assert(SIZE(0xF0100000, 1) == 0);
+    assert(SIZE(0x81100000, 0x0810, 0x807C5C00, 1) == -1);
+    assert(SIZE(0x81100000, 0x0810, 0x50000402, 0, 0x807C5BFA, 1) == -1);
+    assert(SIZE(0x80000180, 1) == -1 && SIZE(0x817FFFFF, 1) == -1);
+    assert(SIZE(0xF0700000, 1) == -1 && SIZE(0x80700000, 1) == 12);
+    assert(SIZE(0xD3100001, 1, 0x80100000, 1) == -1);
+    // The write would run without its condition or its repetitions, or not at all
+    assert(SIZE(0x50000402, 0, 0xD0100000, 1, 0x80100000, 1) == -1);
+    assert(SIZE(0xD0100000, 1, 0xF0100000, 1, 0x80100000, 1) == -1);
+    assert(SIZE(0x81100000, 1, 0xB0100000, 1) == -1 && SIZE(0x81100000, 1, 0x90100000, 1) == -1 && SIZE(0x81100000, 1, 0xE0100000, 1) == -1);
+    assert(SIZE(0x50000002, 0, 0x80100000, 1) == -1 && SIZE(0x50000402, 0, 0x50000402, 0, 0x80100000, 1) == -1);
+    assert(SIZE(0x9011A723, 0x0C) == -1 && SIZE(0x20000000, 0) == -1 && SIZE(0x81100000, 1, 0xD0100000, 1) == -1);
+
+    // The largest cheat: 8 conditions and 255 repetitions, with 16 bits at odd addresses
+    uint32_t largest[] = {
+        0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1, 0xD1100001, 1,
+        0x5000FF02, 1, 0x81200001, 1, 0, 0
+    };
+    assert(cheats_get_size(largest, "NSME") == (8 * 8 + 255 * 6) * 4);
+    assert(cheats_get_size(largest, "NDOE") == -1);
+}
+
+/** The size says exactly what fits. */
+static void test_space (void) {
+    static const char *const codes[] = { "NSME", "NDOE", "NPDP", "NZSE", "CZLJ" };
+    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+        const special_game_t *game = cheats_find_special_game(get_game_id(codes[i]));
+        assert((game != NULL) == (i > 0));
+        size_t engine_size = game ? game->size : CHEATS_MAX_ENGINE_SIZE;
+        size_t writes = cheats_get_space(codes[i]) / 12;
+        code_t code = { .next = program, .end = program + engine_size / 4 - ENGINE_TAIL };
+        emit(&code, CHEAT_ENGINE_MARK);
+        const uint32_t end[] = { 0, 0 };
+        const uint32_t *list = end;
+        cheat_t cheat = { .type = 0x80, .address = 0x80100000, .value = 1 };
+        for (size_t j = 0; j < writes; j++) {
+            assert(emit_cheat(&code, writable, cheat, &list));
+        }
+        assert(!emit_cheat(&code, writable, cheat, &list));
+    }
+}
+
 static void test_random_codes (void) {
     static const uint8_t types[] = {
         0x80, 0x81, 0x80, 0x81, 0xA0, 0xA1, 0xD0, 0xD1, 0xD2, 0xD3, 0xD0, 0xD1, 0x50, 0x88, 0x89, 0x58, 0xB0, 0x00,
@@ -195,7 +281,7 @@ static void test_no_space (void) {
         const uint32_t *list = codes;
         cheat_t cheat;
         while (cheats_get_next(&list, &cheat)) {
-            emit_cheat(&code, cheat, &list);
+            emit_cheat(&code, writable, cheat, &list);
         }
         size_t size = code.next - program;
         assert(size == 0 || size == 3 || size == 22 || size == 25);
@@ -206,6 +292,9 @@ static void test_no_space (void) {
 
 int main (void) {
     test_known_codes();
+    test_limits();
+    test_size();
+    test_space();
     test_random_codes();
     test_no_space();
     return 0;

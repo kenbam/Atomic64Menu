@@ -1,0 +1,25 @@
+#! look=1
+wait 500
+repeat 4
+press D 3 14
+end
+press A 3 160
+press D 3 20
+press D 3 20
+press D 3 20
+wait 60
+record friday 4
+wait 20
+repeat 4
+press D 3 30
+end
+record -
+press B 3 80
+press CR 3 200
+press CR 3 100
+press CR 3 100
+press CR 3 260
+shot friday-discover
+press A 3 300
+shot friday-game
+quit

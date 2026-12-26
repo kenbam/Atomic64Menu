@@ -16,6 +16,7 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
+#include "name_blocks.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -80,7 +81,7 @@ typedef enum {
 
 /** @brief File Entry Structure */
 typedef struct {
-    char *name;
+    char *name;             /**< In the names of the list, or a part of path */
     char *path;
     entry_type_t type;
     int64_t size;
@@ -129,7 +130,10 @@ typedef struct {
 
     char *error_message;
     flashcart_err_t flashcart_err;
+    flashcart_err_t fault;              /**< Why the fault screen is shown */
+    bool fault_can_end;                 /**< The menu had started before, so it can go on */
 
+    bool safe_start;                    /**< Z was held at power-on: nothing the player chose is used, as it may be what stops the menu */
     time_t current_time;
     bool after_game;                    /**< A game ran before this start of the menu */
     uint32_t after_game_seconds;        /**< How long */
@@ -162,6 +166,7 @@ typedef struct {
         mz_zip_archive zip;
         path_t *directory;
         entry_t *list;
+        name_block_t *names;
         int32_t entries;
         entry_t *entry;
         int32_t selected;

@@ -1,6 +1,7 @@
 #include "views.h"
 #include "../browser_history.h"
 #include "../look.h"
+#include "../pad.h"
 #include "../sound.h"
 #include <stdio.h>
 #include <string.h>
@@ -77,12 +78,20 @@ void view_error_display (menu_t *menu, surface_t *display) {
     }
 }
 
+void menu_show_message (menu_t *menu, const char *message) {
+    return_mode = menu->next_mode != menu->mode ? menu->next_mode : get_return_mode(menu);
+    menu->next_mode = MENU_MODE_ERROR;
+    snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", message);
+    menu->error_message = error_message_buffer;
+}
+
 void menu_show_error (menu_t *menu, char *error_message) {
     sound_play_effect(SFX_ERROR);
     if (menu->mode != MENU_MODE_ERROR) {
         return_mode = get_return_mode(menu);
     }
     menu->next_mode = MENU_MODE_ERROR;
+    pad_forget();
     flashcart_launch_failed();      // If that is the error
     if (error_message && error_message[0] != '\0') {
         snprintf(error_message_buffer, sizeof(error_message_buffer), "%s", error_message);

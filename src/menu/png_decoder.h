@@ -52,6 +52,13 @@ typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *call
 png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data);
 
 /**
+ * @brief The same with memory for the image, in case there is no other piece that is large enough.
+ *
+ * @param spare Stays with the caller and has to last as long as the image, which may be in it. Can be empty.
+ */
+png_err_t png_decoder_start_with (char *path, int max_width, int max_height, const surface_t *spare, png_callback_t *callback, void *callback_data);
+
+/**
  * @brief Start decoding a PNG already loaded into memory.
  *
  * The decoder takes ownership of `png_data` and will free it when done.
