@@ -35,6 +35,7 @@
 #include "../browser_history.h"
 #include "../browser_search.h"
 #include "../menu.h"
+#include "../menu_bgm.h"
 #include "../menu_paths.h"
 #include "../random_game.h"
 #include "../read_ahead.h"
@@ -42,7 +43,6 @@
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../ui_clock.h"
-#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
@@ -79,33 +79,6 @@ static void playlist_props_free(playlist_props_t *props) {
     *props = (playlist_props_t)PLAYLIST_PROPS_DEFAULT;
 }
 
-static bool string_ends_with_ignore_case(const char *value, const char *suffix) {
-    if (!value || !suffix) {
-        return false;
-    }
-    size_t value_len = strlen(value);
-    size_t suffix_len = strlen(suffix);
-    if (suffix_len == 0 || suffix_len > value_len) {
-        return false;
-    }
-    const char *tail = value + (value_len - suffix_len);
-    for (size_t i = 0; i < suffix_len; i++) {
-        char a = tail[i];
-        char b = suffix[i];
-        if (a >= 'A' && a <= 'Z') {
-            a = (char)(a - 'A' + 'a');
-        }
-        if (b >= 'A' && b <= 'Z') {
-            b = (char)(b - 'A' + 'a');
-        }
-        if (a != b) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/** Poll audio if a loop outside of drawing has run for a while since the last poll. */
 static void browser_poll_audio(uint64_t *last_us) {
     if (get_ticks_us() - *last_us > 5000) {
         sound_poll_if_low();
@@ -364,7 +337,7 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
         menu_show_error(menu, ERROR_TEXT_MEMORY);
         return true;
     }
-    if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
+    if (!menu_bgm_can_play(entry_path)) {
         free(entry_path);
         menu_show_error(menu, "This song can't be played.\n\nIt may be damaged. Choose another one.");
         return true;
