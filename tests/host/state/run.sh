@@ -33,3 +33,4 @@ ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
 run test_rom_info src/menu/rom_info.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c
 run test_cheat_list src/menu/cheat_list.c
 run test_browser_history src/menu/browser_history.c
+run test_read_ahead src/menu/read_ahead.c
