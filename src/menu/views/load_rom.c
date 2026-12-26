@@ -1123,6 +1123,10 @@ static void add_list_fact (char *facts, size_t size, const char *list) {
         if (used + (used ? 2 : 0) + length > FACT_CHARS) {
             break;
         }
+        if (strncmp(list, "Miscellaneous,", 14) == 0) {
+            list += 14 + strspn(list + 14, " ");
+            continue;
+        }
         used += snprintf(line + used, sizeof(line) - used, "%s%.*s", used ? ", " : "", (int)length, list);
         list += length;
         list += strspn(list, ", ");
