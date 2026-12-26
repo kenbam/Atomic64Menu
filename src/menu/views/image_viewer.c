@@ -120,7 +120,9 @@ static void deinit (menu_t *menu) {
 
     if (image) {
         if (image_set_as_background) {
-            ui_components_background_replace_image(image);
+            if (!ui_components_background_replace_image(image)) {
+                menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+            }
         } else {
             rspq_wait(); // The last frame may still be drawing it
             surface_free(image);

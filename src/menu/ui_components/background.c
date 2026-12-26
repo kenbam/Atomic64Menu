@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -222,16 +223,12 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
     return f;
 }
 
-static void save_surface_to_cache_file(const char *cache_path, surface_t *image) {
-    if (!cache_path || !image) {
-        return;
+/** Write a complete new file first, so that a full card or a power cut keeps the old one. */
+static bool save_surface_to_cache_file(const char *cache_path, surface_t *image) {
+    char *temporary = NULL;
+    if (asprintf(&temporary, "%s.tmp", cache_path) < 0) {
+        return false;
     }
-
-    FILE *f = fopen(cache_path, "wb");
-    if (!f) {
-        return;
-    }
-    setbuf(f, NULL);
 
     size_t size = surface_size(image);
     cache_metadata_t cache_metadata = {
@@ -241,18 +238,27 @@ static void save_surface_to_cache_file(const char *cache_path, surface_t *image)
         .size = size,
     };
 
-    bool ok = (fwrite(&cache_metadata, sizeof(cache_metadata), 1, f) == 1);
-    for (size_t done = 0; ok && done < size;) {
-        size_t chunk = next_chunk_size(done, size);
-        ok = (fwrite((uint8_t *)image->buffer + done, chunk, 1, f) == 1);
-        done += chunk;
-        if (!rdpq_is_attached()) {
-            sound_poll_if_low();
+    FILE *f = fopen(temporary, "wb");
+    bool ok = (f != NULL);
+    if (f) {
+        setbuf(f, NULL);
+        ok = (fwrite(&cache_metadata, sizeof(cache_metadata), 1, f) == 1);
+        for (size_t done = 0; ok && done < size;) {
+            size_t chunk = next_chunk_size(done, size);
+            ok = (fwrite((uint8_t *)image->buffer + done, chunk, 1, f) == 1);
+            done += chunk;
+            if (!rdpq_is_attached()) {
+                sound_poll_if_low();
+            }
         }
+        ok = (fclose(f) == 0) && ok;
     }
-    if (fclose(f) != 0 || !ok) {
-        remove(cache_path);
+    ok = ok && file_rename(temporary, cache_path);
+    if (!ok) {
+        remove(temporary);
     }
+    free(temporary);
+    return ok;
 }
 
 static uint8_t u8_clamp(int v) {
@@ -805,12 +811,13 @@ static void replace_image(surface_t *image, bool is_main) {
  * @brief Replace the background image and update cache/display list.
  *
  * @param image Pointer to the new background image surface.
+ * @return false if it could not be saved. It is shown anyway, until the console is turned off.
  */
-void ui_components_background_replace_image(surface_t *image) {
-    if (background) {
-        save_surface_to_cache_file(background->cache_location, image);
-    }
+bool ui_components_background_replace_image(surface_t *image) {
+    bool saved = background && background->cache_location
+        && save_surface_to_cache_file(background->cache_location, image);
     replace_image(image, true);
+    return saved;
 }
 
 void ui_components_background_replace_image_temporary(surface_t *image) {

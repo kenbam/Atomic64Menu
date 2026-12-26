@@ -299,8 +299,9 @@ void ui_components_background_free(void);
  * @brief Replace the background image.
  * 
  * @param image New background image.
+ * @return false if it could not be saved. It is shown anyway, until the console is turned off.
  */
-void ui_components_background_replace_image(surface_t *image);
+bool ui_components_background_replace_image(surface_t *image);
 void ui_components_background_replace_image_temporary(surface_t *image);
 bool ui_components_background_load_temporary_cached(const char *source_path);
 void ui_components_background_save_temporary_cache(const char *source_path);
