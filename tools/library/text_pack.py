@@ -14,6 +14,7 @@ import os
 import re
 import struct
 import sys
+import unicodedata
 
 from save_file import save_file
 
@@ -28,6 +29,9 @@ REGIONS = 'EPJUA'
 MAX_GAME_SIZE = 64 * 1024
 MAX_GAMES = 8192
 INI = 'metadata.ini'
+# Words of a title that say nothing about the game, as in facts.c
+COMMON = set('the of and in to for is not on at with from new all 64 super world'.split())
+CLUE_LENGTH = 165       # Longer ones don't fit under the box
 
 
 def code_key(code):
@@ -144,6 +148,41 @@ def other_region(games, code):
     return next((games[key] for key in keys if key in games), {})
 
 
+def words_of(text):
+    text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode().lower()
+    return re.findall('[a-z0-9]+', text)
+
+
+def gives_away(clue, names):
+    """A word of the title or the series in the clue, also with another ending or written as two words. None if there is none."""
+    words = words_of(clue)
+    pairs = [a + b for a, b in zip(words, words[1:])]
+    for name in names:
+        parts = words_of(name)
+        for word in parts + [a + b for a, b in zip(parts, parts[1:]) if len(a + b) > 5]:
+            if len(word) == 1 or word in COMMON:
+                continue
+            stem = word.removesuffix('s')
+            if any(other.removesuffix('s') == stem or len(stem) > 4 and other.startswith(stem) for other in words) or len(word) > 5 and word in pairs:
+                return word
+    return None
+
+
+def check_clues(games):
+    """Returns a line for each clue of "Which game is this?" that is too long or says which game it is."""
+    found = {}
+    for texts in games.values():
+        names = re.findall(r'^(?:name|series)[ \t]*=[ \t]*(.+)$', texts.get(INI, ''), re.M)
+        for line in texts.get('trivia.txt', '').split('\n'):
+            if not names or not line.startswith('? '):
+                continue
+            clue = line[2:].strip()
+            word = gives_away(clue, names)
+            if word or len(clue) > CLUE_LENGTH:
+                found[f'{names[0]}: {f"has {word!r} in it" if word else "is too long"}: {clue}'] = True
+    return list(found)
+
+
 def is_packed(games, folders, own, root, path):
     """Whether a file can go: the pack has exactly its text, and no other folder has another one, which the next run would pack."""
     with open(path, 'rb') as f:
@@ -195,6 +234,10 @@ def pack_folders(roots, output, first, remove):
         if f.read() != data:
             raise ValueError(f'{output} is not what was written. No file was deleted.')
     print(f'{output}: {len(games)} games, {sum(len(paths) for _, paths in found)} files read, {len(data)} bytes' + (', comes first' if flags & COMES_FIRST else ''))
+
+    if clues := check_clues(games):
+        print('These clues of "Which game is this?" may give the game away, or are too long. The menu leaves out most of them:')
+        print(*(f'  {clue}' for clue in clues), sep='\n')
 
     if remove:
         kept = []

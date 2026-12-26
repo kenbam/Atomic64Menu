@@ -112,6 +112,16 @@ with tempfile.TemporaryDirectory() as root:
     except ValueError:
         pass
 
+    # Clues that say which game it is
+    for title, clue, found in [
+        ("Yoshi's Story", "The studio's first game with a babysitter's job", None), ('GoldenEye 007', 'Golden Eye was a house', 'goldeneye'),
+        ('Star Fox 64', 'StarFox came with a Rumble Pak', 'starfox'), ('Pok\u00e9mon Snap', 'A pokemon sat on it', 'pokemon'),
+        ('Dance Dance', 'It is danceable', 'dance'), ('Quake II', 'Part 2, on 3 cartridges', None), ('Ridge Racer', 'It is a cartridge', None),
+    ]:
+        assert text_pack.gives_away(clue, [title]) == found, (title, clue)
+    texts = {'metadata.ini': '[meta]\nname = Kirby 64\nseries = Kirby\n', 'trivia.txt': '- Kirby\n? Kirby\n? He is pink\n? ' + 'x' * 166}
+    assert [clue[:20] for clue in text_pack.check_clues({1: texts, 2: texts})] == ["Kirby 64: has 'kirby", 'Kirby 64: is too lon']
+
     # Only folders inside the given one are removed.
     write(f'{root}/folder/Metadata copy/N/X/X/E/hook.txt', 'Gone.')
     run(f'{root}/folder/Metadata copy', '-o', f'{root}/other.pack', '--delete')
