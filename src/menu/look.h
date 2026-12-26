@@ -118,6 +118,7 @@ void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
 void look_draw_query (const char *text);
 bool look_has_steady_rows (void);
+/** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
