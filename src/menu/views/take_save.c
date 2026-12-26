@@ -16,7 +16,7 @@
 #include "pak_ui.h"
 #include "views.h"
 
-#define LIST_Y      (VISIBLE_AREA_Y0 + 40)
+#define LIST_Y      (VISIBLE_AREA_Y0 + 45)
 
 static take_save_path_t *get_path;
 static char game_title[GAME_NAME_LENGTH];

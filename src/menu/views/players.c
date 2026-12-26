@@ -358,7 +358,7 @@ static void draw (menu_t *menu, surface_t *d) {
         const char *name = players_get(selected)->name;
         ui_components_messagebox_draw(
             "Remove %s?\n\n"
-            "%s's saves stay on the SD card. New player can bring them back.\n\n"
+            "%s's saves stay on the SD card. To bring them back, choose New player.\n\n"
             "A: Remove        B: Cancel",
             name, name
         );

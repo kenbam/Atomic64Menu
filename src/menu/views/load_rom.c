@@ -1246,9 +1246,8 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         rdpq_paragraph_builder_newline();
     }
     if (players_shown_name()) {
-        char player[PLAYER_NAME_LENGTH + 16];
-        snprintf(player, sizeof(player), "Playing as %s", players_shown_name());
-        fonts_add(look_page_style(STL_YELLOW), player, strlen(player));
+        // "Playing as" doesn't fit next to a long name.
+        fonts_add(look_page_style(STL_YELLOW), players_shown_name(), strlen(players_shown_name()));
         rdpq_paragraph_builder_newline();
     }
     fonts_add(look_page_style(STL_GRAY), cached_last_played_buf, strlen(cached_last_played_buf));
