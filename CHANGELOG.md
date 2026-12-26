@@ -32,6 +32,7 @@ built from latest commit on main branch.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 
 - **Saves and Controller Paks**
+	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.
 	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
 	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
 
