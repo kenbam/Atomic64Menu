@@ -1971,7 +1971,9 @@ static bool push_directory (menu_t *menu, char *directory, bool archive) {
         menu->browser.selected = 0;
         menu->browser.entry = &menu->browser.list[0];
     } else if (archive ? load_archive(menu) : load_directory(menu)) {
-        path_free(menu->browser.directory);
+        // After the error, it is still selected.
+        path_free(menu->browser.select_file);
+        menu->browser.select_file = menu->browser.directory;
         menu->browser.directory = previous_directory;
         return true;
     }
@@ -2175,7 +2177,8 @@ static void delete_entry (menu_t *menu) {
         } else {
             menu_show_error(menu, "This file can't be deleted.\n\nIt may be write protected.");
         }
-        path_free(path);
+        path_free(menu->browser.select_file);
+        menu->browser.select_file = path;
         return;
     }
     disk_library_forget();
