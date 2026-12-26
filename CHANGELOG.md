@@ -42,6 +42,7 @@ built from latest commit on main branch.
 - **Cheats, mods and 64DD**
 	- Cheats are chosen from a list and the game starts from there. The cheat engine is new and supports games with a 6101 CIC.
 	- The cheats people want most are at the top of the list, and the game page says what A starts.
+	- `tools/cheats` makes cheat files with codes for the exact version of each ROM, so there is no "Code 1" and "Code 2" to try.
 	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
 	- An `.ips` file next to its game can be used from the menu.
 	- After a read error the game can be tried again right away.

@@ -23,7 +23,7 @@ Caveats:
 - Games made with libdragon are not supported. They start without cheats.
 - Games see 4 MB of memory while cheats are on, because the cheats use the rest. Games that need the Expansion Pak still see all of it.
 - Donkey Kong 64 leaves only 512 bytes free for cheats, enough for about 40 codes. Codes that do not fit are skipped.
-- Codes are made for one revision of a game. If a cheat does nothing, or the game crashes, the code is probably for another one.
+- Codes are made for one version of a game. If a cheat does nothing, or the game crashes, the code is probably for another one.
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.
 
 ### Choosing cheats
@@ -31,9 +31,11 @@ Press `Start` on the page of a game. Turn cheats on and off with `A`, then press
 The menu remembers the choice in the `.ini` file of the ROM. It never changes the cheat file.
 
 - Cheats that are on come first. Then lives, health, ammo, time, money, unlocks and level select, then the rest from A to Z.
+- What a cheat changes, such as money or open levels, can stay in your save when the game saves. The menu keeps the last 8 versions
+  of each save, so you can go back to one from before. See [older saves](./10_getting_started_sd.md#older-saves).
 - If the game also has mods, `Left` and `Right` switch between the two lists.
-- "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. Cheat files
-  don't say which is which. If one does nothing, turn it off and try the other.
+- "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. If one does
+  nothing, turn it off and try the other. Better, make a file for your version of the game, see below.
 - Some mods are programs of their own, and cheats for the game would change the wrong memory. The menu notices this when the
   start of the program is different. Such a mod and cheats turn each other off.
 
@@ -48,7 +50,16 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 - Conditions without a code that they turn on, such as "Activator 1 P1", are not shown.
 - Up to 512 codes can be on at the same time.
 
-e.g. For Majoras Mask (USA):
+### Cheat files for your version of a game
+Lists on the web often mix the codes for all versions of a game. A code for another version does nothing, or crashes the game.
+`python tools/cheats/make_cheat_files.py D:/ Cheats out` makes files for the exact version of each ROM on the card `D:/`, from the
+cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
+Download that folder as `Cheats` first. The result goes to `out`, with the folders of the card. Copy it over the card if you like it.
+`tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top.
+It replaces the cheats that were turned on, so choose them again.
+
+### Examples
+These are for the versions named here. For Majoras Mask (USA):
 ```text
 F1096820 2400 Activator
 FF000220 0000

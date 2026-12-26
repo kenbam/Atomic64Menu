@@ -64,7 +64,7 @@ One command per line. Times are in fields, 60 per second.
     card out            (pull the card. After `card in` it only works again once it is initialized, as on the SC64)
     quit
 
-`press R` is the d-pad. The R button is `RT`.
+`press R` is the d-pad. The R button is `RT`. `SU`, `SD`, `SL` and `SR` push the stick, also with buttons: `press SU+A 30`.
 
 Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
