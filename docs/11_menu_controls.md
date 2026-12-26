@@ -27,7 +27,7 @@ Turn the box around for a fact about the game, and turn it again for another one
 #### Facts
 Games with a `trivia.txt` in their folder of `menu/metadata` have facts, one per line. The mark at the start of a line says where the menu shows it:
 
-- `- ` everywhere: on the page, on the back of the box, and while the game loads if there is time to read it.
+- `- ` on the page and on the back of the box.
 - `? ` the same, and as a clue in Attract Mode. It must not name the game.
 - `+ ` only on the page, because it says too much for somebody who hasn't played the game yet.
 

@@ -35,7 +35,6 @@
 #include "../facts.h"
 #include "../game_name.h"
 #include "../game_viewer.h"
-#include "../launch_fact.h"
 #include "../launch_scene.h"
 #include "../native_image.h"
 #include "flashcart/rom_preload.h"
@@ -49,7 +48,6 @@
 #define HEADING_MARK        '\x01'  // First letter of a line that is a heading
 #define OPTIONS_MAX         (8)
 #define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
-#define LAUNCH_FACT_Y       (388)   // Below the bar of loading without 3D
 #define CHOSEN_LINES        (3)     // The name of a mod can be long
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
@@ -1642,7 +1640,7 @@ static void process (menu_t *menu) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
         game_viewer_open(game_model_create(menu), art_area);
-        game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu) + 1);  // The next one is for loading
+        game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu));
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -1868,7 +1866,6 @@ static void draw_loader_progress(float progress, const char *message) {
         ui_components_background_draw();
 
         ui_components_launch_draw(progress, message ? message : title, boxart ? boxart->image : NULL);
-        launch_fact_draw(LAUNCH_FACT_Y);
 
         canvas_show();
     }
@@ -1880,7 +1877,6 @@ static void draw_progress (float progress) {
     if (!shows_progress) {
         return;
     }
-    launch_fact_update(progress, NULL);
     if (in_3d) {
         launch_scene_draw_progress(progress);
     } else {
@@ -1889,7 +1885,6 @@ static void draw_progress (float progress) {
 }
 
 static void draw_pak_progress (float progress, const char *message) {
-    launch_fact_update(progress, message);
     if (in_3d) {
         launch_scene_draw_waiting(message);
     } else {
@@ -1902,7 +1897,6 @@ static void load (menu_t *menu) {
     cart_load_err_t err;
     launching_mod = menu->load.rom_info.settings.mod;
     in_3d = launch_scene_start(menu, art_area);
-    launch_fact_begin(menu->load.rom_info.metadata.trivia, count_starts(menu));
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
         launch_scene_end(false);
@@ -1991,7 +1985,6 @@ static void deinit (menu_t *menu) {
     clip_player_close();
     rom_preload_cancel();
     game_viewer_close();
-    launch_fact_end();
     launch_scene_end(menu->next_mode == MENU_MODE_BOOT);
     path_free(disk_path);
     disk_path = NULL;

@@ -18,7 +18,6 @@
 #include "game_name.h"
 #include "game_viewer.h"
 #include "launch_scene.h"
-#include "launch_fact.h"
 #include "look.h"
 #include "sound.h"
 #include "ui_components/constants.h"
@@ -388,7 +387,6 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     int title_y = disk.model ? DISK_TITLE_Y : TITLE_Y;
     canvas_line(STL_DEFAULT, ALIGN_CENTER, TEXT_X, title_y, TEXT_WIDTH, title ? title : "", NULL);
     canvas_line(message ? STL_DEFAULT : STL_YELLOW, ALIGN_CENTER, TEXT_X, title_y + 20, TEXT_WIDTH, message ? message : mod ? mod : "", NULL);
-    launch_fact_draw_scene(title_y, message || (mod && mod[0]));
     rdpq_detach_show();
     if (!recorded) {
         record_console(&console, &drive, false);

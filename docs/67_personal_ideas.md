@@ -122,6 +122,8 @@ These experiments expand on the backlog above. Their order is a suggested starti
 - Let users explore releases by month and year with contemporary artwork, manuals and historical notes. Handle missing dates explicitly.
 - Try per-game save profiles and automatic versioned backups. Test restoration on disposable saves with interrupted writes, a full card and profile switches.
 
+- A fact about the game while it loads was built and removed. Games take 1.5 s (12 MB), 2.7 s (32 MB) and 5 s (64 MB), too short to read one, and it made the start 50 ms slower.
+
 ### Runtime research
 
 Start with an instrumented homebrew program. Determine what firmware alone can observe and which features require game cooperation. Explore session telemetry, launch-time mod profiles, game-specific achievements, a return-to-menu shortcut and an overlay. Document compatibility per game.

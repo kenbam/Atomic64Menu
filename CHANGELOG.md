@@ -47,7 +47,7 @@ built from latest commit on main branch.
 	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 	- Attract Mode asks now and then which game is in the box. `A` gives the answer.
-	- Turning the box around shows a fact about the game, another one each time. A game that takes long to load shows one too.
+	- Turning the box around shows a fact about the game, another one each time.
 
 - **Saves and Controller Paks**
 	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.

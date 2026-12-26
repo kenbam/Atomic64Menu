@@ -68,7 +68,6 @@ SRCS = \
 	menu/drive_model.c \
 	menu/game_model.c \
 	menu/game_viewer.c \
-	menu/launch_fact.c \
 	menu/launch_scene.c \
 	menu/scene3d.c \
 	menu/cover_pack.c \
