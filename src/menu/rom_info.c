@@ -1177,7 +1177,7 @@ static bool rom_identity_find_in_library(const char *storage_prefix, const char 
     char found_id[ROM_STABLE_ID_LENGTH];
     path_t *path = path_init(storage_prefix, "/");
     path_push(path, library_index_text(library_index_get(game)->path));
-    bool found = rom_info_get_stable_id_for_path(path_get(path), found_id, sizeof(found_id)) && strcmp(found_id, game_id) == 0;
+    bool found = rom_info_read_stable_id(path_get(path), found_id, sizeof(found_id)) && strcmp(found_id, game_id) == 0;
     if (found) {
         snprintf(out, out_len, "%s", path_get(path));
     }
