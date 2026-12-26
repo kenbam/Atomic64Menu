@@ -158,11 +158,11 @@ void clip_player_close (void) {
         fclose(file);
         file = NULL;
     }
-    if (chunks[0]) {
-        rspq_wait();
-    }
     for (int i = 0; i < 2; i++) {
-        free(chunks[i]);
+        if (chunks[i]) {
+            // The RDP may still draw from it.
+            rdpq_call_deferred(free, chunks[i]);
+        }
         chunks[i] = NULL;
     }
     frame = -1;
