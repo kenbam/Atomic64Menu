@@ -20,6 +20,7 @@
 #include "views.h"
 
 #define TITLE_HEIGHT    (54)
+#define GAME_SHARE      (0.5f)      // Of the time to load a game and its disk
 
 /** One of these per frame, some take many frames. */
 typedef enum {
@@ -36,6 +37,7 @@ typedef enum {
 static step_t step;
 static bool start_requested;
 static menu_mode_t back_mode;
+static bool is_favorite;
 static char problem[256];               // What is missing, empty if the disk can start
 
 static disk_info_t disk;
@@ -100,14 +102,19 @@ static int waiting_budget (void) {
     return start_requested ? DISK_LIBRARY_HURRY_US : DISK_LIBRARY_WAITING_US;
 }
 
-static void add_favorite (menu_t *menu, void *arg) {
-    bookkeeping_favorite_add(&menu->bookkeeping, menu->load.disk_path, game, BOOKKEEPING_TYPE_DISK);
+static int find_favorite (menu_t *menu) {
+    return bookkeeping_favorite_find(&menu->bookkeeping, menu->load.disk_path, "");
 }
 
-static component_context_menu_t options_context_menu = { .list = {
-    { .text = "Add to favorites", .action = add_favorite },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
+static void toggle_favorite (menu_t *menu) {
+    int favorite = find_favorite(menu);
+    if (favorite < 0) {
+        bookkeeping_favorite_add(&menu->bookkeeping, menu->load.disk_path, game, BOOKKEEPING_TYPE_DISK);
+    } else {
+        bookkeeping_favorite_remove(&menu->bookkeeping, favorite);
+    }
+    is_favorite = favorite < 0;
+}
 
 
 static void load_metadata (menu_t *menu) {
@@ -146,7 +153,7 @@ static void check_requirements (menu_t *menu) {
     if (!ipl_path) {
         const disk_ipl_t *ipl = disk_match_ipl(disk.region);
         snprintf(problem, sizeof(problem),
-            "The %s 64DD system file is missing. Put it on the SD card as\n/menu/64ddipl/%s",
+            "The %s 64DD system file is missing.\nCopy it to the SD card:\n/menu/64ddipl/%s",
             ipl->name, ipl->file_name);
     }
     path_free(ipl_path);
@@ -298,10 +305,6 @@ static void prepare (menu_t *menu) {
 
 
 static void process (menu_t *menu) {
-    if (ui_components_context_menu_process(menu, &options_context_menu)) {
-        return;
-    }
-
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = back_mode;
@@ -320,7 +323,7 @@ static void process (menu_t *menu) {
             sound_play_effect(SFX_SETTING);
         }
     } else if (menu->actions.options) {
-        ui_components_context_menu_show(&options_context_menu);
+        toggle_favorite(menu);
         sound_play_effect(SFX_SETTING);
     }
 }
@@ -358,6 +361,9 @@ static void draw_details (menu_t *menu) {
     append(text, sizeof(text), "^%02X%s", STL_GRAY,
         disk.region == DISK_REGION_JAPANESE ? "64DD disk for Japan" :
         disk.region == DISK_REGION_USA ? "64DD disk for the USA" : "64DD disk for developers");
+    if (is_favorite) {
+        append(text, sizeof(text), "   ^%02XFavorite", STL_GREEN);
+    }
     append(text, sizeof(text), "^%02X\n\n", STL_DEFAULT);
 
     append_status(text, sizeof(text));
@@ -418,8 +424,9 @@ static void draw (menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
             "%s\n"
-            "R: Options\n",
-            has_other_game ? "L: Other copy of the game" : ""
+            "R: %s\n",
+            has_other_game ? "L: Other copy of the game" : "",
+            is_favorite ? "Remove from favorites" : "Add to favorites"
         );
 
         if (boxart != NULL) {
@@ -427,12 +434,13 @@ static void draw (menu_t *menu, surface_t *d) {
         }
     }
 
-    ui_components_context_menu_draw(&options_context_menu);
-
     rdpq_detach_show();
 }
 
+static float progress_done;     // By the parts before this one. The cartridge must not move back for the disk.
+
 static void draw_progress (float progress) {
+    progress = progress_done + ((1.0f - progress_done) * progress);
     // Loading must not wait for the screen, only the last step has to be seen.
     static uint32_t last_draw = 0;
     bool done = progress >= 1.0f;
@@ -448,6 +456,10 @@ static void draw_progress (float progress) {
         ui_components_launch_draw(progress, disk_title, boxart ? boxart->image : NULL);
         rdpq_detach_show();
     }
+}
+
+static void draw_game_progress (float progress) {
+    draw_progress(progress * GAME_SHARE);
 }
 
 static void clear_slots (menu_t *menu) {
@@ -497,7 +509,7 @@ static bool load_game (menu_t *menu) {
     // The 64DD tables use the cartridge memory after 32 MB, where a mod may have data. The disks expect the original game anyway.
     menu->load.rom_info.settings.mod[0] = '\0';
 
-    cart_load_err_t err = cart_load_n64_rom_and_save(menu, draw_progress);
+    cart_load_err_t err = cart_load_n64_rom_and_save(menu, draw_game_progress);
     if (err != CART_LOAD_OK) {
         menu_show_error(menu, cart_load_convert_error_message(err));
         return false;
@@ -532,10 +544,12 @@ static void load (menu_t *menu) {
         menu_show_error(menu, convert_disk_error_message(disk_err));
         return;
     }
+    progress_done = 0.0f;
     if (game) {
         if (!load_game(menu)) {
             return;
         }
+        progress_done = GAME_SHARE;
     } else {
         pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
         if (pak_err != PAK_OK) {
@@ -634,7 +648,7 @@ void view_load_disk_init (menu_t *menu) {
     }
 
     copy_name(disk_title, sizeof(disk_title), path_get(menu->load.disk_path), false);
-    ui_components_context_menu_init(&options_context_menu);
+    is_favorite = find_favorite(menu) >= 0;
     disk_library_retry_after_error();
 
     if (file_is_missing(path_get(menu->load.disk_path))) {
