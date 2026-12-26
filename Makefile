@@ -117,6 +117,7 @@ SRCS = \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
 	menu/remote.c \
+	menu/players.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
