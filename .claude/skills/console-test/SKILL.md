@@ -46,3 +46,5 @@ It stops when a game is loaded, because the memory belongs to the game then.
   `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
 - Back up a Controller Pak before a test writes to it.
 - `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.
+- Git Bash turns `/menu/x` into a Windows path. Set `MSYS_NO_PATHCONV=1` before `sc64deployer sd`.
+- A test of the screensaver has to start from a tab. Look at the pictures to see that it really came on.
