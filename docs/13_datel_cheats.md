@@ -20,8 +20,10 @@ Caveats:
 - Requires an Expansion Pak to work.
 - Codes that require a button to pressed are not yet supported (TODO: possible with the SC64, requires hook).
 - `DE` codes are ignored.
-- Games that were developed using later versions of the libDragon SDK are not supported and are currently incompatible due to ipl3 clearing RDRAM.
-- The maximum number of cheat codes that will work is dependent on the available space in the N64 RAM (especially with game ROM's that use an Expansion Pak), exceeding them may cause unwanted side effects.
+- Games made with libdragon are not supported. They start without cheats.
+- Games see 4 MB of memory while cheats are on, because the cheats use the rest. Games that need the Expansion Pak still see all of it.
+- Donkey Kong 64 leaves only 512 bytes free for cheats, enough for about 40 codes. Codes that do not fit are skipped.
+- Enabler codes are not needed. Leave them off, one for another revision of the game can crash it.
  - Whilst an experimental feature, the UI is currently hardcoded to limit the amount of codes to 64 (keeping it low allows us to collect caveats). This will be increased once enough feedback is collected.
 - The cheat engine is subtly different from an actual GameShark and ED64 implementation so working enable and cheat codes may vary.
 
@@ -100,8 +102,6 @@ D0071337 0020 Press L Button  For Moon Jump
 
 ### Current community reported issues
 These issues have been reported as differences when comparing a real GS device (or proved working on an ED64):
- - Exceeding 12 cheats in Majoras Mask will cause issues (Requires better Enable Code?!).
- - Exceeding 15 cheats in DK64 will cause issues (Requires better Enable Code?!).
  - F-Zero X when using the DD expansion kit (due to unloading of cheats).
  - Xeno Crisis cheats do not work (this game was based on later versions of libDragon and is incompatible due to ipl3 clearing RDRAM).
  - AeroGauge (EUR) no damage hangs the game on impact.
