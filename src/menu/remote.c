@@ -53,6 +53,10 @@ static struct {
     uint32_t drawing_us;        // The RDP had something to do
     uint32_t pipe_us;           // The RDP was drawing, and not waiting for commands or memory
     uint32_t underruns;
+    struct {
+        const char *name;
+        uint32_t us;
+    } parts[PARTS_MAX];         // All frames together
 } segment = { .name = "boot" };
 
 /** Time since the last frame started. */
@@ -129,6 +133,21 @@ static void send_picture (const char *name) {
     segment.last_frame = TICKS_READ();
 }
 
+/** The mean time of each step, without what happens while the next frame has to wait. */
+static void print_steps (int frames) {
+    char text[256];
+    int length = 0;
+    for (int i = 0; i < PARTS_MAX && segment.parts[i].name && length < (int)sizeof(text); i++) {
+        int us = segment.parts[i].us / frames;
+        if (us >= 50) {
+            length += snprintf(text + length, sizeof(text) - length, " %s=%.2f", segment.parts[i].name, us / 1000.0f);
+        }
+    }
+    if (length > 0) {
+        debugf("STEPS%s\n", text);
+    }
+}
+
 static void end_segment (const char *next) {
     // The 32-bit counter only lasts 91 seconds.
     uint32_t ms = get_ticks_ms() - segment.start_ms;
@@ -137,6 +156,7 @@ static void end_segment (const char *next) {
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
         (unsigned long)(sound_get_underruns() - segment.underruns));
+    print_steps(frames);
     uint32_t now = TICKS_READ();
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
@@ -152,8 +172,21 @@ void remote_end_frame (void) {
     }
 }
 
+static void add_to_segment (const char *name, uint32_t us) {
+    for (int i = 0; i < PARTS_MAX; i++) {
+        if (!segment.parts[i].name || segment.parts[i].name == name) {
+            segment.parts[i].name = name;
+            segment.parts[i].us += us;
+            return;
+        }
+    }
+}
+
 void remote_end_step (const char *name) {
     uint32_t now = TICKS_READ();
+    if (frame_start) {
+        add_to_segment(name, TICKS_TO_US(now - part_start));
+    }
     int i = 0;
     while (i < part_count && parts[i].name != name) {
         i++;
