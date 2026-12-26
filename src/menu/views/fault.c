@@ -2,6 +2,7 @@
 
 #include "flashcart/sector_cache.h"
 #include "../browser_history.h"
+#include "../player_start.h"
 #include "../virtual_pak.h"
 #include "views.h"
 
@@ -44,7 +45,7 @@ void view_fault_display (menu_t *menu, surface_t *display) {
     if (menu->fault_can_end && TICKS_SINCE(checked_at) > TICKS_FROM_MS(CHECK_MS)) {
         if (sector_cache_card_answers()) {
             menu->fault = FLASHCART_OK;
-            menu->next_mode = virtual_pak_is_pending(NULL) ? MENU_MODE_VIRTUAL_PAKS
+            menu->next_mode = !player_is_chosen() ? MENU_MODE_STARTUP : virtual_pak_is_pending(NULL) ? MENU_MODE_VIRTUAL_PAKS
                 : menu->browser.picker != BROWSER_PICKER_NONE ? MENU_MODE_BROWSER : menu->tab;
             // A change of the last moments may not have reached the card.
             settings_save_soon();

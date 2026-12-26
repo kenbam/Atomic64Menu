@@ -98,6 +98,19 @@ typedef struct {
 /** @brief The rows on the screen, which start with `first` */
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected);
 
+/** @brief Somebody who plays, see player_tile.h */
+typedef struct {
+    int x, y, w, h;
+    color_t color;
+    const char *name;       /**< Empty while it is typed */
+    bool is_new;            /**< It adds a player */
+    bool is_named;          /**< The name belongs to the tile. If not, it is written next to it. */
+    bool selected;
+} look_player_t;
+
+/** @brief Returns false if the look has nothing for it. */
+bool look_draw_player (const look_player_t *player);
+
 /** @brief For the page of a game. Texts can be empty, but not NULL. */
 typedef struct {
     int game;               /**< In the library, or -1 */

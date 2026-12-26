@@ -110,6 +110,7 @@ typedef struct {
     void (*shelf) (int y, bool selected, int label_width);
     void (*tile) (const look_art_t *tile, float lift, bool selected);
     void (*art) (const look_art_t *art, look_screen_t screen);
+    void (*player) (const look_player_t *player);           /**< With the name if is_named */
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */

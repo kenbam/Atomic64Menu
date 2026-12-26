@@ -490,7 +490,7 @@ static void test_outage (BYTE format) {
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
-    save_history_init("sd:/");
+    save_history_use_folder("sd:/menu/save_history");
 
     // Names of 10, 20 and 40 letters. On exFAT the entries of the first and the last cross the ends of sectors.
     static const char *names[] = { "Mario1.sav", "Super Game (USA).sav", "Legend of a Long Name, The (Europe).sav" };

@@ -110,6 +110,7 @@ SRCS = \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
+	menu/name_keyboard.c \
 	menu/name_match.c \
 	menu/native_image.c \
 	menu/own_background.c \
@@ -117,6 +118,8 @@ SRCS = \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
 	menu/remote.c \
+	menu/player_start.c \
+	menu/player_tile.c \
 	menu/players.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
@@ -186,6 +189,7 @@ SRCS = \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
+	menu/views/players.c \
 	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \

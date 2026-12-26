@@ -25,7 +25,13 @@ typedef enum {
     SC64_SETTING_ID_PLAYTIME_SECONDS = 3,
 } sc64_playtime_setting_id_t;
 
-static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const char *path, const char *game_id) {
+static uint32_t player_hash = 0;
+
+void playtime_set_player(const char *folder) {
+    player_hash = folder[0] ? (uint32_t)fnv1a64_str(folder) : 0;
+}
+
+static uint32_t playtime_game_hash(const playtime_entry_t *entry, const char *path, const char *game_id) {
     if (game_id && game_id[0] != '\0') {
         return (uint32_t)fnv1a64_str(game_id);
     }
@@ -39,6 +45,12 @@ static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const c
         return (uint32_t)fnv1a64_str(entry->path);
     }
     return 0;
+}
+
+/** Two players can have the same game, so the hash is a different one for each of them. */
+static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const char *path, const char *game_id) {
+    uint32_t hash = playtime_game_hash(entry, path, game_id);
+    return hash == 0 || hash == player_hash ? hash : hash ^ player_hash;
 }
 
 /** Stop counting and read the time. The game and its seconds stay in the flashcart. */

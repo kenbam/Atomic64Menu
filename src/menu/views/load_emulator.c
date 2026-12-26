@@ -3,6 +3,8 @@
 #include "../game_name.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
+#include "../player_start.h"
+#include "../players.h"
 #include "../sound.h"
 #include "../time_text.h"
 #include "../virtual_pak.h"
@@ -99,6 +101,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
+    const char *player = players_shown_name();
     if (menu->load_pending.emulator_file) {
         ui_components_launch_draw(0.0f, title, boxart ? boxart->image : NULL);
     } else {
@@ -111,8 +114,9 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "%s game\n\n%s%s",
-            format_emulator_name(emu_type), played,
+            "%s game\n\n%s%s%s%s%s",
+            format_emulator_name(emu_type),
+            player ? "Playing as " : "", player ? player : "", player ? "\n\n" : "", played,
             favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : ""
         );
         if (boxart) {
@@ -147,6 +151,10 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
+    if (player_get_problem()) {
+        menu_show_error(menu, (char *)player_get_problem());
+        return;
+    }
     pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));

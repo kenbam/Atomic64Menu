@@ -615,6 +615,14 @@ static void draw_shelf (const look_shelf_t *shelf, int y, bool selected) {
     look_text(&look->heading, color, look->heading_x + width + 14, y + look->heading_base, more + 2, position);
 }
 
+bool look_draw_player (const look_player_t *player) {
+    if (!look_active || !look_active->player) {
+        return false;
+    }
+    look_active->player(player);
+    return true;
+}
+
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected) {
     const look_t *look = look_active;
     int game = -1;

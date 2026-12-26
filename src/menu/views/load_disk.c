@@ -12,6 +12,8 @@
 #include "../game_viewer.h"
 #include "../launch_scene.h"
 #include "../library_index.h"
+#include "../player_start.h"
+#include "../players.h"
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
@@ -432,6 +434,9 @@ static void draw_details (menu_t *menu) {
 
     append_status(text, sizeof(text));
 
+    if (players_shown_name()) {
+        append(text, sizeof(text), "^%02XPlaying as %s. All players share what is saved on the disk.^%02X\n\n", STL_YELLOW, players_shown_name(), STL_DEFAULT);
+    }
     if (game) {
         copy_name(name, sizeof(name), path_get(game));
         append(text, sizeof(text), "Cartridge game:\n%s\n\n", name);
@@ -644,6 +649,10 @@ static void set_boot_params (menu_t *menu) {
 
 static void load (menu_t *menu) {
     menu->flashcart_err = FLASHCART_OK;
+    if (player_get_problem()) {
+        load_failure_show(player_get_problem(), true);
+        return;
+    }
     progress_done = 0.0f;
     if (game && !read_game_info(menu)) {
         return;

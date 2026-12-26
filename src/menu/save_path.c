@@ -9,11 +9,14 @@
 #include "save_path.h"
 #include "utils/fs.h"
 
-path_t *save_path_create (path_t *game, const char *extension, bool use_saves_folder) {
+path_t *save_path_create (path_t *game, const char *extension, bool use_saves_folder, const char *player) {
     path_t *path = path_clone(game);
     path_ext_replace(path, (char *)extension);
-    if (use_saves_folder) {
+    if (use_saves_folder || player[0]) {
         path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    }
+    if (player[0]) {
+        path_push_subdir(path, player);
     }
     return path;
 }

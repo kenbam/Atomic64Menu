@@ -41,6 +41,8 @@ typedef struct {
 } playtime_db_t;
 
 void playtime_init(char *path);
+/** @brief Set the folder of the player, empty for the first one. The flashcart then knows whose game it counts. */
+void playtime_set_player(const char *folder);
 void playtime_load(playtime_db_t *db);
 
 /** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */

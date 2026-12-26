@@ -738,7 +738,7 @@ static void test_power_cut (void) {
 
 int main (void) {
     setenv("TZ", "UTC", 1);
-    save_history_init("./");
+    save_history_use_folder("./menu/save_history");
     test_keep();
     test_bad_saves();
     test_which_game();

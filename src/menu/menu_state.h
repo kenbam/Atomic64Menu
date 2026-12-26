@@ -56,7 +56,8 @@ typedef enum {
     MENU_MODE_CHEATS,
     MENU_MODE_EXTRACT_FILE,
     MENU_MODE_MANUAL_VIEWER,
-    MENU_MODE_BACKGROUND_PICKER
+    MENU_MODE_BACKGROUND_PICKER,
+    MENU_MODE_PLAYERS
 } menu_mode_t;
 
 /** @brief File entry type enumeration */
