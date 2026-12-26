@@ -1,7 +1,7 @@
 /**
  * @file config_names.c
  * @brief Which games of the open folder have a settings file
- * @ingroup menu
+ * @ingroup utils
  */
 
 #include <ctype.h>

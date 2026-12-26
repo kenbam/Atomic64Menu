@@ -14,13 +14,13 @@
 
 #include <libdragon.h>
 
-#include "config_names.h"
 #include "boot/cic.h"
 #include "library_index.h"
 #include "menu_paths.h"
 #include "rom_info.h"
 #include "rom_metadata.h"
 #include "sound.h"
+#include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/ini_file.h"
@@ -1286,8 +1286,6 @@ static rom_err_t save_rom_config_string_setting_to_file (path_t *path, const cha
             safe_file_remove(path_get(rom_info_path));
             ok = !file_exists(path_get(rom_info_path));
         } else {
-            // Before writing, because a failure can leave a part of it.
-            config_names_written(path_get(rom_info_path));
             ok = ini_save(rom_config_ini);
         }
     }
