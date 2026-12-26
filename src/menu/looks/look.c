@@ -121,6 +121,7 @@ static void load_images (const look_t *look) {
 
 bool look_make_room (void) {
     if (room_made == 0) {
+        ui_components_cover_move_stop();    // Shows a cover of the grid
         browser_grid_clear();
         view_discover_free_covers();
         view_load_rom_free_prepared();
@@ -140,6 +141,10 @@ bool look_make_room (void) {
         return true;
     }
     return false;
+}
+
+bool look_has_made_room (void) {
+    return room_made > 0;
 }
 
 void look_made_room (void) {
