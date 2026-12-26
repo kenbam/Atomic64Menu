@@ -307,6 +307,7 @@ void sound_deinit (void) {
  * @brief Mix music ahead of time. Call it often, also inside long operations.
  */
 void sound_poll (void) {
+    static uint32_t level = 0;      // After the last call
     if (!sound_initialized || music_held) {
         return;
     }
@@ -329,10 +330,11 @@ void sound_poll (void) {
 
     // A song that is read can't have a start screen drawn in between: libdragon stops the console for drawing inside the mixer.
     sector_cache_hold_step(true);
+    uint32_t enough = (level < 2048) ? 2048 : (level > RING_SAMPLES / 2) ? RING_SAMPLES / 2 : level;
     uint32_t start = TICKS_READ();
     for (uint32_t i = 0; i < chunks; i++) {
-        // Filling up in one go would cost a frame.
-        if (i > 0 && ring_write - ring_read >= 2048 && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
+        // Filling up in one go would cost a frame. But what was played since the last call comes back, or slow frames empty it.
+        if (i > 0 && ring_write - ring_read >= enough && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
             break;
         }
         uint32_t *chunk = &ring[ring_write & (RING_SAMPLES - 1)];
@@ -341,6 +343,7 @@ void sound_poll (void) {
         ring_write += RING_CHUNK;
     }
     sector_cache_hold_step(false);
+    level = ring_write - ring_read;
     if (ring_write - ring_read >= START_SAMPLES) {
         starting = false;
     }

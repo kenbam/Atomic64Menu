@@ -210,6 +210,10 @@ int main (void) {
         if (rand() % 20 == 0) {
             count = 1 + rand() % 200;
         }
+        if (rand() % 4 == 0 && stream_next < CARD_SECTORS) {
+            sector = stream_next;
+            count = 8 + rand() % 28;
+        }
         if (rand() % 50 == 0) {
             // In order, like a directory
             for (UINT j = 0; j < count + 30; j++) {
@@ -268,6 +272,21 @@ int main (void) {
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
+
+    // A song that is read in pieces of 8 to 32 sectors that overlap takes one command per block, and leaves the directories in place.
+    __wrap_disk_initialize(0);
+    assert(__wrap_disk_read(0, buffer, 960, 1) == RES_OK);
+    commands = 0;
+    for (LBA_t sector = 0; sector < 440; sector += 5) {
+        assert(__wrap_disk_read(0, buffer + 1, sector, 11) == RES_OK && memcmp(buffer + 1, card[sector], 11 * SECTOR) == 0);
+    }
+    assert(commands <= 8);
+    int used_blocks = 0;
+    for (int i = 0; i < BLOCK_COUNT; i++) {
+        used_blocks += blocks[i].valid;
+    }
+    commands = 0;
+    assert(__wrap_disk_read(0, buffer, 964, 1) == RES_OK && commands == 0 && used_blocks <= 9);
 
     // Reads that fail for a moment are tried again.
     for (int count = 1; count <= 64; count += 63) {
