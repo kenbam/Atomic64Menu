@@ -658,11 +658,14 @@ void rom_metadata_load (path_t *rom_path, rom_info_t *rom_info, bool include_lon
 
 void rom_metadata_format_list (char *out, size_t size, const char *list) {
     size_t used = 0;
-    for (; *list && used + 2 < size; list++) {
-        out[used++] = *list;
-        if (list[0] == ',' && list[1] && list[1] != ' ') {
-            out[used++] = ' ';
+    out[0] = '\0';
+    while (*list) {
+        size_t length = strcspn(list, ",");
+        if (used + (used ? 2 : 0) + length >= size) {
+            break;
         }
+        used += snprintf(out + used, size - used, "%s%.*s", used ? ", " : "", (int)length, list);
+        list += length;
+        list += strspn(list, ", ");
     }
-    out[used] = '\0';
 }
