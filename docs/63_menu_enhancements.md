@@ -49,6 +49,7 @@ Notes:
 - Smart playlists scan the configured roots recursively, then append matching ROMs after any explicit `.m3u` entries.
 - If a smart playlist has filters but no `SMART_ROOT`, it defaults to scanning the flashcart root.
 - Matching uses loaded ROM metadata (`name`, `author`, `developer`, `genre`, `series`, `modes`, `players`, `description`, `release_year`, `age_rating`) plus ROM region code.
+- With `menu/library.idx` on the card, a smart playlist reads what that file knows. It shows your texts and games as they were when you last ran the setup tool or `make_library_index.py`, so run it again after changing a `metadata.ini`. The filters for modes, description and age always read the current files, and so do games that the file does not know.
 
 Example:
 ```m3u

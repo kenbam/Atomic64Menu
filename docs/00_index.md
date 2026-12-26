@@ -2,7 +2,8 @@
 ## N64FlashcartMenu User Guide
 
 ### General
-- [Initial Setup of an SD Card](./10_getting_started_sd.md)
+- [Set up your SD card](./10_getting_started_sd.md)
+- [Playlists](./20_playlists.md)
 - [Basic Controls](./11_menu_controls.md)
 - [ROM Configuration](./12_rom_configuration.md)
 - [Datel Cheats (Gameshark, Action Replay, etc.)](./13_datel_cheats.md)

@@ -1,112 +1,97 @@
 [Return to the index](./00_index.md)
-## Initial Setup of an SD Card
+## Set up your SD card
 
-### First steps
-Insert the (Micro) SD card to your PC and ensure it is properly formatted to be compatible with your flashcart.
+You need a SummerCart64, an SD card, a computer with a card reader, and your own N64 ROMs. It takes about 15 minutes, and most of that is copying your games.
 
+At the end the menu has box art, descriptions, playlists, and a Discover tab that suggests what to play. Saves work without any setup.
 
-#### Preparations for SC64
+### 1. Check the card
+Most SD cards are ready as they are. The SummerCart64 reads FAT32 and exFAT. If your card has another format, copy what you need off it and format it as exFAT.
 
-> [!TIP]
-> Most (Micro) SD cards are factory formatted to FAT32 or EXFAT and don't require re-formatting.
+### 2. Copy your games to the card
+Any folders and any file names are fine, and so are `.z64`, `.n64` and `.v64` files. Unpack `.zip` files first. Keep your games out of the folder `menu`, which belongs to the menu.
 
-- Download the latest `sc64menu.n64` file from the [releases](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) page, then put it in the root directory of your Micro SD card.
-- Place your ROM files on the Micro SD card, **in any folder except the root directory `menu` folder**.
-- Remove the Micro SD Card from your computer and insert it into the SC64. 
+Nobody can give you the games. This project has none, and no links to any.
 
-#### Preparations for OTHER supported flashcarts
-- It is recommended to format the SD Card to FAT32 with the default cluster size.
-- Download the latest [menu](https://github.com/Polprzewodnikowy/N64FlashcartMenu/releases/) file specific for your flashcart and place it in the expected location.
-- Remove the Micro SD Card from your computer and insert it into the flashcart.
+### 3. Get the menu package
+There is no finished download yet. Until there is, make it from the source, see [below](#make-the-package-yourself). You get a file `n64-menu.zip`. Unpack it anywhere on the computer.
 
+### 4. Run the setup tool
+The tool needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
-### Advanced Steps
-Advanced steps are optional, which adds additional capabilities.
+Open a terminal in the unpacked folder `N64 menu`. On Windows, right-click in the folder and choose **Open in Terminal**. Then run the line for your computer, with the drive of your card:
 
-#### Add Emulator support
-See the [Emulators](./18_emulators.md) page.
+| | |
+| --- | --- |
+| Windows | `python setup_card.py D:` |
+| macOS | `python3 setup_card.py /Volumes/N64` |
+| Linux | `python3 setup_card.py /media/you/N64` |
 
-#### Add 64DD Disk support
-See the [64DD](./17_64dd.md) page.
+It asks two questions:
 
-### So what could the layout of the SD card look like?
+- **Download box art?** The pictures belong to the publishers of the games, so they are not in the package. The tool can get them for you from a [public collection](https://github.com/n64-tools/n64-flashcart-menu-metadata) (54 MB).
+- **Add some playlists?** See [Playlists](./20_playlists.md) for what they are.
+
+Then it copies the menu, the texts and the pictures, and makes the list that Discover needs. For 360 games this takes about half a minute on a fast disk, and longer on a slow card. At the end it names what is missing, such as a game it does not know.
+
+Your games, saves, settings and playlists are never changed. To see what the tool would do without writing anything, add `--dry-run`.
+
+### 5. Play
+Eject the card, put it in the SummerCart64, and turn the console on.
+
+![The first screen with a few games](images/setup_files.png)
+
+`Left` and `Right` switch between the tabs. `A` opens a game, and `A` again starts it. `Start` opens the search and the settings. All buttons are in [Basic Controls](./11_menu_controls.md).
+
+### When you add games later
+Copy them to the card and run the tool again. It only adds what is new, so this takes a few seconds. It leaves alone what you changed: a text you wrote, a picture you replaced, or a playlist you deleted.
+
+### Without Python
+Copy everything in the folder `Without Python` to the card. You get the menu, the texts for all games, and the playlists that fill themselves. Box art, Discover and the search over the whole card need the tool.
+
+### More
+- **Your own box art:** `--pictures FOLDER` takes PNG files from a folder on your computer. They can have the names of your ROMs. See [Game Art Images](./19_gamepak_boxart.md).
+- **Your own texts:** put a text file in `menu/my-texts/NKTE`, where `NKTE` is the game code. It replaces the text of the package, and an empty file removes it. The names are `hook.txt`, `description.txt`, `notable.txt`, `trivia.txt`, `reception.txt`, `warnings.txt` and `metadata.ini`. Nothing but you writes to that folder.
+- **Many text files from an older setup:** files in `menu/metadata` win over the package. To use the new texts and leave the old files where they are, run `python library/text_pack.py FOLDER -o texts.pack --first` with a folder of texts, and copy the result to `menu/texts.pack`. To pack the old files themselves, give the `menu/metadata` of the card as the folder.
+- **Cheats:** download the folder `Config/Cheats` of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats) and add `--cheats FOLDER`. You get cheats for exactly your version of each game. Games that already have a cheat file keep it. Cheats need an Expansion Pak, see [Cheats](./13_datel_cheats.md).
+- **Prepare a folder first:** `--folder` sets up a folder on your computer that you copy to a card later.
+- **Games of other consoles** need an emulator on the card, see [Emulators](./18_emulators.md).
+- **64DD disks** need the IPL file of the drive, see [64DD](./17_64dd.md).
+- **Saves:** where they are and how to bring your old ones, see [Saves](./23_saves.md).
+
+### If something is wrong
+| What you see | What to do |
+| --- | --- |
+| "The card is formatted as NTFS" | Format it as exFAT. This deletes what is on it. |
+| "The card is write protected" | Move the small switch on the side of the card or its adapter. |
+| "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
+| Discover asks for a list of your games | Run the tool again with the card in the computer. |
+| The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |
+| The console shows no menu | `sc64menu.n64` must be at the top of the card and not in a folder. |
+
+### What is on the card afterwards
 ```plaintext
 SD:\
-│
-├── sc64menu.n64
-│
-│
-├── menu\
-│   │
-│   │
-│   ├── 64ddipl\
-│   │    ├── NDDE0.n64
-│   │    ├── NDDJ2.n64
-│   │    └── NDXJ0.n64
-│   │    
-│   └── emulators\
-│        ├── neon64bu.rom
-│        ├── sodium64.z64
-│        ├── gb.v64
-│        ├── gbc.v64
-│        ├── smsPlus64.z64
-│        └── Press-F.z64
-│
-├── (a rom).z64
-├── (a rom).n64
-├── (some folder with ROMs)\
-        │   └── (some folder with ROMs)\
-        |       └── (some supported ROM files)
-        │
-        ├── (some supported ROM files)
-        |
-        └── (some folder with 64DD disk images)\
-            └── (some 64DD disk images)
+├── sc64menu.n64            the menu
+├── (your folders)\
+│   ├── a game.z64
+│   └── saves\              made by the menu, next to your games
+├── Playlists\
+└── menu\
+    ├── texts.pack          the texts for all games
+    ├── metadata\           box art
+    ├── my-texts\           your own texts
+    ├── library.idx         the list for Discover and the search
+    ├── covers.pack         small covers for the grid
+    ├── emulators\          you add these
+    └── 64ddipl\            you add these
 ```
 
+### Make the package yourself
+1. Build the menu, see the [Developer Guide](./99_developer_guide.md). The result is `output/sc64menu.n64`.
+2. Run `python tools/setup/make_zip.py`. The result is `output/n64-menu.zip`.
 
-## Save Files
-All save files (whether `FlashRam`, `SRAM` or `EEPROM`) will be read from a `/saves` folder located **in the same directory as the ROM** 
-and they must share the same file name, but use the `.sav` extension. `.sav` files will be created and modified whenever a ROM file saves to 
-the "cartridge save memory".
+You can also skip the package and run `python tools/setup_card.py D:` right in the source folder.
 
-```plaintext
-├── (some folder with ROMs)\
-    ├── a_rom.z64
-    ├── b_rom_whatever.n64
-    └── saves\
-        ├── a_rom.sav
-        └── b_rom_whatever.sav
-```
-
-### Older saves
-Each time the menu starts a game, it keeps a copy of its save file if it changed, up to 8 for each game. To go back to one, open the game,
-press `R`, and choose **Older saves**. The save you have now is copied first, so you can undo it.
-
-This works for N64 games and for the emulators that save to the card. It does not cover 64DD disks, Controller Paks, or save states.
-With **Reset restarts the game** turned on, a reset makes no copy, because the menu does not run then.
-
-The copies are in `/menu/save_history`, one folder for each game, with names such as `007 2026-12-25 2001 K3F9ZQ.sav`: a number that
-goes up, the date and time, and a checksum. They are normal save files, so you can also copy one from a PC. The menu does not offer a renamed copy.
-A copy that you put back gets a new number, and keeps its date.
-
-- A game keeps its copies when you move it to another folder. When you rename it, it starts with none, and the old ones stay on the card.
-- Two files of the same game with the same name in different folders share their copies.
-- If a save has the wrong size or can't be read, the menu makes no copy of it. Putting an older save back then renames the bad file to `<name>.sav.bak`.
-- If power is lost while an older save is put back, the next start of the game finishes it. If the menu can't tell what the save should be,
-  it doesn't start the game the first time, so that you can choose one in **Older saves**. Start the game once before you rename its file, because the copies are not found after that.
-- If power is lost while a file is deleted from a FAT32 card, its short name can stay, such as `SUPERG~1.TMP`. Don't delete it, because it
-  can use the same place on the card as your save. Copy the `.sav` file to a PC, let the PC check the card for errors, and copy the file back.
-- If power is lost while a new save file is made on an exFAT card, the folder can be damaged. The menu then can't read all of it, and does not
-  start games whose save it can't find. Let a PC check the card for errors.
-
-### Transferring saves from an ED64
-If you are transferring a file from a different flashcart, such as the ED64, you must change the file extension to `sav`. 
-For example, a save file called `Glover (USA).eep` should have its extension changed to `Glover (USA).sav` to work with N64FlashcartMenu.
-
-You may also need to pad/trim the files to their original size:
-- For EEPROM 4Kbit games, remove the padding.
-- For others, use a tool such as [Ninjiteu's N64SaveConverter](https://github.com/Ninjiteu/N64SaveConverter).
-
-> [!CAUTION]
-> Saves created with certain emulator versions, or created for a different ROM version (as in revisions of the same game), or region (as in between NTSC and PAL versions of a same game) may be incompatible.
+### Another flashcart?
+This menu is only for the SummerCart64. For others, look at the [original project](https://github.com/Polprzewodnikowy/N64FlashcartMenu).

@@ -60,7 +60,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
     - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
     - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file. Games that are no longer on the card are not suggested.
-    - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
+    - Games in the playlists of the folders `Playlists`, `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
 
 10. **Searching**:
     - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found.
