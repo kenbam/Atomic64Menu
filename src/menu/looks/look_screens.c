@@ -145,11 +145,15 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
 
 /** Without the black bars that some of them have. */
 static surface_t crop_photo (const surface_t *image) {
-    static struct { void *buffer; uint32_t pixels; area_t area; } last;
-    const uint32_t *middle = UncachedAddr((uint8_t *)image->buffer + ((image->height / 2) * image->stride));
-    uint32_t pixels = middle[4] ^ (middle[9] * 31) ^ (middle[14] * 961);
+    static struct { void *buffer; int width, height; uint32_t pixels; area_t area; } last;
+    // The next picture is often at the same address.
+    uint32_t pixels = 0;
+    for (int i = 0; i < 64; i++) {
+        const uint16_t *line = UncachedAddr((uint8_t *)image->buffer + ((((i * 29) % 64) * image->height / 64) * image->stride));
+        pixels = (pixels * 31) + line[i * image->width / 64];
+    }
     area_t area = last.area;
-    if (last.buffer != image->buffer || last.pixels != pixels) {
+    if (last.buffer != image->buffer || last.width != image->width || last.height != image->height || last.pixels != pixels) {
         area = (area_t) { image->width, image->height, 0, 0 };
         for (int y = 0; y < image->height; y++) {
             const uint16_t *line = UncachedAddr((uint8_t *)image->buffer + (y * image->stride));
@@ -164,6 +168,8 @@ static surface_t crop_photo (const surface_t *image) {
             area = (area_t) { 0, 0, image->width, image->height };
         }
         last.buffer = image->buffer;
+        last.width = image->width;
+        last.height = image->height;
         last.pixels = pixels;
         last.area = area;
     }

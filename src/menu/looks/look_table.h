@@ -14,8 +14,8 @@
 
 #include "../look.h"
 
-/** @brief Text colors: 0 to STL_GRAY are for text on PANEL_PAGE and PANEL_DIALOG, STL_DARK is for text on something bright. */
-#define LOOK_COLORS_MAX     (16)
+/** @brief Text colors: 0 to STL_GRAY are for text on PANEL_PAGE and PANEL_DIALOG, STL_DARK is for text on something bright. STL_INK is not one of them. */
+#define LOOK_COLORS_MAX     (STL_INK)
 #define LOOK_IMAGES_MAX     (6)
 
 /** @brief A box: left, top, width, height */
@@ -98,7 +98,9 @@ typedef struct {
     void (*background) (look_screen_t screen);              /**< The whole screen. Rarely changes, so it can be expensive. */
     void (*panel) (area_t area, look_panel_t kind);         /**< Default: border and dialog_bg of the palette */
     void (*tab) (area_t area, bool selected);               /**< The selected one is drawn last and moves */
-    void (*row) (look_row_t *row);                          /**< Of a list of games */
+    /** Of a list of games. With row_ground it is kept as a picture, which is only made again when the text, game, bar, is_favorite, is_folder,
+        color or cover changes. So it may not depend on anything else, like the time. */
+    void (*row) (look_row_t *row);
     void (*selection) (area_t area, float speed);           /**< Bar of the selected row, also in pop-ups */
     void (*key) (area_t area, color_t color, bool round);   /**< A button of the controller. White text follows. */
     void (*button) (area_t area, bool selected);            /**< On the page of a game */

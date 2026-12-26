@@ -60,6 +60,7 @@ static bool in_3d = false;           // Loading is shown as a cartridge and a sl
 static component_boxart_t *boxart;
 static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
 static char *rom_filename = NULL;
+static bool is_favorite = false;
 static path_t *disk_path = NULL;    // Expansion disk that works with this game
 static int64_t rom_size;
 static int disks_seen;
@@ -632,6 +633,7 @@ static void toggle_favorite (menu_t *menu, void *arg) {
     } else {
         bookkeeping_favorite_remove(&menu->bookkeeping, favorite);
     }
+    is_favorite = favorite < 0;
     refresh_display_text_only(menu);
 }
 
@@ -898,14 +900,13 @@ static void refresh_manual_info(menu_t *menu);
 
 /* A look shows the page as buttons, with the text behind one of them. */
 static struct {
-    const char *text[4];
-    void (*action[4]) (menu_t *menu, void *arg);
-    void *arg[4];
+    const char *text[5];
+    void (*action[5]) (menu_t *menu, void *arg);
+    void *arg[5];
     int count;
     int selected;
 } buttons;
 static int library_game = -1;
-static bool is_favorite = false;
 static bool shows_text = false;
 
 static void add_button (const char *text, void (*action) (menu_t *menu, void *arg), void *arg) {
@@ -944,15 +945,15 @@ static void update_buttons (menu_t *menu) {
     view_load_rom_describe_start(start, sizeof(start), menu->load.rom_info.settings.mod[0], count_cheats(menu));
     buttons.count = 0;
     add_button(start, button_play, NULL);
-    if (disk_path) {
-        add_button("Play with 64DD disk", button_play_with_disk, NULL);
-    } else {
-        add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
-    }
+    add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
     if (library_game >= 0) {
         add_button("More like this", discover_open_similar, NULL);
     }
     add_button("About this game", button_show_text, NULL);
+    if (disk_path) {
+        // Last, so that no other button moves when it appears
+        add_button("Play with 64DD disk", button_play_with_disk, NULL);
+    }
     buttons.selected = buttons.selected < buttons.count ? buttons.selected : 0;
 }
 
@@ -1734,7 +1735,10 @@ static void draw_actions (menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message && !menu->load_pending.rom_file;
+    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message;
+#ifdef FEATURE_AUTOLOAD_ROM_ENABLED
+    with_buttons = with_buttons && !(menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled);
+#endif
     if (with_buttons) {
         look_begin_screen(LOOK_GAME);
     }

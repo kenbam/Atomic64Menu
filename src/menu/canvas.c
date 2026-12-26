@@ -15,7 +15,7 @@
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
-#define DEFERRED_MAX        (16)
+#define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
