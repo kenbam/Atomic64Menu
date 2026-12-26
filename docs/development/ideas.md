@@ -17,6 +17,7 @@
 - "Now Playing" mini-OSD for menu music.
 - Challenge mode + party mode launchers based on curated playlists.
 - Emulator experience upgrades:
+  - give two games with the same name on different consoles their own saves: [Two games that share one save](./shared_saves.md).
   - emulator details page should show which core will be used, expected save type, and whether a matching emulator binary exists in `/menu/emulators`.
   - add per-core compatibility / caveat notes (for example header stripping, save quirks, unsupported mappers/chips, likely performance issues).
   - surface emulator ROM metadata where cheap:
