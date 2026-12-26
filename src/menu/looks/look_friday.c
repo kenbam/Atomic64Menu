@@ -412,19 +412,42 @@ static void music (const char *name, float progress, float turn) {
     canvas_reset_clip();
 }
 
+typedef struct {
+    const char *text[2];
+    bool is_dark;
+} card_t;
+
+/** What the card on the empty part of the shelf says at this hour */
+static const card_t *find_card (void) {
+    static const card_t rewind = { { "Be kind,", "rewind" }, false }, friday = { { "It's Friday,", "stay late" }, true },
+        night = { { "Still up?", "So are we" }, true }, morning = { { "Early bird,", "first pick" }, false }, evening = { { "Pick one,", "take two" }, true };
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    if (!tm || tm->tm_year < 120) {
+        return &rewind;     // The clock isn't set.
+    }
+    int hour = tm->tm_hour;
+    return tm->tm_wday == 5 && hour >= 18 ? &friday : hour < 5 ? &night : hour < 10 ? &morning : hour >= 20 ? &evening : &rewind;
+}
+
 static void rest (area_t a) {
     if (a.y1 - a.y0 < 130) {
         return;
     }
+    // It never changes while somebody can see it.
+    static const card_t *card = NULL;
+    static uint32_t last_seen = 0;
+    uint32_t ticks = TICKS_READ();
+    if (!card || ticks - last_seen > (uint32_t)TICKS_FROM_MS(1000)) {
+        card = find_card();
+    }
+    last_seen = ticks;
     static const type_t type = LOOK_TYPE(BIG, RED_INK, .align = ALIGN_CENTER, .upper = true);
     int x = (a.x0 + a.x1) / 2, y = (a.y0 + a.y1) / 2;
-    time_t now = time(NULL);
-    struct tm *tm = localtime(&now);
-    bool is_friday = tm && tm->tm_wday == 5 && tm->tm_hour >= 18;
-    int color = is_friday ? STL_YELLOW : RED_INK;
-    draw_board((area_t) { x - 96, y - 40, x + 96, y + 40 }, is_friday ? blue : paper);
-    look_text(&type, color, x - 90, y - 6, 180, is_friday ? "It's Friday," : "Be kind,");
-    look_text(&type, color, x - 90, y + 26, 180, is_friday ? "stay late" : "rewind");
+    int color = card->is_dark ? STL_YELLOW : RED_INK;
+    draw_board((area_t) { x - 96, y - 40, x + 96, y + 40 }, card->is_dark ? blue : paper);
+    look_text(&type, color, x - 90, y - 6, 180, card->text[0]);
+    look_text(&type, color, x - 90, y + 26, 180, card->text[1]);
 }
 
 static void letter (char c) {
