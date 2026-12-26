@@ -1,0 +1,208 @@
+/**
+ * @file discover_shelves.c
+ * @brief Chooses the games for the Discover tab
+ * @ingroup menu
+ */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "discover_shelves.h"
+#include "library_index.h"
+
+#define CONTINUE_GAMES          (8)
+#define TONIGHT_GAMES           (4)
+#define MUCH_PLAYED_SECONDS     (30 * 60)
+#define FORGOTTEN_AFTER_SECONDS (60 * 24 * 60 * 60)
+
+static bool shelf_contains (const shelf_t *shelf, int game) {
+    for (int i = 0; shelf && i < shelf->count; i++) {
+        if (library_index_get(shelf->games[i])->best == library_index_get(game)->best) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void shelf_add (shelf_t *shelf, int game) {
+    if (shelf->count < SHELF_GAMES_MAX) {
+        shelf->games[shelf->count++] = game;
+    }
+}
+
+/** The check code is the last part of the ID, like NKTE-00-3E5055B62E92DA52. */
+static uint64_t get_check_code (const char *game_id) {
+    const char *code = strrchr(game_id, '-');
+    return code ? strtoull(code + 1, NULL, 16) : 0;
+}
+
+played_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_t *bookkeeping) {
+    played_t *played = calloc(library_index_count(), sizeof(*played));
+    if (!played) {
+        return NULL;
+    }
+    for (uint32_t i = 0; i < playtime->count; i++) {
+        const playtime_entry_t *entry = &playtime->entries[i];
+        int game = entry->path ? library_index_find(entry->path, get_check_code(entry->game_id)) : -1;
+        if (game < 0) {
+            continue;
+        }
+        played_t *total = &played[library_index_get(game)->best];
+        uint64_t seconds = total->seconds + entry->total_seconds;
+        total->seconds = seconds < UINT32_MAX ? seconds : UINT32_MAX;
+        if (entry->last_played > total->last_played) {
+            total->last_played = entry->last_played;
+            total->last_version = game;
+        }
+    }
+    for (int i = 0; i < FAVORITES_COUNT; i++) {
+        const bookkeeping_item_t *item = &bookkeeping->favorite_items[i];
+        if (item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(item->primary_path)) {
+            int game = library_index_find(path_get(item->primary_path), get_check_code(item->game_id));
+            if (game >= 0) {
+                played[library_index_get(game)->best].favorite = true;
+            }
+        }
+    }
+    return played;
+}
+
+shelf_t discover_continue (const played_t *played) {
+    shelf_t shelf = {0};
+    while (shelf.count < CONTINUE_GAMES) {
+        int next = -1;
+        for (int i = 0; i < library_index_count(); i++) {
+            // The last game always counts, the others only if they were more than a try.
+            if (played[i].last_played > 0 && (played[i].seconds >= DISCOVER_PLAYED_SECONDS || shelf.count == 0)
+                && (next < 0 || played[i].last_played > played[next].last_played) && !shelf_contains(&shelf, i)) {
+                next = i;
+            }
+        }
+        if (next < 0) {
+            break;
+        }
+        shelf_add(&shelf, played[next].last_version);
+    }
+    return shelf;
+}
+
+static uint32_t next_random (uint32_t *state) {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    return *state;
+}
+
+/** Fill the shelf with random games out of those with a weight. Clears the weights of the games it took. */
+static void shelf_add_random (shelf_t *shelf, uint8_t *weights, int games, uint32_t seed, bool different) {
+    uint32_t state = (seed * 2654435761u) | 1;
+    while (shelf->count < games) {
+        uint32_t total = 0;
+        for (int i = 0; i < library_index_count(); i++) {
+            total += weights[i];
+        }
+        if (total == 0) {
+            break;
+        }
+        uint32_t position = next_random(&state) % total;
+        int game = 0;
+        while (position >= weights[game]) {
+            position -= weights[game++];
+        }
+        weights[game] = 0;
+        shelf_add(shelf, game);
+        for (int i = 0; different && i < library_index_count(); i++) {
+            if (library_index_get(i)->genres == library_index_get(game)->genres) {
+                weights[i] = 0;
+            }
+        }
+    }
+}
+
+shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *skip, const shelf_t *skip_too) {
+    shelf_t shelf = {0};
+    uint8_t *weights = calloc(library_index_count(), 1);
+    if (!weights) {
+        return shelf;
+    }
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        if (game->best == i && game->players_min <= players && game->players_max >= players
+            && !shelf_contains(skip, i) && !shelf_contains(skip_too, i)) {
+            weights[i] = game->suggest;
+        }
+    }
+    shelf_add_random(&shelf, weights, TONIGHT_GAMES, seed, true);
+    free(weights);
+    return shelf;
+}
+
+shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *skip) {
+    shelf_t shelf = {0};
+    uint8_t *weights = calloc(library_index_count(), 1);
+    if (!weights) {
+        return shelf;
+    }
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        if (game->best == i && played[i].seconds < DISCOVER_PLAYED_SECONDS && !shelf_contains(skip, i)) {
+            weights[i] = game->suggest;
+        }
+    }
+    shelf_add_random(&shelf, weights, SHELF_GAMES_MAX, seed, false);
+    free(weights);
+    return shelf;
+}
+
+shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip) {
+    shelf_t shelf = {0};
+    while (shelf.count < SHELF_GAMES_MAX) {
+        int next = -1;
+        for (int i = 0; i < library_index_count(); i++) {
+            const played_t *game = &played[i];
+            // The clock may not be set, then nothing is long ago.
+            if ((game->favorite || game->seconds >= MUCH_PLAYED_SECONDS) && now > game->last_played + FORGOTTEN_AFTER_SECONDS
+                && (next < 0 || game->favorite > played[next].favorite
+                    || (game->favorite == played[next].favorite && game->seconds > played[next].seconds))
+                && !shelf_contains(&shelf, i) && !shelf_contains(skip, i)) {
+                next = i;
+            }
+        }
+        if (next < 0) {
+            break;
+        }
+        shelf_add(&shelf, played[next].last_played ? played[next].last_version : next);
+    }
+    return shelf;
+}
+
+shelf_t discover_similar (int game) {
+    shelf_t shelf = {0};
+    const library_game_t *info = library_index_get(game);
+    for (int i = 0; i < LIBRARY_SIMILAR && info->similar[i] != LIBRARY_NO_GAME; i++) {
+        shelf_add(&shelf, info->similar[i]);
+    }
+    return shelf;
+}
+
+shelf_t discover_same_developer (int game, const shelf_t *skip) {
+    shelf_t shelf = {0};
+    const library_game_t *info = library_index_get(game);
+    while (library_index_text(info->developer)[0] && shelf.count < SHELF_GAMES_MAX) {
+        int next = -1;
+        for (int i = 0; i < library_index_count(); i++) {
+            const library_game_t *other = library_index_get(i);
+            // The well-known ones first.
+            if (other->developer == info->developer && other->best == i && i != info->best
+                && (next < 0 || other->suggest > library_index_get(next)->suggest)
+                && !shelf_contains(&shelf, i) && !shelf_contains(skip, i)) {
+                next = i;
+            }
+        }
+        if (next < 0) {
+            break;
+        }
+        shelf_add(&shelf, next);
+    }
+    return shelf;
+}
