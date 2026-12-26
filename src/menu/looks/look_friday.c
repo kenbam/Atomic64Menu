@@ -317,6 +317,11 @@ static void draw_folder (const look_art_t *a) {
     look_rect(look_area(x, y, a->w, h), blue);
     look_rect(look_area(x + (a->w * 0.46f), y - 5, a->w * 0.46f, 20), paper);
     look_rect(look_area(x, y + 14, a->w, h - 14), look_mix(blue, white, 0.14f));
+    static const type_t name = LOOK_TYPE(LABEL, STL_DARK, .align = ALIGN_CENTER, .spacing = -4), inside = LOOK_TYPE(LABEL, RED_INK, .align = ALIGN_CENTER);
+    area_t label = look_area(x + 14, y + 26, a->w - 28, h - 38);
+    look_rect(label, paper);
+    look_text_block(&name, STL_DARK, label.x0 + 2, label.y0 + 1, label.x1 - label.x0 - 4, 48, a->name);
+    look_text(&inside, RED_INK, label.x0 + 4, label.y1 - 5, label.x1 - label.x0 - 8, a->inside);
 }
 
 static void art (const look_art_t *a, look_screen_t screen) {

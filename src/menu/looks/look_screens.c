@@ -80,10 +80,11 @@ static struct {
     char path[256];
     bool is_wanted, is_known;
     int count, best[LOOK_PILE];
+    int items;              // Files and folders, -1 if not known
     int library;            // The number of games in the library when it was counted
 } folder;
 
-void look_set_folder (const char *directory, const char *name) {
+void look_set_folder (const char *directory, const char *name, int count) {
     const char *start = strchr(directory, ':');
     start = start ? start + 1 : directory;
     start += *start == '/';
@@ -97,6 +98,7 @@ void look_set_folder (const char *directory, const char *name) {
         strcpy(folder.path, path);
         folder.is_known = false;
     }
+    folder.items = count;
     folder.is_wanted = true;
 }
 
@@ -126,6 +128,17 @@ static void look_into_folder (void) {
     folder.library = library_index_count();
 }
 
+/** What is in the folder: "12 games", or empty while it isn't known */
+static const char *describe_folder (void) {
+    static char text[24];
+    int count = folder.is_known && folder.count > 0 ? folder.count : folder.items;
+    if (!folder.is_known || count < 0) {
+        return "";
+    }
+    snprintf(text, sizeof(text), count == 0 ? "Empty" : "%d %s%s", count, folder.count > 0 ? "game" : "item", count == 1 ? "" : "s");
+    return text;
+}
+
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
         return;
@@ -133,7 +146,7 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     cover = cover ? cover : look_cover(game);
     float width = art_width(place, cover);
     look_art_t it = {
-        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder,
+        .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
         .x = place->x, .y = place->y, .w = width, .turn = turn.value, .kick = kick.value,
     };
     int pile = 0;
@@ -598,13 +611,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", about.detail, "",
             about.has_hook ? library_index_text(info->hook) : "");
     } else if (has_about) {
-        char inside[32] = "";
-        if (is_menu) {
-            snprintf(inside, sizeof(inside), "%s", look->menu_folder ? look->menu_folder : "Files of this menu");
-        } else if (folder.is_known && folder.count > 0) {
-            snprintf(inside, sizeof(inside), "%d game%s", folder.count, folder.count == 1 ? "" : "s");
-        }
-        draw_about(&look->list_about, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
+        const char *inside = !is_menu ? describe_folder() : look->menu_folder ? look->menu_folder : "Files of this menu";
+        draw_about(&about_box, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
     }
     if (look->rest && count * height < list->h) {
         look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));

@@ -2677,7 +2677,9 @@ static void draw (menu_t *menu, surface_t *d) {
     if (!browser_search_is_active() && !browser_grid_is_enabled(menu)) {
         look_begin_screen(LOOK_LIST);
         if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
-            look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name);
+            char *path = browser_entry_path(menu, menu->browser.selected);
+            look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name, path ? folder_list_get_count(path) : -1);
+            free(path);
         }
     }
     ui_components_background_draw();

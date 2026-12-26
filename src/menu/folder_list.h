@@ -32,6 +32,9 @@ bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t
  */
 bool folder_list_read (const char *path, const settings_t *settings, entry_t **list, int32_t *count);
 
+/** @brief How many files a folder had when it was read last. -1 if that was too long ago, or never. */
+int32_t folder_list_get_count (const char *path);
+
 /** @brief Drop what was prepared. Call it when files on the card may have changed. */
 void folder_list_forget (void);
 
