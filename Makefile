@@ -95,6 +95,7 @@ SRCS = \
 	menu/looks/look_text.c \
 	menu/manual_pages.c \
 	menu/menu.c \
+	menu/menu_files.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
 	menu/browser_history.c \

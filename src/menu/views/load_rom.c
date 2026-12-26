@@ -1884,7 +1884,7 @@ static void load (menu_t *menu) {
     in_3d = launch_scene_start(menu, art_area);
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
-        launch_scene_end();
+        launch_scene_end(false);
         load_failure_show(pak_error_text(pak_err), true);
         return;
     }
@@ -1894,7 +1894,7 @@ static void load (menu_t *menu) {
     err = cart_load_n64_rom_and_save(menu, draw_progress);
 
     if (err != CART_LOAD_OK) {
-        launch_scene_end();
+        launch_scene_end(false);
         menu->flashcart_err = FLASHCART_OK;
         load_failure_show_cart_error(err);
         return;
@@ -1969,7 +1969,7 @@ static void deinit (menu_t *menu) {
     clip_player_close();
     rom_preload_cancel();
     game_viewer_close();
-    launch_scene_end();
+    launch_scene_end(menu->next_mode == MENU_MODE_BOOT);
     path_free(disk_path);
     disk_path = NULL;
     details_scroll = details_scroll_target = 0;

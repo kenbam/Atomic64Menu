@@ -23,6 +23,7 @@
 #define SLIDE_WAIT      (0.8f)
 #define SLIDE_SPEED     (40.0f)
 #define SLIDE_END       (1.0f)
+#define BUTTONS_MAX     (5)
 #define BUTTONS_HEIGHT  (130)
 
 static spring_t scroll, bar, turn, lift, kick;
@@ -651,7 +652,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
     draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
 
     const box_t *b = &look->buttons;
-    int step = game->button_count ? MIN(b->h, BUTTONS_HEIGHT / game->button_count) : 0;
+    int step = MIN(b->h, BUTTONS_HEIGHT / BUTTONS_MAX);     // One can appear while the page is open
     for (int i = 0; i < game->button_count; i++) {
         bool on = i == game->button_selected;
         area_t area = look_area(b->x, b->y + (i * step), b->w, step - 5);

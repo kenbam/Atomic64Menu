@@ -9,6 +9,7 @@
 
 #include <libdragon.h>
 
+#include "menu_files.h"
 #include "native_image.h"
 #include "path.h"
 #include "png_decoder.h"
@@ -155,7 +156,7 @@ static bool set_logo(surface_t *image) {
 }
 
 static void load_builtin_logo(void) {
-    set_logo(native_image_load_rgba16_file(BUILTIN_LOGO, LOGO_SIZE_MAX, LOGO_SIZE_MAX));
+    set_logo(!menu_files_are_there() ? NULL : native_image_load_rgba16_file(BUILTIN_LOGO, LOGO_SIZE_MAX, LOGO_SIZE_MAX));
 }
 
 static void logo_callback(png_err_t err, surface_t *image, void *data) {

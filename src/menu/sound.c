@@ -16,6 +16,7 @@
 
 #include <libdragon.h>
 
+#include "menu_files.h"
 #include "mp3_player.h"
 #include "sound.h"
 
@@ -139,7 +140,7 @@ static void fill_buffer (short *out, size_t samples) {
 
 /** Load a mono 16-bit WAV file, without the silence around the sound. */
 static void sfx_load (sfx_t *sfx, const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = menu_files_are_there() ? fopen(path, "rb") : NULL;
     if (!f) {
         return;
     }
