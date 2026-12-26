@@ -54,6 +54,7 @@
 #define PLAYLIST_MAX_BYTES      (4 * 1024 * 1024)
 #define PLAYLIST_MAX_LINE       (1200)
 #define PLAYLIST_READ_BUFFER    (32 * 1024)
+#define GAME_DIRECTIVE          "#SC64_GAME="    // A game by its code, wherever it is on the card
 #define PLAYLIST_NO_MEMORY      "There is not enough memory for this playlist.\n\nMake it shorter."
 #define MEMORY_RESERVE          (64 * 1024)     // For drawing, music and the page of a game
 #define MEMORY_CHECK_ENTRIES    (64)
@@ -487,6 +488,7 @@ static bool get_game_path(menu_t *menu, int index, char *out, size_t size) {
 static browser_screen_t browser_get_screen (menu_t *menu) {
     return (browser_screen_t) {
         .list = menu->browser.list,
+        .names = menu->browser.names,
         .entries = menu->browser.entries,
         .selected = menu->browser.selected,
         .sort_mode = menu->browser.sort_mode,
@@ -511,6 +513,7 @@ static void browser_list_reset (menu_t *menu) {
     menu->browser.playlist = false;
 
     menu->browser.list = NULL;
+    menu->browser.names = NULL;
     menu->browser.entries = 0;
     menu->browser.entry = NULL;
     menu->browser.selected = -1;
@@ -543,6 +546,7 @@ static bool browser_list_restore (menu_t *menu) {
     }
     browser_list_free(menu);
     menu->browser.list = screen.list;
+    menu->browser.names = screen.names;
     menu->browser.entries = screen.entries;
     menu->browser.selected = screen.selected;
     menu->browser.entry = &screen.list[screen.selected];
@@ -593,7 +597,7 @@ static bool load_archive (menu_t *menu) {
             return true;
         }
 
-        entry->name = strdup(info.m_filename);
+        entry->name = name_blocks_add(&menu->browser.names, info.m_filename);
         if (!entry->name) {
             browser_list_free(menu);
             return true;
@@ -1098,15 +1102,13 @@ static bool browser_has_memory(int entries, int more_entries) {
 
 /** Append a ROM to the list. Takes ownership of path, also on failure. */
 static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
-    char *name = (path && browser_has_memory(menu->browser.entries, 0)) ? strdup(file_basename(path)) : NULL;
-    if (!name || !browser_reserve_entry_capacity(menu, capacity, 1)) {
-        free(name);
+    if (!path || !browser_has_memory(menu->browser.entries, 0) || !browser_reserve_entry_capacity(menu, capacity, 1)) {
         free(path);
         return false;
     }
 
     menu->browser.list[menu->browser.entries] = (entry_t) {
-        .name = name,
+        .name = file_basename(path),
         .path = path,
         .type = ENTRY_TYPE_ROM,
         .size = -1,
@@ -1132,14 +1134,12 @@ static bool playlist_prepend_text_entry(menu_t *menu, const char *entry_path, in
     menu->browser.entries++;
     entry_t *entry = &menu->browser.list[0];
     memset(entry, 0, sizeof(*entry));
-    entry->name = strdup(file_basename((char *)entry_path));
     entry->path = strdup(entry_path);
+    entry->name = entry->path ? file_basename(entry->path) : NULL;
     entry->type = ENTRY_TYPE_TEXT;
     entry->size = -1;
 
-    if (!entry->name || !entry->path) {
-        free(entry->name);
-        free(entry->path);
+    if (!entry->path) {
         if (menu->browser.entries > 1) {
             memmove(&menu->browser.list[0], &menu->browser.list[1], (size_t)(menu->browser.entries - 1) * sizeof(entry_t));
         }
@@ -1238,14 +1238,45 @@ static bool smart_scan_enter_dir(void) {
     return result == FR_OK || result == FR_NO_PATH || result == FR_NO_FILE || result == FR_INVALID_NAME;
 }
 
-/** Check the ROM at the current path. Returns false when out of memory. */
-static bool smart_scan_check_rom(void) {
+/** What the list of games knows is enough for most playlists, so that no ROM has to be read. */
+static bool smart_scan_ask_library(void) {
+    const smart_playlist_query_t *query = &smart_scan->query;
+    if (query->modes_contains[0] || query->description_contains[0] || query->filter_age) {
+        return false;
+    }
+    int index = library_index_find(path_get(smart_scan->path), 0);
+    const library_facts_t *facts = index >= 0 ? library_index_get_facts(index) : NULL;
+    if (!facts) {
+        return false;
+    }
+    const library_game_t *game = library_index_get(index);
+    rom_info_t *rom_info = &smart_scan->rom_info;
+    #define COPY(field, text) strlcpy(rom_info->metadata.field, library_index_text(text), sizeof(rom_info->metadata.field))
+    COPY(name, game->title);
+    COPY(author, facts->publisher);
+    COPY(developer, facts->flags & LIBRARY_DEVELOPER_UNKNOWN ? 0 : game->developer);
+    COPY(genre, facts->genres);
+    COPY(series, facts->series);
+    #undef COPY
+    rom_info->metadata.release_year = game->year ? game->year : -1;
+    rom_info->metadata.players_min = game->players_max ? game->players_min : -1;
+    rom_info->metadata.players_max = game->players_max ? game->players_max : -1;
+    memcpy(rom_info->game_code, game->game_code, sizeof(game->game_code));
+    return true;
+}
+
+static bool smart_scan_read_rom(void) {
     rom_load_options_t options = {
         .include_config = false,
         .include_long_description = smart_playlist_query_needs_long_description(&smart_scan->query),
     };
     memset(&smart_scan->rom_info, 0, sizeof(smart_scan->rom_info));
-    if (rom_config_load_ex(smart_scan->path, &smart_scan->rom_info, &options) != ROM_OK ||
+    return rom_config_load_ex(smart_scan->path, &smart_scan->rom_info, &options) == ROM_OK;
+}
+
+/** Check the ROM at the current path. Returns false when out of memory. */
+static bool smart_scan_check_rom(void) {
+    if (!(smart_scan_ask_library() || smart_scan_read_rom()) ||
         !smart_playlist_matches(&smart_scan->query, &smart_scan->rom_info) ||
         smart_scan->count >= FOLDER_ENTRIES_MAX) {
         return true;
@@ -1770,11 +1801,13 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
         bool has_mark = first_line && strncmp(buffer, "\xEF\xBB\xBF", 3) == 0;
         first_line = false;
         char *line = trim_line(buffer + (has_mark ? 3 : 0));
-        if (line[0] == '#') {
+        bool is_code = strncasecmp(line, GAME_DIRECTIVE, strlen(GAME_DIRECTIVE)) == 0;
+        if (line[0] == '#' && !is_code) {
             playlist_parse_directive(menu, playlist_dir, line, &playlist->props, &playlist->query);
             continue;
         }
-        if (!file_has_extensions(line, n64_rom_extensions)) {
+        int game = is_code ? library_index_find_code(line + strlen(GAME_DIRECTIVE)) : -1;
+        if (is_code ? game < 0 : !file_has_extensions(line, n64_rom_extensions)) {
             continue;
         }
 
@@ -1787,7 +1820,8 @@ static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist)
             error = PLAYLIST_NO_MEMORY;
             break;
         }
-        char *path = playlist_resolve_path(menu, playlist_dir, line);
+        char *path = is_code ? path_resolve(menu->storage_prefix, menu->storage_prefix, library_index_text(library_index_get(game)->path))
+            : playlist_resolve_path(menu, playlist_dir, line);
         if (!path) {
             continue;
         }
@@ -1928,7 +1962,6 @@ static void keep_folders (menu_t *menu) {
         if (entry->type == ENTRY_TYPE_DIR) {
             menu->browser.list[kept++] = *entry;
         } else {
-            free(entry->name);
             free(entry->path);
         }
     }
@@ -1940,7 +1973,7 @@ static bool load_directory (menu_t *menu) {
     close_playlist(menu);
     browser_list_free(menu);
 
-    if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.entries)) {
+    if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.names, &menu->browser.entries)) {
         return true;
     }
     if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
@@ -2738,7 +2771,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_left) {
-        menu->next_mode = library_index_count() > 0 || library_index_is_loading() ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
+        menu->next_mode = MENU_MODE_DISCOVER;
         sound_play_effect(SFX_CURSOR);
     }
 }
@@ -2773,6 +2806,10 @@ static const char *get_empty_text (menu_t *menu) {
     if (browser_is_picker_root(menu)) {
         return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "There are no songs yet.\n\nCopy MP3 files to /menu/music on a PC."
             : "There are no pictures yet.\n\nCopy PNG files to /menu/screensavers on a PC.";
+    }
+    if (menu->browser.playlist) {
+        return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
+            : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
     }
     if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {
         return "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like.";

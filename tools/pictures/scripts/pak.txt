@@ -1,0 +1,9 @@
+wait 400
+press START 3 40
+press D 3 10
+press D 3 10
+press A 3 100
+pak 1 mine.pak
+wait 200
+shot pak
+quit

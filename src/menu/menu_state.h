@@ -16,6 +16,7 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
+#include "name_blocks.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -80,7 +81,7 @@ typedef enum {
 
 /** @brief File Entry Structure */
 typedef struct {
-    char *name;
+    char *name;             /**< In the names of the list, or a part of path */
     char *path;
     entry_type_t type;
     int64_t size;
@@ -164,6 +165,7 @@ typedef struct {
         mz_zip_archive zip;
         path_t *directory;
         entry_t *list;
+        name_block_t *names;
         int32_t entries;
         entry_t *entry;
         int32_t selected;

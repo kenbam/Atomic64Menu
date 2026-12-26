@@ -331,9 +331,6 @@ static void process(menu_t *menu) {
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.go_right && changes_tab) {
         menu->next_mode = right[tab];
-        if (menu->next_mode == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading()) {
-            menu->next_mode = MENU_MODE_BROWSER;
-        }
         sound_play_effect(SFX_CURSOR);
     } else if (menu->actions.settings) {
         start_menu_open(menu, game_count > 0);
