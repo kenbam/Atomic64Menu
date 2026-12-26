@@ -16,6 +16,7 @@
 
 #include <libdragon.h>
 
+#include "menu_files.h"
 #include "mp3_player.h"
 #include "sound.h"
 
@@ -58,6 +59,7 @@ static const char *sfx_files[SFX_COUNT] = {
 };
 
 static sfx_t sfx_bank[SFX_COUNT];
+static sfx_t sfx_other[SFX_COUNT];         // Used in place of the others, if they are there
 static sfx_voice_t sfx_voices[SFX_VOICES];
 static int sfx_next_voice = 0;
 static int16_t mix_buffer[OUTPUT_GRANULARITY * 2] __attribute__((aligned(16)));
@@ -138,7 +140,7 @@ static void fill_buffer (short *out, size_t samples) {
 
 /** Load a mono 16-bit WAV file, without the silence around the sound. */
 static void sfx_load (sfx_t *sfx, const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = menu_files_are_there() ? fopen(path, "rb") : NULL;
     if (!f) {
         return;
     }
@@ -181,6 +183,31 @@ static void sfx_load (sfx_t *sfx, const char *path) {
     memmove(pcm, pcm + first, sfx->count * sizeof(int16_t));
     int16_t *trimmed = realloc(pcm, sfx->count * sizeof(int16_t));
     sfx->samples = trimmed ? trimmed : pcm;
+}
+
+void sound_use_effects (const char *set) {
+    static const char *used_set = NULL;
+    if (!sound_initialized || set == used_set) {
+        return;
+    }
+    used_set = set;
+    for (int i = 0; i < SFX_COUNT; i++) {
+        disable_interrupts();
+        for (int j = 0; j < SFX_VOICES; j++) {
+            if (sfx_voices[j].sfx == &sfx_other[i]) {
+                sfx_voices[j].sfx = NULL;
+            }
+        }
+        int16_t *old = sfx_other[i].samples;
+        sfx_other[i] = (sfx_t) { 0 };
+        enable_interrupts();
+        free(old);
+        if (set) {
+            char path[48];
+            snprintf(path, sizeof(path), "rom:/%s_%s", set, sfx_files[i] + strlen("rom:/"));
+            sfx_load(&sfx_other[i], path);
+        }
+    }
 }
 
 /**
@@ -234,12 +261,13 @@ void sound_play_effect (sound_effect_t sfx) {
     if (!sfx_enabled || !sound_initialized || (unsigned)sfx >= SFX_COUNT || !sfx_bank[sfx].samples) {
         return;
     }
+    const sfx_t *sound = sfx_other[sfx].samples ? &sfx_other[sfx] : &sfx_bank[sfx];
 
     disable_interrupts();
     sfx_voice_t *voice = NULL;
     for (int i = 0; i < SFX_VOICES; i++) {
         // Repeating a sound restarts it, so holding a direction does not get louder.
-        if (sfx_voices[i].sfx == &sfx_bank[sfx]) {
+        if (sfx_voices[i].sfx == sound) {
             voice = &sfx_voices[i];
         }
     }
@@ -247,7 +275,7 @@ void sound_play_effect (sound_effect_t sfx) {
         voice = &sfx_voices[sfx_next_voice];
         sfx_next_voice = (sfx_next_voice + 1) % SFX_VOICES;
     }
-    voice->sfx = &sfx_bank[sfx];
+    voice->sfx = sound;
     voice->pos = 0;
     enable_interrupts();
 }

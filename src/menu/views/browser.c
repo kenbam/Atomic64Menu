@@ -21,6 +21,7 @@
 #include "../library_check.h"
 #include "../library_index.h"
 #include "../library_roll.h"
+#include "../look.h"
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
@@ -2671,11 +2672,22 @@ static void draw_letter (menu_t *menu, int top) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
+    if (!browser_search_is_active() && !browser_grid_is_enabled(menu) && menu->browser.entries > 0) {
+        look_begin_screen(LOOK_LIST);
+        if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
+            look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name);
+        }
+    }
     ui_components_background_draw();
 
     if (browser_picker_is_active(menu)) {
-        canvas_line(STL_YELLOW, ALIGN_LEFT, VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL, VISIBLE_AREA_Y0 + 1, VISIBLE_AREA_WIDTH / 2,
-            menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo", NULL);
+        static const char *title;
+        title = menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo";
+        if (look_is_active()) {
+            look_draw_tabs(&title, 1, 0);
+        } else {
+            canvas_line(STL_YELLOW, ALIGN_LEFT, VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL, VISIBLE_AREA_Y0 + 1, VISIBLE_AREA_WIDTH / 2, title, NULL);
+        }
     } else {
         ui_components_tabs_common_draw(0);
     }

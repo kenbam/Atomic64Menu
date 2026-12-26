@@ -135,6 +135,12 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Mark the selected row of a list, in the way of the look. */
+void ui_components_selected_row_draw(int x0, int y0, int x1, int y1);
+
+/** @brief The style of a text in the selected row, which is dark on the light bar of some looks. */
+menu_font_style_t ui_components_selected_row_style(menu_font_style_t style);
+
 /** @brief Get themed color of the bars in a list. */
 color_t ui_components_list_bar_color(bool selected);
 
@@ -349,6 +355,26 @@ bool ui_components_background_is_busy(void);
  */
 void ui_components_background_draw(void);
 
+/** @brief The colors of the shared parts */
+typedef struct {
+    color_t border;
+    color_t progress_done;
+    color_t progress_bg;
+    color_t scrollbar_bg;
+    color_t scrollbar_inactive;
+    color_t scrollbar_position;
+    color_t dialog_bg;
+    color_t file_list_highlight;
+    color_t context_menu_highlight;
+    color_t tab_inactive_border;
+    color_t tab_active_border;
+    color_t tab_inactive_bg;
+    color_t tab_active_bg;
+} ui_theme_palette_t;
+
+/** @brief Use other colors than those of a theme. */
+void ui_components_set_palette(const ui_theme_palette_t *palette);
+
 /** @brief One row of a list. The texts are drawn as they are, without styles. */
 typedef struct {
     char text[GAME_NAME_LENGTH];
@@ -357,6 +383,8 @@ typedef struct {
     char detail[16];                    /**< At the right edge */
     menu_font_style_t detail_style;
     float bar;                          /**< Width of a bar behind the text, 0 to 1 */
+    int game;                           /**< In the library, or -1. Only looks need it. */
+    bool is_folder;
 } list_row_t;
 
 /** @brief Fill a row. It is empty before, with the default styles. */
