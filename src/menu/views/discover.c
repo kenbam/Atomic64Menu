@@ -468,7 +468,7 @@ static bool process (menu_t *menu) {
             close_similar(menu);
         }
     } else if (home && menu->actions.settings) {
-        start_menu_open(menu);
+        start_menu_open(menu, false);
     } else if (!row) {
         return false;
     } else if (menu->actions.enter && selected_game() >= 0) {
@@ -667,11 +667,11 @@ static void draw (menu_t *menu, surface_t *display) {
 static void prepare_page (menu_t *menu) {
     int game = selected_game();
     if (game < 0 || library_index_get(game)->is_disk) {
-        view_load_rom_prepare_selected(menu, NULL);
+        view_load_rom_prepare_selected(menu, NULL, false);
         return;
     }
     path_t *path = get_path(menu, game);
-    view_load_rom_prepare_selected(menu, path_get(path));
+    view_load_rom_prepare_selected(menu, path_get(path), false);
     path_free(path);
 }
 
@@ -759,7 +759,7 @@ void view_discover_display (menu_t *menu, surface_t *display) {
     frame++;    // Before drawing, so that the covers on the screen count as the newest
     draw(menu, display);
     if (menu->next_mode != menu->mode) {
-        view_load_rom_prepare_selected(menu, NULL);
+        view_load_rom_prepare_selected(menu, NULL, false);
     } else if (!moved && menu_frame_has_time()) {
         bool checked = library_check_poll();
         drop_missing_games(menu);

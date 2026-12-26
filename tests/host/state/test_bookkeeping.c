@@ -3,6 +3,9 @@
 #include "host.h"
 #include "menu/bookkeeping.h"
 
+static uint64_t now_us;
+uint64_t get_ticks_us (void) { return now_us; }
+
 bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t out_len) {
     return false;
 }
@@ -34,6 +37,26 @@ int main (void) {
     path_free(disk);
     path_free(rom);
 
+    // A save that fails once is tried again.
+    char *list = read_file("history.ini");
+    remove("history.ini");
+    fill_card("history.ini");
+    bookkeeping_save(&books);
+    bookkeeping_poll(&books);
+    CHECK(access("history.ini", F_OK) != 0);
+    now_us += 4000000;
+    bookkeeping_poll(&books);
+    CHECK(file_is("history.ini", list) && !bookkeeping_take_failure());
+    // Or at once when a game starts. Without a failure this writes nothing.
+    remove("history.ini");
+    bookkeeping_save_again(&books);
+    CHECK(access("history.ini", F_OK) != 0);
+    fill_card("history.ini");
+    bookkeeping_save(&books);
+    bookkeeping_save_again(&books);
+    CHECK(file_is("history.ini", list));
+    free(list);
+
     // Power lost during the swap keeps the list.
     CHECK(rename("history.ini", "history.ini.tmp") == 0);
     bookkeeping_load(&books);
@@ -58,6 +81,16 @@ int main (void) {
     write_file("history.ini", "[favorite]\n0_primary_path=sd:/a.GB\n0_game_id=ABCD-00-0000000000000000\n0_type=1\n");
     bookkeeping_load(&books);
     CHECK(books.favorite_items[0].bookkeeping_type == BOOKKEEPING_TYPE_EMULATED && books.favorite_items[0].game_id[0] == '\0');
+
+    // The others move up, and it stays removed.
+    write_file("history.ini", "[history]\n0_primary_path=sd:/a.z64\n0_type=1\n1_primary_path=sd:/b.z64\n1_type=1\n2_primary_path=sd:/c.z64\n2_type=1\n");
+    bookkeeping_load(&books);
+    bookkeeping_history_remove(&books, 1);
+    bookkeeping_history_remove(&books, 5);
+    bookkeeping_load(&books);
+    CHECK(strcmp(path_get(books.history_items[0].primary_path), "sd:/a.z64") == 0);
+    CHECK(strcmp(path_get(books.history_items[1].primary_path), "sd:/c.z64") == 0);
+    CHECK(books.history_items[2].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY);
 
     free_list(books.history_items, HISTORY_COUNT);
     free_list(books.favorite_items, FAVORITES_COUNT);

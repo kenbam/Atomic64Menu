@@ -61,8 +61,8 @@ typedef struct {
     /** @brief Show saves folder in file browser */ 
     bool show_saves_folder;
 
-    /** @brief Show games as covers in the browser */
-    bool grid_view;
+    /** @brief List or covers, see list_view.h */
+    int list_view;
 
     /** @brief Browser sort mode (0=custom, 1=A-Z, 2=Z-A) */
     int browser_sort_mode;
@@ -152,12 +152,19 @@ typedef struct {
 void settings_init (char *path);
 /** @brief The settings to load */
 void settings_load (settings_t *settings);
+
+/** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
+bool settings_is_unreadable (void);
 /** @brief The settings to save */
 void settings_save (settings_t *settings);
 /** @brief Save a second after the last change or button, 5 seconds after the change at the latest. A scrolling list stops for about 100 ms. */
 void settings_save_soon (void);
 /** @brief Change a text. Without memory it stays as it was. */
 void settings_set_string (char **setting, const char *value);
+/** @brief Try a failed save again now. For the start of a game. */
+void settings_save_again (settings_t *settings);
+/** @brief Whether a change could not be saved, also not later. True once until a save works again. */
+bool settings_take_failure (void);
 /** @brief Do the save that settings_save_soon asked for when it is time: later while `busy`, right away if `now` is set */
 void settings_poll (settings_t *settings, bool busy, bool now);
 /** @brief Give all settings their defaults and save them. menu_apply_settings() makes them visible. */

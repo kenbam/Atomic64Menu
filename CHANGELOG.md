@@ -15,16 +15,21 @@ built from latest commit on main branch.
 	- On the SummerCart64, a game is already loaded while its page is open. Covers, pictures, previews and pages of manuals are read while the menu goes on.
 
 - **Sound**
+	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
 	- Music keeps playing through slow SD access, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
 - **Finding games**
 	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
-	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first. The grid works in every folder and takes its covers from one file.
+	- The search covers all games and their titles. It skips letters that lead nowhere, and shows the games you play first.
+	- `Z` switches between a list and a grid of covers, in Files, History, Favorites and Playtime. Your choice now wins over what a playlist asks for. This replaces `Z` and `C-Left`. It works without an Expansion Pak too, with coarser covers.
 	- "Tonight" counts the controllers, and games that are no longer on the card are not suggested.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator, and the bottom line says how long you played.
 	- Games for emulators are in the history and have a playtime. They also start from the favorites. An older menu drops them from the favorites and the history.
+	- The page of a game for an emulator shows a cover, and `R` adds the game to the favorites.
+	- Games that are no longer on the card are gray in the history, the favorites and the playtime. `A` offers to remove them.
+	- "Start in folder" is chosen from the folders of the card.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
@@ -36,14 +41,20 @@ built from latest commit on main branch.
 	- Errors say what happened and what to do.
 	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
+	- `L` on the page of a game opens its manual. `A` reads it page by page, as wide as the screen. The music goes on, pages turn without waiting, and it works without an Expansion Pak.
+	- A manual is one small file. `tools/manuals/make_manuals.py` makes it from a PDF, a CBZ or a folder of pictures, and finds the game by the name.
 	- A manual opens on the page where it was closed.
 
 - **Cheats, mods and 64DD**
 	- Cheats are chosen from a list and the game starts from there. The cheat engine is new and supports games with a 6101 CIC.
 	- The cheats people want most are at the top of the list, and the game page says what A starts.
+	- `tools/cheats` makes cheat files with codes for the exact version of each ROM, so there is no "Code 1" and "Code 2" to try.
 	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
 	- An `.ips` file next to its game can be used from the menu.
 	- After a read error the game can be tried again right away.
+	- If the SD card is missing or stops working, the menu says so and what to do, and goes on by itself if the card only stopped for a moment. After taking the card out, turn the N64 off and on.
+	- A change that can't be saved is tried again, and the menu says if it can't be saved at all.
+	- The menu says when settings, history or playtime can't be read and so aren't saved. The time of the last game is kept until they can.
 	- 64DD disks start without pairing them with a game by hand, and the start is about 0.3 seconds faster per disk.
 
 - **3D**

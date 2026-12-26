@@ -50,12 +50,24 @@ void bookkeeping_init(char *path);
  */
 void bookkeeping_load(bookkeeping_t *history);
 
+/** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
+bool bookkeeping_is_unreadable (void);
+
 /**
  * @brief Save ROM bookkeeping.
  * 
  * @param history Pointer to the bookkeeping structure to save.
  */
 void bookkeeping_save(bookkeeping_t *history);
+
+/** @brief Save again if that failed a moment ago. */
+void bookkeeping_poll(bookkeeping_t *history);
+
+/** @brief Try a failed save again now. For the start of a game. */
+void bookkeeping_save_again(bookkeeping_t *history);
+
+/** @brief Whether a change could not be saved, also not later. True once until a save works again. */
+bool bookkeeping_take_failure(void);
 
 /**
  * @brief Add a ROM to the history.
@@ -94,5 +106,8 @@ int bookkeeping_favorite_find(const bookkeeping_t *bookkeeping, const path_t *pr
  * @param selection The index of the favorite item to remove.
  */
 void bookkeeping_favorite_remove(bookkeeping_t *bookkeeping, int selection);
+
+/** @brief Remove a game from the history. `selection` is its index. */
+void bookkeeping_history_remove(bookkeeping_t *bookkeeping, int selection);
 
 #endif /* BOOKKEEPING_H__ */

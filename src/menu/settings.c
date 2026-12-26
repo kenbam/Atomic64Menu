@@ -1,5 +1,7 @@
 #include <libdragon.h>
 
+#include "list_view.h"
+#include "save_retry.h"
 #include "settings.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
@@ -20,7 +22,7 @@ static settings_t init = {
     .default_directory = "/",
     .use_saves_folder = true,
     .show_saves_folder = false,
-    .grid_view = false,
+    .list_view = LIST_VIEW_NOT_CHOSEN,
     .browser_sort_mode = 1,
     .browser_random_mode = 0,
     .look = 0,
@@ -66,11 +68,16 @@ void settings_init (char *path) {
 #define SAVE_LATEST_US  (5000000)
 
 static bool save_pending = false;
+static save_retry_t retry;
 static uint64_t first_change_us;
 static uint64_t last_change_us;
 
 /** The file is there but could not be read, so it must not be replaced with defaults. */
 static bool load_failed = false;
+
+bool settings_is_unreadable (void) {
+    return load_failed;
+}
 
 void settings_set_string (char **setting, const char *value) {
     char *copy = strdup(value);
@@ -98,7 +105,8 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
-    settings->grid_view = mini_get_bool(ini, "menu", "grid_view", init.grid_view);
+    // Older menus saved "grid_view", also if nobody chose it. Only the grid was surely chosen.
+    settings->list_view = mini_get_int(ini, "menu", "list_view", mini_get_bool(ini, "menu", "grid_view", false) ? LIST_VIEW_GRID : init.list_view);
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
     settings->look = mini_get_int(ini, "menu", "look", init.look);
@@ -192,7 +200,19 @@ void settings_poll (settings_t *settings, bool busy, bool now) {
     uint64_t time = get_ticks_us();
     if (save_pending && (now || time - last_change_us > SAVE_DELAY_US || time - first_change_us > SAVE_LATEST_US)) {
         settings_save(settings);
+    } else if (save_retry_is_due(&retry)) {
+        settings_save(settings);
     }
+}
+
+void settings_save_again (settings_t *settings) {
+    if (retry.pending) {
+        settings_save(settings);
+    }
+}
+
+bool settings_take_failure (void) {
+    return save_retry_take_failure(&retry);
 }
 
 void settings_save (settings_t *settings) {
@@ -213,7 +233,7 @@ void settings_save (settings_t *settings) {
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);
-    mini_set_bool(ini, "menu", "grid_view", settings->grid_view);
+    mini_set_int(ini, "menu", "list_view", settings->list_view);
     mini_set_int(ini, "menu", "browser_sort_mode", settings->browser_sort_mode);
     mini_set_int(ini, "menu", "browser_random_mode", settings->browser_random_mode);
     mini_set_int(ini, "menu", "look", settings->look);
@@ -250,7 +270,7 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu_beta_flag", "selected_row_shimmer_enabled", settings->selected_row_shimmer_enabled);
     // mini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
-    ini_save(ini);
+    save_retry_note(&retry, ini_save(ini));
 
     mini_free(ini);
 }

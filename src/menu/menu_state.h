@@ -16,7 +16,6 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "flashcart/flashcart.h"
-#include "image_bands.h"
 #include "path.h"
 #include "playtime.h"
 #include "rom_info.h"
@@ -102,6 +101,7 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
+    BROWSER_PICKER_START_FOLDER = 3,
 } browser_picker_t;
 
 typedef struct {
@@ -129,6 +129,8 @@ typedef struct {
 
     char *error_message;
     flashcart_err_t flashcart_err;
+    flashcart_err_t fault;              /**< Why the fault screen is shown */
+    bool fault_can_end;                 /**< The menu had started before, so it can go on */
 
     time_t current_time;
     bool after_game;                    /**< A game ran before this start of the menu */
@@ -151,7 +153,6 @@ typedef struct {
         bool options;
         bool settings;
         bool lz_context;
-        bool toggle_view;
         bool look;
     } actions;
 
@@ -193,22 +194,8 @@ typedef struct {
     } load_pending;
 
     struct {
-        path_t *directory;
-        path_t *pages_directory;
-        path_t *zoom_pages_directory;
+        path_t *path;           // A file, or the folder of an older manual
         menu_mode_t return_mode;
-        int32_t page_count;
-        int32_t current_page;
-        int32_t zoom_level;
-        int32_t max_zoom_level;
-        int32_t loaded_page;
-        int32_t load_count;
-        bool has_zoom_pages;
-        bool loaded_zoomed;
-        float pan_x;
-        float pan_y;
-        image_bands_t *image;
-        char title[ROM_METADATA_NAME_LENGTH];
     } manual;
 } menu_t;
 

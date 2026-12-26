@@ -2,7 +2,8 @@
 """make_cheat_files.py CARD DATABASE OUT [--checked FILE] [--report FILE]
 
 Writes a cheat file for every ROM of CARD that the cheat files of Project64 (DATABASE, its folder Config/Cheats) know by
-check code, so with codes for that version only. OUT gets the folders of the card. --checked is what check_in_game.py
+check code, so with codes for that version only. If there are few, and the old file next to the ROM has the same addresses,
+its other cheats are kept. OUT gets the folders of the card. --checked is what check_in_game.py
 found out: cheats to leave out, and cheats of the old files that belong to a ROM no database knows.
 """
 import argparse
@@ -12,6 +13,7 @@ import os
 
 import project64
 from cheat_codes import Cheat, problem, read_list, write_list
+from old_lists import new_ones, same_version
 
 ROMS = ('.z64', '.n64', '.v64')
 
@@ -85,7 +87,8 @@ def main():
         if check_code in known:
             source = known[check_code][0]
             cheats, _ = project64.convert(known[check_code][1])
-        cheats += [Cheat(c['name'], [tuple(code) for code in c['codes']]) for c in found.get('add', [])]
+        cheats += same_version(cheats, old)
+        cheats += new_ones(cheats, [Cheat(c['name'], [tuple(code) for code in c['codes']]) for c in found.get('add', [])])
         bad = {tuple(map(tuple, codes)) for codes in found.get('leave_out', [])}
         why['does not run in the game'] += sum(c.key() in bad for c in cheats)
         cheats = clean([c for c in cheats if c.key() not in bad], game_code, why)

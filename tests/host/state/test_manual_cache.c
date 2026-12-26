@@ -1,0 +1,143 @@
+#include <malloc.h>
+#include <sys/stat.h>
+
+#include "host.h"
+#include "libdragon.h"
+#include "menu/native_image.h"
+
+#define WIDTH   (480)
+#define HEIGHT  (400)
+#define SHEETS  (4)
+#define FRAMES  (400)
+
+/* Reads take some frames, and end when their file is closed, like on the console. */
+static struct { async_file_t *async; uint32_t size; uint8_t *out; int frames; } current;
+static bool is_card_there = true, has_expansion = true;
+static int opened, started, missing_sheet;
+
+#define LOOK_H__
+static bool look_make_room (void) { return false; }
+static void rspq_wait (void) {}
+static void *malloc_uncached_aligned (int align, size_t size) { return memalign(align, size); }
+static void free_uncached (void *data) { free(data); }
+#include "menu/manual_cache.c"
+
+bool is_memory_expanded (void) { return has_expansion; }
+size_t memory_left (void) { return 4 << 20; }
+
+void async_file_open (async_file_t *async, FILE *file, const char *path) { memset(async, 0, sizeof(*async)); async->file = file; }
+void async_file_cancel (async_file_t *async) { async->size = 0; if (current.async == async) { current.async = NULL; } }
+
+bool async_file_read (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
+    started++;
+    async->offset = offset;
+    async->size = size;
+    current.async = async;
+    current.out = out;
+    current.size = size;
+    current.frames = 3;
+    memset(out, 0, size);       // The sanitizer sees whether it fits
+    return true;
+}
+
+background_read_state_t async_file_poll (async_file_t *async) {
+    if (async->size == 0) {
+        return BACKGROUND_READ_IDLE;
+    }
+    if (--current.frames > 0) {
+        return BACKGROUND_READ_RUNNING;
+    }
+    if (!is_card_there) {
+        return BACKGROUND_READ_FAILED;
+    }
+    memset(current.out, 1, current.size);
+    return BACKGROUND_READ_DONE;
+}
+
+FILE *native_image_open_header (const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
+    int sheet = atoi(strrchr(path, '/') + 1) - 1;
+    opened++;
+    *width = *height = 0;
+    if (!is_card_there || sheet == missing_sheet) {
+        return NULL;
+    }
+    *width = WIDTH;
+    *height = HEIGHT;
+    FILE *file = fopen("/dev/null", "rb");
+    async_file_open(async, file, path);
+    return file;
+}
+
+/** Like the viewer: this sheet, and later the ones around it. */
+static manual_cache_state_t frames (int sheet, int count, bool *complete) {
+    manual_cache_state_t state = MANUAL_CACHE_OK;
+    *complete = false;
+    for (int i = 0; i < count && !*complete; i++) {
+        manual_cache_begin();
+        *complete = manual_cache_want(sheet, MANUAL_SHEET, 0, HEIGHT - 1, MANUAL_NEEDED);
+        // The viewer asks for the size of the others in the middle of a read.
+        for (int other = sheet - 1; other <= sheet + 1; other += 2) {
+            if (i > 0 && other >= 0 && other < SHEETS) {
+                manual_cache_want(other, MANUAL_SHEET, 0, HEIGHT - 1, MANUAL_LATER);
+            }
+        }
+        state = manual_cache_poll();
+        if (state != MANUAL_CACHE_OK) {
+            break;
+        }
+    }
+    return state;
+}
+
+static void open_old (void) {
+    char text[64];
+    snprintf(text, sizeof(text), "[manual]\npage_count=%d\n", SHEETS);
+    mkdir("old", 0777);
+    write_file("old/manifest.ini", text);
+    CHECK(manual_file_open("old"));
+}
+
+int main (void) {
+    bool complete;
+
+    // The size of the next sheet comes from its file, and that ends the read of this one. The last sheet can't be opened.
+    missing_sheet = SHEETS - 1;
+    open_old();
+    for (int sheet = 0; sheet < SHEETS - 1; sheet++) {
+        CHECK(frames(sheet, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
+        for (int band = 0; band * manual_cache_band_height(manual_file_get(sheet, MANUAL_SHEET)) < HEIGHT; band++) {
+            uint32_t serial;
+            uint8_t *data = manual_cache_get(sheet, MANUAL_SHEET, band, &serial);
+            CHECK(data && data[0] == 1);
+        }
+    }
+    int before = opened;
+    CHECK(!manual_file_get(SHEETS - 1, MANUAL_SHEET) && !manual_file_get(SHEETS - 1, MANUAL_SHEET) && opened - before <= 1);
+    missing_sheet = -1;
+    CHECK(!manual_file_get(SHEETS - 1, MANUAL_SHEET));
+    manual_cache_retry();
+    CHECK(manual_file_get(SHEETS - 1, MANUAL_SHEET));
+    manual_cache_clear();
+    manual_file_close();
+
+    // The card is pulled out, in the middle of a read too. The reader gets a message, and can try again.
+    for (int i = 1; i < 5; i++) {
+        open_old();
+        frames(0, i, &complete);
+        is_card_there = false;
+        CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_UNREADABLE && !complete);
+        before = opened + started;
+        CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_UNREADABLE && opened + started == before);
+        is_card_there = true;
+        manual_cache_retry();
+        CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
+        manual_cache_clear();
+        manual_file_close();
+    }
+
+    // The widest strip that a file may have fits in the small buffers.
+    has_expansion = false;
+    manual_picture_t widest = { .strip_lines = MANUAL_BLOCK, .strip_bytes = MANUAL_STRIP_BYTES_MAX };
+    CHECK(manual_cache_band_height(&widest) == MANUAL_BLOCK);
+    return 0;
+}

@@ -1,0 +1,258 @@
+/**
+ * @file manual_cache.c
+ * @brief Keeps the parts of a manual in memory that are on the screen or come next
+ * @ingroup menu
+ */
+
+#include <libdragon.h>
+
+#include "look.h"
+#include "manual_cache.h"
+#include "utils/memory.h"
+#include "utils/utils.h"
+
+#define BAND_BYTES          (64 * 1024)                         // The music waits for a read, so a larger one drops frames
+#define BAND_BYTES_4MB      (MANUAL_STRIP_BYTES_MAX)
+#define BUFFERS_MAX         (64)
+#define WANTS_MAX           (128)
+#define TRIES_MAX           (3)
+#define KEEP_FREE           (512 * 1024)
+#define KEEP_FREE_4MB       (128 * 1024)
+#define KEEP_FREE_NEEDED    (48 * 1024)
+#define FRAMES_IN_USE       (3)
+
+typedef struct {
+    int sheet, band;
+    manual_part_t part;
+} band_t;
+
+typedef struct {
+    uint8_t *data;
+    band_t key;
+    bool ready;
+    uint32_t serial;
+    uint32_t drawn;     // The last frame with it
+} buffer_t;
+
+static buffer_t buffers[BUFFERS_MAX];
+static int buffer_count;
+static int reading = -1;        // The buffer that is being filled
+
+static struct {
+    band_t key;
+    manual_want_t want;
+} wants[WANTS_MAX];
+static int want_count;
+
+static uint32_t frame = FRAMES_IN_USE;
+static uint32_t serials;
+static band_t failed;
+static int failures;
+
+static int band_bytes (void) {
+    return is_memory_expanded() ? BAND_BYTES : BAND_BYTES_4MB;
+}
+
+static bool is_same (const band_t *a, const band_t *b) {
+    return a->sheet == b->sheet && a->part == b->part && a->band == b->band;
+}
+
+/** An older manual has only one picture per sheet. */
+static band_t make_key (int sheet, manual_part_t part, int band) {
+    return (band_t) { .sheet = sheet, .part = manual_file_is_old() ? MANUAL_SHEET : part, .band = band };
+}
+
+static int find_buffer (const band_t *key) {
+    for (int i = 0; i < buffer_count; i++) {
+        if (is_same(&buffers[i].key, key)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int find_want (const band_t *key) {
+    for (int i = 0; i < want_count; i++) {
+        if (is_same(&wants[i].key, key)) {
+            return i;
+        }
+    }
+    return want_count;
+}
+
+static void cancel_reading (void) {
+    if (reading >= 0) {
+        manual_file_cancel();
+        buffers[reading].key.sheet = -1;
+        reading = -1;
+    }
+}
+
+void manual_cache_clear (void) {
+    cancel_reading();
+    rspq_wait();    // The last frame may still be drawing them
+    for (int i = 0; i < buffer_count; i++) {
+        free_uncached(buffers[i].data);
+    }
+    buffer_count = 0;
+    want_count = 0;
+    failures = 0;
+}
+
+int manual_cache_band_height (const manual_picture_t *picture) {
+    return MAX(1, band_bytes() / picture->strip_bytes) * picture->strip_lines;
+}
+
+static void fail (void) {
+    band_t key = buffers[reading].key;
+    failures = failures > 0 && is_same(&failed, &key) ? failures + 1 : 1;
+    failed = key;
+    cancel_reading();
+    manual_file_failed();
+}
+
+/** See whether the last read is done. */
+static void finish_reading (void) {
+    if (reading >= 0 && find_want(&buffers[reading].key) == want_count) {
+        cancel_reading();
+    }
+    if (reading >= 0) {
+        async_file_t *file = manual_file_use(buffers[reading].key.sheet);
+        background_read_state_t state = file ? async_file_poll(file) : BACKGROUND_READ_FAILED;
+        if (state == BACKGROUND_READ_RUNNING) {
+            return;
+        }
+        if (state == BACKGROUND_READ_IDLE) {
+            cancel_reading();       // The file of another sheet was opened, and that ended the read
+        } else if (state == BACKGROUND_READ_DONE) {
+            buffers[reading].ready = true;
+            buffers[reading].serial = ++serials;
+            reading = -1;
+        } else {
+            fail();
+        }
+    }
+}
+
+void manual_cache_begin (void) {
+    finish_reading();
+    frame++;
+    want_count = 0;
+}
+
+bool manual_cache_want (int sheet, manual_part_t part, int first_line, int last_line, manual_want_t want) {
+    const manual_picture_t *picture = manual_file_get(sheet, part);
+    if (!picture || picture->width == 0) {
+        return false;
+    }
+    int height = manual_cache_band_height(picture);
+    bool complete = true;
+    for (int band = MAX(first_line, 0) / height; band <= MIN(last_line, picture->height - 1) / height; band++) {
+        band_t key = make_key(sheet, part, band);
+        int buffer = find_buffer(&key);
+        complete = complete && buffer >= 0 && buffers[buffer].ready;
+        if (want_count < WANTS_MAX && find_want(&key) == want_count) {
+            wants[want_count].key = key;
+            wants[want_count++].want = want;
+        }
+    }
+    return complete;
+}
+
+static int add_buffer (bool needed) {
+    if (buffer_count == BUFFERS_MAX || memory_left() < (size_t)(band_bytes() + (needed ? KEEP_FREE_NEEDED : is_memory_expanded() ? KEEP_FREE : KEEP_FREE_4MB))) {
+        return -1;
+    }
+    uint8_t *data = malloc_uncached_aligned(16, band_bytes());
+    if (!data) {
+        return -1;
+    }
+    buffers[buffer_count] = (buffer_t) { .data = data, .key.sheet = -1 };
+    return buffer_count++;
+}
+
+/** The buffer with what is needed the least, and less than this. */
+static int find_least_wanted (int want) {
+    int found = -1, last = want;
+    for (int i = 0; i < buffer_count; i++) {
+        int order = find_want(&buffers[i].key);
+        if (order > last) {
+            last = order;
+            found = i;
+        }
+    }
+    // What is not wanted at all can always go, the rest only for something on the screen.
+    return last == want_count || wants[want].want == MANUAL_NEEDED ? found : -1;
+}
+
+static int get_buffer (int want) {
+    bool needed = wants[want].want == MANUAL_NEEDED;
+    int buffer = add_buffer(false);
+    if (buffer < 0) {
+        buffer = find_least_wanted(want);
+    }
+    if (buffer < 0 && needed) {
+        do {
+            buffer = add_buffer(true);
+        } while (buffer < 0 && look_make_room());
+    }
+    if (buffer >= 0 && frame - buffers[buffer].drawn < FRAMES_IN_USE) {
+        rspq_wait();
+    }
+    return buffer;
+}
+
+static bool start_reading (int buffer) {
+    const band_t *key = &buffers[buffer].key;
+    const manual_picture_t *picture = manual_file_get(key->sheet, key->part);
+    async_file_t *file = picture ? manual_file_use(key->sheet) : NULL;
+    if (!file) {
+        return false;
+    }
+    int size = manual_cache_band_height(picture) / picture->strip_lines * picture->strip_bytes;
+    int first = key->band * size;
+    // If the card is busy, polling starts the read.
+    async_file_read(file, picture->offset + first, buffers[buffer].data, MIN(size, picture->size - first));
+    return true;
+}
+
+manual_cache_state_t manual_cache_poll (void) {
+    finish_reading();
+    for (int i = 0; i < want_count && reading < 0; i++) {
+        bool needed = wants[i].want == MANUAL_NEEDED;
+        if (wants[i].want == MANUAL_KEEP || find_buffer(&wants[i].key) >= 0) {
+            continue;
+        }
+        if (failures >= TRIES_MAX && is_same(&failed, &wants[i].key)) {
+            return needed ? MANUAL_CACHE_UNREADABLE : MANUAL_CACHE_OK;
+        }
+        int buffer = get_buffer(i);
+        if (buffer < 0) {
+            return needed ? MANUAL_CACHE_NO_MEMORY : MANUAL_CACHE_OK;
+        }
+        buffers[buffer].key = wants[i].key;
+        buffers[buffer].ready = false;
+        reading = buffer;
+        if (!start_reading(buffer)) {
+            fail();
+            break;      // The same one again in the next frame
+        }
+    }
+    return MANUAL_CACHE_OK;
+}
+
+void manual_cache_retry (void) {
+    failures = 0;
+    manual_file_retry();
+}
+
+void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) {
+    band_t key = make_key(sheet, part, band);
+    int buffer = find_buffer(&key);
+    if (buffer < 0 || !buffers[buffer].ready) {
+        return NULL;
+    }
+    buffers[buffer].drawn = frame;
+    *serial = buffers[buffer].serial;
+    return buffers[buffer].data;
+}
