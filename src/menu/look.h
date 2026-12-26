@@ -38,6 +38,9 @@ bool look_is_active (void);
 /** @brief Call it after each frame: loads the covers that were missing in it. */
 void look_poll (menu_t *menu);
 
+/** @brief Whether the look still has to load a cover that was drawn in this frame. */
+bool look_covers_are_loading (void);
+
 /**
  * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
  *

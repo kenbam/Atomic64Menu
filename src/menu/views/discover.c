@@ -22,6 +22,7 @@
 #include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
 #include "views.h"
 
 #define ROWS_MAX        (4)
@@ -37,6 +38,8 @@
 
 #define COVER_SLOTS     (20)    // The visible ones, the next row, and the next covers in this row
 #define COVER_SLOTS_4MB (ROWS_VISIBLE * COLUMNS)
+#define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
+#define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs
 #define PAGES_MAX       (8)
 
 typedef enum {
@@ -79,6 +82,7 @@ static int missing_count = 0;       // When the rows were filled
 
 static slot_t slots[COVER_SLOTS];
 static uint32_t frame = 0;
+static bool load_failed = false;     // In this frame, so a cover on the screen may still come
 
 
 static path_t *get_path (menu_t *menu, int game) {
@@ -258,10 +262,44 @@ static slot_t *find_slot (int game) {
     return NULL;
 }
 
-/** Returns false if it read a cover. One per frame keeps the menu smooth on a slow card. */
-static bool load_cover (menu_t *menu, int game) {
+void view_discover_free_covers (void) {
+    for (int i = 0; i < COVER_SLOTS; i++) {
+        slot_free(&slots[i]);
+    }
+}
+
+/** Free something that is not on the screen. Its memory can be used in the next frame. Returns false if nothing is left. */
+static bool make_room (void) {
+    slot_t *oldest = NULL;
+    for (int i = 0; i < COVER_SLOTS; i++) {
+        if (slots[i].game >= 0 && slots[i].last_used != frame && (!oldest || slots[i].last_used < oldest->last_used)) {
+            oldest = &slots[i];
+        }
+    }
+    if (oldest) {
+        slot_free(oldest);
+        return true;
+    }
+    if (ui_components_boxart_forget_oldest()) {
+        return true;
+    }
+    // The page of the selected game, which isn't open
+    view_load_rom_free_prepared();
+    return false;
+}
+
+/** Returns false if it read a cover, or if it needs another frame. One per frame keeps the menu smooth on a slow card. */
+static bool load_cover (menu_t *menu, int game, bool visible) {
     if (find_slot(game)) {
         return true;
+    }
+    if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
+        if (!visible) {
+            return true;
+        }
+        if (make_room()) {
+            return false;
+        }
     }
     slot_t *slot = &slots[0];
     int count = is_memory_expanded() ? COVER_SLOTS : COVER_SLOTS_4MB;
@@ -276,8 +314,9 @@ static bool load_cover (menu_t *menu, int game) {
     slot->game = game;
     slot->last_used = frame;
     slot->cover = cover_pack_load(library_index_text(info->path));
-    if (!slot->cover && cover_pack_is_waiting()) {
-        slot->game = -1;
+    if (!slot->cover && !cover_pack_is_missing()) {
+        slot->game = -1;    // Try again
+        load_failed = true;
         return true;
     }
     if (!slot->cover && !info->is_disk) {
@@ -287,7 +326,7 @@ static bool load_cover (menu_t *menu, int game) {
 }
 
 /** Load a page of covers of a row. Returns false if one was read. */
-static bool load_covers (menu_t *menu, int row, int page_offset) {
+static bool load_covers (menu_t *menu, int row, int page_offset, bool visible) {
     const page_t *page = &pages[current_page];
     if (row >= page->count) {
         return true;
@@ -295,7 +334,7 @@ static bool load_covers (menu_t *menu, int row, int page_offset) {
     const row_t *r = &page->rows[row];
     int first = ((r->selected / COLUMNS) + page_offset) * COLUMNS;
     for (int i = first; i < first + COLUMNS && i < r->shelf.count; i++) {
-        if (!load_cover(menu, r->shelf.games[i])) {
+        if (!load_cover(menu, r->shelf.games[i], visible)) {
             return false;
         }
     }
@@ -308,14 +347,19 @@ static int first_visible_row (void) {
     return page->selected < last ? page->selected : last;
 }
 
-/** Returns true if nothing had to be read. */
+/** Returns true if all are there. */
 static bool prepare_covers (menu_t *menu) {
+    if (look_is_screen(LOOK_DISCOVER)) {
+        return !look_covers_are_loading();      // A look has its own covers
+    }
     int selected = pages[current_page].selected;
     int first = first_visible_row();
-    return load_covers(menu, selected, 0)
-        && load_covers(menu, first, 0)
-        && load_covers(menu, first + 1, 0)
-        && (!is_memory_expanded() || (load_covers(menu, first + 2, 0) && load_covers(menu, selected, 1)));
+    load_failed = false;
+    return load_covers(menu, selected, 0, true)
+        && load_covers(menu, first, 0, true)
+        && load_covers(menu, first + 1, 0, true)
+        && (!is_memory_expanded() || (load_covers(menu, first + 2, 0, false) && load_covers(menu, selected, 1, false)))
+        && !load_failed;
 }
 
 void discover_open_game (menu_t *menu, int game) {
@@ -704,9 +748,7 @@ void view_discover_deinit (menu_t *menu) {
         players_changed = false;
         settings_save_soon();
     }
-    for (int i = 0; i < COVER_SLOTS; i++) {
-        slot_free(&slots[i]);
-    }
+    view_discover_free_covers();
     free(played);
     played = NULL;
 }

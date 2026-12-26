@@ -299,6 +299,9 @@ void view_load_rom_stop_clip(void);
 /** @brief Drop what was prepared, and menu->load.rom_path with it. */
 void view_load_rom_forget(menu_t *menu);
 
+/** @brief Free a page that was prepared but isn't open. It is made again while the game is still selected. */
+void view_load_rom_free_prepared(void);
+
 /**
  * @brief Initialize the load disk view.
  *
@@ -453,6 +456,9 @@ void view_discover_deinit(menu_t *menu);
 
 /** @brief False if there was not enough memory for it. */
 bool view_discover_is_open(void);
+
+/** @brief Free the covers of Discover. The next frame loads them again. */
+void view_discover_free_covers(void);
 
 /** @brief Open the page of a game of the library. B on it returns to the current view. */
 void discover_open_game(menu_t *menu, int game);

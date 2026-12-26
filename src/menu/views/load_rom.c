@@ -81,6 +81,7 @@ static char *details_text = NULL;   // Not NULL while there is more to lay out
 static char *details_rest;
 static rdpq_paragraph_t *facts_layout = NULL;   // What a player wants to know first, above the box art
 static bool boxart_retry_pending = false;
+static bool page_is_open = false;
 static path_t *page_rom = NULL;     // The page is for this ROM, whether it is open or only prepared
 /** What to load next for the page. Each step is short, so that the browser can prepare the page of the selected game. */
 static enum {
@@ -1459,7 +1460,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
     }
 }
 
-static void refresh_save_info(menu_t *menu) {
+static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
     if (pt) {
@@ -1473,6 +1474,10 @@ static void refresh_save_info(menu_t *menu) {
         time_text_last_played(0, 0, cached_last_played_buf, sizeof(cached_last_played_buf));
         cached_recent_sessions_buf[0] = '\0';
     }
+}
+
+static void refresh_save_info(menu_t *menu) {
+    refresh_playtime_info(menu);
     cached_save_problem_buf[0] = '\0';
     cached_save_modified_buf[0] = '\0';
 
@@ -1650,7 +1655,8 @@ static void draw_buttons (menu_t *menu) {
     format_virtual_pak(menu, pak, sizeof(pak));
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
-        .title = page_title,
+        // Its own title comes with the texts from the card.
+        .title = page_title[0] || library_game < 0 ? page_title : library_index_text(library_index_get(library_game)->title),
         .played = played,
         .sessions = short_sessions,
         .is_favorite = is_favorite,
@@ -1922,6 +1928,7 @@ void view_load_rom_stop_clip (void) {
 }
 
 static void deinit (menu_t *menu) {
+    page_is_open = false;
     clip_player_close();
     rom_preload_cancel();
     game_viewer_close();
@@ -1946,6 +1953,7 @@ static rom_err_t start_page (menu_t *menu) {
     close_page();
     page_rom = path_clone(menu->load.rom_path);
     rom_filename = path_last_get(menu->load.rom_path);
+    refresh_playtime_info(menu);        // A look shows it before the rest of the page is loaded
     rom_err_t err = rom_config_load_header(menu->load.rom_path, &menu->load.rom_info);
     if (err == ROM_OK) {
         page_step = PAGE_SETTINGS;
@@ -2054,6 +2062,12 @@ void view_load_rom_forget (menu_t *menu) {
     rom_filename = NULL;
 }
 
+void view_load_rom_free_prepared (void) {
+    if (!page_is_open) {
+        close_page();
+    }
+}
+
 void view_load_rom_prepare_selected (menu_t *menu, const char *path) {
     static uint64_t selected = 0;
     static uint32_t selected_at = 0;
@@ -2160,6 +2174,7 @@ void view_load_rom_init (menu_t *menu) {
         menu_show_error(menu, ERROR_TEXT_GAME_MISSING);
         return;
     }
+    page_is_open = true;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
 

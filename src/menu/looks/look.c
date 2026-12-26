@@ -14,6 +14,7 @@
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
+#include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -122,6 +123,8 @@ static void load_images (const look_t *look) {
 bool look_make_room (void) {
     if (room_made == 0) {
         browser_grid_clear();
+        view_discover_free_covers();
+        view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
         look_text_free(true);
