@@ -89,10 +89,11 @@ static color_t shade (color_t base, float v) {
     return v < middle ? look_mix(deep, base, v / middle) : look_mix(base, white, fminf(1.0f, (v - middle) * 2.1f));
 }
 
+static uint16_t *pool = NULL;       // The colors of the palettes
+static struct { uint32_t key, used; } palettes[PALETTES];
+
 /** All shades of a color. They are kept, because a color is used for many strips and frames. */
 static uint16_t *get_palette (color_t base, int light) {
-    static uint16_t *pool = NULL;
-    static struct { uint32_t key, used; } palettes[PALETTES];
     static uint32_t uses = 0;
     if (!pool) {
         pool = malloc_uncached_aligned(16, PALETTES * 256 * sizeof(uint16_t));
@@ -246,6 +247,11 @@ static void free_baked (void) {
         free_uncached(baked.image.buffer);
     }
     memset(&baked, 0, sizeof(baked));
+    if (pool) {
+        free_uncached(pool);
+    }
+    pool = NULL;
+    memset(palettes, 0, sizeof(palettes));
 }
 
 static void bake_pane (glass_t glass, int x0, int y0, int x1, int y1) {
