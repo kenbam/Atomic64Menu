@@ -1,4 +1,5 @@
 #include "cheat_engine.h"
+#include "ipl3_words.h"
 
 
 #define C0_COUNT                $9
@@ -35,15 +36,7 @@
 #define SPARE_SUM               (ADJUST + 20)
 #define SAVED                   0x274
 #define STUB_CODE               (CHEAT_STUB + 24)
-#define KEPT                    0xFFFFFFFF
 #define JUMP(address)           (0x08000000 | (((address) & 0x0FFFFFFF) >> 2))
-
-# The IPL3 leaves a copy of itself behind the vectors. Some games check a word of it. When it changed
-# they stop or break something. The code is placed around these words, and copy_code skips them.
-.macro ipl3_word address, start, start_address
-    .org \start + (\address - \start_address), 0xFF     # what fills a gap is KEPT as well
-    .word KEPT
-.endm
 
 .macro sync_line offset, base
     cache HIT_WRITE_BACK_D, \offset(\base)
@@ -214,7 +207,6 @@ cheat_stub_params:              # cheat_stub_params_t
     b stub_cause
     xori $k0, $k0, CAUSE_EXC_WATCH
 
-    # Cruis'n World
     ipl3_word 0x800001BC, cheat_stub, CHEAT_STUB
 
 stub_cause:
@@ -226,7 +218,6 @@ stub_cause:
     b stub_check
     lw $k1, ENGINE_LAST($k0)
 
-    # Banjo-Kazooie
     ipl3_word 0x800001D8, cheat_stub, CHEAT_STUB
 
     # The cheats begin with a word and end with its complement, unless the game wrote there
@@ -241,7 +232,6 @@ stub_check:
     b stub_restore
     lw $k1, ENGINE_ADDRESS($k0)
 
-    # Banjo-Kazooie, Diddy Kong Racing, Kirby 64, 1080 Snowboarding, NBA Courtside
     ipl3_word 0x80000200, cheat_stub, CHEAT_STUB
 
 stub_run:
@@ -259,7 +249,6 @@ stub_restore:
     b restore_word
     lui $k0, CHEAT_SPARE >> 16
 
-    # Banjo-Kazooie, Cruis'n World
     ipl3_word 0x8000022C, cheat_stub, CHEAT_STUB
     ipl3_word 0x80000234, cheat_stub, CHEAT_STUB
     ipl3_word 0x80000238, cheat_stub, CHEAT_STUB
@@ -284,7 +273,6 @@ stub_watch:
 .org cheat_stub + (SAVED - ADJUST)
     .word 0, 0, 0
 
-    # Diddy Kong Racing, NBA Courtside, Cruis'n World
     ipl3_word 0x80000284, cheat_stub, CHEAT_STUB
     ipl3_word 0x8000028C, cheat_stub, CHEAT_STUB
 
@@ -299,7 +287,6 @@ restore_done:
     b leave_to_game
     cache HIT_WRITE_BACK_D, VECTOR($k0)
 
-    # Yoshi's Story, Cruis'n World
     ipl3_word 0x800002B8, cheat_stub, CHEAT_STUB
 
 restore_word:
@@ -314,7 +301,6 @@ restore_word:
     b restore_done
     lui $k0, 0x8000
 
-    # Perfect Dark, Jet Force Gemini, Mickey's Speedway
     ipl3_word 0x800002E8, cheat_stub, CHEAT_STUB
 
 leave_to_game:
@@ -351,7 +337,6 @@ cheat_early:
     b early_done
     lui $k0, JUMP(STUB_CODE) >> 16
 
-    # Yoshi's Story, Cruis'n World
     ipl3_word 0x80000164, cheat_early, CHEAT_EARLY
 
 early_done:
@@ -362,6 +347,8 @@ early_done:
     nop
 cheat_early_end:
 .org cheat_early + (CHEAT_VECTOR - CHEAT_EARLY)
+
+    check_ipl3_words CHEAT_EARLY, CHEAT_STUB + CHEAT_STUB_MAX_SIZE
 
 .global cheat_patcher_end
 cheat_patcher_end:

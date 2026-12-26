@@ -1,11 +1,12 @@
 # Runs on every exception of the game, in the memory behind the exception vectors. cheat_patcher in
-# cheat_engine.S puts it there in place of cheat_stub, so the first 36 bytes have the same layout.
+# cheat_engine.S puts it there in place of cheat_stub, so the first 24 bytes have the same layout.
 # May only change $k0 and $k1. Everything else is saved first.
 # Reading the buttons from the buffer of the last controller transfer, borrowing memory only while the
 # panel is open, and restoring PI_CART_ADDR last are ideas from John Steinmeyer's save states for the SC64.
 
 #include "layout.h"
 #include "registers.h"
+#include "boot/ipl3_words.h"
 
 #define CAUSE_EXC_MASK          0x007C
 #define CAUSE_EXC_WATCH         (23 << 2)
@@ -49,12 +50,6 @@
 .set noat
 .set noreorder
 
-# The IPL3 leaves a copy of itself here. Some games check a word of it, and stop or break something if it changed.
-.macro ipl3_word address, value
-    .org stub + (\address - STUB_ADDRESS)
-    .word \value
-.endm
-
 .section .stub, "awx", %progbits
 
 .global stub
@@ -62,31 +57,45 @@ stub:
 move_vector:
     nop                         # replaced when the watch hits
     eret
-    .word TRANSFER_ADDRESS      # tells cheat_patcher where the transfer code goes
+    .word TRANSFER_ADDRESS + 4  # cheat_patcher copies the transfer code to 4 bytes before this
 hold_start:
     .word 0                     # Count when the buttons went down, 0 if they are up
 saved_t0:
     .word 0, 0
-saved_t1:
-    .word 0, 0
-saved_cart_addr:
-    .word 0
 
 stub_code:
     mfc0 $k0, C0_CAUSE
     andi $k1, $k0, CAUSE_EXC_MASK
-    beqz $k1, interrupt
+    b check_cause
     xori $k1, $k1, CAUSE_EXC_WATCH
+
+    ipl3_word 0x800001BC, stub, STUB_ADDRESS
+
+check_cause:
     beqz $k1, watch
-    nop
+    andi $k1, $k0, CAUSE_EXC_MASK
+    beqz $k1, interrupt
+    andi $k1, $k0, CAUSE_PRE_NMI
 to_game:
     j MOVED_VECTOR
     nop
-saved_dram_addr:
-    .word 0
 
-    # Banjo-Kazooie
-    ipl3_word 0x800001D8, 0xAC2B0010
+    ipl3_word 0x800001D8, stub, STUB_ADDRESS
+
+interrupt:
+    bnezl $k1, 1f
+    mtc0 $zero, C0_WATCH_LO     # the watch would survive a reset
+1:
+    # Go on after a controller transfer
+    lui $k0, MI_REGS >> 16
+    lw $k0, MI_INTR($k0)
+    andi $k0, $k0, MI_INTR_SI
+    beqz $k0, to_game
+    lui $k0, 0x8000
+    b check_buttons
+    sd $t0, PAGE(saved_t0)($k0)
+
+    ipl3_word 0x80000200, stub, STUB_ADDRESS
 
 check_buttons:
     sd $t1, PAGE(saved_t1)($k0)
@@ -102,32 +111,11 @@ check_buttons:
     b read_buttons
     or $t0, $t0, $t1
 
-    # Banjo-Kazooie, Diddy Kong Racing, Kirby 64, 1080 Snowboarding
-    ipl3_word 0x80000200, 0xAC290000
-
-interrupt:
-    # The watch would survive a reset
-    andi $k1, $k0, CAUSE_PRE_NMI
-    bnezl $k1, 1f
-    mtc0 $zero, C0_WATCH_LO
-1:
-    # Go on after a controller transfer
-    lui $k0, MI_REGS >> 16
-    lw $k0, MI_INTR($k0)
-    andi $k0, $k0, MI_INTR_SI
-    beqz $k0, to_game
-    lui $k0, 0x8000
-    b check_buttons
-    sd $t0, PAGE(saved_t0)($k0)
-
-    # Banjo-Kazooie
-    ipl3_word 0x8000022C, 0x12600004
-
-saved_t2:
-    .word 0, 0
-
-    # Banjo-Kazooie
-    ipl3_word 0x80000238, 0x10000003
+    ipl3_word 0x8000022C, stub, STUB_ADDRESS
+saved_dram_addr:
+    .word 0
+    ipl3_word 0x80000234, stub, STUB_ADDRESS
+    ipl3_word 0x80000238, stub, STUB_ADDRESS
 
 read_buttons:
     lw $t1, 0($t0)
@@ -146,13 +134,15 @@ read_buttons:
     beqzl $k1, leave
     sw $t0, PAGE(hold_start)($k0)
     subu $t0, $t0, $k1
-    b 1f
+    b check_time
     lui $t1, HALF_SECOND >> 16
 
-    # Diddy Kong Racing
-    ipl3_word 0x80000284, 0x240B17D7
+    ipl3_word 0x80000284, stub, STUB_ADDRESS
+saved_cart_addr:
+    .word 0
+    ipl3_word 0x8000028C, stub, STUB_ADDRESS
 
-1:
+check_time:
     sltu $t0, $t0, $t1
     bnez $t0, leave
 
@@ -164,32 +154,34 @@ wait_rcp:
     lw $t0, SP_STATUS($t0)
     lui $t1, DPC_REGS >> 16
     lw $t1, DPC_STATUS($t1)
+    b check_rcp
     andi $t0, $t0, SP_STATUS_HALT
+
+    ipl3_word 0x800002B8, stub, STUB_ADDRESS
+
+check_rcp:
     beqz $t0, try_again
     andi $t1, $t1, DPC_STATUS_BUSY
-    b 1f
     lui $t0, UNCACHED_PI
-
-    # Yoshi's Story
-    ipl3_word 0x800002B8, 0x8941680C
-
-1:
     lw $t0, PI_STATUS($t0)
     andi $t0, $t0, PI_STATUS_BUSY | PI_STATUS_INTR
     or $t0, $t0, $t1
-    beqz $t0, open_panel
+    bnez $t0, try_again
     nop
+    j open_panel
+    sw $zero, PAGE(hold_start)($k0)
+
+    ipl3_word 0x800002E8, stub, STUB_ADDRESS
+
 try_again:
     bnez $k1, wait_rcp
     addiu $k1, $k1, -1
-
 leave:
     ld $t0, PAGE(saved_t0)($k0)
     j MOVED_VECTOR
     ld $t1, PAGE(saved_t1)($k0)
 
-    # Perfect Dark, Mickey's Speedway
-    ipl3_word 0x800002E8, 0xC86E2000
+    check_ipl3_words STUB_ADDRESS, STUB_ADDRESS + STUB_MAX_SIZE
 
 
 # The game writes the vector. Run "addiu base, base, MOVE_VECTOR" for the base register of its
@@ -223,11 +215,16 @@ resume:
     b leave
     ld $t2, PAGE(saved_t2)($k0)
 
+    .balign 8
+saved_t1:
+    .word 0, 0
+saved_t2:
+    .word 0, 0
+
 
 .section .transfer, "awx", %progbits
 
 open_panel:
-    sw $zero, PAGE(hold_start)($k0)
     lui $t1, UNCACHED_PI
     sd $t2, PAGE(saved_t2)($k0)
     lw $t0, PI_DRAM_ADDR($t1)
