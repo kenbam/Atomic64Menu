@@ -372,19 +372,30 @@ static void append (char *text, size_t size, const char *format, ...) {
     va_end(args);
 }
 
+static const char *get_waiting_text (void) {
+    static char text[sizeof(needed_title) + 48];
+    switch (step) {
+        case STEP_FIND_GAME:
+            snprintf(text, sizeof(text), "Looking for %s...", needed_title);
+            return text;
+        case STEP_FIND_GAME_ANYWHERE:
+            snprintf(text, sizeof(text), "Looking for %s on the whole SD card...", needed_title);
+            return text;
+        case STEP_FIND_SET: return "Looking for the other disks...";
+        default: return "Getting ready...";
+    }
+}
+
 static void append_status (char *text, size_t size) {
     if (problem[0]) {
         append(text, size, "^%02X%s", STL_RED, problem);
     } else if (step == STEP_FIND_GAME || step == STEP_FIND_GAME_ANYWHERE) {
-        append(text, size, "^%02XLooking for %s%s%s", STL_YELLOW, needed_title,
-            step == STEP_FIND_GAME_ANYWHERE ? " on the whole SD card..." : "...",
+        append(text, size, "^%02X%s%s", STL_YELLOW, get_waiting_text(),
             start_requested ? "\nThe disk starts when it is found." : "");
-    } else if (step == STEP_FIND_SET) {
-        append(text, size, "^%02XLooking for the other disks...", STL_YELLOW);
     } else if (step == STEP_READY) {
         append(text, size, "^%02XReady to start", STL_GREEN);
     } else {
-        append(text, size, "^%02XGetting ready...", STL_YELLOW);
+        append(text, size, "^%02X%s", STL_YELLOW, get_waiting_text());
     }
     append(text, size, "^%02X\n\n", STL_DEFAULT);
 }
@@ -761,8 +772,11 @@ void view_load_disk_display (menu_t *menu, surface_t *display) {
     bool shown = false;
     if (menu->next_mode == MENU_MODE_LOAD_DISK) {
         if (game_viewer_is_open()) {
-            bool start = game_viewer_display(menu, display);
+            bool start = game_viewer_display(menu, display, start_requested ? get_waiting_text() : NULL);
             shown = game_viewer_is_open();
+            if (!shown) {
+                start_requested = false;    // Put back while the game was still searched for
+            }
             // It may only turn out later that something is missing.
             if (start || (start_requested && problem[0])) {
                 request_start();

@@ -116,7 +116,7 @@ static pose_t get_pose (void) {
         (vec3_t) { from.x * left, (from.y * left) + (0.06f * bump), from.z * left }, from_scale + ((1.0f - from_scale) * (1.0f - left)));
 }
 
-static void draw (surface_t *display) {
+static void draw (surface_t *display, const char *message) {
     game_model_prepare(model);
     color_t c = game_model_get_color(model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
@@ -132,13 +132,16 @@ static void draw (surface_t *display) {
     }
     game_model_draw(model, kind, &pose);
 
+    if (message) {
+        ui_components_actions_bar_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", message);
+    }
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nA: Play | B: Back");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nStick: Turn | R: %s",
         kind != GAME_MODEL_BOX ? "Box" : game_model_get_content(model) == GAME_MODEL_DISK ? "Disk" : "Cartridge");
     rdpq_detach_show();
 }
 
-bool game_viewer_display (menu_t *menu, surface_t *display) {
+bool game_viewer_display (menu_t *menu, surface_t *display, const char *message) {
     uint32_t now = TICKS_READ();
     float seconds = fminf(0.1f, TICKS_TO_US(now - last_frame) / 1000000.0f);
     last_frame = now;
@@ -156,6 +159,6 @@ bool game_viewer_display (menu_t *menu, surface_t *display) {
     update(seconds);
     scene3d_set_camera(GAME_VIEWER_CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
     pose = get_pose();
-    draw(display);
+    draw(display, message);
     return menu->actions.enter;
 }

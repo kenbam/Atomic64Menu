@@ -2072,7 +2072,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         }
     }
     if (game_viewer_is_open()) {
-        menu->load_pending.rom_file = game_viewer_display(menu, display) || menu->load_pending.rom_file;
+        menu->load_pending.rom_file = game_viewer_display(menu, display, NULL) || menu->load_pending.rom_file;
         shown = game_viewer_is_open();
     } else {
         process(menu);
