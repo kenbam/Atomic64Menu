@@ -6,8 +6,6 @@
 #define data_cache_hit_writeback(address, size) ((void) (address), (void) (size))
 #define inst_cache_hit_invalidate(address, size) ((void) (address), (void) (size))
 
-typedef struct FIL FIL;
-typedef unsigned int UINT;
 typedef enum { TV_PAL, TV_NTSC, TV_MPAL } tv_type_t;
 
 static bool has_feature = true;
