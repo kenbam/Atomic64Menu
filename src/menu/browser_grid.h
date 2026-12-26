@@ -60,7 +60,7 @@ void browser_grid_cover_free(surface_t *cover);
 /** @brief Let the cover of the selected game move to its page. Call it before that page opens. */
 void browser_grid_leave_to_game(const browser_grid_list_t *list);
 
-/** @brief Give the memory of the covers to the next screen if it is short. Call it after the last frame of the grid was drawn. */
+/** @brief Give the memory of the covers to the next screen if it is short. Call it after the last frame of a list, with NULL if it wasn't a grid. */
 void browser_grid_leave(const browser_grid_list_t *list);
 
 /** @brief The list has other files or another order now. */

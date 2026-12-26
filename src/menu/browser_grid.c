@@ -183,7 +183,7 @@ void browser_grid_leave(const browser_grid_list_t *list) {
         return;
     }
     // The cover of the selected game can still be moving to its page.
-    slot_t *selected = find_slot(get_key(list, list->selected));
+    slot_t *selected = list ? find_slot(get_key(list, list->selected)) : NULL;
     for (int i = 0; i < SLOTS; i++) {
         if (&slots[i] != selected) {
             slot_free(&slots[i]);

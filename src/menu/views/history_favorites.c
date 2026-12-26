@@ -479,12 +479,10 @@ static void show(menu_t *menu, surface_t *display) {
     view_load_rom_prepare_selected(menu, is_rom && !grid_busy ? games[selected].path : NULL);
 
     if (menu->next_mode != menu->mode) {
-        if (is_grid) {
-            if (menu->next_mode == MENU_MODE_LOAD_ROM) {
-                browser_grid_leave_to_game(&grid);
-            }
-            browser_grid_leave(&grid);
+        if (is_grid && menu->next_mode == MENU_MODE_LOAD_ROM) {
+            browser_grid_leave_to_game(&grid);
         }
+        browser_grid_leave(is_grid ? &grid : NULL);
         save_selection();
         free_games();
     }

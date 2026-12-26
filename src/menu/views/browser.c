@@ -2899,8 +2899,8 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
     browser_apply_playlist_overrides_deferred(menu);
     prepare_page(menu);
-    if (menu->next_mode != MENU_MODE_BROWSER && view_browser_is_grid(menu)) {
+    if (menu->next_mode != MENU_MODE_BROWSER) {
         browser_grid_list_t grid = get_grid(menu);
-        browser_grid_leave(&grid);
+        browser_grid_leave(view_browser_is_grid(menu) ? &grid : NULL);
     }
 }
