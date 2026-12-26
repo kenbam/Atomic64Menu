@@ -181,7 +181,7 @@ static void draw_fact (void) {
     rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
     rdpq_set_prim_color(RGBA32(0, 0, 0, 0xA0));
     rdpq_fill_rectangle(0, y - 8, display_get_width(), FACT_Y + LINE_HEIGHT + 7);
-    rdpq_paragraph_render(fact, TEXT_X, y);
+    canvas_paragraph(fact, TEXT_X, y, false);
 }
 
 static void draw (surface_t *display, const char *message) {
