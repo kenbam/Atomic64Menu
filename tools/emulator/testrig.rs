@@ -246,18 +246,22 @@ fn peek(device: &device::Device, address: u32) -> u8 {
 
 fn screenshot(device: &device::Device, path: std::path::PathBuf) {
     let regs = &device.vi.regs;
-    let w = (regs[2] & 0xFFF) as usize;
-    let lines = ((regs[10] & 0x3FF).saturating_sub(regs[10] >> 16 & 0x3FF) / 2) as usize;
-    let h = (lines * (regs[13] & 0xFFF) as usize).div_ceil(1024).max(1);
-    let wide = regs[0] & 3 == 3;
-    let bytes = if wide { 4 } else { 2 };
+    let bytes = if regs[0] & 3 == 3 { 4 } else { 2 };
+    let stride = (regs[2] & 0xFFF) as usize;
+    // Pixels on the screen, times the scale. The stride can be twice as wide, to skip lines.
+    let source = |limits: u32, scale: u32, half: usize| {
+        let screen = (limits & 0x3FF).saturating_sub(limits >> 16 & 0x3FF) as usize / half;
+        (screen * (scale & 0xFFF) as usize).div_ceil(1024).max(1)
+    };
+    let w = source(regs[9], regs[12], 1).min(stride.max(1));
+    let h = source(regs[10], regs[13], 2);
     let origin = (regs[1] & 0xFFFFFF) as usize;
-    crate::ui::video::check_rdram_read(origin as u32, (w * h * bytes) as u32);
+    crate::ui::video::check_rdram_read(origin as u32, (stride * h * bytes) as u32);
     let mut img = format!("P6 {w} {h} 255\n").into_bytes();
     let at = |a: usize| *device.rdram.mem.get(a ^ device.byte_swap).unwrap_or(&0);
     for i in 0..w * h {
-        let a = origin + i * bytes;
-        if wide {
+        let a = origin + (i / w * stride + i % w) * bytes;
+        if bytes == 4 {
             img.extend([at(a), at(a + 1), at(a + 2)]);
         } else {
             let p = (at(a) as u16) << 8 | at(a + 1) as u16;
