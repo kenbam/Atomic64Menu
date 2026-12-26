@@ -27,7 +27,7 @@ static const char *tabs[] = {
  */
 void ui_components_tabs_common_draw(int selected)
 {
-    uint8_t tabs_count = library_index_count() > 0 ? 5 : 4;
+    uint8_t tabs_count = library_index_count() > 0 || library_index_is_loading() ? 5 : 4;
     float width = (VISIBLE_AREA_X1 - VISIBLE_AREA_X0 - 8.0f) / (tabs_count + 1 * 0.5f);
     ui_components_tabs_draw(tabs, tabs_count, selected, width);
 }

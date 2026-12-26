@@ -13,6 +13,7 @@
 #include "cartridge_model.h"
 #include "console_model.h"
 #include "fonts.h"
+#include "game_name.h"
 #include "game_viewer.h"
 #include "launch_scene.h"
 #include "sound.h"
@@ -76,7 +77,9 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     game_model_load_images(model);
     start_yaw = atan2f(start_pose.rotation[0][2], start_pose.rotation[0][0]);
     const char *name = menu->load.rom_info.metadata.name;
-    title = strdup(name[0] ? name : path_last_get(menu->load.rom_path));
+    char file_name[GAME_NAME_LENGTH];
+    game_name_from_file(path_last_get(menu->load.rom_path), file_name, sizeof(file_name));
+    title = strdup(name[0] ? name : file_name);
     mod = strdup(menu->load.rom_info.settings.mod);
     started = get_ticks_ms();
     last_frame = started - FRAME_MS;

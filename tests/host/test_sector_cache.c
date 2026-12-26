@@ -21,31 +21,61 @@ static bool fail_writes = false;
 #define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
 
 #define FLASHCART_UTILS_H__
-// A DMA only arrives when somebody waits for it.
+#define BACKGROUND_LOAD_H__
+#define BACKGROUND_READ_H__
+// A DMA only arrives when somebody waits for it. They run in the order they were started.
 static struct {
     const void *source;
     void *target;
     size_t length;
-} dma;
+} dmas[4];
+static int dma_count = 0;
 
 static void dma_wait (void) {
-    if (dma.length > 0) {
-        memcpy(dma.target, dma.source, dma.length);
-        dma.length = 0;
+    for (int i = 0; i < dma_count; i++) {
+        memcpy(dmas[i].target, dmas[i].source, dmas[i].length);
     }
+    dma_count = 0;
 }
 
 static void pi_dma_read_data_start (void *src, void *dst, size_t length) {
-    dma_wait();
+    if (dma_count == 4) {
+        dma_wait();
+    }
     memset(dst, 0xDD, length);
-    dma.source = src;
-    dma.target = dst;
-    dma.length = length;
+    dmas[dma_count].source = src;
+    dmas[dma_count].target = dst;
+    dmas[dma_count++].length = length;
 }
 
 static void pi_dma_read_data (void *src, void *dst, size_t length) {
     pi_dma_read_data_start(src, dst, length);
     dma_wait();
+}
+
+// A background read runs until something makes it finish. Then its data goes to RDRAM, next to what the cache copies.
+static bool background_runs = false;
+static uint8_t background_memory[4096];
+static uint8_t background_out[4096];
+
+static void background_step (void) {
+    if (background_runs) {
+        background_runs = false;
+        pi_dma_read_data_start(background_memory, background_out, sizeof(background_out));
+    } else {
+        background_runs = true;
+    }
+}
+
+static void background_read_make_way (void) {
+    dma_wait();
+    background_runs = false;
+}
+
+static void background_load_forget_all (void) {
+}
+
+static void background_load_card_written (LBA_t sector, UINT count) {
 }
 
 static bool is_memory_expanded (void) {
@@ -55,11 +85,12 @@ static bool is_memory_expanded (void) {
 #include "flashcart/sector_cache.c"
 
 DSTATUS __real_disk_initialize (BYTE drive) {
+    assert(dma_count == 0 && !background_runs);
     return 0;
 }
 
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
-    assert(dma.length == 0);
+    assert(dma_count == 0 && !background_runs);
     commands++;
     if (sector + count > CARD_SECTORS || (sector <= BAD_SECTOR && BAD_SECTOR < sector + count)) {
         memset(buffer, 0xEE, SECTOR);
@@ -70,7 +101,7 @@ DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 }
 
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
-    assert(dma.length == 0);
+    assert(dma_count == 0 && !background_runs);
     if (sector + count > CARD_SECTORS) {
         return RES_ERROR;
     }
@@ -93,6 +124,9 @@ int main (void) {
     }
 
     for (int i = 0; i < 300000; i++) {
+        if (rand() % 3 == 0) {
+            background_step();
+        }
         // Mostly a few hot areas, like directories and the FAT.
         LBA_t sector = (rand() % 4) ? (LBA_t)((rand() % 6) * 170 + rand() % 24) : (LBA_t)(rand() % (CARD_SECTORS + 4));
         UINT count = 1 + rand() % ((rand() % 4) ? 3 : 20);
@@ -118,6 +152,15 @@ int main (void) {
         if (rand() % 50 == 0) {
             // In order, like a directory
             for (UINT j = 0; j < count + 30; j++) {
+                if (rand() % 4 == 0) {
+                    background_step();
+                }
+                if (rand() % 8 == 0 && sector + j + 5 < CARD_SECTORS) {
+                    // Into the line that is just being copied
+                    memset(buffer, rand(), SECTOR);
+                    fail_writes = rand() % 4 == 0;
+                    __wrap_disk_write(0, buffer, sector + j + rand() % 5, 1);
+                }
                 DRESULT result = __wrap_disk_read(0, buffer, sector + j, 1);
                 assert((result == RES_OK) == readable(sector + j, 1));
                 assert(result != RES_OK || memcmp(buffer, card[sector + j], SECTOR) == 0);

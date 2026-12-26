@@ -18,6 +18,7 @@
 #include "../folder_list.h"
 #include "../favorites.h"
 #include "../fonts.h"
+#include "../library_check.h"
 #include "../library_index.h"
 #include "../library_roll.h"
 #include "../png_decoder.h"
@@ -2175,6 +2176,7 @@ static void delete_entry (menu_t *menu) {
         return;
     }
     disk_library_forget();
+    library_check_set_missing(path_get(path));
 
     path_free(path);
 
@@ -2360,6 +2362,9 @@ static void prepare_page (menu_t *menu) {
         view_load_rom_forget(menu);
         selected = entry;
         selected_at = ui_clock_ticks();
+    }
+    if (!grid_busy && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS) {
+        library_check_poll();
     }
     bool is_folder = entry && entry->type == ENTRY_TYPE_DIR && is_memory_expanded();
     if (!entry || (entry->type != ENTRY_TYPE_ROM && !is_folder) || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
@@ -2596,7 +2601,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_left) {
-        menu->next_mode = library_index_count() > 0 ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
+        menu->next_mode = library_index_count() > 0 || library_index_is_loading() ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
         sound_play_effect(SFX_CURSOR);
     }
 }
@@ -2651,6 +2656,18 @@ static void draw_actions (menu_t *menu, bool use_grid) {
     );
 }
 
+/** The names fly past too fast to read them. */
+static void draw_letter (menu_t *menu, int top) {
+    bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
+    if (!scrolls_fast || menu->browser.sort_mode == BROWSER_SORT_CUSTOM || menu->browser.entries < LETTER_ENTRIES) {
+        return;
+    }
+    char letter = toupper((unsigned char)menu->browser.entry->name[0]);
+    if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
+        ui_components_list_draw_letter(letter, top, menu->browser.entries, menu->browser.selected);
+    }
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
@@ -2673,19 +2690,14 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (!browser_search_is_active() && use_grid) {
         browser_grid_draw(menu);
+        draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
-            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
+            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
+                ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.");
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
-        // The names fly past too fast to read them.
-        bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
-        if (scrolls_fast && menu->browser.sort_mode != BROWSER_SORT_CUSTOM && menu->browser.entries >= LETTER_ENTRIES) {
-            char letter = toupper((unsigned char)menu->browser.entry->name[0]);
-            if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
-                ui_components_list_draw_letter(letter, menu->browser.entries, menu->browser.selected);
-            }
-        }
+        draw_letter(menu, 0);
     }
 
     if (browser_search_is_active()) {

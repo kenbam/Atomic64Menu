@@ -132,7 +132,7 @@ static void draw_question (void) {
         );
     } else if (asked == TASK_ERASE) {
         ui_components_messagebox_draw(
-            "Erase the Controller Pak in controller %d?\n\n"
+            "Erase the pak in controller %d?\n\n"
             "This deletes %s. The Controller Pak is backed up to the SD card first.\n\n"
             "A: Erase        B: Cancel",
             reader->port + 1, pak_ui_count_saves(reader->contents.count)

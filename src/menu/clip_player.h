@@ -20,7 +20,7 @@ void clip_player_open (const char *storage_prefix, uint64_t check_code);
 /** @brief Show the box art again and start over. */
 void clip_player_restart (void);
 
-/** @brief Read the next frame when it is due. Call it between frames, it reads the SD card. */
+/** @brief Load the next frames and show the one that is due. Call it between frames, it reads the SD card. */
 void clip_player_poll (void);
 
 /** @brief Draw the clip in the middle of a rectangle, or nothing while the box art has its turn. */

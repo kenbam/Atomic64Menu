@@ -17,6 +17,8 @@
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 
+#include "background_load.h"
+#include "background_read.h"
 #include "flashcart_utils.h"
 #include "sector_cache.h"
 
@@ -68,11 +70,12 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
 sector_cache_times_t sector_cache_times;
 #endif
 
+/** Read from the card. libcart changes the bus timing, which would break a DMA, and the SC64 runs one command at a time. */
 static DRESULT card_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
-    dma_wait();     // libcart changes the bus timing, which would break a DMA
 #ifdef FEATURE_PERF_TRACE
     uint32_t start = TICKS_READ();
 #endif
+    background_read_make_way();
     DRESULT result = __real_disk_read(drive, buffer, sector, count);
 #ifdef FEATURE_PERF_TRACE
     uint32_t us = TICKS_TO_US(TICKS_SINCE(start));
@@ -96,10 +99,11 @@ DSTATUS __wrap_disk_initialize (BYTE drive) {
         more_line_data = memalign(16, (LINE_COUNT - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
         line_count = more_line_data ? LINE_COUNT : LINE_COUNT_4MB;
     }
-    dma_wait();
+    background_read_make_way();
     copying_line = -1;
     memset(lines, 0, sizeof(lines));
     memset(blocks, 0, sizeof(blocks));
+    background_load_forget_all();
     return __real_disk_initialize(drive);
 }
 
@@ -310,7 +314,8 @@ static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
 }
 
 DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
-    dma_wait();
+    background_read_make_way();
+    background_load_card_written(sector, count);
     DRESULT result = write_sectors(drive, buffer, sector, count);
 
     for (int i = 0; i < BLOCK_COUNT; i++) {

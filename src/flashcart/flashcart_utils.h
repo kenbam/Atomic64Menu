@@ -64,6 +64,17 @@ void fatfs_fix_file_size (FIL *fil);
 FRESULT fatfs_read_to_cart (FIL *fil, void *address, UINT size, UINT *br);
 
 /**
+ * @brief Find a part of a file on the card. Moves the file position.
+ *
+ * @param fil Open file.
+ * @param offset Start of a sector inside the file.
+ * @param size How many bytes to look for.
+ * @param sector First sector on the card.
+ * @param length Bytes that follow each other on the card from there, `size` at most.
+ */
+FRESULT fatfs_find_sectors (FIL *fil, FSIZE_t offset, UINT size, LBA_t *sector, UINT *length);
+
+/**
  * @brief Get the file sectors in the FAT filesystem.
  * 
  * @param path Path to the file.

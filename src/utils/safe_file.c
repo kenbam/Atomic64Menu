@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../menu/sound.h"
 #include "fs.h"
 #include "safe_file.h"
 
@@ -35,6 +36,7 @@ FILE *safe_file_open (const char *path) {
             f = fopen(tmp_path, "wb");
         }
     }
+    sound_poll_if_low();    // All of this is about 14 commands, which take 0.3 s with a slow card
     if (f) {
         setvbuf(f, NULL, _IOFBF, WRITE_BUFFER_SIZE);
     }
@@ -50,6 +52,7 @@ bool safe_file_commit (FILE *f, const char *path) {
     if (fclose(f)) {
         ok = false;
     }
+    sound_poll_if_low();
 
     char *tmp_path = get_tmp_path(path);
     if (!tmp_path) {
@@ -59,6 +62,7 @@ bool safe_file_commit (FILE *f, const char *path) {
         file_delete(tmp_path);
     } else {
         ok = file_rename(tmp_path, path);
+        sound_poll_if_low();
     }
     free(tmp_path);
     return ok;

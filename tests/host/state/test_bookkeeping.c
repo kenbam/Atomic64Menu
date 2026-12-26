@@ -1,3 +1,5 @@
+#include <unistd.h>
+
 #include "host.h"
 #include "menu/bookkeeping.h"
 
@@ -20,12 +22,26 @@ int main (void) {
     path_t *rom = path_create("sd:/a.z64");
     bookkeeping_history_add(&books, rom, NULL, BOOKKEEPING_TYPE_ROM);
     bookkeeping_favorite_add(&books, rom, NULL, BOOKKEEPING_TYPE_ROM);
+    path_t *disk = path_create("sd:/b.ndd");
+    bookkeeping_history_add(&books, disk, rom, BOOKKEEPING_TYPE_DISK);
+
+    // Playing the same again changes nothing, so nothing is written.
+    CHECK(remove("history.ini") == 0);
+    bookkeeping_history_add(&books, disk, rom, BOOKKEEPING_TYPE_DISK);
+    bookkeeping_favorite_add(&books, rom, NULL, BOOKKEEPING_TYPE_ROM);
+    CHECK(access("history.ini", F_OK) != 0);
+    bookkeeping_save(&books);
+    path_free(disk);
     path_free(rom);
 
     // Power lost during the swap keeps the list.
     CHECK(rename("history.ini", "history.ini.tmp") == 0);
     bookkeeping_load(&books);
-    CHECK(strcmp(path_get(books.history_items[0].primary_path), "sd:/a.z64") == 0);
+    CHECK(strcmp(path_get(books.history_items[0].primary_path), "sd:/b.ndd") == 0);
+    CHECK(strcmp(path_get(books.history_items[0].secondary_path), "sd:/a.z64") == 0);
+    CHECK(books.history_items[0].bookkeeping_type == BOOKKEEPING_TYPE_DISK);
+    CHECK(strcmp(path_get(books.history_items[1].primary_path), "sd:/a.z64") == 0);
+    CHECK(books.history_items[2].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY && books.favorite_items[1].bookkeeping_type == BOOKKEEPING_TYPE_EMPTY);
     CHECK(books.favorite_items[0].bookkeeping_type == BOOKKEEPING_TYPE_ROM);
 
     write_file("history.ini", "[history]\n0_primary_path=x\n0_type=77\n");

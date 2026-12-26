@@ -17,6 +17,9 @@ void remote_add_step (const char *line);
 /** @brief Go one frame further. Call it once per frame after joypad_poll. */
 void remote_update (void);
 
+/** @brief Stop here if the card is locked. A test must not add to the owner's play time, or let a game write to a pak. */
+void remote_stop_before_game (void);
+
 /** @brief The work for a frame is done. Call it at the end of the main loop. */
 void remote_end_frame (void);
 
@@ -33,6 +36,7 @@ joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
 #define remote_update()                         ((void)0)
 #define remote_end_frame()                      ((void)0)
 #define remote_end_step(name)                   ((void)(name))
+#define remote_stop_before_game()               ((void)0)
 #define remote_get_buttons(port)                joypad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        joypad_get_buttons_pressed(port)
 #define remote_get_direction(port, axes)        joypad_get_direction(port, axes)
