@@ -621,7 +621,7 @@ static void open_page (menu_t *menu) {
     cover_pack_open(menu->storage_prefix);
     free(played);
     played = NULL;
-    if (library_index_is_loading()) {
+    if (library_index_count() == 0) {
         return;
     }
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
@@ -654,8 +654,8 @@ bool view_discover_is_open (void) {
     return played != NULL;
 }
 
-/** The tab while the library can't be read. */
-static void wait_for_library (menu_t *menu, surface_t *display) {
+/** The tab without a library, or while it can't be read. */
+static void show_without_library (menu_t *menu, surface_t *display) {
     if (menu->actions.back) {
         menu->next_mode = MENU_MODE_BROWSER;
         sound_play_effect(SFX_EXIT);
@@ -663,21 +663,21 @@ static void wait_for_library (menu_t *menu, surface_t *display) {
         menu->next_mode = menu->actions.go_left ? MENU_MODE_PLAYTIME : MENU_MODE_BROWSER;
         sound_play_effect(SFX_CURSOR);
     }
+    bool is_loading = library_index_is_loading();
     canvas_begin(display);
     ui_components_background_draw();
     ui_components_tabs_common_draw(4);
     ui_components_layout_draw_tabbed();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, "The SD card can't be read right now.\nTrying again...");
+    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, is_loading ? "The SD card can't be read right now.\nTrying again..."
+        : "Discover suggests what to play next.\n\nIt needs a list of your games.\nRun setup_card.py on a PC with this SD card to make one.");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "◀ ▶: Tabs\nB: Back");
     ui_components_actions_bar_clock_draw(menu->current_time);
     canvas_show();
 
-    if (menu->next_mode == menu->mode) {
+    if (menu->next_mode == menu->mode && is_loading) {
         library_check_poll();
         if (library_index_count() > 0) {
             view_discover_init(menu);
-        } else if (!library_index_is_loading()) {
-            menu->next_mode = MENU_MODE_BROWSER;
         }
     }
 }
@@ -685,7 +685,7 @@ static void wait_for_library (menu_t *menu, surface_t *display) {
 void view_discover_display (menu_t *menu, surface_t *display) {
     if (!played) {
         if (library_index_count() == 0) {
-            wait_for_library(menu, display);
+            show_without_library(menu, display);
         }
         return;
     }

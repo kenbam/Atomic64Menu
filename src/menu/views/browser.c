@@ -2602,7 +2602,7 @@ static void process (menu_t *menu) {
         menu->next_mode = MENU_MODE_HISTORY;
         sound_play_effect(SFX_CURSOR);
     } else if ((!use_grid || menu->actions.go_fast) && menu->actions.go_left) {
-        menu->next_mode = library_index_count() > 0 || library_index_is_loading() ? MENU_MODE_DISCOVER : MENU_MODE_PLAYTIME;
+        menu->next_mode = MENU_MODE_DISCOVER;
         sound_play_effect(SFX_CURSOR);
     }
 }
