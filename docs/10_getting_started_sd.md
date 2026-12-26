@@ -29,10 +29,13 @@ Open a terminal in the unpacked folder `N64 menu`. On Windows, right-click in th
 | macOS | `python3 setup_card.py /Volumes/N64` |
 | Linux | `python3 setup_card.py /media/you/N64` |
 
-It asks two questions:
+It asks up to three questions:
 
-- **Download box art?** The pictures belong to the publishers of the games, so they are not in the package. The tool can get them for you from a [public collection](https://github.com/n64-tools/n64-flashcart-menu-metadata) (54 MB).
+- **Box art, about 42 MB. Download it?** This is a download of its own, and nothing else needs it. Without it, games show a plain picture. `SOURCES.csv` in it says where each picture comes from. The pictures belong to the publishers of the games.
+- **Large pictures of the boxes for the 3D view, about 173 MB?** With these you can pick up a box and read the back.
 - **Add some playlists?** See [Playlists](./20_playlists.md) for what they are.
+
+If a download fails, the rest is set up all the same. Run the tool again to try once more.
 
 Then it copies the menu, the texts and the pictures, and makes the list that Discover needs. For 360 games this takes about half a minute on a fast disk, and longer on a slow card. At the end it names what is missing, such as a game it does not know.
 
@@ -54,6 +57,7 @@ Copy them to the card and run the tool again. It only adds what is new, so this 
 Copy everything in the folder `Without Python` to the card. You get the menu, the texts for all games, and the playlists that fill themselves. Box art, Discover and the search over the whole card need the tool.
 
 ## More
+- **Manuals:** the menu can show the manual of a game, and the tool can make the manuals for you. Your computer needs two more programs for that. See [Manuals](./21_game_manuals.md).
 - **Your own box art:** `--pictures FOLDER` takes PNG files from a folder on your computer. They can have the names of your ROMs. See [Box art and texts](./19_gamepak_boxart.md).
 - **Your own texts:** put a text file in `menu/my-texts/NKTE`, where `NKTE` is the game code. It replaces the text of the package, and an empty file removes it. For a hack, use its check code as the name of the folder. The names are `hook.txt`, `description.txt`, `notable.txt`, `trivia.txt`, `reception.txt`, `warnings.txt` and `metadata.ini`. `hook.txt` is the line "In short" on the page of a game, and `short-desc` in `metadata.ini` is the line in Discover. Nothing but you writes to that folder.
 - **Many text files from an older setup:** files in `menu/metadata` win over the package. To make the package win and keep the files, run `python library/text_pack.py -o D:/menu/texts.pack --first`. To pack the files themselves, run `python library/text_pack.py D:/menu/metadata -o D:/menu/texts.pack`. The setup tool leaves such a pack alone. Delete it to get the texts of the package back.

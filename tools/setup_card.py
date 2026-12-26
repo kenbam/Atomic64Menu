@@ -27,11 +27,13 @@ from card import CardError, SetupCard, check, find_cards                        
 from cheat_codes import write_list                                                       # noqa: E402
 from make_cheat_files import clean                                                      # noqa: E402
 from make_cover_pack import GAMES, SKIP, Card, find_covers, key, read_header, read_pack, write_pack    # noqa: E402
+from download import DownloadError                                                      # noqa: E402
 import text_pack                                                                        # noqa: E402
 from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
 from project import HOME_PAGE                                                           # noqa: E402
 
 TEXTS_FILE = 'menu/texts.pack'
+BOXES_FILE = 'menu/boxes.pack'
 MENU_FILE, OLD_MENU_FILE = 'sc64menu.n64', 'menu/sc64menu-before.n64'
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
@@ -42,8 +44,8 @@ SHOWN = 12      # Names in each list at the end
 
 
 class Rom:
-    def __init__(self, path, code, check_code):
-        self.path, self.code, self.check_code = path, code, check_code
+    def __init__(self, path, code, title, check_code):
+        self.path, self.code, self.title, self.check_code = path, code, title, check_code
         self.name = path.rsplit('/', 1)[-1]
         self.stem = os.path.splitext(self.name)[0]
 
@@ -69,11 +71,11 @@ class Library:
         if kind in DISKS:
             self.disks.append(relative)
         elif kind in GAMES:
-            code, _, check_code = read_header(path)
+            code, title, check_code = read_header(path)
             with open(path, 'rb') as f:
                 is_rom = f.read(2) in FIRST_BYTES
             if is_rom:
-                self.roms.append(Rom(relative, code, check_code))
+                self.roms.append(Rom(relative, code, title, check_code))
             else:
                 self.not_roms.append(relative)
         elif kind in ARCHIVES:
@@ -182,35 +184,75 @@ def write_texts(card, data):
     card.save_state()
 
 
+def wants(card, name, option, question):
+    """Remembers the answer."""
+    if option:
+        return option == 'yes'
+    if card.state.get(name) is None:
+        if not sys.stdin.isatty():
+            return False
+        card.state[name] = ask(question, False)
+    return card.state[name]
+
+
+def download(name):
+    """Returns the path, or None. Nothing else needs the pictures, so the setup goes on without them."""
+    try:
+        return picture_data.download(name, lambda done, size: show(f'Downloading {name}: {done * 100 // size}%'))
+    except DownloadError as error:
+        print(f'\n{error}\nThe setup goes on without it.')
+        return None
+    finally:
+        end_line()
+
+
 def choose_pictures(card, option):
-    """Returns where the pictures come from, or None. Remembers a yes."""
+    """Returns where the pictures come from, or None."""
     if option not in (None, 'yes', 'no'):
         return picture_data.open_folder_or_zip(option)
-    if option is None and card.state.get('pictures') is None:
-        print('\nBox art is not part of this download, because it belongs to the publishers of the games.\n'
-              f'This can get it from a public collection on GitHub ({megabytes(picture_data.SIZE)}), for your own use.')
-        option = 'yes' if ask('Download box art?', False) else 'no'
-        if sys.stdin.isatty():
-            card.state['pictures'] = option == 'yes'
-    if option == 'yes' or (option is None and card.state['pictures']):
-        path = picture_data.download(os.path.join(HERE, 'setup', 'download'),
-                                     lambda done, size: show(f'Downloading pictures: {done * 100 // size}%'))
-        end_line()
-        return picture_data.ZipPictures(path)
-    return None
+    size = megabytes(picture_data.size_of_download(picture_data.PICTURES))
+    path = wants(card, 'pictures', option, f'\nBox art, about {size}. Download it?') and download(picture_data.PICTURES)
+    return picture_data.ZipPictures(path) if path else None
 
 
-def find_pictures(source, roms):
-    """Returns {path on the card: function that returns the picture}, and the names of games without a cover."""
+def find_pictures(source, roms, known):
+    """Returns {path on the card: function that returns the picture}"""
     found = {}
     for rom in roms if source else ():
-        pictures = source.find(rom.code, rom.stem) if game_data.has_code(rom.code) else {}
-        folder = game_data.folder(rom.code)
-        if not pictures and isinstance(source, picture_data.FolderPictures):
-            pictures, folder = source.find('----', rom.stem), f'menu/metadata/rom/{rom.check_code}'
-        for name, read in pictures.items():
-            found.setdefault(f'{folder}/{name}.png', read)
+        own = f'rom/{rom.check_code}'
+        places = [(own, source.find(own))]
+        if game_data.has_code(rom.code):
+            places.append(('/'.join(rom.code), source.find_game(rom.code, known.like.get(rom.code))))
+        elif homebrew := Card([]).directory(rom.code, rom.title):
+            homebrew = homebrew[len('menu/metadata/'):]
+            places.append((homebrew, source.find(homebrew)))
+        if not any('boxart_front' in pictures for _, pictures in places):
+            places.append(('/'.join(rom.code) if game_data.has_code(rom.code) else own, source.find_name(rom.stem)))
+        for folder, pictures in places:
+            for name, read in pictures.items():
+                found.setdefault(f'menu/metadata/{folder}/{name}.png', read)
     return found
+
+
+def write_boxes(card, option):
+    """One file with large pictures of the boxes. Another one that is there already stays."""
+    size = picture_data.size_of_download(picture_data.BOXES)
+    path = card.path(BOXES_FILE)
+    there = os.path.exists(path)
+    if there and (BOXES_FILE not in card.files or os.path.getsize(path) == size) or card.was_deleted(BOXES_FILE) and not option:
+        return
+    if not wants(card, 'boxes', option, f'Large pictures of the boxes for the 3D view, with backs and sides, about {megabytes(size)}. Download them too?'):
+        return
+    if card.dry_run:
+        print(f'{BOXES_FILE} would be downloaded ({megabytes(size)}).')
+        return
+    if card.free() < card.needed([size]):
+        print('The card is nearly full, so the large pictures of the boxes are left out.')
+        return
+    source = download(picture_data.BOXES)
+    if source:
+        with open(source, 'rb') as f:
+            card.write(BOXES_FILE, f.read())
 
 
 def write_playlists(card, roms):
@@ -388,7 +430,7 @@ def set_up(card, options):
     menu = find_menu(options.menu)
     source = choose_pictures(card, options.pictures) if library.roms else None
     playlists = wants_playlists(card, options.playlists)
-    pictures, note = fit(card, pack, find_pictures(source, library.roms), library.roms)
+    pictures, note = fit(card, pack, find_pictures(source, library.roms, known), library.roms)
     if note:
         print(note)
 
@@ -401,6 +443,8 @@ def set_up(card, options):
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
     write_texts(card, pack)
     write_pictures(card, pictures)
+    if source and options.pictures in (None, 'yes') or options.boxes:
+        write_boxes(card, options.boxes)
     if playlists:
         write_playlists(card, library.roms)
     if options.cheats:
@@ -421,7 +465,7 @@ def set_up(card, options):
         if options.manuals:
             try:
                 write_manuals(card, options.manuals)
-            except manual_data.ManualsError as error:
+            except DownloadError as error:
                 print(f'\n{error}')
     print(f'{plural(card.count["new"], "new file")}, {card.count["updated"]} updated, {card.count["same"]} unchanged.')
     print_list('You changed these, so they stay as they are:', card.kept)
@@ -433,7 +477,8 @@ def set_up(card, options):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('card', nargs='?', help='the drive of the SD card, such as D: or /Volumes/N64')
-    parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder')
+    parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder or zip')
+    parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
     parser.add_argument('--manuals', metavar='yes|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--cheats', metavar='FOLDER', help='add cheats from the folder Config/Cheats of Project64')

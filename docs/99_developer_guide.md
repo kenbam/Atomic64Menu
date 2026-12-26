@@ -51,4 +51,6 @@ makes everything in `docs/images` again, or only the scripts you name.
 
 `tools/setup/project.py` has the name and the address of the project. The Makefile, the menu and the tools take them from there.
 
+The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip` and `boxes.pack` are files of a release, and `tools/setup/box-art.json` has its tag, their sizes and SHA-256. When one of them changes, change it there too, before you make the package.
+
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).
