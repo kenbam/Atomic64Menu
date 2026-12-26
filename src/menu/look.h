@@ -41,7 +41,7 @@ void look_poll (menu_t *menu);
 /**
  * @brief Between two frames: free memory that the menu only uses to look good or to be fast.
  *
- * Try again after each call. The first one frees what comes back by itself, the next one also the pictures of the look.
+ * Try again after each call. The first one frees what comes back by itself, such as the covers of the grid, the next one also the pictures of the look.
  *
  * @return false if there is nothing left to free.
  */
@@ -118,6 +118,7 @@ void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
 void look_draw_query (const char *text);
 bool look_has_steady_rows (void);
+bool look_has_selection (void);         /**< Or rows are marked with a plain color */
 /** @brief Notes the controls, "A: Open | B: Back". canvas_show() draws them, so it does nothing on a screen without the canvas. */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);

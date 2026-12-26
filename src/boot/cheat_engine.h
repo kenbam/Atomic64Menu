@@ -41,7 +41,7 @@ typedef struct {
 
 /** @brief What the exception handler needs to know. Part of the patcher's code. */
 typedef struct {
-    uint32_t engine_address;    /**< Where the cheats run */
+    uint32_t engine_address;    /**< Where the cheats run, behind their first word */
     uint32_t engine_last;       /**< Address of their last word, uncached */
     uint32_t spare_size;        /**< Size of the spare copy in bytes, at least 4 */
     uint32_t spare_sum;         /**< Sum of all its words */

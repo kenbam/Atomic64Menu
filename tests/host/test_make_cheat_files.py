@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Makes the cheat files of a small card from a small database and checks them."""
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'cheats')
+sys.path.insert(0, TOOLS)
+from cheat_codes import Cheat, problem, read_list   # noqa: E402
+from cheat_names import plain_name                  # noqa: E402
+
+DATABASE = r"""[00000000-00000001-C:45]
+Name=Test Game (U) (V1.0)
+
+$[Slot A Codes]\Have All\120 Stars
+80207723 0001
+
+$Infinite\Lives
+8033B21D 0064
+
+$Lives Too
+8033B21D 0064
+
+$Mod Section\Back Zone\Part 1\2 players
+80100000 0001
+$Mod Section\Back Zone\Part 2\2 players
+80100001 0002
+
+$Player 2\Weapon Modifier
+D0100000 0001
+81100010 00??
+00 None
+01 Sword
+02 Big Sword
+
+$Debug Mode
+80100020 00??
+00 Off
+01 On
+
+$Item\Slot 1
+80100030 00??
+01 Key
+$Item\Slot 2
+80100031 00??
+01 Key
+$Item\Slot 3
+80100032 00??
+01 Key
+
+$Press GS\Fly
+89100000 0001
+
+$Same Name
+80100040 0001
+$Same Name
+80100041 0001
+
+$Bad For The Game
+80100050 0001
+
+[00000000-00000002-C:45]
+Name=Test Game (U) (V1.1)
+
+$Infinite\Lives
+8033B2CD 0064
+"""
+
+
+def rom(check_code, order='big'):
+    data = bytearray(64)
+    data[:4] = b'\x80\x37\x12\x40'
+    data[0x10:0x18] = struct.pack('>Q', check_code)
+    data[0x3B:0x3F] = b'NTGE'
+    if order == 'swapped':
+        data[0::2], data[1::2] = data[1::2], data[0::2]
+    return bytes(data)
+
+
+def names_and_codes(path):
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    assert all(line.startswith(': ') or not line for line in text.split('\n'))
+    return {cheat.name: cheat.codes for cheat in read_list(text)}
+
+
+def main():
+    names = {
+        r'Pac-Man\Infinite\Lives\Player 1': 'Infinite Lives, Pac-Man, Player 1', r'Infinite\Ammo (All Levels)': 'Infinite Ammo',
+        r'Bottles\Bottle 1 Modifier': 'Bottle 1', r'Donkey Kong\All Golden Bananas\DK Isle': 'All Golden Bananas, DK Isle, Donkey Kong',
+        r'Story Mode\Always Get Pacifist (60,000 Points)': 'Story Mode, Always Get Pacifist (60,000 Points)', r'Warp (V1.1)': 'Warp',
+    }
+    for path, name in names.items():
+        assert plain_name(path) == name, plain_name(path)
+
+    for codes, game, reason in (
+        ([(0x8033B21D, 1)], 'NSM', None),
+        ([(0x50000402, 1), (0xD0100000, 1), (0x80100000, 1)], 'NSM', 'repeats something other than a write'),
+        ([(0xD0100000, 1)], 'NSM', 'incomplete'),
+        ([(0x817FCB0C, 1)], 'NSM', 'in memory the game does not see'),
+        ([(0x817FCB0C, 1)], 'NDO', None),
+        ([(0x50006402, 1), (0x81100000, 1)], 'NDO', 'too large'),
+        ([(0x04100000, 1)], 'NSM', 'code type without support'),
+    ):
+        assert problem(Cheat('x', codes), game) == reason, (codes, problem(Cheat('x', codes), game))
+
+    with tempfile.TemporaryDirectory() as folder:
+        card, database, out = (os.path.join(folder, name) for name in ('card', 'database', 'out'))
+        os.makedirs(os.path.join(card, 'USA'))
+        os.makedirs(database)
+        with open(os.path.join(database, 'Test Game.cht'), 'w', newline='\r\n') as f:
+            f.write(DATABASE)
+        for name, data in (('One.z64', rom(1)), ('Two.v64', rom(2, 'swapped')), ('Three.z64', rom(3)), ('Four.z64', rom(4))):
+            with open(os.path.join(card, 'USA', name), 'wb') as f:
+                f.write(data)
+        with open(os.path.join(card, 'USA', 'Three.datel.txt'), 'w') as f:
+            f.write(': 80100000 0001 A\n: 80100000 0002 A\n')
+        checked = os.path.join(folder, 'checked.json')
+        with open(checked, 'w') as f:
+            json.dump({'0000000000000001': {'leave_out': [[[0x80100050, 1]]]}, '0000000000000003': {'add': [{'name': 'A', 'codes': [[0x80100000, 2]]}]}}, f)
+        subprocess.run([sys.executable, '-B', os.path.join(TOOLS, 'make_cheat_files.py'), card, database, out, '--checked', checked], check=True, stdout=subprocess.DEVNULL)
+
+        assert names_and_codes(os.path.join(out, 'USA', 'One.datel.txt')) == {
+            'All 120 Stars, File A': [(0x80207723, 1)], 'Infinite Lives': [(0x8033B21D, 0x64)], 'Back Zone, 2 players': [(0x80100000, 1), (0x80100001, 2)],
+            'Weapon, Player 2: Sword': [(0xD0100000, 1), (0x81100010, 1)], 'Weapon, Player 2: Big Sword': [(0xD0100000, 1), (0x81100010, 2)],
+            'Debug Mode': [(0x80100020, 1)], 'Same Name': [(0x80100040, 1)], 'Same Name (2)': [(0x80100041, 1)],
+        }, names_and_codes(os.path.join(out, 'USA', 'One.datel.txt'))
+        assert names_and_codes(os.path.join(out, 'USA', 'Two.datel.txt')) == {'Infinite Lives': [(0x8033B2CD, 0x64)]}
+        assert names_and_codes(os.path.join(out, 'USA', 'Three.datel.txt')) == {'A': [(0x80100000, 2)]}
+        assert not os.path.exists(os.path.join(out, 'USA', 'Four.datel.txt'))
+
+
+if __name__ == '__main__':
+    main()

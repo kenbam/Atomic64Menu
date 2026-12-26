@@ -90,6 +90,8 @@ typedef struct {
     color_t row_ground;
     /** Or the color of the moment, transparent if this row has to be drawn in the normal way. */
     color_t (*get_row_ground) (const look_row_t *row);
+    bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
+    bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
 
@@ -99,7 +101,7 @@ typedef struct {
     void (*background) (look_screen_t screen);              /**< The whole screen. Rarely changes, so it can be expensive. */
     void (*panel) (area_t area, look_panel_t kind);         /**< Default: border and dialog_bg of the palette */
     void (*tab) (area_t area, bool selected);               /**< The selected one is drawn last and moves */
-    /** Of a list of games. With row_ground it is kept as a picture, which is only made again when the text, game, bar, is_favorite,
+    /** Of a list of games. With row_ground it is kept as a picture, which is only made again when the text, game, bar, is_favorite, is_folder,
         color or cover changes. So it may not depend on anything else, like the time. */
     void (*row) (look_row_t *row);
     void (*selection) (area_t area, float speed);           /**< Bar of the selected row, also in pop-ups */
@@ -139,6 +141,7 @@ typedef struct {
 
     /* Text */
     type_t page_title;                  /**< Of plain screens, in the middle */
+    int8_t title_rise;                  /**< How far it is above its normal place */
     type_t tab_text, title, big_title, row_text, row_selected_text, row_selected_smaller, detail, heading, fact, body, session, button_text;
     uint8_t tab_selected_color, row_selected_color, button_selected_color, heading_selected_color;
 
@@ -146,6 +149,7 @@ typedef struct {
     float bar_stiffness, bar_damping;           /**< Stiffness 0: the bar is there at once */
     float scroll_stiffness, scroll_damping;     /**< Of the list, 0 for the usual ones */
     bool art_first;                     /**< The art is behind the list */
+    bool bar_over_text;                 /**< The selection covers the names, and what is on it has row_selected_color. So a name changes where the bar moves over it. */
 } look_t;
 
 extern const look_t look_friday, look_atomic, look_poster;

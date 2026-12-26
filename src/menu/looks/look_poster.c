@@ -637,7 +637,7 @@ const look_t look_poster = {
     },
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .get_row_ground = get_row_ground, .key = key, .button = button,
     .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .launch = launch, .close = close, .ink = ink,
-    .is_flat = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
+    .is_flat = true, .has_text_rows = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
 
     .tabs = { 36, 25, 452, 21 }, .tab_gap = 14, .actions_y = 434,
     .list = { 36, 66, 340, 346 }, .row_height = 24, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
