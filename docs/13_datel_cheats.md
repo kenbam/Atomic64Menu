@@ -31,6 +31,8 @@ Press `Start` on the page of a game. Turn cheats on and off with `A`, then press
 The menu remembers the choice in the `.ini` file of the ROM. It never changes the cheat file.
 
 - Cheats that are on come first. Then lives, health, ammo, time, money, unlocks and level select, then the rest from A to Z.
+- What a cheat changes, such as money or open levels, can stay in your save when the game saves. The menu keeps the last 8 versions
+  of each save, so you can go back to one from before. See [older saves](./10_getting_started_sd.md#older-saves).
 - If the game also has mods, `Left` and `Right` switch between the two lists.
 - "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. If one does
   nothing, turn it off and try the other. Better, make a file for your version of the game, see below.

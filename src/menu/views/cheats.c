@@ -229,6 +229,8 @@ static void draw_note (void) {
         snprintf(note, sizeof(note), "…%s", rest);
     } else if (page == PAGE_CHEATS && cheats->cheats[selected[page]].same_name > 1) {
         snprintf(note, sizeof(note), cheats->cheats[selected[page]].same_name > 2 ? "If this code does nothing, try another one." : "If this code does nothing, try the other one.");
+    } else if (page == PAGE_CHEATS) {
+        snprintf(note, sizeof(note), "What a cheat changes can stay in your save.");
     }
     canvas_line(hint ? STL_YELLOW : STL_GRAY, ALIGN_LEFT, TEXT_X, NOTE_Y, TEXT_WIDTH, note, NULL);
 }
