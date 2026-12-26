@@ -48,7 +48,7 @@ static bool is_error = false;           // The next dialog
 static action_t actions[ACTIONS_MAX];
 static int action_count;
 #define ACTION_GAP  (6)             // At least. There are 5 more pixels behind each text.
-static char status[40], short_status[16];
+static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
 
@@ -260,16 +260,10 @@ static void draw_actions (void) {
     int y = screen == LOOK_PLAIN ? LAYOUT_ACTIONS_SEPARATOR_Y + 10 : look_active->actions_y;
     int all = measure_actions();
     char last[40];
-    snprintf(last, sizeof(last), "%d of %d", last_position, last_position);
+    snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
     int status_width = status[0] ? look_text_width(&type, has_status ? last : status) + 12 : 0;
     if (has_status && rows == 1) {
         // What one can do is worth more than the position.
-        if (all + status_width > right - left) {
-            char widest[16];
-            snprintf(widest, sizeof(widest), "%d/%d", last_position, last_position);
-            strcpy(status, short_status);
-            status_width = look_text_width(&type, widest) + 12;
-        }
         for (int i = 0; i < action_count && all + status_width > right - left; i++) {
             if (strcmp(actions[i].text, "Tabs") == 0) {
                 action_count--;
@@ -496,8 +490,7 @@ void look_draw_status (const char *text) {
 }
 
 void look_draw_position (int selected, int count) {
-    snprintf(status, sizeof(status), "%d of %d", selected + 1, count);
-    snprintf(short_status, sizeof(short_status), "%d/%d", selected + 1, count);
+    snprintf(status, sizeof(status), "%d/%d", selected + 1, count);
     last_position = count;
     has_status = true;
 }
