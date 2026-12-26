@@ -560,6 +560,7 @@ bool screensaver_attract_start(menu_t *menu) {
     cover_pack_open(menu->storage_prefix);
     draw_unknown();
     if (!pick_game(menu)) {
+        rspq_wait();        // It may still draw into it
         surface_free(&unknown);
         return false;
     }
