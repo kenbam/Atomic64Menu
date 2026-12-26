@@ -64,11 +64,17 @@ $Same Name
 $Bad For The Game
 80100050 0001
 
+$Did Not Move
+80100060 0001
+
 [00000000-00000002-C:45]
 Name=Test Game (U) (V1.1)
 
 $Infinite\Lives
 8033B2CD 0064
+
+$Did Not Move
+80100060 0001
 """
 
 

@@ -19,6 +19,7 @@
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
+#define ROWS_NEW        (2)         // In a frame after a jump
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
 #define ROW_GAP_MARGIN  (4)
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
@@ -508,30 +509,61 @@ static void read_row (list_row_t *row, int index, list_get_row_t get_row, void *
     get_row(arg, index, row);
 }
 
-/** The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames. */
+/**
+ * The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames.
+ * After a jump, a whole page is too much for one frame: some rows show what was in their place before, until it is their turn.
+ */
 static const list_row_t *get_rows (int first, int last, int count, int selected, list_get_row_t get_row, void *arg) {
     static list_row_t rows[LIST_WINDOW_ROWS];
     static int kept[LIST_WINDOW_ROWS];      // The index plus one
-    static struct { list_get_row_t get_row; void *arg; int count; } of;
+    static bool waits[LIST_WINDOW_ROWS];    // It shows an old row
+    static struct { list_get_row_t get_row; void *arg; int count, first, last, selected; } of;
     static uint32_t frame = 0;
     frame++;
     // Another order or list shows at the selected row, so that one is always read.
     list_row_t now;
     read_row(&now, selected, get_row, arg);
     list_row_t *last_now = &rows[selected % LIST_WINDOW_ROWS];
-    bool is_known = kept[selected % LIST_WINDOW_ROWS] == selected + 1 && now.game == last_now->game &&
-        strcmp(now.text, last_now->text) == 0 && strcmp(now.note, last_now->note) == 0 && strcmp(now.detail, last_now->detail) == 0;
-    bool keeps = is_known && fabsf(scroll.speed) > 20.0f && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    bool is_other = kept[selected % LIST_WINDOW_ROWS] == selected + 1 && !waits[selected % LIST_WINDOW_ROWS] && (now.game != last_now->game ||
+        strcmp(now.text, last_now->text) != 0 || strcmp(now.note, last_now->note) != 0 || strcmp(now.detail, last_now->detail) != 0);
+    bool is_same = !is_other && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    int missing = 0;
+    for (int i = first; i <= last; i++) {
+        missing += kept[i % LIST_WINDOW_ROWS] != i + 1;
+    }
+    if (is_same && missing > ROWS_NEW) {
+        static list_row_t before[LIST_WINDOW_ROWS];
+        memcpy(before, rows, sizeof(before));
+        for (int i = first; i <= last; i++) {
+            int old = of.first + i - first, at = i % LIST_WINDOW_ROWS;
+            // The selected row looked different
+            if (kept[at] != i + 1 && old <= of.last && old != of.selected) {
+                rows[at] = before[old % LIST_WINDOW_ROWS];
+                kept[at] = i + 1;
+                waits[at] = true;
+            }
+        }
+    }
     of.get_row = get_row;
     of.arg = arg;
     of.count = count;
+    of.first = first;
+    of.last = last;
+    of.selected = selected;
+    bool keeps = is_same && fabsf(scroll.speed) > 20.0f;
+    int late = 0;
     for (int i = first; i <= last; i++) {
-        if (i != selected && !(keeps && kept[i % LIST_WINDOW_ROWS] == i + 1 && (i + frame) % ROW_TEXT_FRAMES != 0)) {
-            kept[i % LIST_WINDOW_ROWS] = i + 1;
-            read_row(&rows[i % LIST_WINDOW_ROWS], i, get_row, arg);
+        int at = i % LIST_WINDOW_ROWS;
+        bool is_kept = is_same && kept[at] == i + 1;
+        if (i == selected || (is_kept && (waits[at] ? ++late > ROWS_NEW : keeps && (i + frame) % ROW_TEXT_FRAMES != 0))) {
+            continue;
         }
+        kept[at] = i + 1;
+        waits[at] = false;
+        read_row(&rows[at], i, get_row, arg);
     }
     kept[selected % LIST_WINDOW_ROWS] = selected + 1;
+    waits[selected % LIST_WINDOW_ROWS] = false;
     *last_now = now;
     return rows;
 }

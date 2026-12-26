@@ -356,9 +356,9 @@ $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo
 	@echo "    [NIMG] $@"
 	@bash tools/sc64/menu_assets.sh screensaver-native "$<" "$@"
 
-# tools/setup_card.py finds the date in the ROM, where the program is compressed
+# tools/setup_card.py finds this in the ROM, where the program is compressed. Marks: see facts.h
 $(FILESYSTEM_DIR)/build.txt: .FORCE
-	@echo Menu build $(BUILD_TIMESTAMP) > $@
+	@echo Menu build $(BUILD_TIMESTAMP), knows marks in trivia > $@
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
