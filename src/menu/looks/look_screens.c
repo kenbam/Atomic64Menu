@@ -15,6 +15,7 @@
 #define ROWS_MAX        (24)
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
+#define PASS_SECONDS    (0.1f)      // Games that are passed faster than this are only shown in the list
 #define SLIDE_WAIT      (0.8f)
 #define SLIDE_SPEED     (40.0f)
 #define SLIDE_END       (1.0f)
@@ -22,6 +23,7 @@
 
 static spring_t scroll, bar, turn, lift, kick;
 static float still_for;             // Seconds since the selection changed
+static bool passes;                 // Scrolling fast
 static int last_selected = -1, last_key = -2;
 static int top;
 
@@ -44,12 +46,14 @@ static void step_motion (int key, int step) {
     still_for += look_dt;
     if (key != last_key) {
         bool calm = still_for > CALM_SECONDS;
+        passes = still_for < PASS_SECONDS;
         turn = (spring_t) { .value = calm ? 1.0f : 0.0f, .started = true };
         lift = (spring_t) { .value = 0.0f, .started = true };
         kick.speed += calm ? step * 5.0f : 0.0f;
         last_key = key;
         still_for = 0.0f;
     }
+    passes = passes && still_for < PASS_SECONDS;
     look_step(&turn, 0.0f, 180, 18);
     look_step(&lift, 1.0f, 420, 26);
     look_step(&kick, 0.0f, 180, 18);
@@ -118,6 +122,8 @@ static float scroll_to (int count, int selected, float row, float height) {
         bar.started = false;
     }
     look_step(&scroll, top * row, 420.0f, 41.0f);
+    // While scrolling fast, the selected one has to stay visible.
+    scroll.value = fmaxf(((selected + 1) * row) - height, fminf(selected * row, scroll.value));
     return scroll.value;
 }
 
@@ -189,13 +195,19 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         row->is_folder = false;
         get_row(arg, i, row);
     }
+    static list_row_t art, about;       // Next to the list
     const list_row_t *now = &rows[selected - first];
     look_cover(now->game);      // This one first
     step_motion(now->game >= 0 ? now->game : -2 - selected, selected > last_selected ? 1 : -1);
     last_selected = selected;
+    if (!passes) {
+        // The text takes a while to lay out, and in the first frame there is enough to do.
+        about = still_for > 0.0f || !look->art_first ? *now : about;
+        art = *now;
+    }
 
     if (look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
+        draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
     }
     clip_to_list();
     if (!look->row && look->selection) {
@@ -232,8 +244,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     canvas_reset_clip();
 
     if (!look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
+        draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
     }
+    now = &about;
     draw_about_panel(&look->list_about);
     if (now->game >= 0) {
         const library_game_t *info = library_index_get(now->game);
