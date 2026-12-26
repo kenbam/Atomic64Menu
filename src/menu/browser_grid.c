@@ -489,11 +489,13 @@ static void draw_name(const list_row_t *row, const char *kind, component_rect_t 
 }
 
 /** Four games of a folder, and its name below. */
-static void draw_folder(const list_row_t *row, surface_t *covers, component_rect_t tile) {
-    int x1 = tile.x + tile.width, y1 = tile.y + tile.height;
-    canvas_fill(tile.x, y1 - LABEL_HEIGHT, x1, y1, RGBA32(0x28, 0x28, 0x28, 0xFF));
+static void draw_folder(const list_row_t *row, surface_t *covers, component_rect_t tile, bool is_selected) {
+    int y = tile.y + tile.height - LABEL_HEIGHT;
+    if (is_selected) {
+        ui_components_selected_row_draw(tile.x, y, tile.x + tile.width, y + LABEL_HEIGHT);
+    }
     ui_components_image_draw_scaled(covers, (component_rect_t) { tile.x, tile.y, tile.width, tile.height - LABEL_HEIGHT });
-    draw_label(row->text, row->style, tile.x, y1 - LABEL_HEIGHT + 1, tile.width);
+    draw_label(row->text, is_selected ? ui_components_selected_row_style(row->style) : row->style, tile.x, y + 1, tile.width);
 }
 
 /** Name of the selected game, and its position. */
@@ -537,9 +539,10 @@ static component_rect_t get_tile(int place, bool is_selected) {
 /** Returns the cover if it is still moving to its place, to be drawn over everything else. */
 static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
     bool is_selected = index == list->selected;
-    component_rect_t tile = get_tile(index % PAGE, is_selected);
-    component_rect_t area = tile;
     const slot_t *slot = find_slot(get_key(list, index));
+    bool has_image = slot && (slot->cover || (slot->boxart && slot->boxart->image));
+    component_rect_t tile = get_tile(index % PAGE, is_selected && has_image);
+    component_rect_t area = tile;
     surface_t *image = get_image(slot, &area);
     bool is_folder = image && slot->is_folder;
     surface_t *moving = NULL;
@@ -550,11 +553,13 @@ static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
     }
     if (is_selected) {
         draw_caption(list, &row);
-        canvas_fill(tile.x, tile.y, tile.x + tile.width, tile.y + tile.height, RGBA32(0x00, 0x00, 0x00, 0xFF));
+        if (image) {
+            canvas_fill(tile.x, tile.y, tile.x + tile.width, tile.y + tile.height, RGBA32(0x00, 0x00, 0x00, 0xFF));
+        }
     }
 
     if (is_folder) {
-        draw_folder(&row, image, tile);
+        draw_folder(&row, image, tile, is_selected);
     } else if (image) {
         cover_pack_wait(image);
         if (is_selected && ui_components_cover_move_update(&area)) {
