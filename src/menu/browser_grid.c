@@ -455,17 +455,20 @@ void browser_grid_draw(menu_t *menu) {
     }
 }
 
-/** Load the missing covers from `first` to `last`, in that order. Returns false when the time is up. */
-static bool load_covers(menu_t *menu, int first, int last, uint64_t start_us) {
+/** Load the missing covers from `first` to `last`, in that order, at least one of them. Returns true when none is left. */
+static bool load_covers(menu_t *menu, int first, int last, uint32_t time_us) {
+    uint64_t start_us = get_ticks_us();
+    bool loaded = false;
     int step = (first <= last) ? 1 : -1;
     for (int i = first; i != last + step; i += step) {
         if (i < 0 || i >= menu->browser.entries || grid_slot_find(menu->browser.list, i) >= 0) {
             continue;
         }
-        if (get_ticks_us() - start_us > GRID_PREPARE_US) {
+        if (loaded && get_ticks_us() - start_us >= time_us) {
             return false;
         }
         grid_slot_resolve(menu, i);
+        loaded = grid_slot_find(menu->browser.list, i) >= 0;
     }
     return true;
 }
@@ -498,10 +501,11 @@ bool browser_grid_prepare(menu_t *menu, bool defer_work) {
         return true;
     }
 
-    uint64_t start_us = get_ticks_us();
-    if (!load_covers(menu, selected, selected, start_us) || !load_covers(menu, page, page_end, start_us)) {
+    load_covers(menu, selected, selected, 0);
+    if (!load_covers(menu, page, page_end, GRID_PREPARE_US)) {
         return true;
     }
-    return backwards ? !load_covers(menu, page - 1, page - page_size, start_us)
-        : !load_covers(menu, page_end + 1, page_end + page_size, start_us);
+    // One per frame, nobody waits for these.
+    return backwards ? !load_covers(menu, page - 1, page - page_size, 0)
+        : !load_covers(menu, page_end + 1, page_end + page_size, 0);
 }

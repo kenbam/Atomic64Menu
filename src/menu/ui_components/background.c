@@ -971,6 +971,10 @@ void ui_components_background_set_visualizer_intensity(int intensity) {
     background->visualizer_intensity = intensity;
 }
 
+bool ui_components_background_is_busy(void) {
+    return background && background->io.file;
+}
+
 /**
  * @brief Draw the background image or clear the screen if not available.
  */

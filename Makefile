@@ -77,6 +77,7 @@ SRCS = \
 	menu/playtime.c \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
+	menu/read_ahead.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
 	menu/screensaver.c \
