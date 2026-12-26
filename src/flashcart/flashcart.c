@@ -14,15 +14,18 @@
 #include "utils/safe_file.h"
 #include "utils/utils.h"
 #include "flashcart.h"
+#include "background_read.h"
 #include "flashcart_utils.h"
+#include "rom_preload.h"
 #include "sector_cache.h"
 #include "ed64/ed64_vseries.h"
 #include "ed64/ed64_xseries.h"
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
 
-/** Past the menu, and below the last 8 MB that the USB debug code uses. */
-#define SC64_READ_BUFFER_ADDRESS    (0x13400000)
+/** Below the last 8 MB that the USB debug code uses. */
+#define SC64_SECTOR_CACHE_ADDRESS   (0x13400000)
+#define SC64_READ_BUFFER_ADDRESS    (SC64_SECTOR_CACHE_ADDRESS + SECTOR_CACHE_CART_MEMORY_SIZE)
 
 /** @brief Save sizes for different flashcart save types. */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
@@ -36,7 +39,9 @@ static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
     KiB(128),
 };
 
+char __real_usb_initialize (void);
 char __real_usb_write (int type, const void *data, int size);
+unsigned long __real_usb_poll (void);
 
 static bool cart_memory_reserved = false;
 
@@ -47,12 +52,27 @@ char __wrap_usb_write (int type, const void *data, int size) {
     if (size > (int)sizeof(interrupt_text) && memcmp(data, interrupt_text, sizeof(interrupt_text) - 1) == 0) {
         return 0;
     }
-    return cart_memory_reserved ? 0 : __real_usb_write(type, data, size);
+    if (cart_memory_reserved) {
+        return 0;
+    }
+    background_read_make_way();
+    return __real_usb_write(type, data, size);
 }
 
-/** From now on the cartridge memory belongs to the game. */
+char __wrap_usb_initialize (void) {
+    background_read_make_way();
+    return __real_usb_initialize();
+}
+
+/** Nothing arrived, as long as asking would mean to wait. */
+unsigned long __wrap_usb_poll (void) {
+    return background_read_is_busy() ? 0 : __real_usb_poll();
+}
+
+/** From now on the cartridge memory belongs to the game. What rom_preload loaded stays until something else is written there. */
 static void reserve_cart_memory (void) {
     cart_memory_reserved = true;
+    background_read_use_cart_memory(NULL);
     sector_cache_use_cart_memory(NULL);
 }
 
@@ -231,7 +251,8 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
     }
 
     if (cart_type == CART_SC) {
-        sector_cache_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
+        sector_cache_use_cart_memory((void *)SC64_SECTOR_CACHE_ADDRESS);
+        background_read_use_cart_memory((void *)SC64_READ_BUFFER_ADDRESS);
     }
 
     return FLASHCART_OK;
@@ -302,6 +323,7 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
     cart_card_byteswap = byte_swap;
     err = flashcart->load_rom(rom_path, progress);
     cart_card_byteswap = false;
+    rom_preload_cancel();
 
     return err;
 }
@@ -320,6 +342,7 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     }
 
     reserve_cart_memory();
+    rom_preload_cancel();
 
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
@@ -402,6 +425,7 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
     }
 
     reserve_cart_memory();
+    rom_preload_cancel();
 
     return flashcart->load_64dd_ipl(ipl_path, progress);
 }
@@ -424,6 +448,7 @@ flashcart_err_t flashcart_load_64dd_disks (flashcart_disk_t *disks, int count, f
     }
 
     reserve_cart_memory();
+    rom_preload_cancel();
 
     return flashcart->load_64dd_disks(disks, count, progress);
 }

@@ -17,6 +17,8 @@
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 
+#include "background_load.h"
+#include "background_read.h"
 #include "flashcart_utils.h"
 #include "sector_cache.h"
 
@@ -52,6 +54,12 @@ DSTATUS __real_disk_initialize (BYTE drive);
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
 
+/** Read from the card. libcart changes the bus timing, which would break a DMA, and the SC64 runs one command at a time. */
+static DRESULT card_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    background_read_make_way();
+    return __real_disk_read(drive, buffer, sector, count);
+}
+
 static uint8_t *line_buffer (int index) {
     return (index < LINE_COUNT_4MB) ? line_data[index] : more_line_data + ((index - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
 }
@@ -63,6 +71,8 @@ DSTATUS __wrap_disk_initialize (BYTE drive) {
     }
     memset(lines, 0, sizeof(lines));
     memset(blocks, 0, sizeof(blocks));
+    background_read_make_way();
+    background_load_forget_all();
     return __real_disk_initialize(drive);
 }
 
@@ -105,7 +115,7 @@ static bool line_read_block (BYTE drive, uint8_t *data, LBA_t first) {
     if (index < 0) {
         index = oldest;
         blocks[index] = (line_t){ 0 };
-        if (__real_disk_read(drive, BLOCK_ADDRESS(index), block_first, BLOCK_SECTORS) != RES_OK) {
+        if (card_read(drive, BLOCK_ADDRESS(index), block_first, BLOCK_SECTORS) != RES_OK) {
             return false;
         }
         blocks[index] = (line_t){ .valid = true, .drive = drive, .first = block_first };
@@ -125,7 +135,7 @@ static uint8_t *line_get (BYTE drive, LBA_t first) {
 
     index = line_oldest();
     uint8_t *data = line_buffer(index);
-    bool valid = line_read_block(drive, data, first) || __real_disk_read(drive, data, first, LINE_SECTORS) == RES_OK;
+    bool valid = line_read_block(drive, data, first) || card_read(drive, data, first, LINE_SECTORS) == RES_OK;
     lines[index] = (line_t){ .valid = valid, .drive = drive, .first = first, .last_used = valid ? ++use_clock : 0 };
     return valid ? data : NULL;
 }
@@ -145,7 +155,7 @@ static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT c
         if (length > count) {
             length = count;
         }
-        DRESULT result = __real_disk_read(drive, cart_memory, sector, length);
+        DRESULT result = card_read(drive, cart_memory, sector, length);
         if (result != RES_OK) {
             return result;
         }
@@ -158,15 +168,13 @@ static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT c
 }
 
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
-    dma_wait();     // libcart changes the bus timing, which would break a DMA
-
     // ROM files are read straight into the memory of the cartridge.
     bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
     if (in_rdram && cart_memory && count > LINE_SECTORS && ((uintptr_t)buffer % 8) == 0) {
         return read_through_cart(drive, buffer, sector, count);
     }
     if (!in_rdram || count >= DIRECT_SECTORS) {
-        return __real_disk_read(drive, buffer, sector, count);
+        return card_read(drive, buffer, sector, count);
     }
 
     while (count > 0) {
@@ -179,7 +187,7 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
         const uint8_t *line = line_get(drive, sector - offset);
         if (!line) {
             // The line may reach past the end of the card, or into a bad sector nobody asked for.
-            return __real_disk_read(drive, buffer, sector, count);
+            return card_read(drive, buffer, sector, count);
         }
         memcpy(buffer, line + (offset * FF_MAX_SS), length * FF_MAX_SS);
 
@@ -191,7 +199,8 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 }
 
 DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
-    dma_wait();
+    background_read_make_way();
+    background_load_card_written(sector, count);
     DRESULT result = __real_disk_write(drive, buffer, sector, count);
 
     for (int i = 0; i < BLOCK_COUNT; i++) {
