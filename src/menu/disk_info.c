@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 
 #include "disk_info.h"
+#include "sound.h"
 #include "utils/fs.h"
 
 #define SECTORS_PER_BLOCK                   (85)
@@ -33,7 +34,7 @@
 #define REGION_ID_JAPANESE                  (0xE848D316)
 #define REGION_ID_USA                       (0x2263EE56)
 
-#define GET_U32(b)                          (((b)[0] << 24) | ((b)[1] << 16) | ((b)[2] << 8) | (b)[3])
+#define GET_U32(b)                          (((uint32_t)(b)[0] << 24) | ((b)[1] << 16) | ((b)[2] << 8) | (b)[3])
 
 static const int tracks_per_zone[DISK_ZONES] = {
     158, 158, 149, 149, 149, 149, 149, 114, 158, 158, 149, 149, 149, 149, 149, 114
@@ -63,6 +64,7 @@ static bool load_system_area_lba (FILE *f, int lba, uint8_t *buffer) {
     if (fread(buffer, SYSTEM_AREA_LBA_LENGTH, 1, f) != 1) {
         return true;
     }
+    sound_poll_if_low();    // Up to ten of these follow each other
     return false;
 }
 
@@ -261,6 +263,49 @@ static bool read_sector (FILE *f, int lba, uint8_t *buffer) {
     return fseek(f, SYSTEM_AREA_LBA_LENGTH * lba, SEEK_SET) == 0 && fread(buffer, FS_SECTOR_SIZE, 1, f) == 1;
 }
 
+/**
+ * The same result as disk_info_load(), without looking for all the damaged copies: the last good one counts there,
+ * so start with that. Most of the others can be ruled out with one sector.
+ */
+static disk_err_t load_label_from_copies (FILE *f, disk_info_t *disk_info) {
+    uint8_t buffer[SYSTEM_AREA_LBA_LENGTH] __attribute__((aligned(16)));
+    bool found = false;
+
+    for (int i = SYSTEM_DATA_LBA_COUNT - 1; i >= 0 && !found; i--) {
+        disk_region_t region;
+        int sector_length;
+        if (!read_sector(f, system_data_lbas[i], buffer)) {
+            return DISK_ERR_IO;
+        }
+        if (!get_region(buffer, &region, &sector_length) || !verify_system_data_lba(buffer)) {
+            continue;
+        }
+        if (load_system_area_lba(f, system_data_lbas[i], buffer)) {
+            return DISK_ERR_IO;
+        }
+        if (verify_system_area_lba(buffer, sector_length) && set_defect_tracks(buffer, disk_info)) {
+            found = true;
+            disk_info->region = region;
+            disk_info->disk_type = (buffer[5] & 0x0F);
+        }
+    }
+    if (!found) {
+        return DISK_ERR_INVALID;
+    }
+
+    for (int i = DISK_ID_LBA_COUNT - 1; i >= 0; i--) {
+        if (load_system_area_lba(f, disk_id_lbas[i], buffer)) {
+            return DISK_ERR_IO;
+        }
+        if (verify_system_area_lba(buffer, SYSTEM_AREA_SECTOR_LENGTH)) {
+            memcpy(disk_info->id, &buffer[0], sizeof(disk_info->id));
+            disk_info->version = buffer[4];
+            return DISK_OK;
+        }
+    }
+    return DISK_ERR_INVALID;
+}
+
 disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info) {
     // Retail disks have a copy in the first one, development disks in the second.
     static const int lbas[] = { 0, 2 };
@@ -287,17 +332,17 @@ disk_err_t disk_info_load_label (path_t *path, disk_info_t *disk_info) {
     if (found && !read_sector(f, disk_id_lbas[1], buffer)) {
         err = DISK_ERR_IO;
     }
+    if (err == DISK_OK) {
+        if (found && memcmp(buffer, &buffer[SYSTEM_AREA_SECTOR_LENGTH], SYSTEM_AREA_SECTOR_LENGTH) == 0) {
+            memcpy(disk_info->id, buffer, sizeof(disk_info->id));
+            disk_info->version = buffer[4];
+        } else {
+            memset(disk_info, 0, sizeof(*disk_info));
+            err = load_label_from_copies(f, disk_info);
+        }
+    }
     fclose(f);
-    if (err != DISK_OK) {
-        return err;
-    }
-    if (!found || memcmp(buffer, &buffer[SYSTEM_AREA_SECTOR_LENGTH], SYSTEM_AREA_SECTOR_LENGTH) != 0) {
-        // One of the copies is damaged, so look at all of them.
-        return disk_info_load(path, disk_info);
-    }
-    memcpy(disk_info->id, buffer, sizeof(disk_info->id));
-    disk_info->version = buffer[4];
-    return DISK_OK;
+    return err;
 }
 
 /**
