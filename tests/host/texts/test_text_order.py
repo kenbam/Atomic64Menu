@@ -19,8 +19,9 @@ def places(code):
     """In their order. The key in the pack, or a folder."""
     path = '/'.join(code)
     return {
-        'my-rom': f'menu/my-texts/{CHECK}', 'my-game': f'menu/my-texts/{code}',
+        'my-rom': f'menu/my-texts/{CHECK}',
         'rom': f'menu/metadata/rom/{CHECK}', 'packed-rom': int(CHECK, 16),
+        'my-game': f'menu/my-texts/{code}',
         'game': f'menu/metadata/{path}', 'packed-game': text_pack.code_key(code),
         'all': f'menu/metadata/{path[:5]}', 'packed-all': text_pack.code_key(code[:3]),
         'packed-other': text_pack.code_key(code[:3] + 'P')}
@@ -54,17 +55,20 @@ def for_pc(data):
     """The same pack with the byte order of the PC, on which the menu's code runs here."""
     magic, count, _, flags = text_pack.HEADER.unpack_from(data)
     end = text_pack.HEADER.size + text_pack.GAME.size * count
+    texts = bytearray(data[end:])
+    for offset in {offset for _, offset, _ in text_pack.GAME.iter_unpack(data[text_pack.HEADER.size:end])}:
+        texts[offset - end:offset - end + 4] = texts[offset - end:offset - end + 4][::-1]
     index = b''.join(struct.pack('=QII', *game) for game in text_pack.GAME.iter_unpack(data[text_pack.HEADER.size:end]))
     checksum = 0x811C9DC5
     for word in (flags, *(word for word, in struct.iter_unpack('=I', index))):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
-    return struct.pack('=IIII', magic, count, checksum, flags) + index + data[end:]
+    return struct.pack('=IIII', magic, count, checksum, flags) + index + texts
 
 
 def expected(code, names, first):
     order = list(places(code))
     if first:       # The two of the same place change their order
-        for i in (2, 4, 6):
+        for i in (1, 4, 6):
             order[i:i + 2] = order[i + 1], order[i]
     if code[1:3] == 'ED':
         order.remove('packed-other')

@@ -551,7 +551,8 @@ static void copy_pack_texts (rom_metadata_loader_t *loader) {
 static bool needs_more (const rom_metadata_loader_t *loader) {
     const rom_info_t *rom_info = loader->rom_info;
     bool has_description = rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0';
-    return loader->place <= GAME_TEXTS_MY_GAME || rom_info->metadata.name[0] == '\0' || !has_description;
+    bool is_mine = loader->place == GAME_TEXTS_MY_ROM || loader->place == GAME_TEXTS_MY_GAME;
+    return is_mine || rom_info->metadata.name[0] == '\0' || !has_description;
 }
 
 /** Find the next place with texts. After a read error there is none, because a hack would get the texts of its original. */

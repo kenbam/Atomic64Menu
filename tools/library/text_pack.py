@@ -4,7 +4,8 @@
 Packs the texts of all games (metadata.ini and the .txt files next to it) into one file. Copy it to the card as menu/texts.pack.
 METADATA is a folder like menu/metadata on a card. Files in a later one win, and an empty text there removes a text.
 If FILE exists, the texts in it stay, and the folders add to them or replace them.
-The menu prefers a file in menu/metadata to the one in the pack. --delete removes the packed files from the folders.
+The menu prefers a file in menu/metadata to the one in the pack. --delete removes the files from the folders that say
+exactly what is in the pack.
 With --first, the menu does not look at the files in menu/metadata for games that are in the pack, so old ones can stay.
 Files in menu/my-texts/NKTE, for the game code NKTE, always win.
 """
@@ -14,11 +15,14 @@ import re
 import struct
 import sys
 
+from save_file import save_file
+
 # Same as in game_texts.c
-MAGIC = 0x54585431      # "TXT1"
+MAGIC = 0x54585432      # "TXT2"
 HEADER = struct.Struct('>IIII')
 GAME = struct.Struct('>QII')
 COMES_FIRST = 1
+FNV_BASIS = 0x811C9DC5
 REGIONS = 'EPJUA'
 MAX_GAME_SIZE = 64 * 1024
 INI = 'metadata.ini'
@@ -39,8 +43,16 @@ def folder_key(relative):
     return None
 
 
+def decode(data):
+    """Files from old Windows editors have another encoding. The menu can't show them, but the pack can."""
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return data.decode('cp1252', errors='replace')
+
+
 def clean(data):
-    return data.decode('utf-8-sig', errors='replace').replace('\r', '').replace('\0', '').rstrip()
+    return decode(data).replace('\r', '').replace('\0', '').rstrip()
 
 
 def read_folder(root):
@@ -66,6 +78,12 @@ def merge(folders):
     return {key: texts for key, texts in games.items() if texts}
 
 
+def checksum_of(value, items):
+    for item in items:
+        value = (value ^ item) * 0x01000193 & 0xFFFFFFFF
+    return value
+
+
 def write_pack(games, first=False):
     bodies, offsets, index = bytearray(), {}, bytearray()
     start = HEADER.size + GAME.size * len(games)
@@ -76,12 +94,10 @@ def write_pack(games, first=False):
             raise ValueError(f'the texts for {key:016X} are too long')
         if body not in offsets:
             offsets[body] = start + len(bodies)
-            bodies += body
+            bodies += checksum_of(FNV_BASIS, body).to_bytes(4, 'big') + body
         index += GAME.pack(key, offsets[body], len(body))
     flags = COMES_FIRST if first else 0
-    checksum = (0x811C9DC5 ^ flags) * 0x01000193 & 0xFFFFFFFF
-    for word, in struct.iter_unpack('>I', index):
-        checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
+    checksum = checksum_of(FNV_BASIS, [flags, *(word for word, in struct.iter_unpack('>I', index))])
     return HEADER.pack(MAGIC, len(games), checksum, flags) + bytes(index + bodies)
 
 
@@ -90,16 +106,15 @@ def read_pack(data):
     try:
         magic, count, checksum, flags = HEADER.unpack_from(data)
         index = data[HEADER.size:HEADER.size + GAME.size * count]
-        found = (0x811C9DC5 ^ flags) * 0x01000193 & 0xFFFFFFFF
-        for word, in struct.iter_unpack('>I', index):
-            found = (found ^ word) * 0x01000193 & 0xFFFFFFFF
+        found = checksum_of(FNV_BASIS, [flags, *(word for word, in struct.iter_unpack('>I', index))])
         if magic != MAGIC or len(index) != GAME.size * count or found != checksum:
             raise ValueError('not a pack of texts, or damaged')
         games = {}
         for key, offset, size in GAME.iter_unpack(index):
-            if len(data) < offset + size or not size or data[offset + size - 1]:
-                raise ValueError('the pack ends too early')
-            parts = data[offset:offset + size - 1].decode().split('\0')
+            body = data[offset + 4:offset + 4 + size]
+            if len(body) != size or body[-1:] != b'\0' or int.from_bytes(data[offset:offset + 4], 'big') != checksum_of(FNV_BASIS, body):
+                raise ValueError('the texts of a game are damaged')
+            parts = body[:-1].decode().split('\0')
             games[key] = dict(zip(parts[0::2], parts[1::2]))
         return games
     except struct.error as error:
@@ -116,15 +131,25 @@ def other_region(games, code):
     return next((games[key] for key in keys if key in games), {})
 
 
+def is_packed(games, root, path):
+    """Whether the pack has exactly the text of a file. An empty one has a meaning of its own, and a text of an earlier folder can have lost."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        data.decode()
+    except UnicodeDecodeError:
+        return False
+    key = folder_key(os.path.relpath(os.path.dirname(path), root))
+    return games.get(key, {}).get(os.path.basename(path).lower()) == clean(data)
+
+
 def delete(root, paths):
     """Hacks in rom/ keep their folder, because it also says that they have pictures of their own."""
     root = os.path.abspath(root)
     for path in paths:
         folder = os.path.dirname(os.path.abspath(path))
-        if os.path.basename(os.path.dirname(folder)).lower() == 'rom':
-            continue
         os.remove(path)
-        while folder != root and not os.listdir(folder):
+        while folder != root and os.path.basename(os.path.dirname(folder)).lower() != 'rom' and not os.listdir(folder):
             os.rmdir(folder)
             folder = os.path.dirname(folder)
 
@@ -150,17 +175,21 @@ def main():
     if not games:
         sys.exit('There are no texts in ' + ', '.join(options.metadata))
     data = write_pack(games, first)
-    with open(options.output + '.tmp', 'wb') as f:
-        f.write(data)
-    with open(options.output + '.tmp', 'rb') as f:
-        if read_pack(f.read()) != games:
-            sys.exit(f'{options.output}.tmp is not what was written. Nothing was changed.')
-    os.replace(options.output + '.tmp', options.output)
+    if read_pack(data) != games:
+        sys.exit('The pack is not what was read. Nothing was changed.')
+    save_file(options.output, data)
+    with open(options.output, 'rb') as f:
+        if f.read() != data:
+            sys.exit(f'{options.output} is not what was written. No file was deleted.')
+
+    print(f'{options.output}: {len(games)} games, {sum(len(paths) for _, paths in found)} files read, {len(data)} bytes' + (', comes first' if first else ''))
     if options.delete:
+        kept = 0
         for root, (_, paths) in zip(options.metadata, found):
-            delete(root, paths)
-    print(f'{options.output}: {len(games)} games, {sum(len(paths) for _, paths in found)} files read, {len(data)} bytes'
-          + (', comes first' if first else '') + (', the files are deleted' if options.delete else ''))
+            packed = [path for path in paths if is_packed(games, root, path)]
+            delete(root, packed)
+            kept += len(paths) - len(packed)
+        print('The packed files are deleted.' + (f' {kept} stay, because the pack does not have exactly what is in them.' if kept else ''))
 
 
 if __name__ == '__main__':

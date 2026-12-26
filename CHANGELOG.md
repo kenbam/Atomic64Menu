@@ -27,7 +27,7 @@
 
 - **Setting up**
 	- `tools/setup_card.py` gets an SD card ready: the menu, descriptions, box art, playlists and the lists for Discover and the grid, for the games on the card.
-	- The texts for all games are in one file, `menu/texts.pack`. Your own texts go in `menu/my-texts` and always win. Files in `menu/metadata` still work. `tools/library/text_pack.py` packs the files of a card.
+	- The texts for all games are in one file, `menu/texts.pack`. Your own texts go in `menu/my-texts` and win. Files in `menu/metadata` still work. `tools/library/text_pack.py` packs the files of a card.
 	- `menu/library.idx` has a new format. The old one still works. If you go back to an older menu, make the file again with the tools of that version, or Discover stays empty.
 	- Twelve playlists that work with any folder and file names. A playlist can name a game by its code with `#SC64_GAME`.
 	- Without a list of games, the Discover tab says how to get one.

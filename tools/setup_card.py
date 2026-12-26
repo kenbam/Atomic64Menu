@@ -158,14 +158,13 @@ def write_menu(card, data):
 
 
 def write_texts(card, data):
-    """Keeps texts that somebody else packed."""
+    """Texts that somebody else packed stay."""
     path = card.path(TEXTS_FILE)
     if os.path.exists(path) and card.files.get(TEXTS_FILE) != card.read_checksum(path) != zlib.crc32(data):
-        names = ['menu/texts-before.pack'] + [f'menu/texts-before-{number}.pack' for number in range(2, 100)]
-        kept = next(name for name in names if not os.path.exists(card.path(name)))
-        card.rename(TEXTS_FILE, kept)
-        print(f'{TEXTS_FILE} was not from this tool. It is now {kept}.')
+        print(f'{TEXTS_FILE} is not from this tool, so it stays. For the texts of this tool, delete it and run this again.')
+        return
     card.write(TEXTS_FILE, data, generated=True)
+    card.save_state()
 
 
 def choose_pictures(card, option):
@@ -231,7 +230,8 @@ def write_cheats(card, roms, folder):
         if cheats:
             card.write(path, write_list(cheats).encode())
             count += 1
-    print(f'Cheats for {plural(count, "more game")}.')
+    if not card.dry_run:
+        print(f'Cheats for {plural(count, "more game")}.')
 
 
 def wants_playlists(card, option):
@@ -357,7 +357,9 @@ def set_up(card, options):
 
     print()
     if menu:
-        print(f'The menu {write_menu(card, menu)}.')
+        result = write_menu(card, menu)
+        if not card.dry_run:
+            print(f'The menu {result}.')
     elif not os.path.exists(card.path(MENU_FILE)):
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
     write_texts(card, pack)

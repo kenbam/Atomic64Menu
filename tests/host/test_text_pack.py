@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as root:
     before = make_library_index.write_index(*make_library_index.build(card, []))
     run(metadata, '-o', pack, '--delete')
     left = {os.path.relpath(os.path.join(folder, name), metadata).replace(os.sep, '/') for folder, _, names in os.walk(metadata) for name in names}
-    assert left == {'N/K/T/E/boxart_front.png', 'rom/00000000AABBCCDD/hook.txt', 'homebrew/Demo/metadata.ini'}
+    assert left == {'N/K/T/E/boxart_front.png', 'homebrew/Demo/metadata.ini'} and os.path.isdir(f'{metadata}/rom/00000000AABBCCDD')
     assert make_library_index.write_index(*make_library_index.build(card, [])) == before and b'Kart' in before
 
     # A second run keeps the texts of the first, and stops at a file that it can't read.
@@ -81,6 +81,15 @@ with tempfile.TemporaryDirectory() as root:
             assert f.read() == damaged and os.path.exists(f'{metadata}/N/K/T/E/hook.txt')
         assert make_library_index.build(card, [])[0][0].title == 'kart'     # Like the menu, which ignores it
     write(pack, data)
+
+    # Only what is exactly in the pack is deleted: no text that lost, none in another encoding, and no empty one.
+    for name, text in (('hook.txt', b'Kept.'), ('trivia.txt', b'Pok\xe9mon'), ('notable.txt', b''), ('reception.txt', b'\xef\xbb\xbfGood.\r\n')):
+        write(f'{root}/one/N/X/X/E/{name}', text)
+    write(f'{root}/two/N/X/X/E/hook.txt', 'Wins.')
+    run(f'{root}/one', f'{root}/two', '-o', f'{root}/two.pack', '--delete')
+    assert sorted(os.listdir(f'{root}/one/N/X/X/E')) == ['hook.txt', 'notable.txt', 'trivia.txt'] and os.listdir(f'{root}/two') == []
+    with open(f'{root}/two.pack', 'rb') as f:
+        assert text_pack.read_pack(f.read()) == {text_pack.code_key('NXXE'): {'hook.txt': 'Wins.', 'trivia.txt': 'Pok\u00e9mon', 'reception.txt': 'Good.'}}
 
     # Only folders inside the given one are removed.
     write(f'{root}/folder/Metadata copy/N/X/X/E/hook.txt', 'Gone.')

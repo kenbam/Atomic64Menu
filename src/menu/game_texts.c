@@ -4,7 +4,7 @@
  * @ingroup menu
  *
  * The file has a header, the games sorted by key, and their texts. All numbers are big endian.
- * The texts of a game are a name, a zero, the text, a zero, and so on. Versions of a game can share them.
+ * The texts of a game are a checksum, and then a name, a zero, the text, a zero, and so on. Versions of a game can share them.
  */
 
 #include <errno.h>
@@ -21,7 +21,7 @@
 
 #define PACK_FILE       "menu/texts.pack"
 #define MY_TEXTS        "menu/my-texts"
-#define PACK_MAGIC      (0x54585431)    /**< "TXT1" */
+#define PACK_MAGIC      (0x54585432)    /**< "TXT2" */
 #define COMES_FIRST     (1)             /**< Before the files in menu/metadata */
 #define MAX_GAMES       (8192)
 #define MAX_GAME_SIZE   (64 * 1024)
@@ -37,13 +37,15 @@ typedef struct {
 typedef struct {
     uint64_t key;
     uint32_t offset;
-    uint32_t size;
+    uint32_t size;          /**< Without the checksum */
 } game_t;
 
 _Static_assert(sizeof(game_t) == 16, "Same size as in the file");
 
 struct game_texts_s {
     size_t size;
+    // As in the file
+    uint32_t checksum;
     char data[];
 };
 
@@ -138,6 +140,14 @@ void game_texts_init (const char *storage_prefix) {
     }
 }
 
+static bool texts_are_valid (const game_texts_t *texts) {
+    uint32_t checksum = FNV1A_32_OFFSET_BASIS;
+    for (size_t i = 0; i < texts->size; i++) {
+        checksum = (checksum ^ (uint8_t)texts->data[i]) * FNV1A_32_PRIME;
+    }
+    return checksum == texts->checksum && texts->data[texts->size - 1] == '\0';
+}
+
 /** Returns NULL after an error. */
 static game_texts_t *load (const char *storage_prefix, const game_t *game) {
     if (game->size < 2 || game->size > MAX_GAME_SIZE) {
@@ -147,8 +157,8 @@ static game_texts_t *load (const char *storage_prefix, const game_t *game) {
     game_texts_t *texts = file ? malloc(sizeof(*texts) + game->size) : NULL;
     if (texts) {
         texts->size = game->size;
-        if (fseek(file, game->offset, SEEK_SET) != 0 || fread(texts->data, 1, game->size, file) != game->size
-            || texts->data[game->size - 1] != '\0') {
+        size_t size = sizeof(texts->checksum) + game->size;
+        if (fseek(file, game->offset, SEEK_SET) != 0 || fread(&texts->checksum, 1, size, file) != size || !texts_are_valid(texts)) {
             free(texts);
             texts = NULL;
         }
@@ -164,9 +174,9 @@ static bool has_my_texts (const char *storage_prefix) {
     if (state == UNKNOWN) {
         char path[GAME_TEXTS_PATH_SIZE];
         snprintf(path, sizeof(path), "%s%s", storage_prefix, MY_TEXTS);
-        state = directory_exists(path) ? THERE : MISSING;
+        state = directory_exists(path) ? THERE : file_is_missing(path) ? MISSING : UNKNOWN;
     }
-    return state == THERE;
+    return state != MISSING;
 }
 
 bool game_texts_open (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
@@ -263,6 +273,12 @@ static bool read_file (const char *directory, const char *name, char *text, size
     return true;
 }
 
+static bool has_ini (const char *directory) {
+    char path[GAME_TEXTS_PATH_SIZE + 32];
+    snprintf(path, sizeof(path), "%s/metadata.ini", directory);
+    return directory[0] && file_exists(path);
+}
+
 bool game_text_read (const char *storage_prefix, const char game_code[4], uint64_t check_code, const char *name, char *text, size_t size) {
     text[0] = '\0';
     for (game_texts_place_t place = 0; place < GAME_TEXTS_PLACES; place++) {
@@ -279,9 +295,10 @@ bool game_text_read (const char *storage_prefix, const char game_code[4], uint64
                 cut_line(text);
             }
         }
-        bool is_hack = place == GAME_TEXTS_ROM && (texts || directory_exists(directory));
+        bool is_mine = place == GAME_TEXTS_MY_ROM || place == GAME_TEXTS_MY_GAME;
+        bool is_known = !is_mine && !found && (game_texts_get(texts, "metadata.ini") || has_ini(directory));
         free(texts);
-        if (found || is_hack) {
+        if (found || is_known) {
             break;
         }
     }

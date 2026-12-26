@@ -110,15 +110,14 @@ class GameTexts:
 
     def places(self, code, check_code):
         """Returns (whether it is for this exact ROM, what the pack has, a folder or None) for each place."""
-        exact = [(True, f'{METADATA}/rom/{check_code}', int(check_code, 16))]
-        places = [(True, {}, f'{MY_TEXTS}/{check_code}')]
-        if has_code := len(code) == 4 and '\0' not in code:
-            places.append((False, {}, f'{MY_TEXTS}/{code}'))
-            exact += [(False, f'{METADATA}/{"/".join(code[:length])}', text_pack.code_key(code[:length])) for length in (4, 3)]
-        for of_rom, folder, key in exact:
+        def place(of_rom, folder, key):
             packed = self.pack.get(key, {})
-            places.append((of_rom, packed, None if packed and self.first else folder))
-        if has_code:
+            return of_rom, packed, None if packed and self.first else folder
+
+        places = [(True, {}, f'{MY_TEXTS}/{check_code}'), place(True, f'{METADATA}/rom/{check_code}', int(check_code, 16))]
+        if len(code) == 4 and '\0' not in code:
+            places.append((False, {}, f'{MY_TEXTS}/{code}'))
+            places += [place(False, f'{METADATA}/{"/".join(code[:length])}', text_pack.code_key(code[:length])) for length in (4, 3)]
             places.append((False, text_pack.other_region(self.pack, code), None))
         return places
 

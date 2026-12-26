@@ -210,7 +210,7 @@ static void test_metadata_table (void) {
 /** Writes menu/texts.pack with one game. "|" ends a name or a text. */
 static void write_pack (const char *code, const char *body, bool first) {
     struct { uint32_t magic, count, checksum, flags; uint64_t key; uint32_t offset, size; } pack = {
-        .magic = 0x54585431, .count = 1, .checksum = 2166136261u, .flags = first, .offset = 32, .size = strlen(body),
+        .magic = 0x54585432, .count = 1, .checksum = 2166136261u, .flags = first, .offset = 32, .size = strlen(body),
         .key = (uint32_t)code[0] << 24 | code[1] << 16 | code[2] << 8 | code[3],
     };
     pack.checksum = (pack.checksum ^ pack.flags) * 16777619u;
@@ -219,6 +219,11 @@ static void write_pack (const char *code, const char *body, bool first) {
     }
     FILE *f = fopen("menu/texts.pack", "wb");
     fwrite(&pack, sizeof(pack), 1, f);
+    uint32_t checksum = 2166136261u;
+    for (const char *c = body; *c; c++) {
+        checksum = (checksum ^ (uint8_t)(*c == '|' ? '\0' : *c)) * 16777619u;
+    }
+    fwrite(&checksum, sizeof(checksum), 1, f);
     for (const char *c = body; *c; c++) {
         fputc(*c == '|' ? '\0' : *c, f);
     }
