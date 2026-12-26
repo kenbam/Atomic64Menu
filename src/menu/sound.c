@@ -16,6 +16,7 @@
 
 #include <libdragon.h>
 
+#include "../flashcart/sector_cache.h"
 #include "menu_files.h"
 #include "mp3_player.h"
 #include "sound.h"
@@ -326,6 +327,8 @@ void sound_poll (void) {
         chunks = free_samples / RING_CHUNK;
     }
 
+    // A song that is read can't have a start screen drawn in between: libdragon stops the console for drawing inside the mixer.
+    sector_cache_hold_step(true);
     uint32_t start = TICKS_READ();
     for (uint32_t i = 0; i < chunks; i++) {
         // Filling up in one go would cost a frame.
@@ -337,6 +340,7 @@ void sound_poll (void) {
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
         ring_write += RING_CHUNK;
     }
+    sector_cache_hold_step(false);
     if (ring_write - ring_read >= START_SAMPLES) {
         starting = false;
     }
@@ -368,6 +372,7 @@ void sound_music_flush (void) {
 void sound_music_fade_out (void) {
     if (!sound_initialized || music_held || starting) {
         sound_music_flush();
+        fade_end = ring_write;
         return;
     }
 
