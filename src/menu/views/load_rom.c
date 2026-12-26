@@ -1689,7 +1689,12 @@ static void draw_loader_progress(float progress, const char *message) {
     }
 }
 
+static bool shows_progress = true;
+
 static void draw_progress (float progress) {
+    if (!shows_progress) {
+        return;
+    }
     if (in_3d) {
         launch_scene_draw_progress(progress);
     } else {
@@ -1717,14 +1722,9 @@ static void load (menu_t *menu) {
         return;
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
-    if (!menu->settings.loading_progress_bar_enabled) {
-        err = cart_load_n64_rom_and_save(menu, NULL);
-    } else  {
-        err = cart_load_n64_rom_and_save(menu, draw_progress);
-    }
-#else
-    err = cart_load_n64_rom_and_save(menu, draw_progress);
+    shows_progress = menu->settings.loading_progress_bar_enabled;
 #endif
+    err = cart_load_n64_rom_and_save(menu, draw_progress);
 
     if (err != CART_LOAD_OK) {
         launch_scene_end();
@@ -1736,6 +1736,7 @@ static void load (menu_t *menu) {
     playtime_start_session(&menu->playtime, path_get(menu->load.rom_path), menu->current_time);
 
     bookkeeping_history_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    cart_load_draw_end();
 
     menu->next_mode = MENU_MODE_BOOT;
 

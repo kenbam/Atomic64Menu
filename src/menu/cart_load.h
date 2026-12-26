@@ -78,6 +78,9 @@ typedef enum {
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
 
+/** @brief Draw the end of the progress. Until then the progress goes on whenever the menu reads or writes the card. */
+void cart_load_draw_end (void);
+
 /** @brief Path of the save file of the chosen ROM. Each mod has its own. The caller frees it. */
 path_t *cart_load_get_save_path (menu_t *menu);
 
