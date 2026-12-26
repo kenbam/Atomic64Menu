@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "../canvas.h"
+#include "../strips.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "look_hue.h"
@@ -869,6 +870,25 @@ static void shelf (int y, bool selected, int label_width) {
     selected_shelf_y = selected ? y : selected_shelf_y;
 }
 
+typedef struct {
+    surface_t image;
+    int game;                   // Another cover can get the memory of one that was freed.
+    uint8_t light, unused[3];
+    area_t area;
+} cover_tile_t;
+
+/** Darker ones in one go, because blending black over them takes as long as everything else in the shelf. */
+static void draw_cover (const void *data, const area_t *clip) {
+    const cover_tile_t *it = data;
+    rdpq_mode_begin();
+        rdpq_set_mode_standard();
+        rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, 0), (0, 0, 0, 1)));
+        rdpq_mode_filter(FILTER_BILINEAR);
+    rdpq_mode_end();
+    rdpq_set_prim_color(RGBA32(it->light, it->light, it->light, 255));
+    strips_draw(&it->image, it->area.x0, it->area.y0, it->area.x1, it->area.y1);
+}
+
 static void tile (const look_art_t *t, float lift, bool selected) {
     float w = (t->cover ? t->cover->width : t->w) * 0.92f, h = t->cover ? t->cover->height * 0.92f : w * 76 / 112;
     float s = selected ? 1.0f + (0.06f * lift) : 1.0f;
@@ -882,6 +902,15 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     }
     if (!t->cover) {
         draw_cartridge(t, t->name, x, y, w * s, is_dim ? 0.67f : 1.0f);
+    } else if (strips_can_draw(t->cover)) {
+        cover_tile_t it;
+        memset(&it, 0, sizeof(it));
+        it.image = *t->cover;
+        it.game = t->game;
+        it.light = is_dim ? 171 : 255;
+        it.area = area;
+        is_dim = false;
+        canvas_custom(area, draw_cover, &it, sizeof(it));
     } else {
         canvas_image(t->cover, area.x0, area.y0, &(rdpq_blitparms_t) { .scale_x = (float)(area.x1 - area.x0) / t->cover->width, .scale_y = (float)(area.y1 - area.y0) / t->cover->height, .filtering = true });
     }
