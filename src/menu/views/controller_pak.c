@@ -203,10 +203,10 @@ static void run (menu_t *menu, task_t task) {
 
     if (task == TASK_BACKUP) {
         err = pak_backup_create(port, menu->current_time, path, pak_ui_progress);
-        done = "Backed up to";
+        done = "Backed up to the SD card.";
     } else if (task == TASK_COPY) {
         err = pak_backup_note(port, reader->header, get_selected_save()->index, menu->current_time, path, pak_ui_progress);
-        done = "Copied to";
+        done = "Copied to the SD card.";
     } else {
         pak_change_t change = {
             .type = task == TASK_ERASE ? PAK_CHANGE_ERASE : PAK_CHANGE_DELETE_NOTE,
@@ -215,11 +215,11 @@ static void run (menu_t *menu, task_t task) {
             .reason = task == TASK_ERASE ? "before erase" : "before delete",
         };
         err = pak_change_apply(port, &change, menu->current_time, path, pak_ui_progress);
-        done = task == TASK_ERASE ? "Erased. The backup is" : "Deleted. The backup is";
+        done = task == TASK_ERASE ? "Erased.\n\nA backup is on the SD card." : "Deleted.\n\nA backup is on the SD card.";
     }
 
     if (err == PAK_OK) {
-        snprintf(message, sizeof(message), "%s\n\n%s", path[0] ? done : "Done.", path[0] ? pak_ui_short_path(path) : "");
+        snprintf(message, sizeof(message), "%s", path[0] ? done : "Done.");
     } else {
         sound_play_effect(SFX_ERROR);
         // After a failed write there is a backup.
