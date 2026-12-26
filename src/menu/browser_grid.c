@@ -206,7 +206,9 @@ static void find_boxart(menu_t *menu, slot_t *slot, const char *path) {
         info.check_code = library_index_get(game)->check_code;
         memcpy(info.game_code, library_index_get(game)->game_code, sizeof(info.game_code));
     }
-    if (!info.game_code[0] && rom_info_read_quick(path, &info) != ROM_OK) {
+    // Homebrew has its images by title, which the library doesn't have.
+    bool is_homebrew = info.game_code[1] == 'E' && info.game_code[2] == 'D';
+    if ((!info.game_code[0] || is_homebrew) && rom_info_read_quick(path, &info) != ROM_OK) {
         slot->failed = true;
         return;
     }

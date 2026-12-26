@@ -428,7 +428,7 @@ static component_boxart_t *start_loading (char *path) {
     file_state_t state = file_get_state(path, NULL);
     bool exists = state == FILE_FOUND || native_image_sidecar_exists(path, NATIVE_SIDECAR);
     if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
-        try_later = exists || state == FILE_ERROR;
+        try_later = try_later || exists || state == FILE_ERROR;
         free(path);
         free(b);
         return NULL;
