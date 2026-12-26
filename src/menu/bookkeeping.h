@@ -58,6 +58,12 @@ bool bookkeeping_is_unreadable (void);
  */
 void bookkeeping_save(bookkeeping_t *history);
 
+/** @brief Save again if that failed a moment ago. */
+void bookkeeping_poll(bookkeeping_t *history);
+
+/** @brief Whether a change could not be saved, also not later. True once until a save works again. */
+bool bookkeeping_take_failure(void);
+
 /**
  * @brief Add a ROM to the history.
  * 

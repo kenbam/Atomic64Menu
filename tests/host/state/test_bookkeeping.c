@@ -3,6 +3,9 @@
 #include "host.h"
 #include "menu/bookkeeping.h"
 
+static uint64_t now_us;
+uint64_t get_ticks_us (void) { return now_us; }
+
 bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t out_len) {
     return false;
 }
@@ -33,6 +36,18 @@ int main (void) {
     bookkeeping_save(&books);
     path_free(disk);
     path_free(rom);
+
+    // A save that fails once is tried again.
+    char *list = read_file("history.ini");
+    remove("history.ini");
+    fill_card("history.ini");
+    bookkeeping_save(&books);
+    bookkeeping_poll(&books);
+    CHECK(access("history.ini", F_OK) != 0);
+    now_us += 4000000;
+    bookkeeping_poll(&books);
+    CHECK(file_is("history.ini", list) && !bookkeeping_take_failure());
+    free(list);
 
     // Power lost during the swap keeps the list.
     CHECK(rename("history.ini", "history.ini.tmp") == 0);

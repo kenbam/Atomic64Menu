@@ -11,9 +11,11 @@
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
 #include "path.h"
+#include "save_retry.h"
 
 static char *history_path = NULL;
 static bookkeeping_t init;
+static save_retry_t retry;
 
 static bool bookkeeping_item_fill_game_id(bookkeeping_item_t *item) {
     if (!item || item->game_id[0] != '\0') {
@@ -132,11 +134,22 @@ void bookkeeping_save (bookkeeping_t *history) {
     }
     FILE *f = safe_file_open(history_path);
     if (!f) {
+        save_retry_note(&retry, false);
         return;
     }
     save_list(history->history_items, HISTORY_COUNT, f, "history");
     save_list(history->favorite_items, FAVORITES_COUNT, f, "favorite");
-    safe_file_commit(f, history_path);
+    save_retry_note(&retry, safe_file_commit(f, history_path));
+}
+
+void bookkeeping_poll (bookkeeping_t *history) {
+    if (save_retry_is_due(&retry)) {
+        bookkeeping_save(history);
+    }
+}
+
+bool bookkeeping_take_failure (void) {
+    return save_retry_take_failure(&retry);
 }
 
 /**

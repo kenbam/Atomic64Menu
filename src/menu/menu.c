@@ -462,6 +462,12 @@ void menu_run (boot_params_t *boot_params) {
             told_unreadable = true;
             menu_show_error(menu, "Your settings, history, favorites or playtime can't be read from the SD card.\n\nThe menu leaves these files as they are, so nothing new is saved. Turn the N64 off and on to try again.");
         }
+        if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
+            bool settings_failed = settings_take_failure();
+            if (bookkeeping_take_failure() || settings_failed) {
+                menu_show_error(menu, "Your last changes can't be saved.\n\nThe SD card may be full or write-protected.");
+            }
+        }
         if (look_failed && menu->mode == MENU_MODE_BROWSER) {
             look_failed = false;
             menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
@@ -473,7 +479,10 @@ void menu_run (boot_params_t *boot_params) {
         static bool in_settings = false;
         bool left_settings = in_settings && menu->mode != MENU_MODE_SETTINGS_EDITOR;
         in_settings = menu->mode == MENU_MODE_SETTINGS_EDITOR;
-        settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
+        if (menu->mode != MENU_MODE_FAULT) {
+            settings_poll(&menu->settings, actions_any(menu), left_settings || menu->mode == MENU_MODE_BOOT);
+            bookkeeping_poll(&menu->bookkeeping);
+        }
 
         if (menu->screensaver_logo_reload_requested) {
             screensaver_logo_reload(menu);
