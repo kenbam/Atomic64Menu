@@ -6,11 +6,12 @@
 #include <math.h>
 
 #include "views.h"
-#include "utils/free_memory.h"
+#include "utils/memory.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
 #include "utils/utils.h"
 #include "../fonts.h"
+#include "../manual_pages.h"
 #include "../native_image.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
@@ -238,7 +239,7 @@ static bool start_current_page (menu_t *menu) {
     }
 
     bool started = load_start(menu, page, zoomed);
-    bool no_memory = started ? free_memory() < MANUAL_FREE_MEMORY_MIN : native_image_get_last_error() == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
+    bool no_memory = started ? memory_left() < MANUAL_FREE_MEMORY_MIN : native_image_get_last_error() == NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED;
     if (no_memory && menu->manual.image) {
         load_drop();
         manual_free_current_image(menu);
@@ -265,7 +266,7 @@ static void read_ahead (menu_t *menu) {
     if (load.image || !is_memory_expanded() || menu->manual.zoom_level > 1 || page < 0 || page == unreadable_page) {
         return;
     }
-    if (!load_start(menu, page, false) || free_memory() < MANUAL_FREE_MEMORY_MIN) {
+    if (!load_start(menu, page, false) || memory_left() < MANUAL_FREE_MEMORY_MIN) {
         load_drop();
         unreadable_page = page;
     }
@@ -349,7 +350,7 @@ static void manual_change_page (menu_t *menu, int delta) {
         return;
     }
 
-    show_hints();
+    hints_until_ms = 0;     // Start shows them again
     menu->manual.current_page = next_page;
     manual_reset_pan(menu);
     if (menu->manual.zoom_level > 1) {
@@ -392,6 +393,7 @@ static void manual_pan (menu_t *menu, float dx, float dy) {
 static void process (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
+        manual_pages_set(path_get(menu->manual.directory), menu->manual.current_page);
         menu->next_mode = menu->manual.return_mode;
         return;
     }
@@ -655,6 +657,7 @@ static bool manual_open (menu_t *menu) {
 
     menu->manual.page_count = mini_get_int(ini, "manual", "page_count", 0);
     menu->manual.current_page = mini_get_int(ini, "manual", "start_page", 1) - 1;
+    menu->manual.current_page = manual_pages_get(path_get(menu->manual.directory), menu->manual.current_page);
     menu->manual.max_zoom_level = mini_get_int(ini, "manual", "max_zoom", MANUAL_DEFAULT_MAX_ZOOM);
     snprintf(menu->manual.title, sizeof(menu->manual.title), "%s", mini_get_string(ini, "manual", "title", "Manual"));
     snprintf(pages_dir_name, sizeof(pages_dir_name), "%s", mini_get_string(ini, "manual", "pages_dir", "pages"));

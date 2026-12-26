@@ -1,6 +1,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../start_tab.h"
+#include "../virtual_pak.h"
 #include "utils/fs.h"
 #include "views.h"
 
@@ -42,7 +44,11 @@ void view_startup_init (menu_t *menu) {
         menu->settings.first_run = false;
         settings_save(&menu->settings);
     }
-    menu->next_mode = MENU_MODE_BROWSER;
+    start_tab_open(menu);
+    if (virtual_pak_is_pending(NULL)) {
+        // After a game: save the virtual pak and put the player's own saves back.
+        menu->next_mode = MENU_MODE_VIRTUAL_PAKS;
+    }
 }
 
 void view_startup_display (menu_t *menu, surface_t *display) {

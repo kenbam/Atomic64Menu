@@ -30,6 +30,13 @@ Caveats:
 Press `Start` on the page of a game. Turn cheats on and off with `A`, then press `Start` to play.
 The menu remembers the choice in the `.ini` file of the ROM. It never changes the cheat file.
 
+- Cheats that are on come first. Then lives, health, ammo, time, money, unlocks and level select, then the rest from A to Z.
+- If the game also has mods, `Left` and `Right` switch between the two lists.
+- "Code 1" and "Code 2" are cheats with the same name but different codes, usually for two versions of the game. Cheat files
+  don't say which is which. If one does nothing, turn it off and try the other.
+- Some mods are programs of their own, and cheats for the game would change the wrong memory. The menu notices this when the
+  start of the program is different. Such a mod and cheats turn each other off.
+
 ### Cheat files
 A cheat file is next to the ROM and has its name, with the extension `datel.txt`.
 
@@ -38,6 +45,7 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 - Lines that start with `#`, `;` or `//` are comments.
 - A line that starts with `: ` is off until it is chosen in the menu.
 - Enabler codes, such as the ones with "(M)" or "Must Be On" in their name, are not needed. The menu ignores them.
+- Conditions without a code that they turn on, such as "Activator 1 P1", are not shown.
 - Up to 512 codes can be on at the same time.
 
 e.g. For Majoras Mask (USA):
