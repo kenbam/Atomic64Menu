@@ -34,10 +34,18 @@
 #include "../read_ahead.h"
 #include "../sound.h"
 #include "../ui_clock.h"
+#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
 #define BROWSER_MAX_ENTRIES 16384
+
+#define PLAYLIST_MAX_BYTES      (4 * 1024 * 1024)
+#define PLAYLIST_MAX_LINE       (1200)
+#define PLAYLIST_READ_BUFFER    (32 * 1024)
+#define PLAYLIST_NO_MEMORY      "Not enough memory for this playlist"
+#define MEMORY_RESERVE          (64 * 1024)     // For drawing, music and the page of a game
+#define MEMORY_CHECK_ENTRIES    (64)
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
@@ -118,6 +126,11 @@ static bool string_ends_with_ignore_case(const char *value, const char *suffix) 
         }
     }
     return true;
+}
+
+/** What macOS leaves next to each file. Opening one that is named like a ROM hangs the console. */
+static bool is_macos_leftover(const char *name) {
+    return strncmp(name, "._", 2) == 0;
 }
 
 /** Poll audio if a loop outside of drawing has run for a while since the last poll. */
@@ -239,6 +252,7 @@ static uint32_t smart_results_tick = 0;
 
 /** Contents of an M3U file. */
 typedef struct {
+    uint64_t content_hash;
     playlist_props_t props;
     smart_playlist_query_t query;
     char **paths;
@@ -411,7 +425,7 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
 
     if (menu->browser.entry->type != ENTRY_TYPE_MUSIC) {
         if (menu->browser.entry->type != ENTRY_TYPE_DIR) {
-            menu_show_error(menu, "Select an MP3 file");
+            menu_show_error(menu, "Select an MP3 or WAV64 file");
         }
         return false;
     }
@@ -419,6 +433,11 @@ static bool browser_try_pick_menu_music_file(menu_t *menu) {
     char *entry_path = browser_entry_path(menu, menu->browser.selected);
     if (!entry_path) {
         menu_show_error(menu, "Failed to resolve file path");
+        return true;
+    }
+    if (string_ends_with_ignore_case(entry_path, ".wav64") && wav64_file_check(entry_path) != MP3PLAYER_OK) {
+        free(entry_path);
+        menu_show_error(menu, "This song can't be played");
         return true;
     }
     if (menu->settings.bgm_file) {
@@ -877,10 +896,6 @@ static void playlist_background_callback (png_err_t err, surface_t *decoded_imag
     playlist_override.background_applied = true;
 }
 
-void browser_playlist_perf_note_bgm_reload(uint32_t ms) {
-    debugf("Playlist perf: bgm reload=%lums\n", (unsigned long)ms);
-}
-
 void browser_playlist_perf_note_screensaver_logo_reload(uint32_t ms) {
     debugf("Playlist perf: screensaver logo reload=%lums\n", (unsigned long)ms);
 }
@@ -1314,9 +1329,19 @@ static bool browser_reserve_entry_capacity(menu_t *menu, int *capacity, int extr
     return true;
 }
 
+/** If a list of this length can grow by more_entries. Looks only now and then, and short lists always can. */
+static bool browser_has_memory(int entries, int more_entries) {
+    if (entries == 0 || entries % MEMORY_CHECK_ENTRIES != 0) {
+        return true;
+    }
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);
+    return heap.free >= (int)(MEMORY_RESERVE + more_entries * (sizeof(entry_t) + 64));
+}
+
 /** Append a ROM to the list. Takes ownership of path, also on failure. */
 static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
-    char *name = path ? strdup(file_basename(path)) : NULL;
+    char *name = (path && browser_has_memory(menu->browser.entries, 0)) ? strdup(file_basename(path)) : NULL;
     if (!name || !browser_reserve_entry_capacity(menu, capacity, 1)) {
         free(name);
         free(path);
@@ -1442,13 +1467,18 @@ static bool smart_scan_start(menu_t *menu, const smart_playlist_query_t *query, 
     return true;
 }
 
-static void smart_scan_enter_dir(void) {
-    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH &&
-        f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path))) == FR_OK) {
+/** Returns false if the card can't be read. A folder that doesn't exist is skipped. */
+static bool smart_scan_enter_dir(void) {
+    FRESULT result = FR_NO_PATH;
+    if (smart_scan->depth < SMART_SCAN_MAX_DEPTH) {
+        result = f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path)));
+    }
+    if (result == FR_OK) {
         smart_scan->depth++;
     } else if (smart_scan->depth > 0) {
         path_pop(smart_scan->path);
     }
+    return result == FR_OK || result == FR_NO_PATH || result == FR_NO_FILE || result == FR_INVALID_NAME;
 }
 
 /** Check the ROM at the current path. Returns false when out of memory. */
@@ -1481,7 +1511,7 @@ static bool smart_scan_check_rom(void) {
     return true;
 }
 
-typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_FAILED } smart_scan_status_t;
+typedef enum { SMART_SCAN_RUNNING, SMART_SCAN_DONE, SMART_SCAN_NO_MEMORY, SMART_SCAN_READ_ERROR } smart_scan_status_t;
 
 /** Look at one folder entry. */
 static smart_scan_status_t smart_scan_step(void) {
@@ -1491,13 +1521,15 @@ static smart_scan_status_t smart_scan_step(void) {
         }
         path_free(smart_scan->path);
         smart_scan->path = path_create(smart_scan->query.roots[smart_scan->next_root++]);
-        smart_scan_enter_dir();
-        return SMART_SCAN_RUNNING;
+        return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
     }
 
     FILINFO info;
     DIR *dir = &smart_scan->dirs[smart_scan->depth - 1];
-    if (f_readdir(dir, &info) != FR_OK || info.fname[0] == '\0') {
+    if (f_readdir(dir, &info) != FR_OK) {
+        return SMART_SCAN_READ_ERROR;
+    }
+    if (info.fname[0] == '\0') {
         f_closedir(dir);
         if (--smart_scan->depth > 0) {
             path_pop(smart_scan->path);
@@ -1505,13 +1537,13 @@ static smart_scan_status_t smart_scan_step(void) {
     } else if (info.fattrib & AM_DIR) {
         if (smart_playlist_should_scan_dir(info.fname)) {
             path_push(smart_scan->path, info.fname);
-            smart_scan_enter_dir();
+            return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
         }
-    } else if (file_has_extensions(info.fname, n64_rom_extensions)) {
+    } else if (file_has_extensions(info.fname, n64_rom_extensions) && !is_macos_leftover(info.fname)) {
         path_push(smart_scan->path, info.fname);
         bool ok = smart_scan_check_rom();
         path_pop(smart_scan->path);
-        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_FAILED;
+        return ok ? SMART_SCAN_RUNNING : SMART_SCAN_NO_MEMORY;
     }
     return SMART_SCAN_RUNNING;
 }
@@ -1845,10 +1877,7 @@ static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_
         playlist_override.theme_applied = true;
     }
 
-    // Restarting the track that already plays would only add a gap.
-    bool same_bgm = want_bgm && !menu->runtime_bgm_override_file && menu->settings.bgm_file &&
-        strcmp(menu->settings.bgm_file, strip_fs_prefix(props->bgm)) == 0;
-    if (want_bgm && !same_bgm) {
+    if (want_bgm) {
         free(playlist_override.pending_bgm_path);
         playlist_override.pending_bgm_path = strdup(props->bgm);
     }
@@ -1938,31 +1967,6 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
     }
 }
 
-/** Read a whole M3U file. Returns NULL on any error. */
-static char *playlist_read_file(const char *path, size_t *size) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return NULL;
-    }
-    setbuf(f, NULL);
-
-    char *text = NULL;
-    struct stat st;
-    if (fstat(fileno(f), &st) == 0 && st.st_size > 0 && st.st_size < 65536) {
-        *size = (size_t)st.st_size;
-        text = malloc(*size + 1);
-        if (text && fread(text, 1, *size, f) != *size) {
-            free(text);
-            text = NULL;
-        }
-        if (text) {
-            text[*size] = '\0';
-        }
-    }
-    fclose(f);
-    return text;
-}
-
 static void playlist_free(playlist_t *playlist) {
     playlist_props_free(&playlist->props);
     for (int i = 0; i < playlist->count; i++) {
@@ -1972,30 +1976,43 @@ static void playlist_free(playlist_t *playlist) {
     memset(playlist, 0, sizeof(*playlist));
 }
 
-/** Parse M3U text in place. Returns false when out of memory. */
-static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
-    *playlist = (playlist_t) { .props = PLAYLIST_PROPS_DEFAULT };
+/** Read an M3U file. Returns NULL, or what went wrong. */
+static char *playlist_read(menu_t *menu, const char *file, playlist_t *playlist) {
+    *playlist = (playlist_t) { .props = PLAYLIST_PROPS_DEFAULT, .content_hash = FNV1A_64_OFFSET_BASIS };
     smart_playlist_query_init(&playlist->query);
+
+    FILE *f = fopen(file, "rb");
+    if (!f) {
+        return "Couldn't open playlist";
+    }
+    setvbuf(f, NULL, _IOFBF, PLAYLIST_READ_BUFFER);
+    struct stat st;
+    char *error = (fstat(fileno(f), &st) != 0) ? "Couldn't open playlist"
+        : (st.st_size > PLAYLIST_MAX_BYTES) ? "This playlist is too large" : NULL;
 
     path_t *playlist_dir = path_clone(menu->browser.directory);
     path_pop(playlist_dir);
 
-    // Editors on Windows like to put a byte order mark first.
-    if (strncmp(text, "\xEF\xBB\xBF", 3) == 0) {
-        text += 3;
-    }
-
-    bool ok = true;
+    char buffer[PLAYLIST_MAX_LINE];
+    bool first_line = true;
     uint64_t audio_us = get_ticks_us();
-    while (ok && text && *text) {
-        char *line = text;
-        text = strchr(text, '\n');
-        if (text) {
-            *text++ = '\0';
-        }
+    while (!error && fgets(buffer, sizeof(buffer), f)) {
         browser_poll_audio(&audio_us);
+        size_t length = strlen(buffer);
+        playlist->content_hash = fnv1a64_buf_update(playlist->content_hash, buffer, length);
+        if (length == sizeof(buffer) - 1 && buffer[length - 1] != '\n') {
+            // No path is that long
+            int c;
+            do {
+                c = fgetc(f);
+            } while (c != '\n' && c != EOF);
+            continue;
+        }
 
-        line = trim_line(line);
+        // Editors on Windows like to put a byte order mark first.
+        bool has_mark = first_line && strncmp(buffer, "\xEF\xBB\xBF", 3) == 0;
+        first_line = false;
+        char *line = trim_line(buffer + (has_mark ? 3 : 0));
         if (line[0] == '#') {
             playlist_parse_directive(menu, playlist_dir, line, &playlist->props, &playlist->query);
             continue;
@@ -2004,6 +2021,15 @@ static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
             continue;
         }
 
+        // Leave room for the text entry that load_playlist puts on top.
+        if (playlist->count == BROWSER_MAX_ENTRIES - 1) {
+            error = "This playlist has too many games";
+            break;
+        }
+        if (!browser_has_memory(playlist->count, playlist->count)) {
+            error = PLAYLIST_NO_MEMORY;
+            break;
+        }
         char *path = playlist_resolve_path(menu, playlist_dir, line);
         if (!path) {
             continue;
@@ -2013,7 +2039,7 @@ static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
             char **paths = realloc(playlist->paths, (size_t)capacity * sizeof(char *));
             if (!paths) {
                 free(path);
-                ok = false;
+                error = PLAYLIST_NO_MEMORY;
                 break;
             }
             playlist->paths = paths;
@@ -2021,12 +2047,16 @@ static bool playlist_parse(menu_t *menu, char *text, playlist_t *playlist) {
         }
         playlist->paths[playlist->count++] = path;
     }
+    if (!error && ferror(f)) {
+        error = "Couldn't read playlist";
+    }
 
     path_free(playlist_dir);
-    if (!ok) {
+    fclose(f);
+    if (error) {
         playlist_free(playlist);
     }
-    return ok;
+    return error;
 }
 
 /** Add the matches of a smart playlist that the M3U does not list itself. */
@@ -2062,32 +2092,25 @@ static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, sm
  * results this only starts the search, and smart_scan is set on return.
  *
  * The current list stays in place unless the file was read and parsed.
+ * Returns NULL, or what went wrong.
  */
-static bool load_playlist (menu_t *menu, path_t *previous_directory) {
+static char *load_playlist (menu_t *menu, path_t *previous_directory) {
     [[maybe_unused]] uint64_t start_us = get_ticks_us();
     const char *playlist_path = path_get(menu->browser.directory);
 
-    size_t size = 0;
-    char *text = playlist_read_file(playlist_path, &size);
-    if (!text) {
-        return true;
-    }
-    uint64_t content_hash = fnv1a64_buf(text, size);
-
     playlist_t playlist;
-    bool parsed = playlist_parse(menu, text, &playlist);
-    free(text);
-    if (!parsed) {
-        return true;
+    char *error = playlist_read(menu, playlist_path, &playlist);
+    if (error) {
+        return error;
     }
 
     smart_results_t *results = NULL;
     if (playlist.query.enabled) {
-        results = smart_results_find(playlist_path, content_hash);
+        results = smart_results_find(playlist_path, playlist.content_hash);
         if (!results) {
-            bool started = smart_scan_start(menu, &playlist.query, content_hash);
+            bool started = smart_scan_start(menu, &playlist.query, playlist.content_hash);
             playlist_free(&playlist);
-            return !started;
+            return started ? NULL : PLAYLIST_NO_MEMORY;
         }
     }
 
@@ -2095,7 +2118,8 @@ static bool load_playlist (menu_t *menu, path_t *previous_directory) {
     menu->browser.playlist = true;
 
     int capacity = 0;
-    bool ok = (playlist.count == 0) || browser_reserve_entry_capacity(menu, &capacity, playlist.count);
+    int count = playlist.count + (results ? results->count : 0) + 1;    // One for the text entry
+    bool ok = browser_reserve_entry_capacity(menu, &capacity, count < BROWSER_MAX_ENTRIES ? count : BROWSER_MAX_ENTRIES);
     uint64_t audio_us = get_ticks_us();
     for (int i = 0; ok && i < playlist.count; i++) {
         ok = browser_append_rom(menu, playlist.paths[i], &capacity);
@@ -2106,7 +2130,7 @@ static bool load_playlist (menu_t *menu, path_t *previous_directory) {
     if (!ok) {
         playlist_free(&playlist);
         browser_list_free(menu);
-        return true;
+        return PLAYLIST_NO_MEMORY;
     }
 
     char *context_path = playlist_find_context_text_path(menu->browser.directory);
@@ -2127,7 +2151,7 @@ static bool load_playlist (menu_t *menu, path_t *previous_directory) {
 
     debugf("Playlist open: %lums, %ld entries, %s\n",
         (unsigned long)((get_ticks_us() - start_us) / 1000), (long)menu->browser.entries, playlist_path);
-    return false;
+    return NULL;
 }
 
 static void close_playlist (menu_t *menu) {
@@ -2157,8 +2181,7 @@ static bool load_directory (menu_t *menu) {
     while (result == 0) {
         browser_poll_audio(&audio_us);
         config_names_add(info.d_name);
-        // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
-        bool hide = strncmp(info.d_name, "._", 2) == 0;
+        bool hide = is_macos_leftover(info.d_name);
 
         if (!hide && !menu->settings.show_protected_entries) {
             path_push(path, info.d_name);
@@ -2259,6 +2282,7 @@ static bool load_directory (menu_t *menu) {
 
 static bool reload_directory (menu_t *menu) {
     browser_history_clear();
+    smart_results_clear();
     view_load_rom_forget(menu);
 
     if (menu->browser.playlist || menu->browser.archive) {
@@ -2266,7 +2290,6 @@ static bool reload_directory (menu_t *menu) {
         return false;
     }
 
-    smart_results_clear();
     int selected = menu->browser.selected;
 
     if (load_directory(menu)) {
@@ -2373,7 +2396,9 @@ static bool select_file (menu_t *menu, path_t *file) {
         return true;
     }
 
+    // The file may be new, for example extracted from an archive.
     browser_history_clear();
+    smart_results_clear();
     path_free(menu->browser.directory);
     menu->browser.directory = path_clone(target_file);
     path_pop(menu->browser.directory);
@@ -2406,34 +2431,37 @@ static bool select_file (menu_t *menu, path_t *file) {
     return false;
 }
 
-static bool push_playlist (menu_t *menu, char *playlist) {
+/** Returns NULL, or what went wrong. */
+static char *push_playlist (menu_t *menu, char *playlist) {
     path_t *previous_directory = path_clone(menu->browser.directory);
 
     path_push(menu->browser.directory, playlist);
 
-    if (load_playlist(menu, previous_directory)) {
+    char *error = load_playlist(menu, previous_directory);
+    if (error) {
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
-        return true;
+        return error;
     }
 
     if (smart_scan) {
         // Keep showing the folder until the search is done.
         path_free(menu->browser.directory);
         menu->browser.directory = previous_directory;
-        return false;
+        return NULL;
     }
 
     path_free(previous_directory);
 
-    return false;
+    return NULL;
 }
 
 static void open_playlist (menu_t *menu, char *playlist) {
-    if (push_playlist(menu, playlist)) {
+    char *error = push_playlist(menu, playlist);
+    if (error) {
         // The folder listing is still good if the file could not be read.
         menu->browser.valid = (menu->browser.list != NULL);
-        menu_show_error(menu, "Couldn't open playlist");
+        menu_show_error(menu, error);
     }
 }
 
@@ -2449,9 +2477,14 @@ static void smart_scan_run (menu_t *menu) {
     if (status == SMART_SCAN_RUNNING) {
         return;
     }
-    if (status == SMART_SCAN_FAILED || !smart_scan_store_results()) {
+    if (status == SMART_SCAN_READ_ERROR) {
         smart_scan_cancel();
-        menu_show_error(menu, "Not enough memory for this playlist");
+        menu_show_error(menu, "The SD card couldn't be read.\n\nOpen the playlist again.");
+        return;
+    }
+    if (status == SMART_SCAN_NO_MEMORY || !smart_scan_store_results()) {
+        smart_scan_cancel();
+        menu_show_error(menu, PLAYLIST_NO_MEMORY);
         return;
     }
     path_t *playlist = path_clone(smart_scan->playlist);
