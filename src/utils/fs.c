@@ -14,6 +14,7 @@
 
 #include "fs.h"
 #include "../menu/path.h"
+#include "../flashcart/sector_cache.h"
 #include "../menu/sound.h"
 #include "utils.h"
 
@@ -251,10 +252,8 @@ bool directory_create(char *path) {
         }
 
         if (directory[0] != '\0') {
-            // FatFs clears the cluster of a new folder one sector at a time, which takes 0.7 s with a slow card.
-            sound_fill();
-            FRESULT result = f_mkdir(strip_fs_prefix(directory));
-            if (result != FR_OK && result != FR_EXIST) {
+            sound_poll_if_low();
+            if (!sector_cache_make_directory(strip_fs_prefix(directory))) {
                 error = true;
                 break;
             }
@@ -264,7 +263,6 @@ bool directory_create(char *path) {
             *(separator - 1) = '/';
         }
     } while (separator != NULL);
-    sound_fill();       // The caller goes on with the card
 
     free(directory);
 

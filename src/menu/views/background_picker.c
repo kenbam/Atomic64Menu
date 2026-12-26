@@ -132,6 +132,9 @@ static void load_picture (menu_t *menu) {
     }
     if (is_own(selected)) {
         ui_components_background_reload_cache();
+        if (menu->safe_start && !ui_components_background_is_main()) {
+            problem = "Off in a safe start";
+        }
         return;
     }
     if (!is_memory_expanded()) {
@@ -294,6 +297,9 @@ void view_background_picker_init (menu_t *menu) {
     if (has_own) {
         selected = 1;
     }
+    if (menu->safe_start && !ui_components_background_is_main()) {
+        selected = 0;       // The picture in use could be what stops the menu
+    }
     bool is_shown = selected == 0 ? !ui_components_background_has_image() : ui_components_background_is_main();
     shown = is_shown ? selected : -1;
 }
@@ -303,7 +309,7 @@ void view_background_picker_display (menu_t *menu, surface_t *display) {
     if (menu->next_mode == MENU_MODE_BACKGROUND_PICKER) {
         load_picture(menu);
         bool is_lost = is_own(selected) && !ui_components_background_is_busy() && !ui_components_background_has_image();
-        if (selected > 0 && selected == shown && (is_lost || ui_components_background_load_failed())) {
+        if (selected > 0 && selected == shown && !problem && (is_lost || ui_components_background_load_failed())) {
             problem = is_memory_expanded() ? "Can't be read" : "Needs Expansion Pak";
             take_when_shown = false;
         }

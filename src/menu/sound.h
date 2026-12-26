@@ -83,9 +83,6 @@ void sound_poll(void);
  */
 void sound_poll_if_low(void);
 
-/** @brief Fill the whole music buffer before something that can't be interrupted. Takes several frames. */
-void sound_fill(void);
-
 /**
  * @brief Whether a job that can wait may do its next step on the card now. Ask once per poll before every step that
  * writes, or that blocks for longer than a read. With a slow card, a few of them in a row stop the music.

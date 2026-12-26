@@ -20,6 +20,7 @@
 #include "menu_files.h"
 #include "path.h"
 #include "rom_info.h"
+#include "rom_metadata.h"
 #include "screensaver_attract.h"
 #include "screensaver_random.h"
 #include "sound.h"
@@ -223,8 +224,10 @@ static bool pick_from_history(menu_t *menu) {
         }
         game.path = path;
         game.check_code = info.check_code;
+        char genres[sizeof(info.metadata.genre) + 32];
+        rom_metadata_format_list(genres, sizeof(genres), info.metadata.genre);
         make_text(info.metadata.name[0] ? info.metadata.name : info.title, info.metadata.short_desc, info.metadata.release_year,
-            info.metadata.genre, info.metadata.players_min, info.metadata.players_max);
+            genres, info.metadata.players_min, info.metadata.players_max);
         game.boxart = ui_components_boxart_init(menu->storage_prefix, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
         return true;
     }

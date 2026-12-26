@@ -55,10 +55,17 @@ static void set_soundfx_enabled_type (menu_t *menu, void *arg) {
     settings_save_soon();
 }
 
+void view_settings_tell_music_waits (menu_t *menu) {
+    if (menu->safe_start && menu->settings.bgm_enabled) {
+        menu_show_message(menu, "Turn the N64 off and on to hear the music.");
+    }
+}
+
 static void set_bgm_enabled_type (menu_t *menu, void *arg) {
     menu->settings.bgm_enabled = (bool)(uintptr_t)(arg);
     menu->bgm_reload_requested = true;
     settings_save_soon();
+    view_settings_tell_music_waits(menu);
 }
 
 static void set_menu_music_file_auto (menu_t *menu, void *arg) {
@@ -67,6 +74,7 @@ static void set_menu_music_file_auto (menu_t *menu, void *arg) {
     settings_set_string(&menu->settings.bgm_file, "");
     menu->bgm_reload_requested = true;
     settings_save_soon();
+    view_settings_tell_music_waits(menu);
 }
 
 static void open_menu_music_picker (menu_t *menu, void *arg) {
@@ -124,7 +132,11 @@ static void set_ui_theme_type(menu_t *menu, void *arg) {
 }
 
 static void use_look (menu_t *menu, int look) {
-    if (!look_use(look, menu->settings.ui_theme)) {
+    if (menu->safe_start) {
+        if (look != 0) {
+            menu_show_message(menu, "Turn the N64 off and on to use this look.");
+        }
+    } else if (!look_use(look, menu->settings.ui_theme)) {
         if (menu_files_are_there()) {
             menu_show_error(menu, "There is not enough memory for this look.\n\nThe menu uses Classic.");
             look = 0;
@@ -141,7 +153,9 @@ static void set_look (menu_t *menu, void *arg) {
 }
 
 static void preview_look (menu_t *menu, void *arg) {
-    look_use((int)(uintptr_t)arg, menu->settings.ui_theme);
+    if (!menu->safe_start) {     // It could be what stops the menu
+        look_use((int)(uintptr_t)arg, menu->settings.ui_theme);
+    }
 }
 
 static void preview_theme (menu_t *menu, void *arg) {

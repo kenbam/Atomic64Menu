@@ -3,7 +3,10 @@
 #include "sim_card.h"
 
 void sound_poll_if_low (void) {}
-void sound_fill (void) {}
+bool sector_cache_make_directory (const char *path) {
+    FRESULT result = f_mkdir(path);
+    return result == FR_OK || result == FR_EXIST;
+}
 
 #include "menu/path.c"
 #include "utils/fs.c"

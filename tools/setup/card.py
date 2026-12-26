@@ -12,7 +12,7 @@ from save_file import save_file
 
 STATE_FILE = 'menu/setup.json'
 # Nothing else on the card is ever written.
-ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|boxes\.pack|sc64menu-before\.n64)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
+ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|boxes\.pack|sc64menu-before(-\d+)?\.n64|library-before\.idx|covers-before\.pack)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
 FILE_SYSTEMS = ('fat', 'fat32', 'vfat', 'msdos', 'exfat', 'fuseblk')    # fuseblk can be exFAT on Linux
 # Not possible on the card, or it leads out of the folder on Windows
 BAD_NAME = re.compile(r'|.*[\\:*?"<>|\0-\x1f].*|.*[. ]|(con|prn|aux|nul|com\d|lpt\d)(\..*)?', re.I | re.S)
@@ -70,6 +70,21 @@ class SetupCard:
             self.files[relative] = checksum
         self.count[result] += 1
         return result
+
+    def read(self, relative):
+        """Returns None if there is no such file. One that can't be read is not the same, so that nobody replaces it."""
+        try:
+            with open(self.path(relative), 'rb') as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            raise CardError(f'{relative} is on the card and can\'t be read ({error.strerror}). It was not changed.\n'
+                            'Check the card for errors. If the file stays like this, delete it and run this again.') from error
+
+    def is_ours(self, relative, data):
+        """This tool wrote exactly that."""
+        return zlib.crc32(data) == self.files.get(relative)
 
     def was_deleted(self, relative):
         """The user deleted a file of ours."""

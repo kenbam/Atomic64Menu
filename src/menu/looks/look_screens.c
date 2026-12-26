@@ -11,6 +11,7 @@
 #include "../library_index.h"
 #include "../players.h"
 #include "list_window.h"
+#include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -210,7 +211,8 @@ static void draw_about_panel (const box_t *box) {
     }
 }
 
-static void format_facts (char *out, size_t size, const library_game_t *info) {
+void look_format_facts (char *out, size_t size, int game) {
+    const library_game_t *info = library_index_get(game);
     int length = info->year ? snprintf(out, size, "%d", info->year) : 0;
     out[length] = '\0';
     if (info->players_max > 1) {
@@ -247,14 +249,19 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
     }
 }
 
-static float scroll_to (int count, int selected, float row, float height) {
+/** `room` is what the selected row needs below it. */
+static float scroll_to (int count, int selected, float row, float height, float room) {
     int visible = height / row;
     top = list_window_top(top, count, selected, visible);
     if (fabsf(scroll.value - (top * row)) > list_window_lag(visible) * row) {
         scroll.started = false;
         bar.started = false;
     }
-    look_step(&scroll, top * row, 420.0f, 41.0f);
+    const look_t *look = look_active;
+    // While scrolling fast and at the end, the selected one has to stay visible.
+    float low = ((selected + 1) * row) + room - height, high = selected * row;
+    look_step(&scroll, fmaxf(low, fminf(high, top * row)), look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
+    scroll.value = fmaxf(low, fminf(high, scroll.value));
     return scroll.value;
 }
 
@@ -292,6 +299,15 @@ static void clip_to_list (void) {
     clip_rows();
 }
 
+static void fade_edge (int x, int step, const look_row_t *row) {
+    color_t color = row->ground;
+    int bottom = MIN(look_active->list.y + look_active->list.h, (int)(row->y + row->h));
+    for (int i = 0; i < 4; i++, x += step) {
+        color.a = 224 - (i * 56);
+        look_glass((area_t) { x, row->y, x + 4, bottom }, color);
+    }
+}
+
 static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     const look_t *look = look_active;
     const type_t *type = row->selected ? &look->row_selected_text : &look->row_text;
@@ -305,13 +321,25 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     int width = right - row->text_x;
     float slide = 0.0f;
     if (row->selected) {
-        int full = look_text_width(type, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
+        int note = text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0;
+        int full = look_text_width(type, text->text) + note;
+        if (full > width && look->has_smaller_row) {
+            type = &look->row_selected_smaller;
+            full = look_text_width(type, text->text) + note;
+            base -= 1;
+        }
         slide = get_slide(full - width);
         if (slide > 0.0f) {
             area_t name = look_area(row->text_x, row->y, right - row->text_x, row->h);
             if (area_intersect(&name, &rows_clip)) {
                 canvas_set_clip(name.x0, name.y0, name.x1, name.y1);
                 look_text_note(type, row->color, row->text_x - slide, base, full + 4, text->text, text->note);
+                if (row->ground.a) {
+                    fade_edge(row->text_x, 4, row);
+                    if (slide < full - width) {
+                        fade_edge(right - 4, -4, row);
+                    }
+                }
                 clip_rows();
             }
             return;
@@ -355,8 +383,8 @@ void look_rows_free (void) {
     }
 }
 
-static uint32_t get_row_key (const list_row_t *text, bool is_favorite) {
-    uint32_t key = look_hash(text->text);
+static uint32_t get_row_key (const list_row_t *text, bool is_favorite, color_t ground) {
+    uint32_t key = look_hash(text->text) ^ (color_to_packed32(ground) * 0x9E3779B1);
     key = (key * 31) + look_hash(text->note);
     key = (key * 31) + look_hash(text->detail);
     key = (key * 31) + (uint32_t)(text->bar * 1000) + 1;
@@ -387,10 +415,11 @@ static void make_row_pictures (int width, int height) {
 
 /** Returns false if it has to be drawn the normal way. */
 static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
-    if (!look_active->row_ground.a) {
+    color_t ground = look_active->get_row_ground ? look_active->get_row_ground(row) : look_active->row_ground;
+    if (!ground.a) {
         return false;
     }
-    uint32_t key = get_row_key(text, row->is_favorite);
+    uint32_t key = get_row_key(text, row->is_favorite, ground);
     row_picture_t *it = NULL, *oldest = &row_pictures[0];
     for (int i = 0; i < ROW_PICTURES && !it; i++) {
         row_picture_t *slot = &row_pictures[i];
@@ -419,8 +448,9 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         it->key = key;
         it->has_cover = has_cover;
         it->color = color;
-        color_t ground = look_active->row_ground;
-        ground.a = look_active->is_ground_seen ? 0 : 255;
+        if (look_active->is_ground_seen) {
+            ground.a = 0;
+        }
         canvas_fill(0, 0, row->w, row->h, ground);
         row->text_x -= x;
         row->text_right -= x;
@@ -484,6 +514,28 @@ void look_draw_empty (const char *text) {
     look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
 }
 
+component_rect_t look_get_grid_place (int column, int row, int width, int height, int grow) {
+    const box_t *grid = &look_active->grid;
+    int x = grid->x + (column * grid->w), bottom = grid->y + (row * grid->h) + height, taller = grow * height / width;
+    return (component_rect_t) { x - (grow / 2), bottom - height - taller, width + grow, height + taller };
+}
+
+void look_draw_grid_tile (const look_grid_tile_t *tile, bool over) {
+    look_active->grid_tile(tile, over);
+}
+
+bool look_draws_whole_grid (void) {
+    return look_active->draws_whole_grid;
+}
+
+void look_draw_grid_position (int selected, int count, int page, int pages) {
+    look_draw_position(selected, count);
+    if (pages > 1 && !look_active->draws_whole_grid) {
+        const box_t *grid = &look_active->grid;
+        ui_components_scrollbar_draw(VISIBLE_AREA_X1 - 5, grid->y, 5, grid->h * 3 - 4, page, pages, 1);
+    }
+}
+
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
     const look_t *look = look_active;
     const box_t *list = &look->list;
@@ -492,11 +544,18 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
     selected = MAX(0, MIN(selected, count - 1));
     const float height = look->row_height;
-    float from = scroll_to(count, selected, height, list->h);
-    look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
+    float grow = look->selected_height ? look->selected_height - height : 0;
+    float from = scroll_to(count, selected, height, list->h, (grow / 2) + look->row_spread);
+    if (look->bar_stiffness > 0.0f) {
+        look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
+    } else {
+        bar.value = selected * height;
+    }
 
     int first, last;
     list_window_get(from, height, list->h, count, selected, &first, &last);
+    static list_row_t art = { .game = -1 }, about = { .game = -1 };     // Next to the list
+    static int about_frames = 0;
     const list_row_t *rows = get_rows(first, last, count, selected, get_row, arg);
     const list_row_t *now = &rows[selected % LIST_WINDOW_ROWS];
     look_cover(now->game);      // This one first
@@ -512,9 +571,19 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         look_into_folder();
     }
     folder.is_wanted = false;
+    if (!look->art_first || frames_without_list > 1) {
+        art = about = *now;     // Also in the first frame of the list
+    } else if (!is_rushing) {
+        // The art comes in one frame and the text, which takes a while to lay out, in the ones after it.
+        art = *now;
+        if (still_frames > 0 && (about.game != now->game || strcmp(about.text, now->text) != 0)) {
+            about_frames = 0;
+        }
+        about = still_frames > 0 ? *now : about;
+    }
 
     if (look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
+        draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
     }
     clip_to_list();
     redraw_list_at_once();
@@ -526,11 +595,10 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     const list_row_t *texts[LIST_WINDOW_ROWS];
     int drawn_count = 0;
     row_frame++;
-    if (look->row_ground.a) {
+    if (look->row_ground.a || look->get_row_ground) {
         make_row_pictures(list->w, height);
     }
     frames_without_list = 0;
-    float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
     for (int i = first; i <= last + !look->bar_over_text; i++) {
         if (i == selected && !look->bar_over_text) {
@@ -587,8 +655,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     canvas_reset_clip();
 
     if (!look->art_first) {
-        draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
+        draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
     }
+    now = &about;
     // What the folder before had stays until this one is looked through.
     static bool is_empty = false;
     bool is_menu = now->is_folder && strcasecmp(folder.path, "menu/") == 0;
@@ -600,21 +669,29 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     box_t about_box = look->list_about;
     about_box.h -= look_slip_height();
     // The text comes after the rest: the title one frame later, and the hook after that.
-    static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } about = { .game = -1 };
-    if (now->game < 0 || about.game < 0 || about.game >= library_index_count() || still_frames > 0) {
-        about.game = now->game;
-        about.has_hook = still_frames >= (is_rushing ? RUSH_FRAMES : 2);
-        strcpy(about.detail, now->detail);
+    static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } text = { .game = -1 };
+    if (now->game < 0 || text.game < 0 || text.game >= library_index_count() || still_frames > 0 || look->art_first) {
+        text.game = now->game;
+        text.has_hook = look->art_first ? about_frames++ > 0 : still_frames >= (is_rushing ? RUSH_FRAMES : 2);
+        strcpy(text.detail, now->detail);
     }
     if (now->game >= 0) {
-        const library_game_t *info = library_index_get(about.game);
+        const library_game_t *info = library_index_get(text.game);
         char facts[48];
-        format_facts(facts, sizeof(facts), info);
-        draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", about.detail, "",
-            about.has_hook ? library_index_text(info->hook) : "");
+        look_format_facts(facts, sizeof(facts), text.game);
+        const char *hook = text.has_hook ? library_index_text(info->hook) : "";
+        if (look->name_only_in_row) {
+            draw_about(&about_box, NULL, "", facts, library_index_text(info->genres), "", "", hook);
+        } else {
+            draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", text.detail, "", hook);
+        }
     } else if (has_about) {
         const char *inside = !is_menu ? describe_folder() : look->menu_folder ? look->menu_folder : "Files of this menu";
-        draw_about(&about_box, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
+        if (look->name_only_in_row) {
+            draw_about(&about_box, NULL, "", "", "", now->is_folder ? inside : "", "", "");
+        } else {
+            draw_about(&about_box, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
+        }
     }
     if (look->rest && count * height < list->h) {
         look->rest(look_area(list->x, list->y + (count * height) + grow, list->w, list->h - (count * height) - grow));
@@ -663,6 +740,10 @@ bool look_draw_player (const look_player_t *player) {
 
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected) {
     const look_t *look = look_active;
+    if (look->shelves) {
+        look->shelves(shelves, count, first, selected);
+        return;
+    }
     int game = -1;
     if (selected >= first && selected < first + count && shelves[selected - first].count > 0) {
         const look_shelf_t *now = &shelves[selected - first];
@@ -693,7 +774,7 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
     if (game >= 0) {
         const library_game_t *info = library_index_get(game);
         char facts[48];
-        format_facts(facts, sizeof(facts), info);
+        look_format_facts(facts, sizeof(facts), game);
         int width = look_text_width(&look->fact, facts) + 2;
         const char *title = library_index_text(info->title);
         // Next to a long title there is no room for the facts.
@@ -756,24 +837,35 @@ component_rect_t look_draw_game (const look_game_t *game) {
     if (game->game >= 0) {
         const library_game_t *info = library_index_get(game->game);
         const char *genres = library_index_text(info->genres), *developer = library_index_text(info->developer);
-        format_facts(facts, sizeof(facts), info);
+        look_format_facts(facts, sizeof(facts), game->game);
         snprintf(genre, sizeof(genre), "%.*s", (int)strcspn(genres, ",/"), genres);
-        snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
+        snprintf(kind, sizeof(kind), "%s%s%s", look->sign ? "" : look->game_name ? genre : genres, developer[0] && (look->sign || genres[0]) ? (look->sign ? "By " : " by ") : "", developer);
         hook = library_index_text(info->hook);
+    }
+    // Opened from the grid, its cover was never loaded for the library.
+    if (game->game >= 0 && game->art && !game->is_photo && surface_get_format(game->art) == FMT_RGBA16) {
+        look_learn_color(game->game, game->art);
     }
     step_motion(game->game, 1);
     if (look->sign) {
         look->sign(genre, game->is_favorite);
     }
     component_rect_t photo = { 0 };
-    if (game->is_photo && game->art) {
+    surface_t cropped;
+    if (game->is_photo && game->art && !look->game_name) {
         photo = draw_photo(&look->game_art, game->art);
+    } else if (game->is_photo && game->art) {
+        // The name is printed over the art, so a picture gets the same place.
+        cropped = crop_photo(game->art);
+        draw_art(&look->game_art, game->game, game->title, false, &cropped, LOOK_GAME);
     } else {
         draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     }
     draw_about_panel(&look->game_about);
     const box_t *big = &look->game_title;
-    if (big->w) {
+    if (look->game_name) {
+        look->game_name(game);
+    } else if (big->w) {
         // On its own, from the lower edge up
         const type_t *fits = fitting(&look->big_title, big->w, game->title);
         int y = big->y + big->h - look_text_block(fits, look->big_title.color, -1, 0, big->w, big->h, game->title);
