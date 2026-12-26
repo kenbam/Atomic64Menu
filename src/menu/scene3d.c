@@ -12,6 +12,7 @@
 #define CAMERA_DISTANCE (4.5f)
 #define FOCAL_LENGTH    (1080.0f)   // In pixels
 #define POINTS_MAX      (16)
+#define SMALL_AREA      (3000.0f)   // Twice the pixels of the first triangle
 #define TILE_WIDTH      (40)        // As much of an image as fits in the texture memory
 #define TILE_HEIGHT     (44)
 #define MIRROR_LIGHT    (0.30f)
@@ -79,9 +80,14 @@ static void place (vertex_t *v, vec3_t world) {
     v->hidden = v->hidden || v->y > screen_height;
 }
 
-static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
+/** Twice the pixels of a triangle, negative when it is seen from behind. */
+static float get_area (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
     float area = ((b->x - a->x) * (c->y - a->y)) - ((c->x - a->x) * (b->y - a->y));
-    return mirrored ? area > 0.0f : area < 0.0f;
+    return mirrored ? area : -area;
+}
+
+static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
+    return get_area(a, b, c) > 0.0f;
 }
 
 /** Light from one lamp at the top left, with a highlight that moves over the surface. */
@@ -288,18 +294,22 @@ void scene3d_fan (const pose_t *pose, const surface_point_t *points, int count, 
     }
 }
 
-/** The light is the same everywhere on a small one. */
-static void draw_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color, bool small) {
+void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
     vertex_t v[POINTS_MAX];
     vec3_t world[POINTS_MAX];
-    bool hidden = true;
+    bool hidden = true, small = false;
     assert(count <= POINTS_MAX);
     for (int i = 0; i < count; i++) {
         world[i] = to_world(pose, points[i]);
         place(&v[i], world[i]);
         hidden = hidden && v[i].hidden;
-        if (i == 2 && !is_visible(&v[0], &v[1], &v[2])) {
-            return;
+        if (i == 2) {
+            float area = get_area(&v[0], &v[1], &v[2]);
+            if (area <= 0.0f) {
+                return;
+            }
+            // The light is about the same everywhere on a small one.
+            small = area < SMALL_AREA;
         }
     }
     if (hidden) {
@@ -324,14 +334,10 @@ void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t n
     vec3_t side = { (normal.y * d.z) - (normal.z * d.y), (normal.z * d.x) - (normal.x * d.z), (normal.x * d.y) - (normal.y * d.x) };
     float scale = width / (2.0f * sqrtf(dot(side, side)));
     side = (vec3_t) { side.x * scale, side.y * scale, side.z * scale };
-    draw_polygon(pose, (vec3_t[]) {
+    scene3d_polygon(pose, (vec3_t[]) {
         { a.x - side.x, a.y - side.y, a.z - side.z }, { b.x - side.x, b.y - side.y, b.z - side.z },
         { b.x + side.x, b.y + side.y, b.z + side.z }, { a.x + side.x, a.y + side.y, a.z + side.z },
-    }, 4, normal, color, true);
-}
-
-void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
-    draw_polygon(pose, points, count, normal, color, false);
+    }, 4, normal, color);
 }
 
 void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, const surface_t *image, int s0, int t0, int s1, int t1) {

@@ -17,7 +17,7 @@
 #define FRONT_Z         (9.6f)
 #define LIFT            (0.12f)     // Of details above the surface
 #define COLUMNS         (19)
-#define ROWS            (6)
+#define ROWS            (5)
 #define LABEL_X         (28.6f)
 #define LABEL_BOTTOM    (6.5f)
 #define LABEL_TOP       (70.6f)
@@ -76,14 +76,14 @@ static void make_half (void) {
     };
     static const float edge[ROWS][2] = {
         // Distance to the top, part of the depth. After that parts of the height.
-        { 0.0f, 0.0f }, { 0.0f, 0.80f }, { 0.35f, 0.92f }, { 1.1f, 0.985f }, { 2.2f, 1.0f }, { 0.0f, 1.0f },
+        { 0.0f, 0.0f }, { 0.0f, 0.80f }, { 0.7f, 0.96f }, { 2.2f, 1.0f }, { 0.0f, 1.0f },
     };
     for (int row = 0; row < ROWS; row++) {
         for (int i = 0; i < COLUMNS; i++) {
             const float *p = section[i < COLUMNS / 2 ? i : COLUMNS - 1 - i];
             float x = i < COLUMNS / 2 ? -p[0] : p[0];
             float top = top_at(x);
-            float y = row < 5 ? top - edge[row][0] : top * edge[row][0];
+            float y = row < ROWS - 1 ? top - edge[row][0] : top * edge[row][0];
             half[(row * COLUMNS) + i].position = (vec3_t) { x * (1.0f - (0.03f * y / CARTRIDGE_HEIGHT)), y, p[1] * edge[row][1] };
         }
     }
