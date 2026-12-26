@@ -1,6 +1,5 @@
 wait 400
 press R 3 100
-shot history
 press R 3 80
 press R 3 100
 shot playtime

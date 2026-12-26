@@ -3,7 +3,6 @@ repeat 5
 press D 3 10
 end
 press A 3 100
-shot playlists
 press D 3 10
 press D 3 10
 press A 3 260

@@ -8,7 +8,6 @@ press D 3 20
 press D 3 20
 press D 3 20
 wait 60
-shot friday-files
 record friday 4
 wait 20
 repeat 4

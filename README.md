@@ -28,7 +28,7 @@ Folders are lists with clean names, or a grid of covers. [More about lists and s
 
 | Playtime | A playlist with its own theme |
 | --- | --- |
-| <img src="docs/images/playtime.webp" alt="Games sorted by playtime, with a bar behind each name."> | <img src="docs/images/playlist.webp" alt="A playlist of racing games in pink and purple, as a grid of covers."> |
+| <img src="docs/images/playtime.webp" alt="Games sorted by playtime, with a bar behind each name."> | <img src="docs/images/playlist.webp" alt="A playlist of racing games in pink and purple."> |
 
 ## Start it
 
@@ -78,6 +78,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 | --- | --- |
 | <img src="docs/images/friday.webp" alt="Games on a wooden shelf like videotapes, with handwriting next to them."> | <img src="docs/images/atomic.webp" alt="A list in see-through plastic that changes its color with each game."> |
 | <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> |
+| <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> |
 
 The classic look has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
 
