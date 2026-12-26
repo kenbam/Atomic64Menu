@@ -49,5 +49,7 @@ python3 tests/host/test_cheat_lines.py
 echo "ok test_cheat_lines"
 python3 tests/host/test_make_cheat_files.py
 echo "ok test_make_cheat_files"
+python3 tests/host/test_correct_names.py
+echo "ok test_correct_names"
 python3 tests/host/test_choose_cheats.py
 echo "ok test_choose_cheats"

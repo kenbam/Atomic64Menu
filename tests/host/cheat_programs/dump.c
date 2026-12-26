@@ -59,8 +59,9 @@ static void print_program (const char *game, uint32_t *codes) {
     ROM_CART[14] = game[0];
     ROM_CART[15] = ((uint32_t)game[1] << 24) | (game[2] << 16);
     SP_MEM->DMEM[476] = I_JR(REG_T1);
+    printf("\t%s ", game);
     if (!codes || !cheats_install(CIC_6101, codes)) {
-        printf("\tnothing");
+        printf("nothing");
         return;
     }
     const uint32_t *patcher = (const uint32_t *)CHEAT_PATCHER_ADDRESS;
@@ -71,7 +72,7 @@ static void print_program (const char *game, uint32_t *codes) {
     }
     size_t words = params->engine_size / sizeof(uint32_t);
     uint64_t sum = hash(hash(0, patcher, (const uint32_t *)end - patcher), (const uint32_t *)CHEAT_ENGINE_SOURCE, words);
-    printf("\t%u words, %u boot writes, %016llx", (unsigned)words, (unsigned)(end - boot), (unsigned long long)sum);
+    printf("%u words, %u boot writes, %016llx", (unsigned)words, (unsigned)(end - boot), (unsigned long long)sum);
 }
 
 int main (int argc, char **argv) {

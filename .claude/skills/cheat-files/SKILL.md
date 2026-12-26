@@ -31,6 +31,14 @@ What the tool does with the lists:
 - The menu remembers which cheats are on by name and codes, and finds one with a new name by its codes. Choices from before
   December 26, 2026 have no codes in them, a new name turns these cheats off.
 
+## Correct the names
+
+`tools/cheats/spelling.txt` has all corrections, for new files and old ones. Names of people, places and things need a source: the
+text in the ROM or the database. For the old lists that stay on a card:
+
+1. `python tools/cheats/correct_names.py LISTS OUT changes.tsv`, then read `changes.tsv`. It changes names and nothing else.
+2. `python3 tests/host/cheat_programs/compare.py --names LISTS OUT` must say that 0 files differ.
+
 ## After a change to `cheat_list.c` or `cheats.c`
 
 `python3 tests/host/cheat_programs/compare.py OLD NEW FILES` runs the code of two source trees on cheat files and prints every

@@ -4,6 +4,11 @@
 OLD and NEW are two source trees of the menu. Reads the cheat files, or all below a folder, with the code of both, and prints every
 cheat that one of them doesn't show or whose program for the cheat engine differs. Run it after each change to cheat_list.c or
 cheats.c. Needs gcc, on Linux.
+
+compare.py --names LISTS CORRECTED
+
+CORRECTED has files of the folder LISTS with other names for the cheats. Checks that every cheat of them is in the same place and
+has the same codes and program as before.
 """
 import collections
 import os
@@ -48,13 +53,33 @@ def differences(old, new):
         if before and after and before[1] == after[1]:
             continue
         if before and after:
-            change = next(f'{a} -> {b}' for a, b in zip(before[1], after[1]) if a != b)
+            changed = [(a, b) for a, b in zip(before[1], after[1]) if a != b]
+            games = 'all games' if len(changed) == len(before[1]) else ' '.join(a.split()[0] for a, _ in changed)
+            change = ' -> '.join(program.split(' ', 1)[1] for program in changed[0]) + f' ({games})'
         else:
             change = 'only in OLD' if before else 'only in NEW'
         yield f'{key[0]}: {key[1]}: {change}: {(before or after)[0]}'
 
 
+def compare_names(lists, corrected):
+    paths = sorted(os.path.relpath(os.path.join(folder, name), corrected) for folder, _, names in os.walk(corrected)
+                   for name in names if name.lower().endswith('.datel.txt'))
+    by_file = []
+    for top in (lists, corrected):
+        found = collections.defaultdict(list)
+        for (file, _, _), cheat in cheats(TREE, [os.path.join(top, path) for path in paths]).items():
+            found[os.path.relpath(file, top)].append(cheat)
+        by_file.append(found)
+    old, new = by_file
+    different = [path for path in paths if old[path] != new[path]]
+    print(*different, sep='\n', end='\n' if different else '')
+    print(f'{len(paths)} files, {sum(map(len, new.values()))} cheats, {len(different)} files differ')
+    return different
+
+
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == '--names':
+        sys.exit(bool(compare_names(*sys.argv[2:])))
     if len(sys.argv) < 4:
         sys.exit(__doc__)
     files = []

@@ -3,6 +3,8 @@ import re
 from dataclasses import dataclass, field
 
 CODE = re.compile(r'([0-9A-F]{8})(?![0-9A-F])\s*([0-9A-F]{4})(?![0-9A-F])\s*(.*)', re.I)
+# What stands before the name in a line that is_broken_code()
+BROKEN_CODE = re.compile(r'([0-9A-Fx?*]{12}(?!\S)\s*|\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?)', re.I)
 CODE_WORD = re.compile(r'[0-9A-Fx?*]+(?!\S)', re.I)
 WRITES = (0x80, 0x81, 0xA0, 0xA1)
 BOOT_WRITES = (0xF0, 0xF1)
@@ -113,7 +115,7 @@ def read_list(text):
         address, value, name = (int(match[1], 16), int(match[2], 16), match[3].strip()) if match else (0, 0, '')
         unusable = not match and is_broken_code(code)
         if unusable:
-            name = re.sub(r'^([0-9A-Fx?*]{12}(?!\S)\s*|\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?)', '', code, flags=re.I)
+            name = code[BROKEN_CODE.match(code).end():]
             digits = re.match('[0-9A-F]{8}', code, re.I)
             address = int(digits[0], 16) if digits else 0       # Of a repeater, the next line belongs to it
         elif address == value == 0:
