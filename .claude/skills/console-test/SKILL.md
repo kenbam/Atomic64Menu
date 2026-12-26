@@ -42,5 +42,7 @@ It stops when a game is loaded, because the memory belongs to the game then.
 ## Rules
 
 - Never write the firmware of the SC64. Ask first before changing files on its card.
+- Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
+  `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
 - Back up a Controller Pak before a test writes to it.
 - `--reboot` of sc64deployer does nothing while a test build runs. Switch the power instead.
