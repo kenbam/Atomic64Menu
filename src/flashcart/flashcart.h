@@ -33,7 +33,8 @@ typedef enum {
     FLASHCART_FEATURE_DIAGNOSTIC_DATA, /**< Diagnostic data support */
     FLASHCART_FEATURE_BIOS_UPDATE_FROM_MENU, /**< BIOS update from menu support */
     FLASHCART_FEATURE_SAVE_WRITEBACK, /**< Save writeback support */
-    FLASHCART_FEATURE_ROM_REBOOT_FAST /**< Fast ROM reboot support */
+    FLASHCART_FEATURE_ROM_REBOOT_FAST, /**< Fast ROM reboot support */
+    FLASHCART_FEATURE_IN_GAME_PANEL /**< Can hold and run the panel of src/suspend */
 } flashcart_features_t;
 
 /** @brief Flashcart save type enumeration */

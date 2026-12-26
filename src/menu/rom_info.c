@@ -20,6 +20,7 @@
 #include "rom_info.h"
 #include "rom_metadata.h"
 #include "sound.h"
+#include "suspend/tested_games.h"
 #include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -936,9 +937,12 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->settings.mod[0] = '\0';
     rom_info->settings.virtual_pak_enabled = false;
     rom_info->settings.virtual_pak_slot = 1;
+    rom_info->settings.in_game_panel = false;
 }
 
 void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
+    rom_info->settings.in_game_panel = suspend_is_tested_game(rom_info->game_code, rom_info->version);
+
     path_t *rom_info_path = path_clone(path);
 
     path_ext_replace(rom_info_path, "ini");
@@ -957,6 +961,7 @@ void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
             virtual_pak_slot = 4;
         }
         rom_info->settings.virtual_pak_slot = (uint8_t)virtual_pak_slot;
+        rom_info->settings.in_game_panel = mini_get_bool(rom_config_ini, NULL, "in_game_panel", rom_info->settings.in_game_panel);
 
         // metadata
         rom_info->metadata.esrb_age_rating = mini_get_int(rom_config_ini, "metadata", "esrb_age_rating", ROM_ESRB_AGE_RATING_NONE);
@@ -1392,6 +1397,11 @@ rom_err_t rom_config_setting_set_virtual_pak_slot(path_t *path, rom_info_t *rom_
     }
     rom_info->settings.virtual_pak_slot = slot;
     return save_rom_config_setting_to_file(path, NULL, "virtual_pak_slot", slot, 1);
+}
+
+rom_err_t rom_config_setting_set_in_game_panel (path_t *path, rom_info_t *rom_info, bool enabled) {
+    rom_info->settings.in_game_panel = enabled;
+    return save_rom_config_setting_to_file(path, NULL, "in_game_panel", enabled, suspend_is_tested_game(rom_info->game_code, rom_info->version));
 }
 
 rom_err_t rom_config_setting_set_mod (path_t *path, rom_info_t *rom_info, const char *mod) {

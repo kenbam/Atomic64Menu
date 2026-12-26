@@ -138,10 +138,25 @@ SRCS = \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
+	suspend/resident_code.S \
+	suspend/suspend.c \
+	suspend/tested_games.c \
 	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/safe_file.c
+
+# Stays with a running game, so it is linked on its own. See src/suspend/resident/resident.ld
+RESIDENT_SRCS = \
+	boot/reboot.S \
+	suspend/resident/cart.c \
+	suspend/resident/controller.c \
+	suspend/resident/entry.S \
+	suspend/resident/font.c \
+	suspend/resident/menu_start.c \
+	suspend/resident/panel.c \
+	suspend/resident/screen.c \
+	suspend/resident/stub.S
 
 FONTS = \
 	Firple-Bold.ttf
@@ -164,7 +179,10 @@ $(FILESYSTEM_DIR)/attract_a_button.sprite: MKSPRITE_FLAGS+=-f RGBA32
 OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
-DEPS = $(OBJS:.o=.d)
+RESIDENT_DIR = $(BUILD_DIR)/resident
+RESIDENT_OBJS = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(RESIDENT_SRCS))))
+RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer panel)
+DEPS = $(OBJS:.o=.d) $(RESIDENT_OBJS:.o=.d)
 
 FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(FONTS:%.ttf=%.font64))) \
@@ -207,6 +225,33 @@ $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 
 $(BUILD_DIR)/menu/views/credits.o: .FORCE
 $(BUILD_DIR)/menu/views/credits.o: FLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\" -DBUILD_TIMESTAMP=\"$(BUILD_TIMESTAMP)\"
+
+RESIDENT_FLAGS = -march=vr4300 -mtune=vr4300 -mabi=o64 -msoft-float -G0 -g -MMD -MP -iquote $(SOURCE_DIR) -iquote $(SOURCE_DIR)/suspend/resident
+RESIDENT_CFLAGS = $(RESIDENT_FLAGS) -std=gnu17 -Os -ffreestanding -fno-tree-loop-distribute-patterns -ffunction-sections -Wall -Wextra -Werror
+
+$(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.c
+	@mkdir -p $(dir $@)
+	@echo "    [CC] $< (resident)"
+	@$(N64_CC) -c $(RESIDENT_CFLAGS) -o $@ $<
+
+$(RESIDENT_DIR)/%.o: $(SOURCE_DIR)/%.S
+	@mkdir -p $(dir $@)
+	@echo "    [AS] $< (resident)"
+	@$(N64_CC) -c $(RESIDENT_FLAGS) -o $@ $<
+
+$(RESIDENT_DIR)/resident.ld: $(SOURCE_DIR)/suspend/resident/resident.ld $(SOURCE_DIR)/suspend/resident/layout.h
+	@mkdir -p $(dir $@)
+	@$(N64_CC) -E -P -x c -Umips -o $@ $<
+
+$(RESIDENT_DIR)/resident.elf: $(RESIDENT_DIR)/resident.ld $(RESIDENT_OBJS)
+	@echo "    [LD] $@"
+	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(RESIDENT_OBJS)
+
+$(RESIDENT_PARTS): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
+	@$(N64_OBJCOPY) -O binary -j .$* $< $@
+
+$(BUILD_DIR)/suspend/resident_code.o: $(RESIDENT_PARTS)
+$(BUILD_DIR)/suspend/resident_code.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
 
 # src/flashcart/sector_cache.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=usb_write

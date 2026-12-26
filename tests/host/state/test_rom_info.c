@@ -114,6 +114,13 @@ static void test_config (void) {
     CHECK(rom_config_load_ex(other, &rom_info, &options) == ROM_OK && !rom_info.boot_override.save);
     path_free(other);
 
+    // Off unless the player turns it on, and off leaves nothing behind.
+    CHECK(!rom_info.settings.in_game_panel);
+    CHECK(rom_config_setting_set_in_game_panel(path, &rom_info, true) == ROM_OK);
+    CHECK(rom_config_load(path, &rom_info) == ROM_OK && rom_info.settings.in_game_panel);
+    CHECK(rom_config_setting_set_in_game_panel(path, &rom_info, false) == ROM_OK);
+    CHECK(rom_config_load(path, &rom_info) == ROM_OK && !rom_info.settings.in_game_panel);
+
     // A full card keeps the old config.
     fill_card("roms/sub/target.ini");
     CHECK(rom_config_setting_set_virtual_pak_slot(path, &rom_info, 3) == ROM_ERR_SAVE_IO);

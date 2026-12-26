@@ -1,0 +1,26 @@
+[Return to the index](./00_index.md)
+## Back to the menu from a game
+
+Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
+
+- **Continue** goes on with the game. `B` does the same.
+- **Exit to menu** waits until your save is on the SD card, then starts the menu, as the reset button would.
+  If the save isn't written after 10 seconds, the panel says so and the game stays.
+
+This needs a SummerCart64 and an Expansion Pak.
+
+### Turn it on for a game
+Not every game works with it, so it is only on for games that were tested on a console. For another game, open its page,
+press `R`, and choose `Advanced` > `Menu in the game`. If the game doesn't start or shows a wrong picture, turn it off again.
+The choice is `in_game_panel` in the `.ini` file of the ROM.
+
+It is always off for:
+- Games started with cheats or a mod.
+- 64DD disks and emulators.
+- Games larger than 63 MB.
+- Games made with libdragon.
+
+### Credits
+The idea and much knowledge about how to do this on a real console come from the save states for the SummerCart64 by
+John Steinmeyer, with a contribution by drumstix576, in a fork of N64FlashcartMenu by Mateusz Faderewski (Polprzewodnikowy) and
+contributors, under the AGPL-3.0. The way it gets into a game is based on work by Jay Oster (Parasyte).

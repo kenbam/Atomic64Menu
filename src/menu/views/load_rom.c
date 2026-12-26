@@ -11,6 +11,7 @@
 #include "../ui_clock.h"
 #include "../virtual_pak.h"
 #include "boot/boot.h"
+#include "suspend/suspend.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "views.h"
@@ -844,6 +845,44 @@ static void start_with_disk (menu_t *menu) {
     menu->next_mode = MENU_MODE_LOAD_DISK;
 }
 
+/** Why this game can't have the panel now, or NULL. */
+static const char *get_in_game_panel_obstacle (menu_t *menu) {
+    const char *obstacle = suspend_get_obstacle(file_get_size(path_get(menu->load.rom_path)));
+    if (obstacle) {
+        return obstacle;
+    }
+    if (menu->load.rom_info.settings.cheats_enabled) {
+        return "It is off while cheats are on.";
+    }
+    if (menu->load.rom_info.settings.mod[0]) {
+        return "It is off while a mod is on.";
+    }
+    return NULL;
+}
+
+static void set_in_game_panel (menu_t *menu, void *arg) {
+    bool enabled = (bool) (arg);
+    rom_err_t err = rom_config_setting_set_in_game_panel(menu->load.rom_path, &menu->load.rom_info, enabled);
+    if (err != ROM_OK) {
+        menu_show_error(menu, convert_error_message(err));
+        return;
+    }
+    const char *obstacle = enabled ? get_in_game_panel_obstacle(menu) : NULL;
+    if (obstacle) {
+        menu_show_error(menu, (char *) (obstacle));
+    }
+}
+
+static int get_in_game_panel_choice (menu_t *menu) {
+    return menu->load.rom_info.settings.in_game_panel;
+}
+
+static component_context_menu_t set_in_game_panel_menu = { .get_default_selection = get_in_game_panel_choice, .list = {
+    { .text = "Off", .action = set_in_game_panel, .arg = (void *) (false) },
+    { .text = "On: hold R + Z + Start", .action = set_in_game_panel, .arg = (void *) (true) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static void show_rom_info (menu_t *menu, void *arg) {
     show_extra_info_message = true;
 }
@@ -852,6 +891,7 @@ static component_context_menu_t advanced_menu = { .list = {
     { .text = "TV type ▶", .submenu = &set_tv_type_context_menu },
     { .text = "Save type ▶", .submenu = &set_save_type_context_menu },
     { .text = "CIC type ▶", .submenu = &set_cic_type_context_menu },
+    { .text = "Menu in the game ▶", .submenu = &set_in_game_panel_menu },
     { .text = "ROM information", .action = show_rom_info },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
@@ -1651,6 +1691,11 @@ static void load (menu_t *menu) {
             menu->boot_params->cheat_list = cheat_list_build(cheats);
             cheat_list_free(cheats);
         }
+    }
+
+    menu->boot_params->in_game_panel = menu->load.rom_info.settings.in_game_panel && !get_in_game_panel_obstacle(menu);
+    if (menu->boot_params->in_game_panel) {
+        suspend_stage();
     }
 }
 

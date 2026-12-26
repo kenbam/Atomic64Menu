@@ -1,0 +1,40 @@
+/**
+ * @file suspend.h
+ * @brief A panel over a running game, to leave it without the reset button
+ *
+ * Follows the save states for the SC64 by John Steinmeyer and contributors
+ * (N64FlashcartMenu fork, AGPL-3.0). The code is new, see resident/stub.S for what it takes from there.
+ * @ingroup suspend
+ */
+
+#ifndef SUSPEND_H__
+#define SUSPEND_H__
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#include "boot/cic.h"
+
+/**
+ * @brief Check if the flashcart, the console and the size of the game allow the panel.
+ *
+ * @param rom_size Size of the ROM in bytes.
+ * @return NULL if they do, or the reason why not, for the player.
+ */
+const char *suspend_get_obstacle(size_t rom_size);
+
+/** @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded. */
+void suspend_stage(void);
+
+/**
+ * @brief Make the game that is about to start watch for the buttons.
+ *
+ * Call it after the IPL3 was copied to DMEM. Overwrites memory from 0x80700000.
+ *
+ * @param cic_type The type of CIC of the game.
+ * @return true if it will. The RDRAM must not be reset then.
+ *         false if the game doesn't start with a known IPL3. Nothing is changed then.
+ */
+bool suspend_install(cic_type_t cic_type);
+
+#endif // SUSPEND_H__

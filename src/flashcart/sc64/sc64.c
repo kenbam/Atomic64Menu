@@ -352,6 +352,7 @@ static bool sc64_has_feature (flashcart_features_t feature) {
         case FLASHCART_FEATURE_DIAGNOSTIC_DATA: return true;
         case FLASHCART_FEATURE_SAVE_WRITEBACK: return true;
         case FLASHCART_FEATURE_ROM_REBOOT_FAST: return true;
+        case FLASHCART_FEATURE_IN_GAME_PANEL: return true;
         default: return false;
     }
 }
