@@ -41,7 +41,7 @@
 #define ARRIVED             (1.2f)      /**< The box and all of the text are there */
 #define GAMES_PER_QUESTION  (3)
 #define QUESTION_LONGEST    (12.0f)     /**< To read it */
-#define QUESTION_LENGTH     (180)
+#define QUESTION_LENGTH     (165)     /**< Fits in two lines */
 #define THINK_SECONDS       (3.0f)
 #define ANSWER_SECONDS      (1.1f)      /**< The box turns around once and has its cover */
 #define UNKNOWN_WIDTH       (32)
