@@ -16,7 +16,8 @@
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
-#define ROW_MEMORY_MIN  (COVERS_KEEP_FREE + (256 * 1024))   // With room for some covers
+#define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
+#define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
 #define SLIDE_WAIT      (0.8f)
@@ -306,8 +307,17 @@ static row_picture_t row_pictures[ROW_PICTURES];
 static uint32_t row_frame = 0;
 static int frames_without_list = 0;
 
-void look_rows_poll (void) {
-    if (++frames_without_list == ROW_KEEP_FRAMES) {
+int look_rows_memory (void) {
+    int bytes = 0;
+    for (int i = 0; i < ROW_PICTURES; i++) {
+        bytes += row_pictures[i].picture.stride * row_pictures[i].picture.height;
+    }
+    return MIN(bytes, ROW_MEMORY_SHARED);
+}
+
+void look_rows_poll (bool is_page) {
+    frames_without_list++;
+    if (row_pictures[0].picture.buffer && frames_without_list >= (is_page ? PAGE_KEEP_FRAMES : ROW_KEEP_FRAMES)) {
         rspq_wait();
         look_rows_free();
     }
@@ -336,13 +346,15 @@ static void make_row_pictures (int width, int height) {
     if (row_pictures[0].picture.buffer) {
         return;
     }
-    if (heap.total - heap.used < (ROW_PICTURES * width * height * 2) + ROW_MEMORY_MIN) {
+    int count = MIN(ROW_PICTURES, (look_active->list.h / height) + 3);
+    int size = count * width * height * 2;
+    if (heap.total - heap.used < size + COVERS_KEEP_FREE - MIN(size, ROW_MEMORY_SHARED)) {
         if (frames_without_list > 1) {
             look_covers_trim();     // Those of the last screen. The memory is free in the next frame.
         }
         return;
     }
-    for (int i = 0; i < ROW_PICTURES; i++) {
+    for (int i = 0; i < count; i++) {
         row_pictures[i].picture = surface_alloc(FMT_RGBA16, width, height);
     }
 }
@@ -358,7 +370,7 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     for (int i = 0; i < ROW_PICTURES && !it; i++) {
         row_picture_t *slot = &row_pictures[i];
         it = slot->picture.buffer && slot->key == key ? slot : NULL;
-        oldest = slot->used < oldest->used ? slot : oldest;
+        oldest = slot->picture.buffer && slot->used < oldest->used ? slot : oldest;
     }
     float x = row->x, y = row->y;
     // With the cover in the picture, the cover itself isn't needed any more.

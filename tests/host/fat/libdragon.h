@@ -16,3 +16,4 @@ static inline void dma_read_async (void *ram, uint32_t pi, size_t n) {}
 static inline void dma_write_raw_async (void *ram, uint32_t pi, size_t n) {}
 static inline void dma_wait (void) {}
 static inline void io_write (uint32_t pi, uint32_t value) {}
+static inline void wait_ms (unsigned long ms) {}
