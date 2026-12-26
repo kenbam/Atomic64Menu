@@ -1,0 +1,57 @@
+Games where the panel worked in the emulator: opened, continued, played on, left to the menu, with nothing in memory
+changed. Not proof for a console. Try these there next, then add them to tested_games.c.
+Game code, version, name.
+
+NBKE 1 Banjo-Kazooie (USA) (Rev 1)
+NB7E 0 Banjo-Tooie (USA)
+NNSE 0 Beetle Adventure Racing! (USA) (En,Fr,De)
+NBCE 1 Blast Corps (USA) (Rev 1)
+NBHE 0 Body Harvest (USA)
+ND3E 2 Castlevania (USA) (Rev 2)
+NDYE 1 Diddy Kong Racing (USA) (En,Fr) (Rev 1)
+NDME 1 Doom 64 (USA) (Rev 1)
+NN6E 0 Dr. Mario 64 (USA)
+CFZE 0 F-Zero X (USA)
+NGXE 0 Gauntlet Legends (USA)
+NGME 0 Goemon's Great Adventure (USA)
+NGEE 0 GoldenEye 007 (USA)
+NYWE 0 Harvest Moon 64 (USA)
+NETP 0 Holy Magic Century (Europe)
+NK4E 0 Kirby 64 - The Crystal Shards (USA)
+NZSE 0 Legend of Zelda, The - Majora's Mask (USA)
+CZLE 2 Legend of Zelda, The - Ocarina of Time (USA) (Rev 2)
+NMFE 0 Mario Golf (USA)
+NKTE 0 Mario Kart 64 (USA)
+CLBE 0 Mario Party (USA)
+NMWP 0 Mario Party 2 (Europe) (En,Fr,De,Es,It)
+NMLE 0 Mickey's Speedway USA (USA)
+NTME 1 Mischief Makers (USA) (Rev 1)
+NOBE 1 Ogre Battle 64 - Person of Lordly Caliber (USA) (Rev 1)
+NMQE 0 Paper Mario (USA)
+NPFE 0 Pokemon Snap (USA)
+NPOE 2 Pokemon Stadium (USA) (Rev 2)
+NQKE 0 Quake (USA)
+NY2E 0 Rayman 2 - The Great Escape (USA) (En,Fr,De,Es,It)
+NSUE 0 Rocket - Robot on Wheels (USA)
+NSKE 0 Snowboard Kids (USA)
+NFXE 1 Star Fox 64 (USA) (Rev 1)
+NRSE 1 Star Wars - Rogue Squadron (USA) (Rev 1)
+NEPE 0 Star Wars Episode I - Racer (USA)
+NSME 0 Super Mario 64 (USA)
+NALE 0 Super Smash Bros. (USA)
+NTPE 0 Tetrisphere (USA)
+NTQE 0 Tony Hawk's Pro Skater 2 (USA)
+NGUJ 0 Tsumi to Batsu - Hoshi no Keishousha (Japan)
+NTUE 2 Turok - Dinosaur Hunter (USA) (Rev 2)
+NT2E 1 Turok 2 - Seeds of Evil (USA) (Rev 1)
+NW4E 1 WWF No Mercy (USA) (Rev 1)
+NWRE 1 Wave Race 64 - Kawasaki Jet Ski (USA) (Rev 1)
+NYSE 0 Yoshi's Story (USA) (En,Ja)
+
+Not possible:
+
+NPDE Perfect Dark: keeps its own variables where the panel's code would be.
+NCWE Cruis'n World: checks words of the IPL3 that stub.S overwrites.
+NEGE Extreme-G: the panel doesn't open, the game goes on.
+NFUE Conker's Bad Fur Day: 64 MB, no room.
+NTEA 1080 Snowboarding: open and continue work. In the emulator the menu doesn't start after it, also not after a reset.
