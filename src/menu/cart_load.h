@@ -12,10 +12,7 @@
 #include "menu_state.h"
 #include "rom_info.h"
 #include "save_history.h"
-
-#ifndef SAVE_DIRECTORY_NAME
-#define SAVE_DIRECTORY_NAME "saves"
-#endif
+#include "save_path.h"
 
 /** @brief Cart load state enumeration. */
 typedef enum {
@@ -98,7 +95,10 @@ path_t *cart_load_get_save_path (menu_t *menu);
 /** @brief Describe the save of the chosen ROM for save_history.h. Returns false if it has none. */
 bool cart_load_get_save (menu_t *menu, game_save_t *save);
 
-/** @brief The same for the game that is selected in the browser and runs in an emulator. */
+/** @brief The same path for the chosen game that runs in an emulator. */
+path_t *cart_load_get_emulator_save_path (menu_t *menu);
+
+/** @brief The same as cart_load_get_save() for the chosen game that runs in an emulator. */
 bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save);
 
 /**

@@ -73,21 +73,6 @@ static bool is_64dd_connected (void) {
 }
 
 /**
- * @brief Create the saves subdirectory.
- * 
- * @param path Pointer to the path structure.
- * @return true if an error occurred, false otherwise.
- */
-static bool create_saves_subdirectory (path_t *path) {
-    path_t *save_folder_path = path_clone(path);
-    path_pop(save_folder_path);
-    path_push(save_folder_path, SAVE_DIRECTORY_NAME);
-    bool error = directory_create(path_get(save_folder_path));
-    path_free(save_folder_path);
-    return error;
-}
-
-/**
  * @brief Convert the ROM save type to the flashcart save type.
  * 
  * @param save_type The ROM save type.
@@ -149,12 +134,7 @@ path_t *cart_load_get_save_path (menu_t *menu) {
     const char *mod = menu->load.rom_info.settings.mod;
     snprintf(extension, sizeof(extension), "%s%ssav", mod, mod[0] ? "." : "");
 
-    path_t *path = path_clone(menu->load.rom_path);
-    path_ext_replace(path, extension);
-    if (menu->settings.use_saves_folder) {
-        path_push_subdir(path, SAVE_DIRECTORY_NAME);
-    }
-    return path;
+    return save_path_create(menu->load.rom_path, extension, menu->settings.use_saves_folder);
 }
 
 bool cart_load_get_save (menu_t *menu, game_save_t *save) {
@@ -231,10 +211,11 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
     }
 
     sector_cache_on_access(draw_save_step);
-    if (menu->settings.use_saves_folder && save_type != FLASHCART_SAVE_TYPE_NONE && create_saves_subdirectory(menu->load.rom_path)) {
+    path_t *path = cart_load_get_save_path(menu);
+    if (save_type != FLASHCART_SAVE_TYPE_NONE && !save_path_create_folder(path, menu->load.rom_path)) {
+        path_free(path);
         return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
-    path_t *path = cart_load_get_save_path(menu);
 
     game_save_t save;
     if (save_type != FLASHCART_SAVE_TYPE_NONE && cart_load_get_save(menu, &save)) {
@@ -456,19 +437,19 @@ static bool get_emulated_rom_id (const char *path, char *out, size_t size) {
     return ok;
 }
 
+path_t *cart_load_get_emulator_save_path (menu_t *menu) {
+    return save_path_create(menu->load.emulated_path, "sav", menu->settings.use_saves_folder);
+}
+
 bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save) {
     flashcart_save_type_t type = get_emulator_save_type(emu_type);
     if (type == FLASHCART_SAVE_TYPE_NONE) {
         return false;
     }
     save->size = flashcart_get_save_size(type);
-    path_t *path = path_clone(menu->load.emulated_path);
-    bool ok = get_emulated_rom_id(path_get(path), save->game, sizeof(save->game));
-    path_ext_replace(path, "sav");
-    if (menu->settings.use_saves_folder) {
-        path_push_subdir(path, SAVE_DIRECTORY_NAME);
-    }
-    ok = ok && save_history_set_path(save, path_get(path));
+    path_t *path = cart_load_get_emulator_save_path(menu);
+    bool ok = get_emulated_rom_id(path_get(menu->load.emulated_path), save->game, sizeof(save->game))
+        && save_history_set_path(save, path_get(path));
     path_free(path);
     return ok;
 }
@@ -525,13 +506,11 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     }
 
     sector_cache_on_access(draw_save_step);
-    path_ext_replace(path, "sav");
-    if (menu->settings.use_saves_folder) {
-        if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
-            path_free(path);
-            return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
-        }
-        path_push_subdir(path, SAVE_DIRECTORY_NAME);
+    path_free(path);
+    path = cart_load_get_emulator_save_path(menu);
+    if ((save_type != FLASHCART_SAVE_TYPE_NONE) && !save_path_create_folder(path, menu->load.emulated_path)) {
+        path_free(path);
+        return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
 
     // Older versions of the menu and other menus made smaller saves for the same games.
