@@ -58,6 +58,7 @@ static const tray_t trays[LAYOUTS][TRAYS_MAX] = {
     [LOOK_LIST] = { { { 30, 22, 574, 46 }, 12, DARK }, { { 422, 52, 614, 248 }, 14, WINDOW }, { { 26, 52, 408, 424 }, 14, DARK }, { { 422, 264, 614, 424 }, 14, DARK } },
     [LOOK_DISCOVER] = { { { 30, 22, 574, 46 }, 12, DARK }, { { 26, 52, 614, 206 }, 14, WINDOW }, { { 26, 214, 614, 368 }, 14, WINDOW }, { { 26, 376, 614, 424 }, 14, DARK } },
     [SHELVES_ALONE] = { { { 26, 52, 614, 206 }, 14, WINDOW }, { { 26, 214, 614, 368 }, 14, WINDOW }, { { 26, 376, 614, 424 }, 14, DARK } },
+    [LOOK_GRID] = { { { 30, 22, 574, 46 }, 12, DARK }, { { 26, 52, 614, 424 }, 14, WINDOW } },
     [LOOK_GAME] = { { { 26, 52, 290, 424 }, 14, WINDOW }, { { 304, 52, 614, 424 }, 14, DARK } },
 };
 
@@ -923,6 +924,89 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     }
 }
 
+/** A folder is a see-through box in its own color with its name on the lid. */
+static void add_box (const look_grid_tile_t *t, bool over) {
+    static const type_t type = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER);
+    color_t color = pick_color(-1, t->name, black);
+    area_t a = look_area(t->place.x, t->place.y, t->place.width, t->place.height);
+    if (!over) {
+        look_rect((area_t) { a.x0 + 3, a.y0 + 3, a.x1 - 3, a.y1 - 3 }, shade(color, 0.22f));
+        if (t->cover.width <= 0) {
+            draw_folder((a.x0 + a.x1 - 44) / 2, a.y0 + 45, 44);
+        }
+        return;
+    }
+    add_part(&frame, a, 12, black, look_mix(color, white, 0.5f));
+    add_gel((area_t) { a.x0, a.y0, a.x1, a.y0 + 22 }, t->is_selected ? shade(color, 0.36f) : shade(color, 0.24f), t->is_selected ? white : look_mix(color, white, 0.12f));
+    look_text(&type, t->is_selected ? STL_DARK : STL_DEFAULT, a.x0 + 7, a.y0 + 16, a.x1 - a.x0 - 14, t->name);
+}
+
+static void grid_tile (const look_grid_tile_t *t, bool over) {
+    static const type_t text = LOOK_TYPE(BODY, STL_DEFAULT), kind = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
+    bool has_cover = t->cover.width > 0;
+    area_t a = has_cover && !t->is_folder ? look_area(t->cover.x, t->cover.y, t->cover.width, t->cover.height) : look_area(t->place.x, t->place.y, t->place.width, t->place.height);
+    look_art_t game = { .game = t->game, .name = t->name, .color = look_color(t->game, t->name) };
+    if (!over) {
+        if (t->is_selected) {
+            want_color(&game);
+        }
+        if (t->is_folder) {
+            add_box(t, false);
+        } else if (t->is_loading) {
+            look_rect((area_t) { a.x0 + 1, a.y0 + 1, a.x1 - 1, a.y1 - 1 }, look_active->row_ground);
+        } else if (!has_cover) {
+            draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f);
+            if (t->kind[0]) {
+                area_t label = { a.x1 - 54, a.y1 - 24, a.x1 - 4, a.y1 - 4 };
+                add_gel(label, look_mix(gold, black, 0.5f), look_mix(gold, white, 0.4f));
+                look_text(&kind, STL_DARK, label.x0, label.y0 + 15, label.x1 - label.x0, t->kind);
+            }
+        }
+        return;
+    }
+    if (t->is_folder) {
+        add_box(t, true);
+    }
+    if (!t->is_selected) {
+        return;
+    }
+    add_part(&ring, (area_t) { a.x0 - 5, a.y0 - 5, a.x1 + 5, a.y1 + 5 }, 12, shade(shell.color, 0.3f), white);
+    if (!t->is_folder) {
+        int note = t->note[0] ? look_text_width(&text, t->note) + 10 : 0;
+        int width = MIN(560, look_text_width(&text, t->name) + note + 24);
+        int x = MAX(34, MIN(((a.x0 + a.x1) - width) / 2, 598 - width));
+        add_gel((area_t) { x, a.y1 - 6, x + width, a.y1 + 16 }, shade(shell.color, 0.36f), white);
+        look_text_note(&text, STL_DARK, x + 11, a.y1 + 10, width - 20, t->name, t->note);
+    }
+}
+
+typedef struct {
+    area_t bar, knob;
+    color_t color;
+} scrollbar_t;
+
+static void draw_scrollbar (const void *data, const area_t *clip) {
+    const scrollbar_t *it = data;
+    const area_t *b = &it->bar, *k = &it->knob;
+    const color_t slot = RGBA32(6, 5, 8, 255), dark = shade(it->color, 0.45f), light = look_mix(it->color, white, 0.6f);
+    rdpq_set_mode_fill(slot);
+    look_fill(b->x0 + 1, b->y0, b->x1 - 1, b->y1, slot, clip);
+    look_fill(b->x0, b->y0 + 1, b->x1, b->y1 - 1, slot, clip);
+    look_fill(k->x0 + 1, k->y0, k->x1 - 1, k->y1, dark, clip);
+    look_fill(k->x0, k->y0 + 1, k->x1, k->y1 - 1, dark, clip);
+    look_fill(k->x0 + 1, k->y0 + 1, k->x1 - 2, k->y1 - 2, light, clip);
+}
+
+static void scrollbar (area_t bar, area_t knob) {
+    scrollbar_t it;
+    memset(&it, 0, sizeof(it));
+    it.bar = bar;
+    it.knob = knob;
+    it.knob.y1 = MAX(knob.y1, MIN(bar.y1, knob.y0 + 8));
+    it.color = shell.color;
+    canvas_custom(bar, draw_scrollbar, &it, sizeof(it));
+}
+
 /** A drop of gel at the bar */
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(HUGE, STL_DARK, .align = ALIGN_CENTER);
@@ -950,15 +1034,15 @@ const look_t look_atomic = {
     },
     .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .is_background_fast = true, .has_text_rows = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
-    .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter, .free = free_baked,
+    .background = background, .panel = panel, .tab = tab, .row = row, .scrollbar = scrollbar, .selection = selection, .key = key, .button = button,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .free = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .row_indent = 15, .row_base = 6,
     .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 272, 166, 144 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },
-    .fact_gap = 4, .body_gap = 6, .session_height = 21,
+    .grid = { 33, 58, 140, 122 }, .fact_gap = 4, .body_gap = 6, .session_height = 21,
 
     .page_title = LOOK_TYPE(BODY, STL_YELLOW), .title_rise = 5,
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .tab_selected_color = STL_DARK,
