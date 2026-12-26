@@ -17,6 +17,7 @@
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
+#define ROWS_NEW        (4)         // In a frame after a jump
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
@@ -435,23 +436,52 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     return true;
 }
 
-/** The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames. */
+/**
+ * The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames.
+ * After a jump, a whole page is too much for one frame: some rows show what was in their place before, until it is their turn.
+ */
 static const list_row_t *get_rows (int first, int last, int count, int selected, list_get_row_t get_row, void *arg) {
     static list_row_t rows[LIST_WINDOW_ROWS];
     static int kept[LIST_WINDOW_ROWS];      // The index plus one
-    static struct { list_get_row_t get_row; void *arg; int count; } of;
+    static bool waits[LIST_WINDOW_ROWS];    // It shows an old row
+    static struct { list_get_row_t get_row; void *arg; int count, first, last, selected; } of;
     static uint32_t frame = 0;
     frame++;
-    bool keeps = fabsf(scroll.speed) > 20.0f && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    bool is_same = frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    int missing = 0;
+    for (int i = first; i <= last; i++) {
+        missing += kept[i % LIST_WINDOW_ROWS] != i + 1;
+    }
+    if (is_same && missing > ROWS_NEW) {
+        static list_row_t before[LIST_WINDOW_ROWS];
+        memcpy(before, rows, sizeof(before));
+        for (int i = first; i <= last; i++) {
+            int old = of.first + i - first, at = i % LIST_WINDOW_ROWS;
+            // The selected row looked different
+            if (kept[at] != i + 1 && old <= of.last && old != of.selected) {
+                rows[at] = before[old % LIST_WINDOW_ROWS];
+                kept[at] = i + 1;
+                waits[at] = true;
+            }
+        }
+    }
     of.get_row = get_row;
     of.arg = arg;
     of.count = count;
+    of.first = first;
+    of.last = last;
+    of.selected = selected;
+    bool keeps = is_same && fabsf(scroll.speed) > 20.0f;
+    int new_rows = 0;
     for (int i = first; i <= last; i++) {
-        list_row_t *row = &rows[i % LIST_WINDOW_ROWS];
-        if (keeps && kept[i % LIST_WINDOW_ROWS] == i + 1 && i != selected && (i + frame) % ROW_TEXT_FRAMES != 0) {
+        int at = i % LIST_WINDOW_ROWS;
+        list_row_t *row = &rows[at];
+        bool is_kept = is_same && kept[at] == i + 1 && i != selected;
+        if (is_kept && (waits[at] ? ++new_rows > ROWS_NEW : keeps && (i + frame) % ROW_TEXT_FRAMES != 0)) {
             continue;
         }
-        kept[i % LIST_WINDOW_ROWS] = i + 1;
+        kept[at] = i + 1;
+        waits[at] = false;
         row->text[0] = row->note[0] = row->detail[0] = '\0';
         row->style = STL_DEFAULT;
         row->detail_style = STL_GRAY;
