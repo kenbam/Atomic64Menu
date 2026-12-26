@@ -21,6 +21,7 @@
 #include "boot/boot.h"
 #include "load_failure.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
 #include "utils/hash.h"
 #include "views.h"
 #include "../menu_paths.h"
@@ -54,7 +55,9 @@
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
 #define DETAILS_PARTS       (32)
-#define DETAILS_PART_CHARS  (1200)
+#define DETAILS_PART_CHARS  (1000)
+#define DETAILS_PART_BYTES  (16 * 1024) // Laid out, with room to spare. libdragon doesn't check for memory.
+#define DETAILS_OTHER_CHARS (4096)      // Headings, the rows below "Details" and the last sessions
 #define CLIP_OPEN_TICKS     (10)    // Of the UI clock. The page comes first.
 
 static bool show_extra_info_message = false;
@@ -81,6 +84,7 @@ static int details_count = 0;
 static int details_ascent;
 static char *details_text = NULL;   // Not NULL while there is more to lay out
 static char *details_rest;
+static size_t details_memory;       // What was free when there was no room for the text, or 0
 static rdpq_paragraph_t *facts_layout = NULL;   // What a player wants to know first, above the box art
 static bool boxart_retry_pending = false;
 static bool page_is_open = false;
@@ -1090,10 +1094,15 @@ static void add_row (char *details, size_t size, const char *label, const char *
 
 /** Lay out the next part of details_text. Returns false after the last one. */
 static bool lay_out_next_part (void) {
-    size_t length = details_text ? strlen(details_rest) : 0;
-    if (length == 0 || details_count == DETAILS_PARTS) {
+    if (!details_text) {
+        return false;
+    }
+    size_t length = strlen(details_rest);
+    bool has_memory = length == 0 || memory_is_free(DETAILS_PART_BYTES);
+    if (length == 0 || details_count == DETAILS_PARTS || !has_memory) {
         free(details_text);
         details_text = NULL;
+        details_memory = has_memory ? 0 : memory_left();
         return false;
     }
 
@@ -1235,6 +1244,20 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
     facts_layout = fonts_end();
 }
 
+static size_t get_details_size (menu_t *menu) {
+    const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
+    const char *texts[] = {
+        format_rom_description(menu), metadata->hook, metadata->why_play, metadata->vibe, metadata->notable, metadata->context,
+        metadata->play_curator_note, metadata->warnings, metadata->museum_card, metadata->trivia_museum, metadata->oddities,
+        metadata->design_quirks, metadata->discovery_prompts, metadata->curator, metadata->museum, metadata->trivia, metadata->reception,
+    };
+    size_t size = DETAILS_OTHER_CHARS;
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        size += strlen(texts[i]);
+    }
+    return size;
+}
+
 static void write_details_text(menu_t *menu) {
     if (!menu) {
         return;
@@ -1243,11 +1266,6 @@ static void write_details_text(menu_t *menu) {
     free_details_layout();
 
     set_page_title(menu);
-    const size_t details_size = 32768;
-    char *details = malloc(details_size);
-    if (!details) {
-        return;
-    }
     char virtual_pak[128];
     char age_rating[16];
     char release_year[16];
@@ -1301,6 +1319,12 @@ static void write_details_text(menu_t *menu) {
 
     lay_out_facts(menu, players, release_year);
 
+    const size_t details_size = get_details_size(menu);
+    char *details = malloc(details_size);
+    details_memory = details ? 0 : memory_left();
+    if (!details) {
+        return;
+    }
     details[0] = '\0';
     if (format_rom_description(menu)[0]) {
         snprintf(details, details_size, "%s", format_rom_description(menu));
@@ -1374,6 +1398,7 @@ static void rebuild_details_layout(menu_t *menu) {
 
 /** For the page of a look: "Dec 12", a tab, "1h 40m". */
 static char short_sessions[96];
+static bool is_played;
 
 static void format_short_sessions (const playtime_entry_t *pt) {
     short_sessions[0] = '\0';
@@ -1393,6 +1418,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
 static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
+    is_played = pt && pt->last_played > 0;
     if (pt) {
         cached_total_buf[0] = '\0';
         if (pt->total_seconds > 0) {
@@ -1613,7 +1639,7 @@ static void draw_buttons (menu_t *menu) {
         // Its own title comes with the texts from the card.
         .title = page_title[0] || library_game < 0 ? page_title : library_index_text(library_index_get(library_game)->title),
         .played = played,
-        .sessions = short_sessions,
+        .sessions = is_played && !short_sessions[0] ? NULL : short_sessions,     // Then it shows when
         .is_favorite = is_favorite,
         .chosen = pak,
         .art = boxart ? boxart->image : NULL,
@@ -2188,7 +2214,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     }
 
     // Reads the card, so it has to happen before rdpq_attach().
-    if (details_count == 0 && page_step == PAGE_DONE) {
+    if (page_step == PAGE_DONE && (details_memory > 0 ? memory_left() > details_memory + 1024 : details_count == 0)) {
         rebuild_details_layout(menu);
     }
 

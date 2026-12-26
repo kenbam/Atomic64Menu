@@ -9,6 +9,7 @@
 
 #include "../ui_components.h"
 #include "../fonts.h"
+#include "../look.h"
 #include "constants.h"
 
 #define SLOT_Y              (308)   // The cartridge disappears below this
@@ -78,6 +79,10 @@ static void draw_console (bool on) {
 
 void ui_components_launch_draw (float progress, const char *title, surface_t *label) {
     progress = progress < 0.0f ? 0.0f : progress > 1.0f ? 1.0f : progress;
+
+    if (look_draw_launch(progress, title ? title : "")) {
+        return;
+    }
 
     int label_width = label ? label->width : BOXART_WIDTH;
     int label_height = label ? label->height : BOXART_HEIGHT;

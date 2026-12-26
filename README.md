@@ -87,7 +87,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 
 ## Make it yours
 
-**Looks** change the whole menu. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. Both need an Expansion Pak.
+**Looks** change the whole menu. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. **Poster** prints the names in huge letters on the color of the box. All three need an Expansion Pak.
 
 | Friday Night | Atomic |
 | --- | --- |
@@ -95,7 +95,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 | <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> |
 | <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> |
 
-The third look is **Classic**. It has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
+The fourth look is **Classic**. It has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
 
 | Color themes | Music |
 | --- | --- |
@@ -143,7 +143,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - [Exact playtime](#the-cartridge-counts-your-playtime) with the firmware for it
 
 **Look and listen**
-- Three [looks](docs/32_menu_settings.md#looks): Classic, Friday Night and Atomic
+- Four [looks](docs/32_menu_settings.md#looks): Classic, Friday Night, Atomic and Poster
 - 13 themes for Classic: Classic, Solarized, Gruvbox, CRT Green, Retrowave, Nord, Dracula, Amber Terminal, Ocean Teal, Monokai, One Dark, Tokyo Night and Catppuccin
 - Five [screensavers](docs/32_menu_settings.md#screensavers): 3D Pipes, Attract Mode, Living Gradient, Mystify and DVD Logo with your own logo, or a random one
 - [Background pictures](docs/16_background_images.md), with a dark area behind the text if you want one, and a shimmer on the selected row

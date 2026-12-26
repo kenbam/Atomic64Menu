@@ -11,6 +11,8 @@
 #define PIXELS_MAX       (1024)
 
 bool strips_can_draw (const surface_t *image) {
+    // The emulator draws such a picture, a console may not.
+    assertf(PhysicalAddr(image->buffer) % 8 == 0, "A picture must begin at a multiple of 8, not at %p", image->buffer);
     return surface_get_format(image) == FMT_RGBA16 && image->width <= PIXELS_MAX && image->height <= PIXELS_MAX &&
         image->stride <= PIXELS_MAX * 2 && image->width * 2 <= TEXTURE_MEMORY / 2 && PhysicalAddr(image->buffer) % 8 == 0;
 }

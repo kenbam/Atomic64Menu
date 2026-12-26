@@ -141,6 +141,9 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Get themed color of the part of a progress bar that is done. */
+color_t ui_components_get_progress_color(void);
+
 /** @brief Mark the selected row of a list, in the way of the look. */
 void ui_components_selected_row_draw(int x0, int y0, int x1, int y1);
 
@@ -371,6 +374,9 @@ bool ui_components_background_is_busy(void);
  * @brief Draw the background component.
  */
 void ui_components_background_draw(void);
+
+/** @brief Darken a part of the visualizer that was just drawn, much faster than blending. False if there is none that can do it. */
+bool ui_components_background_darken(int x0, int y0, int x1, int y1, uint8_t alpha);
 
 /** @brief The colors of the shared parts */
 typedef struct {

@@ -534,6 +534,9 @@ void menu_show_error(menu_t *menu, char *error_message);
  */
 void menu_show_message(menu_t *menu, const char *message);
 
+/** @brief Instead of what needs the list of games */
+#define SAFE_START_NO_LIST  "A safe start doesn't read the list of your games.\n\nTurn the N64 off and on to use it."
+
 /** @brief After a choice of music: say why nothing is heard if this is a safe start. */
 void view_settings_tell_music_waits(menu_t *menu);
 
