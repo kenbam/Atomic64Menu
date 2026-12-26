@@ -6,13 +6,14 @@ The menu is written in C with [libdragon](https://github.com/DragonMinded/libdra
 
 The dev container in `.devcontainer` has everything, for Docker or Podman and an editor that supports it. Without it, use Linux or WSL:
 
-1. Install the [toolchain of libdragon](https://github.com/DragonMinded/libdragon/wiki/Installing-libdragon) and set `N64_INST` to its folder.
-2. Get the submodules and build the SDK from them:
+1. Get the source with `git clone https://github.com/kenbam/N64FlashcartMenu`, and stay in that folder. You need `git`, `make`, a C compiler and Python.
+2. Install the [toolchain of libdragon](https://github.com/DragonMinded/libdragon/wiki/Installing-libdragon) and set `N64_INST` to its folder.
+3. Get the submodules and build the SDK from them:
 
        git submodule update --init
        cd libdragon && make clobber -j && make libdragon tools -j && make install tools-install -j && cd ..
 
-3. Build the menu:
+4. Build the menu:
 
        make -j sc64 FLAGS=-DNDEBUG
 

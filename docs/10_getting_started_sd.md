@@ -8,7 +8,7 @@ At the end the menu has box art, descriptions, playlists, and a Discover tab tha
 ## 1. Check the card
 Most SD cards are ready as they are. The SummerCart64 reads FAT32 and exFAT. If your card has another format, copy what you need off it and format it as exFAT.
 
-A new SummerCart64 needs no preparation. Its [quick start guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md) shows where the card goes.
+The [quick start guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md) of the SummerCart64 says how to update its firmware. You can do that later.
 
 ## 2. Copy your games to the card
 Any folders and any file names are fine, and so are `.z64`, `.n64` and `.v64` files. Unpack `.zip` files first. Keep your games out of the folder `menu`, which belongs to the menu.
@@ -44,6 +44,8 @@ Eject the card, put it in the SummerCart64, and turn the console on.
 ![The first screen with a few games](images/setup-files.webp)
 
 `C-Left` and `C-Right` change the tab. `A` opens a game, and `A` again starts it. `Start` opens the search and the settings. Here are [all buttons](./11_menu_controls.md).
+
+Set the clock once, with `Start` and **Settings**, so that the history and your saves have the right dates.
 
 ## When you add games later
 Copy them to the card and run the tool again. It only adds what is new, so this takes a few seconds. It leaves alone what you changed: a text you wrote, a picture you replaced, or a playlist you deleted.

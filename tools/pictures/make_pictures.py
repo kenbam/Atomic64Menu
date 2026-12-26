@@ -6,6 +6,7 @@ Each file in scripts/ is a run of the emulator rig (see tools/emulator). "shot N
 the pictures are. It has to be even, because the odd and even fields of an interlaced picture differ. After it, "hold 1" keeps the last
 picture for a second, and "first 60" starts the clip at 60 percent of its length, for browsers that show only the first picture. Lines that start with "#! " are settings for config.ini.
 CARD_IMAGE is from make_card.py. The menu needs FLAGS=-DFEATURE_PERF_TRACE. With NAMEs, only these scripts run.
+"setup" only runs by name, with an image of a card with a few games that comes fresh from tools/setup_card.py.
 """
 import glob
 import os
@@ -65,7 +66,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(card))) as work:
         for path in sorted(glob.glob(f'{HERE}/scripts/*.txt')):
             name = os.path.splitext(os.path.basename(path))[0]
-            if names and name not in names:
+            if name not in names if names else name == 'setup':
                 continue
             with open(path) as f:
                 script = f.read().replace('\r', '')

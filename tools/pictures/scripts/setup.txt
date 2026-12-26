@@ -1,4 +1,3 @@
-# A card fresh from the setup tool. It needs one of its own, see make_pictures.py.
 wait 500
 shot setup-files
 repeat 2

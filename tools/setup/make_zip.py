@@ -66,7 +66,7 @@ def find_files():
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPOSITORY, 'output', 'n64-menu.zip')
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.normpath(os.path.join(REPOSITORY, 'output', 'n64-menu.zip'))
     files = find_files()
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as target:
         for name, content in sorted(files.items()):
