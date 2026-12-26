@@ -28,15 +28,29 @@
 
 static const char *png_extensions[] = { "png", NULL };
 
-static char **names = NULL;     // Row 0 is "None", the picture of row N is names[N - 1]
+static char **names = NULL;
 static int count;
-static int selected;
+static bool has_own;            // The picture in use is not one of the list
+static int selected;            // A row
 static int shown;               // The row in the background, -1 while it is the old one
 static uint32_t selected_at;
 static bool decoding;
 static bool take_when_shown;
 static bool made_room;          // The picture before it is gone already
 static const char *problem;     // Of the selected picture
+
+/** The pictures come after "None" and, if there is one, "Your own". */
+static int first_picture (void) {
+    return has_own ? 2 : 1;
+}
+
+static int last_row (void) {
+    return first_picture() + count - 1;
+}
+
+static bool is_own (int row) {
+    return has_own && row == 1;
+}
 
 static int compare_names (const void *a, const void *b) {
     return strcasecmp(*(char **)a, *(char **)b);
@@ -106,10 +120,14 @@ static void load_picture (menu_t *menu) {
         ui_components_background_hide();
         return;
     }
+    if (is_own(selected)) {
+        ui_components_background_reload_cache();
+        return;
+    }
     if (!is_memory_expanded()) {
         ui_components_background_hide();    // There is no room for two
     }
-    path_t *path = get_path(menu, names[selected - 1]);
+    path_t *path = get_path(menu, names[selected - first_picture()]);
     if (!ui_components_background_load_temporary_cached(path_get(path))) {
         png_err_t err = png_decoder_start(path_get(path), DISPLAY_WIDTH, DISPLAY_HEIGHT, picture_decoded, NULL);
         decoding = err == PNG_OK;
@@ -128,14 +146,17 @@ static void stop_loading (void) {
 }
 
 static void take (menu_t *menu) {
+    menu->next_mode = MENU_MODE_SETTINGS_EDITOR;
+    if (is_own(selected)) {
+        return;     // It was never replaced
+    }
     if (selected == 0) {
         ui_components_background_remove();
     } else {
         ui_components_background_keep();
     }
-    settings_set_string(&menu->settings.background_file, selected == 0 ? "" : names[selected - 1]);
+    settings_set_string(&menu->settings.background_file, selected == 0 ? "" : names[selected - first_picture()]);
     settings_save_soon();
-    menu->next_mode = MENU_MODE_SETTINGS_EDITOR;
 }
 
 static void process (menu_t *menu) {
@@ -152,9 +173,9 @@ static void process (menu_t *menu) {
         int step = menu->actions.go_fast ? 5 : 1;
         int next = selected + (menu->actions.go_down ? step : -step);
         // Only a new press goes from one end to the other.
-        if (next < 0 || next > count) {
+        if (next < 0 || next > last_row()) {
             bool wraps = !menu->actions.go_fast && !menu->actions.repeated;
-            next = (next < 0) == wraps ? count : 0;
+            next = (next < 0) == wraps ? last_row() : 0;
         }
         if (next != selected) {
             stop_loading();
@@ -177,21 +198,25 @@ static void draw (surface_t *d) {
     canvas_line(STL_YELLOW, ALIGN_LEFT, TEXT_X, VISIBLE_AREA_Y0 + 10, PANEL_WIDTH - 24, "Background picture", NULL);
 
     int first = selected - (ROWS / 2);
-    first = first > count + 1 - ROWS ? count + 1 - ROWS : first;
+    int rows = last_row() + 1;
+    first = first > rows - ROWS ? rows - ROWS : first;
     first = first < 0 ? 0 : first;
-    for (int i = first; i <= count && i < first + ROWS; i++) {
+    for (int i = first; i < rows && i < first + ROWS; i++) {
         int y = LIST_Y + ((i - first) * ROW_HEIGHT);
         if (i == selected) {
             ui_components_selected_row_draw(VISIBLE_AREA_X0 + 4, y, PANEL_X1 - 12, y + ROW_HEIGHT);
         }
-        char name[32] = "None";
-        if (i > 0) {
-            snprintf(name, sizeof(name), "%.*s", (int)(strrchr(names[i - 1], '.') - names[i - 1]), names[i - 1]);
+        char name[32];
+        if (i < first_picture()) {
+            snprintf(name, sizeof(name), i == 0 ? "None" : "Your own");
+        } else {
+            const char *file = names[i - first_picture()];
+            snprintf(name, sizeof(name), "%.*s", (int)(strrchr(file, '.') - file), file);
         }
         canvas_line(i == selected ? ui_components_selected_row_style(STL_DEFAULT) : STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, PANEL_WIDTH - 28, name, NULL);
     }
-    if (count + 1 > ROWS) {
-        ui_components_scrollbar_draw(PANEL_X1 - 8, LIST_Y, 4, ROWS * ROW_HEIGHT, selected, count + 1, ROWS);
+    if (rows > ROWS) {
+        ui_components_scrollbar_draw(PANEL_X1 - 8, LIST_Y, 4, ROWS * ROW_HEIGHT, selected, rows, ROWS);
     }
 
     bool loading = selected != shown || decoding || ui_components_background_is_busy();
@@ -215,12 +240,15 @@ void view_background_picker_init (menu_t *menu) {
     made_room = false;
     problem = NULL;
     read_names(menu);
-    if (ui_components_background_has_image()) {
-        for (int i = 0; i < count; i++) {
-            if (strcmp(names[i], menu->settings.background_file) == 0) {
-                selected = i + 1;
-            }
+    has_own = ui_components_background_has_image();
+    for (int i = 0; has_own && i < count; i++) {
+        if (strcmp(names[i], menu->settings.background_file) == 0) {
+            has_own = false;
+            selected = i + 1;
         }
+    }
+    if (has_own) {
+        selected = 1;
     }
     bool is_shown = !ui_components_background_has_image() || (selected > 0 && ui_components_background_is_main());
     shown = is_shown ? selected : -1;
