@@ -50,7 +50,9 @@ static bool menu_has_any_input(menu_t *menu) {
         menu->actions.back ||
         menu->actions.options ||
         menu->actions.settings ||
-        menu->actions.lz_context;
+        menu->actions.lz_context ||
+        menu->actions.toggle_view ||
+        menu->actions.look;
 }
 
 static bool screensaver_mode_allowed(menu_mode_t mode) {
