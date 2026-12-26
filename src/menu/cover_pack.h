@@ -40,6 +40,8 @@ bool cover_pack_is_missing (void);
 
 /** @brief There is no pack, or it can't be read. False until somebody asked for a cover. */
 bool cover_pack_is_gone (void);
+/** @brief The pack could not be read several times in a row. A load still tries again every few seconds, as the card can come back. */
+bool cover_pack_is_unreadable (void);
 
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);

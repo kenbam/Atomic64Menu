@@ -50,7 +50,6 @@
 #define OTHER_BYTES_4MB (120 * 1024)
 #define PAGE_BYTES      (400 * 1024)    // What another screen needs
 #define RETRY_TICKS     (30)            // After a read error
-#define TRIES           (5)
 
 /** The cover of a game, or some covers of a folder. It stays when another list is shown, for the way back. */
 typedef struct {
@@ -65,7 +64,6 @@ typedef struct {
     surface_t *next;                    /**< Read in the last frame */
     surface_t *unfinished;              /**< Becomes `cover` when all are in it, because the menu doesn't draw the same surface twice */
     bool failed;                        /**< The card could not be read */
-    uint8_t tries;
     uint32_t tried_at;
 } slot_t;
 
@@ -297,6 +295,10 @@ static void continue_folder(slot_t *slot) {
         slot->next = cover_pack_load(library_index_text(library_index_get(game)->path));
         if (slot->next || cover_pack_is_missing()) {
             slot->games_left--;
+        } else if (cover_pack_is_unreadable()) {
+            slot->games_left = 0;
+            slot->failed = true;
+            slot->tried_at = ui_clock_ticks();
         }
     } else {
         slot->games_left = 0;
@@ -310,7 +312,7 @@ static bool is_unfinished(const slot_t *slot) {
 }
 
 /** Start to load the cover of one game or folder. */
-static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, uint64_t key, int tries) {
+static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, uint64_t key) {
     char path[512];
     grid_file_t type = list->get_path(list->arg, index, path, sizeof(path));
     cover_pack_open(menu->storage_prefix);
@@ -321,22 +323,27 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         return;
     }
     surface_t *cover = cover_pack_load(path);
-    if (!cover && !cover_pack_is_missing()) {
+    if (!cover && !cover_pack_is_missing() && !cover_pack_is_unreadable()) {
         return;     // Try again in the next frame
     }
     slot_t *slot = take_slot();
     if (cover && !(cover = make_small(cover))) {
         return;
     }
-    *slot = (slot_t) { .key = key, .cover = cover, .last_used_frame = frame, .tries = tries + 1, .tried_at = ui_clock_ticks() };
+    *slot = (slot_t) { .key = key, .cover = cover, .last_used_frame = frame, .tried_at = ui_clock_ticks() };
     if (cover) {
+        return;
+    }
+    if (game_type_is_disk(path)) {
+        slot->failed = cover_pack_is_unreadable();
         return;
     }
     if (game_type_is_emulated(path)) {
         slot->boxart = ui_components_boxart_init_file(menu->storage_prefix, path);
-    } else if (!game_type_is_disk(path)) {
+    } else {
         find_boxart(menu, slot, path);
     }
+    slot->failed = slot->failed || (!slot->boxart && (cover_pack_is_unreadable() || ui_components_boxart_try_later()));
 }
 
 /** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
@@ -345,7 +352,7 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
     for (int i = first; i != last + step; i += step) {
         uint64_t key = get_key(list, i);
         slot_t *slot = find_slot(key);
-        bool again = slot && slot->failed && slot->tries < TRIES && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
+        bool again = slot && slot->failed && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
         bool goes_on = slot && is_unfinished(slot);
         if (key == 0 || (slot && !again && !goes_on)) {
             continue;
@@ -357,11 +364,10 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
             continue_folder(slot);
             return false;
         }
-        int tries = slot ? slot->tries : 0;
         if (slot) {
             slot_free(slot);
         }
-        load_slot(menu, list, i, key, tries);
+        load_slot(menu, list, i, key);
         return false;
     }
     return true;

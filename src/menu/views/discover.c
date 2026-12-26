@@ -40,6 +40,7 @@
 #define COVER_SLOTS_4MB (ROWS_VISIBLE * COLUMNS)
 #define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs
+#define IMAGE_RETRY_MS  (3000)
 #define PAGES_MAX       (8)
 
 typedef enum {
@@ -70,6 +71,8 @@ typedef struct {
     int game;               // -1 if the slot is free
     surface_t *cover;       // From the cover pack. Without one, `boxart` finds the image.
     component_boxart_t *boxart;
+    bool try_again;         // The pack could not be read
+    bool try_image_again;   // The card could not be read
     uint32_t last_used;
 } slot_t;
 
@@ -288,10 +291,32 @@ static bool make_room (void) {
     return false;
 }
 
+static uint32_t image_failed_at = 0;
+
+static void find_loose_image (menu_t *menu, slot_t *slot, const library_game_t *info) {
+    if (!slot->boxart && !info->is_disk) {
+        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+        slot->try_image_again = !slot->boxart && ui_components_boxart_try_later();
+        image_failed_at = slot->try_image_again ? get_ticks_ms() : image_failed_at;
+    }
+}
+
 /** Returns false if it read a cover, or if it needs another frame. One per frame keeps the menu smooth on a slow card. */
 static bool load_cover (menu_t *menu, int game, bool visible) {
-    if (find_slot(game)) {
-        return true;
+    const library_game_t *info = library_index_get(game);
+    slot_t *known = find_slot(game);
+    if (known) {
+        if (known->try_again) {
+            known->cover = cover_pack_load(library_index_text(info->path));
+            known->try_again = !known->cover && !cover_pack_is_missing();
+            if (known->cover || known->try_again) {
+                return known->try_again;
+            }
+        } else if (!known->try_image_again || get_ticks_ms() - image_failed_at < IMAGE_RETRY_MS) {
+            return true;
+        }
+        find_loose_image(menu, known, info);
+        return false;
     }
     if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
         if (!visible) {
@@ -310,17 +335,17 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
     }
     slot_free(slot);
 
-    const library_game_t *info = library_index_get(game);
     slot->game = game;
     slot->last_used = frame;
     slot->cover = cover_pack_load(library_index_text(info->path));
-    if (!slot->cover && !cover_pack_is_missing()) {
+    slot->try_again = !slot->cover && cover_pack_is_unreadable();
+    if (!slot->cover && !cover_pack_is_missing() && !slot->try_again) {
         slot->game = -1;    // Try again
         load_failed = true;
         return true;
     }
-    if (!slot->cover && !info->is_disk) {
-        slot->boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+    if (!slot->cover) {
+        find_loose_image(menu, slot, info);
     }
     return false;
 }
