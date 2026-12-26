@@ -6,6 +6,7 @@
 
 #include <libdragon.h>
 #include <stdlib.h>
+#include <sys/param.h>
 
 #include "favorites.h"
 #include "playtime.h"
@@ -48,7 +49,8 @@ static uint32_t get_surprise_rank(menu_t *menu, const char *path, const playtime
 }
 
 static bool get_rank(menu_t *menu, random_from_t from, const char *path, uint32_t *rank) {
-    const playtime_entry_t *stat = from == RANDOM_FROM_ANY_GAME ? NULL : playtime_get_if_cached(&menu->playtime, path);
+    bool needs_playtime = from != RANDOM_FROM_ANY_GAME && from != RANDOM_FROM_FAVORITES;
+    const playtime_entry_t *stat = needs_playtime ? playtime_get_if_cached(&menu->playtime, path) : NULL;
     *rank = 0;
     switch (from) {
         case RANDOM_FROM_NEVER_PLAYED: return !stat || stat->play_count == 0;
@@ -59,27 +61,12 @@ static bool get_rank(menu_t *menu, random_from_t from, const char *path, uint32_
     }
 }
 
-int random_game_choose(menu_t *menu, int rows, random_game_path_t *get_path, int avoid) {
-    candidate_t *candidates = malloc((rows + 1) * sizeof(*candidates));
-    if (!candidates) {
-        return -1;
-    }
-    random_from_t from = menu->settings.browser_random_mode;
-    int count = 0;
-    for (;;) {
-        for (int row = 0; row < rows; row++) {
-            char path[512];
-            uint32_t rank;
-            if (get_path(menu, row, path, sizeof(path)) && get_rank(menu, from, path, &rank)) {
-                candidates[count++] = (candidate_t) { row, rank };
-            }
-        }
-        if (count > 0 || from == RANDOM_FROM_ANY_GAME) {
-            break;
-        }
-        from = RANDOM_FROM_ANY_GAME;
-    }
+static candidate_t *candidates = NULL;
+static int count;
+static int next_row;
+static random_from_t from;
 
+static int choose_candidate(int avoid) {
     int pool = count;
     if (from == RANDOM_FROM_HARDLY_PLAYED || from == RANDOM_FROM_SURPRISE) {
         qsort(candidates, count, sizeof(*candidates), compare);
@@ -88,14 +75,56 @@ int random_game_choose(menu_t *menu, int rows, random_game_path_t *get_path, int
             pool++;
         }
     }
-    int chosen = -1;
-    if (pool > 0) {
-        int i = random_number(pool);
-        if (candidates[i].row == avoid) {
-            i = (i + 1) % (pool > 1 ? pool : count);
-        }
-        chosen = candidates[i].row;
+    if (pool == 0) {
+        return -1;
     }
+    int i = random_number(pool);
+    if (candidates[i].row == avoid) {
+        i = (i + 1) % (pool > 1 ? pool : count);
+    }
+    return candidates[i].row;
+}
+
+void random_game_cancel(void) {
     free(candidates);
+    candidates = NULL;
+}
+
+int random_game_choose_part(menu_t *menu, int rows, random_game_path_t *get_path, int avoid, int part) {
+    if (!candidates) {
+        candidates = malloc((rows + 1) * sizeof(*candidates));
+        if (!candidates) {
+            return -1;
+        }
+        from = menu->settings.browser_random_mode;
+        count = 0;
+        next_row = 0;
+    }
+    if (next_row < rows) {
+        for (int end = MIN(next_row + part, rows); next_row < end; next_row++) {
+            char path[512];
+            uint32_t rank;
+            if (get_path(menu, next_row, path, sizeof(path)) && get_rank(menu, from, path, &rank)) {
+                candidates[count++] = (candidate_t) { next_row, rank };
+            }
+        }
+        return RANDOM_GAME_BUSY;
+    }
+    if (count == 0 && from != RANDOM_FROM_ANY_GAME) {
+        from = RANDOM_FROM_ANY_GAME;
+        next_row = 0;
+        return RANDOM_GAME_BUSY;
+    }
+    int chosen = choose_candidate(avoid);
+    random_game_cancel();
+    return chosen;
+}
+
+int random_game_choose(menu_t *menu, int rows, random_game_path_t *get_path, int avoid) {
+    random_game_cancel();
+    int chosen;
+    do {
+        chosen = random_game_choose_part(menu, rows, get_path, avoid, rows);
+    } while (chosen == RANDOM_GAME_BUSY);
     return chosen;
 }
