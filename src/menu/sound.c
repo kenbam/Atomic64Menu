@@ -301,10 +301,10 @@ void sound_poll (void) {
 }
 
 /**
- * @brief Mix music only if less than half of the ring is left.
+ * @brief Mix music only if less than half of the ring is left, and not after it was faded out.
  */
 void sound_poll_if_low (void) {
-    if (ring_write - ring_read < RING_SAMPLES / 2) {
+    if (ring_write != fade_end && ring_write - ring_read < RING_SAMPLES / 2) {
         sound_poll();
     }
 }

@@ -537,6 +537,7 @@ static bool load_game (menu_t *menu) {
         load_failure_show_cart_error(err);
         return false;
     }
+    cart_load_draw_end();
     return true;
 }
 

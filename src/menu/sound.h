@@ -71,6 +71,8 @@ void sound_poll(void);
 
 /**
  * @brief Keep the music going inside a long operation, without slowing it down more than needed.
+ *
+ * After sound_music_fade_out() it stays silent until the next sound_poll().
  */
 void sound_poll_if_low(void);
 
