@@ -19,6 +19,8 @@
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
+#define STOP_MARK       (0x103FFFF8)
+#define STOPPED         (0x53544F50)    // STOP
 #define RCP_MHZ         (RCP_FREQUENCY / 1000000)
 
 
@@ -184,9 +186,8 @@ void remote_update (void) {
 
 void remote_stop_before_game (void) {
     if (sector_cache_is_read_only()) {
-        // debugf doesn't work any more when a game is loaded.
-        static char message[] __attribute__((aligned(16))) = "REMOTE stopped, because a game would start\n";
-        usb_write(DATATYPE_TEXT, message, sizeof(message));
+        // Text doesn't arrive any more when a game is loaded. tools/console reads this instead.
+        io_write(STOP_MARK, STOPPED);
         while (true) {}
     }
 }

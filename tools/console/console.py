@@ -30,8 +30,16 @@ def power(state):
 
 def mark_read_only(rom, marked):
     with open(rom, "rb") as source, open(marked, "wb") as target:
-        target.write(source.read(MARK_OFFSET).ljust(MARK_OFFSET, b"\0") + b"READONLY")
+        target.write(source.read(MARK_OFFSET).ljust(MARK_OFFSET, b"\0") + b"READONLY" + bytes(8))
     return marked
+
+
+def was_stopped():
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "mark")
+        subprocess.run([DEPLOYER, "dump", hex(MARK_OFFSET + 8), "4", path], check=True)
+        with open(path, "rb") as file:
+            return file.read() == b"STOP"
 
 
 def boot(rom):
@@ -78,7 +86,7 @@ def run(script, out, timeout=120):
                     print(line.rstrip()[:170], flush=True)
                 if "CARD locked" in line:
                     locked.set()
-                if "REMOTE done" in line or "REMOTE stopped" in line:
+                if "REMOTE done" in line:
                     done.set()
 
     threading.Thread(target=read, daemon=True).start()
@@ -96,7 +104,9 @@ def run(script, out, timeout=120):
                 console.stdin.write(f"step {step}\n")
                 time.sleep(0.03)
             if not done.wait(timeout):
-                sys.exit("The console does not answer")
+                console.terminate()     # Frees the USB port
+                console.wait()
+                sys.exit("The test stopped before a game would start" if was_stopped() else "The console does not answer")
         time.sleep(1)
     finally:
         console.terminate()
