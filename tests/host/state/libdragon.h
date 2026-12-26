@@ -36,6 +36,7 @@ bool is_memory_expanded (void);
 typedef struct {
     char d_name[256];
     int d_type;
+    int64_t d_size;
     void *d_cookie;
 } dir_t;
 // Like the real ones, these leak unless the directory is read to the end.

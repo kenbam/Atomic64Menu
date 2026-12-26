@@ -26,4 +26,7 @@ void menu_apply_settings(menu_t *menu);
 /** @brief True for the screens with the row of tabs. */
 bool menu_is_tab(menu_mode_t mode);
 
+/** @brief False if this frame already did a lot. What can wait, like preparing the next page, is for another frame then. */
+bool menu_frame_has_time(void);
+
 #endif // MENU_H__

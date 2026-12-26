@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "canvas.h"
+#include "remote.h"
 #include "utils/memory.h"
 
 #define COMMANDS_MAX        (256)
@@ -18,7 +19,7 @@
 #define BATCH_KEYS_MAX      (256)
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
-#define IMAGE_SAMPLES       (48)
+#define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
 #define ROUND_UP(n, d)      ((((n) + (d) - 1) / (d)) * (d))
 
 typedef struct {
@@ -375,6 +376,7 @@ void canvas_begin (surface_t *display) {
 }
 
 void canvas_show (void) {
+    remote_end_step("build");
     if (immediate) {
         reset_scissor();
         rdpq_detach_show();
@@ -407,6 +409,7 @@ void canvas_show (void) {
         draw_damage(&damage, has_background ? background_count : 0, count);
         end_recording();
         reset_scissor();
+        remote_end_step("draw");
 #ifdef CANVAS_CHECK
         check();
 #endif

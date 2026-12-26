@@ -28,6 +28,17 @@ void sector_cache_use_cart_memory (void *memory);
  */
 void *sector_cache_get_transfer_memory (void);
 
+#ifdef FEATURE_PERF_TRACE
+/** @brief What reading the card took, for remote.c, which starts again at 0 in every frame. */
+typedef struct {
+    int commands;
+    uint32_t us;
+    uint32_t longest_us;
+} sector_cache_times_t;
+
+extern sector_cache_times_t sector_cache_times;
+#endif
+
 /**
  * @brief Set what is called after each access to the card, so that a screen can move during a long operation. NULL for nothing.
  *

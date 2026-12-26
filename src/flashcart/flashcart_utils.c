@@ -29,6 +29,11 @@ void pi_dma_read_data (void *src, void *dst, size_t length) {
     dma_wait();
 }
 
+void pi_dma_read_data_start (void *src, void *dst, size_t length) {
+    data_cache_hit_writeback_invalidate(dst, length);
+    dma_read_async(dst, (uint32_t) (src), length);
+}
+
 /**
  * @brief Perform a DMA write operation to the PI (Peripheral Interface).
  * 
