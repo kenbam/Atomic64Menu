@@ -28,9 +28,11 @@
 
 #include "../browser_grid.h"
 #include "../clip_player.h"
+#include "../game_name.h"
 #include "../game_viewer.h"
 #include "../launch_scene.h"
 #include "../native_image.h"
+#include "flashcart/rom_preload.h"
 
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
 #define LINE_HEIGHT         (18)
@@ -41,7 +43,7 @@
 #define HEADING_MARK        '\x01'  // First letter of a line that is a heading
 #define OPTIONS_MAX         (8)
 #define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
-#define MOD_LINES           (3)     // The name of a mod can be long
+#define CHOSEN_LINES        (3)     // The name of a mod can be long
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
 #define DETAILS_PARTS       (32)
@@ -88,6 +90,7 @@ static enum {
     PAGE_DONE,
 } page_step = PAGE_FAILED;
 static bool clip_opened = false;
+static bool preload_started = false;
 static uint32_t opened_at;
 static rom_metadata_loader_t *metadata_loader = NULL;
 static bool metadata_directory_cached = false;
@@ -1169,11 +1172,7 @@ static void set_page_title (menu_t *menu) {
         snprintf(page_title, sizeof(page_title), "%s", menu->load.rom_info.metadata.name);
         return;
     }
-    snprintf(page_title, sizeof(page_title), "%s", rom_filename);
-    char *extension = strrchr(page_title, '.');
-    if (extension && extension != page_title) {
-        *extension = '\0';
-    }
+    game_name_from_file(rom_filename ? rom_filename : "", page_title, sizeof(page_title));
 }
 
 void view_load_rom_describe_start (char *out, size_t size, bool mod, int cheats) {
@@ -1192,18 +1191,19 @@ static int count_cheats (menu_t *menu) {
     return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
 }
 
-static void add_mod_fact (const char *mod) {
+/** What the player chose for this game. */
+static void add_chosen_fact (const char *text) {
     rdpq_paragraph_builder_style(STL_YELLOW);
-    for (int line = 1; *mod; line++) {
-        size_t length = strlen(mod);
-        if (length > FACT_CHARS && line < MOD_LINES) {
-            for (length = FACT_CHARS; length > 0 && mod[length] != ' '; length--);
+    for (int line = 1; *text; line++) {
+        size_t length = strlen(text);
+        if (length > FACT_CHARS && line < CHOSEN_LINES) {
+            for (length = FACT_CHARS; length > 0 && text[length] != ' '; length--);
             length = length ? length : FACT_CHARS;
         }
-        rdpq_paragraph_builder_span(mod, length);
+        rdpq_paragraph_builder_span(text, length);
         rdpq_paragraph_builder_newline();
-        mod += length;
-        mod += *mod == ' ';
+        text += length;
+        text += *text == ' ';
     }
 }
 
@@ -1226,7 +1226,12 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         FNT_DEFAULT,
         NULL
     );
-    add_mod_fact(menu->load.rom_info.settings.mod);
+    add_chosen_fact(menu->load.rom_info.settings.mod);
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        char pak[16];
+        snprintf(pak, sizeof(pak), "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
+        add_chosen_fact(pak);
+    }
     if (facts[0]) {
         paragraph_builder_add_text(facts, strlen(facts));
     }
@@ -1628,7 +1633,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
-                "ROM INFORMATION\n"
+                "ROM information\n"
                 "\n"
                 "Endianness: %s\n"
                 "Title: %.20s\n"
@@ -1800,6 +1805,7 @@ void view_load_rom_stop_clip (void) {
 
 static void deinit (menu_t *menu) {
     clip_player_close();
+    rom_preload_cancel();
     game_viewer_close();
     launch_scene_end();
     path_free(disk_path);
@@ -2027,6 +2033,7 @@ void view_load_rom_init (menu_t *menu) {
 #endif
         ui_components_context_menu_init(&options_menu);
         clip_opened = false;
+        preload_started = false;
         opened_at = ui_clock_ticks();
         find_disk_step = FIND_DISK_KNOWN;
         disk_library_retry_after_error();
@@ -2034,6 +2041,17 @@ void view_load_rom_init (menu_t *menu) {
     }
 #endif
 
+}
+
+/** Load the game while the player looks at its page. */
+static void start_preload (menu_t *menu) {
+    preload_started = true;
+    bool byte_swap;
+    char *file = cart_load_get_rom_file(menu, &byte_swap);
+    if (file) {
+        rom_preload_start(file, byte_swap);
+    }
+    free(file);
 }
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
@@ -2047,6 +2065,8 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         if (!clip_opened && ui_clock_ticks() - opened_at >= CLIP_OPEN_TICKS) {
             clip_player_open(menu->storage_prefix, menu->load.rom_info.check_code);
             clip_opened = true;
+        } else if (clip_opened && !preload_started) {
+            start_preload(menu);
         } else if (clip_opened) {
             scan_metadata_images(menu);
         }

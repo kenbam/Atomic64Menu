@@ -8,6 +8,7 @@
 #include "../disk_library.h"
 #include "../disk_match.h"
 #include "../disk_pairs.h"
+#include "../game_name.h"
 #include "../game_viewer.h"
 #include "../launch_scene.h"
 #include "../playtime.h"
@@ -72,20 +73,12 @@ static char *convert_disk_error_message (disk_err_t err) {
     }
 }
 
-/** Copy the file name without its extension, and without region and other tags if `short_name` is set. */
-static void copy_name (char *out, size_t size, const char *path, bool short_name) {
+/** The file name without its extension, to tell the versions of a game apart. */
+static void copy_name (char *out, size_t size, const char *path) {
     snprintf(out, size, "%s", file_basename((char *)path));
     char *end = strrchr(out, '.');
     if (end && end != out) {
         *end = '\0';
-    }
-    if (short_name) {
-        for (char *c = out + 1; out[0] && *c; c++) {
-            if (c[0] == ' ' && (c[1] == '(' || c[1] == '[')) {
-                *c = '\0';
-                break;
-            }
-        }
     }
 }
 
@@ -412,14 +405,14 @@ static void draw_details (menu_t *menu) {
     append_status(text, sizeof(text));
 
     if (game) {
-        copy_name(name, sizeof(name), path_get(game), false);
+        copy_name(name, sizeof(name), path_get(game));
         append(text, sizeof(text), "Cartridge game:\n%s\n\n", name);
     }
 
     if (set_count > 0) {
         append(text, sizeof(text), "Disks:\n");
         for (int i = 0; i <= set_count; i++) {
-            copy_name(name, sizeof(name), path_get(i == 0 ? menu->load.disk_path : set[i - 1]), true);
+            game_name_from_file(file_basename(path_get(i == 0 ? menu->load.disk_path : set[i - 1])), name, sizeof(name));
             append(text, sizeof(text), "%d. %s\n", i + 1, name);
         }
         append(text, sizeof(text), "^%02XTo change disks while playing, press the button on the cartridge to eject, and again to insert the next one.^%02X\n\n",
@@ -744,7 +737,7 @@ void view_load_disk_init (menu_t *menu) {
         return;
     }
 
-    copy_name(disk_title, sizeof(disk_title), path_get(menu->load.disk_path), false);
+    game_name_from_file(file_basename(path_get(menu->load.disk_path)), disk_title, sizeof(disk_title));
     is_favorite = find_favorite(menu) >= 0;
     disk_library_retry_after_error();
 

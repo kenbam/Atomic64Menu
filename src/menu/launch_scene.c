@@ -15,6 +15,7 @@
 #include "disk_model.h"
 #include "drive_model.h"
 #include "fonts.h"
+#include "game_name.h"
 #include "game_viewer.h"
 #include "launch_scene.h"
 #include "sound.h"
@@ -133,8 +134,10 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     }
     game_model_load_images(cartridge.model);
     const char *name = menu->load.rom_info.metadata.name;
+    char file_name[GAME_NAME_LENGTH];
+    game_name_from_file(path_last_get(menu->load.rom_path), file_name, sizeof(file_name));
     mod = strdup(menu->load.rom_info.settings.mod);
-    return begin(name[0] ? name : path_last_get(menu->load.rom_path));
+    return begin(name[0] ? name : file_name);
 }
 
 bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_t from, const char *name, float cartridge_share) {

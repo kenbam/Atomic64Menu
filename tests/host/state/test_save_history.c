@@ -16,8 +16,6 @@ static save_history_t history;
 static int present_index;
 static game_save_t game;
 
-void sound_poll_if_low (void) {}
-
 static void set_game (const char *path, const char *id, size_t size) {
     CHECK(save_history_set_path(&game, path));
     snprintf(game.game, sizeof(game.game), "%s", id);
