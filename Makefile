@@ -75,6 +75,7 @@ SRCS = \
 	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_index.c \
+	menu/library_roll.c \
 	menu/manual_pages.c \
 	menu/menu.c \
 	menu/browser_entry.c \
@@ -102,6 +103,7 @@ SRCS = \
 	menu/screensaver_mystify.c \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
+	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/start_menu.c \

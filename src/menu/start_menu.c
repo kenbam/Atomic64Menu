@@ -25,7 +25,7 @@ static component_context_menu_t start_menu = { .row_selected = -1, .list = {
     { .text = "Settings", .action = open_screen, .arg = (void *)MENU_MODE_SETTINGS_EDITOR },
     { .text = "Controller Pak", .action = open_screen, .arg = (void *)MENU_MODE_CONTROLLER_PAK },
     { .text = "Virtual paks", .action = open_screen, .arg = (void *)MENU_MODE_VIRTUAL_PAKS },
-    { .text = "About...", .submenu = &about_menu },
+    { .text = "About ▶", .submenu = &about_menu },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
