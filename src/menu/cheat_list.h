@@ -56,10 +56,10 @@ typedef struct {
  */
 cheat_list_t *cheat_list_load (const char *path, const char game_code[4]);
 
-/** @brief The same in steps of a few milliseconds, for a screen that goes on meanwhile. */
+/** @brief The same in steps, for a screen that goes on meanwhile. Finding and reading the file take up to 10 ms each, all others less than 1. */
 typedef struct cheat_loader_s cheat_loader_t;
 
-/** @brief Read the file. Returns NULL if there is none, or it can't be read. */
+/** @brief Reads nothing yet. Returns NULL if there is no memory. */
 cheat_loader_t *cheat_loader_start (const char *path, const char game_code[4]);
 
 /** @brief Returns true if there is more to do. */

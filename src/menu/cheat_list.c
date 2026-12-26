@@ -22,8 +22,8 @@
 #define GROUP           "cheats"
 #define KEY_LENGTH      (sizeof("codes_") + 8)
 #define HASH_START      (2166136261u)
-#define LOADER_LINES    (50)    // In one step
-#define LOADER_CHEATS   (20)
+#define LOADER_LINES    (10)    // In one step
+#define LOADER_CHEATS   (5)
 
 /** Reads exactly `digits` hex digits. Codes with placeholders such as "XX" are not usable. */
 static bool parse_hex (const char **p, int digits, uint32_t *out) {
@@ -192,13 +192,8 @@ static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
     return !cheat->broken && !enabler && !button && complete && !is_enabler_name(cheat->name);
 }
 
-static char *read_text (const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return NULL;
-    }
-    setbuf(f, NULL);
-
+/** Closes the file. */
+static char *read_text (FILE *f) {
     char *text = NULL;
     long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     if (size > 0 && size <= MAX_FILE_SIZE && fseek(f, 0, SEEK_SET) == 0) {
@@ -264,6 +259,9 @@ static void turn_off_what_does_not_fit (cheat_list_t *list) {
 struct cheat_loader_s {
     cheat_list_t *list;
     char game_code[4];
+    const char *path;
+    FILE *file;
+    bool is_open;           // The file was looked for
     char *line;             // The next one, NULL after the last one
     cheat_t *cheat;         // The one that the next line may belong to
     uint32_t *copy;         // For the longest cheat
@@ -273,18 +271,39 @@ struct cheat_loader_s {
 };
 
 cheat_loader_t *cheat_loader_start (const char *path, const char game_code[4]) {
-    cheat_loader_t *loader = calloc(1, sizeof(*loader));
-    cheat_list_t *list = calloc(1, sizeof(*list));
-    if (!loader || !list) {
+    cheat_loader_t *loader = calloc(1, sizeof(*loader) + strlen(path) + 1);
+    if (!loader || !(loader->list = calloc(1, sizeof(*loader->list)))) {
         free(loader);
-        free(list);
         return NULL;
     }
-    loader->list = list;
     memcpy(loader->game_code, game_code, sizeof(loader->game_code));
+    loader->path = strcpy((char *)(loader + 1), path);
+    return loader;
+}
 
-    safe_file_recover(path);
-    list->text = read_text(path);
+/** Returns false if there is none. */
+static bool open_file (cheat_loader_t *loader) {
+    loader->is_open = true;
+    loader->file = fopen(loader->path, "rb");
+    // An empty file can have its contents in a leftover too
+    if (loader->file && (fseek(loader->file, 0, SEEK_END) != 0 || ftell(loader->file) == 0)) {
+        fclose(loader->file);
+        loader->file = NULL;
+    }
+    if (!loader->file && safe_file_recover(loader->path)) {
+        loader->file = fopen(loader->path, "rb");
+    }
+    if (loader->file) {
+        setbuf(loader->file, NULL);
+    }
+    return loader->file;
+}
+
+/** Returns false if that is not possible. */
+static bool read_file (cheat_loader_t *loader) {
+    cheat_list_t *list = loader->list;
+    list->text = read_text(loader->file);
+    loader->file = NULL;
     int lines = 1;
     for (const char *p = list->text; p && *p; p++) {
         lines += *p == '\n';
@@ -294,12 +313,11 @@ cheat_loader_t *cheat_loader_start (const char *path, const char game_code[4]) {
         list->codes = malloc(lines * sizeof(*list->codes));
     }
     if (!list->cheats || !list->codes) {
-        cheat_loader_free(loader);
-        return NULL;
+        return false;
     }
     // Some editors put a mark at the start of the file
     loader->line = strncmp(list->text, "\xEF\xBB\xBF", 3) == 0 ? list->text + 3 : list->text;
-    return loader;
+    return true;
 }
 
 static void load_line (cheat_loader_t *loader) {
@@ -337,6 +355,12 @@ static void load_line (cheat_loader_t *loader) {
 
 bool cheat_loader_continue (cheat_loader_t *loader) {
     cheat_list_t *list = loader->list;
+    if (!loader->is_open) {
+        return open_file(loader);
+    }
+    if (loader->file) {
+        return read_file(loader);
+    }
     for (int i = 0; i < LOADER_LINES && loader->line; i++) {
         load_line(loader);
     }
@@ -381,6 +405,9 @@ cheat_list_t *cheat_loader_finish (cheat_loader_t *loader) {
 
 void cheat_loader_free (cheat_loader_t *loader) {
     if (loader) {
+        if (loader->file) {
+            fclose(loader->file);
+        }
         cheat_list_free(loader->list);
         free(loader->copy);
         free(loader);

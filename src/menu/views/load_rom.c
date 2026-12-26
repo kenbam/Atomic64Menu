@@ -55,6 +55,7 @@
 #define CHOSEN_LINES        (3)     // The name of a mod can be long
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
+#define CHEATS_SLICE_MS     (4)
 #define DETAILS_PARTS       (32)
 #define DETAILS_PART_CHARS  (1000)
 #define DETAILS_PART_BYTES  (16 * 1024) // Laid out, with room to spare. libdragon doesn't check for memory.
@@ -96,7 +97,6 @@ static enum {
     PAGE_OPEN,
     PAGE_HEADER,
     PAGE_SETTINGS,
-    PAGE_CHEATS,
     PAGE_METADATA,
     PAGE_TEXTS,
     PAGE_IMAGE,
@@ -104,11 +104,13 @@ static enum {
     PAGE_SAVE,
     PAGE_MANUAL,
     PAGE_LAYOUT,
+    PAGE_CHEATS,       // Last, because it can take the longest
     PAGE_DONE,
 } page_step = PAGE_FAILED;
 static rom_err_t page_error;       // Why it failed
 static FILE *page_file = NULL;
-static cheat_loader_t *page_cheats = NULL;
+static cheat_loader_t *page_cheat_loader = NULL;
+static cheat_list_t *page_cheats = NULL;
 static bool clip_opened = false;
 static bool preload_started = false;
 static uint32_t opened_at;
@@ -1513,35 +1515,49 @@ static cheat_loader_t *start_cheats (menu_t *menu) {
     return loader;
 }
 
-static cheat_list_t *finish_cheats (menu_t *menu, cheat_loader_t *loader) {
-    cheat_list_t *cheats = cheat_loader_finish(loader);
-    if (cheats) {
-        path_t *path = path_clone(menu->load.rom_path);
-        path_ext_replace(path, "ini");
-        cheat_list_load_choice(cheats, path_get(path));
-        path_free(path);
-    }
-    return cheats;
+static void load_cheat_choice (menu_t *menu, cheat_list_t *cheats) {
+    path_t *path = path_clone(menu->load.rom_path);
+    path_ext_replace(path, "ini");
+    cheat_list_load_choice(cheats, path_get(path));
+    path_free(path);
 }
 
 static cheat_list_t *load_cheats (menu_t *menu) {
     cheat_loader_t *loader = start_cheats(menu);
     while (loader && cheat_loader_continue(loader)) {
     }
-    return finish_cheats(menu, loader);
+    cheat_list_t *cheats = cheat_loader_finish(loader);
+    if (cheats) {
+        load_cheat_choice(menu, cheats);
+    }
+    return cheats;
 }
 
-/** The files can have changed since the choice, so that it has fewer cheats or none. */
-static void count_cheats (menu_t *menu) {
-    cached_cheats_on = 0;
-    cheat_list_t *cheats = finish_cheats(menu, page_cheats);
-    page_cheats = NULL;
-    if (cheats) {
-        for (int i = 0; i < cheats->count; i++) {
-            cached_cheats_on += cheats->cheats[i].on;
+/**
+ * Count the cheats that are on. The files can have changed since the choice, so that it has fewer cheats or none.
+ * Returns true if there is more to do: a file with hundreds of cheats takes 0.2 s.
+ */
+static bool continue_cheats (menu_t *menu) {
+    uint32_t start = TICKS_READ();
+    while (page_cheat_loader) {
+        if (!cheat_loader_continue(page_cheat_loader)) {
+            page_cheats = cheat_loader_finish(page_cheat_loader);
+            page_cheat_loader = NULL;
+            return page_cheats;
         }
-        cheat_list_free(cheats);
+        if (TICKS_SINCE(start) >= TICKS_FROM_MS(CHEATS_SLICE_MS)) {
+            return true;
+        }
     }
+    if (page_cheats) {
+        load_cheat_choice(menu, page_cheats);
+        for (int i = 0; i < page_cheats->count; i++) {
+            cached_cheats_on += page_cheats->cheats[i].on;
+        }
+        cheat_list_free(page_cheats);
+        page_cheats = NULL;
+    }
+    return false;
 }
 
 /** The page could not be read, or the game could not be started from it. */
@@ -1903,7 +1919,9 @@ static void close_page (void) {
         fclose(page_file);
         page_file = NULL;
     }
-    cheat_loader_free(page_cheats);
+    cheat_loader_free(page_cheat_loader);
+    page_cheat_loader = NULL;
+    cheat_list_free(page_cheats);
     page_cheats = NULL;
     rom_metadata_loader_free(metadata_loader);
     metadata_loader = NULL;
@@ -1992,13 +2010,6 @@ static bool run_page_step (menu_t *menu) {
         }
         case PAGE_SETTINGS:
             rom_config_load_settings(menu->load.rom_path, &menu->load.rom_info);
-            page_cheats = start_cheats(menu);
-            break;
-        case PAGE_CHEATS:
-            if (page_cheats && cheat_loader_continue(page_cheats)) {
-                return true;
-            }
-            count_cheats(menu);
             break;
         case PAGE_METADATA:
             metadata_loader = rom_metadata_loader_start(menu->load.rom_path, &menu->load.rom_info);
@@ -2042,7 +2053,10 @@ static bool run_page_step (menu_t *menu) {
             if (lay_out_next_part()) {
                 return true;
             }
+            page_cheat_loader = start_cheats(menu);
             break;
+        case PAGE_CHEATS:
+            return continue_cheats(menu);
     }
     return false;
 }
