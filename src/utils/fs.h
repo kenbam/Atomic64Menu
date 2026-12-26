@@ -148,6 +148,13 @@ file_state_t file_get_state(const char *path, int64_t *size);
  */
 bool file_create(const char *path);
 
+/**
+ * @brief As file_create(), but an old file is deleted first.
+ *
+ * After a cut on exFAT, an old file can have clusters that count as free. fopen() with "wb" would stop the console.
+ */
+bool file_recreate(const char *path);
+
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 

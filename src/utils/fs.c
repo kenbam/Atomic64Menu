@@ -286,6 +286,12 @@ bool file_create(const char *path) {
     return f_open(&file, strip_fs_prefix((char *)path), FA_WRITE | FA_CREATE_NEW) == FR_OK && f_close(&file) == FR_OK;
 }
 
+bool file_recreate(const char *path) {
+    // If it can't be deleted, it can't be created either.
+    file_delete(path);
+    return file_create(path);
+}
+
 bool file_delete(const char *path) {
     return f_unlink(strip_fs_prefix((char *)path)) == FR_OK;
 }
