@@ -21,8 +21,11 @@
 #include <sys/stat.h>
 #include <libdragon.h>
 
+#include "../clip_player.h"
 #include "../native_image.h"
 
+#define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
+#define VALUE_COLUMN        (16)
 #define METADATA_SLICE_MS   (8)     // Per frame, one text can take longer on a slow card
 
 static bool show_extra_info_message = false;
@@ -652,6 +655,7 @@ static void iterate_metadata_image(menu_t *menu, int direction) {
                 // Only free old boxart after successful new allocation
                 ui_components_boxart_free(boxart);
                 boxart = new_boxart;
+                clip_player_restart();
                 current_metadata_image_index = new_metadata_image_index;
                 sound_play_effect(SFX_SETTING);
                 break;
@@ -896,7 +900,6 @@ static void format_recent_sessions (char *out, size_t out_len, const playtime_en
     out[0] = '\0';
 
     if (!pt || pt->recent_sessions_count == 0) {
-        snprintf(out, out_len, "\tNone");
         return;
     }
 
@@ -912,7 +915,8 @@ static void format_recent_sessions (char *out, size_t out_len, const playtime_en
             break;
         }
 
-        snprintf(out + used, out_len - used, "\t- %s (%s)%s",
+        snprintf(out + used, out_len - used, "%s- %s (%s)%s",
+            i > 0 ? "\t" : "",
             when_buf,
             dur_buf,
             (i + 1 < pt->recent_sessions_count) ? "\n" : "");
@@ -967,6 +971,48 @@ static int get_details_visible_height(void) {
     return visible_height;
 }
 
+/** Adds a line with a label and a value. A long value continues below its first word. Nothing is added for an empty value. */
+static void add_row (char *details, size_t size, const char *label, const char *value) {
+    const int columns = (get_details_text_width() / GLYPH_WIDTH) - VALUE_COLUMN;
+    if (!value || !value[0]) {
+        return;
+    }
+
+    size_t used = strlen(details);
+    used += snprintf(details + used, size - used, "%-*s", VALUE_COLUMN, label);
+    while (used < size) {
+        int length = strlen(value);
+        const char *next = value + length;
+        if (length > columns) {
+            for (int i = columns; i > 0; i--) {
+                if (value[i] == ' ') {
+                    length = i;
+                    next = value + i + 1;
+                    break;
+                }
+            }
+        }
+        used += snprintf(details + used, size - used, "%.*s\n", length, value);
+        if (!next[0] || used >= size) {
+            break;
+        }
+        used += snprintf(details + used, size - used, "%*s", VALUE_COLUMN, "");
+        value = next;
+    }
+}
+
+/** Copies a list such as "Action,Shooter" with a space after each comma. */
+static void format_list (char *out, size_t size, const char *list) {
+    size_t used = 0;
+    for (; *list && used + 2 < size; list++) {
+        out[used++] = *list;
+        if (list[0] == ',' && list[1] && list[1] != ' ') {
+            out[used++] = ' ';
+        }
+    }
+    out[used] = '\0';
+}
+
 static void rebuild_details_layout(menu_t *menu) {
     if (!menu) {
         return;
@@ -980,11 +1026,6 @@ static void rebuild_details_layout(menu_t *menu) {
         return;
     }
     const char *display_name = (menu->load.rom_info.metadata.name[0] != '\0') ? menu->load.rom_info.metadata.name : rom_filename;
-    const char *publisher = (menu->load.rom_info.metadata.author[0] != '\0') ? menu->load.rom_info.metadata.author : "Unknown";
-    const char *developer = (menu->load.rom_info.metadata.developer[0] != '\0') ? menu->load.rom_info.metadata.developer : "Unknown";
-    const char *genre = (menu->load.rom_info.metadata.genre[0] != '\0') ? menu->load.rom_info.metadata.genre : "Unknown";
-    const char *series = (menu->load.rom_info.metadata.series[0] != '\0') ? menu->load.rom_info.metadata.series : "Unknown";
-    const char *modes = (menu->load.rom_info.metadata.modes[0] != '\0') ? menu->load.rom_info.metadata.modes : "Unknown";
     char virtual_pak[128];
     char age_rating[16];
     char release_year[16];
@@ -996,13 +1037,13 @@ static void rebuild_details_layout(menu_t *menu) {
     if (menu->load.rom_info.metadata.age_rating >= 0) {
         snprintf(age_rating, sizeof(age_rating), "%d+", (int)menu->load.rom_info.metadata.age_rating);
     } else {
-        snprintf(age_rating, sizeof(age_rating), "Unknown");
+        age_rating[0] = '\0';
     }
 
     if (menu->load.rom_info.metadata.release_year >= 0) {
         snprintf(release_year, sizeof(release_year), "%d", (int)menu->load.rom_info.metadata.release_year);
     } else {
-        snprintf(release_year, sizeof(release_year), "Unknown");
+        release_year[0] = '\0';
     }
 
     if ((menu->load.rom_info.metadata.players_min > 0) && (menu->load.rom_info.metadata.players_max > 0)) {
@@ -1018,7 +1059,7 @@ static void rebuild_details_layout(menu_t *menu) {
     } else if (menu->load.rom_info.metadata.players_max > 0) {
         snprintf(players, sizeof(players), "%d", (int)menu->load.rom_info.metadata.players_max);
     } else {
-        snprintf(players, sizeof(players), "Unknown");
+        players[0] = '\0';
     }
 
     rom_save_type_t effective_save_type = rom_info_get_save_type(&menu->load.rom_info);
@@ -1030,32 +1071,28 @@ static void rebuild_details_layout(menu_t *menu) {
         snprintf(save_path, sizeof(save_path), "N/A");
     }
 
-    snprintf(details, details_size,
-        "Title:\t\t\t%s\n"
-        "Publisher:\t\t%s\n"
-        "Developer:\t\t%s\n"
-        "Year:\t\t\t%s\n"
-        "Genre:\t\t\t%s\n"
-        "Series:\t\t\t%s\n"
-        "Players:\t\t\t%s\n"
-        "Modes:\t\t\t%s\n"
-        "Virtual PAK:\t\t%s\n"
-        "ESRB Rating:\t\t%s\n"
-        "Age Rating:\t\t%s\n\n"
-        "Manual:\t\t\t%s\n",
-        display_name,
-        publisher,
-        developer,
-        release_year,
-        genre,
-        series,
-        players,
-        modes,
-        virtual_pak,
-        format_esrb_age_rating(menu->load.rom_info.metadata.esrb_age_rating),
-        age_rating,
-        cached_has_manual ? "Available" : "Not found"
-    );
+    const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
+    char genre[sizeof(metadata->genre) + 32];
+    char modes[sizeof(metadata->modes) + 32];
+    format_list(genre, sizeof(genre), metadata->genre);
+    format_list(modes, sizeof(modes), metadata->modes);
+
+    details[0] = '\0';
+    add_row(details, details_size, "Title:", display_name);
+    add_row(details, details_size, "Publisher:", metadata->author);
+    add_row(details, details_size, "Developer:", metadata->developer);
+    add_row(details, details_size, "Year:", release_year);
+    add_row(details, details_size, "Genre:", genre);
+    add_row(details, details_size, "Series:", metadata->series);
+    add_row(details, details_size, "Players:", players);
+    add_row(details, details_size, "Modes:", modes);
+    add_row(details, details_size, "Rating:", metadata->esrb_age_rating != ROM_ESRB_AGE_RATING_NONE ?
+        format_esrb_age_rating(metadata->esrb_age_rating) : age_rating);
+    add_row(details, details_size, "Mod:", menu->load.rom_info.settings.mod);
+    add_row(details, details_size, "Playtime:", cached_total_buf);
+    add_row(details, details_size, "Last played:", cached_last_played_buf);
+    add_row(details, details_size, "Manual:", cached_has_manual ? "Available" : "");
+    snprintf(details + strlen(details), details_size - strlen(details), "\n");
     append_detail_section(details, details_size, "Description", format_rom_description(menu));
     append_detail_section(details, details_size, "Hook", menu->load.rom_info.metadata.hook);
     append_detail_section(details, details_size, "Why Play", menu->load.rom_info.metadata.why_play);
@@ -1078,40 +1115,20 @@ static void rebuild_details_layout(menu_t *menu) {
     append_detail_section(details, details_size, "Museum", menu->load.rom_info.metadata.museum);
     append_detail_section(details, details_size, "Trivia", menu->load.rom_info.metadata.trivia);
     append_detail_section(details, details_size, "Reception", menu->load.rom_info.metadata.reception);
-    snprintf(details + strlen(details), details_size - strlen(details),
-        "Cheats:\t\t\t%s\n"
-        "Mod:\t\t\t\t%s\n"
-        "TV region:\t\t%s\n"
-        "Expansion PAK:\t%s\n"
-        "Rumble PAK:\t\t%s\n"
-        "Transfer PAK:\t\t%s\n"
-        "Save type:\t\t%s\n"
-        "Save backend:\t\t%s\n"
-        "Save writeback:\t%s\n"
-        "Save file:\t\t%s\n"
-        "Save health:\t\t%s\n"
-        "Save modified:\t\t%s\n"
-        "Playtime:\t\t%s\n"
-        "Last session:\t\t%s\n"
-        "Last played:\t\t%s\n"
-        "Recent sessions:\n%s\n",
-        format_boolean_type(menu->load.rom_info.settings.cheats_enabled),
-        menu->load.rom_info.settings.mod[0] ? menu->load.rom_info.settings.mod : "None",
-        format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)),
-        format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak),
-        format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak),
-        format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak),
-        format_rom_save_type(effective_save_type, supports_cpak),
-        format_save_backend(effective_save_type, supports_cpak),
-        format_save_writeback_status(save_expected),
-        save_path,
-        cached_save_health_buf,
-        cached_save_modified_buf,
-        cached_total_buf,
-        cached_last_session_buf,
-        cached_last_played_buf,
-        cached_recent_sessions_buf
-    );
+    add_row(details, details_size, "Cheats:", format_boolean_type(menu->load.rom_info.settings.cheats_enabled));
+    add_row(details, details_size, "TV region:", format_rom_tv_type(rom_info_get_tv_type(&menu->load.rom_info)));
+    add_row(details, details_size, "Expansion Pak:", format_rom_expansion_pak_info(menu->load.rom_info.features.expansion_pak));
+    add_row(details, details_size, "Rumble Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.rumble_pak));
+    add_row(details, details_size, "Transfer Pak:", format_rom_pak_feature_info(menu->load.rom_info.features.transfer_pak));
+    add_row(details, details_size, "Virtual Pak:", virtual_pak);
+    add_row(details, details_size, "Save type:", format_rom_save_type(effective_save_type, supports_cpak));
+    add_row(details, details_size, "Save backend:", format_save_backend(effective_save_type, supports_cpak));
+    add_row(details, details_size, "Save writeback:", format_save_writeback_status(save_expected));
+    add_row(details, details_size, "Save file:", save_path);
+    add_row(details, details_size, "Save health:", cached_save_health_buf);
+    add_row(details, details_size, "Save modified:", cached_save_modified_buf);
+    add_row(details, details_size, "Last session:", cached_last_session_buf);
+    append_detail_section(details, details_size, "Recent sessions", cached_recent_sessions_buf);
 
     rdpq_paragraph_builder_begin(
         &(rdpq_textparms_t) {
@@ -1156,10 +1173,10 @@ static void refresh_display_cache(menu_t *menu) {
         format_last_played(cached_last_played_buf, sizeof(cached_last_played_buf), pt->last_played);
         format_recent_sessions(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), pt);
     } else {
-        snprintf(cached_total_buf, sizeof(cached_total_buf), "0s");
-        snprintf(cached_last_session_buf, sizeof(cached_last_session_buf), "0s");
+        cached_total_buf[0] = '\0';
+        cached_last_session_buf[0] = '\0';
         snprintf(cached_last_played_buf, sizeof(cached_last_played_buf), "Never");
-        snprintf(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), "\tNone");
+        cached_recent_sessions_buf[0] = '\0';
     }
 
     rom_save_type_t init_save_type = rom_info_get_save_type(&menu->load.rom_info);
@@ -1311,6 +1328,9 @@ static void draw (menu_t *menu, surface_t *d) {
         if (boxart != NULL) {
             ui_components_boxart_draw(boxart);
         }
+        int art_x, art_y, art_width, art_height;
+        ui_components_boxart_get_area(boxart, &art_x, &art_y, &art_width, &art_height);
+        clip_player_draw(art_x, art_y, art_width, art_height);
 
         if (show_extra_info_message) {
             ui_components_messagebox_draw(
@@ -1440,6 +1460,7 @@ static void deinit (void) {
     metadata_loader = NULL;
     ui_components_boxart_free(boxart);
     boxart = NULL;
+    clip_player_close();
     free_details_layout();
     invalidate_metadata_directory_cache();
     current_metadata_image_index = 0;
@@ -1573,6 +1594,7 @@ static void deferred_init_tick(menu_t *menu) {
                 IMAGE_BOXART_FRONT
             );
             boxart_retry_pending = (boxart == NULL);
+            clip_player_open(menu->storage_prefix, menu->load.rom_info.check_code);
             deferred_init_phase = 3;
             break;
         case 3:
@@ -1593,6 +1615,7 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
     }
     process(menu);
     retry_boxart_load(menu);
+    clip_player_poll();
 
     // Reads the card, so it has to happen before rdpq_attach().
     if (details_layout == NULL && deferred_init_phase < 0) {

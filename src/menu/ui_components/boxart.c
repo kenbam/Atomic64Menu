@@ -401,6 +401,25 @@ void ui_components_boxart_free (component_boxart_t *b) {
  *
  * @param b Pointer to the boxart component.
  */
+void ui_components_boxart_get_area (const component_boxart_t *b, int *x, int *y, int *width, int *height) {
+    *x = BOXART_X;
+    *y = BOXART_Y;
+    *width = BOXART_WIDTH;
+    *height = BOXART_HEIGHT;
+    if (!b || !b->image) {
+        return;
+    }
+    if (b->image->height == BOXART_HEIGHT_MAX) {
+        *x = BOXART_X_JP;
+        *y = BOXART_Y_JP;
+    } else if (b->image->width == BOXART_WIDTH_DD && b->image->height == BOXART_HEIGHT_DD) {
+        *x = BOXART_X_DD;
+        *y = BOXART_Y_DD;
+    }
+    *width = b->image->width;
+    *height = b->image->height;
+}
+
 void ui_components_boxart_draw (component_boxart_t *b) {
     if (!b || !b->image) {
         ui_components_box_draw(
@@ -413,15 +432,8 @@ void ui_components_boxart_draw (component_boxart_t *b) {
         return;
     }
 
-    int x = BOXART_X;
-    int y = BOXART_Y;
-    if (b->image->height == BOXART_HEIGHT_MAX) {
-        x = BOXART_X_JP;
-        y = BOXART_Y_JP;
-    } else if (b->image->width == BOXART_WIDTH_DD && b->image->height == BOXART_HEIGHT_DD) {
-        x = BOXART_X_DD;
-        y = BOXART_Y_DD;
-    }
+    int x, y, width, height;
+    ui_components_boxart_get_area(b, &x, &y, &width, &height);
 
     rdpq_mode_push();
         rdpq_set_mode_copy(false);
