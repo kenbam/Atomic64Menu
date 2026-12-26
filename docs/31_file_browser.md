@@ -45,7 +45,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - When a playlist sets appearance overrides, those changes apply only while that playlist is open.
 
 7. **Showing covers**:
-    - Press `R` and choose **Show covers**, or hold `Z` and press `C-Left`, to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice.
+    - Press `R` and choose **Show covers**, or hold `Z` and press `C-Left`, to switch between the list and a grid of covers, in any folder or playlist with games. The menu remembers the choice. `C-Up` and `C-Down` move by a page and show the letter.
     - The grid is fast when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the grid still works, but it reads each ROM and image separately.
 8. **Previews**:
     - The page of a game shows gameplay in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. Make the files on a PC with `tools/emulator/library_test.py --clips` and `tools/previews/make_previews.py`.

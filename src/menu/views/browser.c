@@ -2991,6 +2991,18 @@ static void draw_actions (menu_t *menu, bool use_grid) {
     );
 }
 
+/** The names fly past too fast to read them. */
+static void draw_letter (menu_t *menu, int top) {
+    bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
+    if (!scrolls_fast || menu->browser.sort_mode == BROWSER_SORT_CUSTOM || menu->browser.entries < LETTER_ENTRIES) {
+        return;
+    }
+    char letter = toupper((unsigned char)menu->browser.entry->name[0]);
+    if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
+        ui_components_list_draw_letter(letter, top, menu->browser.entries, menu->browser.selected);
+    }
+}
+
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
@@ -3008,19 +3020,13 @@ static void draw (menu_t *menu, surface_t *d) {
 
     if (!browser_search_is_active() && use_grid) {
         browser_grid_draw(menu);
+        draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
             ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "Nothing here.");
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
-        // The names fly past too fast to read them.
-        bool scrolls_fast = fast_scroll_at != 0 && ui_clock_ticks() - fast_scroll_at < LETTER_TICKS;
-        if (scrolls_fast && menu->browser.sort_mode != BROWSER_SORT_CUSTOM && menu->browser.entries >= LETTER_ENTRIES) {
-            char letter = toupper((unsigned char)menu->browser.entry->name[0]);
-            if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) {
-                ui_components_list_draw_letter(letter, menu->browser.entries, menu->browser.selected);
-            }
-        }
+        draw_letter(menu, 0);
     }
 
     if (browser_search_is_active()) {

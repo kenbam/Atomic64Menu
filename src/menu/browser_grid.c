@@ -33,6 +33,7 @@ typedef struct {
 
 #define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
 #define GRID_SLOTS_4MB     12 /* this page. More leaves no memory for the page of a game */
+#define SCROLLBAR_WIDTH    5  /* What the covers leave */
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
@@ -371,8 +372,8 @@ void browser_grid_draw(menu_t *menu) {
     const int page_size = cols * rows;
     const int gap_x = 4;
     const int gap_y = 4;
-    const int x0_area = VISIBLE_AREA_X0 + BORDER_THICKNESS + 2;
-    const int x1_area = VISIBLE_AREA_X1 - BORDER_THICKNESS - 2;
+    const int x0_area = VISIBLE_AREA_X0 + 3;
+    const int x1_area = VISIBLE_AREA_X1 - SCROLLBAR_WIDTH - 4;
     const int area_w = x1_area - x0_area;
     const int tile_w = (area_w - (cols - 1) * gap_x) / cols;
     const int header_h = 20;
@@ -429,6 +430,11 @@ void browser_grid_draw(menu_t *menu) {
     }
 
     draw_caption(menu, selected, x0_area, x1_area, header_y);
+    if (entries > page_size) {
+        const int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
+        ui_components_scrollbar_draw(VISIBLE_AREA_X1 - SCROLLBAR_WIDTH, top, SCROLLBAR_WIDTH, LAYOUT_ACTIONS_SEPARATOR_Y - top,
+            page_start / page_size, (entries + page_size - 1) / page_size, 1);
+    }
 
     if (moving) {
         cover_pack_wait(moving);
