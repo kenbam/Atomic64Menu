@@ -12,6 +12,7 @@ built from latest commit on main branch.
 	- The menu draws only what changed and runs at up to 60 fps, with a third frame buffer when there is an Expansion Pak.
 	- Folders, game pages, box art and playlists are read in small steps between frames, and kept for the way back.
 	- Games load faster: neighboring clusters are read together, and loading does not wait for the screen.
+	- On the SummerCart64, a game is already loaded while its page is open. Covers, pictures, previews and pages of manuals are read while the menu goes on.
 
 - **Sound**
 	- Music keeps playing through slow SD access, and sound effects play right away.

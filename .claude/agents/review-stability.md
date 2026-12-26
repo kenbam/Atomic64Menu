@@ -27,10 +27,11 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Cartridge memory.** While the menu runs on an SC64, the memory from 0x10400000 to 0x13630000 holds the next game
   (`rom_preload.c`), the covers, the heartbeat of test builds, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
   to stay under 4 MB. Anything that loads into the cartridge goes through `flashcart_load_*`, which turns all of that off first.
+  After a launch that failed, `menu_show_error` turns it on again, and everything is loaded again. Reads that were running are repeated.
 - **Background reads.** The SC64 ignores commands while it reads from the card. A command that goes neither through
   `sc64_ll.c` nor the wrapped `disk_*` and `usb_*` functions calls `background_read_make_way` first. A read into RDRAM is
   canceled before its memory is freed. After a cancel, the cartridge memory can still change until the next read starts.
-- **Preloaded games.** A game must never start with wrong bytes. `rom_preload_take` only gives what comes from the same path, the
+- **Preloaded games.** A game must never start with wrong bytes. `rom_preload_finish` only uses what comes from the same path, the
   same sectors and with the same byte order. Whatever writes to the card without `disk_write` calls `background_load_forget_all`.
   A change here needs `tests/host/background` and launches with `RIG_DUMP_CART=1`, some of them before the preload is done.
 - **64DD disks.** The SC64 writes to the sectors in the table of a mapped disk. A table that is incomplete or left over
