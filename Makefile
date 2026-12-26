@@ -77,8 +77,11 @@ SRCS = \
 	menu/looks/look.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
+	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
+	menu/looks/poster_art.c \
+	menu/looks/poster_type.c \
 	menu/menu.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
@@ -192,11 +195,16 @@ LOOK_FONTS = \
 	store26:PassionOne-Bold:26 \
 	store30:PassionOne-Bold:30 \
 	label16:AlfaSlabOne-Regular:16 \
-	pen24:GochiHand-Regular:24
+	pen24:GochiHand-Regular:24 \
+	poster18:BarlowSemiCondensed-SemiBold:18 \
+	poster22:BarlowCondensed-Bold:22 \
+	poster26:Anton-Regular:26 \
+	poster32:Anton-Regular:32
 
 LOOK_IMAGES = \
 	wood.png \
-	glow.png
+	glow.png \
+	letters.png
 
 FILESYSTEM += \
 	$(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) \
@@ -204,6 +212,7 @@ FILESYSTEM += \
 
 $(FILESYSTEM_DIR)/wood.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
 $(FILESYSTEM_DIR)/glow.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+$(FILESYSTEM_DIR)/letters.sprite: MKSPRITE_FLAGS+=-f I4 --compress 1
 
 define look_font
 $(FILESYSTEM_DIR)/$(1).font64: $(ASSETS_DIR)/look/$(2).ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
