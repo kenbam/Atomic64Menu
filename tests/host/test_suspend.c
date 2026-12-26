@@ -18,6 +18,7 @@ static void io_write (uint32_t address, uint32_t value) {}
 #pragma GCC diagnostic ignored "-Wpointer-to-int-cast"
 #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
 #include "suspend/suspend.c"
+#include "suspend/tested_games.c"
 
 uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub[1];
 const uint8_t suspend_watch[WATCH_MAX_SIZE];
