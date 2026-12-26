@@ -100,6 +100,7 @@ SRCS = \
 	menu/screensaver_mystify.c \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
+	menu/save_history.c \
 	menu/settings.c \
 	menu/sound.c \
 	menu/ui_clock.c \
@@ -141,6 +142,7 @@ SRCS = \
 	menu/views/rtc.c \
 	menu/views/flashcart_info.c \
 	menu/views/controller_pak.c \
+	menu/views/older_saves.c \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \

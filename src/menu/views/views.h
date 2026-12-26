@@ -13,6 +13,7 @@
 
 #include "../ui_components.h"
 #include "../menu_state.h"
+#include "../save_history.h"
 
 /**
  * @addtogroup view
@@ -216,6 +217,18 @@ void view_controller_pak_display(menu_t *menu, surface_t *display);
 void view_virtual_paks_init(menu_t *menu);
 void view_virtual_paks_display(menu_t *menu, surface_t *display);
 void view_virtual_paks_deinit(menu_t *menu);
+
+/** @brief The copies of earlier save files of a game. Open it with older_saves_open(). */
+void view_older_saves_init(menu_t *menu);
+void view_older_saves_display(menu_t *menu, surface_t *display);
+
+/**
+ * @brief Show the older saves of a game.
+ *
+ * @param title Name of the game.
+ * @param back_mode The view to go back to.
+ */
+void older_saves_open(menu_t *menu, const game_save_t *save, const char *title, menu_mode_t back_mode);
 
 /** @brief The Controller Pak backups on the SD card. */
 void view_pak_backups_init(menu_t *menu);
