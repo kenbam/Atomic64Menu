@@ -48,7 +48,7 @@ typedef struct {
     char code[3];       // Game code without the region
     char region;        // Region this was looked up for
     bool used;
-    char *directory;    // NULL when the game has no images
+    char directory[48]; // Empty when the game has no images. Not on the heap, where it would split the memory between covers.
 } cached_directory_t;
 
 static cached_image_t image_cache[IMAGE_CACHE_SIZE];
@@ -211,7 +211,7 @@ static char *resolve_directory (const char *storage_prefix, uint64_t check_code,
     for (int i = 0; i < DIRECTORY_CACHE_SIZE; i++) {
         cached_directory_t *entry = &directory_cache[i];
         if (entry->used && memcmp(entry->code, game_code, 3) == 0 && entry->region == game_code[3]) {
-            return entry->directory ? strdup(entry->directory) : NULL;
+            return entry->directory[0] ? strdup(entry->directory) : NULL;
         }
     }
 
@@ -220,12 +220,14 @@ static char *resolve_directory (const char *storage_prefix, uint64_t check_code,
         directory = find_directory(storage_prefix, OLD_BOXART_DIRECTORY, game_code);
     }
 
-    cached_directory_t *entry = &directory_cache[directory_cache_next];
-    directory_cache_next = (directory_cache_next + 1) % DIRECTORY_CACHE_SIZE;
-    free(entry->directory);
-    *entry = (cached_directory_t) { .region = game_code[3], .used = true, .directory = directory };
-    memcpy(entry->code, game_code, 3);
-    return directory ? strdup(directory) : NULL;
+    if (!directory || strlen(directory) < sizeof(directory_cache[0].directory)) {
+        cached_directory_t *entry = &directory_cache[directory_cache_next];
+        directory_cache_next = (directory_cache_next + 1) % DIRECTORY_CACHE_SIZE;
+        *entry = (cached_directory_t) { .region = game_code[3], .used = true };
+        memcpy(entry->code, game_code, 3);
+        strcpy(entry->directory, directory ? directory : "");
+    }
+    return directory;
 }
 
 static const char *image_file_name (file_image_type_t view) {
