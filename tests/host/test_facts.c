@@ -52,6 +52,8 @@ static void test_title(void) {
     check("- One\n? Mario runs\n? It began in a cave\n", 0, 60, 200, "Super Mario 64", "It began in a cave");
     check("? In the 64 best of the world", 0, 60, 200, "Super Mario 64: The World", "In the 64 best of the world");
     check("? MARIO!", 0, 60, 200, "Super Mario 64", NULL);
+    check("? Two beetles", 0, 60, 200, "Beetle Adventure Racing!", NULL);
+    check("? An Olympic year", 0, 60, 200, "Olympics", NULL);
 }
 
 static void test_marks(void) {

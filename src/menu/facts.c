@@ -65,11 +65,19 @@ static bool is_common (const char *word) {
     return false;
 }
 
+/** One may have an "s" at the end. */
+static bool is_same_word (const char *a, const char *b) {
+    size_t length = strlen(a), other = strlen(b);
+    length -= length > 1 && tolower((unsigned char)a[length - 1]) == 's';
+    other -= other > 1 && tolower((unsigned char)b[other - 1]) == 's';
+    return length == other && strncasecmp(a, b, length) == 0;
+}
+
 static bool names_game (const char *fact, const char *title) {
     char word[WORD_LENGTH], other[WORD_LENGTH];
     for (const char *t = title; (t = next_word(t, word)) != NULL;) {
         for (const char *f = is_common(word) ? "" : fact; (f = next_word(f, other)) != NULL;) {
-            if (strcasecmp(word, other) == 0) {
+            if (is_same_word(word, other)) {
                 return true;
             }
         }
