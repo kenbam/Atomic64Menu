@@ -457,12 +457,19 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         draw_art(&look->list_art, now->game, now->text, now->is_folder, NULL, LOOK_LIST);
     }
     draw_about_panel(&look->list_about);
+    // The text comes after the rest: the title one frame later, and the hook after that.
+    static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } about = { .game = -1 };
+    if (now->game < 0 || about.game < 0 || still_frames > 0) {
+        about.game = now->game;
+        about.has_hook = still_frames >= (is_rushing ? RUSH_FRAMES : 2);
+        strcpy(about.detail, now->detail);
+    }
     if (now->game >= 0) {
-        const library_game_t *info = library_index_get(now->game);
+        const library_game_t *info = library_index_get(about.game);
         char facts[48];
         format_facts(facts, sizeof(facts), info);
-        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", now->detail,
-            still_frames < (is_rushing ? RUSH_FRAMES : 2) ? "" : library_index_text(info->hook));     // Not all of the text in one frame
+        draw_about(&look->list_about, &look->title, library_index_text(info->title), facts, "", about.detail,
+            about.has_hook ? library_index_text(info->hook) : "");
     } else {
         char games[24];
         snprintf(games, sizeof(games), "%d game%s", folder.count, folder.count == 1 ? "" : "s");

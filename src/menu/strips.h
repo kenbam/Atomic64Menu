@@ -17,6 +17,14 @@
 bool strips_can_draw (const surface_t *image);
 
 /**
+ * @brief Get ready to load parts of a picture into TILE0 with rdpq_load_tile.
+ *
+ * @param width The largest width of a part
+ * @return How many lines of that width fit in the texture memory
+ */
+int strips_begin (const surface_t *image, int width);
+
+/**
  * @brief Copy a part of a picture. The RDP has to be in copy mode.
  *
  * @param area Where to draw on the screen
