@@ -187,6 +187,9 @@ static void draw_name_poster (const char *name, color_t color, float x, float y,
     bool bright = is_bright(color);
     color = look_mix(color, black, bright ? 0.16f : 0.25f);     // Not the color of the ground
     sheet(x, y, w, h, angle, color);
+    if (screen == LOOK_GAME) {
+        return;     // The name is printed over it
+    }
     const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
     if (block) {
         poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white);
@@ -533,7 +536,11 @@ static void shelves (const look_shelf_t *shelves, int count, int first, int sele
         char position[16];
         snprintf(position, sizeof(position), "%d/%d", shelf->selected + 1, shelf->count);
         int width = look_text(&look->heading, AUTO, 36, y + 24, 480, shelf->title);
-        look_text(&small, AUTO_QUIET, 36 + width + 12, y + 24, 80, position);
+        if (shelf->count > 0) {
+            look_text(&small, AUTO_QUIET, 36 + width + 12, y + 24, 80, position);
+        } else if (on) {
+            draw_big_name("No games found", y + 34);
+        }
 
         // The selected one is at the left, and the one before it leaves the screen there.
         int k = at;
