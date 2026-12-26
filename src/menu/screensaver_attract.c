@@ -1,1226 +1,548 @@
-#include <libdragon.h>
+/**
+ * @file screensaver_attract.c
+ * @brief Shows games from the library as boxes that turn in space, with a video of the game on the back
+ * @ingroup menu
+ */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
 
+#include <libdragon.h>
+
+#include "clip_player.h"
+#include "cover_pack.h"
 #include "fonts.h"
+#include "library_index.h"
 #include "path.h"
-#include "sound.h"
+#include "rom_info.h"
 #include "screensaver_attract.h"
+#include "screensaver_random.h"
+#include "sound.h"
+#include "ui_components.h"
 #include "ui_components/constants.h"
 #include "utils/fs.h"
+#include "utils/utils.h"
 
-#define SCREENSAVER_ATTRACT_ROTATE_SECONDS   (30.0f)
-#define SCREENSAVER_ATTRACT_SCAN_DIRS_FRAME  (2)
-#define SCREENSAVER_ATTRACT_FINALIZE_BUDGET  (48)
-#define SCREENSAVER_ATTRACT_LOAD_ATTEMPTS    (2)     // Per frame
-#define SCREENSAVER_ATTRACT_SCROLL_HOLD_S    (1.4f)
-#define SCREENSAVER_ATTRACT_SCROLL_PX_PER_S  (18.0f)
+#define GAME_SECONDS        (17.0f)
+#define FLY_SECONDS         (1.1f)
+#define RETRY_SECONDS       (1.0f)      /**< After no game was found */
+#define TURN_SECONDS        (1.0f)
+#define BACK_START          (5.5f)      /**< When the box turns to its back */
+#define BACK_END            (14.0f)
+#define CLIP_OPEN           (4.6f)      /**< It starts to play 1.2 seconds later */
+#define TEXT_START          (0.6f)
+#define TEXT_SECONDS        (0.6f)      /**< Until all of the text can be seen */
+#define TEXT_WIDTH          (VISIBLE_AREA_WIDTH)
+#define TEXT_HEIGHT         (90)
+#define TEXT_Y              (366)
 
-static const char *attract_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
-static const char *attract_prompt_icon_paths[] = {
-    "rom:/attract_a_button.sprite",
-    NULL,
-};
-static const char *attract_library_roots[] = {
-    "/N64 - USA",
-    "/N64 - EU",
-    "/N64 - JP",
-    "/N64 - Translations",
-    "/N64 - Aftermarket",
-    "/N64 - N64DD",
-    NULL,
-};
+#define CAMERA_DISTANCE     (4.0f)
+#define CAMERA_ZOOM         (1060.0f)
+#define HORIZON_Y           (170.0f)    /**< On the screen, also the middle of the box */
+#define PIXELS_PER_UNIT     (100.0f)    /**< Of a cover */
+#define BOX_DEPTH           (0.24f)
+#define FLOOR_GAP           (0.05f)
+#define CELL_WIDTH          (32)        /**< Texels that fit in the texture memory in one go */
+#define CELL_HEIGHT         (40)
+#define CELLS_MAX           (6)
 
-typedef enum {
-    ATTRACT_ROOT_STANDARD = 0,
-    ATTRACT_ROOT_TRANSLATIONS,
-    ATTRACT_ROOT_AFTERMARKET,
-    ATTRACT_ROOT_N64DD,
-} attract_root_class_t;
+#define STARS               (90)
+#define STAR_SPEED          (0.16f)
+#define RECENT_GAMES        (16)        /**< Not shown again */
+#define PICK_ATTEMPTS       (8)
 
-static uint32_t attract_rng_next(screensaver_attract_state_t *state) {
-    state->rng = (state->rng * 1664525u) + 1013904223u;
-    return state->rng;
+typedef struct {
+    float x, y, z;
+} vec3_t;
+
+/** As TRIFMT_SHADE_TEX wants it. */
+typedef struct {
+    float x, y;
+    float r, g, b, a;       // The alpha is the shine
+    float s, t, inv_w;
+} vertex_t;
+
+static struct {
+    float time;
+    float leaving;          // Seconds since the box started to fly away, or 0
+    float side;             // Where the box comes from, 1 or -1
+    bool wants_next;
+    bool clip_opened;
+    path_t *path;
+    bool is_disk;
+    uint64_t check_code;
+    rdpq_paragraph_t *text;
+    surface_t *cover;           // From the pack
+    component_boxart_t *boxart; // Or else from its own file
+    color_t color;          // Of the sides of the box
+    bool color_known;
+} game;
+
+static uint64_t recent[RECENT_GAMES];
+static int recent_next = 0;
+static vec3_t stars[STARS];
+static sprite_t *button = NULL;
+
+/* The games */
+
+static void free_cover(void *cover) {
+    surface_free(cover);
+    free(cover);
 }
 
-static attract_root_class_t attract_classify_root(const char *path) {
-    if (!path) {
-        return ATTRACT_ROOT_STANDARD;
+static void free_game(void) {
+    clip_player_close();
+    path_free(game.path);
+    if (game.text) {
+        rdpq_paragraph_free(game.text);
     }
-    if (strstr(path, "/N64 - Translations/") || strstr(path, "/N64 - Translations\\")) {
-        return ATTRACT_ROOT_TRANSLATIONS;
+    if (game.cover) {
+        cover_pack_wait(game.cover);
+        // The RDP may still draw from it.
+        rdpq_call_deferred(free_cover, game.cover);
     }
-    if (strstr(path, "/N64 - Aftermarket/") || strstr(path, "/N64 - Aftermarket\\")) {
-        return ATTRACT_ROOT_AFTERMARKET;
-    }
-    if (strstr(path, "/N64 - N64DD/") || strstr(path, "/N64 - N64DD\\")) {
-        return ATTRACT_ROOT_N64DD;
-    }
-    return ATTRACT_ROOT_STANDARD;
+    ui_components_boxart_free(game.boxart);
+    memset(&game, 0, sizeof(game));
 }
 
-static int attract_standard_root_rank(const char *path) {
-    if (!path) {
-        return 3;
-    }
-    if (strstr(path, "/N64 - USA/") || strstr(path, "/N64 - USA\\")) {
-        return 0;
-    }
-    if (strstr(path, "/N64 - EU/") || strstr(path, "/N64 - EU\\")) {
-        return 1;
-    }
-    if (strstr(path, "/N64 - JP/") || strstr(path, "/N64 - JP\\")) {
-        return 2;
-    }
-    return 3;
+static void add_text(int style, const char *text) {
+    rdpq_paragraph_builder_style(style);
+    rdpq_paragraph_builder_span(text, strlen(text));
 }
 
-static bool attract_is_region_token(const char *token) {
-    if (!token || token[0] == '\0') {
-        return false;
+static void make_text(const char *title, const char *hook, int year, const char *genres, int players_min, int players_max) {
+    char details[160] = "";
+    if (year > 0) {
+        snprintf(details, sizeof(details), "%d", year);
     }
-    return strstr(token, "usa") || strstr(token, "europe") || strstr(token, "euro") ||
-        strstr(token, "japan") || strstr(token, "jp") || strstr(token, "world") ||
-        strstr(token, "germany") || strstr(token, "france") || strstr(token, "italy") ||
-        strstr(token, "spain") || strstr(token, "australia") || strstr(token, "canada") ||
-        strstr(token, "korea") || strstr(token, "beta") || strstr(token, "proto") ||
-        strstr(token, "rev ") || strstr(token, "rev") || strstr(token, "v1.") ||
-        strstr(token, "v2.") || strstr(token, "v3.") || strstr(token, "demo");
-}
-
-static bool attract_build_dedupe_key(const char *path, char out[96]) {
-    if (!path || !out) {
-        return false;
+    if (genres[0]) {
+        size_t length = strlen(details);
+        snprintf(details + length, sizeof(details) - length, "%s%s", length ? "  ·  " : "", genres);
     }
-
-    const char *base = strrchr(path, '/');
-    const char *base2 = strrchr(path, '\\');
-    if (base2 && (!base || base2 > base)) {
-        base = base2;
-    }
-    base = base ? (base + 1) : path;
-
-    size_t len = strcspn(base, ".");
-    if (len == 0) {
-        return false;
-    }
-
-    char raw[192];
-    if (len >= sizeof(raw)) {
-        len = sizeof(raw) - 1;
-    }
-    memcpy(raw, base, len);
-    raw[len] = '\0';
-
-    char simplified[192];
-    size_t wi = 0;
-    for (size_t i = 0; raw[i] != '\0' && wi + 1 < sizeof(simplified); i++) {
-        if (raw[i] == '(' || raw[i] == '[') {
-            char closer = (raw[i] == '(') ? ')' : ']';
-            size_t start = i + 1;
-            while (raw[i] != '\0' && raw[i] != closer) {
-                i++;
-            }
-            size_t token_len = (raw[i] == closer && i > start) ? (i - start) : 0;
-            char token[64];
-            if (token_len >= sizeof(token)) token_len = sizeof(token) - 1;
-            if (token_len > 0) {
-                memcpy(token, &raw[start], token_len);
-                token[token_len] = '\0';
-                for (size_t j = 0; token[j] != '\0'; j++) {
-                    token[j] = (char)tolower((unsigned char)token[j]);
-                }
-                if (attract_is_region_token(token)) {
-                    continue;
-                }
-            }
-            simplified[wi++] = ' ';
-            continue;
-        }
-        simplified[wi++] = (char)tolower((unsigned char)raw[i]);
-    }
-    simplified[wi] = '\0';
-
-    size_t oi = 0;
-    bool last_sep = true;
-    for (size_t i = 0; simplified[i] != '\0' && oi + 1 < 96; i++) {
-        unsigned char c = (unsigned char)simplified[i];
-        if (isalnum(c)) {
-            out[oi++] = (char)c;
-            last_sep = false;
-        } else if (!last_sep) {
-            out[oi++] = ' ';
-            last_sep = true;
-        }
-    }
-    if (oi > 0 && out[oi - 1] == ' ') {
-        oi--;
-    }
-    out[oi] = '\0';
-    return oi > 0;
-}
-
-static void attract_finalize_work_reset(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
-    }
-    free(state->finalize_paths);
-    free(state->finalize_keys);
-    free(state->finalize_ranks);
-    free(state->finalize_deduped);
-    state->finalize_paths = NULL;
-    state->finalize_keys = NULL;
-    state->finalize_ranks = NULL;
-    state->finalize_deduped = NULL;
-    state->finalize_index = 0;
-    state->finalize_kept_count = 0;
-}
-
-static bool attract_finalize_begin(screensaver_attract_state_t *state) {
-    if (!state) {
-        return false;
-    }
-    if (state->pool_finalized) {
-        return true;
-    }
-    if (state->finalize_paths) {
-        return true;
-    }
-    if (state->pool_count <= 0) {
-        state->pool_finalized = true;
-        return true;
-    }
-
-    state->finalize_paths = calloc((size_t)state->pool_count, sizeof(char *));
-    state->finalize_keys = calloc((size_t)state->pool_count, sizeof(*state->finalize_keys));
-    state->finalize_ranks = calloc((size_t)state->pool_count, sizeof(int));
-    state->finalize_deduped = calloc((size_t)state->pool_count, sizeof(bool));
-    state->finalize_index = 0;
-    state->finalize_kept_count = 0;
-    if (!state->finalize_paths || !state->finalize_keys || !state->finalize_ranks || !state->finalize_deduped) {
-        attract_finalize_work_reset(state);
-        state->pool_finalized = true;
-        return false;
-    }
-    return true;
-}
-
-static void attract_finalize_commit(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
-    }
-
-    free(state->pool);
-    state->pool = state->finalize_paths;
-    state->pool_count = state->finalize_kept_count;
-    state->pool_capacity = state->finalize_kept_count;
-    state->finalize_paths = NULL;
-    free(state->finalize_keys);
-    free(state->finalize_ranks);
-    free(state->finalize_deduped);
-    state->finalize_keys = NULL;
-    state->finalize_ranks = NULL;
-    state->finalize_deduped = NULL;
-    state->finalize_index = 0;
-    state->finalize_kept_count = 0;
-    state->pool_finalized = true;
-}
-
-static void attract_finalize_step(screensaver_attract_state_t *state, int budget) {
-    if (!state || state->pool_finalized) {
-        return;
-    }
-    if (!attract_finalize_begin(state)) {
-        return;
-    }
-
-    int steps = budget > 0 ? budget : 1;
-    while (steps-- > 0 && state->finalize_index < state->pool_count) {
-        int i = state->finalize_index++;
-        char *path = state->pool[i];
-        if (!path) {
-            continue;
-        }
-
-        attract_root_class_t root_class = attract_classify_root(path);
-        char key[96] = {0};
-        bool have_key = attract_build_dedupe_key(path, key);
-
-        if (root_class != ATTRACT_ROOT_STANDARD || !have_key) {
-            state->finalize_paths[state->finalize_kept_count] = path;
-            state->finalize_ranks[state->finalize_kept_count] = 0;
-            state->finalize_deduped[state->finalize_kept_count] = false;
-            state->finalize_kept_count++;
-            continue;
-        }
-
-        int rank = attract_standard_root_rank(path);
-        int existing = -1;
-        for (int j = 0; j < state->finalize_kept_count; j++) {
-            if (state->finalize_deduped[j] && strcmp(state->finalize_keys[j], key) == 0) {
-                existing = j;
-                break;
-            }
-        }
-
-        if (existing < 0) {
-            state->finalize_paths[state->finalize_kept_count] = path;
-            snprintf(state->finalize_keys[state->finalize_kept_count], sizeof(state->finalize_keys[state->finalize_kept_count]), "%s", key);
-            state->finalize_ranks[state->finalize_kept_count] = rank;
-            state->finalize_deduped[state->finalize_kept_count] = true;
-            state->finalize_kept_count++;
-            continue;
-        }
-
-        if (rank < state->finalize_ranks[existing]) {
-            free(state->finalize_paths[existing]);
-            state->finalize_paths[existing] = path;
-            state->finalize_ranks[existing] = rank;
+    if (players_max > 0) {
+        size_t length = strlen(details);
+        const char *separator = length ? "  ·  " : "";
+        if (players_min > 0 && players_min != players_max) {
+            snprintf(details + length, sizeof(details) - length, "%s%d-%d players", separator, players_min, players_max);
         } else {
-            free(path);
+            snprintf(details + length, sizeof(details) - length, "%s%d player%s", separator, players_max, players_max > 1 ? "s" : "");
         }
     }
 
-    if (state->finalize_index >= state->pool_count) {
-        attract_finalize_commit(state);
+    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
+        .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD,
+    }, FNT_DEFAULT, NULL);
+    add_text(STL_YELLOW, title);
+    if (details[0]) {
+        rdpq_paragraph_builder_newline();
+        add_text(STL_BLUE, details);
     }
+    if (hook[0]) {
+        rdpq_paragraph_builder_newline();
+        add_text(STL_DEFAULT, hook);
+    }
+    game.text = rdpq_paragraph_builder_end();
 }
 
-#define ATTRACT_DESCRIPTION_WIDTH (BOXART_X - 12 - (VISIBLE_AREA_X0 + 28))
-
-static const char *attract_display_name(const screensaver_attract_state_t *state) {
-    if (state->current_rom_info.metadata.name[0] != '\0') {
-        return state->current_rom_info.metadata.name;
-    }
-    return state->current_rom_info.title;
-}
-
-static const char *attract_description(const screensaver_attract_state_t *state) {
-    if (state->current_rom_info.metadata.long_desc[0] != '\0') {
-        return state->current_rom_info.metadata.long_desc;
-    }
-    if (state->current_rom_info.metadata.short_desc[0] != '\0') {
-        return state->current_rom_info.metadata.short_desc;
-    }
-    return "No description available.";
-}
-
-static const char *attract_publisher(const screensaver_attract_state_t *state) {
-    if (state->current_rom_info.metadata.author[0] != '\0') {
-        return state->current_rom_info.metadata.author;
-    }
-    if (state->current_rom_info.metadata.developer[0] != '\0') {
-        return state->current_rom_info.metadata.developer;
-    }
-    return "Unknown";
-}
-
-static float attract_description_scroll_offset(float featured_time_s, float scrollable_height) {
-    if (scrollable_height <= 0.0f) {
-        return 0.0f;
-    }
-
-    float travel_time = scrollable_height / SCREENSAVER_ATTRACT_SCROLL_PX_PER_S;
-    if (travel_time < 0.01f) {
-        return 0.0f;
-    }
-
-    float cycle_duration = (SCREENSAVER_ATTRACT_SCROLL_HOLD_S * 2.0f) + (travel_time * 2.0f);
-    float t = fmodf(featured_time_s, cycle_duration);
-
-    if (t < SCREENSAVER_ATTRACT_SCROLL_HOLD_S) {
-        return 0.0f;
-    }
-    t -= SCREENSAVER_ATTRACT_SCROLL_HOLD_S;
-
-    if (t < travel_time) {
-        return scrollable_height * (t / travel_time);
-    }
-    t -= travel_time;
-
-    if (t < SCREENSAVER_ATTRACT_SCROLL_HOLD_S) {
-        return scrollable_height;
-    }
-    t -= SCREENSAVER_ATTRACT_SCROLL_HOLD_S;
-
-    if (t < travel_time) {
-        return scrollable_height * (1.0f - (t / travel_time));
-    }
-
-    return 0.0f;
-}
-
-static void attract_format_last_played(char *out, size_t out_len, int64_t ts) {
-    if (!out || out_len == 0) {
-        return;
-    }
-    if (ts <= 0) {
-        snprintf(out, out_len, "Never played");
-        return;
-    }
-    time_t t = (time_t)ts;
-    char *s = ctime(&t);
-    if (!s) {
-        snprintf(out, out_len, "Played before");
-        return;
-    }
-    size_t len = strnlen(s, out_len - 1);
-    if (len > 0 && s[len - 1] == '\n') {
-        len--;
-    }
-    snprintf(out, out_len, "Last played: %.*s", (int)len, s);
-}
-
-static void attract_format_players(const rom_info_t *rom_info, char *out, size_t out_len) {
-    if (!out || out_len == 0) {
-        return;
-    }
-    if (!rom_info) {
-        out[0] = '\0';
-        return;
-    }
-    if ((rom_info->metadata.players_min > 0) && (rom_info->metadata.players_max > 0)) {
-        if (rom_info->metadata.players_min == rom_info->metadata.players_max) {
-            snprintf(out, out_len, "%d player", (int)rom_info->metadata.players_max);
-            return;
-        }
-        snprintf(out, out_len, "%d-%d players",
-            (int)rom_info->metadata.players_min,
-            (int)rom_info->metadata.players_max);
-        return;
-    }
-    if (rom_info->metadata.players_max > 0) {
-        snprintf(out, out_len, "%d player", (int)rom_info->metadata.players_max);
-        return;
-    }
-    out[0] = '\0';
-}
-
-static bool attract_is_low_signal_feature(const rom_info_t *rom_info) {
-    if (!rom_info) {
-        return true;
-    }
-    const char *title = rom_info->metadata.name[0] != '\0' ? rom_info->metadata.name : rom_info->title;
-    bool has_desc = rom_info->metadata.short_desc[0] != '\0' || rom_info->metadata.long_desc[0] != '\0';
-    bool has_publisher = rom_info->metadata.author[0] != '\0' || rom_info->metadata.developer[0] != '\0';
-    bool has_context = rom_info->metadata.release_year >= 0 ||
-        rom_info->metadata.genre[0] != '\0' ||
-        rom_info->metadata.players_max > 0;
-
-    if (strcmp(title, "64DD") == 0 || strcmp(title, "IPL4") == 0) {
-        return true;
-    }
-
-    return !has_desc && !has_publisher && !has_context;
-}
-
-static void attract_paragraph_add_text(const char *text) {
-    const char *start = text;
-    const char *p = text;
-    while (*p) {
-        if (*p == '\n') {
-            if (p > start) {
-                rdpq_paragraph_builder_span(start, (size_t)(p - start));
-            }
-            rdpq_paragraph_builder_newline();
-            p++;
-            start = p;
-            continue;
-        }
-        p++;
-    }
-    if (p > start) {
-        rdpq_paragraph_builder_span(start, (size_t)(p - start));
-    }
-}
-
-static bool attract_should_skip_dir(const char *name) {
-    if (!name || name[0] == '\0' || name[0] == '.') {
-        return true;
-    }
-    return strcmp(name, "menu") == 0 ||
-        strcmp(name, "ED64") == 0 ||
-        strcmp(name, "ED64P") == 0 ||
-        strcmp(name, "System Volume Information") == 0 ||
-        strcmp(name, "__MACOSX") == 0;
-}
-
-static bool attract_should_skip_root_file(const char *name) {
-    if (!name || name[0] == '\0') {
-        return true;
-    }
-    return strcmp(name, "menu.bin") == 0 ||
-        strcmp(name, "N64FlashcartMenu.n64") == 0 ||
-        strcmp(name, "sc64menu.n64") == 0;
-}
-
-static bool attract_push_scan_dir(screensaver_attract_state_t *state, const char *path) {
-    if (!state || !path || path[0] == '\0') {
-        return false;
-    }
-    if (state->scan_stack_count >= state->scan_stack_capacity) {
-        int next_capacity = state->scan_stack_capacity > 0 ? (state->scan_stack_capacity * 2) : 32;
-        char **next = realloc(state->scan_stack, (size_t)next_capacity * sizeof(char *));
-        if (!next) {
-            return false;
-        }
-        state->scan_stack = next;
-        state->scan_stack_capacity = next_capacity;
-    }
-    state->scan_stack[state->scan_stack_count] = strdup(path);
-    if (!state->scan_stack[state->scan_stack_count]) {
-        return false;
-    }
-    state->scan_stack_count++;
-    return true;
-}
-
-static char *attract_pop_scan_dir(screensaver_attract_state_t *state) {
-    if (!state || state->scan_stack_count <= 0) {
-        return NULL;
-    }
-    state->scan_stack_count--;
-    char *path = state->scan_stack[state->scan_stack_count];
-    state->scan_stack[state->scan_stack_count] = NULL;
-    return path;
-}
-
-static void attract_shuffle_reset(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
-    }
-    free(state->shuffle_order);
-    state->shuffle_order = NULL;
-    state->current_shuffle_pos = -1;
-}
-
-static bool attract_shuffle_rebuild(screensaver_attract_state_t *state, int preferred_index) {
-    if (!state) {
-        return false;
-    }
-
-    attract_shuffle_reset(state);
-    if (state->pool_count <= 0) {
-        return false;
-    }
-
-    state->shuffle_order = malloc((size_t)state->pool_count * sizeof(int));
-    if (!state->shuffle_order) {
-        return false;
-    }
-
-    for (int i = 0; i < state->pool_count; i++) {
-        state->shuffle_order[i] = i;
-    }
-
-    for (int i = state->pool_count - 1; i > 0; i--) {
-        int j = (int)(attract_rng_next(state) % (uint32_t)(i + 1));
-        int tmp = state->shuffle_order[i];
-        state->shuffle_order[i] = state->shuffle_order[j];
-        state->shuffle_order[j] = tmp;
-    }
-
-    state->current_shuffle_pos = 0;
-    if (preferred_index >= 0) {
-        for (int i = 0; i < state->pool_count; i++) {
-            if (state->shuffle_order[i] == preferred_index) {
-                state->current_shuffle_pos = i;
-                break;
-            }
-        }
-    }
-    return true;
-}
-
-static void attract_remove_pool_entry(screensaver_attract_state_t *state, int index) {
-    if (!state || index < 0 || index >= state->pool_count) {
-        return;
-    }
-    free(state->pool[index]);
-    for (int i = index; i < (state->pool_count - 1); i++) {
-        state->pool[i] = state->pool[i + 1];
-    }
-    state->pool_count--;
-    if (state->current_index == index) {
-        state->current_index = -1;
-    } else if (state->current_index > index) {
-        state->current_index--;
-    }
-    if (state->pool_count > 0) {
-        attract_shuffle_rebuild(state, state->current_index);
-    } else {
-        attract_shuffle_reset(state);
-    }
-}
-
-static void attract_add_rom_path(screensaver_attract_state_t *state, const char *path) {
-    if (!state || !path || path[0] == '\0') {
-        return;
-    }
-
-    if (state->pool_count >= state->pool_capacity) {
-        int next_capacity = state->pool_capacity > 0 ? (state->pool_capacity * 2) : 256;
-        char **next = realloc(state->pool, (size_t)next_capacity * sizeof(char *));
-        if (!next) {
-            return;
-        }
-        state->pool = next;
-        state->pool_capacity = next_capacity;
-    }
-
-    state->pool[state->pool_count] = strdup(path);
-    if (!state->pool[state->pool_count]) {
-        return;
-    }
-    state->pool_count++;
-    state->scanned_game_count++;
-    state->pool_finalized = false;
-}
-
-static void attract_begin_scan(menu_t *menu, screensaver_attract_state_t *state) {
-    if (!menu || !state || state->scan_started) {
-        return;
-    }
-
-    bool pushed_any = false;
-    for (int i = 0; attract_library_roots[i] != NULL; i++) {
-        path_t *root = path_init(menu->storage_prefix, (char *)attract_library_roots[i]);
-        if (!root) {
-            continue;
-        }
-        if (directory_exists(path_get(root)) && attract_push_scan_dir(state, path_get(root))) {
-            pushed_any = true;
-        }
-        path_free(root);
-    }
-
-    if (!pushed_any) {
-        path_t *root = path_init(menu->storage_prefix, "/");
-        if (!root) {
-            return;
-        }
-        pushed_any = attract_push_scan_dir(state, path_get(root));
-        path_free(root);
-    }
-
-    state->scan_started = pushed_any;
-}
-
-static void attract_scan_one_dir(screensaver_attract_state_t *state) {
-    char *dir_string = attract_pop_scan_dir(state);
-    if (!dir_string) {
-        state->scan_complete = true;
-        return;
-    }
-
-    path_t *dir_path = path_create(dir_string);
-    free(dir_string);
-    if (!dir_path || !directory_exists(path_get(dir_path))) {
-        path_free(dir_path);
-        if (state->scan_stack_count <= 0) {
-            state->scan_complete = true;
-        }
-        return;
-    }
-
-    bool at_root = path_is_root(dir_path);
-    dir_t info;
-    int result = dir_findfirst(path_get(dir_path), &info);
-    while (result == 0) {
-        if (info.d_type == DT_DIR) {
-            if (!attract_should_skip_dir(info.d_name)) {
-                path_t *child = path_clone_push(dir_path, info.d_name);
-                if (child) {
-                    attract_push_scan_dir(state, path_get(child));
-                    path_free(child);
-                }
-            }
-        } else if (file_has_extensions(info.d_name, attract_rom_extensions)) {
-            if (!(at_root && attract_should_skip_root_file(info.d_name))) {
-                path_t *candidate = path_clone_push(dir_path, info.d_name);
-                if (candidate) {
-                    attract_add_rom_path(state, path_get(candidate));
-                    path_free(candidate);
-                }
-            }
-        }
-        result = dir_findnext(path_get(dir_path), &info);
-    }
-
-    path_free(dir_path);
-    if (state->scan_stack_count <= 0) {
-        state->scan_complete = true;
-    }
-}
-
-/** Escaped copy for the text renderer, which asserts on a stray $ or ^. */
-static char *attract_text(const char *text) {
-    char *escaped = ui_components_text_escape(text);
-    return escaped ? escaped : strdup(text);
-}
-
-/** Prepare the texts of the featured game once, laying them out takes several milliseconds. */
-static void attract_build_texts(screensaver_attract_state_t *state) {
-    char players[32];
-    attract_format_players(&state->current_rom_info, players, sizeof(players));
-    char meta_summary[192];
-    meta_summary[0] = '\0';
-    if (state->current_rom_info.metadata.release_year >= 0) {
-        snprintf(meta_summary + strlen(meta_summary), sizeof(meta_summary) - strlen(meta_summary), "%d", (int)state->current_rom_info.metadata.release_year);
-    }
-    if (state->current_rom_info.metadata.genre[0] != '\0') {
-        snprintf(
-            meta_summary + strlen(meta_summary),
-            sizeof(meta_summary) - strlen(meta_summary),
-            "%s%s",
-            meta_summary[0] != '\0' ? "  ·  " : "",
-            state->current_rom_info.metadata.genre
-        );
-    }
-    if (players[0] != '\0') {
-        snprintf(
-            meta_summary + strlen(meta_summary),
-            sizeof(meta_summary) - strlen(meta_summary),
-            "%s%s",
-            meta_summary[0] != '\0' ? "  ·  " : "",
-            players
-        );
-    }
-    state->title = attract_text(attract_display_name(state));
-    state->publisher = attract_text(attract_publisher(state));
-    state->summary = attract_text(meta_summary);
-
-    char *description = attract_text(attract_description(state));
-    if (!description) {
-        return;
-    }
-    rdpq_paragraph_builder_begin(
-        &(rdpq_textparms_t) {
-            .width = ATTRACT_DESCRIPTION_WIDTH,
-            .height = 10000,
-            .wrap = WRAP_WORD,
-            .line_spacing = TEXT_LINE_SPACING_ADJUST - 1,
-        },
-        FNT_DEFAULT,
-        NULL
-    );
-    rdpq_paragraph_builder_style(STL_DEFAULT);
-    attract_paragraph_add_text("Description:\n");
-    attract_paragraph_add_text(description);
-    state->description = rdpq_paragraph_builder_end();
-    free(description);
-}
-
-static void attract_clear_feature(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
-    }
-    if (state->boxart) {
-        ui_components_boxart_free(state->boxart);
-        state->boxart = NULL;
-    }
-    free(state->title);
-    free(state->publisher);
-    free(state->summary);
-    state->title = state->publisher = state->summary = NULL;
-    if (state->description) {
-        rdpq_paragraph_free(state->description);
-        state->description = NULL;
-    }
-    memset(&state->current_rom_info, 0, sizeof(state->current_rom_info));
-    state->current_index = -1;
-    state->featured_time_s = 0.0f;
-}
-
-static void attract_draw_boxart(const screensaver_attract_state_t *state) {
-    int fallback_x = BOXART_X - 8;
-    int fallback_y = BOXART_Y - 6;
-    int fallback_w = BOXART_WIDTH + 16;
-    int fallback_h = BOXART_HEIGHT + 12;
-
-    if (state && state->boxart && state->boxart->image) {
-        ui_components_box_draw(
-            BOXART_X - 6,
-            BOXART_Y - 6,
-            BOXART_X + BOXART_WIDTH + 6,
-            BOXART_Y + BOXART_HEIGHT + 6,
-            RGBA32(0x04, 0x08, 0x0E, 0x88)
-        );
-        ui_components_boxart_draw(state->boxart);
-        return;
-    }
-
-    ui_components_box_draw(
-        fallback_x,
-        fallback_y,
-        fallback_x + fallback_w,
-        fallback_y + fallback_h,
-        RGBA32(0x10, 0x16, 0x22, 0xB0)
-    );
-}
-
-static void attract_ensure_prompt_icon(screensaver_attract_state_t *state) {
-    if (!state || state->prompt_icon || state->prompt_icon_attempted) {
-        return;
-    }
-    state->prompt_icon_attempted = true;
-    for (int i = 0; attract_prompt_icon_paths[i] != NULL; i++) {
-        if (!file_exists((char *)attract_prompt_icon_paths[i])) {
-            continue;
-        }
-        sprite_t *image = sprite_load(attract_prompt_icon_paths[i]);
-        if (image != NULL) {
-            state->prompt_icon = image;
-            return;
-        }
-    }
-}
-
-static bool attract_load_feature(menu_t *menu, screensaver_attract_state_t *state, int index) {
-    if (!menu || !state || index < 0 || index >= state->pool_count) {
-        return false;
-    }
-
-    path_t *rom_path = path_create(state->pool[index]);
-    if (!rom_path) {
-        attract_remove_pool_entry(state, index);
-        return false;
-    }
-
-    rom_info_t rom_info = {0};
-    rom_load_options_t options = {
-        .include_config = false,
-        .include_long_description = true,
-    };
-    rom_err_t err = rom_config_load_ex(rom_path, &rom_info, &options);
-    path_free(rom_path);
-    if (err != ROM_OK) {
-        attract_remove_pool_entry(state, index);
-        return false;
-    }
-    if (attract_is_low_signal_feature(&rom_info)) {
-        attract_remove_pool_entry(state, index);
-        return false;
-    }
-
-    component_boxart_t *boxart = ui_components_boxart_init(
-        menu->storage_prefix,
-        rom_info.check_code,
-        rom_info.game_code,
-        rom_info.title,
-        IMAGE_BOXART_FRONT
-    );
-
-    attract_clear_feature(state);
-    state->current_rom_info = rom_info;
-    state->current_index = index;
-    state->boxart = boxart;
-    attract_build_texts(state);
-    return true;
-}
-
-static void attract_pick_next_feature(menu_t *menu, screensaver_attract_state_t *state) {
-    if (!menu || !state || state->pool_count <= 0) {
-        attract_clear_feature(state);
-        return;
-    }
-
-    if (!state->shuffle_order || state->current_shuffle_pos < 0 || state->current_shuffle_pos >= state->pool_count) {
-        if (!attract_shuffle_rebuild(state, state->current_index)) {
-            attract_clear_feature(state);
-            return;
-        }
-    }
-
-    int start_pos = state->current_shuffle_pos;
-    if (state->pool_count > 1 && state->current_index >= 0) {
-        start_pos = (start_pos + 1) % state->pool_count;
-    }
-
-    // Every failed attempt reads the card, so the next frames continue the search.
-    int attempts = 0;
-    int pos = start_pos;
-    while (attempts < SCREENSAVER_ATTRACT_LOAD_ATTEMPTS && attempts < state->pool_count) {
-        int pool_before = state->pool_count;
-        int index = state->shuffle_order[pos];
-        if (attract_load_feature(menu, state, index)) {
-            state->current_shuffle_pos = pos;
-            return;
-        }
-        if (state->pool_count < pool_before) {
-            // Pool shrank and shuffle was rebuilt; restart from position 0
-            pos = 0;
-            attempts++;
-            continue;
-        }
-        pos = (pos + 1) % state->pool_count;
-        attempts++;
-    }
-}
-
-bool screensaver_attract_cycle_current(menu_t *menu, screensaver_attract_state_t *state, int direction) {
-    (void)direction;
-    if (!menu || !state || state->pool_count <= 0) {
-        return false;
-    }
-
-    if (state->current_index < 0) {
-        if (state->scan_complete) {
-            attract_pick_next_feature(menu, state);
-            return state->current_index >= 0;
-        }
-        return false;
-    }
-
-    if (!state->shuffle_order || state->current_shuffle_pos < 0 || state->current_shuffle_pos >= state->pool_count) {
-        if (!attract_shuffle_rebuild(state, state->current_index)) {
-            return false;
-        }
-    }
-
-    int start_pos = (int)(attract_rng_next(state) % (uint32_t)state->pool_count);
-    int attempts = 0;
-    for (int offset = 0; offset < state->pool_count && attempts < SCREENSAVER_ATTRACT_LOAD_ATTEMPTS; offset++) {
-        int pos = (start_pos + offset) % state->pool_count;
-        int index = state->shuffle_order[pos];
-        if (index == state->current_index) {
-            continue;
-        }
-        attempts++;
-        if (attract_load_feature(menu, state, index)) {
-            state->current_shuffle_pos = pos;
+static bool was_recent(const char *path) {
+    uint64_t key = path_make_key(path);
+    for (int i = 0; i < RECENT_GAMES; i++) {
+        if (recent[i] == key) {
             return true;
         }
-        if (state->pool_count <= 0) {
-            break;
+    }
+    return false;
+}
+
+static void load_library_game(menu_t *menu, const library_game_t *info) {
+    game.path = path_init(menu->storage_prefix, "/");
+    path_push(game.path, library_index_text(info->path));
+    game.is_disk = info->is_disk;
+    game.check_code = info->check_code;
+    make_text(library_index_text(info->title), library_index_text(info->hook), info->year, library_index_text(info->genres),
+        info->players_min, info->players_max);
+    game.cover = cover_pack_load(library_index_text(info->path));
+    if (!game.cover && !info->is_disk) {
+        game.boxart = ui_components_boxart_init(menu->storage_prefix, info->check_code, info->game_code, NULL, IMAGE_BOXART_FRONT);
+    }
+}
+
+static bool pick_from_library(menu_t *menu) {
+    int total = 0;
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *info = library_index_get(i);
+        total += info->best == i ? info->suggest : 0;
+    }
+    for (int attempt = 0; total > 0 && attempt < PICK_ATTEMPTS; attempt++) {
+        int position = random_int(total);
+        int i = -1;
+        const library_game_t *info;
+        do {
+            info = library_index_get(++i);
+            position -= info->best == i ? info->suggest : 0;
+        } while (position >= 0);
+        if (!was_recent(library_index_text(info->path))) {
+            load_library_game(menu, info);
+            return true;
         }
     }
-
-    return state->current_index >= 0;
+    return false;
 }
 
-void screensaver_attract_init_state(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
+/** Without the library file only the favorites and the games that were played are known. */
+static bool pick_from_history(menu_t *menu) {
+    int count = FAVORITES_COUNT + menu->playtime.count;
+    int start = random_int(count);
+    int reads = 0;
+    for (int i = 0; i < count && reads < PICK_ATTEMPTS; i++) {
+        int entry = (start + i) % count;
+        const char *found = NULL;
+        if (entry >= FAVORITES_COUNT) {
+            found = menu->playtime.entries[entry - FAVORITES_COUNT].path;
+        } else if (menu->bookkeeping.favorite_items[entry].bookkeeping_type == BOOKKEEPING_TYPE_ROM) {
+            found = path_get(menu->bookkeeping.favorite_items[entry].primary_path);
+        }
+        if (!found || !found[0] || was_recent(found)) {
+            continue;
+        }
+        reads++;
+        rom_info_t info;
+        rom_load_options_t options = { .include_config = false, .include_long_description = false };
+        path_t *path = path_create(found);
+        if (rom_config_load_ex(path, &info, &options) != ROM_OK) {
+            path_free(path);
+            continue;
+        }
+        game.path = path;
+        game.check_code = info.check_code;
+        make_text(info.metadata.name[0] ? info.metadata.name : info.title, info.metadata.short_desc, info.metadata.release_year,
+            info.metadata.genre, info.metadata.players_min, info.metadata.players_max);
+        game.boxart = ui_components_boxart_init(menu->storage_prefix, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
+        return true;
     }
-    memset(state, 0, sizeof(*state));
-    state->rng = 0xA57A47C3u;
-    state->current_index = -1;
-    state->current_shuffle_pos = -1;
+    return false;
 }
 
-void screensaver_attract_reset(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
+static bool pick_game(menu_t *menu) {
+    float side = game.side;
+    free_game();
+    bool found = library_index_count() > 0 ? pick_from_library(menu) : pick_from_history(menu);
+    if (!found) {
+        // All were shown, start over.
+        memset(recent, 0, sizeof(recent));
+        found = library_index_count() > 0 ? pick_from_library(menu) : pick_from_history(menu);
     }
-    attract_clear_feature(state);
+    if (found) {
+        recent[recent_next] = path_make_key(path_get(game.path));
+        recent_next = (recent_next + 1) % RECENT_GAMES;
+    }
+    game.side = side > 0.0f ? -1.0f : 1.0f;
+    game.color = RGBA32(0x50, 0x58, 0x68, 0xFF);
+    return found;
 }
 
-void screensaver_attract_deinit(screensaver_attract_state_t *state) {
-    if (!state) {
-        return;
-    }
-    attract_clear_feature(state);
-    for (int i = 0; i < state->pool_count; i++) {
-        free(state->pool[i]);
-    }
-    free(state->pool);
-    state->pool = NULL;
-    state->pool_count = 0;
-    state->pool_capacity = 0;
-    attract_finalize_work_reset(state);
-    attract_shuffle_reset(state);
-    for (int i = 0; i < state->scan_stack_count; i++) {
-        free(state->scan_stack[i]);
-    }
-    free(state->scan_stack);
-    state->scan_stack = NULL;
-    state->scan_stack_count = 0;
-    state->scan_stack_capacity = 0;
-    state->scan_started = false;
-    state->scan_complete = false;
-    state->pool_finalized = false;
-    state->scanned_game_count = 0;
-    if (state->prompt_icon) {
-        sprite_free(state->prompt_icon);
-        state->prompt_icon = NULL;
-    }
-    state->prompt_icon_attempted = false;
+static const surface_t *get_cover(void) {
+    return game.cover ? game.cover : game.boxart ? game.boxart->image : NULL;
 }
 
-void screensaver_attract_activate(menu_t *menu, screensaver_attract_state_t *state) {
-    if (!menu || !state) {
-        return;
+/** The sides of the box have the average color of the edge of the cover. */
+static color_t get_edge_color(const surface_t *cover) {
+    int red = 0, green = 0, blue = 0, count = 0;
+    for (int y = 0; y < cover->height; y++) {
+        const uint16_t *row = (const uint16_t *)((const uint8_t *)cover->buffer + (y * cover->stride));
+        for (int x = 0; x < cover->width; x += y < 4 || y >= cover->height - 4 ? 1 : cover->width - 1) {
+            color_t pixel = color_from_packed16(row[x]);
+            red += pixel.r;
+            green += pixel.g;
+            blue += pixel.b;
+            count++;
+        }
     }
-    state->rng ^= (uint32_t)get_ticks_us();
-    attract_rng_next(state);
-    attract_ensure_prompt_icon(state);
-    if (!state->scan_started) {
-        attract_begin_scan(menu, state);
-    }
-    if (state->scan_complete && !state->pool_finalized) {
-        attract_finalize_step(state, SCREENSAVER_ATTRACT_FINALIZE_BUDGET);
-    }
-    if (state->scan_complete && state->pool_finalized && state->pool_count > 0) {
-        attract_pick_next_feature(menu, state);
-    }
+    return RGBA32(red / count, green / count, blue / count, 0xFF);
 }
 
-void screensaver_attract_step(menu_t *menu, screensaver_attract_state_t *state, float dt) {
-    if (!menu || !state) {
-        return;
-    }
+/* Drawing */
 
-    if (!state->scan_started) {
-        attract_begin_scan(menu, state);
-    }
+static float smooth(float value) {
+    value = fminf(1.0f, fmaxf(0.0f, value));
+    return value * value * (3.0f - (2.0f * value));
+}
 
-    if (!state->scan_complete) {
-        for (int i = 0; i < SCREENSAVER_ATTRACT_SCAN_DIRS_FRAME; i++) {
-            if (state->scan_complete) {
-                break;
+static void draw_stars(float dt) {
+    static const uint8_t brightness[] = { 0x38, 0x68, 0xA0, 0xE0 };
+    rdpq_set_mode_fill(RGBA32(0, 0, 0, 0xFF));
+    for (int level = 0; level < (int)(sizeof(brightness)); level++) {
+        rdpq_set_fill_color(RGBA32(brightness[level], brightness[level], brightness[level], 0xFF));
+        for (int i = level; i < STARS; i += sizeof(brightness)) {
+            vec3_t *star = &stars[i];
+            star->z -= dt * STAR_SPEED;
+            float x = 320.0f + (star->x * 320.0f / star->z), y = HORIZON_Y + (star->y * 320.0f / star->z);
+            if (star->z < 0.15f || x < 0.0f || x >= 637.0f || y < 0.0f || y >= 477.0f) {
+                *star = (vec3_t){ random_float(-1.0f, 1.0f), random_float(-1.0f, 1.0f), 1.0f };
+                continue;
             }
-            attract_scan_one_dir(state);
+            int size = star->z < 0.4f ? 3 : 2;
+            rdpq_fill_rectangle((int)x, (int)y, (int)x + size, (int)y + size);
         }
-    }
-    if (state->scan_complete && !state->pool_finalized) {
-        attract_finalize_step(state, SCREENSAVER_ATTRACT_FINALIZE_BUDGET);
-    }
-
-    if (state->current_index < 0) {
-        if (state->scan_complete && state->pool_finalized && state->pool_count > 0) {
-            attract_pick_next_feature(menu, state);
-        }
-        return;
-    }
-
-    state->featured_time_s += dt;
-    if (state->featured_time_s >= SCREENSAVER_ATTRACT_ROTATE_SECONDS) {
-        attract_pick_next_feature(menu, state);
     }
 }
 
-bool screensaver_attract_open_current(menu_t *menu, screensaver_attract_state_t *state) {
-    if (!menu || !state || state->current_index < 0 || state->current_index >= state->pool_count) {
-        return false;
+/** Where the box is, seen from the camera. */
+typedef struct {
+    float cos, sin;         // Of the turn
+    vec3_t position;
+    bool mirrored;          // The reflection in the floor
+    float floor;
+} placement_t;
+
+static vec3_t place_direction(const placement_t *at, vec3_t v) {
+    return (vec3_t){ (v.x * at->cos) + (v.z * at->sin), at->mirrored ? -v.y : v.y, (v.z * at->cos) - (v.x * at->sin) };
+}
+
+static vec3_t place(const placement_t *at, vec3_t point) {
+    vec3_t p = place_direction(at, point);
+    p.x += at->position.x;
+    p.y += at->mirrored ? (2.0f * at->floor) - at->position.y : at->position.y;
+    p.z += at->position.z;
+    return p;
+}
+
+static vertex_t make_vertex(const placement_t *at, vec3_t point, vec3_t normal, float s, float t) {
+    vec3_t p = place(at, point);
+    float light = 0.35f + (0.65f * fmaxf(0.0f, (normal.x * -0.3f) + (normal.y * -0.45f) + (normal.z * -0.84f)));
+    float shine = 0.0f;
+    if (at->mirrored) {
+        light *= 0.4f * fmaxf(0.0f, 1.0f - ((p.y - at->floor) * 2.6f));
+    } else {
+        // The light is at the camera, a bit up and to the left. Flat faces shine where they mirror it.
+        vec3_t half = { p.x + 0.9f, p.y + 0.9f, p.z };
+        float facing = -((half.x * normal.x) + (half.y * normal.y) + (half.z * normal.z))
+            / sqrtf((half.x * half.x) + (half.y * half.y) + (half.z * half.z));
+        facing *= facing;
+        facing *= facing;
+        facing *= facing;
+        facing *= facing;
+        shine = 0.55f * fmaxf(0.0f, facing * facing);
+    }
+    float inv_w = 1.0f / p.z;
+    return (vertex_t){
+        .x = 320.0f + (p.x * inv_w * CAMERA_ZOOM), .y = HORIZON_Y + (p.y * inv_w * CAMERA_ZOOM),
+        .r = light, .g = light, .b = light, .a = shine, .s = s, .t = t, .inv_w = inv_w,
+    };
+}
+
+/** Draw a rectangle of the box. A picture that is too large for the texture memory takes several steps. */
+static void draw_face(const placement_t *at, vec3_t corner, vec3_t right, vec3_t down, vec3_t normal, const surface_t *picture) {
+    vec3_t middle = place(at, (vec3_t){
+        corner.x + ((right.x + down.x) / 2), corner.y + ((right.y + down.y) / 2), corner.z + ((right.z + down.z) / 2),
+    });
+    normal = place_direction(at, normal);
+    if ((normal.x * middle.x) + (normal.y * middle.y) + (normal.z * middle.z) >= 0.0f) {
+        return;
     }
 
-    if (menu->load.rom_path) {
-        path_free(menu->load.rom_path);
+    int width = picture ? picture->width : CELL_WIDTH, height = picture ? picture->height : CELL_HEIGHT;
+    int columns = MIN(CELLS_MAX, (width + CELL_WIDTH - 1) / CELL_WIDTH), rows = (height + CELL_HEIGHT - 1) / CELL_HEIGHT;
+    vertex_t lines[2][CELLS_MAX + 1];
+    for (int row = 0; row <= rows; row++) {
+        vertex_t *above = lines[!(row & 1)], *line = lines[row & 1];
+        int t = MIN(height, row * CELL_HEIGHT);
+        float y = (float)t / height;
+        for (int column = 0; column <= columns; column++) {
+            int s = MIN(width, column * CELL_WIDTH);
+            float x = (float)s / width;
+            line[column] = make_vertex(at, (vec3_t){
+                corner.x + (right.x * x) + (down.x * y), corner.y + (right.y * x) + (down.y * y), corner.z + (right.z * x) + (down.z * y),
+            }, normal, s, t);
+        }
+        for (int column = 0; row > 0 && column < columns; column++) {
+            if (picture) {
+                rdpq_tex_upload_sub(TILE0, picture, NULL, above[column].s, above[column].t,
+                    MIN(width, line[column + 1].s + 1), MIN(height, line[column].t + 1));
+            }
+            const rdpq_trifmt_t *format = picture ? &TRIFMT_SHADE_TEX : &TRIFMT_SHADE;
+            rdpq_triangle(format, &above[column].x, &line[column].x, &above[column + 1].x);
+            rdpq_triangle(format, &above[column + 1].x, &line[column].x, &line[column + 1].x);
+        }
     }
-    menu->load.rom_path = path_create(state->pool[state->current_index]);
-    if (!menu->load.rom_path) {
+}
+
+static void set_mode(bool textured) {
+    rdpq_set_mode_standard();
+    if (textured) {
+        rdpq_mode_combiner(RDPQ_COMBINER2((TEX0, 0, SHADE, 0), (0, 0, 0, 1), (ENV, COMBINED, SHADE_ALPHA, COMBINED), (0, 0, 0, 1)));
+    } else {
+        rdpq_mode_combiner(RDPQ_COMBINER2((PRIM, 0, SHADE, 0), (0, 0, 0, 1), (ENV, COMBINED, SHADE_ALPHA, COMBINED), (0, 0, 0, 1)));
+    }
+    rdpq_mode_filter(FILTER_BILINEAR);
+    rdpq_mode_dithering(DITHER_SQUARE_SQUARE);
+    rdpq_mode_persp(textured);
+    rdpq_set_env_color(RGBA32(0xFF, 0xFF, 0xFF, 0xFF));
+}
+
+static void draw_box(const placement_t *at, float width, float height, const surface_t *cover) {
+    float x = width / 2, y = height / 2, z = BOX_DEPTH / 2;
+    vec3_t across = { width, 0, 0 }, back_across = { -width, 0, 0 }, down = { 0, height, 0 }, deep = { 0, 0, BOX_DEPTH };
+    surface_t clip;
+    uint16_t *palette;
+    bool has_clip = clip_player_get_picture(&clip, &palette);
+
+    set_mode(false);
+    rdpq_set_prim_color(game.color);
+    draw_face(at, (vec3_t){ -x, -y, -z }, deep, down, (vec3_t){ -1, 0, 0 }, NULL);
+    draw_face(at, (vec3_t){ x, -y, -z }, deep, down, (vec3_t){ 1, 0, 0 }, NULL);
+    draw_face(at, (vec3_t){ -x, -y, -z }, across, deep, (vec3_t){ 0, -1, 0 }, NULL);
+    draw_face(at, (vec3_t){ -x, y, -z }, across, deep, (vec3_t){ 0, 1, 0 }, NULL);
+    draw_face(at, (vec3_t){ x, -y, z }, back_across, down, (vec3_t){ 0, 0, 1 }, NULL);
+    if (!cover) {
+        draw_face(at, (vec3_t){ -x, -y, -z }, across, down, (vec3_t){ 0, 0, -1 }, NULL);
+    }
+
+    set_mode(true);
+    if (cover) {
+        draw_face(at, (vec3_t){ -x, -y, -z }, across, down, (vec3_t){ 0, 0, -1 }, cover);
+        if (!has_clip) {
+            draw_face(at, (vec3_t){ x, -y, z }, back_across, down, (vec3_t){ 0, 0, 1 }, cover);
+        }
+    }
+    if (has_clip) {
+        float scale = 0.94f * fminf(width / clip.width, height / clip.height);
+        float w = clip.width * scale, h = clip.height * scale;
+        rdpq_mode_tlut(TLUT_RGBA16);
+        rdpq_tex_upload_tlut(palette, 0, 256);
+        draw_face(at, (vec3_t){ w / 2, h / -2, z }, (vec3_t){ -w, 0, 0 }, (vec3_t){ 0, h, 0 }, (vec3_t){ 0, 0, 1 }, &clip);
+    }
+}
+
+static void draw_game(void) {
+    const surface_t *cover = get_cover();
+    if (cover && !game.color_known) {
+        cover_pack_wait(cover);
+        game.color = get_edge_color(cover);
+        game.color_known = true;
+    }
+    float width = cover ? cover->width / PIXELS_PER_UNIT : 1.38f, height = cover ? cover->height / PIXELS_PER_UNIT : 0.97f;
+    float shrink = fminf(1.0f, fminf(1.38f / width, 1.06f / height));
+    width *= shrink;
+    height *= shrink;
+
+    float in = 1.0f - fminf(1.0f, game.time / FLY_SECONDS);
+    in = in * in * in;
+    float out = fminf(1.0f, game.leaving / FLY_SECONDS);
+    out = out * out * out;
+
+    float turned, back = 0.0f;
+    if (clip_player_is_open()) {
+        back = smooth((game.time - BACK_START) / TURN_SECONDS) - smooth((game.time - BACK_END) / TURN_SECONDS);
+        turned = smooth((game.time - BACK_START) / TURN_SECONDS) + smooth((game.time - BACK_END) / TURN_SECONDS);
+    } else {
+        turned = 2.0f * smooth((game.time - BACK_START) / (2.5f * TURN_SECONDS));
+    }
+    float yaw = ((float)M_PI * turned) + ((0.38f - (0.24f * back)) * fm_sinf(game.time * 0.8f)) + (game.side * 3.5f * (out - in));
+    placement_t at = {
+        .cos = fm_cosf(yaw), .sin = fm_sinf(yaw), .floor = (height / 2) + FLOOR_GAP,
+        .position = { game.side * 4.5f * (in - out), 0.02f * fm_sinf(game.time * 1.7f), CAMERA_DISTANCE + (3.0f * (in + out)) },
+    };
+    at.mirrored = true;
+    draw_box(&at, width, height, cover);
+    at.mirrored = false;
+    draw_box(&at, width, height, cover);
+}
+
+/** How much of the text can be seen, 0 to 1. */
+static float get_text_shown(void) {
+    return smooth((game.time - TEXT_START) / TEXT_SECONDS) * (1.0f - smooth(game.leaving / TEXT_SECONDS));
+}
+
+static void draw_text(void) {
+    float shown = get_text_shown();
+    if (shown <= 0.0f) {
+        return;
+    }
+    // It opens from the middle.
+    int half = (DISPLAY_WIDTH / 2) * shown;
+    rdpq_set_scissor((DISPLAY_WIDTH / 2) - half, 0, (DISPLAY_WIDTH / 2) + half, DISPLAY_HEIGHT);
+    rdpq_paragraph_render(game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
+    rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    if (button && shown == 1.0f) {
+        rdpq_set_mode_standard();
+        rdpq_mode_combiner(RDPQ_COMBINER_TEX);
+        rdpq_mode_alphacompare(1);
+        rdpq_sprite_blit(button, VISIBLE_AREA_X1 - 76, VISIBLE_AREA_Y0 + 4, NULL);
+        rdpq_text_print(NULL, FNT_DEFAULT, VISIBLE_AREA_X1 - 42, VISIBLE_AREA_Y0 + 23, "Open");
+    }
+}
+
+bool screensaver_attract_start(menu_t *menu) {
+    // Without the Expansion Pak there is no room for covers.
+    if (!is_memory_expanded()) {
         return false;
+    }
+    cover_pack_open(menu->storage_prefix);
+    if (!pick_game(menu)) {
+        return false;
+    }
+    button = sprite_load("rom:/attract_a_button.sprite");
+    for (int i = 0; i < STARS; i++) {
+        stars[i] = (vec3_t){ random_float(-1.0f, 1.0f), random_float(-1.0f, 1.0f), random_float(0.2f, 1.0f) };
+    }
+    return true;
+}
+
+void screensaver_attract_stop(void) {
+    free_game();
+    if (button) {
+        rspq_wait();
+        sprite_free(button);
+        button = NULL;
+    }
+}
+
+void screensaver_attract_next(void) {
+    game.wants_next = true;
+}
+
+void screensaver_attract_open(menu_t *menu) {
+    // The text tells which game it is.
+    if (!game.path || get_text_shown() <= 0.0f || file_is_missing(path_get(game.path))) {
+        return;
+    }
+    if (game.is_disk) {
+        path_free(menu->load.disk_path);
+        menu->load.disk_path = path_clone(game.path);
+        menu->next_mode = MENU_MODE_LOAD_DISK;
+    } else {
+        path_free(menu->load.rom_path);
+        menu->load.rom_path = path_clone(game.path);
+        menu->next_mode = MENU_MODE_LOAD_ROM;
     }
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
     menu->load.back_mode = menu->mode;
-    menu->next_mode = MENU_MODE_LOAD_ROM;
     sound_play_effect(SFX_ENTER);
-    return true;
 }
 
-void screensaver_attract_draw(menu_t *menu, surface_t *display, screensaver_attract_state_t *state) {
-    (void)display;
-
-    ui_components_background_draw();
-
-    if (!state || state->current_index < 0 || state->current_index >= state->pool_count) {
-        ui_components_box_draw(
-            VISIBLE_AREA_X0 + 12,
-            VISIBLE_AREA_Y0 + 18,
-            BOXART_X - 16,
-            LAYOUT_ACTIONS_SEPARATOR_Y - 18,
-            RGBA32(0x03, 0x07, 0x0D, 0xA8)
-        );
-        ui_components_box_draw(
-            VISIBLE_AREA_X0 + 12,
-            LAYOUT_ACTIONS_SEPARATOR_Y + 10,
-            VISIBLE_AREA_X1 - 12,
-            VISIBLE_AREA_Y1 - 10,
-            RGBA32(0x02, 0x04, 0x08, 0x98)
-        );
-        rdpq_text_print(
-            &(rdpq_textparms_t){
-                .style_id = STL_DEFAULT,
-                .width = BOXART_X - VISIBLE_AREA_X0 - 60,
-                .height = 80,
-                .wrap = WRAP_WORD,
-            },
-            FNT_DEFAULT,
-            VISIBLE_AREA_X0 + 28,
-            VISIBLE_AREA_Y0 + 38,
-            state->pool_finalized ? "Looking for a game to show..." : "Scanning your game library..."
-        );
-        rdpq_text_printf(
-            &(rdpq_textparms_t){
-                .style_id = STL_BLUE,
-                .width = BOXART_X - VISIBLE_AREA_X0 - 60,
-                .height = 80,
-                .wrap = WRAP_WORD,
-            },
-            FNT_DEFAULT,
-            VISIBLE_AREA_X0 + 28,
-            VISIBLE_AREA_Y0 + 82,
-            "%lu games indexed so far",
-            (unsigned long)state->scanned_game_count
-        );
-        rdpq_text_print(
-            STL_DEFAULT,
-            FNT_DEFAULT,
-            VISIBLE_AREA_X0 + 28,
-            LAYOUT_ACTIONS_SEPARATOR_Y + 30,
-            "Give it a moment on the first run."
-        );
-        return;
+void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt) {
+    game.time += dt;
+    if (game.wants_next || game.time >= GAME_SECONDS - FLY_SECONDS) {
+        game.leaving += dt;
+    }
+    if (game.path ? game.leaving >= FLY_SECONDS : game.time >= RETRY_SECONDS) {
+        pick_game(menu);
+    }
+    if (game.path && !game.clip_opened && game.leaving == 0.0f && game.time >= CLIP_OPEN) {
+        game.clip_opened = true;
+        clip_player_open(menu->storage_prefix, game.check_code);
     }
 
-    ui_components_box_draw(
-        VISIBLE_AREA_X0 + 12,
-        VISIBLE_AREA_Y0 + 18,
-        BOXART_X - 16,
-        LAYOUT_ACTIONS_SEPARATOR_Y - 18,
-        RGBA32(0x03, 0x07, 0x0D, 0xA8)
-    );
-    ui_components_box_draw(
-        VISIBLE_AREA_X0 + 12,
-        LAYOUT_ACTIONS_SEPARATOR_Y + 10,
-        VISIBLE_AREA_X1 - 12,
-        VISIBLE_AREA_Y1 - 10,
-        RGBA32(0x02, 0x04, 0x08, 0x98)
-    );
-    rdpq_text_print(
-        &(rdpq_textparms_t){
-            .style_id = STL_DEFAULT,
-            .width = BOXART_X - VISIBLE_AREA_X0 - 60,
-            .height = 40,
-            .wrap = WRAP_WORD,
-        },
-        FNT_DEFAULT,
-        VISIBLE_AREA_X0 + 28,
-        VISIBLE_AREA_Y0 + 36,
-        state->title ? state->title : ""
-    );
-    rdpq_text_printf(
-        &(rdpq_textparms_t){
-            .style_id = STL_BLUE,
-            .width = BOXART_X - VISIBLE_AREA_X0 - 60,
-            .height = 20,
-            .wrap = WRAP_WORD,
-        },
-        FNT_DEFAULT,
-        VISIBLE_AREA_X0 + 28,
-        VISIBLE_AREA_Y0 + 84,
-        "Publisher: %s",
-        state->publisher ? state->publisher : ""
-    );
-
-    if (state->summary && state->summary[0] != '\0') {
-        rdpq_text_print(
-            &(rdpq_textparms_t){
-                .style_id = STL_GRAY,
-                .width = BOXART_X - VISIBLE_AREA_X0 - 60,
-                .height = 18,
-                .wrap = WRAP_WORD,
-            },
-            FNT_DEFAULT,
-            VISIBLE_AREA_X0 + 28,
-            VISIBLE_AREA_Y0 + 104,
-            state->summary
-        );
+    rdpq_attach_clear(display, NULL);
+    draw_stars(dt);
+    if (game.path) {
+        draw_game();
+        draw_text();
     }
-
-    char play_line[80];
-    playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, state->pool[state->current_index]);
-    attract_format_last_played(play_line, sizeof(play_line), playtime ? playtime->last_played : 0);
-    rdpq_text_print(
-        &(rdpq_textparms_t){
-            .style_id = playtime && playtime->last_played > 0 ? STL_GRAY : STL_YELLOW,
-            .width = BOXART_X - VISIBLE_AREA_X0 - 60,
-            .height = 18,
-            .wrap = WRAP_WORD,
-        },
-        FNT_DEFAULT,
-        VISIBLE_AREA_X0 + 28,
-        VISIBLE_AREA_Y0 + 124,
-        play_line
-    );
-
-    int base_x = VISIBLE_AREA_X0 + 28;
-    int base_y = VISIBLE_AREA_Y0 + 150;
-
-    int clip_y0 = base_y;
-    int clip_y1 = LAYOUT_ACTIONS_SEPARATOR_Y - TEXT_MARGIN_VERTICAL;
-
-    rdpq_paragraph_t *layout = state->description;
-    if (layout) {
-        rdpq_set_scissor(base_x, clip_y0, base_x + ATTRACT_DESCRIPTION_WIDTH, clip_y1);
-        int visible_height = clip_y1 - clip_y0;
-        float total_height = layout->bbox.y1 - layout->bbox.y0;
-        float scrollable_height = total_height - (float)visible_height;
-        float scroll_offset = attract_description_scroll_offset(state->featured_time_s, scrollable_height);
-        rdpq_paragraph_render(layout, base_x, base_y - layout->bbox.y0 - scroll_offset);
-        rdpq_set_scissor(0, 0, display_get_width(), display_get_height());
-    }
-
-    int icon_x = VISIBLE_AREA_X0 + 22;
-    int icon_y = LAYOUT_ACTIONS_SEPARATOR_Y + 20;
-    rdpq_text_print(
-        &(rdpq_textparms_t){
-            .style_id = STL_DEFAULT,
-            .width = 240,
-            .height = 28,
-            .valign = VALIGN_CENTER,
-        },
-        FNT_DEFAULT,
-        icon_x + 38,
-        icon_y,
-        "Open Game"
-    );
-    rdpq_text_print(
-        &(rdpq_textparms_t){
-            .style_id = STL_YELLOW,
-            .width = 320,
-            .height = 18,
-        },
-        FNT_DEFAULT,
-        icon_x + 38,
-        icon_y + 19,
-        "Any other input exits"
-    );
-    if (state->prompt_icon) {
-        rdpq_mode_push();
-            rdpq_set_mode_standard();
-            rdpq_mode_combiner(RDPQ_COMBINER_TEX);
-            rdpq_mode_alphacompare(1);
-            rdpq_sprite_blit(state->prompt_icon, (float)icon_x, (float)icon_y, NULL);
-        rdpq_mode_pop();
-    } else {
-        ui_components_box_draw(
-            icon_x,
-            icon_y,
-            icon_x + 28,
-            icon_y + 28,
-            RGBA32(0x1E, 0x78, 0xD7, 0xE0)
-        );
-        rdpq_text_print(
-            &(rdpq_textparms_t){
-                .style_id = STL_DEFAULT,
-                .width = 18,
-                .height = 18,
-                .align = ALIGN_CENTER,
-                .valign = VALIGN_TOP,
-            },
-            FNT_DEFAULT,
-            icon_x + 5,
-            icon_y + 4,
-            "A"
-        );
-    }
-
-    attract_draw_boxart(state);
-
+    rdpq_detach_show();
+    clip_player_poll();
 }

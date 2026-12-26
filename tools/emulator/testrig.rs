@@ -56,6 +56,7 @@ pub struct Rig {
     read_sector_ns: u64,
     write_sector_ns: u64,
     spike_every: u64,
+    menu_back: bool,
     spike_us: u64,
     fail_every: u64,
     ops: u64,
@@ -185,6 +186,7 @@ impl Rig {
             read_sector_ns: env_u64("RIG_SD_READ_SECTOR_NS", 25000),
             write_sector_ns: env_u64("RIG_SD_WRITE_SECTOR_NS", 60000),
             spike_every: env_u64("RIG_SD_SPIKE_EVERY", 0),
+            menu_back: false,
             spike_us: env_u64("RIG_SD_SPIKE_US", 100000),
             fail_every: env_u64("RIG_SD_FAIL_EVERY", 0),
             ops: 0,
@@ -374,10 +376,7 @@ pub fn vi_field(device: &mut device::Device) {
             }
             Step::Draw(on) => unsafe { rig_skip_draw = !on as i32 },
             Step::Reset(menu) => {
-                if menu {
-                    let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
-                    device.cart.rom[..rom.len()].copy_from_slice(&rom);
-                }
+                rig.menu_back = menu;
                 device::events::create_event(device, device::events::EVENT_TYPE_NMI, rig.clock / 2);
                 device.cpu.cop0.regs[device::cop0::COP0_CAUSE_REG] |= device::cop0::COP0_CAUSE_IP4;
             }
@@ -396,6 +395,16 @@ pub fn vi_field(device: &mut device::Device) {
                 std::process::exit(0);
             }
         }
+    }
+}
+
+/// Only at the reset itself. Before it, the running program can still load a game over the menu.
+pub fn on_reset(device: &mut device::Device) {
+    let mut guard = RIG.lock().unwrap();
+    let Some(rig) = guard.as_mut() else { return };
+    if std::mem::take(&mut rig.menu_back) {
+        let rom = std::fs::read(rig.out.join("menu.n64")).unwrap();
+        device.cart.rom[..rom.len()].copy_from_slice(&rom);
     }
 }
 

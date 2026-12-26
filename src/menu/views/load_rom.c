@@ -26,6 +26,8 @@
 
 #include "../browser_grid.h"
 #include "../clip_player.h"
+#include "../game_viewer.h"
+#include "../launch_scene.h"
 #include "../native_image.h"
 #include "flashcart/rom_preload.h"
 
@@ -45,6 +47,7 @@
 #define CLIP_OPEN_TICKS     (10)    // Of the UI clock. The page comes first.
 
 static bool show_extra_info_message = false;
+static bool in_3d = false;           // Loading is shown as a cartridge and a slot
 static component_boxart_t *boxart;
 static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
 static char *rom_filename = NULL;
@@ -1416,6 +1419,10 @@ static void process (menu_t *menu) {
 
     if (menu->actions.enter) {
         menu->load_pending.rom_file = true;
+    } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
+        sound_play_effect(SFX_PICKUP);
+        clip_player_close();
+        game_viewer_open(menu, art_area);
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -1526,8 +1533,9 @@ static void draw (menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
             "Start: %s\n"
-            "R: Options\n",
-            disk_path ? "Play with 64DD disk" : "Cheats and mods"
+            "%sR: Options\n",
+            disk_path ? "Play with 64DD disk" : "Cheats and mods",
+            game_model_is_enabled(menu) ? "Z: Pick up | " : ""
         );
 
         if (has_other_image()) {
@@ -1597,13 +1605,26 @@ static void draw_loader_progress(float progress, const char *message) {
 }
 
 static void draw_progress (float progress) {
-    draw_loader_progress(progress, NULL);
+    if (in_3d) {
+        launch_scene_draw_progress(progress);
+    } else {
+        draw_loader_progress(progress, NULL);
+    }
+}
+
+static void draw_pak_progress (float progress, const char *message) {
+    if (in_3d) {
+        launch_scene_draw_waiting(message);
+    } else {
+        draw_loader_progress(progress, message);
+    }
 }
 
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
     cart_load_err_t err;
-    pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_loader_progress);
+    in_3d = launch_scene_start(menu, art_area);
+    pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));
         return;
@@ -1683,6 +1704,8 @@ static void close_page (void) {
 static void deinit (menu_t *menu) {
     clip_player_close();
     rom_preload_cancel();
+    game_viewer_close();
+    launch_scene_end();
     path_free(disk_path);
     disk_path = NULL;
     details_scroll = details_scroll_target = 0;
@@ -1923,6 +1946,7 @@ static void start_preload (menu_t *menu) {
 }
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
+    bool shown = false;
     uint32_t start = TICKS_READ();
     while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
         continue_page(menu);
@@ -1938,16 +1962,23 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
             scan_metadata_images(menu);
         }
     }
-    process(menu);
-    update_scroll();
-    clip_player_poll();
+    if (game_viewer_is_open()) {
+        game_viewer_display(menu, display);
+        shown = game_viewer_is_open();
+    } else {
+        process(menu);
+        update_scroll();
+        clip_player_poll();
+    }
 
     // Reads the card, so it has to happen before rdpq_attach().
     if (details_count == 0 && page_step == PAGE_DONE) {
         rebuild_details_layout(menu);
     }
 
-    draw(menu, display);
+    if (!shown) {
+        draw(menu, display);
+    }
 
     if (menu->load_pending.rom_file) {
         menu->load_pending.rom_file = false;

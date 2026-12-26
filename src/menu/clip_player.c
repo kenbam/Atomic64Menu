@@ -207,6 +207,21 @@ void clip_player_draw (int x, int y, int width, int height) {
     canvas_custom(picture.area, draw_picture, &picture, sizeof(picture));
 }
 
+bool clip_player_is_open (void) {
+    return file != NULL;
+}
+
+bool clip_player_get_picture (surface_t *picture, uint16_t **palette) {
+    if (!file || chunk < 0) {
+        return false;
+    }
+    int in_chunk = frame < 0 ? CHUNK_FRAMES - 1 : frame % CHUNK_FRAMES;
+    uint8_t *data = chunks[shown] + (in_chunk * FRAME_SIZE);
+    *palette = (uint16_t *)data;
+    *picture = surface_make_linear(data + PALETTE_SIZE, FMT_CI8, header.width, header.height);
+    return true;
+}
+
 void clip_player_close (void) {
     if (file) {
         async_file_cancel(&async);

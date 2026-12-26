@@ -6,6 +6,44 @@ built from latest commit on main branch.
 - For the 64Drive, use the `menu.bin` file in the root of your SD card.
 - For the ares emulator, use the `N64FlashcartMenu.n64` file.
 
+## Release Notes 2026-12
+
+- **Speed**
+	- The menu draws only what changed and runs at up to 60 fps, with a third frame buffer when there is an Expansion Pak.
+	- Folders, game pages, box art and playlists are read in small steps between frames, and kept for the way back.
+	- Games load faster: neighboring clusters are read together, and loading does not wait for the screen.
+
+- **Sound**
+	- Music keeps playing through slow SD access, and sound effects play right away.
+	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
+
+- **Finding games**
+	- New Discover tab: suggestions, similar games and collections from an index made on a PC (`tools/library`).
+	- The search covers all games and their titles. The grid works in every folder and takes its covers from one file.
+	- Games that were moved are found again, together with their history, favorites and playtime.
+
+- **Cheats, mods and 64DD**
+	- Cheats are chosen from a list and the game starts from there. The cheat engine is new and supports games with a 6101 CIC.
+	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
+	- 64DD disks start without pairing them with a game by hand.
+
+- **3D**
+	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. This can be turned off, and needs an Expansion Pak.
+	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
+
+- **Saves and Controller Paks**
+	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
+	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
+
+- **Fixes**
+	- Names with `$`, `^` or `%` no longer crash the menu, and neither do damaged zip files and images.
+	- The menu starts without an Expansion Pak again.
+	- A long list of smaller crashes and memory leaks, among them the screensaver that crashed after some minutes.
+
+- **For developers**
+	- libdragon `39d0d6096`, miniz 3.1.2, and fixes from newer libspng and minimp3.
+	- Emulator rig with scripted input (`tools/emulator`), tests on a console over USB, and more host tests.
+
 ## Release Notes 2026-04-03 - Tagged custom-2026.04.03
 
 This is the first release of the customized fork since upstream `0.3.1`.
