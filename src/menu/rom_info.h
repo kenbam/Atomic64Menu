@@ -285,6 +285,12 @@ rom_err_t rom_info_read_code(const char *path, char game_code_out[4], uint8_t *v
  */
 rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_options_t *options);
 
+/** @brief First part of rom_config_load_ex: the header, and what the database knows. Resets everything else. */
+rom_err_t rom_config_load_header(path_t *path, rom_info_t *rom_info);
+
+/** @brief Second part of rom_config_load_ex: the user's settings for this ROM. */
+void rom_config_load_settings(path_t *path, rom_info_t *rom_info);
+
 /**
  * @brief Build a stable ROM identity string from loaded ROM information.
  *

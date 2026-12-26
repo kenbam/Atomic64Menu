@@ -28,9 +28,9 @@
 #define HOMEBREW_DIRECTORY      "homebrew"
 #define NATIVE_SIDECAR          ".nimg"
 
-#define IMAGE_CACHE_SIZE        (16)
+#define IMAGE_CACHE_SIZE        (8)
 #define DIRECTORY_CACHE_SIZE    (32)
-#define LOAD_QUEUE_SIZE         (32)
+#define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
 /** An image shared by the cache and the components. `surface` must stay first. */
 typedef struct {

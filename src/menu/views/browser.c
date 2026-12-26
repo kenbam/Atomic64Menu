@@ -26,8 +26,10 @@
 #include "../browser_search.h"
 #include "../menu_paths.h"
 #include "../sound.h"
+#include "../ui_clock.h"
 
 #define BROWSER_MAX_ENTRIES 16384
+#define PREPARE_PAGE_TICKS  3       // Of the UI clock, that a game has to stay selected
 
 static const char *archive_extensions[] = { "zip", NULL };
 static const char *cheat_extensions[] = {"cht", "cheats", "datel", "gameshark", NULL};
@@ -2251,6 +2253,7 @@ static const char *format_clock_12h(time_t now, char *buffer, size_t buffer_len)
 
 static bool reload_directory (menu_t *menu) {
     browser_history_clear();
+    view_load_rom_forget(menu);
 
     if (menu->browser.playlist || menu->browser.archive) {
         // The path is a file here, listing it as a folder fails.
@@ -2585,6 +2588,37 @@ static component_context_menu_t settings_context_menu = {
     }
 };
 
+static bool grid_busy = false;
+
+/** Load the page of the selected game a bit per frame, so that it opens at once. */
+static void prepare_page (menu_t *menu) {
+    static const entry_t *selected = NULL;
+    static uint32_t selected_at = 0;
+
+    if (menu->next_mode != MENU_MODE_BROWSER) {
+        if (menu->next_mode != MENU_MODE_LOAD_ROM) {
+            view_load_rom_forget(menu);
+        }
+        return;
+    }
+
+    const entry_t *entry = menu->browser.entry;
+    if (entry != selected) {
+        selected = entry;
+        selected_at = ui_clock_ticks();
+    }
+    if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
+        || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
+        return;
+    }
+
+    char *path = browser_entry_path(menu, menu->browser.selected);
+    if (path) {
+        view_load_rom_prepare(menu, path);
+        free(path);
+    }
+}
+
 static void process (menu_t *menu) {
     component_context_menu_t *active_context_menu = &entry_context_menu;
     if (menu->browser.archive) {
@@ -2668,7 +2702,7 @@ static void process (menu_t *menu) {
     }
 
     // Let the playlist background have the PNG decoder before the thumbnails queue up.
-    browser_grid_prepare(menu, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
+    grid_busy = browser_grid_prepare(menu, moved_selection || playlist_override.background_step != BACKGROUND_IDLE);
 
     // Fail-safe: in empty directories/playlists, allow A or B to go up one level.
     if (menu->browser.entries == 0 &&
@@ -2944,6 +2978,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
             sound_play_effect(SFX_ENTER);
             menu->utility_return_mode = MENU_MODE_BROWSER;
             menu->next_mode = MENU_MODE_VIRTUAL_PAK_CENTER;
+            view_load_rom_forget(menu);
             return;
         } else if (menu->actions.settings) {
             sound_play_effect(SFX_ERROR);
@@ -2994,4 +3029,5 @@ void view_browser_display (menu_t *menu, surface_t *display) {
 
     draw(menu, display);
     browser_apply_playlist_overrides_deferred(menu);
+    prepare_page(menu);
 }

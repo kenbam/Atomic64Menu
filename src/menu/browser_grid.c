@@ -29,11 +29,16 @@ typedef struct {
     uint32_t last_used_frame;
 } grid_thumb_slot_t;
 
-#define GRID_THUMB_SLOTS   24 /* this page and the next */
+#define GRID_THUMB_SLOTS   36 /* this page, the next and the last */
+#define GRID_SLOTS_4MB     24
 #define GRID_PREPARE_US    10000
 
 static grid_thumb_slot_t grid_slots[GRID_THUMB_SLOTS];
 static uint32_t grid_frame_counter = 0;
+
+static int grid_slot_count(void) {
+    return is_memory_expanded() ? GRID_THUMB_SLOTS : GRID_SLOTS_4MB;
+}
 
 /* ======================================================================== */
 /* Per-entry ROM header meta cache (game_code + title for boxart lookup)     */
@@ -88,7 +93,7 @@ static int grid_slot_find(const entry_t *list, int entry_index) {
 static int grid_slot_alloc(void) {
     int best = -1;
     uint32_t best_frame = UINT32_MAX;
-    for (int i = 0; i < GRID_THUMB_SLOTS; i++) {
+    for (int i = 0; i < grid_slot_count(); i++) {
         if (!grid_slots[i].list) {
             return i;
         }
@@ -396,51 +401,53 @@ void browser_grid_draw(menu_t *menu) {
     rdpq_set_scissor(0, 0, screen_w, screen_h);
 }
 
-void browser_grid_prepare(menu_t *menu, bool defer_work) {
-    if (!menu || !browser_grid_is_enabled(menu)) {
-        return;
+/** Load the missing covers from `first` to `last`, in that order. Returns false when the time is up. */
+static bool load_covers(menu_t *menu, int first, int last, uint64_t start_us) {
+    int step = (first <= last) ? 1 : -1;
+    for (int i = first; i != last + step; i += step) {
+        if (i < 0 || i >= menu->browser.entries || grid_slot_find(menu->browser.list, i) >= 0) {
+            continue;
+        }
+        if (get_ticks_us() - start_us > GRID_PREPARE_US) {
+            return false;
+        }
+        grid_slot_resolve(menu, i);
+    }
+    return true;
+}
+
+bool browser_grid_prepare(menu_t *menu, bool defer_work) {
+    static int last_selected = 0;
+    static bool backwards = false;
+
+    if (!browser_grid_is_enabled(menu)) {
+        return false;
     }
 
-    const int cols = 4;
-    const int rows = 3;
-    const int page_size = cols * rows;
-    int entries = menu->browser.entries;
+    const int page_size = 12;
     int selected = menu->browser.selected;
-    if (entries <= 0) {
-        return;
+    if (selected != last_selected) {
+        backwards = selected < last_selected;
+        last_selected = selected;
     }
-    if (selected < 0) selected = 0;
-    if (selected >= entries) selected = entries - 1;
-
-    int page_start = (selected / page_size) * page_size;
-    int visible = entries - page_start;
-    if (visible > page_size) visible = page_size;
-    if (visible <= 0) return;
+    int page = (selected / page_size) * page_size;
+    int page_end = page + page_size - 1;
 
     grid_frame_counter++;
-
-    for (int i = 0; i < visible; i++) {
-        int si = grid_slot_find(menu->browser.list, page_start + i);
+    for (int i = page; i <= page_end; i++) {
+        int si = grid_slot_find(menu->browser.list, i);
         if (si >= 0) {
             grid_slots[si].last_used_frame = grid_frame_counter;
         }
     }
-
     if (defer_work) {
-        return;
+        return true;
     }
 
-    // Selected tile first, then the rest of this page, then the next page.
     uint64_t start_us = get_ticks_us();
-    if (grid_slot_find(menu->browser.list, selected) < 0) {
-        grid_slot_resolve(menu, selected);
+    if (!load_covers(menu, selected, selected, start_us) || !load_covers(menu, page, page_end, start_us)) {
+        return true;
     }
-    for (int ei = page_start; ei < page_start + (2 * page_size) && ei < entries; ei++) {
-        if ((get_ticks_us() - start_us) > GRID_PREPARE_US) {
-            return;
-        }
-        if (grid_slot_find(menu->browser.list, ei) < 0) {
-            grid_slot_resolve(menu, ei);
-        }
-    }
+    return backwards ? !load_covers(menu, page - 1, page - page_size, start_us)
+        : !load_covers(menu, page_end + 1, page_end + page_size, start_us);
 }
