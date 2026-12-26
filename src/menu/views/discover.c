@@ -309,6 +309,9 @@ static int first_visible_row (void) {
 
 /** Returns true if nothing had to be read. */
 static bool prepare_covers (menu_t *menu) {
+    if (look_is_screen(LOOK_DISCOVER)) {
+        return true;    // A look has its own covers
+    }
     int selected = pages[current_page].selected;
     int first = first_visible_row();
     return load_covers(menu, selected, 0)
