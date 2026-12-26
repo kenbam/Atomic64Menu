@@ -277,7 +277,7 @@ index 3f97169..7a084a1 100644
                  match char::from_u32(value & mask).unwrap() {
                      'V' => {
                          // get version
-@@ -140,16 +179,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -140,16 +179,16 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      'i' => {
                          // sd card operation
                          match device.cart.sc64.regs[SC64_DATA1_REG] {
@@ -291,23 +291,28 @@ index 3f97169..7a084a1 100644
 -                                    device.cart.sc64.regs[SC64_DATA1_REG]
 -                                )
 -                            }
-+                            0 | 1 => {}
++                            op @ (0 | 1) => {
++                                let error = crate::testrig::card_init(op == 1);
++                                if error != 0 {
++                                    device.cart.sc64.failed = true;
++                                    device.cart.sc64.regs[SC64_DATA0_REG] = error;
++                                }
++                            }
 +                            op @ (4 | 5) => crate::testrig::set_byte_swap(op == 4),
-+                            // status: initialized, SDHC
-+                            2 => device.cart.sc64.regs[SC64_DATA1_REG] = 0b111,
++                            2 => device.cart.sc64.regs[SC64_DATA1_REG] = crate::testrig::card_status(),
 +                            _ => device.cart.sc64.failed = true,
                          }
                      }
                      'I' => {
-@@ -158,12 +192,26 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -158,12 +197,26 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      's' => {
                          format_sdcard(device);
-+                        let (busy, failed) = crate::testrig::sd_op(false, device.cart.sc64.regs[SC64_DATA1_REG] as u64);
++                        let (busy, error) = crate::testrig::sd_op(false, device.cart.sc64.regs[SC64_DATA1_REG] as u64);
 +                        device.cart.sc64.busy_until = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + busy;
-+                        if failed {
++                        if error != 0 {
 +                            device.cart.sc64.failed = true;
-+                            device.cart.sc64.regs[SC64_DATA0_REG] = 5;
++                            device.cart.sc64.regs[SC64_DATA0_REG] = error;
 +                            return;
 +                        }
                          // read sd card
@@ -327,15 +332,15 @@ index 3f97169..7a084a1 100644
                          while i < length {
                              let data = u32::from_be_bytes(
                                  device
-@@ -190,12 +238,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -190,12 +243,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'S' => {
                          format_sdcard(device);
-+                        let (busy, failed) = crate::testrig::sd_op(true, device.cart.sc64.regs[SC64_DATA1_REG] as u64);
++                        let (busy, error) = crate::testrig::sd_op(true, device.cart.sc64.regs[SC64_DATA1_REG] as u64);
 +                        device.cart.sc64.busy_until = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + busy;
-+                        if failed {
++                        if error != 0 {
 +                            device.cart.sc64.failed = true;
-+                            device.cart.sc64.regs[SC64_DATA0_REG] = 5;
++                            device.cart.sc64.regs[SC64_DATA0_REG] = error;
 +                            return;
 +                        }
                          // write sd card
@@ -359,7 +364,7 @@ index 3f97169..7a084a1 100644
                          while i < length {
                              let data = device::memory::data_read(
                                  device,
-@@ -369,10 +435,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -369,10 +440,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                          }
                      }
                      _ => {
@@ -1113,6 +1118,20 @@ index 2823aef..4be3321 100644
          let mut j = 0;
          while j < count {
              let mut i = 0;
+diff --git a/src/device/si.rs b/src/device/si.rs
+index 2e19f1a..4af2787 100644
+--- a/src/device/si.rs
++++ b/src/device/si.rs
+@@ -65,6 +65,9 @@ fn dma_read(device: &mut device::Device) {
+ 
+ fn dma_write(device: &mut device::Device, pif_addr: u32) {
+     let addr = dram_addr(device);
++    if addr < 0x400 {
++        crate::testrig::low_read(device, "SI", addr as u32, device::pif::PIF_RAM_SIZE as u32);
++    }
+     let (transfer, cycles) = if let Some((source_offset, ram)) =
+         device::pif::dma_write_target(&mut device.pif, pif_addr)
+     {
 diff --git a/src/device/vi.rs b/src/device/vi.rs
 index 593659b..a098992 100644
 --- a/src/device/vi.rs

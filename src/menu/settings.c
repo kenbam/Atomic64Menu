@@ -1,5 +1,6 @@
 #include <libdragon.h>
 
+#include "save_retry.h"
 #include "settings.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
@@ -66,11 +67,16 @@ void settings_init (char *path) {
 #define SAVE_LATEST_US  (5000000)
 
 static bool save_pending = false;
+static save_retry_t retry;
 static uint64_t first_change_us;
 static uint64_t last_change_us;
 
 /** The file is there but could not be read, so it must not be replaced with defaults. */
 static bool load_failed = false;
+
+bool settings_is_unreadable (void) {
+    return load_failed;
+}
 
 void settings_set_string (char **setting, const char *value) {
     char *copy = strdup(value);
@@ -192,7 +198,19 @@ void settings_poll (settings_t *settings, bool busy, bool now) {
     uint64_t time = get_ticks_us();
     if (save_pending && (now || time - last_change_us > SAVE_DELAY_US || time - first_change_us > SAVE_LATEST_US)) {
         settings_save(settings);
+    } else if (save_retry_is_due(&retry)) {
+        settings_save(settings);
     }
+}
+
+void settings_save_again (settings_t *settings) {
+    if (retry.pending) {
+        settings_save(settings);
+    }
+}
+
+bool settings_take_failure (void) {
+    return save_retry_take_failure(&retry);
 }
 
 void settings_save (settings_t *settings) {
@@ -250,7 +268,7 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu_beta_flag", "selected_row_shimmer_enabled", settings->selected_row_shimmer_enabled);
     // mini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
-    ini_save(ini);
+    save_retry_note(&retry, ini_save(ini));
 
     mini_free(ini);
 }

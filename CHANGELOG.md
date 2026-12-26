@@ -15,6 +15,7 @@ built from latest commit on main branch.
 	- On the SummerCart64, a game is already loaded while its page is open. Covers, pictures, previews and pages of manuals are read while the menu goes on.
 
 - **Sound**
+	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
 	- Music keeps playing through slow SD access, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
@@ -41,9 +42,13 @@ built from latest commit on main branch.
 - **Cheats, mods and 64DD**
 	- Cheats are chosen from a list and the game starts from there. The cheat engine is new and supports games with a 6101 CIC.
 	- The cheats people want most are at the top of the list, and the game page says what A starts.
+	- `tools/cheats` makes cheat files with codes for the exact version of each ROM, so there is no "Code 1" and "Code 2" to try.
 	- Mods and translations are chosen in the same place and applied while the game loads. The ROM file is not changed.
 	- An `.ips` file next to its game can be used from the menu.
 	- After a read error the game can be tried again right away.
+	- If the SD card is missing or stops working, the menu says so and what to do, and goes on by itself if the card only stopped for a moment. After taking the card out, turn the N64 off and on.
+	- A change that can't be saved is tried again, and the menu says if it can't be saved at all.
+	- The menu says when settings, history or playtime can't be read and so aren't saved. The time of the last game is kept until they can.
 	- 64DD disks start without pairing them with a game by hand, and the start is about 0.3 seconds faster per disk.
 
 - **3D**

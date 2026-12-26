@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 #include <string.h>
+#include <fatfs/ff.h>
 #include <libcart/cart.h>
 #include <libdragon.h>
 #include <usb.h>
@@ -213,6 +214,18 @@ char *flashcart_convert_error_message (flashcart_err_t err) {
     }
 }
 
+/** FatFs only mounts the card on the first use, and every file would seem broken if that fails. */
+static bool card_can_be_read (void) {
+    DIR root;
+    for (int i = 0; i < 3; i++) {
+        if (f_opendir(&root, "/") == FR_OK) {
+            f_closedir(&root);
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * @brief Initialize the flashcart.
  * 
@@ -266,7 +279,7 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
         return err;
     }
 
-    if ((cart_type != CART_NULL) && (!sd_card_initialized)) {
+    if ((cart_type != CART_NULL) && (!sd_card_initialized || !card_can_be_read())) {
         return FLASHCART_ERR_SD_CARD;
     }
 

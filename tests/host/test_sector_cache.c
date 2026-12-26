@@ -210,6 +210,10 @@ int main (void) {
         if (rand() % 20 == 0) {
             count = 1 + rand() % 200;
         }
+        if (rand() % 4 == 0 && stream_next < CARD_SECTORS) {
+            sector = stream_next;
+            count = 8 + rand() % 28;
+        }
         if (rand() % 50 == 0) {
             // In order, like a directory
             for (UINT j = 0; j < count + 30; j++) {
@@ -227,7 +231,7 @@ int main (void) {
                 assert(result != RES_OK || memcmp(buffer, card[sector + j], SECTOR) == 0);
             }
         }
-        uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer;
+        uint8_t *target = (count <= 16 && rand() % 10 == 0) ? other_memory : buffer + (count < 200 && rand() % 2 ? 8 : 0);
         DRESULT result = __wrap_disk_read(0, target, sector, count);
         assert((result == RES_OK) == readable(sector, count));
         assert(result != RES_OK || memcmp(target, card[sector], count * SECTOR) == 0);
@@ -269,6 +273,21 @@ int main (void) {
     assert(__wrap_disk_read(0, buffer, 200, 64) == RES_OK);
     assert(commands == 1);
 
+    // A song that is read in pieces of 8 to 32 sectors that overlap takes one command per block, and leaves the directories in place.
+    __wrap_disk_initialize(0);
+    assert(__wrap_disk_read(0, buffer, 960, 1) == RES_OK);
+    commands = 0;
+    for (LBA_t sector = 0; sector < 440; sector += 5) {
+        assert(__wrap_disk_read(0, buffer + 1, sector, 11) == RES_OK && memcmp(buffer + 1, card[sector], 11 * SECTOR) == 0);
+    }
+    assert(commands <= 8);
+    int used_blocks = 0;
+    for (int i = 0; i < BLOCK_COUNT; i++) {
+        used_blocks += blocks[i].valid;
+    }
+    commands = 0;
+    assert(__wrap_disk_read(0, buffer, 964, 1) == RES_OK && commands == 0 && used_blocks <= 9);
+
     // Reads that fail for a moment are tried again.
     for (int count = 1; count <= 64; count += 63) {
         __wrap_disk_initialize(0);
@@ -279,6 +298,23 @@ int main (void) {
         assert(__wrap_disk_read(0, buffer, 200, count) == RES_ERROR);
         fail_until_wait = 0;
     }
+
+    // A bad sector is not a dead card. What the cache still has doesn't hide one.
+    assert(!sector_cache_card_is_dead());
+    assert(__wrap_disk_read(0, buffer, BAD_SECTOR, 1) == RES_ERROR && !sector_cache_card_is_dead());
+    assert(__wrap_disk_read(0, buffer, 0, 1) == RES_OK);
+    fail_until_wait = 1000;
+    commands = 0;
+    assert(!sector_cache_card_is_dead() && commands == 0);
+    assert(__wrap_disk_read(0, buffer, 0, 1) == RES_OK);
+    assert(__wrap_disk_read(0, buffer, 900, 1) == RES_ERROR && sector_cache_card_is_dead());
+    assert(!sector_cache_card_answers());
+    fail_until_wait = 0;
+    fail_writes = true;
+    assert(__wrap_disk_write(0, buffer, 900, 1) == RES_ERROR && !sector_cache_card_is_dead());
+    assert(sector_cache_card_answers());
+    fail_writes = false;
+
     // The mixer reads songs, and nothing may be drawn meanwhile.
     sector_cache_on_access(count_step);
     assert(__wrap_disk_read(0, buffer, 8, 1) == RES_OK && __wrap_disk_write(0, buffer, 8, 1) == RES_OK && steps == 2);

@@ -31,6 +31,8 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_SD_READ_US` and `RIG_SD_WRITE_US` set the time per SD command, 700 and 3000 by default.
 - `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
+- `RIG_SD_DEAD_FROM=N` makes every SD command from the Nth on fail, or only `RIG_SD_DEAD_COUNT` of them.
+- `RIG_CARD_OUT=1` starts without a card in the slot.
 - `RIG_DUMP_CART=1` writes the cartridge memory to `cart.bin` at the end, to compare with the ROM that was launched.
 - `RIG_REAL_MEMSIZE=1` stores the memory size only when the game's own IPL3 does. Set it for games started with cheats.
 - `RIG_FILL=1` with that fills the upper 4 MB with 0xA5 when a game starts. What is still 0xA5 in a `dump` later is memory the game leaves alone.
@@ -58,9 +60,13 @@ One command per line. Times are in fields, 60 per second.
     menu                (the same, but back to the menu)
     pak 1 FILE          (a pak from the output folder, or none, or rumble)
     pakfail 50          (every 50th pak command fails, 0 for none)
+    card dead 300       (every SD command fails for 300 fields, without a number until `card ok`)
+    card out            (pull the card. After `card in` it only works again once it is initialized, as on the SC64)
     quit
 
-`press R` is the d-pad. The R button is `RT`.
+`press R` is the d-pad. The R button is `RT`. `SU`, `SD`, `SL` and `SR` push the stick, also with buttons: `press SU+A 30`.
+
+Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
 ## Reads in the background
 

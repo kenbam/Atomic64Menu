@@ -19,9 +19,9 @@ run() {
 }
 
 run test_ini_file
-run test_settings src/menu/settings.c
-run test_playtime src/menu/playtime.c
-run test_bookkeeping src/menu/bookkeeping.c src/menu/game_type.c src/menu/path.c
+run test_settings src/menu/settings.c src/menu/save_retry.c
+run test_playtime src/menu/playtime.c src/menu/save_retry.c
+run test_bookkeeping src/menu/bookkeeping.c src/menu/save_retry.c src/menu/game_type.c src/menu/path.c
 run test_disk_pairs src/menu/disk_pairs.c
 run test_manual_pages src/menu/manual_pages.c
 run test_emulator_save src/menu/emulator_save.c

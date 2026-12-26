@@ -83,6 +83,9 @@ void sound_poll(void);
  */
 void sound_poll_if_low(void);
 
+/** @brief Whether the file of the music could not be read since the last call. libdragon goes on with noise then. */
+bool sound_music_take_failure(void);
+
 /**
  * @brief Drop the music that was mixed but not heard yet.
  */
