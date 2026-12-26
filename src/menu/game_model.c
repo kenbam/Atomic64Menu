@@ -28,7 +28,7 @@
 #define LABEL_WIDTH     (160)       // Of a disk, with the shape of the real one
 #define LABEL_HEIGHT    (88)
 #define STRIP_WIDTH     (200)
-#define STRIP_HEIGHT    (22)
+#define STRIP_HEIGHT    (26)
 #define STRIP_MARK      (46)        // The black part of the strip
 
 struct game_model {

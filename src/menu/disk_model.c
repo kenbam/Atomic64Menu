@@ -3,8 +3,8 @@
  * @brief A 64DD disk in 3D, in millimeters
  * @ingroup menu
  *
- * Measured from photos. The front has a raised rail on both sides and a raised tongue at both ends, with the label
- * lower between them. It is drawn from the lowest part to the highest, so that nothing needs a depth buffer.
+ * Measured from photos. The front has a raised rail on both sides, a raised tongue at both ends and a rim at the
+ * end that stays outside, with the label lower between them. It is drawn from the lowest part to the highest, so that nothing needs a depth buffer.
  */
 
 #include <math.h>
@@ -20,6 +20,7 @@
 #define SLOPE_X         (34.0f)     // and its slope here
 #define TONGUE_IN       (11.0f)      // Half of the width of the flat part, and with the slope around it
 #define TONGUE_OUT      (18.0f)
+#define RIM             (3.0f)
 #define CORNER          (5.0f)
 #define EDGE            (0.9f)
 #define LIFT            (0.12f)     // Of details above the surface
@@ -30,12 +31,12 @@
 #define LABEL_ARCH      (4.0f)
 #define LABEL_CORNER    (4.0f)
 #define STRIP_X         (29.0f)     // The label on the edge
-#define STRIP_BOTTOM    (-4.0f)
-#define STRIP_TOP       (1.2f)
+#define STRIP_BOTTOM    (-3.8f)
+#define STRIP_TOP       (3.8f)
 
 #define CORNER_POINTS   (3)
 #define END_POINTS      (8)
-#define OUTLINE         (4 * CORNER_POINTS + 2 * END_POINTS + 1)
+#define OUTLINE         (4 * CORNER_POINTS + END_POINTS + 1)
 #define WALL_ROWS       (4)
 #define TONGUE_POINTS   (9)
 
@@ -66,9 +67,9 @@ static void add_wall (int i, float x, float y, float nx, float ny, float top) {
     }
 }
 
-/** Once around it, counterclockwise from the bottom left corner. */
+/** Once around it, counterclockwise from the bottom left corner. Only the top end has the shape of the front. */
 static void make_wall (void) {
-    static const float ends[END_POINTS][2] = {
+    static const float end[END_POINTS][2] = {
         { -RAIL_X, Z }, { -SLOPE_X, FLOOR_Z }, { -TONGUE_OUT, FLOOR_Z }, { -TONGUE_IN, Z },
         { TONGUE_IN, Z }, { TONGUE_OUT, FLOOR_Z }, { SLOPE_X, FLOOR_Z }, { RAIL_X, Z },
     };
@@ -79,8 +80,8 @@ static void make_wall (void) {
             float a = (corner + 2 + (i / (float)(CORNER_POINTS - 1))) * (float)M_PI / 2, nx = cosf(a), ny = sinf(a);
             add_wall(count++, (sx * (X - CORNER)) + (CORNER * nx), (sy * (Y - CORNER)) + (CORNER * ny), nx, ny, Z);
         }
-        for (int i = 0; i < END_POINTS && corner % 2 == 0; i++) {
-            add_wall(count++, -sy * ends[i][0], sy * Y, 0, sy, ends[i][1]);
+        for (int i = 0; i < END_POINTS && corner == 2; i++) {
+            add_wall(count++, -end[i][0], Y, 0, 1, end[i][1]);
         }
     }
     for (int row = 0; row < WALL_ROWS; row++) {
@@ -152,7 +153,7 @@ static void draw_tongue (const pose_t *pose, float end, float length, color_t sh
             s = 0.0f;
         }
         for (int row = 0; row < 2; row++) {
-            float r = row ? TONGUE_OUT : TONGUE_IN, start = tip ? Y - EDGE : Y - length + TONGUE_IN;
+            float r = row ? TONGUE_OUT : TONGUE_IN, start = tip ? Y - (end > 0 ? EDGE : RIM) : Y - length + TONGUE_IN;
             slope[(row * TONGUE_POINTS) + i] = (surface_point_t) {
                 { end * r * c, end * (start - (r * s)), row ? FLOOR_Z + LIFT : Z }, { end * c * 0.30f, -end * s * 0.30f, 0.954f },
             };
@@ -172,19 +173,29 @@ static void draw_rail (const pose_t *pose, int side, color_t shell) {
     for (int i = 0; i < 4; i++) {
         const float *s = section[side > 0 ? i : 3 - i];
         for (int row = 0; row < 2; row++) {
-            slope[(row * 4) + i] = (surface_point_t) { { side * s[0], (row ? -1 : 1) * (Y - EDGE), s[1] }, { -side * s[2], 0, sqrtf(1.0f - (s[2] * s[2])) } };
+            slope[(row * 4) + i] = (surface_point_t) { { side * s[0], row ? -Y + RIM : Y - EDGE, s[1] }, { -side * s[2], 0, sqrtf(1.0f - (s[2] * s[2])) } };
         }
     }
     scene3d_grid(pose, slope, 4, 2, shell);
 
     vec3_t top[2 + (2 * CORNER_POINTS)] = { { side * RAIL_X, side * (Y - EDGE), Z }, { side * RAIL_X, -side * (Y - EDGE), Z } };
     // The two corners on this side, which follow each other in the wall
-    const int first = side > 0 ? CORNER_POINTS + END_POINTS : (3 * CORNER_POINTS) + (2 * END_POINTS);
+    const int first = side > 0 ? CORNER_POINTS : (3 * CORNER_POINTS) + END_POINTS;
     for (int i = 0; i < 2 * CORNER_POINTS; i++) {
         int k = (first + i) % (OUTLINE - 1);
         top[2 + i] = wall[k].position;
     }
     scene3d_polygon(pose, top, 2 + (2 * CORNER_POINTS), front, shell);
+}
+
+static void draw_rim (const pose_t *pose, color_t shell) {
+    const float y = -Y + RIM;
+    for (int side = -1; side <= 1; side += 2) {
+        const float in = side * TONGUE_IN, out = side * RAIL_X, low_in = side * TONGUE_OUT, low_out = side * SLOPE_X;
+        vec3_t p[4] = { { MIN(in, out), y, Z }, { MAX(in, out), y, Z }, { MAX(low_in, low_out), y + 2.0f, FLOOR_Z }, { MIN(low_in, low_out), y + 2.0f, FLOOR_Z } };
+        scene3d_polygon(pose, p, 4, (vec3_t) { 0, 0.58f, 0.81f }, shell);
+    }
+    scene3d_rectangle(pose, -RAIL_X, -Y + EDGE, RAIL_X, y, Z, shell);
 }
 
 static void draw_front (const pose_t *pose, const disk_look_t *look, bool close) {
@@ -206,6 +217,7 @@ static void draw_front (const pose_t *pose, const disk_look_t *look, bool close)
     }
     draw_rail(pose, -1, look->shell);
     draw_rail(pose, 1, look->shell);
+    draw_rim(pose, look->shell);
 }
 
 /** Seen from behind, with the metal shutter over the opening. */
@@ -216,7 +228,7 @@ static void draw_back (const pose_t *pose, color_t shell, bool close) {
     for (int i = 0; i < 4 * CORNER_POINTS; i++) {
         // Clockwise from the front is counterclockwise from here
         int k = (4 * CORNER_POINTS) - 1 - i;
-        k += (k >= CORNER_POINTS ? END_POINTS : 0) + (k >= 3 * CORNER_POINTS ? END_POINTS : 0);
+        k += k >= 3 * CORNER_POINTS ? END_POINTS : 0;
         vec3_t p = wall[((WALL_ROWS - 1) * OUTLINE) + k].position;
         plate[i] = (vec3_t) { -p.x, p.y, Z };
     }
@@ -264,8 +276,8 @@ static void draw_back (const pose_t *pose, color_t shell, bool close) {
 static void draw_seam (const pose_t *pose, color_t color) {
     for (int i = 0; i < OUTLINE - 1; i++) {
         const surface_point_t *a = &wall[OUTLINE + i], *b = a + 1;
-        if (i % (CORNER_POINTS + END_POINTS + CORNER_POINTS) == CORNER_POINTS - 1) {
-            b += END_POINTS;    // The ends are straight here
+        if (i == (3 * CORNER_POINTS) - 1) {
+            b += END_POINTS;    // The end is straight here
             i += END_POINTS;
         }
         vec3_t n = { (a->normal.x + b->normal.x) / 2, (a->normal.y + b->normal.y) / 2, 0 };
