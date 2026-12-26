@@ -124,7 +124,8 @@ static void menu_init (boot_params_t *boot_params) {
     menu->tab = MENU_MODE_BROWSER;
 
     menu->flashcart_err = flashcart_init(&menu->storage_prefix);
-    if (menu->flashcart_err != FLASHCART_OK) {
+    menu->fault = menu->flashcart_err;
+    if (menu->fault != FLASHCART_OK) {
         menu->next_mode = MENU_MODE_FAULT;
     }
 
@@ -362,6 +363,16 @@ bool menu_frame_has_time (void) {
     return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
 }
 
+/** Views only know that their own file failed. This tells what to do. A game that is loaded still starts. */
+static void show_dead_card (menu_t *menu) {
+    if (menu->mode != MENU_MODE_FAULT && menu->next_mode != MENU_MODE_FAULT && menu->next_mode != MENU_MODE_BOOT && sector_cache_card_is_dead()) {
+        sound_play_effect(SFX_ERROR);
+        menu->fault = FLASHCART_ERR_SD_CARD;
+        menu->fault_can_end = !menu_state_is_unreadable();
+        menu->next_mode = MENU_MODE_FAULT;
+    }
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
@@ -424,6 +435,7 @@ void menu_run (boot_params_t *boot_params) {
                 break;
             }
 
+            show_dead_card(menu);
             while (menu->mode != menu->next_mode) {
                 view_t *prev_view = menu_get_view(menu->mode);
                 if (prev_view && prev_view->deinit) {
@@ -440,17 +452,12 @@ void menu_run (boot_params_t *boot_params) {
                     next_view->init(menu);
                 }
                 remote_end_step("init");
+                show_dead_card(menu);
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
 
-        if (menu->mode != MENU_MODE_FAULT && sector_cache_card_is_dead()) {
-            // Views only know that their own file failed. This tells what to do.
-            sound_play_effect(SFX_ERROR);
-            menu->flashcart_err = FLASHCART_ERR_SD_CARD;
-            menu->next_mode = MENU_MODE_FAULT;
-        }
         if (!told_unreadable && menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_state_is_unreadable()) {
             told_unreadable = true;
             menu_show_error(menu, "Your settings, history, favorites or playtime can't be read from the SD card.\n\nThe menu leaves these files as they are, so nothing new is saved. Turn the N64 off and on to try again.");

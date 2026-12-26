@@ -1,0 +1,28 @@
+# The card stops right before a folder opens, so the view reports its own error first. Then it works again.
+# Expected: a and b say what to do, c is the list again, d shows the changed setting after a restart.
+wait 500
+press START 4 40
+press D 3 10
+press A 3 60
+press D 3 10
+press D 3 10
+press D 3 10
+card dead
+press A 3 40
+press B 3 20
+shot a
+card ok
+wait 200
+press D 3 10
+press D 3 60
+card dead
+press A 3 2
+wait 90
+shot b
+card ok
+wait 200
+shot c
+menu
+wait 500
+shot d
+quit
