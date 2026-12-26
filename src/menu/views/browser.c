@@ -2890,9 +2890,10 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "%s\n"
+            "%s%s\n"
             "^%02XB: Back^00 | ^%02XL: %s^00",
             menu->browser.entries == 0 ? "" : action,
+            use_grid ? "" : menu->browser.entries == 0 ? "◀ ▶: Tabs" : " | ◀ ▶: Tabs",
             path_is_root(menu->browser.directory) ? STL_GRAY : STL_DEFAULT,
             menu->browser.entries > 1 ? STL_DEFAULT : STL_GRAY,
             "Random"
@@ -2928,18 +2929,9 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_CENTER, VALIGN_TOP,
-            "%s\n"
+            "\n"
             "%s",
-            use_grid ? "" : "◀ ▶ Tabs",
             format_clock_12h(menu->current_time, datetime, sizeof(datetime))
-        );
-    } else {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_CENTER, VALIGN_TOP,
-            "%s\n"
-            "\n",
-            use_grid ? "" : "◀ ▶ Tabs"
         );
     }
 
