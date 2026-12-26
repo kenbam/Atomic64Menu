@@ -133,7 +133,7 @@ static void toggle (menu_t *menu) {
     } else {
         cheat_t *cheat = &cheats->cheats[row];
         if (!cheat->on && cheat_list_codes_on(cheats) + cheat->code_count > CHEAT_LIST_MAX_CODES) {
-            notice = "That's all the Genie can hold. Turn something off first.";
+            notice = "No more cheats fit. Turn one off first.";
             sound_play_effect(SFX_ERROR);
             return;
         }
@@ -369,7 +369,7 @@ void view_cheats_init (menu_t *menu) {
     selected[PAGE_CHEATS] = 0;
     selected[PAGE_MODS] = chosen_mod >= 0 ? chosen_mod : 0;
     if (row_count(page) == 0) {
-        notice = is_memory_expanded() ? "There are no cheats or mods for this game on the card." : "Cheats need the Expansion Pak.";
+        notice = is_memory_expanded() ? "There are no cheats or mods for this game on the SD card." : "Cheats need an Expansion Pak.";
     }
 }
 

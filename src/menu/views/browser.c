@@ -2847,7 +2847,7 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     if (smart_scan) {
-        ui_components_loader_draw(0.0f, "Searching library...");
+        ui_components_loader_draw(0.0f, "Looking for games...");
     }
 
     canvas_show();

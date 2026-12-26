@@ -375,11 +375,11 @@ static component_context_menu_t set_text_panel_alpha_context_menu = {
     .get_default_selection = get_text_panel_alpha_current_selection,
     .preview = preview_text_panel_alpha,
     .list = {
-        {.text = "Very Low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(48) },
+        {.text = "Very low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(48) },
         {.text = "Low", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(80) },
         {.text = "Medium", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(112) },
         {.text = "High", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(144) },
-        {.text = "Very High", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(176) },
+        {.text = "Very high", .action = set_text_panel_alpha_type, .arg = (void *)(uintptr_t)(176) },
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
