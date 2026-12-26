@@ -18,6 +18,7 @@ static void actions_clear (menu_t *menu) {
     menu->actions.go_left = false;
     menu->actions.go_right = false;
     menu->actions.go_fast = false;
+    menu->actions.repeated = false;
 
     menu->actions.enter = false;
     menu->actions.back = false;
@@ -51,6 +52,7 @@ static void actions_update_direction (menu_t *menu) {
         dir_held_ticks = 0;
     } else {
         // Repeats once per tick after the delay
+        menu->actions.repeated = true;
         dir_held_ticks += ui_clock_elapsed();
         if (dir_held_ticks < ACTIONS_REPEAT_DELAY || ui_clock_elapsed() == 0) {
             final_dir = JOYPAD_8WAY_NONE;

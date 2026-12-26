@@ -140,6 +140,7 @@ typedef struct {
         bool go_left;
         bool go_right;
         bool go_fast;
+        bool repeated;                  /**< The direction is held down, this is not a new press */
 
         bool enter;
         bool back;

@@ -381,8 +381,11 @@ typedef struct component_context_menu {
     struct component_context_menu *submenu; /**< Pointer to the submenu */
     const char *title; /**< Shown above the rows if it is not NULL. A submenu gets the text of its row. */
     int (*get_default_selection)(menu_t *menu); /**< Optional function to get the default selected row */
+    /** Optional. Shows what a row does while it is selected, without changing a setting: it gets the argument of
+     *  the row, and that of the default selection when the menu closes without a choice. */
+    void (*preview)(menu_t *menu, void *arg);
     struct {
-        const char *text; /**< Text of the menu item */
+        const char *text; /**< Text of the menu item. One without action and submenu is gray and can't be selected. */
         void (*action)(menu_t *menu, void *arg); /**< Action function for the menu item */
         void *arg; /**< Argument for the action function */
         struct component_context_menu *submenu; /**< Pointer to the submenu */
