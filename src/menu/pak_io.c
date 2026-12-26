@@ -41,9 +41,9 @@ const char *pak_error_text (pak_err_t err) {
         case PAK_ERR_READ: return "The Controller Pak can't be read. Take it out, put it back in, and try again.";
         case PAK_ERR_WRITE: return "The Controller Pak didn't keep what was written. Take it out, put it back in, and try again. If this happens again, its battery may be empty.";
         case PAK_ERR_CHANGED: return "The Controller Pak was changed. Nothing was written. Check what is on it now, and try again.";
-        case PAK_ERR_TOO_SMALL: return "This needs a larger Controller Pak. Nothing was changed.";
-        case PAK_ERR_NO_ROOM: return "There isn't enough room on the Controller Pak. Nothing was changed.";
-        case PAK_ERR_MEMORY: return "Not enough memory. Nothing was changed.";
+        case PAK_ERR_TOO_SMALL: return "This needs a larger Controller Pak. Nothing was changed. Put in a larger one and try again.";
+        case PAK_ERR_NO_ROOM: return "There isn't enough room on the Controller Pak. Nothing was changed. Delete a save on it and try again.";
+        case PAK_ERR_MEMORY: return "There is not enough memory. Nothing was changed. Turn the N64 off and on again.";
         case PAK_ERR_FILE_READ: return "The file on the SD card can't be read. Nothing was changed.";
         case PAK_ERR_FILE_WRITE: return "The SD card can't be written. It may be full. The Controller Pak was not changed.";
         case PAK_ERR_FILE_DAMAGED: return "This file is damaged or isn't a Controller Pak backup. Nothing was changed.";

@@ -262,7 +262,7 @@ static bool start_current_page (menu_t *menu) {
                 menu_show_error(menu, "This page of the manual is missing.\n\nCopy the manual to the SD card again.");
                 break;
             case NATIVE_IMAGE_ERR_BUFFER_ALLOC_FAILED:
-                menu_show_error(menu, is_memory_expanded() ? "This page of the manual is too large." : "This manual needs an Expansion Pak.");
+                menu_show_error(menu, is_memory_expanded() ? "This page of the manual is too large.\n\nMake the manual again with smaller pages." : "This manual needs an Expansion Pak.");
                 break;
             default:
                 menu_show_error(menu, "This page of the manual can't be read.\n\nCopy the manual to the SD card again.");
