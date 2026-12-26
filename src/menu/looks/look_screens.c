@@ -15,6 +15,7 @@
 
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
+#define TEXT_KEEP_FRAMES (5)        // Rows of text are drawn again quickly
 #define RUSH_FRAMES     (6)
 #define ROW_MEMORY_MIN  (COVERS_KEEP_FREE + (256 * 1024))   // With room for some covers
 #define TILES           (4)         // In a shelf
@@ -302,10 +303,18 @@ static uint32_t row_frame = 0;
 static int frames_without_list = 0;
 
 void look_rows_poll (void) {
-    if (++frames_without_list == ROW_KEEP_FRAMES) {
+    if (++frames_without_list == (look_active->has_text_rows ? TEXT_KEEP_FRAMES : ROW_KEEP_FRAMES)) {
         rspq_wait();
         look_rows_free();
     }
+}
+
+int look_rows_memory (void) {
+    int bytes = 0;
+    for (int i = 0; i < ROW_PICTURES && look_active->has_text_rows; i++) {
+        bytes += row_pictures[i].picture.stride * row_pictures[i].picture.height;
+    }
+    return bytes;
 }
 
 void look_rows_free (void) {
@@ -334,7 +343,7 @@ static void make_row_pictures (int width, int height) {
     // Next to rows of text there is only the cover of the selected game.
     bool text_only = look_active->has_text_rows;
     int count = text_only ? MIN(ROW_PICTURES, (look_active->list.h / height) + 2) : ROW_PICTURES;
-    int needed = (count * width * height * 2) + (text_only ? COVERS_KEEP_FREE + (64 * 1024) : ROW_MEMORY_MIN);
+    int needed = text_only ? COVERS_KEEP_FREE + (64 * 1024) : (count * width * height * 2) + ROW_MEMORY_MIN;
     if (heap.total - heap.used < needed) {
         if (text_only || frames_without_list > 1) {
             look_covers_trim();     // Those of the last screen. The memory is free in the next frame.

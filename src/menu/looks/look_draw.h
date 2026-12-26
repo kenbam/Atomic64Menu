@@ -81,6 +81,7 @@ void look_box (const surface_t *cover, color_t color, float x, float y, float wi
 
 /** @brief Free the pictures of the rows. The RSP has to be done with them. */
 void look_rows_free (void);
+int look_rows_memory (void);        /**< What will be free soon after a list of text */
 
 /** @brief In a drawing function, in fill mode: the part of the rectangle that is in the clip. See canvas_custom(). */
 void look_fill (int x0, int y0, int x1, int y1, color_t color, const area_t *clip);

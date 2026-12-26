@@ -145,7 +145,7 @@ static void load_cover (int game) {
     }
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
-    if (heap.total - heap.used < COVERS_KEEP_FREE) {
+    if (heap.total - heap.used + look_rows_memory() < COVERS_KEEP_FREE) {
         // Another one has to go first. Its memory is free after this frame.
         cover_t *oldest = NULL;
         for (int i = 0; i < COVERS; i++) {
