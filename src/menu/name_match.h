@@ -7,6 +7,7 @@
 #ifndef NAME_MATCH_H__
 #define NAME_MATCH_H__
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -24,6 +25,9 @@ typedef enum {
  * @param next Gets a bit for each letter or digit that can follow, see name_match_key(). May be NULL.
  */
 name_match_t name_match (const char *name, const char *query, uint64_t *next);
+
+/** @brief The same words. A query finds both names or neither. */
+bool name_is_same (const char *name, const char *other);
 
 /** @brief The bit of a letter or digit. */
 uint64_t name_match_key (char c);

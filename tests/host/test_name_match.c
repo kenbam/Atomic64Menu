@@ -48,5 +48,9 @@ int main (void) {
     assert(strcmp(name_skip_article("A Bug's Life"), "Bug's Life") == 0);
     assert(strcmp(name_skip_article("Animaniacs"), "Animaniacs") == 0);
     assert(strcmp(name_skip_article("Theme Park"), "Theme Park") == 0);
+
+    assert(name_is_same("007: The World Is Not Enough", "007 - The World is not Enough"));
+    assert(name_is_same("Pok\xC3\xA9mon Snap", "Pokemon Snap ") && name_is_same("", " "));
+    assert(!name_is_same("GoldenEye", "Golden Eye") && !name_is_same("Mario", "Mario 2") && !name_is_same("Mario 2", "Mario"));
     return 0;
 }

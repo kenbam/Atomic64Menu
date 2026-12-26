@@ -91,3 +91,32 @@ name_match_t name_match (const char *name, const char *query, uint64_t *next) {
     }
     return found;
 }
+
+/** Get the next letter or digit, and whether anything else comes before it. 0 at the end. */
+static char next_letter (const char **text, bool *gap) {
+    *gap = false;
+    while (**text) {
+        char c = next_char(text);
+        if (c) {
+            return c;
+        }
+        *gap = true;
+    }
+    return 0;
+}
+
+bool name_is_same (const char *name, const char *other) {
+    for (;;) {
+        bool gap, other_gap;
+        char c = next_letter(&name, &gap);
+        if (c != next_letter(&other, &other_gap)) {
+            return false;
+        }
+        if (c == 0) {
+            return true;
+        }
+        if (gap != other_gap) {
+            return false;
+        }
+    }
+}

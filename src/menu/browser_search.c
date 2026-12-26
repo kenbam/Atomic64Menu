@@ -26,7 +26,7 @@
 #include "utils/fs.h"
 #include "views/views.h"
 
-#define SEARCH_US       (6000)      // Per frame
+#define SEARCH_US       (4000)      // Per frame
 #define KEY_ROWS        (3)
 #define KEY_COLUMNS     (12)
 #define KEY_WIDTH       (44)
@@ -66,6 +66,7 @@ typedef struct {
 } known_game_t;
 
 static uint16_t *sorted_games = NULL;   // The library from A to Z
+static enum __attribute__((packed)) { FILE_UNKNOWN, FILE_LIKE_TITLE, FILE_DIFFERENT } *file_names = NULL;     // Of each game of the library
 static known_game_t *known_games = NULL;    // The one played last comes first, those only tried at the end
 static int known_count = 0;
 static int *results = NULL;             // A game of the library, or -1 - index for a file of the open folder
@@ -103,10 +104,13 @@ static bool sort_library(void) {
     }
     sort_item_t *items = malloc(count * sizeof(*items));
     sorted_games = malloc(count * sizeof(*sorted_games));
-    if (!items || !sorted_games) {
+    file_names = calloc(count, sizeof(*file_names));
+    if (!items || !sorted_games || !file_names) {
         free(items);
         free(sorted_games);
+        free(file_names);
         sorted_games = NULL;
+        file_names = NULL;
         return false;
     }
     for (int i = 0; i < count; i++) {
@@ -165,18 +169,22 @@ static bool searches_library(const menu_t *menu) {
     return library_index_count() > 0 && menu->browser.picker == BROWSER_PICKER_NONE && !menu->browser.archive;
 }
 
-/** Match a file name without its extension and what is in brackets. Those are in hundreds of names. */
-static name_match_t match_file(const char *name, bool is_folder) {
-    char text[GAME_NAME_LENGTH];
+/** Get a file name without its extension and what is in brackets. Those are in hundreds of names. */
+static void get_file_name(const char *name, bool is_folder, char *text, size_t size) {
     size_t length = strcspn(name, "([");
     const char *extension = is_folder ? NULL : strrchr(name, '.');
     if (extension && extension > name && (size_t)(extension - name) < length) {
         length = extension - name;
     }
     length = length > 0 ? length : strlen(name);
-    length = length < sizeof(text) ? length : sizeof(text) - 1;
+    length = length < size ? length : size - 1;
     memcpy(text, name, length);
     text[length] = '\0';
+}
+
+static name_match_t match_file(const char *name, bool is_folder) {
+    char text[GAME_NAME_LENGTH];
+    get_file_name(name, is_folder, text, sizeof(text));
     return name_match(text, query, &found_keys);
 }
 
@@ -192,10 +200,19 @@ static uint8_t rank_game(int game) {
     if (library_check_is_missing(game)) {
         return 0;
     }
-    name_match_t match = name_match(library_index_text(info->title), query, &found_keys);
-    // Also for the letters that follow in the name of the file.
-    name_match_t file_match = match_file(file_basename((char *)library_index_text(info->path)), false);
-    match = match != NAME_NO_MATCH ? match : file_match;
+    const char *title = library_index_text(info->title);
+    const char *file = file_basename((char *)library_index_text(info->path));
+    name_match_t match = name_match(title, query, &found_keys);
+    if (file_names[game] == FILE_UNKNOWN) {
+        char text[GAME_NAME_LENGTH];
+        get_file_name(file, false, text, sizeof(text));
+        file_names[game] = name_is_same(title, text) ? FILE_LIKE_TITLE : FILE_DIFFERENT;
+    }
+    if (file_names[game] == FILE_DIFFERENT) {
+        // Also if the title matches, for the letters that can follow.
+        name_match_t file_match = match_file(file, false);
+        match = match != NAME_NO_MATCH ? match : file_match;
+    }
     if (match == NAME_NO_MATCH || !query[0]) {
         return match;
     }
