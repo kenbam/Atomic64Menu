@@ -8,7 +8,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 
 | Appearance | What it does |
 | --- | --- |
-| Look | How the whole menu looks. Classic is the normal one, Friday Night is a video store. Only shown with an Expansion Pak. |
+| Look | How the whole menu looks. Classic is the normal one, Friday Night is a video store, and Poster has huge names on the color of the cover. Only shown with an Expansion Pak. |
 | Theme | Colors of the menu. Only for Classic. |
 | Background picture | A PNG from `/menu/backgrounds`, or none. Only for Classic. See [background images](./16_background_images.md). |
 | Darken behind text, Darken strength | A dark area over the background picture, so that text is easy to read. |
