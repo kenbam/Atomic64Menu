@@ -157,7 +157,12 @@ static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
         button = button || is_button_code(code);
     }
     cut_stars((char *)cheat->name);     // After the ID, which finds the user's choice again
-    bool complete = !needs_next_code(&codes[cheat->first_code + cheat->code_count - 1]);
+    bool complete = true;
+    for (int i = 0; i < cheat->code_count; i++) {
+        const cheat_code_t *code = &codes[cheat->first_code + i];
+        // cheat_list_build() leaves out the enabler codes
+        complete = complete && !(needs_next_code(code) && (i + 1 == cheat->code_count || is_enabler_code(code + 1)));
+    }
     return !cheat->broken && !enabler && !button && complete && !is_enabler_name(cheat->name);
 }
 
@@ -337,8 +342,11 @@ uint32_t *cheat_list_build (const cheat_list_t *list) {
         const cheat_t *cheat = &list->cheats[i];
         if (cheat->on) {
             for (int j = 0; j < cheat->code_count; j++) {
-                *p++ = list->codes[cheat->first_code + j].address;
-                *p++ = list->codes[cheat->first_code + j].value;
+                const cheat_code_t *code = &list->codes[cheat->first_code + j];
+                if (!is_enabler_code(code)) {
+                    *p++ = code->address;
+                    *p++ = code->value;
+                }
             }
         }
     }

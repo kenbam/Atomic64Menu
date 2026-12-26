@@ -37,10 +37,10 @@ typedef enum {
     SPECIAL_CLEAR_MEMORY = 0x20, /**< Clear memory between 0x80000200-0x80000300 on boot */
     SPECIAL_SECONDARY_EXCEPTION_HANDLER = 0xCC, /**< Use alternate exception handler, not needed here */
     SPECIAL_SET_ENTRYPOINT_ADDR = 0xDE, /**< Set boot entrypoint address, not needed here */
-    SPECIAL_DISABLE_EXPANSION_PAK = 0xEE, /**< Disable Expansion Pak */
+    SPECIAL_DISABLE_EXPANSION_PAK = 0xEE, /**< Disable Expansion Pak, not needed here */
     SPECIAL_WRITE_BYTE_ON_BOOT = 0xF0, /**< Write byte on boot */
     SPECIAL_WRITE_SHORT_ON_BOOT = 0xF1, /**< Write short on boot */
-    SPECIAL_SET_STORE_LOCATION = 0xFF, /**< Set engine location, keeps the Expansion Pak enabled */
+    SPECIAL_SET_STORE_LOCATION = 0xFF, /**< Set engine location, not needed here. Lists have that of a real GameShark, in the vectors */
 } cheat_type_special_t;
 
 /** @brief Instructions written so far, with room for more */
@@ -360,22 +360,11 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
                 }
                 break;
 
-            case SPECIAL_DISABLE_EXPANSION_PAK:
-                if (!game) {
-                    expansion_pak = false;
-                }
-                break;
-
-            case SPECIAL_SET_STORE_LOCATION:
-                if (!game) {
-                    expansion_pak = true;
-                    engine_address = cheat.address & ~(0xF);
-                }
-                break;
-
             case SPECIAL_CLEAR_MEMORY:
             case SPECIAL_SECONDARY_EXCEPTION_HANDLER:
             case SPECIAL_SET_ENTRYPOINT_ADDR:
+            case SPECIAL_DISABLE_EXPANSION_PAK:
+            case SPECIAL_SET_STORE_LOCATION:
                 break;
 
             default:

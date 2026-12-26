@@ -21,7 +21,7 @@ static void check_list (cheat_list_t *list) {
     while (codes && (codes[length] || codes[length + 1])) {
         length += 2;
     }
-    CHECK(length / 2 == cheat_list_codes_on(list));
+    CHECK(length / 2 <= cheat_list_codes_on(list));
     free(codes);
 }
 
@@ -145,6 +145,18 @@ int main (int argc, char **argv) {
     CHECK(list && list->count == 4);
     CHECK(find(list, "After a byte order mark") && find(list, "Next name") && find(list, "Repeater") && find(list, "After a text"));
     CHECK(find(list, "Next name")->code_count == 1);
+    cheat_list_free(list);
+
+    // Enabler codes in a cheat are not for the cheat engine.
+    write_file("mixed.txt",
+        "F1096820 2400 Notebook\nFF000220 0000\n811F05AA FFFF\nEE000000 0000\nD01F05AB 0001\n801F05AC 0002\n\n"
+        "D0100000 0001 Condition for an enabler\nFF000220 0000\n80100001 0001\n");
+    list = cheat_list_load("mixed.txt");
+    CHECK(list && list->count == 1);
+    codes = cheat_list_build(list);
+    uint32_t mixed[] = { 0x811F05AA, 0xFFFF, 0xD01F05AB, 1, 0x801F05AC, 2, 0, 0 };
+    CHECK(codes && memcmp(codes, mixed, sizeof(mixed)) == 0);
+    free(codes);
     cheat_list_free(list);
 
     CHECK(cheat_list_load("missing.txt") == NULL);
