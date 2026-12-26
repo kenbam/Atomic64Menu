@@ -139,6 +139,45 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     look_active->art(&it, screen);
 }
 
+/** Without the black bars that some of them have. */
+static surface_t crop_photo (const surface_t *image) {
+    static struct { void *buffer; uint32_t pixels; area_t area; } last;
+    const uint32_t *middle = UncachedAddr((uint8_t *)image->buffer + ((image->height / 2) * image->stride));
+    uint32_t pixels = middle[4] ^ (middle[9] * 31) ^ (middle[14] * 961);
+    area_t area = last.area;
+    if (last.buffer != image->buffer || last.pixels != pixels) {
+        area = (area_t) { image->width, image->height, 0, 0 };
+        for (int y = 0; y < image->height; y++) {
+            const uint16_t *line = UncachedAddr((uint8_t *)image->buffer + (y * image->stride));
+            for (int x = 0; x < image->width; x += 4) {
+                if (line[x] & 0xE738) {     // Any color from 1/8 up
+                    area = (area_t) { MIN(area.x0, x), MIN(area.y0, y), MAX(area.x1, x + 4), MAX(area.y1, y + 1) };
+                }
+            }
+        }
+        area.x1 = MIN(area.x1, image->width);
+        if (area.x1 - area.x0 < 8 || area.y1 - area.y0 < 8) {
+            area = (area_t) { 0, 0, image->width, image->height };
+        }
+        last.buffer = image->buffer;
+        last.pixels = pixels;
+        last.area = area;
+    }
+    return surface_make_sub((surface_t *)image, area.x0, area.y0, area.x1 - area.x0, area.y1 - area.y0);
+}
+
+/** A print of a picture that isn't the front of the box. Returns its area. */
+static component_rect_t draw_photo (const box_t *place, const surface_t *image) {
+    const int border = 6;
+    surface_t photo = crop_photo(image);
+    float width = fminf(place->w, 200.0f * photo.width / photo.height);
+    float height = width * photo.height / photo.width, x = place->x - (width / 2), y = place->y - height - border;
+    look_glass(look_area(x - border + 4, y - border + 4, width + (2 * border), height + (2 * border)), RGBA32(0, 0, 0, 110));
+    look_rect(look_area(x - border, y - border, width + (2 * border), height + (2 * border)), RGBA32(236, 234, 228, 255));
+    look_box(&photo, RGBA32(236, 234, 228, 255), place->x, y + (height / 2), width, 0.0f, 0.0f, 0.0f);
+    return (component_rect_t) { x, y, width, height };
+}
+
 static void draw_about_panel (const box_t *box) {
     if (look_active->panel) {
         look_active->panel(look_area(box->x, box->y, box->w, box->h), PANEL_ABOUT);
@@ -572,7 +611,12 @@ component_rect_t look_draw_game (const look_game_t *game) {
     if (look->sign) {
         look->sign(genre, game->is_favorite);
     }
-    draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
+    component_rect_t photo = { 0 };
+    if (game->is_photo && game->art) {
+        photo = draw_photo(&look->game_art, game->art);
+    } else {
+        draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
+    }
     draw_about_panel(&look->game_about);
     const box_t *big = &look->game_title;
     if (big->w) {
@@ -600,6 +644,9 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text(&look->button_text, color, b->x + 8, area.y0 + ((step - 5) / 2) + look->row_base, b->w - 16, game->buttons[i]);
     }
 
+    if (photo.width) {
+        return photo;
+    }
     const surface_t *art = game->art ? game->art : look_cover(game->game);
     float width = art_width(&look->game_art, art);
     float height = art ? width * art->height / art->width : width * 0.72f;

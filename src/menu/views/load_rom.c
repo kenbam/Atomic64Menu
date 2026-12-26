@@ -1697,6 +1697,7 @@ static void draw_buttons (menu_t *menu) {
         .is_favorite = is_favorite,
         .chosen = pak,
         .art = boxart ? boxart->image : NULL,
+        .is_photo = metadata_image_filename_cache[current_metadata_image_index] != IMAGE_BOXART_FRONT,
         .buttons = buttons.text,
         .button_count = buttons.count,
         .button_selected = buttons.selected,

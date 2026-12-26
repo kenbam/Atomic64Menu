@@ -101,6 +101,7 @@ typedef struct {
     bool is_favorite;
     const char *chosen;     /**< "Virtual pak 2" */
     const surface_t *art;   /**< NULL for the cover from the library */
+    bool is_photo;          /**< The art is not the front of the box */
     const char *const *buttons;
     int button_count, button_selected;
 } look_game_t;
