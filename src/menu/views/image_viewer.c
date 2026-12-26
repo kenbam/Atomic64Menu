@@ -42,7 +42,6 @@ static void decoder_failed (menu_t *menu, png_err_t err) {
         image_waiting = true;
         return;
     }
-    look_made_room();
     menu_show_error(menu, convert_error_message(err));
 }
 
@@ -121,8 +120,7 @@ static void start_decoder (menu_t *menu) {
     }
     image_waiting = false;
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    png_err_t err = png_decoder_start_with(path_get(path), 640, 480, spare, image_callback, menu);
-    spare = (surface_t) { 0 };
+    png_err_t err = png_decoder_start_with(path_get(path), 640, 480, &spare, image_callback, menu);
     path_free(path);
     if (err == PNG_OK) {
         image_loading = true;
@@ -135,9 +133,6 @@ static void deinit (menu_t *menu) {
     if (image_loading) {
         png_decoder_abort();
     }
-    rspq_wait();
-    surface_free(&spare);   // Only if the viewer closes before it tries again
-    spare = (surface_t) { 0 };
 
     if (image) {
         if (image_set_as_background && view_background_picker_keep_own(menu, true)) {
@@ -145,17 +140,21 @@ static void deinit (menu_t *menu) {
             settings_set_string(&menu->settings.background_file, strip_fs_prefix(path_get(path)));
             settings_save(&menu->settings);     // First, so that they never name an older picture
             path_free(path);
+            if (image->buffer == spare.buffer) {
+                image->flags = spare.flags;     // Now it owns the memory
+                spare = (surface_t) { 0 };
+            }
             ui_components_background_replace_image(image);
         } else {
             rspq_wait(); // The last frame may still be drawing it
-            if (look_has_made_room() && !canvas_has_background() && image->width == 640 && image->height == 480) {
-                // Freed memory can only be allocated again for something smaller, because of the alignment.
-                canvas_return_background(*image);
-            } else {
-                surface_free(image);
-            }
+            surface_free(image);
             free(image);
         }
+    }
+    if (spare.buffer) {
+        // Never free it: because of the alignment, the same memory can't be allocated again.
+        canvas_return_background(spare);
+        spare = (surface_t) { 0 };
     }
     look_made_room();
 }
