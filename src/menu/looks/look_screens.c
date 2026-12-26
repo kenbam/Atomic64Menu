@@ -17,7 +17,7 @@
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
-#define ROWS_NEW        (4)         // In a frame after a jump
+#define ROWS_NEW        (3)         // In a frame after a jump
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
