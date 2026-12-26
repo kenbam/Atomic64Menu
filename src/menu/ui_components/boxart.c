@@ -37,7 +37,7 @@
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
 #define SCAN_FREE_BYTES         (512 * 1024)    // With less, the 3D box stays with the small images
 #define READ_PART_SIZE          (BACKGROUND_READ_COPY_SIZE / 2)     // Larger reads than the background can take stop the menu
-#define CHECK_PART_SIZE         (20 * 1024)     // Per frame, takes less than 1 ms. A multiple of 16.
+#define CHECK_PART_SIZE         (12 * 1024)     // Per frame, takes less than 1 ms. A multiple of 16.
 #define DIRECTORY_CACHE_SIZE    (32)
 #define LOAD_QUEUE_SIZE         (40)    // All covers of the grid, and the page of a game
 
