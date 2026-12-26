@@ -37,6 +37,13 @@ reads is often FatFs searching a big folder. `sound` and `usb` also contain wait
 A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
 with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
 
+## Memory in small pieces
+
+A large allocation can fail while much memory is free, because it is in small pieces. The emulator can pass where the console fails: opening
+a manual after the grid worked there every time, and on the console it had 780 KB free but no piece over 59 KB.
+A change to a screen that needs large pieces is only tested by a run on the console that visits other screens first, or by a
+test build that prints the largest free piece, found with `memory_is_free()`. The `HEAP` lines show only the total.
+
 ## Failed reads
 
 A test build prints each failed read of the card, and `sector_cache.c` tries three times:

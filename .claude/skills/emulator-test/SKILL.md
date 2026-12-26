@@ -71,6 +71,10 @@ One command per line. Times are in fields, 60 per second.
 
 Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
+## Memory
+
+A pass here does not show that a large allocation works on the console. See "Memory in small pieces" in the console-test skill.
+
 ## Reads in the background
 
 A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
