@@ -55,6 +55,7 @@ SRCS = \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
+	menu/cheat_order.c \
 	menu/clip_player.c \
 	menu/cartridge_model.c \
 	menu/console_model.c \
@@ -133,6 +134,7 @@ SRCS = \
 	menu/views/virtual_paks.c \
 	menu/views/manual_viewer.c \
 	menu/views/load_disk.c \
+	menu/views/load_failure.c \
 	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \

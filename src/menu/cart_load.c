@@ -125,6 +125,20 @@ bool cart_load_get_save (menu_t *menu, game_save_t *save) {
     return ok;
 }
 
+#define MOD_COST    (4)     /**< How much longer a byte of a patch takes than one of the ROM */
+
+/** A patch is a part of the loading, or else the screen would stand still at 100%. */
+static flashcart_progress_callback_t *load_progress;
+static float rom_share;
+
+static void rom_progress (float progress) {
+    load_progress(progress * rom_share);
+}
+
+static void patch_progress (float progress) {
+    load_progress(rom_share + (progress * (1.0f - rom_share)));
+}
+
 /** A mod can need another save type than the game. Its header then has the game code "ED", like homebrew. */
 static flashcart_save_type_t get_mod_save_type (const rom_info_t *rom_info, flashcart_save_type_t save_type) {
     uint32_t id = io_read(0x1000003C);
@@ -141,8 +155,16 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
     const char *mod = menu->load.rom_info.settings.mod;
     char *mod_rom = mod[0] ? rom_mod_get_rom_path(menu->storage_prefix, menu->load.rom_info.check_code, mod) : NULL;
 
+    int64_t patch_size = mod[0] && !mod_rom ? rom_mod_get_patch_size(menu->storage_prefix, menu->load.rom_info.check_code, mod) : 0;
+    if (progress && patch_size > 0) {
+        float rom_size = file_get_size(path_get(menu->load.rom_path));
+        load_progress = progress;
+        rom_share = rom_size / (rom_size + (patch_size * MOD_COST));
+    }
+    flashcart_progress_callback_t *patching = progress && patch_size > 0 ? patch_progress : NULL;
+
     menu->flashcart_err = mod_rom ? flashcart_load_rom(mod_rom, false, progress) :
-        flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, progress);
+        flashcart_load_rom(path_get(menu->load.rom_path), byte_swap, patching ? rom_progress : progress);
     bool complete = mod_rom != NULL;
     free(mod_rom);
     if (menu->flashcart_err != FLASHCART_OK) {
@@ -153,9 +175,12 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
         return CART_LOAD_ERR_MOD_FAIL;
     }
     if (mod[0]) {
-        rom_mod_err_t err = complete ? ROM_MOD_OK : rom_mod_apply(menu->storage_prefix, menu->load.rom_info.check_code, mod);
+        rom_mod_err_t err = complete ? ROM_MOD_OK : rom_mod_apply(menu->storage_prefix, menu->load.rom_info.check_code, mod, patching);
         if (err != ROM_MOD_OK) {
             return err == ROM_MOD_ERR_MISSING ? CART_LOAD_ERR_MOD_MISSING : CART_LOAD_ERR_MOD_FAIL;
+        }
+        if (patching) {
+            progress(1.0f);
         }
         save_type = get_mod_save_type(&menu->load.rom_info, save_type);
     }
