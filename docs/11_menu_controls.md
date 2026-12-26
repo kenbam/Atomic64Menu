@@ -17,8 +17,19 @@ Press `R` for more about the selected file: add it to the favorites, show covers
 #### Screensaver
 It starts on every screen, but not while the menu copies or reads something or asks before it deletes. Any button goes back, and does nothing else. In Attract Mode on a tab, `A` opens the game and left and right show another one. Manuals and texts wait at least five minutes.
 
+Every third game of Attract Mode can arrive in a plain box, with a clue: which game is this? The box turns around after some seconds, or press `A` for the answer. A second `A` opens the game.
+
 #### Pick up a game
 Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back. On the page of a 64DD disk it shows the box and the disk. This needs an Expansion Pak.
+
+Turn the box around for a fact about the game, and turn it again for another one.
+
+#### Facts
+Games with a `trivia.txt` in their folder of `menu/metadata` have facts, one per line. The mark at the start of a line says where the menu shows it:
+
+- `- ` everywhere: on the page, on the back of the box, and while the game loads if there is time to read it.
+- `? ` the same, and as a clue in Attract Mode. It must not name the game.
+- `+ ` only on the page, because it says too much for somebody who hasn't played the game yet.
 
 ### 64DD-related
 
