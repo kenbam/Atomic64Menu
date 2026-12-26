@@ -38,6 +38,7 @@ Settings go at the end of the command as `NAME=VALUE`:
 - `RIG_VULKAN` is the Vulkan driver file, set before the command. It is the software renderer by default. A graphics card is faster.
 - `RIG_CONTROLLERS=N` connects N controllers without paks. The script puts the paks in.
 - `RIG_CARD_STATE=FILE` keeps the writes to the card for the next run, as after a game or a power cut.
+- `RIG_WRITEBACK_MS` is the time from the last change of a save until the SC64 has written it to the card, 1000 by default.
 - `RIG_EMULATOR` is another copy of the emulator in `$RIG_HOME`, set before the command.
 - `RIG_TIMEOUT` is the limit in real seconds, set before the command. The emulator can be slower than the console.
 - `RIG_4MB=1` before the command runs without an Expansion Pak. Do this before each release: a console without one has about 300 KB to spare.
@@ -68,6 +69,12 @@ The log has a line for each exception that a game should not cause (`EXC`), with
 change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the exception vector. Expect one
 for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
 cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
+
+## The panel in a game
+
+`panel_test.py` tests it with whole games, see the in-game-panel skill. When the panel closes, the log has
+`PANEL changed bytes=0`. Anything else means that the game's memory or registers were not put back.
+Exit to menu starts the menu directly, without the bootloader of the SC64.
 
 ## Controller Paks
 
