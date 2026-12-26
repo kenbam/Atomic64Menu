@@ -307,7 +307,10 @@ void ui_components_set_selected_row_shimmer(bool enabled);
 void ui_components_set_file_list_last_played_context(playtime_db_t *db, time_t now);
 void ui_components_set_file_list_top_inset(int inset_pixels);
 
-/** @brief Check if an image is being read or saved, a bit in each ui_components_background_draw. */
+/** @brief Read or save an image a bit further. Call it between frames, it uses the SD card. */
+void ui_components_background_poll(void);
+
+/** @brief Check if an image is being read or saved. */
 bool ui_components_background_is_busy(void);
 
 /**

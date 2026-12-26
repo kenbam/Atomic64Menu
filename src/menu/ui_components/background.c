@@ -221,6 +221,7 @@ static void save_surface_to_cache_file(const char *cache_path, surface_t *image)
     if (!f) {
         return;
     }
+    setbuf(f, NULL);
 
     size_t size = surface_size(image);
     cache_metadata_t cache_metadata = {
@@ -779,6 +780,12 @@ static void io_poll(void) {
     }
 }
 
+void ui_components_background_poll(void) {
+    if (background && background->io.file) {
+        io_poll();
+    }
+}
+
 /**
  * @brief Initialize the background component and load from cache.
  *
@@ -893,6 +900,7 @@ void ui_components_background_save_temporary_cache(const char *source_path) {
         return;
     }
 
+    setbuf(f, NULL);
     // The real header is written last, over this one.
     cache_metadata_t blank = {0};
     fwrite(&blank, sizeof(blank), 1, f);
@@ -979,10 +987,6 @@ bool ui_components_background_is_busy(void) {
  * @brief Draw the background image or clear the screen if not available.
  */
 void ui_components_background_draw(void) {
-    if (background && background->io.file) {
-        io_poll();
-    }
-
     if (background && background->visualizer_enabled) {
         background->vis_tick = ui_clock_ticks() & 0x7FFFu;
     }
