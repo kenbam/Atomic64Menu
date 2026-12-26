@@ -76,6 +76,8 @@ static int count_letters (const char *text, int length) {
 /** Words that don't fit any more are left out without a sign, so end with dots instead. */
 static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width, int height, const char *text, bool *is_cut) {
     char shorter[TEXT_MAX + 4];
+    // Some fonts have the dots at half height, and leave them out.
+    const char *dots = rdpq_font_get_glyph_index(rdpq_text_get_font(FNT_LOOK + type->font), 0x2026) < 0 ? "..." : "…";
     int length = strlen(text);
     rdpq_paragraph_t *block = lay_out(type, color, width, height, WRAP_WORD, text, length);
     int missing = count_letters(text, length) - block->nchars;
@@ -89,7 +91,7 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
             length--;
         }
         memcpy(shorter, text, length);
-        strcpy(shorter + length, "…");
+        strcpy(shorter + length, dots);
         rdpq_paragraph_free(block);
         block = lay_out(type, color, width, height, WRAP_WORD, shorter, length + 3);
         missing = count_letters(shorter, length + 3) - block->nchars;
