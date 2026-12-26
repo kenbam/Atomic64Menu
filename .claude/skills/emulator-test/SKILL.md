@@ -74,6 +74,14 @@ change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the
 for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
 cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
 
+After a change to `cheat_engine.S`, `python3 tools/cheats/check_handler.py MENU_ROM ROMS OUT` starts the games that check the memory
+behind the exception vectors, without cheats and with one that changes nothing. Look at the pictures too: Banjo-Kazooie only
+loses its 3D when a word is wrong. If a game stops or looks broken with any cheat, search its code for reads from 0x130 to 0x300
+and add the word as an `ipl3_word`.
+
+The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
+a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
+
 ## Controller Paks
 
 `make_pak.py` makes a pak with saves, adds one like a game does, or lists them. A pak can have 1 to 62 banks.
