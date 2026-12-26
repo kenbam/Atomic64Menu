@@ -367,14 +367,14 @@ static void button (area_t a, bool selected) {
 
 /** Posters of games in the folder, the best one in front. */
 static void draw_pile (const look_art_t *a, float slide) {
-    static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -50, -62, TILT }, { 34, -146, -0.07f }, { -64, -142, 0.17f } };
+    static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -46, -58, TILT }, { 34, -134, -0.07f }, { -54, -126, 0.12f } };
     for (int i = LOOK_PILE - 1; i >= 0; i--) {
         const surface_t *cover = a->pile[i];
         if (!cover) {
             continue;
         }
         float x = a->x + places[i].x + (slide * (1.0f + (i * 0.3f))), y = a->y + places[i].y;
-        float s = fminf(172.0f / cover->width, 126.0f / cover->height), w = cover->width * s, h = cover->height * s;
+        float s = fminf(160.0f / cover->width, 116.0f / cover->height), w = cover->width * s, h = cover->height * s;
         sheet(x, y, w + 9, h + 9, places[i].angle, white);
         poster_picture(cover, false, false, x, y, w, h, places[i].angle);
     }
