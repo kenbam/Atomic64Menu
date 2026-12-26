@@ -1678,8 +1678,11 @@ static void draw_art (void) {
 }
 
 static void draw_buttons (menu_t *menu) {
-    char played[80];
-    snprintf(played, sizeof(played), "%s%s%s", cached_last_played_buf, cached_total_buf[0] ? ", " : "", cached_total_buf);
+    char played[80], pak[24] = "";
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        snprintf(pak, sizeof(pak), ", virtual pak %u", (uint8_t)get_virtual_pak(menu));
+    }
+    snprintf(played, sizeof(played), "%s%s%s%s", cached_last_played_buf, cached_total_buf[0] ? ", " : "", cached_total_buf, pak);
     update_buttons(menu);
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
