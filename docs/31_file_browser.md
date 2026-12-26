@@ -47,7 +47,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 8. **Previews**:
     - The page of a game shows gameplay in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. Make the files on a PC with `tools/emulator/library_test.py --clips` and `tools/previews/make_previews.py`.
 
-8. **Finding something to play**:
+9. **Finding something to play**:
     - The Discover tab shows rows of covers. `Up` and `Down` change the row, `Left` and `Right` the game, and `A` opens it.
         - **Continue playing**: the games you played last.
         - **Tonight**: four different games for the number of players that you choose with `R`. `L` picks others.
