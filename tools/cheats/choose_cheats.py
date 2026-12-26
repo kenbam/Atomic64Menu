@@ -69,6 +69,12 @@ def choose(cheats, names):
     return chosen
 
 
+def passed(cheats, result):
+    """The cheats that were on when the game passed. With other codes a name counts as not tried."""
+    tried = {tuple(map(tuple, cheat['codes'])) for cheat in result['cheats']} if result and result['passed'] else set()
+    return [cheat for cheat in cheats if cheat.key() in tried]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ('cheats', 'report', 'out'):
@@ -93,9 +99,7 @@ def main():
         if missing:
             print(f'{row["ROM"]}: no {sorted(missing)}')
         if options.results:
-            result = results.get(code)
-            tried = result['cheats'] if result and result['passed'] else []
-            chosen = [cheat for cheat in chosen if cheat.name in tried]
+            chosen = passed(chosen, results.get(code))
         if chosen:
             out = os.path.join(options.out, row['ROM'] + '.datel.txt')
             os.makedirs(os.path.dirname(out), exist_ok=True)
