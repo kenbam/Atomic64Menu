@@ -2626,7 +2626,6 @@ static void set_menu_next_mode (menu_t *menu, void *arg) {
 static component_context_menu_t settings_context_menu = {
     .list = {
         { .text = "Search...", .action = browser_search_open },
-        { .text = "Random mode...", .submenu = &random_mode_context_menu },
         { .text = "Controller Pak", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_CONTROLLER_PAK) },
         { .text = "Virtual paks", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_VIRTUAL_PAKS) },
         { .text = "Menu settings", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_SETTINGS_EDITOR) },
