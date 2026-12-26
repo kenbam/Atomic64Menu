@@ -21,6 +21,7 @@ typedef enum {
     BOOKKEEPING_TAB_CONTEXT_NONE
 } bookkeeping_tab_context_t;
 
+static bool open_selected = false;     // In the playtime list
 static bookkeeping_tab_context_t tab_context = BOOKKEEPING_TAB_CONTEXT_NONE;
 static int selected_item = -1;
 static int last_selected[BOOKKEEPING_TAB_CONTEXT_NONE];     // Of each tab
@@ -251,6 +252,30 @@ static void item_select(int index) {
     }
 }
 
+/** Finding a game that moved can take seconds, so this comes after drawing. */
+static void open_playtime_entry(menu_t *menu) {
+    playtime_entry_t *entry = playtime_ranked[selected_item];
+    if (entry && is_disk_path(entry->path)) {
+        path_free(menu->load.disk_path);
+        menu->load.disk_path = path_create(entry->path);
+        menu->load.back_mode = MENU_MODE_PLAYTIME;
+        menu->next_mode = MENU_MODE_LOAD_DISK;
+        sound_play_effect(SFX_ENTER);
+    } else if (entry && resolve_playtime_entry_path(menu, entry) && entry->path) {
+        if (menu->load.rom_path) {
+            path_free(menu->load.rom_path);
+        }
+        menu->load.rom_path = path_create(entry->path);
+        menu->load.load_history_id = -1;
+        menu->load.load_favorite_id = -1;
+        menu->load.back_mode = MENU_MODE_PLAYTIME;
+        menu->next_mode = MENU_MODE_LOAD_ROM;
+        sound_play_effect(SFX_ENTER);
+    } else {
+        menu_show_error(menu, "Couldn't locate ROM");
+    }
+}
+
 static void process(menu_t *menu) {
     if (menu->actions.go_down) {
         int steps = 1;
@@ -284,26 +309,7 @@ static void process(menu_t *menu) {
         }
     } else if (menu->actions.enter && item_index_valid(selected_item)) {
         if (tab_context == BOOKKEEPING_TAB_CONTEXT_PLAYTIME) {
-            playtime_entry_t *entry = playtime_ranked[selected_item];
-            if (entry && is_disk_path(entry->path)) {
-                path_free(menu->load.disk_path);
-                menu->load.disk_path = path_create(entry->path);
-                menu->load.back_mode = MENU_MODE_PLAYTIME;
-                menu->next_mode = MENU_MODE_LOAD_DISK;
-                sound_play_effect(SFX_ENTER);
-            } else if (entry && resolve_playtime_entry_path(menu, entry) && entry->path) {
-                if (menu->load.rom_path) {
-                    path_free(menu->load.rom_path);
-                }
-                menu->load.rom_path = path_create(entry->path);
-                menu->load.load_history_id = -1;
-                menu->load.load_favorite_id = -1;
-                menu->load.back_mode = MENU_MODE_PLAYTIME;
-                menu->next_mode = MENU_MODE_LOAD_ROM;
-                sound_play_effect(SFX_ENTER);
-            } else {
-                menu_show_error(menu, "Couldn't locate ROM");
-            }
+            open_selected = true;
             return;
         }
 
@@ -634,6 +640,10 @@ void view_playtime_display(menu_t *menu, surface_t *display) {
     process(menu);
     last_selected[tab_context] = selected_item;
     draw(menu, display);
+    if (open_selected) {
+        open_selected = false;
+        open_playtime_entry(menu);
+    }
     view_load_rom_prepare_selected(menu, get_selected_rom());
 
     if (menu->next_mode != MENU_MODE_PLAYTIME) {
