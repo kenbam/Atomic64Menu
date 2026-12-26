@@ -70,8 +70,10 @@ static void read_marker (const char *hex, session_t *session) {
 static void session_load (session_t *session) {
     memset(session, 0, sizeof(*session));
     mini_t *ini = ini_load(session_path);
-    if (!ini) {
+    if (!ini || mini_value_exists(ini, "session", "active") != MINI_OK) {
+        // An empty or broken file can't tell if there was a session.
         session->unreadable = !file_is_missing(session_path);
+        mini_free(ini);
         snprintf(session->entry.title, sizeof(session->entry.title), "the last game");
         snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", root_path, BACKUP_FILE);
         return;
@@ -83,6 +85,9 @@ static void session_load (session_t *session) {
     snprintf(session->entry.title, sizeof(session->entry.title), "%s", mini_get_string(ini, "session", "title", session->entry.game_id));
     snprintf(session->pak_path, sizeof(session->pak_path), "%s", mini_get_string(ini, "session", "pak_path", ""));
     snprintf(session->backup_path, sizeof(session->backup_path), "%s", mini_get_string(ini, "session", "backup_path", ""));
+    if (!session->backup_path[0]) {
+        snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", root_path, BACKUP_FILE);
+    }
     snprintf(session->backup_hash, sizeof(session->backup_hash), "%s", mini_get_string(ini, "session", "backup_hash", ""));
     read_marker(mini_get_string(ini, "session", "marker", ""), session);
     mini_free(ini);
@@ -267,7 +272,13 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
         err = pak_io_write(port, backup, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
     }
     free(data);
-    return err == PAK_OK ? session_end() : err;
+    if (err == PAK_OK) {
+        err = session_end();
+    }
+    if (err == PAK_OK) {
+        safe_file_remove(session->backup_path);
+    }
+    return err;
 }
 
 pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
@@ -323,17 +334,17 @@ static pak_err_t move_backup_aside (const char *backup_path, time_t now, char *p
     uint8_t *data = NULL;
     int banks;
     char new_path[PAK_BACKUP_PATH_LENGTH];
+    // Only for a better name. A file that can't be read is moved too, or it would block every game.
     pak_err_t err = pak_file_load_raw(backup_path, &data, &banks);
-    if (err != PAK_OK && err != PAK_ERR_FILE_DAMAGED) {
-        return err;
-    }
-    pak_contents_t *contents = data ? malloc(sizeof(*contents)) : NULL;
+    pak_contents_t *contents = err == PAK_OK ? malloc(sizeof(*contents)) : NULL;
     if (contents) {
         pak_image_list(data, contents);
     }
     bool named = pak_backup_new_path(contents, "own saves", now, new_path);
     free(contents);
-    free(data);
+    if (err == PAK_OK) {
+        free(data);
+    }
     if (!named || !file_rename(backup_path, new_path)) {
         return PAK_ERR_FILE_WRITE;
     }
@@ -464,14 +475,12 @@ static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int
         return err;
     }
 
-    if (memcmp(own, MARKER_TEXT, sizeof(MARKER_TEXT)) == 0) {
-        // The session file is gone, so the backup may be the only copy of the player's own saves.
-        char path[PAK_BACKUP_PATH_LENGTH];
-        err = move_backup_aside(session->backup_path, now, path, sizeof(path));
-        if (err != PAK_OK) {
-            free(own);
-            return err;
-        }
+    // A backup that still exists was never put back, so it is the only copy of someone's saves.
+    char path[PAK_BACKUP_PATH_LENGTH];
+    err = move_backup_aside(session->backup_path, now, path, sizeof(path));
+    if (err != PAK_OK) {
+        free(own);
+        return err;
     }
 
     uint8_t *wanted = malloc(banks * PAK_BANK_SIZE);

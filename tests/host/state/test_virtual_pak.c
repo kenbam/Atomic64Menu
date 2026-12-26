@@ -224,34 +224,56 @@ static void test_give_up (void) {
     free(data);
 }
 
-static void test_lost_session (void) {
-    // The file can't be read: nothing starts, and nothing gets lost.
-    start_over(1);
-    CHECK(launch() == PAK_OK);
-    play(0);
-    CHECK(rename("./menu/virtual_pak_session.ini", "./session") == 0 && directory_create("./menu/virtual_pak_session.ini") == false);
-    CHECK(virtual_pak_is_pending(NULL) && finish() == PAK_ERR_FILE_READ && launch() == PAK_ERR_FILE_READ);
-    CHECK(rmdir("./menu/virtual_pak_session.ini") == 0 && rename("./session", "./menu/virtual_pak_session.ini") == 0);
-    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
-
-    // The file is gone: the player's own saves move to the other backups.
-    start_over(1);
-    CHECK(launch() == PAK_OK && remove("./menu/virtual_pak_session.ini") == 0);
-    remove("./cpak_saves/Pak own saves.pak");
-    CHECK(launch() == PAK_OK);
-    uint8_t *data;
-    int banks;
+static int count_own_backups (void) {
     int kept = 0;
     dir_t info;
     for (int result = dir_findfirst("./cpak_saves", &info); result == 0; result = dir_findnext("./cpak_saves", &info)) {
         char path[600];
+        uint8_t *data;
+        int banks;
         snprintf(path, sizeof(path), "./cpak_saves/%s", info.d_name);
         if (strstr(info.d_name, "own saves") && pak_file_load(path, &data, &banks) == PAK_OK) {
             kept += memcmp(data, own, BANK) == 0;
             free(data);
         }
     }
-    CHECK(kept > 0 && finish() == PAK_OK);
+    return kept;
+}
+
+static void test_lost_session (void) {
+    // The file can't be read: nothing starts, and nothing gets lost.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    play(0);
+    CHECK(rename(SESSION, "./session") == 0 && directory_create(SESSION) == false);
+    CHECK(virtual_pak_is_pending(NULL) && finish() == PAK_ERR_FILE_READ && launch() == PAK_ERR_FILE_READ);
+    CHECK(rmdir(SESSION) == 0 && rename("./session", SESSION) == 0);
+    CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
+
+    // The file is gone: the player's own saves move to the other backups.
+    start_over(1);
+    CHECK(launch() == PAK_OK && remove(SESSION) == 0);
+    remove("./cpak_saves/Pak own saves.pak");
+    CHECK(launch() == PAK_OK);
+    CHECK(count_own_backups() > 0 && finish() == PAK_OK);
+
+    // The same with another pak in the controller, which has no marker.
+    start_over(1);
+    CHECK(launch() == PAK_OK && remove(SESSION) == 0);
+    sim_pak_t first = sim[0];
+    insert_own_pak(0, 1);
+    sim[0].data[BANK - 1] ^= 1;
+    int before = count_own_backups();
+    CHECK(launch() == PAK_OK && count_own_backups() == before + 1 && finish() == PAK_OK);
+    // After that the backup was put back, so it is not needed any more.
+    CHECK(file_is_missing(BACKUP) && launch() == PAK_OK && finish() == PAK_OK && count_own_backups() == before + 1);
+    sim[0] = first;
+
+    // An empty session file is not the same as no session.
+    start_over(1);
+    CHECK(launch() == PAK_OK);
+    fclose(fopen(SESSION, "wb"));
+    CHECK(launch() == PAK_ERR_FILE_READ && virtual_pak_is_pending(NULL));
 
     // A damaged backup doesn't block games forever.
     start_over(1);
