@@ -666,7 +666,7 @@ static const char *get_default_directory (menu_t *menu) {
 static const char *get_players (menu_t *menu) {
     static char text[16];
     snprintf(text, sizeof(text), "%d players", players_count());
-    return players_count() > 1 ? text : "Only you";
+    return players_get_state() == PLAYERS_UNREADABLE ? "Can't be read" : players_count() > 1 ? text : "Only you";
 }
 
 static void set_asks_player (menu_t *menu, void *arg) {

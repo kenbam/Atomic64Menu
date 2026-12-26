@@ -51,6 +51,10 @@ void players_open_change (menu_t *menu, void *arg) {
 }
 
 void players_open_list (menu_t *menu, void *arg) {
+    if (players_get_state() == PLAYERS_UNREADABLE) {
+        menu_show_error(menu, (char *)player_get_problem());
+        return;
+    }
     open_page(menu, PAGE_LIST);
 }
 
