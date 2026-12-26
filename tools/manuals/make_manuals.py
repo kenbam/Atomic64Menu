@@ -309,6 +309,11 @@ def regions(name):
     return set(''.join(letters for word, letters in REGIONS.items() if re.search(rf'\b{word}\b', tags)))
 
 
+def original_first(game):
+    """Sorts the versions of a game. A translation has the code of another region, and can be another game with the same name."""
+    return '[T-' in game.stem, game.preference()
+
+
 class Library:
     def __init__(self, root):
         self.games = [g for g in find_games(Card([root]), root) if not g.disk]
@@ -320,8 +325,7 @@ class Library:
     def choose(self, games, name):
         """Of the versions of a game, one from the region of the manual."""
         wanted = regions(name)
-        # A translation has the code of the region it is made for, but can be another game with the same name.
-        return min(games, key=lambda g: (g.hack, bool(wanted) and g.code[3] not in wanted, '[T-' in g.stem, g.preference()))
+        return min(games, key=lambda g: (g.hack, bool(wanted) and g.code[3] not in wanted, original_first(g)))
 
     def find(self, name):
         """Returns the game with this name, and if there is none, similar ones."""
@@ -337,7 +341,7 @@ class Library:
 
     def find_code(self, code):
         games = [g for g in self.games if g.code == code and not g.hack and not g.homebrew()]
-        return min(games, key=lambda g: g.preference()) if games else None
+        return min(games, key=original_first) if games else None
 
     def find_given(self, name):
         """The game for --game: a game code, a file, or a name."""
@@ -424,9 +428,9 @@ def write_playlist(root, library, folder):
     for game in library.games:
         by_code = not game.homebrew() and not game.hack and game.code[:3] in codes
         if by_code or game.stem.lower() in names:
-            title = words(game.title)
-            if title not in best or game.preference() < best[title].preference():
-                best[title] = game
+            key = game.code[:3] if by_code else game.stem       # One version of each game
+            if key not in best or original_first(game) < original_first(best[key]):
+                best[key] = game
     path = os.path.join(root, PLAYLIST)
     if os.path.exists(path):
         with open(path, encoding='utf-8', errors='replace') as f:
