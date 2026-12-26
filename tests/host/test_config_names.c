@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-#include "config_names.c"
+#include "utils/config_names.c"
 
 int main (void) {
     assert(!config_names_is_missing("sd:/N64/A.ini"));

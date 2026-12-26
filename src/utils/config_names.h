@@ -1,7 +1,7 @@
 /**
  * @file config_names.h
  * @brief Which games of the open folder have a settings file
- * @ingroup menu
+ * @ingroup utils
  *
  * Most games have none, and finding that out takes two searches of a folder with hundreds of files.
  * The browser reads all names anyway, so it leaves the ones of settings files here.

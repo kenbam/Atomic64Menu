@@ -13,7 +13,6 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
-#include "../config_names.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../fonts.h"
@@ -22,6 +21,7 @@
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
 #include "../virtual_pak.h"
+#include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "pak_file.h"

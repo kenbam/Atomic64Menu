@@ -27,7 +27,7 @@ N64_ROM_REGION = E
 # N64_CFLAGS += -DBETA_SETTINGS                   # Show experimental settings (PAL60, rumble, etc.)
 # FEATURE_PERF_TRACE (make FLAGS=-DFEATURE_PERF_TRACE) logs heap use for soak tests
 
-N64_CFLAGS += -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
+N64_CFLAGS += -MP -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
 
 SRCS = \
 	main.c \
@@ -57,7 +57,6 @@ SRCS = \
 	menu/cheat_list.c \
 	menu/clip_player.c \
 	menu/cartridge_model.c \
-	menu/config_names.c \
 	menu/console_model.c \
 	menu/game_model.c \
 	menu/game_viewer.c \
@@ -145,6 +144,7 @@ SRCS = \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
+	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/safe_file.c
