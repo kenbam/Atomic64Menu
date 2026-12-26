@@ -68,6 +68,14 @@ int main (void) {
     break_file("playtime.ini");
     playtime_load(&db);
     CHECK(!playtime_save(&db) && file_is_broken("playtime.ini"));
+
+    // The time of the last game waits until the list can be read.
+    tracker[1] = 1;
+    tracker[2] = 5;
+    tracker[3] = 50;
+    playtime_finalize_active(&db, 1700000300);
+    CHECK(tracker[1] == 1 && tracker[2] == 5 && tracker[3] == 50);
+    tracker[1] = 0;
     remove("playtime.ini");
     playtime_load(&db);
     CHECK(playtime_save(&db));

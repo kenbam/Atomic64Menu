@@ -444,8 +444,8 @@ bool playtime_finalize_active (playtime_db_t *db, time_t now) {
         played = true;
     }
 
-    // Keep the time in the flashcart until it is on the card.
-    bool saved = !changed || playtime_save(db);
+    // Keep the time in the flashcart until it is on the card. A list that can't be read may have the game.
+    bool saved = !load_failed && (!changed || playtime_save(db));
     if (sc64_tracker_available && saved) {
         playtime_sc64_tracker_clear();
     }
