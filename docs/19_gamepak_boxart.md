@@ -54,6 +54,12 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 `author` is the publisher. `esrb` is E, E10+, T, M or AO. Longer texts are files of their own next to it: `description.txt`, `why_play.txt`, `trivia.txt`,
 `reception.txt` and some more. **About this game** shows them. `hook.txt` is the line "In short" there, and `short-desc` is the line in Discover.
 
+`trivia.txt` has one fact per line. The mark at the start of a line says where it is shown:
+
+- `- ` on the page, and under the back of the 3D box.
+- `? ` the same, and as a clue in Attract Mode. A clue with a word of the title in it is not used.
+- `+ ` only on the page, because it says too much for somebody who hasn't played the game yet.
+
 After changing pictures or texts, run the setup tool again, so that the grid and Discover know about it.
 
 ### Backs and sides of many boxes in one file

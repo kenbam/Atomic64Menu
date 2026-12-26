@@ -83,6 +83,10 @@ change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the
 for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
 cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
 
+Two things stopped a console and not the emulator, so the patch adds them: a `cache` instruction with an address that is not a multiple
+of 4 is an address error, and a watch exception inside an exception handler comes after the `eret`. Run `setup.sh` again to get them.
+There can be more of the kind, so run `tests/console/cheats` on a console too, see the cheat-files skill.
+
 After a change to `cheat_engine.S`, `python3 tools/cheats/check_handler.py MENU_ROM ROMS OUT` starts the games that check the memory
 behind the exception vectors, without cheats and with one that changes nothing. Look at the pictures too: Banjo-Kazooie only
 loses its 3D when a word is wrong. If a game stops or looks broken with any cheat, search its code for reads from 0x130 to 0x300
@@ -98,7 +102,7 @@ a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `
 
 ## Memory without an Expansion Pak
 
-`scripts/game_pages.txt` opens five games from Discover, one after the other. Each page needs its text, the facts on the
+`scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
 right and the box art. `largest` in the `HEAP` lines is the largest piece of memory that is free:
 
     RIG_4MB=1 tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/game_pages.txt ~/n64/out/pages

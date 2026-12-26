@@ -82,6 +82,7 @@ SRCS = \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \
+	menu/facts.c \
 	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
