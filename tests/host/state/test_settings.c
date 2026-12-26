@@ -74,9 +74,12 @@ int main (void) {
     settings_load(&settings);
     CHECK(!settings.first_run && settings.screensaver_wait_seconds == 300);
 
-    settings_reset_to_defaults();
+    // The defaults count at once, and a later save doesn't bring the old values back.
+    settings_reset(&settings);
+    CHECK(settings.screensaver_wait_seconds == 30 && strcmp(settings.default_directory, "/") == 0);
+    settings_save(&settings);
     settings_load(&settings);
-    CHECK(settings.first_run);
+    CHECK(settings.screensaver_wait_seconds == 30 && !settings.first_run);
 
     // A file that can't be read is not replaced with defaults.
     break_file("config.ini");

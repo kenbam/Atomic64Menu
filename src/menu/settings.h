@@ -138,7 +138,7 @@ void settings_save (settings_t *settings);
 void settings_save_soon (void);
 /** @brief Do the save that settings_save_soon asked for when it is time, or right away if `now` is set */
 void settings_poll (settings_t *settings, bool now);
-/** @brief Reset settings to defaults */
-void settings_reset_to_defaults();
+/** @brief Give all settings their defaults and save them. menu_apply_settings() makes them visible. */
+void settings_reset (settings_t *settings);
 
 #endif

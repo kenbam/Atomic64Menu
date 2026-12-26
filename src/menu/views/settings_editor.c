@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../menu.h"
 #include "../sound.h"
 #include "../settings.h"
 #include "../path.h"
@@ -38,6 +39,7 @@ static void set_show_saves_folder_type (menu_t *menu, void *arg) {
 
 static void set_objects_3d (menu_t *menu, void *arg) {
     menu->settings.objects_3d_enabled = (bool)(uintptr_t)(arg);
+    settings_save_soon();
 }
 
 static void set_soundfx_enabled_type (menu_t *menu, void *arg) {
@@ -682,6 +684,18 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
     return setting->options->list[setting->options->get_default_selection(menu)].text;
 }
 
+static void reset_settings (menu_t *menu) {
+    settings_reset(&menu->settings);
+    menu_apply_settings(menu);
+    if (!menu->browser.playlist) {
+        menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
+    }
+    menu->browser.reload = true;
+    menu->bgm_reload_requested = true;
+    menu->screensaver_logo_reload_requested = true;
+    selected = 0;
+}
+
 static void process (menu_t *menu) {
     const setting_t *setting = shown[selected];
     if (setting->options && ui_components_context_menu_process(menu, setting->options)) {
@@ -691,8 +705,8 @@ static void process (menu_t *menu) {
     if (show_message_reset_settings) {
         if (menu->actions.enter) {
             show_message_reset_settings = false;
-            settings_reset_to_defaults();
-            menu_show_error(menu, "The settings are reset.\n\nRestart the N64 to use them.");
+            reset_settings(menu);
+            sound_play_effect(SFX_ENTER);
         } else if (menu->actions.back) {
             show_message_reset_settings = false;
             sound_play_effect(SFX_EXIT);
@@ -785,14 +799,18 @@ static void draw (menu_t *menu, surface_t *d) {
     }
 
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "A: Change\nB: Back");
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "R: Reset settings\n");
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "R: Reset settings");
 
     if (shown[selected]->options) {
         ui_components_context_menu_draw(shown[selected]->options);
     }
 
     if (show_message_reset_settings) {
-        ui_components_messagebox_draw("Reset all settings?\n\nA: Reset   B: Cancel");
+        ui_components_messagebox_draw(
+            "Put all settings back to how they were at first?\n\n"
+            "Games, saves and favorites stay.\n\n"
+            "A: Reset        B: Cancel"
+        );
     }
 
     canvas_show();

@@ -3,7 +3,6 @@
 #include "settings.h"
 #include "utils/fs.h"
 #include "utils/ini_file.h"
-#include "utils/safe_file.h"
 
 
 static char *settings_path = NULL;
@@ -75,17 +74,8 @@ static void load_string (char **setting, mini_t *ini, const char *group, const c
     }
 }
 
-void settings_load (settings_t *settings) {
-    if (!settings_path) {
-        return;
-    }
-
-    mini_t *ini = ini_load(settings_path);
-    load_failed = !ini && !file_is_missing(settings_path);
-    if (!ini) {
-        settings_save(&init);
-    }
-
+/** Without a file, everything gets its default. */
+static void read_settings (settings_t *settings, mini_t *ini) {
     settings->schema_revision = mini_get_int(ini, "menu", "schema_revision", init.schema_revision);
     settings->first_run = mini_get_bool(ini, "menu", "first_run", init.first_run);
     settings->pal60_enabled = mini_get_bool(ini, "menu", "pal60", init.pal60_enabled); // TODO: consider changing file setting name
@@ -151,7 +141,19 @@ void settings_load (settings_t *settings) {
     }
     settings->selected_row_shimmer_enabled = mini_get_bool(ini, "menu_beta_flag", "selected_row_shimmer_enabled", init.selected_row_shimmer_enabled);
     settings->rumble_enabled = mini_get_bool(ini, "menu_beta_flag", "rumble_enabled", init.rumble_enabled);
+}
 
+void settings_load (settings_t *settings) {
+    if (!settings_path) {
+        return;
+    }
+
+    mini_t *ini = ini_load(settings_path);
+    load_failed = !ini && !file_is_missing(settings_path);
+    if (!ini) {
+        settings_save(&init);
+    }
+    read_settings(settings, ini);
     mini_free(ini);
 }
 
@@ -221,10 +223,8 @@ void settings_save (settings_t *settings) {
     mini_free(ini);
 }
 
-void settings_reset_to_defaults() {
-    if (!settings_path) {
-        return;
-    }
-    save_pending = false;
-    safe_file_remove(settings_path);
+void settings_reset (settings_t *settings) {
+    read_settings(settings, NULL);
+    settings->first_run = false;
+    settings_save(settings);
 }
