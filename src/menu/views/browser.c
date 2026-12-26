@@ -25,6 +25,7 @@
 #include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
+#include "utils/memory.h"
 #include "pak_file.h"
 #include "views.h"
 #include "../browser_entry.h"
@@ -2497,6 +2498,8 @@ static bool roll_update (menu_t *menu) {
     return true;
 }
 
+#define PREPARE_PAGE_BYTES  (256 * 1024)    // With less, the open list needs it more
+
 static void prepare_page (menu_t *menu) {
     static const entry_t *selected = NULL;
     static uint32_t selected_at = 0;
@@ -2523,7 +2526,7 @@ static void prepare_page (menu_t *menu) {
         selected_at = ui_clock_ticks();
     }
     if (!entry || entry->type != ENTRY_TYPE_ROM || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS) {
+        || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
         return;
     }
 
@@ -2929,4 +2932,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
     browser_apply_playlist_overrides_deferred(menu);
     prepare_page(menu);
+    if (menu->next_mode != MENU_MODE_BROWSER) {
+        browser_grid_leave(menu);
+    }
 }

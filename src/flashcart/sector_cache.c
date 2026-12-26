@@ -26,6 +26,7 @@
 #define LINE_COUNT      (32)
 #define LINE_COUNT_4MB  (16)
 #define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
+#define READ_ONLY_MARK  (0x103FFFF0)
 
 // Second level, in cartridge memory. It takes one command to fill a block of any size there.
 #define BLOCK_SECTORS   (64)
@@ -49,6 +50,8 @@ static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
 
 DSTATUS __real_disk_initialize (BYTE drive);
+static void (*on_access) (void) = NULL;
+
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count);
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count);
 
@@ -157,7 +160,11 @@ static DRESULT read_through_cart (BYTE drive, BYTE *buffer, LBA_t sector, UINT c
     return RES_OK;
 }
 
-DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+void sector_cache_on_access (void (*step) (void)) {
+    on_access = step;
+}
+
+static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     dma_wait();     // libcart changes the bus timing, which would break a DMA
 
     // ROM files are read straight into the memory of the cartridge.
@@ -190,9 +197,27 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     return RES_OK;
 }
 
+DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    DRESULT result = read_sectors(drive, buffer, sector, count);
+    if (on_access) {
+        on_access();
+    }
+    return result;
+}
+
+static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+#ifdef FEATURE_PERF_TRACE
+    // tools/console puts this mark behind the menu, so that a test can't change the owner's card.
+    if (io_read(READ_ONLY_MARK) == 0x52454144 && io_read(READ_ONLY_MARK + 4) == 0x4F4E4C59) {   // READONLY
+        return RES_OK;
+    }
+#endif
+    return __real_disk_write(drive, buffer, sector, count);
+}
+
 DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     dma_wait();
-    DRESULT result = __real_disk_write(drive, buffer, sector, count);
+    DRESULT result = write_sectors(drive, buffer, sector, count);
 
     for (int i = 0; i < BLOCK_COUNT; i++) {
         if (blocks[i].drive == drive && blocks[i].first < sector + count && sector < blocks[i].first + BLOCK_SECTORS) {
@@ -216,6 +241,9 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
             buffer + ((start - sector) * FF_MAX_SS),
             (end - start) * FF_MAX_SS
         );
+    }
+    if (on_access) {
+        on_access();
     }
     return result;
 }

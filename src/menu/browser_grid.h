@@ -68,6 +68,9 @@ void browser_grid_toggle(menu_t *menu);
 /** @brief Let the cover of the selected game move to its page. Call it before that page opens. */
 void browser_grid_leave_to_game(menu_t *menu);
 
+/** @brief Give the memory of the covers to the next screen if it is short. Call it after the last frame of the grid was drawn. */
+void browser_grid_leave(menu_t *menu);
+
 /** @brief Free all covers. */
 void browser_grid_clear(void);
 

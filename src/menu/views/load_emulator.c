@@ -124,7 +124,7 @@ static void load (menu_t *menu) {
     settings_set_string(&menu->settings.emulator_game, path_get(path));
     settings_save(&menu->settings);
     path_free(path);
-
+    cart_load_draw_end();
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;
     menu->boot_params->tv_type = BOOT_TV_TYPE_PASSTHROUGH;

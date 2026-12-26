@@ -41,7 +41,6 @@ static float start_yaw;
 static float start_pitch;
 static uint64_t started;            // In milliseconds. Copying a large pak takes longer than a tick counter lasts.
 static uint64_t last_frame;
-static bool loading;
 static float depth;
 static bool clicked;
 static surface_t picture;           // The cartridge over the slot. From there on it only slides.
@@ -84,7 +83,6 @@ bool launch_scene_start (menu_t *menu, component_rect_t from) {
     mod = strdup(menu->load.rom_info.settings.mod);
     started = get_ticks_ms();
     last_frame = started - FRAME_MS;
-    loading = false;
     depth = 0.0f;
     clicked = false;
     return true;
@@ -208,11 +206,6 @@ void launch_scene_draw_waiting (const char *message) {
 
 void launch_scene_draw_progress (float progress) {
     bool last = progress >= 1.0f;
-    if (model && !loading) {
-        // Nothing mixes the music while the game loads.
-        loading = true;
-        sound_music_fade_out();
-    }
     // The game starts right after the end, so the click has to come a little earlier.
     if (progress >= 0.85f && !clicked) {
         clicked = true;

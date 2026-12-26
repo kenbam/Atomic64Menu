@@ -11,6 +11,8 @@
 #include "emulator_save.h"
 #include "path.h"
 #include "rom_mod.h"
+#include "sound.h"
+#include "flashcart/sector_cache.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/utils.h"
@@ -22,6 +24,42 @@
 #define EMU_LOCATION            "/menu/emulators"
 #endif
 #define EMULATED_ROM_ID_BYTES   (4096)
+#define GAME_SHARE              (0.8f)      // The saves are the rest of the progress
+#define SAVE_STEP_MS            (12)
+
+static flashcart_progress_callback_t *draw_start = NULL;
+static float start_progress;
+
+static void draw_game_step (float progress) {
+    start_progress = progress * GAME_SHARE;
+    draw_start(start_progress);
+}
+
+/** Runs inside FatFs. Nobody knows how long the saves take, so this gets slower and never reaches the end. */
+static void draw_save_step (void) {
+    static uint32_t last = 0;
+    if (draw_start && (uint32_t)TICKS_SINCE(last) >= (uint32_t)TICKS_FROM_MS(SAVE_STEP_MS)) {
+        start_progress += (0.97f - start_progress) * 0.03f;
+        draw_start(start_progress);
+        last = TICKS_READ();
+    }
+}
+
+/** Returns what draws the progress of the game. */
+static flashcart_progress_callback_t *begin_start (flashcart_progress_callback_t *progress) {
+    // Nothing mixes the music while the game loads.
+    sound_music_fade_out();
+    draw_start = progress;
+    start_progress = 0.0f;
+    return progress ? draw_game_step : NULL;
+}
+
+void cart_load_draw_end (void) {
+    sector_cache_on_access(NULL);
+    if (draw_start) {
+        draw_start(1.0f);
+    }
+}
 
 /**
  * @brief Check if the 64DD is connected.
@@ -79,8 +117,9 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_OK: return "Cart load OK";
         case CART_LOAD_ERR_ROM_LOAD_FAIL: return "The game can't be read from the SD card.\n\nCopy it to the SD card again.";
         case CART_LOAD_ERR_SAVE_LOAD_FAIL: return "The save file can't be read or created.\n\nThe SD card may be full. If it is not, let a PC check it for errors.";
-        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Power was lost while an older save was put back. The save in use now may be incomplete.\n\n"
-            "Open Older saves and put one back, or try to start the game again.";
+        case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
+            "Open Older saves and put one back, or try to start the game again.\n\n"
+            "If this comes back, let a PC check the SD card for errors.";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart didn't accept the way to start.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
@@ -185,6 +224,7 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
         save_type = get_mod_save_type(&menu->load.rom_info, save_type);
     }
 
+    sector_cache_on_access(draw_save_step);
     if (menu->settings.use_saves_folder && save_type != FLASHCART_SAVE_TYPE_NONE && create_saves_subdirectory(menu->load.rom_path)) {
         return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
@@ -229,12 +269,13 @@ static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_c
  * @brief Load an N64 ROM and its save file.
  *
  * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
+ * @param progress Progress callback function. Call cart_load_draw_end() after success.
  * @return cart_load_err_t Error code.
  */
 cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
-    cart_load_err_t err = load_n64_rom_and_save(menu, progress);
+    cart_load_err_t err = load_n64_rom_and_save(menu, begin_start(progress));
     if (err != CART_LOAD_OK) {
+        sector_cache_on_access(NULL);
         // The flashcart must not write to the save of a game that doesn't start.
         flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
     }
@@ -326,6 +367,8 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
+    // As in begin_start. Making the tables of the disks takes longer than the music that is mixed already.
+    sound_music_fade_out();
     menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {
@@ -405,17 +448,8 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
     return ok;
 }
 
-/**
- * @brief Load an emulator and its ROM.
- * 
- * @param menu Pointer to the menu structure.
- * @param emu_type The type of emulator to load.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
- */
-cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
-
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
@@ -471,6 +505,7 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
     }
 
+    sector_cache_on_access(draw_save_step);
     path_ext_replace(path, "sav");
     if (menu->settings.use_saves_folder) {
         if ((save_type != FLASHCART_SAVE_TYPE_NONE) && create_saves_subdirectory(path)) {
@@ -504,4 +539,20 @@ cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type,
     path_free(path);
 
     return CART_LOAD_OK;
+}
+
+/**
+ * @brief Load an emulator and its ROM.
+ * 
+ * @param menu Pointer to the menu structure.
+ * @param emu_type The type of emulator to load.
+ * @param progress Progress callback function. Call cart_load_draw_end() after success.
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t emu_type, flashcart_progress_callback_t progress) {
+    cart_load_err_t err = load_emulator_and_save(menu, emu_type, begin_start(progress));
+    if (err != CART_LOAD_OK) {
+        sector_cache_on_access(NULL);
+    }
+    return err;
 }
