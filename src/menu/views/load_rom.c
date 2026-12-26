@@ -42,7 +42,7 @@
 #define HEADING_MARK        '\x01'  // First letter of a line that is a heading
 #define OPTIONS_MAX         (8)
 #define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
-#define MOD_LINES           (3)     // The name of a mod can be long
+#define CHOSEN_LINES        (3)     // The name of a mod can be long
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
 #define LOAD_SLICE_MS       (8)     // Per frame, one step can take longer on a slow card
 #define DETAILS_PARTS       (32)
@@ -1189,18 +1189,19 @@ static int count_cheats (menu_t *menu) {
     return settings->cheats_enabled && cached_has_cheats && is_memory_expanded() ? settings->cheats_on : 0;
 }
 
-static void add_mod_fact (const char *mod) {
+/** What the player chose for this game. */
+static void add_chosen_fact (const char *text) {
     rdpq_paragraph_builder_style(STL_YELLOW);
-    for (int line = 1; *mod; line++) {
-        size_t length = strlen(mod);
-        if (length > FACT_CHARS && line < MOD_LINES) {
-            for (length = FACT_CHARS; length > 0 && mod[length] != ' '; length--);
+    for (int line = 1; *text; line++) {
+        size_t length = strlen(text);
+        if (length > FACT_CHARS && line < CHOSEN_LINES) {
+            for (length = FACT_CHARS; length > 0 && text[length] != ' '; length--);
             length = length ? length : FACT_CHARS;
         }
-        rdpq_paragraph_builder_span(mod, length);
+        rdpq_paragraph_builder_span(text, length);
         rdpq_paragraph_builder_newline();
-        mod += length;
-        mod += *mod == ' ';
+        text += length;
+        text += *text == ' ';
     }
 }
 
@@ -1223,7 +1224,12 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         FNT_DEFAULT,
         NULL
     );
-    add_mod_fact(menu->load.rom_info.settings.mod);
+    add_chosen_fact(menu->load.rom_info.settings.mod);
+    if (menu->load.rom_info.features.controller_pak && get_virtual_pak(menu) > 0) {
+        char pak[16];
+        snprintf(pak, sizeof(pak), "Virtual pak %u", (uint8_t)get_virtual_pak(menu));
+        add_chosen_fact(pak);
+    }
     if (facts[0]) {
         paragraph_builder_add_text(facts, strlen(facts));
     }
