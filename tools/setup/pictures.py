@@ -12,6 +12,7 @@ from make_cover_pack import read_png, resize
 from project import HOME_PAGE
 
 NAMES = ('boxart_front', 'boxart_back', 'boxart_top', 'boxart_bottom', 'boxart_left', 'boxart_right', 'gamepak_front', 'gamepak_back')
+EUROPE = 'DFISXYZU'       # And Australia. They mostly have the European box.
 MAX_SIDE = 158              # Larger ones are not shown, see boxart.c
 MAX_BYTES = 256 * 1024
 MAX_SOURCE_BYTES = 32 * 1024 * 1024
@@ -71,7 +72,8 @@ class Pictures:
 
     def find_game(self, code, like=None):
         """From another region if there is no front for this one. `like` is the same game with another code."""
-        for other in filter(None, (code, like, *(code[:3] + region for region in MORE_REGIONS))):
+        regions = 'P' * (code[3] in EUROPE) + MORE_REGIONS
+        for other in filter(None, (code, like, *(code[:3] + region for region in regions))):
             found = self.find('/'.join(other))
             if 'boxart_front' in found:
                 return found

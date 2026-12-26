@@ -284,6 +284,11 @@ def test_downloads(test):
     check(test.run('--pictures', 'yes', '--boxes', 'yes'))
     assert read(test.path('menu/boxes.pack')) == files[pictures.BOXES]
 
+    source = pictures.ZipPictures(f'{downloads}/download/{pictures.PICTURES}')
+    fronts = {'N/K/T/E': 'E', 'N/K/T/P': 'P', 'N/T/R/J': 'J', 'N/G/R/E': 'G'}
+    source.find = lambda folder: {'boxart_front': fronts[folder]} if folder in fronts else {}
+    assert [source.find_game(*game)['boxart_front'] for game in (('NKTD',), ('NKTJ',), ('NTRP', 'NGRE'), ('NTRP',))] == ['P', 'E', 'G', 'J']
+
     # Neither is downloaded again, and the pack of somebody else stays.
     shutil.rmtree(server)
     assert 'could not' not in test.run('--pictures', 'yes', '--boxes', 'yes')
