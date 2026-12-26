@@ -23,14 +23,14 @@ built from latest commit on main branch.
 	- The search covers all games and their titles. The grid works in every folder and takes its covers from one file.
 	- Games that were moved are found again, together with their history, favorites and playtime.
 
-	- "Start on" chooses the tab after turning on. After a game, that game is selected.
+	- "Start on" chooses the tab after turning on. After a game, that game is selected, also one for an emulator.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
 - **Settings and menus**
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.
-	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself.
+	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
 	- A manual opens on the page where it was closed.
 
@@ -48,6 +48,7 @@ built from latest commit on main branch.
 
 - **Saves and Controller Paks**
 	- The last 8 versions of each game's save are kept. "Older saves" in the options of a game puts one back.
+	- The page of a game says which virtual pak it uses.
 	- Settings, history, playtime and saves are written completely before they replace the old file, so a power cut or a full card keeps the old one.
 	- The Controller Pak screens are simpler, and a pak that was in use during a power cut is put back.
 

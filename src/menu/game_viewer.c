@@ -146,7 +146,7 @@ void game_viewer_display (menu_t *menu, surface_t *display) {
     float seconds = fminf(0.1f, TICKS_TO_US(now - last_frame) / 1000000.0f);
     last_frame = now;
 
-    if (menu->actions.back) {
+    if (menu->actions.back || menu->actions.look) {
         sound_play_effect(SFX_EXIT);
         game_viewer_close();
     } else if (menu->actions.enter) {

@@ -11,6 +11,7 @@
 
 #include <libdragon.h>
 
+#include "flashcart/sector_cache.h"
 #include "pak_image.h"
 #include "pak_io.h"
 #include "sound.h"
@@ -78,6 +79,12 @@ static bool can_transfer (int port) {
 }
 
 static pak_err_t transfer_block (int port, uint16_t address, uint8_t *data, bool write) {
+#ifdef FEATURE_PERF_TRACE
+    // A test must not change the owner's pak.
+    if (write && address < BANK_SELECT && sector_cache_is_read_only()) {
+        return PAK_ERR_WRITE;
+    }
+#endif
     int status = JOYBUS_ACCESSORY_IO_STATUS_NO_PAK;
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
         if (!can_transfer(port)) {
