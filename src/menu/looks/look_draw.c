@@ -217,12 +217,31 @@ bool look_is_favorite (int game) {
     return false;
 }
 
+static int play_count = 0;
+
+int look_play_count (void) {
+    return play_count;
+}
+
+static void count_plays (const playtime_db_t *playtime) {
+    static uint32_t entries = 0;
+    if (entries == playtime->count) {
+        return;
+    }
+    entries = playtime->count;
+    play_count = 0;
+    for (uint32_t i = 0; i < entries; i++) {
+        play_count += playtime->entries[i].play_count;
+    }
+}
+
 void look_poll (menu_t *menu) {
     if (!look_active) {
         return;
     }
     look_rows_poll(!menu_is_tab(menu->mode));
     find_favorites(menu);
+    count_plays(&menu->playtime);
     cover_pack_open(menu->storage_prefix);
     if (color_count != library_index_count()) {
         // The numbers of the games are different now.

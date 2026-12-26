@@ -9,6 +9,7 @@
 #include "library_check.h"
 #include "library_index.h"
 #include "library_roll.h"
+#include "look.h"
 #include "random_game.h"
 #include "sound.h"
 #include "ui_clock.h"
@@ -169,6 +170,10 @@ void library_roll_draw(void) {
         canvas_line(STL_GRAY, ALIGN_LEFT, TEXT_X, Y0 + COVER_PACK_HEIGHT - LINE_HEIGHT, X1 - TEXT_X, facts, NULL);
         draw_text(STL_DEFAULT, X0, Y0 + COVER_PACK_HEIGHT + 10, 2 * LINE_HEIGHT, library_index_text(info->hook));
     }
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, X0, DISPLAY_CENTER_Y + (HEIGHT / 2) - 28, X1 - X0,
-        "A: Open    L: Another one    B: Cancel", NULL);
+    static const char *keys = "A: Open    L: Another one    B: Cancel";
+    if (look_is_active()) {
+        look_draw_keys(keys, X0, DISPLAY_CENTER_Y + (HEIGHT / 2) - 28, X1 - X0, false);
+        return;
+    }
+    canvas_line(STL_DEFAULT, ALIGN_CENTER, X0, DISPLAY_CENTER_Y + (HEIGHT / 2) - 28, X1 - X0, keys, NULL);
 }

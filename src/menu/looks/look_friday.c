@@ -223,7 +223,6 @@ static void panel (area_t a, look_panel_t kind) {
             break;
         }
         case PANEL_DIALOG:
-            draw_strings(a, 24);
             draw_board((area_t) { a.x0 - 4, a.y0 - 4, a.x1 + 4, a.y1 + 4 }, white);
             look_rect(a, blue);
             break;
@@ -234,7 +233,6 @@ static void panel (area_t a, look_panel_t kind) {
             break;
         case PANEL_ERROR: {
             static const type_t type = LOOK_TYPE(BIG, STL_DARK, .align = ALIGN_CENTER, .upper = true);
-            draw_strings((area_t) { a.x0, a.y0 - 46, a.x1, a.y1 }, 24);
             look_rect((area_t) { a.x0 - 8, a.y0 - 46, a.x1 + 8, a.y1 + 8 }, RGBA32(20, 16, 20, 255));
             look_rect((area_t) { a.x0 - 2, a.y0 - 40, a.x1 + 2, a.y1 + 2 }, yellow);
             look_text(&type, STL_DARK, a.x0, a.y0 - 6, a.x1 - a.x0, "Sorry!");
@@ -243,6 +241,23 @@ static void panel (area_t a, look_panel_t kind) {
         case PANEL_ACTIONS:
             draw_plank((area_t) { 0, a.y0 - 2, 640, 480 }, 0.6f);
             break;
+    }
+}
+
+/** The upper edge of the membership card */
+static void title_board (int text_width) {
+    static const type_t type = LOOK_TYPE(BODY, STL_YELLOW, .upper = true), right = LOOK_TYPE(BODY, STL_YELLOW, .align = ALIGN_RIGHT, .upper = true);
+    look_rect((area_t) { 32, 24, 608, 45 }, blue);
+    look_rect((area_t) { 32, 45, 608, 47 }, RGBA32(176, 28, 32, 255));
+    if (text_width > 280) {
+        return;
+    }
+    look_text(&type, STL_YELLOW, 44, 41, 130, "Member");
+    int count = look_play_count();
+    if (count > 0) {
+        char rentals[24];
+        snprintf(rentals, sizeof(rentals), "%d rental%s", count, count == 1 ? "" : "s");
+        look_text(&right, STL_YELLOW, 466, 41, 130, rentals);
     }
 }
 
@@ -397,19 +412,42 @@ static void music (const char *name, float progress, float turn) {
     canvas_reset_clip();
 }
 
+typedef struct {
+    const char *text[2];
+    bool is_dark;
+} card_t;
+
+/** What the card on the empty part of the shelf says at this hour */
+static const card_t *find_card (void) {
+    static const card_t rewind = { { "Be kind,", "rewind" }, false }, friday = { { "It's Friday,", "stay late" }, true },
+        night = { { "Still up?", "So are we" }, true }, morning = { { "Early bird,", "first pick" }, false }, evening = { { "Pick one,", "take two" }, true };
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    if (!tm || tm->tm_year < 120) {
+        return &rewind;     // The clock isn't set.
+    }
+    int hour = tm->tm_hour;
+    return tm->tm_wday == 5 && hour >= 18 ? &friday : hour < 5 ? &night : hour < 10 ? &morning : hour >= 20 ? &evening : &rewind;
+}
+
 static void rest (area_t a) {
     if (a.y1 - a.y0 < 130) {
         return;
     }
+    // It never changes while somebody can see it.
+    static const card_t *card = NULL;
+    static uint32_t last_seen = 0;
+    uint32_t ticks = TICKS_READ();
+    if (!card || ticks - last_seen > (uint32_t)TICKS_FROM_MS(1000)) {
+        card = find_card();
+    }
+    last_seen = ticks;
     static const type_t type = LOOK_TYPE(BIG, RED_INK, .align = ALIGN_CENTER, .upper = true);
     int x = (a.x0 + a.x1) / 2, y = (a.y0 + a.y1) / 2;
-    time_t now = time(NULL);
-    struct tm *tm = localtime(&now);
-    bool is_friday = tm && tm->tm_wday == 5 && tm->tm_hour >= 18;
-    int color = is_friday ? STL_YELLOW : RED_INK;
-    draw_board((area_t) { x - 96, y - 40, x + 96, y + 40 }, is_friday ? blue : paper);
-    look_text(&type, color, x - 90, y - 6, 180, is_friday ? "It's Friday," : "Be kind,");
-    look_text(&type, color, x - 90, y + 26, 180, is_friday ? "stay late" : "rewind");
+    int color = card->is_dark ? STL_YELLOW : RED_INK;
+    draw_board((area_t) { x - 96, y - 40, x + 96, y + 40 }, card->is_dark ? blue : paper);
+    look_text(&type, color, x - 90, y - 6, 180, card->text[0]);
+    look_text(&type, color, x - 90, y + 26, 180, card->text[1]);
 }
 
 static void letter (char c) {
@@ -431,7 +469,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.",
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
@@ -441,7 +479,7 @@ const look_t look_friday = {
         .tab_inactive_border = { 52, 62, 134, 255 }, .tab_active_border = { 250, 206, 40, 255 },
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
-    .background = background, .panel = panel, .tab = tab, .row = row, .key = key, .button = button,
+    .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
     .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
@@ -451,7 +489,7 @@ const look_t look_friday = {
     .game_art = { 170, 408, 250, 262 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
     .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
-    .page_title = LOOK_TYPE(NAME, RED_INK),
+    .page_title = LOOK_TYPE(NAME, STL_DEFAULT), .title_rise = 3,
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .tab_selected_color = STL_DARK,
     .title = LOOK_TYPE(LABEL, STL_DARK, .spacing = -4), .big_title = LOOK_TYPE(BIG, STL_DARK, .spacing = -8),
     .row_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_text = LOOK_TYPE(NAME, STL_DEFAULT), .detail = LOOK_TYPE(BODY, STL_GRAY),
