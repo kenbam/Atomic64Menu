@@ -67,6 +67,10 @@ static struct {
 static int part_count = 0;
 static uint32_t part_start = 0;
 
+/** Lines about long frames. Sending one takes some milliseconds, which would make the next frame long too. */
+static char long_frames[8 * 1024];
+static int long_frames_length = 0;
+
 static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
     char name[8];
@@ -157,10 +161,15 @@ static void end_segment (const char *next) {
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
         (unsigned long)(sound_get_underruns() - segment.underruns));
     print_steps(frames);
+    for (char *line = strtok(long_frames, "\n"); line; line = strtok(NULL, "\n")) {
+        debugf("%s\n", line);
+    }
+    long_frames[0] = '\0';
+    long_frames_length = 0;
     uint32_t now = TICKS_READ();
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
-    segment.last_frame = now;
+    segment.last_frame = frame_start = now;
     segment.underruns = sound_get_underruns();
     strcpy(segment.name, next);
 }
@@ -201,7 +210,7 @@ void remote_end_step (const char *name) {
     part_start = now;
 }
 
-static void print_long_frame (uint32_t us) {
+static void note_long_frame (uint32_t us) {
     char text[256];
     int length = 0;
     for (int i = 0; i < part_count && length < (int)sizeof(text); i++) {
@@ -209,9 +218,9 @@ static void print_long_frame (uint32_t us) {
             length += snprintf(text + length, sizeof(text) - length, " %s=%.1f", parts[i].name, parts[i].us / 1000.0f);
         }
     }
-    if (length > 0) {
-        debugf("LONG %.1fms:%s | card %d reads %.1fms, longest %.1fms\n", us / 1000.0f, text,
-            sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
+    if (length > 0 && long_frames_length + 300 < (int)sizeof(long_frames)) {
+        long_frames_length += sprintf(long_frames + long_frames_length, "LONG %.1fms:%s | card %d reads %.1fms, longest %.1fms\n",
+            us / 1000.0f, text, sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
     }
 }
 
@@ -228,7 +237,7 @@ void remote_update (void) {
         bool is_late = us > (get_tv_type() == TV_PAL ? 25000 : 21000);
         segment.late += is_late;
         if (is_late) {
-            print_long_frame(us);
+            note_long_frame(us);
         }
         segment.frames++;
     }
