@@ -77,6 +77,11 @@ static int count_cheats_on (void) {
     return on;
 }
 
+/** The game starts without cheats or a mod. */
+static bool is_unchanged (void) {
+    return chosen_mod < 0 && count_cheats_on() == 0;
+}
+
 static void turn_cheats_off (void) {
     for (int i = 0; cheats && i < cheats->count; i++) {
         cheats_changed = cheats_changed || cheats->cheats[i].on;
@@ -123,6 +128,7 @@ static void leave (menu_t *menu, bool play) {
 
 static void toggle (menu_t *menu) {
     hint = NULL;
+    bool was_unchanged = is_unchanged();
     int row = selected[page];
     if (page == PAGE_MODS) {
         chosen_mod = row == chosen_mod ? -1 : row;
@@ -145,6 +151,9 @@ static void toggle (menu_t *menu) {
             hint = "Cheats don't work with the mod. It is off now.";
         }
         cheats_changed = true;
+    }
+    if (menu->load.rom_info.settings.in_game_panel && was_unchanged && !is_unchanged()) {
+        hint = "Menu in the game is off with cheats or a mod.";
     }
     sound_play_effect(SFX_SETTING);
 }

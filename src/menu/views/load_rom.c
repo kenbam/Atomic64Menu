@@ -18,6 +18,7 @@
 #include "boot/boot.h"
 #include "load_failure.h"
 #include "suspend/suspend.h"
+#include "suspend/tested_games.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "views.h"
@@ -886,9 +887,14 @@ static void set_in_game_panel (menu_t *menu, void *arg) {
         menu_show_error(menu, convert_error_message(err));
         return;
     }
-    const char *obstacle = enabled ? get_in_game_panel_obstacle(menu) : NULL;
+    if (!enabled) {
+        return;
+    }
+    const char *obstacle = get_in_game_panel_obstacle(menu);
     if (obstacle) {
         menu_show_error(menu, (char *) (obstacle));
+    } else if (!suspend_is_tested_game(menu->load.rom_info.game_code, menu->load.rom_info.version)) {
+        menu_show_error(menu, "This game wasn't tested with it.\n\nIf the game stops or looks wrong, turn this off again.");
     }
 }
 
@@ -1366,7 +1372,11 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
             .wrap = WRAP_ELLIPSES,
         }
     );
-    add_chosen_fact(menu->load.rom_info.settings.mod);
+    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
+    add_chosen_fact(settings->mod);
+    if (settings->in_game_panel && (settings->cheats_enabled || settings->mod[0])) {
+        add_chosen_fact("No menu in the game");
+    }
     char pak[16] = "";
     format_virtual_pak(menu, pak, sizeof(pak));
     add_chosen_fact(pak);
