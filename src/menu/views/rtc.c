@@ -96,7 +96,7 @@ static void draw_editor (void) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
     ui_components_layout_draw();
@@ -111,7 +111,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nB: Back");
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 

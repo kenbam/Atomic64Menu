@@ -25,10 +25,10 @@
 
 /** A box with the light coming from the top left. */
 static void draw_block (int x0, int y0, int x1, int y1, color_t light, color_t face, color_t dark) {
-    ui_components_fill_rect(x0, y0, x1, y1, face);
-    ui_components_fill_rect(x0, y0, x1, y0 + 2, light);
-    ui_components_fill_rect(x0, y0, x0 + 2, y1, light);
-    ui_components_fill_rect(x1 - 2, y0, x1, y1, dark);
+    canvas_fill(x0, y0, x1, y1, face);
+    canvas_fill(x0, y0, x1, y0 + 2, light);
+    canvas_fill(x0, y0, x0 + 2, y1, light);
+    canvas_fill(x1 - 2, y0, x1, y1, dark);
 }
 
 static void draw_cartridge (int y, int label_width, int label_height, bool has_label) {
@@ -42,24 +42,24 @@ static void draw_cartridge (int y, int label_width, int label_height, bool has_l
     // The rounded top, in steps
     static const uint8_t steps[] = { 26, 16, 10, 6 };
     for (int i = 0; i < 4; i++) {
-        ui_components_fill_rect(x0 + steps[i], y + (i * 2), x1 - steps[i], y + (i * 2) + 2, i < 2 ? light : face);
-        ui_components_fill_rect(x0 + steps[i], y + (i * 2), x0 + steps[i] + 8, y + (i * 2) + 2, light);
+        canvas_fill(x0 + steps[i], y + (i * 2), x1 - steps[i], y + (i * 2) + 2, i < 2 ? light : face);
+        canvas_fill(x0 + steps[i], y + (i * 2), x0 + steps[i] + 8, y + (i * 2) + 2, light);
     }
     draw_block(x0, y + 8, x1, SLOT_Y, light, face, dark);
-    ui_components_fill_rect(x0 + 8, y + 8, x1 - 2, y + 10, face);
+    canvas_fill(x0 + 8, y + 8, x1 - 2, y + 10, face);
 
     // Grips on both sides
     for (int i = 0; i < 5; i++) {
         int grip_y = y + 34 + (i * 14);
-        ui_components_fill_rect(x0 + 5, grip_y, x0 + 13, grip_y + 4, dark);
-        ui_components_fill_rect(x1 - 13, grip_y, x1 - 5, grip_y + 4, dark);
+        canvas_fill(x0 + 5, grip_y, x0 + 13, grip_y + 4, dark);
+        canvas_fill(x1 - 13, grip_y, x1 - 5, grip_y + 4, dark);
     }
 
     int label_x = DISPLAY_CENTER_X - (label_width / 2);
     int label_y = y + SHELL_TOP;
-    ui_components_fill_rect(label_x - 2, label_y - 2, label_x + label_width + 2, label_y + label_height + 2, dark);
+    canvas_fill(label_x - 2, label_y - 2, label_x + label_width + 2, label_y + label_height + 2, dark);
     if (!has_label) {
-        ui_components_fill_rect(label_x, label_y, label_x + label_width, label_y + label_height, RGBA32(0x18, 0x24, 0x68, 0xFF));
+        canvas_fill(label_x, label_y, label_x + label_width, label_y + label_height, RGBA32(0x18, 0x24, 0x68, 0xFF));
     }
 }
 
@@ -72,7 +72,7 @@ static void draw_console (bool on) {
     int x1 = DISPLAY_CENTER_X + (BASE_WIDTH / 2);
     draw_block(x0, SLOT_Y + 6, x1, SLOT_Y + BASE_HEIGHT, light, face, dark);
     draw_block(DISPLAY_CENTER_X - (SLOT_WIDTH / 2), SLOT_Y, DISPLAY_CENTER_X + (SLOT_WIDTH / 2), SLOT_Y + 10, light, face, dark);
-    ui_components_fill_rect(DISPLAY_CENTER_X - 5, SLOT_Y + 16, DISPLAY_CENTER_X + 5, SLOT_Y + 22,
+    canvas_fill(DISPLAY_CENTER_X - 5, SLOT_Y + 16, DISPLAY_CENTER_X + 5, SLOT_Y + 22,
         on ? RGBA32(0xFF, 0x30, 0x20, 0xFF) : RGBA32(0x50, 0x14, 0x14, 0xFF));
 }
 
@@ -86,12 +86,10 @@ void ui_components_launch_draw (float progress, const char *title, surface_t *la
     int y = SLOT_Y - (SHELL_TOP + label_height + SHELL_BOTTOM - 40) - (int)(TRAVEL * left);
     int bar_x = DISPLAY_CENTER_X - (BAR_WIDTH / 2);
 
-    ui_components_fill_begin();
     draw_cartridge(y, label_width, label_height, label != NULL);
     draw_console(progress >= 1.0f);
-    ui_components_fill_rect(bar_x, BAR_Y, bar_x + BAR_WIDTH, BAR_Y + 6, RGBA32(0x34, 0x34, 0x3E, 0xFF));
-    ui_components_fill_rect(bar_x, BAR_Y, bar_x + (int)(BAR_WIDTH * progress), BAR_Y + 6, PROGRESSBAR_DONE_COLOR);
-    ui_components_fill_end();
+    canvas_fill(bar_x, BAR_Y, bar_x + BAR_WIDTH, BAR_Y + 6, RGBA32(0x34, 0x34, 0x3E, 0xFF));
+    canvas_fill(bar_x, BAR_Y, bar_x + (int)(BAR_WIDTH * progress), BAR_Y + 6, PROGRESSBAR_DONE_COLOR);
 
     rdpq_textparms_t parms = {
         .style_id = STL_DEFAULT,
@@ -103,10 +101,7 @@ void ui_components_launch_draw (float progress, const char *title, surface_t *la
     int title_x = VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL;
     int title_y = TITLE_Y;
     if (label) {
-        rdpq_mode_push();
-            rdpq_set_mode_copy(false);
-            rdpq_tex_blit(label, DISPLAY_CENTER_X - (label_width / 2), y + SHELL_TOP, NULL);
-        rdpq_mode_pop();
+        canvas_image(label, DISPLAY_CENTER_X - (label_width / 2), y + SHELL_TOP, NULL);
     } else {
         // The name goes on the cartridge
         parms.width = label_width - 12;
@@ -120,7 +115,7 @@ void ui_components_launch_draw (float progress, const char *title, surface_t *la
     if (title && title[0]) {
         char *escaped = ui_components_text_escape(title);
         const char *text = escaped ? escaped : title;
-        rdpq_text_printn(&parms, FNT_DEFAULT, title_x, title_y, text, strlen(text));
+        canvas_text(&parms, title_x, title_y, text, strlen(text));
         free(escaped);
     }
 }

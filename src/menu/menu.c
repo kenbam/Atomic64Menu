@@ -12,6 +12,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "canvas.h"
 #include "boot/boot.h"
 #include "disk_pairs.h"
 #include "flashcart/flashcart.h"
@@ -317,6 +318,7 @@ void menu_run (boot_params_t *boot_params) {
 
             if (screensaver_is_active()) {
                 screensaver_draw(menu, display);
+                canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
                 menu_bgm_poll(menu);
                 sound_poll();
@@ -336,6 +338,7 @@ void menu_run (boot_params_t *boot_params) {
                 rdpq_detach_wait();
                 display_show(display);
             }
+            canvas_check_frame(display);
 
             if (menu->mode == MENU_MODE_BOOT) {
                 break;

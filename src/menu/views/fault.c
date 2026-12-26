@@ -2,9 +2,9 @@
 
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
-    rdpq_clear(RGBA32(0x7F, 0x00, 0x00, 0xFF));
+    canvas_fill(0, 0, d->width, d->height, RGBA32(0x7F, 0x00, 0x00, 0xFF));
 
     const char *advice = "Turn the N64 off and on again.";
     if (menu->flashcart_err == FLASHCART_ERR_OUTDATED) {
@@ -18,7 +18,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_messagebox_draw("%s\n\n%s", flashcart_convert_error_message(menu->flashcart_err), advice);
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 

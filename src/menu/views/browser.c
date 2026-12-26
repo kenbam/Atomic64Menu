@@ -2959,7 +2959,7 @@ static void draw_actions (menu_t *menu, bool use_grid) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
 
@@ -3017,7 +3017,7 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_loader_draw(0.0f, "Searching library...");
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 void view_browser_open_menu (menu_t *menu) {

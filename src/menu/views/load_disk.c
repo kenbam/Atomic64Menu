@@ -409,7 +409,7 @@ static void draw_details (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
-    rdpq_attach(d, NULL);
+    canvas_begin(d);
 
     ui_components_background_draw();
     ui_components_layout_draw();
@@ -444,7 +444,7 @@ static void draw (menu_t *menu, surface_t *d) {
         }
     }
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 static float progress_done;     // By the parts before this one. The cartridge must not move back for the disk.
@@ -461,10 +461,10 @@ static void draw_progress (float progress) {
 
     if (d) {
         last_draw = TICKS_READ();
-        rdpq_attach(d, NULL);
+        canvas_begin(d);
         ui_components_background_draw();
         ui_components_launch_draw(progress, disk_title, boxart ? boxart->image : NULL);
-        rdpq_detach_show();
+        canvas_show();
     }
 }
 

@@ -350,13 +350,7 @@ static bool process (menu_t *menu) {
 }
 
 static void draw_text (menu_font_style_t style, rdpq_align_t align, int y, int x, int width, const char *text) {
-    char *escaped = ui_components_text_escape(text);
-    const char *shown = escaped ? escaped : text;
-    rdpq_text_printn(&(rdpq_textparms_t) {
-        .style_id = style, .width = width, .height = 24, .align = align, .wrap = WRAP_ELLIPSES,
-        .disable_aa_fix = true,
-    }, FNT_DEFAULT, x, y, shown, strlen(shown));
-    free(escaped);
+    canvas_line(style, align, x, y, width, text, NULL);
 }
 
 static void format_played (char *out, size_t size, const played_t *game, time_t now) {
@@ -385,15 +379,10 @@ static void format_played (char *out, size_t size, const played_t *game, time_t 
 
 /** A line with a gray text at the right, and the space that is left for another one. */
 static void draw_line (int y, menu_font_style_t style, const char *text, const char *right_text) {
-    int length = strlen(right_text);
     int width = INFO_WIDTH;
-    if (length > 0) {
-        rdpq_paragraph_t *right = rdpq_paragraph_build(&(rdpq_textparms_t) {
-            .style_id = STL_GRAY, .width = INFO_WIDTH, .height = 24, .align = ALIGN_RIGHT, .disable_aa_fix = true,
-        }, FNT_DEFAULT, right_text, &length);
-        rdpq_paragraph_render(right, TILE_X, y);
-        width = right->bbox.x0 - (2 * TILE_GAP);
-        rdpq_paragraph_free(right);
+    if (right_text[0]) {
+        draw_text(STL_GRAY, ALIGN_RIGHT, y, TILE_X, INFO_WIDTH, right_text);
+        width -= (strlen(right_text) * FONT_CHAR_WIDTH) + (2 * TILE_GAP);
     }
     draw_text(style, ALIGN_LEFT, y, TILE_X, width, text);
 }
@@ -479,7 +468,7 @@ static void draw_actions (void) {
 }
 
 static void draw (menu_t *menu, surface_t *display) {
-    rdpq_attach(display, NULL);
+    canvas_begin(display);
     ui_components_background_draw();
     if (current_page == 0) {
         ui_components_tabs_common_draw(4);
@@ -506,7 +495,7 @@ static void draw (menu_t *menu, surface_t *display) {
     draw_actions();
     ui_components_actions_bar_clock_draw(menu->current_time);
 
-    rdpq_detach_show();
+    canvas_show();
 }
 
 /** Load the page of the selected game, so that it opens at once. */
