@@ -871,6 +871,10 @@ bool ui_components_background_has_image(void) {
     return background && background->image;
 }
 
+bool ui_components_background_is_main(void) {
+    return ui_components_background_has_image() && background->image_is_main;
+}
+
 /**
  * @brief Start loading a playlist background without decoding a PNG.
  *

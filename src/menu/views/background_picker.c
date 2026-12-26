@@ -221,7 +221,8 @@ void view_background_picker_init (menu_t *menu) {
             }
         }
     }
-    shown = selected > 0 || !ui_components_background_has_image() ? selected : -1;
+    bool is_shown = !ui_components_background_has_image() || (selected > 0 && ui_components_background_is_main());
+    shown = is_shown ? selected : -1;
 }
 
 void view_background_picker_display (menu_t *menu, surface_t *display) {
