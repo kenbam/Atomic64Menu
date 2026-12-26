@@ -244,7 +244,6 @@ static int first_visible_row (void) {
 
 /** Returns true if nothing had to be read. */
 static bool prepare_covers (menu_t *menu) {
-    frame++;
     int selected = pages[current_page].selected;
     int first = first_visible_row();
     return load_covers(menu, selected, 0)
@@ -544,6 +543,7 @@ void view_discover_display (menu_t *menu, surface_t *display) {
         return;
     }
     bool moved = process(menu);
+    frame++;    // Before drawing, so that the covers on the screen count as the newest
     draw(menu, display);
     if (menu->next_mode != menu->mode) {
         view_load_rom_prepare_selected(menu, NULL);
