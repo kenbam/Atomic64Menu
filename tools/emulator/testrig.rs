@@ -309,6 +309,7 @@ pub fn watch(now: u64, value: u32, pc: u32) {
 }
 
 pub fn vi_field(device: &mut device::Device) {
+    flashcart_field(device);
     let now = device.cpu.cop0.regs[COP0_COUNT_REG];
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
@@ -495,6 +496,128 @@ pub fn audio_start(now: u64, freq: u64) {
         }
     }
 }
+
+/// The write-back of the SC64 and its settings for the play time. Times are in fields.
+struct Flashcart {
+    fields: u64,
+    writeback: bool,
+    changed: Option<u64>,
+    settings: [u32; 4],
+    counted_from: u64,
+}
+
+static FLASHCART: Mutex<Flashcart> =
+    Mutex::new(Flashcart { fields: 0, writeback: false, changed: None, settings: [0; 4], counted_from: 0 });
+
+const SETTING_PLAYTIME_ACTIVE: usize = 1;
+const SETTING_PLAYTIME_SECONDS: usize = 3;
+static WRITEBACK_FIELDS: LazyLock<u64> = LazyLock::new(|| env_u64("RIG_WRITEBACK_MS", 1000) * 60 / 1000);
+
+pub fn load_menu(rom: &mut [u8]) {
+    let guard = RIG.lock().unwrap();
+    let Some(rig) = guard.as_ref() else { return };
+    let menu = std::fs::read(rig.out.join("menu.n64")).unwrap();
+    rom[..menu.len()].copy_from_slice(&menu);
+}
+
+pub fn writeback_enable(on: bool) {
+    let mut cart = FLASHCART.lock().unwrap();
+    cart.writeback = on;
+    cart.changed = None;
+}
+
+pub fn save_changed() {
+    let mut cart = FLASHCART.lock().unwrap();
+    if cart.writeback {
+        cart.changed = Some(cart.fields);
+    }
+}
+
+pub fn writeback_pending() -> bool {
+    FLASHCART.lock().unwrap().changed.is_some()
+}
+
+pub fn get_setting(id: u32) -> Option<u32> {
+    let cart = FLASHCART.lock().unwrap();
+    let mut value = *cart.settings.get(id as usize)?;
+    if id as usize == SETTING_PLAYTIME_SECONDS && cart.settings[SETTING_PLAYTIME_ACTIVE] != 0 {
+        value += ((cart.fields - cart.counted_from) / 60) as u32;
+    }
+    Some(value)
+}
+
+pub fn set_setting(id: u32, value: u32) -> bool {
+    let mut cart = FLASHCART.lock().unwrap();
+    cart.counted_from = cart.fields;
+    cart.settings.get_mut(id as usize).map(|setting| *setting = value).is_some()
+}
+
+/// Writes a changed save to the card, some time after the last change.
+fn flashcart_field(device: &device::Device) {
+    let mut cart = FLASHCART.lock().unwrap();
+    cart.fields += 1;
+    if !cart.changed.is_some_and(|changed| cart.fields - changed >= *WRITEBACK_FIELDS) {
+        return;
+    }
+    cart.changed = None;
+    let saves = &device.ui.storage.saves;
+    let data = match device.cart.sc64.cfg[device::cart::sc64::SC64_SAVE_TYPE as usize] {
+        1 => &saves.eeprom.data[..512],
+        2 => &saves.eeprom.data[..2048],
+        4 => &saves.flash.data[..],
+        _ => &saves.sram.data[..],
+    };
+    for (data, sector) in data.chunks_exact(512).zip(&device.cart.sc64.writeback_sector) {
+        if *sector != 0 && card_active() {
+            card_write(*sector as u64, data);
+        }
+    }
+}
+
+/// What the panel of src/suspend must not change in a game.
+#[derive(Clone, PartialEq)]
+struct GameState {
+    memory: Vec<u8>,
+    registers: Vec<u64>,
+    interrupts: u32,
+}
+
+static GAME: Mutex<Option<GameState>> = Mutex::new(None);
+const PANEL_CODE: [std::ops::Range<usize>; 2] = [0x190..0x300, 0x360..0x3F0];
+
+/// The panel unlocks the SC64 before it touches the game, and locks it when all is put back.
+pub fn panel_check(device: &device::Device, opens: bool) {
+    let pc = device.cpu.pc as usize & 0x1FFFFFFF;
+    if !PANEL_CODE.iter().any(|code| code.contains(&pc)) {
+        return;
+    }
+    crate::ui::video::check_rdram_read(0, device.rdram.size);
+    let mut memory: Vec<u8> = (0..device.rdram.size).map(|a| peek(device, a)).collect();
+    PANEL_CODE.iter().for_each(|code| memory[code.clone()].fill(0));
+    // Without those that stub.S saves itself
+    let mut registers: Vec<u64> =
+        (0..32).filter(|i| !matches!(i, 8 | 9 | 10 | 26 | 27)).map(|i| device.cpu.gpr[i]).collect();
+    registers.extend([device.cpu.lo, device.cpu.hi]);
+    registers.extend([COP0_COMPARE_REG, device::cop0::COP0_STATUS_REG, device::cop0::COP0_EPC_REG, device::cop0::COP0_WATCHLO_REG]
+        .map(|i| device.cpu.cop0.regs[i]));
+    let state = GameState { memory, registers, interrupts: device.mi.regs[device::mi::MI_INTR_REG] };
+    let mut game = GAME.lock().unwrap();
+    if opens {
+        *game = Some(state);
+        return;
+    }
+    let Some(before) = game.take() else { return };
+    let changed: Vec<usize> = (0..state.memory.len()).filter(|&a| state.memory[a] != before.memory[a]).collect();
+    let registers = state.registers != before.registers;
+    let lost = before.interrupts & !state.interrupts;
+    let transfer = state.interrupts & device::mi::MI_INTR_PI;
+    if let Some(rig) = RIG.lock().unwrap().as_mut() {
+        let _ = writeln!(rig.log, "PANEL changed bytes={} first={:08X} registers={registers} interrupts={:X}",
+            changed.len(), changed.first().unwrap_or(&0), lost | transfer);
+    }
+}
+
+const COP0_COMPARE_REG: usize = 11;
 
 /// SD card image that is never modified: written sectors stay in memory.
 struct Card {

@@ -192,7 +192,7 @@ index 3994201..05539c9 100644
          ui::storage::schedule_save(device, ui::storage::SaveTypes::Romsave);
      }
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..6576380 100644
+index 3f97169..e93972f 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
 @@ -32,11 +32,13 @@ pub struct Sc64 {
@@ -223,7 +223,18 @@ index 3f97169..6576380 100644
          SC64_IDENTIFIER_REG => 0x53437632,
          _ => panic!("unknown read reg {reg} address {address:#x}"),
      }
-@@ -82,6 +88,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -66,8 +72,10 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+         SC64_KEY_REG => {
+             device::memory::masked_write_32(&mut device.cart.sc64.regs[reg as usize], value, mask);
+             if device.cart.sc64.regs[SC64_KEY_REG] == 0x4F434B5F {
++                crate::testrig::panel_check(device, true);
+                 device.cart.sc64.regs_locked = false;
+             } else if device.cart.sc64.regs[SC64_KEY_REG] == 0xFFFFFFFF {
++                crate::testrig::panel_check(device, false);
+                 device.cart.sc64.regs_locked = true;
+             }
+         }
+@@ -82,6 +90,7 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
          }
          SC64_SCR_REG => {
              if !device.cart.sc64.regs_locked {
@@ -231,7 +242,21 @@ index 3f97169..6576380 100644
                  match char::from_u32(value & mask).unwrap() {
                      'V' => {
                          // get version
-@@ -140,16 +147,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -130,6 +139,13 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                                     }
+                                 };
+                             device::cart::sram::format_sram(device);
++                            crate::testrig::writeback_enable(false);
++                        }
++                        if device.cart.sc64.regs[SC64_DATA0_REG] == SC64_BOOTLOADER_SWITCH
++                            && device.cart.sc64.regs[SC64_DATA1_REG] == 1
++                        {
++                            // The bootloader starts the menu. Leave it out.
++                            crate::testrig::load_menu(&mut device.cart.rom);
+                         }
+                         std::mem::swap(
+                             &mut device.cart.sc64.cfg
+@@ -140,16 +156,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      'i' => {
                          // sd card operation
                          match device.cart.sc64.regs[SC64_DATA1_REG] {
@@ -253,7 +278,7 @@ index 3f97169..6576380 100644
                          }
                      }
                      'I' => {
-@@ -158,12 +160,29 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -158,12 +169,29 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      's' => {
                          format_sdcard(device);
@@ -284,7 +309,7 @@ index 3f97169..6576380 100644
                          while i < length {
                              let data = u32::from_be_bytes(
                                  device
-@@ -190,12 +209,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -190,12 +218,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'S' => {
                          format_sdcard(device);
@@ -316,7 +341,31 @@ index 3f97169..6576380 100644
                          while i < length {
                              let data = device::memory::data_read(
                                  device,
-@@ -369,10 +406,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -340,9 +386,22 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                     }
+                     'w' => {
+                         // SD card writeback pending
+-                        device.cart.sc64.regs[SC64_DATA0_REG] = 0;
++                        device.cart.sc64.regs[SC64_DATA0_REG] = crate::testrig::writeback_pending() as u32;
++                    }
++                    'a' => {
++                        match crate::testrig::get_setting(device.cart.sc64.regs[SC64_DATA0_REG]) {
++                            Some(value) => device.cart.sc64.regs[SC64_DATA1_REG] = value,
++                            None => device.cart.sc64.failed = true,
++                        }
++                    }
++                    'A' => {
++                        device.cart.sc64.failed = !crate::testrig::set_setting(
++                            device.cart.sc64.regs[SC64_DATA0_REG],
++                            device.cart.sc64.regs[SC64_DATA1_REG],
++                        );
+                     }
+                     'W' => {
++                        crate::testrig::writeback_enable(true);
+                         let writeback_sectors_address =
+                             device.cart.sc64.regs[SC64_DATA0_REG] as u64;
+                         for i in 0..256 {
+@@ -369,10 +428,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                          }
                      }
                      _ => {
@@ -371,7 +420,7 @@ index 714ed70..d958ca5 100644
                  PakType::MemPak => mempak::write(device, channel, address, data),
                  PakType::RumblePak => rumble::write(device, channel, address, last_byte),
 diff --git a/src/device/cop0.rs b/src/device/cop0.rs
-index 749a6c1..6848f33 100644
+index 749a6c1..b6caedd 100644
 --- a/src/device/cop0.rs
 +++ b/src/device/cop0.rs
 @@ -19,7 +19,7 @@ pub const COP0_EPC_REG: usize = 14;
@@ -400,7 +449,16 @@ index 749a6c1..6848f33 100644
  pub const COP0_CAUSE_IP2: u64 = 1 << 10;
  pub const COP0_CAUSE_IP4: u64 = 1 << 12;
  pub const COP0_CAUSE_IP7: u64 = 1 << 15;
-@@ -230,6 +231,19 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
+@@ -212,6 +213,8 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
+             data <<= 1;
+             device::events::translate_events(device, device.cpu.cop0.regs[COP0_COUNT_REG], data);
+             device::rdp::translate_busy_until(device.cpu.cop0.regs[COP0_COUNT_REG], data);
++            let busy = device.cart.sc64.busy_until.saturating_sub(device.cpu.cop0.regs[COP0_COUNT_REG]);
++            device.cart.sc64.busy_until = data + busy;
+             device.cpu.cop0.regs[COP0_COUNT_REG] = data;
+             let compare = device.cpu.cop0.regs[COP0_COMPARE_REG];
+             schedule_compare_event(device, compare);
+@@ -230,6 +233,19 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
          data,
          device.cpu.cop0.reg_write_masks[index as usize],
      );
@@ -1010,6 +1068,21 @@ index 090e301..8f9aa9e 100644
  pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u32) {
      let reg = (address & 0xFFFF) >> 2;
      if reg as usize == RI_SELECT_REG {
+diff --git a/src/device/si.rs b/src/device/si.rs
+index 2e19f1a..f75fccb 100644
+--- a/src/device/si.rs
++++ b/src/device/si.rs
+@@ -135,6 +135,10 @@ pub fn dma_event(device: &mut device::Device) {
+         Transfer::Write => device::pif::process_ram(device),
+         Transfer::WriteRom => {}
+     }
++    if device.si.regs[SI_STATUS_REG] & SI_STATUS_DMA_BUSY != 0 {
++        // As a console does
++        device.si.regs[SI_DRAM_ADDR_REG] = device.si.regs[SI_DRAM_ADDR_REG].wrapping_add(0x38);
++    }
+     device.si.regs[SI_STATUS_REG] &= !(SI_STATUS_DMA_BUSY | SI_STATUS_IO_BUSY);
+     device.si.regs[SI_STATUS_REG] |= SI_STATUS_INTERRUPT;
+ 
 diff --git a/src/device/vi.rs b/src/device/vi.rs
 index 593659b..a098992 100644
 --- a/src/device/vi.rs
@@ -1133,7 +1206,7 @@ index 34c6d92..9cecf34 100644
  
      let profile_name = &ui.config.input.input_profile_binding[channel];
 diff --git a/src/ui/storage.rs b/src/ui/storage.rs
-index 0fe2469..0343678 100644
+index 0fe2469..a0ebfe1 100644
 --- a/src/ui/storage.rs
 +++ b/src/ui/storage.rs
 @@ -276,7 +276,7 @@ pub fn load_saves(ui: &mut ui::Ui, netplay: &mut Option<netplay::Netplay>, cic_s
@@ -1145,7 +1218,7 @@ index 0fe2469..0343678 100644
          if let Ok(sdcard) = sdcard {
              ui.storage.saves.sdcard.data = sdcard;
          }
-@@ -476,6 +476,9 @@ pub fn write_saves(device: &mut device::Device) {
+@@ -476,10 +476,16 @@ pub fn write_saves(device: &mut device::Device) {
  }
  
  pub fn save_event(device: &mut device::Device) {
@@ -1155,3 +1228,10 @@ index 0fe2469..0343678 100644
      write_saves(device);
  }
  
+ pub fn schedule_save(device: &mut device::Device, save_type: SaveTypes) {
++    if !matches!(save_type, SaveTypes::Mempak | SaveTypes::Sdcard | SaveTypes::Romsave) {
++        crate::testrig::save_changed();
++    }
+     match save_type {
+         SaveTypes::Eeprom4k | SaveTypes::Eeprom16k => {
+             device.ui.storage.saves.eeprom.write_pending = true;
