@@ -273,7 +273,8 @@ static void record_disk (const pose_t *pose, float t) {
         return;
     }
     if (disk_drawing) {
-        rspq_call_deferred(free_block, disk_drawing);
+        // It has memory of the RDP too, which may still read it
+        rdpq_call_deferred(free_block, disk_drawing);
     }
     drawn_depth = depth;
     set_camera();
