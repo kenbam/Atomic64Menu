@@ -12,7 +12,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
   `ui_components_boxart_poll`, the page of a game in `continue_page`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice.
-- **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`.
+- **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
+  `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
@@ -23,6 +24,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
   draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us. Each separate damaged area draws everything in it again and
   costs 1-2 ms on a full screen. Commands have to keep their order from frame to frame: a row that moves to the end makes the whole list change.
+- **Memory on 4 MB.** About 650 KB are free after the start. What is only kept to be faster checks `memory_is_free`
+  and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
+  heap for each opened game splits the memory until no cover fits any more.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,

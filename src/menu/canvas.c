@@ -9,6 +9,7 @@
 
 #include "canvas.h"
 #include "strips.h"
+#include "utils/memory.h"
 
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
@@ -166,12 +167,6 @@ static void render (rdpq_paragraph_t *text, float x, float y) {
     }
 }
 
-static bool has_block_reserve (void) {
-    void *reserve = malloc(BLOCK_RESERVE);
-    free(reserve);
-    return reserve != NULL;
-}
-
 /** Draw what was recorded. Everything after this is drawn directly. */
 static void end_recording (void) {
     static uint64_t nothing[2] __attribute__((aligned(16))) = { 0xC000000000000000, 0xC000000000000000 };
@@ -191,7 +186,7 @@ static void end_recording (void) {
  * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
  */
 static void check_recording (void) {
-    if (recording && !has_block_reserve()) {
+    if (recording && !memory_is_free(BLOCK_RESERVE)) {
         end_recording();
     }
 }
@@ -496,7 +491,7 @@ void canvas_show (void) {
             rspq_block_free(content->block);
             content->block = NULL;
         }
-        if (has_block_reserve()) {
+        if (memory_is_free(BLOCK_RESERVE)) {
             rspq_block_begin();
             recording = content;
         } else {

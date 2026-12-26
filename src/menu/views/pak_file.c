@@ -164,7 +164,7 @@ static void draw (surface_t *d) {
         draw_question();
     }
     if (message[0]) {
-        ui_components_messagebox_draw("%s\n\nA: Continue", message);
+        ui_components_messagebox_draw("%s\n\nA: OK", message);
     }
     canvas_show();
 }
