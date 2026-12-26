@@ -1,6 +1,6 @@
 /**
  * @file tested_games.h
- * @brief Games known to work with the panel
+ * @brief Games known to work with the panel, and those that can't
  * @ingroup suspend
  */
 
@@ -17,5 +17,12 @@
  * @param version The version in the header.
  */
 bool suspend_is_tested_game(const char game_code[4], uint8_t version);
+
+/**
+ * @brief Check if a game writes over the code that the panel needs in its memory.
+ *
+ * @param game_code The four letters in the header of the ROM, not terminated.
+ */
+bool suspend_is_impossible_game(const char game_code[4]);
 
 #endif // SUSPEND_TESTED_GAMES_H__

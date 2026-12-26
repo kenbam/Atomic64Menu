@@ -14,4 +14,5 @@
     piece suspend_watch, "resident.watch", WATCH_MAX_SIZE
     piece suspend_stub, "resident.stub", STUB_MAX_SIZE
     piece suspend_transfer, "resident.transfer", TRANSFER_MAX_SIZE
+    piece suspend_guard, "resident.guard", GUARD_MAX_SIZE
     piece suspend_panel, "resident.panel", PANEL_SIZE

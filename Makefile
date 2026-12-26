@@ -264,7 +264,7 @@ endif
 
 RESIDENT_DIR = $(BUILD_DIR)/resident
 RESIDENT_OBJS = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(RESIDENT_SRCS))))
-RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer panel)
+RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer guard panel)
 DEPS = $(OBJS:.o=.d) $(RESIDENT_OBJS:.o=.d)
 
 $(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch

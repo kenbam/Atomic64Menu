@@ -17,7 +17,9 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
   with the panel, search its code for reads from 0x120 to 0x3F0 first, and add the word to that file.
 - `entry.S`, `panel.c` and the rest wait in cartridge memory at 0x13F00000. The stub swaps them with 8 KB of the
   game's memory through the buffer of the SC64, and swaps them back.
-- `src/suspend/suspend.c` is the part in the menu.
+- The guard in `stub.S` runs in the cartridge before the panel opens. It compares the code in the memory of the game with a copy in the
+  cartridge. If the game wrote over it, the panel stays shut and the game goes on.
+- `src/suspend/suspend.c` is the part in the menu. `tested_games.c` also lists the games that can't have the panel.
 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.
 See what is left with `mips64-elf-size -A build/resident/resident.elf`.
@@ -35,7 +37,9 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
    gets its name. With `RIG_WRITEBACK_MS=100000` the panel never opens.
 5. `slow 1500 SKIP` in the script makes the SC64 answer too late, after SKIP commands. There may be no line `SC64 IGNORED`,
    and the game goes on.
-6. `card out` takes the SD card out. Exit has to say so and stay in the game.
+6. NFL Quarterback Club 98 and All-Star Baseball 99 write over the code at 0x80000360. Take them out of the list of impossible games
+   in a copy, and hold the buttons: nothing may happen, and there may be no line `EXC` with code 10.
+7. `card out` takes the SD card out. Exit has to say so and stay in the game.
 
 A save that fails while the card stays in can't be noticed. `writeback_disable()` in the SC64 firmware then makes the command
 `w` answer 0, the same as "written". The firmware would have to report that writing was turned off, for example with the second
@@ -50,3 +54,4 @@ The emulator can't show wrong cache handling, reads during a cartridge transfer,
 `src/suspend/tested_games.c` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of
 play, 20 times open and continue, a save, an exit, and the save still there. `src/suspend/candidates.txt` has games that
 passed in the emulator.
+No game with a picture 640 pixels wide goes into the list before somebody has seen the panel in it.

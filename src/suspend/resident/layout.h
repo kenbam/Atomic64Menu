@@ -25,8 +25,20 @@
 /** @brief Where suspend_config_t is in the panel. */
 #define PANEL_CONFIG_OFFSET     8
 
-/** @brief The panel waits in cartridge memory above the game, below the saves at 0x13FE0000. */
-#define PANEL_CART_ADDRESS      0x13F00000
+/** @brief Cartridge memory for a suspended game: its header, then the memory of the console. Below the heartbeat and the caches of the menu. */
+#define STATE_CART_ADDRESS      0x12BE0000
+#define STATE_SIZE              0x00810000
+
+/** @brief Cartridge memory for all of this. Above the game, below the saves at 0x13FE0000. */
+#define RESIDENT_CART_ADDRESS   0x13F00000
+/** @brief Runs in the cartridge before the panel opens. Checks that the game hasn't written over the code in its memory. */
+#define GUARD_CART_ADDRESS      0x13F00000
+#define GUARD_MAX_SIZE          0x100
+/** @brief What the code in the memory of the game has to be. */
+#define TRANSFER_COPY_ADDRESS   0x13F00100
+#define WATCH_COPY_ADDRESS      0x13F00200
+/** @brief The panel waits here. */
+#define PANEL_CART_ADDRESS      0x13F00400
 /** @brief Holds the lines of the picture that are under the panel. */
 #define SCREEN_CART_ADDRESS     0x13F10000
 #define SCREEN_CART_SIZE        0x000C0000

@@ -1,6 +1,6 @@
 /**
  * @file tested_games.c
- * @brief Games known to work with the panel
+ * @brief Games known to work with the panel, and those that can't
  * @ingroup suspend
  */
 
@@ -18,6 +18,22 @@ typedef struct {
 static const tested_game_t tested_games[] = {
     { "", 0 },
 };
+
+// Without the region, which is the last letter. They write over the code of the panel.
+static const char impossible_games[][4] = {
+    "NPD",  // Perfect Dark
+    "NQ8",  // NFL Quarterback Club 98
+    "NBS",  // All-Star Baseball 99
+};
+
+bool suspend_is_impossible_game (const char game_code[4]) {
+    for (size_t i = 0; i < (sizeof(impossible_games) / sizeof(impossible_games[0])); i++) {
+        if (memcmp(impossible_games[i], game_code, 3) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 bool suspend_is_tested_game (const char game_code[4], uint8_t version) {
     for (size_t i = 0; tested_games[i].game_code[0]; i++) {

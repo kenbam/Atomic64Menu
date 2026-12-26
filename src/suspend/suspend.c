@@ -14,6 +14,7 @@
 #include "flashcart/flashcart_utils.h"
 #include "resident/layout.h"
 #include "suspend.h"
+#include "tested_games.h"
 
 #define ROM_ADDRESS             (0x10000000)
 #define MEMORY_SIZE             (0x800000)
@@ -21,20 +22,24 @@
 extern const uint8_t suspend_watch[];
 extern const uint32_t suspend_stub[];
 extern const uint32_t suspend_transfer[];
+extern const uint32_t suspend_guard[];
 extern const uint32_t suspend_panel[];
 
 _Static_assert((STUB_ADDRESS == CHEAT_STUB) && (STUB_MAX_SIZE == CHEAT_STUB_MAX_SIZE), "cheat_patcher copies the stub");
 
 
-const char *suspend_get_obstacle (size_t rom_size) {
+const char *suspend_get_obstacle (const char game_code[4], size_t rom_size) {
     if (!flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL)) {
         return "Your flashcart can't do this.";
     }
     if (!is_memory_expanded()) {
         return "This needs the Expansion Pak.";
     }
-    if (rom_size > (PANEL_CART_ADDRESS - ROM_ADDRESS)) {
+    if (rom_size > (RESIDENT_CART_ADDRESS - ROM_ADDRESS)) {
         return "This game is too large for it.";
+    }
+    if (suspend_is_impossible_game(game_code)) {
+        return "This game can't have the menu.\n\nIt uses the memory that the menu needs.";
     }
     return NULL;
 }
@@ -46,6 +51,9 @@ void suspend_stage (void) {
         case TV_MPAL: tv_type = BOOT_TV_TYPE_MPAL; break;
         default: break;
     }
+    pi_dma_write_data((void *) (suspend_guard), (void *) (GUARD_CART_ADDRESS), GUARD_MAX_SIZE);
+    pi_dma_write_data((void *) (suspend_transfer), (void *) (TRANSFER_COPY_ADDRESS), TRANSFER_MAX_SIZE);
+    pi_dma_write_data((void *) (suspend_watch), (void *) (WATCH_COPY_ADDRESS), WATCH_MAX_SIZE);
     pi_dma_write_data((void *) (suspend_panel), (void *) (PANEL_CART_ADDRESS), PANEL_SIZE);
     io_write(PANEL_CART_ADDRESS + PANEL_CONFIG_OFFSET, tv_type);
 }

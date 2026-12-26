@@ -163,14 +163,15 @@ wait_rcp:
 check_rcp:
     beqz $t0, try_again
     andi $t1, $t1, DPC_STATUS_BUSY
-    lui $t0, UNCACHED_PI
-    lw $t0, PI_STATUS($t0)
+    bnez $t1, try_again
+    lui $t1, UNCACHED_PI
+    lw $t0, PI_STATUS($t1)
     andi $t0, $t0, PI_STATUS_BUSY | PI_STATUS_INTR
-    or $t0, $t0, $t1
     bnez $t0, try_again
-    nop
-    j open_panel
-    sw $zero, PAGE(hold_start)($k0)
+    lw $t0, PI_CART_ADDR($t1)   # running code in the cartridge changes it
+    lui $t1, UNCACHED_ADDRESS(GUARD_CART_ADDRESS) >> 16
+    jr $t1
+    sw $t0, PAGE(saved_cart_addr)($k0)
 
     ipl3_word 0x800002E8, stub, STUB_ADDRESS
 
@@ -216,6 +217,7 @@ resume:
     b leave
     ld $t2, PAGE(saved_t2)($k0)
 
+    .word KEPT                  # ends what the guard compares
     .balign 8
 saved_t1:
     .word 0, 0
@@ -224,16 +226,6 @@ saved_t2:
 
 
 .section .transfer, "awx", %progbits
-
-open_panel:
-    lui $t1, UNCACHED_PI
-    sd $t2, PAGE(saved_t2)($k0)
-    lw $t0, PI_DRAM_ADDR($t1)
-    sw $t0, PAGE(saved_dram_addr)($k0)
-    lw $t0, PI_CART_ADDR($t1)
-    sw $t0, PAGE(saved_cart_addr)($k0)
-    lui $t0, %hi(open_transfers_cart)
-    addiu $t0, $t0, %lo(open_transfers_cart)
 
 # $t0 is a list of transfers in the cartridge. Each has two registers and what to write to them. The
 # last one has a 0 and the address to continue at.
@@ -268,4 +260,56 @@ next_transfer:
     sw $k1, 0($k0)
 3:
     jr $t2
+    nop
+    .word KEPT
+
+
+# Runs in the cartridge, where the game can't change it. No cartridge transfer may run meanwhile.
+.section .guard, "awx", %progbits
+
+# Goes to changed if the words from memory on are not those from copy on
+.macro compare memory, copy, changed
+    lui $t0, %hi(UNCACHED_ADDRESS(\copy))
+    addiu $t0, $t0, %lo(UNCACHED_ADDRESS(\copy))
+    lui $t1, %hi(\memory)
+    addiu $t1, $t1, %lo(\memory)
+1:
+    lw $k1, 0($t0)
+    addiu $k0, $k1, 1
+    beqz $k0, 2f                # KEPT
+    lw $k0, 0($t1)
+    addiu $t0, $t0, 4
+    beq $k0, $k1, 1b
+    addiu $t1, $t1, 4
+    b \changed
+    lui $k0, 0x8000
+2:
+    lui $k0, 0x8000
+.endm
+
+.global guard
+guard:
+    sw $zero, PAGE(hold_start)($k0)
+    compare resume, (WATCH_COPY_ADDRESS + (resume - watch)), stay
+    lui $t1, UNCACHED_PI
+    lw $t0, PI_DRAM_ADDR($t1)
+    sw $t0, PAGE(saved_dram_addr)($k0)
+    sd $t2, PAGE(saved_t2)($k0)
+    compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
+
+    lui $t1, %hi(transfer)
+    addiu $t1, $t1, %lo(transfer)
+    lui $t0, %hi(open_transfers_cart)
+    jr $t1
+    addiu $t0, $t0, %lo(open_transfers_cart)
+
+stay:
+    lui $t1, %hi(leave)
+    addiu $t1, $t1, %lo(leave)
+    jr $t1
+    nop
+stay_and_resume:
+    lui $t1, %hi(resume)
+    addiu $t1, $t1, %lo(resume)
+    jr $t1
     nop

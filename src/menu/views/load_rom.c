@@ -815,7 +815,7 @@ static void start_with_disk (menu_t *menu) {
 
 /** Why this game can't have the panel now, or NULL. */
 static const char *get_in_game_panel_obstacle (menu_t *menu) {
-    const char *obstacle = suspend_get_obstacle(file_get_size(path_get(menu->load.rom_path)));
+    const char *obstacle = suspend_get_obstacle(menu->load.rom_info.game_code, file_get_size(path_get(menu->load.rom_path)));
     if (obstacle) {
         return obstacle;
     }
@@ -830,6 +830,10 @@ static const char *get_in_game_panel_obstacle (menu_t *menu) {
 
 static void set_in_game_panel (menu_t *menu, void *arg) {
     bool enabled = (bool) (arg);
+    if (enabled && suspend_is_impossible_game(menu->load.rom_info.game_code)) {
+        notice = get_in_game_panel_obstacle(menu);
+        return;
+    }
     rom_err_t err = rom_config_setting_set_in_game_panel(menu->load.rom_path, &menu->load.rom_info, enabled);
     if (err != ROM_OK) {
         menu_show_error(menu, convert_error_message(err));

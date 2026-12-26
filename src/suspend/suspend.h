@@ -16,12 +16,13 @@
 #include "boot/cic.h"
 
 /**
- * @brief Check if the flashcart, the console and the size of the game allow the panel.
+ * @brief Check if the flashcart, the console and the game allow the panel.
  *
+ * @param game_code The game code of the ROM.
  * @param rom_size Size of the ROM in bytes.
  * @return NULL if they do, or the reason why not, for the player.
  */
-const char *suspend_get_obstacle(size_t rom_size);
+const char *suspend_get_obstacle(const char game_code[4], size_t rom_size);
 
 /** @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded. */
 void suspend_stage(void);

@@ -21,7 +21,7 @@ static void io_write (uint32_t address, uint32_t value) {}
 
 uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub[1];
 const uint8_t suspend_watch[WATCH_MAX_SIZE];
-const uint32_t suspend_stub[STUB_MAX_SIZE / 4], suspend_transfer[TRANSFER_MAX_SIZE / 4], suspend_panel[PANEL_SIZE / 4];
+const uint32_t suspend_stub[STUB_MAX_SIZE / 4], suspend_transfer[TRANSFER_MAX_SIZE / 4], suspend_guard[GUARD_MAX_SIZE / 4], suspend_panel[PANEL_SIZE / 4];
 
 bool cheats_patch_ipl3 (cic_type_t cic_type, uint32_t target) { return false; }
 bool flashcart_has_feature (flashcart_features_t feature) { return has_feature; }
@@ -37,19 +37,26 @@ _Static_assert(STUB_ADDRESS + STUB_MAX_SIZE <= LIBULTRA_VARIABLES, "stub");
 _Static_assert(TRANSFER_ADDRESS >= LIBULTRA_VARIABLES_END, "transfer");
 _Static_assert(TRANSFER_ADDRESS + TRANSFER_MAX_SIZE <= MEMORY_SIZE_X105, "transfer");
 _Static_assert(PANEL_ADDRESS + PANEL_SIZE == 0x80800000, "panel");
+_Static_assert(GUARD_CART_ADDRESS + GUARD_MAX_SIZE <= TRANSFER_COPY_ADDRESS, "guard");
+_Static_assert(TRANSFER_COPY_ADDRESS + TRANSFER_MAX_SIZE <= WATCH_COPY_ADDRESS, "copies");
+_Static_assert(WATCH_COPY_ADDRESS + WATCH_MAX_SIZE <= PANEL_CART_ADDRESS, "copies");
 _Static_assert(PANEL_CART_ADDRESS + PANEL_SIZE <= SCREEN_CART_ADDRESS, "panel in the cartridge");
 _Static_assert(SCREEN_CART_ADDRESS + SCREEN_CART_SIZE <= SAVE_CART_ADDRESS, "picture");
 
+static const char *get_obstacle (size_t rom_size) { return suspend_get_obstacle("NSME", rom_size); }
+
 int main (void) {
     const size_t mib = 1024 * 1024;
-    assert(suspend_get_obstacle(8 * mib) == NULL);
-    assert(suspend_get_obstacle(63 * mib) == NULL);
-    assert(suspend_get_obstacle(63 * mib + 1) != NULL);
-    assert(suspend_get_obstacle(64 * mib) != NULL);
+    assert(suspend_get_obstacle("NQ8P", 8 * mib) != NULL);
+    assert(suspend_get_obstacle("NQBE", 8 * mib) == NULL);
+    assert(get_obstacle(8 * mib) == NULL);
+    assert(get_obstacle(63 * mib) == NULL);
+    assert(get_obstacle(63 * mib + 1) != NULL);
+    assert(get_obstacle(64 * mib) != NULL);
     has_expansion_pak = false;
-    assert(suspend_get_obstacle(8 * mib) != NULL);
+    assert(get_obstacle(8 * mib) != NULL);
     has_expansion_pak = true;
     has_feature = false;
-    assert(suspend_get_obstacle(8 * mib) != NULL);
+    assert(get_obstacle(8 * mib) != NULL);
     return 0;
 }
