@@ -145,6 +145,7 @@ typedef struct {
         bool settings;
         bool lz_context;
         bool toggle_view;
+        bool look;
     } actions;
 
     struct {

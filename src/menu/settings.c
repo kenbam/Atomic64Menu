@@ -25,6 +25,7 @@ static settings_t init = {
     .ui_theme = 0,
     .text_panel_enabled = true,
     .text_panel_alpha = 112,
+    .objects_3d_enabled = true,
     .soundfx_enabled = false,
     .bgm_file = "",
     .screensaver_style = SCREENSAVER_STYLE_DVD,
@@ -110,6 +111,7 @@ void settings_load (settings_t *settings) {
         text_panel_alpha = 255;
     }
     settings->text_panel_alpha = (uint8_t)text_panel_alpha;
+    settings->objects_3d_enabled = mini_get_bool(ini, "menu", "objects_3d_enabled", init.objects_3d_enabled);
     settings->soundfx_enabled = mini_get_bool(ini, "menu", "soundfx_enabled", init.soundfx_enabled);
     load_string(&settings->bgm_file, ini, "menu", "bgm_file", init.bgm_file);
     settings->screensaver_style = mini_get_int(ini, "menu", "screensaver_style", init.screensaver_style);
@@ -204,6 +206,7 @@ void settings_save (settings_t *settings) {
     mini_set_int(ini, "menu", "ui_theme", settings->ui_theme);
     mini_set_bool(ini, "menu", "text_panel_enabled", settings->text_panel_enabled);
     mini_set_int(ini, "menu", "text_panel_alpha", settings->text_panel_alpha);
+    mini_set_bool(ini, "menu", "objects_3d_enabled", settings->objects_3d_enabled);
     mini_set_bool(ini, "menu", "soundfx_enabled", settings->soundfx_enabled);
     mini_set_string(ini, "menu", "bgm_file", settings->bgm_file ? settings->bgm_file : "");
     mini_set_int(ini, "menu", "screensaver_style", settings->screensaver_style);

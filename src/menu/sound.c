@@ -33,7 +33,7 @@
 #define METER_SAMPLES       (512)
 
 #define SFX_VOICES          (3)
-#define SFX_COUNT           (SFX_SETTING + 1)
+#define SFX_COUNT           (SFX_PICKUP + 1)
 
 typedef struct {
     int16_t *samples;
@@ -51,6 +51,8 @@ static const char *sfx_files[SFX_COUNT] = {
     [SFX_ENTER] = "rom:/enter.wav",
     [SFX_EXIT] = "rom:/back.wav",
     [SFX_SETTING] = "rom:/settings.wav",
+    [SFX_INSERT] = "rom:/insert.wav",
+    [SFX_PICKUP] = "rom:/pickup.wav",
 };
 
 static sfx_t sfx_bank[SFX_COUNT];
