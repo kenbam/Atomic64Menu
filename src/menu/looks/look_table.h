@@ -123,6 +123,7 @@ typedef struct {
 
     /* Text */
     type_t page_title;                  /**< Of plain screens, in the middle */
+    int8_t title_rise;                  /**< How far it is above its normal place */
     type_t tab_text, title, big_title, row_text, row_selected_text, detail, heading, fact, body, session, button_text;
     uint8_t tab_selected_color, row_selected_color, button_selected_color, heading_selected_color;
 

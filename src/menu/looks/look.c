@@ -327,7 +327,7 @@ void look_draw_frame (bool tabbed) {
 void look_draw_title (const char *text) {
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
-    look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21, VISIBLE_AREA_WIDTH - 24, text);
+    look_text(&type, type.color, VISIBLE_AREA_X0 + 12, VISIBLE_AREA_Y0 + 21 - look_active->title_rise, VISIBLE_AREA_WIDTH - 24, text);
 }
 
 void look_draw_dialog (area_t area) {
@@ -337,6 +337,10 @@ void look_draw_dialog (area_t area) {
     draw_panel(area, is_error ? PANEL_ERROR : PANEL_DIALOG);
     set_dialog_styles();
     is_error = false;
+}
+
+bool look_has_selection (void) {
+    return look_active && look_active->selection;
 }
 
 void look_draw_selection (area_t area) {

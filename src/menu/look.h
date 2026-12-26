@@ -100,6 +100,7 @@ void look_draw_tabs (const char **names, int count, int selected);
 void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
+bool look_has_selection (void);         /**< Or rows are marked with a plain color */
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);

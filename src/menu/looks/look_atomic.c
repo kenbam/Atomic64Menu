@@ -617,7 +617,7 @@ static void draw_row_signs (bool is_folder, bool is_favorite, float x, float y) 
         draw_folder(x, y - 7, 17);
     }
     if (is_favorite) {
-        draw_star(x - 6, y, 12);
+        draw_star(x - 8, y, 12);
     }
 }
 
@@ -659,6 +659,7 @@ static void row (look_row_t *r) {
         draw_row_signs(r->is_folder, r->is_favorite, r->text_x, y);
     }
     r->text_x += r->is_folder ? 24 : 0;
+    r->hide_detail = r->is_folder;      // It only says "Folder".
     if (r->bar > 0.0f) {
         look_rect(look_area(r->text_x, r->y + r->h - 3, fmaxf(4.0f, r->bar * (r->text_right - r->text_x)), 2), gold);
     }
@@ -832,13 +833,13 @@ const look_t look_atomic = {
     .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .letter = letter,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
-    .list = { 34, 58, 366, 360 }, .row_height = 24, .row_indent = 12, .row_base = 6,
+    .list = { 34, 58, 366, 360 }, .row_height = 24, .row_indent = 15, .row_base = 6,
     .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 272, 166, 144 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },
     .fact_gap = 4, .body_gap = 6, .session_height = 21,
 
-    .page_title = LOOK_TYPE(BODY, STL_YELLOW),
+    .page_title = LOOK_TYPE(BODY, STL_YELLOW), .title_rise = 5,
     .tab_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .tab_selected_color = STL_DARK,
     .title = LOOK_TYPE(BIG, STL_DEFAULT, .spacing = -8), .big_title = LOOK_TYPE(HUGE, STL_DEFAULT, .spacing = -8),
     .row_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_text = LOOK_TYPE(BODY, STL_DEFAULT), .row_selected_color = STL_DARK, .detail = LOOK_TYPE(BODY, QUIET),
