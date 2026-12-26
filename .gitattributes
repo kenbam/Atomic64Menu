@@ -3,5 +3,6 @@
 *.sh text eol=lf
 *.yml text eol=lf
 *.patch text eol=lf
+tests/host/texts/*.txt text eol=lf
 
 src/libs/** linguist-vendored
