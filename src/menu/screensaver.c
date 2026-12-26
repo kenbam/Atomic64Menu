@@ -7,6 +7,7 @@
 #include "actions.h"
 #include "look.h"
 #include "menu.h"
+#include "menu_files.h"
 #include "screensaver.h"
 #include "screensaver_attract.h"
 #include "screensaver_dvd.h"
@@ -120,9 +121,12 @@ static void screensaver_start(menu_t *menu) {
     if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
         screensaver.style = pick_random_style();
     }
+    bool room_is_ours = screensaver.made_room || !look_has_made_room();
     while (!try_to_start(menu, screensaver.style)) {
-        if (screensaver_is_available(screensaver.style) && look_make_room()) {
-            screensaver.made_room = true;
+        // Attract Mode also fails without games, and the pictures of a look only come back from the files of the menu.
+        bool needs_memory = !has_memory_for(screensaver.style) || screensaver.style != SCREENSAVER_STYLE_ATTRACT;
+        if (needs_memory && screensaver_is_available(screensaver.style) && menu_files_are_there() && look_make_room()) {
+            screensaver.made_room = room_is_ours;
         } else {
             screensaver.style = SCREENSAVER_STYLE_DVD;
         }

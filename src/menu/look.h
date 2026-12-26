@@ -50,6 +50,9 @@ bool look_covers_are_loading (void);
  */
 bool look_make_room (void);
 
+/** @brief Whether somebody still needs the memory of look_make_room(). Only they may give it back. */
+bool look_has_made_room (void);
+
 /** @brief The memory isn't needed any more. */
 void look_made_room (void);
 
