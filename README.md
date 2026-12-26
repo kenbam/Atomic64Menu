@@ -111,11 +111,26 @@ The menu comes without games, without emulators, and without the startup program
 - **Cheats** are made for one version of a game. The wrong code can crash it.
 - **The pictures here** come from an emulator, frame by frame, with a made-up history.
 
-## License and credits
+## Thank you
 
-This menu is based on [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu) by [Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy), [Robin Jones (NetworkFusion)](https://github.com/networkfusion) and its [contributors](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors). Most of the ground this menu stands on is theirs. Please don't ask them for help with this menu.
+[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
 
-It is a personal project and doesn't take contributions, but you are welcome to use, change and share it under the [GNU Affero General Public License](LICENSE.md).
+These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/Polprzewodnikowy/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
+
+And to those whose work this menu runs on or learns from:
+
+- [libdragon](https://github.com/DragonMinded/libdragon), which makes writing for the N64 a pleasure, and the [N64brew Wiki](https://n64brew.dev), which explains the rest.
+- [ares](https://github.com/ares-emulator/ares) for the list of what each game saves to, and [gopher64](https://github.com/gopher64/gopher64), in which every screen is tested.
+- Box art: [n64-flashcart-menu-metadata](https://github.com/n64-tools/n64-flashcart-menu-metadata) and [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64).
+- Facts about the games: Wikipedia, [libretro-database](https://github.com/libretro/libretro-database), [OpenVGDB](https://github.com/OpenVGDB/OpenVGDB), [TheGamesDB](https://thegamesdb.net), GameFAQs and MobyGames. The texts were written for this menu with the help of AI.
+- Cheats: [Project64](https://github.com/project64/project64) and everybody who found the codes in its files.
+- Manuals: the people who scanned [these 205](https://archive.org/details/Nintendo64Manuals_201812).
+
+This is a separate project with its own direction. Please bring questions about it here and not to them.
+
+## License
+
+The menu is under the [GNU Affero General Public License](LICENSE.md). It is a personal project and doesn't take contributions, but you are welcome to use, change and share it.
 
 <details>
 <summary>Libraries, sounds, fonts and emulators</summary>

@@ -31,21 +31,23 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "Version: %s\n"
-        "Built: %s\n"
+        "Version: %s, built %s\n"
         "\n"
-        "Based on N64FlashcartMenu by Mateusz Faderewski\n"
-        "(Polprzewodnikowy), Robin Jones (NetworkFusion)\n"
-        "and its contributors:\n"
-        " https://github.com/Polprzewodnikowy/N64FlashcartMenu\n"
-        "License: AGPL-3.0\n"
+        "Thank you, Mateusz Faderewski (Polprzewodnikowy), for\n"
+        "N64FlashcartMenu, on which this menu is based, and for\n"
+        "the SummerCart64. Thank you, Robin Jones (NetworkFusion)\n"
+        "and everybody who worked on it with you:\n"
+        " github.com/Polprzewodnikowy/N64FlashcartMenu\n"
+        "Suprapote, Christopher Bonhage, IlDucci, Ross Gouldthorpe,\n"
+        "VicesOfTheMind, thekovic, dpranker, LuEnCam, XLuma, Fazana,\n"
+        "Giovanni Bajo, Guillermo Horacio Romero Villa, kaylagator,\n"
+        "floppyD, Andrew C. Dvorak, Jose Diaz-Gonzalez, john-steinmeyer\n"
         "\n"
-        "Open source software used:\n"
-        " libdragon (UNLICENSE License)\n"
-        " libspng (BSD 2-Clause License)\n"
-        " mini.c (BSD 2-Clause License)\n"
-        " minimp3 (CC0 1.0 Universal)\n"
-        " miniz (MIT License)",
+        "With libdragon, libspng, mini.c, minimp3, miniz, a list from\n"
+        "ares, box art from n64-tools and libretro, and facts and\n"
+        "cheats from many others. The README names them.\n"
+        "\n"
+        "A separate project with its own direction. License: AGPL-3.0",
         MENU_VERSION,
         BUILD_TIMESTAMP
     );
