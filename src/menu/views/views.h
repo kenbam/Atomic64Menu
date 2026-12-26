@@ -399,6 +399,16 @@ void view_background_picker_init(menu_t *menu);
 void view_background_picker_display(menu_t *menu, surface_t *display);
 void view_background_picker_deinit(menu_t *menu);
 
+/**
+ * @brief Call it before another background, or none, takes the place of the one in use.
+ *
+ * Keeps the one in use as "Your own" if it could not be chosen again otherwise.
+ *
+ * @param in_any_folder A PNG outside of /menu/backgrounds is enough to choose it again.
+ * @return false if it could not be kept. Then leave it in use.
+ */
+bool view_background_picker_keep_own(menu_t *menu, bool in_any_folder);
+
 /** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
 void view_history_select(const char *path);
 

@@ -14,6 +14,7 @@
 #define MENU_DIR_CACHE_THUMBS   "menu/cache/thumbs"
 #define MENU_DIR_MUSIC          "menu/music"
 #define MENU_DIR_BACKGROUND     "menu/background"
+#define MENU_DIR_BACKGROUNDS    "menu/backgrounds"
 #define MENU_DIR_VIRTUAL_PAKS   "menu/virtual_paks"
 #define MENU_DIR_PAK_BACKUPS    "menu/pak_backups"
 #define MENU_DIR_SAVE_HISTORY   "menu/save_history"

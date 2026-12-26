@@ -5,6 +5,7 @@
 
 #include "../native_image.h"
 #include "../png_decoder.h"
+#include "utils/fs.h"
 #include "views.h"
 
 #define IMAGE_NATIVE_SIDECAR ".nimg"
@@ -114,9 +115,11 @@ static void deinit (menu_t *menu) {
     }
 
     if (image) {
-        if (image_set_as_background) {
+        if (image_set_as_background && view_background_picker_keep_own(menu, true)) {
+            path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
             ui_components_background_replace_image(image);
-            settings_set_string(&menu->settings.background_file, menu->browser.entry->name);
+            settings_set_string(&menu->settings.background_file, strip_fs_prefix(path_get(path)));
+            path_free(path);
             settings_save_soon();
         } else {
             rspq_wait(); // The last frame may still be drawing it

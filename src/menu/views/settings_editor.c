@@ -669,12 +669,13 @@ static const char *get_clock (menu_t *menu) {
 static const char *get_background (menu_t *menu) {
     static char name[40];
     const char *file = menu->settings.background_file;
-    if (!ui_components_background_has_image()) {
+    if (!ui_components_background_exists()) {
         return "None";
     }
     if (!file || !file[0]) {
         return "Your own";
     }
+    file = file_basename((char *)file);
     const char *extension = strrchr(file, '.');
     snprintf(name, sizeof(name), "%.*s", extension ? (int)(extension - file) : (int)strlen(file), file);
     return name;
@@ -861,6 +862,9 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
 }
 
 static void reset_settings (menu_t *menu) {
+    if (!view_background_picker_keep_own(menu, false)) {
+        return;
+    }
     settings_reset(&menu->settings);
     ui_components_background_remove();
     menu_apply_settings(menu);

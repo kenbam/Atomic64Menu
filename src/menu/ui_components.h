@@ -317,6 +317,10 @@ void ui_components_background_remove(void);
 /** @brief Check once if the user's own background could not be saved. */
 bool ui_components_background_save_failed(void);
 bool ui_components_background_has_image(void);
+/** @brief Check if the user has a background on the card, even if it could not be loaded. */
+bool ui_components_background_exists(void);
+/** @brief Move the file of the user's own background to the pictures in `folder`. False if it is still in its place. */
+bool ui_components_background_move_to(const char *folder);
 /** @brief Check if the user's own background is shown, not one of a playlist. */
 bool ui_components_background_is_main(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);

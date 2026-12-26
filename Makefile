@@ -108,6 +108,7 @@ SRCS = \
 	menu/mp3_player.c \
 	menu/name_match.c \
 	menu/native_image.c \
+	menu/own_background.c \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
