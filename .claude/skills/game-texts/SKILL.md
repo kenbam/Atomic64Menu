@@ -34,7 +34,10 @@ One game is `menu/metadata/N/S/M/E/`, by the letters of its code. Longest useful
 - `hook.txt` (60): works alone in a list, without the name. `short-desc` in `metadata.ini` is the same text, change both.
 - `curated_description.txt` (420, never over 520): what you do, what is wrong with it, who it is for.
 - `notable.txt` (260): one thing you can use tonight that the description does not say.
-- `trivia.txt` (140 per line): one fact per line, `- ` in front, best first. Each works alone on a loading screen.
+- `trivia.txt` (140 per line): one fact per line, best first. Each works alone on a loading screen. The line starts with
+  - `- `: a normal fact.
+  - `+ `: a spoiler, for the page of the game only.
+  - `? `: also a clue for "Which game is this?". It points at this game without its name, its characters or its series.
 - `warnings.txt` (170): saving, camera, language, extra hardware.
 - `reception.txt` (260): something that happened, or a number with a point.
 
