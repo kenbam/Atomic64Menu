@@ -6,6 +6,16 @@ prlimit --core=1:1 --pid $$ 2>/dev/null || true
 cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+
+# Some tests run with the FatFs of libdragon. With another version than the one in the menu, they prove nothing.
+fatfs=${FATFS_DIR:-libdragon/src/fatfs}
+sum=$(for file in ff.c ff.h ffconf.h ffunicode.c diskio.h; do tr -d '\r' < "$fatfs/$file" || echo missing; done | sha256sum | cut -d' ' -f1)
+if [ "$sum" != e5d917e98b6d90c70dd5e3c1b39e624388b52fb7f7b9838096d15454f843ac1b ]; then
+    echo "$fatfs is not the FatFs of the libdragon commit that the menu uses. Run git submodule update, or set FATFS_DIR."
+    echo "After a libdragon update, put the new checksum in tests/host/run.sh: $sum"
+    exit 1
+fi
+
 for test in tests/host/test_*.c; do
     name=$(basename "$test" .c)
     gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -15,7 +25,6 @@ for test in tests/host/test_*.c; do
 done
 
 # With the FatFs of libdragon instead of a mock.
-fatfs=${FATFS_DIR:-libdragon/src/fatfs}
 ln -s "$(realpath "$fatfs")" "$out/fatfs"
 gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
