@@ -45,6 +45,12 @@ static void background (look_screen_t screen) {
             draw_glow(320, 110, 640, 140);
             draw_glow(320, 268, 640, 140);
             break;
+        case LOOK_GRID:
+            for (int y = 50; y < COUNTER_Y - 100; y += 124) {
+                draw_glow(320, y + 60, 640, 120);
+                draw_plank((area_t) { 0, y + 106, 640, y + 122 }, 0.7f);
+            }
+            break;
         case LOOK_GAME:
             draw_glow(170, 250, 330, 320);
             break;
@@ -294,9 +300,9 @@ static void draw_case (const look_art_t *a) {
     float h = a->w * 0.72f, x = a->x - (a->w / 2), y = a->y - h;
     look_rect(look_area(x, y, a->w, h), RGBA32(228, 226, 220, 255));
     look_rect(look_area(x, y, a->w * 0.15f, h), look_color(-1, a->name));
-    area_t label = look_area(x + (a->w * 0.20f), y + (h * 0.14f), a->w * 0.75f, h * 0.66f);
+    area_t label = look_area(x + (a->w * 0.18f), y + (h * 0.12f), a->w * 0.79f, h * 0.76f);
     look_rect(label, paper);
-    look_text_block(&type, STL_DARK, label.x0 + 3, label.y0 + 4, label.x1 - label.x0 - 6, label.y1 - label.y0 - 4, a->name);
+    look_text_block(&type, STL_DARK, label.x0 + 1, label.y0 + 2, label.x1 - label.x0 - 2, label.y1 - label.y0 - 2, a->name);
 }
 
 /** Up to three of its games, the best one in front */
@@ -317,6 +323,11 @@ static void draw_folder (const look_art_t *a) {
     look_rect(look_area(x, y, a->w, h), blue);
     look_rect(look_area(x + (a->w * 0.46f), y - 5, a->w * 0.46f, 20), paper);
     look_rect(look_area(x, y + 14, a->w, h - 14), look_mix(blue, white, 0.14f));
+    static const type_t name = LOOK_TYPE(LABEL, STL_DARK, .align = ALIGN_CENTER, .spacing = -4), inside = LOOK_TYPE(LABEL, RED_INK, .align = ALIGN_CENTER);
+    area_t label = look_area(x + 14, y + 26, a->w - 28, h - 38);
+    look_rect(label, paper);
+    look_text_block(&name, STL_DARK, label.x0 + 2, label.y0 + 1, label.x1 - label.x0 - 4, 48, a->name);
+    look_text(&inside, RED_INK, label.x0 + 4, label.y1 - 5, label.x1 - label.x0 - 8, a->inside);
 }
 
 static void art (const look_art_t *a, look_screen_t screen) {
@@ -357,6 +368,49 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     }
     if (look_is_favorite(t->game)) {
         draw_sticker(t->x - (w / 2) + 8, t->y - h + 8, 30);
+    }
+}
+
+/** What a folder has in it is behind its sign. The name of the selected tile is also on the edge of the shelf. */
+static void grid_tile (const look_grid_tile_t *t, bool over) {
+    static const type_t name = LOOK_TYPE(LABEL, STL_DARK), detail = LOOK_TYPE(LABEL, RED_INK, .align = ALIGN_RIGHT),
+        sign = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), small = LOOK_TYPE(LABEL, STL_DARK, .align = ALIGN_CENTER);
+    int x0 = t->place.x, y0 = t->place.y, x1 = x0 + t->place.width, y1 = y0 + t->place.height, middle = (x0 + x1) / 2;
+    bool has_cover = t->cover.width > 0;
+    if (!over) {
+        area_t a = has_cover && !t->is_folder ? look_area(t->cover.x, t->cover.y, t->cover.width, t->cover.height) : (area_t) { x0, y0, x1, y1 };
+        if (t->is_selected) {
+            look_rect((area_t) { a.x0 - 5, a.y0 - 5, a.x1 + 5, a.y1 + 1 }, yellow);
+        } else if (has_cover) {
+            look_glass((area_t) { a.x0 + 4, a.y1, a.x1 + 4, a.y1 + 4 }, RGBA32(0, 0, 0, 120));
+        }
+        look_art_t art = { .game = -1, .name = t->name, .inside = "", .x = middle, .y = y1, .w = x1 - x0 };
+        if (t->is_loading) {
+            look_rect((area_t) { x0, y0 + 8, x1, y1 }, tray);
+        } else if (!has_cover && t->is_folder) {
+            draw_folder(&art);
+        } else if (!has_cover) {
+            draw_case(&art);
+            if (t->kind[0]) {
+                look_rect((area_t) { x1 - 52, y1 - 24, x1 - 4, y1 - 5 }, yellow);
+                look_text(&small, STL_DARK, x1 - 52, y1 - 9, 48, t->kind);
+            }
+        }
+        return;
+    }
+    if (t->is_folder && (has_cover || t->is_loading)) {
+        area_t board = { x0 - 1, y0, x1 + 1, y0 + 22 };
+        draw_board(board, t->is_selected ? yellow : blue);
+        look_text(&sign, t->is_selected ? STL_DARK : STL_DEFAULT, x0 + 3, y0 + 17, x1 - x0 - 6, t->name);
+    }
+    if (t->is_selected) {
+        int detail_width = t->detail[0] ? look_text_width(&detail, t->detail) + 14 : 0;
+        int note_width = t->note[0] ? look_text_width(&name, t->note) + 10 : 0;
+        int width = MIN(568, look_text_width(&name, t->name) + note_width + detail_width + 18);
+        int x = MAX(32, MIN(middle - (width / 2), 602 - width));
+        look_rect((area_t) { x, y1 + 1, x + width, y1 + 18 }, yellow);
+        look_text_note(&name, STL_DARK, x + 8, y1 + 15, width - 14 - detail_width, t->name, t->note);
+        look_text(&detail, RED_INK, x + 8, y1 + 15, width - 16, t->detail);
     }
 }
 
@@ -450,6 +504,32 @@ static void rest (area_t a) {
     look_text(&type, color, x - 90, y + 26, 180, card->text[1]);
 }
 
+/** A sign on the shelf with nothing in it */
+static void empty (const char *text, const char *advice) {
+    static const type_t type = LOOK_TYPE(NAME, RED_INK, .align = ALIGN_CENTER), small = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
+    const int x = 60, w = 344, y = 128;
+    int rows = MIN(3, 1 + (look_text_width(&type, text) / (w - 64))), h = 36 + (rows * 30) + (advice[0] ? 60 : 0);
+    look_rect((area_t) { x + 24, 52, x + 26, y }, string);
+    look_rect((area_t) { x + w - 26, 52, x + w - 24, y }, string);
+    draw_board((area_t) { x, y, x + w, y + h }, paper);
+    int used = look_text_block(&type, RED_INK, x + 16, y + 18, w - 32, (rows * 30) + 8, text);
+    look_text_block(&small, STL_DARK, x + 20, y + 18 + used + 8, w - 40, 56, advice);
+}
+
+/** Comes out of the counter after a game */
+static void slip (const char *text, float out) {
+    static const type_t head = LOOK_TYPE(BODY, RED_INK, .upper = true), time = LOOK_TYPE(BODY, STL_DARK), thanks = LOOK_TYPE(HAND, INK);
+    int x = 444, y = COUNTER_Y - lroundf(94 * out);
+    canvas_set_clip(x, 300, x + 164, COUNTER_Y);
+    look_rect((area_t) { x, y, x + 164, COUNTER_Y }, black);
+    look_rect((area_t) { x + 2, y + 2, x + 162, COUNTER_Y }, white);
+    look_text(&head, RED_INK, x + 12, y + 25, 142, "Returned");
+    look_rect((area_t) { x + 12, y + 32, x + 152, y + 34 }, RGBA32(176, 28, 32, 255));
+    look_text(&time, STL_DARK, x + 12, y + 55, 146, text);
+    look_text(&thanks, INK, x + 12, y + 81, 146, "Come again!");
+    canvas_reset_clip();
+}
+
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(BIG, STL_DARK, .align = ALIGN_CENTER);
     look_rect((area_t) { 340, 196, 420, 256 }, paper);
@@ -480,13 +560,13 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .empty = empty, .letter = letter, .grid_tile = grid_tile,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,
-    .game_art = { 170, 408, 250, 262 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
+    .game_art = { 170, 408, 250, 262 }, .grid = { 34, 50, 142, 124 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
     .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
     .page_title = LOOK_TYPE(NAME, STL_DEFAULT), .title_rise = 3,

@@ -17,6 +17,7 @@
 #include "fonts.h"
 #include "game_type.h"
 #include "library_index.h"
+#include "look.h"
 #include "path.h"
 #include "rom_info.h"
 #include "sound.h"
@@ -614,6 +615,9 @@ static void get_kind(const browser_grid_list_t *list, int index, char *kind, siz
 }
 
 static component_rect_t get_tile(int place, bool is_selected) {
+    if (look_is_screen(LOOK_GRID)) {
+        return look_get_grid_place(place % COLUMNS, place / COLUMNS, TILE_WIDTH, TILE_HEIGHT, is_selected ? GROW : 0);
+    }
     int x = GRID_X + (place % COLUMNS) * (TILE_WIDTH + GAP);
     int y = GRID_Y + (place / COLUMNS) * (TILE_HEIGHT + GAP);
     if (!is_selected) {
@@ -626,8 +630,55 @@ static component_rect_t get_tile(int place, bool is_selected) {
     return (component_rect_t) { x, y, width, height };
 }
 
+/** Like draw_tile(), with the look drawing everything but the cover. */
+static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
+    bool is_selected = index == list->selected;
+    uint64_t key = get_key(list, index);
+    const slot_t *slot = find_slot(key);
+    component_rect_t place = get_tile(index % PAGE, is_selected);
+    component_rect_t area = place;
+    surface_t *image = get_image(slot, &area);
+    // It stands on the shelf.
+    area.y = place.y + place.height - area.height;
+
+    list_row_t row = { .style = STL_DEFAULT, .detail_style = STL_GRAY, .game = -1 };
+    char kind[8] = "";
+    bool is_loading = !image && key != 0 && (!slot || (!slot->failed && (is_unfinished(slot) || (slot->boxart && slot->boxart->loading))));
+    if (is_selected || !image || slot->is_folder) {
+        list->get_row(list->arg, index, &row);
+    }
+    if (!image && !is_loading) {
+        get_kind(list, index, kind, sizeof(kind));
+    }
+    look_grid_tile_t tile = {
+        .name = row.text, .note = row.note, .detail = row.is_folder ? "" : row.detail, .kind = kind, .place = place,
+        .cover = image ? area : (component_rect_t) { 0 }, .is_folder = row.is_folder, .is_selected = is_selected, .is_loading = is_loading,
+    };
+    look_draw_grid_tile(&tile, false);
+    surface_t *moving = NULL;
+    if (image) {
+        cover_pack_wait(image);
+        if (is_selected && !row.is_folder && ui_components_cover_move_update(&area)) {
+            moving = image;
+        } else {
+            ui_components_image_draw_scaled(image, area);
+        }
+        if (list->is_gone && list->is_gone(list->arg, index)) {
+            canvas_blend(area.x, area.y, area.x + area.width, area.y + area.height, RGBA32(0x00, 0x00, 0x00, 0xB0));
+        }
+    }
+    look_draw_grid_tile(&tile, true);
+    if (is_selected) {
+        selected_area = image && !row.is_folder ? area : (component_rect_t) { 0 };
+    }
+    return moving;
+}
+
 /** Returns the cover if it is still moving to its place, to be drawn over everything else. */
 static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
+    if (look_is_screen(LOOK_GRID)) {
+        return draw_look_tile(list, index);
+    }
     bool is_selected = index == list->selected;
     const slot_t *slot = find_slot(get_key(list, index));
     bool has_image = slot && (slot->cover || (slot->boxart && slot->boxart->image));
@@ -685,7 +736,9 @@ void browser_grid_draw(const browser_grid_list_t *list) {
     }
     surface_t *moving = draw_tile(list, list->selected);
 
-    if (list->count > PAGE) {
+    if (look_is_screen(LOOK_GRID)) {
+        look_draw_grid_position(list->selected, list->count, page / PAGE, (list->count + PAGE - 1) / PAGE);
+    } else if (list->count > PAGE) {
         const int top = VISIBLE_AREA_Y0 + TAB_HEIGHT + BORDER_THICKNESS;
         ui_components_scrollbar_draw(VISIBLE_AREA_X1 - SCROLLBAR_WIDTH, top, SCROLLBAR_WIDTH, LAYOUT_ACTIONS_SEPARATOR_Y - top,
             page / PAGE, (list->count + PAGE - 1) / PAGE, 1);

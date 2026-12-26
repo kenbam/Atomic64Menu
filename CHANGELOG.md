@@ -32,6 +32,12 @@ built from latest commit on main branch.
 	- `L` in the top folder picks a random game from the whole library.
 	- Games go in the favorites from every list, with `R`.
 
+- **Looks**
+	- "Look" in the settings changes how the whole menu looks, sounds and moves. "Classic" is the menu as it was.
+	- "Friday Night" is a rental store: games are boxes on a shelf, and a slip says how long you played.
+	- "Atomic" is the see-through plastic of the later consoles, and its color goes with the game.
+	- Looks other than "Classic" need an Expansion Pak.
+
 - **Settings and menus**
 	- The settings are in groups. A theme, a visualizer or a background picture is shown while its name is selected.
 	- The menu of the `Start` button is shorter, and opens over every tab.

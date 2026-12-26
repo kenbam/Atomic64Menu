@@ -411,6 +411,9 @@ typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
  */
 void ui_components_list_draw(int top, int count, int selected, list_get_row_t get_row, void *arg);
 
+/** @brief Say why a list is empty. What to do about it comes after an empty line. */
+void ui_components_list_draw_empty(const char *text);
+
 /** @brief Show a letter next to the scroll bar of a list, to find something while it scrolls fast. `top` is the space above the list. */
 void ui_components_list_draw_letter(char letter, int top, int count, int selected);
 
