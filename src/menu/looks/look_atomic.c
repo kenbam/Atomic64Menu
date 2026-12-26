@@ -23,7 +23,6 @@ enum { QUIET = STL_DARK + 1, COLORS };
 enum { SHELL, PARTS, CARTRIDGE, GLOW };
 
 #define STRIP           (16)
-#define STRIPS          (DISPLAY_WIDTH / STRIP)
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
 #define CHUNK_LINES     (32)            // On the screen. The picture has half of them.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8

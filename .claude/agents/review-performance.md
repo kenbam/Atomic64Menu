@@ -27,7 +27,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
   `rdpq_*` directly is wrong, except inside a `canvas_custom` function. What such a function draws has to follow from
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
-  so nothing that covers much of the screen may change in every frame. Memory of an image is freed with
+  so nothing that covers much of the screen may change in every frame. The exception is a background with `is_background_fast`,
+  like the melting shell of Atomic: the canvas then keeps everything that stays the same in blocks. Wide rectangles matter there:
+  each line of a rectangle or a texture load costs the RDP extra, however short it is. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
   draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us. Each separate damaged area draws everything in it again and
