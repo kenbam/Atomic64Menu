@@ -36,6 +36,7 @@ TEXTS_FILE = 'menu/texts.pack'
 BOXES_FILE = 'menu/boxes.pack'
 MENU_FILE = 'sc64menu.n64'
 BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
+KNOWS_MARKS = b'knows marks in trivia'
 TITLE = slice(0x20, 0x34)        # In the header of a ROM
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
@@ -175,19 +176,19 @@ def keep_menu(card, data):
 
 def write_menu(card, data, is_chosen):
     """Only a menu that the user chose replaces a newer one, or one that doesn't say how old it is.
-    Returns whether the one on the card is newer, and what to say."""
+    Returns the one that is on the card then, and what to say."""
     old = card.read(MENU_FILE)
     is_ours = old is not None and (old == data or card.is_ours(MENU_FILE, old))
     if old is not None and old != data and not is_chosen and (is_ours or old[TITLE] == data[TITLE]):
         there, here = build_date(old), build_date(data)
         if there > here:
-            return True, f'on the card is newer than the one of this tool, so it stays. To go back to the older one, add --menu {MENU_FILE}'
+            return old, f'on the card is newer than the one of this tool, so it stays. To go back to the older one, add --menu {MENU_FILE}'
         if not there and not is_ours:
-            return False, f'on the card is damaged or from somewhere else, so it stays. To replace it, add --menu {MENU_FILE}'
+            return old, f'on the card is damaged or from somewhere else, so it stays. To replace it, add --menu {MENU_FILE}'
     copy = keep_menu(card, old) if old and not is_ours else None
     result = card.write(MENU_FILE, data, generated=True)
     card.save_state()
-    return False, f'replaces another one, which is now {copy}' if copy else \
+    return data, f'replaces another one, which is now {copy}' if copy else \
         {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
@@ -217,7 +218,12 @@ def is_strange_pack(card, data):
     return not text_pack.pack_flags(data) & text_pack.FROM_SETUP
 
 
-def write_texts(card, data):
+def write_texts(card, data, menu):
+    """menu: the one on the card. An older one would show the marks in front of the facts."""
+    if menu and KNOWS_MARKS not in menu:
+        print(f'The menu on the card is older than the texts of this tool, so {TEXTS_FILE} is not written. '
+              f'Copy the {MENU_FILE} of the same release to the card and run this again.')
+        return
     old = card.read(TEXTS_FILE)
     if old is not None and is_strange_pack(card, old):
         print(f'{TEXTS_FILE} is not from this tool, so it stays. For the texts of this tool, delete it and run this again.')
@@ -329,9 +335,18 @@ def write_playlists(card, roms, again):
 
 def write_emulators(card, emulated, option):
     """For the games of other consoles on the card, or all of them if they are wanted. The ones of the user stay."""
-    there = {name: emulator_data.state(card, name) for name in emulator_data.DOWNLOAD['versions'] if name in emulated or option == 'yes'}
+    chosen = [name for name in emulator_data.DOWNLOAD['versions'] if name in emulated or option == 'yes']
+    if chosen and (option == 'no' or not option and card.state.get('emulators') is False):
+        without(card, 'emulators', option, 'emulators')
+        return
+    there = {}
+    for name in chosen + [emulator_data.CREDITS] * bool(chosen):
+        try:
+            there[name] = emulator_data.state(card, name)
+        except CardError as error:      # Nothing else needs the emulators
+            print(f'\n{error}')
     paths = {name: f'{emulator_data.FOLDER}/{name}' for name in there}
-    new = [name for name, what in there.items() if what == 'older' or what == 'missing' and (option or not card.was_deleted(paths[name]))]
+    new = [name for name in chosen if there.get(name) == 'older' or there.get(name) == 'missing' and (option or not card.was_deleted(paths[name]))]
     if new:
         size = megabytes(emulator_data.size())
         if not wants(card, 'emulators', option, f'Emulators for the games of other consoles on the card, about {size}. Download them?'):
@@ -347,10 +362,10 @@ def write_emulators(card, emulated, option):
             return
         finally:
             end_line()
-        for name in new:
+        # First the page that says whose work they are
+        for name in [emulator_data.CREDITS] * (there.get(emulator_data.CREDITS) in ('missing', 'older')) + new:
             card.write(paths[name], files[name], generated=True)
-        card.write(f'{emulator_data.FOLDER}/{emulator_data.CREDITS}', files[emulator_data.CREDITS])
-    own = [name for name, what in there.items() if what == 'own']
+    own = [name for name in chosen if there.get(name) == 'own']
     if own and option:
         print(f'{", ".join(own)} in {emulator_data.FOLDER} {"is" if len(own) == 1 else "are"} not from this tool and '
               f'{"stays" if len(own) == 1 else "stay"}. For {"the one" if len(own) == 1 else "those"} of this tool, delete '
@@ -521,15 +536,17 @@ def set_up(card, options):
         print(note)
 
     print()
-    is_newer = False
     if menu:
-        is_newer, result = write_menu(card, menu, options.menu)
+        there, result = write_menu(card, menu, options.menu)
         if not card.dry_run:
             print(f'The menu {result}.')
-    elif not os.path.exists(card.path(MENU_FILE)):
+    else:
+        there = card.read(MENU_FILE)
+    if there is None:
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
+    is_newer = menu and build_date(there) > build_date(menu)
     if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
-        write_texts(card, pack)
+        write_texts(card, pack, there)
     write_pictures(card, pictures)
     if source and options.pictures in (None, 'yes') or options.boxes:
         write_boxes(card, options.boxes)

@@ -81,13 +81,13 @@ char *cart_load_convert_error_message(cart_load_err_t err);
 const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type);
 
 /**
- * @brief Say what an emulated game needs that is not on the SD card.
+ * @brief Say what an emulated game may need that is not on the SD card.
  *
  * @param menu Pointer to the menu structure.
  * @param emu_type The type of emulator.
- * @param text Receives the text for the page of the game.
+ * @param text Receives the text for the page of the game, or stays as it is.
  * @param size Size of text.
- * @return true if something is missing.
+ * @return true if the game can't start without it.
  */
 bool cart_load_emulator_find_problem(menu_t *menu, cart_load_emu_type_t emu_type, char *text, size_t size);
 

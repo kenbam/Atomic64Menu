@@ -40,6 +40,8 @@ CHEATS = '[00000000-00000001-C:45]\nName=Kart (U)\n\n$Infinite\\Lives\n8033B21D 
 
 def rom(code, number=1, order='z64', title=b'A GAME', built=''):
     data = bytearray(4096)
+    if code == 'NMEN':
+        built += ', knows marks in trivia'
     data[0x800:0x800 + len(built)] = built.encode()
     data[:4], data[0x10:0x18] = b'\x80\x37\x12\x40', number.to_bytes(8, 'big')
     data[0x20:0x34], data[0x3B:0x3F] = title.ljust(20), code.encode()
@@ -213,6 +215,29 @@ def test_other_menus(test):
     test.run('--menu', test.menu)
     assert read(test.path('sc64menu.n64')) == menu(20) and read(test.path('menu/sc64menu-before-5.n64')) == unknown
     write(test.menu, rom('NMEN', 9))
+    test.clear()
+
+
+def test_older_menu_and_texts(test):
+    """A menu that doesn't know the marks in the texts never gets them, whoever put it there and why it stayed."""
+    old = rom('NOLD', built='Menu build 2026-12-01 10:00:00')
+    find_menu, menu = setup_card.find_menu, read(test.menu)
+    write(test.menu, rom('NMEN', 9, built='Menu build 2026-12-20 10:00:00'))
+    test.clear()
+    write(test.path('sc64menu.n64'), old)
+    setup_card.find_menu = lambda option: None          # The tool alone, without a menu next to it
+    assert 'is older than the texts' in test.run() and not os.path.exists(test.path('menu/texts.pack'))
+    setup_card.find_menu = find_menu
+    test.run()                                          # Both together
+    assert read(test.path('sc64menu.n64')) != old and os.path.exists(test.path('menu/texts.pack'))
+    write(f'{test.root}/old.n64', old)
+    packed = text_pack.write_pack({text_pack.code_key('NKTE'): {'hook.txt': 'Older.'}}, text_pack.FROM_SETUP)
+    write(test.path('menu/texts.pack'), packed)
+    assert 'is older than the texts' in test.run('--menu', f'{test.root}/old.n64')
+    assert read(test.path('sc64menu.n64')) == old and read(test.path('menu/texts.pack')) == packed
+    write(test.path('sc64menu.n64'), old.replace(b'Menu build', b'No date   '))
+    assert 'is older than the texts' in test.run() and read(test.path('menu/texts.pack')) == packed
+    write(test.menu, menu)
     test.clear()
 
 
@@ -575,7 +600,7 @@ def test_emulators(test):
     hashed = lambda data: hashlib.sha256(data).hexdigest()
     emulators.HERE, emulators.HOME_PAGE = downloads, pathlib.Path(server).as_uri()
     emulators.DOWNLOAD = {'release': 'e', 'files': {'emulators.zip': [len(zipped), hashed(zipped)]},
-                          'versions': {name: [hashed(data)] + [hashed(before_ours)] * (name == 'sodium64.z64') for name, data in ours.items()}}
+                          'versions': {name: [hashed(data)] + [hashed(before_ours)] * (name == 'sodium64.z64') for name, data in ours.items()}, 'credits': [hashed(b'By others'), hashed(b'By others, last year')]}
 
     def on_card():
         folder = test.path('menu/emulators')
@@ -609,6 +634,8 @@ def test_emulators(test):
 
     write(test.path('menu/emulators/sodium64.z64'), before_ours)
     write(test.path('menu/emulators/Press-F.z64'), b'Mine')
+    write(test.path('menu/emulators/credits.txt'), b'By others, last year')     # Copied by hand
+    assert 'Press-F.z64' not in test.run('--emulators', 'no')
     text = test.run('--emulators', 'yes')
     assert on_card() == {**ours, 'credits.txt': b'By others', 'Press-F.z64': b'Mine'}
     assert 'Press-F.z64 in menu/emulators is not from this tool and stays' in text
@@ -617,10 +644,17 @@ def test_emulators(test):
     write(test.path('menu/emulators/credits.txt'), b'My notes')
     os.remove(test.path('menu/emulators/neon64bu.rom'))
     text = test.run('--emulators', 'yes')
-    assert on_card()['credits.txt'] == b'My notes' and on_card()['neon64bu.rom'] == ours['neon64bu.rom'] and 'menu/emulators/credits.txt' in text
+    assert on_card()['credits.txt'] == b'My notes' and on_card()['neon64bu.rom'] == ours['neon64bu.rom'] 
     os.remove(test.path('menu/emulators/sodium64.z64'))
     os.mkdir(test.path('menu/emulators/sodium64.z64'))      # Can't be read
-    assert "can't be read" in test.run('--emulators', 'yes', result=1)
+    os.remove(test.path('menu/library.idx'))
+    text = test.run('--emulators', 'yes')
+    assert "sodium64.z64 is on the card and can't be read" in text and 'Done.' in text and os.path.exists(test.path('menu/library.idx'))
+    assert "can't be read" not in test.run('--emulators', 'no')
+    emulators.HERE = test.path('kart.z64')      # Not a folder
+    os.remove(test.path('menu/emulators/neon64bu.rom'))
+    text = test.run('--emulators', 'yes')
+    assert 'emulators.zip could not be downloaded to' in text and 'Done.' in text
     test.clear()
 
 
@@ -654,7 +688,7 @@ def test_full_card(test):
 
 
 def test_allowed():
-    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
+    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/emulators/smsPlus64.z64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
         assert not ALLOWED.fullmatch(name), name
 
 
@@ -700,6 +734,7 @@ def main():
         test_manuals(test)
         test_menu_that_was_there(test)
         test_other_menus(test)
+        test_older_menu_and_texts(test)
         test_files_that_cannot_be_read(test)
         test_files_with_other_options(test)
         test_damaged_pictures(test)

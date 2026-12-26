@@ -114,7 +114,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 ## Everything it does
 
 **Find a game**
-- [Discover](docs/31_file_browser.md#discover): the last games you played, four for tonight, games you never started, and favorites you forgot
+- [Discover](docs/31_file_browser.md#discover): the last games you played, four for tonight, games you never started, games that came out in this month, and favorites you forgot
 - [Search](docs/31_file_browser.md#search) in the whole card while you type
 - [Lists with clean names](docs/31_file_browser.md#lists), sorted from A to Z, Z to A, or as they are on the card, and a [grid of covers](docs/31_file_browser.md#covers)
 - [History, favorites and playtime](docs/31_file_browser.md#history-and-playtime), which stay with a game when you move its file
@@ -125,7 +125,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - [The menu starts](docs/32_menu_settings.md#games-and-files) on Files, on Discover or on the last tab, and in the folder you choose
 
 **Know a game**
-- [Descriptions, trivia and facts](docs/19_gamepak_boxart.md#texts) for about 450 games. Versions from other countries share them, and your own texts win.
+- [Descriptions, trivia and facts](docs/19_gamepak_boxart.md#texts) for about 450 games. Versions from other countries share them, and your own texts win. A fact is also on the back of a box, and on the screen while a game loads.
 - [Box art](docs/19_gamepak_boxart.md#pictures), and the box and the cartridge in 3D
 - [Manuals](docs/21_game_manuals.md), page by page, with zoom
 - [Short videos](docs/31_file_browser.md#videos-of-a-game) that you make yourself
@@ -149,6 +149,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - Four [looks](docs/32_menu_settings.md#looks): Classic, Friday Night, Atomic and Poster
 - 13 themes for Classic: Classic, Solarized, Gruvbox, CRT Green, Retrowave, Nord, Dracula, Amber Terminal, Ocean Teal, Monokai, One Dark, Tokyo Night and Catppuccin
 - Five [screensavers](docs/32_menu_settings.md#screensavers): 3D Pipes, Attract Mode, Living Gradient, Mystify and DVD Logo with your own logo, or a random one
+- [Which game is this?](docs/11_menu_controls.md#when-the-screensaver-runs) Now and then Attract Mode hides a box and asks, with a clue
 - [Background pictures](docs/16_background_images.md), with a dark area behind the text if you want one, and a shimmer on the selected row
 - [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-a-file)
 - Four [visualizers](docs/41_music.md#visualizers): Bars, Pulse Wash, Sunburst and Oscilloscope, in three strengths

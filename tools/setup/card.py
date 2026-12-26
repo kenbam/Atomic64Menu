@@ -12,7 +12,7 @@ from save_file import save_file
 
 STATE_FILE = 'menu/setup.json'
 # Nothing else on the card is ever written.
-ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|boxes\.pack|sc64menu-before(-\d+)?\.n64|library-before\.idx|covers-before\.pack)|menu/emulators/(neon64bu\.rom|sodium64\.z64|smsPlus64\.z64|Press-F\.z64|credits\.txt)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
+ALLOWED = re.compile(r'sc64menu\.n64|menu/(setup\.json|library\.idx|texts\.pack|covers\.pack|boxes\.pack|sc64menu-before(-\d+)?\.n64|library-before\.idx|covers-before\.pack)|menu/emulators/(neon64bu\.rom|sodium64\.z64|Press-F\.z64|credits\.txt)|menu/metadata/.+|Playlists/.+\.m3u|(?!menu/).+\.datel\.txt')
 FILE_SYSTEMS = ('fat', 'fat32', 'vfat', 'msdos', 'exfat', 'fuseblk')    # fuseblk can be exFAT on Linux
 # Not possible on the card, or it leads out of the folder on Windows
 BAD_NAME = re.compile(r'|.*[\\:*?"<>|\0-\x1f].*|.*[. ]|(con|prn|aux|nul|com\d|lpt\d)(\..*)?', re.I | re.S)

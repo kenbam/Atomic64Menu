@@ -43,6 +43,7 @@ typedef struct {
 _Static_assert(sizeof(game_t) == 16, "Same size as in the file");
 
 struct game_texts_s {
+    FILE *file;             /**< Until they are read */
     size_t size;
     // As in the file
     uint32_t checksum;
@@ -148,25 +149,51 @@ static bool texts_are_valid (const game_texts_t *texts) {
     return checksum == texts->checksum && texts->data[texts->size - 1] == '\0';
 }
 
-/** Returns NULL after an error. */
-static game_texts_t *load (const char *storage_prefix, const game_t *game) {
+/** Find the texts of a game in the pack. Returns NULL after an error. */
+static game_texts_t *start (const char *storage_prefix, const game_t *game) {
     if (game->size < 2 || game->size > MAX_GAME_SIZE) {
         return NULL;
     }
     FILE *file = open_pack(storage_prefix);
     game_texts_t *texts = file ? malloc(sizeof(*texts) + game->size) : NULL;
-    if (texts) {
+    if (texts && fseek(file, game->offset, SEEK_SET) == 0) {
+        texts->file = file;
         texts->size = game->size;
-        size_t size = sizeof(texts->checksum) + game->size;
-        if (fseek(file, game->offset, SEEK_SET) != 0 || fread(&texts->checksum, 1, size, file) != size || !texts_are_valid(texts)) {
-            free(texts);
-            texts = NULL;
-        }
+        return texts;
     }
+    free(texts);
     if (file) {
         fclose(file);
     }
-    return texts;
+    return NULL;
+}
+
+void game_texts_free (game_texts_t *texts) {
+    if (texts && texts->file) {
+        fclose(texts->file);
+    }
+    free(texts);
+}
+
+bool game_texts_continue (game_texts_t **texts) {
+    game_texts_t *it = *texts;
+    if (!it) {
+        return false;
+    }
+    if (it->file) {
+        size_t size = sizeof(it->checksum) + it->size;
+        bool is_read = fread(&it->checksum, 1, size, it->file) == size;
+        fclose(it->file);
+        it->file = NULL;
+        if (is_read) {
+            return true;
+        }
+    } else if (texts_are_valid(it)) {
+        return false;
+    }
+    free(it);
+    *texts = NULL;
+    return false;
 }
 
 static bool has_my_texts (const char *storage_prefix) {
@@ -179,7 +206,7 @@ static bool has_my_texts (const char *storage_prefix) {
     return state != MISSING;
 }
 
-bool game_texts_open (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
+bool game_texts_start (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
     char *directory, game_texts_t **texts) {
     const char *code = game_code;
     bool has_code = strnlen(code, 4) == 4;
@@ -221,13 +248,24 @@ bool game_texts_open (const char *storage_prefix, const char game_code[4], uint6
             break;
     }
     if (game) {
-        *texts = load(storage_prefix, game);
+        *texts = start(storage_prefix, game);
         if (comes_first) {
             directory[0] = '\0';
         }
     }
     bool is_known = games || is_missing;
     return is_known && (!game || *texts);
+}
+
+bool game_texts_open (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
+    char *directory, game_texts_t **texts) {
+    if (!game_texts_start(storage_prefix, game_code, check_code, place, directory, texts)) {
+        return false;
+    }
+    bool has_texts = *texts;
+    while (game_texts_continue(texts)) {
+    }
+    return !has_texts || *texts;
 }
 
 const char *game_texts_get (const game_texts_t *texts, const char *name) {
@@ -297,7 +335,7 @@ bool game_text_read (const char *storage_prefix, const char game_code[4], uint64
         }
         bool is_mine = place == GAME_TEXTS_MY_ROM || place == GAME_TEXTS_MY_GAME;
         bool is_known = !is_mine && !found && (game_texts_get(texts, "metadata.ini") || has_ini(directory));
-        free(texts);
+        game_texts_free(texts);
         if (found || is_known) {
             break;
         }

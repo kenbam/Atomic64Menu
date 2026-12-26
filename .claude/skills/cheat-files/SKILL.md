@@ -25,6 +25,8 @@ What the tool does with the lists:
 
 - Leaves out what `src/boot/cheats.c` can't run (GameShark button, writes into the cheat engine, too large for it). The menu marks
   such cheats with "Can't run". `problem()` in `cheat_codes.py` and `cheats_get_size()` have the same rules, change both.
+- Leaves out a cheat of Project64 that has the same addresses for two versions of a game while others of its cheats moved. Its
+  Banjo-Kazooie V1.1 has the addresses of V1.0 for lives, eggs and feathers, and writes into the code of the game with them.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.

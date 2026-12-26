@@ -1,12 +1,34 @@
-#!/bin/sh
+#!/bin/bash
 # Builds and runs the host tests with address and undefined behavior checks.
+# run.sh PART... runs only these parts. run.sh --list prints the parts, to run them on several machines,
+# each with the files it needs unless it needs all of them.
 set -e
 # No crash dumps from tests that fail
 prlimit --core=1:1 --pid $$ 2>/dev/null || true
 cd "$(dirname "$0")/../.."
+
+# test_save_history_cuts has 7 cards, and each is split into so many shares.
+shares=(5 2 3 1 1 1 1)
+cuts=()
+for card in "${!shares[@]}"; do
+    for ((share = 0; share < shares[card]; share++)); do cuts+=("cuts-$card-$share"); done
+done
+
+if [ "$1" = --list ]; then
+    printf '%s\n' mock fatfs tools
+    # What gcc -MM prints for it
+    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/menu_paths.h src/menu/sound.h"
+    needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
+    printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
+    exit
+fi
+[ $# -gt 0 ] || set -- mock fatfs "${cuts[@]}" tools
+for part in "$@"; do
+    [[ " mock fatfs tools ${cuts[*]} " = *" $part "* ]] || { echo "There is no part $part" >&2; exit 2; }
+done
+
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-
 # Some tests run with the FatFs of libdragon. With another version than the one in the menu, they prove nothing.
 fatfs=${FATFS_DIR:-libdragon/src/fatfs}
 sum=$(for file in ff.c ff.h ffconf.h ffunicode.c diskio.h; do tr -d '\r' < "$fatfs/$file" || echo missing; done | sha256sum | cut -d' ' -f1)
@@ -15,82 +37,77 @@ if [ "$sum" != e5d917e98b6d90c70dd5e3c1b39e624388b52fb7f7b9838096d15454f843ac1b 
     echo "After a libdragon update, put the new checksum in tests/host/run.sh: $sum"
     exit 1
 fi
+fatfs=$(realpath "$fatfs")
 
+checks="-std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all"
 # FatFs uses variables that it never sets, see tools/check_fatfs.sh. libdragon compiles it with this option.
-fatfs_options="-ftrivial-auto-var-init=pattern"
+fatfs_checks="$checks -ftrivial-auto-var-init=pattern"
 
-for test in tests/host/test_*.c; do
-    name=$(basename "$test" .c)
-    gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" -lm
-    "$out/$name"
-    echo "ok $name"
-done
+run_mock() {
+    local test name
+    for test in tests/host/test_*.c; do
+        name=$(basename "$test" .c)
+        gcc $checks -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" -lm
+        "$out/$name"
+        echo "ok $name"
+    done
+}
 
 # With the FatFs of libdragon instead of a mock.
-ln -s "$(realpath "$fatfs")" "$out/fatfs"
-gcc $fatfs_options -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
-    -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
-"$out/test_read_to_cart"
-echo "ok test_read_to_cart"
+run_fatfs() {
+    ln -s "$fatfs" "$out/fatfs"
+    gcc $fatfs_checks -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
+        -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
+    "$out/test_read_to_cart"
+    echo "ok test_read_to_cart"
+    gcc $fatfs_checks -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+        -iquote src -I tests/host/background -I "$out" -o "$out/test_background" tests/host/background/test_background.c \
+        -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
+    "$out/test_background"
+    echo "ok test_background"
+    compile_with_format test_new_folder
+    "$out/test_new_folder"
+    echo "ok test_new_folder"
+    gcc $fatfs_checks -Wno-comment -O1 -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs \
+        -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+    printf 'CARD=%s\n' 0 1 2 3 | xargs -P "$(nproc)" -I{} env -S "{} $out/test_players_cuts"
+    echo "ok test_players_cuts"
+}
 
-gcc $fatfs_options -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
-    -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -iquote src -I tests/host/background -I "$out" -o "$out/test_background" tests/host/background/test_background.c \
-    -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
-"$out/test_background"
-echo "ok test_background"
+# The menu never formats a card, but some tests do.
+compile_with_format() {
+    if [ ! -d "$out/format" ]; then
+        mkdir "$out/format"
+        cp -r "$fatfs" "$out/format/fatfs"
+        sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
+    fi
+    gcc $fatfs_checks -O1 -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
+        -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+}
 
-# The menu never formats a card, but the test does.
-mkdir "$out/format"
-cp -r "$out/fatfs/" "$out/format/fatfs"
-sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
-gcc $fatfs_options -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_save_history_cuts" tests/host/fat/test_save_history_cuts.c \
-    -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
-gcc $fatfs_options -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_new_folder" tests/host/fat/test_new_folder.c \
-    -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
-"$out/test_new_folder"
-echo "ok test_new_folder"
-# One process per card, because this test takes minutes.
-jobs=""
-for card in 0 1 2 3 4 5 6; do
-    CARD=$card "$out/test_save_history_cuts" & jobs="$jobs $!"
+run_tools() {
+    local test
+    for test in tests/host/test_*.py; do
+        python3 "$test"
+        echo "ok $(basename "$test" .py)"
+    done
+}
+
+# run_cuts CARD-SHARE...: as many at once as there are processors.
+run_cuts() {
+    compile_with_format test_save_history_cuts
+    local part
+    for part in "$@"; do
+        echo "CARD=${part%-*} SHARE=${part#*-}/${shares[${part%-*}]}"
+    done | xargs -P "$(nproc)" -I{} env -S "{} $out/test_save_history_cuts"
+    echo "ok test_save_history_cuts $*"
+}
+
+selected=()
+for part in "$@"; do
+    case $part in
+        cuts-*) selected+=("${part#cuts-}") ;;
+        *) "run_$part" ;;
+    esac
 done
-for job in $jobs; do wait "$job"; done
-echo "ok test_save_history_cuts"
-
-gcc $fatfs_options -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-comment -fsanitize=address,undefined -fno-sanitize-recover=all \
-    -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c \
-    -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
-jobs=""
-for card in 0 1 2 3; do
-    CARD=$card "$out/test_players_cuts" & jobs="$jobs $!"
-done
-for job in $jobs; do wait "$job"; done
-echo "ok test_players_cuts"
-
-python3 tests/host/test_projects_used.py
-echo "ok test_projects_used"
-python3 tests/host/test_make_library_index.py
-echo "ok test_make_library_index"
-python3 tests/host/test_text_pack.py
-echo "ok test_text_pack"
-python3 tests/host/test_cheat_lines.py
-echo "ok test_cheat_lines"
-python3 tests/host/test_make_cheat_files.py
-echo "ok test_make_cheat_files"
-python3 tests/host/test_setup_card.py
-echo "ok test_setup_card"
-python3 tests/host/test_make_box_pack.py
-echo "ok test_make_box_pack"
-python3 tests/host/test_correct_names.py
-echo "ok test_correct_names"
-python3 tests/host/test_make_manuals.py
-echo "ok test_make_manuals"
-python3 tests/host/test_choose_cheats.py
-echo "ok test_choose_cheats"
-python3 tests/host/test_check_flashing.py
-echo "ok test_check_flashing"
+[ ${#selected[@]} = 0 ] || run_cuts "${selected[@]}"

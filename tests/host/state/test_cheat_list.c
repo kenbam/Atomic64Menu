@@ -277,5 +277,29 @@ int main (int argc, char **argv) {
     CHECK(cheat_list_load("enabler.txt", "NSME") == NULL);
     write_file("none.txt", "# nothing here\n\n");
     CHECK(cheat_list_load("none.txt", "NSME") == NULL);
+
+    // The only copy is a leftover of a save that was cut off.
+    write_file("left.txt.tmp", "80207723 0001 Moon jump\n");
+    list = cheat_list_load("left.txt", "NSME");
+    CHECK(list && list->count == 1);
+    cheat_list_free(list);
+
+    // A screen that is left can stop at any step, and nothing leaks.
+    bool more = true;
+    for (int steps = 0; more; steps++) {
+        cheat_loader_t *loader = cheat_loader_start("a.txt", "NSME");
+        more = true;
+        for (int i = 0; i < steps && more; i++) {
+            more = cheat_loader_continue(loader);
+        }
+        if (more) {
+            cheat_loader_free(loader);
+        } else {
+            CHECK(steps >= 4);
+            list = cheat_loader_finish(loader);
+            CHECK(list && list->count == 2);
+            cheat_list_free(list);
+        }
+    }
     return 0;
 }
