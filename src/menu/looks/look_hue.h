@@ -14,6 +14,8 @@ typedef struct {
     float hue;                  /**< Radians */
 } look_hue_t;
 
+#define LOOK_HUE_GRAY   (0.005f)        // Up to this chroma the hue means nothing.
+
 look_hue_t look_hue_from (color_t color);
 color_t look_hue_to_color (look_hue_t it);
 

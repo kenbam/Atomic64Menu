@@ -10,7 +10,6 @@
 
 #include "look_hue.h"
 
-#define GRAY    (0.04f)         // Up to this chroma
 
 static float to_linear (uint8_t value) {
     float v = value / 255.0f;
@@ -51,7 +50,7 @@ color_t look_hue_to_color (look_hue_t it) {
 }
 
 look_hue_t look_hue_near (look_hue_t to, look_hue_t from) {
-    if (to.chroma < GRAY) {
+    if (to.chroma < LOOK_HUE_GRAY) {
         to.hue = from.hue;
     }
     to.hue = from.hue + remainderf(to.hue - from.hue, 2.0f * (float)M_PI);

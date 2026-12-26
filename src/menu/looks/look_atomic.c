@@ -399,7 +399,7 @@ static void melt (void) {
     if (!shell.melts || (rests && shell.pace < 0.05f)) {
         return;
     }
-    if (shell.at.chroma < 0.04f) {
+    if (shell.at.chroma < LOOK_HUE_GRAY) {
         shell.at.hue = shell.lead.hue = look_hue_from(shell.to).hue;
     }
     // The color follows one that follows the wanted one, which makes it soft at both ends.
