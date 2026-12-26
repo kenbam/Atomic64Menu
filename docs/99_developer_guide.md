@@ -135,6 +135,9 @@ To update to the latest version, use `git submodule update --remote` from the te
 This repo currently uses the `preview` branch as a submodule at a specific commit.
 * To ensure your local instance is building against it, use `cd ./libdragon && make clobber -j && make libdragon tools -j && make install tools-install -j && cd ..`  
 
+A release build (`-DNDEBUG`) stops if the source in `libdragon` is not at that commit, or if another version is installed. If the source is somewhere else,
+set `LIBDRAGON_DIR`. Without git, set `LIBDRAGON_COMMIT` too.
+
 Or rebuild the dev container.
 
 ### Generate documentation
