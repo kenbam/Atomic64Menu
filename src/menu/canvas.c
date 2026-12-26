@@ -13,6 +13,8 @@
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (16)
+#define BATCH_CHARS_MAX     (1024)
+#define BATCH_KEYS_MAX      (256)
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (48)
 #define ROUND_UP(n, d)      ((((n) + (d) - 1) / (d)) * (d))
@@ -25,9 +27,11 @@ typedef struct {
 
 /** What a framebuffer or the background shows. */
 typedef struct {
-    const void *buffer;                 // NULL if unknown
+    const void *buffer;
+    bool known;
     int count;
     drawn_t drawn[COMMANDS_MAX];
+    rspq_block_t *block;                // How it was drawn
 } content_t;
 
 static surface_t *target = NULL;        // Only while noting down
@@ -80,9 +84,122 @@ static uint32_t hash_words (uint32_t hash, const void *bytes, size_t size) {
     return hash;
 }
 
+typedef struct {
+    area_t clip;
+    int16_t x, y, width;
+    uint8_t style, align;
+    int16_t note;               // Where it starts in the text, 0 for none
+    char text[];
+} line_t;
+
+/** Characters of lines that were noted down one after the other. They are drawn together. */
+static struct {
+    area_t clip;
+    area_t visible;
+    int count;
+    rdpq_paragraph_char_t chars[BATCH_CHARS_MAX];
+    int key_count;
+    struct {
+        uint32_t key;
+        int count;
+    } keys[BATCH_KEYS_MAX];
+} batch;
+
+/** Index of the texture and style of a character. Most characters have the same as the last one. */
+static int find_key (uint32_t sort_key, int last) {
+    uint32_t key = sort_key >> 8;       // The rest is a part of the position
+    if (last < batch.key_count && batch.keys[last].key == key) {
+        return last;
+    }
+    for (int i = 0; i < batch.key_count; i++) {
+        if (batch.keys[i].key == key) {
+            return i;
+        }
+    }
+    batch.keys[batch.key_count].key = key;
+    batch.keys[batch.key_count].count = 0;
+    return batch.key_count++;
+}
+
+/** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
+static void draw_batch (void) {
+    static rdpq_paragraph_t *sorted = NULL;
+    if (batch.count == 0) {
+        return;
+    }
+    if (!sorted) {
+        sorted = calloc(1, sizeof(rdpq_paragraph_t) + ((BATCH_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t)));
+        assertf(sorted, "Out of memory");
+    }
+    // Outlines overlap, so the order has to be the same with any other lines in the batch.
+    int positions[BATCH_KEYS_MAX];
+    for (int i = 0; i < batch.key_count; i++) {
+        positions[i] = 0;
+        for (int j = 0; j < batch.key_count; j++) {
+            positions[i] += batch.keys[j].key < batch.keys[i].key ? batch.keys[j].count : 0;
+        }
+    }
+    for (int i = 0, key = 0; i < batch.count; i++) {
+        key = find_key(batch.chars[i].sort_key, key);
+        sorted->chars[positions[key]++] = batch.chars[i];
+    }
+    sorted->chars[batch.count] = (rdpq_paragraph_char_t) { 0 };
+    sorted->nchars = batch.count;
+    rdpq_set_scissor(batch.visible.x0, batch.visible.y0, batch.visible.x1, batch.visible.y1);
+    rdpq_paragraph_render(sorted, 0, 0);
+    batch.count = 0;
+    batch.key_count = 0;
+}
+
+static void draw_line (const void *arg, const area_t *part) {
+    const line_t *it = arg;
+    rdpq_paragraph_builder_begin(&(rdpq_textparms_t) {
+        .style_id = it->style,
+        .width = it->width,
+        .height = 2 * fonts_get_line_height(),      // Only the first line gets used
+        .align = it->align,
+        .wrap = WRAP_ELLIPSES,
+        .disable_aa_fix = true,
+    }, FNT_DEFAULT, NULL);
+    rdpq_paragraph_builder_span(it->text, strlen(it->text));
+    if (it->note) {
+        const char *note = it->text + it->note;
+        rdpq_paragraph_builder_style(STL_GRAY);
+        rdpq_paragraph_builder_span("  ", 2);
+        rdpq_paragraph_builder_span(note, strlen(note));
+    }
+    rdpq_paragraph_t *line = rdpq_paragraph_builder_end();
+
+    int count = line->nchars < BATCH_KEYS_MAX ? line->nchars : BATCH_KEYS_MAX;
+    if (memcmp(&batch.clip, &it->clip, sizeof(area_t)) != 0 || batch.count + count > BATCH_CHARS_MAX || batch.key_count + count > BATCH_KEYS_MAX) {
+        draw_batch();
+    }
+    if (batch.count == 0) {
+        batch.clip = it->clip;
+        batch.visible = *part;
+    }
+    batch.visible = area_join(&batch.visible, part);
+    int x = it->x + lroundf(line->x0);
+    int y = it->y + lroundf(line->y0);
+    for (int i = 0, key = 0; i < count; i++) {
+        rdpq_paragraph_char_t c = line->chars[i];
+        c.x += x;
+        c.y += y;
+        key = find_key(c.sort_key, key);
+        batch.keys[key].count++;
+        batch.chars[batch.count++] = c;
+    }
+    rdpq_paragraph_free(line);
+}
+
 static void run (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
+        if (command->draw == draw_line) {
+            draw_line(command->data, &visible);
+            return;
+        }
+        draw_batch();
         rdpq_set_scissor(visible.x0, visible.y0, visible.x1, visible.y1);
         command->draw(command->data, &visible);
     }
@@ -105,15 +222,15 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
 /** Without a known content everything is damaged. */
 static void find_damage (damage_t *damage, const content_t *content, int new_count) {
     damage->count = 0;
-    if (canvas_draws_everything || !content->buffer) {
+    if (canvas_draws_everything || !content->known) {
         damage_add(damage, screen());
     } else {
         damage_find(damage, content->drawn, content->count, drawn, new_count);
     }
 }
 
-static void remember (content_t *content, const void *buffer, int new_count) {
-    content->buffer = buffer;
+static void remember (content_t *content, int new_count) {
+    content->known = true;
     content->count = new_count;
     memcpy(content->drawn, drawn, new_count * sizeof(drawn_t));
 }
@@ -128,6 +245,7 @@ static void draw_damage (const damage_t *damage, int first, int last) {
         for (int j = first; j < last; j++) {
             run(&commands[j], &drawn[j].area, part);
         }
+        draw_batch();
     }
 }
 
@@ -151,7 +269,7 @@ static bool update_background (void) {
         rdpq_attach(&background, NULL);
         draw_damage(&damage, 0, background_count);
         rdpq_detach();
-        remember(&background_content, background.buffer, background_count);
+        remember(&background_content, background_count);
     }
     return true;
 }
@@ -169,6 +287,7 @@ static void check (void) {
     for (int i = 0; i < count; i++) {
         run(&commands[i], &drawn[i].area, &all);
     }
+    draw_batch();
     reset_scissor();
     rdpq_detach_wait();
     size_t size = target->stride * target->height;
@@ -200,7 +319,7 @@ static content_t *find_content (const void *buffer) {
 static void forget_buffer (const void *buffer) {
     content_t *content = find_content(buffer);
     if (content) {
-        content->buffer = NULL;
+        content->known = false;
     }
 }
 
@@ -231,20 +350,31 @@ void canvas_show (void) {
         bool has_background = update_background();
         content_t *content = find_content(target->buffer);
         if (!content) {
+            // The display was opened again. The block can still be in use for the buffer that had this place.
+            rspq_wait();
             content = &contents[next_content];
             next_content = (next_content + 1) % BUFFERS_MAX;
-            content->buffer = NULL;
+            content->buffer = target->buffer;
+            content->known = false;
         }
         damage_t damage;
         find_damage(&damage, content, count);
-        rdpq_attach(target, NULL);
+        // The queue is short, and filling it directly means waiting for the RDP. The old block isn't used any more, like the buffer.
+        // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
+        if (content->block) {
+            rspq_block_free(content->block);
+        }
+        rspq_block_begin();
         draw_damage(&damage, has_background ? background_count : 0, count);
         reset_scissor();
+        content->block = rspq_block_end();
+        rdpq_attach(target, NULL);
+        rspq_block_run(content->block);
 #ifdef CANVAS_CHECK
         check();
 #endif
         rdpq_detach_show();
-        remember(content, target->buffer, count);
+        remember(content, count);
     }
     last_shown = target->buffer;
     target = NULL;
@@ -264,9 +394,9 @@ void canvas_end_background (void) {
 
 void canvas_forget (void) {
     for (int i = 0; i < BUFFERS_MAX; i++) {
-        contents[i].buffer = NULL;
+        contents[i].known = false;
     }
-    background_content.buffer = NULL;
+    background_content.known = false;
 }
 
 void canvas_check_frame (const surface_t *display) {
@@ -302,6 +432,7 @@ static void stop_noting (void) {
     for (int i = 0; i < count; i++) {
         run(&commands[i], &drawn[i].area, &all);
     }
+    draw_batch();
     reset();
     immediate = true;
 }
@@ -341,6 +472,7 @@ static void finish (uint32_t hash) {
     }
     rdpq_mode_push();
         run(command, &drawn[count].area, &drawn[count].area);
+        draw_batch();
     rdpq_mode_pop();
     reset_scissor();
     count = 1;
@@ -459,42 +591,13 @@ void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *t
     }
 }
 
-typedef struct {
-    int16_t x, y, width;
-    uint8_t style, align;
-    int16_t note;               // Where it starts in the text, 0 for none
-    char text[];
-} line_t;
-
-static void draw_line (const void *arg, const area_t *part) {
-    const line_t *it = arg;
-    rdpq_paragraph_builder_begin(&(rdpq_textparms_t) {
-        .style_id = it->style,
-        .width = it->width,
-        .height = 2 * fonts_get_line_height(),      // Only the first line gets used
-        .align = it->align,
-        .wrap = WRAP_ELLIPSES,
-        .disable_aa_fix = true,
-    }, FNT_DEFAULT, NULL);
-    rdpq_paragraph_builder_span(it->text, strlen(it->text));
-    if (it->note) {
-        const char *note = it->text + it->note;
-        rdpq_paragraph_builder_style(STL_GRAY);
-        rdpq_paragraph_builder_span("  ", 2);
-        rdpq_paragraph_builder_span(note, strlen(note));
-    }
-    rdpq_paragraph_t *paragraph = rdpq_paragraph_builder_end();
-    rdpq_paragraph_render(paragraph, it->x, it->y);
-    rdpq_paragraph_free(paragraph);
-}
-
 void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int width, const char *text, const char *note) {
     size_t length = strlen(text);
     size_t note_length = note ? strlen(note) : 0;
     area_t area = { x - TEXT_MARGIN, y - TEXT_MARGIN, x + width + TEXT_MARGIN, y + fonts_get_line_height() + TEXT_MARGIN };
     line_t *it = length + note_length > 0 ? add(draw_line, &area, sizeof(line_t) + length + note_length + 2) : NULL;
     if (it) {
-        *it = (line_t) { .x = x, .y = y, .width = width, .style = style, .align = align };
+        *it = (line_t) { .clip = has_clip ? clip : screen(), .x = x, .y = y, .width = width, .style = style, .align = align };
         memcpy(it->text, text, length + 1);
         if (note_length > 0) {
             it->note = length + 1;
