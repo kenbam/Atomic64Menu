@@ -19,7 +19,7 @@ sorted by the check codes in the header of the ROM, so they are the source.
    in `best_games.txt`, chosen by hand. The others get up to 12 cheats, the most wanted first. Cheats that change what the game
    saves say so in their name.
 4. Run the emulator check below with CHOSEN, then `choose_cheats.py` again with `--results RESULTS/results.jsonl`. Now only games
-   that passed get a file. Look at the pictures, then copy these files over the card.
+   that passed get a file. It prints the games whose old list stays on the card, decide about each of them. Look at the pictures, then copy these files over the card.
 
 What the tool does with the lists:
 
