@@ -68,6 +68,7 @@ typedef struct {
     int game;               // -1 if the slot is free
     surface_t *cover;       // From the cover pack. Without one, `boxart` finds the image.
     component_boxart_t *boxart;
+    bool try_again;         // The pack could not be read
     uint32_t last_used;
 } slot_t;
 
@@ -288,8 +289,15 @@ static bool make_room (void) {
 
 /** Returns false if it read a cover, or if it needs another frame. One per frame keeps the menu smooth on a slow card. */
 static bool load_cover (menu_t *menu, int game, bool visible) {
-    if (find_slot(game)) {
-        return true;
+    const library_game_t *info = library_index_get(game);
+    slot_t *known = find_slot(game);
+    if (known) {
+        if (!known->try_again) {
+            return true;
+        }
+        known->cover = cover_pack_load(library_index_text(info->path));
+        known->try_again = !known->cover && !cover_pack_is_missing();
+        return !known->cover;
     }
     if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
         if (!visible) {
@@ -308,11 +316,11 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
     }
     slot_free(slot);
 
-    const library_game_t *info = library_index_get(game);
     slot->game = game;
     slot->last_used = frame;
     slot->cover = cover_pack_load(library_index_text(info->path));
-    if (!slot->cover && !cover_pack_is_missing()) {
+    slot->try_again = !slot->cover && cover_pack_is_unreadable();
+    if (!slot->cover && !cover_pack_is_missing() && !slot->try_again) {
         slot->game = -1;    // Try again
         load_failed = true;
         return true;

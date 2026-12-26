@@ -148,11 +148,11 @@ static void test_read_errors(void) {
     }
     fail_every = 1;
     reopen();
-    assert(load_later(PATHS[0]) == 0);
+    assert(load_later(PATHS[0]) == 0 && cover_pack_is_unreadable() && !cover_pack_is_missing());
     fail_every = 0;
     assert(load_cover(PATHS[0]) == 0);        // Too early
     fake_time += 100 * 1000000;
-    assert(load_cover(PATHS[0]) == 1 && load_cover("/other.z64") == 0 && !cover_pack_is_waiting());
+    assert(load_cover(PATHS[0]) == 1 && load_cover("/other.z64") == 0 && !cover_pack_is_waiting() && !cover_pack_is_unreadable());
 }
 
 static void test_background_errors(void) {
@@ -197,6 +197,10 @@ static void test_missing(void) {
         has_no_memory = true;
         assert(load_cover(PATHS[0]) == 0 && !cover_pack_is_missing());
         has_no_memory = false;
+        if (i == 0) {
+            assert(load_cover(PATHS[0]) == 0 && cover_pack_is_waiting());       // Too early
+            fake_time += RETRY_US;
+        }
         assert(load_cover(PATHS[0]) == 1 && !cover_pack_is_missing());
     }
     assert(load_cover("/other.z64") == 0 && cover_pack_is_missing());
