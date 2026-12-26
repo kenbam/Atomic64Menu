@@ -11,6 +11,8 @@
 #include "ui_components.h"
 
 /** @brief Pick the game up from where its image is on the page. */
+#define GAME_VIEWER_CAMERA_DOWN (0.13f)
+
 void game_viewer_open (menu_t *menu, component_rect_t from);
 void game_viewer_close (void);
 bool game_viewer_is_open (void);

@@ -17,7 +17,6 @@
 #define STICK_DEAD      (8)
 #define PITCH_MAX       (1.35f)
 #define CENTER_Y        (196.0f)
-#define CAMERA_DOWN     (0.13f)
 #define FLOOR_Y         (-0.74f)
 #define HORIZON         (312)
 
@@ -160,7 +159,7 @@ void game_viewer_display (menu_t *menu, surface_t *display) {
         return;
     }
     update(seconds);
-    scene3d_set_camera(CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
+    scene3d_set_camera(GAME_VIEWER_CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
     pose = get_pose();
     draw(display);
 }
