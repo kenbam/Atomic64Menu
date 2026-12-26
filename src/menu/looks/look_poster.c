@@ -655,13 +655,21 @@ static void color_from_tile (const look_grid_tile_t *tile, float shown_for) {
     static int index = -1;
     static const surface_t *image;
     static color_t color;
+    static float still_for;
+    static bool is_known;
+    still_for += look_dt;
     if (index != tile->index || image != tile->image || shown_for == 0.0f) {
         index = tile->index;
         image = tile->image;
+        still_for = 0.0f;
+        is_known = false;
+    }
+    if (!is_known && still_for > 0.1f) {        // It takes too long to do it while scrolling.
+        is_known = true;
         bool has_color = image && !tile->is_folder && surface_get_format(image) == FMT_RGBA16;
         color = has_color ? look_learn_color(tile->game, image) : look_color(-1, tile->name);
     }
-    want_color(color, image || !tile->is_loading || shown_for > 0.4f);
+    want_color(color, is_known && (image || !tile->is_loading || shown_for > 0.4f));
 }
 
 static void grid_tile (const look_grid_tile_t *tile, bool over) {

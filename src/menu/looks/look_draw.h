@@ -39,7 +39,7 @@ void look_covers_trim (void);
 /** @brief The color that stands out on the cover, or one made from the name. */
 color_t look_color (int game, const char *name);
 
-/** @brief The same from a picture of the front, and look_color() knows it from then on. It takes about a millisecond if it is new. */
+/** @brief The same from a picture of the front, and look_color() knows it from then on. It takes a few milliseconds if it is new. */
 color_t look_learn_color (int game, const surface_t *front);
 
 /** @brief One of look_t.images, or NULL. */
