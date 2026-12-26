@@ -21,6 +21,8 @@ enum { WOOD, GLOW };
 static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(0, 0, 0, 255), paper = RGBA32(246, 236, 206, 255);
 static const color_t yellow = RGBA32(250, 206, 40, 255), blue = RGBA32(52, 62, 134, 255), string = RGBA32(150, 140, 130, 255);
 
+static const color_t tray = RGBA32(20, 10, 16, 255);
+
 static void draw_plank (area_t a, float light) {
     look_tint(look_image_get(WOOD), a, true, look_mix(black, RGBA32(104, 48, 22, 255), light), look_mix(black, RGBA32(236, 160, 88, 255), light));
     look_rect((area_t) { a.x0, a.y0, a.x1, a.y0 + 2 }, look_mix(black, RGBA32(255, 206, 140, 255), light));
@@ -37,7 +39,7 @@ static void background (look_screen_t screen) {
     switch (screen) {
         case LOOK_LIST:
             draw_glow(520, 170, 240, 230);
-            look_rect((area_t) { 24, 50, 416, COUNTER_Y }, RGBA32(20, 10, 16, 255));
+            look_rect((area_t) { 24, 50, 416, COUNTER_Y }, tray);
             break;
         case LOOK_DISCOVER:
             draw_glow(320, 110, 640, 140);
@@ -431,7 +433,8 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .never_played = "Nobody has rented this yet.",
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.",
+    .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
         .border = { 52, 62, 134, 255 }, .progress_done = { 250, 206, 40, 255 }, .progress_bg = { 120, 84, 60, 255 },

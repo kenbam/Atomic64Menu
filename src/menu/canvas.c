@@ -16,6 +16,7 @@
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
+#define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (48)
 #define ROUND_UP(n, d)      ((((n) + (d) - 1) / (d)) * (d))
@@ -63,6 +64,14 @@ static void (*before_show) (void) = NULL;
 static area_t clip;
 static bool has_clip = false;
 
+/** Set while something is drawn into a picture. The rest is what to go back to. */
+static struct {
+    surface_t *surface;
+    bool had_clip;
+    int count;
+    size_t data_used;
+} picture;
+
 static struct {
     void (*function) (void *);
     void *arg;
@@ -76,6 +85,9 @@ bool canvas_draws_everything = false;
 #endif
 
 static area_t screen (void) {
+    if (picture.surface) {
+        return (area_t) { 0, 0, picture.surface->width, picture.surface->height };
+    }
     return (area_t) { 0, 0, display_get_width(), display_get_height() };
 }
 
@@ -542,10 +554,12 @@ static void *add (canvas_draw_t *draw, area_t *area, size_t size) {
     }
     size = ROUND_UP(size, 8);
     assertf(size <= DATA_SIZE, "Too much to draw at once");
-    if (target && !immediate && (count == COMMANDS_MAX || data_used + size > DATA_SIZE)) {
+    if (target && !immediate && !picture.surface && (count == COMMANDS_MAX || data_used + size > DATA_SIZE)) {
         stop_noting();
     }
-    if (!target || immediate) {
+    if (picture.surface) {
+        data_used = picture.data_used;
+    } else if (!target || immediate) {
         data_used = 0;
         count = 0;
     }
@@ -559,6 +573,13 @@ static void *add (canvas_draw_t *draw, area_t *area, size_t size) {
 
 static void finish (uint32_t hash) {
     command_t *command = &commands[count];
+    if (picture.surface) {
+        run(command, &drawn[count].area, &drawn[count].area);
+        if (command->paragraph) {
+            rdpq_paragraph_free(command->paragraph);
+        }
+        return;
+    }
     if (target && !immediate) {
         drawn[count].hash = hash_words(hash ^ (uint32_t)command->draw, command->data, data + data_used - (uint8_t *)command->data);
         count++;
@@ -673,6 +694,40 @@ void canvas_image_part (const surface_t *image, area_t area, int s, int t) {
     }
 }
 
+bool canvas_begin_picture (surface_t *surface) {
+    if (!target || immediate || picture.surface || count == COMMANDS_MAX || data_used > DATA_SIZE - PICTURE_DATA) {
+        return false;
+    }
+    picture.surface = surface;
+    picture.had_clip = has_clip;
+    picture.count = count;
+    picture.data_used = data_used;
+    has_clip = false;
+    rdpq_attach(surface, NULL);
+    return true;
+}
+
+void canvas_end_picture (void) {
+    draw_batch();
+    rdpq_detach();
+    has_clip = picture.had_clip;
+    count = picture.count;
+    data_used = picture.data_used;
+    picture.surface = NULL;
+}
+
+void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash) {
+    area_t area = { x, y, x + surface->width, y + surface->height };
+    image_t *it = add(draw_image, &area, sizeof(image_t));
+    if (it) {
+        memset(it, 0, sizeof(*it));
+        it->image = *surface;
+        it->x = x;
+        it->y = y;
+        finish(hash);
+    }
+}
+
 typedef struct {
     rdpq_textparms_t parms;
     float x, y;
@@ -750,7 +805,7 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
         *it = (label_t) { .clip = has_clip ? clip : screen(), .paragraph = (void *)hash, .x = x, .y = y };
         hash = hash_words(0, it, sizeof(*it));
         it->paragraph = paragraph;
-        if (target && !immediate) {
+        if (target && !immediate && !picture.surface) {
             drawn[count++].hash = hash;
         } else {
             finish(0);
@@ -788,7 +843,7 @@ void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_
     uint32_t hash = hash_words(0, it, sizeof(*it));
     it->paragraph = paragraph;
     commands[count].paragraph = free_after ? paragraph : NULL;
-    if (target && !immediate) {
+    if (target && !immediate && !picture.surface) {
         drawn[count++].hash = hash_words(hash, paragraph->chars, paragraph->nchars * sizeof(paragraph->chars[0]));
     } else {
         finish(0);

@@ -12,6 +12,8 @@
 #include "look_draw.h"
 #include "utils/utils.h"
 
+#define ROW_PICTURES    (20)
+#define ROW_MEMORY_MIN  (1024 * 1024)
 #define ROWS_MAX        (24)
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
@@ -219,6 +221,78 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
     look_text_note(type, row->color, row->text_x, base, width, text->text, text->note);
 }
 
+/** Rows that aren't selected, as pictures. */
+typedef struct {
+    surface_t picture;
+    uint32_t key, used;
+} row_picture_t;
+
+static row_picture_t row_pictures[ROW_PICTURES];
+static uint32_t row_frame = 0;
+
+void look_rows_free (void) {
+    for (int i = 0; i < ROW_PICTURES; i++) {
+        surface_free(&row_pictures[i].picture);
+        row_pictures[i] = (row_picture_t) { 0 };
+    }
+}
+
+static uint32_t get_row_key (const list_row_t *text, bool is_favorite) {
+    uint32_t key = look_hash(text->text);
+    key = (key * 31) + look_hash(text->note);
+    key = (key * 31) + look_hash(text->detail);
+    key = (key * 31) + color_to_packed32(look_color(text->game, text->text));
+    key = (key * 31) + (uint32_t)(text->bar * 1000) + 1;
+    key = (key * 31) + text->game;
+    return (key * 31) + (text->is_folder ? 1 : 0) + (is_favorite ? 2 : 0) + (look_cover(text->game) ? 4 : 0) + (text->bar > 0 ? 8 : 0);
+}
+
+/** Returns false if it has to be drawn the normal way. */
+static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
+    if (!look_active->row_ground.a) {
+        return false;
+    }
+    uint32_t key = get_row_key(text, row->is_favorite);
+    row_picture_t *it = NULL, *oldest = &row_pictures[0];
+    for (int i = 0; i < ROW_PICTURES && !it; i++) {
+        row_picture_t *slot = &row_pictures[i];
+        it = slot->picture.buffer && slot->key == key ? slot : NULL;
+        oldest = slot->used < oldest->used ? slot : oldest;
+    }
+    float x = row->x, y = row->y;
+    if (!it) {
+        it = oldest;
+        if (it->used == row_frame) {
+            return false;
+        }
+        if (!it->picture.buffer) {
+            heap_stats_t heap;
+            sys_get_heap_stats(&heap);
+            if (heap.total - heap.used < ROW_MEMORY_MIN) {
+                return false;
+            }
+            it->picture = surface_alloc(FMT_RGBA16, row->w, row->h);
+        }
+        if (!it->picture.buffer || !canvas_begin_picture(&it->picture)) {
+            return false;
+        }
+        it->key = key;
+        canvas_fill(0, 0, row->w, row->h, look_active->row_ground);
+        row->text_x -= x;
+        row->text_right -= x;
+        row->x = row->y = 0;
+        row->moves = false;
+        if (look_active->row) {
+            look_active->row(row);
+        }
+        draw_row_text(row, text);
+        canvas_end_picture();
+    }
+    it->used = row_frame;
+    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key);
+    return true;
+}
+
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
     static list_row_t rows[ROWS_MAX];
     const look_t *look = look_active;
@@ -264,6 +338,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (!look->row && look->selection) {
         look->selection(look_area(list->x, list->y + bar.value - from, list->w, height), bar.speed);
     }
+    row_frame++;
     float grow = look->selected_height ? look->selected_height - height : 0;
     // The selected one comes last, because it can be larger.
     for (int i = first; i <= last + 1; i++) {
@@ -287,6 +362,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .color = on ? look->row_selected_color : look->row_text.color,
             .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
         };
+        if (!on && draw_row_picture(&row, text)) {
+            continue;
+        }
         if (look->row) {
             look->row(&row);
         }

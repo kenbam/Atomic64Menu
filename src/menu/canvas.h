@@ -92,4 +92,21 @@ void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t s
 extern bool canvas_draws_everything;
 #endif
 
+/**
+ * @brief Draw into a picture in place of the screen, up to canvas_end_picture.
+ *
+ * For something that is expensive to draw and shown in many frames. Call it between canvas_begin and canvas_show.
+ *
+ * @return false if there is no room to do it now
+ */
+bool canvas_begin_picture (surface_t *picture);
+void canvas_end_picture (void);
+
+/**
+ * @brief Show such a picture.
+ *
+ * @param hash What is in it. The pixels can't be compared, because the RDP may not have drawn them yet.
+ */
+void canvas_picture (const surface_t *picture, int x, int y, uint32_t hash);
+
 #endif /* CANVAS_H__ */

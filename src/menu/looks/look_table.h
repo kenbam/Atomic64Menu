@@ -85,8 +85,12 @@ typedef struct {
     uint8_t page_styles[FONTS_PAGE_STYLES], error_styles[FONTS_PAGE_STYLES];
     uint8_t dialog_shade;                       /**< How dark the screen behind a dialog is, 0 to 255 */
     int dialog_selected_color;
+    /** Behind the rows of a list, if it is one color. Then they are kept as pictures, which makes scrolling much faster. */
+    color_t row_ground;
     const char *never_played;                   /**< In place of the play sessions */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
+
+    const char *sounds;                 /**< For sound_use_effects() */
 
     /* Shapes */
     void (*background) (look_screen_t screen);              /**< The whole screen. Rarely changes, so it can be expensive. */

@@ -10,6 +10,7 @@
 
 #include "../canvas.h"
 #include "../ui_components/constants.h"
+#include "../sound.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -71,6 +72,7 @@ static void unload (void) {
     rspq_wait();
     look_text_free(true);
     look_covers_free();
+    look_rows_free();
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -112,12 +114,14 @@ bool look_use (int number, int theme) {
             look_active = look;
             ui_components_set_palette(&look->palette);
             load_images(look);
+            sound_use_effects(look->sounds);
             tab_x.started = tab_width.started = false;
             return true;
         }
     }
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
+    sound_use_effects(NULL);
     return number == 0 || !look_can_change();
 }
 
