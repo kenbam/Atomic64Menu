@@ -391,6 +391,7 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            look_poll(menu);
             start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
@@ -420,7 +421,6 @@ void menu_run (boot_params_t *boot_params) {
             look_failed = false;
             menu_show_error(menu, "There is not enough memory for the look.\n\nThe menu uses Classic.");
         }
-        look_poll(menu);
 #ifdef TEST_LOOK_SWITCHES
         test_look_switches();
 #endif

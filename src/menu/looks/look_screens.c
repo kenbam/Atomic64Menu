@@ -16,8 +16,7 @@
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
-#define ROW_MEMORY_MIN  (512 * 1024)    // What has to be left for other things
-#define ROWS_MAX        (24)
+#define ROW_MEMORY_MIN  (COVERS_KEEP_FREE + (256 * 1024))   // With room for some covers
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
 #define SLIDE_WAIT      (0.8f)
@@ -76,6 +75,7 @@ static struct {
     char path[256];
     bool is_wanted, is_known;
     int count, best[LOOK_PILE];
+    int library;            // The number of games in the library when it was counted
 } folder;
 
 void look_set_folder (const char *directory, const char *name) {
@@ -118,6 +118,7 @@ static void look_into_folder (void) {
         }
     }
     folder.is_known = true;
+    folder.library = library_index_count();
 }
 
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
@@ -242,6 +243,7 @@ static int frames_without_list = 0;
 void look_rows_poll (void) {
     if (++frames_without_list == ROW_KEEP_FRAMES) {
         look_rows_free();
+        rspq_wait();
     }
 }
 
@@ -265,7 +267,13 @@ static uint32_t get_row_key (const list_row_t *text, bool is_favorite) {
 static void make_row_pictures (int width, int height) {
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
-    if (row_pictures[0].picture.buffer || heap.total - heap.used < (ROW_PICTURES * width * height * 2) + ROW_MEMORY_MIN) {
+    if (row_pictures[0].picture.buffer) {
+        return;
+    }
+    if (heap.total - heap.used < (ROW_PICTURES * width * height * 2) + ROW_MEMORY_MIN) {
+        if (frames_without_list > 1) {
+            look_covers_trim();     // Those of the last screen. The memory is free in the next frame.
+        }
         return;
     }
     for (int i = 0; i < ROW_PICTURES; i++) {
@@ -354,6 +362,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         folder.path[0] = '\0';
         folder.is_known = false;
     } else if (!folder.is_known && still_for > 0.15f) {
+    folder.is_known = folder.is_known && folder.library == library_index_count();
         look_into_folder();
     }
     folder.is_wanted = false;
@@ -409,7 +418,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     draw_about_panel(&look->list_about);
     // The text comes after the rest: the title one frame later, and the hook after that.
     static struct { int game; char detail[sizeof(now->detail)]; bool has_hook; } about = { .game = -1 };
-    if (now->game < 0 || about.game < 0 || still_frames > 0) {
+    if (now->game < 0 || about.game < 0 || about.game >= library_index_count() || still_frames > 0) {
         about.game = now->game;
         about.has_hook = still_frames >= (is_rushing ? RUSH_FRAMES : 2);
         strcpy(about.detail, now->detail);
