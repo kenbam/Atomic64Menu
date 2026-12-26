@@ -24,6 +24,7 @@ static spring_t scroll, bar, turn, lift, kick;
 static float still_for;             // Seconds since the selection changed
 static int last_selected = -1, last_key = -2;
 static int top;
+static area_t rows_clip;
 
 /** The large style if every word fits in it, else a smaller one. */
 static const type_t *fitting (const type_t *large, int width, const char *text) {
@@ -132,11 +133,28 @@ static float get_slide (int hidden) {
     return fminf(hidden, at * SLIDE_SPEED);
 }
 
+static void clip_rows (void) {
+    canvas_set_clip(rows_clip.x0, rows_clip.y0, rows_clip.x1, rows_clip.y1);
+}
+
+static void draw_nothing (const void *data, const area_t *part) {
+}
+
+/** While the list scrolls all of it changes. One large area is drawn faster than many small ones that overlap. */
+static void redraw_list_at_once (void) {
+    static uint32_t frame = 0;
+    if (look_active->bar_over_text && fabsf(scroll.speed) > 20.0f) {
+        frame++;
+        canvas_custom(rows_clip, draw_nothing, &frame, sizeof(frame));
+    }
+}
+
 static void clip_to_list (void) {
     const box_t *list = &look_active->list;
     // The selected row can be larger than its place.
     int more = look_active->selected_height ? (look_active->selected_height - look_active->row_height) / 2 : 0;
-    canvas_set_clip(MAX(0, list->x - 40), list->y - more, list->x + list->w + look_active->row_overhang, list->y + list->h);
+    rows_clip = (area_t) { MAX(0, list->x - 40), list->y - more, list->x + list->w + look_active->row_overhang, list->y + list->h };
+    clip_rows();
 }
 
 static void draw_row_text (const look_row_t *row, const list_row_t *text) {
@@ -155,10 +173,12 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
         int full = look_text_width(type, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
         slide = get_slide(full - width);
         if (slide > 0.0f) {
-            int bottom = look->list.y + look->list.h;
-            canvas_set_clip(row->text_x, row->y, right, MIN(bottom, (int)(row->y + row->h)));
-            look_text_note(type, row->color, row->text_x - slide, base, full + 4, text->text, text->note);
-            clip_to_list();
+            area_t name = look_area(row->text_x, row->y, right - row->text_x, row->h);
+            if (area_intersect(&name, &rows_clip)) {
+                canvas_set_clip(name.x0, name.y0, name.x1, name.y1);
+                look_text_note(type, row->color, row->text_x - slide, base, full + 4, text->text, text->note);
+                clip_rows();
+            }
             return;
         }
     }
@@ -199,13 +219,18 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         draw_art(&look->list_art, now->game, now->text, now->is_folder, false, NULL, LOOK_LIST);
     }
     clip_to_list();
-    if (!look->row && look->selection) {
-        look->selection(look_area(list->x, list->y + bar.value - from, list->w, height), bar.speed);
+    redraw_list_at_once();
+    area_t bar_area = look_area(list->x, list->y + bar.value - from, list->w, height);
+    if (!look->row && look->selection && !look->bar_over_text) {
+        look->selection(bar_area, bar.speed);
     }
+    look_row_t drawn[ROWS_MAX];
+    const list_row_t *texts[ROWS_MAX];
+    int drawn_count = 0;
     float grow = look->selected_height ? look->selected_height - height : 0;
-    // The selected one comes last, because it can be larger.
-    for (int i = first; i <= last + 1; i++) {
-        if (i == selected) {
+    // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
+    for (int i = first; i <= last + !look->bar_over_text; i++) {
+        if (i == selected && !look->bar_over_text) {
             continue;
         }
         int index = i <= last ? i : selected;
@@ -222,12 +247,34 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .out = out, .bar = text->bar, .game = text->game, .name = text->text, .selected = on, .is_folder = text->is_folder,
             .moves = fabsf(scroll.speed) > 20.0f,
             .text_x = list->x + look->row_indent, .text_right = list->x + list->w - look->row_indent,
-            .color = on ? look->row_selected_color : look->row_text.color,
+            .color = on && !look->bar_over_text ? look->row_selected_color : look->row_text.color,
         };
         if (look->row) {
             look->row(&row);
         }
-        draw_row_text(&row, text);
+        if (!look->bar_over_text) {
+            draw_row_text(&row, text);
+        } else if (drawn_count < ROWS_MAX) {
+            drawn[drawn_count] = row;
+            texts[drawn_count++] = text;
+        }
+    }
+    if (look->bar_over_text) {
+        // Texts are drawn faster when nothing else comes between them.
+        for (int i = 0; i < drawn_count; i++) {
+            draw_row_text(&drawn[i], texts[i]);
+        }
+        look->selection(bar_area, bar.speed);
+        if (area_intersect(&rows_clip, &bar_area)) {
+            clip_rows();
+            for (int i = 0; i < drawn_count; i++) {
+                if (drawn[i].y < rows_clip.y1 && drawn[i].y + drawn[i].h > rows_clip.y0) {
+                    drawn[i].color = look->row_selected_color;
+                    drawn[i].selected = true;
+                    draw_row_text(&drawn[i], texts[i]);
+                }
+            }
+        }
     }
     canvas_reset_clip();
 

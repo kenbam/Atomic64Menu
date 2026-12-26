@@ -109,6 +109,7 @@ typedef struct {
     /* Motion */
     float bar_stiffness, bar_damping;
     bool art_first;                     /**< The art is behind the list */
+    bool bar_over_text;                 /**< The selection covers the names, and what is on it has row_selected_color. So a name changes where the bar moves over it. */
 } look_t;
 
 extern const look_t look_friday, look_atomic, look_poster;
