@@ -170,23 +170,28 @@ def test_second_run(test):
     assert 'texts.pack' not in test.run() and read(test.path('menu/texts.pack')) == ours
 
     # Another menu is kept once, a newer one replaces ours.
-    write(test.path('sc64menu.n64'), rom('NOLD', 8))
+    write(test.path('sc64menu.n64'), rom('NOLD', 8, title=b'OTHER'))
     test.run()
-    assert read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8)
+    assert read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
+    # Of a second one the first stays, and the user hears about it.
+    write(test.path('sc64menu.n64'), rom('NOLD', 9, title=b'OTHER'))
+    assert 'which is gone' in test.run() and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
     write(test.menu, rom('NMEN', 10))
     test.run()
-    assert read(test.path('sc64menu.n64')) == rom('NMEN', 10) and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8)
+    assert read(test.path('sc64menu.n64')) == rom('NMEN', 10) and read(test.path('menu/sc64menu-before.n64')) == rom('NOLD', 8, title=b'OTHER')
 
 
 def test_damaged_files(test):
     """A file of this tool that the card damaged is made new, and never replaces the menu that was there first."""
     test.run('--pictures', test.pictures)
     good = all_files(test.card)
+    os.remove(test.path('menu/sc64menu-before.n64'))        # The damaged one doesn't take its place either
+    good.pop('menu/sc64menu-before.n64')
     for name in ('sc64menu.n64', 'menu/library.idx', 'menu/covers.pack', 'menu/texts.pack'):
         write(test.path(name), good[name][:100] + bytes([good[name][100] ^ 1]) + good[name][101:])
         text = test.run('--pictures', test.pictures)
         assert all_files(test.card) == good, (name, text)
-        assert ('The menu is updated.' in text) == (name == 'sc64menu.n64'), text
+        assert ('damaged or changed' in text) == (name == 'sc64menu.n64'), text
     # A pixel of a cover, which the next run would take over
     write(test.path('menu/covers.pack'), good['menu/covers.pack'][:-600] + b'?' + good['menu/covers.pack'][-599:])
     test.run('--pictures', test.pictures)
@@ -215,12 +220,17 @@ def test_menu_that_was_there(test):
     test.clear()
 
 
+def png_without_palette():
+    raw = write_png([[(0, 0, 0)] * 134] * 400)      # 3 x 134 bytes a line are 402 pixels with a palette
+    return raw[:16] + struct.pack('>IIBB', 402, 400, 8, 3) + raw[26:]
+
+
 def test_damaged_pictures(test):
     """One bad picture costs only itself."""
     test.clear()
     good = read(f'{test.pictures}/N/K/T/E/boxart_front.png')
     bad = {'empty': b'', 'no size': good[:8] + good[33:], 'cut': good[:60], 'no pixels': good[:33], 'zero': good[:16] + bytes(8) + good[24:],
-           'text': b'hello', 'pixels': good[:60] + bytes(20) + good[80:]}
+           'large': good[:16] + struct.pack('>II', 60000, 60000) + good[24:], 'text': b'hello', 'pixels': good[:60] + bytes(20) + good[80:]}
     for number, data in enumerate(bad.values()):
         write(test.path(f'{number}.z64'), rom('NKTE', 100 + number))
         write(test.path(f'menu/metadata/rom/{100 + number:016X}/boxart_front.png'), data)
@@ -232,6 +242,7 @@ def test_damaged_pictures(test):
 
     # In a folder and in a zip of the user
     folder = os.path.join(test.root, 'bad pictures')
+    bad['no palette'] = png_without_palette()
     for name, data in bad.items():
         write(f'{folder}/{name}.png', data)
         write(test.path(f'{name}.z64'), rom('ZZ' + name[:1].upper() + 'Z', len(name)))
@@ -265,7 +276,7 @@ def test_unreadable_files(test):
         if os.path.basename(str(path)) in ('sector.z64', 'disk.ndd', 'metadata.ini'):
             raise OSError(5, 'Input/output error')
         return real(path, *options, **more)
-    write(test.path('menu/metadata/N/K/T/E/metadata.ini'), b'[meta]\nname=Never read\n')
+    write(test.path('menu/metadata/rom/0000000000000001/metadata.ini'), b'[meta]\nname=Never read\n')
     modules = [sys.modules[name] for name in ('setup_card', 'make_cover_pack', 'make_library_index', 'game_texts')]
     for module in modules:
         module.open = broken_open
@@ -276,6 +287,8 @@ def test_unreadable_files(test):
     assert 'Done.' in text and "can't be read" in text and 'sector.z64' in text and 'name \udcff.z64' in text and 'disk.ndd' in text
     assert struct.unpack_from('>H', index, 6)[0] == 1 and b'good.z64' in index and b'sector' not in index
     assert read_pack(read(test.path('menu/covers.pack'))).keys() == {key('good.z64')}
+    # The facts of the original don't stand in for those of one exact ROM that can't be read.
+    assert b'Kart\0' not in index
     # On a terminal that knows only a few characters
     result = subprocess.run([sys.executable, setup_card.__file__, test.card, '--folder', '--menu', test.menu], check=False, capture_output=True,
                             env={**os.environ, 'PYTHONIOENCODING': 'ascii'})
@@ -466,6 +479,7 @@ def test_downloads(test):
     write(test.path('menu/boxes.pack'), b'Mine')
     os.remove(test.path('menu/setup.json'))
     assert 'boxes.pack is damaged or not from this tool' in test.run('--boxes', 'yes') and read(test.path('menu/boxes.pack')) == b'Mine'
+    assert 'boxes.pack' not in test.run('--boxes', 'yes')       # Said once
     os.remove(test.path('menu/boxes.pack'))
     test.run('--boxes', 'yes')
     assert read(test.path('menu/boxes.pack')) == files[pictures.BOXES]

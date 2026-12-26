@@ -35,6 +35,7 @@ from project import HOME_PAGE                                                   
 TEXTS_FILE = 'menu/texts.pack'
 BOXES_FILE = 'menu/boxes.pack'
 MENU_FILE, OLD_MENU_FILE = 'sc64menu.n64', 'menu/sc64menu-before.n64'
+TITLE = slice(0x20, 0x34)        # In the header of a ROM
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
 EMULATORS = {'.nes': 'neon64bu.rom', '.sfc': 'sodium64.z64', '.smc': 'sodium64.z64', '.gb': 'gb.v64', '.gbc': 'gbc.v64',
@@ -153,19 +154,23 @@ def find_menu(option):
 
 
 def write_menu(card, data):
-    """Keeps the first menu of somebody else that was there. After that it could be a damaged one of ours."""
-    path, old = card.path(MENU_FILE), None
-    if os.path.exists(path) and not os.path.exists(card.path(OLD_MENU_FILE)):
-        with contextlib.suppress(OSError):
-            with open(path, 'rb') as f:
-                old = f.read()
-        if old == data or old is not None and zlib.crc32(old) == card.files.get(MENU_FILE):
-            old = None
-    if old is not None:
+    """Keeps the first menu of somebody else that was there."""
+    old = b''
+    with contextlib.suppress(OSError):
+        with open(card.path(MENU_FILE), 'rb') as f:
+            old = f.read()
+    is_ours = old == data or zlib.crc32(old) == card.files.get(MENU_FILE)
+    is_damaged = not is_ours and MENU_FILE in card.files and old[TITLE] == data[TITLE]
+    is_foreign = bool(old) and not is_ours and not is_damaged
+    keep = is_foreign and not os.path.exists(card.path(OLD_MENU_FILE))
+    if keep:
         card.put(OLD_MENU_FILE, old)
     result = card.write(MENU_FILE, data, generated=True)
-    if old is not None:
-        return f'replaces another one, which is now {OLD_MENU_FILE}'
+    if is_foreign:
+        return f'replaces another one, which is now {OLD_MENU_FILE}' if keep else \
+            f'replaces another one, which is gone. {OLD_MENU_FILE} is still the first one that was there'
+    if is_damaged:
+        return 'was damaged or changed and is made new'
     return {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
@@ -255,9 +260,11 @@ def write_boxes(card, option):
     size = picture_data.size_of_download(picture_data.BOXES)
     path = card.path(BOXES_FILE)
     if os.path.exists(path):
-        if os.path.getsize(path) == size:       # Checking what is in it would take minutes on a slow card
+        there = os.path.getsize(path)
+        if there in (size, card.state.get('own boxes')):       # Checking what is in it would take minutes on a slow card
             return
         if card.read_checksum(path) != card.files.get(BOXES_FILE):
+            card.state['own boxes'] = there     # Said once
             print(f'{BOXES_FILE} is damaged or not from this tool, so it stays. For the one of this tool, delete it and add --boxes yes.')
             return
     if card.was_deleted(BOXES_FILE) and not option:

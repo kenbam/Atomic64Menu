@@ -155,7 +155,8 @@ def check(root, any_folder=False):
     if not os.path.ismount(root):
         raise CardError(f'{root} is a folder and not the card itself. Give the drive, such as D: or /Volumes/N64.\n'
                         'To make a folder that you copy to a card later, add --folder.')
-    if disk_of(root) in map(disk_of, (os.path.expanduser('~'), os.environ.get('SystemRoot', os.sep))):
+    own = os.path.expanduser('~'), os.environ.get('SystemRoot', os.sep)
+    if disk_of(root) in [disk_of(path) for path in own if os.path.exists(path)]:
         raise CardError(f'{root} is a disk of this computer and not an SD card.')
     kind = file_system(root)
     if kind and kind not in FILE_SYSTEMS:

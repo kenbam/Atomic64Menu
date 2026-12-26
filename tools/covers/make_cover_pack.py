@@ -62,7 +62,10 @@ def read_png(path):
     if depth != 8 or interlace:
         raise ValueError('only 8 bit PNGs without interlacing')
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
-    raw, stride = zlib.decompress(idat), width * channels
+    stride = width * channels
+    raw = zlib.decompressobj().decompress(idat, height * (stride + 1))
+    if len(raw) < height * (stride + 1):
+        raise ValueError('damaged')
     previous, rows, alpha = bytearray(stride), [], []
     for y in range(height):
         start = y * (stride + 1)

@@ -55,17 +55,16 @@ def shrink(path):
     size = size_of(data)
     if not size or not all(size):
         raise ValueError('not a PNG')
-    width, height = size
     if max(size) <= MAX_SIDE and len(data) <= MAX_BYTES:
         return data
     try:
         rows = read_png(path)
+        width, height = len(rows[0]), len(rows)
+        box = (158, 112) if width > height * 1.25 else (112, 158) if height > width * 1.25 else (129, 112)
+        scale = min(box[0] / width, box[1] / height)
+        return write_png(resize(rows, max(1, round(width * scale)), max(1, round(height * scale))))
     except DAMAGED as error:
         raise ValueError(str(error) if isinstance(error, ValueError) else 'damaged') from error
-    width, height = len(rows[0]), len(rows)
-    box = (158, 112) if width > height * 1.25 else (112, 158) if height > width * 1.25 else (129, 112)
-    scale = min(box[0] / width, box[1] / height)
-    return write_png(resize(rows, max(1, round(width * scale)), max(1, round(height * scale))))
 
 
 class Pictures:
