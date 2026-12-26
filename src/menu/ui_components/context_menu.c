@@ -5,6 +5,8 @@
  */
 
 #include "../ui_components.h"
+#include <string.h>
+
 #include "../fonts.h"
 #include "../sound.h"
 #include "constants.h"
@@ -81,6 +83,7 @@ bool ui_components_context_menu_process(menu_t *menu, component_context_menu_t *
         if (cm->list[cm->row_selected].submenu) {
             cm->submenu = cm->list[cm->row_selected].submenu;
             ui_components_context_menu_init(cm->submenu);
+            cm->submenu->title = cm->list[cm->row_selected].text;
             // Use custom default selection if available, otherwise default to 0
             if (cm->submenu->get_default_selection) {
                 cm->submenu->row_selected = cm->submenu->get_default_selection(menu);
@@ -136,6 +139,14 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
         NULL
     );
 
+    int title_lines = cm->title ? 1 : 0;
+    if (cm->title) {
+        rdpq_paragraph_builder_style(STL_YELLOW);
+        rdpq_paragraph_builder_span(cm->title, strcspn(cm->title, "▶"));
+        rdpq_paragraph_builder_newline();
+        rdpq_paragraph_builder_style(STL_DEFAULT);
+    }
+
     for (int i = 0; i < cm->row_count; i++) {
         const char *text = cm->list[i].text;
         rdpq_paragraph_builder_span(text, strlen(text));
@@ -154,7 +165,7 @@ void ui_components_context_menu_draw(component_context_menu_t *cm) {
     int highlight_x0 = DISPLAY_CENTER_X - (width / 2);
     int highlight_x1 = DISPLAY_CENTER_X + (width / 2);
     int highlight_height = (layout->bbox.y1 - layout->bbox.y0) / layout->nlines;
-    int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected) * highlight_height);
+    int highlight_y = VISIBLE_AREA_Y0 + layout->bbox.y0 + ((cm->row_selected + title_lines) * highlight_height);
 
     ui_components_box_draw(
         highlight_x0,
