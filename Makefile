@@ -71,10 +71,13 @@ SRCS = \
 	menu/discover_shelves.c \
 	menu/canvas.c \
 	menu/damage.c \
+	menu/favorites.c \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/hdmi.c \
 	menu/library_index.c \
+	menu/library_roll.c \
+	menu/manual_pages.c \
 	menu/menu.c \
 	menu/browser_entry.c \
 	menu/browser_grid.c \
@@ -102,10 +105,14 @@ SRCS = \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
+	menu/random_game.c \
 	menu/settings.c \
 	menu/sound.c \
+	menu/start_menu.c \
+	menu/start_tab.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
+	menu/pak_file_name.c \
 	menu/pak_image.c \
 	menu/pak_io.c \
 	menu/virtual_pak.c \
@@ -120,6 +127,7 @@ SRCS = \
 	menu/ui_components/launch.c \
 	menu/ui_components/tabs.c \
 	menu/usb_comm.c \
+	menu/views/background_picker.c \
 	menu/views/browser.c \
 	menu/views/credits.c \
 	menu/views/cheats.c \

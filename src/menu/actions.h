@@ -21,4 +21,10 @@ void actions_init (void);
  */
 void actions_update (menu_t *menu);
 
+/** @brief Check if anything was pressed in this frame. */
+bool actions_any (const menu_t *menu);
+
+/** @brief Forget what is pressed now, also while it stays down. */
+void actions_ignore_until_released (menu_t *menu);
+
 #endif /* ACTIONS_H__ */

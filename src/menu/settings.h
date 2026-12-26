@@ -20,6 +20,12 @@ typedef enum {
     SCREENSAVER_STYLE_MYSTIFY = 6,
 } screensaver_style_t;
 
+typedef enum {
+    START_ON_LAST_TAB = 0,
+    START_ON_FILES = 1,
+    START_ON_DISCOVER = 2,
+} start_on_t;
+
 /** @brief Settings Structure */
 typedef struct {
     /** @brief Settings version */
@@ -39,6 +45,12 @@ typedef struct {
 
     /** @brief Show files/directories that are filtered in the browser */
     bool show_protected_entries;
+
+    /** @brief Tab to start on, a start_on_t */
+    int start_on;
+
+    /** @brief For START_ON_LAST_TAB, as numbered in start_tab.c */
+    int last_tab;
 
     /** @brief Default directory to navigate to when menu loads */
     char *default_directory;
@@ -75,6 +87,8 @@ typedef struct {
 
     /** @brief Enable Background music */
     bool bgm_enabled;
+    /** @brief Name of the background picture, to show it in the settings. The picture itself is in menu/cache. */
+    char *background_file;
     /** @brief Absolute SD path to selected menu music file (empty = auto default) */
     char *bgm_file;
 
@@ -136,9 +150,11 @@ void settings_load (settings_t *settings);
 void settings_save (settings_t *settings);
 /** @brief Save a second after the last change, each save takes over ten SD commands */
 void settings_save_soon (void);
+/** @brief Change a text. Without memory it stays as it was. */
+void settings_set_string (char **setting, const char *value);
 /** @brief Do the save that settings_save_soon asked for when it is time, or right away if `now` is set */
 void settings_poll (settings_t *settings, bool now);
-/** @brief Reset settings to defaults */
-void settings_reset_to_defaults();
+/** @brief Give all settings their defaults and save them. menu_apply_settings() makes them visible. */
+void settings_reset (settings_t *settings);
 
 #endif

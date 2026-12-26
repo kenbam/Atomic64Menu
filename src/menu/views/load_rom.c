@@ -1790,6 +1790,13 @@ static void close_page (void) {
     cached_has_manual = false;
 }
 
+void view_load_rom_stop_clip (void) {
+    clip_player_close();
+    // It starts again, but not next to the 3D box.
+    clip_opened = game_viewer_is_open();
+    opened_at = ui_clock_ticks();
+}
+
 static void deinit (menu_t *menu) {
     clip_player_close();
     game_viewer_close();

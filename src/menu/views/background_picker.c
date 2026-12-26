@@ -1,0 +1,249 @@
+/**
+ * @file background_picker.c
+ * @brief Choose a background picture: the menu shows the selected one behind the list
+ * @ingroup menu
+ */
+
+#include <dir.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../png_decoder.h"
+#include "../sound.h"
+#include "../ui_clock.h"
+#include "../ui_components/constants.h"
+#include "utils/fs.h"
+#include "views.h"
+
+#define FOLDER          "/menu/backgrounds"
+#define LOAD_TICKS      (6)     // The cursor rests on a name before its picture is read
+#define PANEL_WIDTH     (216)
+#define PANEL_X1        (VISIBLE_AREA_X0 + PANEL_WIDTH)
+#define TEXT_X          (VISIBLE_AREA_X0 + 12)
+#define LIST_Y          (VISIBLE_AREA_Y0 + 40)
+#define ROW_HEIGHT      (19)
+#define ROWS            (17)
+#define HINT_Y          (LIST_Y + (ROWS * ROW_HEIGHT) + 12)
+
+static const char *png_extensions[] = { "png", NULL };
+
+static char **names = NULL;     // Row 0 is "None", the picture of row N is names[N - 1]
+static int count;
+static int selected;
+static int shown;               // The row in the background, -1 while it is the old one
+static uint32_t selected_at;
+static bool decoding;
+static bool take_when_shown;
+static bool made_room;          // The picture before it is gone already
+static const char *problem;     // Of the selected picture
+
+static int compare_names (const void *a, const void *b) {
+    return strcasecmp(*(char **)a, *(char **)b);
+}
+
+static path_t *get_path (menu_t *menu, const char *name) {
+    path_t *path = path_init(menu->storage_prefix, FOLDER);
+    if (path && name) {
+        path_push(path, name);
+    }
+    return path;
+}
+
+static void read_names (menu_t *menu) {
+    path_t *folder = get_path(menu, NULL);
+    directory_create(path_get(folder));
+    dir_t info;
+    for (int result = dir_findfirst(path_get(folder), &info); result == 0; result = dir_findnext(path_get(folder), &info)) {
+        if (info.d_type == DT_DIR || info.d_name[0] == '.' || !file_has_extensions(info.d_name, png_extensions)) {
+            continue;
+        }
+        char **more = realloc(names, (count + 1) * sizeof(*names));
+        if (!more) {
+            break;
+        }
+        names = more;
+        names[count] = strdup(info.d_name);
+        if (!names[count]) {
+            break;
+        }
+        count++;
+    }
+    path_free(folder);
+    if (count > 1) {
+        qsort(names, count, sizeof(*names), compare_names);
+    }
+}
+
+static void picture_decoded (png_err_t err, surface_t *image, void *data) {
+    decoding = false;
+    if (err == PNG_OK) {
+        ui_components_background_replace_image_temporary(image);
+        return;
+    }
+    if (err == PNG_ERR_OUT_OF_MEM && !made_room) {
+        ui_components_background_hide();
+        made_room = true;
+        shown = -1;
+        selected_at = ui_clock_ticks();     // The picture is freed after this frame
+        return;
+    }
+    problem = err == PNG_ERR_OUT_OF_MEM ? (is_memory_expanded() ? "Not enough memory" : "Needs Expansion Pak")
+        : "Not a PNG of 640x480";
+    take_when_shown = false;
+}
+
+/** Show the selected picture, once the cursor rests. */
+static void load_picture (menu_t *menu) {
+    if (selected == shown || ui_clock_ticks() - selected_at < LOAD_TICKS) {
+        return;
+    }
+    if (selected > 0 && png_decoder_is_busy()) {
+        return;     // With a cover
+    }
+    shown = selected;
+    if (selected == 0) {
+        ui_components_background_hide();
+        return;
+    }
+    if (!is_memory_expanded()) {
+        ui_components_background_hide();    // There is no room for two
+    }
+    path_t *path = get_path(menu, names[selected - 1]);
+    if (!ui_components_background_load_temporary_cached(path_get(path))) {
+        png_err_t err = png_decoder_start(path_get(path), DISPLAY_WIDTH, DISPLAY_HEIGHT, picture_decoded, NULL);
+        decoding = err == PNG_OK;
+        if (!decoding) {
+            picture_decoded(err, NULL, NULL);
+        }
+    }
+    path_free(path);
+}
+
+static void stop_loading (void) {
+    if (decoding) {
+        png_decoder_abort();
+        decoding = false;
+    }
+}
+
+static void take (menu_t *menu) {
+    if (selected == 0) {
+        ui_components_background_remove();
+    } else {
+        ui_components_background_keep();
+    }
+    settings_set_string(&menu->settings.background_file, selected == 0 ? "" : names[selected - 1]);
+    settings_save_soon();
+    menu->next_mode = MENU_MODE_SETTINGS_EDITOR;
+}
+
+static void process (menu_t *menu) {
+    if (menu->actions.back) {
+        stop_loading();
+        ui_components_background_reload_cache();
+        menu->next_mode = MENU_MODE_SETTINGS_EDITOR;
+        sound_play_effect(SFX_EXIT);
+    } else if (menu->actions.enter && !problem) {
+        take_when_shown = true;
+        selected_at = ui_clock_ticks() - LOAD_TICKS;
+        sound_play_effect(SFX_ENTER);
+    } else if (menu->actions.go_up || menu->actions.go_down) {
+        int step = menu->actions.go_fast ? 5 : 1;
+        int next = selected + (menu->actions.go_down ? step : -step);
+        // Only a new press goes from one end to the other.
+        if (next < 0 || next > count) {
+            bool wraps = !menu->actions.go_fast && !menu->actions.repeated;
+            next = (next < 0) == wraps ? count : 0;
+        }
+        if (next != selected) {
+            stop_loading();
+            selected = next;
+            selected_at = ui_clock_ticks();
+            shown = -1;
+            problem = NULL;
+            made_room = false;
+            take_when_shown = false;
+            sound_play_effect(SFX_CURSOR);
+        }
+    }
+}
+
+static void draw (surface_t *d) {
+    canvas_begin(d);
+    ui_components_background_draw();
+
+    canvas_fill(VISIBLE_AREA_X0, VISIBLE_AREA_Y0, PANEL_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xC0));
+    canvas_line(STL_YELLOW, ALIGN_LEFT, TEXT_X, VISIBLE_AREA_Y0 + 10, PANEL_WIDTH - 24, "Background picture", NULL);
+
+    int first = selected - (ROWS / 2);
+    first = first > count + 1 - ROWS ? count + 1 - ROWS : first;
+    first = first < 0 ? 0 : first;
+    for (int i = first; i <= count && i < first + ROWS; i++) {
+        int y = LIST_Y + ((i - first) * ROW_HEIGHT);
+        if (i == selected) {
+            canvas_fill(VISIBLE_AREA_X0 + 4, y, PANEL_X1 - 12, y + ROW_HEIGHT, ui_components_file_list_highlight_color());
+        }
+        char name[32] = "None";
+        if (i > 0) {
+            snprintf(name, sizeof(name), "%.*s", (int)strcspn(names[i - 1], "."), names[i - 1]);
+        }
+        canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, PANEL_WIDTH - 28, name, NULL);
+    }
+    if (count + 1 > ROWS) {
+        ui_components_scrollbar_draw(PANEL_X1 - 8, LIST_Y, 4, ROWS * ROW_HEIGHT, selected, count + 1, ROWS);
+    }
+
+    bool loading = selected != shown || decoding || ui_components_background_is_busy();
+    if (count == 0) {
+        canvas_line(STL_GRAY, ALIGN_LEFT, TEXT_X, LIST_Y + (2 * ROW_HEIGHT), PANEL_WIDTH - 24, "Copy PNG pictures", NULL);
+        canvas_line(STL_GRAY, ALIGN_LEFT, TEXT_X, LIST_Y + (3 * ROW_HEIGHT), PANEL_WIDTH - 24, "of 640x480 to", NULL);
+        canvas_line(STL_GRAY, ALIGN_LEFT, TEXT_X, LIST_Y + (4 * ROW_HEIGHT), PANEL_WIDTH - 24, FOLDER, NULL);
+    }
+    canvas_line(problem ? STL_ORANGE : STL_GRAY, ALIGN_LEFT, TEXT_X, HINT_Y, PANEL_WIDTH - 20,
+        problem ? problem : loading ? "Loading..." : "", NULL);
+    canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, HINT_Y + ROW_HEIGHT, PANEL_WIDTH - 24, problem ? "B: Cancel" : "A: Use | B: Cancel", NULL);
+
+    canvas_show();
+}
+
+void view_background_picker_init (menu_t *menu) {
+    count = 0;
+    selected = 0;
+    decoding = false;
+    take_when_shown = false;
+    made_room = false;
+    problem = NULL;
+    read_names(menu);
+    if (ui_components_background_has_image()) {
+        for (int i = 0; i < count; i++) {
+            if (strcmp(names[i], menu->settings.background_file) == 0) {
+                selected = i + 1;
+            }
+        }
+    }
+    shown = selected > 0 || !ui_components_background_has_image() ? selected : -1;
+}
+
+void view_background_picker_display (menu_t *menu, surface_t *display) {
+    process(menu);
+    if (menu->next_mode == MENU_MODE_BACKGROUND_PICKER) {
+        load_picture(menu);
+        if (selected == shown && ui_components_background_load_failed()) {
+            problem = "Can't be read";
+            take_when_shown = false;
+        }
+        if (take_when_shown && selected == shown && !decoding && !ui_components_background_is_busy()) {
+            take(menu);
+        }
+    }
+    draw(display);
+}
+
+void view_background_picker_deinit (menu_t *menu) {
+    stop_loading();
+    for (int i = 0; i < count; i++) {
+        free(names[i]);
+    }
+    free(names);
+    names = NULL;
+}

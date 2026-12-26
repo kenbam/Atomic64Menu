@@ -59,7 +59,8 @@ int main (void) {
     CHECK(tracker[3] == 50);
     playtime_load(&db);
     CHECK(db.entries[0].total_seconds == 100);
-    playtime_finalize_active(&db, 1700000200);
+    CHECK(playtime_finalize_active(&db, 1700000200));
+    CHECK(!playtime_finalize_active(&db, 1700000200));
     playtime_load(&db);
     CHECK(tracker[1] == 0 && db.entries[0].total_seconds == 150);
 

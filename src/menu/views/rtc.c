@@ -61,7 +61,7 @@ static bool save_time (void) {
 static void process (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = MENU_MODE_SETTINGS_EDITOR;
     } else if (!has_clock) {
         return;
     } else if (menu->actions.enter) {
@@ -70,7 +70,7 @@ static void process (menu_t *menu) {
             return;
         }
         sound_play_effect(SFX_SETTING);
-        menu->next_mode = MENU_MODE_BROWSER;
+        menu->next_mode = MENU_MODE_SETTINGS_EDITOR;
     } else if (menu->actions.go_left || menu->actions.go_right) {
         field = wrap((int)field + (menu->actions.go_right ? 1 : -1), 0, RTC_FIELDS - 1);
         sound_play_effect(SFX_CURSOR);

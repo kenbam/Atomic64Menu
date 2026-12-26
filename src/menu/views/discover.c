@@ -14,6 +14,7 @@
 #include "../fonts.h"
 #include "../library_index.h"
 #include "../sound.h"
+#include "../start_menu.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "views.h"
@@ -317,6 +318,10 @@ static bool process (menu_t *menu) {
     row_t *row = selected_row();
     bool home = current_page == 0;
 
+    if (start_menu_process(menu)) {
+        return false;
+    }
+
     if (home && menu->actions.go_fast && (menu->actions.go_left || menu->actions.go_right)) {
         menu->next_mode = menu->actions.go_left ? MENU_MODE_PLAYTIME : MENU_MODE_BROWSER;
         sound_play_effect(SFX_CURSOR);
@@ -328,7 +333,7 @@ static bool process (menu_t *menu) {
             close_similar(menu);
         }
     } else if (home && menu->actions.settings) {
-        view_browser_open_menu(menu);
+        start_menu_open(menu);
     } else if (!row) {
         return false;
     } else if (menu->actions.enter && selected_game() >= 0) {
@@ -494,6 +499,7 @@ static void draw (menu_t *menu, surface_t *display) {
     }
     draw_actions();
     ui_components_actions_bar_clock_draw(menu->current_time);
+    start_menu_draw();
 
     canvas_show();
 }

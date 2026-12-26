@@ -9,6 +9,7 @@
 #include "utils/fs.h"
 #include "utils/ini_file.h"
 #include "../fonts.h"
+#include "../manual_pages.h"
 #include "../native_image.h"
 #include "../png_decoder.h"
 #include "../sound.h"
@@ -306,7 +307,7 @@ static void manual_change_page (menu_t *menu, int delta) {
         return;
     }
 
-    show_hints();
+    hints_until_ms = 0;     // Start shows them again
     menu->manual.current_page = next_page;
     manual_reset_pan(menu);
     if (menu->manual.zoom_level > 1) {
@@ -370,6 +371,7 @@ static void manual_pan (menu_t *menu, float dx, float dy) {
 static void process (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
+        manual_pages_set(path_get(menu->manual.directory), menu->manual.current_page);
         menu->next_mode = menu->manual.return_mode;
         return;
     }
@@ -640,6 +642,7 @@ static bool manual_open (menu_t *menu) {
 
     menu->manual.page_count = mini_get_int(ini, "manual", "page_count", 0);
     menu->manual.current_page = mini_get_int(ini, "manual", "start_page", 1) - 1;
+    menu->manual.current_page = manual_pages_get(path_get(menu->manual.directory), menu->manual.current_page);
     menu->manual.max_zoom_level = mini_get_int(ini, "manual", "max_zoom", MANUAL_DEFAULT_MAX_ZOOM);
     snprintf(menu->manual.title, sizeof(menu->manual.title), "%s", mini_get_string(ini, "manual", "title", "Manual"));
     snprintf(pages_dir_name, sizeof(pages_dir_name), "%s", mini_get_string(ini, "manual", "pages_dir", "pages"));
