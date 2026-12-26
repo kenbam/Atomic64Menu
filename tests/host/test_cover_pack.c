@@ -28,7 +28,7 @@ static int by_key(const void *a, const void *b) {
 static void write_pack(uint32_t magic, uint32_t count, int width) {
     cover_t index[COUNT];
     for (int i = 0; i < COUNT; i++) {
-        index[i] = (cover_t) { make_key(PATHS[i]), 512 * (i + 1), width, 10 };
+        index[i] = (cover_t) { path_make_key(PATHS[i]), 512 * (i + 1), width, 10 };
     }
     qsort(index, COUNT, sizeof(*index), by_key);
     header_t header = {magic, count};

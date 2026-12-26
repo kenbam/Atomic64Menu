@@ -16,8 +16,8 @@
 
 #include "cover_pack.h"
 #include "native_image.h"
+#include "path.h"
 #include "utils/fs.h"
-#include "utils/hash.h"
 
 #define PACK_FILE       "menu/covers.pack"
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
@@ -39,19 +39,6 @@ static FILE *file = NULL;
 static cover_t *covers = NULL;
 static uint32_t cover_count = 0;
 static bool opened = false;
-
-static uint64_t make_key (const char *path) {
-    path = strip_fs_prefix((char *)path);
-    while (*path == '/') {
-        path++;
-    }
-    uint64_t key = FNV1A_64_OFFSET_BASIS;
-    for (; *path; path++) {
-        uint8_t c = (*path >= 'A' && *path <= 'Z') ? *path + ('a' - 'A') : *path;
-        key = fnv1a64_buf_update(key, &c, 1);
-    }
-    return key;
-}
 
 void cover_pack_open (const char *storage_prefix) {
     if (opened) {
@@ -91,7 +78,7 @@ surface_t *cover_pack_load (const char *rom_path) {
     if (!file) {
         return NULL;
     }
-    uint64_t key = make_key(rom_path);
+    uint64_t key = path_make_key(rom_path);
     const cover_t *cover = bsearch(&key, covers, cover_count, sizeof(*covers), compare_keys);
     if (!cover || cover->width == 0 || cover->height == 0 || cover->width > COVER_PACK_WIDTH || cover->height > COVER_PACK_HEIGHT) {
         return NULL;

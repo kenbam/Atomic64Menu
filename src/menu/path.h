@@ -8,6 +8,7 @@
 #define PATH_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 /** 
@@ -162,5 +163,8 @@ bool path_are_match(path_t *left, path_t *right);
  * @return char* Allocated path, or NULL if it is empty, too long or out of memory
  */
 char *path_resolve(const char *storage_prefix, const char *base_dir, const char *raw);
+
+/** @brief Hash of the lower case path from the root of the card, with or without the storage prefix. Files made on a PC use it. */
+uint64_t path_make_key(const char *path);
 
 #endif // PATH_H__
