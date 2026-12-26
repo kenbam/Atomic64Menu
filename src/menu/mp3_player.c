@@ -367,6 +367,7 @@ mp3player_err_t mp3player_load (char *path) {
     p->path = path_copy;
     p->is_wav64 = is_wav64;
     p->loaded = true;
+    sound_music_take_failure();
     return MP3PLAYER_OK;
 }
 
@@ -407,7 +408,7 @@ mp3player_err_t mp3player_process (void) {
         return MP3PLAYER_OK;
     }
 
-    if (!p->is_wav64 && ferror(p->f)) {
+    if (sound_music_take_failure() || (!p->is_wav64 && ferror(p->f))) {
         mp3player_unload();
         return MP3PLAYER_ERR_IO;
     }

@@ -8,6 +8,7 @@
 #define SECTOR_CACHE_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /** Bytes of cartridge memory that sector_cache_use_cart_memory() needs. */
 #define SECTOR_CACHE_CART_MEMORY_SIZE   ((2 * 1024 + 64) * 1024)
@@ -45,6 +46,15 @@ extern sector_cache_times_t sector_cache_times;
  * FatFs is busy at that time, so it must not use the card.
  */
 void sector_cache_on_access (void (*step) (void));
+
+/** @brief How many reads and writes have failed for good. */
+uint32_t sector_cache_get_failures (void);
+
+/** @brief Read the first sector from the card itself. Returns whether that worked. */
+bool sector_cache_card_answers (void);
+
+/** @brief Whether the card stopped working. Only reads from it if something has failed since the last call. */
+bool sector_cache_card_is_dead (void);
 
 /** @brief Don't call the step of sector_cache_on_access() while this is on. */
 void sector_cache_hold_step (bool hold);

@@ -93,6 +93,42 @@ int main (void) {
     free(before);
     free(after);
 
+    // A save that fails once is tried again.
+    char *old = read_file("config.ini");
+    settings.soundfx_enabled = !settings.soundfx_enabled;
+    fill_card("config.ini");
+    settings_save(&settings);
+    CHECK(file_is("config.ini", old));
+    now_us += 1000000;
+    settings_poll(&settings, false, false);
+    CHECK(file_is("config.ini", old));
+    now_us += 2500000;
+    settings_poll(&settings, false, false);
+    CHECK(!file_is("config.ini", old) && !settings_take_failure());
+    // After three times the player is told, once.
+    settings.soundfx_enabled = !settings.soundfx_enabled;
+    settings_save_soon();
+    for (int i = 0; i < 10; i++) {
+        fill_card("config.ini");
+        now_us += 6000000;
+        settings_poll(&settings, false, false);
+        CHECK(settings_take_failure() == (i == 2));
+    }
+    remove("config.ini.tmp");
+    settings_poll(&settings, false, false);
+    CHECK(!file_is("config.ini", old));
+    fill_card("config.ini");
+    settings_save(&settings);
+    CHECK(!file_is("config.ini", old));
+    settings_save_again(&settings);         // As a game starts
+    CHECK(file_is("config.ini", old));
+    write_file("config.ini", "x");
+    settings_save_again(&settings);
+    CHECK(file_is("config.ini", "x"));
+    settings_save(&settings);
+    CHECK(file_is("config.ini", old));
+    free(old);
+
     // A file from before the margins became one switch, with a style that is gone.
     char *current = read_file("config.ini");
     write_file("config.ini", "[menu]\nscreensaver_style=5\nscreensaver_smooth_mode=true\nscreensaver_margin_left=2\nscreensaver_wait_seconds=90\n");

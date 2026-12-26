@@ -30,6 +30,7 @@
 #define LINE_COUNT      (128)
 #define LINE_COUNT_4MB  (64)
 #define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
+#define STREAM_SECTORS  (32)    // Reads up to this size can be a song
 #define READ_ONLY_MARK  (0x103FFFF0)
 #define SC64_ERROR      (0x1FFF0004)    // Of the last command, see error_type_t in its firmware
 #define READ_ATTEMPTS   (3)
@@ -56,7 +57,13 @@ static uint8_t *more_line_data = NULL;  // For the lines after that, with an Exp
 static int line_count = LINE_COUNT_4MB;
 static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
+static uint32_t failures = 0;
+static bool access_failed = false;  // Since the last sector_cache_card_is_dead()
+static BYTE failed_drive = 0;
 static int recent_line = 0;
+static LBA_t stream_first = 0;      // The last medium read
+static LBA_t stream_next = 0;
+static int stream_block = -1;       // The block it was in
 static int copying_line = -1;       // The DMA into it may still run
 static LBA_t expected_line = 0;     // Comes next if a file or directory is read in order
 #ifdef FEATURE_PERF_TRACE
@@ -110,6 +117,7 @@ DSTATUS __wrap_disk_initialize (BYTE drive) {
     copying_line = -1;
     memset(lines, 0, sizeof(lines));
     memset(blocks, 0, sizeof(blocks));
+    stream_block = -1;
     background_load_forget_all();
     return __real_disk_initialize(drive);
 }
@@ -236,6 +244,7 @@ void sector_cache_use_cart_memory (void *memory) {
     dma_wait();
     copying_line = -1;
     memset(blocks, 0, sizeof(blocks));
+    stream_block = -1;
     cart_memory = memory;
 }
 
@@ -275,11 +284,54 @@ static void call_step (void) {
     }
 }
 
+/**
+ * A song is read a few KB at a time, and with a slow card each of these commands costs a frame. In order, they come from
+ * blocks in cartridge memory. Only one block at a time, or a song would push the directories out. Returns false if it can't.
+ */
+static bool read_stream (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    // Compressed songs read more than they need and go on somewhere in the middle of it.
+    bool in_order = sector >= stream_first && sector <= stream_next;
+    stream_first = sector;
+    stream_next = sector + count;
+    if (!in_order || !cart_memory) {
+        return false;
+    }
+    while (count > 0) {
+        LBA_t line = sector - (sector % LINE_SECTORS);
+        UINT offset = sector - line;
+        UINT length = BLOCK_SECTORS - (sector % BLOCK_SECTORS);
+        if (length > count) {
+            length = count;
+        }
+        if (offset + length > COMMAND_SECTORS) {
+            length = COMMAND_SECTORS - offset;
+        }
+        BYTE *source = block_get(drive, line);
+        if (!source) {
+            return false;
+        }
+        int block = (source - BLOCK_ADDRESS(0)) / (BLOCK_SECTORS * FF_MAX_SS);
+        if (stream_block >= 0 && stream_block != block) {
+            blocks[stream_block].last_used = 0;     // Taken for the next one
+        }
+        stream_block = block;
+        pi_dma_read_data(source, command_data, (offset + length) * FF_MAX_SS);
+        memcpy(buffer, command_data + (offset * FF_MAX_SS), length * FF_MAX_SS);
+        buffer += length * FF_MAX_SS;
+        sector += length;
+        count -= length;
+    }
+    return true;
+}
+
 static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     // ROM files are read straight into the memory of the cartridge.
     bool in_rdram = PhysicalAddr(buffer) < 0x00800000;
     if (in_rdram && cart_memory && count > COMMAND_SECTORS && ((uintptr_t)buffer % 8) == 0) {
         return read_through_cart(drive, buffer, sector, count);
+    }
+    if (in_rdram && count >= DIRECT_SECTORS && count <= STREAM_SECTORS && read_stream(drive, buffer, sector, count)) {
+        return RES_OK;
     }
     if (!in_rdram || count >= DIRECT_SECTORS) {
         return card_read(drive, buffer, sector, count);
@@ -306,6 +358,14 @@ static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count)
     return RES_OK;
 }
 
+static void note_result (BYTE drive, DRESULT result) {
+    if (result != RES_OK) {
+        access_failed = true;
+        failures++;
+        failed_drive = drive;
+    }
+}
+
 DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     DRESULT result = read_sectors(drive, buffer, sector, count);
     // Neither the SC64 nor libcart tries again after a CRC error.
@@ -313,8 +373,33 @@ DRESULT __wrap_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
         wait_ms(RETRY_DELAY_MS);
         result = read_sectors(drive, buffer, sector, count);
     }
+    note_result(drive, result);
     call_step();
     return result;
+}
+
+uint32_t sector_cache_get_failures (void) {
+    return failures;
+}
+
+bool sector_cache_card_answers (void) {
+    for (int i = 0; i < READ_ATTEMPTS; i++) {
+        if (i > 0) {
+            wait_ms(RETRY_DELAY_MS);
+        }
+        if (card_read(failed_drive, command_data, 0, 1) == RES_OK) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool sector_cache_card_is_dead (void) {
+    if (!access_failed) {
+        return false;
+    }
+    access_failed = false;
+    return !sector_cache_card_answers();
 }
 
 #ifdef FEATURE_PERF_TRACE
@@ -336,6 +421,7 @@ DRESULT __wrap_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
     background_read_make_way();
     background_load_card_written(sector, count);
     DRESULT result = write_sectors(drive, buffer, sector, count);
+    note_result(drive, result);
 
     for (int i = 0; i < BLOCK_COUNT; i++) {
         if (blocks[i].drive == drive && blocks[i].first < sector + count && sector < blocks[i].first + BLOCK_SECTORS) {

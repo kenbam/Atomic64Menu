@@ -20,6 +20,7 @@ static bool image_waiting;          // Until the decoder is done with a cover, o
 static bool image_loading;
 static bool image_set_as_background;
 static surface_t *image;
+static surface_t spare;             // The kept background, for a picture that finds no other memory
 static uint64_t hint_until_ms;      // 0 until the picture is shown
 
 
@@ -34,6 +35,9 @@ static char *convert_error_message (png_err_t err) {
 
 /** Try again with the memory of the covers and the look. */
 static void decoder_failed (menu_t *menu, png_err_t err) {
+    if (err == PNG_ERR_OUT_OF_MEM && !look_has_made_room() && canvas_has_background()) {
+        spare = canvas_borrow_background();
+    }
     if (err == PNG_ERR_OUT_OF_MEM && look_make_room()) {
         image_waiting = true;
         return;
@@ -117,7 +121,8 @@ static void start_decoder (menu_t *menu) {
     }
     image_waiting = false;
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-    png_err_t err = png_decoder_start(path_get(path), 640, 480, image_callback, menu);
+    png_err_t err = png_decoder_start_with(path_get(path), 640, 480, spare, image_callback, menu);
+    spare = (surface_t) { 0 };
     path_free(path);
     if (err == PNG_OK) {
         image_loading = true;
@@ -130,6 +135,9 @@ static void deinit (menu_t *menu) {
     if (image_loading) {
         png_decoder_abort();
     }
+    rspq_wait();
+    surface_free(&spare);   // Only if the viewer closes before it tries again
+    spare = (surface_t) { 0 };
 
     if (image) {
         if (image_set_as_background && view_background_picker_keep_own(menu, true)) {
@@ -140,7 +148,12 @@ static void deinit (menu_t *menu) {
             ui_components_background_replace_image(image);
         } else {
             rspq_wait(); // The last frame may still be drawing it
-            surface_free(image);
+            if (look_has_made_room() && !canvas_has_background() && image->width == 640 && image->height == 480) {
+                // Freed memory can only be allocated again for something smaller, because of the alignment.
+                canvas_return_background(*image);
+            } else {
+                surface_free(image);
+            }
             free(image);
         }
     }

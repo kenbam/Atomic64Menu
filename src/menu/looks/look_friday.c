@@ -46,7 +46,7 @@ static void background (look_screen_t screen) {
             draw_glow(320, 268, 640, 140);
             break;
         case LOOK_GRID:
-            for (int y = 50; y < COUNTER_Y - 100; y += 124) {
+            for (int y = 52; y < COUNTER_Y - 100; y += 124) {
                 draw_glow(320, y + 60, 640, 120);
                 draw_plank((area_t) { 0, y + 106, 640, y + 122 }, 0.7f);
             }
@@ -380,7 +380,7 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
     if (!over) {
         area_t a = has_cover && !t->is_folder ? look_area(t->cover.x, t->cover.y, t->cover.width, t->cover.height) : (area_t) { x0, y0, x1, y1 };
         if (t->is_selected) {
-            look_rect((area_t) { a.x0 - 5, a.y0 - 5, a.x1 + 5, a.y1 + 1 }, yellow);
+            look_rect((area_t) { a.x0 - 5, a.y0 - 4, a.x1 + 5, a.y1 + 1 }, yellow);
         } else if (has_cover) {
             look_glass((area_t) { a.x0 + 4, a.y1, a.x1 + 4, a.y1 + 4 }, RGBA32(0, 0, 0, 120));
         }
@@ -406,10 +406,15 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
     if (t->is_selected) {
         int detail_width = t->detail[0] ? look_text_width(&detail, t->detail) + 14 : 0;
         int note_width = t->note[0] ? look_text_width(&name, t->note) + 10 : 0;
-        int width = MIN(568, look_text_width(&name, t->name) + note_width + detail_width + 18);
+        int name_width = look_text_width(&name, t->name);
+        if (name_width + note_width + detail_width + 18 > 568) {
+            note_width = MIN(note_width, MAX(190, 550 - name_width - detail_width));
+        }
+        int width = MIN(568, name_width + note_width + detail_width + 18);
         int x = MAX(32, MIN(middle - (width / 2), 602 - width));
         look_rect((area_t) { x, y1 + 1, x + width, y1 + 18 }, yellow);
-        look_text_note(&name, STL_DARK, x + 8, y1 + 15, width - 14 - detail_width, t->name, t->note);
+        int used = look_text(&name, STL_DARK, x + 8, y1 + 15, width - 16 - detail_width - note_width, t->name);
+        look_text(&name, GRAY_INK, x + 18 + used, y1 + 15, note_width, t->note);
         look_text(&detail, RED_INK, x + 8, y1 + 15, width - 16, t->detail);
     }
 }
@@ -566,7 +571,7 @@ const look_t look_friday = {
     .list = { 30, 54, 374, 366 }, .row_height = 24, .new_rows = 4, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,
-    .game_art = { 170, 408, 250, 262 }, .grid = { 34, 50, 142, 124 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
+    .game_art = { 170, 408, 250, 262 }, .grid = { 37, 52, 141, 124 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
     .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
     .page_title = LOOK_TYPE(NAME, STL_DEFAULT), .title_rise = 3,

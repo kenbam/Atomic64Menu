@@ -66,7 +66,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
     - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
 
 10. **Searching**:
-    - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found.
+    - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found. When only one game is left, it is selected and `A` opens it. Left and right go back to the keyboard.
     - The search covers all games in `menu/library.idx`, and those in the open folder. Without that file it only covers the open folder.
     - Only letters that lead to a game are lit, and the cursor skips the others.
     - Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
