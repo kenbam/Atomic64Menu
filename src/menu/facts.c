@@ -6,14 +6,15 @@
 
 #include <ctype.h>
 #include <string.h>
-#include <strings.h>
 
 #include "facts.h"
+#include "name_match.h"
 
 #define SECONDS_PER_WORD    (0.35f)
 #define SECONDS_TO_NOTICE   (0.6f)
 #define FACTS_MAX           (16)
 #define WORD_LENGTH         (24)
+#define PAIR_LENGTH_MIN     (6)
 
 float facts_get_seconds (const char *text) {
     int words = 0;
@@ -40,44 +41,63 @@ static bool is_text (const char *line, size_t length) {
     return true;
 }
 
-/** Copy the next letters and digits. Returns where they end, or NULL without any. */
-static const char *next_word (const char *text, char *word) {
-    while (*text && !isalnum((unsigned char)*text)) {
-        text++;
-    }
+/** The words of a text, one at a time. */
+typedef struct {
+    const char *rest;
+    char word[WORD_LENGTH];         // In lower case, without accents
+    char pair[2 * WORD_LENGTH];     // With the word before it, as one
+} words_t;
+
+static bool next_word (words_t *words) {
+    char last[WORD_LENGTH];
+    strcpy(last, words->word);
     size_t length = 0;
-    for (; isalnum((unsigned char)*text); text++) {
-        if (length < WORD_LENGTH - 1) {
-            word[length++] = *text;
+    while (*words->rest) {
+        char c = name_next_char(&words->rest);
+        if (c && length < WORD_LENGTH - 1) {
+            words->word[length++] = c;
+        } else if (!c && length > 0) {
+            break;
         }
     }
-    word[length] = '\0';
-    return length > 0 ? text : NULL;
+    words->word[length] = '\0';
+    strcpy(words->pair, last);
+    strcat(words->pair, words->word);
+    return length > 0;
 }
 
+/** A word that says nothing about the game. "Yoshi's" has an "s" of its own. */
 static bool is_common (const char *word) {
-    static const char *const common[] = { "the", "of", "and", "a", "in", "to", "for", "64", "super", "world" };
+    static const char *const common[] = {
+        "the", "of", "and", "in", "to", "for", "is", "not", "on", "at", "with", "from", "new", "all", "64", "super", "world",
+    };
     for (size_t i = 0; i < sizeof(common) / sizeof(common[0]); i++) {
-        if (strcasecmp(word, common[i]) == 0) {
+        if (strcmp(word, common[i]) == 0) {
             return true;
         }
     }
-    return false;
+    return strlen(word) == 1;
 }
 
 /** One may have an "s" at the end. */
 static bool is_same_word (const char *a, const char *b) {
     size_t length = strlen(a), other = strlen(b);
-    length -= length > 1 && tolower((unsigned char)a[length - 1]) == 's';
-    other -= other > 1 && tolower((unsigned char)b[other - 1]) == 's';
-    return length == other && strncasecmp(a, b, length) == 0;
+    length -= length > 1 && a[length - 1] == 's';
+    other -= other > 1 && b[other - 1] == 's';
+    return length == other && strncmp(a, b, length) == 0;
+}
+
+/** "Golden Eye" is "GoldenEye". Short ones can be the same by chance. */
+static bool is_same_pair (const char *pair, const char *word) {
+    return strlen(word) >= PAIR_LENGTH_MIN && is_same_word(pair, word);
 }
 
 static bool names_game (const char *fact, const char *title) {
-    char word[WORD_LENGTH], other[WORD_LENGTH];
-    for (const char *t = title; (t = next_word(t, word)) != NULL;) {
-        for (const char *f = is_common(word) ? "" : fact; (f = next_word(f, other)) != NULL;) {
-            if (is_same_word(word, other)) {
+    for (words_t name = { .rest = title }; next_word(&name);) {
+        bool common = is_common(name.word);
+        for (words_t words = { .rest = fact }; next_word(&words);) {
+            if ((!common && is_same_word(name.word, words.word))
+                || is_same_pair(name.pair, words.word) || is_same_pair(words.pair, name.word)) {
                 return true;
             }
         }

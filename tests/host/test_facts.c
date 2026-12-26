@@ -1,7 +1,9 @@
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "menu/facts.c"
+#include "menu/name_match.c"
 
 static const char *const text =
     "- The first one has seven words here.\n"
@@ -56,6 +58,38 @@ static void test_title(void) {
     check("? An Olympic year", 0, 60, 200, "Olympics", NULL);
 }
 
+/** Clues that must be shown, and clues that give the game away. */
+static void test_names(void) {
+    static const struct { const char *title, *clue; bool is_named; } table[] = {
+        { "Yoshi's Story", "The studio's first game with a babysitter's job", false },
+        { "Yoshi's Story", "Yoshis eat fruit", true },
+        { "The World Is Not Enough", "It is not on the disc with all the new films", false },
+        { "The World Is Not Enough", "Enough said", true },
+        { "Quake II", "Part 2 of a series, on 3 cartridges", false },
+        { "Resident Evil 2", "2 discs became 1 cartridge", false },
+        { "GoldenEye 007", "They called it Golden Eye after a house", true },
+        { "GoldenEye 007", "A golden gun and an eye for detail", false },
+        { "Star Fox 64", "StarFox came with a Rumble Pak", true },
+        { "Micro Machines 64 Turbo", "MicroMachines on a breakfast table", true },
+        { "Pok\xC3\xA9mon Snap", "A pokemon sat on the camera", true },
+        { "Pokemon Snap", "POK\xC3\x89MON!", true },
+        { "F-Zero X", "Thirty cars and a fire at the finish", false },
+        { "All-Star Baseball 99", "All of the parks from a new season", false },
+        { "Aidyn Chronicles", "A chronicle of delays", true },
+    };
+    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
+        if (names_game(table[i].clue, table[i].title) != table[i].is_named) {
+            printf("%s: %s\n", table[i].title, table[i].clue);
+            assert(false);
+        }
+    }
+    // Words that don't fit are cut
+    char longest[FACT_LENGTH];
+    memset(longest, 'a', sizeof(longest) - 1);
+    longest[sizeof(longest) - 1] = '\0';
+    assert(names_game(longest, longest) && !names_game("b", longest));
+}
+
 static void test_marks(void) {
     for (int turn = 0; turn < 4; turn++) {
         check("+ The butler did it\n? A clue\n+ And the maid", turn, 60, 200, NULL, "A clue");
@@ -102,6 +136,7 @@ int main(void) {
     test_turns();
     test_short_times();
     test_title();
+    test_names();
     test_marks();
     test_bad_files();
     return 0;
