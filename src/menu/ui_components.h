@@ -481,6 +481,9 @@ typedef struct component_boxart {
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
 
+/** @brief After ui_components_boxart_init returned NULL: the card could not be read or the queue was full, so there may be an image. */
+bool ui_components_boxart_try_later(void);
+
 /**
  * @brief Load the next waiting box art. Reads the SD card, so call it between frames.
  */
