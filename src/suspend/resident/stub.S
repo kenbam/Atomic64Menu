@@ -100,16 +100,14 @@ interrupt:
 check_buttons:
     sd $t1, PAGE(saved_t1)($k0)
 
-    # A console adds 0x38 to the address during the transfer. The buffer has whole cache lines.
     lui $t0, SI_REGS >> 16
     lw $t0, SI_DRAM_ADDR($t0)
-    andi $t1, $t0, 0x8
-    bnezl $t1, 1f
-    addiu $t0, $t0, -0x38
-1:
     lui $t1, 0xA000
-    b read_buttons
     or $t0, $t0, $t1
+    lw $t1, 0($t0)
+    lui $k1, READ_BUTTONS >> 16
+    b read_buttons
+    ori $k1, $k1, READ_BUTTONS & 0xFFFF
 
     ipl3_word 0x8000022C, stub, STUB_ADDRESS
 saved_dram_addr:
@@ -118,8 +116,11 @@ saved_dram_addr:
     ipl3_word 0x80000238, stub, STUB_ADDRESS
 
 read_buttons:
+    # A console adds 0x38 to the address during the transfer
+    bnel $t1, $k1, 1f
+    addiu $t0, $t0, -0x38
+1:
     lw $t1, 0($t0)
-    li $k1, READ_BUTTONS
     bne $t1, $k1, leave
     lhu $t1, 4($t0)
     andi $k1, $t1, BUTTON_UNUSED
