@@ -309,7 +309,8 @@ void sound_deinit (void) {
  */
 void sound_poll (void) {
     static uint32_t level = 0;      // After the last call
-    if (!sound_initialized || music_held) {
+    // After a failed read it would only be noise. Sound effects go on.
+    if (!sound_initialized || music_held || music_failed) {
         return;
     }
     if (!mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
