@@ -27,6 +27,8 @@
 #define RING_SAMPLES        (32768)     // About 740 ms, must be a power of two
 #define RING_CHUNK          (512)       // Largest block the RSP mixes in one go
 
+#define START_SAMPLES       (8192)      // About 190 ms. The first frames of the menu are slow
+
 #define FADE_SAMPLES        (12288)     // About 280 ms, a multiple of RING_CHUNK
 #define FADE_MARGIN         (1024)      // Left alone, the audio interrupt may be reading it
 
@@ -65,6 +67,7 @@ static uint32_t *ring = NULL;
 static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
+static volatile bool starting = false;       // The ring was empty and gets START_SAMPLES before it is heard
 static volatile uint32_t underruns = 0;
 static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
 
@@ -97,7 +100,7 @@ static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
 
 /** Runs in the audio interrupt. `out` is uncached, so sound effects are mixed in a cached buffer. */
 static void fill_buffer (short *out, size_t samples) {
-    uint32_t available = music_held ? 0 : (ring_write - ring_read);
+    uint32_t available = (music_held || starting) ? 0 : (ring_write - ring_read);
     uint32_t count = (available < samples) ? available : samples;
     uint32_t start = ring_read & (RING_SAMPLES - 1);
     uint32_t first = RING_SAMPLES - start;
@@ -199,6 +202,7 @@ void sound_init (void) {
     data_cache_hit_invalidate(ring, RING_SAMPLES * sizeof(uint32_t));
     ring_read = ring_write = 0;
     music_held = false;
+    starting = false;
 
     for (int i = 0; i < SFX_COUNT; i++) {
         // Two of them are only for the 3D scenes, which need the Expansion Pak.
@@ -274,13 +278,20 @@ void sound_deinit (void) {
  * @brief Mix music ahead of time. Call it often, also inside long operations.
  */
 void sound_poll (void) {
-    if (!sound_initialized || music_held || !mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+    if (!sound_initialized || music_held) {
+        return;
+    }
+    if (!mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
+        starting = false;   // A song can be shorter than START_SAMPLES
         return;
     }
 
     // A frame at 60 fps plays about 1.5 chunks. Decoding is slow, so hurry only when the
     // ring is about to run dry. The time left over between frames fills it up.
     uint32_t filled = ring_write - ring_read;
+    if (filled == 0) {
+        starting = true;
+    }
     uint32_t free_samples = RING_SAMPLES - filled;
     uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : (filled < 16384) ? 2 : 1;
     if (chunks > free_samples / RING_CHUNK) {
@@ -297,6 +308,9 @@ void sound_poll (void) {
         mixer_poll((int16_t *)chunk, RING_CHUNK);
         data_cache_hit_invalidate(chunk, RING_CHUNK * sizeof(uint32_t));
         ring_write += RING_CHUNK;
+    }
+    if (ring_write - ring_read >= START_SAMPLES) {
+        starting = false;
     }
 }
 
@@ -316,6 +330,7 @@ void sound_music_flush (void) {
     disable_interrupts();
     ring_read = ring_write;
     music_held = false;
+    starting = false;
     enable_interrupts();
 }
 
@@ -323,7 +338,7 @@ void sound_music_flush (void) {
  * @brief Fade out the music that was mixed already, so the next song can load meanwhile.
  */
 void sound_music_fade_out (void) {
-    if (!sound_initialized || music_held) {
+    if (!sound_initialized || music_held || starting) {
         sound_music_flush();
         return;
     }
