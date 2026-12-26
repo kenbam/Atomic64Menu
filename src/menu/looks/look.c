@@ -8,8 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../browser_grid.h"
 #include "../canvas.h"
 #include "../menu_files.h"
+#include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
 #include "look_draw.h"
@@ -117,7 +119,9 @@ static void load_images (const look_t *look) {
 
 bool look_make_room (void) {
     if (room_made == 0) {
-        canvas_keep_background(false);      // Waits for the RSP
+        browser_grid_clear();
+        while (ui_components_boxart_forget_oldest());
+        canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
         look_text_free(true);
         look_covers_free();
         look_rows_free();
