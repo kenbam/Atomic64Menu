@@ -11,7 +11,7 @@ screensavers need it as well, and a background picture often doesn't fit in memo
 ### A ROM hack doesn't start or doesn't save
 Many hacks need an Expansion Pak, and some only work in emulators. Old ones may need another CIC or save type, see [options of a ROM](./12_rom_configuration.md).
 
-### Discover is missing, and the lists show file names
+### Discover doesn't work, and the lists show file names
 The card has no `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
 
 ### The playtime of a game is far too long

@@ -26,7 +26,7 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 - Conditions without a code that they turn on, such as "Activator 1 P1", are not shown.
 - Up to 512 codes can be on at the same time.
 
-e.g. For Majoras Mask (USA):
+For Majora's Mask (USA):
 ```text
 F1096820 2400 Activator
 FF000220 0000
@@ -37,37 +37,6 @@ FF000220 0000
 810F6C3C 2400 Disable 3-day Timer
 811EF6B6 FFFF Enable All Owl Statues
 810A6A0E 6A40 Get Items From Anywhere
-```
-
-e.g. For Super Mario 64:
-```text
-8033B21D 0064 Super mario 64 infinite lives
-80207723 0001 120 stars part 1
-8020770B 00C7 120 stars part 2
-50001101 0000 120 stars part 3
-8020770C 00FF 120 stars part 4
-```
-
-e.g. For Paper Mario
-```text
-F106D650 2400 Enable Code (Must Be On)
-8110DD9C 03E7 Infinite Max Coins 
-50000601 0000 Infinite Max HP + FP 
-8010DD91 0063
-8110E01E 0007 Have All Star Spirits 
-8010DD99 0063 Max Level 
-8010DDA0 0063 Max Star Points 
-8010DD98 007F Max Badge Points 
-8010DD9F 00A0 Max Star Pieces
-8010E0BD 00A0
-50000C08 0000 Have All Members in your party
-8010DDAC 0001
-8010DD91 0002 Have Hammer (Level 3)
-8010DD90 0002 Have Jump Boots (Level 3)
-8010DDA0 0000 No Star Points (0) (If Games hangs at level up, enable this cheat and don't disable it whatsoever!)
-D0071337 0020 Press L Button  For Moon Jump
-8010DAF4 0043
-8110E020 0707 Infinite Star Power
 ```
 
 ## What doesn't work

@@ -14,7 +14,6 @@
 - [Mods and translations](./14_rom_patches.md)
 - [Saves](./23_saves.md)
 - [Controller Paks](./15_controller_paks.md)
-- [Manuals](./21_game_manuals.md)
 - [64DD disks](./17_64dd.md)
 - [NES, SNES, Game Boy and other systems](./18_emulators.md)
 

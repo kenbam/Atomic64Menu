@@ -1,0 +1,20 @@
+wait 400
+press R 3 100
+shot history
+press R 3 80
+press R 3 100
+shot playtime
+press R 3 240
+record discover 4
+wait 20
+press R 3 24
+press D 3 40
+press R 3 24
+press R 3 24
+press D 3 50
+press R 3 24
+press R 3 24
+press D 3 60
+press R 3 60
+record -
+quit

@@ -1,0 +1,17 @@
+#! start_on=2
+#! look=2
+# The clip at the top of the README: Discover, a game, its box, and the start.
+wait 560
+record first 4 # quality 60 hold 1
+wait 30
+press R 3 40
+press R 3 40
+press L 3 24
+press L 3 40
+press A 3 90
+press Z 3 80
+press X70 50 20
+press X-70+Y-30 40 20
+press A 3 260
+record -
+quit

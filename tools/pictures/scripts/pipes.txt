@@ -1,0 +1,7 @@
+#! screensaver_style=1
+#! screensaver_wait_seconds=5
+wait 1000
+record pipes 2
+wait 300
+record -
+quit

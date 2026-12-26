@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""make_pictures.py MENU_ROM CARD_IMAGE [NAME...]: makes the pictures and clips in docs/images. Run it in WSL.
+
+Each file in scripts/ is a run of the emulator rig (see tools/emulator). "shot NAME" becomes NAME.webp, and what is between
+"record NAME" and the next "record" becomes a clip that repeats. The number after NAME is how many fields apart
+the pictures are. It has to be even, because the odd and even fields of an interlaced picture differ. "# quality 75 hold 1" is how well
+the clip is saved, and how many seconds its last picture stays. Lines that start with "#! " are settings for config.ini.
+CARD_IMAGE is from make_card.py. The menu needs FLAGS=-DFEATURE_PERF_TRACE. With NAMEs, only these scripts run.
+"""
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+IMAGES = os.environ.get('PICTURES_OUT', f'{HERE}/../../docs/images')
+CROP = 'crop=640:474:0:0'       # The last lines of a picture are memory that is not on the screen
+FIELDS_PER_SECOND = 60000 / 1001
+
+
+def picture_size(path):
+    with open(path, 'rb') as f:
+        return f.readline().split()[1:3]
+
+
+def trim(run, name):
+    """A game that starts has another resolution or a black screen. The clip ends before that."""
+    frames = sorted(glob.glob(f'{run}/{name}-[0-9]*.ppm'))
+    for i, path in enumerate(frames):
+        with open(path, 'rb') as f:
+            black = not any(f.read()[100000:-20000:7])
+        if picture_size(path) != picture_size(frames[0]) or black:
+            for rest in frames[i:]:
+                os.remove(rest)
+            break
+
+
+def convert(run, script):
+    for name in re.findall(r'^shot (\S+)', script, re.M):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{run}/{name}.ppm', '-vf', CROP, '-c:v', 'libwebp', '-lossless', '1',
+                        '-compression_level', '6', f'{IMAGES}/{name}.webp'], check=True)
+        yield name
+    for name, every, quality, hold in re.findall(r'^record (\S+) (\d+)(?: +# quality (\d+)(?: hold (\d+))?)?', script, re.M):
+        trim(run, name)
+        filters = CROP + (f',tpad=stop_mode=clone:stop_duration={hold}' if hold else '')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', str(FIELDS_PER_SECOND / int(every)), '-i', f'{run}/{name}-%04d.ppm',
+                        '-vf', filters, '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', quality or '75', '-compression_level', '6',
+                        '-loop', '0', f'{IMAGES}/{name}.webp'], check=True)
+        yield name
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    rom, card, *names = sys.argv[1:]
+    os.makedirs(IMAGES, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(card))) as work:
+        for path in sorted(glob.glob(f'{HERE}/scripts/*.txt')):
+            name = os.path.splitext(os.path.basename(path))[0]
+            if names and name not in names:
+                continue
+            with open(path) as f:
+                script = f.read().replace('\r', '')
+            settings = {'first_run': '0', 'start_on': '1', 'screensaver_wait_seconds': '300', **dict(re.findall(r'^#! (\w+)=(.*)', script, re.M))}
+            with open(f'{work}/config.ini', 'w') as f:
+                f.write('[menu]\n' + ''.join(f'{key}={value}\n' for key, value in settings.items()))
+            subprocess.run(['mcopy', '-o', '-i', card, f'{work}/config.ini', '::/menu/config.ini'], check=True)
+            run = f'{work}/{name}'
+            os.makedirs(run)
+            if 'pak 1 ' in script:
+                paks = {'mine.pak': ['MARIO KART 64:60', 'WAVE RACE 64:1', 'CASTLEVANIA:14']}
+                for pak, saves in paks.items():
+                    subprocess.run([sys.executable, f'{HERE}/../emulator/make_pak.py', f'{run}/{pak}'] + saves, check=True)
+            subprocess.run([f'{HERE}/../emulator/run.sh', rom, card, path, run] + (['RIG_CONTROLLERS=1'] if 'pak 1 ' in script else []),
+                           check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'RIG_NO_PNG': '1'})
+            for picture in convert(run, script):
+                print(f'{picture}.webp: {os.path.getsize(f"{IMAGES}/{picture}.webp") // 1024} KB', flush=True)
+            shutil.rmtree(run)
+
+
+if __name__ == '__main__':
+    main()
