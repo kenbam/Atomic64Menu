@@ -22,6 +22,7 @@
 #include "../path.h"
 #include "../png_decoder.h"
 #include "../rom_metadata.h"
+#include "../sound.h"
 #include "../ui_components.h"
 #include "constants.h"
 #include "utils/fs.h"
@@ -468,7 +469,8 @@ void ui_components_boxart_poll (void) {
         return;
     }
     if (load_queue_count == 0) {
-        if (thumbnail_save_image) {
+        static int waited = 0;
+        if (thumbnail_save_image && sound_allows_card_work(&waited)) {
             save_thumbnail();
         }
         return;

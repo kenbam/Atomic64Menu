@@ -16,7 +16,7 @@ built from latest commit on main branch.
 
 - **Sound**
 	- Songs are read from a slow SD card in larger pieces, so the menu stays smoother and the music has fewer gaps.
-	- Music keeps playing through slow SD access, and sound effects play right away.
+	- Music keeps playing through slow SD access, also while a new background is saved, and sound effects play right away.
 	- Music fades out when it stops. MP3 files without a bitrate and damaged files no longer stop the player.
 
 - **Finding games**
