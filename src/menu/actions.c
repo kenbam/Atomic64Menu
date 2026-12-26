@@ -1,6 +1,7 @@
 #include <libdragon.h>
 
 #include "actions.h"
+#include "remote.h"
 #include "ui_clock.h"
 
 
@@ -31,8 +32,8 @@ static void actions_update_direction (menu_t *menu) {
     joypad_8way_t fast_dir = JOYPAD_8WAY_NONE;
 
     JOYPAD_PORT_FOREACH (i) {
-        held_dir = joypad_get_direction(i, JOYPAD_2D_DPAD | JOYPAD_2D_STICK);
-        fast_dir = joypad_get_direction(i, JOYPAD_2D_C);
+        held_dir = remote_get_direction(i, JOYPAD_2D_DPAD | JOYPAD_2D_STICK);
+        fast_dir = remote_get_direction(i, JOYPAD_2D_C);
         if (held_dir != JOYPAD_8WAY_NONE || fast_dir != JOYPAD_8WAY_NONE) {
             break;
         }
@@ -95,7 +96,7 @@ static void actions_update_buttons (menu_t *menu) {
     joypad_buttons_t pressed = {0};
 
     JOYPAD_PORT_FOREACH (i) {
-        pressed = joypad_get_buttons_pressed(i);
+        pressed = remote_get_buttons_pressed(i);
         if (pressed.raw) {
             break;
         }
@@ -104,7 +105,7 @@ static void actions_update_buttons (menu_t *menu) {
     // Z and C-Left in any order. The other actions of C-Left must not happen then, also when it repeats.
     bool grid_buttons = false;
     JOYPAD_PORT_FOREACH (i) {
-        joypad_buttons_t down = joypad_get_buttons(i);
+        joypad_buttons_t down = remote_get_buttons(i);
         grid_buttons = grid_buttons || (down.z && down.c_left);
     }
 
@@ -134,6 +135,7 @@ void actions_init (void) {
 
 void actions_update (menu_t *menu) {
     joypad_poll();
+    remote_update();
 
     actions_clear(menu);
     actions_update_direction(menu);

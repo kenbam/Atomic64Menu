@@ -74,6 +74,7 @@ SRCS = \
 	menu/native_image.c \
 	menu/path.c \
 	menu/perf_trace.c \
+	menu/remote.c \
 	menu/playtime.c \
 	menu/png_decoder.c \
 	menu/rom_mod.c \

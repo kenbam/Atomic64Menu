@@ -1,0 +1,172 @@
+/**
+ * @file remote.c
+ * @brief Control of the menu over USB for tests on a console, built only with FEATURE_PERF_TRACE
+ * @ingroup menu
+ */
+
+#ifdef FEATURE_PERF_TRACE
+
+#include <stdio.h>
+#include <string.h>
+
+#include <libdragon.h>
+#include <usb.h>
+
+#include "remote.h"
+#include "sound.h"
+
+#define STEPS_MAX       (256)
+#define NAME_LENGTH     (24)
+
+typedef struct {
+    char kind;                  // p, w, m or s
+    joypad_buttons_t buttons;
+    int frames;                 // press: how long the buttons are down
+    int pause;                  // press: how long to wait then
+    char name[NAME_LENGTH];
+} step_t;
+
+static step_t steps[STEPS_MAX];
+static int first = 0;
+static int count = 0;
+static int frame = 0;           // Of the first step
+static joypad_buttons_t down;
+static joypad_buttons_t pressed;
+
+/** What happened since the last mark. */
+static struct {
+    char name[NAME_LENGTH];
+    uint32_t start;
+    uint32_t last_frame;
+    int frames;
+    int late;                   // Took longer than one field
+    uint32_t longest_us;
+    uint32_t underruns;
+} segment = { .name = "boot" };
+
+static joypad_buttons_t parse_buttons (const char *text) {
+    joypad_buttons_t buttons = {0};
+    char name[8];
+    int length;
+    while (sscanf(text, "%7[A-Z]%n", name, &length) == 1) {
+        if (!strcmp(name, "A")) buttons.a = 1;
+        if (!strcmp(name, "B")) buttons.b = 1;
+        if (!strcmp(name, "Z")) buttons.z = 1;
+        if (!strcmp(name, "START")) buttons.start = 1;
+        if (!strcmp(name, "U")) buttons.d_up = 1;
+        if (!strcmp(name, "D")) buttons.d_down = 1;
+        if (!strcmp(name, "L")) buttons.d_left = 1;
+        if (!strcmp(name, "R")) buttons.d_right = 1;
+        if (!strcmp(name, "LT")) buttons.l = 1;
+        if (!strcmp(name, "RT")) buttons.r = 1;
+        if (!strcmp(name, "CU")) buttons.c_up = 1;
+        if (!strcmp(name, "CD")) buttons.c_down = 1;
+        if (!strcmp(name, "CL")) buttons.c_left = 1;
+        if (!strcmp(name, "CR")) buttons.c_right = 1;
+        text += length;
+        if (*text != '+') {
+            break;
+        }
+        text++;
+    }
+    return buttons;
+}
+
+void remote_add_step (const char *line) {
+    char kind[8];
+    char value[NAME_LENGTH] = "";
+    step_t step = { .frames = 3, .pause = 5 };
+    if (count == STEPS_MAX || sscanf(line, "%7s %23s %d %d", kind, value, &step.frames, &step.pause) < 1) {
+        debugf("REMOTE ignored: %s\n", line);
+        return;
+    }
+    step.kind = kind[0];
+    if (step.kind == 'p') {
+        step.buttons = parse_buttons(value);
+    } else if (step.kind == 'w') {
+        step.frames = 0;
+        step.pause = atoi(value);
+    }
+    strcpy(step.name, value);
+    steps[(first + count++) % STEPS_MAX] = step;
+}
+
+static void send_picture (const char *name) {
+    rspq_wait();
+    uint32_t address = *(volatile uint32_t *)0xA4400004 & 0x00FFFFFF;
+    uint32_t header[4] = { DATATYPE_SCREENSHOT, 2, display_get_width(), display_get_height() };
+    debugf("SHOT %s\n", name);
+    usb_write(DATATYPE_HEADER, header, sizeof(header));
+    usb_write(DATATYPE_SCREENSHOT, (void *)(0xA0000000 | address), header[1] * header[2] * header[3]);
+    // Sending takes a while, which is not the fault of the menu.
+    segment.last_frame = TICKS_READ();
+}
+
+static void end_segment (const char *next) {
+    uint32_t ms = TICKS_TO_MS(TICKS_SINCE(segment.start));
+    debugf("SEG %-16s t=%lums frames=%d late=%d max=%lu.%lums underruns=%lu\n", segment.name, (unsigned long)ms, segment.frames,
+        segment.late, (unsigned long)segment.longest_us / 1000, (unsigned long)(segment.longest_us / 100) % 10,
+        (unsigned long)(sound_get_underruns() - segment.underruns));
+    uint32_t now = TICKS_READ();
+    memset(&segment, 0, sizeof(segment));
+    segment.start = now;
+    segment.last_frame = now;
+    segment.underruns = sound_get_underruns();
+    strcpy(segment.name, next);
+}
+
+void remote_update (void) {
+    if (segment.last_frame) {
+        uint32_t us = TICKS_TO_US(TICKS_SINCE(segment.last_frame));
+        segment.longest_us = us > segment.longest_us ? us : segment.longest_us;
+        segment.late += us > (get_tv_type() == TV_PAL ? 25000 : 21000);
+        segment.frames++;
+    }
+    segment.last_frame = TICKS_READ();
+
+    joypad_buttons_t before = down;
+    down.raw = 0;
+    while (count > 0) {
+        step_t *step = &steps[first];
+        if (step->kind == 'm') {
+            end_segment(step->name);
+        } else if (step->kind == 's') {
+            send_picture(step->name);
+        } else if (frame < step->frames + step->pause) {
+            down.raw = frame < step->frames ? step->buttons.raw : 0;
+            frame++;
+            break;
+        }
+        frame = 0;
+        first = (first + 1) % STEPS_MAX;
+        if (--count == 0) {
+            debugf("REMOTE done\n");
+        }
+    }
+    pressed.raw = down.raw & ~before.raw;
+}
+
+joypad_buttons_t remote_get_buttons (joypad_port_t port) {
+    joypad_buttons_t buttons = joypad_get_buttons(port);
+    buttons.raw |= port == JOYPAD_PORT_1 ? down.raw : 0;
+    return buttons;
+}
+
+joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port) {
+    joypad_buttons_t buttons = joypad_get_buttons_pressed(port);
+    buttons.raw |= port == JOYPAD_PORT_1 ? pressed.raw : 0;
+    return buttons;
+}
+
+joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes) {
+    if (port == JOYPAD_PORT_1) {
+        bool c = axes == JOYPAD_2D_C;
+        if (c ? down.c_up : down.d_up) return JOYPAD_8WAY_UP;
+        if (c ? down.c_down : down.d_down) return JOYPAD_8WAY_DOWN;
+        if (c ? down.c_left : down.d_left) return JOYPAD_8WAY_LEFT;
+        if (c ? down.c_right : down.d_right) return JOYPAD_8WAY_RIGHT;
+    }
+    return joypad_get_direction(port, axes);
+}
+
+#endif

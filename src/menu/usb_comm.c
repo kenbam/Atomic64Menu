@@ -14,6 +14,7 @@
 #include <usb.h>
 
 #include "disk_library.h"
+#include "remote.h"
 #include "usb_comm.h"
 #include "utils/utils.h"
 
@@ -160,7 +161,21 @@ static void command_receive_file (menu_t *menu) {
     }
 }
 
+#ifdef FEATURE_PERF_TRACE
+/** The rest is a step of a test script. */
+static void command_step (menu_t *menu) {
+    char line[64];
+    if (usb_comm_read_string(line, sizeof(line), '\n')) {
+        return usb_comm_send_error("Step too long\n");
+    }
+    remote_add_step(line);
+}
+#endif
+
 static usb_comm_command_t commands[] = {
+#ifdef FEATURE_PERF_TRACE
+    { .id = "step", .op = command_step },
+#endif
     { .id = "reboot", .op = command_reboot },
     { .id = "send-file", .op = command_receive_file }, // Note that this is a crossover with the `id` related to the PC commands.
     { .id = NULL },
