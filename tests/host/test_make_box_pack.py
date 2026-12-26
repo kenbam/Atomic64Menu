@@ -98,3 +98,8 @@ with tempfile.TemporaryDirectory() as root:
         f.truncate(len(data) - 100 * 1024)
     result, data = run(more)
     assert result.returncode == 1 and len(data) % 512 == 0 and 'too early' in result.stderr
+
+    with open(pack, 'r+b') as f:
+        f.write(b'BXP1')
+    result, data = run(more)
+    assert result.returncode == 1 and data[:4] == b'BXP1' and 'older version' in result.stderr

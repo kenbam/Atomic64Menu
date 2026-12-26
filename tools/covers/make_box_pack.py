@@ -19,6 +19,7 @@ from make_cover_pack import DITHER, key, read_png, resize
 
 # Same as in box_pack.c
 MAGIC = 0x42585032      # "BXP2"
+OLD_MAGIC = 0x42585031  # Without checksums
 HEADER = struct.Struct('>II')
 ENTRY = struct.Struct('>IHHI')
 SLOTS = 16
@@ -89,6 +90,8 @@ def read_pack(data):
     """Raises ValueError if it is not a pack, or damaged."""
     try:
         magic, count = HEADER.unpack_from(data)
+        if magic == OLD_MAGIC:
+            raise ValueError('it is from an older version. Make it again from the scans')
         if magic != MAGIC:
             raise ValueError('not a pack of boxes')
         games = {}
