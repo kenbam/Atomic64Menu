@@ -341,9 +341,19 @@ static void make_key (char key[KEY_LENGTH], const char *prefix, uint32_t id) {
     snprintf(key, KEY_LENGTH, "%s%08lx", prefix, (unsigned long)id);
 }
 
+/** The same cheat can be in the file twice, once is enough. */
+static bool is_first (const cheat_list_t *list, int index) {
+    for (int i = 0; i < index; i++) {
+        if (list->cheats[i].id == list->cheats[index].id) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool has_codes_alone (const cheat_list_t *list, const cheat_t *cheat) {
     for (int i = 0; i < list->count; i++) {
-        if (&list->cheats[i] != cheat && list->cheats[i].codes_id == cheat->codes_id) {
+        if (list->cheats[i].codes_id == cheat->codes_id && list->cheats[i].id != cheat->id) {
             return false;
         }
     }
@@ -357,18 +367,22 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     }
     // Without a choice, the marks in the cheat file count.
     if (mini_get_string(ini, GROUP, "chosen", NULL)) {
+        bool new_keys = false;
         for (int i = 0; i < list->count; i++) {
             cheat_t *cheat = &list->cheats[i];
-            char key[KEY_LENGTH];
+            char key[KEY_LENGTH], codes_key[KEY_LENGTH];
             make_key(key, "", cheat->id);
-            cheat->on = mini_get_bool(ini, GROUP, key, false);
-            if (cheat->on) {
-                // The same cheat can be in the file twice, once is enough.
-                mini_delete_value(ini, GROUP, key);
-            } else {
-                make_key(key, "codes_", cheat->codes_id);
-                cheat->on = mini_get_bool(ini, GROUP, key, false) && has_codes_alone(list, cheat);
+            make_key(codes_key, "codes_", cheat->codes_id);
+            bool by_name = mini_get_bool(ini, GROUP, key, false);
+            bool by_codes = mini_get_bool(ini, GROUP, codes_key, false);
+            cheat->on = (by_name || (by_codes && has_codes_alone(list, cheat))) && is_first(list, i);
+            // Older menus only wrote the first key
+            if (by_name && !by_codes) {
+                new_keys = mini_set_bool(ini, GROUP, codes_key, true) == MINI_OK || new_keys;
             }
+        }
+        if (new_keys) {
+            ini_save(ini);
         }
         turn_off_what_does_not_fit(list);
     }

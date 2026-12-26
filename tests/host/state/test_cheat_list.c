@@ -162,6 +162,13 @@ int main (int argc, char **argv) {
     CHECK(!names->cheats[0].on && names->cheats[1].on);
     cheat_list_free(names);
 
+    // It got them when it was loaded, so the cheat stays on with a new name. Of two that are the same, the first one is on
+    write_file("names.txt", "80100002 0001 Leap\n\n80100002 0001 Leap\n\n80100000 0001 Infinate Lifes\n80100001 0001\n");
+    names = cheat_list_load("names.txt", "NSME");
+    cheat_list_load_choice(names, "names.ini");
+    CHECK(names->cheats[0].on && !names->cheats[1].on && names->cheats[2].on);
+    cheat_list_free(names);
+
     // All off is a choice too.
     list->cheats[1].on = false;
     CHECK(cheat_list_save_choice(list, "a.ini"));
