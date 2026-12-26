@@ -2621,6 +2621,17 @@ static const char *get_open_text (menu_t *menu) {
     }
 }
 
+static const char *get_empty_text (menu_t *menu) {
+    if (browser_is_picker_root(menu)) {
+        return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "There are no songs yet.\n\nCopy MP3 files to /menu/music on a PC."
+            : "There are no pictures yet.\n\nCopy PNG files to /menu/screensavers on a PC.";
+    }
+    if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {
+        return "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like.";
+    }
+    return "Nothing here.";
+}
+
 static void draw_actions (menu_t *menu, bool use_grid) {
     int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
     if (browser_picker_is_active(menu)) {
@@ -2695,8 +2706,7 @@ static void draw (menu_t *menu, surface_t *d) {
         draw_letter(menu, 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
-            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)
-                ? "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like." : "Nothing here.");
+            ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", get_empty_text(menu));
         }
         ui_components_list_draw(0, menu->browser.entries, menu->browser.selected, browser_entry_get_row, menu);
         draw_letter(menu, 0);
