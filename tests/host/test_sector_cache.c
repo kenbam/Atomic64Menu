@@ -107,6 +107,10 @@ DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     return RES_OK;
 }
 
+DRESULT __real_disk_ioctl (BYTE drive, BYTE command, void *buffer) {
+    return RES_OK;
+}
+
 DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     assert(dma_count == 0 && !background_runs);
     if (sector + count > CARD_SECTORS) {

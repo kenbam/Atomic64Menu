@@ -37,6 +37,7 @@ static int position[COUNT];
 static struct {
     header_t header;
     library_game_t games[COUNT];
+    library_facts_t facts[COUNT];
     char texts[512];
 } file;
 
@@ -72,7 +73,7 @@ static void make_index (void) {
     for (int i = 0; i < COUNT; i++) {
         position[order[i]] = i;
     }
-    file.header = (header_t) { .magic = INDEX_MAGIC, .count = COUNT, .text_size = 1 };
+    file.header = (header_t) { .magic = INDEX_MAGIC, .facts_size = sizeof(library_facts_t), .count = COUNT, .text_size = 1 };
     uint32_t nintendo = add_text("Nintendo"), rare = add_text("Rare");
     uint32_t racing = add_text("Racing"), action = add_text("Action");
     set_game(KART_USA, nintendo, racing, 4, 100);
@@ -98,7 +99,7 @@ static void make_index (void) {
 }
 
 static void write_index (size_t size) {
-    size_t words = (COUNT * sizeof(library_game_t) + file.header.text_size) / 4;
+    size_t words = (sizeof(file.games) + sizeof(file.facts) + file.header.text_size) / 4;
     file.header.checksum = get_checksum((const uint32_t *)file.games, words);
     FILE *f = fopen(FILE_NAME, "wb");
     size_t full = sizeof(header_t) + words * 4;
@@ -162,7 +163,7 @@ static void test_paths (void) {
 }
 
 static void test_damaged_files (void) {
-    size_t full = sizeof(header_t) + COUNT * sizeof(library_game_t) + file.header.text_size;
+    size_t full = sizeof(header_t) + sizeof(file.games) + sizeof(file.facts) + file.header.text_size;
     for (size_t size = 1; size < full; size += 7) {
         write_index(size);
         assert(!loads());
@@ -312,8 +313,8 @@ static void test_check (void) {
     assert(SHELF_IS(discover_continue(played), RACER));
     assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
     for (uint32_t seed = 0; seed < 200; seed++) {
-        assert(!contains(discover_tonight(1, seed, NULL, NULL), ZELDA));
-        assert(!contains(discover_not_played(played, seed, NULL), ZELDA));
+        assert(!contains(discover_tonight(1, seed, NULL, 0), ZELDA));
+        assert(!contains(discover_not_played(played, seed, NULL, 0), ZELDA));
     }
 
     shelf_t shelf = { .count = 3, .games = { position[ZELDA], position[RACER], position[KART_USA] } };
@@ -355,20 +356,20 @@ static void test_shelves (void) {
 
     bool seen[COUNT] = {0};
     for (uint32_t seed = 0; seed < 2000; seed++) {
-        shelf_t shelf = discover_not_played(played, seed, NULL);
+        shelf_t shelf = discover_not_played(played, seed, NULL, 0);
         assert(shelf.count == 5 && !contains(shelf, ZELDA) && !contains(shelf, KART_USA) && !contains(shelf, HACK) && !contains(shelf, UNKNOWN));
 
-        shelf = discover_tonight(1, seed, NULL, NULL);
+        shelf = discover_tonight(1, seed, NULL, 0);
         assert(shelf.count == 4);
         for (int i = 0; i < shelf.count; i++) {
             for (int j = 0; j < i; j++) {
                 assert(library_index_get(shelf.games[i])->genres != library_index_get(shelf.games[j])->genres);
             }
         }
-        shelf = discover_tonight(4, seed, NULL, NULL);
+        shelf = discover_tonight(4, seed, NULL, 0);
         assert(shelf.count == 3 && !contains(shelf, ZELDA) && !contains(shelf, RACER) && contains(shelf, KART_USA) && contains(shelf, PUZZLE));
-        assert(!contains(discover_tonight(4, seed, NULL, &recent), KART_USA));
-        shelf_t again = discover_tonight(4, seed, NULL, NULL);
+        assert(!contains(discover_tonight(4, seed, (const shelf_t *[]) { NULL, &recent }, 2), KART_USA));
+        shelf_t again = discover_tonight(4, seed, NULL, 0);
         assert(memcmp(&shelf, &again, sizeof(shelf)) == 0);
         for (int name = 0; name < COUNT; name++) {
             seen[name] |= contains(shelf, name);
@@ -392,6 +393,101 @@ static void test_shelves (void) {
     path_free(bookkeeping.favorite_items[5].primary_path);
 }
 
+static void write_index_with_facts (size_t facts_size) {
+    header_t header = file.header;
+    header.facts_size = facts_size;
+    size_t size = texts_offset(&header) + header.text_size;
+    uint8_t *body = malloc(size);
+    memset(body, 0xAB, size);
+    memcpy(body, file.games, sizeof(file.games));
+    for (int i = 0; i < COUNT; i++) {
+        size_t known = facts_size < sizeof(library_facts_t) ? facts_size : sizeof(library_facts_t);
+        memcpy(&body[sizeof(file.games) + i * facts_size], &file.facts[i], known);
+    }
+    memcpy(&body[texts_offset(&header)], file.texts, header.text_size);
+    header.checksum = get_checksum((const uint32_t *)body, size / 4);
+    FILE *f = fopen(FILE_NAME, "wb");
+    assert(f && fwrite(&header, sizeof(header), 1, f) == 1 && fwrite(body, size, 1, f) == 1 && fclose(f) == 0);
+    free(body);
+}
+
+static void test_facts (void) {
+    file.facts[position[RACER]] = (library_facts_t) { .genres = file.games[position[RACER]].genres, .series = file.games[position[ZELDA]].path, .month = 12, .day = 31, .flags = LIBRARY_DEVELOPER_UNKNOWN };
+    write_index(0);
+    assert(loads());
+    const library_facts_t *entry = library_index_get_facts(position[RACER]);
+    assert(strcmp(library_index_text(entry->genres), "Racing") == 0 && strcmp(library_index_text(entry->series), PATHS[ZELDA]) == 0);
+    assert(entry->month == 12 && entry->day == 31 && entry->flags == LIBRARY_DEVELOPER_UNKNOWN);
+    file.facts[position[RACER]].publisher = file.header.text_size;
+    write_index(0);
+    assert(!loads());
+    file.facts[position[RACER]].publisher = 0;
+    file.facts[position[RACER]].month = 13;
+    write_index(0);
+    assert(!loads());
+    file.facts[position[RACER]].month = 0;
+
+    // The file of an older tool has no facts. A newer one can have more than this menu knows.
+    write_index_with_facts(0);
+    assert(loads() && !library_index_get_facts(0));
+    assert(strcmp(library_index_text(library_index_get(position[ZELDA])->path), PATHS[ZELDA]) == 0);
+    write_index_with_facts(24);
+    assert(loads() && library_index_get_facts(position[RACER])->day == 31);
+    assert(strcmp(library_index_text(library_index_get_facts(position[RACER])->genres), "Racing") == 0);
+    assert(strcmp(library_index_text(library_index_get(position[ZELDA])->path), PATHS[ZELDA]) == 0);
+    write_index_with_facts(12);
+    assert(!loads());
+    write_index_with_facts(18);
+    assert(!loads());
+}
+
+/** After test_check(), so that it is known which games are there. */
+static void test_find_code (void) {
+    memcpy(file.games[position[KART_USA]].game_code, "NKTE", 4);
+    memcpy(file.games[position[KART_EU]].game_code, "NKTP", 4);
+    memcpy(file.games[position[HACK]].game_code, "NKTE", 4);
+    memcpy(file.games[position[RACER]].game_code, "NRCE", 4);
+    file.games[position[KART_USA]].hook = file.games[position[KART_EU]].hook = 1;
+    write_index(0);
+    assert(loads());
+    library_check_set_there(PATHS[RACER]);
+    library_check_set_there(PATHS[KART_USA]);
+    library_check_set_there(PATHS[KART_EU]);
+    library_check_set_there(PATHS[HACK]);
+    assert(library_index_find_code("NKTE") == position[KART_USA] && library_index_find_code("nktj") == position[KART_USA]);
+    // Another code for the same game, and a name after the code
+    assert(library_index_find_code("NXXE,NRCE Racer") == position[RACER]);
+    assert(library_index_find_code("NXXE NRCE") == -1 && library_index_find_code("NKT") == -1 && library_index_find_code("") == -1);
+    // The European version when the American one is gone, then the hack
+    library_check_set_missing(PATHS[KART_USA]);
+    assert(library_index_find_code("NKTE") == position[KART_EU]);
+    library_check_set_missing(PATHS[KART_EU]);
+    assert(library_index_find_code("NKTE") == position[HACK]);
+}
+
+static void test_month (void) {
+    const int names[] = { KART_USA, KART_EU, RACER, SHOOTER, PUZZLE, HACK };
+    for (int i = 0; i < 6; i++) {
+        file.facts[position[names[i]]].month = 12;
+    }
+    write_index(0);
+    assert(loads());
+    struct tm date = { .tm_year = 126, .tm_mon = 11, .tm_mday = 26, .tm_hour = 12 };
+    time_t december = mktime(&date);
+    for (int day = 0; day < 5; day++) {
+        // Not the other version, and not the hack.
+        assert(discover_month(december + (day * DAY), NULL, 0).count == 4);
+    }
+    shelf_t shelf = discover_month(december, NULL, 0), again = discover_month(december + 60, NULL, 0);
+    assert(shelf.count == again.count && memcmp(shelf.games, again.games, shelf.count * sizeof(shelf.games[0])) == 0 && !contains(shelf, HACK));
+    // Three are too few.
+    shelf_t skip = { .count = 1, .games = { position[RACER] } };
+    const shelf_t *skips[] = { NULL, &skip };
+    assert(discover_month(december, skips, 2).count == 0 && discover_month(december, skips, 1).count == 4);
+    assert(discover_month(december + (10 * DAY), NULL, 0).count == 0);
+    assert(discover_month(1000, NULL, 0).count == 0);    // The clock is not set
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -401,9 +497,12 @@ int main (void) {
     test_folder();
     test_damaged_files();
     test_shelves();
+    test_month();
     test_tell_apart();
     test_read_errors();
     test_check();
+    test_facts();
+    test_find_code();
     unlink(FILE_NAME);
     library_index_load("");
     assert(rmdir("menu") == 0 && rmdir(dir) == 0);

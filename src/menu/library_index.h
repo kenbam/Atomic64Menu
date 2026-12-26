@@ -35,6 +35,18 @@ typedef struct {
     uint16_t similar[LIBRARY_SIMILAR];  /**< Most similar first, LIBRARY_NO_GAME after the last */
 } library_game_t;
 
+#define LIBRARY_DEVELOPER_UNKNOWN   (1)
+
+/** For searches. Offsets for library_index_text(). */
+typedef struct {
+    uint32_t genres;        /**< All of them, with commas */
+    uint32_t publisher;
+    uint32_t series;
+    uint8_t month;          /**< When it came out, 1 to 12, or 0 if unknown */
+    uint8_t day;            /**< 1 to 31, or 0 if unknown */
+    uint16_t flags;         /**< LIBRARY_DEVELOPER_UNKNOWN: library_game_t has the publisher in its place. The other bits are free. */
+} library_facts_t;
+
 /** @brief Read the file. Without a good one, the library is empty. After many read errors, library_check_poll() reads the rest later. */
 void library_index_load (const char *storage_prefix);
 
@@ -49,6 +61,9 @@ int library_index_count (void);
 
 const library_game_t *library_index_get (int game);
 
+/** @brief More about a game, or NULL if the file is from an older tool. */
+const library_facts_t *library_index_get_facts (int game);
+
 const char *library_index_text (uint32_t offset);
 
 /** @brief Full path of a game, written as in the playtime and the favorites. The storage prefix ends in a slash. */
@@ -62,6 +77,14 @@ void library_index_get_path (int game, const char *storage_prefix, char *path, s
  * @return Index of the game, or -1.
  */
 int library_index_find (const char *path, uint64_t check_code);
+
+/**
+ * @brief Find the version of a game to play by its code, in any region.
+ *
+ * @param codes One game code, or more with commas between them, such as "CLBE,NLBP". What follows a space is ignored.
+ * @return Index of a game that is on the card, or -1.
+ */
+int library_index_find_code (const char *codes);
 
 /**
  * @brief Find games below a folder, the best suggestions last. Each title counts once.

@@ -157,7 +157,10 @@ static int sim_stat (const char *path, struct stat *st) {
 #define remove(path)        set_errno(f_unlink(fat_path(path)))
 #define mkdir(path, mode)   set_errno(f_mkdir(fat_path(path)))
 void sound_poll_if_low (void) {}
-void sound_fill (void) {}
+bool sector_cache_make_directory (const char *path) {
+    FRESULT result = f_mkdir(path);
+    return result == FR_OK || result == FR_EXIST;
+}
 
 #include "menu/path.c"
 #include "utils/fs.c"

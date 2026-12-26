@@ -18,7 +18,7 @@ if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
     # What gcc -MM prints for it
     needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/menu_paths.h src/menu/sound.h"
-    needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h"
+    needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit
 fi
@@ -29,8 +29,19 @@ done
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+# Some tests run with the FatFs of libdragon. With another version than the one in the menu, they prove nothing.
+fatfs=${FATFS_DIR:-libdragon/src/fatfs}
+sum=$(for file in ff.c ff.h ffconf.h ffunicode.c diskio.h; do tr -d '\r' < "$fatfs/$file" || echo missing; done | sha256sum | cut -d' ' -f1)
+if [ "$sum" != e5d917e98b6d90c70dd5e3c1b39e624388b52fb7f7b9838096d15454f843ac1b ]; then
+    echo "$fatfs is not the FatFs of the libdragon commit that the menu uses. Run git submodule update, or set FATFS_DIR."
+    echo "After a libdragon update, put the new checksum in tests/host/run.sh: $sum"
+    exit 1
+fi
+fatfs=$(realpath "$fatfs")
+
 checks="-std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all"
-fatfs=$(realpath "${FATFS_DIR:-libdragon/src/fatfs}")
+# FatFs uses variables that it never sets, see tools/check_fatfs.sh. libdragon compiles it with this option.
+fatfs_checks="$checks -ftrivial-auto-var-init=pattern"
 
 run_mock() {
     local test name
@@ -45,15 +56,29 @@ run_mock() {
 # With the FatFs of libdragon instead of a mock.
 run_fatfs() {
     ln -s "$fatfs" "$out/fatfs"
-    gcc $checks -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
+    gcc $fatfs_checks -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
         -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
     "$out/test_read_to_cart"
     echo "ok test_read_to_cart"
-    gcc $checks -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+    gcc $fatfs_checks -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
         -iquote src -I tests/host/background -I "$out" -o "$out/test_background" tests/host/background/test_background.c \
         -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
     "$out/test_background"
     echo "ok test_background"
+    compile_with_format test_new_folder
+    "$out/test_new_folder"
+    echo "ok test_new_folder"
+}
+
+# The menu never formats a card, but some tests do.
+compile_with_format() {
+    if [ ! -d "$out/format" ]; then
+        mkdir "$out/format"
+        cp -r "$fatfs" "$out/format/fatfs"
+        sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
+    fi
+    gcc $fatfs_checks -O1 -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
+        -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
 }
 
 run_tools() {
@@ -66,12 +91,7 @@ run_tools() {
 
 # run_cuts CARD-SHARE...: as many at once as there are processors.
 run_cuts() {
-    # The menu never formats a card, but the test does.
-    mkdir "$out/format"
-    cp -r "$fatfs" "$out/format/fatfs"
-    sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
-    gcc $checks -O1 -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_save_history_cuts" tests/host/fat/test_save_history_cuts.c \
-        -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+    compile_with_format test_save_history_cuts
     local part
     for part in "$@"; do
         echo "CARD=${part%-*} SHARE=${part#*-}/${shares[${part%-*}]}"

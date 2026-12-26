@@ -1,0 +1,20 @@
+# A score, a lap time or a stack of blocks, and a restart button.
+#SC64_THEME=Amber Terminal
+
+#SC64_GAME=NTPE Tetrisphere
+#SC64_GAME=NRIE The New Tetris
+#SC64_GAME=CFZE,NFZP F-Zero X
+#SC64_GAME=NWRE Wave Race 64: Kawasaki Jet Ski
+#SC64_GAME=NTEP 1080 Snowboarding
+#SC64_GAME=NWTE Wetrix
+#SC64_GAME=NPNE Pokemon Puzzle League
+#SC64_GAME=NN6E Dr. Mario 64
+#SC64_GAME=NB3E Bust-A-Move '99
+#SC64_GAME=NMTE Magical Tetris Challenge
+#SC64_GAME=NS6E Star Soldier: Vanishing Earth
+#SC64_GAME=NRXE Robotron 64
+#SC64_GAME=NAHE Asteroids Hyper 64
+#SC64_GAME=NIVE Space Invaders
+#SC64_GAME=NBNJ Bakuretsu Muteki Bangaioh
+#SC64_GAME=NTQE Tony Hawk's Pro Skater 2
+#SC64_GAME=NLRE Lode Runner 3-D

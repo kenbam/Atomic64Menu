@@ -13,10 +13,12 @@
 #include <libdragon.h>
 
 #include "game_check.h"
+#include "name_blocks.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 
 #define GAMES_MAX   (512)
+#define GAMES_STEP  (64)
 #define SLICE_US    (2000)
 #define RETRY_US    (5000000)   // After a read error
 
@@ -34,6 +36,7 @@ typedef struct {
 } game_t;
 
 static game_t *games = NULL;
+static name_block_t *paths = NULL;      // The first games are added between the covers of Discover
 static int count = 0;
 static int next_game = 0;
 
@@ -76,12 +79,17 @@ int game_check_add (const char *path) {
             return i;
         }
     }
-    game_t *more = count < GAMES_MAX ? realloc(games, (count + 1) * sizeof(*games)) : NULL;
-    if (!more) {
+    if (count == GAMES_MAX) {
         return -1;
     }
-    games = more;
-    char *copy = strdup(path);
+    if (count % GAMES_STEP == 0) {
+        game_t *more = realloc(games, (count + GAMES_STEP) * sizeof(*games));
+        if (!more) {
+            return -1;
+        }
+        games = more;
+    }
+    char *copy = name_blocks_add(&paths, path);
     if (!copy) {
         return -1;
     }

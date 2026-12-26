@@ -119,7 +119,7 @@ static void screensaver_start(menu_t *menu) {
     if (menu->mode == MENU_MODE_LOAD_ROM) {
         view_load_rom_stop_clip();      // Attract Mode plays clips too
     }
-    screensaver.style = menu->settings.screensaver_style;
+    screensaver.style = menu->safe_start ? SCREENSAVER_STYLE_DVD : menu->settings.screensaver_style;
     if (screensaver.style == SCREENSAVER_STYLE_RANDOM) {
         screensaver.style = pick_random_style();
     }
@@ -154,7 +154,9 @@ void screensaver_update_state(menu_t *menu) {
 
     if (screensaver.active && screensaver.style == SCREENSAVER_STYLE_ATTRACT && menu_is_tab(menu->mode)) {
         if (menu->actions.enter) {
-            screensaver_attract_open(menu);
+            if (!screensaver_attract_open(menu)) {
+                return;
+            }
         } else if (menu->actions.go_left || menu->actions.go_right) {
             screensaver_attract_next();
             return;

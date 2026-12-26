@@ -1,0 +1,15 @@
+# Twelve games that show what this console is about, as a grid of covers.
+#SC64_VIEW=GRID
+
+#SC64_GAME=NSME Super Mario 64
+#SC64_GAME=NZLP,CZLJ The Legend of Zelda: Ocarina of Time
+#SC64_GAME=NKTE Mario Kart 64
+#SC64_GAME=NGEE GoldenEye 007
+#SC64_GAME=NALE Super Smash Bros.
+#SC64_GAME=NBKE Banjo-Kazooie
+#SC64_GAME=NFXE Star Fox 64
+#SC64_GAME=NWRE Wave Race 64: Kawasaki Jet Ski
+#SC64_GAME=CFZE,NFZP F-Zero X
+#SC64_GAME=NMQE Paper Mario
+#SC64_GAME=NPDE Perfect Dark
+#SC64_GAME=NZSE The Legend of Zelda: Majora's Mask
