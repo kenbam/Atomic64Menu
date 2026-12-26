@@ -32,6 +32,8 @@ enum Step {
     Draw(bool),
     Pak(usize, String),
     PakFail(u32),
+    CardDead(u32),
+    CardOut(bool),
     Quit,
 }
 
@@ -59,6 +61,8 @@ pub struct Rig {
     menu_back: bool,
     spike_us: u64,
     fail_every: u64,
+    dead_from: u64,
+    dead_count: u64,
     ops: u64,
     profiling: bool,
     exceptions: u32,
@@ -155,6 +159,15 @@ fn parse(text: &str) -> Vec<Step> {
             Some("pak") => out.push(Step::Pak(num(1, 1) as usize - 1, t[2..].join(" "))),
             // pakfail N: every Nth pak command has a transfer error, 0 for none
             Some("pakfail") => out.push(Step::PakFail(num(1, 0))),
+            // card dead [N]: every command to the card fails, for N fields or until card ok
+            // card out, card in: the slot. After card in it has to be initialized, as on the SC64
+            Some("card") => out.push(match t[1] {
+                "dead" => Step::CardDead(num(2, u32::MAX)),
+                "ok" => Step::CardDead(0),
+                "out" => Step::CardOut(true),
+                "in" => Step::CardOut(false),
+                other => panic!("unknown card command {other}"),
+            }),
             Some("quit") => out.push(Step::Quit),
             Some(other) => panic!("unknown rig command {other}"),
         }
@@ -206,6 +219,8 @@ impl Rig {
             menu_back: false,
             spike_us: env_u64("RIG_SD_SPIKE_US", 100000),
             fail_every: env_u64("RIG_SD_FAIL_EVERY", 0),
+            dead_from: env_u64("RIG_SD_DEAD_FROM", 0),
+            dead_count: env_u64("RIG_SD_DEAD_COUNT", u64::MAX),
             ops: 0,
             profiling: env_u64("RIG_PROFILE", 0) != 0,
             exceptions: 0,
@@ -365,6 +380,7 @@ pub fn vi_field(device: &mut device::Device) {
     let mut guard = RIG.lock().unwrap();
     let Some(rig) = guard.as_mut() else { return };
     rig.clock = device.cpu.clock_rate;
+    SLOT.lock().unwrap().field += 1;
     if rig.fuzz_left > 0 {
         rig.fuzz_left -= 1;
         if rig.fuzz_left % 5 == 0 {
@@ -399,6 +415,17 @@ pub fn vi_field(device: &mut device::Device) {
             Step::Mark(name) => rig.finish_segment(now, name),
             Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
             Step::PakFail(every) => PAKS.lock().unwrap().fail_every = every,
+            Step::CardDead(fields) => {
+                let mut slot = SLOT.lock().unwrap();
+                slot.dead_until = slot.field.saturating_add(fields as u64);
+                note_card(rig, now, &format!("dead for {fields} fields"));
+            }
+            Step::CardOut(out) => {
+                let mut slot = SLOT.lock().unwrap();
+                slot.inserted = !out;
+                slot.initialized &= !out;
+                note_card(rig, now, if out { "out" } else { "in" });
+            }
             Step::Fuzz(seed, n, mask) => {
                 rig.fuzz = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
                 rig.fuzz_left = n;
@@ -427,6 +454,11 @@ pub fn vi_field(device: &mut device::Device) {
             Step::Draw(on) => unsafe { rig_skip_draw = !on as i32 },
             Step::Reset(menu) => {
                 rig.menu_back = menu;
+                if menu {
+                    // The bootloader reads the menu from the card.
+                    let mut slot = SLOT.lock().unwrap();
+                    slot.initialized = slot.inserted;
+                }
                 device::events::create_event(device, device::events::EVENT_TYPE_NMI, rig.clock / 2);
                 device.cpu.cop0.regs[device::cop0::COP0_CAUSE_REG] |= device::cop0::COP0_CAUSE_IP4;
             }
@@ -486,9 +518,10 @@ pub fn note(text: &str) {
 }
 
 /// Returns (cycles the command stays busy, whether it fails).
-pub fn sd_op(write: bool, sectors: u64) -> (u64, bool) {
+/// Returns how long a command takes, and its error, 0 for none.
+pub fn sd_op(write: bool, sectors: u64) -> (u64, u32) {
     let mut guard = RIG.lock().unwrap();
-    let Some(rig) = guard.as_mut() else { return (0, false) };
+    let Some(rig) = guard.as_mut() else { return (0, 0) };
     rig.ops += 1;
     let (base, per) = if write { (rig.write_us, rig.write_sector_ns) } else { (rig.read_us, rig.read_sector_ns) };
     let mut us = base + sectors * per / 1000;
@@ -504,7 +537,17 @@ pub fn sd_op(write: bool, sectors: u64) -> (u64, bool) {
         rig.seg.sd_read_sectors += sectors;
     }
     rig.seg.sd_cycles += cycles;
-    (cycles, rig.fail_every != 0 && rig.ops % rig.fail_every == 0)
+    let slot = SLOT.lock().unwrap();
+    let dead = slot.field < slot.dead_until
+        || (rig.dead_from != 0 && rig.ops >= rig.dead_from && rig.ops - rig.dead_from < rig.dead_count);
+    let error = if !slot.initialized {
+        0x02000002
+    } else if dead || (rig.fail_every != 0 && rig.ops % rig.fail_every == 0) {
+        if write { 0x02000017 } else { 0x02000014 }
+    } else {
+        0
+    };
+    (cycles, error)
 }
 
 pub fn audio(samples: &[i16]) {
@@ -563,6 +606,44 @@ pub fn audio_start(now: u64, freq: u64) {
             audio_gap(now, now - t, freq);
         }
     }
+}
+
+/// The slot of the card. Error codes are those of the SC64 firmware.
+struct Slot {
+    inserted: bool,
+    initialized: bool,
+    field: u64,
+    dead_until: u64,
+}
+
+static SLOT: LazyLock<Mutex<Slot>> = LazyLock::new(|| {
+    let inserted = env_u64("RIG_CARD_OUT", 0) == 0;
+    // The bootloader read the menu from the card.
+    Mutex::new(Slot { inserted, initialized: inserted, field: 0, dead_until: 0 })
+});
+
+fn note_card(rig: &mut Rig, now: u64, text: &str) {
+    let t = rig.ms(now);
+    let _ = writeln!(rig.log, "SLOT {t:.1} {text}, command {}", rig.ops);
+}
+
+/// Initialize the card or let go of it. Returns an error of the firmware, 0 for none.
+pub fn card_init(on: bool) -> u32 {
+    let mut slot = SLOT.lock().unwrap();
+    slot.initialized = on && slot.inserted && slot.field >= slot.dead_until;
+    if !on || slot.initialized {
+        0
+    } else if slot.inserted {
+        0x0200001B
+    } else {
+        0x02000001
+    }
+}
+
+/// Bits: inserted, initialized, SDHC
+pub fn card_status() -> u32 {
+    let slot = SLOT.lock().unwrap();
+    4 | ((slot.initialized as u32) << 1) | slot.inserted as u32
 }
 
 /// SD card image that is never modified: written sectors stay in memory.

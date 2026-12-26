@@ -406,7 +406,11 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
     if (t->is_selected) {
         int detail_width = t->detail[0] ? look_text_width(&detail, t->detail) + 14 : 0;
         int note_width = t->note[0] ? look_text_width(&name, t->note) + 10 : 0;
-        int width = MIN(568, look_text_width(&name, t->name) + note_width + detail_width + 18);
+        int name_width = look_text_width(&name, t->name);
+        if (name_width + note_width + detail_width + 18 > 568) {
+            note_width = MIN(note_width, MAX(190, 550 - name_width - detail_width));
+        }
+        int width = MIN(568, name_width + note_width + detail_width + 18);
         int x = MAX(32, MIN(middle - (width / 2), 602 - width));
         look_rect((area_t) { x, y1 + 1, x + width, y1 + 18 }, yellow);
         int used = look_text(&name, STL_DARK, x + 8, y1 + 15, width - 16 - detail_width - note_width, t->name);

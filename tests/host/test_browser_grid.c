@@ -40,6 +40,7 @@ typedef void (*list_get_row_t)(void *arg, int index, list_row_t *row);
 typedef struct { uint64_t check_code; char game_code[4]; char title[21]; } rom_quick_info_t;
 typedef enum { ROM_OK, ROM_ERR_LOAD_IO } rom_err_t;
 typedef enum { IMAGE_BOXART_FRONT } file_image_type_t;
+typedef struct { int step; } boxart_search_t;
 typedef struct { int r, g, b, a; } color_t;
 typedef struct { int style_id, width, height, align, valign, wrap; } rdpq_textparms_t;
 typedef struct { float scale_x, scale_y; } rdpq_blitparms_t;
@@ -79,10 +80,13 @@ static bool is_expanded, pack_missing, pack_unreadable, try_later;
 static bool card_fails, file_exists_now;
 static int reads, looks, image_loads, folder_games;
 static uint32_t ticks;
+static uint64_t now_us;
+static int steps_in_frame;
 static int surfaces;             // That there is memory for
 static void *written_by_dma;
 static component_boxart_t *next_image;
 
+static uint64_t get_ticks_us(void) { return now_us; }
 bool is_memory_expanded(void) { return is_expanded; }
 
 static surface_t fake_alloc(tex_format_t format, uint16_t width, uint16_t height) {
@@ -111,9 +115,20 @@ static component_boxart_t *load_image(void) {
     return image;
 }
 
-static component_boxart_t *ui_components_boxart_init(const char *prefix, uint64_t check_code, const char *code, const char *title, file_image_type_t type) {
-    return load_image();
+static void ui_components_boxart_search_start(boxart_search_t *search, uint64_t check_code, const char *code, const char *title, file_image_type_t type) {
+    *search = (boxart_search_t) { .step = 1 };
 }
+
+/** In four steps, each as slow as a large folder on a real card. */
+static bool ui_components_boxart_search_continue(boxart_search_t *search, const char *prefix, component_boxart_t **image) {
+    assert(search->step >= 1 && search->step <= 4);
+    assert(steps_in_frame++ == 0);
+    now_us += 5000;
+    *image = search->step == 4 ? load_image() : NULL;
+    return search->step++ < 4;
+}
+
+static void ui_components_boxart_search_cancel(boxart_search_t *search) { search->step = 0; }
 
 static component_boxart_t *ui_components_boxart_init_file(const char *prefix, const char *path, int places) {
     assert(places && (places & (places - 1)) == 0);     // Only one for each frame
@@ -189,6 +204,7 @@ static int run(int seconds) {
     int busy = 0;
     for (int i = 0; i < seconds * 60; i++) {
         ticks += i & 1;
+        steps_in_frame = 0;
         busy += browser_grid_prepare(&menu, &list, false);
     }
     return busy;
@@ -214,15 +230,15 @@ int main(void) {
     // A game that is no longer on the card is looked for once.
     start("a.z64");
     pack_missing = true;
-    assert(run(10) == 1 && reads == 1 && looks == 0);
+    assert(run(10) == 2 && reads == 1 && looks == 0);
     start("a.z64");
     pack_missing = gone = true;
-    assert(run(10) == 1 && reads == 0);
+    assert(run(10) == 2 && reads == 0);
 
     // The same without its image
     start("a.z64");
     pack_missing = file_exists_now = true;
-    assert(run(10) == 1 && reads == 1 && looks == 1);
+    assert(run(10) == 5 && reads == 1 && looks == 1);
 
     // The card can't be read for a while.
     start("a.z64");
@@ -249,7 +265,7 @@ int main(void) {
     start("a.z64");
     pack_unreadable = file_exists_now = true;
     next_image = make_image(false);
-    assert(run(10) == 1 && image_loads == 1);
+    assert(run(10) == 5 && image_loads == 1);
 
     // Four places for the image of an emulated game, one per frame
     start("a.nes");

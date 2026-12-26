@@ -9,6 +9,7 @@
 #include <libdragon.h>
 
 #include "../save_history.h"
+#include "../pad.h"
 #include "../screensaver.h"
 #include "../sound.h"
 #include "../time_text.h"
@@ -176,5 +177,6 @@ void view_older_saves_display (menu_t *menu, surface_t *display) {
     if (running) {
         running = false;
         run(menu);
+        pad_forget();
     }
 }

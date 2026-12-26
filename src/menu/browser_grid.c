@@ -52,6 +52,7 @@
 #define OTHER_BYTES_4MB (120 * 1024)
 #define PAGE_BYTES      (400 * 1024)    // What another screen needs
 #define ROM_HEADER_SIZE_MIN (64)
+#define SEARCH_US       (3000)          // Per frame, for the image of a game
 #define RETRY_TICKS     (30)            // After a read error
 
 /** The cover of a game, or some covers of a folder. It stays when another list is shown, for the way back. */
@@ -68,10 +69,17 @@ typedef struct {
     surface_t *unfinished;              /**< Becomes `cover` when all are in it, because the menu doesn't draw the same surface twice */
     bool failed;                        /**< The card could not be read */
     uint32_t tried_at;
+    bool is_searching;                  /**< See image_search */
     uint8_t places;                     /**< Where to look for the image of an emulated game, see BOXART_PLACES */
 } slot_t;
 
 static slot_t slots[SLOTS];
+
+/** For the image of a game that the pack doesn't have. One game at a time. */
+static struct {
+    uint64_t key;                       // 0 if there is none
+    boxart_search_t state;
+} image_search;
 static uint32_t frame = 0;
 static component_rect_t selected_area;  // Of the cover, where it was drawn last
 
@@ -198,6 +206,8 @@ void browser_grid_leave(const browser_grid_list_t *list) {
 }
 
 void browser_grid_clear(void) {
+    ui_components_boxart_search_cancel(&image_search.state);
+    image_search.key = 0;
     for (int i = 0; i < SLOTS; i++) {
         slot_free(&slots[i]);
     }
@@ -221,8 +231,8 @@ static bool read_header(slot_t *slot, const char *path, rom_quick_info_t *info) 
     return false;
 }
 
-/** Find the image of a game that the pack doesn't have. The library knows what is in the header of the ROM. */
-static void find_boxart(menu_t *menu, slot_t *slot, const char *path, bool is_gone) {
+/** The library knows what is in the header of the ROM. Returns false if the game can't have an image. */
+static bool start_image_search(slot_t *slot, const char *path, bool is_gone) {
     rom_quick_info_t info = { 0 };
     int game = library_index_find(path, 0);
     if (game >= 0) {
@@ -232,11 +242,32 @@ static void find_boxart(menu_t *menu, slot_t *slot, const char *path, bool is_go
     // Homebrew has its images by title, which the library doesn't have.
     bool is_homebrew = info.game_code[1] == 'E' && info.game_code[2] == 'D';
     if ((!info.game_code[0] || is_homebrew) && (is_gone || !read_header(slot, path, &info))) {
-        return;
+        return false;
     }
-    slot->boxart = ui_components_boxart_init(menu->storage_prefix, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
-    if (!slot->boxart && ui_components_boxart_try_later()) {
-        note_failure(slot);
+    ui_components_boxart_search_cancel(&image_search.state);
+    ui_components_boxart_search_start(&image_search.state, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
+    image_search.key = slot->key;
+    return true;
+}
+
+/** Look for the image of a game that the pack doesn't have. In a large folder, a single step can take most of a frame. */
+static void continue_image_search(menu_t *menu, const browser_grid_list_t *list, int index, slot_t *slot) {
+    uint64_t start = get_ticks_us();
+    if (image_search.key != slot->key) {
+        char path[512];
+        list->get_path(list->arg, index, path, sizeof(path));
+        slot->is_searching = start_image_search(slot, path, list->is_gone && list->is_gone(list->arg, index));
+    }
+    while (slot->is_searching && get_ticks_us() - start < SEARCH_US) {
+        slot->is_searching = ui_components_boxart_search_continue(&image_search.state, menu->storage_prefix, &slot->boxart);
+        if (!slot->is_searching) {
+            image_search.key = 0;
+            if (slot->boxart) {
+                slot->failed = false;
+            } else if (ui_components_boxart_try_later()) {
+                note_failure(slot);
+            }
+        }
     }
 }
 
@@ -356,7 +387,7 @@ static void continue_folder(slot_t *slot) {
 }
 
 static bool is_unfinished(const slot_t *slot) {
-    return slot->places || (slot->is_folder && (slot->games_left > 0 || slot->next || slot->unfinished));
+    return slot->is_searching || slot->places || (slot->is_folder && (slot->games_left > 0 || slot->next || slot->unfinished));
 }
 
 /** Start to load the cover of one game or folder. */
@@ -384,9 +415,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
     } else if (!game_type_is_disk(path)) {
-        find_boxart(menu, slot, path, list->is_gone && list->is_gone(list->arg, index));
+        slot->is_searching = true;
     }
-    if (!slot->cover && !slot->boxart && cover_pack_is_unreadable()) {
+    if (!slot->cover && cover_pack_is_unreadable()) {
         note_failure(slot);
     }
 }
@@ -410,6 +441,10 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
         }
         if (goes_on && slot->is_folder) {
             continue_folder(slot);
+            return false;
+        }
+        if (goes_on && slot->is_searching) {
+            continue_image_search(menu, list, i, slot);
             return false;
         }
         if (goes_on) {
