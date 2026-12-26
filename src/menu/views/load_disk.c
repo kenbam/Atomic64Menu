@@ -163,6 +163,11 @@ static void after_game (void) {
     step = disk_match_has_set(&disk) ? STEP_FIND_SET : STEP_READY;
 }
 
+static void set_disk_path (bookkeeping_item_t *item, const char *path) {
+    path_free(item->primary_path);
+    item->primary_path = path_create(path);
+}
+
 static void find_disk (menu_t *menu) {
     if (!disk_library_poll(menu->storage_prefix, DISK_LIBRARY_WAITING_US)) {
         return;
@@ -175,13 +180,18 @@ static void find_disk (menu_t *menu) {
         return;
     }
 
-    path_free(menu->load.disk_path);
-    menu->load.disk_path = path_create(found);
+    int favorite = find_favorite(menu);
+    if (favorite >= 0) {
+        set_disk_path(&menu->bookkeeping.favorite_items[favorite], found);
+    }
     if (moved_item) {
-        path_free(moved_item->primary_path);
-        moved_item->primary_path = path_create(found);
+        set_disk_path(moved_item, found);
+    }
+    if (moved_item || favorite >= 0) {
         bookkeeping_save(&menu->bookkeeping);
     }
+    path_free(menu->load.disk_path);
+    menu->load.disk_path = path_create(found);
     disk_err_t err = disk_info_load_label(menu->load.disk_path, &disk);
     if (err != DISK_OK) {
         menu_show_error(menu, convert_disk_error_message(err));

@@ -53,8 +53,8 @@ void fonts_set_theme(int theme_id);
 /** @brief Return the number of font themes. Must match ui_components_theme_count(). */
 int fonts_theme_count(void);
 
-/** @brief All characters of the default font are as wide. */
-#define FONT_CHAR_WIDTH     (9)
+/** @brief All characters of the default font are as wide, a bit less than this. */
+#define FONT_CHAR_WIDTH     (9.2f)
 
 /** @brief Height of a line of text in pixels. */
 int fonts_get_line_height(void);

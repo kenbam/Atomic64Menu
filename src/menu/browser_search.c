@@ -104,8 +104,8 @@ static void find_results(menu_t *menu) {
     }
     for (int i = 0; i < menu->browser.entries; i++) {
         entry_t *entry = &menu->browser.list[i];
-        // The library has the other games.
-        bool skip = games > 0 && (!browser_entry_is_game(entry) || browser_entry_is_in_library(menu, entry));
+        // The library has the other games. Folders and files only show up once there is something to look for.
+        bool skip = games > 0 && (browser_entry_is_game(entry) ? browser_entry_is_in_library(menu, entry) : !query[0]);
         matches[games + i] = skip ? NAME_NO_MATCH : name_match(entry->name, query);
     }
     for (name_match_t match = NAME_MATCH_START; match > NAME_NO_MATCH; match--) {

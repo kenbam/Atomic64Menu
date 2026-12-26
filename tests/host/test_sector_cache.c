@@ -25,6 +25,9 @@ static void pi_dma_read_data (void *src, void *dst, size_t length) {
     memcpy(dst, src, length);
 }
 
+static void dma_wait (void) {
+}
+
 static bool is_memory_expanded (void) {
     return true;
 }
