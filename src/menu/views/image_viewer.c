@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "../fonts.h"
+#include "../look.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
 
@@ -87,7 +88,11 @@ static void draw (menu_t *menu, surface_t *d) {
             );
         } else if (get_ticks_ms() < hint_until_ms) {
             ui_components_box_draw(VISIBLE_AREA_X0, HINT_Y, VISIBLE_AREA_X1, HINT_Y + 28, RGBA32(0x00, 0x00, 0x00, 0xFF));
-            canvas_line(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, HINT_Y + 5, VISIBLE_AREA_WIDTH, "A: Use as background        B: Back", NULL);
+            if (look_is_active()) {
+                look_draw_keys("A: Use as background  B: Back", VISIBLE_AREA_X0, HINT_Y + 4, VISIBLE_AREA_WIDTH, false);
+            } else {
+                canvas_line(STL_DEFAULT, ALIGN_CENTER, VISIBLE_AREA_X0, HINT_Y + 5, VISIBLE_AREA_WIDTH, "A: Use as background        B: Back", NULL);
+            }
         }
     }
 
