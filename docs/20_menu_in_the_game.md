@@ -13,6 +13,12 @@ A real Controller Pak can't be checked, so don't exit while a game saves to one.
 
 This needs a SummerCart64 and an Expansion Pak.
 
+### If the panel says that the SD card was removed
+What you saved since then is only in the memory of the SummerCart64, and putting the card back doesn't change that. It is gone
+when you start another game or turn the console off. Leave the console on, connect the SummerCart64 to a computer, and run
+`sc64deployer download save game.sav`. Then turn the console off and copy the file over the save of the game on the card.
+The panel can't notice a card that is still there but can't be written. Watch the LED: it blinks for each save on the card.
+
 ### Turn it on for a game
 Not every game works with it, so it is only on for games that were tested on a console. For another game, open its page,
 press `R`, and choose `Advanced` > `Menu in the game`. If the game doesn't start or shows a wrong picture, turn it off again.

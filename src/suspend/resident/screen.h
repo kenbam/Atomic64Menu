@@ -10,7 +10,7 @@
 #include <stdbool.h>
 
 /** @brief The panel has this many lines of text, with this many letters. */
-#define SCREEN_ROWS             (5)
+#define SCREEN_ROWS             (6)
 #define SCREEN_COLUMNS          (26)
 
 /**

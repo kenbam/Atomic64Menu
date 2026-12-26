@@ -27,6 +27,14 @@ void cart_load_screen(uint32_t memory, size_t size);
  */
 bool cart_is_saving(void);
 
+/**
+ * @brief Check if saves can still get to the SD card.
+ *
+ * Without the card, the SC64 stops writing saves and reports that nothing is left to write. A card that was
+ * put back doesn't count, because the SC64 doesn't use it again until the menu starts.
+ */
+bool cart_has_sd_card(void);
+
 /** @brief Put the bootloader back in place of the game, as a reset does. */
 bool cart_select_menu(void);
 

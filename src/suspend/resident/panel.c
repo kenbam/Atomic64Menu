@@ -19,6 +19,7 @@ typedef enum {
     ROW_EXIT,
     ROW_MESSAGE_1 = 3,
     ROW_MESSAGE_2,
+    ROW_MESSAGE_3,
 } row_t;
 
 /** @brief TV type of the console, written by the menu. The game may have been started with another one. */
@@ -30,17 +31,20 @@ static void draw_rows (row_t selected) {
     screen_draw_text(ROW_EXIT, (selected == ROW_EXIT) ? "> EXIT TO MENU" : "  EXIT TO MENU");
 }
 
-static void draw_message (const char *line_1, const char *line_2) {
+static void draw_message (const char *line_1, const char *line_2, const char *line_3) {
     screen_draw_text(ROW_MESSAGE_1, line_1);
     screen_draw_text(ROW_MESSAGE_2, line_2);
+    screen_draw_text(ROW_MESSAGE_3, line_3);
 }
 
 /** Only returns if the game has to stay. */
 static void try_to_exit (void) {
     if (cart_is_saving()) {
-        draw_message("THE GAME IS STILL SAVING.", "CONTINUE AND WAIT A BIT.");
+        draw_message("THE GAME IS STILL SAVING.", "CONTINUE AND WAIT A BIT.", "");
+    } else if (!cart_has_sd_card()) {
+        draw_message("THE SD CARD WAS REMOVED.", "NEW SAVES ARE NOT ON IT.", "KEEP POWER ON. SEE GUIDE.");
     } else if (!cart_select_menu()) {
-        draw_message("THE CART DID NOT ANSWER.", "CONTINUE AND TRY AGAIN.");
+        draw_message("THE CART DID NOT ANSWER.", "CONTINUE AND TRY AGAIN.", "");
     } else {
         menu_start(config);
     }
@@ -51,7 +55,7 @@ static void run (void) {
     uint32_t held = BUTTON_ANY;
     draw_rows(selected);
     // Only the save on the cartridge can be asked for
-    draw_message("DO NOT EXIT WHILE THE GAME", "SAVES TO A CONTROLLER PAK.");
+    draw_message("DO NOT EXIT WHILE THE GAME", "SAVES TO A CONTROLLER PAK.", "");
 
     while (true) {
         wait_ms(POLL_MS);

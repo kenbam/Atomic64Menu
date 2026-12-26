@@ -15,6 +15,9 @@
 #define SC64_STATUS_BUSY        (1U << 31)
 #define SC64_COMMAND_CONFIG_SET         'C'
 #define SC64_COMMAND_WRITEBACK_PENDING  'w'
+#define SC64_COMMAND_SD_CARD            'i'
+#define SD_CARD_GET_STATUS      (2)
+#define SD_CARD_READY           (0x3)       // Inserted and initialized
 
 #define COMMAND_TIMEOUT_MS      (1000)
 #define SWITCH_OFF_TRIES        (5)
@@ -107,6 +110,10 @@ bool cart_is_saving (void) {
         }
     }
     return false;
+}
+
+bool cart_has_sd_card (void) {
+    return sc64_command(SC64_COMMAND_SD_CARD, 0, SD_CARD_GET_STATUS) && ((cart_read(SC64_REG_DATA_1) & SD_CARD_READY) == SD_CARD_READY);
 }
 
 bool cart_select_menu (void) {
