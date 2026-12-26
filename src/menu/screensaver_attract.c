@@ -33,7 +33,7 @@
 #define CLIP_OPEN           (4.6f)      /**< It starts to play 1.2 seconds later */
 #define TEXT_START          (0.6f)
 #define TEXT_SECONDS        (0.6f)      /**< Until all of the text can be seen */
-#define TEXT_WIDTH          (540)
+#define TEXT_WIDTH          (VISIBLE_AREA_WIDTH)
 #define TEXT_HEIGHT         (90)
 #define TEXT_Y              (366)
 
