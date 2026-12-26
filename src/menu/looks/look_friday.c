@@ -450,6 +450,18 @@ static void rest (area_t a) {
     look_text(&type, color, x - 90, y + 26, 180, card->text[1]);
 }
 
+/** A sign on the shelf with nothing in it */
+static void empty (const char *text, const char *advice) {
+    static const type_t type = LOOK_TYPE(NAME, RED_INK, .align = ALIGN_CENTER), small = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
+    const int x = 60, w = 344, y = 128;
+    int rows = MIN(3, 1 + (look_text_width(&type, text) / (w - 64))), h = 36 + (rows * 30) + (advice[0] ? 60 : 0);
+    look_rect((area_t) { x + 24, 52, x + 26, y }, string);
+    look_rect((area_t) { x + w - 26, 52, x + w - 24, y }, string);
+    draw_board((area_t) { x, y, x + w, y + h }, paper);
+    int used = look_text_block(&type, RED_INK, x + 16, y + 18, w - 32, (rows * 30) + 8, text);
+    look_text_block(&small, STL_DARK, x + 20, y + 18 + used + 8, w - 40, 56, advice);
+}
+
 /** Comes out of the counter after a game */
 static void slip (const char *text, float out) {
     static const type_t head = LOOK_TYPE(BODY, RED_INK, .upper = true), time = LOOK_TYPE(BODY, STL_DARK), thanks = LOOK_TYPE(HAND, INK);
@@ -494,7 +506,7 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .empty = empty, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,

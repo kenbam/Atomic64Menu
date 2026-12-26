@@ -450,6 +450,25 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     return rows;
 }
 
+void look_draw_empty (const char *text) {
+    const look_t *look = look_active;
+    const char *gap = strstr(text, "\n\n");
+    char first[80];
+    snprintf(first, sizeof(first), "%.*s", gap ? (int)(gap - text) : (int)strlen(text), text);
+    const char *advice = gap ? gap + 2 : "";
+    if (look->empty) {
+        look->empty(first, advice);
+        return;
+    }
+    type_t type = look->title;
+    type.align = ALIGN_CENTER;
+    const box_t *list = &look->list;
+    int y = list->y + (list->h / 3);
+    y += look_text_block(&type, type.color, list->x + 24, y, list->w - 48, 60, first) + 10;
+    type.font = look->fact.font;
+    look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
+}
+
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg) {
     const look_t *look = look_active;
     const box_t *list = &look->list;

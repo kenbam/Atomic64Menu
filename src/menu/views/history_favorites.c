@@ -303,15 +303,13 @@ static void draw(menu_t *menu, surface_t *display) {
     };
 
     canvas_begin(display);
-    if (game_count > 0) {
-        look_begin_screen(LOOK_LIST);
-    }
+    look_begin_screen(LOOK_LIST);
     ui_components_background_draw();
     ui_components_tabs_common_draw(1 + tab);
     ui_components_layout_draw_tabbed();
 
     if (game_count == 0) {
-        ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_CENTER, "%s", empty[tab]);
+        ui_components_list_draw_empty(empty[tab]);
     }
     ui_components_list_draw(0, game_count, selected, get_row, menu);
 
