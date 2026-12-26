@@ -8,6 +8,8 @@
 #include "../disk_library.h"
 #include "../disk_match.h"
 #include "../disk_pairs.h"
+#include "../game_viewer.h"
+#include "../launch_scene.h"
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
@@ -36,6 +38,7 @@ typedef enum {
 
 static step_t step;
 static bool start_requested;
+static bool in_3d;
 static menu_mode_t back_mode;
 static bool is_favorite;
 static char problem[256];               // What is missing, empty if the disk can start
@@ -314,6 +317,30 @@ static void prepare (menu_t *menu) {
 }
 
 
+static component_rect_t get_art_area (void) {
+    if (!boxart || !boxart->image) {
+        return (component_rect_t) { 0 };
+    }
+    int x, y, width, height;
+    ui_components_boxart_get_area(boxart, &x, &y, &width, &height);
+    return (component_rect_t) { x, y, width, height };
+}
+
+static game_model_t *create_model (menu_t *menu) {
+    return game_model_create_disk(menu, &disk, disk_title, disk_description);
+}
+
+/** What is missing is said on the page, behind the viewer. */
+static void request_start (void) {
+    if (problem[0]) {
+        sound_play_effect(SFX_ERROR);
+        start_requested = false;
+        game_viewer_close();
+    } else {
+        start_requested = true;
+    }
+}
+
 static void process (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
@@ -321,11 +348,10 @@ static void process (menu_t *menu) {
     } else if (step == STEP_FIND_DISK) {
         return;
     } else if (menu->actions.enter) {
-        if (problem[0]) {
-            sound_play_effect(SFX_ERROR);
-        } else {
-            start_requested = true;
-        }
+        request_start();
+    } else if (menu->actions.look && game_model_is_enabled(menu) && step > STEP_METADATA) {
+        sound_play_effect(SFX_PICKUP);
+        game_viewer_open(create_model(menu), get_art_area());
     } else if (menu->actions.lz_context && has_other_game) {
         const char *next = disk_library_next_game(&disk, path_get(game));
         if (next) {
@@ -434,8 +460,9 @@ static void draw (menu_t *menu, surface_t *d) {
             STL_DEFAULT,
             ALIGN_RIGHT, VALIGN_TOP,
             "%s\n"
-            "R: %s\n",
+            "%sR: %s\n",
             has_other_game ? "L: Other copy of the game" : "",
+            game_model_is_enabled(menu) ? "Z: Pick up | " : "",
             is_favorite ? "Remove from favorites" : "Add to favorites"
         );
 
@@ -449,8 +476,20 @@ static void draw (menu_t *menu, surface_t *d) {
 
 static float progress_done;     // By the parts before this one. The cartridge must not move back for the disk.
 
+static void draw_pak_progress (float progress, const char *message) {
+    if (in_3d) {
+        launch_scene_draw_waiting(message);
+    } else {
+        pak_ui_progress(progress, message);
+    }
+}
+
 static void draw_progress (float progress) {
     progress = progress_done + ((1.0f - progress_done) * progress);
+    if (in_3d) {
+        launch_scene_draw_progress(progress);
+        return;
+    }
     // Loading must not wait for the screen, only the last step has to be seen.
     static uint32_t last_draw = 0;
     bool done = progress >= 1.0f;
@@ -501,6 +540,11 @@ static disk_err_t fill_slots (menu_t *menu) {
     return DISK_OK;
 }
 
+static void start_scene (menu_t *menu, float cartridge_share) {
+    game_model_t *model = game_viewer_is_open() || !game_model_is_enabled(menu) ? NULL : create_model(menu);
+    in_3d = launch_scene_start_disk(menu, model, get_art_area(), disk_title, cartridge_share);
+}
+
 static bool load_game (menu_t *menu) {
     path_free(menu->load.rom_path);
     menu->load.rom_path = path_clone(game);
@@ -510,7 +554,8 @@ static bool load_game (menu_t *menu) {
         menu_show_error(menu, "The cartridge game of this disk can't be read.\n\nCopy it to the SD card again.");
         return false;
     }
-    pak_err_t pak_err = virtual_pak_prepare_launch(menu, pak_ui_progress);
+    start_scene(menu, GAME_SHARE);
+    pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));
         return false;
@@ -561,7 +606,8 @@ static void load (menu_t *menu) {
         }
         progress_done = GAME_SHARE;
     } else {
-        pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
+        start_scene(menu, 0.0f);
+        pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, draw_pak_progress);
         if (pak_err != PAK_OK) {
             menu_show_error(menu, (char *)pak_error_text(pak_err));
             return;
@@ -589,6 +635,9 @@ static void load (menu_t *menu) {
 }
 
 static void deinit (menu_t *menu) {
+    game_viewer_close();
+    launch_scene_end();
+    in_3d = false;
     ui_components_boxart_free(boxart);
     boxart = NULL;
     set_game(NULL);
@@ -675,11 +724,22 @@ void view_load_disk_init (menu_t *menu) {
 
 void view_load_disk_display (menu_t *menu, surface_t *display) {
     prepare(menu);
+    bool shown = false;
     if (menu->next_mode == MENU_MODE_LOAD_DISK) {
-        process(menu);
+        if (game_viewer_is_open()) {
+            bool start = game_viewer_display(menu, display);
+            shown = game_viewer_is_open();
+            // It may only turn out later that something is missing.
+            if (start || (start_requested && problem[0])) {
+                request_start();
+            }
+        } else {
+            process(menu);
+        }
     }
-
-    draw(menu, display);
+    if (!shown) {
+        draw(menu, display);
+    }
 
     if (start_requested && step == STEP_READY && !problem[0] && menu->next_mode == MENU_MODE_LOAD_DISK) {
         start_requested = false;

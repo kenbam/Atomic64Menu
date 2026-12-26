@@ -12,7 +12,7 @@ Press `START` in the file list for the search, the Controller Pak, the settings,
 Press `R` for more about the selected file: its details, sorting, the random button, the folder to start in, and delete. Delete asks first.
 
 #### Pick up a game
-Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays and `B` goes back. This needs an Expansion Pak.
+Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays and `B` goes back. On the page of a 64DD disk it shows the box and the disk. This needs an Expansion Pak.
 
 ### 64DD-related
 

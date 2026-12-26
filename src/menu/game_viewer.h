@@ -1,6 +1,6 @@
 /**
  * @file game_viewer.h
- * @brief Shows the box or the cartridge of the open game on the whole screen, to turn it with the stick
+ * @brief Shows the box and the cartridge or disk of the open game on the whole screen, to turn it with the stick
  * @ingroup menu
  */
 
@@ -10,15 +10,15 @@
 #include "game_model.h"
 #include "ui_components.h"
 
-/** @brief Pick the game up from where its image is on the page. */
 #define GAME_VIEWER_CAMERA_DOWN (0.13f)
 
-void game_viewer_open (menu_t *menu, component_rect_t from);
+/** @brief Pick the game up from where its image is on the page. The viewer frees the model, which can be NULL. */
+void game_viewer_open (game_model_t *model, component_rect_t from);
 void game_viewer_close (void);
 bool game_viewer_is_open (void);
 
-/** @brief Handle the controller and draw a frame. */
-void game_viewer_display (menu_t *menu, surface_t *display);
+/** @brief Handle the controller and draw a frame. Returns true when the game is to start. */
+bool game_viewer_display (menu_t *menu, surface_t *display);
 
 /** @brief Take the model to go on with it in another scene. The viewer closes. Returns NULL if it isn't open. */
 game_model_t *game_viewer_take_model (game_model_kind_t *kind, pose_t *pose);

@@ -1,6 +1,6 @@
 /**
  * @file launch_scene.c
- * @brief A cartridge that goes into the slot while its game loads
+ * @brief A cartridge goes into the console and a disk into the 64DD below it, while the game loads
  * @ingroup menu
  *
  * Loading never waits for a frame, except for the last one.
@@ -12,6 +12,8 @@
 #include "canvas.h"
 #include "cartridge_model.h"
 #include "console_model.h"
+#include "disk_model.h"
+#include "drive_model.h"
 #include "fonts.h"
 #include "game_viewer.h"
 #include "launch_scene.h"
@@ -19,77 +21,164 @@
 #include "utils/utils.h"
 
 #define FRAME_MS        (24)        // Between two frames, for loading
+#define DISK_FRAME_MS   (36)        // The disk is drawn again in every frame
 #define ARRIVE_SECONDS  (0.36f)
-#define CAMERA_DOWN     (0.60f)
-#define CENTER_Y        (268.0f)
-#define CONSOLE_SCALE   (0.0073f)
+#define BLINK_MS        (70)        // The light of the drive
 #define HOVER           (12.0f)     // Between the cartridge and the slot, in millimeters
+#define DISK_HOVER      (DRIVE_FRONT_Z - DRIVE_SLOT_Z + 2.0f)
+#define DISK_INSIDE_Z   (DRIVE_SLOT_Z + 1.0f - (DISK_LENGTH / 2))
 #define PICTURE_WIDTH   (256)
 #define PICTURE_HEIGHT  (184)
 
-static game_model_t *model = NULL;
+/** The size of a millimeter, and how the camera looks at it. */
+typedef struct {
+    float scale;
+    float down;
+    float center_y;
+} view_t;
+
+/** A cartridge or a disk on its way. */
+typedef struct {
+    game_model_t *model;
+    game_model_kind_t start_kind;
+    pose_t start;
+    float start_yaw;
+    float start_pitch;
+    float depth;
+} item_t;
+
+static const view_t console_view = { 0.0073f, 0.60f, 268.0f };
+static const view_t drive_view = { 0.0062f, 0.52f, 254.0f };
+static const view_t both_view = { 0.0052f, 0.52f, 276.0f };
+
+static view_t view;
+static item_t cartridge;
+static item_t disk;
 static char *title = NULL;
-static game_model_kind_t start_kind;
-static pose_t start_pose;
-static float start_yaw;
-static float start_pitch;
+static float disk_start;            // The progress at which the disk goes in
 static uint64_t started;            // In milliseconds. Copying a large pak takes longer than a tick counter lasts.
 static uint64_t last_frame;
+static bool running = false;
 static bool loading;
-static float depth;
 static bool clicked;
+static rspq_block_t *disk_drawing = NULL;
+static float drawn_depth;           // Of the disk in this drawing, or -1 while it flies
 static surface_t picture;           // The cartridge over the slot. From there on it only slides.
 
+
+static void set_camera (void) {
+    scene3d_set_camera(view.down, display_get_width() / 2, view.center_y);
+}
+
+/** Take over the model of the viewer, at the same place on the screen. Its camera looks another way. */
+static bool take_from_viewer (item_t *item) {
+    item->model = game_viewer_take_model(&item->start_kind, &item->start);
+    if (!item->model) {
+        return false;
+    }
+    float x, y;
+    scene3d_project(&item->start, (vec3_t) { 0, 0, 0 }, &x, &y);
+    item->start_pitch = atan2f(item->start.rotation[2][1], item->start.rotation[1][1]) + GAME_VIEWER_CAMERA_DOWN - view.down;
+    item->start_yaw = atan2f(item->start.rotation[0][2], item->start.rotation[0][0]);
+    set_camera();
+    item->start.position = scene3d_from_screen(x, y);
+    return true;
+}
+
+/** Start flat on the screen, as the image on the page. */
+static void take_from_page (item_t *item, component_rect_t from) {
+    float width, height;
+    game_model_get_box_size(item->model, &width, &height);
+    item->start_kind = GAME_MODEL_BOX;
+    item->start = from.width > 0 ?
+        scene3d_pose(0, 0, 0, scene3d_from_screen(from.x + (from.width / 2), from.y + (from.height / 2)), from.width / (width * 240.0f)) :
+        scene3d_pose(0, 0, 0, (vec3_t) { 0, 1.6f, 0 }, 1.0f);
+    item->start_yaw = 0.0f;
+    item->start_pitch = -view.down;
+}
+
+static bool begin (const char *name) {
+    title = strdup(name);
+    started = get_ticks_ms();
+    last_frame = started - DISK_FRAME_MS;
+    loading = false;
+    clicked = false;
+    running = true;
+    return true;
+}
 
 bool launch_scene_start (menu_t *menu, component_rect_t from) {
     launch_scene_end();
     if (!game_model_is_enabled(menu) || !console_model_init(false)) {
         return false;
     }
-    model = game_viewer_take_model(&start_kind, &start_pose);
-    float x, y;
-    if (model) {
-        // The camera of the viewer looks another way. Start at the same place on the screen.
-        scene3d_project(&start_pose, (vec3_t) { 0, 0, 0 }, &x, &y);
-        start_pitch = atan2f(start_pose.rotation[2][1], start_pose.rotation[1][1]) + GAME_VIEWER_CAMERA_DOWN - CAMERA_DOWN;
-    }
-    scene3d_set_camera(CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
-    if (model) {
-        start_pose.position = scene3d_from_screen(x, y);
-    } else {
-        model = game_model_create(menu);
-        if (!model) {
+    view = console_view;
+    disk_start = 1.0f;
+    if (!take_from_viewer(&cartridge)) {
+        set_camera();
+        cartridge.model = game_model_create(menu);
+        if (!cartridge.model) {
+            launch_scene_end();
             return false;
         }
-        float width, height;
-        game_model_get_box_size(model, &width, &height);
-        start_kind = GAME_MODEL_BOX;
-        start_pose = from.width > 0 ?
-            scene3d_pose(0, 0, 0, scene3d_from_screen(from.x + (from.width / 2), from.y + (from.height / 2)), from.width / (width * 240.0f)) :
-            scene3d_pose(0, 0, 0, (vec3_t) { 0, 1.6f, 0 }, 1.0f);
-        start_pitch = -CAMERA_DOWN;     // Flat on the screen, as on the page
+        take_from_page(&cartridge, from);
     }
-    game_model_load_images(model);
-    start_yaw = atan2f(start_pose.rotation[0][2], start_pose.rotation[0][0]);
+    game_model_load_images(cartridge.model);
     const char *name = menu->load.rom_info.metadata.name;
-    title = strdup(name[0] ? name : path_last_get(menu->load.rom_path));
-    started = get_ticks_ms();
-    last_frame = started - FRAME_MS;
-    loading = false;
-    depth = 0.0f;
-    clicked = false;
-    return true;
+    return begin(name[0] ? name : path_last_get(menu->load.rom_path));
+}
+
+bool launch_scene_start_disk (menu_t *menu, game_model_t *model, component_rect_t from, const char *name, float cartridge_share) {
+    launch_scene_end();
+    disk.model = model;
+    if (!game_model_is_enabled(menu) || !console_model_init(true) || !drive_model_init()) {
+        launch_scene_end();
+        return false;
+    }
+    bool has_cartridge = cartridge_share > 0.0f;
+    view = has_cartridge ? both_view : drive_view;
+    disk_start = cartridge_share;
+    if (model || !take_from_viewer(&disk)) {
+        set_camera();
+        if (!model) {
+            launch_scene_end();
+            return false;
+        }
+        take_from_page(&disk, from);
+    }
+    if (has_cartridge) {
+        cartridge.model = game_model_create(menu);
+        if (!cartridge.model) {
+            launch_scene_end();
+            return false;
+        }
+        // It comes from above, as it is
+        cartridge.start_kind = GAME_MODEL_CARTRIDGE;
+        cartridge.start = scene3d_pose(0, 0, 0, (vec3_t) { 0, 2.0f, 0 }, view.scale / CARTRIDGE_SCALE);
+        cartridge.start_yaw = cartridge.start_pitch = 0.0f;
+        game_model_load_images(cartridge.model);
+    }
+    game_model_load_images(disk.model);
+    return begin(name);
 }
 
 void launch_scene_end (void) {
-    if (model) {
+    if (running) {
         canvas_forget();    // It drew several frames without the canvas
     }
-    game_model_free(model);
-    model = NULL;
+    running = false;
+    if (disk_drawing) {
+        rspq_wait();
+        rspq_block_free(disk_drawing);
+        disk_drawing = NULL;
+    }
+    game_model_free(cartridge.model);
+    game_model_free(disk.model);
+    cartridge = disk = (item_t) { 0 };
     free(title);
     title = NULL;
     console_model_free();
+    drive_model_free();
     if (picture.buffer) {
         rspq_wait();
         surface_free(&picture);
@@ -104,9 +193,13 @@ static void draw_percent (const pose_t *console, float progress) {
         FNT_DEFAULT, x - 40, y - 12, "%d%%", (int)(progress * 100.0f));
 }
 
-static vec3_t get_place (float in) {
-    float height = CONSOLE_SLOT_Y + HOVER - (in * (HOVER + CONSOLE_SLOT_DEPTH));
-    return (vec3_t) { 0, (height + (CARTRIDGE_HEIGHT / 2)) * CONSOLE_SCALE, CONSOLE_SLOT_Z * CONSOLE_SCALE };
+static vec3_t get_cartridge_place (float in) {
+    float height = (disk.model ? DRIVE_HEIGHT : 0.0f) + CONSOLE_SLOT_Y + HOVER - (in * (HOVER + CONSOLE_SLOT_DEPTH));
+    return (vec3_t) { 0, (height + (CARTRIDGE_HEIGHT / 2)) * view.scale, CONSOLE_SLOT_Z * view.scale };
+}
+
+static vec3_t get_disk_place (float in) {
+    return (vec3_t) { 0, DRIVE_SLOT_Y * view.scale, (DISK_INSIDE_Z + ((1.0f - in) * (DISK_LENGTH + DISK_HOVER))) * view.scale };
 }
 
 static void make_picture (void) {
@@ -114,89 +207,153 @@ static void make_picture (void) {
     if (!picture.buffer) {
         return;
     }
-    pose_t pose = scene3d_pose(0, 0, 0, get_place(0.5f), CONSOLE_SCALE / CARTRIDGE_SCALE);
+    pose_t pose = scene3d_pose(0, 0, 0, get_cartridge_place(0.5f), view.scale / CARTRIDGE_SCALE);
     float x, y;
-    scene3d_set_camera(CAMERA_DOWN, 0, 0);
+    scene3d_set_camera(view.down, 0, 0);
     scene3d_project(&pose, (vec3_t) { 0, 0, 0 }, &x, &y);
-    scene3d_set_camera(CAMERA_DOWN, PICTURE_WIDTH / 2, (PICTURE_HEIGHT / 2) - y);
+    scene3d_set_camera(view.down, PICTURE_WIDTH / 2, (PICTURE_HEIGHT / 2) - y);
     rdpq_attach(&picture, NULL);
     // Without alpha, so that only the cartridge is copied
     rdpq_clear(RGBA32(0, 0, 0, 0));
-    game_model_draw(model, GAME_MODEL_CARTRIDGE, &pose);
+    game_model_draw(cartridge.model, GAME_MODEL_CARTRIDGE, &pose);
     rdpq_detach();
 }
 
-static void draw (surface_t *display, float progress, const char *message, bool last) {
-    float arrived = last ? 1.0f : fminf(1.0f, (get_ticks_ms() - started) / (ARRIVE_SECONDS * 1000.0f));
-    float t = arrived * arrived * (3.0f - (2.0f * arrived));
-    const float cartridge_scale = CONSOLE_SCALE / CARTRIDGE_SCALE;
-    float scale = start_pose.scale + ((cartridge_scale - start_pose.scale) * t);
-    vec3_t slot = get_place(depth);
-    vec3_t from = start_pose.position;
+/** Between where it started and its slot. The box turns once on the way and has changed when its front comes back. */
+static pose_t get_pose (const item_t *item, vec3_t slot, float end_pitch, float end_scale, float arrived, float t) {
+    vec3_t from = item->start.position;
     vec3_t position = {
         from.x + ((slot.x - from.x) * t),
         from.y + ((slot.y - from.y) * t) + (0.25f * sinf(arrived * (float)M_PI)),
         from.z + ((slot.z - from.z) * t),
     };
-    // The box turns once on the way and is a cartridge when its front comes back.
-    bool changing = start_kind == GAME_MODEL_BOX;
-    float yaw = (start_yaw * (1.0f - t)) + (changing ? 2.0f * (float)M_PI * t : 0.0f);
-    pose_t pose = scene3d_pose(yaw, start_pitch * (1.0f - t), 0, position, scale);
-    pose_t console = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, CONSOLE_SCALE);
-    float in = fmaxf(0.0f, ((depth * (HOVER + CONSOLE_SLOT_DEPTH)) - HOVER) / CONSOLE_SLOT_DEPTH);
+    bool changing = item->start_kind == GAME_MODEL_BOX;
+    float yaw = (item->start_yaw * (1.0f - t)) + (changing ? 2.0f * (float)M_PI * t : 0.0f);
+    return scene3d_pose(yaw, (item->start_pitch * (1.0f - t)) + (end_pitch * t), 0, position, item->start.scale + ((end_scale - item->start.scale) * t));
+}
 
-    game_model_prepare(model);
-    if (t >= 1.0f && !picture.buffer) {
-        make_picture();
+static void draw_arriving (const item_t *item, const pose_t *pose, float t) {
+    bool is_box = item->start_kind == GAME_MODEL_BOX && t < 0.5f;
+    game_model_draw(item->model, is_box ? GAME_MODEL_BOX : game_model_get_content(item->model), pose);
+}
+
+static void draw_cartridge (const pose_t *pose) {
+    if (picture.buffer) {
+        float x, y;
+        scene3d_project(pose, (vec3_t) { 0, 0, 0 }, &x, &y);
+        rdpq_set_mode_copy(true);
+        rdpq_tex_blit(&picture, (int)x - (PICTURE_WIDTH / 2), (int)(y + 0.5f) - (PICTURE_HEIGHT / 2), NULL);
+    } else {
+        game_model_draw(cartridge.model, GAME_MODEL_CARTRIDGE, pose);
+    }
+}
+
+static void free_block (void *block) {
+    rspq_block_free(block);
+}
+
+/** Written to its own memory. In the queue, the CPU would wait until the console before it is drawn. */
+static void record_disk (const pose_t *pose, float t) {
+    float depth = t < 1.0f ? -1.0f : disk.depth;
+    if (disk_drawing && depth >= 0.0f && fabsf(depth - drawn_depth) < 0.001f) {
+        return;
+    }
+    if (disk_drawing) {
+        rspq_call_deferred(free_block, disk_drawing);
+    }
+    drawn_depth = depth;
+    set_camera();
+    rspq_block_begin();
+    draw_arriving(&disk, pose, t);
+    disk_drawing = rspq_block_end();
+}
+
+static void draw (surface_t *display, float progress, const char *message, bool last) {
+    float arrived = last ? 1.0f : fminf(1.0f, (get_ticks_ms() - started) / (ARRIVE_SECONDS * 1000.0f));
+    float t = arrived * arrived * (3.0f - (2.0f * arrived));
+    set_camera();
+    pose_t console = scene3d_pose(0, 0, 0, (vec3_t) { 0, disk.model ? DRIVE_HEIGHT * view.scale : 0.0f, 0 }, view.scale);
+    pose_t drive = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, view.scale);
+    pose_t cartridge_pose = { 0 }, disk_pose = { 0 };
+    if (disk.model) {
+        disk_pose = get_pose(&disk, get_disk_place(disk.depth), -(float)M_PI / 2, view.scale / DISK_SCALE, arrived, t);
+        game_model_prepare(disk.model);
+    }
+    if (cartridge.model) {
+        cartridge_pose = get_pose(&cartridge, get_cartridge_place(cartridge.depth), 0, view.scale / CARTRIDGE_SCALE, arrived, t);
+        game_model_prepare(cartridge.model);
+        if (t >= 1.0f && !picture.buffer) {
+            make_picture();
+        }
+    }
+    if (disk.model) {
+        record_disk(&disk_pose, t);
     }
     rdpq_attach(display, NULL);
-    color_t c = game_model_get_color(model);
+    color_t c = game_model_get_color(disk.model ? disk.model : cartridge.model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
-    scene3d_set_camera(CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
+    set_camera();
     scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f));
     #undef SHADE
 
+    if (disk.model) {
+        drive_model_draw_behind(&drive);
+        if (t >= 1.0f) {
+            rspq_block_run(disk_drawing);
+        }
+        bool reading = loading && progress > disk_start;
+        drive_model_draw_front(&drive, last || (reading && ((get_ticks_ms() - started) / BLINK_MS) % 2 == 0));
+    }
+    float in = fmaxf(0.0f, ((cartridge.depth * (HOVER + CONSOLE_SLOT_DEPTH)) - HOVER) / CONSOLE_SLOT_DEPTH);
     console_model_draw_behind(&console, fminf(1.0f, in * 3.0f));
-    if (t >= 1.0f && picture.buffer) {
-        float x, y;
-        scene3d_project(&pose, (vec3_t) { 0, 0, 0 }, &x, &y);
-        rdpq_set_mode_copy(true);
-        rdpq_tex_blit(&picture, (int)x - (PICTURE_WIDTH / 2), (int)(y + 0.5f) - (PICTURE_HEIGHT / 2), NULL);
-    } else if (t >= 1.0f) {
-        game_model_draw(model, GAME_MODEL_CARTRIDGE, &pose);
+    if (cartridge.model && t >= 1.0f) {
+        draw_cartridge(&cartridge_pose);
     }
-    // Once the cartridge is in, the power goes on
+    // Once everything is in, the power goes on
     console_model_draw_front(&console, last);
-    if (t < 1.0f) {
-        game_model_draw(model, changing && t < 0.5f ? GAME_MODEL_BOX : GAME_MODEL_CARTRIDGE, &pose);
+    if (cartridge.model && t < 1.0f) {
+        draw_arriving(&cartridge, &cartridge_pose, t);
     }
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM, "%s\n%s", title ? title : "", message ? message : "");
+    if (disk.model && t < 1.0f) {
+        rspq_block_run(disk_drawing);
+    }
+    if (disk.model) {
+        // The disk is where the name of a cartridge game would be.
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "%s\n%s", title ? title : "", message ? message : "");
+    } else {
+        ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_BOTTOM, "%s\n%s", title ? title : "", message ? message : "");
+    }
     draw_percent(&console, progress);
     rdpq_detach_show();
 }
 
-static void draw_when_due (float progress, float target, const char *message, bool last) {
+static void draw_when_due (float progress, const char *message, bool last) {
     float ms = get_ticks_ms() - last_frame;
-    if (!model || (!last && ms < FRAME_MS)) {
+    if (!running || (!last && ms < (disk.model ? DISK_FRAME_MS : FRAME_MS))) {
         return;
     }
     surface_t *display = last ? display_get() : display_try_get();
     if (!display) {
         return;
     }
-    depth = last ? target : depth + ((target - depth) * (1.0f - expf(-ms / 60.0f)));
+    // The cartridge follows the progress first, then the disk. A disk that is still on its way waits.
+    float follow = last ? 1.0f : 1.0f - expf(-ms / 60.0f);
+    bool here = last || get_ticks_ms() - started >= ARRIVE_SECONDS * 1000.0f;
+    float disk_target = here && progress > disk_start ? (progress - disk_start) / (1.0f - disk_start) : 0.0f;
+    cartridge.depth += ((disk_start > 0.0f ? fminf(1.0f, progress / disk_start) : 0.0f) - cartridge.depth) * follow;
+    disk.depth += (disk_target - disk.depth) * follow;
     draw(display, progress, message, last);
     // Counted from the end, so that most of the time is left for loading
     last_frame = get_ticks_ms();
 }
 
 void launch_scene_draw_waiting (const char *message) {
-    draw_when_due(0.0f, 0.0f, message, false);
+    draw_when_due(0.0f, message, false);
 }
 
 void launch_scene_draw_progress (float progress) {
     bool last = progress >= 1.0f;
-    if (model && !loading) {
+    if (running && !loading) {
         // Nothing mixes the music while the game loads.
         loading = true;
         sound_music_fade_out();
@@ -206,5 +363,5 @@ void launch_scene_draw_progress (float progress) {
         clicked = true;
         sound_play_effect(SFX_INSERT);
     }
-    draw_when_due(progress, progress, NULL, last);
+    draw_when_due(progress, NULL, last);
 }
