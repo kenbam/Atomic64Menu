@@ -4,6 +4,7 @@
 
 static void free_strings (settings_t *settings) {
     free(settings->default_directory);
+    free(settings->emulator_game);
     free(settings->bgm_file);
     free(settings->background_file);
     free(settings->screensaver_logo_file);
@@ -28,10 +29,11 @@ int main (void) {
 
     // 5 minutes doesn't fit in 8 bits. Loading twice doesn't leak the strings.
     settings.first_run = false;
+    settings_set_string(&settings.emulator_game, "sd:/NES/Game.nes");
     settings.screensaver_wait_seconds = 300;
     settings_save(&settings);
     settings_load(&settings);
-    CHECK(settings.screensaver_wait_seconds == 300);
+    CHECK(settings.screensaver_wait_seconds == 300 && strcmp(settings.emulator_game, "sd:/NES/Game.nes") == 0);
 
     // The number of players stays after a reset, and not after the power was off.
     settings.tonight_players = 3;
@@ -95,7 +97,9 @@ int main (void) {
     CHECK(!settings.first_run && settings.screensaver_wait_seconds == 300);
 
     // The defaults count at once, and a later save doesn't bring the old values back.
+    settings.use_saves_folder = false;
     settings_reset(&settings);
+    CHECK(!settings.use_saves_folder);
     CHECK(settings.screensaver_wait_seconds == 30 && strcmp(settings.default_directory, "/") == 0);
     settings_save(&settings);
     settings_load(&settings);

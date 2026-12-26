@@ -29,22 +29,28 @@ static menu_mode_t get_tab (const settings_t *settings) {
     return tab == MENU_MODE_DISCOVER && library_index_count() == 0 && !library_index_is_loading() ? MENU_MODE_BROWSER : tab;
 }
 
+static void select_game (menu_t *menu, const char *path) {
+    if (file_exists((char *)path)) {
+        view_history_select(path);
+        path_free(menu->browser.select_file);
+        menu->browser.select_file = path_create(path);
+    }
+}
+
 /** Discover needs nothing, the last game is always its first one. */
 static void select_last_game (menu_t *menu) {
     const bookkeeping_item_t *last = &menu->bookkeeping.history_items[0];
-    if (last->bookkeeping_type == BOOKKEEPING_TYPE_EMPTY || !path_has_value(last->primary_path)
-        || !file_exists(path_get(last->primary_path))) {
-        return;
+    if (menu->settings.emulator_game[0] != '\0') {
+        select_game(menu, menu->settings.emulator_game);
+        settings_set_string(&menu->settings.emulator_game, "");
+        settings_save(&menu->settings);
+    } else if (menu->after_game && last->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(last->primary_path)) {
+        select_game(menu, path_get(last->primary_path));
     }
-    view_history_select(path_get(last->primary_path));
-    path_free(menu->browser.select_file);
-    menu->browser.select_file = path_clone(last->primary_path);
 }
 
 void start_tab_open (menu_t *menu) {
-    if (menu->after_game) {
-        select_last_game(menu);
-    }
+    select_last_game(menu);
     menu->tab = get_tab(&menu->settings);
     menu->next_mode = menu->tab;
 }

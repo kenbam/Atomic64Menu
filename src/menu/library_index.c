@@ -190,6 +190,12 @@ const char *library_index_text (uint32_t offset) {
     return &texts[offset];
 }
 
+void library_index_get_path (int game, const char *storage_prefix, char *path, size_t size) {
+    // Random games need the paths of the whole library in one frame, so no snprintf.
+    strlcpy(path, storage_prefix, size);
+    strlcat(path, library_index_text(games[game].path), size);
+}
+
 int library_index_find (const char *path, uint64_t check_code) {
     uint64_t key = path_make_key(path);
     int first = 0;

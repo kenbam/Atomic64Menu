@@ -51,6 +51,9 @@ const library_game_t *library_index_get (int game);
 
 const char *library_index_text (uint32_t offset);
 
+/** @brief Full path of a game, written as in the playtime and the favorites. The storage prefix ends in a slash. */
+void library_index_get_path (int game, const char *storage_prefix, char *path, size_t size);
+
 /**
  * @brief Find a game.
  *

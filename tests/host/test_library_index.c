@@ -116,6 +116,20 @@ static void test_file (void) {
     assert(library_index_find("sd:/other.z64", 0) == -1 && library_index_find("", 5) == -1);
 }
 
+/** The same path as the page of a game writes to the playtime. */
+static void test_paths (void) {
+    write_index(0);
+    assert(loads());
+    for (int i = 0; i < COUNT; i++) {
+        char path[64];
+        library_index_get_path(position[i], "sd:/", path, sizeof(path));
+        path_t *expected = path_init("sd:/", "/");
+        path_push(expected, (char *)PATHS[i]);
+        assert(strcmp(path, path_get(expected)) == 0);
+        path_free(expected);
+    }
+}
+
 static void test_damaged_files (void) {
     size_t full = sizeof(header_t) + COUNT * sizeof(library_game_t) + file.header.text_size;
     for (size_t size = 1; size < full; size += 7) {
@@ -347,6 +361,7 @@ int main (void) {
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
     make_index();
     test_file();
+    test_paths();
     test_damaged_files();
     test_shelves();
     test_tell_apart();
