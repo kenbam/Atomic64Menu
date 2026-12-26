@@ -57,6 +57,9 @@ DRESULT __real_disk_ioctl (BYTE drive, BYTE command, void *buffer) {
     return RES_OK;
 }
 
+/** Local variables stay on the stack, as on the console. f_mkdir() finds there what the last function left. */
+const char *__asan_default_options (void) { return "detect_stack_use_after_return=0"; }
+
 DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
     if (!power || sector + count > card_sectors) {
         return RES_ERROR;
@@ -284,6 +287,48 @@ static void test (const char *path) {
     }
 }
 
+/** Leaves an FFOBJID with 64 clusters from the first one on, wherever f_mkdir() has its own. It starts at one of two places in 16 bytes. */
+static void __attribute__((noinline, no_sanitize("address"))) fill_stack (int place, uint32_t size) {
+    uint32_t words[2048] __attribute__((aligned(16)));
+    for (int i = 0; i < 2048; i++) {
+        int part = (i + 2 * place) % 4;
+        words[i] = part == offsetof(FFOBJID, sclust) / 4 % 4 ? 2 : part == offsetof(FFOBJID, objsize) / 4 % 4 ? size : 0;
+    }
+    asm volatile ("" : : "r" (words) : "memory");
+}
+
+/** When f_mkdir() fails, it uses variables that it never set. That must not free the clusters of the next files. */
+static void test_next_files (BYTE format, uint32_t cluster, int place) {
+    static const char *names[] = { "/a", "/b", "/c" };
+    bool failed = true;
+    for (int step = 0; failed; step++) {
+        FIL file;
+        UINT done;
+        prepare(format, cluster);
+        turn_on();  // The files get the first free clusters
+        for (int i = 0; i < 3; i++) {
+            memset(work, i + 1, SECTOR);
+            CHECK(f_open(&file, names[i], FA_WRITE | FA_CREATE_NEW) == FR_OK);
+            CHECK(f_write(&file, work, SECTOR, &done) == FR_OK && done == SECTOR && f_close(&file) == FR_OK);
+        }
+        CHECK(f_unlink("/a") == FR_OK);
+        turn_on();
+        writes = 0;
+        cut_at = -1;
+        fail_at = step;
+        recording = true;
+        fill_stack(place, 64 * cluster);
+        failed = !sector_cache_make_directory("/new");
+        recording = false;
+        fill_free_clusters();
+        turn_on();
+        for (int i = 1; i < 3; i++) {
+            CHECK(f_open(&file, names[i], FA_READ) == FR_OK && f_read(&file, work, SECTOR, &done) == FR_OK && f_close(&file) == FR_OK);
+            CHECK(done == SECTOR && work[0] == i + 1 && work[SECTOR - 1] == i + 1);
+        }
+    }
+}
+
 /** What reads or syncs in between finds everything on the card. */
 static void test_order (void) {
     static uint8_t zeros[SECTOR], other[SECTOR], buffer[SECTOR];
@@ -332,6 +377,9 @@ int main (void) {
             test_ignored_error();
         }
         test_order();
+        snprintf(situation, sizeof(situation), "%s, %u KB, next files", cards[i].name, (unsigned)cards[i].cluster / 1024);
+        test_next_files(cards[i].format, cards[i].cluster, 0);
+        test_next_files(cards[i].format, cards[i].cluster, 1);
     }
     return 0;
 }

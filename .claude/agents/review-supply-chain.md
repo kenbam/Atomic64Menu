@@ -13,6 +13,8 @@ all what runs on the computer that builds it. Report anything below that does no
 - The new version has no new owner, changed URL, or unexplained binary file.
 - `tools/setup` ships no pictures, games, cheats or system files. Pictures are fetched on the PC of the user, only after a yes, from one pinned file with a checksum, and read from the zip without unpacking it.
 - Whoever adds a project, a file or a data set from elsewhere adds it to `docs/90_projects_used.md` in the same change, with its exact version and its license as the source itself states it. If the license asks for a notice, it goes into `docs/licenses.txt`, which `make_zip.py` packs.
+- After a libdragon update, `tests/host/run.sh` has the new checksum of FatFs. The change says whether `f_mkdir` still frees clusters
+  without setting `sobj` first. If not, `clear_stack` in `sector_cache.c` can go.
 - The dependency is needed. Say so if a few lines of our own code would do.
 
 Known gap: `.devcontainer/Dockerfile` installs libdragon packages without a fixed version.
