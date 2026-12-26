@@ -743,22 +743,24 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
 static void player (const look_player_t *p) {
     static const type_t name = LOOK_TYPE(NARROW, STL_GRAY, .align = ALIGN_CENTER, .upper = true);
     const bool is_out = p->selected || !p->is_named;
-    const float x = p->x + (p->w / 2.0f), y = p->y + (p->h / 2.0f), angle = is_out ? -0.045f : 0.0f;
+    // Without a name, the title and the typed name are close to it.
+    const float x = p->x + (p->w / 2.0f), y = p->y + (p->h / 2.0f), angle = is_out ? -0.045f : 0.0f, scale = p->is_named ? 1.0f : 0.84f;
+    const float w = p->w * scale, h = p->h * scale;
     color_t color = print_color(p->color), on = is_bright(color) ? black : white;
     if (is_out) {
         want_color(p->is_new ? red : p->color, true);
-        sheet(x, y, p->w + PAPER, p->h + PAPER, angle, white);
+        sheet(x, y, w + PAPER, h + PAPER, angle, white);
     }
-    sheet(x, y, p->w, p->h, angle, color);
+    sheet(x, y, w, h, angle, color);
     char text[2] = { p->is_new ? '+' : toupper((unsigned char)p->name[0]), '\0' };
     if (poster_width(text) > 0) {
-        float size = p->h * 0.76f;
+        float size = h * 0.76f;
         poster_line(text, x - (poster_width(text) * size / 2), y - (size / 2), x, y, size, angle, on);
     } else {
         player_letter_draw(x, y, p->h < PLAYER_TILE_HEIGHT ? 8 : 10, p->name, false);
     }
     if (p->is_named) {
-        look_text(&name, p->selected ? STL_DEFAULT : STL_GRAY, p->x - 5, p->y + p->h + 25, p->w + 10, p->name);
+        look_text(&name, p->selected ? STL_DEFAULT : STL_GRAY, p->x - 5, p->y + p->h + 29, p->w + 10, p->name);
     }
 }
 
