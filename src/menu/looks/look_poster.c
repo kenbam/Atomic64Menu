@@ -249,6 +249,10 @@ static bool is_on_black (float x, float y) {
     }
 }
 
+static bool yellow_can_be_read (float x, float y) {
+    return is_on_black(x, y) || contrast(get_ground(y), look_poster.colors[STL_YELLOW]) >= 4.5f;
+}
+
 /** Text on the ground is black or white, whatever can be read. */
 static int ink (int color, float x, float y) {
     if (color < AUTO) {
@@ -257,7 +261,7 @@ static int ink (int color, float x, float y) {
     bool bright = !is_on_black(x, y) && is_bright(get_ground(y));
     switch (color) {
         case AUTO: return bright ? STL_DARK : STL_DEFAULT;
-        case AUTO_FACT: return bright ? STL_DARK : STL_YELLOW;
+        case AUTO_FACT: return bright ? STL_DARK : yellow_can_be_read(x, y) ? STL_YELLOW : STL_DEFAULT;
         case AUTO_QUIET: return bright ? QUIET_ON_BRIGHT : STL_GRAY;
         default: return bright ? STL_DEFAULT : STL_DARK;
     }
@@ -306,6 +310,7 @@ static void row (look_row_t *r) {
         float h = fmaxf(34, r->h);
         bar(look_area(-20, middle - (h / 2), r->x + r->w + 28 - (18 * fmaxf(0.0f, 1.0f - r->out)), h), 10, false, on);
         r->detail_color = ON_BAR;
+        r->ground = on;
     } else if (r->bar > 0) {
         bar(look_area(-8, r->y + 1, 8 + r->x + (r->w * r->bar), r->h - 3), 6, false, look_mix(under, is_bright(under) ? white : black, 0.28f));
     }
@@ -459,7 +464,7 @@ static void game_name (const look_game_t *game) {
 
 #define TILE_WIDTH      (100)
 #define TILE_HEIGHT     (74)
-#define TILE_GAP        (16)
+#define TILE_GAP        (8)         // Half of a cover is cut by the edge of the screen, not a small piece
 #define TILE_GROWS      (1.2f)
 
 static void draw_tile (int game, float x, float bottom, float grown, bool selected) {
@@ -488,7 +493,7 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
 }
 
 static float get_step (float grown) {
-    return (TILE_WIDTH * (1 + (TILE_GROWS * grown))) + TILE_GAP;
+    return (TILE_WIDTH * (1 + (TILE_GROWS * grown))) + TILE_GAP + (6 * grown);
 }
 
 static float get_grown (float open, int index, float at) {
@@ -632,5 +637,5 @@ const look_t look_poster = {
     .detail = LOOK_TYPE(BODY, AUTO_QUIET), .heading = LOOK_TYPE(TITLE, AUTO, .upper = true),
     .fact = LOOK_TYPE(NARROW, AUTO_FACT, .upper = true, .spacing = -7), .body = LOOK_TYPE(BODY, AUTO, .spacing = -4),
     .button_text = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .bar_stiffness = 1600, .bar_damping = 70, .scroll_stiffness = 2600, .scroll_damping = 102,
+    .scroll_stiffness = 2600, .scroll_damping = 102,
 };
