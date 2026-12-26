@@ -50,9 +50,9 @@ static void continue_loading (void) {
 }
 
 static void set_state (int game, game_state_t state) {
-    if (states[game] != GAME_MISSING && state == GAME_MISSING) {
-        missing_count++;
-        library_index_forget_twins();
+    if ((states[game] == GAME_MISSING) != (state == GAME_MISSING)) {
+        missing_count += state == GAME_MISSING ? 1 : -1;
+        library_index_forget_twins(game);
     }
     states[game] = state;
 }
@@ -61,10 +61,17 @@ static void set_state (int game, game_state_t state) {
 static void finish_folder (game_state_t state) {
     size_t length = strlen(folder);
     for (int i = next_game; i < library_index_count(); i++) {
+        if (states[i] != GAME_UNKNOWN) {
+            continue;
+        }
         const char *path = library_index_text(library_index_get(i)->path);
-        const char *slash = strrchr(path, '/');
-        if (states[i] == GAME_UNKNOWN && (slash ? (size_t)(slash - path) : 0) == length && strncmp(path, folder, length) == 0) {
-            set_state(i, state);
+        if (strncmp(path, folder, length) != 0 || (length > 0 && path[length] != '/')) {
+            continue;
+        }
+        const char *name = path + length + (length > 0 ? 1 : 0);
+        if (!strchr(name, '/')) {
+            // FatFs lists a longer name as a short one, such as GAME~1.Z64.
+            set_state(i, strlen(name) < sizeof(((FILINFO *)0)->fname) ? state : GAME_THERE);
         }
     }
 }
@@ -141,11 +148,19 @@ bool library_check_is_missing (int game) {
     return states && states[game] == GAME_MISSING;
 }
 
-void library_check_set_missing (const char *path) {
+static void set_path_state (const char *path, game_state_t state) {
     int game = states ? library_index_find(path, 0) : -1;
     if (game >= 0) {
-        set_state(game, GAME_MISSING);
+        set_state(game, state);
     }
+}
+
+void library_check_set_missing (const char *path) {
+    set_path_state(path, GAME_MISSING);
+}
+
+void library_check_set_there (const char *path) {
+    set_path_state(path, GAME_THERE);
 }
 
 int library_check_missing_count (void) {

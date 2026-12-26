@@ -268,6 +268,9 @@ static void test_check (void) {
     library_check_set_missing("sd:/USA/Zelda.z64");
     library_check_set_missing("sd:/USA/Zelda.z64");
     library_check_set_missing("sd:/something else");
+    library_check_set_there("sd:/USA/Zelda.z64");
+    assert(!library_check_is_missing(position[ZELDA]) && library_check_missing_count() == 3);
+    library_check_set_missing("sd:/USA/Zelda.z64");
     assert(library_check_is_missing(position[ZELDA]) && library_check_missing_count() == 4);
 
     played_t played[COUNT] = {0};

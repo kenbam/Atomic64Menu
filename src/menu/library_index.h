@@ -74,7 +74,7 @@ int library_index_find (const char *path, uint64_t check_code);
  */
 void library_index_tell_apart (int game, bool one_folder, char *note, size_t size);
 
-/** @brief Compare the games again, after some of them turned out to be missing. */
-void library_index_forget_twins (void);
+/** @brief Compare the games with the title of this one again, after it was added or turned out to be missing. */
+void library_index_forget_twins (int game);
 
 #endif /* LIBRARY_INDEX_H__ */

@@ -20,7 +20,10 @@ bool library_check_is_missing (int game);
 /** @brief Tell that the file at a path is gone. */
 void library_check_set_missing (const char *path);
 
-/** @brief Number of games that are missing. It only grows. */
+/** @brief Tell that a file was added. */
+void library_check_set_there (const char *path);
+
+/** @brief Number of games that are missing. When it changes, look again at lists of games. */
 int library_check_missing_count (void);
 
 #endif /* LIBRARY_CHECK_H__ */

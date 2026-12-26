@@ -41,6 +41,7 @@ static int game_count = 0;
 /** Another game with the same title and version. Looked up when a list shows the game. */
 enum { TWIN_KNOWN = 1, TWIN_ELSEWHERE = 2, TWIN_IN_FOLDER = 4 };
 static uint8_t *twins = NULL;           // One per game, or NULL without memory
+static uint16_t *same_title = NULL;     // The next game with the same title. The last one leads to the first.
 
 static uint32_t get_checksum (const uint32_t *words, size_t count) {
     uint32_t checksum = FNV1A_32_OFFSET_BASIS;
@@ -110,6 +111,36 @@ static bool header_is_valid (const header_t *header) {
         && header->text_size > 0 && header->text_size <= MAX_TEXT_SIZE && header->text_size % sizeof(uint32_t) == 0;
 }
 
+static void link_titles (void) {
+    twins = calloc(game_count, 1);
+    same_title = malloc(game_count * sizeof(*same_title));
+    // Hash table: the first game of each bucket, then the next one with another title.
+    uint16_t *first = malloc(game_count * sizeof(*first));
+    uint16_t *next = malloc(game_count * sizeof(*next));
+    if (!twins || !same_title || !first || !next) {
+        free(twins);
+        twins = NULL;
+    } else {
+        memset(first, 0xFF, game_count * sizeof(*first));
+        for (int i = 0; i < game_count; i++) {
+            uint16_t *link = &first[games[i].title % game_count];
+            while (*link != LIBRARY_NO_GAME && games[*link].title != games[i].title) {
+                link = &next[*link];
+            }
+            same_title[i] = i;
+            if (*link == LIBRARY_NO_GAME) {
+                *link = i;
+                next[i] = LIBRARY_NO_GAME;
+            } else {
+                same_title[i] = same_title[*link];
+                same_title[*link] = i;
+            }
+        }
+    }
+    free(first);
+    free(next);
+}
+
 /** Use the games if all of them are good. */
 static void finish_loading (size_t size) {
     const header_t *header = &loading.header;
@@ -122,8 +153,8 @@ static void finish_loading (size_t size) {
         games = loading.games;
         game_count = header->count;
         texts = (const char *)&games[game_count];
-        twins = calloc(game_count, 1);
         loading.games = NULL;
+        link_titles();
     }
     stop_loading();
 }
@@ -161,8 +192,10 @@ void library_index_load (const char *storage_prefix) {
     stop_loading();
     free(games);
     free(twins);
+    free(same_title);
     games = NULL;
     twins = NULL;
+    same_title = NULL;
     game_count = 0;
 
     snprintf(loading.path, sizeof(loading.path), "%s%s", storage_prefix, INDEX_FILE);
@@ -227,8 +260,8 @@ static int find_twins (int game) {
     game_name_get_version(name ? name + 1 : path, version, sizeof(version));
 
     int found = TWIN_KNOWN;
-    for (int i = 0; i < game_count; i++) {
-        if (i == game || games[i].title != games[game].title || library_check_is_missing(i)) {
+    for (int i = same_title[game]; i != game; i = same_title[i]) {
+        if (library_check_is_missing(i)) {
             continue;
         }
         const char *other_path = library_index_text(games[i].path);
@@ -243,9 +276,12 @@ static int find_twins (int game) {
     return found;
 }
 
-void library_index_forget_twins (void) {
+void library_index_forget_twins (int game) {
     if (twins) {
-        memset(twins, 0, game_count);
+        twins[game] = 0;
+        for (int i = same_title[game]; i != game; i = same_title[i]) {
+            twins[i] = 0;
+        }
     }
 }
 
