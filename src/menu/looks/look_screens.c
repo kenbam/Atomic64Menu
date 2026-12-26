@@ -21,9 +21,9 @@
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
-#define SLIDE_WAIT      (0.8f)
+#define SLIDE_WAIT      (1.5f)
 #define SLIDE_SPEED     (40.0f)
-#define SLIDE_END       (1.0f)
+#define SLIDE_END       (1.5f)
 #define BUTTONS_MAX     (5)
 #define BUTTONS_HEIGHT  (130)
 
@@ -238,12 +238,12 @@ static float scroll_to (int count, int selected, float row, float height) {
 
 /** How far a long name has moved to the left, so that one can read its end. */
 static float get_slide (int hidden) {
-    float at = still_for - SLIDE_WAIT;
-    if (hidden <= 0 || at < 0.0f) {
+    if (hidden <= 0) {
         return 0.0f;
     }
-    at = fmodf(at, SLIDE_WAIT + (hidden / SLIDE_SPEED) + SLIDE_END);
-    return fminf(hidden, at * SLIDE_SPEED);
+    // It rests at both ends, every time.
+    float at = fmodf(still_for, SLIDE_WAIT + (hidden / SLIDE_SPEED) + SLIDE_END) - SLIDE_WAIT;
+    return fmaxf(0.0f, fminf(hidden, at * SLIDE_SPEED));
 }
 
 static void clip_rows (void) {
