@@ -15,6 +15,7 @@
 #include "fonts.h"
 #include "game_model.h"
 #include "png_decoder.h"
+#include "rom_metadata.h"
 #include "ui_components.h"
 #include "utils/utils.h"
 
@@ -146,8 +147,9 @@ game_model_t *game_model_create (menu_t *menu, bool with_scans) {
     model->title = strdup(rom->metadata.name[0] ? rom->metadata.name : file);
     const char *blurb = rom->metadata.hook[0] ? rom->metadata.hook : rom->metadata.short_desc;
     model->blurb = strdup(blurb[0] ? blurb : rom->metadata.long_desc);
-    if (asprintf(&model->facts, "%s%s%s", rom->metadata.author, rom->metadata.author[0] && rom->metadata.genre[0] ? "\n" : "",
-        rom->metadata.genre) < 0) {
+    char genre[sizeof(rom->metadata.genre) + 32];
+    rom_metadata_format_list(genre, sizeof(genre), rom->metadata.genre);
+    if (asprintf(&model->facts, "%s%s%s", rom->metadata.author, rom->metadata.author[0] && genre[0] ? "\n" : "", genre) < 0) {
         model->facts = NULL;
     }
     return model;
