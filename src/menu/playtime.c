@@ -433,22 +433,39 @@ void playtime_finalize_active (playtime_db_t *db, time_t now) {
     }
 }
 
-void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
-    if (!db || !path || now < 0) {
-        return;
-    }
-
+static playtime_entry_t *playtime_get_or_add(playtime_db_t *db, const char *path) {
     char game_id[ROM_STABLE_ID_LENGTH] = {0};
     rom_info_get_stable_id_for_path(path, game_id, sizeof(game_id));
 
     playtime_entry_t *entry = playtime_get(db, path);
     if (!entry) {
         entry = playtime_add_entry(db, path, game_id);
-        if (!entry) {
-            return;
-        }
     } else {
         playtime_entry_set_identity(entry, path, game_id);
+    }
+    return entry;
+}
+
+void playtime_mark_played (playtime_db_t *db, const char *path, time_t now) {
+    if (!db || !path || now < 0) {
+        return;
+    }
+
+    playtime_entry_t *entry = playtime_get_or_add(db, path);
+    if (entry) {
+        entry->last_played = (int64_t)now;
+        db->dirty = true;
+    }
+}
+
+void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
+    if (!db || !path || now < 0) {
+        return;
+    }
+
+    playtime_entry_t *entry = playtime_get_or_add(db, path);
+    if (!entry) {
+        return;
     }
 
     entry->last_played = (int64_t)now;

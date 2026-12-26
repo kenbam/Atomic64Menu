@@ -232,6 +232,12 @@ static void disk_load_thb_table (flashcart_disk_parameters_t *disk_parameters, u
  * @return true if an error occurred, false otherwise.
  */
 static bool disk_load_sector_table (char *path, uint32_t *sector_table_offset, uint32_t *current_offset) {
+    // The cartridge writes to the sectors in this table, so no part of it may be left as it was.
+    FILINFO info;
+    if ((f_stat(strip_fs_prefix(path), &info) != FR_OK) || (info.fsize < (DISK_MAX_SECTORS * (FSIZE_t) (FS_SECTOR_SIZE)))) {
+        return true;
+    }
+
     if (fatfs_get_file_sectors(path, (uint32_t *) (ROM_ADDRESS + *current_offset), ADDRESS_TYPE_PI, DISK_MAX_SECTORS)) {
         return true;
     }
@@ -576,21 +582,20 @@ static flashcart_err_t sc64_load_64dd_ipl (char *ipl_path, flashcart_progress_ca
     return FLASHCART_OK;
 }
 
-static flashcart_err_t sc64_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters) {
+static flashcart_err_t sc64_load_64dd_disks (flashcart_disk_t *disks, int count, flashcart_progress_callback_t *progress) {
     sc64_disk_mapping_t mapping;
     uint32_t mapping_offset = DISK_MAPPING_ROM_OFFSET;
-    sc64_drive_type_t drive_type = (disk_parameters->development_drive ? DRIVE_TYPE_DEVELOPMENT : DRIVE_TYPE_RETAIL);
+    sc64_drive_type_t drive_type = (disks[0].parameters.development_drive ? DRIVE_TYPE_DEVELOPMENT : DRIVE_TYPE_RETAIL);
 
-    // TODO: Support loading multiple disks
-    for (mapping.count = 0; mapping.count < 1; mapping.count++) {
-        disk_load_thb_table(disk_parameters++, &mapping.disks[mapping.count].thb_table, &mapping_offset);
-        if (disk_load_sector_table(disk_path++, &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
+    for (mapping.count = 0; mapping.count < count; mapping.count++) {
+        flashcart_disk_t *disk = &disks[mapping.count];
+        disk_load_thb_table(&disk->parameters, &mapping.disks[mapping.count].thb_table, &mapping_offset);
+        if (disk_load_sector_table(disk->path, &mapping.disks[mapping.count].sector_table, &mapping_offset)) {
             return FLASHCART_ERR_LOAD;
         }
-    }
-
-    if (mapping.count == 0) {
-        return FLASHCART_ERR_ARGS;
+        if (progress) {
+            progress((mapping.count + 1) / (float) (count));
+        }
     }
 
     if (sc64_ll_set_disk_mapping(&mapping) != SC64_OK) {
@@ -610,6 +615,9 @@ static flashcart_err_t sc64_load_64dd_disk (char *disk_path, flashcart_disk_para
 
     for (unsigned int i = 0; i < sizeof(config) / sizeof(config[0]); i++) {
         if (sc64_ll_set_config(config[i].id, config[i].value) != SC64_OK) {
+            // A drive that stays on looks like a real one to the next attempt.
+            sc64_ll_set_config(CFG_ID_DD_MODE, DD_MODE_DISABLED);
+            sc64_ll_set_config(CFG_ID_DD_SD_ENABLE, false);
             return FLASHCART_ERR_INT;
         }
     }
@@ -718,7 +726,7 @@ static flashcart_t flashcart_sc64 = {
     .load_file = sc64_load_file,
     .load_save = sc64_load_save,
     .load_64dd_ipl = sc64_load_64dd_ipl,
-    .load_64dd_disk = sc64_load_64dd_disk,
+    .load_64dd_disks = sc64_load_64dd_disks,
     .set_save_type = sc64_set_save_type,
     .set_save_writeback = sc64_set_save_writeback,
     .set_next_boot_mode = sc64_set_bootmode,

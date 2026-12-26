@@ -65,6 +65,15 @@ typedef struct {
     uint8_t defect_tracks[16][12]; /**< Defect tracks */
 } flashcart_disk_parameters_t;
 
+/** @brief Most disks that flashcart_load_64dd_disks() takes. */
+#define FLASHCART_DISKS_MAX     (4)
+
+/** @brief Flashcart Disk Structure. */
+typedef struct {
+    char *path; /**< Path to the disk file */
+    flashcart_disk_parameters_t parameters; /**< Disk parameters */
+} flashcart_disk_t;
+
 /** @brief Flashcart Firmware version Structure. */
 typedef struct {
     uint16_t major; /**< Major version */
@@ -94,7 +103,7 @@ typedef struct {
     /** @brief The flashcart disk bios load function */
     flashcart_err_t (*load_64dd_ipl) (char *ipl_path, flashcart_progress_callback_t *progress);
     /** @brief The flashcart disk load function */
-    flashcart_err_t (*load_64dd_disk) (char *disk_path, flashcart_disk_parameters_t *disk_parameters);
+    flashcart_err_t (*load_64dd_disks) (flashcart_disk_t *disks, int count, flashcart_progress_callback_t *progress);
     /** @brief The flashcart set save type function */
     flashcart_err_t (*set_save_type) (flashcart_save_type_t save_type);
     /** @brief The flashcart set save writeback function */
@@ -199,13 +208,16 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
 flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_callback_t *progress);
 
 /**
- * @brief Load a 64DD disk onto the flashcart.
+ * @brief Insert the first 64DD disk. The button of the flashcart switches to the others.
  * 
- * @param disk_path The path to the disk file.
- * @param disk_parameters Pointer to the disk parameters structure.
+ * What a game saves goes straight into the disk files.
+ * 
+ * @param disks The disks, all for the same type of drive.
+ * @param count The number of disks, up to FLASHCART_DISKS_MAX.
+ * @param progress Callback function for progress updates.
  * @return flashcart_err_t Error code.
  */
-flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters);
+flashcart_err_t flashcart_load_64dd_disks (flashcart_disk_t *disks, int count, flashcart_progress_callback_t *progress);
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode);
 flashcart_err_t flashcart_get_setting_u32 (uint32_t id, uint32_t *value);
 flashcart_err_t flashcart_set_setting_u32 (uint32_t id, uint32_t value);

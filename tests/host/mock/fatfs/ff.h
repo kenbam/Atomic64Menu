@@ -1,7 +1,11 @@
 // The few FatFS calls the menu makes directly, on top of the host file system.
 #pragma once
+#include <dirent.h>
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_EXIST } FRESULT;
@@ -18,4 +22,50 @@ static inline FRESULT f_rename(const char *from, const char *to) {
         return FR_EXIST;
     }
     return rename(from, to) == 0 ? FR_OK : FR_DISK_ERR;
+}
+
+// Folders are read from "card" in the current one.
+#define AM_HID  0x02
+#define AM_SYS  0x04
+#define AM_DIR  0x10
+
+typedef struct {
+    uint64_t fsize;
+    uint8_t fattrib;
+    char fname[256];
+} FILINFO;
+
+typedef struct {
+    DIR *handle;
+    char path[4096];
+} fat_dir_t;
+#define DIR fat_dir_t
+
+static inline FRESULT f_opendir(DIR *dir, const char *path) {
+    snprintf(dir->path, sizeof(dir->path), "card%s", path);
+    dir->handle = opendir(dir->path);
+    return dir->handle ? FR_OK : FR_DISK_ERR;
+}
+
+static inline FRESULT f_readdir(DIR *dir, FILINFO *info) {
+    struct dirent *entry;
+    do {
+        entry = readdir(dir->handle);
+    } while (entry && (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0));
+    *info = (FILINFO) {0};
+    if (entry) {
+        char path[8192];
+        struct stat st = {0};
+        snprintf(path, sizeof(path), "%s/%s", dir->path, entry->d_name);
+        stat(path, &st);
+        info->fsize = st.st_size;
+        info->fattrib = S_ISDIR(st.st_mode) ? AM_DIR : 0;
+        snprintf(info->fname, sizeof(info->fname), "%s", entry->d_name);
+    }
+    return FR_OK;
+}
+
+static inline FRESULT f_closedir(DIR *dir) {
+    closedir(dir->handle);
+    return FR_OK;
 }

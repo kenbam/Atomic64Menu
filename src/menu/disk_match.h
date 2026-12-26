@@ -18,6 +18,9 @@
 /** The disk tables are kept behind the ROM, at 32 MB. */
 #define DISK_GAME_MAX_SIZE      (32 * 1024 * 1024)
 
+/** The game has the right region and does not look modified. */
+#define DISK_GAME_SCORE_PERFECT (100)
+
 /** @brief The startup program (IPL) of a kind of drive. */
 typedef struct {
     const char *name;       /**< As shown on screen */
@@ -49,6 +52,9 @@ const char *disk_match_game_title (const char *game_code);
 
 /** @brief Check if a file name looks like one of the games with expansion disks. */
 bool disk_match_name_is_likely (const char *file_name);
+
+/** @brief Rate how likely a folder has 64DD disks or their games, from 0 to 3. */
+int disk_match_folder_priority (const char *folder);
 
 /**
  * @brief Rate how well a ROM fits an expansion disk.

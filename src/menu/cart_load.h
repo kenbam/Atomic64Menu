@@ -88,13 +88,29 @@ char *cart_load_convert_error_message(cart_load_err_t err);
 cart_load_err_t cart_load_n64_rom_and_save(menu_t *menu, flashcart_progress_callback_t progress);
 
 /**
- * @brief Load the 64DD IPL (BIOS) and disk.
+ * @brief Check what does not depend on the card before a 64DD disk is loaded.
+ *
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_64dd_check(void);
+
+/**
+ * @brief Find the 64DD IPL (BIOS) for a disk.
+ *
+ * @param storage_prefix Storage prefix such as `sd:/`
+ * @param region Region of the disk.
+ * @return The path, or NULL if there is none. The caller frees it.
+ */
+path_t *cart_load_find_64dd_ipl(const char *storage_prefix, disk_region_t region);
+
+/**
+ * @brief Load the 64DD IPL (BIOS) and the disks in `menu->load.disk_slots`.
  * 
  * @param menu Pointer to the menu structure.
  * @param progress Callback function for progress updates.
  * @return cart_load_err_t Error code.
  */
-cart_load_err_t cart_load_64dd_ipl_and_disk(menu_t *menu, flashcart_progress_callback_t progress);
+cart_load_err_t cart_load_64dd_ipl_and_disks(menu_t *menu, flashcart_progress_callback_t progress);
 
 /**
  * @brief Load an emulator and its ROM.

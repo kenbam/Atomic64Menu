@@ -13,6 +13,7 @@
 
 #include "actions.h"
 #include "boot/boot.h"
+#include "disk_pairs.h"
 #include "flashcart/flashcart.h"
 #include "fonts.h"
 #include "hdmi.h"
@@ -35,6 +36,7 @@
 #define MENU_SETTINGS_FILE          "config.ini"
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
 #define MENU_ROM_LOAD_HISTORY_FILE  "history.ini"
+#define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
 #define MENU_ROM_PLAYTIME_FILE      "playtime.ini"
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
@@ -103,6 +105,10 @@ static void menu_init (boot_params_t *boot_params) {
     bookkeeping_load(&menu->bookkeeping);
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
+    path_pop(path);
+
+    path_push(path, MENU_DISK_PAIRS_FILE);
+    disk_pairs_init(path_get(path));
     path_pop(path);
 
     path_push(path, MENU_ROM_PLAYTIME_FILE);
@@ -205,7 +211,7 @@ static void menu_deinit (menu_t *menu) {
 
     screensaver_deinit();
 
-    path_free(menu->load.disk_slots.primary.disk_path);
+    path_free(menu->load.disk_path);
     path_free(menu->load.rom_path);
     free(menu->runtime_bgm_override_file);
     free(menu->runtime_screensaver_logo_file);

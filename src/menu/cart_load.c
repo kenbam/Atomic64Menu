@@ -7,6 +7,7 @@
 #include <string.h>
 #include <libdragon.h>
 #include "cart_load.h"
+#include "disk_match.h"
 #include "emulator_save.h"
 #include "path.h"
 #include "rom_patch.h"
@@ -173,14 +174,7 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
     return CART_LOAD_OK;
 }
 
-/**
- * @brief Load the 64DD IPL and disk.
- * 
- * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
- */
-cart_load_err_t cart_load_64dd_ipl_and_disk (menu_t *menu, flashcart_progress_callback_t progress) {
+cart_load_err_t cart_load_64dd_check (void) {
     if (!flashcart_has_feature(FLASHCART_FEATURE_64DD)) {
         return CART_LOAD_ERR_FUNCTION_NOT_SUPPORTED;
     }
@@ -193,40 +187,95 @@ cart_load_err_t cart_load_64dd_ipl_and_disk (menu_t *menu, flashcart_progress_ca
         return CART_LOAD_ERR_EXP_PAK_NOT_FOUND;
     }
 
-    path_t *path = path_init(menu->storage_prefix, DDIPL_LOCATION);
-    flashcart_disk_parameters_t disk_parameters;
+    return CART_LOAD_OK;
+}
 
-    disk_parameters.development_drive = (menu->load.disk_slots.primary.disk_info.region == DISK_REGION_DEVELOPMENT);
-    disk_parameters.disk_type = menu->load.disk_slots.primary.disk_info.disk_type;
-    memcpy(disk_parameters.bad_system_area_lbas, menu->load.disk_slots.primary.disk_info.bad_system_area_lbas, sizeof(disk_parameters.bad_system_area_lbas));
-    memcpy(disk_parameters.defect_tracks, menu->load.disk_slots.primary.disk_info.defect_tracks, sizeof(disk_parameters.defect_tracks));
+/** Returns the version of the IPL plus 1, or 0 if the file is something else. */
+static int read_ipl_version (path_t *path, const disk_ipl_t *ipl) {
+    uint8_t header[64] __attribute__((aligned(16)));
+    FILE *f = fopen(path_get(path), "rb");
+    if (!f) {
+        return 0;
+    }
+    setbuf(f, NULL);
+    bool ok = fread(header, sizeof(header), 1, f) == 1;
+    fclose(f);
+    return ok ? disk_match_ipl_version(ipl, header) : 0;
+}
 
-    switch (menu->load.disk_slots.primary.disk_info.region) {
-        case DISK_REGION_DEVELOPMENT:
-            path_push(path, "NDXJ0.n64");
-            break;
-        case DISK_REGION_JAPANESE:
-            path_push(path, "NDDJ2.n64");
-            break;
-        case DISK_REGION_USA:
-            path_push(path, "NDDE0.n64");
-            break;
+path_t *cart_load_find_64dd_ipl (const char *storage_prefix, disk_region_t region) {
+    static const char *extensions[] = { "n64", "z64", "rom", "bin", NULL };
+    const disk_ipl_t *ipl = disk_match_ipl(region);
+
+    path_t *path = path_init(storage_prefix, DDIPL_LOCATION);
+    path_push(path, ipl->file_name);
+    if (read_ipl_version(path, ipl) > 0) {
+        return path;
+    }
+    path_pop(path);
+
+    // The file can have any name, so look inside. The newest version wins.
+    int best_version = 0;
+    char best_name[256];
+    dir_t info;
+    int result = dir_findfirst(path_get(path), &info);
+    while (result == 0) {
+        if (info.d_type != DT_DIR && info.d_name[0] != '.' && file_has_extensions(info.d_name, extensions)) {
+            path_push(path, info.d_name);
+            int version = read_ipl_version(path, ipl);
+            path_pop(path);
+            if (version > best_version) {
+                best_version = version;
+                snprintf(best_name, sizeof(best_name), "%s", info.d_name);
+            }
+        }
+        result = dir_findnext(path_get(path), &info);
     }
 
-    if (!file_exists(path_get(path))) {
+    if (best_version == 0) {
         path_free(path);
+        return NULL;
+    }
+    path_push(path, best_name);
+    return path;
+}
+
+/**
+ * @brief Load the 64DD IPL and the disks.
+ * 
+ * @param menu Pointer to the menu structure.
+ * @param progress Progress callback function.
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_callback_t progress) {
+    cart_load_err_t err = cart_load_64dd_check();
+    if (err != CART_LOAD_OK) {
+        return err;
+    }
+
+    disk_slots_t *slots = &menu->load.disk_slots;
+    path_t *path = cart_load_find_64dd_ipl(menu->storage_prefix, slots->slot[0].disk_info.region);
+    if (!path) {
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
     menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
+    path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {
-        path_free(path);
         return CART_LOAD_ERR_64DD_IPL_LOAD_FAIL;
     }
 
-    path_free(path);
+    flashcart_disk_t disks[FLASHCART_DISKS_MAX];
+    for (int i = 0; i < slots->count; i++) {
+        const disk_info_t *disk_info = &slots->slot[i].disk_info;
+        disks[i].path = path_get(slots->slot[i].disk_path);
+        disks[i].parameters.development_drive = (disk_info->region == DISK_REGION_DEVELOPMENT);
+        disks[i].parameters.disk_type = disk_info->disk_type;
+        memcpy(disks[i].parameters.bad_system_area_lbas, disk_info->bad_system_area_lbas, sizeof(disks[i].parameters.bad_system_area_lbas));
+        memcpy(disks[i].parameters.defect_tracks, disk_info->defect_tracks, sizeof(disks[i].parameters.defect_tracks));
+    }
 
-    menu->flashcart_err = flashcart_load_64dd_disk(path_get(menu->load.disk_slots.primary.disk_path), &disk_parameters);
+    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_DISK_LOAD_FAIL;
     }

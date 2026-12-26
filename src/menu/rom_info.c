@@ -926,7 +926,6 @@ static void extract_rom_info (match_t *match, rom_header_t *rom_header, rom_info
     rom_info->settings.cheats_enabled = false;
     rom_info->settings.patches_enabled = false;
     rom_info->settings.patch_profile[0] = '\0';
-    rom_info->settings.default_disk_path[0] = '\0';
     rom_info->settings.virtual_pak_enabled = false;
     rom_info->settings.virtual_pak_slot = 1;
 }
@@ -947,12 +946,6 @@ static void load_rom_config_from_file (path_t *path, rom_info_t *rom_info) {
             sizeof(rom_info->settings.patch_profile),
             "%s",
             mini_get_string(rom_config_ini, NULL, "patch_profile", "")
-        );
-        snprintf(
-            rom_info->settings.default_disk_path,
-            sizeof(rom_info->settings.default_disk_path),
-            "%s",
-            mini_get_string(rom_config_ini, NULL, "default_disk_path", "")
         );
         rom_info->settings.virtual_pak_enabled = mini_get_bool(rom_config_ini, NULL, "virtual_pak_enabled", rom_info->settings.virtual_pak_enabled);
         int virtual_pak_slot = mini_get_int(rom_config_ini, NULL, "virtual_pak_slot", rom_info->settings.virtual_pak_slot);
@@ -1059,6 +1052,12 @@ static void rom_info_format_stable_id(const char *raw_game_code, uint8_t version
 }
 
 static bool rom_info_read_stable_id(const char *path, char *out, size_t out_len) {
+    // Disks have no ROM header, and would all get the same ID.
+    static const char *disk_extensions[] = { "ndd", NULL };
+    if (file_has_extensions((char *)path, disk_extensions)) {
+        return false;
+    }
+
     uint8_t buf[ROM_HEADER_PREFIX_SIZE] = {0};
     if (!rom_info_read_header_prefix(path, buf)) {
         return false;
@@ -1368,16 +1367,6 @@ rom_err_t rom_config_setting_set_virtual_pak_slot(path_t *path, rom_info_t *rom_
     return save_rom_config_setting_to_file(path, NULL, "virtual_pak_slot", slot, 1);
 }
 
-rom_err_t rom_config_setting_set_default_disk_path(path_t *path, rom_info_t *rom_info, const char *disk_path) {
-    snprintf(
-        rom_info->settings.default_disk_path,
-        sizeof(rom_info->settings.default_disk_path),
-        "%s",
-        disk_path ? disk_path : ""
-    );
-    return save_rom_config_string_setting_to_file(path, NULL, "default_disk_path", rom_info->settings.default_disk_path, "");
-}
-
 #ifdef FEATURE_PATCHER_GUI_ENABLED
 rom_err_t rom_config_setting_set_patches (path_t *path, rom_info_t *rom_info, bool enabled) {
     rom_info->settings.patches_enabled = enabled;
@@ -1442,6 +1431,19 @@ rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_
 
 rom_err_t rom_config_load (path_t *path, rom_info_t *rom_info) {
     return rom_config_load_ex(path, rom_info, NULL);
+}
+
+rom_err_t rom_info_read_code (const char *path, char game_code_out[4], uint8_t *version_out) {
+    uint8_t buf[ROM_HEADER_PREFIX_SIZE] = {0};
+
+    if (!rom_info_read_header_prefix(path, buf)) {
+        return ROM_ERR_LOAD_IO;
+    }
+
+    memcpy(game_code_out, &buf[0x3B], 4);
+    *version_out = buf[0x3F];
+
+    return ROM_OK;
 }
 
 rom_err_t rom_info_read_quick (const char *path, char game_code_out[4], char title_out[21]) {

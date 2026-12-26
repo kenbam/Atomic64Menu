@@ -21,8 +21,6 @@ selected ROM file, such as its endianness, regional variant, set clock rate, and
 
 ### 64DD-related
 
-#### Expansion disks
-To load an expansion disk (such as F-Zero X), first browse to the N64 ROM and load it (**but not start it!**), then browse to the 64DD expansion file and press either the `L` or `Z` button.
+Open a disk and press `A`. If it is an expansion disk, the menu finds the cartridge game by itself. On the page of a game that has an expansion disk, `START` runs both.
 
-#### Disk swapping
-This feature is not currently available in N64FlashcartMenu.
+To change disks while playing, use the button on the flashcart. See [64DD](./17_64dd.md).

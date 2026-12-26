@@ -1,7 +1,9 @@
 #include "../bookkeeping.h"
 #include "../cart_load.h"
-#include "../combo_disk_flow.h"
 #include "../datel_codes.h"
+#include "../disk_library.h"
+#include "../disk_match.h"
+#include "../disk_pairs.h"
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../sound.h"
@@ -26,6 +28,10 @@
 static bool show_extra_info_message = false;
 static component_boxart_t *boxart;
 static char *rom_filename = NULL;
+static path_t *disk_path = NULL;    // Expansion disk that works with this game
+static int64_t rom_size;
+static int disks_seen;
+static enum { FIND_DISK_DONE, FIND_DISK_KNOWN, FIND_DISK_SEARCH } find_disk_step = FIND_DISK_DONE;
 static int details_scroll = 0;
 static int details_max_scroll = 0;
 static rdpq_paragraph_t *details_layout = NULL;
@@ -874,33 +880,59 @@ static void open_manual (menu_t *menu, void *arg) {
     manual_prepare_launch(menu, manual_directory);
 }
 
-static void load_rom_only(menu_t *menu, void *arg) {
-    (void)arg;
-    menu->load_pending.rom_file = true;
+/** Get the disk that the game was started with last, if it is still there. */
+static path_t *known_disk (const char *rom_path) {
+    const char *known = disk_pairs_get_disk(rom_path);
+    path_t *path = known ? path_create(known) : NULL;
+    disk_info_t disk;
+    if (path && disk_info_load_label(path, &disk) == DISK_OK && disk_library_game_fits(rom_path, &disk)) {
+        return path;
+    }
+    path_free(path);
+    return NULL;
 }
 
-static void launch_with_64dd_disk(menu_t *menu, void *arg) {
-    (void)arg;
-    combo_disk_flow_launch_required(menu);
+/** Look for an expansion disk that works with this game, a bit per frame. */
+static void find_disk (menu_t *menu) {
+    const char *rom_path = path_get(menu->load.rom_path);
+    switch (find_disk_step) {
+        case FIND_DISK_DONE:
+            break;
+        case FIND_DISK_KNOWN:
+            if (!disk_match_game_title(menu->load.rom_info.game_code) || !flashcart_has_feature(FLASHCART_FEATURE_64DD)) {
+                find_disk_step = FIND_DISK_DONE;
+                break;
+            }
+            disk_path = known_disk(rom_path);
+            rom_size = file_get_size((char *)rom_path);
+            disks_seen = 0;
+            find_disk_step = disk_path ? FIND_DISK_DONE : FIND_DISK_SEARCH;
+            break;
+        case FIND_DISK_SEARCH:
+            if (disk_library_poll(menu->storage_prefix, DISK_LIBRARY_BACKGROUND_US)) {
+                find_disk_step = FIND_DISK_DONE;
+            }
+            // Offer a disk as soon as there is one, a better one may still replace it.
+            if (disk_library_disk_count() != disks_seen || find_disk_step == FIND_DISK_DONE) {
+                disks_seen = disk_library_disk_count();
+                bool perfect;
+                const char *found = disk_library_find_disk(menu->load.rom_info.game_code, menu->load.rom_info.version, rom_size, &perfect);
+                if (perfect) {
+                    find_disk_step = FIND_DISK_DONE;
+                }
+                path_free(disk_path);
+                disk_path = found ? path_create(found) : NULL;
+            }
+            break;
+    }
 }
 
-static void set_default_64dd_disk(menu_t *menu, void *arg) {
-    (void)arg;
-    combo_disk_flow_set_default(menu);
+static void start_with_disk (menu_t *menu) {
+    path_free(menu->load.disk_path);
+    menu->load.disk_path = path_clone(disk_path);
+    menu->load_pending.disk_file = true;
+    menu->next_mode = MENU_MODE_LOAD_DISK;
 }
-
-static void clear_default_64dd_disk(menu_t *menu, void *arg) {
-    (void)arg;
-    combo_disk_flow_clear_default(menu);
-}
-
-static component_context_menu_t set_64dd_disk_context_menu = { .list = {
-    { .text = "Load ROM Only", .action = load_rom_only },
-    { .text = "Launch with 64DD Disk...", .action = launch_with_64dd_disk },
-    { .text = "Set Default 64DD Disk...", .action = set_default_64dd_disk },
-    { .text = "Clear Default 64DD Disk", .action = clear_default_64dd_disk },
-    COMPONENT_CONTEXT_MENU_LIST_END,
-}};
 
 static component_context_menu_t options_context_menu = { .list = {
     { .text = "Set CIC Type", .submenu = &set_cic_type_context_menu },
@@ -913,7 +945,6 @@ static component_context_menu_t options_context_menu = { .list = {
     { .text = "Virtual Controller Pak", .submenu = &set_virtual_pak_options_menu },
     { .text = "Virtual Pak Center", .action = open_virtual_pak_center },
     { .text = "Datel Code Editor", .action = set_menu_next_mode, .arg = (void *) (MENU_MODE_DATEL_CODE_EDITOR) },
-    { .text = "64DD Disk", .submenu = &set_64dd_disk_context_menu },
     { .text = "Open Manual", .action = open_manual },
 #ifdef FEATURE_PATCHER_GUI_ENABLED
     { .text = "Use Patches", .submenu = &set_patcher_options_menu },
@@ -1330,13 +1361,9 @@ static void process (menu_t *menu) {
     }
 
     if (menu->actions.enter) {
-        if (combo_disk_flow_is_applicable(menu)) {
-            if (combo_disk_flow_launch(menu) == COMBO_DISK_FLOW_NO_MATCH) {
-                menu->load_pending.rom_file = true;
-            }
-        } else {
-            menu->load_pending.rom_file = true;
-        }
+        menu->load_pending.rom_file = true;
+    } else if (menu->actions.settings && disk_path) {
+        start_with_disk(menu);
     } else if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = menu->load.back_mode ? menu->load.back_mode : MENU_MODE_BROWSER;
@@ -1406,11 +1433,17 @@ static void draw (menu_t *menu, surface_t *d) {
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
             ALIGN_LEFT, VALIGN_TOP,
-            "%s\n"
+            "A: Load and run ROM\n"
             "B: Back\n"
-            ,
-            combo_disk_flow_is_applicable(menu) ? "A: Load ROM / 64DD" : "A: Load and run ROM"
         );
+
+        if (disk_path) {
+            ui_components_actions_bar_text_draw(
+                STL_DEFAULT,
+                ALIGN_CENTER, VALIGN_TOP,
+                "\nSTART: Run with 64DD disk\n"
+            );
+        }
 
         ui_components_actions_bar_text_draw(
             STL_DEFAULT,
@@ -1582,6 +1615,9 @@ static void deinit (void) {
 
     rom_display_data_valid = false;
     cached_has_manual = false;
+
+    path_free(disk_path);
+    disk_path = NULL;
 }
 
 
@@ -1653,6 +1689,8 @@ void view_load_rom_init (menu_t *menu) {
         ui_components_context_menu_init(&options_context_menu);
         // Defer heavy work (metadata, boxart, display cache) to first display frames
         deferred_init_phase = 0;
+        find_disk_step = FIND_DISK_KNOWN;
+        disk_library_retry_after_error();
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     }
 #endif
@@ -1709,6 +1747,9 @@ static void deferred_init_tick(menu_t *menu) {
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
     deferred_init_tick(menu);
+    if (deferred_init_phase < 0) {
+        find_disk(menu);
+    }
     process(menu);
     retry_boxart_load(menu);
 

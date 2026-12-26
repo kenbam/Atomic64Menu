@@ -120,6 +120,14 @@ bool disk_match_name_is_likely (const char *file_name) {
     return false;
 }
 
+int disk_match_folder_priority (const char *folder) {
+    const char *slash = strrchr(folder, '/');
+    if (disk_match_name_is_likely(slash ? slash + 1 : folder)) {
+        return 3;
+    }
+    return contains(folder, "64DD") ? 2 : contains(folder, "64") ? 1 : 0;
+}
+
 int disk_match_game_score (const disk_info_t *disk, const char game_code[4], uint8_t version, int64_t size, const char *file_name) {
     char wanted[5];
     if (!disk_match_game_code(disk, wanted) || memcmp(wanted, game_code, 3) != 0) {
@@ -134,7 +142,7 @@ int disk_match_game_score (const disk_info_t *disk, const char game_code[4], uin
         return 0;
     }
 
-    int score = 100;
+    int score = DISK_GAME_SCORE_PERFECT;
     if (!same_region) {
         score -= 40;
     }

@@ -95,8 +95,6 @@ typedef enum {
     BROWSER_PICKER_NONE = 0,
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
-    BROWSER_PICKER_64DD_DISK_LAUNCH = 3,
-    BROWSER_PICKER_64DD_DISK_DEFAULT = 4,
 } browser_picker_t;
 
 typedef struct {
@@ -104,10 +102,11 @@ typedef struct {
     disk_info_t disk_info;
 } disk_slot_entry_t;
 
+/** @brief The disk to start with, followed by the ones the cartridge's button switches to. */
 typedef struct {
-    disk_slot_entry_t primary;
-    disk_slot_entry_t slot[4];
-} disk_slot_t;
+    disk_slot_entry_t slot[FLASHCART_DISKS_MAX];
+    int count;
+} disk_slots_t;
 
 /** @brief Menu Structure */
 typedef struct {
@@ -166,10 +165,10 @@ typedef struct {
     struct {
         path_t *rom_path;
         rom_info_t rom_info;
-        disk_slot_t disk_slots;
+        path_t *disk_path;          /**< Disk to open, NULL for the selected file of the browser */
+        disk_slots_t disk_slots;
         int32_t load_history_id;
         int32_t load_favorite_id;
-        bool combined_disk_rom;
         menu_mode_t back_mode;
     } load;
 

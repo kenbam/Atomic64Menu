@@ -65,6 +65,11 @@ static void test_likely_names(void) {
     assert(disk_match_name_is_likely("Zelda no Densetsu - Toki no Ocarina (Japan).z64"));
     assert(!disk_match_name_is_likely("Super Mario 64 (USA).z64"));
     assert(!disk_match_name_is_likely(""));
+
+    assert(disk_match_folder_priority("sd:/dd/F-Zero X - Expansion Kit (Japan)") == 3);
+    assert(disk_match_folder_priority("sd:/64dd/Japan") == 2);
+    assert(disk_match_folder_priority("sd:/N64 - USA") == 1);
+    assert(disk_match_folder_priority("sd:/NES") == 0);
 }
 
 static void test_ipl(void) {

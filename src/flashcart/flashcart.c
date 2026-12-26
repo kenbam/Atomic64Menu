@@ -119,7 +119,7 @@ static flashcart_t *flashcart = &((flashcart_t) {
     .load_file = dummy_load_file,
     .load_save = dummy_load_save,
     .load_64dd_ipl = NULL,
-    .load_64dd_disk = NULL,
+    .load_64dd_disks = NULL,
     .set_save_type = dummy_set_save_type,
     .set_save_writeback = NULL,
     .set_next_boot_mode = NULL,
@@ -386,24 +386,25 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
 }
 
 /**
- * @brief Load a 64DD disk into the flashcart.
+ * @brief Insert the first 64DD disk. The button of the flashcart switches to the others.
  * 
- * @param disk_path Path to the disk file.
- * @param disk_parameters Pointer to the disk parameters.
+ * @param disks The disks, all for the same type of drive.
+ * @param count The number of disks, up to FLASHCART_DISKS_MAX.
+ * @param progress Progress callback function.
  * @return flashcart_err_t Error code.
  */
-flashcart_err_t flashcart_load_64dd_disk (char *disk_path, flashcart_disk_parameters_t *disk_parameters) {
-    if (!flashcart->load_64dd_disk) {
+flashcart_err_t flashcart_load_64dd_disks (flashcart_disk_t *disks, int count, flashcart_progress_callback_t *progress) {
+    if (!flashcart->load_64dd_disks) {
         return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
     }
 
-    if ((disk_path == NULL) || (disk_parameters == NULL)) {
+    if ((disks == NULL) || (count < 1) || (count > FLASHCART_DISKS_MAX)) {
         return FLASHCART_ERR_ARGS;
     }
 
     sector_cache_use_cart_memory(NULL);
 
-    return flashcart->load_64dd_disk(disk_path, disk_parameters);
+    return flashcart->load_64dd_disks(disks, count, progress);
 }
 
 flashcart_err_t flashcart_set_next_boot_mode (flashcart_reboot_mode_t boot_mode) {
