@@ -3,8 +3,8 @@
 
 Each file in scripts/ is a run of the emulator rig (see tools/emulator). "shot NAME" becomes NAME.webp, and what is between
 "record NAME" and the next "record" becomes a clip that repeats. The number after NAME is how many fields apart
-the pictures are. It has to be even, because the odd and even fields of an interlaced picture differ. "# quality 75 hold 1" is how well
-the clip is saved, and how many seconds its last picture stays. Lines that start with "#! " are settings for config.ini.
+the pictures are. It has to be even, because the odd and even fields of an interlaced picture differ. After it, "hold 1" keeps the last
+picture for a second, and "first 60" starts the clip at 60 percent of its length, for browsers that show only the first picture. Lines that start with "#! " are settings for config.ini.
 CARD_IMAGE is from make_card.py. The menu needs FLAGS=-DFEATURE_PERF_TRACE. With NAMEs, only these scripts run.
 """
 import glob
@@ -26,8 +26,8 @@ def picture_size(path):
         return f.readline().split()[1:3]
 
 
-def trim(run, name):
-    """A game that starts has another resolution or a black screen. The clip ends before that."""
+def prepare_clip(run, name, every, options):
+    """A game that starts has another resolution or a black screen. The clip ends before that. Returns the pattern of the frames."""
     frames = sorted(glob.glob(f'{run}/{name}-[0-9]*.ppm'))
     for i, path in enumerate(frames):
         with open(path, 'rb') as f:
@@ -35,7 +35,13 @@ def trim(run, name):
         if picture_size(path) != picture_size(frames[0]) or black:
             for rest in frames[i:]:
                 os.remove(rest)
+            frames = frames[:i]
             break
+    frames += frames[-1:] * int(int(options.get('hold', 0)) * FIELDS_PER_SECOND / every)
+    start = len(frames) * int(options.get('first', 0)) // 100
+    for i, path in enumerate(frames[start:] + frames[:start]):
+        os.link(path, f'{run}/clip-{name}-{i:04}.ppm')
+    return f'{run}/clip-{name}-%04d.ppm'
 
 
 def convert(run, script):
@@ -43,11 +49,10 @@ def convert(run, script):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{run}/{name}.ppm', '-vf', CROP, '-c:v', 'libwebp', '-lossless', '1',
                         '-compression_level', '6', f'{IMAGES}/{name}.webp'], check=True)
         yield name
-    for name, every, quality, hold in re.findall(r'^record (\S+) (\d+)(?: +# quality (\d+)(?: hold (\d+))?)?', script, re.M):
-        trim(run, name)
-        filters = CROP + (f',tpad=stop_mode=clone:stop_duration={hold}' if hold else '')
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', str(FIELDS_PER_SECOND / int(every)), '-i', f'{run}/{name}-%04d.ppm',
-                        '-vf', filters, '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', quality or '75', '-compression_level', '6',
+    for name, every, options in re.findall(r'^record (\S+) (\d+)(.*)', script, re.M):
+        pattern = prepare_clip(run, name, int(every), dict(re.findall(r'(\w+) (\d+)', options)))
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', str(FIELDS_PER_SECOND / int(every)), '-i', pattern,
+                        '-vf', CROP, '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', '75', '-compression_level', '6',
                         '-loop', '0', f'{IMAGES}/{name}.webp'], check=True)
         yield name
 
