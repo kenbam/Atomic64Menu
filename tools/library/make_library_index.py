@@ -110,6 +110,7 @@ class Game:
 
 
 def find_games(card, root):
+    card.texts = GameTexts(card.find)
     games = []
     for folder, folders, files in os.walk(root):
         folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
@@ -205,7 +206,6 @@ def write_index(games, similar):
 
 def build(card_root, overlays):
     card = Card(overlays + [card_root])
-    card.texts = GameTexts(card.find)
     games = sorted(find_games(card, card_root), key=lambda g: key(g.path))
     versions_of = {id(game): versions for versions in find_versions(games) for game in versions}
 
