@@ -24,6 +24,7 @@
 #define BLOCKS_MAX          (32)        // For one frame
 #endif
 #define SENDINGS_MAX        (128)
+#define LAST_FRAME_PIXELS_MIN   (16 * 1024)     // Less is drawn again just as fast
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
@@ -54,7 +55,8 @@ typedef struct {
 
 static surface_t *target = NULL;        // Only while noting down
 static bool immediate = false;          // There were too many commands
-static const void *last_shown = NULL;
+static const void *last_shown = NULL;    // Up to canvas_check_frame()
+static const void *previous = NULL;     // The buffer before, if all of it was drawn here
 
 static command_t commands[COMMANDS_MAX];
 static drawn_t drawn[COMMANDS_MAX];
@@ -488,11 +490,17 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
     });
 }
 
-static void copy_background (const area_t *part) {
+/** Copy a part of an image as large as the screen. */
+static void copy_part (const surface_t *image, const area_t *part) {
     int size = image_copy_get_size(part);
     void *raw = add_raw(size);
     if (raw) {
-        image_copy_put(raw, &background, part);
+        if (!copy_mode) {
+            rspq_block_begin();
+            rdpq_set_mode_copy(false);
+            copy_mode = rspq_block_end();
+        }
+        image_copy_put(raw, image, part);
         add_sending(copy_mode, raw, size, part);
         if (memory_is_short) {
             send();
@@ -500,7 +508,7 @@ static void copy_background (const area_t *part) {
         return;
     }
     check_recording();
-    copy_image(&background, 0, 0, part);
+    copy_image(image, 0, 0, part);
 }
 
 /** Without a known content everything is damaged. */
@@ -566,7 +574,7 @@ static void draw_background (const area_t *part, int background_count, int last)
             run(&commands[plain], area, area);
         } else {
             draw_batch();
-            copy_background(area);
+            copy_part(&background, area);
         }
     }
 }
@@ -588,13 +596,51 @@ static bool allocate_background (void) {
     if (!background.buffer && !background_failed && is_memory_expanded()) {
         background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
         background_failed = !background.buffer;
-        if (!copy_mode) {
-            rspq_block_begin();
-            rdpq_set_mode_copy(false);
-            copy_mode = rspq_block_end();
-        }
     }
     return background.buffer != NULL;
+}
+
+static content_t *find_content (const void *buffer) {
+    for (int i = 0; i < BUFFERS_MAX; i++) {
+        if (contents[i].buffer == buffer) {
+            return &contents[i];
+        }
+    }
+    return NULL;
+}
+
+static int count_pixels (const damage_t *damage) {
+    int pixels = 0;
+    for (int i = 0; i < damage->count; i++) {
+        const area_t *area = &damage->areas[i];
+        pixels += (area->x1 - area->x0) * (area->y1 - area->y0);
+    }
+    return pixels;
+}
+
+/**
+ * After a change of the page each buffer needs all of it. The one shown last has it already, so copy it from there,
+ * and draw only what changed since then. `damage` is that afterwards.
+ */
+static void copy_last_frame (damage_t *damage, const content_t *last) {
+    int pixels = count_pixels(damage);
+    if (!last || !last->known || pixels < LAST_FRAME_PIXELS_MIN || canvas_draws_everything) {
+        return;
+    }
+    damage_t recent;
+    find_damage(&recent, last, count);
+    if (count_pixels(&recent) > pixels / 2) {
+        return;
+    }
+    surface_t image = surface_make(CachedAddr(last->buffer), surface_get_format(target), target->width, target->height, target->stride);
+    for (int i = 0; i < damage->count; i++) {
+        area_t areas[DAMAGE_AREAS_MAX];
+        int area_count = damage_uncovered(damage->areas[i], recent.areas, recent.count, areas);
+        for (int j = 0; j < area_count; j++) {
+            copy_part(&image, &areas[j]);
+        }
+    }
+    *damage = recent;
 }
 
 static bool update_background (void) {
@@ -647,15 +693,6 @@ static void check (void) {
     }
 }
 #endif
-
-static content_t *find_content (const void *buffer) {
-    for (int i = 0; i < BUFFERS_MAX; i++) {
-        if (contents[i].buffer == buffer) {
-            return &contents[i];
-        }
-    }
-    return NULL;
-}
 
 static void forget_buffer (const void *buffer) {
     content_t *content = find_content(buffer);
@@ -723,6 +760,7 @@ void canvas_show (void) {
         text_commands_start_frame();
         drawing = content;
         memory_is_short = false;
+        copy_last_frame(&damage, previous && previous != target->buffer ? find_content(previous) : NULL);
         draw_damage(&damage, has_background ? background_count : 0, count);
         send();
         drawing = NULL;
@@ -830,6 +868,7 @@ void canvas_check_frame (const surface_t *display) {
     if (last_shown != display->buffer) {
         forget_buffer(display->buffer);
     }
+    previous = last_shown == display->buffer ? last_shown : NULL;
     last_shown = NULL;
 }
 
