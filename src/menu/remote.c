@@ -105,6 +105,14 @@ static void send_picture (const char *name) {
     debugf("SHOT %s\n", name);
     usb_write(DATATYPE_HEADER, header, sizeof(header));
     usb_write(DATATYPE_SCREENSHOT, (void *)(0xA0000000 | address), header[1] * header[2] * header[3]);
+    // usb_write stops waiting after 100 ms, and drops all that comes while the picture is still on its way.
+    for (int i = 0; i < 50; i++) {
+        wait_ms(20);
+        debugf("SHOT sent\n");
+        if (!usb_timedout()) {
+            break;
+        }
+    }
     // Sending takes a while, which is not the fault of the menu.
     segment.last_frame = TICKS_READ();
 }

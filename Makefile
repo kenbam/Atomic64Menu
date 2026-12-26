@@ -88,6 +88,7 @@ SRCS = \
 	menu/name_match.c \
 	menu/native_image.c \
 	menu/path.c \
+	menu/heartbeat.c \
 	menu/perf_trace.c \
 	menu/remote.c \
 	menu/playtime.c \

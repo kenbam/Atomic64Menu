@@ -22,7 +22,7 @@ with the code, with file and line, and the input or timing that triggers them.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls
   `virtual_pak_prepare_launch` or `virtual_pak_finish_before_launch` first.
 - **Cartridge memory.** While the menu runs on an SC64, the memory from 0x10400000 to 0x13630000 holds the next game
-  (`rom_preload.c`), the covers, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
+  (`rom_preload.c`), the covers, the heartbeat of test builds, card data (`sector_cache.c`) and pictures (`background_read.c`). The menu itself is below, and has
   to stay under 4 MB. Anything that loads into the cartridge goes through `flashcart_load_*`, which turns all of that off first.
 - **Background reads.** The SC64 ignores commands while it reads from the card. A command that goes neither through
   `sc64_ll.c` nor the wrapped `disk_*` and `usb_*` functions calls `background_read_make_way` first. A read into RDRAM is

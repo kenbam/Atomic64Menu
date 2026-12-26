@@ -17,9 +17,9 @@
 /** A file in more pieces than this is only loaded up to there. */
 #define BACKGROUND_LOAD_RUNS    (48)
 
-/** Memory of the SC64 for this. Below it is the menu, which the Makefile keeps smaller than that. Above it is the sector cache. */
+/** Memory of the SC64 for this. Below it is the menu, which the Makefile keeps smaller than that. Above it are heartbeat.c and the sector cache. */
 #define BACKGROUND_LOAD_MEMORY_START    (0x10400000)
-#define BACKGROUND_LOAD_MEMORY_END      (0x13400000)
+#define BACKGROUND_LOAD_MEMORY_END      (0x133F0000)
 
 /** Sectors that follow each other on the card. */
 typedef struct {

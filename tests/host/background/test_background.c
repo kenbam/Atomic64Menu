@@ -405,7 +405,7 @@ int main (void) {
 
     back_to_menu();
     pack_address = rom_preload_reserve(PACK_SIZE);
-    CHECK(pack_address == 0x13400000 - 0xF0000 && rom_preload_reserve(64 * 1024 * 1024) == 0);
+    CHECK(pack_address == BACKGROUND_LOAD_MEMORY_END - 0xF0000 && rom_preload_reserve(64 * 1024 * 1024) == 0);
 
     // All of a game, and only that game.
     rom_preload_start(PATHS[GAME], false);

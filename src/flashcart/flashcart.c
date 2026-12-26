@@ -69,6 +69,10 @@ unsigned long __wrap_usb_poll (void) {
     return background_read_is_busy() ? 0 : __real_usb_poll();
 }
 
+bool flashcart_is_memory_reserved (void) {
+    return cart_memory_reserved;
+}
+
 /** From now on the cartridge memory belongs to the game. What rom_preload loaded stays until something else is written there. */
 static void reserve_cart_memory (void) {
     cart_memory_reserved = true;
