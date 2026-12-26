@@ -22,6 +22,10 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   games that may be missing in `library_check.c`.
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
+- **What `sound_poll` waits for.** `mixer_poll` uses the high priority queue of the RSP and waits for it. The RSP can't switch while a drawing
+  command waits for the RDP, so the CPU waits for the drawing: 3 ms per frame in a held scroll, and up to 7 ms in one call. The sound is often blamed for
+  a slow picture. Handing over the mix and collecting it in the next frame saves 1.5 ms of CPU time per frame, but then the RSP may
+  still read a song that is being closed. It was left out because the list already ran at 60 fps.
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept. `canvas_line` keeps the last 48
   layouts and writes the commands for the RDP itself, 0.7 ms for a full list. libdragon took 8 ms. That works for the default font and
   textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through libdragon.
