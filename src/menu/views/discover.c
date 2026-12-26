@@ -69,6 +69,7 @@ static page_t pages[PAGES_MAX];     // The first one is the tab, the others are 
 static int current_page = 0;
 static played_t *played = NULL;
 static int tonight_players = 1;
+static bool players_changed = false;
 static int missing_count = 0;       // When the rows were filled
 
 static slot_t slots[COVER_SLOTS];
@@ -132,6 +133,24 @@ static shelf_t get_random_shelf (menu_t *menu, row_kind_t kind) {
 /** Choose other games for one of the random rows. */
 static void shuffle_row (menu_t *menu, row_kind_t kind) {
     set_row(&pages[0], kind, get_random_shelf(menu, kind));
+}
+
+static int count_controllers (void) {
+    int count = 0;
+    JOYPAD_PORT_FOREACH (port) {
+        joypad_style_t style = joypad_get_style(port);
+        count += style == JOYPAD_STYLE_N64 || style == JOYPAD_STYLE_GCN;
+    }
+    return count > 0 ? count : 1;
+}
+
+static void set_players (menu_t *menu, int players) {
+    if (players != tonight_players) {
+        tonight_players = players;
+        if (pages[0].count > 0) {
+            shuffle_row(menu, ROW_TONIGHT);
+        }
+    }
 }
 
 static void build_home (menu_t *menu) {
@@ -371,9 +390,10 @@ static bool process (menu_t *menu) {
     } else if (menu->actions.enter && selected_game() >= 0) {
         discover_open_game(menu, selected_game());
     } else if (row->kind == ROW_TONIGHT && menu->actions.options) {
-        tonight_players = (tonight_players % DISCOVER_PLAYERS_MAX) + 1;
         row->selected = 0;
-        shuffle_row(menu, ROW_TONIGHT);
+        set_players(menu, (tonight_players % DISCOVER_PLAYERS_MAX) + 1);
+        menu->settings.tonight_players = tonight_players;
+        players_changed = true;
         sound_play_effect(SFX_SETTING);
     } else if ((row->kind == ROW_TONIGHT || row->kind == ROW_NOT_PLAYED) && menu->actions.lz_context) {
         row->selected = 0;
@@ -489,18 +509,19 @@ static void draw_row (const row_t *row, int y, bool is_selected) {
 static void draw_actions (void) {
     const row_t *row = selected_row();
     bool tonight = row && row->kind == ROW_TONIGHT;
-    bool random = tonight || (row && row->kind == ROW_NOT_PLAYED);
+    bool random = tonight || (row && row->kind == ROW_NOT_PLAYED);      // Only on the tab
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-        "%s%s\nB: Back",
+        "%s%s\nB: Back%s",
         selected_game() >= 0 ? "A: Open" : "",
-        current_page > 0 ? "" : selected_game() >= 0 ? " | C◀ ▶: Tabs" : "C◀ ▶: Tabs"
+        current_page > 0 ? "" : selected_game() >= 0 ? " | C◀ ▶: Tabs" : "C◀ ▶: Tabs",
+        tonight ? " | R: Players" : ""
     );
     ui_components_actions_bar_text_draw(
         STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP,
-        "%s%s\n%s%s",
-        random && current_page > 0 ? "L: Other games" : "", current_page > 0 ? "" : "Start: Search, settings",
-        random && current_page == 0 ? "L: Other games" : "", tonight ? " | R: Players" : ""
+        "%s\n%s",
+        current_page > 0 ? "" : "Start: Search, settings",
+        random ? "L: Other games" : ""
     );
 }
 
@@ -574,6 +595,7 @@ void view_discover_init (menu_t *menu) {
     }
     open_page(menu);
     if (played) {
+        set_players(menu, menu->settings.tonight_players ? menu->settings.tonight_players : count_controllers());
         build_home(menu);
         drop_missing_games(menu);
     }
@@ -626,6 +648,11 @@ void view_discover_display (menu_t *menu, surface_t *display) {
         return;
     }
     bool moved = process(menu);
+    int controllers = count_controllers();
+    if (!menu->settings.tonight_players && controllers > tonight_players) {
+        // Somebody joined.
+        set_players(menu, controllers);
+    }
     frame++;    // Before drawing, so that the covers on the screen count as the newest
     draw(menu, display);
     if (menu->next_mode != menu->mode) {
@@ -640,6 +667,10 @@ void view_discover_display (menu_t *menu, surface_t *display) {
 }
 
 void view_discover_deinit (menu_t *menu) {
+    if (players_changed) {
+        players_changed = false;
+        settings_save_soon();
+    }
     for (int i = 0; i < COVER_SLOTS; i++) {
         slot_free(&slots[i]);
     }

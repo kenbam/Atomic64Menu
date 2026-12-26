@@ -53,7 +53,7 @@ The File Browser allows you to navigate and manage files on your N64 flashcart. 
 9. **Finding something to play**:
     - The Discover tab shows rows of covers. `Up` and `Down` change the row, `Left` and `Right` the game, and `A` opens it.
         - **Continue playing**: the games you played last.
-        - **Tonight**: four different games for the number of players that you choose with `R`. `L` picks others.
+        - **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off. `L` picks others.
         - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
         - **Forgotten favorites**: your favorites, and games with more than half an hour of playtime, that you have not played for two months.
     - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
