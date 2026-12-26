@@ -13,6 +13,7 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
+#include "../config_names.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../fonts.h"
@@ -2150,10 +2151,12 @@ static bool load_directory (menu_t *menu) {
     path_t *path = path_clone(menu->browser.directory);
     uint64_t audio_us = get_ticks_us();
 
+    config_names_start(path_get(path));
     result = dir_findfirst(path_get(path), &info);
 
     while (result == 0) {
         browser_poll_audio(&audio_us);
+        config_names_add(info.d_name);
         // What macOS leaves next to each file. Opening one that is named like a ROM hangs the console.
         bool hide = strncmp(info.d_name, "._", 2) == 0;
 
@@ -2242,6 +2245,7 @@ static bool load_directory (menu_t *menu) {
         browser_list_free(menu);
         return true;
     }
+    config_names_finish();
 
     browser_apply_sort(menu);
 

@@ -14,6 +14,7 @@
 
 #include <libdragon.h>
 
+#include "config_names.h"
 #include "boot/cic.h"
 #include "library_index.h"
 #include "menu_paths.h"
@@ -942,7 +943,7 @@ void rom_config_load_settings (path_t *path, rom_info_t *rom_info) {
 
     path_ext_replace(rom_info_path, "ini");
 
-    mini_t *rom_config_ini = ini_load(path_get(rom_info_path));
+    mini_t *rom_config_ini = config_names_is_missing(path_get(rom_info_path)) ? NULL : ini_load(path_get(rom_info_path));
 
     if (rom_config_ini) {
         // general
@@ -1285,6 +1286,8 @@ static rom_err_t save_rom_config_string_setting_to_file (path_t *path, const cha
             safe_file_remove(path_get(rom_info_path));
             ok = !file_exists(path_get(rom_info_path));
         } else {
+            // Before writing, because a failure can leave a part of it.
+            config_names_written(path_get(rom_info_path));
             ok = ini_save(rom_config_ini);
         }
     }
