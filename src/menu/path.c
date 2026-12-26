@@ -47,6 +47,11 @@ path_t *path_create (const char *string) {
     path_resize(path, strlen(string));
     memset(path->buffer, 0, path->capacity + 1);
     strcpy(path->buffer, string);
+    // Going up must stop at "sd:/".
+    char *prefix = strstr(path->buffer, ":/");
+    if (prefix) {
+        path->root = prefix + 1;
+    }
     return path;
 }
 
