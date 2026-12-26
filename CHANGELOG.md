@@ -48,7 +48,7 @@ built from latest commit on main branch.
 
 - **3D**
 	- Z on a game page shows its box and cartridge in 3D, and games load as a cartridge that slides into the console. 64DD disks do the same with a 64DD under the console. This can be turned off, and needs an Expansion Pak.
-	- The 3D box shows scans of its back, top and sides (`tools/covers/make_box_sides.py`). Sides without a scan take their colors from the front.
+	- The 3D box shows scans of its back, top and sides from one file, `menu/boxes.pack` (`tools/covers/make_box_pack.py`). Sides without a scan take their colors from the front.
 	- New DVD Logo, 3D Pipes, Living Gradient, Mystify and Attract Mode screensavers, all at 60 fps. The margin settings of the DVD logo are gone, because it now turns around at the edge of the picture.
 
 - **Saves and Controller Paks**

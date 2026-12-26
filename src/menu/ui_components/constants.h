@@ -199,9 +199,6 @@
  */
 #define BOXART_HEIGHT_MAX               (158)
 
-/** @brief The largest side of a 3D box: as many pixels as it has on the screen, in whole tiles of the texture memory. */
-#define BOX_SCAN_SIZE_MAX               (320)
-
 /**
  * @def BOXART_X
  * @brief X coordinate for boxart image.

@@ -56,24 +56,21 @@ The `.png` file itself is not strictly required if the matching `.png.nimg` file
 
 **Warning**: Excluding the region ID may show a box art of the wrong region.
 
-#### The 3D box
-Z on a game page shows the box in 3D. It uses the back and the top from the list above. Larger pictures of the sides look sharper there, and are only used for this:
+#### All backs and sides in one file
+`sd:/menu/boxes.pack` has the back, the top and the sides of many boxes in one file. Copying it takes minutes, thousands of small images take hours.
 
-| File | Wide boxes | Japanese boxes |
-|---|---|---|
-| `box_front.nimg`, `box_back.nimg` | 320x220 | 200x280 |
-| `box_top.nimg` | 320x44 | 200x44 |
-| `box_left.nimg`, `box_right.nimg` | not used | 280x44 |
-
-- They lie in the same folder as the other images of the game. Without `box_back.nimg` the others are not looked for.
-- Text is stored so that it can be read. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
+- Z on a game page shows the box in 3D. It takes the large pictures from this file.
+- The game page takes its smaller pictures from there, if the game has none in `sd:/menu/metadata/`.
 - Sides without a picture get the color of the edge of the front, with the title on the spine.
 
-Make them on a PC, from a folder with large PNGs named `N/G/E/E/boxart_back.png` and so on (680 pixels wide or more is best):
+Make it on a PC, from a folder with PNGs named as above (`N/G/E/E/boxart_back.png`). 680 pixels wide or more looks best:
 
-`python tools/covers/make_box_sides.py scans D:/menu/metadata`
+`python tools/covers/make_box_pack.py scans -o D:/menu/boxes.pack`
 
-It needs only Python, and never replaces a file that is there. `--small` also makes the pictures for the game page where the card has none.
+- It needs only Python. Run it again with more scans to add games to the file.
+- A game needs `boxart_back.png`, the other sides are optional. With `boxart_front.png`, the 3D box has a sharper front too.
+- The front still needs its own image in `sd:/menu/metadata/`, or the menu does not look for the game in the file.
+- Text has to be readable without turning the image. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
 
 #### Iterating through game art images
 When added, extra images will be used if available in this order:

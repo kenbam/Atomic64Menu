@@ -8,6 +8,7 @@
 #define UI_COMPONENTS_H__
 
 #include <libdragon.h>
+#include "box_pack.h"
 #include "canvas.h"
 #include "menu_state.h"
 #include "fonts.h"
@@ -480,7 +481,9 @@ typedef struct component_boxart {
     bool loading; /**< Flag to indicate if the box art is loading */
     surface_t *image; /**< The image, NULL while loading and when it could not be loaded */
     char *path; /**< Path of the PNG file */
-    bool is_scan; /**< A side of the 3D box, always a native image */
+    bool is_scan; /**< A side of the 3D box, always from the pack */
+    bool is_packed; /**< From the pack of boxes */
+    box_pack_entry_t packed; /**< Where it is there */
 } component_boxart_t;
 
 /**
