@@ -103,6 +103,7 @@ def main():
         ([(0x50000402, 1), (0xD0100000, 1), (0x80100000, 1)], 'NSM', 'repeats something other than a write'),
         ([(0xD0100000, 1)], 'NSM', 'incomplete'),
         ([(0x81400000, 1), (0x81100000, 1)], 'NSM', None),
+        ([(0x85300000, 1)], 'NSM', None),
         ([(0x81800000, 1)], 'NSM', 'past the end of the memory'),
         ([(0x807C5C00, 1)], 'NSM', 'in the cheat engine'),
         ([(0x807C5C00, 1)], 'NDO', None),

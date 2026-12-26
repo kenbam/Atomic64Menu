@@ -6,7 +6,7 @@ CODE = re.compile(r'([0-9A-F]{8})(?![0-9A-F])\s*([0-9A-F]{4})(?![0-9A-F])\s*(.*)
 # What stands before the name in a line that is_broken_code()
 BROKEN_CODE = re.compile(r'([0-9A-Fx?*]{12}(?!\S)\s*|\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?)', re.I)
 CODE_WORD = re.compile(r'[0-9A-Fx?*]+(?!\S)', re.I)
-WRITES = (0x80, 0x81, 0xA0, 0xA1)
+WRITES = (*range(0x80, 0x88), *range(0xA0, 0xA8))      # Some lists have 84 to 87, the menu takes them as 80 and 81
 BOOT_WRITES = (0xF0, 0xF1)
 CONDITIONS = (0xD0, 0xD1, 0xD2, 0xD3)
 REPEATER = 0x50
