@@ -174,7 +174,8 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
     }
 }
 
-static float scroll_to (int count, int selected, float row, float height) {
+/** `room` is what the selected row needs below it. */
+static float scroll_to (int count, int selected, float row, float height, float room) {
     int visible = height / row;
     top = selected < top + 2 ? selected - 2 : top;
     top = selected > top + visible - 3 ? selected - visible + 3 : top;
@@ -185,8 +186,8 @@ static float scroll_to (int count, int selected, float row, float height) {
     }
     const look_t *look = look_active;
     look_step(&scroll, top * row, look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
-    // While scrolling fast, the selected one has to stay visible.
-    scroll.value = fmaxf(((selected + 1) * row) - height, fminf(selected * row, scroll.value));
+    // While scrolling fast and at the end, the selected one has to stay visible.
+    scroll.value = fmaxf(((selected + 1) * row) + room - height, fminf(selected * row, scroll.value));
     return scroll.value;
 }
 
@@ -342,7 +343,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     selected = MAX(0, MIN(selected, count - 1));
     const float height = look->row_height;
     float grow = look->selected_height ? look->selected_height - height : 0;
-    float from = scroll_to(count, selected, height, list->h - (grow / 2) - look->row_spread);
+    float from = scroll_to(count, selected, height, list->h, (grow / 2) + look->row_spread);
     look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
 
     int first = MAX(0, (int)((from + 2) / height)), last = MIN(count - 1, (int)((from + list->h - 3) / height));
