@@ -14,6 +14,7 @@
 #include "look_draw.h"
 #include "utils/utils.h"
 
+#define HOOK_MAX        (90)        // Letters
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
@@ -235,17 +236,19 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
         if (lines[i] == kind && hook[0]) {
             // The hook is more fun than who made it, if there isn't room for both.
             int rows = 1 + (look_text_width(&look->body, hook) / (box->w * 0.88f)), kind_rows = 1 + (look_text_width(&look->fact, kind) / box->w);
-            if (y + (kind_rows * 24) + look->body_gap + (rows * 25) > bottom) {
+            int end = y + look->body_gap + (rows * 25);
+            if (end <= bottom && end + (kind_rows * 24) > bottom) {
                 continue;
             }
         }
         if (lines[i][0] && bottom - y > 20) {
-            y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
+            y += (lines[i] == kind ? look_text_whole : look_text_block)(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
         }
     }
     y += look->body_gap;
     if (bottom - y > 20) {
-        look_text_block(&look->body, look->body.color, box->x, y, box->w, bottom - y, hook);
+        bool is_long = strlen(hook) > HOOK_MAX;     // Of a homebrew, where the beginning is better than nothing
+        (is_long ? look_text_block : look_text_whole)(&look->body, look->body.color, box->x, y, box->w, bottom - y, hook);
     }
 }
 
@@ -757,7 +760,11 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         bool is_long = look_text_width(&look->title, title) > about->w - width - 12;
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - (is_long ? 0 : width + 12), title);
         look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + (is_long ? 36 : 16), width, facts);
-        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w - (is_long ? width + 12 : 0), library_index_text(info->hook));
+        const char *hook = library_index_text(info->hook);
+        int room = about->w - (is_long ? width + 12 : 0);
+        if (look_text_width(&look->body, hook) <= room) {
+            look_text(&look->body, look->body.color, about->x, about->y + 36, room, hook);
+        }
     } else {
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, "No games found");
     }

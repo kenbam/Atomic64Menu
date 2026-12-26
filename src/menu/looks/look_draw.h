@@ -61,6 +61,9 @@ int look_text_note (const type_t *type, int color, float x, float y, int width, 
 /** @brief Several lines from the top `y` down. Returns the height, with x < 0 without drawing. */
 int look_text_block (const type_t *type, int color, float x, float y, int width, int height, const char *text);
 
+/** @brief The same for a sentence that says nothing when its end is missing: without room for all of it, nothing is drawn. */
+int look_text_whole (const type_t *type, int color, float x, float y, int width, int height, const char *text);
+
 /** @brief Width of one line, and whether it would be cut. */
 int look_text_width (const type_t *type, const char *text);
 
