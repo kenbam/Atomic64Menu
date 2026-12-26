@@ -37,7 +37,6 @@
 #define look_draw_selection(...)        ((void)0)
 #define look_draw_query(...)            ((void)0)
 #define look_dialog_selected_style()    (0)
-#define look_draw_query(...)            ((void)0)
 #define canvas_text(...)                ((void)0)
 #define sound_play_effect(effect)       ((void)0)
 #define browser_grid_leave(menu)        ((void)0)
