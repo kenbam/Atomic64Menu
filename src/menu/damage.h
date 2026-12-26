@@ -24,7 +24,6 @@ typedef struct {
 } drawn_t;
 
 typedef struct {
-    bool is_joined;             /**< Rather a few large areas that are next to each other, because there is a lot to draw in each of them */
     int count;
     area_t areas[DAMAGE_AREAS_MAX];
 } damage_t;

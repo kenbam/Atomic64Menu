@@ -504,7 +504,7 @@ static bool update_background (void) {
             return false;
         }
     }
-    damage_t damage = { .is_joined = false };   // Its parts don't overlap
+    damage_t damage;
     find_damage(&damage, &background_content, background_count);
     if (damage.count > 0) {
         rdpq_attach(&background, NULL);
@@ -608,8 +608,7 @@ void canvas_show (void) {
             content->buffer = target->buffer;
             content->known = false;
         }
-        // Without a kept background a larger area also costs the background in it.
-        damage_t damage = { .is_joined = background.buffer != NULL };
+        damage_t damage;
         find_damage(&damage, content, count);
         // While the color behind everything changes, a background would only be drawn to be copied once.
         area_t all = screen();
