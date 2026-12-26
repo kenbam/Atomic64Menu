@@ -252,24 +252,24 @@ static char *read_contents (menu_t *menu, size_t *length) {
     FILE *f = fopen(path_get(path), "r");
     path_free(path);
     if (f == NULL) {
-        menu_show_error(menu, "This file can't be opened.");
+        menu_show_error(menu, "This file can't be opened.\n\nCopy it to the SD card again.");
         return NULL;
     }
 
     char *contents = NULL;
     struct stat st;
     if (fstat(fileno(f), &st)) {
-        menu_show_error(menu, "This file can't be read.");
+        menu_show_error(menu, "This file can't be read.\n\nCopy it to the SD card again.");
     } else if (st.st_size <= 0) {
         menu_show_error(menu, "This file is empty.");
     } else if (st.st_size > MAX_FILE_SIZE) {
-        menu_show_error(menu, "This file is too long to show here.");
+        menu_show_error(menu, "This file is too long to show here.\n\nRead it on a PC.");
     } else if ((contents = malloc(st.st_size)) == NULL) {
-        menu_show_error(menu, "There isn't enough memory to show this file.");
+        menu_show_error(menu, "There is not enough memory to show this file.\n\nRead it on a PC.");
     } else if (fread(contents, st.st_size, 1, f) != 1) {
         free(contents);
         contents = NULL;
-        menu_show_error(menu, "This file can't be read.");
+        menu_show_error(menu, "This file can't be read.\n\nCopy it to the SD card again.");
     } else {
         *length = st.st_size;
     }
@@ -291,7 +291,7 @@ void view_text_viewer_init (menu_t *menu) {
 
     if ((text = calloc(1, sizeof(text_file_t))) == NULL) {
         free(contents);
-        return menu_show_error(menu, "There isn't enough memory to show this file.");
+        return menu_show_error(menu, "There is not enough memory to show this file.\n\nRead it on a PC.");
     }
 
     rdpq_paragraph_builder_begin(&section_parms, FNT_DEFAULT, NULL);
@@ -308,7 +308,7 @@ void view_text_viewer_init (menu_t *menu) {
     free(contents);
     if (!next) {
         deinit();
-        return menu_show_error(menu, "There isn't enough memory to show this file.");
+        return menu_show_error(menu, "There is not enough memory to show this file.\n\nRead it on a PC.");
     }
 
     recalculate_scroll_state();

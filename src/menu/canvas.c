@@ -666,6 +666,27 @@ void canvas_forget (void) {
     free_segments();
 }
 
+bool canvas_has_background (void) {
+    return background.buffer != NULL;
+}
+
+surface_t canvas_borrow_background (void) {
+    rspq_wait();
+    surface_t lent = background;
+    background = (surface_t) { 0 };
+    background_failed = true;
+    canvas_forget();
+    return lent;
+}
+
+void canvas_return_background (surface_t lent) {
+    rspq_wait();
+    surface_free(&background);
+    background = lent;
+    background_failed = false;
+    canvas_forget();
+}
+
 void canvas_keep_background (bool keep) {
     if (!keep) {
         rspq_wait();

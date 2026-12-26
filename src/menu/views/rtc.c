@@ -66,7 +66,7 @@ static void process (menu_t *menu) {
         return;
     } else if (menu->actions.enter) {
         if (changed && !save_time()) {
-            menu_show_error(menu, "The clock can't be set.");
+            menu_show_error(menu, "The clock can't be set.\n\nTurn the N64 off and on again.");
             return;
         }
         sound_play_effect(SFX_SETTING);

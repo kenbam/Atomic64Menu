@@ -41,6 +41,16 @@ void canvas_forget (void);
 /** @brief Between two frames: give back the 600 KB with the background, or allow to use them again. */
 void canvas_keep_background (bool keep);
 
+bool canvas_has_background (void);
+
+/**
+ * @brief Between two frames: take the buffer of the background, which is as large as the screen, for something that covers the screen.
+ *
+ * It is empty if there is none. Give it back with canvas_return_background().
+ */
+surface_t canvas_borrow_background (void);
+void canvas_return_background (surface_t lent);
+
 /** @brief Call it after each frame, for the ones that were drawn without a canvas. */
 void canvas_check_frame (const surface_t *display);
 

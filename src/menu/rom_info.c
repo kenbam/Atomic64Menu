@@ -15,6 +15,7 @@
 #include <libdragon.h>
 
 #include "boot/cic.h"
+#include "game_type.h"
 #include "library_index.h"
 #include "menu_paths.h"
 #include "rom_info.h"
@@ -1063,9 +1064,8 @@ static void rom_info_format_stable_id(const char *raw_game_code, uint8_t version
 }
 
 static bool rom_info_read_stable_id(const char *path, char *out, size_t out_len) {
-    // Disks have no ROM header, and would all get the same ID.
-    static const char *disk_extensions[] = { "ndd", NULL };
-    if (file_has_extensions((char *)path, disk_extensions)) {
+    // These have no ROM header, and different ones would get the same ID.
+    if (game_type_is_disk(path) || game_type_is_emulated(path)) {
         return false;
     }
 
