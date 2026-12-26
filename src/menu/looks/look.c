@@ -284,6 +284,25 @@ static int get_clock_width (const type_t *type) {
     return width;
 }
 
+static char slip_text[32];
+static bool wants_slip = false, is_slip_taken = false;
+
+static void draw_slip (void) {
+    static spring_t out;
+    if (!look_active->slip || !slip_text[0]) {
+        return;
+    }
+    look_step(&out, wants_slip && !is_slip_taken ? 1.0f : 0.0f, 160, 22);
+    if (screen != LOOK_PLAIN && screen != LOOK_GAME && out.value > 0.01f) {
+        look_active->slip(slip_text, out.value);
+    }
+    wants_slip = false;
+}
+
+void look_take_slip (void) {
+    is_slip_taken = is_slip_taken || slip_text[0];
+}
+
 static void draw_actions (void) {
     if (!look_active) {
         return;
@@ -348,6 +367,7 @@ static void draw_actions (void) {
             look_text(&type, STL_DEFAULT, right - status_width, y + 15, status_width, status);
         }
     }
+    draw_slip();
     action_count = 0;
     status[0] = '\0';
     has_status = is_note = false;
@@ -594,6 +614,11 @@ void look_draw_status (const char *text) {
 }
 
 void look_draw_note (const char *text) {
+    if (look_active->slip && screen != LOOK_PLAIN) {
+        snprintf(slip_text, sizeof(slip_text), "%s", text);
+        wants_slip = true;
+        return;
+    }
     snprintf(status, sizeof(status), "%s", text);
     is_clock = false;
     has_status = is_note = true;

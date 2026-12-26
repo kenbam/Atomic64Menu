@@ -450,6 +450,20 @@ static void rest (area_t a) {
     look_text(&type, color, x - 90, y + 26, 180, card->text[1]);
 }
 
+/** Comes out of the counter after a game */
+static void slip (const char *text, float out) {
+    static const type_t head = LOOK_TYPE(BODY, RED_INK, .upper = true), time = LOOK_TYPE(BODY, STL_DARK), thanks = LOOK_TYPE(HAND, INK);
+    int x = 444, y = COUNTER_Y - lroundf(94 * out);
+    canvas_set_clip(x, 300, x + 164, COUNTER_Y);
+    look_rect((area_t) { x, y, x + 164, COUNTER_Y }, black);
+    look_rect((area_t) { x + 2, y + 2, x + 162, COUNTER_Y }, white);
+    look_text(&head, RED_INK, x + 12, y + 25, 142, "Returned");
+    look_rect((area_t) { x + 12, y + 32, x + 152, y + 34 }, RGBA32(176, 28, 32, 255));
+    look_text(&time, STL_DARK, x + 12, y + 55, 146, text);
+    look_text(&thanks, INK, x + 12, y + 81, 146, "Come again!");
+    canvas_reset_clip();
+}
+
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(BIG, STL_DARK, .align = ALIGN_CENTER);
     look_rect((area_t) { 340, 196, 420, 256 }, paper);
@@ -480,7 +494,7 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .letter = letter,
+    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .letter = letter,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
     .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,

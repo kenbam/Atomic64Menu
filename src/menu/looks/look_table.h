@@ -113,6 +113,8 @@ typedef struct {
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */
+    /** A note in its own place, which comes out and goes back in as `out` goes from 0 to 1. Default: at the end of the controls */
+    void (*slip) (const char *text, float out);
     void (*letter) (char letter);                           /**< While scrolling fast */
 
     /* Places */
