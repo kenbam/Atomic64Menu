@@ -60,10 +60,11 @@ static inline float fast_sinf(float x) {
 #include "../sound.h"
 #include "../ui_clock.h"
 #include "constants.h"
+#include "utils/free_memory.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
 
-#define FREE_MEMORY_MIN         (512 * 1024)
+#define FREE_MEMORY_MIN         (512 * 1024)    // Without an Expansion Pak, a picture is worth less than what the rest of the menu needs
 #define CACHE_METADATA_MAGIC    (0x424B4731)
 #define VARIANT_CACHE_MAGIC     (0x424B5632) /* BKV2 */
 #define BACKGROUND_NATIVE_SIDECAR ".nimg"
@@ -175,13 +176,6 @@ static size_t next_chunk_size(size_t done, size_t total) {
     return (chunk < total - done) ? chunk : total - done;
 }
 
-/** Without an Expansion Pak, a picture is worth less than what the rest of the menu needs. */
-static bool leaves_enough_memory(void) {
-    heap_stats_t heap;
-    sys_get_heap_stats(&heap);
-    return heap.total - heap.used >= FREE_MEMORY_MIN;
-}
-
 /**
  * @brief Open a cache file, check it and allocate the image.
  *
@@ -214,7 +208,7 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
     if (image) {
         *image = surface_alloc(FMT_RGBA16, meta.width, meta.height);
     }
-    if (!image || !image->buffer || !leaves_enough_memory()) {
+    if (!image || !image->buffer || free_memory() < FREE_MEMORY_MIN) {
         if (image) {
             surface_free(image);
         }

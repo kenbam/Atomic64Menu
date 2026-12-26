@@ -98,7 +98,7 @@ static int compare_keys (const void *a, const void *b) {
 }
 
 /** Covers arrive one after the other, so cover_pack_wait() only has to know the last one. */
-static void start_dma (surface_t *image, uint32_t address, size_t size) {
+static void start_dma (surface_t *image, uintptr_t address, size_t size) {
     dma_wait();
     dma_read_raw_async(image->buffer, address, size);
 }
