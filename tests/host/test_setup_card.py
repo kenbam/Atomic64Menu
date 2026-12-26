@@ -235,17 +235,38 @@ def test_files_that_cannot_be_read(test):
     test.clear()
 
 
-def test_damaged_files(test):
-    """A file of this tool that the card damaged is made new."""
+def test_files_with_other_options(test):
+    """Small covers and a list that somebody made with other options are still there after they are made new."""
+    test.clear()
+    write(test.path('kart.z64'), rom('NKTE'))
     test.run('--pictures', test.pictures)
     good = all_files(test.card)
-    for name in ('menu/library.idx', 'menu/covers.pack', 'menu/texts.pack'):
-        write(test.path(name), good[name][:100] + bytes([good[name][100] ^ 1]) + good[name][101:])
+    for name, copy in (('menu/library.idx', 'menu/library-before.idx'), ('menu/covers.pack', 'menu/covers-before.pack')):
+        write(test.path(name), b'Other options')
         text = test.run('--pictures', test.pictures)
-        assert all_files(test.card) == good, (name, text)
+        assert copy in text and read(test.path(copy)) == b'Other options' and read(test.path(name)) == good[name]
+        assert copy not in test.run('--pictures', test.pictures)
+    test.clear()
+
+
+def test_damaged_files(test):
+    """A file of this tool that the card damaged is made new. Of those that somebody else could have changed, a copy stays."""
+    test.run('--pictures', test.pictures)
+    os.remove(test.path('menu/library-before.idx'))         # From the run without setup.json
+    good = all_files(test.card)
+    copies = {'menu/library.idx': 'menu/library-before.idx', 'menu/covers.pack': 'menu/covers-before.pack', 'menu/texts.pack': None}
+    for name, copy in copies.items():
+        damaged = good[name][:100] + bytes([good[name][100] ^ 1]) + good[name][101:]
+        write(test.path(name), damaged)
+        text = test.run('--pictures', test.pictures)
+        now, expected = all_files(test.card), {**good, copy: damaged} if copy else good
+        assert now == expected, (name, [name for name in now.keys() | expected.keys() if now.get(name) != expected.get(name)])
+        if copy:
+            os.remove(test.path(copy))
     # A pixel of a cover, which the next run would take over
     write(test.path('menu/covers.pack'), good['menu/covers.pack'][:-600] + b'?' + good['menu/covers.pack'][-599:])
     test.run('--pictures', test.pictures)
+    os.remove(test.path('menu/covers-before.pack'))
     assert all_files(test.card) == good
 
     # Whether the user changed a playlist or the card did, nobody knows. So it is named, and can be had again.
@@ -615,6 +636,7 @@ def main():
         test_menu_that_was_there(test)
         test_other_menus(test)
         test_files_that_cannot_be_read(test)
+        test_files_with_other_options(test)
         test_damaged_pictures(test)
         test_unreadable_files(test)
         test_names(test)

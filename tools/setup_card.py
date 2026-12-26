@@ -190,6 +190,21 @@ def write_menu(card, data, is_chosen):
         {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
+def write_made_new(card, relative, data):
+    """Files that are made from what is on the card. If somebody made one with other options, a copy of it stays."""
+    try:
+        old = card.read(relative)
+    except CardError:
+        print(f'{relative} can\'t be read. It is made new.')
+        old = None
+    if old is not None and old != data and not card.is_ours(relative, old):
+        copy = '-before'.join(os.path.splitext(relative))
+        card.put(copy, old)
+        print(f'{relative} was changed or is not from this tool. It is made new, and the old one is now {copy}.')
+    card.write(relative, data, generated=True)
+    card.save_state()
+
+
 def is_strange_pack(card, data):
     """Somebody else packed these texts, and the menu can read them."""
     try:
@@ -391,10 +406,10 @@ def write_covers(card):
     Returns the games without a cover, and the pictures that can't be read."""
     reader = Card([card.root])
     remembered, old = card.state.get('covers', {}), {}
-    with contextlib.suppress(OSError):
-        if card.read_checksum(card.path('menu/covers.pack')) == card.files.get('menu/covers.pack'):
-            with open(card.path('menu/covers.pack'), 'rb') as f:
-                old = read_pack(f.read())
+    with contextlib.suppress(CardError):
+        data = card.read('menu/covers.pack')
+        if data and card.is_ours('menu/covers.pack', data):
+            old = read_pack(data)
 
     wanted, checksums = {}, {}
     load, reader.load = reader.load, lambda relative: relative if reader.find(relative) else None
@@ -428,7 +443,7 @@ def write_covers(card):
 
     pack = {value: covers[relative] for value, relative in found.items() if covers[relative]}
     card.state['covers'] = {relative: (checksums[relative], f'{wanted[relative][0]:x}') for relative in wanted if covers[relative]}
-    card.write('menu/covers.pack', write_pack(pack), generated=True)
+    write_made_new(card, 'menu/covers.pack', write_pack(pack))
     return missing, [relative for relative in wanted if not covers[relative]]
 
 
@@ -504,7 +519,7 @@ def set_up(card, options):
             index = write_index(*build(card.root, []))
         except ValueError as error:
             raise CardError(str(error)) from error
-        card.write('menu/library.idx', index, generated=True)
+        write_made_new(card, 'menu/library.idx', index)
         if options.manuals not in (None, 'no'):
             try:
                 write_manuals(card, options.manuals)
