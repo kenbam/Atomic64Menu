@@ -86,6 +86,7 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
 compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
+It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
 
 ## Card images
 
