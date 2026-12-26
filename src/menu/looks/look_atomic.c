@@ -156,6 +156,72 @@ static void draw_pane (area_t a, int scale) {
     }
 }
 
+/** A part of the picture with parts. Its corners keep their size when the rest is stretched. */
+typedef struct {
+    int16_t s, t, w, h, corner_s, corner_t;
+} part_t;
+static const part_t frame = { 0, 0, 48, 48, 16, 16 }, gel = { 0, 48, 64, 24, 14, 0 }, knob = { 0, 72, 24, 24, 0, 0 }, screw = { 24, 72, 20, 20, 0, 0 };
+static const part_t star = { 44, 72, 20, 20, 0, 0 }, ring = { 0, 96, 32, 32, 12, 12 }, led = { 32, 96, 16, 16, 0, 0 };
+
+static void set_part (const surface_t *image, const part_t *p, color_t dark, color_t light) {
+    rdpq_mode_begin();
+        rdpq_set_mode_standard();
+        rdpq_mode_combiner(RDPQ_COMBINER1((PRIM, ENV, TEX0, ENV), (TEX0, 0, PRIM, 0)));
+        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        rdpq_mode_alphacompare(1);      // Otherwise the empty corners aren't see-through in the picture of a row
+        rdpq_mode_filter(FILTER_BILINEAR);
+    rdpq_mode_end();
+    rdpq_set_prim_color(light);
+    rdpq_set_env_color(dark);
+    const tex_format_t format = surface_get_format(image);
+    rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), format, TEX_FORMAT_BYTES2PIX(format, image->stride), image->height);
+    rdpq_set_tile(TILE0, format, 0, (TEX_FORMAT_PIX2BYTES(format, p->w) + 7) & ~7, NULL);
+}
+
+/** The edge of a tray. A blended pixel takes the RDP five times as long as others, so what is soft is in the picture with the trays. */
+enum { RIM = 1, SHADOW = 2 };
+
+/** The palette and the picture are already set. `scale` is how many lines are one in the target. */
+static void draw_edge (const area_t *a, int parts, bool is_raised, int scale) {
+    const int w = a->x1 - a->x0, h = a->y1 - a->y0, corner = MIN(16, h / 2), rim = 4, soft = (corner * 3 / 4) & ~1;
+    const float size = 16.0f / corner;
+    // From the upper left corner. What is negative is from the other side.
+    const struct { int8_t part, x0, y0, x1, y1; } pieces[] = {
+        { RIM, 0, 0, corner, corner }, { RIM, -corner, 0, 0, corner }, { RIM, corner, 0, -corner, rim }, { SHADOW, corner, rim, -corner, soft },
+        { SHADOW, 0, corner, soft, -corner }, { SHADOW, -soft, corner, 0, -corner },
+        { RIM, 0, -corner, corner, 0 }, { RIM, -corner, -corner, 0, 0 }, { RIM, corner, -rim, -corner, 0 }, { SHADOW, corner, -soft, -corner, -rim },
+    };
+    int loaded = -1;
+    for (int i = 0; i < (int)(sizeof(pieces) / sizeof(pieces[0])); i++) {
+        const int band = i < 4 ? 0 : i < 6 ? 16 : 32;
+        if (!(pieces[i].part & parts)) {
+            continue;
+        }
+        if (loaded != band) {
+            loaded = band;
+            int from = is_raised ? 32 - band : band;
+            rdpq_load_tile(TILE0, 0, from, frame.w, from + 16);
+        }
+        int x0 = pieces[i].x0, y0 = pieces[i].y0, x1 = pieces[i].x1, y1 = pieces[i].y1;
+        float s0 = x0 < 0 ? 48 + (x0 * size) : x0 * size, s1 = x1 <= 0 ? 48 + (x1 * size) : x1 * size;
+        float t0 = y0 < 0 ? 48 + (y0 * size) : y0 * size, t1 = y1 <= 0 ? 48 + (y1 * size) : y1 * size;
+        x0 += x0 < 0 ? w : 0;
+        x1 += x1 <= 0 ? w : 0;
+        y0 += y0 < 0 ? h : 0;
+        y1 += y1 <= 0 ? h : 0;
+        rdpq_texture_rectangle_scaled(TILE0, a->x0 + x0, (a->y0 + y0) / scale, a->x0 + x1, (a->y0 + y1) / scale, s0, is_raised ? 48 - t0 : t0, s1, is_raised ? 48 - t1 : t1);
+    }
+}
+
+static void draw_frame (const void *data, const area_t *clip) {
+    const struct { area_t area; uint8_t parts, is_raised; } *it = data;
+    const surface_t *image = look_image_get(PARTS);
+    if (image) {
+        set_part(image, &frame, black, white);
+        draw_edge(&it->area, it->parts, it->is_raised, 1);
+    }
+}
+
 /** The picture with the trays of a page */
 static struct {
     surface_t image;
@@ -216,6 +282,12 @@ static void bake (int layout) {
             bake_pane(tray->glass, a.x0 + edge, a.y1 - to, a.x1 - edge, a.y1 - from);
         }
         bake_pane(tray->glass, a.x0, a.y0 + tray->radius, a.x1, a.y1 - tray->radius);
+    }
+    if (look_image_get(PARTS)) {
+        set_part(look_image_get(PARTS), &frame, black, white);
+        for (const tray_t *tray = trays[layout]; tray < &trays[layout][TRAYS_MAX] && tray->radius; tray++) {
+            draw_edge(&tray->area, SHADOW, false, 2);
+        }
     }
     rdpq_detach();
 }
@@ -378,20 +450,12 @@ static void want_color (const look_art_t *art) {
 
 /* Parts on the shell */
 
-/** A part of the picture with parts. Its corners keep their size when the rest is stretched. */
-typedef struct {
-    int16_t s, t, w, h, corner_s, corner_t;
-} part_t;
-static const part_t frame = { 0, 0, 48, 48, 16, 16 }, gel = { 0, 48, 64, 24, 14, 0 }, knob = { 0, 72, 24, 24, 0, 0 }, screw = { 24, 72, 20, 20, 0, 0 };
-static const part_t star = { 44, 72, 20, 20, 0, 0 }, ring = { 0, 96, 32, 32, 12, 12 }, led = { 32, 96, 16, 16, 0, 0 };
-
 typedef struct {
     area_t area;
     part_t part;
     color_t dark, light;        // The alpha of the light is for everything
     int16_t corner;             // Its size on the screen
     bool is_hollow;
-    bool is_upside_down;
 } piece_t;
 
 static void draw_part (const void *data, const area_t *clip) {
@@ -407,25 +471,12 @@ static void draw_part (const void *data, const area_t *clip) {
         }
         return;
     }
-    rdpq_mode_begin();
-        rdpq_set_mode_standard();
-        rdpq_mode_combiner(RDPQ_COMBINER1((PRIM, ENV, TEX0, ENV), (TEX0, 0, PRIM, 0)));
-        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-        rdpq_mode_alphacompare(1);      // Otherwise the empty corners aren't see-through in the picture of a row
-        rdpq_mode_filter(FILTER_BILINEAR);
-    rdpq_mode_end();
-    rdpq_set_prim_color(it->light);
-    rdpq_set_env_color(it->dark);
-    const tex_format_t format = surface_get_format(image);
-    rdpq_set_texture_image_raw(0, PhysicalAddr(image->buffer), format, TEX_FORMAT_BYTES2PIX(format, image->stride), image->height);
-    rdpq_set_tile(TILE0, format, 0, (TEX_FORMAT_PIX2BYTES(format, p->w) + 7) & ~7, NULL);
+    set_part(image, p, it->dark, it->light);
     const int cx = p->corner_s ? it->corner : 0, cy = p->corner_t ? it->corner : 0;
     const int x[] = { a->x0, a->x0 + cx, a->x1 - cx, a->x1 }, y[] = { a->y0, a->y0 + cy, a->y1 - cy, a->y1 };
     const int s[] = { 0, p->corner_s, p->w - p->corner_s, p->w }, t[] = { 0, p->corner_t, p->h - p->corner_t, p->h };
-    const int cut = p->corner_s == frame.corner_s ? cx * 5 / 16 : 0;
     for (int row = 0; row < 3; row++) {
-        int from = it->is_upside_down ? 2 - row : row;
-        int height = t[from + 1] - t[from];
+        int height = t[row + 1] - t[row];
         bool is_loaded = false;
         for (int column = 0; column < 3 && height && y[row] < clip->y1 && y[row + 1] > clip->y0; column++) {
             bool is_seen = x[column] < x[column + 1] && x[column] < clip->x1 && x[column + 1] > clip->x0;
@@ -433,16 +484,11 @@ static void draw_part (const void *data, const area_t *clip) {
                 continue;
             }
             if (!is_loaded) {
-                rdpq_load_tile(TILE0, p->s, p->t + t[from], p->s + p->w, p->t + t[from] + height);
+                rdpq_load_tile(TILE0, p->s, p->t + t[row], p->s + p->w, p->t + t[row] + height);
                 is_loaded = true;
             }
-            // A blended pixel is slow, so the long sides leave out their inner part, where nothing is to be seen.
-            const int left = row == 1 && column == 2 ? cut : 0, right = row == 1 && column == 0 ? cut : 0;
-            const int above = column == 1 && row == 2 ? cut : 0, below = column == 1 && row == 0 ? cut : 0;
-            const float scale_s = cut ? (float)p->corner_s / cx : 0.0f, scale_t = cut ? (it->is_upside_down ? -1.0f : 1.0f) * p->corner_t / cy : 0.0f;
-            rdpq_texture_rectangle_scaled(TILE0, x[column] + left, y[row] + above, x[column + 1] - right, y[row + 1] - below,
-                p->s + s[column] + (left * scale_s), p->t + t[it->is_upside_down ? from + 1 : from] + (above * scale_t),
-                p->s + s[column + 1] - (right * scale_s), p->t + t[it->is_upside_down ? from : from + 1] - (below * scale_t));
+            rdpq_texture_rectangle_scaled(TILE0, x[column], y[row], x[column + 1], y[row + 1],
+                p->s + s[column], p->t + t[row], p->s + s[column + 1], p->t + t[row + 1]);
         }
     }
 }
@@ -459,18 +505,19 @@ static void add_part (const part_t *part, area_t area, int corner, color_t dark,
     canvas_custom(area, draw_part, &it, sizeof(it));
 }
 
+typedef struct {
+    area_t area;
+    uint8_t parts, is_raised, unused[2];
+} edge_t;
+
 static void add_frame (area_t area, bool is_raised) {
-    piece_t it;
+    edge_t it;
     memset(&it, 0, sizeof(it));
     it.area = area;
-    it.part = frame;
-    it.dark = black;
-    it.light = white;
-    it.corner = MIN(16, (area.y1 - area.y0) / 2);
-    it.is_hollow = true;
-    it.is_upside_down = is_raised;
+    it.parts = RIM | (is_raised || !baked.image.buffer ? SHADOW : 0);
+    it.is_raised = is_raised;
     // Without the middle, where nothing is drawn, names could be drawn alone. But all of them change together anyway.
-    canvas_custom(area, draw_part, &it, sizeof(it));
+    canvas_custom(area, draw_frame, &it, sizeof(it));
 }
 
 static void add_gel (area_t area, color_t dark, color_t light) {
