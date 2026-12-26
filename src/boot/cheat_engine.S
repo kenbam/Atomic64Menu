@@ -33,9 +33,17 @@
 #define ENGINE_LAST             (ADJUST + 12)
 #define SPARE_SIZE              (ADJUST + 16)
 #define SPARE_SUM               (ADJUST + 20)
-#define SAVED                   (ADJUST + 24)
-#define STUB_CODE               (CHEAT_STUB + 36)
+#define SAVED                   0x274
+#define STUB_CODE               (CHEAT_STUB + 24)
+#define KEPT                    0xFFFFFFFF
 #define JUMP(address)           (0x08000000 | (((address) & 0x0FFFFFFF) >> 2))
+
+# The IPL3 leaves a copy of itself behind the vectors. Some games check a word of it. When it changed
+# they stop or break something. The code is placed around these words, and copy_code skips them.
+.macro ipl3_word address, start, start_address
+    .org \start + (\address - \start_address)
+    .word KEPT
+.endm
 
 .macro sync_line offset, base
     cache HIT_WRITE_BACK_D, \offset(\base)
@@ -93,7 +101,7 @@ spare_done:
     ori $t6, $t6, cheat_stub_params - cheat_patcher
     lw $t6, 0($t6)
     bal copy_code
-    nop
+    addiu $t6, $t6, -4
     lui $t4, CHEAT_PATCHER_ADDRESS >> 16
     ori $t4, $t4, cheat_stub - cheat_patcher
     li $t5, cheat_stub_end - cheat_stub
@@ -174,10 +182,13 @@ start_game:
     jr $t1
     move $s8, $zero
 
-# Copies $t5 bytes from $t4 to $t6
+# Copies $t5 bytes from $t4 to $t6, without the words that stay as they are
 copy_code:
     lw $t7, 0($t4)
+    addiu $t8, $t7, 1
+    bnezl $t8, 1f
     sw $t7, 0($t6)
+1:
     sync_line 0, $t6
     addiu $t4, $t4, 4
     addiu $t5, $t5, -4
@@ -195,34 +206,62 @@ cheat_stub:
 .global cheat_stub_params
 cheat_stub_params:              # cheat_stub_params_t
     .word 0, 0, 0, 0
-    .word 0, 0, 0               # SAVED
-cheat_stub_code:
+.org cheat_stub + (STUB_CODE - CHEAT_STUB)
     mfc0 $k0, C0_CAUSE
-
-    # The watch would survive a reset
     andi $k1, $k0, CAUSE_IP_PRE_NMI
-    bnezl $k1, 1f
-    mtc0 $zero, C0_WATCH_LO
-1:
     andi $k0, $k0, CAUSE_EXC_MASK
+    b stub_cause
     xori $k0, $k0, CAUSE_EXC_WATCH
+
+    # Cruis'n World
+    ipl3_word 0x800001BC, cheat_stub, CHEAT_STUB
+
+stub_cause:
+    bnezl $k1, 1f
+    mtc0 $zero, C0_WATCH_LO     # the watch would survive a reset
+1:
     beqz $k0, stub_watch
     lui $k0, 0x8000
+    b stub_check
+    lw $k1, ENGINE_LAST($k0)
+
+    # Banjo-Kazooie
+    ipl3_word 0x800001D8, cheat_stub, CHEAT_STUB
 
     # The cheats begin with a word and end with its complement, unless the game wrote there
-    lw $k1, ENGINE_LAST($k0)
+stub_check:
     lw $k0, ENGINE_ADDRESS($k0)
     lw $k1, 0($k1)
-    lw $k0, 0($k0)
+    lw $k0, -4($k0)
     xor $k1, $k1, $k0
     addiu $k1, $k1, 1
-    bnez $k1, stub_restore
+    beqz $k1, stub_run
     lui $k0, 0x8000
+    b stub_restore
+    lw $k1, ENGINE_ADDRESS($k0)
+
+    # Banjo-Kazooie, Diddy Kong Racing, Kirby 64, 1080 Snowboarding, NBA Courtside
+    ipl3_word 0x80000200, cheat_stub, CHEAT_STUB
+
 stub_run:
     lw $k0, ENGINE_ADDRESS($k0)
-    addiu $k0, $k0, 4
     jr $k0
     nop
+
+    # Get the cheats back from the spare copy. If it is gone too, leave the exceptions to the game.
+stub_restore:
+    sw $t0, SAVED($k0)
+    sw $t1, (SAVED + 4)($k0)
+    sw $t2, (SAVED + 8)($k0)
+    lw $t0, SPARE_SIZE($k0)
+    lw $t2, SPARE_SUM($k0)
+    b restore_word
+    lui $k0, CHEAT_SPARE >> 16
+
+    # Banjo-Kazooie, Cruis'n World
+    ipl3_word 0x8000022C, cheat_stub, CHEAT_STUB
+    ipl3_word 0x80000234, cheat_stub, CHEAT_STUB
+    ipl3_word 0x80000238, cheat_stub, CHEAT_STUB
 
     # The game writes the vector. Build "addiu base, base, MOVED - VECTOR" for the base register
     # of its store instruction and run it, so the game's code ends up at the moved vector.
@@ -240,26 +279,15 @@ stub_watch:
     addiu $k1, $k1, ADJUST
     jr $k1                      # uncached, the old instruction may be in the cache
     nop
-    # Get the cheats back from the spare copy. If it is gone too, leave the exceptions to the game.
-stub_restore:
-    lw $k1, ENGINE_ADDRESS($k0)
-    sw $t0, SAVED($k0)
-    sw $t1, (SAVED + 4)($k0)
-    sw $t2, (SAVED + 8)($k0)
-    lw $t0, SPARE_SIZE($k0)
-    lw $t2, SPARE_SUM($k0)
-    lui $k0, CHEAT_SPARE >> 16
-1:
-    lw $t1, (CHEAT_SPARE & 0xFFFF)($k0)
-    addiu $k0, $k0, 4
-    subu $t2, $t2, $t1
-    sw $t1, 0($k1)
-    sync_line 0, $k1
-    addiu $t0, $t0, -4
-    bnez $t0, 1b
-    addiu $k1, $k1, 4
 
-    lui $k0, 0x8000
+.org cheat_stub + (SAVED - ADJUST)
+    .word 0, 0, 0
+
+    # Diddy Kong Racing, NBA Courtside, Cruis'n World
+    ipl3_word 0x80000284, cheat_stub, CHEAT_STUB
+    ipl3_word 0x8000028C, cheat_stub, CHEAT_STUB
+
+restore_done:
     move $k1, $t2
     lw $t0, SAVED($k0)
     lw $t1, (SAVED + 4)($k0)
@@ -267,7 +295,29 @@ stub_restore:
     lw $t2, (SAVED + 8)($k0)
     li $k1, JUMP(CHEAT_MOVED_VECTOR)
     sw $k1, VECTOR($k0)
-    sync_line VECTOR, $k0
+    b leave_to_game
+    cache HIT_WRITE_BACK_D, VECTOR($k0)
+
+    # Yoshi's Story, Cruis'n World
+    ipl3_word 0x800002B8, cheat_stub, CHEAT_STUB
+
+restore_word:
+    lw $t1, (CHEAT_SPARE & 0xFFFF)($k0)
+    addiu $k0, $k0, 4
+    subu $t2, $t2, $t1
+    sw $t1, -4($k1)
+    sync_line -4, $k1
+    addiu $t0, $t0, -4
+    bnez $t0, restore_word
+    addiu $k1, $k1, 4
+    b restore_done
+    lui $k0, 0x8000
+
+    # Perfect Dark, Jet Force Gemini, Mickey's Speedway
+    ipl3_word 0x800002E8, cheat_stub, CHEAT_STUB
+
+leave_to_game:
+    cache HIT_INVALIDATE_I, VECTOR($k0)
     j CHEAT_MOVED_VECTOR
     nop
 
@@ -296,7 +346,14 @@ cheat_early:
     mtc0 $k0, C0_STATUS
     mtc0 $zero, C0_COMPARE
     lui $k1, 0x8000
-    li $k0, JUMP(STUB_CODE)
+    b early_done
+    lui $k0, JUMP(STUB_CODE) >> 16
+
+    # Yoshi's Story, Cruis'n World
+    ipl3_word 0x80000164, cheat_early, CHEAT_EARLY
+
+early_done:
+    ori $k0, $k0, JUMP(STUB_CODE) & 0xFFFF
     sw $k0, VECTOR($k1)
     sync_line VECTOR, $k1
     j STUB_CODE

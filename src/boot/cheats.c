@@ -403,7 +403,7 @@ bool cheats_install (cic_type_t cic_type, uint32_t *cheat_list) {
     params->spare_size = spare ? engine_size : 0;
 
     cheat_stub_params_t *stub = (cheat_stub_params_t *)(patcher + (cheat_stub_params - cheat_patcher));
-    stub->engine_address = engine_address;
+    stub->engine_address = engine_address + sizeof(uint32_t);
     // Uncached, to notice writes that didn't go through the CPU
     stub->engine_last = (engine_address + engine_size - sizeof(uint32_t)) | 0x20000000;
     stub->spare_size = spare ? engine_size : sizeof(uint32_t);
