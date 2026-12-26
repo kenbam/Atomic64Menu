@@ -169,7 +169,7 @@ shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_
     return shelf;
 }
 
-shelf_t discover_month (time_t now, const shelf_t *skip, const shelf_t *skip_too) {
+shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     struct tm *today = localtime(&now);
     uint8_t *weights = calloc(library_index_count(), 1);
@@ -180,9 +180,11 @@ shelf_t discover_month (time_t now, const shelf_t *skip, const shelf_t *skip_too
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
         const library_facts_t *facts = library_index_get_facts(i);
-        if (facts && facts->month == today->tm_mon + 1 && game->best == i && !library_check_is_missing(i)
-            && !shelf_contains(skip, i) && !shelf_contains(skip_too, i)) {
+        if (facts && facts->month == today->tm_mon + 1 && game->best == i && !library_check_is_missing(i)) {
             weights[i] = game->suggest;
+        }
+        for (int k = 0; k < skip_count; k++) {
+            weights[i] = shelf_contains(skip[k], i) ? 0 : weights[i];
         }
     }
     shelf_add_random(&shelf, weights, SHELF_GAMES_MAX, (today->tm_year * 366) + today->tm_yday, false);

@@ -139,7 +139,8 @@ static const shelf_t *home_shelf (row_kind_t kind) {
 
 static shelf_t get_random_shelf (menu_t *menu, row_kind_t kind) {
     if (kind == ROW_MONTH) {
-        return discover_month(menu->current_time, home_shelf(ROW_TONIGHT), home_shelf(ROW_NOT_PLAYED));
+        const shelf_t *others[] = { home_shelf(ROW_CONTINUE), home_shelf(ROW_TONIGHT), home_shelf(ROW_NOT_PLAYED), home_shelf(ROW_FORGOTTEN) };
+        return discover_month(menu->current_time, others, sizeof(others) / sizeof(others[0]));
     }
     uint32_t seed = get_ticks() ^ (uint32_t)menu->current_time;
     return kind == ROW_TONIGHT

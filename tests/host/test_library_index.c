@@ -436,15 +436,16 @@ static void test_month (void) {
     time_t december = mktime(&date);
     for (int day = 0; day < 5; day++) {
         // Not the other version, and not the hack.
-        assert(discover_month(december + (day * DAY), NULL, NULL).count == 4);
+        assert(discover_month(december + (day * DAY), NULL, 0).count == 4);
     }
-    shelf_t shelf = discover_month(december, NULL, NULL), again = discover_month(december + 60, NULL, NULL);
+    shelf_t shelf = discover_month(december, NULL, 0), again = discover_month(december + 60, NULL, 0);
     assert(shelf.count == again.count && memcmp(shelf.games, again.games, shelf.count * sizeof(shelf.games[0])) == 0 && !contains(shelf, HACK));
     // Three are too few.
     shelf_t skip = { .count = 1, .games = { position[RACER] } };
-    assert(discover_month(december, &skip, NULL).count == 0 && discover_month(december, NULL, &skip).count == 0);
-    assert(discover_month(december + (10 * DAY), NULL, NULL).count == 0);
-    assert(discover_month(1000, NULL, NULL).count == 0);    // The clock is not set
+    const shelf_t *skips[] = { NULL, &skip };
+    assert(discover_month(december, skips, 2).count == 0 && discover_month(december, skips, 1).count == 4);
+    assert(discover_month(december + (10 * DAY), NULL, 0).count == 0);
+    assert(discover_month(1000, NULL, 0).count == 0);    // The clock is not set
 }
 
 int main (void) {

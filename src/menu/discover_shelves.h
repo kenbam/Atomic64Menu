@@ -52,7 +52,7 @@ shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_
 shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip);
 
 /** @brief Games that came out in the month of `now`, the best known first. Others on another day. Empty if there are only a few. */
-shelf_t discover_month (time_t now, const shelf_t *skip, const shelf_t *skip_too);
+shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count);
 
 /** @brief Games like this one. */
 shelf_t discover_similar (int game);
