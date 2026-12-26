@@ -14,7 +14,7 @@
 #define LIST_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define LIST_WIDTH      (VISIBLE_AREA_WIDTH - LIST_SCROLLBAR_WIDTH - (2 * TEXT_MARGIN_HORIZONTAL))
 #define DETAIL_GAP      (12)
-#define CHAR_WIDTH      (9)     // All characters of the default font are as wide
+#define CHAR_WIDTH      (9.2f)  // All characters of the default font are as wide, a bit less than this
 
 static bool selected_row_shimmer_enabled = true;
 
