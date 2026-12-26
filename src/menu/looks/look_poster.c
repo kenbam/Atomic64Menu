@@ -495,6 +495,12 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
     } else {
         draw_name_poster(name, color, middle, bottom - (h / 2), w, h, angle, w);
     }
+    if (look_is_favorite(game) && !selected) {
+        // The large one has its star next to the facts. On a black corner it can be seen on any art.
+        const float left = middle - (w / 2), corner = 34;
+        slab(left, bottom - corner, left, bottom - corner, left + corner, bottom, left, bottom, black);
+        star(left + 11, bottom - 10, 9, look_poster.colors[STL_YELLOW]);
+    }
 }
 
 static float get_step (float grown) {
