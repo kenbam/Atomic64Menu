@@ -15,7 +15,7 @@ The path is the game code, one letter for each folder. The page **ROM informatio
 | Homebrew with a game code like `xEDx` | `/menu/metadata/homebrew/<game title>/` |
 
 A hack often has the code of the game it was made from. Give it a folder with its check code instead, which the menu looks for first:
-`/menu/metadata/rom/D68CEFC00B81D955/`. The check code is in the ROM information too.
+`/menu/metadata/rom/D68CEFC00B81D955/`. The check code is in the ROM information too. Pictures that are not in this folder come from the one of the game.
 
 ## Pictures
 All pictures are PNG files. Only the front is needed.

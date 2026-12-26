@@ -104,14 +104,22 @@ static void image_release (surface_t *image) {
     }
 }
 
-static surface_t *image_cache_get (const char *path) {
+static cached_image_t *image_cache_find (const char *path) {
     for (int i = 0; i < IMAGE_CACHE_SIZE; i++) {
         if (image_cache[i].path && strcmp(image_cache[i].path, path) == 0) {
-            image_cache[i].last_used = ++image_cache_clock;
-            return image_retain(image_cache[i].image);
+            return &image_cache[i];
         }
     }
     return NULL;
+}
+
+static surface_t *image_cache_get (const char *path) {
+    cached_image_t *cached = image_cache_find(path);
+    if (!cached) {
+        return NULL;
+    }
+    cached->last_used = ++image_cache_clock;
+    return image_retain(cached->image);
 }
 
 bool ui_components_boxart_forget_oldest (void) {
@@ -228,14 +236,7 @@ bool ui_components_boxart_try_later (void) {
 }
 
 /** Returns a new string, or NULL when the game has no image directory. */
-static char *resolve_directory (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title) {
-    path_t *own = check_code ? rom_metadata_own_directory(storage_prefix, check_code) : NULL;
-    if (own) {
-        char *directory = strdup(path_get(own));
-        path_free(own);
-        return directory;
-    }
-
+static char *resolve_directory (const char *storage_prefix, const char *game_code, const char *rom_title) {
     if (game_code[1] == 'E' && game_code[2] == 'D') {
         return homebrew_directory(storage_prefix, rom_title);
     }
@@ -275,6 +276,38 @@ static const char *image_file_name (file_image_type_t view) {
         case IMAGE_BOXART_TOP: return "boxart_top.png";
         default: return "boxart_front.png";
     }
+}
+
+/** Returns the path of an image that is there or in the cache. Otherwise NULL, and try_later says if there was a read error. */
+static char *find_image (const char *directory, file_image_type_t view) {
+    char *path = NULL;
+    if (!directory || asprintf(&path, "%s/%s", directory, image_file_name(view)) < 0) {
+        return NULL;
+    }
+    if (image_cache_find(path)) {
+        return path;
+    }
+    file_state_t state = file_get_state(path, NULL);
+    if (state == FILE_FOUND || native_image_sidecar_exists(path, NATIVE_SIDECAR)) {
+        return path;
+    }
+    try_later = try_later || state == FILE_ERROR;
+    free(path);
+    return NULL;
+}
+
+/** The directory of one exact ROM comes first. It can have only texts, or some of the images. */
+static char *find_game_image (const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t view) {
+    path_t *own = check_code ? rom_metadata_own_directory(storage_prefix, check_code) : NULL;
+    char *path = own ? find_image(path_get(own), view) : NULL;
+    path_free(own);
+    if (path || try_later) {
+        return path;
+    }
+    char *directory = resolve_directory(storage_prefix, game_code, rom_title);
+    path = find_image(directory, view);
+    free(directory);
+    return path;
 }
 
 /** Take the first component off the queue and give it its image. `surface` may be NULL. */
@@ -417,28 +450,21 @@ component_boxart_t *ui_components_boxart_init (const char *storage_prefix, uint6
     }
 
     try_later = false;
-    char *directory = resolve_directory(storage_prefix, check_code, game_code, rom_title);
-    if (!directory) {
+    char *path = find_game_image(storage_prefix, check_code, game_code, rom_title, current_image_view);
+    component_boxart_t *b = path ? calloc(1, sizeof(component_boxart_t)) : NULL;
+    if (!b) {
+        free(path);
         return NULL;
     }
-
-    component_boxart_t *b = calloc(1, sizeof(component_boxart_t));
-    if (!b || asprintf(&b->path, "%s/%s", directory, image_file_name(current_image_view)) < 0) {
-        free(directory);
-        free(b);
-        return NULL;
-    }
-    free(directory);
+    b->path = path;
 
     b->image = image_cache_get(b->path);
     if (b->image) {
         return b;
     }
 
-    file_state_t state = file_get_state(b->path, NULL);
-    bool exists = state == FILE_FOUND || native_image_sidecar_exists(b->path, NATIVE_SIDECAR);
-    if (!exists || load_queue_count == LOAD_QUEUE_SIZE) {
-        try_later = exists || state == FILE_ERROR;
+    if (load_queue_count == LOAD_QUEUE_SIZE) {
+        try_later = true;
         free(b->path);
         free(b);
         return NULL;

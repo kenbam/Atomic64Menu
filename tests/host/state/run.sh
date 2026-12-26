@@ -40,6 +40,7 @@ gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-comment -fsanitize=ad
     -o "$out/print_texts" tests/host/texts/print_texts.c $common src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c -x c -w $mini
 python3 tests/host/texts/test_text_order.py "$out/print_texts"
 echo "ok test_text_order"
+run test_boxart src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c
 run test_cheat_list src/menu/cheat_list.c
 run test_cheat_order src/menu/cheat_list.c src/menu/cheat_order.c
 run test_browser_history src/menu/browser_history.c

@@ -328,76 +328,58 @@ static bool resolve_bookkeeping_rom_path(menu_t *menu, bookkeeping_item_t *item)
     return true;
 }
 
+/** Returns a bit for each image in a directory, in the order of metadata_image_filename_cache. */
+static uint8_t find_images_in (const char *directory) {
+    static const char *const names[] = {
+        "boxart_front.png",
+        "boxart_back.png",
+        "boxart_left.png",
+        "boxart_right.png",
+        "boxart_top.png",
+        "boxart_bottom.png",
+        "gamepak_front.png",
+        "gamepak_back.png"
+    };
+
+    // Single directory scan instead of 16 individual stat() calls
+    dir_t info;
+    uint8_t found = 0;
+    for (int result = dir_findfirst(directory, &info); result == 0; result = dir_findnext(directory, &info)) {
+        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+            size_t length = strlen(names[i]);
+            if (strncasecmp(info.d_name, names[i], length) == 0
+                && (info.d_name[length] == '\0' || strcasecmp(&info.d_name[length], ".nimg") == 0)) {
+                found |= 1u << i;
+                break;
+            }
+        }
+    }
+    return found;
+}
+
 static void scan_metadata_images(menu_t *menu) {
     if (metadata_images_scanned) {
         return;
     }
 
-    path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA); // should be METADATA_BASE_DIRECTORY
     char game_code_path[64] = {0};
-    bool dir_exists = (path != NULL) &&
-        resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path));
-
+    uint8_t found = 0;
     path_t *own = rom_metadata_own_directory(menu->storage_prefix, menu->load.rom_info.check_code);
     if (own) {
-        path_free(path);
-        path = own;
-        dir_exists = true;
-    } else if (dir_exists) {
-        path_push(path, game_code_path);
+        found = find_images_in(path_get(own));
+        path_free(own);
     }
-
-    if (dir_exists) {
-        // Filenames array matches metadata_image_filename_cache order for indexed access
-        char *filenames[] = {
-            "boxart_front.png",
-            "boxart_back.png",
-            "boxart_left.png",
-            "boxart_right.png",
-            "boxart_top.png",
-            "boxart_bottom.png",
-            "gamepak_front.png",
-            "gamepak_back.png"
-        };
-
-        // Single directory scan instead of 16 individual stat() calls
-        dir_t info;
-        int scan_result = dir_findfirst(path_get(path), &info);
-        uint8_t found_mask = 0;
-        while (scan_result == 0) {
-            for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-                if (strcasecmp(info.d_name, filenames[i]) == 0) {
-                    found_mask |= (1u << i);
-                    break;
-                }
-                // Check for .nimg sidecar variant
-                size_t fname_len = strlen(filenames[i]);
-                size_t dname_len = strlen(info.d_name);
-                if (dname_len == fname_len + 5 /* .png -> .png.nimg */) {
-                    char sidecar_name[64];
-                    snprintf(sidecar_name, sizeof(sidecar_name), "%s.nimg", filenames[i]);
-                    if (strcasecmp(info.d_name, sidecar_name) == 0) {
-                        found_mask |= (1u << i);
-                        break;
-                    }
-                }
-            }
-            scan_result = dir_findnext(path_get(path), &info);
-        }
-
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = (found_mask & (1u << i)) != 0;
-        }
-    } else {
-        // No directory exists, mark all images as unavailable
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = false;
-        }
+    if (resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path))) {
+        path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
+        path_push(path, game_code_path);
+        found |= find_images_in(path_get(path));
+        path_free(path);
+    }
+    for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+        metadata_image_available[i] = found & (1u << i);
     }
 
     debugf("Metadata: Scanned metadata for ROM ID %s. \n", game_code_path);
-
-    path_free(path);
     metadata_images_scanned = true;
 }
 
