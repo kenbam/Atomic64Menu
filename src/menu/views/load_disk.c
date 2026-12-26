@@ -572,6 +572,7 @@ static void load (menu_t *menu) {
     if (err != CART_LOAD_OK) {
         // The game alone may be set to start after a reset.
         flashcart_set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU);
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
         menu_show_error(menu, cart_load_convert_error_message(err));
         return;
     }

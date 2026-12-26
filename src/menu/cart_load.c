@@ -123,13 +123,6 @@ bool cart_load_get_save (menu_t *menu, game_save_t *save) {
     return ok;
 }
 
-/**
- * @brief Load an N64 ROM and its save file.
- * 
- * @param menu Pointer to the menu structure.
- * @param progress Progress callback function.
- * @return cart_load_err_t Error code.
- */
 /** A mod can need another save type than the game. Its header then has the game code "ED", like homebrew. */
 static flashcart_save_type_t get_mod_save_type (const rom_info_t *rom_info, flashcart_save_type_t save_type) {
     uint32_t id = io_read(0x1000003C);
@@ -139,7 +132,7 @@ static flashcart_save_type_t get_mod_save_type (const rom_info_t *rom_info, flas
     return convert_save_type(rom_info_homebrew_save_type(id & 0xFF));
 }
 
-cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
+static cart_load_err_t load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
     bool byte_swap = (menu->load.rom_info.endianness == ENDIANNESS_BYTE_SWAP);
     flashcart_save_type_t save_type = convert_save_type(rom_info_get_save_type(&menu->load.rom_info));
 
@@ -199,6 +192,22 @@ cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_cal
     path_free(path);
 
     return CART_LOAD_OK;
+}
+
+/**
+ * @brief Load an N64 ROM and its save file.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param progress Progress callback function.
+ * @return cart_load_err_t Error code.
+ */
+cart_load_err_t cart_load_n64_rom_and_save (menu_t *menu, flashcart_progress_callback_t progress) {
+    cart_load_err_t err = load_n64_rom_and_save(menu, progress);
+    if (err != CART_LOAD_OK) {
+        // The flashcart must not write to the save of a game that doesn't start.
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+    }
+    return err;
 }
 
 cart_load_err_t cart_load_64dd_check (void) {
