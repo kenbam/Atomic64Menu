@@ -17,4 +17,5 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
-If the change claims to be faster, check it with the `emulator-test` skill, before and after.
+If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,
+use `emulator-test`, but it does not know what drawing costs. Count the pixels: the RDP is the limit at 640x480.
