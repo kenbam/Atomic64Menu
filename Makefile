@@ -103,6 +103,7 @@ SRCS = \
 	menu/settings.c \
 	menu/sound.c \
 	menu/start_menu.c \
+	menu/start_tab.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
 	menu/pak_image.c \

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "../library_index.h"
 #include "../menu.h"
 #include "../screensaver.h"
 #include "../sound.h"
@@ -577,6 +578,25 @@ static component_context_menu_t set_rumble_enabled_type_context_menu = {
 }};
 #endif
 
+static void set_start_on (menu_t *menu, void *arg) {
+    menu->settings.start_on = (int)(uintptr_t)arg;
+    settings_save_soon();
+}
+
+static int get_start_on_selection (menu_t *menu) {
+    int start_on = menu->settings.start_on;
+    return start_on == START_ON_LAST_TAB ? 0 : start_on == START_ON_DISCOVER && library_index_count() > 0 ? 2 : 1;
+}
+
+static component_context_menu_t set_start_on_context_menu = {
+    .get_default_selection = get_start_on_selection,
+    .list = {
+        {.text = "Last tab", .action = set_start_on, .arg = (void *)START_ON_LAST_TAB },
+        {.text = "Files", .action = set_start_on, .arg = (void *)START_ON_FILES },
+        {.text = "Discover", .action = set_start_on, .arg = (void *)START_ON_DISCOVER },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static void set_default_directory_top (menu_t *menu, void *arg) {
     free(menu->settings.default_directory);
     menu->settings.default_directory = strdup("/");
@@ -680,6 +700,7 @@ static const setting_t settings[] = {
     { "Logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
     { "Logo turns around at", .options = &set_screensaver_crt_border_context_menu, .is_needed = needs_logo },
     { .name = "Games and files" },
+    { "Start on", .options = &set_start_on_context_menu },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
@@ -892,6 +913,9 @@ static void draw (menu_t *menu, surface_t *d) {
 void view_settings_init (menu_t *menu) {
     show_message_reset_settings = false;
     mark_unavailable_screensavers();
+    if (library_index_count() == 0) {
+        set_start_on_context_menu.list[2].text = NULL;     // There is no Discover
+    }
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settings[i].options) {
             ui_components_context_menu_init(settings[i].options);

@@ -84,7 +84,6 @@ static void process_pending (menu_t *menu) {
 
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
-        menu->virtual_pak_later = true;
         menu->next_mode = menu->tab;
     } else if (menu->actions.options) {
         ask_give_up = true;

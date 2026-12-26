@@ -20,6 +20,12 @@ typedef enum {
     SCREENSAVER_STYLE_MYSTIFY = 6,
 } screensaver_style_t;
 
+typedef enum {
+    START_ON_LAST_TAB = 0,
+    START_ON_FILES = 1,
+    START_ON_DISCOVER = 2,
+} start_on_t;
+
 /** @brief Settings Structure */
 typedef struct {
     /** @brief Settings version */
@@ -39,6 +45,12 @@ typedef struct {
 
     /** @brief Show files/directories that are filtered in the browser */
     bool show_protected_entries;
+
+    /** @brief Tab to start on, a start_on_t */
+    int start_on;
+
+    /** @brief For START_ON_LAST_TAB, as numbered in start_tab.c */
+    int last_tab;
 
     /** @brief Default directory to navigate to when menu loads */
     char *default_directory;

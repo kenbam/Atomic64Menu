@@ -129,7 +129,7 @@ typedef struct {
     flashcart_err_t flashcart_err;
 
     time_t current_time;
-    bool virtual_pak_later;             /**< The user doesn't want to put the saves back now */
+    bool after_game;                    /**< A game ran before this start of the menu */
     bool bgm_reload_requested;
     bool screensaver_logo_reload_requested;
     char *runtime_bgm_override_file;

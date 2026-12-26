@@ -149,6 +149,13 @@ static void save_selection(void) {
     last_selected[tab].position = selected >= 0 ? selected : 0;
 }
 
+void view_history_select(const char *path) {
+    for (int i = 0; i < TAB_COUNT; i++) {
+        free(last_selected[i].path);
+        last_selected[i].path = strdup(path);
+    }
+}
+
 /** Finding a game that moved can take seconds, so this comes after drawing. */
 static void open_playtime_entry(menu_t *menu) {
     playtime_entry_t *entry = games[selected].playtime;

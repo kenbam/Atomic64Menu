@@ -15,6 +15,8 @@ static settings_t init = {
     .pal60_compatibility_mode = true,
     .force_progressive_scan = false,
     .show_protected_entries = false,
+    .start_on = START_ON_DISCOVER,
+    .last_tab = 0,
     .default_directory = "/",
     .use_saves_folder = true,
     .show_saves_folder = false,
@@ -82,6 +84,9 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     settings->pal60_compatibility_mode = mini_get_bool(ini, "menu", "pal60_compatibility_mode", init.pal60_compatibility_mode);
     settings->force_progressive_scan = mini_get_bool(ini, "menu", "force_progressive_scan", init.force_progressive_scan);
     settings->show_protected_entries = mini_get_bool(ini, "menu", "show_protected_entries", init.show_protected_entries);
+    // Whoever used the menu before the setting existed started in the files.
+    settings->start_on = mini_get_int(ini, "menu", "start_on", ini ? START_ON_LAST_TAB : init.start_on);
+    settings->last_tab = mini_get_int(ini, "menu", "last_tab", init.last_tab);
     load_string(&settings->default_directory, ini, "menu", "default_directory", init.default_directory);
     settings->use_saves_folder = mini_get_bool(ini, "menu", "use_saves_folder", init.use_saves_folder);
     settings->show_saves_folder = mini_get_bool(ini, "menu", "show_saves_folder", init.show_saves_folder);
@@ -181,6 +186,8 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu", "pal60_compatibility_mode", settings->pal60_compatibility_mode);
     mini_set_bool(ini, "menu", "force_progressive_scan", settings->force_progressive_scan);
     mini_set_bool(ini, "menu", "show_protected_entries", settings->show_protected_entries);
+    mini_set_int(ini, "menu", "start_on", settings->start_on);
+    mini_set_int(ini, "menu", "last_tab", settings->last_tab);
     mini_set_string(ini, "menu", "default_directory", settings->default_directory);
     mini_set_bool(ini, "menu", "use_saves_folder", settings->use_saves_folder);
     mini_set_bool(ini, "menu", "show_saves_folder", settings->show_saves_folder);

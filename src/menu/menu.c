@@ -30,6 +30,7 @@
 #include "screensaver.h"
 #include "settings.h"
 #include "sound.h"
+#include "start_tab.h"
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
@@ -135,7 +136,7 @@ static void menu_init (boot_params_t *boot_params) {
     playtime_init(path_get(path));
     playtime_load(&menu->playtime);
     time(&menu->current_time);
-    playtime_finalize_active(&menu->playtime, menu->current_time);
+    menu->after_game = playtime_finalize_active(&menu->playtime, menu->current_time);
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
@@ -352,6 +353,7 @@ void menu_run (boot_params_t *boot_params) {
                 display_show(display);
             }
             canvas_check_frame(display);
+            start_tab_remember(menu);
 
             if (menu->mode == MENU_MODE_BOOT) {
                 break;

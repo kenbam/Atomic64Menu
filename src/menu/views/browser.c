@@ -20,7 +20,6 @@
 #include "../png_decoder.h"
 #include "../rom_info.h"
 #include "../ui_components/constants.h"
-#include "../virtual_pak.h"
 #include "utils/config_names.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -286,6 +285,7 @@ static bool browser_picker_is_active(menu_t *menu);
 static bool browser_is_picker_root(menu_t *menu);
 static void browser_close_picker(menu_t *menu, menu_mode_t next_mode);
 static bool browser_try_pick_menu_music_file(menu_t *menu);
+static bool load_directory(menu_t *menu);
 static bool browser_try_pick_screensaver_logo_file(menu_t *menu);
 static void browser_restore_playlist_overrides(menu_t *menu);
 static void browser_apply_playlist_overrides(menu_t *menu, const playlist_props_t *props);
@@ -398,6 +398,10 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     directory_create(path_get(root));
 
     if (!browser_picker_is_active(menu)) {
+        if (!menu->browser.list && !menu->browser.select_file) {
+            // The menu started on another tab. The way back needs the selected file.
+            load_directory(menu);
+        }
         path_free(menu->browser.picker_return_file);
         // After another picker, the browser was not back in its folder yet.
         menu->browser.picker_return_file = path_clone(menu->browser.select_file ? menu->browser.select_file : menu->browser.directory);
@@ -3060,12 +3064,6 @@ void view_browser_init (menu_t *menu) {
         } else {
             menu->browser.valid = true;
         }
-    }
-
-    if (menu->next_mode == MENU_MODE_BROWSER && !menu->virtual_pak_later && virtual_pak_is_pending(NULL)) {
-        // After a game: save the virtual pak and put the player's own saves back.
-        menu->next_mode = MENU_MODE_VIRTUAL_PAKS;
-        return;
     }
 
     if (menu->browser.select_file) {

@@ -16,7 +16,7 @@ int main (void) {
 
     // First boot creates the file with defaults.
     settings_load(&settings);
-    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30);
+    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30 && settings.start_on == START_ON_DISCOVER);
     char *text = read_file("config.ini");
     CHECK(text && strstr(text, "screensaver_wait_seconds=30\n"));
     free(text);
@@ -61,6 +61,8 @@ int main (void) {
     settings_load(&settings);
     CHECK(settings.screensaver_style == SCREENSAVER_STYLE_PIPES && !settings.screensaver_crt_border);
     CHECK(settings.screensaver_wait_seconds == 90);
+    // Nothing changes by itself for somebody who used the menu before.
+    CHECK(settings.start_on == START_ON_LAST_TAB && settings.last_tab == 0);
     settings_save(&settings);
     char *rewritten = read_file("config.ini");
     CHECK(!strstr(rewritten, "screensaver_margin") && !strstr(rewritten, "smooth_mode"));

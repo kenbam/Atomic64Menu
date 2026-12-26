@@ -375,6 +375,9 @@ void view_history_display(menu_t *menu, surface_t *display);
  *
  * @param menu Pointer to the menu structure.
  */
+/** @brief Select a game in the history, the favorites and the playtime list, where it is there. */
+void view_history_select(const char *path);
+
 void view_playtime_init(menu_t *menu);
 
 /**
