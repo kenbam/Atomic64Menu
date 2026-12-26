@@ -1,0 +1,18 @@
+# metadata.ini, and what the menu and the tools read in it: name|publisher|developer|genre|series|least|most|year
+[meta]\nname = Kart\nauthor = Big\ndeveloper = Small\ngenre = Racing, Driving\nseries = Karts\nplayers = 1-4\nrelease-year = 1996	Kart|Big|Small|Racing, Driving|Karts|1|4|1996
+[metadata]\ntitle = Kart\npublisher = Big\nstudio = Small\ngenres = Racing\nfranchise = Karts\nplayer-count = 2\nyear = 1997	Kart|Big|Small|Racing|Karts|2|2|1997
+[ META ]\r\nNAME = Kart\r\n dev=Small \r\nCategory = Racing\r\nPlayer_Count = up to 4\r\nrelease_date = Dec 1, 1998	Kart||Small|Racing||1|4|1998
+name = No section\n[other]\nname = Other\n[meta]\n; name = Comment\n# name = Comment\nname =\nname = Kart\nname = Second	Kart|||||||
+[meta]\nplayers = 4+	|||||4|99|
+[meta]\nplayers = >=2	|||||2|99|
+[meta]\nplayers = <=3	|||||1|3|
+[meta]\nplayers = 4-2	|||||2|4|
+[meta]\nplayers = one\nplayers = 2 or 4 or 8	|||||2|4|
+[meta]\nplayers = 0	|||||||
+[meta]\nplayers-min = 2\nplayers-max = 4	|||||2|4|
+[meta]\nplayers_max = 4\nplayers = 1-2	||||||4|
+[meta]\nrelease-year = 1066\nrelease-date = 12/1999\nyear = 2001	|||||||1999
+[meta]\nyear = 119982	|||||||1998
+[meta\nname = Broken\n[meta]\nno sign\nname = Kart = 64	Kart = 64|||||||
+\ufeff[meta]\nname = Kart	Kart|||||||
+[meta]\nauthor = Big\npublisher = Other	|Big||||||

@@ -312,77 +312,63 @@ bool view_load_rom_find_moved(menu_t *menu, bookkeeping_item_t *item) {
     return true;
 }
 
+/** Returns a bit for each image in a directory or for it in the pack, in the order of metadata_image_filename_cache. */
+static uint8_t find_images_in (const char *storage_prefix, const char *directory) {
+    static const char *const names[] = {
+        "boxart_front.png",
+        "boxart_back.png",
+        "boxart_left.png",
+        "boxart_right.png",
+        "boxart_top.png",
+        "boxart_bottom.png",
+        "gamepak_front.png",
+        "gamepak_back.png"
+    };
+
+    // Single directory scan instead of 16 individual stat() calls
+    dir_t info;
+    uint8_t found = 0;
+    for (int result = dir_findfirst(directory, &info); result == 0; result = dir_findnext(directory, &info)) {
+        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+            size_t length = strlen(names[i]);
+            if (strncasecmp(info.d_name, names[i], length) == 0
+                && (info.d_name[length] == '\0' || strcasecmp(&info.d_name[length], ".nimg") == 0)) {
+                found |= 1u << i;
+                break;
+            }
+        }
+    }
+    for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+        if (!(found & (1u << i)) && ui_components_boxart_find_packed(storage_prefix, directory, metadata_image_filename_cache[i], NULL) == FILE_FOUND) {
+            found |= 1u << i;
+        }
+    }
+    return found;
+}
+
 static void scan_metadata_images(menu_t *menu) {
     if (metadata_images_scanned) {
         return;
     }
 
-    path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA); // should be METADATA_BASE_DIRECTORY
     char game_code_path[64] = {0};
-    bool dir_exists = (path != NULL) &&
-        resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path));
-
+    uint8_t found = 0;
     path_t *own = rom_metadata_own_directory(menu->storage_prefix, menu->load.rom_info.check_code);
     if (own) {
-        path_free(path);
-        path = own;
-        dir_exists = true;
-    } else if (dir_exists) {
-        path_push(path, game_code_path);
+        found = find_images_in(menu->storage_prefix, path_get(own));
+        path_free(own);
     }
-
-    if (dir_exists) {
-        // Filenames array matches metadata_image_filename_cache order for indexed access
-        char *filenames[] = {
-            "boxart_front.png",
-            "boxart_back.png",
-            "boxart_left.png",
-            "boxart_right.png",
-            "boxart_top.png",
-            "boxart_bottom.png",
-            "gamepak_front.png",
-            "gamepak_back.png"
-        };
-
-        // Single directory scan instead of 16 individual stat() calls
-        dir_t info;
-        int scan_result = dir_findfirst(path_get(path), &info);
-        uint8_t found_mask = 0;
-        while (scan_result == 0) {
-            for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-                if (strcasecmp(info.d_name, filenames[i]) == 0) {
-                    found_mask |= (1u << i);
-                    break;
-                }
-                // Check for .nimg sidecar variant
-                size_t fname_len = strlen(filenames[i]);
-                size_t dname_len = strlen(info.d_name);
-                if (dname_len == fname_len + 5 /* .png -> .png.nimg */) {
-                    char sidecar_name[64];
-                    snprintf(sidecar_name, sizeof(sidecar_name), "%s.nimg", filenames[i]);
-                    if (strcasecmp(info.d_name, sidecar_name) == 0) {
-                        found_mask |= (1u << i);
-                        break;
-                    }
-                }
-            }
-            scan_result = dir_findnext(path_get(path), &info);
-        }
-
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = (found_mask & (1u << i)) != 0
-                || ui_components_boxart_find_packed(menu->storage_prefix, path_get(path), metadata_image_filename_cache[i], NULL) == FILE_FOUND;
-        }
-    } else {
-        // No directory exists, mark all images as unavailable
-        for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
-            metadata_image_available[i] = false;
-        }
+    if (resolve_metadata_directory_for_current_rom(menu, game_code_path, sizeof(game_code_path))) {
+        path_t *path = path_init(menu->storage_prefix, MENU_DIR_METADATA);
+        path_push(path, game_code_path);
+        found |= find_images_in(menu->storage_prefix, path_get(path));
+        path_free(path);
+    }
+    for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
+        metadata_image_available[i] = found & (1u << i);
     }
 
     debugf("Metadata: Scanned metadata for ROM ID %s. \n", game_code_path);
-
-    path_free(path);
     metadata_images_scanned = true;
 }
 
@@ -1102,18 +1088,6 @@ static void add_row (char *details, size_t size, const char *label, const char *
     }
 }
 
-/** Copies a list such as "Action,Shooter" with a space after each comma. */
-static void format_list (char *out, size_t size, const char *list) {
-    size_t used = 0;
-    for (; *list && used + 2 < size; list++) {
-        out[used++] = *list;
-        if (list[0] == ',' && list[1] && list[1] != ' ') {
-            out[used++] = ' ';
-        }
-    }
-    out[used] = '\0';
-}
-
 /** Lay out the next part of details_text. Returns false after the last one. */
 static bool lay_out_next_part (void) {
     size_t length = details_text ? strlen(details_rest) : 0;
@@ -1322,8 +1296,8 @@ static void write_details_text(menu_t *menu) {
     const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
     char genre[sizeof(metadata->genre) + 32];
     char modes[sizeof(metadata->modes) + 32];
-    format_list(genre, sizeof(genre), metadata->genre);
-    format_list(modes, sizeof(modes), metadata->modes);
+    rom_metadata_format_list(genre, sizeof(genre), metadata->genre);
+    rom_metadata_format_list(modes, sizeof(modes), metadata->modes);
 
     lay_out_facts(menu, players, release_year);
 
@@ -2061,7 +2035,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) 
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && !wait && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && !menu->safe_start && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -2176,6 +2150,9 @@ void view_load_rom_init (menu_t *menu) {
 /** Load the game while the player looks at its page. */
 static void start_preload (menu_t *menu) {
     preload_started = true;
+    if (menu->safe_start) {
+        return;
+    }
     bool byte_swap;
     char *file = cart_load_get_rom_file(menu, &byte_swap);
     if (file) {

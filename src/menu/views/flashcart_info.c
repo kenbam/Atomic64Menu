@@ -1,7 +1,10 @@
 #include "views.h"
+#include "../playtime.h"
 #include "../sound.h"
 #include <libcart/cart.h>
 
+
+static bool counts_playtime = false;
 
 static inline const char *format_boolean_type (bool bool_value) {
     return bool_value ? "Yes" : "No";
@@ -63,6 +66,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "\n"
         "64DD disks:                %s\n"
         "Clock:                     %s\n"
+        "Exact playtime:            %s\n"
         "USB:                       %s\n"
         "Finds the CIC type:        %s\n"
         "Finds the TV type:         %s\n"
@@ -73,6 +77,7 @@ static void draw (menu_t *menu, surface_t *d) {
         format_cart_version(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_RTC)),
+        format_boolean_type(counts_playtime),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_USB)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_AUTO_CIC)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_AUTO_REGION)),
@@ -96,7 +101,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
 
 void view_flashcart_info_init (menu_t *menu) {
-    // Nothing to initialize (yet)
+    counts_playtime = playtime_is_counted_by_flashcart();
 }
 
 void view_flashcart_info_display (menu_t *menu, surface_t *display) {

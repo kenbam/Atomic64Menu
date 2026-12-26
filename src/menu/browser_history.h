@@ -15,6 +15,7 @@
 /** @brief The list of a folder and the position in it */
 typedef struct {
     entry_t *list;
+    name_block_t *names;
     int32_t entries;
     int32_t selected;
     browser_sort_t sort_mode;

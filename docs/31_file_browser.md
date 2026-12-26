@@ -1,83 +1,64 @@
-[Return to the index](./00_index.md)
-## File Browser
-<!-- Could use a beauty screenshot here -->
-The File Browser allows you to navigate and manage files on your N64 flashcart. Below are the key features and instructions on how to use the File Browser effectively.
+[Back to the index](./00_index.md)
+# Lists, search and Discover
 
-### Features
-- **File and folder navigation**: Browse through directories and files on your flashcart.
-- **File operations**: Perform operations such as delete and show properties.
-- **File information**: View detailed information about each file, including size and date modified.
-- **Load files**: Load files from the file system.
-- **Extract files**: Extract files from ZIP archives.
-- **Switching tabs**: Switch between the files, the history, the favorites, the playtime and Discover.
-- **Search**: Find a game anywhere on the SD card.
-- **Discover**: Get suggestions of what to play.
-- **Playlist views**: Open `.m3u` playlists with fixed entries or metadata-driven smart rules.
+## The tabs
+`C-Left` and `C-Right` change between Files, History, Favorites, Playtime and Discover. In a list, left and right do the same.
 
-### Usage Instructions
-<!-- Maybe all the Control pages could be merged into this section? -->
-1. **Navigating Files**:
-    - Use the directional `Up` and `Down` buttons (`C-Up` and `C-Down` for fast scrolling) to move through the list of files and directories.
-    - Press the `A` Button to open a directory or load a supported file.
-    - Games in `menu/library.idx` show their title, the others the name of the file without what is in brackets. The version follows in gray, and the folder when two rows would look the same. At the right is when you played it last. `R` and **File info** shows the name of the file.
-    - Press `L` for a random game. In the top folder it is one of the whole library.
+- **Files** has everything on the card. `A` opens a folder, a game, a playlist, a ZIP file, a picture, a text or music.
+- **History** lists the games you played last.
+- **Favorites** are the games you marked with `R`.
+- **Playtime** shows how long you have played each game. The bar compares it with your longest one.
+- **Discover** suggests what to play.
 
-2. **Performing File Operations**:
-    - Highlight the file or directory you want to operate on.
-    - Press the `R` Button to open the operations menu.
-    - Select the desired operation (add to the favorites, sort, set as the folder to start in, delete, show the details, extract) and follow the on-screen prompts.
+Discover, the titles in the lists and the search in the whole card need the file `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
+Run the tool again after you add games, or change texts or playlists. Without the file, lists show file names, the search covers the open folder, and Discover has nothing to suggest.
 
-3. **Viewing Settings menu**:
-    - Press the `Start` Button to display the menu. It opens over the current tab, and what you open from it goes back there.
+## Lists
+A game shows its title. The version or region follows in gray, and the folder when two rows would look the same. At the right is when you played it last.
+`R` and **File info** shows the name of the file.
 
-4. **Switching tabs**:
-    - Press `Left` and `Right` to switch between the tabs. In the grid use `C-Left` and `C-Right`.
+`R` also sorts the list, adds the game to the favorites, deletes a file after a question, or sets the folder to start in.
 
-5. **Extract files**:
-    - Press the `A` Button on a ZIP file to open the archive.
-    - Navigate to the file you want to extract.
-    - Press the `A` button to open the file info and press `A` again to extract the file.
+To take a file out of a ZIP, open the ZIP, open the file in it and press `A` again.
 
-6. **Opening playlists**:
-    - Press the `A` Button on an `.m3u` playlist to open it like a virtual folder.
-    - Playlist files can mix explicit ROM paths with `#SC64_SMART_*` / `#SC64_FILTER_*` directives to auto-build a curated list from metadata.
-    - A sibling text file named like the playlist with an underscore prefix, for example `_My Playlist.txt` next to `My Playlist.m3u`, appears as the first text entry when the playlist is opened.
-    - When a playlist sets appearance overrides, those changes apply only while that playlist is open.
+## Covers
+Press `Z` for a grid of covers, and again for the list. This works in Files, History, Favorites and Playtime, and the menu remembers it. `C-Up` and `C-Down` move by a page.
 
-7. **List or grid**:
-    - Press `Z` to switch between the list and a grid of covers, in Files, History, Favorites and Playtime. The menu of the `Start` button has it too. The choice counts for all of them, and the menu remembers it.
-    - The D-pad moves by one cover, `C-Up` and `C-Down` by a page. Folders, and games without a cover, show their name. A folder stays a list if less than half of it has something to look at, like games of an emulator without pictures.
-    - A playlist can ask for covers with `#SC64_VIEW=GRID`, or for a list with `#SC64_VIEW=LIST`. That counts until you press `Z` for the first time. From then on your choice counts everywhere.
-    - Covers appear faster when the card has `menu/covers.pack`. Make it on a PC with `python tools/covers/make_cover_pack.py D:/` and run it again after adding games or box art. Without the file the menu reads each ROM and image separately.
+Folders and games without a cover show their name. A folder with few covers stays a list. A playlist can ask for one or the other, until you press `Z` for the first time.
 
-8. **Previews**:
-    - The page of a game shows gameplay in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. Make the files on a PC with `tools/emulator/library_test.py --clips` and `tools/previews/make_previews.py`.
+The grid is fast when the card has `menu/covers.pack`. Without the file it still works, but it reads each ROM and picture separately.
+The setup tool makes this file too. Run it again after adding games or box art.
 
-9. **Finding something to play**:
-    - The Discover tab shows rows of covers. `Up` and `Down` change the row, `Left` and `Right` the game, and `A` opens it.
-        - **Continue playing**: the games you played last.
-        - **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off. `L` picks others.
-        - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
-        - **Forgotten favorites**: your favorites, and games with more than half an hour of playtime, that you have not played for two months.
-    - `R` adds the game to the favorites or removes it, except in **Tonight**.
-    - On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
-    - Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one.
-    - All of this needs `menu/library.idx`. Make it on a PC with `python tools/library/make_library_index.py D:/`, and run it again after adding games or changing metadata or playlists. The tab is hidden without the file. Games that are no longer on the card are not suggested.
-    - Games in the playlists of the folders `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two.
+## Search
+Press `Start` and choose **Search...**. Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
 
-10. **Searching**:
-    - Press `Start` and choose **Search...**. Move below the keyboard, or press `R`, to choose one of the games it found. When only one game is left, it is selected and `A` opens it. Left and right go back to the keyboard.
-    - The search covers all games in `menu/library.idx`, and those in the open folder. Without that file it only covers the open folder.
-    - Only letters that lead to a game are lit, and the cursor skips the others.
-    - Type the start of any word of the name. Spaces, punctuation and accents don't matter: `MARIOKA`, `KART` and `64` all find Mario Kart 64.
-    - Games you have played and favorites come first, then games for the region of your console.
+Only letters that lead to a game are lit, and the cursor skips the others. Press `R` to go down to the games it found. When only one is left, it is selected and `A` opens it. Games you have played and favorites come first,
+then games for the region of your console.
 
-### Tips
+## Discover
+Up and down change the row, left and right the game, and `A` opens it. `R` adds a game to the favorites.
 
-- Make sure you regularly back up important files from the SD Card to your computer to avoid accidental loss.
-- Familiarize yourself with the button layout to navigate and manage files efficiently.
+- **Continue playing**: the games you played last.
+- **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off, and `L` picks others.
+- **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
+- **Forgotten favorites**: favorites, and games with more than half an hour of playtime, that you have not played for two months.
 
-### Troubleshooting
+Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one. Games in the playlists of the
+folders `Playlists`, `Custom`, `Fun`, `History` and `Ranked` are suggested more often. Japanese games without a translation are only suggested if they are in two of them.
 
-- If a file operation fails, make sure there is enough space on the SD card and that the file is not write-protected.
-- For any issues not covered in this guide, refer to the troubleshooting section in the main manual or contact the support channels on Discord.
+On the page of a game, `R` and **More like this** shows similar games and others by the same developer.
+
+## History and playtime
+The menu writes down which games you start and for how long you play. Games that you move to another folder keep their history, favorites and playtime.
+
+The original firmware of the SummerCart64 only gives the menu a clock, and doesn't say when the console went off. So the menu writes down when a game
+starts, and the time ends when the menu starts again. A game that you leave by turning the console off counts until you turn it on again, even if
+that is the next day. Press reset to come back to the menu before you stop, and the time is right.
+
+There is a [firmware](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) that counts in the cartridge instead. It counts every second and stores the count every 15 seconds, so you can switch the console off at any time
+and lose 15 seconds at most. The menu notices it by itself, and everything else works the same without it. It is a pre-release from April 2026, and you install it like
+[an official one](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). To see if your firmware counts, press `Start` and choose **About** and **The flashcart**. The version there is 2.20.2 with both firmwares, so look at **Exact playtime**. "No" means that the menu counts with the clock, as described above. The cartridge also counts when a USB cable gives it power, so take the cable out, or press reset before you switch off.
+
+## Videos of a game
+The page of a game shows a short video in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. You have to make these files
+yourself, in an emulator on Linux: `tools/emulator/library_test.py --clips` records them and `tools/previews/make_previews.py` converts them.

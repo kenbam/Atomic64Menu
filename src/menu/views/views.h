@@ -526,6 +526,17 @@ void view_extract_file_display(menu_t *menu, surface_t *display);
  */
 void menu_show_error(menu_t *menu, char *error_message);
 
+/**
+ * @brief Show a message that isn't an error, then go on to the next screen.
+ *
+ * @param menu Pointer to the menu structure.
+ * @param message The message.
+ */
+void menu_show_message(menu_t *menu, const char *message);
+
+/** @brief After a choice of music: say why nothing is heard if this is a safe start. */
+void view_settings_tell_music_waits(menu_t *menu);
+
 /** For errors that more than one screen shows. */
 #define ERROR_TEXT_GAME_MISSING "This game is no longer on the SD card.\n\nCopy it to the card to play it."
 #define ERROR_TEXT_CARD_READ    "The SD card can't be read.\n\nTurn the N64 off, take the card out, put it back in, and try again."

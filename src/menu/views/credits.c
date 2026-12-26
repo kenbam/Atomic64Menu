@@ -24,30 +24,30 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw();
 
-    ui_components_title_draw("About this menu");
+    ui_components_title_draw(MENU_NAME);
 
     ui_components_main_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "Version: %s\n"
-        "Built: %s\n"
+        "Version: %s, built %s\n"
         "\n"
-        "Based on:\n"
-        " https://github.com/Polprzewodnikowy/N64FlashcartMenu\n"
-        "Authors:\n"
-        " Robin Jones / NetworkFusion\n"
-        " Mateusz Faderewski / Polprzewodnikowy\n"
-        "Contributors:\n"
-        " Thank you to ALL project contributors,\n"
-        " no matter how small the commit.\n"
-        "Open source software used:\n"
-        " libdragon (UNLICENSE License)\n"
-        " libspng (BSD 2-Clause License)\n"
-        " mini.c (BSD 2-Clause License)\n"
-        " minimp3 (CC0 1.0 Universal)\n"
-        " miniz (MIT License)",
+        "Thank you, Mateusz Faderewski (Polprzewodnikowy), for\n"
+        "N64FlashcartMenu, on which this menu is based, and for\n"
+        "the SummerCart64. Thank you, Robin Jones (NetworkFusion)\n"
+        "and everybody who worked on it with you:\n"
+        " github.com/n64brew/N64FlashcartMenu\n"
+        "Suprapote, Christopher Bonhage, IlDucci, Ross Gouldthorpe,\n"
+        "VicesOfTheMind, thekovic, dpranker, LuEnCam, XLuma, Fazana,\n"
+        "Giovanni Bajo, Guillermo Horacio Romero Villa, kaylagator,\n"
+        "floppyD, Andrew C. Dvorak, Jose Diaz-Gonzalez, john-steinmeyer\n"
+        "\n"
+        "With libdragon, libspng, mini.c, minimp3, miniz, a list from\n"
+        "ares, box art from n64-tools and libretro, and facts and\n"
+        "cheats from many others. The README names them.\n"
+        "\n"
+        "A separate project with its own direction. License: AGPL-3.0",
         MENU_VERSION,
         BUILD_TIMESTAMP
     );

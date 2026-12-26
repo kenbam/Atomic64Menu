@@ -4,7 +4,7 @@ set -e
 
 REMOTE="--remote ${REMOTE:-host.docker.internal:9064}"
 
-sc64deployer $REMOTE upload ./output/N64FlashcartMenu.n64
+sc64deployer $REMOTE upload ./output/menu.n64
 
 if [ "$1" = "-d" ]; then
     sc64deployer $REMOTE debug --no-writeback

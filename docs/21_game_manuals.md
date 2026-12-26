@@ -1,7 +1,7 @@
-[Return to the index](./00_index.md)
-## Game Manuals
+[Back to the index](./00_index.md)
+# Manuals
 
-The menu shows the scanned manual of a game, and the music keeps playing while you read. The menu comes without manuals. You make them on a PC from scans you have.
+The menu shows the scanned manual of a game, and the music keeps playing while you read. The menu comes without manuals. The setup tool can make them on your computer, from scans you have or from a public set.
 
 ### Reading
 A game with a manual has `L: Manual` at the bottom of its page. In a look with buttons there is also a button "Manual". In a list, press `R` and choose "Read the manual".
@@ -23,7 +23,23 @@ With the larger size the stick moves in all directions, and C left and right tur
 
 The menu opens a manual where you closed it the last time.
 
-### Making manuals
+### Getting manuals
+Your computer needs two free programs to read the scans. This installs them:
+
+| | |
+| --- | --- |
+| Windows | `winget install ImageMagick.ImageMagick oschwartz10612.Poppler` |
+| macOS | `brew install imagemagick poppler` |
+| Linux | `sudo apt install imagemagick poppler-utils` |
+
+Open a new terminal afterwards. Then the [setup tool](./10_getting_started_sd.md) can do the rest:
+
+    python setup_card.py D: --manuals yes
+    python setup_card.py D: --manuals "C:/Scans"
+
+The first line downloads the manuals for the games on your card from a [public set](https://archive.org/details/Nintendo64Manuals_201812) of 205 scans of American manuals. The second one takes your own PDFs, CBZ files or folders of pictures. A manual takes about 20 seconds to make, and 5 to 20 MB on the card. Games that have one already are left out, so you can stop and start again.
+
+### Making them yourself
 `tools/manuals/make_manuals.py` makes them from PDFs, CBZ or ZIP files with pictures, and folders of pictures. It needs Python 3, [ImageMagick](https://imagemagick.org), and for PDFs `pdftoppm` from Poppler. Put the SD card into the PC and name the card and your scans:
 
     python tools/manuals/make_manuals.py D:/ "C:/Scans"
