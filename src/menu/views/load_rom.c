@@ -1465,9 +1465,12 @@ static void refresh_playtime_info (menu_t *menu) {
     playtime_entry_t *pt = playtime_get_if_cached(&menu->playtime, path_get(menu->load.rom_path));
     format_short_sessions(pt);
     if (pt) {
-        char total[24];
-        time_text_duration(pt->total_seconds, total, sizeof(total));
-        snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        cached_total_buf[0] = '\0';
+        if (pt->total_seconds > 0) {
+            char total[24];
+            time_text_duration(pt->total_seconds, total, sizeof(total));
+            snprintf(cached_total_buf, sizeof(cached_total_buf), "%s total", total);
+        }
         time_text_last_played(pt->last_played, menu->current_time, cached_last_played_buf, sizeof(cached_last_played_buf));
         format_recent_sessions(cached_recent_sessions_buf, sizeof(cached_recent_sessions_buf), pt);
     } else {
