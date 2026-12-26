@@ -6,9 +6,12 @@
 
 #include <math.h>
 
+#include "canvas.h"
 #include "game_viewer.h"
+#include "look.h"
 #include "remote.h"
 #include "sound.h"
+#include "ui_components/constants.h"
 
 #define OPEN_SECONDS    (0.28f)
 #define SWAP_SECONDS    (0.40f)
@@ -19,6 +22,9 @@
 #define CENTER_Y        (196.0f)
 #define FLOOR_Y         (-0.74f)
 #define HORIZON         (312)
+#define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
+#define TEXT_Y          (LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL)
+#define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 
 static game_model_t *model = NULL;
 static game_model_kind_t kind;
@@ -132,12 +138,21 @@ static void draw (surface_t *display, const char *message) {
     }
     game_model_draw(model, kind, &pose);
 
-    if (message) {
-        ui_components_actions_bar_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", message);
-    }
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nA: Play | B: Back");
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nStick: Turn | R: %s",
+    char actions[40];
+    snprintf(actions, sizeof(actions), "Stick: Turn | R: %s",
         kind != GAME_MODEL_BOX ? "Box" : game_model_get_content(model) == GAME_MODEL_DISK ? "Disk" : "Cartridge");
+    if (look_is_active()) {
+        // The controls of a look need canvas_show()
+        canvas_line(STL_YELLOW, ALIGN_CENTER, TEXT_X, TEXT_Y, TEXT_WIDTH, message ? message : "", NULL);
+        canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, TEXT_Y + 20, TEXT_WIDTH, "A: Play | B: Back", NULL);
+        canvas_line(STL_DEFAULT, ALIGN_RIGHT, TEXT_X, TEXT_Y + 20, TEXT_WIDTH, actions, NULL);
+    } else {
+        if (message) {
+            ui_components_actions_bar_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", message);
+        }
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "\nA: Play | B: Back");
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\n%s", actions);
+    }
     rdpq_detach_show();
 }
 
