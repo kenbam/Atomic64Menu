@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <stdint.h>
 #include <sys/stat.h>
 #include "host.h"
