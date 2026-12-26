@@ -299,9 +299,12 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         char facts[48];
         format_facts(facts, sizeof(facts), info);
         int width = look_text_width(&look->fact, facts) + 2;
-        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - width - 12, library_index_text(info->title));
-        look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + 16, width, facts);
-        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, library_index_text(info->hook));
+        const char *title = library_index_text(info->title);
+        // Next to a long title there is no room for the facts.
+        bool is_long = look_text_width(&look->title, title) > about->w - width - 12;
+        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - (is_long ? 0 : width + 12), title);
+        look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + (is_long ? 36 : 16), width, facts);
+        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w - (is_long ? width + 12 : 0), library_index_text(info->hook));
     }
 }
 
