@@ -29,7 +29,7 @@
 #define DISK_HOVER      (DRIVE_FRONT_Z - DRIVE_SLOT_Z + 2.0f)
 #define DISK_INSIDE_Z   (DRIVE_SLOT_Z + 1.0f - (DISK_LENGTH / 2))
 #define TITLE_Y         (380)       // Below the console
-#define DISK_TITLE_Y    (416)       // Below the disk
+#define DISK_TITLE_Y    (424)       // Below the disk
 #define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define PICTURE_WIDTH   (256)
