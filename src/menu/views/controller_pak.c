@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../pak_backup.h"
+#include "../pad.h"
 #include "../screensaver.h"
 #include "../sound.h"
 #include "pak_ui.h"
@@ -253,6 +254,7 @@ void view_controller_pak_display (menu_t *menu, surface_t *display) {
     draw(display);
     if (running) {
         run(menu, running);
+        pad_forget();
         running = TASK_NONE;
     }
 }

@@ -1,0 +1,27 @@
+wait 400
+repeat 4
+press D 3 10
+end
+press A 3 120
+repeat 6
+press D 3 10
+end
+wait 60
+shot files
+press RT 3 40
+press D 3 10
+press A 3 240
+record covers 4
+wait 20
+repeat 4
+press D 3 16
+end
+repeat 3
+press R 3 16
+end
+repeat 3
+press U 3 16
+end
+wait 30
+record -
+quit

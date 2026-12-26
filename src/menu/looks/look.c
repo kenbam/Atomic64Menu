@@ -14,6 +14,7 @@
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
 #include "../sound.h"
+#include "../time_text.h"
 #include "../views/views.h"
 #include "look_draw.h"
 #include "utils/memory.h"
@@ -150,11 +151,11 @@ bool look_has_made_room (void) {
 }
 
 void look_made_room (void) {
+    if (room_made > 0) {
+        canvas_keep_background(true);       // First, because it needs the largest piece
+    }
     if (room_made == 2 && look_active) {
         load_images(look_active);
-    }
-    if (room_made > 0) {
-        canvas_keep_background(true);
     }
     room_made = 0;
 }
@@ -272,16 +273,46 @@ static int get_clock_width (const type_t *type) {
     static int width;
     if (measured != look_active) {
         measured = look_active;
+        int day = 0;
         width = 0;
         for (int i = 0; i < 20; i++) {
-            char text[] = "00/00 00:00 AM";
-            for (char *c = text; *c; c++) {
+            char text[32];
+            time_text_date(&(struct tm) { .tm_mon = i % 12 }, false, text, sizeof(text));
+            text[strcspn(text, " ")] = '\0';
+            width = MAX(width, look_text_width(type, text));
+            char rest[] = " 00, 00:00 AM";
+            for (char *c = rest; *c; c++) {
                 *c = *c == '0' ? '0' + (i % 10) : *c == 'A' && i >= 10 ? 'P' : *c;
             }
-            width = MAX(width, look_text_width(type, text));
+            day = MAX(day, look_text_width(type, rest));
         }
+        width += day;
     }
     return width;
+}
+
+static char slip_text[32];
+static bool wants_slip = false, is_slip_taken = false;
+
+static spring_t slip_out = { .started = true };      // It starts inside.
+
+int look_slip_height (void) {
+    return look_active->slip && slip_out.value > 0.01f ? look_active->slip_height : 0;
+}
+
+static void draw_slip (void) {
+    if (!look_active->slip || !slip_text[0]) {
+        return;
+    }
+    look_step(&slip_out, wants_slip && !is_slip_taken ? 1.0f : 0.0f, 160, 22);
+    if (screen != LOOK_PLAIN && screen != LOOK_GAME && slip_out.value > 0.01f) {
+        look_active->slip(slip_text, slip_out.value);
+    }
+    wants_slip = false;
+}
+
+void look_take_slip (void) {
+    is_slip_taken = is_slip_taken || slip_text[0];
 }
 
 static void draw_actions (void) {
@@ -348,6 +379,7 @@ static void draw_actions (void) {
             look_text(&type, STL_DEFAULT, right - status_width, y + 15, status_width, status);
         }
     }
+    draw_slip();
     action_count = 0;
     status[0] = '\0';
     has_status = is_note = false;
@@ -526,6 +558,9 @@ int look_draw_keys (const char *text, int x, int y, int width, bool measure) {
         text += length;
         text += strspn(text, " |\n");
     }
+#ifdef FEATURE_PERF_TRACE
+    assertf(!*text, "More than %d buttons in a dialog", KEYS_MAX);
+#endif
     if (!measure) {
         x += (width - all) / 2;
         for (int i = 0; i < count; i++) {
@@ -594,6 +629,11 @@ void look_draw_status (const char *text) {
 }
 
 void look_draw_note (const char *text) {
+    if (look_active->slip && screen != LOOK_PLAIN) {
+        snprintf(slip_text, sizeof(slip_text), "%s", text);
+        wants_slip = true;
+        return;
+    }
     snprintf(status, sizeof(status), "%s", text);
     is_clock = false;
     has_status = is_note = true;

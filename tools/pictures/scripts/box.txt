@@ -1,0 +1,27 @@
+wait 400
+press R 3 60
+press A 3 260
+press Z 3 120
+record box 2
+press X70 70 30
+press RT 3 60
+press X-70 70 20
+press X40+Y40 30 40
+record -
+press B 3 90
+press START 3 100
+press D 3 10
+press D 3 10
+press A 3 10
+repeat 4
+press D 3 10
+end
+press A 3 40
+shot cheats
+press B 3 90
+press RT 3 40
+press D 3 10
+press D 3 10
+press A 3 120
+shot saves
+quit

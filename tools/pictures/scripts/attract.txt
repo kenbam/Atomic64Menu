@@ -1,0 +1,7 @@
+#! screensaver_style=4
+#! screensaver_wait_seconds=5
+wait 1000
+record attract 4
+wait 460
+record -
+quit

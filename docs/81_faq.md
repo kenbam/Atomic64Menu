@@ -1,28 +1,41 @@
-[Return to the index](./00_index.md)
-## Frequently Asked Questions (FAQ)
+[Back to the index](./00_index.md)
+# Questions and problems
 
-### ROM hack (insert hack name here) does not work
-- Most ROM hacks rely on an Expansion Pak, or might be only compatible with emulators.
-- Some (very old) hacks override the CIC or save type that is expected from the internal N64FlashcartMenu database. (for more information on how to change the expected types, [read here](./12_rom_configuration.md)).
+### Does it work with my flashcart?
+Only with the SummerCart64. For another one, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
 
-### My Roms are all in individual ZIP files and it is hassle to extract them before adding them to the SD card
-You can try running a powershell script to extract them before adding them to the SD card:
+### Do I need an Expansion Pak?
+No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the
+screensavers need it as well, and a background picture often doesn't fit in memory.
+
+### A ROM hack doesn't start or doesn't save
+Many hacks need an Expansion Pak, and some only work in emulators. Old ones may need another CIC or save type, see [options of a ROM](./12_rom_configuration.md).
+
+### Discover doesn't work, and the lists show file names
+The card has no `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
+
+### The playtime of a game is far too long
+You turned the console off without going back to the menu, and the original firmware can't tell the menu when. Press reset first, or install the [firmware that counts in the cartridge](../README.md#the-cartridge-counts-your-playtime). With that firmware, a USB cable that stayed connected can also be the reason.
+
+### All my ROMs are ZIP files
+The menu can take a file out of a ZIP, but not play from it. This takes all of them out at once, in PowerShell on Windows, in the folder with the ZIP files:
+
+```powershell
+Get-ChildItem -Filter *.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath . }
 ```
-$exts = @("*.n64", "*.z64", "*.v64"); Get-ChildItem -Filter "*.zip" | ForEach-Object { Expand-Archive $_.FullName -DestinationPath "$($_.BaseName)_temp" -Force; Get-ChildItem "$($_.BaseName)_temp\*" -File -Include $exts | Move-Item -Destination .; Remove-Item "$($_.BaseName)_temp" -Recurse -Force }
-```
 
-### I am using macOS and want to clean unwanted files before adding them to the SD card
-On macOS, if you have extracted ROM's from ZIP or other compressed files, run `dot_clean -m /Volumes/SummerCart` to clear those awful dotfiles.
+### macOS put files that start with `._` on the card
+Run `dot_clean -m /Volumes/<name of the card>`.
 
-### I have changed the menu/config.ini file manually and things are not working.
-Delete the file. It will be re-created automatically with the default settings.
+### I changed config.ini by hand and now something is wrong
+Delete `menu/config.ini`. The menu makes a new one with the settings it had at first.
 
-### Filenames have incorrect or missing characters
-Filenames are expected to be written in ASCII, with Western Europe characters fully compatible. Other Unicode characters, such as those from Eastern Europe, Russia, Asia or Middle East regions (to name just a few examples) are not fully supported and may not be displayed.
+### Letters are missing in the names of files
+The font has English and Western European letters. Others may not show.
 
-### Loading ROM's are slower than on other flashcart menus
-> [!TIP]
-> An SD formatted to EXFAT with 128 kiB cluster size may improve load speeds.
+### Loading a game takes long
+Format the card as exFAT with clusters of 128 KB. The first start of a game can take a little longer, because the menu makes its save file.
 
-> [!WARNING]
-> On the first load of a ROM, the menu may need to create a save file. This can cause a one-time increase in ROM load time.
+### Can the N64 be turned on straight into a game?
+**Reset restarts the game** in the settings starts the last game again when you press reset. To get back to the menu, turn the console off and on.
+With a USB cable connected, the last game also starts again after the console was off.

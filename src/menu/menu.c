@@ -20,6 +20,7 @@
 #include "flashcart/sector_cache.h"
 #include "fonts.h"
 #include "hdmi.h"
+#include "game_texts.h"
 #include "library_index.h"
 #include "look.h"
 #include "menu_files.h"
@@ -30,6 +31,7 @@
 #include "menu.h"
 #include "mp3_player.h"
 #include "heartbeat.h"
+#include "pad.h"
 #include "perf_trace.h"
 #include "remote.h"
 #include "playtime.h"
@@ -135,6 +137,9 @@ static void menu_init (boot_params_t *boot_params) {
     rtc_init();
     rspq_init();
     rdpq_init();
+#ifdef RDP_CHECK
+    rdpq_debug_start();
+#endif
     dfs_init(DFS_DEFAULT_LOCATION);
     menu_files_init();
 
@@ -177,6 +182,7 @@ static void menu_init (boot_params_t *boot_params) {
     path_pop(path);
 
     library_index_load(menu->storage_prefix);
+    game_texts_init(menu->storage_prefix);
     manuals_init(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
@@ -242,7 +248,10 @@ static void menu_init (boot_params_t *boot_params) {
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
-    debugf("N64FlashcartMenu debugging...\n");
+    debugf("%s starts\n", MENU_NAME);
+#ifdef RDP_CHECK
+    debugf("RDP_CHECK is on\n");
+#endif
 }
 
 typedef const struct {
@@ -297,6 +306,7 @@ static void menu_deinit (menu_t *menu) {
     rdpq_close();
     rspq_close();
     rtc_close();
+    pad_close();
     timer_close();
     joypad_close();
 
@@ -451,6 +461,8 @@ void menu_run (boot_params_t *boot_params) {
                 break;
             }
 
+            bool was_tab = menu_is_tab(menu->mode);
+            bool is_new = menu->mode != menu->next_mode;
             while (menu->mode != menu->next_mode) {
                 view_t *prev_view = menu_get_view(menu->mode);
                 if (prev_view && prev_view->deinit) {
@@ -467,6 +479,9 @@ void menu_run (boot_params_t *boot_params) {
                     next_view->init(menu);
                 }
                 remote_end_step("init");
+            }
+            if (is_new && !(was_tab && menu_is_tab(menu->mode))) {
+                pad_forget();       // A second press must not start the game on a page that nobody has seen
             }
 
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);

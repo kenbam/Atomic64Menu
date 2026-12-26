@@ -9,6 +9,7 @@
 /filesystem/*.font64
 /filesystem/*.wav
 /filesystem/*.sprite
+/filesystem/*.nimg
 
 # Ignore external development tools
 /toolchain/
@@ -19,9 +20,14 @@
 !/tools/manuals/
 !/tools/mods/
 !/tools/covers/
+!/tools/setup/
+/tools/setup/download/
+!/tools/setup_card.py
 !/tools/cheats/
 !/tools/library/
 !/tools/previews/
+!/tools/pictures/
+!/tools/check_libdragon.sh
 /tools/sc64/*
 !/tools/sc64/metadata_fill_from_thegamesdb.py
 !/tools/sc64/metadata_fill_from_region_siblings.py

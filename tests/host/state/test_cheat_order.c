@@ -1,6 +1,14 @@
 #include "host.h"
 #include "menu/cheat_list.h"
 
+int cheats_get_size (const uint32_t *codes, const char game_code[4]) {
+    return codes[0] == 0x80000008 ? -1 : 12;
+}
+
+size_t cheats_get_space (const char game_code[4]) {
+    return 1000;
+}
+
 int main (void) {
     write_file("a.txt",
         ": 80000001 0001 Zebra Mario\n\n"
@@ -24,10 +32,10 @@ int main (void) {
         ": 80000012 0001 2nd star\n\n"
         ": 80000013 0001 P1 Always The Bomb ***\n");
     static const char *expected[] = {
-        "Rabbits", "infinite lives", "Infinite Lives", "Infinite Health P1", "Infinite Ammo", "Stop Timer", "Infinite Money", "Unlock everything",
+        "Rabbits", "infinite lives", "Infinite Lives", "Infinite Health P1", "Stop Timer", "Infinite Money", "Unlock everything",
         "Level Select", "2nd star", "10th star", "\"Alien\" trees", "Always 1 Life", "No Health Bar", "Olive Yoshi, sometimes", "P1 Always The Bomb", "Zebra Mario",
     };
-    cheat_list_t *list = cheat_list_load("a.txt");
+    cheat_list_t *list = cheat_list_load("a.txt", "NSME");
     CHECK(list && list->count == 20);
     list->cheats[16].on = true;
     cheat_list_sort(list);
@@ -39,7 +47,9 @@ int main (void) {
     CHECK(list->cheats[1].same_name == 2 && list->cheats[1].same_name_number == 1 && list->cheats[2].same_name_number == 2);
     CHECK(list->cheats[0].same_name == 1);
     // Names that are only codes
-    CHECK(strstr(list->cheats[17].name, "80") && strstr(list->cheats[18].name, "80"));
+    CHECK(strstr(list->cheats[16].name, "80") && strstr(list->cheats[17].name, "80"));
+    // What can't run in this game
+    CHECK(strcmp(list->cheats[18].name, "Infinite Ammo") == 0);
     cheat_list_free(list);
     return 0;
 }

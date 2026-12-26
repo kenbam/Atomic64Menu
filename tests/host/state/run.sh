@@ -35,12 +35,21 @@ run test_pak_io $pak
 run test_pak_backup $pak
 # The simulated power cuts jump out of functions, which leaks.
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
-run test_rom_info src/menu/rom_info.c src/menu/game_type.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/path.c src/boot/cic.c
+cp tests/host/texts/metadata.txt "$out/"
+run test_rom_info src/menu/rom_info.c src/menu/game_type.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c src/boot/cic.c
+gcc -std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -Wno-comment -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -iquote tests/host/state -iquote src -I tests/host/state -I src/libs \
+    -o "$out/print_texts" tests/host/texts/print_texts.c $common src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c -x c -w $mini
+python3 tests/host/texts/test_text_order.py "$out/print_texts"
+echo "ok test_text_order"
+run test_boxart src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c
 run test_cheat_list src/menu/cheat_list.c
 run test_cheat_order src/menu/cheat_list.c src/menu/cheat_order.c
-run test_browser_history src/menu/browser_history.c
+run test_browser_history src/menu/browser_history.c src/menu/name_blocks.c
 run test_read_ahead src/menu/read_ahead.c
-run test_folder_list src/menu/folder_list.c
+run test_folder_list src/menu/folder_list.c src/menu/name_blocks.c -Wl,--wrap=malloc,--wrap=realloc
+run test_name_blocks src/menu/name_blocks.c -Wl,--wrap=malloc
+run test_browser_search src/menu/name_match.c src/menu/path.c src/menu/game_name.c src/menu/time_text.c
 run test_time_text src/menu/time_text.c
 run test_wav64_file src/menu/wav64_file.c
 run test_manual_cache -I tests/host/mock src/menu/manual_file.c

@@ -1,30 +1,33 @@
-[Return to the index](./00_index.md)
-## Basic Controls
-<!-- Could use a sample screenshot of the controller and labels here -->
+[Back to the index](./00_index.md)
+# The buttons
 
-#### Fast scroll
-Press either the `C-Up` or `C-Down` buttons to scroll by pages, rather than by elements.
+The bottom of the screen always shows what the buttons do. `A` opens, `B` goes back.
 
-#### Search and settings
-Press `START` on any tab for the search, the settings, the Controller Pak, the virtual paks and information about the menu, the flashcart and the console. `START` or `B` closes it. The date and time are in the settings.
+| In a list | |
+| --- | --- |
+| Up and down | Choose. `C-Up` and `C-Down` move by a page. |
+| `C-Left` and `C-Right` | Change the tab. In a list, left and right do the same. |
+| `Start` | Search, settings, Controller Pak, virtual paks, and information about the menu, the flashcart and the console. |
+| `R` | More about the selected file: favorites, sorting, the folder to start in, delete, and file details. |
+| `Z` | A list or a grid of covers. In the grid, left and right move to the next cover. |
+| `L` | A random game from this folder. In the top folder it comes from the whole library. |
 
-#### List or grid
-Press `Z` in Files, History, Favorites or Playtime to switch between a list and a grid of covers. In the grid, the D-pad moves in all directions and `C-Left` and `C-Right` change the tab.
+| On the page of a game | |
+| --- | --- |
+| `A` | Play. |
+| `Start` | Cheats and mods. For a game with a 64DD expansion disk, `Start` plays both together. |
+| `Z` | See the box and the cartridge in 3D. |
+| `L` | The manual, if there is one. |
+| `R` | Options: favorites, similar games, older saves, virtual paks, TV, save and CIC type. |
+| Left and right | More pictures, if there are any. |
 
-#### Browser options
-Press `R` for more about the selected file: add it to the favorites, sorting, what `L` picks from, the folder to start in, delete and its details. Delete asks first. In the history and the playtime list, `R` adds the selected game to the favorites or removes it.
+## Pick up a game
+Press `Z` on the page of a game. Turn the box with the stick. `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back.
+A 64DD disk has its own shell. All of this needs an Expansion Pak.
 
-#### Random game
-`L` in a folder rolls on to one of its games. In the top folder it picks from the whole library: `A` opens the game, `L` picks another one. `R` and **L picks from** sets which games it can be. This needs `menu/library.idx`.
+## Random games
+After `L` in the top folder, `A` opens the game and `L` picks another one. `R` and **L picks from** sets which games it can be.
+This needs the file `menu/library.idx`, see [lists, search and Discover](./31_file_browser.md).
 
-#### Screensaver
-It starts on every screen, but not while the menu copies or reads something or asks before it deletes. Any button goes back, and does nothing else. In Attract Mode on a tab, `A` opens the game and left and right show another one. Manuals and texts wait at least five minutes.
-
-#### Pick up a game
-Press `Z` on the page of a game to see its box in 3D. Turn it with the stick, `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back. On the page of a 64DD disk it shows the box and the disk. This needs an Expansion Pak.
-
-### 64DD-related
-
-Open a disk and press `A`. If it is an expansion disk, the menu finds the cartridge game by itself. On the page of a game that has an expansion disk, `START` runs both.
-
-To change disks while playing, use the button on the flashcart. See [64DD](./17_64dd.md).
+## When the screensaver runs
+Any button ends it and does nothing else. In Attract Mode, `A` opens the game on the screen, and left and right show another one.
