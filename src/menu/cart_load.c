@@ -245,6 +245,18 @@ path_t *cart_load_find_64dd_ipl (const char *storage_prefix, disk_region_t regio
     return path;
 }
 
+#define IPL_SHARE   (0.9f)      // Of the time. The disks stay on the card, only their tables are made.
+
+static flashcart_progress_callback_t *disk_progress;
+
+static void ipl_progress (float progress) {
+    disk_progress(progress * IPL_SHARE);
+}
+
+static void table_progress (float progress) {
+    disk_progress(IPL_SHARE + (progress * (1.0f - IPL_SHARE)));
+}
+
 /**
  * @brief Load the 64DD IPL and the disks.
  * 
@@ -264,7 +276,8 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         return CART_LOAD_ERR_64DD_IPL_NOT_FOUND;
     }
 
-    menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress);
+    disk_progress = progress;
+    menu->flashcart_err = flashcart_load_64dd_ipl(path_get(path), progress ? ipl_progress : NULL);
     path_free(path);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_IPL_LOAD_FAIL;
@@ -280,7 +293,7 @@ cart_load_err_t cart_load_64dd_ipl_and_disks (menu_t *menu, flashcart_progress_c
         memcpy(disks[i].parameters.defect_tracks, disk_info->defect_tracks, sizeof(disks[i].parameters.defect_tracks));
     }
 
-    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress);
+    menu->flashcart_err = flashcart_load_64dd_disks(disks, slots->count, progress ? table_progress : NULL);
     if (menu->flashcart_err != FLASHCART_OK) {
         return CART_LOAD_ERR_64DD_DISK_LOAD_FAIL;
     }
