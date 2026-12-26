@@ -1256,6 +1256,7 @@ static void write_details_text(menu_t *menu) {
 
     free_details_layout();
 
+    set_page_title(menu);
     const size_t details_size = 32768;
     char *details = malloc(details_size);
     if (!details) {
@@ -1313,7 +1314,6 @@ static void write_details_text(menu_t *menu) {
     format_list(modes, sizeof(modes), metadata->modes);
 
     lay_out_facts(menu, players, release_year);
-    set_page_title(menu);
 
     details[0] = '\0';
     if (format_rom_description(menu)[0]) {
