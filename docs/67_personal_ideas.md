@@ -58,12 +58,9 @@
   - use those IDs to enrich release dates, publishers, player counts, and later manual/archive links.
   - prefer conservative matching + audit reports over aggressive one-shot mass rewrites.
 
-## Rank 4.5: Manual Library / Scans
-- Manual scan viewer tied to ROM metadata directories:
-  - ingest `EPUB` / `PDF` / `CBZ` offline, but ship a menu-native `manual/` package.
-  - prefer full image scans over OCR/reflow for artifact fidelity.
-  - phase 1: page-turning only; phase 2: thumbnails; phase 3: optional zoom tiles.
-  - design notes: `docs/71_manual_scan_viewer_plan.md`.
+## Rank 4.5: Manuals
+- Find the games with a manual in the menu, for example a shelf "Read before you play" in Discover. The menu knows the names of all manuals already.
+- A page with the controls as text for games without a scan.
 
 ## Libdragon Preview Branch Ideas
 - Controller Pak: repair a damaged pak and keep the saves that are still whole. Now it can only be backed up and erased.

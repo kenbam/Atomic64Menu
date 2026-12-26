@@ -40,6 +40,8 @@ built from latest commit on main branch.
 	- Errors say what happened and what to do.
 	- A theme also has its text colors after a restart. "Reset settings" asks first, works at once and no longer undoes itself. It keeps the place of the saves.
 	- The screensaver starts on every screen, and the button that ends it does nothing else. Screensavers that need an Expansion Pak say so.
+	- `L` on the page of a game opens its manual. `A` reads it page by page, as wide as the screen. The music goes on, pages turn without waiting, and it works without an Expansion Pak.
+	- A manual is one small file. `tools/manuals/make_manuals.py` makes it from a PDF, a CBZ or a folder of pictures, and finds the game by the name.
 	- A manual opens on the page where it was closed.
 
 - **Cheats, mods and 64DD**
