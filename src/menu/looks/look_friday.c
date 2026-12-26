@@ -340,6 +340,9 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     } else {
         look_box(t->cover, t->color, t->x, t->y - (h / 2), w, 0, 0, 0);
     }
+    if (look_is_favorite(t->game)) {
+        draw_sticker(t->x - (w / 2) + 8, t->y - h + 8, 30);
+    }
 }
 
 typedef struct {
