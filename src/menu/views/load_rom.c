@@ -1089,18 +1089,6 @@ static void add_row (char *details, size_t size, const char *label, const char *
     }
 }
 
-/** Copies a list such as "Action,Shooter" with a space after each comma. */
-static void format_list (char *out, size_t size, const char *list) {
-    size_t used = 0;
-    for (; *list && used + 2 < size; list++) {
-        out[used++] = *list;
-        if (list[0] == ',' && list[1] && list[1] != ' ') {
-            out[used++] = ' ';
-        }
-    }
-    out[used] = '\0';
-}
-
 /** Lay out the next part of details_text. Returns false after the last one. */
 static bool lay_out_next_part (void) {
     size_t length = details_text ? strlen(details_rest) : 0;
@@ -1309,8 +1297,8 @@ static void write_details_text(menu_t *menu) {
     const typeof(menu->load.rom_info.metadata) *metadata = &menu->load.rom_info.metadata;
     char genre[sizeof(metadata->genre) + 32];
     char modes[sizeof(metadata->modes) + 32];
-    format_list(genre, sizeof(genre), metadata->genre);
-    format_list(modes, sizeof(modes), metadata->modes);
+    rom_metadata_format_list(genre, sizeof(genre), metadata->genre);
+    rom_metadata_format_list(modes, sizeof(modes), metadata->modes);
 
     lay_out_facts(menu, players, release_year);
 
