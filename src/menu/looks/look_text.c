@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../canvas.h"
@@ -28,10 +29,24 @@ typedef struct {
     bool is_cut;
 } entry_t_;
 
-static entry_t_ entries[ENTRIES];
+static entry_t_ *entries = NULL;         // Only while a look is open
 static uint32_t frame = 1;
 
+bool look_text_open (void) {
+    entries = entries ? entries : calloc(ENTRIES, sizeof(*entries));
+    return entries != NULL;
+}
+
+void look_text_close (void) {
+    look_text_free(true);
+    free(entries);
+    entries = NULL;
+}
+
 void look_text_free (bool all) {
+    if (!entries) {
+        return;
+    }
     frame++;
     for (int i = 0; i < (all ? ENTRIES : FREE_PER_FRAME); i++) {
         entry_t_ *it = &entries[((all ? 0 : frame * FREE_PER_FRAME) + i) % ENTRIES];

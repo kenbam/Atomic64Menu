@@ -70,6 +70,12 @@ int look_text_whole (const type_t *type, int color, float x, float y, int width,
 /** @brief Width of one line, and whether it would be cut. */
 int look_text_width (const type_t *type, const char *text);
 
+/** @brief Get the memory for the text of a look. Returns false if there is none. */
+bool look_text_open (void);
+
+/** @brief Free it again, with all text. */
+void look_text_close (void);
+
 /** @brief Free the text that wasn't used for a while, or all of it. */
 void look_text_free (bool all);
 
