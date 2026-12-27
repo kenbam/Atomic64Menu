@@ -43,7 +43,14 @@ bool suspend_has_left_game(void);
 suspend_failure_t suspend_get_failure(void);
 
 /**
- * @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded.
+ * @brief Read the panel from the ROM of the menu. Call it before a game is loaded, which overwrites that.
+ *
+ * @return false if there is not enough memory.
+ */
+bool suspend_read_panel(void);
+
+/**
+ * @brief Copy the panel to the cartridge memory above the game. Call it after suspend_read_panel() and after the game was loaded.
  *
  * @param save_size 0 if the game has none.
  * @param has_place There is a place that a new one would replace. The panel says so.

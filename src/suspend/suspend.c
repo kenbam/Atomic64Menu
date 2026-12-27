@@ -4,6 +4,8 @@
  * @ingroup suspend
  */
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <libdragon.h>
 
@@ -28,9 +30,15 @@ extern const uint8_t suspend_watch[];
 extern const uint32_t suspend_stub[];
 extern const uint32_t suspend_transfer[];
 extern const uint32_t suspend_guard[];
-extern const uint32_t suspend_panel[];
-extern const uint32_t suspend_state[];
-extern const uint32_t suspend_state_more[];
+
+/** In resident_code.S */
+typedef struct {
+    uint8_t panel[PANEL_SIZE];
+    uint8_t state[PANEL_SIZE];
+    uint8_t state_more[STATE_MORE_SIZE];
+} panel_file_t;
+
+static panel_file_t *panel_file;
 
 _Static_assert((STUB_ADDRESS == CHEAT_STUB) && (STUB_MAX_SIZE == CHEAT_STUB_MAX_SIZE), "cheat_patcher copies the stub");
 
@@ -77,6 +85,23 @@ suspend_failure_t suspend_get_failure (void) {
     }
 }
 
+bool suspend_read_panel (void) {
+    if (panel_file) {
+        return true;
+    }
+    panel_file = malloc(sizeof(*panel_file));
+    FILE *f = panel_file ? fopen("rom:/in_game_panel.bin", "rb") : NULL;
+    bool read = f && fread(panel_file, sizeof(*panel_file), 1, f) == 1;
+    if (f) {
+        fclose(f);
+    }
+    if (!read) {
+        free(panel_file);
+        panel_file = NULL;
+    }
+    return read;
+}
+
 void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const state_origin_t *origin) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
@@ -96,9 +121,11 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const sta
     pi_dma_write_data((void *) (suspend_transfer), (void *) (TRANSFER_COPY_ADDRESS), TRANSFER_MAX_SIZE);
     pi_dma_write_data((void *) (suspend_watch), (void *) (WATCH_COPY_ADDRESS), WATCH_MAX_SIZE);
     pi_dma_write_data((void *) (suspend_stub), (void *) (STUB_COPY_ADDRESS), STUB_MAX_SIZE);
-    pi_dma_write_data((void *) (suspend_panel), (void *) (PANEL_CART_ADDRESS), PANEL_SIZE);
-    pi_dma_write_data((void *) (suspend_state), (void *) (STATE_CODE_CART_ADDRESS), PANEL_SIZE);
-    pi_dma_write_data((void *) (suspend_state_more), (void *) (STATE_MORE_CART_ADDRESS), STATE_MORE_SIZE);
+    pi_dma_write_data(panel_file->panel, (void *) (PANEL_CART_ADDRESS), PANEL_SIZE);
+    pi_dma_write_data(panel_file->state, (void *) (STATE_CODE_CART_ADDRESS), PANEL_SIZE);
+    pi_dma_write_data(panel_file->state_more, (void *) (STATE_MORE_CART_ADDRESS), STATE_MORE_SIZE);
+    free(panel_file);
+    panel_file = NULL;
     for (size_t i = 0; i < sizeof(config) / sizeof(uint32_t); i++) {
         uint32_t offset = PANEL_CONFIG_OFFSET + i * sizeof(uint32_t);
         io_write(PANEL_CART_ADDRESS + offset, ((const uint32_t *) (&config))[i]);

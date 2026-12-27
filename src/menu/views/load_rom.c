@@ -2146,6 +2146,13 @@ static void load (menu_t *menu) {
         load_failure_show(pak_error_text(pak_err), true);
         return;
     }
+    bool in_game_panel = (menu->load.rom_info.settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
+    if (in_game_panel && !suspend_read_panel()) {
+        free(cheats);
+        launch_scene_end(false);
+        load_failure_show("There is not enough memory for the menu in the game.\n\nTurn the N64 off and on again.", false);
+        return;
+    }
     err = cart_load_n64_rom_and_save(menu, draw_progress);
 
     if (err != CART_LOAD_OK) {
@@ -2155,7 +2162,6 @@ static void load (menu_t *menu) {
         load_failure_show_cart_error(err);
         return;
     }
-    bool in_game_panel = (menu->load.rom_info.settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
     size_t rom_size = file_get_size(path_get(menu->load.rom_path));
     state_origin_t origin = { 0 };
     if (in_game_panel) {

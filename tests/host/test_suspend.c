@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #define data_cache_hit_writeback(address, size) ((void) (address), (void) (size))
@@ -18,16 +19,38 @@ static void io_write (uint32_t address, uint32_t value) {}
 
 #pragma GCC diagnostic ignored "-Wpointer-to-int-cast"
 #pragma GCC diagnostic ignored "-Wint-to-pointer-cast"
+#define fopen open_panel_file
+static FILE *open_panel_file (const char *path, const char *mode);
 #include "suspend/suspend.c"
+#undef fopen
 #include "suspend/tested_games.c"
 
 uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub[1];
 const uint8_t suspend_watch[WATCH_MAX_SIZE];
-const uint32_t suspend_stub[STUB_MAX_SIZE / 4], suspend_transfer[TRANSFER_MAX_SIZE / 4], suspend_guard[GUARD_MAX_SIZE / 4], suspend_panel[PANEL_SIZE / 4], suspend_state[PANEL_SIZE / 4], suspend_state_more[STATE_MORE_SIZE / 4];
+const uint32_t suspend_stub[STUB_MAX_SIZE / 4], suspend_transfer[TRANSFER_MAX_SIZE / 4], suspend_guard[GUARD_MAX_SIZE / 4];
 
 bool cheats_patch_ipl3 (cic_type_t cic_type, uint32_t target) { return false; }
 bool flashcart_has_feature (flashcart_features_t feature) { return has_feature; }
-void pi_dma_write_data (void *src, void *dst, size_t length) {}
+
+static size_t written_code = 0;
+void pi_dma_write_data (void *src, void *dst, size_t length) {
+    // Each part of the file goes to its own place
+    int part = (uintptr_t) (dst) == PANEL_CART_ADDRESS ? 1 : (uintptr_t) (dst) == STATE_CODE_CART_ADDRESS ? 2 : (uintptr_t) (dst) == STATE_MORE_CART_ADDRESS ? 3 : 0;
+    if (part) {
+        assert(((uint8_t *) (src))[0] == part && ((uint8_t *) (src))[length - 1] == part);
+        written_code += length;
+    }
+}
+
+static size_t panel_file_size = 0;
+static FILE *open_panel_file (const char *path, const char *mode) {
+    FILE *f = tmpfile();
+    for (size_t i = 0; i < panel_file_size; i++) {
+        fputc(i < PANEL_SIZE ? 1 : i < 2 * PANEL_SIZE ? 2 : 3, f);
+    }
+    rewind(f);
+    return f;
+}
 
 #define LIBULTRA_VARIABLES      (0x80000300)
 #define LIBULTRA_VARIABLES_END  (0x8000035C)
@@ -66,5 +89,13 @@ int main (void) {
     has_expansion_pak = true;
     has_feature = false;
     assert(get_obstacle(8 * mib) != NULL);
+
+    state_origin_t origin = { 0 };
+    panel_file_size = 2 * PANEL_SIZE + STATE_MORE_SIZE - 1;
+    assert(!suspend_read_panel());
+    panel_file_size++;
+    assert(suspend_read_panel() && suspend_read_panel());
+    suspend_stage(8 * mib, 0, false, &origin);
+    assert(written_code == panel_file_size);
     return 0;
 }

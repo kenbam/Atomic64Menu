@@ -71,7 +71,7 @@ static state_file_err_t check_header (const state_header_t *header, const state_
 }
 
 state_rom_file_t state_file_describe_rom (size_t rom_size) {
-    static uint32_t buffer[ROM_PIECE_SIZE / sizeof(uint32_t)] __attribute__((aligned(16)));
+    uint32_t buffer[ROM_PIECE_SIZE / sizeof(uint32_t)] __attribute__((aligned(16)));
     state_rom_file_t file = { .size = rom_size };
     uint32_t size = MIN(ROM_PIECE_SIZE, rom_size & ~7), last = rom_size - size;
     for (int i = 0; i < ROM_PIECES; i++) {

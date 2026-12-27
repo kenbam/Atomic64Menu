@@ -10,6 +10,7 @@
 /filesystem/*.wav
 /filesystem/*.sprite
 /filesystem/*.nimg
+/filesystem/in_game_panel.bin
 /filesystem/build.txt
 
 # Ignore external development tools

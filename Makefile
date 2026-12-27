@@ -313,6 +313,7 @@ FILESYSTEM = \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(SOUNDS))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(notdir $(IMAGES:%.png=%.sprite))) \
 	$(addprefix $(FILESYSTEM_DIR)/, $(NIMAGES)) \
+	$(FILESYSTEM_DIR)/in_game_panel.bin \
 	$(FILESYSTEM_DIR)/build.txt
 
 # Fonts and pictures of the looks. NAME:FONT:SIZE, and every name is another one than that of the font,
@@ -440,6 +441,8 @@ $(filter $(RESIDENT_DIR)/state.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/state.%: $(
 
 $(BUILD_DIR)/suspend/resident_code.o: $(RESIDENT_PARTS)
 $(BUILD_DIR)/suspend/resident_code.o: N64_ASFLAGS += -Wa,-I$(RESIDENT_DIR)
+$(FILESYSTEM_DIR)/in_game_panel.bin: $(BUILD_DIR)/suspend/resident_code.o
+	@$(N64_OBJCOPY) -O binary -j .panel_file $< $@
 
 # src/flashcart/sector_cache.c and flashcart.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
