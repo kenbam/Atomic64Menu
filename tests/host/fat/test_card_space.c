@@ -134,6 +134,12 @@ static void test_card (const char *name, BYTE format, uint64_t size, uint32_t cl
         card_space_start_again();
         while (card_space_poll() || looks_for_room || state == CARD_SPACE_COUNTING);
         check_room(type);
+        // The end of the card is full, or nearly. The room is at the front.
+        volume.last_clst = volume.n_fatent - 10;
+        card_space_start_again();
+        while (card_space_poll() || looks_for_room || state == CARD_SPACE_COUNTING);
+        check_room(type);
+        assert(longest_run.count >= ROOM_CLUSTERS && volume.last_clst < volume.n_fatent - ROOM_CLUSTERS);
     }
     mount();
     volume.free_clst = 0xFFFFFFFF;

@@ -31,6 +31,9 @@ typedef enum {
  */
 bool card_space_poll (void);
 
+/** @brief Whether it is not done. Until then, writing a file can stop the menu for a second. */
+bool card_space_is_looking (void);
+
 /** @brief Give back the memory until the next poll. */
 void card_space_pause (void);
 

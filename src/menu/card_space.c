@@ -25,6 +25,7 @@ static uint32_t free_clusters;
 static bool is_low;
 static struct { uint32_t first, count; } run, longest_run;     // Free clusters in a row
 static bool looks_for_room;     // The number is known already
+static uint32_t room_start, room_end;
 
 static uint64_t to_bytes (uint32_t clusters) {
     return (uint64_t)clusters * fs->csize * FS_SECTOR_SIZE;
@@ -124,7 +125,8 @@ static void start (void) {
         if (to_bytes(free_clusters) >= CARD_SPACE_LOW) {
             end(CARD_SPACE_KNOWN);
             looks_for_room = fs->fs_type == FS_FAT32;
-            next_cluster = fs->last_clst < fs->n_fatent ? fs->last_clst / 128 * 128 : 0;     // Whole sectors
+            next_cluster = room_start = fs->last_clst < fs->n_fatent ? fs->last_clst / 128 * 128 : 0;     // Whole sectors
+            room_end = fs->n_fatent;
             return;
         }
     }
@@ -160,8 +162,12 @@ bool card_space_poll (void) {
     uint32_t found = count_free(count);
     next_cluster += count;
     if (looks_for_room) {
-        if (longest_run.count >= ROOM_CLUSTERS || next_cluster == fs->n_fatent) {
+        if (longest_run.count >= ROOM_CLUSTERS || (next_cluster >= room_end && room_start == 0)) {
             use_room();
+        } else if (next_cluster >= room_end) {
+            // The room is at the front, from deleted games.
+            room_end = room_start;
+            room_start = next_cluster = run.count = 0;
         }
         return true;
     }
@@ -177,6 +183,10 @@ bool card_space_poll (void) {
         end(CARD_SPACE_KNOWN);
     }
     return true;
+}
+
+bool card_space_is_looking (void) {
+    return state == CARD_SPACE_COUNTING || looks_for_room;
 }
 
 card_space_t card_space_get (uint64_t *free_size, uint64_t *total_size) {
