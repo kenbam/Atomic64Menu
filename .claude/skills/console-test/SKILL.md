@@ -18,7 +18,11 @@ because sending a picture stops the menu for a moment.
 
 Each `mark` ends a segment and prints a line:
 
-    SEG scroll  fps=31.0 frames=160 late=160 max=37.9ms cpu=32.1ms rdp=30.0ms pipe=32.5ms underruns=0
+    SEG scroll  fps=31.0 frames=160 late=160 max=37.9ms cpu=32.1ms rdp=30.0ms pipe=32.5ms underruns=0 views DISCOVER:160
+
+`views` are the screens that drew it, with their frames: they tell whether the script was where you think. In front of each segment
+the test takes a picture with the name of the segment, and waits 60 frames, which count for no segment. So the picture of the next
+`mark` is the end of the one before. End a script with a last `mark`, and look at the pictures before you believe a number.
 
 `cpu` is the time from the start of a frame to the end of its work, with waiting for the RSP and the card.
 `rdp` is how long the RDP had commands. Both have to stay under 16.6 ms for 60 fps.
@@ -40,7 +44,14 @@ reads is often FatFs searching a big folder. `sound` and `usb` also contain wait
 
 A script to measure with has no `shot`. Sending the picture stops the menu for 0.3 s, and `fps` counts that: a segment
 of 150 frames says 52 where the menu ran at 60. If there is one anyway, compare `late`. The lines after a shot also get lost often.
-Keep it below 100 steps with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
+Keep it below 100 steps with `repeat` counted out.
+
+## Memory in small pieces
+
+A large allocation can fail while much memory is free, because it is in small pieces. The emulator can pass where the console fails: opening
+a manual after the grid worked there every time, and on the console it had 780 KB free but no piece over 59 KB.
+A change to a screen that needs large pieces is only tested by a run on the console that visits other screens first, or by a
+test build that prints the largest free piece, found with `memory_is_free()`. The `HEAP` lines show only the total.
 
 ## Failed reads
 

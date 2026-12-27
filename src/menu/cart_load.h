@@ -12,10 +12,7 @@
 #include "menu_state.h"
 #include "rom_info.h"
 #include "save_history.h"
-
-#ifndef SAVE_DIRECTORY_NAME
-#define SAVE_DIRECTORY_NAME "saves"
-#endif
+#include "save_path.h"
 
 /** @brief Cart load state enumeration. */
 typedef enum {
@@ -44,6 +41,8 @@ typedef enum {
     CART_LOAD_ERR_EMU_ROM_LOAD_FAIL,
     /** @brief Failed to create the save sub-directory. */
     CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL,
+    /** @brief Nobody knows whose saves to use. */
+    CART_LOAD_ERR_PLAYER_UNKNOWN,
     /** @brief There was not enough system memory available (expected an Expansion PAK). */
     CART_LOAD_ERR_EXP_PAK_NOT_FOUND,
     /** @brief An unexpected response. */
@@ -103,13 +102,16 @@ char *cart_load_get_rom_file (menu_t *menu, bool *byte_swap);
 /** @brief Draw the end of the progress. Until then the progress goes on whenever the menu reads or writes the card. */
 void cart_load_draw_end (void);
 
-/** @brief Path of the save file of the chosen ROM. Each mod has its own. The caller frees it. */
-path_t *cart_load_get_save_path (menu_t *menu);
+/** @brief Path of the save file of the chosen ROM for a player, see players_get(). Each mod has its own. The caller frees it. */
+path_t *cart_load_get_save_path (menu_t *menu, int player);
 
 /** @brief Describe the save of the chosen ROM for save_history.h. Returns false if it has none. */
 bool cart_load_get_save (menu_t *menu, game_save_t *save);
 
-/** @brief The same for the game that is selected in the browser and runs in an emulator. */
+/** @brief The same path for the chosen game that runs in an emulator. */
+path_t *cart_load_get_emulator_save_path (menu_t *menu, int player);
+
+/** @brief The same as cart_load_get_save() for the chosen game that runs in an emulator. */
 bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save);
 
 /**

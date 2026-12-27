@@ -112,6 +112,16 @@ bool file_create (const char *path) {
     return f && fclose(f) == 0;
 }
 
+bool file_recreate (const char *path) {
+    // fill_card() made a link, and the write has to end there.
+    struct stat st;
+    if (lstat(path, &st) == 0 && S_ISLNK(st.st_mode)) {
+        return true;
+    }
+    file_delete(path);
+    return file_create(path);
+}
+
 bool file_delete (const char *path) {
     return !delete_fails && remove(path) == 0;
 }

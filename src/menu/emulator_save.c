@@ -91,7 +91,7 @@ static bool replace_save (const char *path, const uint8_t *data, size_t length) 
 
 bool emulator_save_grow (const char *path, size_t size) {
     int64_t old_size;
-    file_state_t state = safe_file_check(path, &old_size, NULL);
+    file_state_t state = safe_file_check_in_place(path, &old_size, size);
     if (state != FILE_FOUND) {
         return state == FILE_MISSING;
     }

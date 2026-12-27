@@ -52,10 +52,14 @@ typedef struct {
 } playtime_db_t;
 
 void playtime_init(char *path);
+/** @brief Set the folder of the player, empty for the first one. The flashcart then knows whose game it counts. */
+void playtime_set_player(const char *folder);
 void playtime_load(playtime_db_t *db);
 
 /** @brief Whether the firmware of the flashcart counts the time of a game, see docs/31_file_browser.md. */
 bool playtime_is_counted_by_flashcart (void);
+/** @brief Whether the flashcart still has the time of a game that is not counted in the loaded list. */
+bool playtime_has_uncounted_game (void);
 /** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
 bool playtime_is_unreadable (void);
 bool playtime_save(playtime_db_t *db);

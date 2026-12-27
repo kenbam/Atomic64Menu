@@ -14,11 +14,11 @@ for card in "${!shares[@]}"; do
     for ((share = 0; share < shares[card]; share++)); do cuts+=("cuts-$card-$share"); done
 done
 
+# The files in src that the cuts need. run_needs checks them.
+needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
+needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
 if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
-    # What gcc -MM prints for it
-    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/menu_paths.h src/menu/sound.h"
-    needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit
 fi
@@ -43,6 +43,20 @@ checks="-std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,und
 # FatFs uses variables that it never sets, see tools/check_fatfs.sh. libdragon compiles it with this option.
 fatfs_checks="$checks -ftrivial-auto-var-init=pattern"
 
+# Fails if a file is missing in the list, because then the cuts can't be built on another machine.
+run_needs() {
+    local files missing patterns
+    read -ra patterns <<< "$needs"
+    files=$(gcc -MM -iquote src -I tests/host/fat -I "$out" tests/host/fat/test_save_history_cuts.c)
+    missing=$(tr -s ' \\' '\n' <<< "$files" | grep '^src/' \
+        | xargs realpath --relative-to=. | sort -u \
+        | while read -r file; do
+            for pattern in "${patterns[@]}"; do [[ $file != $pattern ]] || continue 2; done
+            echo "$file"
+        done)
+    [ -z "$missing" ] || { echo "Add to needs in tests/host/run.sh:" $missing; exit 1; }
+}
+
 run_mock() {
     local test name
     for test in tests/host/test_*.c; do
@@ -56,6 +70,7 @@ run_mock() {
 # With the FatFs of libdragon instead of a mock.
 run_fatfs() {
     ln -s "$fatfs" "$out/fatfs"
+    run_needs
     gcc $fatfs_checks -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
         -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
     "$out/test_read_to_cart"
@@ -68,16 +83,23 @@ run_fatfs() {
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"
+    compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
+    "$out/test_async_file"
+    echo "ok test_async_file"
+    gcc $fatfs_checks -Wno-comment -O1 -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs \
+        -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+    printf 'CARD=%s\n' 0 1 2 3 | xargs -P "$(nproc)" -I{} env -S "{} $out/test_players_cuts"
+    echo "ok test_players_cuts"
 }
 
-# The menu never formats a card, but some tests do.
+# compile_with_format TEST [OPTION...]: the menu never formats a card, but some tests do.
 compile_with_format() {
     if [ ! -d "$out/format" ]; then
         mkdir "$out/format"
         cp -r "$fatfs" "$out/format/fatfs"
         sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
     fi
-    gcc $fatfs_checks -O1 -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
+    gcc $fatfs_checks -O1 "${@:2}" -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
         -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
 }
 

@@ -66,6 +66,9 @@ void bookkeeping_poll(bookkeeping_t *history);
 /** @brief Try a failed save again now. For the start of a game. */
 void bookkeeping_save_again(bookkeeping_t *history);
 
+/** @brief Save the last changes if that failed before. Returns false if they are still not on the card. */
+bool bookkeeping_flush(bookkeeping_t *history);
+
 /** @brief Whether a change could not be saved, also not later. True once until a save works again. */
 bool bookkeeping_take_failure(void);
 

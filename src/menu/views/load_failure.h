@@ -25,6 +25,9 @@ void load_failure_show (const char *message, bool can_retry);
 /** @brief The same for an error of cart_load, which knows if another try can help. */
 void load_failure_show_cart_error (cart_load_err_t err);
 
+/** @brief Ask whether to go on in another way, such as "A: Start without cheats". The answer is LOAD_FAILURE_RETRY or LOAD_FAILURE_BACK. */
+void load_failure_show_question (const char *message, const char *choice);
+
 bool load_failure_is_shown (void);
 
 /** @brief The message is gone after any other answer than LOAD_FAILURE_WAITING. */

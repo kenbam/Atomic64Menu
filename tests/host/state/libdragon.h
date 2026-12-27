@@ -28,11 +28,15 @@ int joybus_accessory_read (int port, uint16_t address, uint8_t *data);
 int joybus_accessory_write (int port, uint16_t address, const uint8_t *data);
 uint32_t exception_reset_time (void);
 static inline void data_cache_hit_writeback (const volatile void *data, unsigned long size) {}
+static inline void data_cache_hit_writeback_invalidate (volatile void *data, unsigned long size) {}
 #define TICKS_READ() ((uint32_t)1)
 uint64_t get_ticks_us (void);
 typedef enum { RESET_COLD, RESET_WARM } reset_type_t;
 reset_type_t sys_reset_type (void);
 bool is_memory_expanded (void);
+
+typedef struct { bool card_dies_in_open; } wav64_t;
+void wav64_open (wav64_t *wav64, const char *path);
 
 #include <dirent.h>
 typedef struct {

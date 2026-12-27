@@ -2235,7 +2235,7 @@ static void ask_to_delete (menu_t *menu, void *arg) {
 static void delete_entry (menu_t *menu) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
-    if (remove(path_get(path))) {
+    if (!file_delete(path_get(path))) {
         menu->browser.valid = false;
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
             menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
@@ -3026,7 +3026,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         screensaver_keep_awake();
     }
     if (ui_components_background_save_failed()) {
-        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full. If it is not, let a PC check it for errors.");
     }
     if (smart_scan) {
         if (menu->actions.back) {

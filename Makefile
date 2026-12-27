@@ -43,6 +43,7 @@ SRCS = \
 	flashcart/async_file.c \
 	flashcart/background_load.c \
 	flashcart/background_read.c \
+	flashcart/file_seek.c \
 	flashcart/flashcart_utils.c \
 	flashcart/ed64/ed64_vseries.c \
 	flashcart/ed64/ed64_xseries.c \
@@ -103,6 +104,7 @@ SRCS = \
 	menu/looks/look_atomic.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
+	menu/looks/look_hue.c \
 	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
@@ -122,6 +124,7 @@ SRCS = \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
+	menu/name_keyboard.c \
 	menu/name_match.c \
 	menu/native_image.c \
 	menu/own_background.c \
@@ -130,6 +133,9 @@ SRCS = \
 	menu/perf_trace.c \
 	menu/pad.c \
 	menu/remote.c \
+	menu/player_start.c \
+	menu/player_tile.c \
+	menu/players.c \
 	menu/playtime.c \
 	menu/playtime_months.c \
 	menu/png_decoder.c \
@@ -145,9 +151,12 @@ SRCS = \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
+	menu/save_copy.c \
+	menu/save_path.c \
 	menu/save_retry.c \
 	menu/random_game.c \
 	menu/settings.c \
+	menu/song_file.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
@@ -198,6 +207,8 @@ SRCS = \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
+	menu/views/players.c \
+	menu/views/take_save.c \
 	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \

@@ -29,6 +29,7 @@ run test_disk_pairs src/menu/disk_pairs.c
 run test_manual_pages src/menu/manual_pages.c
 run test_emulator_save src/menu/emulator_save.c
 run test_save_history src/menu/save_history.c
+run test_save_path src/menu/save_path.c src/menu/path.c
 run test_pak_file_name src/menu/pak_file_name.c
 run test_pak_image src/menu/pak_image.c
 pak="tests/host/state/sim_pak.c src/menu/pak_image.c src/menu/pak_io.c src/menu/pak_backup.c src/menu/virtual_pak.c src/menu/path.c"
@@ -52,6 +53,7 @@ run test_name_blocks src/menu/name_blocks.c -Wl,--wrap=malloc
 run test_browser_search src/menu/name_match.c src/menu/path.c src/menu/game_name.c src/menu/time_text.c
 run test_time_text src/menu/time_text.c
 run test_wav64_file src/menu/wav64_file.c
+run test_song_file src/menu/song_file.c -Wl,--wrap=read,--wrap=open,--wrap=close
 run test_manual_cache -I tests/host/mock src/menu/manual_file.c
 run test_manual_viewer -I tests/host/mock src/menu/path.c -lm
 run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c

@@ -117,7 +117,7 @@ pak_err_t pak_file_save (const char *path, const uint8_t *data, size_t size) {
         return PAK_ERR_FILE_WRITE;
     }
     if (!written || !file_matches(tmp_path, data, size)) {
-        remove(tmp_path);
+        file_delete(tmp_path);
         return PAK_ERR_FILE_WRITE;
     }
     return file_rename(tmp_path, path) ? PAK_OK : PAK_ERR_FILE_WRITE;

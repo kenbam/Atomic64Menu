@@ -10,6 +10,7 @@
 #include <libdragon.h>
 
 #include "mp3_player.h"
+#include "song_file.h"
 #include "sound.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -234,7 +235,10 @@ void mp3player_deinit (void) {
 }
 
 static mp3player_err_t load_wav64 (const char *path) {
-    wav64_open(&p->wav64, path);
+    mp3player_err_t err = song_file_open(&p->wav64, path);
+    if (err != MP3PLAYER_OK) {
+        return err;
+    }
     p->duration = p->wav64.wave.len / p->wav64.wave.frequency;
     return MP3PLAYER_OK;
 }
@@ -409,7 +413,7 @@ mp3player_err_t mp3player_process (void) {
         return MP3PLAYER_OK;
     }
 
-    if (sound_music_take_failure() || (!p->is_wav64 && ferror(p->f))) {
+    if (sound_music_take_failure() || (p->is_wav64 ? song_file_has_failed() : ferror(p->f))) {
         mp3player_unload();
         return MP3PLAYER_ERR_IO;
     }

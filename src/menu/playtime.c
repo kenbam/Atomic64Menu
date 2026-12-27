@@ -38,7 +38,13 @@ typedef enum {
     SC64_SETTING_ID_PLAYTIME_SECONDS = 3,
 } sc64_playtime_setting_id_t;
 
-static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const char *path, const char *game_id) {
+static uint32_t player_hash = 0;
+
+void playtime_set_player(const char *folder) {
+    player_hash = folder[0] ? (uint32_t)fnv1a64_str(folder) : 0;
+}
+
+static uint32_t playtime_game_hash(const playtime_entry_t *entry, const char *path, const char *game_id) {
     if (game_id && game_id[0] != '\0') {
         return (uint32_t)fnv1a64_str(game_id);
     }
@@ -52,6 +58,12 @@ static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const c
         return (uint32_t)fnv1a64_str(entry->path);
     }
     return 0;
+}
+
+/** Two players can have the same game, so the hash is a different one for each of them. */
+static uint32_t playtime_tracker_key_hash(const playtime_entry_t *entry, const char *path, const char *game_id) {
+    uint32_t hash = playtime_game_hash(entry, path, game_id);
+    return hash == 0 || hash == player_hash ? hash : hash ^ player_hash;
 }
 
 /** Stop counting and read the time. The game and its seconds stay in the flashcart. */
@@ -153,11 +165,9 @@ static void playtime_entry_set_identity(playtime_entry_t *entry, const char *pat
 }
 
 void playtime_init (char *path) {
-    char *dup = path ? strdup(path) : NULL;
-    if (dup || !path) {
-        free(playtime_path);
-        playtime_path = dup;
-    }
+    // Without memory for it nothing is written, because the last path can belong to another player.
+    free(playtime_path);
+    playtime_path = path ? strdup(path) : NULL;
     free(months_path);
     months_path = NULL;
     months_retry = (save_retry_t) { 0 };
@@ -444,15 +454,19 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
 }
 
 void playtime_load (playtime_db_t *db) {
-    if (!db || !playtime_path) {
+    if (!db) {
         return;
     }
 
     playtime_free(db);
     db->dirty = false;
+    if (!playtime_path) {
+        return;
+    }
 
     safe_file_recover(playtime_path);
-    FILE *f = fopen(playtime_path, "rb");
+    // In a damaged folder, fopen would stop the console.
+    FILE *f = file_get_state(playtime_path, NULL) == FILE_ERROR ? NULL : fopen(playtime_path, "rb");
     load_failed = !f && !file_is_missing(playtime_path);
     counted_hash = counted_seconds = 0;
     counted_is_unsaved = false;
@@ -625,6 +639,12 @@ static void playtime_count_tracker(playtime_db_t *db, playtime_entry_t *entry, u
     counted_seconds = seconds;
     counted_is_unsaved = true;
     playtime_end_session(db, rom_hash, seconds, now);
+}
+
+bool playtime_has_uncounted_game (void) {
+    uint32_t active, rom_hash, seconds;
+    return playtime_sc64_tracker_stop(&active, &rom_hash, &seconds) && rom_hash != 0 && seconds > 0
+        && (rom_hash != counted_hash || seconds != counted_seconds);
 }
 
 /** Without a flashcart that counts, the time goes on while the console is off. A reset ends it right away. */

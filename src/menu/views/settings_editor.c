@@ -4,6 +4,7 @@
 #include <time.h>
 #include "../library_index.h"
 #include "../menu.h"
+#include "../players.h"
 #include "../screensaver.h"
 #include "../sound.h"
 #include "../look.h"
@@ -676,6 +677,28 @@ static const char *get_default_directory (menu_t *menu) {
     return path && strcmp(path, "/") != 0 ? path : "Top folder";
 }
 
+static const char *get_players (menu_t *menu) {
+    static char text[16];
+    snprintf(text, sizeof(text), "%d players", players_count());
+    return players_get_state() == PLAYERS_UNREADABLE ? "Can't be read" : players_count() > 1 ? text : "Only you";
+}
+
+static void set_asks_player (menu_t *menu, void *arg) {
+    if (!players_set_asks((bool)(uintptr_t)arg)) {
+        menu_show_error(menu, "Nothing was changed.\n\nThe SD card may be full or write-protected.");
+    }
+}
+
+static int get_asks_player (menu_t *menu) {
+    return players_asks() ? 0 : 1;
+}
+
+static component_context_menu_t set_asks_player_context_menu = { .get_default_selection = get_asks_player, .list = {
+    {.text = "On", .action = set_asks_player, .arg = (void *)(uintptr_t)(true) },
+    {.text = "Off", .action = set_asks_player, .arg = (void *)(uintptr_t)(false) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static void open_clock (menu_t *menu, void *arg) {
     menu->next_mode = MENU_MODE_RTC;
 }
@@ -692,7 +715,7 @@ static const char *get_clock (menu_t *menu) {
 
 static const char *get_background (menu_t *menu) {
     static char name[40];
-    const char *file = menu->settings.background_file;
+    const char *file = view_background_picker_get_file(menu);
     if (!ui_components_background_exists()) {
         return "None";
     }
@@ -737,6 +760,10 @@ static bool needs_visualizer (menu_t *menu) {
 
 static bool needs_music (menu_t *menu) {
     return menu->settings.bgm_enabled;
+}
+
+static bool needs_players (menu_t *menu) {
+    return players_count() > 1;
 }
 
 /** The logo also moves in place of a screensaver that can't start. */
@@ -791,6 +818,8 @@ static const setting_t settings[] = {
     { "Logo", .options = &set_screensaver_logo_file_context_menu, .get_value = get_screensaver_logo, .is_needed = needs_logo },
     { "Logo turns around at", .options = &set_screensaver_crt_border_context_menu, .is_needed = needs_logo },
     { .name = "Games and files" },
+    { "Players", .action = players_open_list, .get_value = get_players },
+    { "Ask who's playing", .options = &set_asks_player_context_menu, .is_needed = needs_players },
     { "Start on", .options = &set_start_on_context_menu },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
@@ -886,7 +915,7 @@ static const char *get_value (menu_t *menu, const setting_t *setting) {
 }
 
 static void reset_settings (menu_t *menu) {
-    if (!view_background_picker_keep_own(menu, false)) {
+    if (!view_background_picker_keep_own(menu)) {
         return;
     }
     settings_reset(&menu->settings);
@@ -1019,7 +1048,7 @@ void view_settings_init (menu_t *menu) {
 
 void view_settings_display (menu_t *menu, surface_t *display) {
     if (ui_components_background_save_failed()) {
-        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full. If it is not, let a PC check it for errors.");
     }
     update_shown(menu);
     process(menu);

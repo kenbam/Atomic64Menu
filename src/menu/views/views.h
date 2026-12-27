@@ -235,6 +235,29 @@ void view_older_saves_display(menu_t *menu, surface_t *display);
  */
 void older_saves_open(menu_t *menu, const game_save_t *save, const char *title, menu_mode_t back_mode);
 
+/** @brief The players. Open it with one of the functions below. */
+void view_players_init(menu_t *menu);
+void view_players_display(menu_t *menu, surface_t *display);
+
+/** @brief Ask who plays, and go on with the start of the menu after the answer. */
+void players_open_question(menu_t *menu);
+/** @brief For an entry of a menu: let somebody else play. */
+void players_open_change(menu_t *menu, void *arg);
+/** @brief For an entry of a menu: add, rename and delete players. */
+void players_open_list(menu_t *menu, void *arg);
+
+/** @brief Start a game with the save of another player. Open it with take_save_open(). */
+void view_take_save_init(menu_t *menu);
+void view_take_save_display(menu_t *menu, surface_t *display);
+
+/** @brief Path of the save of a player for the open game. The caller frees it. */
+typedef path_t *take_save_path_t(menu_t *menu, int player);
+
+/** @brief Whether the current player has no save of the open game, or an unused one, and somebody else does. */
+bool take_save_is_possible(menu_t *menu, take_save_path_t *get_path);
+/** @param save The save of the current player. It has to stay there while the view is open. */
+void take_save_open(menu_t *menu, take_save_path_t *get_path, const game_save_t *save, const char *title, menu_mode_t back_mode);
+
 /** @brief The Controller Pak backups on the SD card. */
 void view_pak_backups_init(menu_t *menu);
 void view_pak_backups_display(menu_t *menu, surface_t *display);
@@ -284,6 +307,9 @@ void view_load_rom_display(menu_t *menu, surface_t *display);
  * Call it once per frame while the game stays selected. This sets menu->load.rom_path.
  */
 void view_load_rom_prepare(menu_t *menu, const char *path);
+
+/** @brief Whether the page of the game that is selected in a list isn't complete yet. */
+bool view_load_rom_is_preparing(void);
 
 /**
  * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
@@ -413,14 +439,24 @@ void view_background_picker_display(menu_t *menu, surface_t *display);
 void view_background_picker_deinit(menu_t *menu);
 
 /**
- * @brief Call it before another background, or none, takes the place of the one in use.
+ * @brief Call it before the background in use is removed.
  *
  * Keeps the one in use as "Your own" if it could not be chosen again otherwise.
  *
- * @param in_any_folder A PNG outside of /menu/backgrounds is enough to choose it again.
  * @return false if it could not be kept. Then leave it in use.
  */
-bool view_background_picker_keep_own(menu_t *menu, bool in_any_folder);
+bool view_background_picker_keep_own(menu_t *menu);
+
+/**
+ * @brief Make the picture that is shown the user's own background. The old one is kept like above.
+ *
+ * @param file The picture, without the prefix of the card.
+ * @param in_any_folder A PNG outside of /menu/backgrounds is enough to choose the old one again.
+ */
+void view_background_picker_use(menu_t *menu, const char *file, bool in_any_folder);
+
+/** @brief The file of the background in use, also while it is being saved. */
+const char *view_background_picker_get_file(menu_t *menu);
 
 /** @brief Whether the open folder or playlist has something to show as covers. */
 bool view_browser_can_be_grid(menu_t *menu);

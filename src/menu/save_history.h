@@ -70,8 +70,8 @@ typedef enum {
     SAVE_KEEP_UNFINISHED,
 } save_keep_t;
 
-/** @brief Set where the copies are. */
-void save_history_init (const char *storage_prefix);
+/** @brief Set the folder with the copies. Each player has another one, because the copies only know the game and not whose save it was. */
+void save_history_use_folder (const char *path);
 
 /** @brief Set the path of a save. Returns false if it is too long, then it has no history. */
 bool save_history_set_path (game_save_t *save, const char *path);
@@ -89,6 +89,10 @@ bool save_history_list (const game_save_t *save, save_history_t *history);
 
 /** @brief Look at the save file. `index` gets the copy with the same contents, or -1. */
 save_present_t save_history_find_present (const game_save_t *save, const save_history_t *history, int *index);
+
+/** @brief Make a copy of a save that is blank, because something else will take its place.
+ * No copy if that would push out an older save. Returns false if the save must not be replaced. */
+bool save_history_keep_unused (const game_save_t *save, time_t now);
 
 /** @brief Put a copy back. See save_present_t for what happens to the present save. */
 save_history_err_t save_history_restore (const game_save_t *save, const save_copy_t *copy, time_t now);

@@ -3,6 +3,8 @@
 #include "../game_name.h"
 #include "boot/boot.h"
 #include "utils/fs.h"
+#include "../player_start.h"
+#include "../players.h"
 #include "../sound.h"
 #include "../time_text.h"
 #include "../virtual_pak.h"
@@ -20,6 +22,7 @@ static const char *emu_fairchild_channelf_rom_extensions[] = { "chf", NULL };
 static cart_load_emu_type_t emu_type;
 static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
+static bool saves;               // The emulator
 static bool has_older_saves;
 static bool saves_on_request;
 static char played[96];
@@ -78,17 +81,27 @@ static void open_older_saves (menu_t *menu, void *arg) {
     older_saves_open(menu, &game_save, title, MENU_MODE_LOAD_EMULATOR);
 }
 
-#define OLDER_SAVES_ROW (1)
+static void open_take_save (menu_t *menu, void *arg) {
+    take_save_open(menu, cart_load_get_emulator_save_path, &game_save, title, MENU_MODE_LOAD_EMULATOR);
+}
 
 static component_context_menu_t options_menu = { .row_selected = -1, .list = {
     { .action = toggle_favorite },
-    [OLDER_SAVES_ROW] = { .action = open_older_saves },
-    COMPONENT_CONTEXT_MENU_LIST_END,
+    [3] = COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
 static void open_options (menu_t *menu) {
     options_menu.list[0].text = favorites_has(menu, path_get(menu->load.emulated_path)) ? "Remove from favorites" : "Add to favorites";
-    options_menu.list[OLDER_SAVES_ROW].text = has_older_saves ? "Older saves" : NULL;
+    int row = 1;
+    if (has_older_saves) {
+        options_menu.list[row].text = "Older saves";
+        options_menu.list[row++].action = open_older_saves;
+    }
+    if (saves && take_save_is_possible(menu, cart_load_get_emulator_save_path)) {
+        options_menu.list[row].text = "Take a save from...";
+        options_menu.list[row++].action = open_take_save;
+    }
+    options_menu.list[row].text = NULL;
     ui_components_context_menu_init(&options_menu);
     ui_components_context_menu_show(&options_menu);
     sound_play_effect(SFX_SETTING);
@@ -117,6 +130,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_background_draw();
 
+    const char *player = players_shown_name();
     if (menu->load_pending.emulator_file) {
         ui_components_launch_draw(0.0f, title, boxart ? boxart->image : NULL);
     } else {
@@ -129,10 +143,11 @@ static void draw (menu_t *menu, surface_t *d) {
             ALIGN_LEFT, VALIGN_TOP,
             "\n"
             "\n"
-            "%s game\n\n^%02X%s%s^%02X%s%s^%02X%s",
-            format_emulator_name(emu_type), can_start ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT, played,
+            "%s game\n\n^%02X%s%s^%02X%s%s%s%s%s^%02X%s",
+            format_emulator_name(emu_type), can_start ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT,
+            player ? "Playing as " : "", player ? player : "", player ? "\n\n" : "", played,
             favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : "",
-            STL_GRAY, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or turn it off." : ""
+            STL_DEFAULT, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or switch off." : ""
         );
         if (boxart) {
             ui_components_boxart_draw(boxart);
@@ -167,6 +182,10 @@ static void draw_progress (float progress) {
 }
 
 static void load (menu_t *menu) {
+    if (player_get_problem()) {
+        menu_show_error(menu, (char *)player_get_problem());
+        return;
+    }
     pak_err_t pak_err = virtual_pak_finish_before_launch(menu->current_time, pak_ui_progress);
     if (pak_err != PAK_OK) {
         menu_show_error(menu, (char *)pak_error_text(pak_err));
@@ -204,8 +223,7 @@ static void deinit (void) {
 void view_load_emulator_init (menu_t *menu) {
     options_menu.row_selected = -1;
     menu->load_pending.emulator_file = false;
-    has_older_saves = false;
-    saves_on_request = false;
+    saves = has_older_saves = saves_on_request = false;
     problem[0] = '\0';
     can_start = false;
 
@@ -239,7 +257,8 @@ void view_load_emulator_init (menu_t *menu) {
 
     save_history_t history;
     boxart = ui_components_boxart_init_file(menu->storage_prefix, path, BOXART_PLACES);
-    has_older_saves = cart_load_get_emulator_save(menu, emu_type, &game_save) && save_history_list(&game_save, &history);
+    saves = cart_load_get_emulator_save(menu, emu_type, &game_save);
+    has_older_saves = saves && save_history_list(&game_save, &history);
 }
 
 void view_load_emulator_display (menu_t *menu, surface_t *display) {

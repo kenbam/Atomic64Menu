@@ -7,7 +7,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | --- | --- | --- |
 | **NES** `.nes` | [neon64](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | the setup tool |
 | **SNES** `.sfc`, `.smc` | [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | the setup tool |
-| **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | the setup tool, and two files of the console, see below |
+| **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | the setup tool, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/fhoedemakers/smsplus64/releases) by Frank Hoedemakers | download it there. The file is `smsPlus64.z64` |
 
@@ -32,7 +32,7 @@ Why the last two are missing in the download: every gb64 contains parts of Ninte
 - The game saves by itself.
 
 ### Channel F
-- Make a folder `press-f` at the top of the card and put `sl31253.bin` and `sl31254.bin` in it. They are the program inside the console and belong to its maker, so they are in no download here.
+- Make a folder `press-f` at the top of the card and put `sl31253.bin` and `sl31254.bin` in it. They are the program inside every Channel F and belong to its maker, so they are in no download here.
 - The console had no saves.
 
 ### Game Boy and Game Boy Color

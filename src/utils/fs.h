@@ -63,28 +63,6 @@ bool file_is_missing(const char *path);
 int64_t file_get_size(char *path);
 
 /**
- * @brief Allocate a file of the specified size at the given path.
- *
- * Creates a file of the specified size at the provided path. The file is filled with zeros.
- *
- * @param path The path to the file.
- * @param size The size of the file to create in bytes.
- * @return true on error, false on success.
- */
-bool file_allocate(char *path, size_t size);
-
-/**
- * @brief Fill a file with the specified value.
- *
- * Fills the file at the given path with the specified byte value.
- *
- * @param path The path to the file.
- * @param value The value to fill the file with (byte).
- * @return true on error, false on success.
- */
-bool file_fill(char *path, uint8_t value);
-
-/**
  * @brief Check if a file has one of the specified extensions.
  *
  * Checks if the file at the given path has one of the specified extensions.
@@ -147,6 +125,13 @@ file_state_t file_get_state(const char *path, int64_t *size);
  * Unlike fopen(), this doesn't stop the console when the directory is damaged. After it, the file can be opened with "wb".
  */
 bool file_create(const char *path);
+
+/**
+ * @brief As file_create(), but an old file is deleted first.
+ *
+ * After a cut on exFAT or an error of the card, an old file can have clusters that count as free. fopen() with "wb" would stop the console.
+ */
+bool file_recreate(const char *path);
 
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);

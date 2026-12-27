@@ -77,6 +77,8 @@ Press `Z` to pick up the box or the cartridge and turn it with the stick. When y
 
 The menu keeps **the last 8 versions of every save**. If you saved at the wrong moment, put an older one back. [About saves](docs/23_saves.md)
 
+**Up to 8 people** can play on one console, each with their own saves, favorites and playtime. The menu asks who plays when you turn the N64 on. [About players](docs/24_players.md)
+
 **Controller Paks** can be backed up to the card and restored, whole or one save at a time. A **virtual pak** gives a game a pak of its own on the card. You still need one real pak for that. [About Controller Paks](docs/15_controller_paks.md)
 
 | Older saves | A Controller Pak |
@@ -138,6 +140,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 
 **Keep it**
 - [The last 8 versions of every save](docs/23_saves.md), and saves in a folder of their own or next to the games
+- [Players](docs/24_players.md): everybody has their own saves, virtual paks, favorites, history and playtime
 - [Controller Paks](docs/15_controller_paks.md): back up, restore, and copy or delete a single save
 - [Virtual paks](docs/15_controller_paks.md), one for each game if you like
 - [Exact playtime](#the-cartridge-counts-your-playtime) with the firmware for it

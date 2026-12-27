@@ -377,6 +377,8 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
 
+static bool save_is_open = false;
+
 static bool create_blank_save (const char *path, size_t size) {
     FILE *f = safe_file_open(path);
     if (!f) {
@@ -396,7 +398,7 @@ size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
 
 static flashcart_err_t load_save_file (char *path, size_t size) {
     int64_t actual;
-    file_state_t state = safe_file_check(path, &actual, NULL);
+    file_state_t state = safe_file_check_in_place(path, &actual, size);
     // A save that can't be read now must not be replaced by a blank one.
     if (state == FILE_ERROR) {
         return FLASHCART_ERR_LOAD;
@@ -437,13 +439,19 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
     }
 
     if ((save_path == NULL) || (save_type == FLASHCART_SAVE_TYPE_NONE)) {
+        save_is_open = false;
         return FLASHCART_OK;
     }
 
+    save_is_open = true;
     if ((err = load_save_file(save_path, SAVE_SIZE[save_type])) != FLASHCART_OK) {
-        flashcart->set_save_type(FLASHCART_SAVE_TYPE_NONE);
+        save_is_open = flashcart->set_save_type(FLASHCART_SAVE_TYPE_NONE) != FLASHCART_OK;
     }
     return err;
+}
+
+bool flashcart_save_is_open (void) {
+    return save_is_open;
 }
 
 /**

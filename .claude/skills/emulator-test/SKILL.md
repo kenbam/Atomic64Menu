@@ -71,6 +71,10 @@ One command per line. Times are in fields, 60 per second.
 
 Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
+## Memory
+
+A pass here does not show that a large allocation works on the console. See "Memory in small pieces" in the console-test skill.
+
 ## Reads in the background
 
 A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
@@ -124,12 +128,13 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 ## Drawing
 
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
-compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
+compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`. `RIG_CHECK=canvas` makes `run.sh` fail otherwise.
 It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
 
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
-function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in all three looks, with a game started and a `fuzz`.
-libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`. These files go to `build/rdp_check`. The menu stops at a command that would stop
+function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
+libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
+`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
 the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.

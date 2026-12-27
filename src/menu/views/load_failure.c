@@ -16,21 +16,29 @@
 
 static char text[256];
 static bool shown = false;
-static bool retry = false;
+static const char *retry_text = NULL;     // NULL if another try can't help
 static int tries = 0;
 
-void load_failure_show (const char *message, bool can_retry) {
+static void show (const char *message, const char *choice) {
     snprintf(text, sizeof(text), "%s", message);
     char *advice = strstr(text, "\n\nCopy it");
-    if (advice && can_retry && tries == 0) {
+    if (advice && choice && tries == 0) {
         *advice = '\0';
     }
     shown = true;
-    retry = can_retry;
+    retry_text = choice;
     tries++;
     pad_forget();
     flashcart_launch_failed();
     sound_play_effect(SFX_ERROR);
+}
+
+void load_failure_show (const char *message, bool can_retry) {
+    show(message, can_retry ? "A: Try again" : NULL);
+}
+
+void load_failure_show_question (const char *message, const char *choice) {
+    show(message, choice);
 }
 
 void load_failure_show_cart_error (cart_load_err_t err) {
@@ -55,7 +63,7 @@ bool load_failure_is_shown (void) {
 }
 
 load_failure_answer_t load_failure_process (menu_t *menu) {
-    if (menu->actions.enter && retry) {
+    if (menu->actions.enter && retry_text) {
         shown = false;
         sound_play_effect(SFX_ENTER);
         return LOAD_FAILURE_RETRY;
@@ -70,7 +78,7 @@ load_failure_answer_t load_failure_process (menu_t *menu) {
 
 void load_failure_draw (void) {
     look_begin_error();
-    ui_components_messagebox_draw("%s\n\n%s", text, retry ? "A: Try again\nB: Back" : "B: Back");
+    ui_components_messagebox_draw("%s\n\n%s%sB: Back", text, retry_text ? retry_text : "", retry_text ? "\n" : "");
 }
 
 void load_failure_reset (void) {

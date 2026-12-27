@@ -94,6 +94,9 @@ typedef struct {
     size_t done;          /**< Pixel bytes transferred so far. */
     char *path;           /**< File being written. For the user's own background, it gets the real name at the end. */
     uint32_t source_size; /**< Size of the PNG the written file was decoded from. */
+    bool keep_old;        /**< See own_background_swap. */
+    bool (*save_name)(void *arg, bool is_new);
+    void *save_name_arg;
 } background_io_t;
 
 /**
@@ -101,6 +104,7 @@ typedef struct {
  */
 typedef struct {
     char *cache_location;      /**< Path to the cache file location. */
+    char *pictures;            /**< Folder with the pictures one can choose. */
     surface_t *image;          /**< Pointer to the loaded image surface. */
     bool image_is_main;        /**< It is the user's own background, not one of a playlist. */
     surface_t *main_image;     /**< The user's own background while a playlist shows another. */
@@ -234,11 +238,11 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
 
     surface_t *image = calloc(1, sizeof(surface_t));
     if (image) {
-        *image = surface_alloc(FMT_RGBA16, meta.width, meta.height);
+        *image = canvas_alloc_picture(meta.width, meta.height);
     }
     if (!image || !image->buffer || memory_left() < FREE_MEMORY_MIN) {
         if (image) {
-            surface_free(image);
+            canvas_free_picture(image);
         }
         free(image);
         fclose(f);
@@ -674,7 +678,7 @@ static void free_image(surface_t **image) {
         return;
     }
     rspq_wait();
-    surface_free(*image);
+    canvas_free_picture(*image);
     free(*image);
     *image = NULL;
 }
@@ -710,7 +714,7 @@ static void io_cancel(void) {
         fclose(io->file);
     }
     if (io->image) {
-        surface_free(io->image);
+        canvas_free_picture(io->image);
         free(io->image);
     }
     free(io->path);
@@ -732,16 +736,13 @@ static void io_finish_save(bool ok) {
     ok = ok && fseek(io->file, 0, SEEK_SET) == 0 && fwrite(&meta, sizeof(meta), 1, io->file) == 1;
     ok = (fclose(io->file) == 0) && ok;
     io->file = NULL;
-    if (ok && io->is_main) {
-        // The old one stays until the new one is complete.
-        ok = file_rename(io->path, background->cache_location);
+    if (!ok) {
+        file_delete(io->path);
     }
     if (io->is_main) {
+        ok = ok && own_background_swap(background->cache_location, background->pictures, io->keep_old, io->save_name, io->save_name_arg);
         background->main_exists = ok || !file_is_missing(background->cache_location);
-    }
-    if (!ok) {
-        remove(io->path);
-        background->save_failed = background->save_failed || io->is_main;
+        background->save_failed = background->save_failed || !ok;
     }
     io_cancel();
 }
@@ -812,16 +813,28 @@ void ui_components_background_poll(void) {
  * @brief Initialize the background component and load from cache.
  *
  * @param cache_location Path to the cache file location.
+ * @param pictures Folder with the pictures one can choose.
  * @param use_own Whether to show the user's own background.
  */
-void ui_components_background_init(char *cache_location, bool use_own) {
+void ui_components_background_init(const char *cache_location, const char *pictures, bool use_own) {
     if (!background) {
         background = calloc(1, sizeof(component_background_t));
         if (!background) {
             return;
         }
         background->cache_location = strdup(cache_location);
+        background->pictures = strdup(pictures);
+        if (!background->cache_location || !background->pictures) {
+            free(background->cache_location);
+            free(background->pictures);
+            free(background);
+            background = NULL;
+            return;
+        }
         background->use_own = use_own;
+        if (use_own) {      // A safe start leaves the card alone. A change of the background looks again.
+            own_background_recover(cache_location, pictures);
+        }
         background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
         while (background->io.file) {
@@ -840,25 +853,26 @@ void ui_components_background_free(void) {
         release_image();
         release_main_image();
         free(background->cache_location);
+        free(background->pictures);
         free(background);
         background = NULL;
     }
 }
 
-static void replace_image(surface_t *image, bool is_main) {
+void ui_components_background_replace_image_temporary(surface_t *image) {
     if (!background) {
-        surface_free(image);
+        canvas_free_picture(image);
         free(image);
         return;
     }
     finish_main_save();
     io_cancel();
-    set_image(image, true, is_main);
+    set_image(image, true, false);
 }
 
 /** Save the image that is shown now, a slice per frame. */
 static void io_start_save(char *path, bool is_main, uint32_t source_size) {
-    FILE *f = path ? fopen(path, "wb") : NULL;
+    FILE *f = path && file_recreate(path) ? fopen(path, "wb") : NULL;
     if (!f) {
         free(path);
         background->save_failed = background->save_failed || is_main;
@@ -881,19 +895,7 @@ static void io_start_save(char *path, bool is_main, uint32_t source_size) {
     rspq_wait();
 }
 
-void ui_components_background_replace_image(surface_t *image) {
-    if (background) {
-        background->use_own = true;
-    }
-    replace_image(image, true);
-    ui_components_background_keep();
-}
-
-void ui_components_background_replace_image_temporary(surface_t *image) {
-    replace_image(image, false);
-}
-
-void ui_components_background_keep(void) {
+void ui_components_background_keep(bool keep_old, bool (*save_name)(void *arg, bool is_new), void *arg) {
     if (!background || !background->image || !background->cache_location) {
         return;
     }
@@ -902,12 +904,27 @@ void ui_components_background_keep(void) {
     release_main_image();
     background->image_is_main = true;
     background->use_own = true;
-    char *path = NULL;
-    if (asprintf(&path, "%s.tmp", background->cache_location) < 0) {
-        path = NULL;
+    if (!own_background_recover(background->cache_location, background->pictures)) {
+        background->save_failed = true;
+        return;
     }
+    char path[256];
+    own_background_new_path(background->cache_location, path);
     background->main_exists = true;
-    io_start_save(path, true, 0);
+    io_start_save(strdup(path), true, 0);
+    background->io.keep_old = keep_old;
+    background->io.save_name = save_name;
+    background->io.save_name_arg = arg;
+}
+
+bool ui_components_background_is_saving(void) {
+    return background && background->io.file && background->io.saving && background->io.is_main;
+}
+
+void ui_components_background_finish_save(void) {
+    if (background) {
+        finish_main_save();
+    }
 }
 
 bool ui_components_background_save_failed(void) {
@@ -927,12 +944,16 @@ void ui_components_background_hide(void) {
     }
 }
 
-bool ui_components_background_move_to(const char *folder) {
-    if (!background || !background->cache_location) {
+bool ui_components_background_move_to_pictures(void) {
+    if (!background) {
         return true;
     }
     finish_main_save();
-    bool moved = own_background_move(background->cache_location, folder);
+    bool moved = own_background_recover(background->cache_location, background->pictures)
+        && own_background_move(background->cache_location, background->pictures);
+    if (!moved) {
+        own_background_recover(background->cache_location, background->pictures);
+    }
     background->main_exists = background->main_exists && !moved;
     return moved;
 }
@@ -942,8 +963,11 @@ void ui_components_background_remove(void) {
         ui_components_background_hide();
         release_main_image();
         if (background->cache_location) {
-            remove(background->cache_location);
-            background->main_exists = false;
+            // Also a new one that waits for its place, or it would be back at the next start.
+            bool ok = own_background_recover(background->cache_location, background->pictures)
+                && (file_is_missing(background->cache_location) || file_delete(background->cache_location));
+            background->main_exists = !ok;
+            background->save_failed = background->save_failed || !ok;
         }
     }
 }

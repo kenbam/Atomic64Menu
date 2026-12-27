@@ -10,6 +10,8 @@
 
 #include "flashcart/async_file.c"
 #include "flashcart/background_load.c"
+#include "flashcart/file_seek.c"
+#undef FILES
 #undef STEP_SIZE
 #include "flashcart/background_read.c"
 #undef SECTOR_SIZE
@@ -455,7 +457,7 @@ static void test_random (int rounds) {
         if (!out) {
             async_file = rand() % FILES;
             async_file_open(&async, none, PATHS[async_file]);
-            CHECK(async.in_background);
+            CHECK(async.has_fil);
             size = 16 * (1 + rand() % 2048);
             offset = 2 * (rand() % ((SIZES[async_file] - size) / 2));
             out = aligned_alloc(16, size);
@@ -620,7 +622,7 @@ int main (void) {
             background_load_poll(&pack);
         }
         async_file_open(&async, art, PATHS[PACK]);
-        CHECK(async.in_background);
+        CHECK(async.has_fil);
         while (!async_file_read(&async, 6000, out, sizeof(out))) {}
         CHECK(async_file_poll(&async) == BACKGROUND_READ_RUNNING);
         launch(GAME, false);
