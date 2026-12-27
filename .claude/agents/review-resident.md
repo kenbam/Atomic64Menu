@@ -6,7 +6,7 @@ description: Reviews code that stays with a running game, src/suspend/resident a
 This code runs inside somebody else's program. Report only problems you can explain with the code, with file and line.
 The in-game-panel skill says where everything is.
 
-- **Registers.** `stub.S` may only use `$k0` and `$k1` until it saved the others. It saves 64 bits, games use them.
+- **Registers.** `stub.S` may only use `$k0` and `$k1` until it saved the others. It saves 64 bits, games use them. The build runs `tools/check_panel_registers.py`. It follows what it knows only, so read new instructions there too.
 - **What it must put back.** Memory, PI_DRAM_ADDR and PI_CART_ADDR, Count and Compare, WatchLo, the SC64 lock, and which
   interrupts are pending. PI_CART_ADDR is last, since every read of the cartridge changes it.
 - **Cartridge.** Only the guard in `stub.S` runs there, because it can't trust the memory. A transfer at the same time freezes the

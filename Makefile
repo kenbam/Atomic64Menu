@@ -430,6 +430,8 @@ $(RESIDENT_DIR)/state.elf: $(call resident_objs,$(RESIDENT_SRCS) $(STATE_SRCS))
 $(RESIDENT_DIR)/resident.elf $(RESIDENT_DIR)/state.elf: $(RESIDENT_DIR)/resident.ld
 	@echo "    [LD] $@"
 	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^)
+	@# A game keeps 64-bit values in registers
+	@! command -v python3 > /dev/null || python3 -B tools/check_panel_registers.py $@ || { rm $@; exit 1; }
 
 $(filter $(RESIDENT_DIR)/resident.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
 	@$(N64_OBJCOPY) -O binary -j .$* $< $@
