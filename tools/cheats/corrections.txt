@@ -264,3 +264,15 @@ without 812F70EA        # Scrambles the textures. "Infinite Money" works
 
 [DFE61153D76118E6] Cruis'n World (USA)
 without 803BEE73        # "Dancing Girl Always On" stops the game
+
+[DCCF21349DD63578] Centre Court Tennis (Europe)
+# Each of these alone keeps the game from starting
+without 8017BB17
+without 8117BB14
+without 8117BB0E
+without 8117BB12
+without 8117BB10
+
+[FBB9F1FA6BF88689] Duck Dodgers Starring Daffy Duck (USA)
+without 81159286        # Infinite atoms and quarks each stop the game
+without 81159282
