@@ -557,7 +557,7 @@ void view_extract_file_display(menu_t *menu, surface_t *display);
  * @param menu Pointer to the menu structure.
  * @param error_message Error message to be displayed.
  */
-void menu_show_error(menu_t *menu, char *error_message);
+void menu_show_error(menu_t *menu, const char *error_message);
 
 /**
  * @brief Show a message that isn't an error, then go on to the next screen.

@@ -67,7 +67,7 @@ static void background_load_poll(background_load_t *load) {
 }
 
 static bool background_load_has(const background_load_t *load, uint32_t offset, uint32_t size) {
-    return load->address && offset + size <= loaded;
+    return load->address && (uint64_t)offset + size <= loaded;
 }
 
 static void dma_read_raw_async(void *ram_address, uintptr_t pi_address, unsigned long length) {
@@ -221,6 +221,24 @@ static void test_missing(void) {
     assert(load_cover(PATHS[1]) == 2 && !cover_pack_is_missing());
 }
 
+/** The CPU can't write to cartridge memory, so only reads of whole sectors may go there. */
+static void test_transfer_memory(void) {
+    has_transfer_memory = true;
+    memset(transfer_memory, 0xEE, sizeof(transfer_memory));
+    assert(truncate("menu/covers.pack", 512 * COUNT + 100) == 0);
+    reopen();
+    assert(load_cover(PATHS[COUNT - 1]) == 0 && transfer_memory[0] == 0xEE);
+    covers[0].offset = 700;
+    covers[1].offset = 0xFFFFFE00;
+    for (int i = 0; i < COUNT; i++) {
+        bool is_moved = path_make_key(PATHS[i]) == covers[0].key || path_make_key(PATHS[i]) == covers[1].key;
+        int value = is_moved ? load_cover(PATHS[i]) : 0;
+        assert(value == 0 || value == 1 || value == 2);
+        assert(transfer_memory[0] == 0xEE);
+    }
+    has_transfer_memory = false;
+}
+
 int main(void) {
     char dir[] = "/tmp/menu_covers_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -258,6 +276,7 @@ int main(void) {
     assert(truncate("menu/covers.pack", 512 * COUNT + 100) == 0);
     reopen();
     assert(load_cover(PATHS[0]) == 1 && load_cover(PATHS[COUNT - 1]) == 0);
+    test_transfer_memory();
 
     write_pack(PACK_MAGIC, COUNT, COVER_PACK_WIDTH + 1);
     reopen();

@@ -33,7 +33,10 @@ Delete `menu/config.ini`. The menu makes a new one with the settings it had at f
 ### The menu stops at every start
 Hold `Z` while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
 and font. Discover and many playlists stay empty, because the list of your games is not read. Your settings stay as they are. Choose another look, another song or no background picture in the settings, then turn the N64 off and on.
-If it still stops, delete `menu/custom.font64` if you have one, or press `R` in the settings to reset them. Holding `Z` while you press reset does the same, unless reset restarts the game.
+If it still stops, press `R` in the settings to reset them. Holding `Z` while you press reset does the same, unless reset restarts the game.
+
+### The menu says that my font can't be used
+`menu/custom.font64` replaces the font of the menu. It has to come from the `mkfont` of the libdragon that this menu is built with. If the file is damaged or from another version, the menu uses its own font. That also happens with a font made with `--compress 2` or `3`, so use `0` or `1`. Copy the font again, or delete it.
 
 ### Letters are missing in the names of files
 The font has English and Western European letters. Others may not show.

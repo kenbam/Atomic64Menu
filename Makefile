@@ -85,6 +85,7 @@ SRCS = \
 	menu/damage.c \
 	menu/facts.c \
 	menu/favorites.c \
+	menu/font_file.c \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/game_check.c \

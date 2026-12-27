@@ -85,7 +85,7 @@ void menu_show_message (menu_t *menu, const char *message) {
     menu->error_message = error_message_buffer;
 }
 
-void menu_show_error (menu_t *menu, char *error_message) {
+void menu_show_error (menu_t *menu, const char *error_message) {
     sound_play_effect(SFX_ERROR);
     if (menu->mode != MENU_MODE_ERROR) {
         return_mode = get_return_mode(menu);

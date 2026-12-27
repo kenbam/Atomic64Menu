@@ -112,7 +112,7 @@ static void find_song (const menu_t *menu) {
             searching = false;
         } else if (err != MP3PLAYER_ERR_NO_FILE) {
             debugf("Menu music: can't play %s (%d)\n", file, err);
-            read_failed |= err != MP3PLAYER_ERR_INVALID_FILE;
+            read_failed |= err != MP3PLAYER_ERR_INVALID_FILE && err != MP3PLAYER_ERR_OLD_FILE;
         }
         return;
     }
