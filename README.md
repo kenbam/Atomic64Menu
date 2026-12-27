@@ -222,7 +222,7 @@ You need a SummerCart64, an SD card, and your own games. An Expansion Pak is wor
 
 **Do you have a menu on the card already?** Then copy only `sc64menu.n64`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
 
-192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. Discover, the search over the whole card and the example playlists come with the next version, or now with an [optional tool](docs/10_getting_started_sd.md#the-setup-tool). [Setting up a card](docs/10_getting_started_sd.md) has more help.
+192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. [Setting up a card](docs/10_getting_started_sd.md) has more help.
 
 The menu comes without games and without the startup programs of the 64DD. The box art and the manuals are in [their own project](https://github.com/kenbam/n64-menu-extras).
 

@@ -3,14 +3,16 @@
 
 1. Download `sc64menu.n64` from the [latest release](../../../releases/latest).
 2. Copy it to the top of the SD card, over the old one.
+3. If your version is 1.0.0, also copy `games.idx` into the folder `menu` on the card. It is in the folder `menu` of the download.
 
-**Copy only that file.** Never copy the folder `menu` from a download over the one on your card. A Mac deletes the old folder first, and your settings, playtime, history, favorites and older saves are in it.
+**Copy only these files.** Never copy the folder `menu` from a download over the one on your card. A Mac deletes the old folder first, and your settings, playtime, history, favorites and older saves are in it.
 
 ## New texts, emulators or box art
 The release notes say when one of these files is new. Unpack the download on your computer, open its folder `menu`, and copy the file into the folder `menu` on the card, one at a time:
 
 | File | What it is |
 | --- | --- |
+| `games.idx` | What the menu knows about all games, for the lists and Discover |
 | `texts.pack` | The descriptions of the games |
 | The files in `emulators` | Into the folder `emulators` on the card |
 | `boxes.pack`, `boxes-large.pack` | The boxes in 3D |

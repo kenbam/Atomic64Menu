@@ -6,7 +6,7 @@ A playlist is a small text file that lists games. It opens like a folder. The ga
 ![The folder with the example playlists](images/setup-playlists.webp)
 
 ## The ones you get
-Playlists of game codes or rules need a list of your games. In this version the [setup tool](./10_getting_started_sd.md#the-setup-tool) makes it. The tool also puts these in the folder `Playlists`. They only show the games you have. One without any of your games is left out until you add some.
+Playlists of game codes or rules use the [list of your games](./31_file_browser.md#the-list-of-your-games), which the menu makes. These are in the folder `Playlists` of the download. They only show the games you have. One without any of your games is left out until you add some.
 
 | Playlist | What it shows |
 | --- | --- |
@@ -74,7 +74,7 @@ Write rules in place of games. The menu looks through the card and shows every g
 
 A text fits when it is anywhere in the entry, so `Racing` also finds `Action,Racing`. The facts come from the descriptions on the card. A game without a year does not fit a rule about years.
 
-The list opens at once if the [setup tool](./10_getting_started_sd.md) ran after you added your games. It knows what the texts said when the tool ran, so run it again after changing one. The rules `DESCRIPTION`, `MODES` and `AGE` have to read every game, which takes about 10 seconds for 360 games.
+The list opens at once when the menu has looked at all your games. It uses the texts of the download. If you changed some, run the [setup tool](./10_getting_started_sd.md#the-setup-tool). The rules `DESCRIPTION`, `MODES` and `AGE` have to read every game, which takes about 10 seconds for 360 games.
 
 Games that you list in the same file come first.
 

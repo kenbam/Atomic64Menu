@@ -29,10 +29,12 @@ from make_cheat_files import clean                                              
 from make_cover_pack import GAMES, SKIP, Card, find_covers, has_readable_name, key, read_header, read_pack, write_pack    # noqa: E402
 from download import DownloadError                                                      # noqa: E402
 import text_pack                                                                        # noqa: E402
-from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
+from games_index import GamesIndex       # noqa: E402
+from make_library_index import DISKS, MENU_FILES, build, is_from_menu, write_index                    # noqa: E402
 from project import HOME_PAGE                                                           # noqa: E402
 
 TEXTS_FILE = 'menu/texts.pack'
+GAMES_FILE = 'menu/games.idx'      # The menu adds new games to its list with it
 BOXES_FILE = 'menu/boxes.pack'
 LARGE_BOXES_FILE = 'menu/boxes-large.pack'
 MENU_FILE = 'sc64menu.n64'
@@ -193,14 +195,14 @@ def write_menu(card, data, is_chosen):
         {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
-def write_made_new(card, relative, data):
+def write_made_new(card, relative, data, is_replaceable=lambda old: False):
     """Files that are made from what is on the card. If somebody made one with other options, a copy of it stays."""
     try:
         old = card.read(relative)
     except CardError:
         print(f'{relative} can\'t be read. It is made new.')
         old = None
-    if old is not None and old != data and not card.is_ours(relative, old):
+    if old is not None and old != data and not card.is_ours(relative, old) and not is_replaceable(old):
         copy = '-before'.join(os.path.splitext(relative))
         card.put(copy, old)
         print(f'{relative} was changed or is not from this tool. It is made new, and the old one is now {copy}.')
@@ -563,6 +565,8 @@ def set_up(card, options):
     is_newer = menu and build_date(there) > build_date(menu)
     if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
         write_texts(card, pack, there)
+        card.write(GAMES_FILE, GamesIndex(known).data, generated=True)
+        card.save_state()
     write_pictures(card, pictures)
     if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans:
         write_boxes(card, options.boxes)
@@ -585,7 +589,7 @@ def set_up(card, options):
             index = write_index(*build(card.root, []))
         except ValueError as error:
             raise CardError(str(error)) from error
-        write_made_new(card, 'menu/library.idx', index)
+        write_made_new(card, 'menu/library.idx', index, is_from_menu)
         if options.manuals not in (None, 'no'):
             try:
                 write_manuals(card, options.manuals)
