@@ -166,7 +166,7 @@ const char *suspended_game_get_warning (const suspended_game_t *place, bool uses
     if (place->save_changed) {
         return "You have a newer save.\n\nIf you continue from here, the game may replace it with an older one.\n\nA: Continue anyway\nB: Back";
     }
-    return uses_pak ? "If the Controller Pak has newer saves of this game, it may replace them with older ones.\n\nA: Continue\nB: Back" : NULL;
+    return uses_pak ? "If the Controller Pak has newer saves, the game may replace them with older ones.\n\nA: Continue\nB: Back" : NULL;
 }
 
 state_file_err_t suspended_game_load (const rom_info_t *rom_info, const state_rom_file_t *rom_file, state_progress_t *progress) {
