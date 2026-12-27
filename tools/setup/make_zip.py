@@ -2,9 +2,11 @@
 """Packs what a new user needs into one file: make_zip.py [OUT.zip]
 
 Build the menu first, and games.json with make_games_file.py. The folder "Without Python" in it is for people who only
-want to copy files. No pictures, games or cheats are packed.
+want to copy files. No pictures, games or cheats are packed. It stops while the speed table in README.md is not filled in,
+because that is what everybody sees next to the file.
 """
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -36,6 +38,11 @@ The guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
 The menu, the tool and the descriptions are under the license in LICENSE.md. The other file about licenses has those of the
 projects that are in the menu.
 """
+
+
+def find_gaps(readme):
+    """Returns the lines of the README that still wait for something."""
+    return [line for line in readme.splitlines() if re.search(r'\b(VERSION|DATE)\b', line) or re.search(r'^\|.*\|\s*\|', line)]
 
 
 def tracked(*paths):
@@ -70,6 +77,10 @@ def find_files():
 
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else os.path.normpath(os.path.join(REPOSITORY, 'output', 'n64-menu.zip'))
+    with open(os.path.join(REPOSITORY, 'README.md'), encoding='utf-8') as f:
+        gaps = find_gaps(f.read())
+    if gaps:
+        sys.exit('README.md is not finished:\n' + '\n'.join(gaps))
     files = find_files()
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as target:
         for name, content in sorted(files.items()):
