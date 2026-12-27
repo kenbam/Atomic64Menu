@@ -338,6 +338,37 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) 
 	@echo "    [SPRITE] $@"
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
+# Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
+SMALL_SRCS = \
+	libs/libspng/spng/spng.c \
+	libs/mini.c/src/mini.c \
+	menu/bookkeeping.c \
+	menu/browser_search.c \
+	menu/cheat_list.c \
+	menu/disk_info.c \
+	menu/disk_library.c \
+	menu/library_index.c \
+	menu/pak_image.c \
+	menu/players.c \
+	menu/playtime.c \
+	menu/rom_info.c \
+	menu/rom_metadata.c \
+	menu/save_history.c \
+	menu/settings.c \
+	menu/ui_components/launch.c \
+	menu/views/background_picker.c \
+	menu/views/browser.c \
+	menu/views/cheats.c \
+	menu/views/discover.c \
+	menu/views/history_favorites.c \
+	menu/views/load_disk.c \
+	menu/views/load_rom.c \
+	menu/views/players.c \
+	menu/views/settings_editor.c \
+	menu/virtual_pak.c \
+	utils/fs.c
+$(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
+
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
 $(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
