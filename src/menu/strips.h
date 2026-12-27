@@ -36,11 +36,4 @@ void strips_copy (const surface_t *image, const area_t *area, int s, int t);
 /** @brief Draw a whole picture at any size. The RDP has to be in standard mode. */
 void strips_draw (const surface_t *image, float x0, float y0, float x1, float y1);
 
-/**
- * @brief Draw what is in the clip of a picture with 16 bits per pixel, with the same pixels as rdpq_tex_blit with its filter.
- *
- * Only that part is loaded. The scissor has to be set to the clip.
- */
-void strips_draw_part (const surface_t *image, float x, float y, float scale_x, float scale_y, const area_t *clip);
-
 #endif /* STRIPS_H__ */
