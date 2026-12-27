@@ -2556,9 +2556,6 @@ static void prepare_page (menu_t *menu) {
         selected = entry;
         selected_at = ui_clock_ticks();
     }
-    if (!grid_busy && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS) {
-        library_check_poll();
-    }
     bool is_folder = entry && entry->type == ENTRY_TYPE_DIR && is_memory_expanded();
     if (!entry || (entry->type != ENTRY_TYPE_ROM && !is_folder) || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
         || menu->safe_start || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
@@ -2855,9 +2852,11 @@ static const char *get_empty_text (menu_t *menu) {
             : "There are no pictures yet.\n\nCopy PNG files to /menu/screensavers on a PC.";
     }
     if (menu->browser.playlist) {
-        return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
-            : menu->safe_start ? SAFE_START_NO_LIST
-            : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
+        char found[32];
+        return library_check_get_progress(found, sizeof(found)) ? "The menu is still looking at your games.\n\nOpen this playlist again in a moment."
+            : menu->safe_start && library_index_count() == 0 ? SAFE_START_NO_LIST
+            : library_check_why_empty() ? library_check_why_empty()
+            : "None of the games in this playlist are on the SD card.";
     }
     if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {
         return "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like.";

@@ -83,7 +83,9 @@ typedef struct {
 
 static page_t pages[PAGES_MAX];     // The first one is the tab, the others are "More like this"
 static int current_page = 0;
-static played_t *played = NULL;
+static played_list_t *played = NULL;
+static int library_revision = 0;    // Of `played`
+static int shuffled_count = 0;      // Games in the library when the random rows were filled
 static int tonight_players = 1;
 static bool players_changed = false;
 static int missing_count = 0;       // When the rows were filled
@@ -183,11 +185,13 @@ static void set_players (menu_t *menu, int players) {
 
 static void build_home (menu_t *menu) {
     page_t *page = &pages[0];
-    bool first_time = page->count == 0;
+    // The rows of a new list start with the first few games that were found.
+    bool first_time = page->count == 0 || library_index_count() > 2 * shuffled_count;
     shelf_t recent = discover_continue(played);
     set_row(page, ROW_CONTINUE, recent);
     set_row(page, ROW_FORGOTTEN, discover_forgotten(played, menu->current_time, &recent));
     if (first_time) {
+        shuffled_count = library_index_count();
         shuffle_row(menu, ROW_TONIGHT);
         shuffle_row(menu, ROW_NOT_PLAYED);
     }
@@ -224,6 +228,32 @@ static void drop_missing_games (menu_t *menu) {
     }
     if (current_page == 0) {
         build_home(menu);
+    }
+    for (int i = 1; i <= current_page; i++) {
+        build_similar(&pages[i]);
+    }
+}
+
+/** Longer rows where there is room. What is in them stays. */
+static void add_new_games (menu_t *menu) {
+    if (library_revision == library_index_get_revision()) {
+        return;
+    }
+    played_list_t *with_new = discover_get_played(&menu->playtime, &menu->bookkeeping);
+    if (!with_new) {
+        return;     // Without memory it stays as it is
+    }
+    free(played);
+    played = with_new;
+    library_revision = library_index_get_revision();
+    for (row_kind_t kind = ROW_TONIGHT; kind <= ROW_MONTH; kind++) {
+        const shelf_t *shelf = home_shelf(kind);
+        shelf_t longer = shelf ? *shelf : (shelf_t) { 0 };
+        if (longer.count < (kind == ROW_TONIGHT ? TONIGHT_GAMES : SHELF_GAMES_MAX)) {
+            shelf_t others = get_random_shelf(menu, kind);
+            discover_add_games(&longer, &others, kind == ROW_TONIGHT ? TONIGHT_GAMES : SHELF_GAMES_MAX);
+            set_row(&pages[0], kind, longer);
+        }
     }
     for (int i = 1; i <= current_page; i++) {
         build_similar(&pages[i]);
@@ -562,7 +592,7 @@ static void draw_info (menu_t *menu, int game) {
         snprintf(facts + length, sizeof(facts) - length, "%s%d", length ? ", " : "", info->year);
     }
     char history[64];
-    format_played(history, sizeof(history), &played[info->best], menu->current_time);
+    format_played(history, sizeof(history), discover_find_played(played, info->best), menu->current_time);
 
     const char *genres = library_index_text(info->genres);
     const char *developer = library_index_text(info->developer);
@@ -709,7 +739,7 @@ static void prepare_page (menu_t *menu) {
 
 /** Room for the lists of open_page and of the shelves. What the other tabs keep comes back by itself. */
 static void make_room_for_lists (void) {
-    size_t bytes = library_index_count() * (sizeof(*played) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
+    size_t bytes = library_index_count() * (sizeof(played->games[0]) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
     bool is_first = !look_has_made_room();
     while (!memory_is_free(bytes) && look_make_room());
     if (is_first) {
@@ -729,6 +759,7 @@ static void open_page (menu_t *menu) {
     }
     make_room_for_lists();
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
+    library_revision = library_index_get_revision();
     if (!played) {
         menu_show_error(menu, ERROR_TEXT_MEMORY);
     }
@@ -767,31 +798,32 @@ static void show_without_library (menu_t *menu, surface_t *display) {
         menu->next_mode = menu->actions.go_left ? MENU_MODE_PLAYTIME : MENU_MODE_BROWSER;
         sound_play_effect(SFX_CURSOR);
     }
-    bool is_loading = library_index_is_loading();
+    char found[32];
+    bool is_looking = library_check_get_progress(found, sizeof(found));
     canvas_begin(display);
     ui_components_background_draw();
     ui_components_tabs_common_draw(4);
     ui_components_layout_draw_tabbed();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, is_loading ? "The SD card can't be read right now.\nTrying again..."
+    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, library_index_is_loading() ? "The SD card can't be read right now.\nTrying again..."
         : menu->safe_start ? SAFE_START_NO_LIST
-        : "Discover suggests what to play next.\n\nIt needs a list of your games.\nRun setup_card.py on a PC with this SD card to make one.");
+        : is_looking ? "Discover suggests what to play next.\n\nLooking at your games..."
+        : library_check_why_empty() ? (char *)library_check_why_empty()
+        : "Discover suggests what to play next.\n\nThere are no games on this SD card yet.");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "C◀ ▶: Tabs\nB: Back");
     ui_components_actions_bar_clock_draw(menu->current_time);
     canvas_show();
 
-    if (menu->next_mode == menu->mode && is_loading) {
-        library_check_poll();
-        if (library_index_count() > 0) {
-            view_discover_init(menu);
-        }
-    }
 }
 
 void view_discover_display (menu_t *menu, surface_t *display) {
+    if (!played && library_index_count() == 0) {
+        show_without_library(menu, display);
+        return;
+    }
     if (!played) {
-        if (library_index_count() == 0) {
-            show_without_library(menu, display);
-        }
+        view_discover_init(menu);   // The first games were found
+    }
+    if (!played) {
         return;
     }
     bool moved = process(menu);
@@ -805,9 +837,9 @@ void view_discover_display (menu_t *menu, surface_t *display) {
     if (menu->next_mode != menu->mode) {
         view_load_rom_prepare_selected(menu, NULL, false);
     } else if (!moved && menu_frame_has_time()) {
-        bool checked = library_check_poll();
+        add_new_games(menu);
         drop_missing_games(menu);
-        if (prepare_covers(menu) && checked) {
+        if (prepare_covers(menu)) {
             prepare_page(menu);
         }
     }

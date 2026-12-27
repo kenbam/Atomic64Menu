@@ -882,12 +882,17 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 
 static char note[32];
 static uint32_t note_until;
-static bool is_note_warning;
+static bool is_note_warning, is_note_welcome;
 
 void ui_components_actions_bar_set_note (const char *text) {
-    snprintf(note, sizeof(note), "%s", text);
+    strlcpy(note, text, sizeof(note));
     note_until = 0;
-    is_note_warning = false;
+    is_note_warning = is_note_welcome = false;
+}
+
+void ui_components_actions_bar_set_welcome (const char *text) {
+    ui_components_actions_bar_set_note(text);
+    is_note_welcome = true;
 }
 
 void ui_components_actions_bar_set_warning (const char *text) {
@@ -897,6 +902,10 @@ void ui_components_actions_bar_set_warning (const char *text) {
 
 bool ui_components_actions_bar_has_note (void) {
     return note[0] && (note_until == 0 || ui_clock_ticks() < note_until);
+}
+
+bool ui_components_actions_bar_has_warning (void) {
+    return is_note_warning && ui_components_actions_bar_has_note();
 }
 
 static bool fits_between_hints (const char *text) {
@@ -914,14 +923,14 @@ static bool has_note (void) {
 
 void ui_components_actions_bar_note_draw (void) {
     if (look_is_active() && has_note()) {
-        look_draw_note(note, is_note_warning);
+        look_draw_note(note, is_note_warning, is_note_welcome);
     }
 }
 
 void ui_components_actions_bar_clock_draw (time_t now) {
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    // Without room, a warning waits for a screen that has it
-    bool is_note = (!is_note_warning || look_is_active() || fits_between_hints(note)) && has_note();
+    // Without room, it waits for a screen that has it
+    bool is_note = (look_is_active() || fits_between_hints(note)) && has_note();
     if (!local && !is_note) {
         return;
     }
@@ -932,7 +941,7 @@ void ui_components_actions_bar_clock_draw (time_t now) {
         time_text_date(local, false, text, sizeof(text));
     }
     if (look_is_active()) {
-        is_note ? look_draw_note(text, is_note_warning) : look_draw_status(text);
+        is_note ? look_draw_note(text, is_note_warning, is_note_welcome) : look_draw_status(text);
     } else if (fits_between_hints(text)) {
         ui_components_actions_bar_text_draw(is_note && is_note_warning ? STL_YELLOW : STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }

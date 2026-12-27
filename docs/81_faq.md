@@ -6,13 +6,15 @@ Only with the SummerCart64. For another one, look at the [original project](http
 
 ### Do I need an Expansion Pak?
 No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the
-screensavers need it as well, and a background picture often doesn't fit in memory. The covers in grids and in Discover are less sharp.
+screensavers need it as well, and a background picture often doesn't fit in memory. The covers in grids and in Discover are less sharp. With many games on the card, a manual or a long text file may not open.
 
 ### A ROM hack doesn't start or doesn't save
 Many hacks need an Expansion Pak, and some only work in emulators. Old ones may need another CIC or save type, see [options of a ROM](./12_rom_configuration.md).
 
 ### Discover doesn't work, and the lists show file names
-The card has no `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
+The menu makes a [list of your games](./31_file_browser.md#the-list-of-your-games) when it starts. Wait until the line at the bottom stops counting.
+If it says "Not all games fit", there is not enough memory for all of them, or the card has more than 8,192. They still start from **Files**. An Expansion Pak helps, and so does turning off the music or the background picture.
+If `menu/games.idx` is missing on the card, games only have the names of their files. It is in the package of the menu.
 
 ### The playtime of a game is far too long
 You turned the console off without going back to the menu, and the original firmware can't tell the menu when. Press reset first, or install the [firmware that counts in the cartridge](../README.md#the-cartridge-counts-your-playtime). With that firmware, a USB cable that stayed connected can also be the reason.
@@ -40,7 +42,7 @@ That can happen when power is lost, or the card is pulled out, while something i
 Put the card in a PC and let it check for errors. In Windows, right-click the card in Explorer, then **Properties**, **Tools**, **Check**. On macOS, use **First Aid** in Disk Utility.
 Copy the files that matter to you to the PC first.
 
-### The menu says "SD card nearly full" or "SD card full"
+### The menu says "Card nearly full" or "SD card full"
 Less than 100 MB are free, or nothing at all. New saves, backups and your playtime need room there, so delete something on a PC. To see how much is free, press `Start` and choose **About** and **The flashcart**. That is what was free when the menu started.
 
 ### The menu says "Weak power supply"

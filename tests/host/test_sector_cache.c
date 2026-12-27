@@ -301,6 +301,18 @@ int main (void) {
     commands = 0;
     assert(__wrap_disk_read(0, buffer, 964, 1) == RES_OK && commands == 0 && used_blocks <= 9);
 
+    // The search for new games reads in between, and the song keeps what was read ahead.
+    __wrap_disk_initialize(0);
+    commands = 0;
+    int others = 0;
+    for (LBA_t sector = 0; sector < 440; sector += 11, others++) {
+        assert(__wrap_disk_read(0, buffer, sector, 11) == RES_OK && memcmp(buffer, card[sector], 11 * SECTOR) == 0);
+        sector_cache_leave_stream(true);
+        assert(__wrap_disk_read(0, buffer, 600 + others * 8, 8) == RES_OK && memcmp(buffer, card[600 + others * 8], 8 * SECTOR) == 0);
+        sector_cache_leave_stream(false);
+    }
+    assert(commands - others <= 8);
+
     // Reads that fail for a moment are tried again.
     for (int count = 1; count <= 64; count += 63) {
         __wrap_disk_initialize(0);

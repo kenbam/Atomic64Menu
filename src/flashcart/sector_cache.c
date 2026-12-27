@@ -66,6 +66,7 @@ static BYTE failed_drive = 0;
 static int recent_line = 0;
 static LBA_t stream_first = 0;      // The last medium read
 static LBA_t stream_next = 0;
+static bool leaves_stream = false;
 static int stream_block = -1;       // The block it was in
 static int copying_line = -1;       // The DMA into it may still run
 static LBA_t expected_line = 0;     // Comes next if a file or directory is read in order
@@ -320,6 +321,10 @@ void sector_cache_on_access (void (*step) (void)) {
     on_access = step;
 }
 
+void sector_cache_leave_stream (bool leave) {
+    leaves_stream = leave;
+}
+
 void sector_cache_hold_step (bool hold) {
     step_held = hold;
 }
@@ -376,7 +381,7 @@ static DRESULT read_sectors (BYTE drive, BYTE *buffer, LBA_t sector, UINT count)
     if (in_rdram && cart_memory && count > COMMAND_SECTORS && ((uintptr_t)buffer % 8) == 0) {
         return read_through_cart(drive, buffer, sector, count);
     }
-    if (in_rdram && count >= DIRECT_SECTORS && count <= STREAM_SECTORS && read_stream(drive, buffer, sector, count)) {
+    if (in_rdram && count >= DIRECT_SECTORS && count <= STREAM_SECTORS && !leaves_stream && read_stream(drive, buffer, sector, count)) {
         return RES_OK;
     }
     if (!in_rdram || count >= DIRECT_SECTORS) {

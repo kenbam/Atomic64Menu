@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """make_library_index.py CARD [OVERLAY...]
 
-Writes CARD/menu/library.idx, which the Discover tab and "More like this" read.
-Run it again after adding games, or changing metadata or playlists. Files in an OVERLAY folder win over those on the card.
+Writes CARD/menu/library.idx, which the Discover tab and "More like this" read. The menu adds new games to it by itself, see
+library_maker.c, and makes the same list if there is none. Only this tool reads your playlists and menu/metadata for it, so run
+it again after changing those. Files in an OVERLAY folder win over those on the card.
 Playlists in the folders Playlists, Custom, Fun, History and Ranked say which games are worth suggesting.
 With -o FILE the index goes to FILE, and the card is only read.
 """
 import argparse
-import collections
-import math
 import os
 import re
 import struct
@@ -17,36 +16,67 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
 from make_cover_pack import Card, has_readable_name, key, name_on_card, read_header, walk_games     # noqa: E402
 from game_texts import GameTexts      # noqa: E402
+from games_index import GamesIndex, plain_title, shown_genres     # noqa: E402
 from save_file import save_file       # noqa: E402
 
 # Same as in library_index.c
 MAGIC = 0x4C494231      # "LIB1"
 SIMILAR = 8
 RECORD = struct.Struct('>QQIIIIIHH4sBBBB' + 'H' * SIMILAR)
-FACTS = struct.Struct('>IIIBBH')
+FACTS = struct.Struct('>IIIBBHIII')
 HEADER = struct.Struct('>IHHII')
 MAX_GAMES, MAX_TEXTS = 8192, 1 << 20
 NONE = 0xFFFF
-DEVELOPER_UNKNOWN = 1
+DEVELOPER_UNKNOWN, KEEP_SUGGEST = 1, 2
 
 MENU_FILES = ('sc64menu.n64', 'n64flashcartmenu.n64')
 DISKS = ('.ndd', '.d64')
 DISK_CODE_OFFSET = 0x43670
 CURATED = ('playlists', 'custom', 'fun', 'history', 'ranked')    # Other playlists list everything of a kind
 HACKS = ('aftermarket', 'hacks', 'homebrew')        # These share the game code of another game
-VAGUE = {'Driving', 'General', 'Miscellaneous', 'Traditional', 'Individual', 'Team', 'Alternative', '2D', '3D', 'Sim', 'Other'}
-SERIES_SCORE, LIST_SCORE, PLAYERS_SCORE, DEVELOPER_SCORE, SIMILAR_MINIMUM = 12, 0.4, 1, 1, 3
+ARTICLES = ('The', 'A', 'An')
+TITLE_BYTES = 95
+
+
+def stem_of(name):
+    return name[:name.rindex('.')] if '.' in name[1:] else name
+
+
+def title_from_name(name):
+    """Of a game that is not known. The same as game_name_from_file in the menu."""
+    title, depth = '', 0
+    for c in stem_of(name).replace('_', ' '):
+        if c in '([':
+            depth += 1
+        elif c in ')]' and depth > 0:
+            depth -= 1
+        elif depth == 0 and not (c == ' ' and title[-1:] in ('', ' ')):
+            title += c
+    title = cut(title).rstrip(' ')
+    if not title:
+        return cut(stem_of(name))
+    if ', ' in title:
+        before, after = title.split(', ', 1)
+        for article in ARTICLES:
+            if after == article or after.startswith(article + ' - '):
+                return cut(f'{article} {before}{after[len(article):]}')
+    return title
+
+
+def cut(text):
+    return text.encode()[:TITLE_BYTES].decode(errors='ignore')
 
 
 class Game:
     def __init__(self, card, root, relative):
         self.path = name_on_card(relative)
         folder, name = os.path.split(self.path)
-        self.stem = os.path.splitext(name)[0]
+        self.stem = stem_of(name)
         self.disk = name.lower().endswith(DISKS)
         self.hack = any(word in folder.lower() for word in HACKS)
         self.code, self.check_code = '\0' * 4, '0' * 16
         full = os.path.join(root, relative)
+        self.size = os.path.getsize(full)
         if self.disk:
             with open(full, 'rb') as f:
                 f.seek(DISK_CODE_OFFSET)
@@ -57,15 +87,16 @@ class Game:
             self.code, _, self.check_code = read_header(full)
 
         meta = card.texts.facts(self.code, self.check_code)
-        self.known = bool(meta)
+        games = card.games
+        rom, game = games.find_rom(self.check_code), games.find_code(self.code)
+        self.known = bool(meta or rom or game)
+        self.group = (game or rom).group if game or rom else None      # In games.idx
         self.series = meta.get('series', '')
         self.genre = meta.get('genre', '')
-        self.genres = list(dict.fromkeys(g.strip() for g in self.genre.split(',') if g.strip()))
         self.players = (min(meta.get('least', 1), 255), min(meta['most'], 255)) if meta.get('most') else (0, 0)
         if self.hack:
             meta = card.texts.facts_of_rom(self.code, self.check_code)
-        plain = re.sub(r'\s+', ' ', re.sub(r'\([^)]*\)|\[[^]]*\]', '', self.stem).replace('_', ' ')).strip() or self.stem
-        self.title = meta.get('name') or plain
+        self.title = meta.get('name') or title_from_name(name)
         self.hook = meta.get('hook', '')
         self.publisher = meta.get('publisher', '')
         self.has_developer = 'developer' in meta
@@ -73,20 +104,17 @@ class Game:
         self.year = meta.get('year', 0)
         self.month_day = meta.get('date', (0, 0))
         self.lists = set()
+        self.stamp = games.stamp if self.is_as_in(rom, game) else 0
 
     def homebrew(self):
         return self.code[1:3] == 'ED'
 
-    def identities(self):
-        """Regions and revisions of one game share at least one of these. Their names and codes can differ."""
-        if self.hack or self.homebrew():
-            return {self.path}
-        found = {re.sub(r'\W+', '', self.title.lower())}
-        if self.known:
-            found.add('code ' + self.code[:3])
-        if self.hook:
-            found.add('hook ' + self.hook)
-        return found
+    def is_as_in(self, rom, game):
+        """Whether games.idx says the same, so that the menu may bring this up to date when it gets a newer one."""
+        return self.facts() == merge_facts(rom, None if self.hack else game, game, self.path)
+
+    def facts(self):
+        return self.title, self.hook, self.genre, self.publisher, self.developer, self.series, self.players, self.year, self.month_day
 
     def preference(self):
         """The best version of a game sorts first."""
@@ -99,22 +127,23 @@ class Game:
     def readable(self):
         return self.preference()[1] < 3 or self.hack
 
-    def shown_genres(self):
-        """A few words for the screen, broad to narrow."""
-        shown = [g for g in self.genres if g not in VAGUE] or self.genres
-        return ', '.join(shown[:3])
 
-    def words(self):
-        """What makes games similar, with a prefix per kind."""
-        return {'g ' + g for g in self.genres} | {'l ' + name for name in self.lists}
+def merge_facts(rom, own, game, path):
+    """What the menu writes. A hack shares the kind of game with its original, but not the title."""
+    first, kind = rom or own, rom or game
+    genre, series, players = (kind.genre, kind.series, kind.players) if kind else ('', '', (0, 0))
+    if not first:
+        return title_from_name(os.path.basename(path)), '', genre, '', '', series, players, 0, (0, 0)
+    return first.title, first.hook, genre, first.publisher, first.developer, series, players, first.year, first.month_day
 
 
 def find_games(card, root):
     card.texts = GameTexts(card.find)
+    card.games = getattr(card, 'games', None) or GamesIndex()
     games = []
     for relative in walk_games(root):
-        if os.path.basename(relative).lower() in MENU_FILES:
-            continue
+        if os.path.basename(relative).lower() in MENU_FILES or relative.lower().endswith('.d64'):
+            continue        # The menu doesn't open these
         try:
             if not has_readable_name(relative):
                 raise OSError('its name has characters that are not UTF-8')
@@ -126,13 +155,21 @@ def find_games(card, root):
 
 def find_versions(games):
     """Returns lists of games that are versions of each other."""
-    groups = {}
-    for game in games:
-        same = {id(groups[i]): groups[i] for i in game.identities() if i in groups}
-        merged = [game] + [other for group in same.values() for other in group]
-        for other in merged:
-            groups.update((i, merged) for i in other.identities())
-    return list({id(group): group for group in groups.values()}.values())
+    groups, titles = {}, {}
+    alone = [game for game in games if game.hack or game.homebrew()]
+    others = [game for game in games if not game.hack and not game.homebrew()]
+    for game in others:
+        if game.group is not None:
+            group = groups.setdefault(game.group, [])
+            group.append(game)
+            titles.setdefault(plain_title(game.title), group)
+    for game in others:
+        if game.group is None:
+            title = plain_title(game.title)
+            group = titles.setdefault(title, []) if title else groups.setdefault(game.path, [])
+            groups[id(group)] = group
+            group.append(game)
+    return [[game] for game in alone] + list({id(group): group for group in groups.values()}.values())
 
 
 def read_playlists(card):
@@ -161,27 +198,13 @@ def read_playlists(card):
     return lists
 
 
-def find_similar(games, best):
+def find_similar(games, known):
     """For each game the best versions of the games most like it."""
-    count = collections.Counter(word for g in best for word in g.words())
-    weight = {word: math.log(len(best) / n) * (LIST_SCORE if word[0] == 'l' else 1) for word, n in count.items()}
-    result = {}
-    for group in best:
-        scores = []
-        for other in best:
-            if other is group or not other.suggest:
-                continue
-            score = sum(weight[word] for word in group.words() & other.words())
-            score += SERIES_SCORE * (group.series != '' and group.series == other.series)
-            if score > 0:
-                score += DEVELOPER_SCORE * (group.developer != '' and group.developer == other.developer)
-                score += PLAYERS_SCORE * (group.players[1] == other.players[1])
-                # Of two that are as close, the better known one.
-                score += min(len(other.lists), 4) / 4
-            if score >= SIMILAR_MINIMUM:
-                scores.append((-score, other.path, other))
-        result[id(group)] = [other for _, _, other in sorted(scores, key=lambda s: s[:2])[:SIMILAR]]
-    return [result[id(g.best)] for g in games]
+    on_card = {}
+    for game in games:
+        if game.group is not None and not game.hack and not game.homebrew() and game.best.readable():
+            on_card.setdefault(game.group, game.best)
+    return [[on_card[k] for k in known.similar[game.group] if k in on_card][:SIMILAR] if game.group is not None else [] for game in games]
 
 
 def write_index(games, similar):
@@ -200,10 +223,11 @@ def write_index(games, similar):
         indexes = [position[id(o)] for o in others]
         records += RECORD.pack(
             key(game.path), int(game.check_code, 16),
-            text(game.path), text(game.title), text(game.hook), text(game.shown_genres()), text(game.developer),
+            text(game.path), text(game.title), text(game.hook), text(shown_genres(game.genre)), text(game.developer),
             game.year, position[id(game.best)], game.code.encode('latin1'), *game.players, game.suggest, game.disk,
             *indexes, *[NONE] * (SIMILAR - len(indexes)))
-        facts += FACTS.pack(text(game.genre), text(game.publisher), text(game.series), *game.month_day, 0 if game.has_developer else DEVELOPER_UNKNOWN)
+        facts += FACTS.pack(text(game.genre), text(game.publisher), text(game.series), *game.month_day, KEEP_SUGGEST | (0 if game.has_developer else DEVELOPER_UNKNOWN),
+                            game.size & 0xFFFFFFFF, 0, game.stamp)
     strings.extend(bytes(-len(strings) % 4 or 4))
     if len(games) > MAX_GAMES or len(strings) > MAX_TEXTS:
         raise ValueError(f'There are {len(games)} games, and the menu can list {MAX_GAMES} with {MAX_TEXTS} bytes of names. It would show none.')
@@ -212,6 +236,15 @@ def write_index(games, similar):
     for word, in struct.iter_unpack('>I', body):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
     return HEADER.pack(MAGIC, FACTS.size, len(games), len(strings), checksum) + body
+
+
+def is_from_menu(data):
+    """The menu wrote this list, or added games to it. Only the menu knows the times of the files."""
+    try:
+        magic, size, count, _, _ = HEADER.unpack_from(data)
+        return magic == MAGIC and size == FACTS.size and any(FACTS.unpack_from(data, HEADER.size + RECORD.size * count + size * i)[7] for i in range(count))
+    except struct.error:
+        return False
 
 
 def build(card_root, overlays):
@@ -233,8 +266,7 @@ def build(card_root, overlays):
             # How likely a game is suggested. 0 is never: unknown files, and games in Japanese that fewer than two lists name.
             wanted = game.lists or game.known if best.readable() else len(game.lists) > 1
             game.suggest = min(255, 4 + 12 * len(game.lists)) if wanted else 0
-    best = [game for game in games if game.best is game]
-    return games, find_similar(games, best)
+    return games, find_similar(games, card.games)
 
 
 def main():
@@ -249,7 +281,7 @@ def main():
     games, similar = build(arguments.card, arguments.overlay)
     if arguments.verbose:
         for game, others in sorted(zip(games, similar), key=lambda pair: pair[0].path):
-            print(f'{game.path}: {game.title} | {game.year} | {game.shown_genres()} | {game.players} | {game.developer} | {game.suggest}'
+            print(f'{game.path}: {game.title} | {game.year} | {shown_genres(game.genre)} | {game.players} | {game.developer} | {game.suggest}'
                   + ('' if game.best is game else f' | see {game.best.path}') + f' | {", ".join(o.title for o in others)}')
 
     output = arguments.output or os.path.join(arguments.card, 'menu', 'library.idx')

@@ -67,6 +67,9 @@ bool sector_cache_card_answers (void);
 /** @brief Whether the card stopped working. Only reads from it if something has failed since the last call. */
 bool sector_cache_card_is_dead (void);
 
+/** @brief While this is on, reads are not part of a song. Otherwise the song would lose what was read ahead for it. */
+void sector_cache_leave_stream (bool leave);
+
 /** @brief Don't call the step of sector_cache_on_access() while this is on. */
 void sector_cache_hold_step (bool hold);
 

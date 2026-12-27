@@ -1036,9 +1036,9 @@ void view_settings_init (menu_t *menu) {
         set_look_context_menu.list[i].arg = (void *)(uintptr_t)i;
     }
     mark_unavailable_screensavers();
-    if (library_index_count() == 0) {
-        set_start_on_context_menu.list[2].text = NULL;     // There is no Discover
-    }
+    static const char *discover = NULL;
+    discover = discover ? discover : set_start_on_context_menu.list[2].text;
+    set_start_on_context_menu.list[2].text = library_index_count() > 0 ? discover : NULL;
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settings[i].options) {
             ui_components_context_menu_init(settings[i].options);

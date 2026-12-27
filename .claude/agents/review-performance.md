@@ -24,7 +24,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   0.4 seconds for the sector table of a 64DD disk.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
   `ui_components_boxart_poll`, the page of a game in `continue_page` (a step opens a file, reads it or works on it, never two of these), cheat files in `cheat_loader_continue` (only the cheats that are on, a whole list needs 2 MB), backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice,
-  games that may be missing in `library_check.c`.
+  the list of games in `library_check.c` (only between frames that have time, and one short turn of several while music plays).
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
   Work that writes one block per frame and can wait asks `sound_allows_card_work` first, and writes 8 KB at most.

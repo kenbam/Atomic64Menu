@@ -33,10 +33,10 @@ Eject the card, put it in the SummerCart64, and turn the console on.
 
 Set the clock once, with `Start` and **Settings**, so that the history and your saves have the right dates.
 
-When you add games later, copy them to the card. Their box art and texts are there already.
+The menu looks at your games while you use it, and Discover fills up. When you add games later, copy them to the card. The menu finds them by itself, and their box art and texts are there already.
 
 ## The setup tool
-You don't need it to play. In this version it makes the list that Discover, the search over the whole card and the playlists need, and `covers.pack`, which makes the grid of covers faster. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
+You don't need it. It makes `covers.pack`, which makes the grid of covers faster, and lets your own playlists and texts count in Discover. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
 Download the [source](https://github.com/kenbam/N64FlashcartMenu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
 
@@ -67,7 +67,7 @@ Your games, saves, settings and playlists are never changed. To see what the too
 | "The card is write protected" | Move the small switch on the side of the card or its adapter. |
 | "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
 | `python` is not found, or opens a store | Install Python from the link above. On Windows, tick **Add python.exe to PATH** in its installer, and open a new terminal. |
-| Discover asks for a list of your games | Run the [setup tool](#the-setup-tool) with the card in the computer. |
+| Games have the names of their files, and Discover says little about them | `menu/games.idx` is missing. Copy it from the download into the folder `menu` on the card. |
 | `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
@@ -91,7 +91,8 @@ SD:\
     ├── boxes-large.pack    the boxes so large that you can read them
     ├── metadata\           box art
     ├── my-texts\           your own texts
-    ├── library.idx         from the tool: the list for Discover and the search
+    ├── games.idx           what the menu knows about all games
+    ├── library.idx         made by the menu: the list of your games
     ├── covers.pack         from the tool: small covers for the grid
     ├── emulators\          for games of other consoles
     ├── manuals\            if you add them

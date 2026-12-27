@@ -106,6 +106,128 @@ static uint64_t count_with_fatfs (void) {
     return (uint64_t)clusters * found->csize * SECTOR;
 }
 
+/** Writing a file finds room at once, because the clusters after the last one are free. */
+static void check_room (BYTE type) {
+    if (type == FS_FAT16) {
+        return;
+    }
+    assert(volume.last_clst >= 2 && !looks_for_room && buffer == NULL);
+    for (uint32_t i = 1; i <= 32; i++) {
+        uint32_t cluster = volume.last_clst + i, entry = 0;
+        if (type == FS_FAT32) {
+            memcpy(&entry, &card[volume.fatbase * SECTOR + cluster * 4], sizeof(entry));
+        } else {
+            entry = card[volume.bitbase * SECTOR + (cluster - 2) / 8] >> ((cluster - 2) % 8) & 1;
+        }
+        assert(entry == 0);
+    }
+}
+
+/** Until there is nothing left to do. Returns the number of reads. */
+static int finish (void) {
+    int before = reads;
+    for (int i = 0; card_space_is_looking(); i++) {
+        card_space_poll();
+        if (i % 3 == 2) card_space_pause();
+    }
+    return reads - before;
+}
+
+/** The number is right and there is room for a list, with and without a record, and also with a number that is too high. */
+static void test_number_and_room (uint32_t cluster_size, bool has_record, uint32_t wrong) {
+    uint64_t found, total;
+    uint32_t clusters = count_with_fatfs() / cluster_size;
+    wrong = MIN(wrong, volume.n_fatent - 2 - clusters);
+    volume.free_clst = clusters + wrong;
+    assert(f_mkdir("menu") == FR_OK && f_mkdir("menu/cache") == FR_OK);
+    uint32_t says = volume.free_clst;
+    int count = 0;
+    if (has_record) {
+        mount();
+        volume.free_clst = says;
+        count = finish();
+        says = volume.free_clst;
+    }
+    // From the start, where the files are, and from the end, where the card is full. Then the room is at the front.
+    for (int from_end = 0; from_end < 2; from_end++) {
+        mount();
+        volume.free_clst = says;
+        volume.last_clst = from_end ? volume.n_fatent - 10 : 2;
+        int steps = finish();
+        assert(!has_record || steps < count);
+        check_room(FS_FAT32);
+        assert(longest_run.count >= ROOM_CLUSTERS && volume.last_clst < volume.n_fatent - ROOM_CLUSTERS);
+        assert(card_space_get(&found, &total) == CARD_SPACE_KNOWN);
+        assert(found == (uint64_t)(says - wrong) * cluster_size || !has_record);
+
+        // The menu writes its list under a new name, and the old one goes
+        write_file("menu/list.new", 700 * 1024);
+        f_unlink("menu/list");
+        assert(f_rename("menu/list.new", "menu/list") == FR_OK);
+        says = volume.free_clst;
+        assert(count_with_fatfs() / cluster_size == says - wrong);
+
+        // The next start has the right number without a count
+        mount();
+        volume.free_clst = says;
+        card_space_poll();
+        assert(card_space_get(&found, &total) == CARD_SPACE_KNOWN && found == (uint64_t)(says - wrong) * cluster_size);
+        finish();
+        assert(volume.free_clst == says);
+    }
+
+    // The menu writes its list while this looks for room, and while it counts
+    for (int counts = 0; counts < 2; counts++) {
+        mount();
+        volume.free_clst = says;
+        volume.last_clst = 2;
+        if (counts) assert(f_unlink("menu/cache/card_space") == FR_OK);
+        card_space_poll();
+        card_space_poll();
+        write_file("menu/list", 700 * 1024);
+        finish();
+        says = volume.free_clst;
+        uint64_t right = count_with_fatfs();
+        mount();
+        volume.free_clst = says;
+        card_space_poll();
+        assert(card_space_get(&found, &total) == CARD_SPACE_KNOWN);
+        assert(found <= right && right - found <= 1 * MB + 2 * cluster_size && (counts || found == right));
+        says = right / cluster_size + wrong;
+    }
+    // No room for a whole list in one piece. Then the longest piece has to do.
+    uint32_t *fat = (uint32_t *)&card[volume.fatbase * SECTOR];
+    uint32_t *before = malloc(volume.n_fatent * 4);
+    memcpy(before, fat, volume.n_fatent * 4);
+    for (uint32_t i = 50; i < volume.n_fatent; i += 100) if (!fat[i]) fat[i] = 0x0FFFFFFF;
+    mount();
+    volume.free_clst = says;
+    volume.last_clst = volume.n_fatent / 2;
+    card_space_poll();
+    assert(state == CARD_SPACE_KNOWN);
+    finish();
+    assert(longest_run.count == 99);
+    check_room(FS_FAT32);
+    memcpy(fat, before, volume.n_fatent * 4);
+    free(before);
+
+    // The card stops during the search and answers again. The number stays.
+    mount();
+    volume.free_clst = says;
+    volume.last_clst = 2;
+    card_space_poll();
+    broken = true;
+    card_space_poll();
+    broken = false;
+    assert(state == CARD_SPACE_KNOWN && !card_space_is_looking() && buffer == NULL);
+    mount();
+    volume.free_clst = says;
+    finish();
+    check_room(FS_FAT32);
+    mount();
+    assert(f_unlink("menu/list") == FR_OK && f_unlink("menu/cache/card_space") == FR_OK && f_unlink("menu/cache") == FR_OK && f_unlink("menu") == FR_OK);
+}
+
 static void test_card (const char *name, BYTE format, uint64_t size, uint32_t cluster_size, BYTE type) {
     static uint8_t work[1 << 20];
     if (card) munmap(card, CARD_SIZE);
@@ -137,10 +259,18 @@ static void test_card (const char *name, BYTE format, uint64_t size, uint32_t cl
     volume.free_clst = right / cluster_size;
     find(&found);
     assert(found == right && card_space_take_low() == (right < 100 * MB) && !card_space_take_low());
+    if (type == FS_FAT32) {
+        test_number_and_room(cluster_size, true, 0);
+        test_number_and_room(cluster_size, true, 3000);
+        test_number_and_room(cluster_size, false, 0);
+        test_number_and_room(cluster_size, false, 3000);
+        right = count_with_fatfs();
+    }
     mount();
     volume.free_clst = 0xFFFFFFFF;
     int steps = find(&found);
     assert(found == right);
+    check_room(type);
     // Too low a number is counted again before anybody is told
     mount();
     volume.free_clst = 5;

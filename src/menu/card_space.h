@@ -25,9 +25,15 @@ typedef enum {
  *
  * A FAT32 card has the number written down. It can be wrong, so this counts once and remembers the difference.
  * It counts again after a week, after files were copied, and before it says that the card is nearly full.
+ * If it doesn't count, it only looks for the next place with room, so that writing a file doesn't have to.
  * exFAT has no such number. The bits that this counts are 1 MB at most for the usual cluster sizes.
+ *
+ * @return whether it read from the card
  */
-void card_space_poll (void);
+bool card_space_poll (void);
+
+/** @brief Whether it is not done. Until then, writing a file can stop the menu for a second. */
+bool card_space_is_looking (void);
 
 /** @brief Give back the memory until the next poll. */
 void card_space_pause (void);

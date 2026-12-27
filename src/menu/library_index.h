@@ -3,7 +3,7 @@
  * @brief What is known about every game on the card, from one file
  * @ingroup menu
  *
- * tools/library/make_library_index.py makes the file on a PC.
+ * library_maker.c makes the file and adds new games, tools/library/make_library_index.py makes it on a PC.
  */
 
 #ifndef LIBRARY_INDEX_H__
@@ -15,6 +15,21 @@
 
 #define LIBRARY_SIMILAR     (8)
 #define LIBRARY_NO_GAME     (0xFFFF)
+#define LIBRARY_NO_TEXT     (0xFFFFFFFF)
+
+#define LIBRARY_FILE        "menu/library.idx"
+#define LIBRARY_MAGIC       (0x4C494231)    /**< "LIB1" */
+#define LIBRARY_GAMES_MAX   (8192)
+#define LIBRARY_TEXTS_MAX   (1024 * 1024)   /**< Bytes */
+
+/** The start of the file */
+typedef struct {
+    uint32_t magic;
+    uint16_t facts_size;    /**< Of one game. 0 in the files of older tools, which have none. */
+    uint16_t count;
+    uint32_t text_size;
+    uint32_t checksum;      /**< Of everything after the header */
+} library_header_t;
 
 /** A game as it is in the file. Texts are offsets for library_index_text(), equal texts have equal offsets. */
 typedef struct {
@@ -35,7 +50,10 @@ typedef struct {
     uint16_t similar[LIBRARY_SIMILAR];  /**< Most similar first, LIBRARY_NO_GAME after the last */
 } library_game_t;
 
-#define LIBRARY_DEVELOPER_UNKNOWN   (1)
+/** Flags of library_facts_t. The other bits are free. */
+#define LIBRARY_DEVELOPER_UNKNOWN   (1)         /**< library_game_t has the publisher in its place */
+#define LIBRARY_KEEP_SUGGEST        (2)         /**< `suggest` comes from the playlists of the player */
+#define LIBRARY_NO_FACTS            (0x8000)    /**< Only in memory, for a file from an older tool */
 
 /** For searches. Offsets for library_index_text(). */
 typedef struct {
@@ -44,7 +62,10 @@ typedef struct {
     uint32_t series;
     uint8_t month;          /**< When it came out, 1 to 12, or 0 if unknown */
     uint8_t day;            /**< 1 to 31, or 0 if unknown */
-    uint16_t flags;         /**< LIBRARY_DEVELOPER_UNKNOWN: library_game_t has the publisher in its place. The other bits are free. */
+    uint16_t flags;
+    uint32_t file_size;     /**< To notice another file with this name. 0 if unknown, like the time. */
+    uint32_t file_time;     /**< As in directory_t */
+    uint32_t games_stamp;   /**< Of the games.idx that the texts come from, or 0 if they come from somewhere else */
 } library_facts_t;
 
 /** @brief Read the file. Without a good one, the library is empty. After many read errors, library_check_poll() reads the rest later. */
@@ -52,6 +73,9 @@ void library_index_load (const char *storage_prefix);
 
 /** @brief There were read errors, and the library is empty until the rest of the file is read. */
 bool library_index_is_loading (void);
+
+/** @brief The file is there, but there was no memory for it. The library is empty then, and nothing may replace the file. */
+bool library_index_does_not_fit (void);
 
 /** @brief Read a part of the rest. Returns false after a read error. */
 bool library_index_continue (void);
@@ -61,7 +85,7 @@ int library_index_count (void);
 
 const library_game_t *library_index_get (int game);
 
-/** @brief More about a game, or NULL if the file is from an older tool. */
+/** @brief More about a game, or NULL if it comes from an older tool. */
 const library_facts_t *library_index_get_facts (int game);
 
 const char *library_index_text (uint32_t offset);
@@ -119,5 +143,53 @@ void library_index_tell_apart (int game, bool one_folder, char *note, size_t siz
 
 /** @brief Compare the games with the title of this one again, after it was added or turned out to be missing. */
 void library_index_forget_twins (int game);
+
+/** @brief Another number each time that there are new games, or that the versions of games changed. */
+int library_index_get_revision (void);
+
+/** @name For library_maker.c
+ *
+ * The rest of the menu doesn't see new games before library_index_publish(). Their numbers don't change.
+ * @{
+ */
+
+/** @brief Look at the texts before anything is added, a few of them in each call. Returns true at the end. */
+bool library_index_prepare_adding (bool *failed);
+void library_index_end_adding (void);
+
+/** @brief Get the offset of a text, or LIBRARY_NO_TEXT without memory. */
+uint32_t library_index_add_text (const char *text);
+
+/** @brief The number of a text, below library_index_text_slots(). Both change when texts are added. */
+uint32_t library_index_find_text (uint32_t offset);
+uint32_t library_index_text_slots (void);
+
+/** @brief Add a game with a new path. Returns its number, or -1 if there is no room. */
+int library_index_add (const library_game_t *game, const library_facts_t *facts);
+void library_index_set_title (int game, uint32_t title);
+library_game_t *library_index_change (int game);
+library_facts_t *library_index_change_facts (int game);
+
+/** @brief Show the new games to the menu. */
+void library_index_publish (void);
+
+/** @brief Whether the library came from a file. */
+bool library_index_has_file (void);
+
+/** @brief Whether this much memory can be used without taking it from the covers and the game page. */
+bool library_index_has_room (size_t bytes);
+
+/** @brief The number of games with the new ones. */
+int library_index_all_count (void);
+
+/** @brief As library_index_find(), but only by path, and also for the new ones. */
+int library_index_find_new (const char *path);
+
+/** @brief The games in the order of the file. */
+int library_index_get_sorted (int place);
+
+uint32_t library_index_add_checksum (uint32_t checksum, const uint32_t *words, size_t count);
+
+/** @} */
 
 #endif /* LIBRARY_INDEX_H__ */

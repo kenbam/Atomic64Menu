@@ -42,6 +42,7 @@
   - Update pinned Libdragon/encoder on a branch; initialize WAV64 compression level 2; try ULC `.wav64` via the existing WAV64 BGM/playlist override path. Keep MP3 and VADPCM fallback.
   - Investigate separately whether synchronous playlist/SD work is starving `mixer_try_play()`; a codec switch alone cannot fix those stalls. Check WAV64 visualizer-wrapper safety and RSP contention.
   - Detailed approach, baselines and acceptance criteria: [ULC BGM performance investigation](./ulc_music.md).
+  - It could help most without an Expansion Pak. With an MP3, the menu runs at 40 to 45 fps there in the emulator. Decoding takes 57% of the CPU time, and 40 ms of one frame that was 67 ms long.
 - Firmware-assisted I/O prefetch hints for backgrounds/boxart/music.
 - Menu decode queue improvements with explicit frame budget and hard audio priority.
 - Persistent thumbnail + metadata warm caches with integrity/version checks.
