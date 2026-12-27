@@ -21,7 +21,7 @@
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define RAW_SIZE            (12 * 1024) // For one frame, and the most that was ever needed. What doesn't fit is drawn by libdragon, which takes longer
 #ifndef BLOCKS_MAX                      // Tests make it smaller
-#define BLOCKS_MAX          (32)        // For one frame
+#define BLOCKS_MAX          (64)        // For one frame
 #endif
 #define SENDINGS_MAX        (128)
 #define LAST_FRAME_PIXELS_MIN   (16 * 1024)     // Less is drawn again just as fast
@@ -270,7 +270,7 @@ static bool has_block_memory (void) {
 /** With 8 MB a test fails then, see check_log.py. A test that asks for it with BLOCKS_MAX doesn't. */
 static void log_direct (void) {
     static int times = 0;
-    if (BLOCKS_MAX == 32 && times++ % 100 == 0) {
+    if (BLOCKS_MAX > 1 && times++ % 100 == 0) {
         heap_stats_t heap;
         sys_get_heap_stats(&heap);
         debugf("CANVAS draws directly with %d MB, time %d: %s, %d blocks, %d KB free\n", get_memory_size() >> 20, times,
