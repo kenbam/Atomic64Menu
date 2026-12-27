@@ -28,7 +28,7 @@
 #include "utils/safe_file.h"
 
 #define KEEP_FREE       (512 * 1024)
-#define KEEP_FREE_4MB   (128 * 1024)    /**< For covers and the game page, in pieces */
+#define KEEP_FREE_4MB   (192 * 1024)    /**< For covers, the game page and a manual, in pieces */
 #define PIECE_4MB       (48 * 1024)     /**< The largest of them. A cover is 30 KB. */
 #define OLD_FACTS_SIZE  (16)            /**< Without what library_facts_t says about the file */
 #define MAX_FACTS_SIZE  (64)
