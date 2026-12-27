@@ -15,6 +15,7 @@ typedef struct {
     uint8_t r, g, b, a;
 } color_t;
 #define RGBA32(r, g, b, a) ((color_t) { (r), (g), (b), (a) })
+#define color_to_packed16(c) (uint16_t)((((c).r >> 3) << 11) | (((c).g >> 3) << 6) | (((c).b >> 3) << 1) | ((c).a >> 7))
 #define color_from_packed16(c) RGBA32((c) >> 8, (c) >> 3, (c) << 2, 0xFF)
 
 typedef struct { int pos_offset, shade_offset, tex_offset, z_offset; } rdpq_trifmt_t;
@@ -55,8 +56,17 @@ static void rdpq_triangle (const rdpq_trifmt_t *format, const float *a, const fl
     triangles++;
 }
 
-static void rdpq_set_fill_color_stripes (color_t a, color_t b) {}
-static void rdpq_fill_rectangle (int x0, int y0, int x1, int y1) { lines++; }
+static uint16_t stripes[2], screen[480][2];
+static void rdpq_set_fill_color_stripes (color_t a, color_t b) {
+    stripes[0] = color_to_packed16(a);
+    stripes[1] = color_to_packed16(b);
+}
+static void rdpq_fill_rectangle (int x0, int y0, int x1, int y1) {
+    for (int y = y0; y < y1; y++) {
+        memcpy(screen[y], stripes, sizeof(stripes));
+    }
+    lines++;
+}
 static void rdpq_tex_blit (const surface_t *image, float x, float y, const rdpq_blitparms_t *part) {
     assert(part->s0 >= 0 && part->t0 >= 0 && part->s0 + part->width <= image->width && part->t0 + part->height <= image->height);
     blits++;
@@ -157,8 +167,32 @@ static void draw_frame (game_model_t *it, game_model_kind_t of, const pose_t *wh
         scene3d_image(&pose, (vec3_t[]) { { -0.75f, 0.55f, 0.15f }, { 0.75f, 0.55f, 0.15f }, { -0.75f, -0.55f, 0.15f } }, (vec3_t) { 0, 0, 1 },
             &it->image, 0, 0, it->image.width, it->image.height);
     }
-    bool has_hole = scene3d_get_covered(&real_size, 0.7f, -0.5f, 0.5f, 0.15f, &area);
-    scene3d_gradient(0, 312, RGBA32(4, 5, 6, 255), RGBA32(140, 0, 20, 255), NULL, has_hole ? &area : NULL);
+    if (scene3d_get_covered(&real_size, 0.7f, -0.5f, 0.5f, 0.15f, &area)) {
+        assert(area.x0 >= 0 && area.y0 >= 0 && area.x1 <= 640 && area.y1 <= 480);
+    }
+}
+
+/** The narrow image has to look like the rectangles that fill the screen. */
+static void compare_gradients (void) {
+    surface_t image = surface_alloc(FMT_RGBA16, 4, 480);
+    for (int i = 0; i < 300; i++) {
+        color_t c[4];
+        for (int k = 0; k < 4; k++) {
+            c[k] = RGBA32(rand() % 256, rand() % 256, rand() % 256, 255);
+        }
+        int middle = i ? (rand() % 241) * 2 : 312;
+        scene3d_gradient(0, middle, c[0], c[1]);
+        scene3d_gradient(middle, 480, c[2], c[3]);
+        scene3d_gradient_to_image(&image, 0, middle, c[0], c[1]);
+        scene3d_gradient_to_image(&image, middle, 480, c[2], c[3]);
+        for (int y = 0; y < 480; y++) {
+            const uint16_t *line = (const uint16_t *)((const uint8_t *)image.buffer + (y * image.stride));
+            for (int x = 0; x < 4; x++) {
+                assert(line[x] == screen[y][x & 1]);
+            }
+        }
+    }
+    surface_free(&image);
 }
 
 static float random_from (float low, float high) {
@@ -198,7 +232,7 @@ int main (void) {
     color_t color = RGBA32(200, 100, 0, 255);
     pose_t pose = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, 1.0f);
     scene3d_set_material(&scene3d_glossy);
-    scene3d_gradient(100, 100, color, color, NULL, NULL);
+    scene3d_gradient(100, 100, color, color);
     scene3d_gradient_part(100, 90, color, color, &(area_t) { 0, 0, 640, 480 });
     scene3d_line(&pose, (vec3_t) { 1, 1, 0 }, (vec3_t) { 1, 1, 0 }, 1.0f, (vec3_t) { 0, 0, 1 }, color);
     surface_t image = surface_alloc(FMT_RGBA16, 158, 112);
@@ -207,6 +241,9 @@ int main (void) {
     scene3d_image(&pose, corners, (vec3_t) { 0, 0, 1 }, &image, 0, 0, 0, 10);
     scene3d_image(&pose, corners, (vec3_t) { 0, 0, 1 }, &image, 5, 10, 10, 10);
     assert(triangles == 0 && lines == 0);
+
+    compare_gradients();
+    srand(1);
 
     // Up to the camera and past it
     scene3d_set_camera(0, 320, 196);

@@ -360,7 +360,7 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     color_t c = game_model_get_color(disk.model ? disk.model : cartridge.model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
     set_camera();
-    scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f), NULL, NULL);
+    scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f));
     #undef SHADE
 
     if (disk.model && recorded) {

@@ -182,44 +182,66 @@ void scene3d_mirror (bool enabled, float floor_y) {
     mirror_y = floor_y;
 }
 
-/** The lower or the higher of the two nearest shades of the screen, with `up` of the difference added. */
-/** The value has 16 more bits. `up` is in parts of 1024 of one of the 32 steps. */
+/** One of the two nearest shades of the screen. The value has 16 more bits. `up` is in parts of 1024 of one of the 32 steps. */
 static inline int shade_near (int value, int up) {
     int level = (((value >> 6) * 31 / 255) + up) >> 10;
     return MIN(level, 31) << 3;
 }
 
-static void draw_gradient (int y0, int y1, color_t top, color_t bottom, const area_t *part, const area_t *hole) {
-    // Solid fills are 5 times as fast as shaded triangles. They can alternate two colors, enough to hide the steps.
-    if (y0 >= y1) {
-        return;
-    }
-    static const int up[2][2] = { { 128, 640 }, { 896, 384 } };
+typedef struct {
+    color_t top;
+    int y0, step_r, step_g, step_b;
+} gradient_t;
+
+static gradient_t get_gradient (int y0, int y1, color_t top, color_t bottom) {
     #define STEP(c) (((bottom.c - top.c) * 65536) / (y1 - y0))
-    int step_r = STEP(r), step_g = STEP(g), step_b = STEP(b);
+    return (gradient_t) { top, y0, STEP(r), STEP(g), STEP(b) };
     #undef STEP
-    rdpq_set_mode_fill(top);
-    for (int y = MAX(y0, part->y0 - ((part->y0 - y0) & 1)); y < MIN(y1, part->y1); y += 2) {
-        int r = (top.r << 16) + (step_r * (y - y0)), g = (top.g << 16) + (step_g * (y - y0)), b = (top.b << 16) + (step_b * (y - y0));
-        const int *u = up[(y >> 1) & 1];
-        rdpq_set_fill_color_stripes(RGBA32(shade_near(r, u[0]), shade_near(g, u[0]), shade_near(b, u[0]), 255),
-            RGBA32(shade_near(r, u[1]), shade_near(g, u[1]), shade_near(b, u[1]), 255));
-        int first = MAX(y, part->y0), end = MIN(y + 2, MIN(y1, part->y1));
-        if (first >= hole->y0 && end <= hole->y1) {
-            rdpq_fill_rectangle(part->x0, first, hole->x0, end);
-            rdpq_fill_rectangle(hole->x1, first, part->x1, end);
-        } else {
-            rdpq_fill_rectangle(part->x0, first, part->x1, end);
-        }
+}
+
+/** The two colors that alternate in this line and the next one. That is enough to hide the steps. */
+static inline void get_shades (const gradient_t *it, int y, color_t shades[2]) {
+    static const int up[2][2] = { { 128, 640 }, { 896, 384 } };
+    int below = y - it->y0;
+    int r = (it->top.r << 16) + (it->step_r * below), g = (it->top.g << 16) + (it->step_g * below), b = (it->top.b << 16) + (it->step_b * below);
+    const int *u = up[(y >> 1) & 1];
+    for (int i = 0; i < 2; i++) {
+        shades[i] = RGBA32(shade_near(r, u[i]), shade_near(g, u[i]), shade_near(b, u[i]), 255);
     }
 }
 
 void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part) {
-    draw_gradient(y0, y1, top, bottom, part, &(area_t) { 0 });
+    // Solid fills are 5 times as fast as shaded triangles
+    if (y0 >= y1) {
+        return;
+    }
+    gradient_t gradient = get_gradient(y0, y1, top, bottom);
+    rdpq_set_mode_fill(top);
+    for (int y = MAX(y0, part->y0 - ((part->y0 - y0) & 1)); y < MIN(y1, part->y1); y += 2) {
+        color_t shades[2];
+        get_shades(&gradient, y, shades);
+        rdpq_set_fill_color_stripes(shades[0], shades[1]);
+        rdpq_fill_rectangle(part->x0, MAX(y, part->y0), part->x1, MIN(y + 2, MIN(y1, part->y1)));
+    }
 }
 
-void scene3d_gradient (int y0, int y1, color_t top, color_t bottom, const area_t *part, const area_t *hole) {
-    draw_gradient(y0, y1, top, bottom, part ? part : &(area_t) { 0, y0, display_get_width(), y1 }, hole ? hole : &(area_t) { 0 });
+void scene3d_gradient (int y0, int y1, color_t top, color_t bottom) {
+    scene3d_gradient_part(y0, y1, top, bottom, &(area_t) { 0, y0, display_get_width(), y1 });
+}
+
+void scene3d_gradient_to_image (surface_t *image, int y0, int y1, color_t top, color_t bottom) {
+    if (y0 >= y1) {
+        return;
+    }
+    gradient_t gradient = get_gradient(y0, y1, top, bottom);
+    for (int y = y0; y < y1; y++) {
+        uint16_t *line = (uint16_t *)((uint8_t *)image->buffer + (y * image->stride));
+        color_t shades[2];
+        get_shades(&gradient, y - ((y - y0) & 1), shades);
+        for (int x = 0; x < image->width; x++) {
+            line[x] = color_to_packed16(shades[x & 1]);
+        }
+    }
 }
 
 bool scene3d_get_covered (const pose_t *pose, float x, float bottom, float top, float z, area_t *covered) {

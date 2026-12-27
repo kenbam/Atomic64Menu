@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <malloc.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,7 +38,9 @@
 #define LINE_HEIGHT     (19)
 #define RECORD_BYTES    (KiB(160))  // More than a scene takes: up to 127 KB
 #define PIECE_BYTES     (KiB(33))   // The largest piece of a block, with what malloc adds
-#define BACKGROUND_BYTES (KiB(64))
+#define BACKGROUNDS     (4)
+#define BACKGROUND_LINES (480)      // With 4 pixels in each, they fit into the memory for textures
+#define BACKGROUND_STRIDE (8)
 #define HINTS_BYTES     (KiB(32))
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define HINTS_SECONDS   (3.0f)      // They cover a part of the side
@@ -57,9 +60,11 @@ static const char *facts = NULL;
 static unsigned int facts_turn;
 static rdpq_paragraph_t *fact = NULL;
 static rspq_block_t *recorded = NULL;       // The scene of the last frame
-static rspq_block_t *background = NULL;     // This and the hints are drawn again until they change
+static uint8_t *backgrounds = NULL;
+static surface_t background;        // One of them
+static int background_number;
 static color_t background_color;
-static rspq_block_t *hints = NULL;
+static rspq_block_t *hints = NULL;          // Drawn again until they change
 static char hints_keys[96];
 static bool shows_back;
 static float hints_left;            // How long the controls stay, in seconds, while it is close
@@ -79,7 +84,10 @@ static void forget_block (rspq_block_t **block) {
 
 static void forget_blocks (void) {
     forget_block(&recorded);
-    forget_block(&background);
+    if (backgrounds) {
+        rdpq_call_deferred(free, backgrounds);
+        backgrounds = NULL;
+    }
     forget_block(&hints);
 }
 
@@ -312,51 +320,51 @@ static color_t get_background_color (void) {
     return RGBA32((int)(c.r * light), (int)(c.g * light), (int)(c.b * light), 0xFF);
 }
 
-static void draw_lines (color_t c, const area_t *part, const area_t *hole) {
+/** Its many lines would take 5 ms of the CPU and 2 ms of the RDP, so they are drawn as an image that is only 4 pixels wide. */
+static void prepare_background (void) {
+    color_t c = get_background_color();
+    int height = display_get_height();
+    if (!backgrounds && height <= BACKGROUND_LINES) {
+        backgrounds = memalign(16, BACKGROUNDS * BACKGROUND_LINES * BACKGROUND_STRIDE);
+        background_color.a = 0;     // Not this one yet
+    }
+    if (!backgrounds || memcmp(&c, &background_color, sizeof(c)) == 0) {
+        return;
+    }
+    background_color = c;
+    background_number = (background_number + 1) % BACKGROUNDS;      // The last frames may still use the others
+    background = surface_make(backgrounds + (background_number * BACKGROUND_LINES * BACKGROUND_STRIDE), FMT_RGBA16, BACKGROUND_STRIDE / 2, height, BACKGROUND_STRIDE);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
-    scene3d_gradient(0, HORIZON, SHADE(0.04f), SHADE(0.42f), part, hole);
-    scene3d_gradient(HORIZON, display_get_height(), SHADE(0.20f), SHADE(0.03f), part, hole);
+    scene3d_gradient_to_image(&background, 0, HORIZON, SHADE(0.04f), SHADE(0.42f));
+    scene3d_gradient_to_image(&background, HORIZON, height, SHADE(0.20f), SHADE(0.03f));
     #undef SHADE
+    data_cache_hit_writeback(background.buffer, height * BACKGROUND_STRIDE);
 }
 
-/** For the next frames, if it is the same as in the last one. Its lines take 5 ms of the CPU. */
-static void record_background (void) {
-    color_t color = get_background_color();
-    bool same = memcmp(&color, &background_color, sizeof(color)) == 0;
-    background_color = color;
-    if (!same) {
-        forget_block(&background);
-    } else if (!background && memory_is_free_in_pieces(BACKGROUND_BYTES, PIECE_BYTES)) {
-        rspq_block_begin();
-        draw_lines(color, NULL, NULL);
-        background = rspq_block_end();
+static void draw_background_part (int x0, int y0, int x1, int y1) {
+    if (x0 < x1 && y0 < y1) {
+        rdpq_texture_rectangle(TILE0, x0, y0, x1, y1, x0 % (BACKGROUND_STRIDE / 2), y0);
     }
 }
 
 static void draw_background (void) {
-    area_t hole;
-    bool has_hole = game_model_get_covered(model, kind, &pose, &hole);
-    if (!background) {
-        draw_lines(background_color, NULL, has_hole ? &hole : NULL);
-        return;
-    }
-    if (!has_hole) {
-        rspq_block_run(background);
-        return;
-    }
-    // Each run takes the RDP 1 ms for the commands alone, so only the parts with many lines get one.
     int width = display_get_width(), height = display_get_height();
-    if (hole.x0 > 0) {
-        rdpq_set_scissor(0, 0, hole.x0, height);
-        rspq_block_run(background);
+    if (!backgrounds) {
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 0xFF));
+        rdpq_fill_rectangle(0, 0, width, height);
+        return;
     }
-    if (hole.x1 < width) {
-        rdpq_set_scissor(hole.x1, 0, width, height);
-        rspq_block_run(background);
+    area_t hole;
+    if (!game_model_get_covered(model, kind, &pose, &hole)) {
+        hole = (area_t) { width, 0, width, height };
     }
-    rdpq_set_scissor(0, 0, width, height);
-    draw_lines(background_color, &(area_t) { hole.x0, 0, hole.x1, hole.y0 }, NULL);
-    draw_lines(background_color, &(area_t) { hole.x0, hole.y1, hole.x1, height }, NULL);
+    rdpq_set_mode_copy(false);
+    rdpq_tex_upload(TILE0, &background, &(rdpq_texparms_t) { .s.repeats = REPEAT_INFINITE });
+    draw_background_part(0, 0, hole.x0, height);
+    draw_background_part(hole.x1, 0, width, height);
+    draw_background_part(hole.x0, 0, hole.x1, hole.y0);
+    draw_background_part(hole.x0, hole.y1, hole.x1, height);
+    rdpq_sync_pipe();
 }
 
 static void draw_scene (bool only_side) {
@@ -414,7 +422,7 @@ static void draw (surface_t *display, const char *message) {
         rspq_block_run(recorded);
     } else {
         forget_block(&recorded);
-        record_background();
+        prepare_background();
         record_hints();
         if (memory_is_free_in_pieces(RECORD_BYTES, PIECE_BYTES)) {
             // The queue is short. Without this the CPU waits for the RDP, and then the RDP for the next frame of the CPU.
