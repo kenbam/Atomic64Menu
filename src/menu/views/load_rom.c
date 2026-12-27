@@ -2017,7 +2017,8 @@ static void load (menu_t *menu) {
     menu->boot_params->in_game_panel = (menu->load.rom_info.settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
     menu->boot_params->go_on = goes_on;
     if (menu->boot_params->in_game_panel) {
-        suspend_stage(file_get_size(path_get(menu->load.rom_path)), get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)));
+        bool has_place = !goes_on && !suspended.used && (suspended.found || suspended.other_version);
+        suspend_stage(file_get_size(path_get(menu->load.rom_path)), get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), has_place);
     }
 }
 

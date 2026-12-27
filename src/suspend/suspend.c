@@ -55,7 +55,7 @@ bool suspend_has_room (size_t rom_size) {
     return rom_size <= (STATE_CART_ADDRESS - ROM_ADDRESS);
 }
 
-void suspend_stage (size_t rom_size, size_t save_size) {
+void suspend_stage (size_t rom_size, size_t save_size, bool has_place) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
         case TV_PAL: tv_type = BOOT_TV_TYPE_PAL; break;
@@ -67,6 +67,7 @@ void suspend_stage (size_t rom_size, size_t save_size) {
         .can_suspend = suspend_has_room(rom_size),
         .save_address = (save_size <= EEPROM_MAX_SIZE) ? EEPROM_CART_ADDRESS : SAVE_CART_ADDRESS,
         .save_size = save_size,
+        .has_place = has_place,
     };
 
     pi_dma_write_data((void *) (suspend_guard), (void *) (GUARD_CART_ADDRESS), GUARD_MAX_SIZE);

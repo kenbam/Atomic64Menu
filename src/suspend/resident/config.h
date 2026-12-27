@@ -15,6 +15,7 @@ typedef struct {
     uint32_t can_suspend;       /**< There is room for a state behind the game */
     uint32_t save_address;      /**< In the cartridge */
     uint32_t save_size;
+    uint32_t has_place;         /**< Suspending replaces a place that the player hasn't used */
 } suspend_config_t;
 
 extern const volatile suspend_config_t config;

@@ -23,7 +23,7 @@ panel_start:
 .org panel_start + PANEL_CONFIG_OFFSET
 .global config
 config:
-    .space 16
+    .space 20
 
 # Lists for transfer in stub.S. They are read from the cartridge.
 .org panel_start + PANEL_OPEN_OFFSET

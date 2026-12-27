@@ -7,6 +7,7 @@
  * cartridge memory. The menu writes it to the SD card, and checks it before it starts the game again.
  */
 
+#include <stddef.h>
 #include <string.h>
 
 #include "arm.h"
@@ -109,8 +110,14 @@ static void show_message (const char *line_1, const char *line_2, const char *li
     }
 }
 
-/** For the last message, before the game goes on. */
-static void close_message (void) {
+/** The last message, before the game goes on. */
+static void show_last_message (const char *line_1, const char *line_2, const char *line_3) {
+    if (!shows_message) {
+        // Not tried yet, or there was less room next to the state
+        shows_message = cart_set_writable(true) && screen_open(false);
+        cart_set_writable(false);
+    }
+    show_message(line_1, line_2, line_3);
     if (shows_message) {
         wait_ms(MESSAGE_MS);
         screen_close();
@@ -118,13 +125,16 @@ static void close_message (void) {
 }
 
 static void show_not_now (void) {
-    show_message("NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
-    close_message();
+    show_last_message("NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
 }
 
 static void show_cannot_go_on (void) {
-    show_message("THE SUSPENDED GAME CAN NOT", "GO ON. IT IS STILL ON", "THE SD CARD.");
-    close_message();
+    // The player didn't get to use the place, so the panel warns before it is replaced
+    if (cart_set_writable(true)) {
+        cart_write(PANEL_CART_ADDRESS + PANEL_CONFIG_OFFSET + offsetof(suspend_config_t, has_place), true);
+    }
+    cart_set_writable(false);
+    show_last_message("THE GAME CAN NOT GO ON.", "YOUR PLACE IS STILL IN", "THE OPTIONS OF THE GAME.");
 }
 
 /** Adds up a part of the state. What is still the same in the memory of the console is compared with it. */
@@ -335,8 +345,7 @@ static void go_on (uint64_t *registers, clock_state_t *clock) {
 
 /** There was no clean moment. */
 static void give_up (bool suspending) {
-    shows_message = cart_set_writable(true) && screen_open(false);
-    cart_set_writable(false);
+    shows_message = false;
     if (suspending) {
         show_not_now();
     } else {

@@ -31,8 +31,9 @@ bool suspend_has_room(size_t rom_size);
  * @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded.
  *
  * @param save_size 0 if the game has none.
+ * @param has_place There is a place that a new one would replace. The panel says so.
  */
-void suspend_stage(size_t rom_size, size_t save_size);
+void suspend_stage(size_t rom_size, size_t save_size, bool has_place);
 
 /**
  * @brief Make the game that is about to start watch for the buttons.

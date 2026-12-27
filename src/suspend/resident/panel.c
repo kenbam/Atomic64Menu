@@ -45,7 +45,11 @@ static void draw_rows (row_t selected) {
     }
     screen_draw_text(get_exit_row(), "EXIT TO MENU", selected == ROW_EXIT);
     if (selected == ROW_SUSPEND) {
-        draw_message("KEEPS THIS MOMENT ON THE", "SD CARD. THEN YOU CAN", "SWITCH OFF.");
+        if (config.has_place) {
+            draw_message("REPLACES THE PLACE YOU", "SUSPENDED BEFORE.", "");
+        } else {
+            draw_message("KEEPS YOUR PLACE. WAIT", "UNTIL THE MENU SAYS THAT", "YOU CAN SWITCH OFF.");
+        }
     } else if (selected == ROW_EXIT) {
         // Only the save on the cartridge can be asked for, not one on a Controller Pak
         draw_message("UNSAVED PROGRESS IS LOST.", "WAIT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
