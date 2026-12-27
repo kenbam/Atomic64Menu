@@ -364,16 +364,21 @@ MEMORY_LIMIT = 1610000
 SMALL_SRCS = \
 	libs/mini.c/src/mini.c \
 	menu/bookkeeping.c \
+	menu/card_space.c \
+	menu/card_tasks.c \
 	menu/card_walk.c \
 	menu/box_scans.c \
 	menu/browser_search.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
+	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
 	menu/game_viewer.c \
+	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_maker.c \
+	menu/library_roll.c \
 	menu/pak_image.c \
 	menu/players.c \
 	menu/playtime.c \
