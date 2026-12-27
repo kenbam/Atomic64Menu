@@ -28,6 +28,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
 #define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
+#define MELT_WAIT       (0.20f)         // Until the color follows. Each step draws the whole screen, and a new page needs the time.
 #define MELT_WAIT_MAX   (0.30f)         // Until the color follows, even if the page of the game is still being read
 #define RUN_WAIT        (0.50f)         // Faster steps than this are running through the games
 #define SHINE_WIDTH     (120.0f)
@@ -407,12 +408,15 @@ static void follow (float *at, float *speed, float target) {
 /** A step to the color of the game. A new one in between only bends the way. */
 static void melt (void) {
     // It comes to rest while there is other work: each step draws the whole screen.
-    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : 0.0f);
+    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : MELT_WAIT);
     if (!rests && !is_same(shell.wanted, shell.to)) {
         shell.to = shell.wanted;
         shell.melts = true;
     }
     shell.pace += ((rests ? 0.0f : 1.0f) - shell.pace) * fminf(1.0f, look_dt * 16.0f);
+    if (rests && look_tab_for < MELT_WAIT) {
+        shell.pace = 0.0f;      // Nobody sees that it stops at once while the whole page is new
+    }
     if (!shell.melts || (rests && shell.pace < 0.05f)) {
         return;
     }
