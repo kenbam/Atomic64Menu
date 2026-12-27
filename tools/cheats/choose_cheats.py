@@ -28,7 +28,7 @@ NOT_WANTED = re.compile(
     r'|\(\d\)|: ', re.I)
 # What stays in the save that the player didn't earn. Health, magic and ammunition don't count
 KEPT = re.compile(r'money|cash|\bcoins?\b|rupee|(max|sponsor).*credit|ticket|creation|upgrade|\bkeys\b|\bscore\b|experience|\bexp\b|always.*(first|1st(?! down)|win (?!judg))|max.*(points|hp\b|mp\b|str\b|rating|attribute)'
-    r'|heart containers|card points|\bmedals\b|shipped in|create a player|max (agi|dex|int|mem|vit),|max (dexterity|endurance|stamina|strength), championship', re.I)
+    r'|heart containers|card points|\bmedals\b|shipped in|create a player|max (agility|dexterity|intelligence|mentality|strength|vitality), magnus|max (dexterity|endurance|stamina|strength), championship', re.I)
 # Games keep what is open, found or won
 PROGRESS = re.compile(r'unlock|complete|finished|100%|open|access|everything|quest|gems|\ball\b', re.I)
 NOT_PROGRESS = re.compile(r'infinit|invinc|invuln|max|stop|freeze|time|always|damage|speed|all (players|modes|guns)', re.I)
