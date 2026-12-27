@@ -6,7 +6,7 @@ Only with the SummerCart64. For another one, look at the [original project](http
 
 ### Do I need an Expansion Pak?
 No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the
-screensavers need it as well, and a background picture often doesn't fit in memory.
+screensavers need it as well, and a background picture often doesn't fit in memory. The covers in grids and in Discover are less sharp.
 
 ### A ROM hack doesn't start or doesn't save
 Many hacks need an Expansion Pak, and some only work in emulators. Old ones may need another CIC or save type, see [options of a ROM](./12_rom_configuration.md).

@@ -342,6 +342,44 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) 
 	@echo "    [SPRITE] $@"
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
+# Code and fixed memory of a release build. With more than this, covers and manuals have no room without an Expansion Pak.
+# Before raising it, run tools/emulator/memory_test.sh.
+MEMORY_LIMIT = 1610000
+
+# Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
+SMALL_SRCS = \
+	libs/mini.c/src/mini.c \
+	menu/bookkeeping.c \
+	menu/browser_search.c \
+	menu/cheat_list.c \
+	menu/disk_info.c \
+	menu/disk_library.c \
+	menu/library_index.c \
+	menu/pak_image.c \
+	menu/players.c \
+	menu/playtime.c \
+	menu/rom_info.c \
+	menu/rom_metadata.c \
+	menu/save_history.c \
+	menu/settings.c \
+	menu/ui_components/launch.c \
+	menu/views/background_picker.c \
+	menu/views/browser.c \
+	menu/views/cheats.c \
+	menu/views/discover.c \
+	menu/views/history_favorites.c \
+	menu/views/load_disk.c \
+	menu/views/load_rom.c \
+	menu/views/players.c \
+	menu/views/settings_editor.c \
+	menu/virtual_pak.c \
+	utils/fs.c
+$(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
+# Copies of functions in their callers only pay off where most of the time goes.
+FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
+	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
+$(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions
+
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
 $(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --size 15 --charset $(ASSETS_DIR)/fonts/charset.txt --ellipsis 2026,1
@@ -401,6 +439,9 @@ $(@info $(shell mkdir -p ./$(OUTPUT_DIR) &> /dev/null))
 $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@# src/flashcart/background_load.h: the rest of the cartridge memory is in use while the menu runs.
 	@[ $$(wc -c < $<) -le 4194304 ] || { echo "The menu is larger than 4 MB"; rm $<; exit 1; }
+	@used=$$($(N64_SIZE) $(BUILD_DIR)/$(PROJECT_NAME).elf | awk 'NR == 2 { print $$4 }'); \
+	echo "    [SIZE] $$used of $(MEMORY_LIMIT) bytes"; \
+	[ -n "$(FLAGS)$(RDP_CHECK)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64

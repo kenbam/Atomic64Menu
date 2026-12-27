@@ -28,6 +28,7 @@
 #define SLICE_US        (2500)      // In each frame
 
 typedef struct { int16_t rgb[3]; } sample_t;
+typedef sample_t samples_t[WIDTH_MAX * 2];
 
 static struct {
     surface_t image;
@@ -36,7 +37,7 @@ static struct {
     int row;                        // Of the cover, the next one
     float wait;
 } large;
-static void *memory;
+static uint8_t *memory;            // The large picture, then the 5 lines it is made from
 
 static uint32_t sample_pixels (const surface_t *cover) {
     uint32_t hash = (cover->width << 16) | cover->height;
@@ -87,7 +88,7 @@ static inline int pack (int value) {
 }
 
 static void make_rows (const surface_t *cover) {
-    static sample_t kept[5][WIDTH_MAX * 2];
+    samples_t *kept = (samples_t *)(memory + LARGE_SIZE);
     static int kept_row[5];
     const int width = cover->width * 2;
     const uint64_t start = get_ticks_us();
@@ -136,7 +137,7 @@ static const surface_t *get_large (const surface_t *cover, uint32_t source, bool
     }
     if (large.row == 0) {
         if (!memory && memory_is_free(LARGE_SIZE + KEEP_FREE)) {
-            memory = memalign(16, LARGE_SIZE);
+            memory = memalign(16, LARGE_SIZE + (5 * sizeof(samples_t)));
         }
         if (!memory) {
             large.wait = -RETRY_SECONDS;

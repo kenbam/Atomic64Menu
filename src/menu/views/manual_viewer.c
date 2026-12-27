@@ -676,8 +676,8 @@ void view_manual_viewer_display (menu_t *menu, surface_t *display) {
         process(menu);
     }
     if (is_leaving) {
-        // The last picture stays until the page of the game is there again.
-        if (menu->manual.return_mode != MENU_MODE_LOAD_ROM || view_load_rom_restore(menu) || get_ticks_ms() - leaving_ms > LEAVING_MS) {
+        // The last picture stays until the page of the game is there again. Without an Expansion Pak there is no room for both.
+        if (menu->manual.return_mode != MENU_MODE_LOAD_ROM || !is_memory_expanded() || view_load_rom_restore(menu) || get_ticks_ms() - leaving_ms > LEAVING_MS) {
             menu->next_mode = menu->manual.return_mode;
         }
     } else {

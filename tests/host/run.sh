@@ -96,6 +96,10 @@ run_fatfs() {
         "-Wl$(printf -- ',--wrap=f_%s' open close read write lseek stat unlink mkdir rename utime)"
     ASAN_OPTIONS=detect_leaks=0 "$out/test_damaged_folder"
     echo "ok test_damaged_folder"
+    compile_with_format test_start_reads "-Wl,--wrap=disk_read,--wrap=disk_write,--wrap=disk_ioctl,--wrap=disk_initialize" \
+        -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-int-conversion -Wno-unused-function
+    ASAN_OPTIONS=detect_leaks=0 "$out/test_start_reads"
+    echo "ok test_start_reads"
     compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
     "$out/test_async_file"
     echo "ok test_async_file"

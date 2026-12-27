@@ -1,5 +1,6 @@
 #include "host.h"
 #include "menu/pak_image.h"
+#include "put_note.h"
 
 static uint8_t pak[4 * PAK_BANK_SIZE];
 static pak_contents_t contents;
@@ -26,12 +27,12 @@ static void test_add_and_delete (int banks) {
 
     for (int i = 0; i < 3; i++) {
         sizes[i] = make_note(notes[i], 'A' + i, 20 + i);
-        CHECK(pak_image_add_note(pak, notes[i], sizes[i]));
+        CHECK(put_note(pak, notes[i], sizes[i]));
     }
     // A hole in the middle, then a save that doesn't fit into it as a whole.
     CHECK(pak_image_delete_note(pak, 1));
     sizes[1] = make_note(notes[1], 'D', 60);
-    CHECK(pak_image_add_note(pak, notes[1], sizes[1]));
+    CHECK(put_note(pak, notes[1], sizes[1]));
     CHECK(pak_image_list(pak, &contents) && contents.count == 3 && contents.free_pages == total - 20 - 60 - 22);
     CHECK(strcmp(contents.notes[1].name, "DARIO") == 0 && strcmp(contents.notes[1].game_code, "NFZE") == 0);
     for (int i = 0; i < 3; i++) {
@@ -43,34 +44,34 @@ static void test_add_and_delete (int banks) {
 
     // The same save replaces the old one, and only if there is room.
     sizes[0] = make_note(notes[0], 'A', 10);
-    CHECK(pak_image_add_note(pak, notes[0], sizes[0]));
+    CHECK(put_note(pak, notes[0], sizes[0]));
     CHECK(pak_image_list(pak, &contents) && contents.count == 3 && contents.free_pages == total - 10 - 60 - 22);
     static uint8_t before[sizeof(pak)];
     static uint8_t huge[PAK_NOTE_HEADER_SIZE + (500 * PAK_PAGE_SIZE)];
     memcpy(before, pak, sizeof(pak));
-    CHECK(!pak_image_add_note(pak, huge, make_note(huge, 'A', total - 81)));
+    CHECK(!put_note(pak, huge, make_note(huge, 'A', total - 81)));
     CHECK(memcmp(before, pak, sizeof(pak)) == 0);
-    CHECK(pak_image_add_note(pak, huge, make_note(huge, 'A', total - 82)));
+    CHECK(put_note(pak, huge, make_note(huge, 'A', total - 82)));
     CHECK(pak_image_list(pak, &contents) && contents.free_pages == 0);
 
     // 16 saves at most.
     pak_image_format(pak, banks, serial);
     for (int i = 0; i < 17; i++) {
-        CHECK(pak_image_add_note(pak, notes[0], make_note(notes[0], 'A' + i, 1)) == (i < 16));
+        CHECK(put_note(pak, notes[0], make_note(notes[0], 'A' + i, 1)) == (i < 16));
     }
 }
 
 static void test_damage (void) {
     static uint8_t note[PAK_NOTE_HEADER_SIZE + (20 * PAK_PAGE_SIZE)];
     pak_image_format(pak, 1, serial);
-    CHECK(pak_image_add_note(pak, note, make_note(note, 'A', 20)));
+    CHECK(put_note(pak, note, make_note(note, 'A', 20)));
 
     // The second copies are used.
     memset(pak + 0x20, 0xFF, 32);
     memset(pak + 0x100, 0xFF, 256);
     CHECK(pak_image_list(pak, &contents) && contents.notes[0].pages == 20);
     // A change repairs the first table.
-    CHECK(pak_image_add_note(pak, note, make_note(note, 'B', 5)));
+    CHECK(put_note(pak, note, make_note(note, 'B', 5)));
     memset(pak + 0x200, 0xFF, 256);
     CHECK(pak_image_list(pak, &contents) && contents.count == 2 && contents.notes[1].pages == 5);
     memset(pak + 0x100, 0xFF, 256);
@@ -80,7 +81,7 @@ static void test_damage (void) {
 
     // Two saves that share pages: deleting one keeps the other.
     pak_image_format(pak, 1, serial);
-    CHECK(pak_image_add_note(pak, note, make_note(note, 'A', 6)));
+    CHECK(put_note(pak, note, make_note(note, 'A', 6)));
     memcpy(pak + 0x320, pak + 0x300, 32);
     pak[0x330] ^= 1;
     CHECK(pak_image_delete_note(pak, 0));
@@ -104,7 +105,7 @@ static void test_damage (void) {
         for (int n = 0; n < contents.count; n++) {
             free(pak_image_extract_note(pak, contents.notes[n].index, &size));
         }
-        pak_image_add_note(pak, note, make_note(note, 'C', 3));
+        put_note(pak, note, make_note(note, 'C', 3));
         pak_image_delete_note(pak, rand() % 16);
     }
 }

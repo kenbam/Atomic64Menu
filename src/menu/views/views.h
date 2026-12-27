@@ -593,7 +593,7 @@ void view_settings_tell_music_waits(menu_t *menu);
 #define ERROR_TEXT_GAME_MISSING "This game is no longer on the SD card.\n\nCopy it to the card to play it."
 #define ERROR_TEXT_CARD_READ    "The SD card can't be read.\n\nTurn the N64 off, take the card out, put it back in, and try again."
 #define ERROR_TEXT_CARD_FULL    "The choice can't be saved.\n\nThe SD card may be full."
-#define ERROR_TEXT_MEMORY       "There is not enough memory.\n\nTurn the N64 off and on again."
+#define ERROR_TEXT_MEMORY       "There is not enough memory.\n\nTry again, or turn the N64 off and on."
 
 /** @} */ /* view */
 

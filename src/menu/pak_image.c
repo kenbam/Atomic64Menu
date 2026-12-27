@@ -222,7 +222,7 @@ static void write_checksums (uint8_t *data, const pak_t *pak) {
 }
 
 void pak_image_format (uint8_t *data, int banks, const uint8_t serial[24]) {
-    memset(data, 0, banks * PAK_BANK_SIZE);
+    memset(data, 0, PAK_HEADER_PAGES(banks) * PAK_PAGE_SIZE);
 
     uint8_t id[PAK_BLOCK_SIZE];
     memcpy(id, serial, 24);
@@ -333,17 +333,16 @@ static bool is_same_note (const uint8_t *a, const uint8_t *b) {
     return memcmp(a, b, 6) == 0 && memcmp(a + 12, b + 12, 20) == 0;
 }
 
-bool pak_image_add_note (uint8_t *data, const uint8_t *note, size_t size) {
+int pak_image_add_note (uint8_t *data, const uint8_t *note, size_t size, uint16_t *targets) {
     pak_t pak;
     if (size <= PAK_NOTE_HEADER_SIZE || !open_pak(&pak, data)) {
-        return false;
+        return 0;
     }
-    size_t length = size - PAK_NOTE_HEADER_SIZE;
-    size_t pages = (length + PAK_PAGE_SIZE - 1) / PAK_PAGE_SIZE;
+    int pages = (size - PAK_NOTE_HEADER_SIZE + PAK_PAGE_SIZE - 1) / PAK_PAGE_SIZE;
 
     uint8_t *before = malloc(PAK_HEADER_PAGES(pak.banks) * PAK_PAGE_SIZE);
     if (!before) {
-        return false;
+        return 0;
     }
     memcpy(before, data, PAK_HEADER_PAGES(pak.banks) * PAK_PAGE_SIZE);
 
@@ -360,35 +359,31 @@ bool pak_image_add_note (uint8_t *data, const uint8_t *note, size_t size) {
 
     pak_contents_t contents;
     if (index < 0 || !open_for_change(&pak, data) || !pak_image_list(data, &contents) ||
-        pages > (size_t)contents.free_pages) {
+        pages > contents.free_pages) {
         memcpy(data, before, PAK_HEADER_PAGES(pak.banks) * PAK_PAGE_SIZE);
         free(before);
-        return false;
+        return 0;
     }
     free(before);
 
     uint8_t *header = (uint8_t *)get_header(&pak, index);
     memcpy(header, note, PAK_NOTE_HEADER_SIZE);
     uint8_t *previous = header + 6;
-    size_t done = 0;
+    int done = 0;
     for (int bank = 0; bank < pak.banks; bank++) {
-        for (int page = first_page(&pak, bank); page < PAK_BANK_PAGES && done < length; page++) {
+        for (int page = first_page(&pak, bank); page < PAK_BANK_PAGES && done < pages; page++) {
             uint8_t *entry = link_entry(data, LINK(bank, page));
             if (read16(entry) != LINK_FREE) {
                 continue;
             }
-            uint8_t *target = data + (bank * PAK_BANK_SIZE) + (page * PAK_PAGE_SIZE);
-            size_t chunk = length - done < PAK_PAGE_SIZE ? length - done : PAK_PAGE_SIZE;
-            memset(target, 0, PAK_PAGE_SIZE);
-            memcpy(target, note + PAK_NOTE_HEADER_SIZE + done, chunk);
-            done += chunk;
+            targets[done++] = (bank * PAK_BANK_PAGES) + page;
             write16(previous, LINK(bank, page));
             previous = entry;
         }
     }
     write16(previous, LINK_END);
     write_checksums(data, &pak);
-    return true;
+    return pages;
 }
 
 bool pak_note_header_is_valid (const uint8_t *header) {

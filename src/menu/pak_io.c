@@ -17,6 +17,7 @@
 #include "sound.h"
 
 #define BANK_BLOCKS         (PAK_BANK_SIZE / PAK_BLOCK_SIZE)
+#define PAGE_BLOCKS         (PAK_PAGE_SIZE / PAK_BLOCK_SIZE)
 #define BANK_SELECT         (0x8000)
 #define ATTEMPTS            (5)
 #define WRITE_PASSES        (3)
@@ -159,12 +160,11 @@ static pak_err_t check_same_pak (transfer_t *t, const uint8_t *page) {
 }
 
 pak_err_t pak_io_read (int port, int first, int count, uint8_t *data, pak_progress_t progress, const char *message) {
-    const int page_blocks = PAK_PAGE_SIZE / PAK_BLOCK_SIZE;
-    int blocks = count * page_blocks;
+    int blocks = count * PAGE_BLOCKS;
     transfer_t t = start(port, blocks, progress, message);
     pak_err_t err = pak_io_is_present(port) ? PAK_OK : PAK_ERR_MISSING;
     for (int i = 0; i < blocks && err == PAK_OK; i++) {
-        err = move_block(&t, (first * page_blocks) + i, data + (i * PAK_BLOCK_SIZE), false);
+        err = move_block(&t, (first * PAGE_BLOCKS) + i, data + (i * PAK_BLOCK_SIZE), false);
     }
     if (err == PAK_OK && first == 0) {
         err = check_same_pak(&t, data);
@@ -172,13 +172,23 @@ pak_err_t pak_io_read (int port, int first, int count, uint8_t *data, pak_progre
     return finish(&t, err);
 }
 
+void pak_io_set_pages (const uint8_t **pages, const uint8_t *data, int count) {
+    for (int i = 0; i < count; i++) {
+        pages[i] = data + (i * PAK_PAGE_SIZE);
+    }
+}
+
+static const uint8_t *get_block (const uint8_t *const *pages, int block) {
+    return pages[block / PAGE_BLOCKS] + ((block % PAGE_BLOCKS) * PAK_BLOCK_SIZE);
+}
+
 /** Write the blocks from first to last that are different, until they read back right. label is the first block at this time. */
-static pak_err_t write_blocks (transfer_t *t, const uint8_t *data, const uint8_t *current, int first, int last, const uint8_t *label) {
+static pak_err_t write_blocks (transfer_t *t, const uint8_t *const *pages, const uint8_t *current, int first, int last, const uint8_t *label) {
     uint8_t block[PAK_BLOCK_SIZE];
     pak_err_t err = PAK_OK;
     for (int pass = 0; pass < WRITE_PASSES; pass++) {
         for (int i = first; i < last && err == PAK_OK; i++) {
-            const uint8_t *wanted = data + (i * PAK_BLOCK_SIZE);
+            const uint8_t *wanted = get_block(pages, i);
             if (memcmp(wanted, current + (i * PAK_BLOCK_SIZE), PAK_BLOCK_SIZE) == 0) {
                 continue;
             }
@@ -195,7 +205,7 @@ static pak_err_t write_blocks (transfer_t *t, const uint8_t *data, const uint8_t
 
         bool same = true;
         for (int i = first; i < last && err == PAK_OK && same; i++) {
-            const uint8_t *wanted = data + (i * PAK_BLOCK_SIZE);
+            const uint8_t *wanted = get_block(pages, i);
             if (memcmp(wanted, current + (i * PAK_BLOCK_SIZE), PAK_BLOCK_SIZE) != 0) {
                 err = move_block(t, i, block, false);
                 same = memcmp(block, wanted, sizeof(block)) == 0;
@@ -219,11 +229,11 @@ static pak_err_t write_blocks (transfer_t *t, const uint8_t *data, const uint8_t
     return PAK_ERR_WRITE;
 }
 
-pak_err_t pak_io_write (int port, const uint8_t *data, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message) {
+pak_err_t pak_io_write (int port, const uint8_t *const *pages, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message) {
     int blocks = banks * BANK_BLOCKS;
     int changed = 0;
     for (int i = 0; i < blocks; i++) {
-        changed += memcmp(data + (i * PAK_BLOCK_SIZE), current + (i * PAK_BLOCK_SIZE), PAK_BLOCK_SIZE) != 0;
+        changed += memcmp(get_block(pages, i), current + (i * PAK_BLOCK_SIZE), PAK_BLOCK_SIZE) != 0;
     }
 
     transfer_t t = start(port, changed * 2, progress, message);
@@ -233,16 +243,16 @@ pak_err_t pak_io_write (int port, const uint8_t *data, const uint8_t *current, i
         err = check_same_pak(&t, current);
     }
     if (err == PAK_OK && order == PAK_LABEL_FIRST) {
-        err = write_blocks(&t, data, current, 0, 1, NULL);
+        err = write_blocks(&t, pages, current, 0, 1, NULL);
     }
     if (err == PAK_OK) {
-        err = write_blocks(&t, data, current, 1, blocks, order == PAK_LABEL_FIRST ? data : current);
+        err = write_blocks(&t, pages, current, 1, blocks, order == PAK_LABEL_FIRST ? pages[0] : current);
     }
     if (err == PAK_OK && order == PAK_LABEL_LAST) {
-        err = write_blocks(&t, data, current, 0, 1, NULL);
+        err = write_blocks(&t, pages, current, 0, 1, NULL);
     }
     if (err == PAK_OK) {
-        err = check_same_pak(&t, data);
+        err = check_same_pak(&t, pages[0]);
         err = err == PAK_ERR_CHANGED ? PAK_ERR_WRITE : err;
     }
     return finish(&t, err);
