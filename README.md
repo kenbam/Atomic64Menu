@@ -61,7 +61,7 @@ Press `Z` to pick up the box or the cartridge and turn it with the stick. When y
 
 <p align="center"><img src="docs/images/disk-start.webp" width="640" alt="A Mario Artist disk goes into a 64DD under an N64."></p>
 
-**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. You add the emulators yourself. [Which ones](docs/18_emulators.md)
+**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The setup tool gets the ones for NES, SNES and Channel F, and you add the others yourself. [Which ones](docs/18_emulators.md)
 
 ## Change it
 
@@ -132,7 +132,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - Games load while their page is open
 - [Cheats](docs/13_datel_cheats.md), and [mods and translations](docs/14_rom_patches.md) from IPS patches. A tool for your PC turns other patches into these.
 - [64DD disks](docs/17_64dd.md), with the cartridge game or the other disks they need
-- [NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F](docs/18_emulators.md) games in emulators that you add
+- [NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F](docs/18_emulators.md) games in emulators
 - [Save type, CIC and TV type](docs/12_rom_configuration.md) are set for you, and you can change them for each game
 - [The reset button](docs/32_menu_settings.md#games-and-files) can start the last game again
 
@@ -190,7 +190,7 @@ You need a SummerCart64, an SD card, and your own games. An Expansion Pak is wor
 
 [Setting up a card](docs/10_getting_started_sd.md) has every step, macOS and Linux, and a way without Python.
 
-The menu comes without games, without emulators, and without the startup programs of the 64DD.
+The menu comes without games and without the startup programs of the 64DD. Emulators are a download of their own.
 
 ## What to know before
 

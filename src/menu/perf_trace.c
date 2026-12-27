@@ -23,6 +23,9 @@ void perf_trace_poll(void) {
     if (!ready) {
         debug_init_isviewer();
         ready = true;
+#ifdef RDP_CHECK
+        debugf("RDP_CHECK is on\n");
+#endif
     }
     if (now < next_ms) {
         return;

@@ -277,9 +277,6 @@ static void menu_init (boot_params_t *boot_params) {
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
     debugf("%s starts\n", MENU_NAME);
-#ifdef RDP_CHECK
-    debugf("RDP_CHECK is on\n");
-#endif
 }
 
 typedef const struct {
@@ -560,7 +557,14 @@ void menu_run (boot_params_t *boot_params) {
         menu_bgm_poll(menu);
         remote_end_step("music");
 
-        sound_poll();
+        // After a frame with much to do the next one comes first, as long as there is enough music.
+        static bool was_busy = false;
+        if (display != NULL) {
+            was_busy = TICKS_SINCE(frame_start) > TICKS_FROM_MS(8);
+        }
+        if (!was_busy || sound_is_low()) {
+            sound_poll();
+        }
         remote_end_step("sound");
 
         png_decoder_poll();

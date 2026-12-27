@@ -83,11 +83,28 @@ The boxes belong to the publishers of the games. The pictures are in a download 
 - [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64) for the Nintendo 64 and the 64DD, no license.
 - Scans from [Nintendo64EVER](http://www.nintendo64ever.com), the Wiiflow cover collection and the Internet Archive.
 
+## In the download with emulators
+
+They are in a download of their own, `emulators.zip`, that the setup tool offers. The menu starts them and has no code of them. `tools/emulators` gets the source at these commits and builds it, and `emulators-source.zip` next to the download has all of it. `credits.txt` in the download has the licenses.
+
+| Project | Version | License | For |
+| --- | --- | --- | --- |
+| [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
+| [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | `ed21d60a80291a3e1da4269152fcf931d2f442a9` | GPL-3.0-or-later | SNES |
+| [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | `3b9929445be3ac42cafafd81ff60532dee09b559` | MIT | Channel F |
+| [libpressf](https://github.com/celerizer/libpressf) by Keith Bourdon | `bb7b54c0c93931057e315455f08cd077fea3a60d` | MIT | In Press-F-Ultra |
+| [FastLZ](https://github.com/ariya/FastLZ) by Ariya Hidayat | `b1342dabcf5257ab303743c9332fe75e9147a011` | MIT | In Press-F-Ultra |
+| [Tuffy](http://tulrich.com/fonts/) by Thatcher Ulrich, Karoly Barta and Michael Evans | in Press-F-Ultra | public domain | The font of Press-F-Ultra |
+| [libdragon](https://github.com/DragonMinded/libdragon) | the same as for the menu | Unlicense | In all of them |
+| [bass](https://github.com/ARM9/bass) by byuu (Near), with changes by ARM9 | `1d8cb37f40e6c9ffad4a11b2eab68852092226ae` | GPL-3.0 | Only to build neon64v2 |
+
+`tools/emulators` also builds [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers at `80d9502bbb595072425d2b0acb4978ddd47ef9d2`, but it is not in the download. The program is GPL-3.0, and its Z80 by Juergen Buchmueller is only for non-commercial purposes. These two do not go together.
+
 ## What you add yourself
 
 The package has none of these.
 
-- **Emulators:** [neon64v2](https://github.com/hcs64/neon64v2) by hcs64 (ISC), [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon (GPL-3.0), [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT), [smsPlus64](https://github.com/fhoedemakers/smsplus64) by fhoedemakers (GPL-3.0) and [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by celerizer (MIT). See [which one is for what](./18_emulators.md).
+- **Emulators for the Game Boy and Sega consoles:** [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT, with parts of Nintendo's development kit in its builds) and [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers. See [where to get them](./18_emulators.md).
 - **Cheats:** the files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats), GPL-2.0.
 - **The IPL of the 64DD**, which belongs to Nintendo.
 

@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path[:0] = [os.path.join(HERE, name) for name in ('setup', 'covers', 'library', 'cheats', 'manuals')]
 
+import emulators as emulator_data                                                       # noqa: E402
 import games as game_data                                                               # noqa: E402
 import manuals as manual_data                                                           # noqa: E402
 import pictures as picture_data                                                         # noqa: E402
@@ -332,6 +333,45 @@ def write_playlists(card, roms, again):
             return
 
 
+def write_emulators(card, emulated, option):
+    """For the games of other consoles on the card, or all of them if they are wanted. The ones of the user stay."""
+    chosen = [name for name in emulator_data.DOWNLOAD['versions'] if name in emulated or option == 'yes']
+    if chosen and (option == 'no' or not option and card.state.get('emulators') is False):
+        without(card, 'emulators', option, 'emulators')
+        return
+    there = {}
+    for name in chosen + [emulator_data.CREDITS] * bool(chosen):
+        try:
+            there[name] = emulator_data.state(card, name)
+        except CardError as error:      # Nothing else needs the emulators
+            print(f'\n{error}')
+    paths = {name: f'{emulator_data.FOLDER}/{name}' for name in there}
+    new = [name for name in chosen if there.get(name) == 'older' or there.get(name) == 'missing' and (option or not card.was_deleted(paths[name]))]
+    if new:
+        size = megabytes(emulator_data.size())
+        if not wants(card, 'emulators', option, f'Emulators for the games of other consoles on the card, about {size}. Download them?'):
+            without(card, 'emulators', option, 'emulators')
+            return
+        if card.dry_run and not emulator_data.is_downloaded():
+            print(f'{emulator_data.ZIP} would be downloaded ({size}). It is not in the numbers below.')
+            return
+        try:
+            files = emulator_data.download(lambda done, size: show(f'Downloading emulators: {done * 100 // size}%'))
+        except DownloadError as error:
+            print(f'\n{error}\nThe setup goes on without it.')
+            return
+        finally:
+            end_line()
+        # First the page that says whose work they are
+        for name in [emulator_data.CREDITS] * (there.get(emulator_data.CREDITS) in ('missing', 'older')) + new:
+            card.write(paths[name], files[name], generated=True)
+    own = [name for name in chosen if there.get(name) == 'own']
+    if own and option:
+        print(f'{", ".join(own)} in {emulator_data.FOLDER} {"is" if len(own) == 1 else "are"} not from this tool and '
+              f'{"stays" if len(own) == 1 else "stay"}. For {"the one" if len(own) == 1 else "those"} of this tool, delete '
+              f'{"it" if len(own) == 1 else "them"} and add --emulators yes.')
+
+
 def write_cheats(card, roms, folder):
     """Cheats for exactly the version of each ROM. A cheat file that is there already stays."""
     if not os.path.isdir(folder):
@@ -512,6 +552,7 @@ def set_up(card, options):
         write_boxes(card, options.boxes)
     if playlists:
         write_playlists(card, library.roms, options.playlists == 'yes')
+    write_emulators(card, library.emulated, options.emulators)
     if options.cheats:
         write_cheats(card, library.roms, options.cheats)
 
@@ -549,6 +590,7 @@ def main():
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
     parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
+    parser.add_argument('--emulators', choices=('yes', 'no'), help='download emulators for games of other consoles, or leave them out')
     parser.add_argument('--cheats', metavar='FOLDER', help='add cheats from the folder Config/Cheats of Project64')
     parser.add_argument('--menu', metavar='FILE', help='the menu to copy, if it is not next to this tool')
     parser.add_argument('--dry-run', action='store_true', help='only show what it would do')

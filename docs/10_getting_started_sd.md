@@ -65,7 +65,7 @@ Copy everything in the folder `Without Python` to the card. You get the menu, th
 - **Many text files from an older setup:** files in `menu/metadata` win over the package. To make the package win and keep the files, run `python library/text_pack.py -o D:/menu/texts.pack --first`. To pack the files themselves, run `python library/text_pack.py D:/menu/metadata -o D:/menu/texts.pack`. The setup tool leaves such a pack alone. Delete it to get the texts of the package back.
 - **Cheats:** download the folder `Config/Cheats` of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats) and add `--cheats FOLDER`. You get the cheats that were made for your version of each game. Not all of them were tried. Games that already have a cheat file keep it. Cheats need an Expansion Pak, see [Cheats](./13_datel_cheats.md).
 - **Prepare a folder first:** `--folder` sets up a folder on your computer that you copy to a card later.
-- **Games of other consoles** need an emulator on the card, see [which ones](./18_emulators.md).
+- **Games of other consoles** need an emulator on the card. The tool offers the ones for NES, SNES and Channel F when it finds such games. The others you add yourself, see [which ones](./18_emulators.md).
 - **64DD disks** need the IPL file of the drive, see [64DD](./17_64dd.md).
 - **Saves:** where they are and how to bring your old ones, see [Saves](./23_saves.md).
 
@@ -100,7 +100,7 @@ SD:\
     ├── my-texts\           your own texts
     ├── library.idx         the list for Discover and the search
     ├── covers.pack         small covers for the grid
-    ├── emulators\          you add these
+    ├── emulators\          from the tool, or yours
     └── 64ddipl\            you add these
 ```
 
