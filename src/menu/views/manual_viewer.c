@@ -28,6 +28,7 @@
 #define TURN_MS             (120)       // While the direction is held
 #define HINTS_MS            (3000)
 #define NUMBER_MS           (1200)
+#define LEAVING_MS          (500)
 #define LOADER_AFTER_MS     (300)       // Without a new part of the page
 #define HINTS_Y             (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
 #define QUARTER             (MANUAL_BLOCK / 2)
@@ -67,6 +68,8 @@ static uint64_t hints_until_ms;     // They cover a part of the page
 static uint64_t number_until_ms;
 static uint64_t turned_ms;
 static uint64_t part_shown_ms;
+static bool is_leaving;
+static uint64_t leaving_ms;
 
 static int get_page_count (int sheet) {
     const manual_picture_t *picture = manual_file_get(sheet, manual_file_is_old() ? MANUAL_SHEET : MANUAL_PAGE_RIGHT);
@@ -246,7 +249,8 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
         manual_pages_set(path_get(menu->manual.path), place.sheet);
-        menu->next_mode = menu->manual.return_mode;
+        is_leaving = true;
+        leaving_ms = get_ticks_ms();
     } else if (menu->actions.settings) {
         if (get_ticks_ms() < hints_until_ms) {
             hints_until_ms = 0;
@@ -408,7 +412,7 @@ static void update (menu_t *menu) {
 }
 
 void view_manual_viewer_poll (menu_t *menu) {
-    if (menu->mode == MENU_MODE_MANUAL_VIEWER && menu->next_mode == MENU_MODE_MANUAL_VIEWER) {
+    if (menu->mode == MENU_MODE_MANUAL_VIEWER && menu->next_mode == MENU_MODE_MANUAL_VIEWER && !is_leaving) {
         cache_state = manual_cache_poll();
     }
 }
@@ -567,6 +571,20 @@ static void draw_page (void) {
     }
 }
 
+/** The page number alone, for a moment after turning. In a look also next to the controls. */
+static void draw_number (const char *side) {
+    char text[32];
+    if (at_end) {
+        snprintf(text, sizeof(text), "The last page");
+    } else {
+        snprintf(text, sizeof(text), "%d of %d%s%s", place.sheet + 1, manual_file_count(), side ? ", " : "", side ? side : "");
+    }
+    int width = (strlen(text) * 9) + 16;
+    int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
+    canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
+    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x, y + 17, width - 8, text, NULL);
+}
+
 static void draw_hints (void) {
     static const char *const sides[] = { "left", "right" };
     bool two = place.zoom != ZOOM_SHEET && get_page_count(place.sheet) == 2;
@@ -574,7 +592,7 @@ static void draw_hints (void) {
     const char *back = place.zoom == ZOOM_SHEET ? "Close" : "Whole page";
     if (look_is_active()) {
         look_draw_no_background();
-        look_draw_position(place.sheet, manual_file_count());
+        draw_number(two ? sides[place.page] : NULL);
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "B: %s", back);
     } else {
         ui_components_actions_bar_text_draw(
@@ -592,20 +610,6 @@ static void draw_hints (void) {
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", actions[place.zoom]);
 }
 
-/** Just the page number, for a moment after turning. */
-static void draw_number (void) {
-    char text[32];
-    if (at_end) {
-        snprintf(text, sizeof(text), "The last page");
-    } else {
-        snprintf(text, sizeof(text), "%d of %d", place.sheet + 1, manual_file_count());
-    }
-    int width = (strlen(text) * 9) + 16;
-    int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
-    canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, x, y + 17, width, text, NULL);
-}
-
 static void draw (menu_t *menu, surface_t *display) {
     canvas_begin(display);
     canvas_fill(0, 0, display->width, display->height, RGBA32(0x00, 0x00, 0x00, 0xFF));
@@ -615,14 +619,14 @@ static void draw (menu_t *menu, surface_t *display) {
     }
     if (unreadable) {
         ui_components_messagebox_draw("This page can't be read.\n\nA: Try again   ◀ ▶: Other pages   B: Back");
-    } else if (!is_shown && get_ticks_ms() - MAX(turned_ms, part_shown_ms) > LOADER_AFTER_MS) {
+    } else if (!is_shown && !is_leaving && get_ticks_ms() - MAX(turned_ms, part_shown_ms) > LOADER_AFTER_MS) {
         ui_components_loader_draw(0.0f, "Loading...");
     }
 
     if (get_ticks_ms() < hints_until_ms) {
         draw_hints();
     } else if (get_ticks_ms() < number_until_ms) {
-        draw_number();
+        draw_number(NULL);
     }
     canvas_show();
 }
@@ -646,7 +650,7 @@ void view_manual_viewer_init (menu_t *menu) {
     memset(&shown, 0, sizeof(shown));
     memset(&coming, 0, sizeof(coming));
     is_shown = false;
-    unreadable = false;
+    unreadable = is_leaving = false;
     cache_state = MANUAL_CACHE_OK;
     at_end = false;
     number_until_ms = 0;
@@ -668,8 +672,15 @@ void view_manual_viewer_init (menu_t *menu) {
 }
 
 void view_manual_viewer_display (menu_t *menu, surface_t *display) {
-    process(menu);
-    if (menu->next_mode == MENU_MODE_MANUAL_VIEWER) {
+    if (!is_leaving) {
+        process(menu);
+    }
+    if (is_leaving) {
+        // The last picture stays until the page of the game is there again.
+        if (menu->manual.return_mode != MENU_MODE_LOAD_ROM || view_load_rom_restore(menu) || get_ticks_ms() - leaving_ms > LEAVING_MS) {
+            menu->next_mode = menu->manual.return_mode;
+        }
+    } else {
         update(menu);
     }
     draw(menu, display);

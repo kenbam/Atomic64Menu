@@ -49,6 +49,26 @@ static mp3player_err_t check (size_t size) {
     return wav64_file_check("song.wav64");
 }
 
+/** The codes 1, 01, 001 and so on, and one with only zeros that has this many bits */
+static void put_zeros (int offset, int bits) {
+    memset(&file[offset], 0xFF, 8);
+    memset(&file[offset + 8], 0, 16);
+    for (int i = 0; i <= bits; i++) {
+        int length = i < bits ? i + 1 : bits;
+        file[offset + (i / 2)] &= i % 2 ? 0xF0 | length : (length << 4) | 0x0F;
+        file[offset + 8 + i] = i < bits;
+    }
+}
+
+static mp3player_err_t check_zeros (int first, int second, int others) {
+    reset();
+    file[32 + 3] = 1;
+    put_zeros(52, first);
+    put_zeros(76, second);
+    put_zeros(100, others);
+    return check(sizeof(file));
+}
+
 static bool is_refused_with (int offset, uint8_t value) {
     reset();
     file[offset] = value;
@@ -137,6 +157,14 @@ int main (void) {
     CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
     file[76] = 0x9F;
     CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+
+    // After an error only zeros are read, and libdragon only makes room for so many bits.
+    CHECK(check_zeros(1, 1, 1) == MP3PLAYER_OK);
+    CHECK(check_zeros(8, 8, 7) == MP3PLAYER_OK);
+    CHECK(check_zeros(8, 2, 8) == MP3PLAYER_OK);
+    CHECK(check_zeros(8, 3, 8) == MP3PLAYER_ERR_INVALID_FILE);
+    CHECK(check_zeros(3, 8, 8) == MP3PLAYER_ERR_INVALID_FILE);
+    CHECK(check_zeros(8, 8, 8) == MP3PLAYER_ERR_INVALID_FILE);
 
     // Not compressed: 640 samples of 2 bytes in stereo
     reset();

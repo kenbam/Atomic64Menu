@@ -15,6 +15,8 @@
 
 #define FONT_UNPACKED_MAX   (4)     // Times the size of the file
 #define MEMORY_FOR_MENU     (512 * 1024)
+#define FONT_MAX_4MB        (64 * 1024)     // As much as its own font. The menu needs nearly everything else.
+#define TEXTURES_MAX_4MB    (24)            // Each needs a block, too. A font of this size normally has up to 17.
 
 typedef struct {
     color_t style[7];
@@ -256,7 +258,8 @@ static rdpq_font_t *load_own_font (const char *path, font_file_result_t *result)
     if (*result != FONT_FILE_OK) {
         return NULL;
     }
-    if (!memory_is_free(MEMORY_FOR_MENU)) {
+    bool is_small = size <= FONT_MAX_4MB && ((const font_start_t *)data)->num_atlases <= TEXTURES_MAX_4MB;
+    if (is_memory_expanded() ? !memory_is_free(MEMORY_FOR_MENU) : !is_small) {
         free(data);
         *result = FONT_FILE_NO_MEMORY;
         return NULL;
@@ -567,9 +570,9 @@ float fonts_get_width (const char *text) {
 
 const char *fonts_init (const char *custom_font_path) {
     switch (load_default_font(custom_font_path)) {
-        case FONT_FILE_UNREADABLE: return "Your font menu/custom.font64 can't be read.\n\nThe menu uses its own. Copy the font to the SD card again.";
-        case FONT_FILE_BAD: return "Your font menu/custom.font64 can't be used.\n\nIt may be damaged, or made with another version of mkfont. The menu uses its own.";
-        case FONT_FILE_NO_MEMORY: return "There is not enough memory for your font menu/custom.font64.\n\nThe menu uses its own.";
+        case FONT_FILE_UNREADABLE: return "Your font menu/custom.font64\ncan't be read.\n\nCopy it to the SD card again.\n\nThe menu uses its own.";
+        case FONT_FILE_BAD: return "Your font menu/custom.font64\ncan't be used.\n\nIt may be damaged, or made with\nanother version of mkfont.\n\nThe menu uses its own.";
+        case FONT_FILE_NO_MEMORY: return "There is not enough memory for your\nfont menu/custom.font64.\n\nThe menu uses its own.";
         default: return NULL;
     }
 }

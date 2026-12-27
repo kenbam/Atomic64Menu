@@ -293,6 +293,7 @@ static void draw_wrapped (const char *text, int style, int x, int y, int width, 
     if (text && text[0]) {
         char *escaped = ui_components_text_escape(text);
         text = escaped ? escaped : text;
+        rdpq_set_mode_standard();       // See render() in canvas.c
         rdpq_text_printn(&(rdpq_textparms_t) {
             .style_id = style, .width = width, .height = height, .align = align, .valign = valign, .wrap = wrap,
         }, FNT_DEFAULT, x, y, text, strlen(text));

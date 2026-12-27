@@ -12,6 +12,7 @@
 #include "utils/utils.h"
 
 #define BAND_BYTES          (64 * 1024)                         // The music waits for a read, so a larger one drops frames
+#define BAND_BYTES_SMALLER  (32 * 1024)
 #define BAND_BYTES_4MB      (MANUAL_STRIP_BYTES_MAX)
 #define BAND_BYTES_OLD      (16 * 1024)                         // The same for an older manual, one strip of a wide page
 #define BUFFERS_MAX         (MANUAL_BANDS_MAX)
@@ -37,7 +38,7 @@ typedef struct {
 
 static buffer_t buffers[BUFFERS_MAX];
 static int buffer_count;
-static bool small_bands;        // There was no memory for larger ones
+static int smaller;             // How often there was no memory for larger bands
 static int reading = -1;        // The buffer that is being filled
 
 static struct {
@@ -52,10 +53,10 @@ static band_t failed;
 static int failures;
 
 static int band_bytes (void) {
-    if (small_bands) {
-        return manual_file_is_old() ? BAND_BYTES_OLD : BAND_BYTES_4MB;
+    if (!is_memory_expanded()) {
+        return BAND_BYTES_4MB;
     }
-    return is_memory_expanded() ? BAND_BYTES : BAND_BYTES_4MB;
+    return smaller == 0 ? BAND_BYTES : smaller == 1 ? BAND_BYTES_SMALLER : manual_file_is_old() ? BAND_BYTES_OLD : BAND_BYTES_4MB;
 }
 
 static bool is_same (const band_t *a, const band_t *b) {
@@ -106,16 +107,16 @@ static void free_buffers (void) {
 
 void manual_cache_clear (void) {
     free_buffers();
-    small_bands = false;
+    smaller = 0;
 }
 
 /** After a while the free memory is in many pieces. Smaller bands fit in more of them. */
-static bool use_small_bands (void) {
-    if (!is_memory_expanded() || small_bands) {
+static bool use_smaller_bands (void) {
+    if (!is_memory_expanded() || smaller == 2) {
         return false;
     }
     free_buffers();
-    small_bands = true;
+    smaller++;
     return true;
 }
 
@@ -207,7 +208,13 @@ static int find_least_wanted (int want) {
 
 static int get_buffer (int want) {
     bool needed = wants[want].want == MANUAL_NEEDED;
-    int buffer = add_buffer(false);
+    int buffer = 0;
+    while (buffer < buffer_count && buffers[buffer].key.sheet >= 0) {
+        buffer++;
+    }
+    if (buffer == buffer_count) {
+        buffer = add_buffer(false);
+    }
     if (buffer < 0) {
         buffer = find_least_wanted(want);
     }
@@ -220,6 +227,20 @@ static int get_buffer (int want) {
         rspq_wait();
     }
     return buffer;
+}
+
+/** Get the memory for all of the first page before its first read, or it is read again in smaller bands. Returns false after a change to those. */
+static bool reserve_page (void) {
+    int needed = 0;
+    for (int i = 0; i < want_count; i++) {
+        needed += wants[i].want == MANUAL_NEEDED;
+    }
+    while (buffer_count < needed) {
+        if (add_buffer(true) < 0 && !look_make_room()) {
+            return !use_smaller_bands();
+        }
+    }
+    return true;
 }
 
 static bool start_reading (int buffer) {
@@ -238,6 +259,9 @@ static bool start_reading (int buffer) {
 
 manual_cache_state_t manual_cache_poll (void) {
     finish_reading();
+    if (buffer_count == 0 && !reserve_page()) {
+        return MANUAL_CACHE_OK;     // The next frame asks for the smaller bands
+    }
     for (int i = 0; i < want_count && reading < 0; i++) {
         bool needed = wants[i].want == MANUAL_NEEDED;
         if (wants[i].want == MANUAL_KEEP || find_buffer(&wants[i].key) >= 0) {
@@ -247,8 +271,8 @@ manual_cache_state_t manual_cache_poll (void) {
             return needed ? MANUAL_CACHE_UNREADABLE : MANUAL_CACHE_OK;
         }
         int buffer = get_buffer(i);
-        if (buffer < 0 && needed && use_small_bands()) {
-            return MANUAL_CACHE_OK;     // The next frame asks for them
+        if (buffer < 0 && needed && use_smaller_bands()) {
+            return MANUAL_CACHE_OK;
         }
         if (buffer < 0) {
             return needed ? MANUAL_CACHE_NO_MEMORY : MANUAL_CACHE_OK;

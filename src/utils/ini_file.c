@@ -107,11 +107,13 @@ static FILE *open_with_size (const char *path, long *size) {
 
 mini_t *ini_load (const char *path) {
     long size = -1;
-    if (file_get_state(path, NULL) == FILE_ERROR) {
+    file_state_t state = file_get_state(path, NULL);
+    if (state == FILE_ERROR) {
         // In a damaged folder, fopen would stop the console.
         return NULL;
     }
-    FILE *f = open_with_size(path, &size);
+    // Each search in a folder with many games takes some ms.
+    FILE *f = state == FILE_FOUND ? open_with_size(path, &size) : NULL;
     if (!f || size == 0) {
         bool empty = f;
         if (f) {

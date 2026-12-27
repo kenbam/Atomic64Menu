@@ -631,6 +631,7 @@ static void draw_text(bool can_open) {
     // It opens from the middle.
     int half = (DISPLAY_WIDTH / 2) * shown;
     rdpq_set_scissor((DISPLAY_WIDTH / 2) - half, 0, (DISPLAY_WIDTH / 2) + half, DISPLAY_HEIGHT);
+    rdpq_set_mode_standard();       // See render() in canvas.c
     rdpq_paragraph_render(game.question && !is_answered() ? game.question : game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
     rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     if (can_open && button && shown == 1.0f) {

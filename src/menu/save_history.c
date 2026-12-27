@@ -73,10 +73,9 @@ static void play_music (void) {
     }
 }
 
-
 void save_history_use_folder (const char *path) {
-    size_t length = snprintf(directory, sizeof(directory), "%s", path);
-    assert(length < sizeof(directory));
+    assert(strlen(path) < sizeof(directory));
+    snprintf(directory, sizeof(directory), "%s", path);
 }
 
 bool save_history_set_path (game_save_t *save, const char *path) {
