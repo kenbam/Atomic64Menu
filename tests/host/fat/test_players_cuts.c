@@ -31,7 +31,11 @@ bool sector_cache_make_directory (const char *path) {
 #include "menu/bookkeeping.c"
 #undef load_failed
 #undef retry
+static time_t now_s;
+#define time(x)         (now_s)
 #include "menu/playtime.c"
+#include "menu/playtime_months.c"
+#undef time
 #include "menu/player_start.c"
 #include "menu/save_path.c"
 #define write_copy      write_save_copy
@@ -47,7 +51,8 @@ flashcart_err_t flashcart_get_setting_u32 (uint32_t id, uint32_t *value) { *valu
 flashcart_err_t flashcart_set_setting_u32 (uint32_t id, uint32_t value) { tracker[id] = value; return FLASHCART_OK; }
 bool flashcart_save_is_open (void) { return save_open; }
 reset_type_t sys_reset_type (void) { return reset; }
-uint64_t get_ticks_us (void) { return 0; }
+static uint64_t ticks = 1;
+uint64_t get_ticks_us (void) { return ticks += 2000; }
 static char history_folder[128], pak_folder[128];
 void save_history_use_folder (const char *path) { snprintf(history_folder, sizeof(history_folder), "%s", path); }
 void virtual_pak_use_folder (const char *path) { snprintf(pak_folder, sizeof(pak_folder), "%s", path); }
@@ -385,6 +390,183 @@ static void test_time (void) {
     CHECK(players_set_asks(true));
 }
 
+/* The time per month */
+
+typedef struct { uint32_t starts; uint64_t seconds; } played_t;
+static played_t played[2][2];       // Player, game
+
+static const char *const games[] = { GAME, OTHER_GAME };
+static bool may_be_damaged;         // The folder, see below
+static int damaged_folders;
+
+static void turn_off (void) {
+    power = false;
+    playtime_free(&menu.playtime);
+}
+
+static void turn_on_menu (void) {
+    turn_off();
+    turn_on();
+    menu.current_time = now_s;
+    start_menu();
+}
+
+static void poll (int count) {
+    playtime_poll(&menu.playtime, false);
+    ticks += 2 * MONTHS_WAIT_US;
+    for (int i = 0; i < count; i++) {
+        playtime_poll(&menu.playtime, false);
+    }
+}
+
+/** The menu is there again after a game. */
+static void play (int player, int game, uint32_t seconds) {
+    menu.current_time = now_s;
+    playtime_start_session(&menu.playtime, games[game], now_s);
+    tracker[3] = seconds;
+    now_s += seconds + 10;
+    played[player][game].starts++;
+    played[player][game].seconds += seconds;
+    turn_off();
+    turn_on();
+    menu.current_time = now_s;
+}
+
+/** Everything that was played is there once, and with the right player. */
+static void check_months (void) {
+    for (int turn = 0; turn < 4; turn++) {
+        int player = turn & 1;
+        CHECK(player_choose(&menu, player) == NULL);
+        poll(300);
+        CHECK(!months_are_due && job.next == IDLE);
+        bool is_damaged = safe_file_check(months_path, NULL, NULL) == FILE_ERROR;
+        played_t found[2] = { 0 };
+        if (is_damaged) {
+            // A cut or an error can leave half an entry on exFAT, if the folder just grew by a cluster of one sector. The sessions wait in playtime.ini.
+            CHECK(may_be_damaged);
+            damaged_folders++;
+            for (int game = 0; game < 2; game++) {
+                const playtime_entry_t *entry = playtime_get(&menu.playtime, games[game]);
+                CHECK((entry ? entry->total_seconds : 0) == played[player][game].seconds);
+            }
+            continue;
+        }
+        FILE *f = fopen(months_path, "rb");
+        CHECK(f);
+        char line[256];
+        for (int i = 0; fgets(line, sizeof(line), f); i++) {
+            char month[8], id[40];
+            uint32_t starts;
+            uint64_t seconds;
+            if (i == 0) {
+                CHECK(strncmp(line, COUNTED, strlen(COUNTED)) == 0);
+                continue;
+            }
+            CHECK(sscanf(line, "%7s %" SCNu32 " %" SCNu64 " ID %39[^\n]", month, &starts, &seconds, id) == 4);
+            int game = strcmp(id, "Other game.z64") == 0;
+            CHECK(game || strcmp(id, "A game.z64") == 0);
+            found[game].starts += starts;
+            found[game].seconds += seconds;
+        }
+        fclose(f);
+        for (int game = 0; game < 2; game++) {
+            const playtime_entry_t *entry = playtime_get(&menu.playtime, games[game]);
+            uint64_t total = entry ? entry->total_seconds : 0;
+            if (total != played[player][game].seconds || found[game].seconds != total || found[game].starts != played[player][game].starts) {
+                fprintf(stderr, "player %d, game %d: %u starts, %lu s. The list has %lu s, the months %u starts, %lu s.\n", player, game,
+                    played[player][game].starts, played[player][game].seconds, total, found[game].starts, found[game].seconds);
+            }
+            CHECK(total == played[player][game].seconds && found[game].seconds == total && found[game].starts == played[player][game].starts);
+        }
+    }
+}
+
+/** The player changes after `polls` frames with the file of the months, while the card fails at `step`. Returns false if it was too late to matter. */
+static bool change_while_writing (int polls, int fault, int step, bool from_start) {
+    played_t before[2][2];
+    uint32_t old_tracker[4];
+    time_t old_now = now_s;
+    memcpy(before, played, sizeof(played));
+    memcpy(old_tracker, tracker, sizeof(tracker));
+    snprintf(situation, sizeof(situation), "months, %d polls, fault %d, step %d%s", polls, fault, step, from_start ? ", from the start" : "");
+
+    turn_on();
+    if (from_start) {
+        set_fault(fault, step);
+    }
+    menu.current_time = now_s;
+    start_menu();
+    poll(polls);
+    if (!from_start && step >= 0) {
+        set_fault(fault, step);
+    }
+    bool ok = player_choose(&menu, 1) == NULL;
+    may_be_damaged = step >= 0 && fs.fs_type == FS_EXFAT && fs.csize == 1;
+    bool happened = step >= 0 && (!power || (fault == FAILED_READ ? reads : writes) > step);
+    faults_tried++;
+    CHECK(ok || happened);
+    if (ok && power && !playtime_is_unreadable()) {
+        CHECK(players_current() == 1);
+        writes_until_cut = fail_write = fail_read = -1;
+        poll(polls);
+        play(1, 0, 70);         // The same game, so the flashcart forgets the one before
+        start_menu();
+        CHECK(menu.after_game_seconds == 70);
+    } else {
+        turn_on_menu();
+    }
+    check_months();
+    may_be_damaged = false;
+
+    restore_card();
+    memcpy(played, before, sizeof(played));
+    memcpy(tracker, old_tracker, sizeof(tracker));
+    now_s = old_now;
+    turn_off();
+    return happened;
+}
+
+static void test_months (void) {
+    now_s = NOW;
+    memset(played, 0, sizeof(played));
+    memset(tracker, 0, sizeof(tracker));
+    reset = RESET_WARM;
+    turn_on_menu();
+    CHECK(players_add("Alice", "Tom") && player_choose(&menu, 0) == NULL);
+    for (int with_file = 0; with_file < 2; with_file++) {
+        snprintf(situation, sizeof(situation), "months, %s", with_file ? "another session" : "the first file");
+        play(0, 0, 100);
+        start_menu();
+        play(0, 1, 30);
+        start_menu();
+        play(0, 0, 200);        // The flashcart still has this one
+        remember_card();
+        for (int polls = 0; polls < 12; polls++) {
+            change_while_writing(polls, CUT, -1, false);
+            for (int fault = 0; fault < FAULTS; fault++) {
+                for (int step = 0; change_while_writing(polls, fault, step, false); step++) {}
+            }
+        }
+        for (int fault = 0; fault < FAULTS; fault++) {
+            for (int step = 0; change_while_writing(6, fault, step, true); step++) {}
+        }
+        turn_on();
+        start_menu();
+        check_months();
+        CHECK(player_choose(&menu, 0) == NULL);
+    }
+
+    // The list of players was lost while the second one played. The first one doesn't get the time.
+    snprintf(situation, sizeof(situation), "months, no list");
+    CHECK(player_choose(&menu, 1) == NULL);
+    play(1, 1, 40);
+    break_list("sd:/menu/players/list of players.ini");
+    start_menu();
+    CHECK(players_current() == 0);
+    poll(100);
+    check_months();
+}
+
 /** A save for another player, with each step failing. It is there completely or not at all, and never over another one. */
 static void test_save_copy (size_t size) {
     turn_on();
@@ -510,7 +692,11 @@ int main (void) {
         test_time();
         test_save_copy(512);
         test_save_copy(32 * 1024);
+
+        prepare(cards[i].format, cards[i].cluster);
+        test_months();
     }
+    printf("%d damaged folders\n", damaged_folders);
     printf("%d faults\n", faults_tried);
     return 0;
 }
