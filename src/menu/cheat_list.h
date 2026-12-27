@@ -93,8 +93,10 @@ void cheat_list_sort (cheat_list_t *list);
  * @brief Turn on the cheats that were on when the game was started last.
  *
  * A cheat with a new name is found by its codes, if it is the only one with them.
+ *
+ * @return false if it can't be read or there is no memory. The marks in the list are not the choice then, so don't save them.
  */
-void cheat_list_load_choice (cheat_list_t *list, const char *ini_path);
+bool cheat_list_load_choice (cheat_list_t *list, const char *ini_path);
 
 /**
  * @brief Remember which cheats are on in the INI file of the game.

@@ -717,11 +717,14 @@ cheat_list_t *cheat_list_load (const char *path, const char game_code[4], bool *
     return list;
 }
 
-void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
+bool cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     static bool save_failed;    // Then don't try again on every load
     choice_t choice;
-    if (!choice_open(&choice, ini_path) || !choice.ini) {
-        return;
+    if (!choice_open(&choice, ini_path)) {
+        return false;
+    }
+    if (!choice.ini) {
+        return true;
     }
     for (int i = 0; i < list->count; i++) {
         chosen_t *codes = find_chosen(choice.codes, choice.code_count, list->cheats[i].codes_id);
@@ -751,6 +754,7 @@ void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
     }
     turn_off_what_does_not_fit(list);
     choice_free(&choice);
+    return true;
 }
 
 /** mini_delete_group() leaves a dangling pointer when it deletes the last group. */

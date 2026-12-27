@@ -401,22 +401,26 @@ static void load_mods (menu_t *menu) {
 
 static void load_cheats (menu_t *menu) {
     path_t *path = path_clone(menu->load.rom_path);
+    path_t *ini_path = path_clone(menu->load.rom_path);
     path_ext_replace(path, "datel.txt");
+    path_ext_replace(ini_path, "ini");
     bool has_failed;
     do {
         cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code, &has_failed);
+        if (cheats && !cheat_list_load_choice(cheats, path_get(ini_path))) {
+            cheat_list_free(cheats);
+            cheats = NULL;
+            has_failed = true;
+        }
     } while (has_failed && look_make_room());
     if (has_failed) {
         notice = "The cheats can't be loaded.";
     }
     if (cheats) {
-        path_free(path);
-        path = path_clone(menu->load.rom_path);
-        path_ext_replace(path, "ini");
-        cheat_list_load_choice(cheats, path_get(path));
         cheat_list_sort(cheats);
     }
     path_free(path);
+    path_free(ini_path);
     cheats_changed = false;
 }
 

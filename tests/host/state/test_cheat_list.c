@@ -188,6 +188,9 @@ static void test_failures (void) {
     // The game would start with other cheats than the chosen ones.
     CHECK(mkdir("folder.ini", 0755) == 0);
     CHECK(!load_in_steps("a.txt", "folder.ini", &has_failed) && has_failed);
+    cheat_list_t *marks = cheat_list_load("a.txt", "NSME", &has_failed);
+    CHECK(marks && !cheat_list_load_choice(marks, "folder.ini") && cheat_list_load_choice(marks, "missing.ini"));
+    cheat_list_free(marks);
 
     // A name of a megabyte
     file = fopen("name.txt", "w");
