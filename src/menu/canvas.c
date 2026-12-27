@@ -519,7 +519,7 @@ static void draw_label (const void *arg, const area_t *part) {
     batch_text(it->paragraph, it->x, it->y, &it->clip, part);
 }
 
-static void run (const command_t *command, const area_t *area, const area_t *part) {
+static void run_command (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
         if (command->draw == draw_line) {
@@ -647,7 +647,7 @@ static void draw_background (const area_t *part, int background_count, int last)
         const area_t *area = &areas[i];
         int plain = find_plain_fill(area, background_count);
         if (plain >= 0) {
-            run(&commands[plain], area, area);
+            run_command(&commands[plain], area, area);
         } else {
             draw_batch();
             copy_part(&background, area);
@@ -662,7 +662,7 @@ static void draw_damage (const damage_t *damage, int first, int last) {
             draw_background(part, first, last);
         }
         for (int j = first; j < last; j++) {
-            run(&commands[j], &drawn[j].area, part);
+            run_command(&commands[j], &drawn[j].area, part);
         }
         draw_batch();
     }
@@ -689,7 +689,7 @@ static void add_segment (int place, int first, int last) {
     rspq_block_begin();
     int next = first;
     do {
-        run(&commands[next], &drawn[next].area, &all);
+        run_command(&commands[next], &drawn[next].area, &all);
     } while (++next < last && has_block_memory());
     draw_batch();
     memmove(&segments[place + 1], &segments[place], (segment_count - place) * sizeof(segments[0]));
@@ -748,7 +748,7 @@ static void draw_whole (void) {
             }
             i = segments[segment++].last - 1;
         } else {
-            run(&commands[i], &drawn[i].area, &all);
+            run_command(&commands[i], &drawn[i].area, &all);
         }
     }
     draw_batch();
@@ -851,7 +851,7 @@ static void check (void) {
     area_t all = screen();
     rdpq_attach(&expected, NULL);
     for (int i = 0; i < count; i++) {
-        run(&commands[i], &drawn[i].area, &all);
+        run_command(&commands[i], &drawn[i].area, &all);
     }
     draw_batch();
     reset_scissor();
@@ -1115,7 +1115,7 @@ static void stop_noting (void) {
     area_t all = screen();
     rdpq_attach(target, NULL);
     for (int i = 0; i < count; i++) {
-        run(&commands[i], &drawn[i].area, &all);
+        run_command(&commands[i], &drawn[i].area, &all);
     }
     draw_batch();
     reset();
@@ -1123,7 +1123,7 @@ static void stop_noting (void) {
 }
 
 /** Room for a command, NULL if nothing of it is visible. */
-static void *add (canvas_draw_t *draw, area_t *area, size_t size) {
+static void *add_command (canvas_draw_t *draw, area_t *area, size_t size) {
     area_t all = screen();
     if (!area_intersect(area, &all) || (has_clip && !area_intersect(area, &clip))) {
         return NULL;
@@ -1147,10 +1147,10 @@ static void *add (canvas_draw_t *draw, area_t *area, size_t size) {
     return room;
 }
 
-static void finish (uint32_t hash) {
+static void finish_command (uint32_t hash) {
     command_t *command = &commands[count];
     if (picture.surface) {
-        run(command, &drawn[count].area, &drawn[count].area);
+        run_command(command, &drawn[count].area, &drawn[count].area);
         if (command->paragraph) {
             rdpq_paragraph_free(command->paragraph);
         }
@@ -1165,7 +1165,7 @@ static void finish (uint32_t hash) {
         forget_buffer(rdpq_get_attached()->buffer);
     }
     rdpq_mode_push();
-        run(command, &drawn[count].area, &drawn[count].area);
+        run_command(command, &drawn[count].area, &drawn[count].area);
         draw_batch();
     rdpq_mode_pop();
     reset_scissor();
@@ -1174,10 +1174,10 @@ static void finish (uint32_t hash) {
 }
 
 void canvas_custom (area_t area, canvas_draw_t *draw, const void *bytes, size_t size) {
-    void *room = add(draw, &area, size);
+    void *room = add_command(draw, &area, size);
     if (room) {
         memcpy(room, bytes, size);
-        finish(0);
+        finish_command(0);
     }
 }
 
@@ -1233,7 +1233,7 @@ void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparm
         y = (int)y;
     }
     area_t area = { x, y, ceilf(x + width), ceilf(y + height) };
-    image_t *it = add(draw_image, &area, sizeof(image_t));
+    image_t *it = add_command(draw_image, &area, sizeof(image_t));
     if (it) {
         memset(it, 0, sizeof(*it));
         it->image = *image;
@@ -1243,7 +1243,7 @@ void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparm
         if (parms) {
             it->parms = *parms;
         }
-        finish(hash_pixels(image));
+        finish_command(hash_pixels(image));
     }
 }
 
@@ -1253,13 +1253,13 @@ void canvas_image_part (const surface_t *image, area_t area, int s, int t) {
     area.x1 = area.x1 - area.x0 > image->width - s ? area.x0 + image->width - s : area.x1;
     area.y1 = area.y1 - area.y0 > image->height - t ? area.y0 + image->height - t : area.y1;
     int x = area.x0 - s, y = area.y0 - t;
-    image_t *it = add(draw_image, &area, sizeof(image_t));
+    image_t *it = add_command(draw_image, &area, sizeof(image_t));
     if (it) {
         memset(it, 0, sizeof(*it));
         it->image = *image;
         it->x = x;
         it->y = y;
-        finish(hash_pixels(image));
+        finish_command(hash_pixels(image));
     }
 }
 
@@ -1294,13 +1294,13 @@ static void draw_see_through (const void *arg, const area_t *part) {
 
 void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash, bool see_through) {
     area_t area = { x, y, x + surface->width, y + surface->height };
-    image_t *it = add(see_through ? draw_see_through : draw_image, &area, sizeof(image_t));
+    image_t *it = add_command(see_through ? draw_see_through : draw_image, &area, sizeof(image_t));
     if (it) {
         memset(it, 0, sizeof(*it));
         it->image = *surface;
         it->x = x;
         it->y = y;
-        finish(hash);
+        finish_command(hash);
     }
 }
 
@@ -1341,7 +1341,7 @@ void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *t
         return;
     }
     area_t area = { x - TEXT_MARGIN, y - TEXT_MARGIN, x + parms->width + TEXT_MARGIN, y + parms->height + TEXT_MARGIN };
-    text_t *it = add(draw_text, &area, sizeof(text_t) + length + 1);
+    text_t *it = add_command(draw_text, &area, sizeof(text_t) + length + 1);
     if (it) {
         it->parms = *parms;
         it->parms.disable_aa_fix = true;    // See canvas_paragraph
@@ -1351,7 +1351,7 @@ void canvas_text (const rdpq_textparms_t *parms, float x, float y, const char *t
         memcpy(it->text, text, length);
         it->text[length] = '\0';
         set_page_styles(it);
-        finish(0);
+        finish_command(0);
     }
 }
 
@@ -1359,7 +1359,7 @@ void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int
     size_t length = strlen(text);
     size_t note_length = note ? strlen(note) : 0;
     area_t area = { x - TEXT_MARGIN, y - TEXT_MARGIN, x + width + TEXT_MARGIN, y + fonts_get_line_height() + TEXT_MARGIN };
-    line_t *it = length + note_length > 0 ? add(draw_line, &area, sizeof(line_t) + length + note_length + 2) : NULL;
+    line_t *it = length + note_length > 0 ? add_command(draw_line, &area, sizeof(line_t) + length + note_length + 2) : NULL;
     if (it) {
         *it = (line_t) { .clip = has_clip ? clip : screen(), .x = x, .y = y, .width = width, .style = fonts_page_style(style), .note_style = fonts_page_style(STL_GRAY), .align = align };
         memcpy(it->text, text, length + 1);
@@ -1367,7 +1367,7 @@ void canvas_line (menu_font_style_t style, rdpq_align_t align, int x, int y, int
             it->note = length + 1;
             memcpy(it->text + it->note, note, note_length + 1);
         }
-        finish(0);
+        finish_command(0);
     }
 }
 
@@ -1376,7 +1376,7 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
         x + paragraph->bbox.x0 - TEXT_MARGIN, y + paragraph->bbox.y0 - TEXT_MARGIN,
         x + paragraph->bbox.x1 + TEXT_MARGIN, y + paragraph->bbox.y1 + TEXT_MARGIN,
     };
-    label_t *it = paragraph->nchars > 0 ? add(draw_label, &area, sizeof(label_t)) : NULL;
+    label_t *it = paragraph->nchars > 0 ? add_command(draw_label, &area, sizeof(label_t)) : NULL;
     if (it) {
         // The address says nothing about the text.
         *it = (label_t) { .clip = has_clip ? clip : screen(), .paragraph = (void *)hash, .x = x, .y = y };
@@ -1385,7 +1385,7 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
         if (target && !immediate && !picture.surface) {
             drawn[count++].hash = hash;
         } else {
-            finish(0);
+            finish_command(0);
         }
     }
 }
@@ -1408,7 +1408,7 @@ void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_
         x + paragraph->bbox.x0 - TEXT_MARGIN, y + paragraph->bbox.y0 - TEXT_MARGIN,
         x + paragraph->bbox.x1 + TEXT_MARGIN, y + paragraph->bbox.y1 + TEXT_MARGIN,
     };
-    paragraph_t *it = paragraph->nchars > 0 ? add(draw_paragraph, &area, sizeof(paragraph_t)) : NULL;
+    paragraph_t *it = paragraph->nchars > 0 ? add_command(draw_paragraph, &area, sizeof(paragraph_t)) : NULL;
     if (!it) {
         if (free_after) {
             rdpq_paragraph_free(paragraph);
@@ -1423,6 +1423,6 @@ void canvas_paragraph (rdpq_paragraph_t *paragraph, float x, float y, bool free_
     if (target && !immediate && !picture.surface) {
         drawn[count++].hash = hash_words(hash, paragraph->chars, paragraph->nchars * sizeof(paragraph->chars[0]));
     } else {
-        finish(0);
+        finish_command(0);
     }
 }

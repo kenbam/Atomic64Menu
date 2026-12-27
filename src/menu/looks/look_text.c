@@ -176,7 +176,7 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
     return block;
 }
 
-/** Not in get(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
+/** Not in get_entry(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
 static __attribute__((noinline)) void make (entry_t_ *entry, const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
     char changed[TEXT_MAX];
     text = change_case(type, text, changed, sizeof(changed));
@@ -189,10 +189,10 @@ static __attribute__((noinline)) void make (entry_t_ *entry, const type_t *type,
     }
 }
 
-static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
+static entry_t_ *get_entry (const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
     if (!height && width < LINE_MAX) {
         // Most lines aren't cut, so one layout is enough for any width.
-        entry_t_ *full = get(type, color, LINE_MAX, 0, text, false);
+        entry_t_ *full = get_entry(type, color, LINE_MAX, 0, text, false);
         if (!full || full->width <= width) {
             return full;
         }
@@ -221,7 +221,7 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
     return oldest;
 }
 
-static void draw (const entry_t_ *it, float x, float y) {
+static void draw_entry (const entry_t_ *it, float x, float y) {
     if (it->text->nchars <= LABEL_CHARS) {
         canvas_label(it->text, it->key, floorf(x + 0.5f), floorf(y + 0.5f));
     } else {
@@ -233,7 +233,7 @@ int look_text (const type_t *type, int color, float x, float y, int width, const
     if (!text[0] || width <= 0) {
         return 0;
     }
-    const entry_t_ *it = get(type, get_ink(color, x, y), width, 0, text, false);
+    const entry_t_ *it = get_entry(type, get_ink(color, x, y), width, 0, text, false);
     if (!it) {
         return 0;
     }
@@ -241,7 +241,7 @@ int look_text (const type_t *type, int color, float x, float y, int width, const
     if (type->align != ALIGN_LEFT) {
         x += type->align == ALIGN_CENTER ? (width - drawn) / 2 : width - drawn;
     }
-    draw(it, x, y);
+    draw_entry(it, x, y);
     return drawn;
 }
 
@@ -262,11 +262,11 @@ int look_text_note (const type_t *type, int color, float x, float y, int width, 
 }
 
 int look_text_whole (const type_t *type, int color, float x, float y, int width, int height, const char *text) {
-    const entry_t_ *it = text[0] && width > 0 && height > 0 ? get(type, get_ink(color, x, y), width, height, text, true) : NULL;
+    const entry_t_ *it = text[0] && width > 0 && height > 0 ? get_entry(type, get_ink(color, x, y), width, height, text, true) : NULL;
     if (!it || it->is_cut) {
         return 0;
     }
-    draw(it, x, y);
+    draw_entry(it, x, y);
     return ceilf(it->text->bbox.y1);
 }
 
@@ -274,18 +274,18 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
     if (!text[0] || width <= 0 || height <= 0) {
         return 0;
     }
-    const entry_t_ *it = get(type, get_ink(color, x, y), width, height, text, false);
+    const entry_t_ *it = get_entry(type, get_ink(color, x, y), width, height, text, false);
     if (!it) {
         return 0;
     }
     if (x >= 0) {
-        draw(it, x, y);
+        draw_entry(it, x, y);
     }
     return ceilf(it->text->bbox.y1);
 }
 
 int look_text_width (const type_t *type, const char *text) {
     // The color makes no difference, but it is likely to be drawn in this one.
-    const entry_t_ *it = text[0] ? get(type, get_ink(type->color, 0, 0), LINE_MAX, 0, text, false) : NULL;
+    const entry_t_ *it = text[0] ? get_entry(type, get_ink(type->color, 0, 0), LINE_MAX, 0, text, false) : NULL;
     return it ? it->width : 0;
 }
