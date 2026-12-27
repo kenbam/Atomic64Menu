@@ -106,6 +106,7 @@ static struct {
     bool is_known[SLOTS];
     uint64_t key[SLOTS];                // 0 for what can't have a cover
     bool has_name[SLOTS];               // The tile was drawn with its name
+    bool is_new;                        // Not drawn yet
 } keys;
 
 /** The keys of games without a cover. Nobody looks for it a second time. */
@@ -165,6 +166,7 @@ static uint64_t get_key(const browser_grid_list_t *list, int index) {
         keys.since = frame;
         memset(keys.is_known, 0, sizeof(keys.is_known));
         memset(keys.has_name, 0, sizeof(keys.has_name));
+        keys.is_new = true;
     }
     int i = index - keys.first;
     if (index < 0 || index >= list->count || i < 0 || i >= SLOTS) {
@@ -789,7 +791,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
             cover_pack_wait(image);
         }
         tile.index = index;
-        tile.is_new = keys.since == frame;
+        tile.is_new = keys.is_new;
         tile.game = list->get_game(list->arg, index);
         tile.is_gone = list->is_gone && list->is_gone(list->arg, index);
         look_draw_grid_tile(&tile, false);
@@ -887,6 +889,7 @@ void browser_grid_draw(const browser_grid_list_t *list) {
         }
     }
     surface_t *moving = draw_tile(list, list->selected);
+    keys.is_new = false;
 
     if (look_is_screen(LOOK_GRID)) {
         look_draw_grid_position(list->selected, list->count, page / PAGE, (list->count + PAGE - 1) / PAGE);
