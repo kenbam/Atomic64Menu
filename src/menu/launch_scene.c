@@ -87,6 +87,7 @@ static bool made_room = false;      // In the memory of the look
 
 /** Before the models are made, or they would lie between the free pieces. begin() checks if it was enough. */
 static void make_room (size_t bytes) {
+    made_room = game_viewer_make_room();
     while (look_is_active() && !memory_is_free_in_pieces(bytes) && look_make_room()) {
         made_room = true;
     }
@@ -94,13 +95,14 @@ static void make_room (size_t bytes) {
 
 /** Take over the model of the viewer, at the same place on the screen. Its camera looks another way. */
 static bool take_from_viewer (item_t *item) {
-    item->model = game_viewer_take_model(&item->start_kind, &item->start);
+    float camera_down;
+    item->model = game_viewer_take_model(&item->start_kind, &item->start, &camera_down);
     if (!item->model) {
         return false;
     }
     float x, y;
     scene3d_project(&item->start, (vec3_t) { 0, 0, 0 }, &x, &y);
-    item->start_pitch = atan2f(item->start.rotation[2][1], item->start.rotation[1][1]) + GAME_VIEWER_CAMERA_DOWN - view.down;
+    item->start_pitch = atan2f(item->start.rotation[2][1], item->start.rotation[1][1]) + camera_down - view.down;
     item->start_yaw = atan2f(item->start.rotation[0][2], item->start.rotation[0][0]);
     set_camera();
     item->start.position = scene3d_from_screen(x, y);
