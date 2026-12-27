@@ -276,7 +276,7 @@ void look_poll (menu_t *menu) {
             look_learn_color(covers[i].game, covers[i].image);
         }
     }
-    cover_wait_step(wanted >= 0 && !has_new, look_dt);
+    cover_wait_step(wanted >= 0 && !has_new && !is_waiting, look_dt);
     if (wanted >= 0 && !is_waiting) {
         load_cover(wanted);
     }
