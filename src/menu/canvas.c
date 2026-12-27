@@ -185,28 +185,12 @@ static int find_key (uint32_t sort_key, int last) {
 }
 
 /**
- * The fonts of the looks lose all letters of a texture if something blended was drawn just before it, like the texture
- * before it. Another mode in between helps. The default font has no such problem.
+ * Text is never drawn in fill or copy mode: libdragon would write the clip area into the block of the font, and all later
+ * runs of that block would use it again. Fonts without an outline lose letters then.
  */
-static void render (rdpq_paragraph_t *text, float x, float y) {
-    if (fonts_get_body() == FNT_DEFAULT) {
-        rdpq_paragraph_render(text, x, y);
-        return;
-    }
-    x += text->x0;
-    y += text->y0;
-    for (int i = 0; i < text->nchars;) {
-        int first = i;
-        while (i < text->nchars && text->chars[i].font_id == text->chars[first].font_id && text->chars[i].atlas_id == text->chars[first].atlas_id) {
-            i++;
-        }
-        // It draws up to the next character of another font.
-        uint8_t next = text->chars[i].font_id;
-        text->chars[i].font_id = 0;
-        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
-        rdpq_font_render_paragraph(rdpq_text_get_font(text->chars[first].font_id), &text->chars[first], x, y);
-        text->chars[i].font_id = next;
-    }
+static void render (const rdpq_paragraph_t *text, float x, float y) {
+    rdpq_set_mode_standard();
+    rdpq_paragraph_render(text, x, y);
 }
 
 static void send (void) {
@@ -219,6 +203,9 @@ static void send (void) {
             const area_t *part = &sendings[i].part;
             // Copies begin at the part already, see canvas_set_copy_mode()
             rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
+        }
+        if (sendings[i].raw && sendings[i].block != copy_mode) {
+            rdpq_set_mode_standard();       // See render()
         }
         rspq_block_run(sendings[i].block);
         if (sendings[i].raw) {
@@ -324,6 +311,7 @@ static void draw_batch (void) {
     if (text_batch_count() > 0 && !put_batch()) {
         check_recording();
         rdpq_set_scissor(lines_visible.x0, lines_visible.y0, lines_visible.x1, lines_visible.y1);
+        rdpq_set_mode_standard();       // See render()
         text_batch_draw();
     }
     draw_paragraphs();
@@ -981,6 +969,7 @@ typedef struct {
 static void draw_text (const void *arg, const area_t *part) {
     const text_t *it = arg;
     if (fonts_get_body() == FNT_DEFAULT) {
+        rdpq_set_mode_standard();       // See render()
         rdpq_text_printn(&it->parms, FNT_DEFAULT, it->x, it->y, it->text, it->length);
         return;
     }
