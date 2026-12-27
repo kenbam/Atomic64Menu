@@ -15,6 +15,7 @@
 #define LETTER_WIDTH    (48)        // In the picture
 #define LETTER_HEIGHT   (64)
 #define LETTER_STRIDE   (LETTER_WIDTH / 2)
+#define LETTER_BYTES    (LETTER_HEIGHT * LETTER_STRIDE)
 #define CAPITAL         (56.0f)
 #define LETTER_GAP      (3)
 #define SPACE           (13)
@@ -78,6 +79,10 @@ static void draw_line (const void *data, const area_t *clip) {
     rdpq_mode_filter(FILTER_BILINEAR);
     rdpq_set_prim_color(RGBA32(it->color.r, it->color.g, it->color.b, 180));
     rdpq_set_env_color(RGBA32(0, 0, 0, 155));
+    // All letters have the same size, so only the picture changes. It is loaded as if it had 16 bits, like rdpq_tex_upload does.
+    rdpq_set_tile(TILE1, FMT_RGBA16, 0, 0, NULL);
+    rdpq_set_tile(TILE0, FMT_I4, 0, LETTER_STRIDE, NULL);
+    rdpq_set_tile_size(TILE0, 0, 0, LETTER_WIDTH, LETTER_HEIGHT);
     float pen = 0.0f;
     for (const char *text = it->text; *text; text++) {
         const char *at = strchr(letters, *text);
@@ -103,8 +108,8 @@ static void draw_line (const void *data, const area_t *clip) {
         if (!area_intersect(&area, clip)) {
             continue;
         }
-        surface_t image = surface_make((uint8_t *)it->image.buffer + (letter * LETTER_HEIGHT * LETTER_STRIDE), FMT_I4, LETTER_WIDTH, LETTER_HEIGHT, LETTER_STRIDE);
-        rdpq_tex_upload(TILE0, &image, NULL);
+        rdpq_set_texture_image_raw(0, PhysicalAddr(it->image.buffer) + (letter * LETTER_BYTES), FMT_RGBA16, LETTER_STRIDE / 2, LETTER_HEIGHT);
+        rdpq_load_block(TILE1, 0, 0, LETTER_BYTES / 2, LETTER_STRIDE);
         if (it->is_rough && it->angle == 0.0f) {
             // Much faster than triangles, but only exact to a quarter of a pixel.
             rdpq_texture_rectangle_scaled(TILE0, v[0][0], v[0][1], v[2][0], v[2][1], v[0][2], v[0][3], v[2][2], v[2][3]);
