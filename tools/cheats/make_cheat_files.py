@@ -65,7 +65,7 @@ def clean(cheats, game_code, why):
 def check_correction(wrong, right, left_out, cheats):
     """What corrections.txt says about a game and does nothing, or nothing new. LEFT_OUT and CHEATS: what it took out, what stayed."""
     taken, kept = {cheat.key() for cheat in left_out}, {cheat.key() for cheat in cheats}
-    for address in sorted(wrong - {cheat.codes[0][0] for cheat in left_out}):
+    for address in sorted(wrong - {project64.ANY} - {cheat.codes[0][0] for cheat in left_out}):
         yield f'no cheat starts with {address:08X}'
     for entry in right:
         for cheat in entry.cheats():
@@ -113,7 +113,7 @@ def main():
         why['does not run in the game'] += sum(c.key() in bad for c in cheats)
         wrong, right = corrections.get(check_code, (set(), []))
         stays = {c.key() for entry in right for c in entry.cheats()}
-        out = [c for c in cheats if c.codes and c.codes[0][0] in wrong and c.key() not in stays]
+        out = [c for c in cheats if c.codes and (c.codes[0][0] in wrong or project64.ANY in wrong) and c.key() not in stays]
         for cheat in cheats:
             cheat.name = correct_name(cheat.name, os.path.basename(rom))
         cheats = clean([c for c in cheats if c.key() not in bad and c not in out], game_code, why)

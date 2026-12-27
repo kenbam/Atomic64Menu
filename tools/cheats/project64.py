@@ -18,6 +18,7 @@ OPTION = re.compile(r'([0-9A-F]{2,4}) (.+)', re.I)
 CRASHES = re.compile(r'\b(will|can|could|may|might|cause|or|and)\b.*(\bcrash|\bfreez|\bhang)', re.I)
 HELPS = re.compile(r'\bfix(es)?\b|if emulator hangs', re.I)
 CORRECTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corrections.txt')
+ANY = -1                # In place of an address: the game stops with any cheat
 NOTE_LETTERS = 51       # What fits on a line in the Classic look
 
 
@@ -119,7 +120,7 @@ def read_corrections(path=CORRECTIONS):
             elif line.startswith('note '):
                 pass        # read_notes()
             elif line.startswith('without '):
-                wrong.add(int(line[8:], 16))
+                wrong.add(ANY if line[8:] == 'any cheat' else int(line[8:], 16))
             elif line:
                 again = line.startswith('again ')
                 address, value, *name = line.removeprefix('again ').split(' ', 2)
@@ -150,7 +151,7 @@ def corrected(games, path=CORRECTIONS, left_out=None):
     for check_code, (wrong, right) in corrections.items():
         if check_code in games:
             entries = games[check_code][1]
-            out = [entry for entry in entries if entry.codes and entry.codes[0][0] in wrong]
+            out = [entry for entry in entries if entry.codes and (entry.codes[0][0] in wrong or ANY in wrong)]
             if left_out is not None:
                 left_out[check_code] = out
             entries[:] = right + [entry for entry in entries if entry not in out]
