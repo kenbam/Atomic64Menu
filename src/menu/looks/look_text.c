@@ -161,6 +161,19 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
     return block;
 }
 
+/** Not in get(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
+static __attribute__((noinline)) void make (entry_t_ *entry, const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
+    char changed[TEXT_MAX];
+    text = change_case(type, text, changed, sizeof(changed));
+    if (height) {
+        entry->text = lay_out_block(type, color, width, height, text, only_whole, &entry->is_cut);
+    } else {
+        entry->is_cut = width < LINE_MAX;
+        entry->text = lay_out(type, color, width, 0, entry->is_cut ? WRAP_ELLIPSES : WRAP_NONE, text, strlen(text));
+        entry->width = entry->text->nchars ? ceilf(entry->text->bbox.x1) : 0;
+    }
+}
+
 static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
     if (!height && width < LINE_MAX) {
         // Most lines aren't cut, so one layout is enough for any width.
@@ -169,7 +182,6 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
             return full;
         }
     }
-    char changed[TEXT_MAX];
     uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (height ? type->align * 7 : 0) + type->upper + (only_whole * 13));
     entry_t_ *oldest = NULL;
     for (int i = 0; i < TRIES; i++) {
@@ -188,18 +200,9 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
         }
         rdpq_paragraph_free(oldest->text);
     }
-    text = change_case(type, text, changed, sizeof(changed));
-    bool is_cut = false;
-    rdpq_paragraph_t *block;
-    int full = 0;
-    if (height) {
-        block = lay_out_block(type, color, width, height, text, only_whole, &is_cut);
-    } else {
-        is_cut = width < LINE_MAX;
-        block = lay_out(type, color, width, 0, is_cut ? WRAP_ELLIPSES : WRAP_NONE, text, strlen(text));
-        full = block->nchars ? ceilf(block->bbox.x1) : 0;
-    }
-    *oldest = (entry_t_) { .key = key, .used = frame, .text = block, .width = full, .is_cut = is_cut };
+    entry_t_ made = { .key = key, .used = frame };
+    make(&made, type, color, width, height, text, only_whole);
+    *oldest = made;
     return oldest;
 }
 
