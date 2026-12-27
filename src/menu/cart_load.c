@@ -462,6 +462,15 @@ bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, g
     return ok;
 }
 
+void cart_load_remove_unused_emulator_save (menu_t *menu, path_t *game) {
+    game_save_t save = {0};     // Any size
+    path_t *path = save_path_create(game, "sav", menu->settings.use_saves_folder, players_get(players_current())->folder);
+    if (save_history_set_path(&save, path_get(path)) && get_emulated_rom_id(path_get(game), save.game, sizeof(save.game))) {
+        save_history_remove_unused(&save);
+    }
+    path_free(path);
+}
+
 /** Name of the file in /menu/emulators. */
 const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
     switch (emu_type) {

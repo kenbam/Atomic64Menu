@@ -73,6 +73,14 @@ void virtual_pak_use_folder (const char *path) { snprintf(pak_folder, sizeof(pak
 bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t size) { snprintf(out, size, "ID %s", strrchr(path, '/') + 1); return true; }
 bool rom_info_get_stable_id_for_path_cached (const char *path, char *out, size_t size) { return rom_info_get_stable_id_for_path(path, out, size); }
 
+static char unused_save_of[128];
+static int unused_save_player;
+void cart_load_remove_unused_emulator_save (menu_t *menu, path_t *game) {
+    CHECK(!save_open);
+    snprintf(unused_save_of, sizeof(unused_save_of), "%s", path_get(game));
+    unused_save_player = players_current();
+}
+
 /* The tests */
 
 #define GAME        "sd:/N64/A game.z64"
@@ -400,6 +408,24 @@ static void test_damaged_list (void) {
     turn_on();
     start_menu();
     remember_card();
+}
+
+/** The save file is only looked at after an emulated game, for the player who played it. */
+static void test_unused_save (void) {
+    snprintf(situation, sizeof(situation), "unused save");
+    turn_on();
+    start_menu();
+    CHECK(player_choose(&menu, 1) == NULL);
+    path_t *games[] = { path_create("sd:/A game.sms"), path_create(GAME) };
+    for (int i = 0; i < 2; i++) {
+        bookkeeping_history_add(&menu.bookkeeping, games[i], NULL, i ? BOOKKEEPING_TYPE_ROM : BOOKKEEPING_TYPE_EMULATED);
+        CHECK(bookkeeping_flush(&menu.bookkeeping));
+        unused_save_of[0] = '\0';
+        start_menu();
+        CHECK(strcmp(unused_save_of, i ? "" : "sd:/A game.sms") == 0 && (i || unused_save_player == 1));
+        path_free(games[i]);
+    }
+    CHECK(player_choose(&menu, 0) == NULL);
 }
 
 /** Two players, one game, and the time that the flashcart counted. */
@@ -884,7 +910,8 @@ int main (void) {
         CHECK(players_add("Tom", NULL));
         give_files(2, "third");
         test_damaged_list();
-        test_time();
+        test_unused_save();
+    test_time();
         test_save_copy(512, false);
         test_save_copy(32 * 1024, false);
         test_save_copy(512, true);

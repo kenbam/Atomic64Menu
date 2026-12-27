@@ -6,6 +6,7 @@
 
 #include <libdragon.h>
 
+#include "cart_load.h"
 #include "flashcart/flashcart.h"
 #include "player_start.h"
 #include "players.h"
@@ -32,6 +33,14 @@ static void count_last_game (menu_t *menu) {
     path_t *last_game = menu->bookkeeping.history_items[0].primary_path;
     menu->after_game = playtime_finalize_active(&menu->playtime, path_has_value(last_game) ? path_get(last_game) : NULL,
         menu->current_time, &menu->after_game_seconds);
+}
+
+/** The flashcart needs a save file before the game starts, also for a game that never saves. */
+static void remove_unused_save (menu_t *menu) {
+    bookkeeping_item_t *last = &menu->bookkeeping.history_items[0];
+    if (last->bookkeeping_type == BOOKKEEPING_TYPE_EMULATED && path_has_value(last->primary_path)) {
+        cart_load_remove_unused_emulator_save(menu, last->primary_path);
+    }
 }
 
 static void open_playtime (menu_t *menu, int player) {
@@ -67,6 +76,7 @@ static void open_files (menu_t *menu) {
     menu->after_game_seconds = 0;
     if (known) {
         count_last_game(menu);
+        remove_unused_save(menu);
     }
 }
 
