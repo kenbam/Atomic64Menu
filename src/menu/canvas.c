@@ -275,10 +275,10 @@ static bool has_block_memory (void) {
 }
 
 #ifdef FEATURE_PERF_TRACE
-/** With 8 MB a test fails then, see check_log.py. A test that asks for it with BLOCKS_MAX doesn't. */
+/** With 8 MB a test fails from the 20th time, see check_log.py. A test that asks for it with BLOCKS_MAX doesn't. */
 static void log_direct (void) {
     static int times = 0;
-    if (BLOCKS_MAX > 1 && times++ % 100 == 0) {
+    if (BLOCKS_MAX > 1 && (++times == 1 || times % 20 == 0)) {
         heap_stats_t heap;
         sys_get_heap_stats(&heap);
         debugf("CANVAS draws directly with %d MB, time %d: %s, %d blocks, %d KB free\n", get_memory_size() >> 20, times,

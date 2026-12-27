@@ -26,6 +26,9 @@
 #define TEXT_WIDTH      (PANEL_X1 - 26 - TEXT_X)
 #define TEXT_SPARE      (14)    // Lines come out a bit wider than fonts_get_width() says
 
+#define LINE_SIZE       (256)   // Longer than any name
+#define SAVE_MARK       "changes your save"     // In the names in our cheat files
+
 #define PANEL_COLOR     RGBA32(0x08, 0x08, 0x0A, 0xFF)
 #define GOLD_COLOR      RGBA32(0xE0, 0xA8, 0x20, 0xFF)
 #define DARK_GOLD_COLOR RGBA32(0x5A, 0x40, 0x08, 0xFF)
@@ -45,6 +48,7 @@ static int chosen_mod = -1;
 static bool mod_changed = false;
 static cheat_list_t *cheats = NULL;
 static bool cheats_changed = false;
+static bool has_save_line = false;  // The same while the page is open, so that the rows stay in their places
 static page_t page;
 static int selected[PAGE_COUNT];
 static const char *notice = NULL;
@@ -81,7 +85,7 @@ static const char *row_note (int row) {
 
 /** How many bytes of a text fit in the width with "…" behind them, or all of them. */
 static int get_cut (const char *text, float width) {
-    char part[128];
+    char part[LINE_SIZE];
     int length = strlen(text);
     float full = fonts_get_width(text);
     if (full <= width) {
@@ -117,8 +121,17 @@ static bool has_tabs (void) {
     return row_count(PAGE_CHEATS) > 0 && row_count(PAGE_MODS) > 0;
 }
 
+static bool has_note (void) {
+    return page == PAGE_CHEATS && cheats && cheats->note;
+}
+
+/** The lines between the list and the hint. */
+static int fixed_lines (void) {
+    return has_note() + (page == PAGE_CHEATS && has_save_line);
+}
+
 static int visible_rows (void) {
-    return has_tabs() ? ROWS_MAX - 1 : ROWS_MAX;
+    return ROWS_MAX - has_tabs() - fixed_lines();
 }
 
 static int count_cheats_on (void) {
@@ -127,6 +140,16 @@ static int count_cheats_on (void) {
         on += cheats->cheats[i].on;
     }
     return on;
+}
+
+/** Whether one of the cheats that are on, or with `any` of all, is marked. */
+static bool changes_save (bool any) {
+    for (int i = 0; cheats && i < cheats->count; i++) {
+        if ((any || cheats->cheats[i].on) && strstr(cheats->cheats[i].name, SAVE_MARK)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void turn_cheats_off (void) {
@@ -267,11 +290,11 @@ static void draw_tab (page_t tab, const char *name, int on) {
     canvas_fill(x0, TABS_Y + 21, x1, TABS_Y + 24, tab == page ? GOLD_COLOR : DARK_GOLD_COLOR);
 }
 
-/** The end of a name that is too long for its row, or a hint. */
+/** The end of a name that is too long for its row, or a hint. The note of the file and the warning about saves are above it. */
 static void draw_note (void) {
     const char *name = row_name(selected[page]);
     int cut = get_cut(name, row_name_width(selected[page]));
-    char note[128] = "";
+    char note[LINE_SIZE] = "";
     if (hint) {
         snprintf(note, sizeof(note), "%s", hint);
     } else if (name[cut]) {
@@ -282,16 +305,26 @@ static void draw_note (void) {
         snprintf(note, sizeof(note), "…%s", rest);
     } else if (page == PAGE_CHEATS && cheats->cheats[selected[page]].same_name > 1) {
         snprintf(note, sizeof(note), cheats->cheats[selected[page]].same_name > 2 ? "If this code does nothing, try another one." : "If this code does nothing, try the other one.");
-    } else if (page == PAGE_CHEATS) {
+    } else if (page == PAGE_CHEATS && !has_save_line) {
         snprintf(note, sizeof(note), "What a cheat changes can stay in your save.");
     }
     canvas_line(hint ? STL_YELLOW : STL_GRAY, ALIGN_LEFT, TEXT_X, NOTE_Y, TEXT_WIDTH, note, NULL);
+    int y = NOTE_Y - (fixed_lines() * ROW_HEIGHT);
+    if (has_note()) {
+        shorten(note, sizeof(note), cheats->note, TEXT_WIDTH - TEXT_SPARE);
+        canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, y, TEXT_WIDTH, note, NULL);
+        y += ROW_HEIGHT;
+    }
+    if (page == PAGE_CHEATS && has_save_line) {
+        bool is_on = changes_save(false);
+        canvas_line(is_on ? STL_YELLOW : STL_GRAY, ALIGN_LEFT, TEXT_X, y, TEXT_WIDTH, is_on ? "A cheat that is on changes your save." : "What a cheat changes can stay in your save.", NULL);
+    }
 }
 
 static void draw_list (void) {
     int count = row_count(page);
     int rows = visible_rows();
-    int top = LIST_END - (rows * ROW_HEIGHT);
+    int top = LIST_END - ((rows + fixed_lines()) * ROW_HEIGHT);
     if (count > rows) {
         ui_components_scrollbar_draw(PANEL_X1 - 14, top, 8, rows * ROW_HEIGHT, selected[page], count, rows);
     }
@@ -311,7 +344,7 @@ static void draw_list (void) {
         canvas_fill(PANEL_X0 + 16, y + 4, PANEL_X0 + 28, y + 16, on ? GOLD_COLOR : DARK_GOLD_COLOR);
         canvas_fill(PANEL_X0 + 18, y + 6, PANEL_X0 + 26, y + 14, on ? LAMP_ON_COLOR : LAMP_OFF_COLOR);
 
-        char name[128];
+        char name[LINE_SIZE];
         const char *note = row_note(row);
         if (note[0]) {
             shorten(name, sizeof(name), row_name(row), row_name_width(row));
@@ -423,6 +456,7 @@ static void load_cheats (menu_t *menu) {
     path_free(path);
     path_free(ini_path);
     cheats_changed = false;
+    has_save_line = changes_save(true);
 }
 
 void view_cheats_init (menu_t *menu) {

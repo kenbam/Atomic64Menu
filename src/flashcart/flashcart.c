@@ -510,8 +510,9 @@ flashcart_err_t flashcart_set_setting_u32 (uint32_t id, uint32_t value) {
         return FLASHCART_ERR_FUNCTION_NOT_SUPPORTED;
     }
 #ifdef FEATURE_PERF_TRACE
-    // The next menu would count the time after a stopped test as playtime.
-    if (sector_cache_is_read_only()) {
+    // The next menu would count the time after a stopped test as playtime. A test may only stop the clock (1) of the game before it,
+    // or that game gets the time of all tests.
+    if (sector_cache_is_read_only() && (id != 1 || value != 0)) {
         return FLASHCART_OK;
     }
 #endif

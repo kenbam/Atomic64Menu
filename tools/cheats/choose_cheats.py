@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from cheat_codes import read_list, write_list
+from cheat_codes import read_list, read_note, write_list
 
 BEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'best_games.txt')
 MOST = 12
@@ -26,13 +26,16 @@ WANTED = [re.compile(text, re.I) for text in (
 NOT_WANTED = re.compile(
     r'Player [2-4]|\bP[2-4]\b|File [B-D2-4]|\b(beta|debug|code|part|test|unused|press|multi|zero|invisible|enem\w*|opponent\w*|cpu|computer|away)\b|\bvs\b|\bno \w*(health|time|energy)|always the|fake|alternate|neither|repeating|flash|level \d+, (break|do not)|\blose\b|bad|hardest'
     r'|\(\d\)|: ', re.I)
+# What stays in the save that the player didn't earn. Health, magic and ammunition don't count
+KEPT = re.compile(r'money|cash|\bcoins?\b|rupee|(max|sponsor).*credit|ticket|creation|upgrade|\bkeys\b|\bscore\b|experience|\bexp\b|always.*(first|1st(?! down)|win (?!judg))|max.*(points|hp\b|mp\b|str\b|rating|attribute)'
+    r'|heart containers|card points|\bmedals\b|shipped in|create a player|max (agi|dex|int|mem|vit),|max (dexterity|endurance|stamina|strength), championship', re.I)
 # Games keep what is open, found or won
 PROGRESS = re.compile(r'unlock|complete|finished|100%|open|access|everything|quest|gems|\ball\b', re.I)
 NOT_PROGRESS = re.compile(r'infinit|invinc|invuln|max|stop|freeze|time|always|damage|speed|all (players|modes|guns)', re.I)
 
 
 def changes_save(name):
-    return bool(PROGRESS.search(name)) and (not NOT_PROGRESS.search(name) or bool(re.search('unlock|complete|open', name, re.I)))
+    return bool(KEPT.search(name)) or bool(PROGRESS.search(name)) and (not NOT_PROGRESS.search(name) or bool(re.search('unlock|complete|open', name, re.I)))
 
 
 def written_bytes(cheat):
@@ -92,10 +95,11 @@ def main():
     old_stays = []
     for row in rows:
         path, code = os.path.join(options.cheats, row['ROM'] + '.datel.txt'), row['check code']
-        cheats = []
+        cheats, note = [], ''
         if os.path.exists(path):
             with open(path, encoding='utf-8') as f:
-                cheats = read_list(f.read())
+                text = f.read()
+            cheats, note = read_list(text), read_note(text)
         chosen = choose(cheats, best.get(code))
         missing = {new for _, new in best.get(code, [])} - {cheat.name for cheat in chosen}
         if cheats and missing:
@@ -106,7 +110,7 @@ def main():
             out = os.path.join(options.out, row['ROM'] + '.datel.txt')
             os.makedirs(os.path.dirname(out), exist_ok=True)
             with open(out, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(write_list(chosen))
+                f.write(write_list(chosen, note))
         elif int(row['before']):
             result = results.get(code)
             old_stays.append(f'{row["ROM"]} ({"not tested" if cheats and not result else "failed" if cheats else "no cheats for this version"})')

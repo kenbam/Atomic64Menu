@@ -142,12 +142,26 @@ The RDP of a console stops, or draws something else, where the emulator shows th
 function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
 libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
 `RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, for a crash screen, for a log that is empty or cut off, and for a build with one of the two checks whose log doesn't have its line (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
-the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
+the console. One check is that the scissor begins at 0 in copy mode: with a left edge of 5, a copy hung a console at once. Other edges weren't measured.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+The emulator accepts commands and memory that a console hangs on. To check them, with a build that has `-DTEST_NO_START` in `FLAGS`:
+
+    tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR $(tools/emulator/rdp_vars.sh build/menu.elf)
+
+`rdp_test.sh ROM ELF CARD_IMAGE OUT_DIR` does that for the tour, a grid and a manual, at normal speed and with a slow RDP. It has to pass before a release
+and after every change to drawing, to libdragon, or to `src/libdragon`.
+`rdpcheck.rs` reads every command and hashes what it points to: when the RDP is sent there, and again at the end of the frame. It reports
+memory that changed or was freed too early, wrong addresses and sizes, missing syncs, and commands that are known to hang the RDP. With `RIG_RDP=1`, BUSY goes off before a SYNC_FULL is done, as on
+a console, and commands that come before its end are reported: they can hang the RDP. `RIG_RDP_SLOW=8`
+makes the RDP slower, which gives such faults more time. A fault is a line `RDPCHECK` in the log, and `run.sh` fails. Commands of a game are checked too,
+and games do such things, so start none: with `TEST_NO_START` a game loads and then the menu goes on.
+`dynamic.bin` has the commands that were not in blocks, with `RIG_RDP_ALL=1` all of them.
+`wander.py SEED MINUTES` writes a script that uses the menu like a person: with pauses, the stick, games, manuals, players, looks and the screensaver.
+Look at its pictures. A script that opens the wrong page tests nothing, and its log doesn't tell.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 That only takes the blocks after the first one away. When the menu draws without blocks by itself, a trace build logs `CANVAS draws directly` and why,
-and with 8 MB the run fails.
+and with 8 MB the run fails from the 20th frame.
 
 To see what costs the RDP its time, build with `RDP_CHECK=1` and `FLAGS="-DFEATURE_PERF_TRACE -DRDP_TRACE=400000"`. The log then has all commands
 of frames that draw at least that many pixels. `python tools/emulator/rdp_cost.py events.log` adds up pixels, loads and what is hidden for each kind of command.

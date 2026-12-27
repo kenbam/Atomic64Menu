@@ -5,6 +5,9 @@ from dataclasses import dataclass, field
 CODE = re.compile(r'([0-9A-F]{8})(?![0-9A-F])\s*([0-9A-F]{4})(?![0-9A-F])\s*(.*)', re.I)
 # What stands before the name in a line that is_broken_code()
 BROKEN_CODE = re.compile(r'([0-9A-Fx?*]{12}(?!\S)\s*|\S+\s*([0-9A-Fx?*]{1,6}(?!\S)\s*)?)', re.I)
+# A letter in UTF-8 that the menu can show, or any other byte
+LETTER = re.compile(rb'([\x20-\x7E]|[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3})|.', re.S)
+NOTE_MAX_BYTES = 200
 CODE_WORD = re.compile(r'[0-9A-Fx?*]+(?!\S)', re.I)
 WRITES = (*range(0x80, 0x88), *range(0xA0, 0xA8))      # Some lists have 84 to 87, the menu takes them as 80 and 81
 BOOT_WRITES = (0xF0, 0xF1)
@@ -132,8 +135,29 @@ def read_list(text):
     return [cheat for cheat in cheats if not any(cheat is other for other in broken)]
 
 
-def write_list(cheats):
-    out = []
+def read_note(text):
+    """The note for the player, or ''. The same rules as read_note() in cheat_list.c, tests/host/test_cheat_lines.py compares them."""
+    for line in text.removeprefix('\ufeff').split('\n'):
+        code = line.strip().removeprefix(':').strip()
+        match = CODE.fullmatch(code)
+        if int(match[1] + match[2], 16) if match else is_broken_code(code):
+            break
+        match = re.fullmatch(r'[ \t]*#[ \t]*note:[ \t]*(.*)', line, re.I | re.S)
+        if match:
+            letters = b''.join(letter or b' ' for letter in LETTER.findall(match[1].encode('utf-8', 'surrogateescape'))).lstrip(b' ')
+            note = b''
+            for letter in LETTER.findall(letters):
+                if len(note + letter) > NOTE_MAX_BYTES:
+                    break
+                note += letter
+            note = note[:1] + note[1:].rstrip(b' *')
+            if note:
+                return note.decode('utf-8', 'surrogateescape')
+    return ''
+
+
+def write_list(cheats, note=''):
+    out = [f'# note: {note}', ''] if note else []
     for cheat in cheats:
         for i, (address, value) in enumerate(cheat.codes):
             out.append(f': {address:08X} {value:04X}' + (f' {cheat.name}' if i == 0 else ''))

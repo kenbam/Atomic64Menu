@@ -485,6 +485,13 @@ void menu_run (boot_params_t *boot_params) {
                 break;
             }
 
+#ifdef TEST_NO_START
+            // For long tests: a game loads, and then the menu goes on as after a start that failed.
+            if (menu->next_mode == MENU_MODE_BOOT) {
+                flashcart_launch_failed();
+                menu->next_mode = MENU_MODE_BROWSER;
+            }
+#endif
             bool was_tab = menu_is_tab(menu->mode);
             bool is_new = menu->mode != menu->next_mode;
             while (menu->mode != menu->next_mode) {

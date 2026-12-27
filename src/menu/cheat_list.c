@@ -651,6 +651,42 @@ void cheat_loader_free (cheat_loader_t *loader) {
     }
 }
 
+/** How many bytes a letter has in UTF-8, or 0 if it is broken. */
+static int letter_length (const char *p) {
+    unsigned char first = *p;
+    int length = first < 0x80 ? 1 : first >= 0xC2 && first < 0xE0 ? 2 : first >= 0xE0 && first < 0xF0 ? 3 : first >= 0xF0 && first < 0xF5 ? 4 : 0;
+    for (int i = 1; i < length; i++) {
+        if ((p[i] & 0xC0) != 0x80) {
+            return 0;
+        }
+    }
+    return length;
+}
+
+/** The text of a comment "# note: TEXT", without anything that can't be shown. NULL for another line, and without a text. */
+static const char *read_note (char *line) {
+    line = skip_spaces(line);
+    if (*line != '#') {
+        return NULL;
+    }
+    line = skip_spaces(line + 1);
+    if (strncasecmp(line, "note:", 5) != 0) {
+        return NULL;
+    }
+    char *note = skip_spaces(line + 5);
+    for (char *p = note; *p;) {
+        int length = letter_length(p);
+        if (length == 0 || iscntrl((unsigned char)*p)) {
+            *p = ' ';
+            length = 1;
+        }
+        p += length;
+    }
+    note = skip_spaces(note);
+    cut_name(note);
+    return *note && *note != ' ' ? note : NULL;
+}
+
 /** Reads all lines of list->text. Returns false if there is no memory. */
 static bool parse_text (cheat_list_t *list, const char game_code[4]) {
     int lines = 1, total = 0, codes = 0, most_codes = 0;
@@ -675,6 +711,8 @@ static bool parse_text (cheat_list_t *list, const char game_code[4]) {
             }
             list->codes[codes++] = line.code;
             add_code(&list->cheats[total - 1], &line);
+        } else if (codes == 0 && !list->note) {
+            list->note = read_note(text);
         }
     }
     for (int i = 0; i < total; i++) {
