@@ -47,7 +47,7 @@ static struct {
     int start;
     bool old;
     manual_picture_t *pictures;     // For an older manual one per sheet, with width 0 until it is known
-    FILE *file;
+    bool is_open;
     async_file_t async;
     int open_sheet;                 // Of an older manual, whose file is open
 } manual;
@@ -65,19 +65,14 @@ bool manual_file_is_old (void) {
 }
 
 static bool open_file (void) {
-    manual.file = fopen(manual.path, "rb");
-    if (manual.file) {
-        setbuf(manual.file, NULL);
-        async_file_open(&manual.async, manual.file, manual.path);
-    }
-    return manual.file != NULL;
+    manual.is_open = async_file_open_path(&manual.async, manual.path);
+    return manual.is_open;
 }
 
 static void close_file (void) {
-    if (manual.file) {
-        async_file_cancel(&manual.async);
-        fclose(manual.file);
-        manual.file = NULL;
+    if (manual.is_open) {
+        async_file_close(&manual.async);
+        manual.is_open = false;
     }
 }
 
@@ -86,7 +81,7 @@ void manual_file_failed (void) {
 }
 
 void manual_file_cancel (void) {
-    if (manual.file) {
+    if (manual.is_open) {
         async_file_cancel(&manual.async);
     }
 }
@@ -139,18 +134,14 @@ static bool read_table (const header_t *header, const entry_t *entries, int64_t 
 
 static bool open_new (void) {
     header_t header;
-    int64_t size;
-    if (file_get_state(manual.path, &size) != FILE_FOUND || !open_file()) {
-        return false;
-    }
-    if (fread(&header, sizeof(header), 1, manual.file) != 1 || header.magic != MAGIC || header.version != VERSION
+    if (!open_file() || !async_file_read_now(&manual.async, 0, &header, sizeof(header)) || header.magic != MAGIC || header.version != VERSION
         || header.sheets == 0 || header.sheets > SHEETS_MAX || header.table_size != header.sheets * MANUAL_PICTURES * sizeof(entry_t)) {
         return false;
     }
     entry_t *entries = malloc(header.table_size);
     manual.pictures = calloc(header.sheets * MANUAL_PICTURES, sizeof(*manual.pictures));
-    bool ok = entries && manual.pictures && fread(entries, header.table_size, 1, manual.file) == 1
-        && table_is_valid(&header, entries) && read_table(&header, entries, size);
+    bool ok = entries && manual.pictures && async_file_read_now(&manual.async, sizeof(header), entries, header.table_size)
+        && table_is_valid(&header, entries) && read_table(&header, entries, async_file_get_size(&manual.async));
     free(entries);
     manual.count = ok ? header.sheets : 0;
     return ok;
@@ -198,7 +189,7 @@ bool manual_file_open (const char *path) {
 }
 
 async_file_t *manual_file_use (int sheet) {
-    if (manual.file && (!manual.old || manual.open_sheet == sheet)) {
+    if (manual.is_open && (!manual.old || manual.open_sheet == sheet)) {
         return &manual.async;
     }
     manual_picture_t *picture = &manual.pictures[sheet];
@@ -216,9 +207,12 @@ async_file_t *manual_file_use (int sheet) {
         return NULL;
     }
     int width, height;
-    manual.file = native_image_open_header(path, SIZE_MAX_PX, SIZE_MAX_PX, &width, &height, &manual.async);
+    uint8_t header[NATIVE_IMAGE_HEADER_SIZE];
+    manual.is_open = async_file_open_path(&manual.async, path);
     free(path);
-    if (!manual.file) {
+    if (!manual.is_open || !async_file_read_now(&manual.async, 0, header, sizeof(header))
+        || !native_image_read_header(header, SIZE_MAX_PX, SIZE_MAX_PX, &width, &height)) {
+        close_file();
         picture->unreadable = true;     // The size stays, because the picture can still be on the screen
         return NULL;
     }

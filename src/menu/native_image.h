@@ -41,6 +41,9 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
  */
 FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async);
 
+/** @brief Get the size of an image from the first NATIVE_IMAGE_HEADER_SIZE bytes of its file. Returns false if they are damaged. */
+bool native_image_read_header(const uint8_t *bytes, int max_width, int max_height, int *width, int *height);
+
 /**
  * @brief Open an image, check its header and allocate the surface.
  *

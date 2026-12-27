@@ -32,8 +32,10 @@ static void free_uncached (void *data) { free(data); }
 bool is_memory_expanded (void) { return has_expansion; }
 size_t memory_left (void) { return 4 << 20; }
 
-void async_file_open (async_file_t *async, FILE *file, const char *path) { memset(async, 0, sizeof(*async)); async->file = file; }
+int64_t async_file_get_size (async_file_t *async) { return 0; }
+bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) { return is_card_there; }
 void async_file_cancel (async_file_t *async) { async->size = 0; if (current.async == async) { current.async = NULL; } }
+void async_file_close (async_file_t *async) { async_file_cancel(async); }
 
 bool async_file_read (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
     started++;
@@ -61,18 +63,17 @@ background_read_state_t async_file_poll (async_file_t *async) {
     return BACKGROUND_READ_DONE;
 }
 
-FILE *native_image_open_header (const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
+bool async_file_open_path (async_file_t *async, const char *path) {
     int sheet = atoi(strrchr(path, '/') + 1) - 1;
+    memset(async, 0, sizeof(*async));
     opened++;
-    *width = *height = 0;
-    if (!is_card_there || sheet == missing_sheet) {
-        return NULL;
-    }
+    return is_card_there && sheet != missing_sheet;
+}
+
+bool native_image_read_header (const uint8_t *bytes, int max_width, int max_height, int *width, int *height) {
     *width = WIDTH;
     *height = HEIGHT;
-    FILE *file = fopen("/dev/null", "rb");
-    async_file_open(async, file, path);
-    return file;
+    return true;
 }
 
 /** Like the viewer: this sheet, and later the ones around it. */

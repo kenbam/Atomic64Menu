@@ -22,14 +22,18 @@ static struct {
 
 static int opened;
 
-void async_file_open (async_file_t *async, FILE *file, const char *path) { async->file = file; opened++; }
+bool async_file_open_path (async_file_t *async, const char *path) { opened++; memset(async, 0, sizeof(*async)); async->file = fopen(path, "rb"); return async->file; }
+int64_t async_file_get_size (async_file_t *async) { return fseek(async->file, 0, SEEK_END) == 0 ? ftell(async->file) : -1; }
+void async_file_close (async_file_t *async) { fclose(async->file); }
+bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
+    return fseek(async->file, offset, SEEK_SET) == 0 && fread(out, 1, size, async->file) == size;
+}
 void async_file_cancel (async_file_t *async) {}
 
-FILE *native_image_open_header (const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
-    FILE *file = fopen(path, "rb");
-    *width = file ? 1001 : 0;
-    *height = file ? 700 : 0;
-    return file;
+bool native_image_read_header (const uint8_t *bytes, int max_width, int max_height, int *width, int *height) {
+    *width = 1001;
+    *height = 700;
+    return bytes[0] == 'x';
 }
 
 static void write_front (size_t size) {
@@ -100,8 +104,8 @@ static void test_old (void) {
     mkdir("old", 0777);
     mkdir("old/p", 0777);
     write_file("old/manifest.ini", "[manual]\npage_count=3\nstart_page=2\npages_dir=p\n");
-    write_file("old/p/0001.png.nimg", "x");
-    write_file("old/p/0003.png.nimg", "x");
+    write_file("old/p/0001.png.nimg", "x             16");
+    write_file("old/p/0003.png.nimg", "x             16");
     CHECK(manual_file_open("old") && manual_file_count() == 3 && manual_file_start() == 1 && manual_file_is_old() && !manual_file_is_known(0));
     const manual_picture_t *picture = manual_file_get(0, MANUAL_PAGE_RIGHT);
     CHECK(picture && picture->width == 1001 && picture->strip_bytes == 8 * 2002 && picture->size == 700 * 2002 && picture->offset == 16);
