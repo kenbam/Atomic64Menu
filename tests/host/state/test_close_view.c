@@ -32,7 +32,14 @@ enum { TILE0, TILE4 = 4 };
 #define rdpq_tex_upload_tlut(colors, ...) ((void)(colors))
 #define rdpq_set_texture_image_raw(...) ((void)0)
 #define rdpq_texture_rectangle_scaled(tile, x0, y0, x1, y1, ...) (scan_parts++, scan_right = fmaxf(scan_right, x1))
-#define look_made_room()                ((void)0)
+
+static bool room_is_made;
+static int rooms_back;
+static bool look_has_made_room (void) { return room_is_made; }
+static void look_made_room (void) {
+    room_is_made = false;
+    rooms_back++;
+}
 
 static int scan_parts;
 static float scan_right;
@@ -160,7 +167,21 @@ int main (void) {
     wait(60);
     CHECK(close_view_get_amount() == 0.0f && !close_view_draw() && is_open);
     close_view_close();
-    CHECK(!is_open);
+    CHECK(!is_open && rooms_back == 0);
+
+    // The scans needed the memory of the look. It comes back once, from here or from the one that takes over.
+    start();
+    room_is_made = true;
+    close_view_close();
+    CHECK(rooms_back == 1);
+    start();
+    room_is_made = true;
+    close_view_leave();
+    CHECK(close_view_free_scans() && !is_open && room_is_made && close_view_get_amount() > 0.0f);
+    wait(60);
+    CHECK(!close_view_free_scans());
+    close_view_close();
+    CHECK(rooms_back == 1 && room_is_made);
 
     // Until the scan is there, the small image is. A large scan has a step between.
     is_loaded = false;

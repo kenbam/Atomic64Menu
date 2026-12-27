@@ -18,6 +18,9 @@ void close_view_open (menu_t *menu, game_model_t *model);
 /** @brief Free the scans. Call it before the model is freed. */
 void close_view_close (void);
 
+/** @brief Free only the scans. Returns true if look_make_room() was needed for them. Then the caller calls look_made_room(). */
+bool close_view_free_scans (void);
+
 /** @brief Whether the player wants to be close. It goes on moving for a moment. */
 bool close_view_is_wanted (void);
 

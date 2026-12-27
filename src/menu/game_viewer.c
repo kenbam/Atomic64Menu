@@ -23,6 +23,7 @@
 #define STICK_MAX       (75.0f)
 #define STICK_DEAD      (8)
 #define PITCH_MAX       (1.35f)
+#define CAMERA_DOWN     (0.13f)
 #define CENTER_Y        (196.0f)
 #define FLOOR_Y         (-0.74f)
 #define HORIZON         (312)
@@ -44,6 +45,7 @@ static float opened;                // From 0 to 1
 static float swapping;              // From 0 to 1 while the box becomes the cartridge or back
 static float yaw, pitch, yaw_speed, pitch_speed;
 static float idle_time;             // For a slow sway, so that the light moves over it
+static float camera_down;           // In the last frame. A close side is looked at straight.
 static uint32_t last_frame;
 static const char *facts = NULL;
 static unsigned int facts_turn;
@@ -117,8 +119,13 @@ bool game_viewer_is_open (void) {
     return model != NULL;
 }
 
-game_model_t *game_viewer_take_model (game_model_kind_t *model_kind, pose_t *model_pose) {
+bool game_viewer_make_room (void) {
+    return close_view_free_scans();
+}
+
+game_model_t *game_viewer_take_model (game_model_kind_t *model_kind, pose_t *model_pose, float *down) {
     game_model_t *taken = model;
+    *down = camera_down;
     *model_kind = kind;
     *model_pose = pose;
     model = NULL;
@@ -338,7 +345,8 @@ bool game_viewer_display (menu_t *menu, surface_t *display, const char *message)
     }
     update(seconds);
     float close = close_view_get_amount();
-    scene3d_set_camera(GAME_VIEWER_CAMERA_DOWN * (1.0f - close), display_get_width() / 2, CENTER_Y + (((display_get_height() / 2) - CENTER_Y) * close));
+    camera_down = CAMERA_DOWN * (1.0f - close);
+    scene3d_set_camera(camera_down, display_get_width() / 2, CENTER_Y + (((display_get_height() / 2) - CENTER_Y) * close));
     pose_t whole_box = get_pose();
     pose = close_view_get_pose(&whole_box);
     update_fact();

@@ -132,6 +132,9 @@ static void find_scans (game_model_t *model) {
     const component_boxart_t *front = model->sides[SIDE_FRONT], *back = model->sides[SIDE_BACK];
     if (back && back->is_scan) {
         model->scans = strdup(back->path);
+        if (!model->scans) {
+            return;
+        }
         *strrchr(model->scans, '/') = '\0';
         model->has_front_scan = front && front->is_scan;
     }

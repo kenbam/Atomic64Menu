@@ -32,6 +32,8 @@ enum { OUT_LEFT = 1, OUT_RIGHT = 2, OUT_ABOVE = 4, OUT_BELOW = 8 };
 static const rdpq_trifmt_t format_plain = { .pos_offset = 0, .shade_offset = 2, .tex_offset = -1, .z_offset = -1 };
 static const rdpq_trifmt_t format_image = { .pos_offset = 0, .shade_offset = 2, .tex_offset = 6, .z_offset = -1 };
 
+#define SHINE_MAX (0.48f)   // Added to an image. The RDP makes a sum of 1.5 or more black.
+
 static const vec3_t light = { -0.42f, 0.57f, 0.70f };
 
 const material_t scene3d_glossy = { .ambient = 0.34f, .diffuse = 0.72f, .shine = 0.55f, .sharpness = 5 };
@@ -410,7 +412,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
             float shine;
             get_light(world, normal, &light_here, &shine);
             for (int i = 0; i < 3; i++) {
-                now[column].shade[i] = shine;
+                now[column].shade[i] = fminf(SHINE_MAX, shine);
             }
             now[column].shade[3] = 1.0f;
         }
