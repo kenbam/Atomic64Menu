@@ -5,6 +5,7 @@
  */
 
 #include <stddef.h>
+#include <string.h>
 
 #include "damage.h"
 
@@ -69,6 +70,32 @@ static int find (const drawn_t *wanted, const drawn_t *list, int first, int coun
     return -1;
 }
 
+/** Where areas overlap, everything is drawn more than once. Join two when that is more work than all pixels around both. */
+static bool join_overlapping (damage_t *damage) {
+    for (int i = 0; i < damage->count; i++) {
+        for (int j = i + 1; j < damage->count; j++) {
+            const area_t joined = area_join(&damage->areas[i], &damage->areas[j]);
+            int pixels = 0, others = 0;
+            area_t kept[DAMAGE_AREAS_MAX];
+            for (int k = 0; k < damage->count; k++) {
+                const area_t *area = &damage->areas[k], around = area_join(&joined, area);
+                if (size(&around) == size(&joined)) {
+                    pixels += size(area) + EXTRA_PIXELS;
+                } else {
+                    kept[others++] = *area;
+                }
+            }
+            if (size(&joined) + EXTRA_PIXELS <= pixels) {
+                kept[others++] = joined;
+                memcpy(damage->areas, kept, others * sizeof(*kept));
+                damage->count = others;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void damage_find (damage_t *damage, const drawn_t *before, int before_count, const drawn_t *after, int after_count) {
     // What is left out of the damage is in both lists in the same order, so it gives the same pixels.
     int i = 0, j = 0;
@@ -99,6 +126,7 @@ void damage_find (damage_t *damage, const drawn_t *before, int before_count, con
     while (j < after_count) {
         damage_add(damage, after[j++].area);
     }
+    while (join_overlapping(damage));
 }
 
 /** A part of the height, where everything from x0 up to x1 is covered. */
