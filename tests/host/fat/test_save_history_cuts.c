@@ -107,8 +107,8 @@ static void fill_free_clusters (void) {
     memset(buffer, 0xEE, sizeof(buffer));
     fs.last_clst = 2;   // Start with the first ones
     CHECK(f_open(&file, "/noise", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
-    // The large card is mostly empty.
-    int blocks = card_sectors > 100000 ? 20 : card_sectors;
+    // The large cards are mostly empty.
+    int blocks = card_sectors > 50000 ? 20 : card_sectors;
     FRESULT result = FR_OK;
     while (blocks-- > 0 && (result = f_write(&file, buffer, 128 * 1024, &done)) == FR_OK && done == 128 * 1024) {}
     CHECK(result == FR_OK && f_close(&file) == FR_OK);
@@ -502,6 +502,49 @@ static void test_outage (BYTE format) {
     turn_on();
 }
 
+/** After a cut, the save can have two names. If the card then fails at one read of the next write, the save has to stay. */
+static void test_write_after_cut (BYTE format) {
+    int two_names = 0;
+    // They only come from a cut when their entries are in different sectors of the directory.
+    for (int fillers = 0; fillers < 16; fillers++) {
+        prepare(format, 0, fillers);
+        CHECK(save_safely(game_path, 1, save_size));
+        remember_card();
+        bool was_cut = true;
+        for (int cut = 0; was_cut; cut++) {
+            bool failed = true;
+            for (int read = 0; failed; read++) {
+                snprintf(situation, sizeof(situation), "%d fillers, a cut at write %d, read %d of the next save fails", fillers, cut, read);
+                writes = 0;
+                writes_until_cut = cut;
+                save_safely(game_path, 2, save_size);
+                was_cut = !power;
+                turn_on();
+                int64_t size = 0;
+                failed = file_get_state(game_path, &size) == FILE_FOUND && size > 0
+                    && file_get_state(with_end(".tmp"), &size) == FILE_FOUND && size > 0;
+                if (failed) {
+                    two_names++;
+                    reads = 0;
+                    fail_read = read;
+                    bool saved = save_safely(game_path, 3, save_size);
+                    failed = reads > read;
+                    turn_on();
+                    CHECK(safe_file_check(game_path, NULL, NULL) == FILE_FOUND);
+                    fill_free_clusters();
+                    int number = read_number(game_path, save_size);
+                    CHECK(saved ? number == 3 : number >= 1 && number <= 3);
+                    CHECK(save_safely(game_path, 4, save_size) && read_number(game_path, save_size) == 4);
+                    faults_tried++;
+                }
+                restore_card();
+                turn_on();
+            }
+        }
+    }
+    CHECK(two_names > 0);
+}
+
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
@@ -551,6 +594,7 @@ int main (void) {
         }
         if (stride == 1) {
             test_outage(format);
+            test_write_after_cut(format);
         }
         if (in_share()) {
             prepare(format, 9, 0);

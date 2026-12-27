@@ -86,6 +86,8 @@ static bool background_failed = true;
 #else
 static bool background_failed = false;
 #endif
+static bool lends_background = false;
+static bool background_is_a_picture = false;
 static int background_count = 0;        // Commands that are in the background
 
 static void (*before_show) (void) = NULL;
@@ -738,6 +740,35 @@ void canvas_return_background (surface_t lent) {
     canvas_forget();
 }
 
+void canvas_lend_to_pictures (bool lend) {
+    lends_background = lend;
+}
+
+static bool fits_screen (uint32_t width, uint32_t height) {
+    return width == display_get_width() && height == display_get_height();
+}
+
+surface_t canvas_alloc_picture (uint32_t width, uint32_t height) {
+    surface_t picture = surface_alloc(FMT_RGBA16, width, height);
+    if (!picture.buffer && lends_background && canvas_has_background() && fits_screen(width, height)) {
+        picture = canvas_borrow_background();
+        background_is_a_picture = true;
+    }
+    return picture;
+}
+
+void canvas_free_picture (surface_t *picture) {
+    // Without memory, surface_alloc() returns a surface that has a size but no buffer.
+    if (background_is_a_picture && !canvas_has_background() && surface_has_owned_buffer(picture)
+        && surface_get_format(picture) == FMT_RGBA16 && fits_screen(picture->width, picture->height)) {
+        background_is_a_picture = false;
+        canvas_return_background(*picture);
+        *picture = (surface_t) { 0 };
+        return;
+    }
+    surface_free(picture);
+}
+
 void canvas_keep_background (bool keep) {
     if (!keep) {
         rspq_wait();
@@ -747,7 +778,9 @@ void canvas_keep_background (bool keep) {
 #ifdef CANVAS_WITHOUT_BACKGROUND
     background_failed = true;
 #endif
-    allocate_background();      // Now, before something small takes a part of the memory
+    if (allocate_background()) {    // Now, before something small takes a part of the memory
+        background_is_a_picture = false;
+    }
     canvas_forget();
 }
 
