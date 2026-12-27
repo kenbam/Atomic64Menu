@@ -76,6 +76,9 @@ bool players_is_settled (void);
 /** @brief Get "sd:/menu/<name>" or the same in the folder of the current player. All files of a player have to use it. */
 void players_get_path (const char *name, char *out, size_t size);
 
+/** @brief The same for any player. */
+void players_get_path_of (int player, const char *name, char *out, size_t size);
+
 /** @brief Create the folder for players_get_path(). Does nothing for the first player. */
 bool players_create_folder (int player);
 

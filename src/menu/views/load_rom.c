@@ -864,7 +864,7 @@ static void open_older_saves (menu_t *menu, void *arg) {
 }
 
 static void open_take_save (menu_t *menu, void *arg) {
-    take_save_open(menu, cart_load_get_save_path, page_title, MENU_MODE_LOAD_ROM);
+    take_save_open(menu, cart_load_get_save_path, &game_save, page_title, MENU_MODE_LOAD_ROM);
 }
 
 /* A look shows the page as buttons, with the text behind one of them. */

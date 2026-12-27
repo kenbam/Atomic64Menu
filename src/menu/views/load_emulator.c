@@ -82,7 +82,7 @@ static void open_older_saves (menu_t *menu, void *arg) {
 }
 
 static void open_take_save (menu_t *menu, void *arg) {
-    take_save_open(menu, cart_load_get_emulator_save_path, title, MENU_MODE_LOAD_EMULATOR);
+    take_save_open(menu, cart_load_get_emulator_save_path, &game_save, title, MENU_MODE_LOAD_EMULATOR);
 }
 
 static component_context_menu_t options_menu = { .row_selected = -1, .list = {
