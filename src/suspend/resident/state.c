@@ -126,7 +126,7 @@ static void show_last_message (uint32_t failure, const char *line_1, const char 
 }
 
 static void show_not_now (void) {
-    show_last_message(FAILURE_SUSPENDING, "NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
+    show_last_message(FAILURE_NOT_SUSPENDED, "NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
 }
 
 static void show_cannot_go_on (void) {

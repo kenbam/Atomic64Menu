@@ -6,7 +6,7 @@
 /* Opens before anything else after a game was suspended. Its state is only in the memory of the cartridge, which nothing else may use until it is on the SD card.
    Also says what the panel could not say in the game. */
 
-static enum { KEEP, KEPT, FAILED, ASK, NOT_WENT_ON } step;
+static enum { KEEP, KEPT, FAILED, ASK, GAME_WENT_ON, NOT_WENT_ON } step;
 static state_file_err_t err;
 static bool apart;
 
@@ -50,8 +50,11 @@ static void draw (surface_t *d) {
                     "The SD card may be full. It needs 9 MB.\n\nLeave the N64 on.\n\nA: Try again\nB: Give up");
             }
             break;
+        case GAME_WENT_ON:
+            ui_components_messagebox_draw("Suspending didn't work\nin the last game.\n\nThe game went on. What it had saved\nis still there.\n\nA: OK");
+            break;
         case NOT_WENT_ON:
-            ui_components_messagebox_draw("The game couldn't go on from your place.\n\nYour place is still in the options of the game.\n\nA: OK");
+            ui_components_messagebox_draw("The last game couldn't go on\nfrom your place.\n\nIt is still in the options of the game.\n\nA: OK");
             break;
         case ASK:
             ui_components_messagebox_draw("Give up your place in the game?\n\nWhat the game had saved is still there.\n\nA: Give up\nB: Back");
@@ -73,6 +76,8 @@ void view_suspended_init (menu_t *menu) {
         step = KEEP;
     } else if (menu->suspend_failure == SUSPEND_FAILED_GOING_ON) {
         step = NOT_WENT_ON;
+    } else if (menu->suspend_failure == SUSPEND_FAILED_GAME_WENT_ON) {
+        step = GAME_WENT_ON;
     } else {
         step = FAILED;
         err = STATE_FILE_ERR_DAMAGED;

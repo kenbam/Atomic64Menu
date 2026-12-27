@@ -65,7 +65,8 @@
 #define LEFT_GAME               0x4C454654
 /** @brief What went wrong and wasn't said, for the menu. Anything else means nothing did. */
 #define FAILURE_CART_ADDRESS    0x13F07004
-#define FAILURE_SUSPENDING      0x4641494C
+#define FAILURE_SUSPENDING      0x4641494C  // And the game did not go on
+#define FAILURE_NOT_SUSPENDED   0x4E4F5045  // The game went on
 #define FAILURE_GOING_ON        0x474F4F4E
 /** @brief The folder for the places of the player who plays, a text with a zero at the end. */
 #define PLACES_CART_ADDRESS     0x13F07010

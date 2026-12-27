@@ -68,11 +68,13 @@ suspend_failure_t suspend_get_failure (void) {
         return SUSPEND_NO_FAILURE;
     }
     uint32_t failure = io_read(FAILURE_CART_ADDRESS);
-    if (failure != FAILURE_SUSPENDING && failure != FAILURE_GOING_ON) {
-        return SUSPEND_NO_FAILURE;
-    }
     io_write(FAILURE_CART_ADDRESS, 0);
-    return (failure == FAILURE_SUSPENDING) ? SUSPEND_FAILED_SUSPENDING : SUSPEND_FAILED_GOING_ON;
+    switch (failure) {
+        case FAILURE_SUSPENDING: return SUSPEND_FAILED_SUSPENDING;
+        case FAILURE_NOT_SUSPENDED: return SUSPEND_FAILED_GAME_WENT_ON;
+        case FAILURE_GOING_ON: return SUSPEND_FAILED_GOING_ON;
+        default: return SUSPEND_NO_FAILURE;
+    }
 }
 
 void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const char *places) {

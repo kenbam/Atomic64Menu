@@ -30,8 +30,9 @@ bool suspend_has_room(size_t rom_size);
 /** @brief What the panel could not say, because the game showed no picture that it can draw on. */
 typedef enum {
     SUSPEND_NO_FAILURE,
-    SUSPEND_FAILED_SUSPENDING,
-    SUSPEND_FAILED_GOING_ON,
+    SUSPEND_FAILED_SUSPENDING,      /**< The menu started, but there is no state */
+    SUSPEND_FAILED_GAME_WENT_ON,    /**< The player went on playing, and may have saved since */
+    SUSPEND_FAILED_GOING_ON,        /**< Going on from a state */
 } suspend_failure_t;
 
 /** @brief Whether the panel started the menu, and not the power switch. True only once. */
