@@ -19,12 +19,14 @@ Choose `Suspend` in the panel. The menu starts and writes your place in the game
 that you can switch it off. It takes 9 MB on the card, one place per game.
 
 The next time, the page of the game has `Continue`. Once you went on from there, the game starts from the beginning again, and the
-place is in the options as `Go back to`.
+place is in the options as `Continue from`.
 
 - Your place is not a save. Save in the game too.
 - If the game saved after you suspended it, the menu asks before you go back, because the game may replace the newer save.
 - Games larger than 43 MB don't have it, the memory of the SummerCart64 is too small for both.
-- It works with this version of the game and with the Expansion Pak only. A newer menu may not be able to open an older place.
+- It works with this version of the game and with the Expansion Pak only.
+- An update of the menu can make a suspended game unusable until the older menu is back. Finish it before you update.
+- Suspending again replaces the older place. The panel says so if you haven't used it.
 
 ## If the panel says that the SD card was removed
 What you saved since then is only in the memory of the SummerCart64, and putting the card back doesn't change that. It is gone
