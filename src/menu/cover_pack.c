@@ -160,7 +160,9 @@ static bool open_pack (void) {
             if (fread(covers, sizeof(*covers), header.count, file) == header.count) {
                 cover_count = header.count;
                 errors = 0;
-                start_background_load();
+                if (load.end == 0) {
+                    start_background_load();
+                }
                 return true;
             }
             free(covers);
@@ -318,6 +320,16 @@ void cover_pack_wait (const surface_t *cover) {
     if (cover && cover == last_loaded) {
         dma_wait();
         last_loaded = NULL;
+    }
+}
+
+void cover_pack_free_index (void) {
+    free(covers);
+    covers = NULL;
+    cover_count = 0;
+    if (file) {
+        fclose(file);
+        file = NULL;
     }
 }
 

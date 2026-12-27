@@ -10,6 +10,7 @@
 
 #include "../browser_grid.h"
 #include "../canvas.h"
+#include "../cover_pack.h"
 #include "../line_layout.h"
 #include "../menu_files.h"
 #include "../ui_components.h"
@@ -140,7 +141,10 @@ bool look_make_room (void) {
         view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
-        line_layout_free();                 // Lies in the middle of the free memory
+        line_layout_free();                 // This and the index lie in the middle of the free memory
+        if (!is_memory_expanded()) {
+            cover_pack_free_index();
+        }
         if (look_active && look_active->close) {
             look_active->close();
         }
