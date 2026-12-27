@@ -19,12 +19,12 @@
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
-#define RAW_SIZE            (24 * 1024) // For one frame. What doesn't fit is drawn by libdragon, which takes longer
-#define RAW_SIZE_LOOK       (8 * 1024)  // Only the background, since libdragon draws the text of a look
+#define RAW_SIZE            (12 * 1024) // For one frame, and the most that was ever needed. What doesn't fit is drawn by libdragon, which takes longer
 #ifndef BLOCKS_MAX                      // Tests make it smaller
 #define BLOCKS_MAX          (32)        // For one frame
 #endif
 #define SENDINGS_MAX        (128)
+#define LAST_FRAME_PIXELS_MIN   (16 * 1024)     // Less is drawn again just as fast
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
@@ -32,7 +32,12 @@
 #define SEGMENTS_MAX        (8)
 #define SEGMENT_MIN         (3)         // Fewer commands are drawn directly
 #define SEGMENTS_AGE        (30)        // Frames until they are given up
+#define RETRY_FRAMES        (64)
+#define RETRY_RESERVE       (400 * 1024) // What the covers and the page of a game look for
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
+#define RESERVES_MAX        (8)         // Looked for in one piece, as looking takes 10 us
+#define BLOCK_PIECE         (33 * 1024) // The most that libdragon takes at once for a block
+#define BLOCK_PIECES        (3)
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
@@ -53,12 +58,13 @@ typedef struct {
     rspq_block_t *blocks[BLOCKS_MAX];   // How it was drawn
     int block_count;
     void *raw;                          // Commands for the RDP that go with the blocks, NULL without memory for it
-    int raw_size, raw_used;
+    int raw_used;
 } content_t;
 
 static surface_t *target = NULL;        // Only while noting down
 static bool immediate = false;          // There were too many commands
-static const void *last_shown = NULL;
+static const void *last_shown = NULL;    // Up to canvas_check_frame()
+static const void *previous = NULL;     // The buffer before, if all of it was drawn here
 
 static command_t commands[COMMANDS_MAX];
 static drawn_t drawn[COMMANDS_MAX];
@@ -70,6 +76,7 @@ static content_t contents[BUFFERS_MAX];
 static content_t *drawing = NULL;       // What is drawn in blocks
 static bool recording = false;
 static bool memory_is_short = false;    // The rest of the frame is drawn directly
+static int reserves = 0;                // Known to be free, each is enough for one command
 
 /** What the RSP gets when all of the frame is ready. While the RDP draws, everything else takes much longer. */
 static struct {
@@ -89,10 +96,11 @@ static content_t background_content;
 static surface_t background;
 static rspq_block_t *copy_mode = NULL;
 #ifdef CANVAS_WITHOUT_BACKGROUND
-static bool background_failed = true;
+static bool background_is_allowed = false;
 #else
-static bool background_failed = false;
+static bool background_is_allowed = true;
 #endif
+static int background_wait = 0;             // Frames until the next try
 static bool lends_background = false;
 static bool background_is_a_picture = false;
 static int background_count = 0;        // Commands that are in the background
@@ -185,6 +193,7 @@ static struct {
     struct {
         uint32_t key;
         int count;
+        int glyph;              // Any of them
     } keys[BATCH_KEYS_MAX];
 } batch;
 
@@ -240,6 +249,23 @@ static void send (void) {
     rdpq_sync_load();
 }
 
+/** For one more command in a block. The memory is often in smaller pieces, but looking for one large piece is faster. */
+static bool has_block_memory (void) {
+    if (memory_is_free(BLOCK_RESERVE)) {
+        return true;
+    }
+    void *volatile pieces[BLOCK_PIECES];     // See memory_is_free()
+    bool has_all = true;
+    for (int i = 0; i < BLOCK_PIECES; i++) {
+        pieces[i] = malloc(BLOCK_PIECE);
+        has_all = has_all && pieces[i];
+    }
+    for (int i = 0; i < BLOCK_PIECES; i++) {
+        free(pieces[i]);
+    }
+    return has_all;
+}
+
 /**
  * libdragon stops the console when a block runs out of memory, and drawing can't be taken back halfway.
  * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
@@ -248,7 +274,10 @@ static void check_recording (void) {
     if (!drawing || memory_is_short) {
         return;
     }
-    if (!memory_is_free(BLOCK_RESERVE) || (!recording && drawing->block_count == BLOCKS_MAX)) {
+    if (reserves == 0) {
+        reserves = memory_is_free(RESERVES_MAX * BLOCK_RESERVE) ? RESERVES_MAX : has_block_memory() ? 1 : 0;
+    }
+    if (reserves-- == 0 || (!recording && drawing->block_count == BLOCKS_MAX)) {
         memory_is_short = true;
         send();
     } else if (!recording) {
@@ -262,7 +291,7 @@ static void check_recording (void) {
 
 /** Room for commands that run after everything until now, NULL if libdragon has to draw. */
 static void *add_raw (int size) {
-    if (!drawing || !drawing->raw || drawing->raw_used + size > drawing->raw_size) {
+    if (!drawing || !drawing->raw || drawing->raw_used + size > RAW_SIZE) {
         return NULL;
     }
     end_recording();
@@ -282,7 +311,7 @@ static void add_sending (rspq_block_t *block, void *raw, int size, const area_t 
 
 /** Returns false if libdragon has to draw the batch. */
 static bool put_batch (void) {
-    void *raw = lines_need_libdragon ? NULL : add_raw(text_batch_count() * TEXT_BATCH_CHAR_BYTES);
+    void *raw = lines_need_libdragon ? NULL : add_raw(text_batch_count() * sizeof(text_command_t));
     if (!raw) {
         return false;
     }
@@ -297,10 +326,60 @@ static bool put_batch (void) {
     return count > 0;
 }
 
+/** Returns false if libdragon has to draw the characters. */
+static bool put_paragraphs (const int *order) {
+    text_command_t *raw = add_raw(batch.count * sizeof(text_command_t));
+    if (!raw) {
+        return false;
+    }
+    rspq_block_t *setups[batch.key_count];
+    text_command_t *next[batch.key_count];
+    const font_glyph_t *glyphs[batch.key_count];
+    text_command_t *end = raw;
+    for (int i = 0; i < batch.key_count; i++) {
+        int k = order[i];
+        uint32_t key = batch.keys[k].key;
+        setups[k] = text_commands_get_setup(key >> 16, (key >> 8) & 0xFF, key & 0xFF, batch.keys[k].glyph);
+        if (!setups[k]) {
+            return false;
+        }
+        glyphs[k] = fonts_get_glyphs(key >> 16);
+        next[k] = end;
+        end += batch.keys[k].count;
+    }
+    for (int i = 0, key = 0; i < batch.count; i++) {
+        const rdpq_paragraph_char_t *c = &batch.chars[i];
+        key = find_key(c->sort_key, key);
+        text_commands_put(next[key]++, &glyphs[key][c->glyph], c->x, c->y);
+    }
+    data_cache_hit_writeback(raw, batch.count * sizeof(text_command_t));
+    for (int i = 0; i < batch.key_count; i++) {
+        int k = order[i];
+        add_sending(setups[k], next[k] - batch.keys[k].count, batch.keys[k].count * sizeof(text_command_t), &batch.visible);
+    }
+    if (memory_is_short) {
+        send();
+    }
+    return true;
+}
+
 /** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
 static void draw_paragraphs (void) {
     static rdpq_paragraph_t *sorted = NULL;
     if (batch.count == 0) {
+        return;
+    }
+    // Outlines overlap, so the order has to be the same with any other lines in the batch.
+    int order[BATCH_KEYS_MAX];
+    for (int i = 0; i < batch.key_count; i++) {
+        int j = i;
+        for (; j > 0 && batch.keys[order[j - 1]].key > batch.keys[i].key; j--) {
+            order[j] = order[j - 1];
+        }
+        order[j] = i;
+    }
+    if (put_paragraphs(order)) {
+        batch.count = batch.key_count = 0;
         return;
     }
     check_recording();
@@ -308,13 +387,10 @@ static void draw_paragraphs (void) {
         sorted = calloc(1, sizeof(rdpq_paragraph_t) + ((BATCH_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t)));
         assertf(sorted, "Out of memory");
     }
-    // Outlines overlap, so the order has to be the same with any other lines in the batch.
     int positions[BATCH_KEYS_MAX];
-    for (int i = 0; i < batch.key_count; i++) {
-        positions[i] = 0;
-        for (int j = 0; j < batch.key_count; j++) {
-            positions[i] += batch.keys[j].key < batch.keys[i].key ? batch.keys[j].count : 0;
-        }
+    for (int i = 0, position = 0; i < batch.key_count; i++) {
+        positions[order[i]] = position;
+        position += batch.keys[order[i]].count;
     }
     for (int i = 0, key = 0; i < batch.count; i++) {
         key = find_key(batch.chars[i].sort_key, key);
@@ -360,6 +436,7 @@ static void batch_text (const rdpq_paragraph_t *line, int x, int y, const area_t
         c.y += y;
         key = find_key(c.sort_key, key);
         batch.keys[key].count++;
+        batch.keys[key].glyph = c.glyph;
         batch.chars[batch.count++] = c;
     }
 }
@@ -447,11 +524,17 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
     });
 }
 
-static void copy_background (const area_t *part) {
+/** Copy a part of an image as large as the screen. */
+static void copy_part (const surface_t *image, const area_t *part) {
     int size = image_copy_get_size(part);
     void *raw = add_raw(size);
     if (raw) {
-        image_copy_put(raw, &background, part);
+        if (!copy_mode) {
+            rspq_block_begin();
+            rdpq_set_mode_copy(false);
+            copy_mode = rspq_block_end();
+        }
+        image_copy_put(raw, image, part);
         add_sending(copy_mode, raw, size, part);
         if (memory_is_short) {
             send();
@@ -459,7 +542,7 @@ static void copy_background (const area_t *part) {
         return;
     }
     check_recording();
-    copy_image(&background, 0, 0, part);
+    copy_image(image, 0, 0, part);
 }
 
 /** Without a known content everything is damaged. */
@@ -525,7 +608,7 @@ static void draw_background (const area_t *part, int background_count, int last)
             run(&commands[plain], area, area);
         } else {
             draw_batch();
-            copy_background(area);
+            copy_part(&background, area);
         }
     }
 }
@@ -557,7 +640,7 @@ static bool is_kept (int first, int last) {
 }
 
 static void add_segment (int place, int first, int last) {
-    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !memory_is_free(BLOCK_RESERVE)) {
+    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !has_block_memory()) {
         return;
     }
     area_t all = screen();
@@ -565,7 +648,7 @@ static void add_segment (int place, int first, int last) {
     int next = first;
     do {
         run(&commands[next], &drawn[next].area, &all);
-    } while (++next < last && memory_is_free(BLOCK_RESERVE));
+    } while (++next < last && has_block_memory());
     draw_batch();
     memmove(&segments[place + 1], &segments[place], (segment_count - place) * sizeof(segments[0]));
     segments[place].first = first;
@@ -625,17 +708,73 @@ static void draw_whole (void) {
     draw_batch();
 }
 
+/** The memory was full before. Something may be gone since, but the rest of the menu needs some too. */
+static bool try_background_again (void) {
+    if (--background_wait > 0) {
+        return false;
+    }
+    background_wait = RETRY_FRAMES;
+    return memory_is_free((display_get_width() * display_get_height() * 2) + RETRY_RESERVE);
+}
+
 static bool allocate_background (void) {
-    if (!background.buffer && !background_failed && is_memory_expanded()) {
+    if (!background.buffer && background_is_allowed && is_memory_expanded()) {
+        if (background_wait > 0 && !try_background_again()) {
+            return false;
+        }
         background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
-        background_failed = !background.buffer;
-        if (!copy_mode) {
-            rspq_block_begin();
-            rdpq_set_mode_copy(false);
-            copy_mode = rspq_block_end();
+        if (background.buffer) {
+            background_wait = 0;
+            background_is_a_picture = false;
+        } else {
+            background_wait = RETRY_FRAMES;
         }
     }
     return background.buffer != NULL;
+}
+
+static content_t *find_content (const void *buffer) {
+    for (int i = 0; i < BUFFERS_MAX; i++) {
+        if (contents[i].buffer == buffer) {
+            return &contents[i];
+        }
+    }
+    return NULL;
+}
+
+static int count_pixels (const damage_t *damage) {
+    int pixels = 0;
+    for (int i = 0; i < damage->count; i++) {
+        const area_t *area = &damage->areas[i];
+        pixels += (area->x1 - area->x0) * (area->y1 - area->y0);
+    }
+    return pixels;
+}
+
+/**
+ * After a change of the page each buffer needs all of it. The one shown last has it already, so it can be copied from
+ * there, if not much is in `recent`: what changed since then.
+ */
+static bool find_last_frame (const damage_t *damage, damage_t *recent) {
+    const content_t *last = previous && previous != target->buffer ? find_content(previous) : NULL;
+    int pixels = count_pixels(damage);
+    if (!last || !last->known || pixels < LAST_FRAME_PIXELS_MIN || canvas_draws_everything) {
+        return false;
+    }
+    find_damage(recent, last, count);
+    return count_pixels(recent) <= pixels / 2;
+}
+
+/** All of the damage except for the recent one. */
+static void copy_last_frame (const damage_t *damage, const damage_t *recent) {
+    surface_t image = surface_make(CachedAddr(previous), surface_get_format(target), target->width, target->height, target->stride);
+    for (int i = 0; i < damage->count; i++) {
+        area_t areas[DAMAGE_AREAS_MAX];
+        int area_count = damage_uncovered(damage->areas[i], recent->areas, recent->count, areas);
+        for (int j = 0; j < area_count; j++) {
+            copy_part(&image, &areas[j]);
+        }
+    }
 }
 
 static bool update_background (void) {
@@ -659,11 +798,10 @@ static bool update_background (void) {
 #ifdef CANVAS_CHECK
 /** Draw the whole frame somewhere else and compare. */
 static void check (void) {
-    static surface_t expected;
-    if (!expected.buffer) {
-        expected = surface_alloc(FMT_RGBA16, target->width, target->height);
-        assertf(expected.buffer, "No memory for the check");
-    }
+    // Taken from the start, or a look uses the memory before the first check.
+    static uint16_t pixels[640 * 480] __attribute__((aligned(64)));
+    surface_t expected = surface_make_linear(UncachedAddr(pixels), FMT_RGBA16, target->width, target->height);
+    assertf(target->width * target->height <= 640 * 480, "Too large for the check");
     area_t all = screen();
     rdpq_attach(&expected, NULL);
     for (int i = 0; i < count; i++) {
@@ -688,15 +826,6 @@ static void check (void) {
     }
 }
 #endif
-
-static content_t *find_content (const void *buffer) {
-    for (int i = 0; i < BUFFERS_MAX; i++) {
-        if (contents[i].buffer == buffer) {
-            return &contents[i];
-        }
-    }
-    return NULL;
-}
 
 static void forget_buffer (const void *buffer) {
     content_t *content = find_content(buffer);
@@ -756,6 +885,9 @@ void canvas_show (void) {
         if (background_count > 0) {
             allocate_background();      // Before the pictures of a look take the memory
         }
+        damage_t recent;
+        // Drawing a fast background again takes no longer than a copy, which would also need the background as a picture.
+        bool has_last_frame = !background_is_fast && find_last_frame(&damage, &recent);
         bool is_whole = background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
         bool has_background = !is_whole && update_background();
         // The queue is short, and filling it directly means waiting for the RDP. The old blocks aren't used any more, like the buffer.
@@ -763,28 +895,27 @@ void canvas_show (void) {
         while (content->block_count > 0) {
             rspq_block_free(content->blocks[--content->block_count]);
         }
-        text_batch_start_frame();
+        text_commands_start_frame();
         if (is_whole) {
             find_segments();
         } else if (++frames_since_whole == SEGMENTS_AGE) {
             free_segments();
         }
-        int raw_size = fonts_get_body() == FNT_DEFAULT ? RAW_SIZE : RAW_SIZE_LOOK;
-        if (content->raw_size != raw_size) {
-            free(content->raw);
-            content->raw = NULL;
-            content->raw_size = raw_size;
-        }
-        if (!content->raw && memory_is_free(raw_size + BLOCK_RESERVE)) {
-            content->raw = memalign(16, raw_size);
+        if (!content->raw && memory_is_free(RAW_SIZE + BLOCK_RESERVE)) {
+            content->raw = memalign(16, RAW_SIZE);
         }
         content->raw_used = 0;
         drawing = content;
         memory_is_short = false;
+        reserves = 0;
         data_cache_hit_writeback(nothing, sizeof(nothing));
         if (is_whole) {
             draw_whole();
         } else {
+            if (has_last_frame) {
+                copy_last_frame(&damage, &recent);
+                damage = recent;
+            }
             draw_damage(&damage, has_background ? background_count : 0, count);
         }
         send();
@@ -832,7 +963,7 @@ surface_t canvas_borrow_background (void) {
     rspq_wait();
     surface_t lent = background;
     background = (surface_t) { 0 };
-    background_failed = true;
+    background_is_allowed = false;
     canvas_forget();
     return lent;
 }
@@ -841,7 +972,8 @@ void canvas_return_background (surface_t lent) {
     rspq_wait();
     surface_free(&background);
     background = lent;
-    background_failed = false;
+    background_is_allowed = true;
+    background_wait = 0;
     canvas_forget();
 }
 
@@ -880,13 +1012,12 @@ void canvas_keep_background (bool keep) {
         rspq_wait();
         surface_free(&background);
     }
-    background_failed = !keep;
+    background_is_allowed = keep;
+    background_wait = 0;
 #ifdef CANVAS_WITHOUT_BACKGROUND
-    background_failed = true;
+    background_is_allowed = false;
 #endif
-    if (allocate_background()) {    // Now, before something small takes a part of the memory
-        background_is_a_picture = false;
-    }
+    allocate_background();      // Now, before something small takes a part of the memory
     canvas_forget();
 }
 
@@ -894,6 +1025,7 @@ void canvas_check_frame (const surface_t *display) {
     if (last_shown != display->buffer) {
         forget_buffer(display->buffer);
     }
+    previous = last_shown == display->buffer ? last_shown : NULL;
     last_shown = NULL;
 }
 

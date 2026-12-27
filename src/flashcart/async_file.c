@@ -19,11 +19,44 @@ void async_file_open (async_file_t *async, FILE *file, const char *path) {
     async->has_fil = strncmp(path, "sd:/", 4) == 0 && f_open(&async->fil, strip_fs_prefix((char *)path), FA_READ) == FR_OK;
 }
 
+bool async_file_open_path (async_file_t *async, const char *path) {
+    async_file_open(async, NULL, path);
+    if (!async->has_fil && strncmp(path, "sd:/", 4) != 0) {
+        async->file = fopen(path, "rb");
+        if (async->file) {
+            setbuf(async->file, NULL);
+        }
+    }
+    return async->has_fil || async->file;
+}
+
+void async_file_close (async_file_t *async) {
+    async_file_cancel(async);
+    if (async->has_fil) {
+        f_close(&async->fil);
+    }
+    if (async->file) {
+        fclose(async->file);
+    }
+    memset(async, 0, sizeof(*async));
+}
+
+int64_t async_file_get_size (async_file_t *async) {
+    if (async->has_fil) {
+        return f_size(&async->fil);
+    }
+    return fseek(async->file, 0, SEEK_END) == 0 ? ftell(async->file) : -1;
+}
+
+bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
+    return async->has_fil ? file_read_at(&async->fil, offset, out, size)
+        : fseek(async->file, offset, SEEK_SET) == 0 && fread(out, 1, size, async->file) == size;
+}
+
 static bool read_now (async_file_t *async) {
     // Surfaces are uncached, but the card is read with DMA and memcpy on cached addresses.
     void *cached = CachedAddr(async->out);
-    bool ok = async->has_fil ? file_read_at(&async->fil, async->offset, cached, async->size)
-        : fseek(async->file, async->offset, SEEK_SET) == 0 && fread(cached, 1, async->size, async->file) == async->size;
+    bool ok = async_file_read_now(async, async->offset, cached, async->size);
     data_cache_hit_writeback_invalidate(cached, async->size);
     return ok;
 }

@@ -125,13 +125,13 @@ typedef struct {
     uint8_t tile : 2;
 } font_glyph_t;
 
-/** @brief The glyphs of the default font, or NULL if only libdragon can draw it. */
-const font_glyph_t *fonts_get_glyphs(void);
+/** @brief The glyphs of a font, or NULL if only libdragon can draw it. */
+const font_glyph_t *fonts_get_glyphs(int font);
 
-/** @brief Whether a texture of the default font is too large for the texture memory, so that only libdragon can draw it. */
-bool fonts_loads_each_glyph(int atlas);
+/** @brief Whether a texture of a font is too large for the texture memory, so that only libdragon can draw it. */
+bool fonts_loads_each_glyph(int font, int atlas);
 
-/** @brief A number that changes with the colors of the styles. */
+/** @brief A number that changes with the colors of the styles and with the fonts of the look. */
 int fonts_get_colors_version(void);
 
 /** @brief Height of a line of text in pixels. */

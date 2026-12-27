@@ -92,6 +92,28 @@ bool native_image_read_pixels(FILE *f, surface_t *image, size_t offset, size_t s
     return ok;
 }
 
+bool native_image_read_header(const uint8_t *bytes, int max_width, int max_height, int *width, int *height) {
+    native_image_header_t header = {
+        .magic = native_image_read_be32(&bytes[0]),
+        .width = native_image_read_be32(&bytes[4]),
+        .height = native_image_read_be32(&bytes[8]),
+        .size = native_image_read_be32(&bytes[12]),
+    };
+
+    bool invalid = (header.magic != NATIVE_IMAGE_MAGIC && header.magic != NATIVE_IMAGE_THUMBNAIL_MAGIC)
+        || (header.width == 0) || (header.height == 0)
+        || (header.width > NATIVE_IMAGE_MAX_DIM) || (header.height > NATIVE_IMAGE_MAX_DIM)
+        || (max_width > 0 && (int)header.width > max_width)
+        || (max_height > 0 && (int)header.height > max_height);
+    if (invalid || header.size != header.width * header.height * sizeof(uint16_t)) {
+        native_image_set_last_error(invalid ? NATIVE_IMAGE_ERR_INVALID_HEADER : NATIVE_IMAGE_ERR_SIZE_MISMATCH);
+        return false;
+    }
+    *width = header.width;
+    *height = header.height;
+    return true;
+}
+
 FILE *native_image_open_header(const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
     if (!path) {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
@@ -114,25 +136,10 @@ FILE *native_image_open_header(const char *path, int max_width, int max_height, 
         return NULL;
     }
 
-    native_image_header_t header = {
-        .magic = native_image_read_be32(&raw_header[0]),
-        .width = native_image_read_be32(&raw_header[4]),
-        .height = native_image_read_be32(&raw_header[8]),
-        .size = native_image_read_be32(&raw_header[12]),
-    };
-
-    bool invalid = (header.magic != NATIVE_IMAGE_MAGIC && header.magic != NATIVE_IMAGE_THUMBNAIL_MAGIC)
-        || (header.width == 0) || (header.height == 0)
-        || (header.width > NATIVE_IMAGE_MAX_DIM) || (header.height > NATIVE_IMAGE_MAX_DIM)
-        || (max_width > 0 && (int)header.width > max_width)
-        || (max_height > 0 && (int)header.height > max_height);
-    if (invalid || header.size != header.width * header.height * sizeof(uint16_t)) {
+    if (!native_image_read_header(raw_header, max_width, max_height, width, height)) {
         fclose(f);
-        native_image_set_last_error(invalid ? NATIVE_IMAGE_ERR_INVALID_HEADER : NATIVE_IMAGE_ERR_SIZE_MISMATCH);
         return NULL;
     }
-    *width = header.width;
-    *height = header.height;
     if (async) {
         async_file_open(async, f, path);
     }
