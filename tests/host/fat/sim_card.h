@@ -28,8 +28,11 @@ static int changed_count;
 static int writes, reads;
 static int writes_until_cut = -1;   // then nothing works any more
 static int fail_write = -1, fail_read = -1;
+static int bad_write = -1;          // The card says that it worked. Only of what is in files, not folders.
+static bool bad_write_is_lost;      // or some bytes are wrong
 static int commands, outage_start = -1, outage_end;     // in between everything fails
 static bool power = true;
+static FATFS fs;
 
 DWORD get_fattime (void) { return 0x5A210000; }
 DSTATUS disk_initialize (BYTE drive) { return 0; }
@@ -76,7 +79,11 @@ DRESULT disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
             changed_list[changed_count++] = sector + i;
             memcpy(original + (sector + i) * SECTOR, card + (sector + i) * SECTOR, SECTOR);
         }
-        memcpy(card + (sector + i) * SECTOR, buffer + i * SECTOR, SECTOR);
+        bool is_bad = writes - 1 == bad_write && buffer != fs.win;
+        if (!is_bad || !bad_write_is_lost) {
+            memcpy(card + (sector + i) * SECTOR, buffer + i * SECTOR, SECTOR);
+        }
+        card[(sector + i) * SECTOR + 100] ^= is_bad && !bad_write_is_lost;
     }
     return RES_OK;
 }
@@ -95,12 +102,10 @@ static void restore_card (void) {
     }
 }
 
-static FATFS fs;
-
 static void turn_on (void) {
     power = true;
     writes = reads = 0;
-    writes_until_cut = fail_write = fail_read = outage_start = -1;
+    writes_until_cut = fail_write = fail_read = outage_start = bad_write = -1;
     CHECK(f_mount(&fs, "", 1) == FR_OK);
 }
 

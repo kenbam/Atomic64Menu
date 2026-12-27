@@ -253,6 +253,72 @@ static void test_faults (void) {
     printf("%d writes, %d reads, %d polls\n", all_writes, all_reads, all_polls);
 }
 
+/** The new file is not what was written, or the card gets full. Then the old list stays, and the next start makes the new one. */
+static void test_bad_file (void) {
+    remember_card();
+    uint32_t old = checksum_of("/menu/library.idx");
+    turn_on();
+    library_index_load("sd:/");
+    library_check_init("sd:/");
+    static int file_writes[4096];
+    int count = 0;
+    for (bool done = false; !done; ) {
+        bool is_file = maker.work == WORK_WRITE || maker.work == WORK_WRITE_HEADER;
+        int first = writes;
+        done = library_check_poll(false);
+        for (int i = first; is_file && i < writes; i++) {
+            CHECK(count < 4096);
+            file_writes[count++] = i;
+        }
+    }
+    uint32_t new = checksum_of("/menu/library.idx");
+    FILINFO info;
+    CHECK(old != 0 && new != old && f_stat("/menu/library.idx", &info) == FR_OK && count >= (int)(info.fsize / SECTOR));
+    int clusters = (info.fsize + (fs.csize * SECTOR) - 1) / (fs.csize * SECTOR), kept = 0;
+    turn_off();
+    restore_card();
+
+    for (int at = 0; at < 2 * count; at++) {
+        snprintf(situation, sizeof(situation), "bad write %d of %d", at, 2 * count);
+        turn_on();
+        library_index_load("sd:/");
+        writes = 0;
+        bad_write = file_writes[at / 2];
+        bad_write_is_lost = at % 2;
+        library_check_init("sd:/");
+        while (!library_check_poll(false)) { }
+        turn_off();
+        turn_on();
+        // A lost write that would not have changed anything is not an error.
+        uint32_t now = checksum_of("/menu/library.idx");
+        CHECK(now == old || now == new);
+        kept += now == old;
+        CHECK(run(IS_NEVER) && checksum_of("/menu/library.idx") == new);
+        turn_off();
+        restore_card();
+    }
+    CHECK(kept >= count);
+
+    for (int room = 0; room < clusters; room++) {
+        snprintf(situation, sizeof(situation), "room for %d of %d clusters", room, clusters);
+        turn_on();
+        DWORD free_clusters;
+        FATFS *volume;
+        FIL file;
+        CHECK(f_getfree("", &free_clusters, &volume) == FR_OK && f_open(&file, "/full", FA_WRITE | FA_CREATE_NEW) == FR_OK);
+        FSIZE_t size = (FSIZE_t)(free_clusters - room) * fs.csize * SECTOR;
+        CHECK(f_lseek(&file, size) == FR_OK && f_tell(&file) == size && f_close(&file) == FR_OK);
+        CHECK(run(IS_NEVER));
+        turn_off();
+        turn_on();
+        CHECK(checksum_of("/menu/library.idx") == old);
+        CHECK(f_unlink("/full") == FR_OK && run(IS_NEVER) && checksum_of("/menu/library.idx") == new);
+        turn_off();
+        restore_card();
+    }
+    printf("%d bad writes, the old list stayed %d times. %d full cards\n", 2 * count, kept, clusters);
+}
+
 static int library_index_find_key (uint64_t key) {
     int place = find_place(key);
     return place < all_count && library_index_get(by_key[place])->key == key ? by_key[place] : -1;
@@ -330,12 +396,13 @@ static void damage_folder (const char *path) {
 int main (int argc, char **argv) {
     CHECK(argc >= 5);
     contents = malloc(CARD_SECTORS * SECTOR);
-    bool fragmented = false, faults = false, memory = false;
+    bool fragmented = false, faults = false, memory = false, bad_file = false;
     const char *damaged = NULL;
     for (int i = 5; i < argc; i++) {
         fragmented |= strcmp(argv[i], "fragmented") == 0;
         faults |= strcmp(argv[i], "faults") == 0;
         memory |= strcmp(argv[i], "memory") == 0;
+        bad_file |= strcmp(argv[i], "badfile") == 0;
         shows_discover |= strcmp(argv[i], "discover") == 0;
         clock_step = strcmp(argv[i], "slowly") == 0 ? 2000 : clock_step;
         has_expansion &= strcmp(argv[i], "4mb") != 0;
@@ -349,6 +416,9 @@ int main (int argc, char **argv) {
     }
     if (faults) {
         test_faults();
+    }
+    if (bad_file) {
+        test_bad_file();
     }
     if (memory) {
         test_memory();

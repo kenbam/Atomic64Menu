@@ -203,7 +203,8 @@ with tempfile.TemporaryDirectory() as TEXTS:
     files['USA/New.z64'] = rom(b'NSME', 5)
     for card, cluster in (('fat', 512), ('exfat', 4096)):
         make({**files, 'menu/library.idx': first}, 'faults', card=card, cluster=cluster)
-    print('ok, power cuts and errors with an old list')
+        make({**files, 'menu/library.idx': first}, 'badfile', card=card, cluster=cluster)
+    print('ok, power cuts, errors, wrong data and full cards with an old list')
 
     # Discover is open while the games come in.
     for seed in range(30, 34):
