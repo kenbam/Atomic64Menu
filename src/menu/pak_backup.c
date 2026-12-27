@@ -465,5 +465,8 @@ pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, ch
     free(contents);
     free_wanted(wanted);
     free(data);
+#ifdef FEATURE_PERF_TRACE
+    debugf("PAK change %d gave %d\n", (int)change->type, (int)err);
+#endif
     return err;
 }

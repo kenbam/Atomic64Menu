@@ -413,6 +413,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         if (!cover_pack_is_waiting()) {
             no_memory.memory = memory_left();
             no_memory.selected = get_key(list, list->selected);
+#ifdef FEATURE_PERF_TRACE
+            debugf("NO MEMORY for the cover of %s\n", path);
+#endif
         }
         return;     // Try again later
     }
@@ -420,6 +423,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     *slot = (slot_t) { .key = key, .last_used_frame = frame };
     if (cover) {
         slot->cover = cover;
+#ifdef FEATURE_PERF_TRACE
+        debugf("GRID cover of %s\n", path);
+#endif
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
     } else if (!game_type_is_disk(path)) {
