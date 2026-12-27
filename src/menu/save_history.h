@@ -94,9 +94,6 @@ save_present_t save_history_find_present (const game_save_t *save, const save_hi
  * No copy if that would push out an older save. Returns false if the save must not be replaced. */
 bool save_history_keep_unused (const game_save_t *save, time_t now);
 
-/** @brief Delete a save file that is blank, unless it may be a part of a save that was put back. */
-void save_history_remove_unused (const game_save_t *save);
-
 /** @brief Put a copy back. See save_present_t for what happens to the present save. */
 save_history_err_t save_history_restore (const game_save_t *save, const save_copy_t *copy, time_t now);
 

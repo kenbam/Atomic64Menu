@@ -117,9 +117,6 @@ path_t *cart_load_get_emulator_save_path (menu_t *menu, int player);
 /** @brief The same as cart_load_get_save() for the chosen game that runs in an emulator. */
 bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save);
 
-/** @brief Delete the save file of the current player if the game never saved. The flashcart must be done with it. */
-void cart_load_remove_unused_emulator_save (menu_t *menu, path_t *game);
-
 /**
  * @brief Load an N64 ROM and its save data.
  * 

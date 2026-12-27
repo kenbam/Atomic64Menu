@@ -560,8 +560,6 @@ static void test_unfinished_blank (void) {
             fputc(part ? 0xFF : 0, f);
         }
         fclose(f);
-        save_history_remove_unused(&game);
-        CHECK(exists(game.path));
         CHECK(get_present() == SAVE_PRESENT_MIX && keep(NOW) && find_marker(marker) == 0);
         CHECK(get_present() == SAVE_PRESENT_GOOD && history.copies[present_index].checksum == wanted.checksum);
     }
@@ -784,42 +782,6 @@ static void test_keep_unused (void) {
     }
 }
 
-/** After an emulated game that never saved. */
-static void test_remove_unused (void) {
-    start_over();
-    save_history_remove_unused(&game);
-    CHECK(!exists(game.path));
-    play(1);
-    save_history_remove_unused(&game);
-    CHECK(is_save(game.path, 1, SIZE));
-
-    for (int blank = 0; blank < 2; blank++) {
-        FILE *f = fopen(game.path, "wb");
-        for (int i = 0; i < SIZE; i++) {
-            fputc(blank ? 0xFF : 0, f);
-        }
-        fclose(f);
-        save_history_remove_unused(&game);
-        CHECK(!exists(game.path) && keep(NOW));
-    }
-
-    // One byte is a save, and other files are left alone.
-    FILE *f = fopen(game.path, "wb");
-    for (int i = 0; i < SIZE; i++) {
-        fputc(i == SIZE - 1 ? 0 : 0xFF, f);
-    }
-    fclose(f);
-    save_history_remove_unused(&game);
-    CHECK(exists(game.path));
-    f = fopen(game.path, "wb");
-    for (int i = 0; i < SIZE - 1; i++) {
-        fputc(0xFF, f);
-    }
-    fclose(f);
-    save_history_remove_unused(&game);
-    CHECK(exists(game.path));
-}
-
 int main (void) {
     setenv("TZ", "UTC", 1);
     save_history_use_folder("./menu/save_history");
@@ -828,7 +790,6 @@ int main (void) {
     test_which_game();
     test_restore();
     test_keep_unused();
-    test_remove_unused();
     test_damaged_copy();
     test_present();
     test_unfinished();

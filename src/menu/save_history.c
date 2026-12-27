@@ -886,19 +886,6 @@ bool save_history_keep_unused (const game_save_t *save, time_t now) {
     return ok;
 }
 
-void save_history_remove_unused (const game_save_t *save) {
-    size_t size;
-    contents_t contents = {0};
-    if (read_present(save, &size, &contents) != SAVE_PRESENT_BLANK) {
-        return;
-    }
-    folder_t *folder = open_folder(save);
-    if (folder && folder->marker_count == 0) {
-        file_delete(save->path);
-    }
-    free(folder);
-}
-
 bool save_history_list (const game_save_t *save, save_history_t *history) {
     history->count = 0;
     folder_t *folder = save->path[0] ? malloc(sizeof(folder_t)) : NULL;

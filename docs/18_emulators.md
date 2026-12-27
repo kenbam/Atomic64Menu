@@ -50,8 +50,6 @@ Keep the games of each console in their own folder. Two games with the same name
 
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
-The flashcart needs a save file before the game starts. If the game never saved, the menu deletes the empty file when you come back.
-
 The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page and choose **Older saves**.
 
 These games are in the history and the favorites, have a playtime and start from there like N64 games.
