@@ -261,6 +261,10 @@ with tempfile.TemporaryDirectory() as TEXTS:
     files = {f'USA/Game number {i}.z64': rom(CODES[i * 7], i) for i in range(60)} | {'EU/Other.z64': rom(b'NKTP', 99)}
     first = make({**files, **GAMES}, cluster=512, result=False)
     assert make({**files, **GAMES, 'menu/library.idx': first, 'New.z64': rom(b'NZLE', 98)}, 'damaged=/USA', cluster=512).keys() == {*files, 'New.z64'}
+    # Also when it was moved there, and the menu searches again.
+    moved = {'EU/USA moved.z64': files['EU/Other.z64'], **files}
+    first = make({**moved, **GAMES}, cluster=512, result=False)
+    assert make({**files, **GAMES, 'menu/library.idx': first}, 'damaged=/USA', 'again', cluster=512).keys() >= {*moved}
 
     # Too many games, or too little memory: as many as fit.
     files = {f'{i % 20}/Game number {i}.z64': rom(CODES[i % len(CODES)], i + 6) for i in range(8192)}

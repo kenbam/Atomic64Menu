@@ -296,8 +296,8 @@ bool library_check_is_missing (int game) {
 }
 
 bool library_check_is_gone (int game) {
-    // It could have been moved to a folder that can't be read.
-    return library_check_is_missing(game) && failed_count == 0;
+    // It could have been moved to a folder that can't be read, or that was not searched yet.
+    return library_check_is_missing(game) && check == CHECK_FINISHING && failed_count == 0;
 }
 
 void library_check_set_missing (const char *path) {

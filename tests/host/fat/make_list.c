@@ -19,6 +19,8 @@ void sound_poll_if_low (void) {}
 bool sound_allows_card_work (int *waited) { return (*waited)++ % 3 == 2; }
 uint32_t sector_cache_get_failures (void) { return (fail_read >= 0 && reads > fail_read) + (outage_start >= 0 && commands > outage_start); }
 void sector_cache_leave_stream (bool leave) {}
+static int looks_for_room;
+bool card_space_is_looking (void) { return looks_for_room > 0 && looks_for_room--; }
 static char note[64];
 
 /* Memory that runs out: at one allocation, from there on, or from there on only for large pieces */
@@ -393,15 +395,42 @@ static void damage_folder (const char *path) {
     f_closedir(&folder);
 }
 
+/** More games come while the menu runs, so it searches again. A game that is only in a damaged folder stays in each list. */
+static void test_search_again (void) {
+    int gone = missing_count, old_count = library_index_count(), added = old_count + SAVE_EVERY;
+    CHECK(gone > 0 && f_mkdir("/zz new") == FR_OK);
+    char path[32];
+    for (int i = 0; i < added; i++) {
+        FIL file;
+        UINT done;
+        uint32_t codes[16] = { 0x40123780, [4] = 1000 + i, [5] = 5 };
+        snprintf(path, sizeof(path), "/zz new/%d.z64", i);
+        CHECK(f_open(&file, path, FA_WRITE | FA_CREATE_NEW) == FR_OK && f_write(&file, codes, sizeof(codes), &done) == FR_OK && f_close(&file) == FR_OK);
+    }
+    library_check_set_there(path);
+    uint32_t before = checksum_of("/menu/library.idx");
+    // A game starts after the first time that the list is saved, before the damaged folder.
+    while (checksum_of("/menu/library.idx") == before) {
+        CHECK(!library_check_poll(false));
+    }
+    CHECK(check == CHECK_WALKING && failed_count == 0);
+    turn_off();
+    turn_on();
+    library_index_load("sd:/");
+    CHECK(library_index_count() >= old_count + SAVE_EVERY);
+}
+
 int main (int argc, char **argv) {
     CHECK(argc >= 5);
     contents = malloc(CARD_SECTORS * SECTOR);
     bool fragmented = false, faults = false, memory = false, bad_file = false;
+    bool again = false;
     const char *damaged = NULL;
     for (int i = 5; i < argc; i++) {
         fragmented |= strcmp(argv[i], "fragmented") == 0;
         faults |= strcmp(argv[i], "faults") == 0;
         memory |= strcmp(argv[i], "memory") == 0;
+        again |= strcmp(argv[i], "again") == 0;
         bad_file |= strcmp(argv[i], "badfile") == 0;
         shows_discover |= strcmp(argv[i], "discover") == 0;
         clock_step = strcmp(argv[i], "slowly") == 0 ? 2000 : clock_step;
@@ -428,6 +457,11 @@ int main (int argc, char **argv) {
     library_check_take_result(note, sizeof(note));
     bool is_full = library_check_has_left_out();
     printf("%d games, %d gone, %d reads, %d writes, %d polls, \"%s\"%s\n", library_index_count(), missing_count, reads, writes, polls, note, is_full ? ", some left out" : "");
+    if (again) {
+        test_search_again();
+        write_result(argv[2]);
+        return 0;
+    }
     turn_off();
     write_result(argv[2]);
     // With nothing new, nothing is written.
