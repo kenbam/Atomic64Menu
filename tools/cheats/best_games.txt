@@ -225,7 +225,6 @@ Always Have Plasma Rifle = Plasma Rifle
 Always Have Have Rocket Launcher = Rocket Launcher
 Always Have Double Shotgun = Super Shotgun
 Always Have Chain Gun = Chaingun
-Rapid Fire
 Enable Cheat Menu = Cheat Menu
 Max Brightness
 

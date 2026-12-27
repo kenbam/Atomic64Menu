@@ -96,3 +96,6 @@ without 81250900
 
 [664BA3D4678A80B7] Mario Golf (USA)
 without D20FF51D
+
+[423E96F4CE88F05B] Doom 64 (USA) (Rev 1)
+without 810633EA        # Stops the game when it starts
