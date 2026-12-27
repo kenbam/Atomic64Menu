@@ -520,8 +520,11 @@ void menu_run (boot_params_t *boot_params) {
             bool settings_failed = settings_take_failure();
             if (bookkeeping_take_failure() || settings_failed) {
                 menu_show_error(menu, "Your last changes can't be saved.\n\nThe SD card may be full or write-protected.");
-            } else if (playtime_take_failure()) {
-                menu_show_error(menu, "The time of your last game can't be saved.\n\nThe SD card may be full or write-protected. Until it works, games you start aren't counted.");
+            } else {
+                const char *problem = playtime_take_problem();
+                if (problem) {
+                    menu_show_error(menu, problem);
+                }
             }
         }
         if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {

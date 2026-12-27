@@ -23,7 +23,7 @@ run() {
 run test_ini_file
 run test_settings src/menu/settings.c src/menu/save_retry.c
 # The simulated power cuts jump out of functions, which leaks.
-ASAN_OPTIONS=detect_leaks=0 run test_playtime src/menu/playtime.c src/menu/playtime_months.c src/menu/save_retry.c
+ASAN_OPTIONS=detect_leaks=0 run test_playtime src/menu/playtime.c src/menu/playtime_months.c src/menu/playtime_waiting.c src/menu/save_retry.c src/menu/time_text.c
 run test_bookkeeping src/menu/bookkeeping.c src/menu/save_retry.c src/menu/game_type.c src/menu/path.c
 run test_disk_pairs src/menu/disk_pairs.c
 run test_manual_pages src/menu/manual_pages.c

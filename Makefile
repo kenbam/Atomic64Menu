@@ -137,6 +137,7 @@ SRCS = \
 	menu/players.c \
 	menu/playtime.c \
 	menu/playtime_months.c \
+	menu/playtime_waiting.c \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
 	menu/read_ahead.c \

@@ -114,7 +114,7 @@ static void test_full_card (void) {
     playtime_load(&db);
     fill_card("playtime.ini");
     playtime_finalize_active(&db, NULL, 1700000200, &session);
-    CHECK(session == 50 && !playtime_take_failure());
+    CHECK(session == 50 && !playtime_take_problem());
     playtime_load(&db);
     CHECK(db.entries[0].total_seconds == 150);
     playtime_finalize_active(&db, NULL, 1700000300, &session);
@@ -126,7 +126,7 @@ static void test_full_card (void) {
     for (int i = 0; i < 3; i++) {
         playtime_load(&db);
         playtime_finalize_active(&db, NULL, 1700000500, &session);
-        CHECK(playtime_take_failure() && !playtime_take_failure());
+        CHECK(playtime_take_problem() && !playtime_take_problem());
         // Another game doesn't take the place of the time that is not saved.
         playtime_start_session(&db, "sd:/b=c.z64", 1700000600);
         time_passes(20);
@@ -216,6 +216,197 @@ static void test_first_session (void) {
         CHECK(db.count == 3 && db.entries[2].total_seconds == 57 && db.entries[2].play_count == 2);
         CHECK(db.entries[0].total_seconds == 100);
     }
+    playtime_free(&db);
+    remove("playtime.ini");
+}
+
+#define WAITING     "playtime_waiting.txt"
+
+static void begin_waiting (playtime_db_t *db) {
+    memset(tracker, 0, sizeof(tracker));
+    remove(WAITING);
+    write_file("playtime.ini", OLD_FILE);
+    playtime_load(db);
+}
+
+/** The menu starts, after a game or not. */
+static void menu_comes (playtime_db_t *db, time_t now) {
+    playtime_load(db);
+    playtime_finalize_active(db, NULL, now, &session);
+    playtime_note_unknown_game();
+}
+
+static void play_unknown (playtime_db_t *db, const char *path, time_t now, uint32_t seconds) {
+    set_card_full(true);
+    fill_card("kim.ini");
+    playtime_start_session(db, path, now);
+    set_card_full(false);
+    remove("kim.ini.tmp");
+    time_passes(seconds);
+    menu_comes(db, now + seconds);
+}
+
+/** Nothing could be saved when a game started. Its time waits while others are played. */
+static void test_unknown_game (void) {
+    playtime_db_t db = {0};
+    begin_waiting(&db);
+    for (int i = 0; i < 2; i++) {
+        play_unknown(&db, "sd:/new.z64", 1700000100 + (i * 1000), 50);
+        const char *problem = playtime_take_problem();
+        CHECK(problem && strstr(problem, "which game it was") && !playtime_take_problem());
+
+        // The next game takes its place in the flashcart.
+        playtime_start_session(&db, "sd:/a.z64", 1700000300 + (i * 1000));
+        time_passes(7);
+        menu_comes(&db, 1700000400 + (i * 1000));
+        CHECK(session == 7 && db.entries[0].total_seconds == 107u + (7 * i) && !playtime_take_problem());
+    }
+    playtime_start_session(&db, "sd:/new.z64", 1700005000);
+    time_passes(5);
+    menu_comes(&db, 1700006000);
+    CHECK(session == 5 && db.count == 3 && db.entries[2].total_seconds == 105 && db.entries[2].play_count == 3);
+    CHECK(db.entries[2].recent_sessions[0].duration_seconds == 5 && file_is(WAITING, "game seconds ended_at\n"));
+
+    // The other file fails when the next game starts: the time stays in the flashcart, and that game isn't counted.
+    play_unknown(&db, "sd:/other.z64", 1700007000, 30);
+    break_file(WAITING);
+    CHECK(!playtime_start_session(&db, "sd:/a.z64", 1700007200) && tracker[1] == 0 && tracker[3] == 30);
+    remove(WAITING);
+    CHECK(playtime_start_session(&db, "sd:/a.z64", 1700007200) && tracker[1] == 1 && tracker[3] == 0);
+    char *text = read_file(WAITING);
+    CHECK(text && strstr(text, " 30 1700007200\n"));
+    free(text);
+    playtime_free(&db);
+}
+
+/** The time finds its player, whoever plays in between. */
+static void test_unknown_game_of_others (void) {
+    playtime_db_t db = {0};
+    begin_waiting(&db);
+    playtime_set_player("Kim");
+    playtime_init("kim.ini");
+    playtime_load(&db);
+    play_unknown(&db, "sd:/new.z64", 1700000000, 600);
+
+    playtime_set_player("");
+    playtime_init("playtime.ini");
+    menu_comes(&db, 1700001000);
+    playtime_start_session(&db, "sd:/new.z64", 1700002000);
+    time_passes(3);
+    menu_comes(&db, 1700003000);
+    CHECK(session == 3 && db.entries[2].total_seconds == 3);
+
+    playtime_set_player("Kim");
+    playtime_init("kim.ini");
+    menu_comes(&db, 1700004000);
+    playtime_start_session(&db, "sd:/new.z64", 1700005000);
+    time_passes(5);
+    menu_comes(&db, 1700006000);
+    CHECK(session == 5 && db.count == 1 && db.entries[0].total_seconds == 605);
+    playtime_set_player("");
+    playtime_init("playtime.ini");
+    playtime_free(&db);
+    remove("kim.ini");
+}
+
+static int saves_until_cut;
+static jmp_buf cut;
+static void cut_in_a_save (void) {
+    if (saves_until_cut-- == 0) {
+        longjmp(cut, 1);
+    }
+}
+
+/** The list can't be read once, and power is lost after the time was saved as waiting. Then the list can be read again. */
+static void test_unknown_game_is_known_again (void) {
+    playtime_db_t db = {0};
+    begin_waiting(&db);
+    playtime_start_session(&db, "sd:/a.z64", 1700000000);
+    time_passes(600);
+    uint32_t hash = tracker[2];
+    char *list = read_file("playtime.ini");
+    remove("playtime.ini");
+    menu_comes(&db, 1700001000);
+    playtime_start_session(&db, "sd:/b=c.z64", 1700002000);
+    tracker[1] = 0;
+    tracker[2] = hash;
+    tracker[3] = 600;
+    remove("playtime.ini");
+    write_file("playtime.ini", list);
+    free(list);
+    menu_comes(&db, 1700003000);
+    CHECK(db.entries[0].total_seconds == 100 && tracker[3] == 0);
+    playtime_start_session(&db, "sd:/a.z64", 1700004000);
+    CHECK(db.entries[0].total_seconds == 700);
+    playtime_free(&db);
+}
+
+/** Power is lost at any step of any save while waiting time is put away and taken back. */
+static void test_unknown_game_cuts (void) {
+    static playtime_db_t db;        // Survives longjmp
+    static volatile int step;
+    static volatile bool was_cut;
+    int cuts = 0;
+    for (step = 0;; step++) {
+        begin_waiting(&db);
+        play_unknown(&db, "sd:/new.z64", 1700000000, 50);
+        playtime_take_problem();
+        was_cut = false;
+        saves_until_cut = step;
+        rename_hook = cut_in_a_save;
+        if (setjmp(cut) == 0) {
+            playtime_start_session(&db, "sd:/a.z64", 1700001000);
+            menu_comes(&db, 1700001000);
+            playtime_start_session(&db, "sd:/new.z64", 1700002000);
+        } else {
+            was_cut = true;
+            cuts++;
+        }
+        rename_hook = NULL;
+        menu_comes(&db, 1700003000);
+        playtime_start_session(&db, "sd:/a.z64", 1700004000);
+        menu_comes(&db, 1700005000);
+        playtime_start_session(&db, "sd:/new.z64", 1700006000);
+        menu_comes(&db, 1700007000);
+        playtime_entry_t *entry = playtime_get(&db, "sd:/new.z64");
+        CHECK(entry && entry->total_seconds == 50 && playtime_get(&db, "sd:/a.z64")->total_seconds == 100);
+        if (!was_cut) {
+            break;
+        }
+    }
+    CHECK(cuts >= 8);
+    playtime_free(&db);
+    remove(WAITING);
+    remove("playtime.ini");
+}
+
+/** The player doesn't want to start a game that can't be saved. */
+static void test_cancel (void) {
+    playtime_db_t db = {0};
+    memset(tracker, 0, sizeof(tracker));
+    write_file("playtime.ini", OLD_FILE);
+    playtime_load(&db);
+    set_card_full(true);
+    CHECK(playtime_start_session(&db, "sd:/a.z64", 1700000100) && db.dirty);
+    playtime_cancel_session(&db, "sd:/a.z64");
+    time_passes(50);
+    CHECK(tracker[1] == 0 && tracker[3] == 0 && db.session_count == 0);
+    CHECK(db.entries[0].play_count == 2 && !db.entries[0].active);
+    set_card_full(false);
+    playtime_save_if_dirty(&db);
+    playtime_load(&db);
+    CHECK(!playtime_finalize_active(&db, NULL, 1700000200, &session) && db.entries[0].total_seconds == 100);
+    CHECK(db.entries[0].last_played == 1700000000);
+
+    // A game that was never played is not in the list. Without a counter, nothing on the card may say that one runs.
+    counts = false;
+    playtime_start_session(&db, "sd:/new.z64", 1700000100);
+    playtime_cancel_session(&db, "sd:/new.z64");
+    playtime_start_session(&db, "sd:/a.z64", 1700000100);
+    playtime_cancel_session(&db, "sd:/a.z64");
+    playtime_load(&db);
+    CHECK(!playtime_finalize_active(&db, NULL, 1700050000, &session) && db.count == 2 && db.entries[0].total_seconds == 100);
+    counts = true;
     playtime_free(&db);
     remove("playtime.ini");
 }
@@ -459,7 +650,7 @@ static void test_months_failures (void) {
     play("sd:/a.z64", DEC_31, 100);
     set_months_full(true);
     menu_starts(DEC_31 + 100);
-    CHECK(waiting_sessions() == 1 && !playtime_take_failure() && months_are(""));
+    CHECK(waiting_sessions() == 1 && !playtime_take_problem() && months_are(""));
     menu_rests();
     CHECK(waiting_sessions() == 1);
     set_months_full(false);
@@ -473,6 +664,8 @@ static void test_months_failures (void) {
         menu_starts(DEC_31 + 1050 + (i * 100));
     }
     CHECK(file_is_broken(MONTHS) && waiting_sessions() == 64);
+    const char *problem = playtime_take_problem();
+    CHECK(problem && strstr(problem, "each month") && !playtime_take_problem());
     remove(MONTHS);
     write_file(MONTHS, good);
     free(good);
@@ -486,6 +679,28 @@ static void test_months_failures (void) {
     menu_starts(DEC_31 + 12000);
     menu_starts(DEC_31 + 13000);
     CHECK(months_are("2026-12 33 420 ID-a.z64\n2026-12 32 320 ID-b.z64\n2026-12 1 10 ID-c.z64\n"));
+}
+
+/** The start of a session could not be saved, or its game was not even known. The month still gets the time. */
+static void test_months_without_start (void) {
+    begin_months();
+    play("sd:/a.z64", DEC_31, 100);
+    menu_starts(DEC_31 + 200);
+    set_card_full(true);
+    play("sd:/a.z64", DEC_31 + 1000, 60);
+    set_card_full(false);
+    menu_starts(DEC_31 + 1060);
+    CHECK(months_are("2026-12 2 160 ID-a.z64\n"));
+
+    set_card_full(true);
+    play("sd:/new.z64", DEC_31 + 2000, 30);
+    set_card_full(false);
+    menu_starts(DEC_31 + 2030);
+    play("sd:/a.z64", DEC_31 + 3000, 1);
+    menu_starts(DEC_31 + 3001);
+    play("sd:/new.z64", DEC_31 + (24 * HOUR), 5);
+    menu_starts(DEC_31 + (24 * HOUR) + 5);
+    CHECK(months_are("2026-12 3 161 ID-a.z64\n2026-12 1 30 ID-new.z64\n2027-01 1 5 ID-new.z64\n"));
 }
 
 /** The file can't be read at one start. Its first line still has to name what playtime.ini lists after that. */
@@ -757,12 +972,14 @@ int main (int argc, char **argv) {
     setenv("TZ", "UTC", 1);
     playtime_db_t db = {0};
     playtime_init("playtime.ini");
+    playtime_waiting_init("playtime_waiting.txt");
     test_months();
     test_months_clock();
     test_months_without_counter();
     test_months_first();
     test_months_cuts();
     test_months_failures();
+    test_months_without_start();
     test_months_counted_before();
     test_months_wait();
     test_months_steps();
@@ -775,6 +992,11 @@ int main (int argc, char **argv) {
     test_full_card();
     test_cut_save();
     test_first_session();
+    test_unknown_game();
+    test_unknown_game_of_others();
+    test_unknown_game_is_known_again();
+    test_unknown_game_cuts();
+    test_cancel();
 
     // Files written by earlier versions still load. Entries without a path are dropped.
     write_file("playtime.ini", OLD_FILE);
