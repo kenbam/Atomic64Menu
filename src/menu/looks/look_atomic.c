@@ -4,7 +4,7 @@
  * @ingroup menu
  *
  * The shell is one picture with 256 shades. The trays of a page are drawn into a copy of it, which all has the same palette.
- * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in each frame.
+ * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in every second frame.
  */
 
 #include <malloc.h>
@@ -68,7 +68,7 @@ static struct {
     color_t color, to, wanted;
     look_hue_t at, speed;       // Of the color
     look_hue_t lead, lead_speed;
-    bool melts;
+    bool melts, is_between;
     float pace;                 // 1 is full speed
     uint32_t game;              // Hash of its name
     float game_for;             // Seconds since it is selected
@@ -431,7 +431,11 @@ static void melt (void) {
     follow(&shell.at.lightness, &shell.speed.lightness, shell.lead.lightness);
     follow(&shell.at.chroma, &shell.speed.chroma, shell.lead.chroma);
     follow(&shell.at.hue, &shell.speed.hue, shell.lead.hue);
-    shell.color = look_hue_to_color(shell.at);
+    // In the frames between, the canvas copies the last one, which takes half as long.
+    shell.is_between = !shell.is_between;
+    if (!shell.is_between) {
+        shell.color = look_hue_to_color(shell.at);
+    }
     float left = fabsf(to.lightness - shell.at.lightness) + fabsf(to.chroma - shell.at.chroma) + (fabsf(to.hue - shell.at.hue) * to.chroma);
     if (left < 0.006f) {
         shell.color = shell.to;
