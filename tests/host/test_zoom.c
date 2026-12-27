@@ -37,23 +37,49 @@ static void ignore (int first, ...) {}
 #define rdpq_tex_upload_sub ignore
 
 static int triangles, lines, blits, bands;
-static volatile int32_t sink;
+
+// The three points in the memory of the RSP
+typedef struct { uint32_t words[6]; } sent_point_t;
+static sent_point_t slots[3];
+static uint32_t command;
+#define AUTOSYNC_PIPE 0
+void __rdpq_autosync_use (uint32_t resources) {}
+enum { RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, RDPQ_CMD_TRIANGLE_DATA, RDPQ_CMD_TRI_SHADE = 0x0C, RDPQ_CMD_TRI_SHADE_TEX = 0x0E };
+
+static void rspq_write (int overlay, int id, int offset, uint32_t position, uint32_t z, uint32_t color, uint32_t texel, uint32_t w, uint32_t inv_w) {
+    assert(id == RDPQ_CMD_TRIANGLE_DATA && offset % 32 == 0 && offset / 32 < 3);
+    slots[offset / 32] = (sent_point_t) { { position, z, color, texel, w, inv_w } };
+}
+static void rdpq_write (int size, int overlay, int id, uint32_t argument) {
+    assert(id == RDPQ_CMD_TRIANGLE && size == (argument & 0x200 ? 20 : -1));
+    command = argument;
+    triangles++;
+}
 
 /** What libdragon calculates from it */
 static void rdpq_triangle (const rdpq_trifmt_t *format, const float *a, const float *b, const float *c) {
     const float *corners[3] = { a, b, c };
+    bool has_image = format->tex_offset >= 0;
     for (int i = 0; i < 3; i++) {
         const float *v = corners[i];
-        sink = (int32_t)floorf(v[format->pos_offset] * 4.0f);
-        sink = (int32_t)floorf(v[format->pos_offset + 1] * 4.0f);
+        const float *shade = &v[format->shade_offset];
         for (int k = 0; k < 4; k++) {
-            assert(v[format->shade_offset + k] >= 0.0f && v[format->shade_offset + k] <= 1.0f);
+            assert(shade[k] >= 0.0f && shade[k] <= 1.0f);
         }
-        if (format->tex_offset >= 0) {
-            sink = (int32_t)(65536.0f / v[format->tex_offset + 2]);
+        int16_t x = (int32_t)floorf(v[format->pos_offset] * 4.0f), y = (int32_t)floorf(v[format->pos_offset + 1] * 4.0f), s = 0, t = 0;
+        int32_t w = 0, inv_w = 0;
+        #define SHADE(k) ((uint32_t)(shade[k] * 255.0f))
+        if (has_image) {
+            const float *texel = &v[format->tex_offset];
+            s = texel[0] * 32.0f;
+            t = texel[1] * 32.0f;
+            w = (int32_t)floorf(65536.0f * (1.0f / texel[2]));
+            inv_w = (int32_t)floorf(65536.0f * texel[2]);
         }
+        rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, i * 32, ((uint32_t)(uint16_t)x << 16) | (uint16_t)y, 0,
+            (SHADE(0) << 24) | (SHADE(1) << 16) | (SHADE(2) << 8) | SHADE(3), ((uint32_t)(uint16_t)s << 16) | (uint16_t)t, w, inv_w);
     }
-    triangles++;
+    rdpq_write(has_image ? 20 : -1, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (has_image ? 0xE00 : 0xC00));
 }
 
 static uint16_t stripes[2], screen[480][2];
@@ -199,6 +225,41 @@ static float random_from (float low, float high) {
     return low + ((high - low) * (rand() % 1001) / 1000.0f);
 }
 
+static int by_words (const void *a, const void *b) {
+    return memcmp(a, b, sizeof(sent_point_t));
+}
+
+/** With points that are sent once, the RSP has to have the same three points as with rdpq_triangle. */
+static void compare_triangles (void) {
+    vertex_t points[6];
+    for (int i = 0; i < 20000; i++) {
+        if (i % 50 == 0) {
+            for (int k = 0; k < 6; k++) {
+                points[k] = (vertex_t) {
+                    random_from(-3000, 3000), random_from(-3000, 3000), { random_from(0, 1), random_from(0, 1), random_from(0, 1), 1 },
+                    random_from(0, 200), random_from(0, 200), random_from(0.1f, 20), 0,
+                };
+            }
+            begin_triangles();
+        }
+        const rdpq_trifmt_t *format = (i / 50) % 2 ? &format_image : &format_plain;
+        int a = rand() % 6, b = (a + 1 + (rand() % 5)) % 6, c = rand() % 6;
+        while (c == a || c == b) {
+            c = (c + 1) % 6;
+        }
+        draw_triangle(format, &points[a], &points[b], &points[c]);
+        sent_point_t kept[3], got[3];
+        uint32_t got_command = command;
+        memcpy(kept, slots, sizeof(slots));
+        memcpy(got, slots, sizeof(slots));
+        rdpq_triangle(format, (float *)&points[a], (float *)&points[b], (float *)&points[c]);
+        qsort(got, 3, sizeof(got[0]), by_words);
+        qsort(slots, 3, sizeof(slots[0]), by_words);
+        assert(got_command == command && memcmp(got, slots, sizeof(got)) == 0);
+        memcpy(slots, kept, sizeof(slots));
+    }
+}
+
 static void play (game_model_t *it, game_model_kind_t of) {
     menu_t menu = { "sd:/" };
     pose_t whole = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, 1.0f);
@@ -242,6 +303,7 @@ int main (void) {
     scene3d_image(&pose, corners, (vec3_t) { 0, 0, 1 }, &image, 5, 10, 10, 10);
     assert(triangles == 0 && lines == 0);
 
+    compare_triangles();
     compare_gradients();
     srand(1);
 

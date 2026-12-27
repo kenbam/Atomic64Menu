@@ -5,6 +5,7 @@
  */
 
 #include <math.h>
+#include <string.h>
 
 #include "scene3d.h"
 #include "strips.h"
@@ -278,6 +279,62 @@ static void set_shade (vertex_t *v, color_t color, float diffuse, float shine) {
     v->shade[3] = color.a / 255.0f;
 }
 
+void __rdpq_autosync_use (uint32_t resources);  // From libdragon, not in its headers
+
+/** The three points that the RSP has. Neighbors share two of them, and sending a point takes longer than all the rest of a triangle. */
+static const vertex_t *sent[3];
+
+static int32_t to_fixed (float f) {
+    return f >= 32768.0f ? INT32_MAX : (int32_t)floorf(f * 65536.0f);
+}
+
+static void send_point (const vertex_t *v, int place, bool has_image) {
+    uint32_t color = ((uint32_t)(v->shade[0] * 255.0f) << 24) | ((uint32_t)(v->shade[1] * 255.0f) << 16) |
+        ((uint32_t)(v->shade[2] * 255.0f) << 8) | (uint32_t)(v->shade[3] * 255.0f);
+    uint32_t position = ((uint32_t)(int32_t)floorf(v->x * 4.0f) << 16) | ((uint32_t)(int32_t)floorf(v->y * 4.0f) & 0xFFFF);
+    uint32_t texel = has_image ? ((uint32_t)(int32_t)(v->s * 32.0f) << 16) | ((uint32_t)(int32_t)(v->t * 32.0f) & 0xFFFF) : 0;
+    rspq_write(RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE_DATA, place * 32, position, 0, color, texel,
+        has_image ? to_fixed(1.0f / v->inv_w) : 0, has_image ? to_fixed(v->inv_w) : 0);
+    sent[place] = v;
+}
+
+/** Has to come before the first triangle of a shape, after a change of the mode or the texture, and when points in memory change. */
+static void begin_triangles (void) {
+    sent[0] = NULL;
+}
+
+/** Does the same as rdpq_triangle, which always sends three points. */
+static void draw_triangle (const rdpq_trifmt_t *format, const vertex_t *a, const vertex_t *b, const vertex_t *c) {
+    const vertex_t *points[3] = { a, b, c };
+    bool has_image = format->tex_offset >= 0;
+    if (!sent[0]) {
+        if (has_image) {
+            rdpq_triangle(format, (const float *)a, (const float *)b, (const float *)c);
+            memcpy(sent, points, sizeof(sent));
+            return;
+        }
+        __rdpq_autosync_use(AUTOSYNC_PIPE);
+        sent[0] = sent[1] = sent[2] = NULL;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (points[i] == sent[0] || points[i] == sent[1] || points[i] == sent[2]) {
+            continue;
+        }
+        int place = 0;
+        while (sent[place] && (sent[place] == a || sent[place] == b || sent[place] == c)) {
+            place++;
+        }
+        send_point(points[i], place, has_image);
+    }
+    // While a block is recorded, libdragon fills the place of a command with 24 or 40 words, slower than all the rest here.
+    // It doesn't when the size is unknown, but then the RDP changes to another buffer. Between textures that would be too often.
+    if (has_image) {
+        rdpq_write(20, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (RDPQ_CMD_TRI_SHADE_TEX << 8) | TILE0);
+    } else {
+        rdpq_write(-1, RDPQ_OVL_ID, RDPQ_CMD_TRIANGLE, 0xC000 | (RDPQ_CMD_TRI_SHADE << 8));
+    }
+}
+
 void scene3d_begin_shadow (void) {
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_SHADE);
@@ -310,7 +367,7 @@ static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_
             p->lit = true;
         }
     }
-    rdpq_triangle(&format_plain, (float *)&a->v, (float *)&b->v, (float *)&c->v);
+    draw_triangle(&format_plain, &a->v, &b->v, &c->v);
 }
 
 void scene3d_grid (const pose_t *pose, const surface_point_t *points, int columns, int rows, color_t color) {
@@ -332,6 +389,7 @@ void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int c
             now[i].lit = false;
             place(&now[i].v, now[i].world);
         }
+        begin_triangles();
         for (int i = 0; row > 0 && i < columns - 1; i++) {
             // Two tests, because one of the triangles can be empty
             draw_grid_triangle(pose, &above[i], &now[i], &above[i + 1]);
@@ -407,9 +465,10 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
         }
         set_shade(&v[i], color, diffuse, shine);
     }
+    begin_triangles();
     for (int i = 1; i < count - 1; i++) {
         if (is_visible(&v[0], &v[i], &v[i + 1])) {
-            rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
+            draw_triangle(&format_plain, &v[0], &v[i], &v[i + 1]);
         }
     }
 }
@@ -499,12 +558,13 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
             } else {
                 rdpq_tex_upload_sub(TILE0, image, NULL, left, top, right, bottom);
             }
+            begin_triangles();
             vertex_t *a = &above[column], *b = &above[column + 1], *c = &now[column], *d = &now[column + 1];
             if (is_visible(a, c, b)) {
-                rdpq_triangle(&format_image, (float *)a, (float *)b, (float *)c);
+                draw_triangle(&format_image, a, b, c);
             }
             if (is_visible(b, c, d)) {
-                rdpq_triangle(&format_image, (float *)c, (float *)b, (float *)d);
+                draw_triangle(&format_image, c, b, d);
             }
         }
     }
