@@ -80,6 +80,7 @@ SRCS = \
 	menu/launch_scene.c \
 	menu/scene3d.c \
 	menu/card_space.c \
+	menu/card_tasks.c \
 	menu/cover_pack.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
