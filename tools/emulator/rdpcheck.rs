@@ -474,13 +474,19 @@ pub fn list(device: &device::Device, start: u32, end: u32) {
     }
     check.lists += 1;
     check.memory_busy.resize(512, false);
-    if end < start || end > device.rdram.mem.len() || end - start > 0x100000 {
+    // The RSP can also send commands from its own memory, which it waits for before it writes there again.
+    let own = device.rdp.regs_dpc[device::rdp::DPC_STATUS_REG] & 1 != 0;
+    let memory: &[u8] = if own { &device.rsp.mem[..0x1000] } else { &device.rdram.mem };
+    let (start, end) = if own { (start & 0xfff, (start & 0xfff) + end - start) } else { (start, end) };
+    if end < start || end > memory.len() || end - start > 0x100000 {
         let last = check.last_end;
         check.say(device, "BAD list", format!("{start:x}-{end:x}, the last one ended at {last:x}"));
         return;
     }
     check.last_end = end;
-    if start != check.run.1 {
+    if own {
+        check.run = (0, 0);
+    } else if start != check.run.1 {
         let half = |at: usize| u32::from_ne_bytes(device.rdram.mem[at..at + 4].try_into().unwrap());
         // canvas.c sends this at the end of every frame.
         if end - start == 16 && (0..4).all(|i| half(start + i * 4) == if i % 2 == 0 { 0xC0000000 } else { 0 }) {
@@ -491,11 +497,16 @@ pub fn list(device: &device::Device, start: u32, end: u32) {
         check.run_ops.clear();
         check.run_words.clear();
     }
-    check.run.1 = end;
-    check.add_use(device, Kind::Commands, start, end);
+    if !own {
+        check.run.1 = end;
+        check.add_use(device, Kind::Commands, start, end);
+    }
     let mut words = std::mem::take(&mut check.partial);
     for i in (start..end).step_by(8) {
-        let half = |at: usize| u32::from_ne_bytes(device.rdram.mem[at..at + 4].try_into().unwrap()) as u64;
+        let half = |at: usize| {
+            let word: [u8; 4] = memory[at..at + 4].try_into().unwrap();
+            (if own { u32::from_be_bytes(word) } else { u32::from_ne_bytes(word) }) as u64
+        };
         words.push(half(i) << 32 | half(i + 4));
     }
     let new = words.len() - (end - start) / 8;

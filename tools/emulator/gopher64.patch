@@ -1085,7 +1085,7 @@ index e4da5cf..22ff5cd 100644
      } else if let Some(playback) = &device.bk2_playback {
          playback.connected(port)
 diff --git a/src/device/rdp.rs b/src/device/rdp.rs
-index bb062e5..bdc6851 100644
+index bb062e5..2c4f7be 100644
 --- a/src/device/rdp.rs
 +++ b/src/device/rdp.rs
 @@ -114,6 +114,9 @@ pub fn write_regs_dpc(device: &mut device::Device, address: u64, value: u32, mas
@@ -1116,7 +1116,27 @@ index bb062e5..bdc6851 100644
          device::events::create_event(device, device::events::EVENT_TYPE_DP, rsp_cycles + timer)
      }
  }
-@@ -209,6 +215,9 @@ pub fn init(device: &mut device::Device) {
+@@ -188,11 +194,17 @@ fn update_dpc_status(device: &mut device::Device, w: u32) {
+         device.rdp.regs_dpc[DPC_TMEM_REG] = 0
+     }
+     if w & DPC_CLR_PIPE_CTR != 0 {
+-        device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_PIPE_BUSY;
++        // This clears a counter. The RDP is as busy as before.
++        if !*crate::rdpcheck::ON {
++            device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_PIPE_BUSY;
++        }
+         device.rdp.regs_dpc[DPC_PIPEBUSY_REG] = 0
+     }
+     if w & DPC_CLR_CMD_CTR != 0 {
+-        device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_CMD_BUSY;
++        // This clears a counter. The RDP is as busy as before.
++        if !*crate::rdpcheck::ON {
++            device.rdp.regs_dpc[DPC_STATUS_REG] &= !DPC_STATUS_CMD_BUSY;
++        }
+         device.rdp.regs_dpc[DPC_BUFBUSY_REG] = 0
+     }
+ 
+@@ -209,6 +221,9 @@ pub fn init(device: &mut device::Device) {
  }
  
  pub fn rdp_interrupt_event(device: &mut device::Device) {
