@@ -39,7 +39,7 @@ Why the last two are missing in the download: every gb64 contains parts of Ninte
 - Games save.
 
 ### Master System, Game Gear and SG-1000
-- Games can't save yet.
+- Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. Versions of smsPlus64 by Frank Hoedemakers can't save.
 - `Z` is Pause.
 
 ## Saves
