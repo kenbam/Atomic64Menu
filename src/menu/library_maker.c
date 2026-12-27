@@ -33,7 +33,8 @@
 #define KNOWN_TEXTS_MAX     (512 * 1024)
 #define KNOWN_SIMILAR       (32)
 #define NO_GAMES_STAMP      (1)             // For games that were added without games.idx
-#define READ_SIZE           (16 * 1024)     // In one frame, as WRITE_SIZE
+#define READ_SIZE           (341 * 48)      // In one frame, as WRITE_SIZE. Whole games.
+#define KNOWN_TEXT_MAX      (256)
 #define WRITE_SIZE          (4 * 1024)
 #define SECTOR_SIZE         (512)
 #define TEXT_SIZE_MAX       (WRITE_SIZE / 2)
@@ -78,15 +79,16 @@ typedef struct {
 
 _Static_assert(sizeof(known_t) == 48, "Same size as in the file");
 
+/** Only the keys are in memory. The rest is 100 KB, too much for a console with 4 MB while music plays. */
 static struct {
     known_header_t header;  // All zeros without a good file
-    bool is_good;           // The whole file was read once
-    known_t *games;
-    void *part;             // The texts or the similar games, never both at a time, for consoles with 4 MB
-    const char *texts;      // What of these is in `part` now
-    const uint16_t (*similar)[KNOWN_SIMILAR];
+    FILE *file;
+    uint64_t *keys;         // Sorted
+    uint8_t *buffer;        // While the whole file is read once, to check it
     uint32_t checksum;
-    size_t end;             // Of what is read now
+    size_t position;
+    bool is_good;
+    bool failed;            // The card. The list is not saved then.
 } known;
 
 typedef enum {
@@ -99,7 +101,6 @@ typedef enum {
     WORK_GROUP_OTHERS,
     WORK_FIND_BEST,
     WORK_SET_BEST,
-    WORK_READ_SIMILAR,
     WORK_SET_SIMILAR,
     WORK_PREPARE_SAVE,
     WORK_PLACE_TEXTS,
@@ -172,125 +173,107 @@ static struct {
 /* Reading games.idx */
 
 static void forget_known (void) {
-    free(known.games);
-    free(known.part);
+    if (known.file) {
+        fclose(known.file);
+    }
+    free(known.keys);
+    free(known.buffer);
     memset(&known, 0, sizeof(known));
-}
-
-static void close_file (void) {
-    if (maker.file) {
-        fclose(maker.file);
-        maker.file = NULL;
-    }
-}
-
-static bool known_header_is_valid (void) {
-    const known_header_t *header = &known.header;
-    return header->magic == GAMES_MAGIC && header->count > 0 && header->count <= KNOWN_MAX && header->group_count > 0 && header->group_count <= header->count
-        && header->text_size > 0 && header->text_size <= KNOWN_TEXTS_MAX && header->text_size % sizeof(uint32_t) == 0;
-}
-
-static bool known_is_valid (void) {
-    uint32_t text_size = known.header.text_size;
-    bool valid = known.checksum == known.header.checksum && ((const char *)known.part)[text_size - 1] == '\0';
-    for (int i = 0; valid && i < known.header.count; i++) {
-        const known_t *game = &known.games[i];
-        valid = game->title < text_size && game->hook < text_size && game->shown_genres < text_size && game->developer < text_size
-            && game->genres < text_size && game->publisher < text_size && game->series < text_size
-            && game->group < known.header.group_count && game->month <= 12 && game->day <= 31;
-    }
-    return valid;
 }
 
 /** Opens the file and reads its header, which says whether it is another one than before. */
 static bool open_known (void) {
-    known_header_t before = known.header;
-    maker.file = fopen(maker.known_path, "rb");
-    if (maker.file) {
-        setbuf(maker.file, NULL);
-        if (fread(&known.header, sizeof(known.header), 1, maker.file) == 1 && known_header_is_valid()
-            && (!known.games || memcmp(&before, &known.header, sizeof(before)) == 0)) {
+    known_header_t *header = &known.header;
+    known.file = fopen(maker.known_path, "rb");
+    if (known.file) {
+        setbuf(known.file, NULL);
+        if (fread(header, sizeof(*header), 1, known.file) == 1
+            && header->magic == GAMES_MAGIC && header->count > 0 && header->count <= KNOWN_MAX && header->group_count > 0 && header->group_count <= header->count
+            && header->text_size > 0 && header->text_size <= KNOWN_TEXTS_MAX && header->text_size % sizeof(uint32_t) == 0) {
             return true;
         }
     }
-    close_file();
     forget_known();
     return false;
 }
 
-/** All of the file the first time, and only the similar games or the texts after that. Returns false without the file or memory. */
-static bool start_reading (bool wants_similar) {
-    if (!open_known()) {
-        return false;
-    }
-    size_t games_size = known.header.count * sizeof(known_t), similar_size = known.header.group_count * sizeof(known.similar[0]);
-    size_t size = games_size + similar_size + known.header.text_size;
-    maker.position = !known.games ? 0 : wants_similar ? games_size : games_size + similar_size;
-    known.end = known.games && wants_similar ? games_size + similar_size : size;
-    known.texts = NULL;
-    known.similar = NULL;
-    if (known.games) {
-        return fseek(maker.file, sizeof(known.header) + maker.position, SEEK_SET) == 0;
-    }
-    size_t part_size = similar_size > known.header.text_size ? similar_size : known.header.text_size;
-    bool has_room = library_index_has_room(games_size);
-    known.games = has_room ? malloc(games_size) : NULL;
-    known.part = known.games && library_index_has_room(part_size) ? malloc(part_size) : NULL;
-    known.checksum = FNV1A_32_OFFSET_BASIS;
-    maker.no_memory |= !known.part;
-    return known.part;
+static bool known_game_is_valid (const known_t *game) {
+    uint32_t text_size = known.header.text_size;
+    return game->title < text_size && game->hook < text_size && game->shown_genres < text_size && game->developer < text_size
+        && game->genres < text_size && game->publisher < text_size && game->series < text_size
+        && game->group < known.header.group_count && game->month <= 12 && game->day <= 31;
 }
 
-/** Returns true if there is more to read. Without the file, games only get a title. */
-static bool read_known (bool wants_similar) {
-    if (!maker.file && !start_reading(wants_similar)) {
-        close_file();
+/** The next part, to check it and to get the keys. Returns true if there is more to read. Without the file, games only get a title. */
+static bool read_known (void) {
+    if (!known.file && !open_known()) {
+        return false;
+    }
+    const known_header_t *header = &known.header;
+    if (!known.buffer) {
+        size_t keys_size = header->count * sizeof(known.keys[0]);
+        bool has_room = library_index_has_room(keys_size + READ_SIZE);
+        known.keys = has_room ? malloc(keys_size) : NULL;
+        known.buffer = has_room ? malloc(READ_SIZE) : NULL;
+        known.checksum = FNV1A_32_OFFSET_BASIS;
+        if (!known.keys || !known.buffer) {
+            maker.no_memory = true;
+            forget_known();
+            return false;
+        }
+    }
+    size_t size = header->count * sizeof(known_t) + header->group_count * KNOWN_SIMILAR * sizeof(uint16_t) + header->text_size;
+    size_t part = size - known.position < READ_SIZE ? size - known.position : READ_SIZE;
+    bool ok = fread(known.buffer, 1, part, known.file) == part;
+    const known_t *games = (const known_t *)known.buffer;
+    size_t first = known.position / sizeof(known_t);
+    for (size_t i = 0; ok && first + i < header->count && i < READ_SIZE / sizeof(known_t); i++) {
+        known.keys[first + i] = games[i].key;
+        ok = known_game_is_valid(&games[i]);
+    }
+    known.checksum = library_index_add_checksum(known.checksum, (const uint32_t *)known.buffer, part / sizeof(uint32_t));
+    known.position += part;
+    bool is_last = known.position == size;
+    if (!ok || (is_last && (known.checksum != header->checksum || known.buffer[part - 1] != '\0'))) {
         forget_known();
         return false;
     }
-    size_t games_size = known.header.count * sizeof(known_t), similar_end = games_size + known.header.group_count * sizeof(known.similar[0]);
-    size_t start = maker.position < games_size ? 0 : maker.position < similar_end ? games_size : similar_end;
-    size_t end = start == 0 ? games_size : start == games_size ? similar_end : known.end;
-    size_t size = end - maker.position < READ_SIZE ? end - maker.position : READ_SIZE;
-    uint8_t *data = (uint8_t *)(start == 0 ? (void *)known.games : known.part) + maker.position - start;
-    bool ok = fread(data, 1, size, maker.file) == size;
-    known.checksum = library_index_add_checksum(known.checksum, (const uint32_t *)data, size / sizeof(uint32_t));
-    maker.position += size;
-    if (ok && maker.position < known.end) {
-        return true;
+    if (is_last) {
+        free(known.buffer);
+        known.buffer = NULL;
+        known.is_good = true;
     }
-    close_file();
-    if (!ok || (!known.is_good && !known_is_valid())) {
-        forget_known();
-        return false;
-    }
-    known.is_good = true;
-    known.similar = wants_similar ? known.part : NULL;
-    known.texts = wants_similar ? NULL : known.part;
-    return false;
+    return !is_last;
 }
 
-static const known_t *find_known (uint64_t key) {
+/** After the header */
+static bool read_from_known (size_t offset, void *data, size_t size) {
+    known.failed = known.failed || fseek(known.file, sizeof(known.header) + offset, SEEK_SET) != 0 || fread(data, 1, size, known.file) != size;
+    return !known.failed;
+}
+
+static bool find_known (uint64_t key, known_t *game) {
     int first = 0;
     int end = known.is_good ? known.header.count : 0;
     while (first < end) {
         int middle = (first + end) / 2;
-        if (known.games[middle].key == key) {
-            return &known.games[middle];
+        if (known.keys[middle] == key) {
+            return read_from_known(middle * sizeof(*game), game, sizeof(*game));
         }
-        if (known.games[middle].key < key) {
+        if (known.keys[middle] < key) {
             first = middle + 1;
         } else {
             end = middle;
         }
     }
-    return NULL;
+    return false;
 }
 
 /** What games.idx says about a game on the card. */
 typedef struct {
-    const known_t *rom;     // This exact ROM, or NULL
-    const known_t *game;    // Its game code, or NULL
+    bool has_rom, has_game;
+    known_t rom;            // This exact ROM
+    known_t game;           // Its game code
     bool is_hack;           // Its folder has games with the code of another one
     bool is_alone;          // It has no other versions
 } source_t;
@@ -311,19 +294,17 @@ static bool is_in_hacks (const char *path) {
 
 static source_t find_source (const char *path, const char code[4], uint64_t check_code) {
     bool is_homebrew = code[1] == 'E' && code[2] == 'D';        // Instead of a code of its own
-    source_t source = {
-        .rom = check_code >> 32 ? find_known(check_code) : NULL,
-        .is_hack = is_in_hacks(path),
-    };
+    source_t source = { .is_hack = is_in_hacks(path) };
+    source.has_rom = check_code >> 32 && find_known(check_code, &source.rom);
     source.is_alone = source.is_hack || is_homebrew;
     bool has_code = !is_homebrew;
     for (int i = 0; i < 4; i++) {
         has_code = has_code && isalnum((unsigned char)code[i]);
     }
     const char regions[] = { code[3], 'E', 'P', 'J', 'U', 'A' };
-    for (size_t i = 0; has_code && !source.game && i < sizeof(regions); i++) {
+    for (size_t i = 0; has_code && !source.has_game && i < sizeof(regions); i++) {
         const uint8_t letters[] = { code[0], code[1], code[2], regions[i] };
-        source.game = find_known((uint32_t)letters[0] << 24 | letters[1] << 16 | letters[2] << 8 | letters[3]);
+        source.has_game = find_known((uint32_t)letters[0] << 24 | letters[1] << 16 | letters[2] << 8 | letters[3], &source.game);
     }
     return source;
 }
@@ -381,17 +362,22 @@ static bool read_rom_codes (library_game_t *game) {
     return ok;
 }
 
-/** games.idx is only in memory while games are added. */
 static uint32_t keep_text (uint32_t offset) {
-    return library_index_add_text(&known.texts[offset]);
+    char text[KNOWN_TEXT_MAX];
+    size_t left = known.header.text_size - offset, size = left < sizeof(text) ? left : sizeof(text);
+    size_t start = (known.header.count * sizeof(known_t)) + (known.header.group_count * KNOWN_SIMILAR * sizeof(uint16_t));
+    if (offset == 0 || !read_from_known(start + offset, text, size)) {
+        return 0;
+    }
+    text[size - 1] = '\0';
+    return library_index_add_text(text);
 }
 
 /** Everything but the versions and the similar games. Returns false without memory. */
-static bool describe (library_game_t *game, library_facts_t *facts, const char *path) {
-    source_t source = find_source(path, game->game_code, game->check_code);
+static bool describe (library_game_t *game, library_facts_t *facts, const char *path, const source_t *source) {
     // A hack shares the kind of game with its original, but not the title.
-    const known_t *own = source.rom ? source.rom : source.is_hack ? NULL : source.game;
-    const known_t *kind = source.rom ? source.rom : source.game;
+    const known_t *own = source->has_rom ? &source->rom : source->has_game && !source->is_hack ? &source->game : NULL;
+    const known_t *kind = source->has_rom ? &source->rom : source->has_game ? &source->game : NULL;
 
     if (own) {
         game->title = keep_text(own->title);
@@ -427,7 +413,7 @@ static bool describe (library_game_t *game, library_facts_t *facts, const char *
 
 /** The versions say more about it later. `best` is the one to suggest. */
 static uint8_t get_suggest (const source_t *source, bool best_is_readable) {
-    const known_t *kind = source->game ? source->game : source->rom;
+    const known_t *kind = source->has_game ? &source->game : source->has_rom ? &source->rom : NULL;
     if (!kind || source->is_alone) {
         return kind ? SUGGEST_HACK : 0;
     }
@@ -510,9 +496,12 @@ static void add_found (void) {
         facts.flags = 0;
     }
 
-    bool ok = has_memory() && describe(&game, &facts, found.path);
+    source_t source = find_source(found.path, game.game_code, game.check_code);
+    bool ok = has_memory() && describe(&game, &facts, found.path, &source);
+    if (known.failed) {
+        return;
+    }
     if (ok && !(facts.flags & LIBRARY_KEEP_SUGGEST)) {
-        source_t source = find_source(found.path, game.game_code, game.check_code);
         if (copy_suggest(&game)) {
             facts.flags |= LIBRARY_KEEP_SUGGEST;
         } else {
@@ -571,7 +560,7 @@ void library_maker_found (const char *path, const directory_t *directory) {
     found.size = directory->size;
     found.time = directory->time;
     maker.has_found = true;
-    maker.work = known.header.count > 0 && !known.texts ? WORK_READ_KNOWN : maker.prepared ? WORK_ADD : WORK_PREPARE;
+    maker.work = known.header.count > 0 && !known.is_good ? WORK_READ_KNOWN : maker.prepared ? WORK_ADD : WORK_PREPARE;
 }
 
 /* The versions of each game */
@@ -635,7 +624,7 @@ static int find_title (int game) {
 }
 
 static int get_group (const source_t *source) {
-    return source->game ? source->game->group : source->rom ? source->rom->group : -1;
+    return source->has_game ? source->game.group : source->has_rom ? source->rom.group : -1;
 }
 
 static void group_known (int game) {
@@ -707,9 +696,11 @@ static void set_similar (int game) {
     library_game_t *info = library_index_change(game);
     source_t source = get_source(game);
     int group = get_group(&source);
+    uint16_t similar[KNOWN_SIMILAR];
+    bool has_similar = group >= 0 && read_from_known((known.header.count * sizeof(known_t)) + (group * sizeof(similar)), similar, sizeof(similar));
     memset(info->similar, 0xFF, sizeof(info->similar));
-    for (int i = 0, count = 0; group >= 0 && i < KNOWN_SIMILAR && count < LIBRARY_SIMILAR; i++) {
-        int other = known.similar[group][i];
+    for (int i = 0, count = 0; has_similar && i < KNOWN_SIMILAR && count < LIBRARY_SIMILAR; i++) {
+        int other = similar[i];
         if (other < known.header.group_count && versions.of_group[other] != LIBRARY_NO_GAME) {
             info->similar[count++] = versions.of_group[other];
         }
@@ -974,6 +965,10 @@ static void prepare (void) {
 }
 
 library_maker_state_t library_maker_step (void) {
+    if (known.failed) {
+        forget_known();
+        end_saving();
+    }
     if (maker.work >= WORK_OPEN_FILE && !sound_allows_card_work(&maker.waited)) {
         return LIBRARY_MAKER_NEXT_FRAME;
     }
@@ -990,7 +985,10 @@ library_maker_state_t library_maker_step (void) {
 
         case WORK_LOOK_FOR_KNOWN:
             open_known();
-            close_file();
+            if (known.file) {
+                fclose(known.file);
+                known.file = NULL;
+            }
             for (int i = 0; i < library_index_count() && !maker.keeps_suggest; i++) {
                 maker.keeps_suggest = library_index_change_facts(i)->flags & LIBRARY_KEEP_SUGGEST;
             }
@@ -998,17 +996,8 @@ library_maker_state_t library_maker_step (void) {
             return LIBRARY_MAKER_NEXT_FRAME;
 
         case WORK_READ_KNOWN:
-            if (!read_known(false)) {
+            if (!read_known()) {
                 maker.work = maker.no_memory || !maker.has_found ? WORK_NONE : WORK_PREPARE;
-            }
-            return LIBRARY_MAKER_NEXT_FRAME;
-
-        case WORK_READ_SIMILAR:
-            if (!read_known(true)) {
-                maker.work = WORK_SET_SIMILAR;
-                if (!known.similar) {
-                    end_saving();
-                }
             }
             return LIBRARY_MAKER_NEXT_FRAME;
 
@@ -1028,7 +1017,7 @@ library_maker_state_t library_maker_step (void) {
         case WORK_FIND_BEST:
         case WORK_SET_BEST:
         case WORK_SET_SIMILAR: {
-            static void (*const steps[]) (int game) = { group_known, group_others, find_best, set_best, NULL, set_similar };
+            static void (*const steps[]) (int game) = { group_known, group_others, find_best, set_best, set_similar };
             if (for_each_game(steps[maker.work - WORK_GROUP_KNOWN])) {
                 // From now on, games name others by their number, so the menu has to know all of them.
                 if (maker.work == WORK_FIND_BEST || maker.work == WORK_SET_SIMILAR) {
@@ -1122,9 +1111,6 @@ void library_maker_finish (void) {
 }
 
 void library_maker_stop (void) {
-    if (maker.work <= WORK_OPEN_FILE) {
-        close_file();       // games.idx
-    }
     // The games stay in the library, so they still have to get into the file.
     bool changed = maker.changed;
     int new_count = maker.new_count;
