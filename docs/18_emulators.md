@@ -5,15 +5,13 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 
 | Games | Emulator | How to get it |
 | --- | --- | --- |
-| **NES** `.nes` | [neon64](https://github.com/kenbam/neon64v2) by Adam Gashlin (hcs), in a version made for this menu | the setup tool |
-| **SNES** `.sfc`, `.smc` | [sodium64](https://github.com/kenbam/n64-snes) by Hydr8gon, with the later work of ironangelo and kenbam | the setup tool |
-| **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | the setup tool, and the two Channel F system files, see below |
+| **NES** `.nes` | [neon64v2](https://github.com/kenbam/neon64v2), our version of [neon64](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | in the download |
+| **SNES** `.sfc`, `.smc` | [n64-snes](https://github.com/kenbam/n64-snes), our version of [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon, with the later work of [ironangelo](https://github.com/ironangelo/sodium64) | in the download |
+| **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | in the download, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
-| **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64) by Frank Hoedemakers, in a version made for this menu | the setup tool |
+| **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64), our version of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers | in the download |
 
-The [setup tool](./10_getting_started_sd.md) asks for the emulators when it finds games for them on the card. `--emulators yes` gets them without asking. An emulator that you put on the card yourself stays. To change to the one of the tool, delete yours and run the tool with `--emulators yes`. Your saves work in both if yours is neon64 version 2 or any sodium64.
-
-Without the tool, unpack `emulators.zip` from the [releases](https://github.com/kenbam/N64FlashcartMenu/releases) and copy the folder `menu` in it to the card. All emulators are in `/menu/emulators`. `credits.txt` there says who made them, which version it is, and where the source is. If a file is missing, the page of the game says which one and where it goes.
+The emulators are in `n64-menu-complete.zip` and `n64-menu.zip`, see [Setting up a card](./10_getting_started_sd.md). They are in `/menu/emulators` on the card. `credits.txt` there says who made them, which version it is, and where the source is. If a file is missing, the page of the game says which one and where it goes. To update one, copy the new file over the old one. Your saves work in the new one if yours is neon64 version 2 or any sodium64.
 
 Why gb64 is missing in the download: every build of it contains parts of Nintendo's development kit.
 
@@ -42,7 +40,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 - Games save.
 
 ### Master System, Game Gear and SG-1000
-- Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Delete it and run the setup tool with `--emulators yes`.
+- Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Replace it with the one from the download.
 - `Z` is Pause.
 
 ## Saves

@@ -23,5 +23,5 @@ Press F Ultra (Channel F) is the original. There is no fork of it.
 3. Put the same commit into the table in `docs/90_projects_used.md`. `tests/host/test_projects_used.py` compares them.
 4. Run `get.py`, `build.sh` and `make_zip.py` as in `docs/99_developer_guide.md`. The last one writes `tools/setup/emulators.json`, which knows our older versions, so that the setup tool replaces them.
 5. Start a game with an old save on each changed emulator.
-6. Publish both zips under the next tag. Both, because the GPL wants the source next to the program.
+6. Put the emulators into the downloads with `tools/setup/make_zip.py`, see "A release" in `docs/99_developer_guide.md`. `emulators-source.zip` goes into the same release, because the GPL wants the source next to the program.
 7. Links in the docs, the setup and the menu go to our fork. The credit goes to the original authors, with a link to their project.

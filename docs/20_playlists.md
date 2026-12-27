@@ -6,7 +6,7 @@ A playlist is a small text file that lists games. It opens like a folder. The ga
 ![The folder with the example playlists](images/setup-playlists.webp)
 
 ## The ones you get
-The [setup tool](./10_getting_started_sd.md) puts these in the folder `Playlists`. They only show the games you have. One without any of your games is left out until you add some.
+Playlists of game codes or rules need a list of your games. In this version the [setup tool](./10_getting_started_sd.md#the-setup-tool) makes it. The tool also puts these in the folder `Playlists`. They only show the games you have. One without any of your games is left out until you add some.
 
 | Playlist | What it shows |
 | --- | --- |
@@ -43,7 +43,7 @@ You can also name a game by its game code. Then it does not matter what the file
 #SC64_GAME=CLBE,NLBP Mario Party
 ```
 
-The menu takes the version you have, from any region. What follows the code is only for you to read. If a game has different codes in different regions, write them with commas. This needs the list that the setup tool makes. You find the codes in `games.json`, in the folder `setup` of the tool.
+The menu takes the version you have, from any region. What follows the code is only for you to read. If a game has different codes in different regions, write them with commas. This needs the list that the setup tool makes. You find the codes in `games.json`, in the folder `tools/setup` of the source.
 
 The menu itself can't make a playlist. For a quick list on the console, use the favorites: press `R` on a game in any list.
 

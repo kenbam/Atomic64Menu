@@ -10,7 +10,7 @@
 - **Playtime** shows how long you have played each game. The bar compares it with your longest one.
 - **Discover** suggests what to play.
 
-Discover, the titles in the lists and the search in the whole card need the file `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
+Discover, the titles in the lists and the search in the whole card need the file `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how the setup tool makes it.
 Run the tool again after you add games, or change texts or playlists. Without the file, lists show file names, the search covers the open folder, and Discover has nothing to suggest.
 
 ## Lists
