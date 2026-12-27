@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""check_log.py OUT_DIR [rdp|canvas]: fails if a run found drawing faults, or if its log doesn't show that it ran to its end.
+"""check_log.py OUT_DIR [rdp|canvas]: fails if the menu crashed, if a run found drawing faults, or if its log doesn't show that it ran to its end.
 
-Exit 4: faults, also of a check that nobody asked for. Exit 3: not checked. The log is empty or cut off, or a check that
+Exit 5: a crash screen. Exit 4: faults, also of a check that nobody asked for. Exit 3: not checked. The log is empty or cut off, or a check that
 is in menu.n64 never ran, or with rdp or canvas, the build has no such check.
 """
 import os
@@ -11,6 +11,8 @@ import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
 FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong')
+# libdragon writes its crash screens to the log too. Every one of the CPU has a backtrace.
+CRASH = re.compile(rb'ASSERTION FAILED|RSP CRASH \||RDP CRASHED|Backtrace:')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
 
 
@@ -91,6 +93,9 @@ def checks_in(rom):
 def check(out, wanted=None):
     """Returns the exit code and a line that says why."""
     logs = {name: read(os.path.join(out, name)) for name in ('stdout.txt', 'events.log')}
+    crashes = [line.strip() for log in logs.values() for line in log.splitlines() if CRASH.search(line)]
+    if crashes:
+        return 5, f"The menu crashed: {crashes[0].decode(errors='replace')[:200]}"
     # The same faults are in both, but one of them could be cut off
     faults = {name: [line for line in log.splitlines() if FAULT.search(line)] for name, log in logs.items()}
     found = max(faults.values(), key=len)

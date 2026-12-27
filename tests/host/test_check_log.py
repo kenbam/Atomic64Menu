@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A run with drawing faults, or with a log that is empty or cut off, never passes."""
+"""A run with a crash or drawing faults, or with a log that is empty or cut off, never passes."""
 import os
 import struct
 import subprocess
@@ -38,6 +38,14 @@ for faults in ((clean + FAULT, clean), (clean, FAULT + clean), (FAULT, ''), ('CA
         assert run(*faults, check)[0] == 4, faults
 code, text = run(FAULT * 3 + clean)
 assert text.startswith('3 drawing faults, the first: [RDPQ_VALIDATION] ERROR: fill')
+
+# Crash screens, also in only one log, and after faults
+for crash in ('ASSERTION FAILED: ycur < 2048\n', 'RSP CRASH | rspq | rspq_wait (rspq.c:1)\nCrash symptom: wait loop timed out (200 ms)\n',
+              'Backtrace:\n    main+0x4c (src/main.c:10)\n'):
+    for logs in ((crash + clean, clean), (clean, crash + clean), (FAULT + crash + clean, clean), (crash, '')):
+        for check in (rdp, []):
+            code, text = run(*logs, check)
+            assert code == 5 and text.startswith('The menu crashed: ' + crash[:10]), logs
 
 for check in (rdp, []):
     assert run('', check=check)[0] == 3
