@@ -66,11 +66,13 @@ check_calls() {
 }
 
 run_mock() {
-    local test name
+    local test name extra
     check_calls
     for test in tests/host/test_*.c; do
         name=$(basename "$test" .c)
-        gcc $checks -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" -lm
+        extra=()
+        [ "$name" != test_game_check ] || extra=(-x c -w "$fatfs/ffunicode.c")
+        gcc $checks -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" "${extra[@]}" -lm
         "$out/$name"
         echo "ok $name"
     done

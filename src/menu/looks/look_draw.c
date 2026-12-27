@@ -20,6 +20,7 @@
 #include "../players.h"
 #include "../scene3d.h"
 #include "../views/views.h"
+#include "cover_wait.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -138,6 +139,10 @@ surface_t *look_cover (int game) {
 
 bool look_covers_are_loading (void) {
     return wanted >= 0 && !cover_pack_is_unreadable();
+}
+
+bool look_cover_is_coming (int game) {
+    return game >= 0 && cover_wait(game, get_color(game) != NO_COVER && !cover_pack_is_unreadable());
 }
 
 static void load_cover (int game) {
@@ -262,13 +267,16 @@ void look_poll (menu_t *menu) {
         color_count = library_index_count();
         colors = calloc(color_count + 1, sizeof(*colors));
     }
+    bool has_new = false;
     for (int i = 0; i < COVERS; i++) {
         if (covers[i].image && !covers[i].ready) {
+            has_new = true;
             cover_pack_wait(covers[i].image);
             covers[i].ready = true;
             look_learn_color(covers[i].game, covers[i].image);
         }
     }
+    cover_wait_step(wanted >= 0 && !has_new && !is_waiting, look_dt);
     if (wanted >= 0 && !is_waiting) {
         load_cover(wanted);
     }

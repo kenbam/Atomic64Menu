@@ -173,6 +173,7 @@ typedef struct {
     /* For looks that draw the cover too */
     int index;                  /**< In the list */
     bool is_gone;               /**< No longer on the card */
+    bool is_new;                /**< The first frame of this page */
 } look_grid_tile_t;
 
 /** @brief Where a tile stands. The selected one is `grow` wider. */

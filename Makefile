@@ -108,6 +108,7 @@ SRCS = \
 	menu/library_roll.c \
 	menu/image_copy.c \
 	menu/line_layout.c \
+	menu/looks/cover_wait.c \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \
