@@ -1,7 +1,8 @@
 #!/bin/bash
 # run.sh ROM CARD_IMAGE SCRIPT OUT_DIR [NAME=VALUE...]: runs a menu ROM and prints one line per segment.
 # The card image is never changed. Writes stay in memory.
-# Fails if the log is cut off or has drawing faults. RIG_CHECK=rdp or canvas: also if the build has no such check.
+# Fails if the log is cut off or has drawing faults, or if a check in the build never ran.
+# RIG_CHECK=rdp or canvas: also if the build has no such check.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 rig=${RIG_HOME:-$HOME/n64}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A run with drawing faults, or with a log that is empty or cut off, never passes."""
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,8 +13,11 @@ SEGMENTS = [SEGMENT.format(name) for name in ('boot', 'one', 'two', 'two')]
 FAULT = '[RDPQ_VALIDATION] ERROR: fill rectangle in 0x1234\n'
 
 
-def run(stdout, events=None, check=(), script=SCRIPT):
+def run(stdout, events=None, check=(), script=SCRIPT, rom=None):
     with tempfile.TemporaryDirectory() as out:
+        if rom is not None:
+            with open(f'{out}/menu.n64', 'wb') as f:
+                f.write(rom)
         for name, text in (('stdout.txt', stdout), ('events.log', stdout if events is None else events), ('script.txt', script)):
             if text != 'missing':
                 with open(f'{out}/{name}', 'w') as f:
@@ -51,3 +55,65 @@ assert run(''.join(SEGMENTS), check=rdp)[0] == 3        # A build without the ch
 assert run(clean, check=['canvas'])[0] == 3
 assert run(clean, script=SCRIPT + 'quit\nmark never\n')[0] == 0
 assert run(clean, script=SCRIPT + 'mark three\n')[0] == 3
+
+
+def more(count):
+    return b'' if count < 15 else b'\xff' * ((count - 15) // 255) + bytes([(count - 15) % 255])
+
+
+def sequence(literals, size):
+    return bytes([min(len(literals), 15) << 4 | min(size, 15)]) + more(len(literals)) + literals
+
+
+def pack(text):
+    """LZ4 that copies each piece of 4 bytes or more that was there before, so a text is in pieces as in a real ROM."""
+    out, literals, at = b'', b'', 0
+    while at < len(text):
+        size, back = 0, 0
+        for start in range(at):
+            count = 0
+            while at + count < len(text) and text[start + count] == text[at + count]:
+                count += 1
+            if count > size:
+                size, back = count, at - start
+        if size < 4:
+            literals += text[at:at + 1]
+            at += 1
+            continue
+        out += sequence(literals, size - 4) + struct.pack('<H', back) + more(size - 4)
+        literals = b''
+        at += size
+    return out + sequence(literals, 0)
+
+
+def make_rom(program, flags):
+    """Header, loader and program, as n64elfcompress writes them."""
+    table = struct.pack('>8I', 0x64E36341, 0, 0, 0, 0, 0, 5, 8) + struct.pack('>8I', 1, 116, 0, 0, len(program), 9999, flags, 4096)
+    elf = b'\x7fELF\x01\x02\x01\x00' + bytes(8) + struct.pack('>HHIIIIIHHHHHH', 2, 8, 1, 0, 52, 0, 0, 52, 32, 2, 40, 0, 0)
+    return bytes(0x1E00) + elf + table + program
+
+
+WORDS = b'A menu, RDP_, CHECK, is on, CANVAS and frame' + b'x' * 700
+ROMS = {name: [make_rom(pack(WORDS + text), 0x1005), make_rom(WORDS + text, 5)]
+        for name, text in (('none', b''), ('rdp', b'RDP_CHECK is on\n'), ('canvas', b'CANVAS frame %d: %d wrong\n'))}
+assert b'RDP_CHECK is on' not in ROMS['rdp'][0] and b'CANVAS frame' not in ROMS['canvas'][0]
+silent = ''.join(SEGMENTS)
+canvas = 'LOG 9.0 CANVAS frame 60: 0 wrong\n' + silent
+
+# A build with a check has to show that it ran, also without RIG_CHECK
+for rom in ROMS['rdp']:
+    assert run(clean, rom=rom) == (0, 'rdp check: 0 faults\n')
+    assert run(silent, rom=rom) == (3, 'NOT CHECKED: no "RDP_CHECK is on" in the log, but this build has the check\n')
+    assert run(canvas, check=['canvas'], rom=rom)[0] == 3
+    assert run(FAULT + silent, rom=rom)[0] == 4
+for rom in ROMS['canvas']:
+    assert run(canvas, rom=rom) == (0, 'canvas check: 0 faults\n')
+    assert run(silent, rom=rom)[0] == 3
+    assert run(clean, check=rdp, rom=rom)[0] == 3
+for rom in ROMS['none']:
+    assert run(silent, rom=rom) == (0, '')
+    assert run(silent, check=rdp, rom=rom)[0] == 3
+# Other ROMs, and damaged ones
+short = ROMS['none'][0]
+for rom in (b'', bytes(9999), b'\x7fELF\x01\x02', *(short[:length] for length in range(0x1E00, len(short), 5))):
+    assert run(silent, rom=rom) == (0, ''), len(rom)

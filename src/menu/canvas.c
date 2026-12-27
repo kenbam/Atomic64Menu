@@ -32,6 +32,8 @@
 #define SEGMENTS_MAX        (8)
 #define SEGMENT_MIN         (3)         // Fewer commands are drawn directly
 #define SEGMENTS_AGE        (30)        // Frames until they are given up
+#define RETRY_FRAMES        (64)
+#define RETRY_RESERVE       (400 * 1024) // What the covers and the page of a game look for
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define RESERVES_MAX        (8)         // Looked for in one piece, as looking takes 10 us
 #define BLOCK_PIECE         (33 * 1024) // The most that libdragon takes at once for a block
@@ -94,10 +96,11 @@ static content_t background_content;
 static surface_t background;
 static rspq_block_t *copy_mode = NULL;
 #ifdef CANVAS_WITHOUT_BACKGROUND
-static bool background_failed = true;
+static bool background_is_allowed = false;
 #else
-static bool background_failed = false;
+static bool background_is_allowed = true;
 #endif
+static int background_wait = 0;             // Frames until the next try
 static bool lends_background = false;
 static bool background_is_a_picture = false;
 static int background_count = 0;        // Commands that are in the background
@@ -705,10 +708,27 @@ static void draw_whole (void) {
     draw_batch();
 }
 
+/** The memory was full before. Something may be gone since, but the rest of the menu needs some too. */
+static bool try_background_again (void) {
+    if (--background_wait > 0) {
+        return false;
+    }
+    background_wait = RETRY_FRAMES;
+    return memory_is_free((display_get_width() * display_get_height() * 2) + RETRY_RESERVE);
+}
+
 static bool allocate_background (void) {
-    if (!background.buffer && !background_failed && is_memory_expanded()) {
+    if (!background.buffer && background_is_allowed && is_memory_expanded()) {
+        if (background_wait > 0 && !try_background_again()) {
+            return false;
+        }
         background = surface_alloc(FMT_RGBA16, display_get_width(), display_get_height());
-        background_failed = !background.buffer;
+        if (background.buffer) {
+            background_wait = 0;
+            background_is_a_picture = false;
+        } else {
+            background_wait = RETRY_FRAMES;
+        }
     }
     return background.buffer != NULL;
 }
@@ -943,7 +963,7 @@ surface_t canvas_borrow_background (void) {
     rspq_wait();
     surface_t lent = background;
     background = (surface_t) { 0 };
-    background_failed = true;
+    background_is_allowed = false;
     canvas_forget();
     return lent;
 }
@@ -952,7 +972,8 @@ void canvas_return_background (surface_t lent) {
     rspq_wait();
     surface_free(&background);
     background = lent;
-    background_failed = false;
+    background_is_allowed = true;
+    background_wait = 0;
     canvas_forget();
 }
 
@@ -991,13 +1012,12 @@ void canvas_keep_background (bool keep) {
         rspq_wait();
         surface_free(&background);
     }
-    background_failed = !keep;
+    background_is_allowed = keep;
+    background_wait = 0;
 #ifdef CANVAS_WITHOUT_BACKGROUND
-    background_failed = true;
+    background_is_allowed = false;
 #endif
-    if (allocate_background()) {    // Now, before something small takes a part of the memory
-        background_is_a_picture = false;
-    }
+    allocate_background();      // Now, before something small takes a part of the memory
     canvas_forget();
 }
 
