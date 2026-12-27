@@ -317,6 +317,8 @@ int main(void) {
     assert(run(10) == 1 && looks == 2 && !is_cover_loading(NULL, get_key(&(browser_grid_list_t) { .count = 1, .get_path = get_path }, 0)));
     browser_grid_forget_missing();
     assert(run(10) > 1 && looks == 4);
+    browser_grid_forget_missing();      // Also without another tab in between
+    assert(run(10) > 1 && looks == 6);
 
     // While the folder can't be read, the tile shows the name. Later the picture comes.
     start("a.nes");

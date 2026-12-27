@@ -120,10 +120,6 @@ static bool is_missing(uint64_t key) {
     return false;
 }
 
-void browser_grid_forget_missing(void) {
-    memset(missing, 0, sizeof(missing));
-}
-
 static void cover_free(void *arg) {
     surface_free(arg);
     free(arg);
@@ -149,6 +145,15 @@ static void slot_free(slot_t *slot) {
 
 void browser_grid_refresh(void) {
     keys.id = NULL;
+}
+
+void browser_grid_forget_missing(void) {
+    memset(missing, 0, sizeof(missing));
+    for (int i = 0; i < SLOTS; i++) {
+        if (!slots[i].cover && !slots[i].boxart) {
+            slot_free(&slots[i]);
+        }
+    }
 }
 
 static uint64_t get_key(const browser_grid_list_t *list, int index) {
