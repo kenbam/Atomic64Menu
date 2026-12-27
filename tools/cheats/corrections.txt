@@ -310,3 +310,6 @@ without 801AF96C
 
 [2374957880DC58FD] NASCAR 99 (USA)
 without 810C9E90        # Max Gear Ratios: the picture is shifted and the race stands still
+
+[4E69B487FE18E290] NBA Hangtime (USA)
+without 810A665C        # Infinite Time stops the clock at 0:03. Timer Always At 3:00 does it right
