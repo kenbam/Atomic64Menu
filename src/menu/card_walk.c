@@ -29,7 +29,7 @@ static void close_folder (card_walk_t *walk) {
 void card_walk_stop (card_walk_t *walk) {
     close_folder(walk);
     for (int i = 0; i < walk->count; i++) {
-        free(walk->folders[i]);
+        free(walk->folders[i].path);
     }
     free(walk->folders);
     walk->folders = NULL;
@@ -38,10 +38,10 @@ void card_walk_stop (card_walk_t *walk) {
 }
 
 /** Takes ownership of the folder. */
-static bool push (card_walk_t *walk, char *folder) {
+static bool push (card_walk_t *walk, char *folder, uint32_t cluster) {
     if (folder && walk->count == walk->capacity) {
         int capacity = walk->capacity ? walk->capacity * 2 : 32;
-        char **folders = realloc(walk->folders, capacity * sizeof(char *));
+        card_walk_folder_t *folders = realloc(walk->folders, capacity * sizeof(*folders));
         if (!folders) {
             free(folder);
             return false;
@@ -50,30 +50,30 @@ static bool push (card_walk_t *walk, char *folder) {
         walk->capacity = capacity;
     }
     if (folder) {
-        walk->folders[walk->count++] = folder;
+        walk->folders[walk->count++] = (card_walk_folder_t) { folder, cluster };
     }
     return folder != NULL;
 }
 
 void card_walk_start (card_walk_t *walk, const char *storage_prefix) {
     card_walk_stop(walk);
-    walk->running = push(walk, strdup(storage_prefix));
+    walk->running = push(walk, strdup(storage_prefix), 0);
     if (!walk->running) {
         walk->fails("", false);
     }
 }
 
-static char *take_next_folder (card_walk_t *walk) {
+static card_walk_folder_t take_next_folder (card_walk_t *walk) {
     int best = walk->count - 1;
     int best_priority = -1;
     for (int i = walk->count - 1; walk->priority && i >= 0; i--) {
-        int priority = walk->priority(walk->folders[i]);
+        int priority = walk->priority(walk->folders[i].path);
         if (priority > best_priority) {
             best_priority = priority;
             best = i;
         }
     }
-    char *folder = walk->folders[best];
+    card_walk_folder_t folder = walk->folders[best];
     walk->folders[best] = walk->folders[--walk->count];
     return folder;
 }
@@ -91,7 +91,7 @@ static void visit (card_walk_t *walk) {
     if (!folder || get_depth(walk->folder) > CARD_WALK_DEPTH) {
         walk->fails(folder ? folder : walk->folder, folder != NULL);
         free(folder);
-    } else if (!push(walk, folder)) {
+    } else if (!push(walk, folder, directory_folder_cluster(&walk->directory))) {
         walk->fails(walk->folder, false);
     }
 }
@@ -102,8 +102,9 @@ bool card_walk_step (card_walk_t *walk) {
             walk->running = false;
             return false;
         }
-        walk->folder = take_next_folder(walk);
-        directory_result_t result = directory_open(&walk->directory, walk->folder);
+        card_walk_folder_t folder = take_next_folder(walk);
+        walk->folder = folder.path;
+        directory_result_t result = directory_open_at(&walk->directory, folder.path, folder.cluster);
         if (result != DIRECTORY_MORE) {
             walk->fails(walk->folder, walk->directory.is_damaged);
             close_folder(walk);

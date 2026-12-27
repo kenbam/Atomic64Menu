@@ -179,6 +179,12 @@ typedef struct {
  */
 directory_result_t directory_open(directory_t *directory, const char *path);
 
+/** @brief The same for a folder that directory_folder_cluster() knows. Opening it by its path reads all of the folder that it is in. */
+directory_result_t directory_open_at(directory_t *directory, const char *path, uint32_t cluster);
+
+/** @brief Find where the folder starts that directory_next() just found. Returns 0 if it isn't known. Only reads what is in memory. */
+uint32_t directory_folder_cluster(const directory_t *directory);
+
 /** @brief Go to the next entry. Anything else than DIRECTORY_MORE closes the directory. */
 directory_result_t directory_next(directory_t *directory);
 

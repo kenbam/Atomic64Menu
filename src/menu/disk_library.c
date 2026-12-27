@@ -181,7 +181,7 @@ bool disk_library_likely_folders_done (void) {
         return false;
     }
     for (int i = 0; i < walk.count; i++) {
-        if (disk_match_folder_priority(walk.folders[i]) > 0) {
+        if (disk_match_folder_priority(walk.folders[i].path) > 0) {
             return false;
         }
     }

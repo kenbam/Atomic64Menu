@@ -72,6 +72,7 @@ static inline FRESULT f_stat(const char *path, FILINFO *info) {
 }
 
 // No test here reads sectors.
+#define FS_FAT32    3
 #define FS_EXFAT    4
 typedef struct {
     BYTE fs_type, pdrv, *dirbuf, win[512];
@@ -79,7 +80,7 @@ typedef struct {
 } FATFS;
 
 typedef struct {
-    struct { FATFS *fs; } obj;
+    struct { FATFS *fs; uint32_t sclust; } obj;
     uint32_t dptr, sect;
     DIR *handle;
     char path[4096];
@@ -88,6 +89,7 @@ typedef struct {
 
 static inline FRESULT f_opendir(DIR *dir, const char *path) {
     snprintf(dir->path, sizeof(dir->path), "card%s", path);
+    dir->obj.fs = NULL;
     dir->handle = opendir(dir->path);
     return dir->handle ? FR_OK : errno == ENOENT ? FR_NO_PATH : FR_DISK_ERR;
 }

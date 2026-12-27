@@ -13,10 +13,15 @@
 
 #define CARD_WALK_DEPTH     (8)     /**< Folders in folders */
 
+typedef struct {
+    char *path;
+    uint32_t cluster;               /**< 0 if it isn't known */
+} card_walk_folder_t;
+
 /** Set it to 0 before the first use. */
 typedef struct card_walk_s {
     bool running;
-    char **folders;                 /**< Still to visit */
+    card_walk_folder_t *folders;    /**< Still to visit */
     int count;
     int capacity;
     directory_t directory;          /**< Its name, size and time belong to the file that was found */
