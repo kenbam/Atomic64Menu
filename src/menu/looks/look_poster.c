@@ -197,7 +197,7 @@ static void draw_name_poster (const char *name, color_t color, float x, float y,
     }
     const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
     if (block) {
-        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white);
+        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white, POSTER_LINES);
     } else {
         const type_t *type = w > 150 ? &look_poster.title : &look_poster.body;
         look_text_block(type, bright ? STL_DARK : STL_DEFAULT, x - (w / 2) + 12, y - (h / 2) + 12, visible - 24, h - 24, name);
@@ -436,7 +436,7 @@ static void head (const char *text) {
     const float x = VISIBLE_AREA_X0 + 4, width = VISIBLE_AREA_WIDTH - 8;
     const poster_block_t *block = poster_lay_out(text, width, 20, 20);
     if (block && block->count == 1 && block->height > 15) {
-        poster_block(block, x, 44 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0));
+        poster_block(block, x, 44 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0), POSTER_LINES);
     } else {
         type_t type = look_poster.tab_text;
         type.align = ALIGN_LEFT;
@@ -454,6 +454,8 @@ static void game_name (const look_game_t *game) {
     float height = 0;
     if (block) {
         height = block->height * scale;
+        // Smooth letters of this size take the RDP most of a frame, so they come after the landing, one line at a time.
+        int rough_from = scale > 1.0f ? 0 : (screen_for - 0.11f) / 0.06f;
         // White letters have a black edge, and black ones are on a strip of the ground. Both can be read on any art.
         for (int i = 0; bright && i < block->count; i++) {
             float y = bottom - height + (block->lines[i].y * scale), size = block->lines[i].size * scale;
@@ -461,12 +463,12 @@ static void game_name (const look_game_t *game) {
             slab(0, y - 8, right + 10, y - 8, right, y + size + 7, 0, y + size + 7, under);
         }
         if (!bright && scale <= 1.0f) {
-            poster_block(block, box->x - 2, bottom - height - 2, 0, 0, scale, 0.0f, black);
+            poster_block(block, box->x - 2, bottom - height - 2, 0, 0, scale, 0.0f, black, rough_from);
         }
-        if (!bright) {
-            poster_block(block, box->x + 4, bottom - height + 4, 0, 0, scale, 0.0f, black);
+        if (!bright && scale < 1.15f) {
+            poster_block(block, box->x + 4, bottom - height + 4, 0, 0, scale, 0.0f, black, rough_from);
         }
-        poster_block(block, box->x, bottom - height, 0, 0, scale, 0.0f, on);
+        poster_block(block, box->x, bottom - height, 0, 0, scale, 0.0f, on, rough_from);
     } else {
         const type_t *type = &look_poster.big_title;
         height = look_text_block(type, AUTO, -1, 0, box->w, box->h, game->title);
@@ -534,7 +536,7 @@ static void draw_big_name (const char *name, float y) {
     const float x = 36 + get_step(1.0f), width = 604 - x, height = 76;
     const poster_block_t *block = poster_lay_out(name, width, height, 76);
     if (block) {
-        poster_block(block, x, y + height - block->height, 0, 0, 1.0f, 0.0f, get_ink(y));
+        poster_block(block, x, y + height - block->height, 0, 0, 1.0f, 0.0f, get_ink(y), POSTER_LINES);
     } else {
         look_text_block(&look_poster.big_title, AUTO, x, y, width, height, name);
     }
@@ -646,7 +648,7 @@ static void draw_grid_name (const look_grid_tile_t *tile) {
     int width = right - x - (text_width ? text_width + 14 : 0);
     const poster_block_t *block = poster_lay_out(tile->name, width, height, height);
     if (block && block->count == 1) {
-        poster_block(block, x, GRID_NAME_Y - block->height, 0, 0, 1.0f, 0.0f, get_ink(GRID_NAME_Y));
+        poster_block(block, x, GRID_NAME_Y - block->height, 0, 0, 1.0f, 0.0f, get_ink(GRID_NAME_Y), POSTER_LINES);
     } else {
         const type_t *large = &look_poster.big_title;
         look_text(look_text_width(large, tile->name) <= width ? large : &look_poster.title, AUTO, x, GRID_NAME_Y - 3, width, tile->name);
@@ -792,7 +794,7 @@ static void launch (float progress, const char *title) {
         int x0 = i * 640 / strips, x1 = (i + 1) * 640 / strips, middle = MAX(x0, MIN(x1, edge));
         for (int side = 0; side < 2; side++) {
             canvas_set_clip(side ? middle : x0, 0, side ? x1 : middle, 480);
-            poster_block(block, left, 240 - (block->height / 2), 0, 0, 1.0f, 0.0f, side ? dim : on);
+            poster_block(block, left, 240 - (block->height / 2), 0, 0, 1.0f, 0.0f, side ? dim : on, POSTER_LINES);
         }
     }
     canvas_reset_clip();

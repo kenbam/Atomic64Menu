@@ -136,10 +136,9 @@ void poster_line (const char *text, float x, float y, float around_x, float arou
     add_line(text, x, y, around_x, around_y, size, angle, color, false);
 }
 
-void poster_block (const poster_block_t *block, float x, float y, float around_x, float around_y, float scale, float angle, color_t color) {
+void poster_block (const poster_block_t *block, float x, float y, float around_x, float around_y, float scale, float angle, color_t color, int rough_from) {
     for (int i = 0; i < block->count; i++) {
-        // One that changes its size is only there for a few frames, and covers half the screen.
-        add_line(block->lines[i].text, x, y + (block->lines[i].y * scale), around_x, around_y, block->lines[i].size * scale, angle, color, scale != 1.0f);
+        add_line(block->lines[i].text, x, y + (block->lines[i].y * scale), around_x, around_y, block->lines[i].size * scale, angle, color, i >= rough_from);
     }
 }
 
