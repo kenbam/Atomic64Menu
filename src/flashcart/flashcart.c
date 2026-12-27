@@ -396,7 +396,7 @@ size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
 
 static flashcart_err_t load_save_file (char *path, size_t size) {
     int64_t actual;
-    file_state_t state = safe_file_check(path, &actual, NULL);
+    file_state_t state = safe_file_check_in_place(path, &actual, size);
     // A save that can't be read now must not be replaced by a blank one.
     if (state == FILE_ERROR) {
         return FLASHCART_ERR_LOAD;

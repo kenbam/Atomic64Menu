@@ -166,6 +166,7 @@ bool sector_cache_make_directory (const char *path) {
 #include "utils/fs.c"
 #include "utils/safe_file.c"
 #include "menu/save_history.c"
+#include "menu/emulator_save.c"
 
 /* The tests */
 
@@ -688,6 +689,42 @@ static void test_write_after_cut (BYTE format) {
     CHECK(two_names > 0);
 }
 
+/** Power goes off while a save for another game is made. The save that is there already can still be used. */
+static void test_new_save_cut (BYTE format) {
+    const char *other = "sd:/games/Another Game with a Long Name (USA).sav";
+    int damaged = 0;
+    for (int fillers = 0; fillers < 12; fillers++) {
+        prepare(format, 0, fillers);
+        write_contents(game_path, 1, save_size);
+        remember_card();
+        for (int cut = 0;; cut++) {
+            snprintf(situation, sizeof(situation), "%d fillers, a cut at write %d of a new save", fillers, cut);
+            writes = 0;
+            writes_until_cut = cut;
+            save_safely(other, 2, save_size);
+            if (power) {
+                break;
+            }
+            turn_on();
+            int64_t size;
+            damaged += safe_file_check(game_path, NULL, NULL) == FILE_ERROR;
+            CHECK(safe_file_check_in_place(game_path, &size, save_size) == FILE_FOUND && size == (int64_t)save_size);
+            CHECK(emulator_save_grow(game_path, save_size) && read_number(game_path, save_size) == 1);
+            // It can't grow while the leftover is unknown.
+            CHECK(safe_file_check(game_path, NULL, NULL) != FILE_ERROR
+                || (safe_file_check_in_place(game_path, &size, save_size + 1) == FILE_ERROR && !emulator_save_grow(game_path, 2 * save_size)));
+            CHECK(read_number(game_path, save_size) == 1);
+            restore_card();
+            turn_on();
+            faults_tried++;
+        }
+        restore_card();
+        turn_on();
+    }
+    // Without half an entry, this proves nothing.
+    CHECK((damaged > 0) == (format == FM_EXFAT));
+}
+
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
@@ -737,6 +774,7 @@ int main (void) {
         if (stride == 1) {
             test_outage(format);
             test_write_after_cut(format);
+            test_new_save_cut(format);
         }
         prepare(format, 9, 0);
         test_full_card();
