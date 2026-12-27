@@ -85,6 +85,29 @@ static int find_folder (const list_t *in, const char *folder) {
     return -1;
 }
 
+static bool has_name (const list_t *in, const char *name) {
+    for (int i = 0; i < in->count; i++) {
+        if (strcasecmp(in->players[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Nobody could tell two with the same name apart, and would play with the wrong saves. */
+static void number_name (const list_t *others, player_t *player) {
+    char name[PLAYER_NAME_LENGTH];
+    snprintf(name, sizeof(name), "%s", player->name);
+    int length = strlen(name);
+    // Room for the number, and not half of a letter
+    while (length > 0 && (length > PLAYER_NAME_TYPED - 2 || (name[length] & 0xC0) == 0x80 || name[length - 1] == ' ')) {
+        length--;
+    }
+    for (int number = 2; has_name(others, player->name); number++) {
+        snprintf(player->name, sizeof(player->name), "%.*s %d", length, name, number);
+    }
+}
+
 static void set_first_player (list_t *out) {
     *out = (list_t) { .count = 1, .asks = true };
     snprintf(out->players[0].name, PLAYER_NAME_LENGTH, FIRST_NAME);
@@ -222,6 +245,7 @@ static players_state_t read_folders (list_t *out) {
     for (int i = 0; i < search.count && out->count < PLAYERS_MAX; i++) {
         if (is_used(&found[i])) {
             found[i].color = free_color(out);
+            number_name(out, &found[i]);
             out->players[out->count++] = found[i];
         }
     }
@@ -367,7 +391,8 @@ bool players_bring_back (const player_t *player) {
         return false;
     }
     next.players[next.count] = *player;
-    next.players[next.count++].color = free_color(&list);
+    next.players[next.count].color = free_color(&list);
+    number_name(&list, &next.players[next.count++]);
     return change(&next, true);
 }
 

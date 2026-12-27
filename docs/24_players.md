@@ -21,7 +21,7 @@ To change the player later, press `START` on any tab and choose the last row. Th
 If you have no save of a game, but another player does, `R` on the page of the game has "Take a save from...". The save is copied. The other player keeps theirs, and from then on each of you has your own. The menu never replaces a save with this.
 
 ## Removing a player
-Removing a player only takes them off the list. Their files stay on the card, and New player offers to bring them back. To delete them for good, delete the folders with the name of the player on a computer. The first player can't be removed.
+Removing a player only takes them off the list. Their files stay on the card, and New player offers to bring them back. If somebody else has the name by then, they get a number. To delete them for good, delete the folders with the name of the player on a computer. The first player can't be removed.
 
 ## Files
 The first player has the files that the menu always had, so an older menu still finds them. It doesn't know the other players and leaves their files alone.

@@ -312,6 +312,27 @@ static void test_names (void) {
     }
 }
 
+static void test_same_name (void) {
+    snprintf(situation, sizeof(situation), "the same name");
+    turn_on();
+    start_menu();
+    CHECK(players_add("Alice", "Tom"));
+    player_t first = *players_get(1);
+    CHECK(players_remove(1) && players_add("alice", NULL));
+    player_t second = *players_get(1);
+    CHECK(players_bring_back(&first) && strcmp(players_get(2)->name, "Alice 2") == 0 && strcmp(players_get(2)->folder, first.folder) == 0);
+    CHECK(players_remove(1) && players_bring_back(&second) && strcmp(players_get(2)->name, "alice") == 0);
+    CHECK(players_remove(1) && players_rename(1, "Alice") && players_add("Alice 2", NULL));
+    CHECK(players_bring_back(&first) && strcmp(players_get(3)->name, "Alice 3") == 0);
+    start_menu();
+    CHECK(list.count == 4 && strcmp(players_get(3)->name, "Alice 3") == 0 && strcmp(players_get(3)->folder, first.folder) == 0);
+
+    CHECK(players_add("Christabelle", NULL));
+    first = *players_get(4);
+    CHECK(players_remove(4) && players_add("Christabelle", NULL) && players_bring_back(&first));
+    CHECK(strcmp(players_get(5)->name, "Christabel 2") == 0);
+}
+
 static void break_list (const char *path) {
     put_file(path, "[players]\ncount=3\ncur");
 }
@@ -716,6 +737,9 @@ int main (void) {
 
         prepare(cards[i].format, cards[i].cluster);
         test_months();
+
+        prepare(cards[i].format, cards[i].cluster);
+        test_same_name();
     }
     printf("%d damaged folders\n", damaged_folders);
     printf("%d faults\n", faults_tried);
