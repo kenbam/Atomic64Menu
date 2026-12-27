@@ -321,3 +321,53 @@ Fast Movement (Player) = Faster Bike
 No Collision Drivers = No Crashes With Other Riders
 ! Unlock Difficulties and All Special Tracks = All Difficulties and Special Tracks
 ! Unlock Silver and Gold Cup = Silver and Gold Cup
+
+[E185E2914E50766D] All Star Tennis 99 (USA)
+Game Win Select, Player 1: For Game Set and Match = Win Each Game, Player 1
+
+[1E22CF2E42AAC813] Brunswick Circuit Pro Bowling (USA)
+Headless Bowler
+
+[C3F1915965D2BC5A] FIFA Soccer 64 (USA) (En,Fr,De)
+Number Of Goals Player 1: 10 Goals = 10 Goals, Player 1
+
+[BB30B1A5FCF712CE] Jeremy McGrath Supercross 2000 (USA)
+Enable Chasm Freestyle
+Enable Jim Jam Freestyle
+Enable Moon Freestyle
+Enable Tabletop Freestyle
+Extra Points
+
+[2E955ECDF3000884] Milo's Astro Lanes (USA)
+Bowl A Perfect Game, Player 1
+
+[28768D6DB379976C] Monaco Grand Prix (USA)
+One Lap To Race
+
+[2153143F992D6351] New Tetris, The (USA)
+Turbo Mode (Single Player Mode) = Turbo Mode, Single-Player
+Press L + C-Down For Cheat Screen = Press L and C-Down for the Cheat Screen
+
+[1FC215320B6466D4] Rugrats in Paris - The Movie (USA)
+! Gold Tickets, Player 1 = Max Gold Tickets, Player 1
+! Red Tickets, Player 1 = Max Red Tickets, Player 1
+
+[C00CA9488E60D34B] South Park - Chef's Luv Shack (USA)
+Max Or No Score, Player 1: Max Score = Max Score, Player 1
+
+[045C08C44AFD798B] Virtual Pro Wrestling 64 (Japan)
+Player 1 walks on top of the railing = Walk on the Railing, Player 1
+Player 1 Teleports when you roll on the mat = Teleport When You Roll on the Mat, Player 1
+Player 1 Quicker Submissions = Quicker Submissions, Player 1
+
+[DC3BAA590ABB456A] Wayne Gretzky's 3D Hockey (USA) (Rev 1)
+Extra Teams
+Get In Fights Constantly = Constant Fights
+Trade Players Enabled = Trade Players
+
+[BD636D6A5D1F54BA] World Cup 98 (USA) (En,Fr,De,Es,It,Nl,Sv,Da)
+Open Cup Classic Mode
+
+[308DFEC8CE2EB5F6] World Driver Championship (USA)
+Speed Boost
+Drive Through Walls
