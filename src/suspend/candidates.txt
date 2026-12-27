@@ -63,4 +63,4 @@ NFUE Conker's Bad Fur Day: 64 MB, no room.
 Open questions:
 
 No game with a picture 640 pixels wide may go into tested_games.c before somebody has seen the panel in it.
-NCKE NBA Courtside 2: the panel didn't open, cause unknown.
+NCKE NBA Courtside 2: works. It saves in its first menus, and the panel stays shut for more than a second after that.
