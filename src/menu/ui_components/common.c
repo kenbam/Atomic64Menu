@@ -882,10 +882,26 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 
 static char note[32];
 static uint32_t note_until;
+static bool is_note_warning;
 
 void ui_components_actions_bar_set_note (const char *text) {
     snprintf(note, sizeof(note), "%s", text);
     note_until = 0;
+    is_note_warning = false;
+}
+
+void ui_components_actions_bar_set_warning (const char *text) {
+    ui_components_actions_bar_set_note(text);
+    is_note_warning = true;
+}
+
+bool ui_components_actions_bar_has_note (void) {
+    return note[0] && (note_until == 0 || ui_clock_ticks() < note_until);
+}
+
+static bool fits_between_hints (const char *text) {
+    int longest = MAX(second_line_chars[0], second_line_chars[1]);
+    return (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
 }
 
 /** Its time begins when it is drawn first. */
@@ -898,13 +914,14 @@ static bool has_note (void) {
 
 void ui_components_actions_bar_note_draw (void) {
     if (look_is_active() && has_note()) {
-        look_draw_note(note);
+        look_draw_note(note, is_note_warning);
     }
 }
 
 void ui_components_actions_bar_clock_draw (time_t now) {
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    bool is_note = has_note();
+    // Without room, a warning waits for a screen that has it
+    bool is_note = (!is_note_warning || look_is_active() || fits_between_hints(note)) && has_note();
     if (!local && !is_note) {
         return;
     }
@@ -914,11 +931,10 @@ void ui_components_actions_bar_clock_draw (time_t now) {
     } else {
         time_text_date(local, false, text, sizeof(text));
     }
-    int longest = MAX(second_line_chars[0], second_line_chars[1]);
     if (look_is_active()) {
-        is_note ? look_draw_note(text) : look_draw_status(text);
-    } else if ((2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2)) {
-        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
+        is_note ? look_draw_note(text, is_note_warning) : look_draw_status(text);
+    } else if (fits_between_hints(text)) {
+        ui_components_actions_bar_text_draw(is_note && is_note_warning ? STL_YELLOW : STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
 }
 

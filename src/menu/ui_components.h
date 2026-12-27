@@ -299,6 +299,12 @@ void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t a
 /** @brief Show a short text instead of the date and time, for some seconds from when it is drawn first. */
 void ui_components_actions_bar_set_note(const char *text);
 
+/** @brief The same in yellow, for what can cost a save. */
+void ui_components_actions_bar_set_warning(const char *text);
+
+/** @brief Whether a note is still on the screen or waits for it. */
+bool ui_components_actions_bar_has_note(void);
+
 /** @brief Draw this text on a screen of a look that has no date and time. Nothing if there is none. */
 void ui_components_actions_bar_note_draw(void);
 

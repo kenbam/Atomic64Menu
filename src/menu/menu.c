@@ -406,6 +406,21 @@ bool menu_frame_has_time (void) {
     return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
 }
 
+/** A few words, once per start. The page about the flashcart has the number. */
+static void tell_about_power (void) {
+    static bool looked_at_power = false;
+    if (ui_components_actions_bar_has_note()) {
+        return;
+    }
+    if (!looked_at_power) {
+        looked_at_power = true;
+        uint32_t millivolts = flashcart_get_voltage();
+        if (millivolts > 0 && millivolts < FLASHCART_LOW_VOLTAGE) {
+            ui_components_actions_bar_set_warning("Weak power supply");
+        }
+    }
+}
+
 /** Views only know that their own file failed. This tells what to do. A game that is loaded still starts. */
 static void show_dead_card (menu_t *menu) {
     if (menu->mode == MENU_MODE_FAULT || menu->mode == MENU_MODE_BOOT || menu->next_mode == MENU_MODE_BOOT || screensaver_is_active()) {
@@ -546,6 +561,9 @@ void menu_run (boot_params_t *boot_params) {
             told_safe_start = true;
             menu_show_message(menu, "Safe start: without your look, music and pictures.\n\nIf one of them stopped the menu, choose another one in the settings first. Then turn the N64 off and on.");
             ui_components_actions_bar_set_note("Safe start");
+        }
+        if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_frame_counter > 60) {
+            tell_about_power();
         }
         if (font_error && menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
             menu_show_error(menu, font_error);

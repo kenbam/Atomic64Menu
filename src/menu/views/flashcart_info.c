@@ -5,6 +5,7 @@
 
 
 static bool counts_playtime = false;
+static uint32_t millivolts = 0;
 
 static inline const char *format_boolean_type (bool bool_value) {
     return bool_value ? "Yes" : "No";
@@ -40,6 +41,16 @@ static const char *format_cart_version () {
     return buffer;
 }
 
+static const char *format_power () {
+    static char buffer[32];
+    if (millivolts == 0) {
+        return "Not available";
+    }
+    snprintf(buffer, sizeof(buffer), "%lu.%02lu V%s", (unsigned long)(millivolts / 1000), (unsigned long)(millivolts % 1000 / 10),
+        millivolts < FLASHCART_LOW_VOLTAGE ? ", too low" : "");
+    return buffer;
+}
+
 static void process (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
@@ -63,6 +74,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "\n"
         "Flashcart:                 %s\n"
         "Firmware:                  %s\n"
+        "Power:                     %s\n"
         "\n"
         "64DD disks:                %s\n"
         "Clock:                     %s\n"
@@ -75,6 +87,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "Reset restarts the game:   %s\n",
         format_cart_type(),
         format_cart_version(),
+        format_power(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_RTC)),
         format_boolean_type(counts_playtime),
@@ -84,9 +97,6 @@ static void draw (menu_t *menu, surface_t *d) {
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_SAVE_WRITEBACK)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_BIOS_UPDATE_FROM_MENU)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_ROM_REBOOT_FAST))
-
-        //TODO: display the battery and temperature information (if available).
-        //format_diagnostic_data(flashcart_has_feature(FLASHCART_FEATURE_DIAGNOSTIC_DATA))
     );
 
     ui_components_actions_bar_text_draw(
@@ -102,6 +112,7 @@ static void draw (menu_t *menu, surface_t *d) {
 
 void view_flashcart_info_init (menu_t *menu) {
     counts_playtime = playtime_is_counted_by_flashcart();
+    millivolts = flashcart_get_voltage();
 }
 
 void view_flashcart_info_display (menu_t *menu, surface_t *display) {

@@ -329,6 +329,10 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void) {
     return flashcart->get_firmware_version();
 }
 
+uint32_t flashcart_get_voltage (void) {
+    return flashcart->get_voltage ? flashcart->get_voltage() : 0;
+}
+
 /**
  * @brief Load a ROM into the flashcart.
  * 

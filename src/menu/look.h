@@ -152,7 +152,7 @@ int look_draw_keys (const char *text, int x, int y, int width, bool measure);
 void look_draw_actions (const char *text);
 void look_draw_status (const char *text);
 /** @brief Instead of the clock or the position in a list. */
-void look_draw_note (const char *text);
+void look_draw_note (const char *text, bool warning);
 void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg);
 /** @brief In place of the list when there is nothing in it. What to do about it comes after an empty line. */
 void look_draw_empty (const char *text);

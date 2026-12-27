@@ -60,7 +60,7 @@ static char status[40];
 static int last_position;             // Its width is kept free, so that the controls stay in their places
 static bool has_status = false;       // The clock can't have the place
 static bool is_clock = false;
-static bool is_note = false;
+static bool is_note = false, is_warning = false;
 
 int look_count (void) {
     return sizeof(looks) / sizeof(looks[0]);
@@ -406,13 +406,13 @@ static void draw_actions (void) {
             x += draw_action(&actions[first], x, y, STL_DEFAULT, false) + gap;
         }
         if (row == rows - 1 && status_width) {
-            look_text(&type, STL_DEFAULT, right - status_width, y + 15, status_width, status);
+            look_text(&type, is_warning ? STL_YELLOW : STL_DEFAULT, right - status_width, y + 15, status_width, status);
         }
     }
     draw_slip();
     action_count = 0;
     status[0] = '\0';
-    has_status = is_note = false;
+    has_status = is_note = is_warning = false;
 }
 
 void look_draw_background (void) {
@@ -423,7 +423,7 @@ void look_draw_background (void) {
     next_screen = LOOK_PLAIN;
     action_count = 0;
     status[0] = '\0';
-    has_status = is_note = false;
+    has_status = is_note = is_warning = false;
     tab_names = NULL;
     look_tab_for += look_dt;
     canvas_before_show(draw_actions);
@@ -699,8 +699,9 @@ void look_draw_status (const char *text) {
     }
 }
 
-void look_draw_note (const char *text) {
-    if (look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
+void look_draw_note (const char *text, bool warning) {
+    // The slip is for a game that comes back
+    if (!warning && look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
         strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;
@@ -708,6 +709,7 @@ void look_draw_note (const char *text) {
     strlcpy(status, text, sizeof(status));
     is_clock = false;
     has_status = is_note = true;
+    is_warning = warning;
 }
 
 void look_draw_position (int selected, int count) {

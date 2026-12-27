@@ -40,6 +40,9 @@ That can happen when power is lost, or the card is pulled out, while something i
 Put the card in a PC and let it check for errors. In Windows, right-click the card in Explorer, then **Properties**, **Tools**, **Check**. On macOS, use **First Aid** in Disk Utility.
 Copy the files that matter to you to the PC first.
 
+### The menu says "Weak power supply"
+The SC64 gets less than 3.0 volts, where an N64 should give it 3.3. The N64 can crash then, and a save can get lost. Try another power supply and clean the contacts of the cartridge. To see the voltage, press `Start` and choose **About** and **The flashcart**.
+
 ### The menu says that my font can't be used
 `menu/custom.font64` replaces the font of the menu. It has to come from the `mkfont` of the libdragon that this menu is built with. If the file is damaged or from another version, the menu uses its own font. That also happens with a font made with `--compress 2` or `3`, so use `0` or `1`. Copy the font again, or delete it.
 
