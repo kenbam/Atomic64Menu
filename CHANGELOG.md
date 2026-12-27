@@ -33,6 +33,11 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- A power cut or a full card keeps the old file.
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 
+- **Players**
+	- Up to 8 people can play on one console, each with their own saves, virtual paks, favorites, history and playtime. The menu asks who plays when the N64 is turned on.
+	- For one player nothing changes, and all files stay where they are.
+	- Somebody without a save of a game can start with a copy of another player's.
+
 - **How it looks and sounds**
 	- Three looks for the whole menu, Friday Night, Atomic and Poster. 13 color themes, background pictures, visualizers, and your own music.
 	- Five screensavers: 3D Pipes, Attract Mode, Living Gradient, Mystify, and DVD Logo. Attract Mode asks now and then which game is in the box.

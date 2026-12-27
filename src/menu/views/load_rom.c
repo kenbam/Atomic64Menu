@@ -9,6 +9,8 @@
 #include "../look.h"
 #include "../manuals.h"
 #include "../menu.h"
+#include "../player_start.h"
+#include "../players.h"
 #include "../playtime.h"
 #include "../read_ahead.h"
 #include "../remote.h"
@@ -50,7 +52,7 @@
 #define TEXT_LINES          (18)
 #define SCROLL_SPEED        (6)     // Pixels per frame
 #define HEADING_MARK        '\x01'  // First letter of a line that is a heading
-#define OPTIONS_MAX         (8)
+#define OPTIONS_MAX         (9)
 #define FACTS_MAX           (8)     // As many lines as there is room for above the highest box art
 #define CHOSEN_LINES        (3)     // The name of a mod can be long
 #define FACT_CHARS          (((VISIBLE_AREA_X1 - TEXT_MARGIN_HORIZONTAL - BOXART_X) / GLYPH_WIDTH) - 1)   // A full line would end in "…"
@@ -856,6 +858,10 @@ static void open_older_saves (menu_t *menu, void *arg) {
     older_saves_open(menu, &game_save, page_title, MENU_MODE_LOAD_ROM);
 }
 
+static void open_take_save (menu_t *menu, void *arg) {
+    take_save_open(menu, cart_load_get_save_path, page_title, MENU_MODE_LOAD_ROM);
+}
+
 /* A look shows the page as buttons, with the text behind one of them. */
 static struct {
     const char *text[5];
@@ -971,6 +977,9 @@ static void open_options (menu_t *menu) {
     if (find_older_saves(menu)) {
         add_option("Older saves", open_older_saves, NULL, NULL);
     }
+    if (rom_info_get_save_type(&menu->load.rom_info) != SAVE_TYPE_NONE && take_save_is_possible(menu, cart_load_get_save_path)) {
+        add_option("Take a save from...", open_take_save, NULL, NULL);
+    }
     if (menu->load.rom_info.features.controller_pak) {
         add_option("Controller Pak ▶", NULL, NULL, &set_virtual_pak_menu);
     }
@@ -999,7 +1008,7 @@ static bool get_save_file_path(menu_t *menu, char *out, size_t out_len) {
         return false;
     }
 
-    path_t *save_path = cart_load_get_save_path(menu);
+    path_t *save_path = cart_load_get_save_path(menu, players_current());
 
     snprintf(out, out_len, "%s", strip_fs_prefix(path_get(save_path)));
     path_free(save_path);
@@ -1241,6 +1250,11 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         fonts_add(look_page_style(STL_ORANGE), "Needs Expansion Pak", 19);
         rdpq_paragraph_builder_newline();
     }
+    if (players_shown_name()) {
+        // "Playing as" doesn't fit next to a long name.
+        fonts_add(look_page_style(STL_YELLOW), players_shown_name(), strlen(players_shown_name()));
+        rdpq_paragraph_builder_newline();
+    }
     fonts_add(look_page_style(STL_GRAY), cached_last_played_buf, strlen(cached_last_played_buf));
     if (cached_total_buf[0]) {
         rdpq_paragraph_builder_newline();
@@ -1315,7 +1329,12 @@ static void write_details_text(menu_t *menu) {
     bool save_expected = (effective_save_type != SAVE_TYPE_NONE);
     bool supports_cpak = menu->load.rom_info.features.controller_pak;
     if (save_expected && get_save_file_path(menu, save_path, sizeof(save_path))) {
-        // Path resolved for display text only.
+        if (players_get(players_current())->folder[0]) {
+            // The folder has a code in its name that tells nobody anything.
+            char name[256];
+            snprintf(name, sizeof(name), "%s", file_basename(save_path));
+            snprintf(save_path, sizeof(save_path), "%s, with the saves of %s", name, players_get(players_current())->name);
+        }
     } else {
         snprintf(save_path, sizeof(save_path), "N/A");
     }
@@ -1678,6 +1697,9 @@ static void draw_buttons (menu_t *menu) {
     update_buttons(menu);
     char pak[16] = "";
     format_virtual_pak(menu, pak, sizeof(pak));
+    char chosen[PLAYER_NAME_LENGTH + 32];
+    const char *player = players_shown_name();
+    snprintf(chosen, sizeof(chosen), "%s%s%s%s", player ? "Playing as " : "", player ? player : "", player && pak[0] ? ", " : "", pak);
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
         // Its own title comes with the texts from the card.
@@ -1685,7 +1707,7 @@ static void draw_buttons (menu_t *menu) {
         .played = played,
         .sessions = is_played && !short_sessions[0] ? NULL : short_sessions,     // Then it shows when
         .is_favorite = is_favorite,
-        .chosen = pak,
+        .chosen = chosen,
         .art = boxart ? boxart->image : NULL,
         .is_photo = metadata_image_filename_cache[current_metadata_image_index] != IMAGE_BOXART_FRONT,
         .buttons = buttons.text,
@@ -1869,6 +1891,10 @@ static void draw_pak_progress (float progress, const char *message) {
 
 static void load (menu_t *menu) {
     debugf("Load ROM: load function called\n");
+    if (player_get_problem()) {
+        load_failure_show(player_get_problem(), false);
+        return;
+    }
     cart_load_err_t err;
     launching_mod = menu->load.rom_info.settings.mod;
     in_3d = launch_scene_start(menu, art_area);

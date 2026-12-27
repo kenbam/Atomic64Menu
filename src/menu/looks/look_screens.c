@@ -9,6 +9,7 @@
 
 #include "../canvas.h"
 #include "../library_index.h"
+#include "../players.h"
 #include "list_window.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
@@ -759,6 +760,14 @@ static void draw_shelf (const look_shelf_t *shelf, int y, bool selected) {
     look_text(&look->heading, color, look->heading_x + width + 14, y + look->heading_base, more + 2, position);
 }
 
+bool look_draw_player (const look_player_t *player) {
+    if (!look_active || !look_active->player) {
+        return false;
+    }
+    look_active->player(player);
+    return true;
+}
+
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected) {
     const look_t *look = look_active;
     if (look->shelves) {
@@ -829,7 +838,8 @@ static int draw_sessions (const box_t *box, const char *sessions) {
     if (is_new) {
         type_t type = look->fact;
         type.color = look->session.color;
-        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, look->never_played);
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2,
+            look->never_played_by_you && players_shown_name() ? look->never_played_by_you : look->never_played);
         return height;
     }
     type_t right = look->session;

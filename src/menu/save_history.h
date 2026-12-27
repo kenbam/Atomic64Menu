@@ -70,8 +70,8 @@ typedef enum {
     SAVE_KEEP_UNFINISHED,
 } save_keep_t;
 
-/** @brief Set where the copies are. */
-void save_history_init (const char *storage_prefix);
+/** @brief Set the folder with the copies. Each player has another one, because the copies only know the game and not whose save it was. */
+void save_history_use_folder (const char *path);
 
 /** @brief Set the path of a save. Returns false if it is too long, then it has no history. */
 bool save_history_set_path (game_save_t *save, const char *path);

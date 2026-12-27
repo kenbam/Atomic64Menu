@@ -54,7 +54,8 @@ typedef struct {
 } session_t;
 
 static char session_path[512];
-static char root_path[512];
+static char backup_folder[512];     // Also where the first player's virtual paks are
+static char root_path[256];
 static char metadata_path[512];
 
 
@@ -75,7 +76,7 @@ static void session_load (session_t *session) {
         session->unreadable = !file_is_missing(session_path);
         mini_free(ini);
         snprintf(session->entry.title, sizeof(session->entry.title), "the last game");
-        snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", root_path, BACKUP_FILE);
+        snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", backup_folder, BACKUP_FILE);
         return;
     }
     session->active = mini_get_bool(ini, "session", "active", false);
@@ -86,7 +87,7 @@ static void session_load (session_t *session) {
     snprintf(session->pak_path, sizeof(session->pak_path), "%s", mini_get_string(ini, "session", "pak_path", ""));
     snprintf(session->backup_path, sizeof(session->backup_path), "%s", mini_get_string(ini, "session", "backup_path", ""));
     if (!session->backup_path[0]) {
-        snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", root_path, BACKUP_FILE);
+        snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", backup_folder, BACKUP_FILE);
     }
     snprintf(session->backup_hash, sizeof(session->backup_hash), "%s", mini_get_string(ini, "session", "backup_hash", ""));
     read_marker(mini_get_string(ini, "session", "marker", ""), session);
@@ -130,11 +131,15 @@ void virtual_pak_init (const char *storage_prefix) {
     snprintf(session_path, sizeof(session_path), "%s", path_get(path));
     path_free(path);
     path = path_init(storage_prefix, MENU_DIR_VIRTUAL_PAKS);
-    snprintf(root_path, sizeof(root_path), "%s", path_get(path));
+    snprintf(backup_folder, sizeof(backup_folder), "%s", path_get(path));
     path_free(path);
     path = path_init(storage_prefix, MENU_DIR_METADATA);
     snprintf(metadata_path, sizeof(metadata_path), "%s", path_get(path));
     path_free(path);
+}
+
+void virtual_pak_use_folder (const char *path) {
+    snprintf(root_path, sizeof(root_path), "%s", path);
 }
 
 bool virtual_pak_is_pending (virtual_pak_entry_t *entry) {
@@ -568,7 +573,10 @@ pak_err_t virtual_pak_prepare_launch (menu_t *menu, pak_progress_t progress) {
         return PAK_ERR_FILE_READ;
     }
     virtual_pak_get_path(&session.entry, session.pak_path, sizeof(session.pak_path));
-    snprintf(session.backup_path, sizeof(session.backup_path), "%s/%s", root_path, BACKUP_FILE);
+    snprintf(session.backup_path, sizeof(session.backup_path), "%s/%s", backup_folder, BACKUP_FILE);
+    if (directory_create(backup_folder)) {
+        return PAK_ERR_FILE_WRITE;
+    }
 
     uint8_t *virtual_pak;
     int virtual_banks;

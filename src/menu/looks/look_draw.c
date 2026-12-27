@@ -17,6 +17,7 @@
 #include "../cover_pack.h"
 #include "../library_index.h"
 #include "../menu.h"
+#include "../players.h"
 #include "../scene3d.h"
 #include "../views/views.h"
 #include "look_draw.h"
@@ -226,10 +227,12 @@ int look_play_count (void) {
 
 static void count_plays (const playtime_db_t *playtime) {
     static uint32_t entries = 0;
-    if (entries == playtime->count) {
+    static int player = 0;
+    if (entries == playtime->count && player == players_current()) {
         return;
     }
     entries = playtime->count;
+    player = players_current();
     play_count = 0;
     for (uint32_t i = 0; i < entries; i++) {
         play_count += playtime->entries[i].play_count;

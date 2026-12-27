@@ -377,6 +377,8 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
     return flashcart->load_file(file_path, rom_offset, file_offset);
 }
 
+static bool save_is_open = false;
+
 static bool create_blank_save (const char *path, size_t size) {
     FILE *f = safe_file_open(path);
     if (!f) {
@@ -437,13 +439,19 @@ flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save
     }
 
     if ((save_path == NULL) || (save_type == FLASHCART_SAVE_TYPE_NONE)) {
+        save_is_open = false;
         return FLASHCART_OK;
     }
 
+    save_is_open = true;
     if ((err = load_save_file(save_path, SAVE_SIZE[save_type])) != FLASHCART_OK) {
-        flashcart->set_save_type(FLASHCART_SAVE_TYPE_NONE);
+        save_is_open = flashcart->set_save_type(FLASHCART_SAVE_TYPE_NONE) != FLASHCART_OK;
     }
     return err;
+}
+
+bool flashcart_save_is_open (void) {
+    return save_is_open;
 }
 
 /**

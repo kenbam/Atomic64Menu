@@ -34,6 +34,8 @@
 #include "pad.h"
 #include "perf_trace.h"
 #include "remote.h"
+#include "player_start.h"
+#include "players.h"
 #include "playtime.h"
 #include "png_decoder.h"
 #include "screensaver.h"
@@ -43,7 +45,6 @@
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
-#include "save_history.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -51,10 +52,8 @@
 #define MENU_DIRECTORY              "/menu"
 #define MENU_SETTINGS_FILE          "config.ini"
 #define MENU_CUSTOM_FONT_FILE       "custom.font64"
-#define MENU_ROM_LOAD_HISTORY_FILE  "history.ini"
 #define MENU_DISK_PAIRS_FILE        "disk_pairs.ini"
 #define MENU_MANUAL_PAGES_FILE      "manual_pages.ini"
-#define MENU_ROM_PLAYTIME_FILE      "playtime.ini"
 #define MENU_CACHE_DIRECTORY        "cache"
 #define BACKGROUND_CACHE_FILE       "background.data"
 #define BACKGROUND_IMAGES_DIRECTORY "backgrounds"
@@ -179,13 +178,6 @@ static void menu_init (boot_params_t *boot_params) {
     settings_load(&menu->settings);
     path_pop(path);
 
-    path_push(path, MENU_ROM_LOAD_HISTORY_FILE);
-    bookkeeping_init(path_get(path));
-    bookkeeping_load(&menu->bookkeeping);
-    menu->load.load_history_id = -1;
-    menu->load.load_favorite_id = -1;
-    path_pop(path);
-
     path_push(path, MENU_DISK_PAIRS_FILE);
     disk_pairs_init(path_get(path));
     path_pop(path);
@@ -194,14 +186,9 @@ static void menu_init (boot_params_t *boot_params) {
     manual_pages_init(path_get(path));
     path_pop(path);
 
-    path_push(path, MENU_ROM_PLAYTIME_FILE);
-    playtime_init(path_get(path));
-    playtime_load(&menu->playtime);
     time(&menu->current_time);
-    path_t *last_game = menu->bookkeeping.history_items[0].primary_path;
-    menu->after_game = playtime_finalize_active(&menu->playtime, path_has_value(last_game) ? path_get(last_game) : NULL,
-        menu->current_time, &menu->after_game_seconds);
-    path_pop(path);
+    virtual_pak_init(menu->storage_prefix);
+    player_start_init(menu);
 
     if (!menu->safe_start) {
         library_index_load(menu->storage_prefix);
@@ -209,8 +196,6 @@ static void menu_init (boot_params_t *boot_params) {
     }
     manuals_init(menu->storage_prefix);
     pak_backup_init(menu->storage_prefix);
-    virtual_pak_init(menu->storage_prefix);
-    save_history_init(menu->storage_prefix);
   
     bool pal60 = menu->settings.pal60_enabled && !menu->safe_start;     // Not every TV shows it
     if (menu->settings.pal60_compatibility_mode) { // hardware VI mods that dont really understand the output
@@ -354,6 +339,8 @@ static view_t menu_views[] = {
     { VIEW(CONTROLLER_PAK), .init = view_controller_pak_init, .show = view_controller_pak_display },
     { VIEW(VIRTUAL_PAKS), .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
     { VIEW(OLDER_SAVES), .init = view_older_saves_init, .show = view_older_saves_display },
+    { VIEW(PLAYERS), .init = view_players_init, .show = view_players_display },
+    { VIEW(TAKE_SAVE), .init = view_take_save_init, .show = view_take_save_display },
     { VIEW(PAK_BACKUPS), .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
     { VIEW(PAK_FILE), .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
     { VIEW(FLASHCART), .init = view_flashcart_info_init, .show = view_flashcart_info_display },
@@ -514,6 +501,10 @@ void menu_run (boot_params_t *boot_params) {
             if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
         }
 
+        if (!told_unreadable && menu_is_tab(menu->mode) && menu->next_mode == menu->mode && players_get_state() == PLAYERS_UNREADABLE) {
+            told_unreadable = true;
+            menu_show_error(menu, (char *)player_get_problem());
+        }
         if (!told_unreadable && menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_state_is_unreadable()) {
             told_unreadable = true;
             menu_show_error(menu, "Your settings, history, favorites or playtime can't be read from the SD card.\n\nThe menu leaves these files as they are, so nothing new is saved. Turn the N64 off and on to try again.");
