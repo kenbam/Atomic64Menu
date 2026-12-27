@@ -13,7 +13,7 @@
 #include "utils/fs.h"
 #include "utils/utils.h"
 
-#define STEP_CLUSTERS   (2048)  // 16 sectors of the FAT, about 3 ms
+#define STEP_CLUSTERS   (2048)  // 16 sectors of the FAT, about 4 ms, most of it in FatFs
 #define PLACES          (64)
 #define FILES           (3)     // Boxes, a manual, and one more
 
