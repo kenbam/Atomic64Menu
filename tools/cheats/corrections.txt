@@ -76,7 +76,6 @@ without 80129180
 [90A5900331089864] WWF WrestleMania 2000 (USA)
 without 8011A81B        # Machine code
 without 50000502
-without 8112AD94        # Replaces an instruction, effect not seen yet
 
 [492F4B6104E5146A] Wave Race 64 - Kawasaki Jet Ski (USA) (Rev 1)
 without 801C2C03        # The countdown off the course still ends the race
@@ -90,13 +89,6 @@ without 817FCC4C        # Adds melons, but doesn't fill them
 807FCC4B 0010 Infinite Health
 807FCC4C 0004
 
-# These replace an instruction, and nobody has seen the effect yet
-[635A2BFF8B022326] Super Mario 64 (USA)
-without 81250900
-
-[664BA3D4678A80B7] Mario Golf (USA)
-without D20FF51D
-
 [423E96F4CE88F05B] Doom 64 (USA) (Rev 1)
 without 810633EA        # Stops the game when it starts
 
@@ -106,3 +98,57 @@ without 8015024A        # Stops the game
 [46039FB40337822C] Kirby 64 - The Crystal Shards (USA)
 without 800D714F        # An unused table
 800D6E4F 0064 Infinite Lives
+
+# The European list is the same, 0x30 higher. 8004DCEC holds 0x258 with full health.
+[5326696FFE9A99C3] Body Harvest (USA)
+without 810DDCEC        # Machine code, a typing error for 8004DCEC
+8104DCEC 0258 Infinite Health
+
+# Health is in a table at 800EF510 with 408 bytes for each character. Marina is number 0, Teran number 48.
+[BFA526B40691E430] Mischief Makers (USA) (Rev 1)
+without 81057458        # Machine code that all characters use
+without 810ED0E0        # Marina in the first version
+810EF5F0 03E8 Infinite Health, Marina
+
+[1E0E96E84E28826B] Charlie Blast's Territory (USA)
+without 8101D4FC        # One instruction too early, the clock went on
+8101D500 2400 Stop Timer From Counting Down
+
+# Numbers written over the machine code of a match. 4170 is no instruction.
+[C43E23A740B1681A] All-Star Baseball 99 (USA)
+without 800E2C31
+without 810E2BF0
+without 810E2BF4
+without 810E2BF8
+without 810E2BFC
+without 810E2C00
+without 810E2C04
+without 810E2C08
+without 810E2C0C
+without 810E2C10
+without 810E2C14
+without 810E2C18
+without 810E2C1C
+without 810E2C20
+without 810E2C24
+without 810E2C28
+
+# Numbers written over the start of a function
+[591A806EA5E6921D] NHL 99 (USA)
+without 800E73D9
+without 800E736C
+without 800E736D
+without 800E736E
+without 800E736F
+without 800E7370
+without 800E7371
+without 800E7374
+without 800E7375
+without 800E7376
+without 800E7377
+
+[4252A5ADAE6FBF4E] Goemon's Great Adventure (USA)
+without 8119ADEE        # Overwrites a call
+
+[BD8E206D98C35E1C] Doubutsu no Mori (Japan)
+without 813BC34C        # Overwrites a branch with a store to an odd address

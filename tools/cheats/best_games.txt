@@ -101,7 +101,7 @@ Infinite Ammo, Donkey Kong = Infinite Ammo
 ! Infinite Coins, Lanky
 ! Infinite Coins, Tiny
 ! Infinite Coins, Chunky
-! Free Pass (Access All Areas) = All Areas Open
+Free Pass (Access All Areas) = Walk Through Locked Doors
 ! Donkey Kong, Has Moves = All Moves, Donkey Kong
 
 [E402430DD2FCFC9D] Diddy Kong Racing
