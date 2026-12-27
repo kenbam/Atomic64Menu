@@ -1,0 +1,14 @@
+#! bgm_enabled=1
+#! menu_beta_flag.background_visualizer_enabled=1
+#! menu_beta_flag.background_visualizer_intensity=2
+#! menu_beta_flag.background_visualizer_style=0
+wait 700
+press D 3 10
+press D 3 10
+press D 3 10
+press D 3 10
+press A 3 120
+record visualizer-bars 2 # from 0 to 4 fade 10
+wait 370
+record -
+quit

@@ -1,7 +1,7 @@
 #! screensaver_style=1
 #! screensaver_wait_seconds=5
-wait 1000
-record pipes 4
-wait 300
+wait 900
+record pipes 4 # from 2 to 10 fade 4 steady 1 quality 65 whole 15
+wait 610
 record -
 quit

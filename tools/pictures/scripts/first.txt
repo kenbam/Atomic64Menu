@@ -8,8 +8,15 @@ press A 3 160
 repeat 15
 press D 3 14
 end
+# Once through, so that the covers are there
+repeat 4
+press D 3 60
+end
+repeat 4
+press U 3 40
+end
 wait 90
-record first 4 # hold 1
+record first 4 # hold 1 whole 6
 wait 20
 repeat 4
 press D 3 40

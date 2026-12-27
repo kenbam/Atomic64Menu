@@ -1,7 +1,7 @@
 wait 400
 press START 3 40
 press A 3 80
-record search 4 # hold 1 first 50
+record search 2 # hold 1 first 50
 wait 20
 # M, A, R
 press D 3 10

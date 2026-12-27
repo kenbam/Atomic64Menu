@@ -1,0 +1,5 @@
+#players Alice Tom Zoe Max
+wait 500
+press R 3 60
+shot players
+quit

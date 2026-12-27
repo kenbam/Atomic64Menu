@@ -8,10 +8,8 @@ press D 3 10
 end
 wait 60
 shot files
-press RT 3 40
-press D 3 10
-press A 3 240
-record covers 4
+press Z 3 240
+record covers 2
 wait 20
 repeat 4
 press D 3 16
