@@ -371,3 +371,7 @@ Open Cup Classic Mode
 [308DFEC8CE2EB5F6] World Driver Championship (USA)
 Speed Boost
 Drive Through Walls
+
+# The other cheats are each for one course, and write into something else on the others
+[73A88E3D3AC5C571] Rally Challenge 2000 (USA)
+Infinite Time

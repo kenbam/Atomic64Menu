@@ -321,3 +321,13 @@ without 800CD3D0        # Infinite Credits, Galaxian: the game stays black
 # It keeps what it finds at the exception vector and calls it later. With cheats that is the jump to the engine, which calls the game
 [6DFDCDC34DE701C8] NHL Breakaway 98 (USA)
 without any cheat
+
+[03571182892FD06D] Pokemon Stadium 2 (USA)
+without 8114738C        # Infinite Continues: no picture
+
+# Damage is only at these addresses on the courses of Australia. Elsewhere the game turns black
+[73A88E3D3AC5C571] Rally Challenge 2000 (USA)
+without 80178FA0
+without 80178FA4
+without 80178FA8
+without 80178FAC
