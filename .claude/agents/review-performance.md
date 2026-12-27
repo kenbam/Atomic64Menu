@@ -55,7 +55,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
   `sector_cache_on_access` is off during that time. Nothing else that the card calls may draw.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it
-  draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us. Each separate damaged area draws everything in it again and
+  draws triangles. `rdpq_tex_upload_sub` and `rdpq_texture_rectangle_scaled` take 55 us, but a rectangle ignores the fraction of its corner,
+  so the picture in it moves by up to a pixel. `draw_strips` in `poster_art.c` gives the same pixels as `rdpq_tex_blit` for less. Each separate damaged area draws everything in it again and
   costs 1-2 ms on a full screen. Commands have to keep their order from frame to frame: a row that moves to the end makes the whole list change.
 - **Work that can wait.** Covers and the page of the selected game are only prepared if `menu_frame_has_time`. A single
   file opened in a folder of 600 costs 16 ms of CPU time in FatFs, so do one per frame. Change settings with
