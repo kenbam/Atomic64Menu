@@ -546,6 +546,11 @@ static void copy_part (const surface_t *image, const area_t *part) {
     copy_image(image, 0, 0, part);
 }
 
+void canvas_leave_block (void) {
+    data_cache_hit_writeback(nothing, sizeof(nothing));
+    rdpq_exec(nothing, sizeof(nothing));
+}
+
 /** Without a known content everything is damaged. */
 static void find_damage (damage_t *damage, const content_t *content, int new_count) {
     damage->count = 0;
@@ -921,7 +926,7 @@ void canvas_show (void) {
         }
         send();
         drawing = NULL;
-        rdpq_exec(nothing, sizeof(nothing));
+        canvas_leave_block();
         reset_scissor();
         remote_end_step("draw");
 #ifdef CANVAS_CHECK

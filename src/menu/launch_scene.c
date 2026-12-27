@@ -309,6 +309,7 @@ static void record_disk (const pose_t *pose, float t) {
     }
     if (disk_drawing) {
         // It has memory of the RDP too, which may still read it
+        canvas_leave_block();
         rdpq_call_deferred(free_block, disk_drawing);
     }
     drawn_depth = depth;

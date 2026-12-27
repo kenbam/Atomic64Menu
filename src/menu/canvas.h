@@ -66,6 +66,13 @@ void canvas_free_picture (surface_t *picture);
 /** @brief Call it after each frame, for the ones that were drawn without a canvas. */
 void canvas_check_frame (const surface_t *display);
 
+/**
+ * @brief Call it before a block is freed with rdpq_call_deferred, if it can be the last one that ran.
+ *
+ * The RSP writes what comes after a block into the rest of the memory of that block. rspq_wait() ends that too.
+ */
+void canvas_leave_block (void);
+
 /** @brief As rdpq_call_deferred, but also waits for the frame that is being noted down. */
 void canvas_call_deferred (void (*function) (void *), void *arg);
 
