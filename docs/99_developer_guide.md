@@ -28,7 +28,7 @@ set `LIBDRAGON_DIR`. Without git, set `LIBDRAGON_COMMIT` too.
 | Flag | What it does |
 | --- | --- |
 | `-DFEATURE_PERF_TRACE` | Logs memory and timing, and lets a script press the buttons over USB. The tests need it. |
-| `-DFEATURE_AUTOLOAD_ROM_ENABLED` | Adds an option to a game that starts it with the console, in place of the menu. Holding `Start` while turning the console on brings the menu. |
+| `-DFEATURE_AUTOLOAD_ROM_ENABLED` | Adds an option to a game that starts it with the console, in place of the menu. Holding `Start` on the first controller while turning the console on brings the menu. |
 | `-DBETA_SETTINGS` | Shows settings that are not finished. |
 
 ## Try it over USB

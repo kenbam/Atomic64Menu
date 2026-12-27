@@ -45,6 +45,7 @@ static int count = 0;
 static int frame = 0;           // Of the first step
 static uint32_t frame_start = 0;
 static joypad_buttons_t down;
+static uint16_t ignored;            // Until they are released
 static joypad_buttons_t pressed;
 
 /** Of the real controllers, since the last mark */
@@ -169,7 +170,7 @@ static void print_steps (int frames) {
     }
 }
 
-/** What the real controllers did. A script can't know what they opened. */
+/** What the real controllers did, without what was down from the start. A script can't know what they opened. */
 static void note_pads (void) {
     JOYPAD_PORT_FOREACH (port) {
         joypad_buttons_t buttons = pad_get_buttons(port);
@@ -178,8 +179,10 @@ static void note_pads (void) {
             pads[port].first_ms = get_ticks_ms();
         }
         pads[port].buttons |= buttons.raw;
-        pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
-        pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
+        if (!pad_is_direction_ignored(port)) {
+            pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
+            pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
+        }
     }
 }
 
@@ -366,6 +369,7 @@ void remote_update (void) {
         }
     }
     pressed.raw = down.raw & ~before.raw;
+    ignored &= down.raw;
 }
 
 void remote_stop_before_game (void) {
@@ -378,7 +382,7 @@ void remote_stop_before_game (void) {
 
 joypad_buttons_t remote_get_buttons (joypad_port_t port) {
     joypad_buttons_t buttons = pad_get_buttons(port);
-    buttons.raw |= port == JOYPAD_PORT_1 ? down.raw : 0;
+    buttons.raw |= port == JOYPAD_PORT_1 ? down.raw & ~ignored : 0;
     return buttons;
 }
 
@@ -390,13 +394,19 @@ joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port) {
 
 joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes) {
     if (port == JOYPAD_PORT_1) {
+        joypad_buttons_t held = { .raw = down.raw & ~ignored };
         bool c = axes == JOYPAD_2D_C;
-        if (c ? down.c_up : down.d_up) return JOYPAD_8WAY_UP;
-        if (c ? down.c_down : down.d_down) return JOYPAD_8WAY_DOWN;
-        if (c ? down.c_left : down.d_left) return JOYPAD_8WAY_LEFT;
-        if (c ? down.c_right : down.d_right) return JOYPAD_8WAY_RIGHT;
+        if (c ? held.c_up : held.d_up) return JOYPAD_8WAY_UP;
+        if (c ? held.c_down : held.d_down) return JOYPAD_8WAY_DOWN;
+        if (c ? held.c_left : held.d_left) return JOYPAD_8WAY_LEFT;
+        if (c ? held.c_right : held.d_right) return JOYPAD_8WAY_RIGHT;
     }
     return pad_get_direction(port, axes);
+}
+
+void remote_ignore_held (void) {
+    pad_ignore_held();
+    ignored = down.raw;
 }
 
 #endif

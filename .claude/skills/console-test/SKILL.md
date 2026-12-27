@@ -38,6 +38,7 @@ the segment, with their steps and what reading the card took:
 Each segment has a line for every real controller, like `PAD 1 buttons 0010 at 21340 ms, stick 3 1`: all buttons that were down
 (`joypad_buttons_t.raw`), when the first one was, and how far the stick was from the center. A script may then have run in a menu
 that this press opened, so `console.py` ends with `NOT VALID` and exit code 3. Measure again after that.
+What is down from the start does nothing in the menu and is not in this line, until it is released.
 
 The names come from `remote_end_step`. Add calls to split a step further. A step that is slow without
 reads is often FatFs searching a big folder. `sound` and `usb` also contain waiting for the next frame.
