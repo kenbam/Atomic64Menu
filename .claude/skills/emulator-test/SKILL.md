@@ -112,8 +112,8 @@ right and the box art. `largest` in the `HEAP` lines is the largest piece of mem
     RIG_4MB=1 tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/game_pages.txt ~/n64/out/pages
     grep HEAP ~/n64/out/pages/stdout.txt
 
-`memory_test.sh` goes through a grid of covers, turns the pages of a manual, and deletes, erases and restores Controller Paks.
-It fails when a cover, a page or a change is missing. Run it before each release and after raising `MEMORY_LIMIT`.
+`memory_test.sh` goes through a grid of covers, turns the pages of a manual, visits all tabs, the page of a game and its
+manual in one run, and deletes, erases and restores Controller Paks. It fails when a cover, a page or a change is missing, or after an error. Run it before each release and after raising `MEMORY_LIMIT`.
 It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`. The card has all games in the second folder of the list, with their covers,
 and the last game there has a manual in the new format:
 

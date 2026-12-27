@@ -1,6 +1,6 @@
 #!/bin/bash
 # memory_test.sh ROM CARD_IMAGE OUT_DIR: does the menu have enough memory without an Expansion Pak?
-# Needs a build with FLAGS=-DFEATURE_PERF_TRACE, a new folder for OUT_DIR, and a card for scripts/grid.txt and scripts/manual.txt.
+# Needs a build with FLAGS=-DFEATURE_PERF_TRACE, a new folder for OUT_DIR, and a card for scripts/grid.txt, manual.txt and tour.txt.
 # RUN="farm emu" uses another program than run.sh to start the emulator.
 here=$(cd "$(dirname "$0")" && pwd)
 rom=$1 card=$2 out=$3 failed=0
@@ -22,7 +22,7 @@ check() {
         return
     fi
     found=$(grep -aoE "$proof" "$log" | sort -u | wc -l)
-    faults=$(grep -acE "NO MEMORY|PAK change [0-9] gave [1-9]" "$log")
+    faults=$(grep -acE "NO MEMORY|PAK change [0-9] gave [1-9]|ERROR " "$log")
     smallest=$(grep -ao " largest=[0-9]*" "$log" | cut -d= -f2 | sort -n | head -1)
     if [ "$found" -lt "$count" ] || [ "$faults" -gt 0 ]; then
         echo "FAILED $name: $found of $count found, $faults times without memory"
@@ -38,5 +38,6 @@ python3 "$here/make_pak.py" "$out/pak/b.pak" --banks 4 "QUAKE:150" "GAUNTLET:9"
 
 check grid grid.txt "GRID cover of .*" 60
 check manual manual.txt "MANUAL sheet [0-9]+" 5
+check tour tour.txt "(MANUAL sheet [0-9]+|DISCOVER cover of .*)" 20
 check pak pak.txt "PAK change [0-9] gave 0" 3 RIG_CONTROLLERS=2
 exit $failed

@@ -108,6 +108,9 @@ void menu_show_card_error (menu_t *menu) {
 
 void menu_show_error (menu_t *menu, const char *error_message) {
     sound_play_effect(SFX_ERROR);
+#ifdef FEATURE_PERF_TRACE
+    debugf("ERROR %.60s\n", error_message ? error_message : "");
+#endif
     if (menu->mode != MENU_MODE_ERROR) {
         return_mode = get_return_mode(menu);
     }

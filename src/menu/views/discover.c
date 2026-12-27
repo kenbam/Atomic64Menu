@@ -364,8 +364,14 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
     if (!slot->cover && !cover_pack_is_missing() && !slot->try_again) {
         slot->game = -1;    // Try again
         load_failed = true;
+#ifdef FEATURE_PERF_TRACE
+        debugf("NO MEMORY for the cover of %s\n", library_index_text(info->path));
+#endif
         return true;
     }
+#ifdef FEATURE_PERF_TRACE
+    debugf("DISCOVER cover of %s\n", library_index_text(info->path));
+#endif
     if (!slot->cover) {
         find_loose_image(menu, slot, info);
     }

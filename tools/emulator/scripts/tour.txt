@@ -1,0 +1,78 @@
+# All tabs, the grid, the page of a game, its box and manual, the menus and the screensaver, one after the other.
+wait 300
+mark files
+press D 3 30
+press A 3 180
+mark list
+press D 3 40
+press D 3 40
+press D 180 40
+press U 60 60
+press CD 4 60
+press CU 4 60
+mark grid
+press Z 3 240
+repeat 8
+press R 3 30
+end
+press D 3 60
+press D 90 60
+press L 30 60
+press Z 3 180
+mark tabs
+press B 3 120
+press CR 3 180
+press CR 3 180
+press CR 3 180
+press CR 3 240
+repeat 4
+press R 3 40
+press D 3 60
+end
+press CR 3 180
+press CR 3 180
+mark page
+press A 3 360
+press R 3 90
+press L 3 90
+mark box
+press Z 3 240
+press SR 60 30
+press RT 3 180
+press SL 60 30
+press B 3 240
+mark manual
+press LT 3 400
+press R 3 120
+press R 3 120
+press L 3 120
+press CD 3 120
+press A 3 150
+press D 60 60
+press RT 3 120
+press SR 40 40
+press SD 40 40
+press LT 3 120
+press START 3 90
+press START 3 60
+press B 3 120
+press B 3 180
+mark options
+press RT 3 120
+press B 3 120
+press B 3 180
+mark menus
+press RT 3 120
+press B 3 120
+press START 3 120
+press D 3 60
+press A 3 240
+press B 3 120
+press B 3 120
+mark saver
+wait 1400
+wait 600
+press B 3 120
+mark back
+press CL 3 180
+quit
