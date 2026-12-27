@@ -30,6 +30,8 @@ N64_ROM_REGION = E
 # FEATURE_PERF_TRACE (make FLAGS=-DFEATURE_PERF_TRACE) logs heap use for soak tests
 
 N64_CFLAGS += -MP -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
+# The one of newlib without floating point, which saves 22 KB
+N64_CFLAGS += -Dsscanf=siscanf
 
 SRCS = \
 	libdragon/rsp_rdpq.S \
