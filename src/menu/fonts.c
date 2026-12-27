@@ -16,6 +16,7 @@
 #define FONT_UNPACKED_MAX   (4)     // Times the size of the file
 #define MEMORY_FOR_MENU     (512 * 1024)
 #define FONT_MAX_4MB        (64 * 1024)     // As much as its own font. The menu needs nearly everything else.
+#define TEXTURES_MAX_4MB    (24)            // Each needs a block, too. A font of this size normally has up to 17.
 
 typedef struct {
     color_t style[7];
@@ -256,7 +257,8 @@ static rdpq_font_t *load_own_font (const char *path, font_file_result_t *result)
     if (*result != FONT_FILE_OK) {
         return NULL;
     }
-    if (is_memory_expanded() ? !memory_is_free(MEMORY_FOR_MENU) : size > FONT_MAX_4MB) {
+    bool is_small = size <= FONT_MAX_4MB && ((const font_start_t *)data)->num_atlases <= TEXTURES_MAX_4MB;
+    if (is_memory_expanded() ? !memory_is_free(MEMORY_FOR_MENU) : !is_small) {
         free(data);
         *result = FONT_FILE_NO_MEMORY;
         return NULL;
