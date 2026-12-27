@@ -38,6 +38,8 @@ A 64DD disk has its own shell. All of this needs an Expansion Pak.
 
 The small text on the front and the back needs [the scans to read](./19_gamepak_boxart.md#scans-to-read). Without them you see one side as large as the screen.
 
+The label of a cartridge comes closer in the same way, down to its small print. It needs a scan too. There is nothing to read on its other sides, so the d-pad does nothing there.
+
 The back of the box has a fact about the game under it, and another one each time you turn it around.
 
 ## Random games

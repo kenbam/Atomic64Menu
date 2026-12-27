@@ -46,7 +46,7 @@ static void write_pack (uint32_t magic, uint32_t count, uint32_t start, long siz
 }
 
 static bool opens (const char *folder) {
-    bool ok = box_scans_open("", folder);
+    bool ok = box_scans_open("", BOX_SCANS_BOX, folder);
     manual_file_close();
     return ok;
 }
@@ -61,11 +61,15 @@ int main (void) {
     game.entries[1] = (entry_t) { 4096, WIDE, 65 };
     const long size = START + 4096 + (2 * strip);
     write_pack(magic, 3, START, size);
-    CHECK(box_scans_open("", FOLDER) && manual_file_is_wide() && manual_file_count() == 1);
+    CHECK(box_scans_open("", BOX_SCANS_BOX, FOLDER) && manual_file_is_wide() && manual_file_count() == 1);
     const manual_picture_t *picture = manual_file_get(BOX_SCANS_BACK, MANUAL_PAGE);
     CHECK(picture->offset == START + 4096 && picture->strip_bytes == strip && picture->size == 2 * strip);
     manual_file_close();
     CHECK(!manual_file_is_wide() && !opens("sd:/menu/metadata/N/K/T/E"));
+    CHECK(!box_scans_open("", BOX_SCANS_LABEL, FOLDER) && rename("menu/boxes-large.pack", "menu/labels-large.pack") == 0);
+    CHECK(!opens(FOLDER) && box_scans_open("", BOX_SCANS_LABEL, FOLDER));
+    manual_file_close();
+    CHECK(rename("menu/labels-large.pack", "menu/boxes-large.pack") == 0);
 
     can_read = false;
     CHECK(!opens(FOLDER));

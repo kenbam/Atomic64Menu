@@ -52,3 +52,16 @@ if shutil.which('magick') or os.name != 'nt' and shutil.which('convert'):
         starts = struct.unpack_from(f'>{count}I', data, 8 + count * 8)
         sheets = {key: struct.unpack_from('>H', data, start + 6)[0] for key, start in zip(keys, starts)}
         assert sheets == {tool.folder_key('N/G/E/E'): 2, tool.folder_key('N/G/E/J'): 1}
+
+        for game, size in {'NGEE': (1700, 1154), 'NKTE': (850, 577), 'NSME': (158, 107), 'NZSE': (1024, 1024)}.items():
+            os.makedirs(os.path.join(root, 'in', *game), exist_ok=True)
+            write_png(os.path.join(root, 'in', *game, 'gamepak_front.png'), *size)
+        result = subprocess.run([sys.executable, os.path.join(TOOLS, 'make_large_box_pack.py'), '--labels', os.path.join(root, 'in'), '-o', out], capture_output=True, text=True)
+        assert result.returncode == 1 and 'too small' in result.stdout and 'not the shape' in result.stdout, result.stdout + result.stderr
+        with open(out, 'rb') as f:
+            data = f.read()
+        count, = struct.unpack_from('>I', data, 4)
+        labels = {}
+        for key, start in zip(struct.unpack_from(f'>{count}Q', data, 8), struct.unpack_from(f'>{count}I', data, 8 + count * 8)):
+            labels[key] = [struct.unpack_from('>HH', data, start + 16 + 8 * i + 4) for i in range(2)]
+        assert labels == {tool.folder_key('N/G/E/E'): [(320, 347), (944, 1024)], tool.folder_key('N/K/T/E'): [(320, 347), (464, 503)]}, labels

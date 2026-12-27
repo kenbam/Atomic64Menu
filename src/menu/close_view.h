@@ -1,10 +1,11 @@
 /**
  * @file close_view.h
- * @brief Holds the box of the 3D view so close that its text can be read
+ * @brief Holds the box or the cartridge of the 3D view so close that its text can be read
  * @ingroup menu
  *
  * The box turns until one side is straight in front of the camera. From then on that side is drawn flat, with the scan from
  * menu/boxes-large.pack if there is one. The large images of the model are there until it is loaded, and instead of it.
+ * A cartridge stays in 3D, with the scan from menu/labels-large.pack on it.
  */
 
 #ifndef CLOSE_VIEW_H__
@@ -49,8 +50,14 @@ pose_t close_view_get_pose (const pose_t *whole_box);
 /** @brief How the box is to be turned when it is held away again, for scene3d_pose(). */
 void close_view_get_turn (float *yaw, float *pitch);
 
-/** @brief Draw the side. Returns false if it has to be drawn in 3D. */
-bool close_view_draw (void);
+/** @brief Ask for the parts of the scan that are on the screen. Returns true if nothing in 3D is to be seen. Call it before close_view_draw(). */
+bool close_view_begin (void);
+
+/** @brief Whether close_view_draw() covers the label of the cartridge, after close_view_begin(). */
+bool close_view_covers_label (void);
+
+/** @brief Draw the side, or the label over the cartridge. */
+void close_view_draw (void);
 
 /** @brief Whether the side has parts outside of the screen. */
 bool close_view_can_move (void);

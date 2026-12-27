@@ -262,17 +262,19 @@ static void draw_scene (void) {
     scene3d_gradient(HORIZON, display_get_height(), SHADE(0.20f), SHADE(0.03f));
     #undef SHADE
 
-    if (close_view_draw()) {
-        return;
-    }
-    game_model_set_reading_light(close);
-    if (opened > 0.6f && close < 0.9f) {
-        scene3d_mirror(true, FLOOR_Y);
+    if (!close_view_begin()) {
+        game_model_set_reading_light(close);
+        game_model_set_label_covered(close_view_covers_label());
+        if (opened > 0.6f && close < 0.9f) {
+            scene3d_mirror(true, FLOOR_Y);
+            game_model_draw(model, kind, &pose);
+            scene3d_mirror(false, 0);
+        }
         game_model_draw(model, kind, &pose);
-        scene3d_mirror(false, 0);
+        game_model_set_reading_light(0.0f);
+        game_model_set_label_covered(false);
     }
-    game_model_draw(model, kind, &pose);
-    game_model_set_reading_light(0.0f);
+    close_view_draw();
 }
 
 static void draw (surface_t *display, const char *message) {

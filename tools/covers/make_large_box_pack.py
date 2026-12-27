@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""make_large_box_pack.py PICTURES [PICTURES...] -o FILE
+"""make_large_box_pack.py [--labels] PICTURES [PICTURES...] -o FILE
 
 Packs the front and the back of boxes as large as they were scanned, to read them in the 3D view. Copy the file to the card as
 menu/boxes-large.pack. The menu also needs menu/boxes.pack, see make_box_pack.py. PICTURES is the same folder as for that one.
-Pictures in a later folder win. Pictures are never enlarged, and those that are too small are left out.
+With --labels it packs the labels from the scans of cartridges (N/G/E/E/gamepak_front.png). Their file is menu/labels-large.pack, and
+needs no other. Pictures in a later folder win. Pictures are never enlarged, and those that are too small are left out.
 Needs ImageMagick. The pictures are only read.
 """
 import argparse
@@ -25,6 +26,11 @@ SECTOR = 512
 SCREEN = 576, 432       # What a TV shows for certain
 SIDE_MAX = 1024         # The RDP can't draw from further inside a picture
 SIDES = 'back', 'front'     # The sheets, in this order
+
+# The front of a cartridge, without space around it, and the label on it with some plastic. The same as in cartridge_model.h
+CARTRIDGE = 1700, 1154
+LABEL = 378, 64, 944, 1024
+LABEL_WHOLE = 320, 347      # While the whole cartridge is as wide as SCREEN
 
 
 def fit(width, height, box_width, box_height):
@@ -53,6 +59,24 @@ def make_game(magick, paths):
     return pack_manual(sheets) if sheets else None
 
 
+def make_label(magick, path):
+    width, height = map(int, run([magick, f'png:{path}[0]', '-format', '%w %h', 'info:']).split())
+    scale = width / CARTRIDGE[0]
+    if abs(height / scale / CARTRIDGE[1] - 1) > 0.01:
+        raise Problem(f'{width} x {height} pixels is not the shape of a cartridge')
+    box = tuple(round(v * scale) for v in LABEL)
+    large = fit(box[2], box[3], min(box[2], SIDE_MAX), SIDE_MAX)
+    if large[0] < LABEL_WHOLE[0]:
+        return None
+    return pack_manual([[encode(magick, 'png:' + path, box, size) for size in (LABEL_WHOLE, large)]])
+
+
+def find_labels(roots):
+    """Returns {folder of the game: path}"""
+    return {os.path.relpath(folder, root): os.path.join(folder, 'gamepak_front.png')
+            for root in roots for folder, _, names in os.walk(root) if 'gamepak_front.png' in names}
+
+
 def write_pack(games, file):
     """games: {key of the folder: data}"""
     if len(games) > MAX_GAMES:
@@ -73,21 +97,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('pictures', nargs='+')
     parser.add_argument('-o', '--output', required=True)
+    parser.add_argument('--labels', action='store_true')
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count())
     options = parser.parse_args()
     os.environ.setdefault('MAGICK_THREAD_LIMIT', '1')
     magick = find_magick()
 
+    make, found = (make_label, find_labels(options.pictures)) if options.labels else (make_game, find_pictures(options.pictures))
     games, failed = {}, 0
     with concurrent.futures.ProcessPoolExecutor(options.jobs) as pool:
-        jobs = {pool.submit(make_game, magick, paths): relative for relative, paths in find_pictures(options.pictures).items()}
+        jobs = {pool.submit(make, magick, source): relative for relative, source in found.items()}
         for done, job in enumerate(concurrent.futures.as_completed(jobs), 1):
             try:
                 data = job.result()
                 if data:
                     games[folder_key(jobs[job])] = data
                 else:
-                    print(f'{jobs[job]}: the scan of the back is too small')
+                    print(f'{jobs[job]}: the scan is too small')
             except (Problem, OSError, ValueError) as error:
                 failed += 1
                 print(f'{jobs[job]}: {error}')
