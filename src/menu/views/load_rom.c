@@ -90,6 +90,8 @@ static char *details_rest;
 static size_t details_memory;       // What was free when there was no room for the text, or 0
 static rdpq_paragraph_t *facts_layout = NULL;   // What a player wants to know first, above the box art
 static bool boxart_retry_pending = false;
+static boxart_search_t boxart_search;
+static bool boxart_is_searching = false;
 static bool page_is_open = false;
 static path_t *page_rom = NULL;     // The page is for this ROM, whether it is open or only prepared
 /** What to load next for the page. Each step is short, so that the browser can prepare the page of the selected game. */
@@ -1963,6 +1965,8 @@ static void close_page (void) {
     cheats_not_counted = cheats_have_failed = skip_cheats = false;
     rom_metadata_loader_free(metadata_loader);
     metadata_loader = NULL;
+    ui_components_boxart_search_cancel(&boxart_search);
+    boxart_is_searching = false;
     ui_components_boxart_free(boxart);
     boxart = NULL;
     page_title[0] = '\0';
@@ -2062,14 +2066,16 @@ static bool run_page_step (menu_t *menu) {
             metadata_loader = NULL;
             break;
         case PAGE_IMAGE:
+            // Each step looks in one place on the card
             if (!boxart) {
-                boxart = ui_components_boxart_init(
-                    menu->storage_prefix,
-                    menu->load.rom_info.check_code,
-                    menu->load.rom_info.game_code,
-                    menu->load.rom_info.title,
-                    IMAGE_BOXART_FRONT
-                );
+                if (!boxart_is_searching) {
+                    rom_info_t *info = &menu->load.rom_info;
+                    ui_components_boxart_search_start(&boxart_search, info->check_code, info->game_code, info->title, IMAGE_BOXART_FRONT);
+                }
+                boxart_is_searching = ui_components_boxart_search_continue(&boxart_search, menu->storage_prefix, &boxart);
+                if (boxart_is_searching) {
+                    return true;
+                }
                 boxart_retry_pending = (boxart == NULL);
             }
             break;
