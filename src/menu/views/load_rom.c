@@ -2037,8 +2037,10 @@ static void deinit (menu_t *menu) {
         ui_components_cover_move_start(NULL, art_area);
     }
 
-    // The browser still has this game selected, and may open it again.
-    if (menu->next_mode != MENU_MODE_BROWSER || current_metadata_image_index != 0) {
+    // The browser still has this game selected, and may open it again. A manual always comes back.
+    bool stays = menu->next_mode == MENU_MODE_BROWSER ? current_metadata_image_index == 0
+        : menu->next_mode == MENU_MODE_MANUAL_VIEWER && is_memory_expanded();
+    if (!stays) {
         close_page();
     }
 }
@@ -2172,6 +2174,20 @@ void view_load_rom_forget (menu_t *menu) {
     path_free(menu->load.rom_path);
     menu->load.rom_path = NULL;
     rom_filename = NULL;
+}
+
+bool view_load_rom_restore (menu_t *menu) {
+    if (!page_rom) {
+        if (!menu->load.rom_path) {
+            return true;
+        }
+        start_page(menu);
+    }
+    uint32_t start = TICKS_READ();
+    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
+        continue_page(menu);
+    }
+    return page_step == PAGE_FAILED || (page_step == PAGE_DONE && !(boxart && boxart->loading));
 }
 
 void view_load_rom_free_prepared (void) {
