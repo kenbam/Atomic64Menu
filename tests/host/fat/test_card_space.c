@@ -4,6 +4,9 @@
 #include <string.h>
 #include <sys/mman.h>
 
+#include <time.h>
+static time_t now = 1800000000;
+#define time(unused) now
 #include "menu/card_space.c"
 
 #define SECTOR      (512)
@@ -40,6 +43,29 @@ static FATFS volume;
 
 void *fs_get_volume (void) {
     return &volume;
+}
+
+file_state_t file_load (const char *path, size_t max_size, char **text, size_t *size) {
+    FIL file;
+    UINT done;
+    *text = NULL;
+    *size = 0;
+    if (f_open(&file, path + 4, FA_READ) != FR_OK) return FILE_MISSING;
+    *size = f_size(&file);
+    if (*size <= max_size) {
+        *text = malloc(*size + 1);
+        assert(f_read(&file, *text, *size, &done) == FR_OK && done == *size);
+    }
+    f_close(&file);
+    return FILE_FOUND;
+}
+
+bool file_save (const char *path, const void *data, size_t length) {
+    FIL file;
+    UINT written;
+    if (f_open(&file, path + 4, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
+    bool ok = f_write(&file, data, length, &written) == FR_OK && written == length;
+    return f_close(&file) == FR_OK && ok;
 }
 
 static void mount (void) {
@@ -120,6 +146,67 @@ static void test_card (const char *name, BYTE format, uint64_t size, uint32_t cl
     volume.free_clst = 5;
     find(&found);
     assert(found == right && card_space_take_low() == (right < 100 * MB));
+
+    // The number on the card is far too high, as after an incomplete copy
+    if (type == FS_FAT32) {
+        assert(f_mkdir("menu") == FR_OK && f_mkdir("menu/cache") == FR_OK);
+        right = count_with_fatfs();
+        uint32_t clusters = right / cluster_size, wrong = (volume.n_fatent - 2 - clusters) / 2;     // More than the card has would be ignored
+        for (int start = 0; start < 9; start++) {
+            mount();
+            volume.free_clst = clusters + wrong;
+            if (start == 3) write_file("more", 1 * MB);                     // Follows without a count
+            if (start == 4) now += RECORD_DAYS * 24 * 60 * 60;              // Counts after a week
+            if (start == 5) for (int i = 0; i < 65; i++) { sprintf(path, "copy%d", i); write_file(path, 1 * MB); }
+            if (start == 7) now -= 24 * 60 * 60;                            // The clock was set back
+            if (start == 8) assert(f_unlink("menu/cache/card_space") == FR_OK);
+            uint32_t says = volume.free_clst;
+            int steps = find(&found);
+            assert((steps > 1) == (start == 0 || start == 4 || start == 5 || start == 7 || start == 8));
+            assert(found == (uint64_t)(says - wrong) * cluster_size);
+            write_file("sync", 1);
+            assert(f_unlink("sync") == FR_OK);
+            clusters = volume.free_clst - wrong;
+            assert(count_with_fatfs() / cluster_size == clusters);
+            volume.free_clst = clusters + wrong;
+        }
+        volume.free_clst = clusters;
+        for (int i = 0; i < 65; i++) { sprintf(path, "copy%d", i); assert(f_unlink(path) == FR_OK); }
+        assert(f_unlink("more") == FR_OK && f_unlink("menu/cache/card_space") == FR_OK && f_unlink("menu/cache") == FR_OK && f_unlink("menu") == FR_OK);
+        right = count_with_fatfs();
+    }
+
+    // A file written at the end of a count doesn't make the next starts count, also if the number is wrong
+    if (type == FS_FAT32) {
+        assert(f_mkdir("menu") == FR_OK && f_mkdir("menu/cache") == FR_OK);
+        for (uint32_t wrong = 0; wrong <= 2000; wrong += 2000) {
+            uint32_t clusters = count_with_fatfs() / cluster_size;
+            wrong = wrong ? MIN(wrong, volume.n_fatent - 2 - clusters) : 0;
+            mount();
+            volume.free_clst = clusters + wrong;
+            f_unlink("menu/cache/card_space");
+            do card_space_poll(); while (next_cluster < volume.n_fatent - STEP_SECTORS * SECTOR / 4);
+            assert(state == CARD_SPACE_COUNTING && next_cluster > 0);
+            write_file("late", 1 * MB);
+            find(&found);
+            assert(volume.free_clst <= volume.n_fatent - 2);
+            for (int start = 0; start < 2; start++) {
+                uint32_t says = volume.free_clst;
+                mount();
+                volume.free_clst = says;
+                assert(find(&found) == 1);
+                uint64_t shown = found;
+                right = count_with_fatfs();
+                assert(shown <= right && right - shown <= 1 * MB + 2 * cluster_size);
+                volume.free_clst = says;
+            }
+            volume.free_clst = right / cluster_size;
+            assert(f_unlink("late") == FR_OK);
+            if (wrong) break;
+        }
+        assert(f_unlink("menu/cache/card_space") == FR_OK && f_unlink("menu/cache") == FR_OK && f_unlink("menu") == FR_OK);
+        right = count_with_fatfs();
+    }
 
     // With too low a number, FatFs would stop writing although there is room
     for (int test = 0; test < 3; test++) {

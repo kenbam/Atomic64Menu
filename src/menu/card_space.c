@@ -5,15 +5,32 @@
  */
 
 #include <stdlib.h>
+#include <string.h>
+#include <time.h>
 
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 
 #include "card_space.h"
+#include "menu_paths.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
 
 #define STEP_SECTORS    (32)
+#define RECORD_PATH     "sd:/" MENU_DIR_CACHE "/card_space"
+#define RECORD_MAGIC    (0x46524545)            /**< "FREE" */
+#define RECORD_DAYS     (7)                     /**< Never pass without a clock */
+#define MOVED_SIZE      (64 * 1024 * 1024)      /**< Somebody copied files since the last count */
+
+/** The last count. The number on the card can be wrong by gigabytes, and then it stays wrong by just as much. */
+typedef struct {
+    uint32_t magic;
+    uint32_t clusters;
+    uint32_t cluster_sectors;
+    uint32_t free_clusters;
+    uint32_t card_says;
+    int32_t day;
+} record_t;
 
 static card_space_t state = CARD_SPACE_COUNTING;
 static FATFS *fs;
@@ -21,6 +38,7 @@ static WORD mount_id;
 static uint32_t *buffer;        // While it counts
 static uint32_t next_cluster;
 static uint32_t free_clusters;
+static uint32_t card_said;      // When the count started
 static bool is_low;
 
 static uint64_t to_bytes (uint32_t clusters) {
@@ -77,6 +95,46 @@ static bool allocate (void) {
     return buffer != NULL;
 }
 
+static int32_t get_day (void) {
+    return time(NULL) / (24 * 60 * 60);
+}
+
+/** Correct the number on the card with the last count. Returns false if it is time for another one. */
+static bool use_record (void) {
+    char *data;
+    size_t size;
+    record_t record;
+    file_load(RECORD_PATH, sizeof(record), &data, &size);
+    bool ok = data && size == sizeof(record);
+    if (ok) {
+        memcpy(&record, data, sizeof(record));
+    }
+    free(data);
+    if (!ok || record.magic != RECORD_MAGIC || record.clusters != fs->n_fatent || record.cluster_sectors != fs->csize) {
+        return false;
+    }
+    int32_t days = get_day() - record.day;
+    int64_t moved = (int64_t)fs->free_clst - record.card_says;
+    int64_t now = record.free_clusters + moved;
+    if (days < 0 || days >= RECORD_DAYS || to_bytes(llabs(moved)) >= MOVED_SIZE || now < 0 || now > fs->n_fatent - 2) {
+        return false;
+    }
+    free_clusters = now;
+    return true;
+}
+
+static void save_record (void) {
+    record_t record = {
+        .magic = RECORD_MAGIC,
+        .clusters = fs->n_fatent,
+        .cluster_sectors = fs->csize,
+        .free_clusters = free_clusters,
+        .card_says = card_said,
+        .day = get_day(),
+    };
+    file_save(RECORD_PATH, &record, sizeof(record));    // Without it, the next start counts again
+}
+
 static void start (void) {
     fs = fs_get_volume();
     if (!fs || fs->fs_type == FS_FAT12) {
@@ -84,12 +142,10 @@ static void start (void) {
         return;
     }
     mount_id = fs->id;
-    if (fs->free_clst <= fs->n_fatent - 2) {
-        free_clusters = fs->free_clst;
-        if (to_bytes(free_clusters) >= CARD_SPACE_LOW) {
-            end(CARD_SPACE_KNOWN);
-            return;
-        }
+    card_said = fs->free_clst;
+    if (fs->free_clst <= fs->n_fatent - 2 && use_record() && to_bytes(free_clusters) >= CARD_SPACE_LOW) {
+        end(CARD_SPACE_KNOWN);
+        return;
     }
     free_clusters = 0;
     next_cluster = 0;
@@ -124,10 +180,12 @@ void card_space_poll (void) {
     next_cluster += count;
     if (next_cluster == fs->n_fatent - (exfat ? 2 : 0)) {
         // FatFs stops writing when its number gets to 0, even if the card has room.
-        // A file written during the count also makes it lower. Then this only costs another count at the next start.
-        if (fs->free_clst < free_clusters) {
+        // A file written or deleted during the count changes it, so it is only too low if it was before and is now.
+        if (MAX(card_said, fs->free_clst) < free_clusters) {
             fs->free_clst = 0xFFFFFFFF;     // Not known
             fs->fsi_flag |= 1;              // The card gets it with the next file that is written
+        } else if (card_said <= fs->n_fatent - 2 && fs->free_clst <= fs->n_fatent - 2) {
+            save_record();
         }
         end(CARD_SPACE_KNOWN);
     }

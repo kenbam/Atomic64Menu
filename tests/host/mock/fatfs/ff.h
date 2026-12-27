@@ -35,6 +35,7 @@ static inline FRESULT f_mkdir(const char *path) {
 #define FA_READ     0x01
 #define FA_WRITE    0x02
 #define FA_CREATE_NEW   0x04
+#define FA_CREATE_ALWAYS 0x08
 typedef struct {
     struct { uint64_t objsize; uint32_t sclust; BYTE stat; } obj;
     BYTE flag;
