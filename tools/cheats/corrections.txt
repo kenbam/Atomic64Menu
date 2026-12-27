@@ -313,3 +313,6 @@ without 810C9E90        # Max Gear Ratios: the picture is shifted and the race s
 
 [4E69B487FE18E290] NBA Hangtime (USA)
 without 810A665C        # Infinite Time stops the clock at 0:03. Timer Always At 3:00 does it right
+
+[5129B6DA9DEF3C8C] Namco Museum 64 (USA)
+without 800CD3D0        # Infinite Credits, Galaxian: the game stays black
