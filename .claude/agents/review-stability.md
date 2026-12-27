@@ -23,6 +23,9 @@ with the code, with file and line, and the input or timing that triggers them.
   After a block has run, the RSP writes the next commands into the rest of its memory. Before `rdpq_call_deferred` frees the block that
   ran last, call `canvas_leave_block`.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
+- **Commands behind a SYNC_FULL.** An RDP that gets commands while a SYNC_FULL still runs can hang until the N64 is switched off. The sign
+  that it is done is `DP_STATUS_PIPE_BUSY` going off. `DP_STATUS_BUSY` goes off earlier on the console, but not in the emulator, and libdragon waits for that one.
+  So the menu links its own copy, `src/libdragon/rsp_rdpq.S`. Code that writes to the registers of the RDP itself needs the same wait.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
   `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that

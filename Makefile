@@ -32,6 +32,7 @@ N64_ROM_REGION = E
 N64_CFLAGS += -MP -iquote $(SOURCE_DIR) -iquote $(ASSETS_DIR) -I $(SOURCE_DIR)/libs -isystem $(SOURCE_DIR)/libs/miniz -flto=auto -Wextra -Wno-unused-parameter $(FLAGS)
 
 SRCS = \
+	libdragon/rsp_rdpq.S \
 	main.c \
 	boot/boot.c \
 	boot/cheat_engine.S \
