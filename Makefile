@@ -344,7 +344,6 @@ MEMORY_LIMIT = 1610000
 
 # Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
 SMALL_SRCS = \
-	libs/libspng/spng/spng.c \
 	libs/mini.c/src/mini.c \
 	menu/bookkeeping.c \
 	menu/browser_search.c \
@@ -373,8 +372,8 @@ SMALL_SRCS = \
 	utils/fs.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
 # Copies of functions in their callers only pay off where most of the time goes.
-FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/miniz/miniz_tinfl.o \
-	menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
+FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
+	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
 $(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
