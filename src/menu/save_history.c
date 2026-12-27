@@ -878,7 +878,11 @@ bool save_history_keep_unused (const game_save_t *save, time_t now) {
     folder_t *folder = open_folder(save);
     save_copy_t copy;
     // With a marker it can be a part of a save that was put back.
-    bool ok = folder && folder->marker_count == 0 && keep_contents(save, folder, size, &contents, now, NULL, true, &copy);
+    bool ok = folder && folder->marker_count == 0;
+    // It isn't worth the place of a real one.
+    if (ok && folder->history.count < SAVE_HISTORY_COPIES) {
+        ok = keep_contents(save, folder, size, &contents, now, NULL, true, &copy);
+    }
     free(folder);
     return ok;
 }
