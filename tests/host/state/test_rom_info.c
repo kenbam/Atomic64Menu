@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
+#include "boot/cic.h"
 #include "host.h"
 #include "libdragon.h"
 #include "menu/library_check.h"
@@ -25,6 +26,59 @@ static void write_rom (const char *path, const char *game_code, uint8_t version)
     header[0x10] = version + 1;
     FILE *f = fopen(path, "wb");
     CHECK(f && fwrite(header, 1, sizeof(header), f) == sizeof(header) && fclose(f) == 0);
+}
+
+static int boot_codes_checked;
+
+/** The last byte says what it is. */
+cic_type_t __wrap_cic_detect (uint8_t *ipl3) {
+    boot_codes_checked++;
+    return ipl3[IPL3_LENGTH - 1];
+}
+
+static void write_game (const char *path, uint8_t cic) {
+    write_rom(path, "NCIE", 0);
+    FILE *f = fopen(path, "r+b");
+    CHECK(f && fseek(f, 0x40 + IPL3_LENGTH - 1, SEEK_SET) == 0 && fputc(cic, f) == cic && fclose(f) == 0);
+}
+
+static rom_cic_type_t load_cic_type (const char *file) {
+    static rom_info_t rom_info;
+    path_t *path = path_create(file);
+    CHECK(rom_config_load(path, &rom_info) == ROM_OK);
+    path_free(path);
+    return rom_info.cic_type;
+}
+
+/** The type is remembered for a boot code, never for a file. With a wrong one the game doesn't start. */
+static void test_cic (void) {
+    mkdir("cic", 0755);
+    mkdir("cic/sub", 0755);
+    write_game("cic/game.z64", CIC_x102);
+    write_game("cic/sub/game.z64", CIC_x105);
+    CHECK(load_cic_type("cic/game.z64") == ROM_CIC_TYPE_x102);
+    CHECK(load_cic_type("cic/sub/game.z64") == ROM_CIC_TYPE_x105);
+    CHECK(load_cic_type("cic/game.z64") == ROM_CIC_TYPE_x102);
+    CHECK(boot_codes_checked == 2);
+
+    // Another game under the same name, and back
+    write_game("cic/game.z64", CIC_x106);
+    CHECK(load_cic_type("cic/game.z64") == ROM_CIC_TYPE_x106);
+    write_game("cic/game.z64", CIC_x102);
+    CHECK(load_cic_type("cic/game.z64") == ROM_CIC_TYPE_x102);
+    CHECK(boot_codes_checked == 3);
+
+    // More of them than it remembers
+    for (int round = 0; round < 3; round++) {
+        for (int cic = CIC_5101; cic < CIC_UNKNOWN; cic++) {
+            write_game("cic/game.z64", cic);
+            rom_cic_type_t type = load_cic_type("cic/game.z64");
+            CHECK(type == load_cic_type("cic/game.z64"));
+            CHECK((type == ROM_CIC_TYPE_x105) == (cic == CIC_x105) && (type == ROM_CIC_TYPE_5101) == (cic == CIC_5101));
+        }
+    }
+    remove("cic/game.z64");
+    remove("cic/sub/game.z64");
 }
 
 static void test_lookup (void) {
@@ -288,6 +342,7 @@ static void test_first_pack (void) {
 }
 
 int main (void) {
+    test_cic();
     test_lookup();
     test_config();
     CHECK(symlink(".", "X:") == 0);
