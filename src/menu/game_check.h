@@ -29,6 +29,9 @@ bool game_check_is_missing (int number);
 /** @brief Whether there is a NAME.png, or its .nimg, for an emulated game. Possible if the folder can't tell. */
 game_picture_t game_check_get_picture (int number);
 
+/** @brief The card could not be read, and the next try is only in a few seconds. */
+bool game_check_is_failing (void);
+
 /** @brief Check all of them again. Call it when files on the card have changed. */
 void game_check_forget (void);
 

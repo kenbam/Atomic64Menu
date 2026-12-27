@@ -169,8 +169,10 @@ file_state_t file_get_state(const char *path, int64_t *size) {
 
 static game_picture_t picture;
 static int folder_reads;         // Frames until the folder is read
+static bool folder_fails;
 int game_check_add(const char *path) { return 0; }
-game_picture_t game_check_get_picture(int number) { return folder_reads > 0 ? PICTURE_LATER : picture; }
+game_picture_t game_check_get_picture(int number) { return folder_reads > 0 || folder_fails ? PICTURE_LATER : picture; }
+bool game_check_is_failing(void) { return folder_fails; }
 bool game_check_poll(void) { return folder_reads == 0 || --folder_reads == 0; }
 
 static library_game_t game;
@@ -247,6 +249,7 @@ static void start(const char *new_path) {
     pack_missing = pack_gave_up = pack_unreadable = try_later = card_fails = file_exists_now = gone = false;
     reads = looks = image_loads = folder_games = folder_reads = 0;
     picture = PICTURE_POSSIBLE;
+    folder_fails = false;
 }
 
 static component_boxart_t *make_image(bool try_again) {
@@ -314,6 +317,16 @@ int main(void) {
     assert(run(10) == 1 && looks == 2 && !is_cover_loading(NULL, get_key(&(browser_grid_list_t) { .count = 1, .get_path = get_path }, 0)));
     browser_grid_forget_missing();
     assert(run(10) > 1 && looks == 4);
+
+    // While the folder can't be read, the tile shows the name. Later the picture comes.
+    start("a.nes");
+    pack_missing = folder_fails = true;
+    run(1);
+    assert(slots[0].key && !is_cover_loading(&slots[0], slots[0].key));
+    folder_fails = false;
+    next_image = make_image(false);
+    run(2);
+    assert(image_loads == 1);
 
     // A cover that couldn't be read is not a missing one.
     start("a.nes");

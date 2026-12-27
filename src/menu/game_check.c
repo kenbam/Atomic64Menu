@@ -217,6 +217,10 @@ game_picture_t game_check_get_picture (int number) {
     return number >= 0 ? games[number].picture : PICTURE_POSSIBLE;
 }
 
+bool game_check_is_failing (void) {
+    return failed_at != 0;
+}
+
 void game_check_forget (void) {
     directory_close(&directory);
     next_game = 0;

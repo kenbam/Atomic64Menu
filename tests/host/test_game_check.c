@@ -69,7 +69,7 @@ int main (void) {
     int kart = game_check_add("sd:/USA/kart.Z64"), gone = game_check_add("sd:/USA/Gone.z64");
     open_fails = true;
     check_all();
-    assert(!game_check_is_missing(gone));
+    assert(!game_check_is_missing(gone) && game_check_is_failing());
     open_fails = false;
     read_fails = true;
     fake_time += RETRY_US;
@@ -90,7 +90,7 @@ int main (void) {
     check_all();
     assert(!game_check_is_missing(kart) && !game_check_is_missing(mario) && !game_check_is_missing(top) && !game_check_is_missing(strange));
     assert(game_check_is_missing(gone) && game_check_is_missing(top_gone) && game_check_is_missing(no_folder) && game_check_is_missing(is_folder));
-    assert(!game_check_is_missing(-1));
+    assert(!game_check_is_missing(-1) && !game_check_is_failing());
 
     // A picture next to an emulated game, also for one that comes after the folder was read
     assert(game_check_get_picture(mario) == PICTURE_NONE && game_check_get_picture(-1) == PICTURE_POSSIBLE);

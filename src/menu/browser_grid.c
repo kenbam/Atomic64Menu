@@ -495,6 +495,9 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
             continue;
         }
         if (goes_on && must_wait(slot)) {
+            if (game_check_is_failing() && !slot->failed) {
+                note_failure(slot);
+            }
             waits_for_folder = true;
             continue;
         }
