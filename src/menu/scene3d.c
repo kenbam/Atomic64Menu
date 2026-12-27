@@ -11,6 +11,7 @@
 #include "utils/utils.h"
 
 #define CAMERA_DISTANCE (4.5f)
+#define NEAREST         (0.05f)     // From the camera. A division by zero stops the console
 #define FOCAL_LENGTH    (1080.0f)   // In pixels
 #define POINTS_MAX      (16)
 #define SMALL_AREA      (3000.0f)   // Twice the pixels of the first triangle
@@ -51,6 +52,11 @@ static float dot (vec3_t a, vec3_t b) {
     return (a.x * b.x) + (a.y * b.y) + (a.z * b.z);
 }
 
+/** Never 0, so that one can divide by it. */
+static float length_of (vec3_t v) {
+    return sqrtf(fmaxf(NEAREST * NEAREST, dot(v, v)));
+}
+
 static vec3_t rotate (const pose_t *pose, vec3_t v) {
     const float (*m)[3] = pose->rotation;
     return (vec3_t) {
@@ -80,7 +86,7 @@ static void place (vertex_t *v, vec3_t world) {
         world.y = (2.0f * mirror_y) - world.y;
     }
     vec3_t p = to_camera(world);
-    v->inv_w = 1.0f / (CAMERA_DISTANCE - p.z);
+    v->inv_w = 1.0f / fmaxf(NEAREST, CAMERA_DISTANCE - p.z);
     v->x = center_x + (p.x * FOCAL_LENGTH * v->inv_w);
     v->y = center_y - (p.y * FOCAL_LENGTH * v->inv_w);
     v->outside = (v->x < 0.0f ? OUT_LEFT : v->x > screen_width ? OUT_RIGHT : 0) |
@@ -105,9 +111,9 @@ float scene3d_get_light (vec3_t normal, const material_t *of) {
 static void get_light (vec3_t world, vec3_t normal, float *diffuse, float *shine) {
     *diffuse = scene3d_get_light(normal, &material);
     vec3_t eye = { -world.x, (CAMERA_DISTANCE * camera_sin) - world.y, (CAMERA_DISTANCE * camera_cos) - world.z };
-    float scale = 1.0f / sqrtf(dot(eye, eye));
+    float scale = 1.0f / length_of(eye);
     vec3_t half = { (eye.x * scale) + light.x, (eye.y * scale) + light.y, (eye.z * scale) + light.z };
-    float h = fmaxf(0.0f, dot(normal, half)) / sqrtf(dot(half, half));
+    float h = fmaxf(0.0f, dot(normal, half)) / length_of(half);
     for (int i = 0; i < material.sharpness; i++) {
         h *= h;
     }
@@ -164,7 +170,7 @@ float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal) {
         n.y = -n.y;
     }
     vec3_t eye = { -p.x, (CAMERA_DISTANCE * camera_sin) - p.y, (CAMERA_DISTANCE * camera_cos) - p.z };
-    return dot(n, eye) / sqrtf(dot(eye, eye));
+    return dot(n, eye) / length_of(eye);
 }
 
 bool scene3d_is_mirrored (void) {
@@ -389,7 +395,11 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
 void scene3d_line (const pose_t *pose, vec3_t a, vec3_t b, float width, vec3_t normal, color_t color) {
     vec3_t d = { b.x - a.x, b.y - a.y, b.z - a.z };
     vec3_t side = { (normal.y * d.z) - (normal.z * d.y), (normal.z * d.x) - (normal.x * d.z), (normal.x * d.y) - (normal.y * d.x) };
-    float scale = width / (2.0f * sqrtf(dot(side, side)));
+    float length = sqrtf(dot(side, side));
+    if (length <= 0.0f) {
+        return;
+    }
+    float scale = width / (2.0f * length);
     side = (vec3_t) { side.x * scale, side.y * scale, side.z * scale };
     scene3d_polygon(pose, (vec3_t[]) {
         { a.x - side.x, a.y - side.y, a.z - side.z }, { b.x - side.x, b.y - side.y, b.z - side.z },
@@ -406,6 +416,9 @@ void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float 
 }
 
 void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, const surface_t *image, int s0, int t0, int s1, int t1) {
+    if (s0 >= s1 || t0 >= t1) {
+        return;
+    }
     vec3_t o = to_world(pose, corners[0]);
     vec3_t right = to_world(pose, corners[1]);
     vec3_t down = to_world(pose, corners[2]);

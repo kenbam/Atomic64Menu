@@ -1,0 +1,228 @@
+// The console stops at 0 / 0, 1 / 0 and at a float that is too large for an int. This runs the zoom and the 3D drawing with a trap for them.
+#define _GNU_SOURCE
+#include <assert.h>
+#include <fenv.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "surface.h"
+
+typedef struct {
+    uint8_t r, g, b, a;
+} color_t;
+#define RGBA32(r, g, b, a) ((color_t) { (r), (g), (b), (a) })
+#define color_from_packed16(c) RGBA32((c) >> 8, (c) >> 3, (c) << 2, 0xFF)
+
+typedef struct { int pos_offset, shade_offset, tex_offset, z_offset; } rdpq_trifmt_t;
+typedef struct { int s0, t0, width, height; float scale_x, scale_y; bool filtering; } rdpq_blitparms_t;
+#define display_get_width() 640
+#define display_get_height() 480
+#define TILE0 0
+#define NOTHING ((void)0)
+static void ignore (int first, ...) {}
+#define rdpq_set_mode_standard(...) NOTHING
+#define rdpq_set_mode_fill(...) NOTHING
+#define rdpq_mode_combiner(...) NOTHING
+#define rdpq_mode_blender(...) NOTHING
+#define rdpq_mode_dithering(...) NOTHING
+#define rdpq_mode_filter(...) NOTHING
+#define rdpq_mode_persp(...) NOTHING
+#define rdpq_set_prim_color(color) ((void)(color))
+#define rdpq_load_tile ignore
+#define rdpq_tex_upload_sub ignore
+
+static int triangles, lines, blits, bands;
+static volatile int32_t sink;
+
+/** What libdragon calculates from it */
+static void rdpq_triangle (const rdpq_trifmt_t *format, const float *a, const float *b, const float *c) {
+    const float *corners[3] = { a, b, c };
+    for (int i = 0; i < 3; i++) {
+        const float *v = corners[i];
+        sink = (int32_t)floorf(v[format->pos_offset] * 4.0f);
+        sink = (int32_t)floorf(v[format->pos_offset + 1] * 4.0f);
+        for (int k = 0; k < 4; k++) {
+            assert(v[format->shade_offset + k] >= 0.0f && v[format->shade_offset + k] <= 1.0f);
+        }
+        if (format->tex_offset >= 0) {
+            sink = (int32_t)(65536.0f / v[format->tex_offset + 2]);
+        }
+    }
+    triangles++;
+}
+
+static void rdpq_set_fill_color_stripes (color_t a, color_t b) {}
+static void rdpq_fill_rectangle (int x0, int y0, int x1, int y1) { lines++; }
+static void rdpq_tex_blit (const surface_t *image, float x, float y, const rdpq_blitparms_t *part) {
+    assert(part->s0 >= 0 && part->t0 >= 0 && part->s0 + part->width <= image->width && part->t0 + part->height <= image->height);
+    blits++;
+}
+
+// Only what the zoom takes from these headers
+#define MENU_STATE_H__
+#define DISK_INFO_H__
+#define LOOK_H__
+#define STRIPS_H__
+#define ASYNC_FILE_H__
+typedef struct { const char *storage_prefix; } menu_t;
+typedef struct { int none; } disk_info_t;
+typedef struct { int none; } async_file_t;
+static bool look_has_made_room (void) { return false; }
+static void look_made_room (void) {}
+static bool strips_can_draw (const surface_t *image) { return false; }
+static int strips_begin (const surface_t *image, int width) { return 0; }
+
+#include "scene3d.c"
+#define length_of close_length_of
+#define place close_place
+#include "close_view.c"
+#undef length_of
+#undef place
+#undef FLICK
+#define front cartridge_front
+#define light cartridge_light
+#include "cartridge_model.c"
+
+struct game_model { bool has_scan, has_images; surface_t image; };
+
+const char *game_model_get_scans (const game_model_t *model, bool *has_front) { *has_front = true; return model->has_scan ? "scan" : NULL; }
+const char *game_model_get_label (const game_model_t *model) { return model->has_scan ? "scan" : NULL; }
+bool box_scans_open (const char *prefix, box_scans_kind_t kind, const char *directory) { return true; }
+
+bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_model_place_t place, game_model_side_t *found) {
+    static const vec3_t rights[] = { { 1, 0, 0 }, { 0, 0, -1 }, { -1, 0, 0 }, { 0, 0, 1 }, { 1, 0, 0 } };
+    static const vec3_t normals[] = { { 0, 0, 1 }, { 1, 0, 0 }, { 0, 0, -1 }, { -1, 0, 0 }, { 0, 1, 0 } };
+    if (kind != GAME_MODEL_BOX && place != GAME_MODEL_FRONT) {
+        return false;
+    }
+    float height = place == GAME_MODEL_TOP ? 0.3f : 1.1f;
+    *found = (game_model_side_t) {
+        .right = rights[place], .down = place == GAME_MODEL_TOP ? (vec3_t) { 0, 0, 1 } : (vec3_t) { 0, -1, 0 }, .normal = normals[place],
+        .width = 1.5f, .height = height, .whole_width = 1.5f, .whole_height = height, .distance = 0.15f,
+        .image = kind == GAME_MODEL_BOX && model->has_images ? &model->image : NULL,
+    };
+    return true;
+}
+
+static const manual_picture_t pictures[] = { [MANUAL_SHEET] = { 592, 432 }, [MANUAL_PAGE] = { 1024, 746 } };
+static bool is_loaded;
+int manual_file_count (void) { return 2; }
+void manual_file_close (void) {}
+const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return &pictures[part]; }
+void manual_cache_clear (void) {}
+void manual_cache_begin (void) {}
+void manual_cache_draw_again (void) {}
+int manual_cache_band_height (const manual_picture_t *picture) { return 64; }
+bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) {
+    assert(first >= 0 && last < pictures[part].height);
+    return is_loaded;
+}
+manual_cache_state_t manual_cache_poll (void) { return MANUAL_CACHE_OK; }
+void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded ? &triangles : NULL; }
+void block_image_draw (const block_image_part_t *part) {
+    assert(part->x >= 0 && part->x + part->width <= part->picture_width + 0.01f);
+    bands++;
+}
+
+/** Everything the viewer may ask for in a frame */
+static void draw_frame (game_model_t *it, game_model_kind_t of, const pose_t *whole) {
+    pose_t pose = close_view_get_pose(whole);
+    float yaw, pitch;
+    close_view_get_turn(&yaw, &pitch);
+    close_view_has_closer();
+    close_view_can_move();
+    close_view_has_sides();
+    close_view_begin();
+    close_view_is_same();
+    close_view_covers_label();
+    close_view_draw();
+    close_view_draw_again();
+
+    area_t area;
+    pose_t real_size = pose;
+    if (of == GAME_MODEL_CARTRIDGE) {
+        real_size.scale *= 0.0128f;
+        cartridge_look_t look = { .shell = RGBA32(130, 130, 140, 255), .scan = &it->image, .reading_light = close_view_get_amount() };
+        scene3d_mirror(true, -0.74f);
+        cartridge_model_draw(&real_size, &look);
+        scene3d_mirror(false, 0);
+        cartridge_model_draw(&real_size, &look);
+    } else {
+        scene3d_set_material(&scene3d_glossy);
+        scene3d_begin_images();
+        scene3d_image(&pose, (vec3_t[]) { { -0.75f, 0.55f, 0.15f }, { 0.75f, 0.55f, 0.15f }, { -0.75f, -0.55f, 0.15f } }, (vec3_t) { 0, 0, 1 },
+            &it->image, 0, 0, it->image.width, it->image.height);
+    }
+    bool has_hole = scene3d_get_covered(&real_size, 0.7f, -0.5f, 0.5f, 0.15f, &area);
+    scene3d_gradient(0, 312, RGBA32(4, 5, 6, 255), RGBA32(140, 0, 20, 255), NULL, has_hole ? &area : NULL);
+}
+
+static float random_from (float low, float high) {
+    return low + ((high - low) * (rand() % 1001) / 1000.0f);
+}
+
+static void play (game_model_t *it, game_model_kind_t of) {
+    menu_t menu = { "sd:/" };
+    pose_t whole = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, 1.0f);
+    close_view_open(&menu, it);
+    draw_frame(it, of, &whole);     // Before anybody was close: there was a 0 / 0
+    for (int i = 0; i < 1500; i++) {
+        switch (rand() % 40) {
+            case 0: case 1: case 2: close_view_move(1, of, &whole); break;
+            case 3: close_view_move(-1, of, &whole); break;
+            case 4: close_view_leave(); break;
+            case 5: close_view_turn(rand() % 2 ? 1 : -1); break;
+            case 6: case 7: close_view_read_on(); break;
+            case 8: is_loaded = rand() % 2; break;
+            case 9: it->has_images = rand() % 2; break;
+        }
+        if (!close_view_is_wanted() && close_view_get_amount() == 0.0f) {
+            float half = (float)M_PI / 2;
+            whole = scene3d_pose(i % 3 ? random_from(-4, 4) : half * (rand() % 5), i % 3 ? random_from(-1.35f, 1.35f) : 0, 0, (vec3_t) { 0, 0, 0 }, i % 7 ? 1.0f : 0.0f);
+        }
+        float stick = rand() % 3 ? 0.0f : 1.0f;
+        close_view_update(rand() % 5 ? 1 / 60.0f : random_from(0, 0.1f), stick * random_from(-1, 1), stick * random_from(-1, 1));
+        draw_frame(it, of, &whole);
+    }
+    close_view_close();
+}
+
+int main (void) {
+    feenableexcept(FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW);
+
+    // Nothing to draw
+    color_t color = RGBA32(200, 100, 0, 255);
+    pose_t pose = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, 1.0f);
+    scene3d_set_material(&scene3d_glossy);
+    scene3d_gradient(100, 100, color, color, NULL, NULL);
+    scene3d_gradient_part(100, 90, color, color, &(area_t) { 0, 0, 640, 480 });
+    scene3d_line(&pose, (vec3_t) { 1, 1, 0 }, (vec3_t) { 1, 1, 0 }, 1.0f, (vec3_t) { 0, 0, 1 }, color);
+    surface_t image = surface_alloc(FMT_RGBA16, 158, 112);
+    memset(image.buffer, 0x55, image.height * image.stride);
+    vec3_t corners[] = { { -1, 1, 0 }, { 1, 1, 0 }, { -1, -1, 0 } };
+    scene3d_image(&pose, corners, (vec3_t) { 0, 0, 1 }, &image, 0, 0, 0, 10);
+    scene3d_image(&pose, corners, (vec3_t) { 0, 0, 1 }, &image, 5, 10, 10, 10);
+    assert(triangles == 0 && lines == 0);
+
+    // Up to the camera and past it
+    scene3d_set_camera(0, 320, 196);
+    for (int i = 0; i <= 18; i++) {
+        pose = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, i * 0.5f }, 1.0f);
+        scene3d_get_facing(&pose, (vec3_t) { 0, 0, 0 }, (vec3_t) { 0, 0, 1 });
+        scene3d_image(&pose, corners, (vec3_t) { 0, 0, 1 }, &image, 0, 0, 158, 112);
+        scene3d_polygon(&pose, corners, 3, (vec3_t) { 0, 0, 1 }, color);
+    }
+    scene3d_set_camera(0.13f, 320, 196);
+
+    for (int i = 0; i < 12; i++) {
+        game_model_t it = { .has_scan = i / 3 % 2, .has_images = i / 6, .image = image };
+        play(&it, i % 3);
+    }
+    assert(triangles > 10000 && lines > 10000 && blits > 100 && bands > 100);
+    surface_free(&image);
+    return 0;
+}

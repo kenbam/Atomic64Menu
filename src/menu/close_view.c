@@ -397,12 +397,12 @@ bool close_view_update (float seconds, float x, float y) {
 }
 
 bool close_view_can_move (void) {
-    return get_shown_step() > 1;
+    return step > 0 && get_shown_step() > 1;
 }
 
 bool close_view_has_closer (void) {
     float widths[STEPS_MAX];
-    return get_shown_step() < get_steps(widths);
+    return step > 0 && get_shown_step() < get_steps(widths);     // Without a step, there is no side yet
 }
 
 bool close_view_has_sides (void) {
