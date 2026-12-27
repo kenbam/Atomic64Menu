@@ -29,6 +29,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
 #define MELT_WAIT       (0.20f)         // Until the color follows. Each step draws the whole screen, and a new page needs the time.
+#define MELT_TAB_SECONDS (1.5f)         // The first color after another tab opened has arrived
 #define MELT_WAIT_MAX   (0.30f)         // Until the color follows, even if the page of the game is still being read
 #define RUN_WAIT        (0.50f)         // Faster steps than this are running through the games
 #define SHINE_WIDTH     (120.0f)
@@ -431,8 +432,8 @@ static void melt (void) {
     follow(&shell.at.lightness, &shell.speed.lightness, shell.lead.lightness);
     follow(&shell.at.chroma, &shell.speed.chroma, shell.lead.chroma);
     follow(&shell.at.hue, &shell.speed.hue, shell.lead.hue);
-    // In the frames between, the canvas copies the last one, which takes half as long.
-    shell.is_between = !shell.is_between;
+    // In the frames between, the canvas copies the last one, which takes half as long. A list that stands has the time without that.
+    shell.is_between = !shell.is_between && (drawn != LOOK_LIST || look_tab_for < MELT_TAB_SECONDS);
     if (!shell.is_between) {
         shell.color = look_hue_to_color(shell.at);
     }
