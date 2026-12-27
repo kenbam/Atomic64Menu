@@ -2,7 +2,7 @@
 """suspend_test.py MENU_ROM OUT_DIR ROM... [-j JOBS] [--format exfat|fat16|fat32]
 
 Suspends each game in one emulator and goes on in a second one that only gets the SD card. All 8 MB and the registers have to
-be the same when the game goes on as when it was suspended. OUT_DIR gets a picture per game: before, the panel, the game while
+be the same when the game goes on as when it was suspended, and the menu has to count the playing time. OUT_DIR gets a picture per game: before, the panel, the game while
 it is suspended, the menu, then the page of the game and what it did after that. The ROMs are only read.
 
 Other formats than fat32 need gcc and the FatFs of libdragon, in libdragon/src/fatfs or FATFS_DIR.
@@ -59,6 +59,18 @@ def get_place(options, image, rom, out):
     subprocess.run([options.fat_image, image, 'get', 'menu/suspended/' + name, out], stderr=subprocess.DEVNULL)
 
 
+def get_played_seconds(options, image, out):
+    """What the menu counted for the game until it was suspended."""
+    get = (['mcopy', '-n', '-i', image, '::/menu/playtime.ini', out] if options.format == 'fat32'
+           else [options.fat_image, image, 'get', 'menu/playtime.ini', out])
+    subprocess.run(get, stderr=subprocess.DEVNULL)
+    if not os.path.exists(out):
+        return 0
+    with open(out, encoding='utf-8') as f:
+        total = re.search(r'^0_total=(\d+)', f.read(), re.M)
+    return int(total[1]) if total else 0
+
+
 def run(options, folder, name, image, steps, *settings):
     out = os.path.join(folder, name)
     os.makedirs(out)
@@ -106,6 +118,7 @@ def test(rom, options):
     subprocess.run([sys.executable, os.path.join(HERE, 'card_state.py'), image, os.path.join(first, 'card.state'), later], check=True)
     state = os.path.join(folder, 'game.state')
     get_place(options, later, rom, state)
+    played = get_played_seconds(options, later, os.path.join(folder, 'playtime.ini'))
     if os.path.exists(state):
         second = run(options, folder, 'go-on', later, GO_ON)
         suspended = read(os.path.join(first, 'open.ram'))
@@ -121,7 +134,8 @@ def test(rom, options):
     write_sheet(os.path.join(options.out, name + '.png'), pictures)
     if not options.keep:
         shutil.rmtree(folder)
-    return f'{os.path.basename(rom)}: {result}'
+    time = f'{played} seconds counted' if played else 'playing time NOT COUNTED'
+    return f'{os.path.basename(rom)}: {result}, {time}'
 
 
 def main():

@@ -755,6 +755,10 @@ pub fn get_setting(id: u32) -> Option<u32> {
 
 pub fn set_setting(id: u32, value: u32) -> bool {
     let mut cart = FLASHCART.lock().unwrap();
+    if cart.settings[SETTING_PLAYTIME_ACTIVE] != 0 {
+        // Stopping the clock keeps the time, as in the firmware
+        cart.settings[SETTING_PLAYTIME_SECONDS] += ((cart.fields - cart.counted_from) / 60) as u32;
+    }
     cart.counted_from = cart.fields;
     cart.settings.get_mut(id as usize).map(|setting| *setting = value).is_some()
 }
