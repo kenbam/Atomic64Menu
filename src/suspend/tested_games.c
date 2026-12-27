@@ -19,11 +19,12 @@ static const tested_game_t tested_games[] = {
     { "", 0 },
 };
 
-// Without the region, which is the last letter. They write over the code of the panel.
+// Without the region, which is the last letter. They write over the code of the panel, or don't start with it.
 static const char impossible_games[][4] = {
     "NPD",  // Perfect Dark
     "NQ8",  // NFL Quarterback Club 98
     "NBS",  // All-Star Baseball 99
+    "NIJ",  // Indiana Jones and the Infernal Machine
 };
 
 bool suspend_is_impossible_game (const char game_code[4]) {

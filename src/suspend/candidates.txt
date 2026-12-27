@@ -58,6 +58,7 @@ Not possible. The first ones are in tested_games.c, so the menu refuses them:
 NPDE Perfect Dark: keeps its own variables where the panel's code would be.
 NQ8E NFL Quarterback Club 98: writes over the code at 0x80000360. Opening the panel crashed it, before the guard in stub.S.
 NBSE All-Star Baseball 99: writes over the same code.
+NIJE Indiana Jones and the Infernal Machine: the screen stays black, cause unknown.
 NFUE Conker's Bad Fur Day: 64 MB, no room.
 
 Open questions:
