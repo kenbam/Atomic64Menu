@@ -5,7 +5,7 @@ description: How the panel that opens inside a running game is built, changed an
 
 # The panel in a running game
 
-Holding R, Z and Start for half a second opens a panel over the game: Continue, or Exit to menu. SC64 with Expansion Pak only.
+Holding R, Z and Start for half a second opens a panel over the game: Continue, Suspend, or Exit to menu. SC64 with Expansion Pak only.
 
 ## Where the code is
 
@@ -44,6 +44,9 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
 6. NFL Quarterback Club 98 and All-Star Baseball 99 write over the code at 0x80000360. Take them out of the list of impossible games
    in a copy, and hold the buttons: nothing may happen, and there may be no line `EXC` with code 10.
 7. `card out` takes the SD card out. Exit has to say so and stay in the game.
+8. `tools/emulator/suspend_test.py MENU_ROM OUT_DIR ROM...` suspends each game and goes on in a new emulator that only gets the card.
+   No byte of the memory and no register may be different. `card dead` while the menu writes, then `card ok`, has to end with
+   the state on the card.
 
 A save that fails while the card stays in can't be noticed. `writeback_disable()` in the SC64 firmware then makes the command
 `w` answer 0, the same as "written". The firmware would have to report that writing was turned off, for example with the second

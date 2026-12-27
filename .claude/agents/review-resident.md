@@ -20,6 +20,7 @@ The in-game-panel skill says where everything is.
 - **Saving.** Games save in many steps. The panel only opens when the SC64 reports nothing left to write, and never when it
   doesn't answer. Before it leaves, it asks again, and checks the SD card: without a card the SC64 also reports nothing left.
 - **Commands.** The SC64 ignores a command while another one runs. Wait for the earlier one, and fail if it doesn't end.
+- **States.** Nothing in the memory of the game changes before all of a state is checked. The header is written last, and cleared first.
 - **Off means off.** A game without the panel starts with the same code path and the same memory as before.
 - **Tested list.** A new entry needs a run on a console, said in the commit.
 - **Origin.** No code from the save state fork without a note. No checked-in machine code.
