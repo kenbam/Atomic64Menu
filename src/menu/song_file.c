@@ -3,7 +3,8 @@
  * @brief Reads of a WAV64 for libdragon, which stops the console when one comes back short
  * @ingroup menu
  *
- * libdragon opens the song in a file system of ours. Every read there is complete, with silence for what is missing.
+ * libdragon opens the song in a file system of ours. Every read there is complete, with zeros for what is missing.
+ * They are silence, except in a song with Huffman codes, where they are noise until the player ends the song.
  */
 
 #include <fcntl.h>
