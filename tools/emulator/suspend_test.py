@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""suspend_test.py MENU_ROM OUT_DIR ROM... [-j JOBS]
+"""suspend_test.py MENU_ROM OUT_DIR ROM... [-j JOBS] [--format exfat|fat16|fat32]
 
 Suspends each game in one emulator and goes on in a second one that only gets the SD card. All 8 MB and the registers have to
 be the same when the game goes on as when it was suspended. OUT_DIR gets a picture per game: before, the panel, the game while
 it is suspended, the menu, then the page of the game and what it did after that. The ROMs are only read.
+
+Other formats than fat32 need gcc and the FatFs of libdragon, in libdragon/src/fatfs or FATFS_DIR.
 """
 import argparse
 import concurrent.futures
@@ -27,7 +29,37 @@ GO_ON = ['draw 1', 'wait 300', 'press A 4 120', 'shot page', 'press A 4 320', 'w
          'press START 4 100', 'press A 4 100', 'shot on3', 'quit']
 
 
-def run(options, folder, name, image, steps):
+def compile_fat_image(folder):
+    """The FatFs of the menu, with the part that formats a card."""
+    source = os.environ.get('FATFS_DIR') or os.path.join(HERE, '../../libdragon/src/fatfs')
+    shutil.copytree(source, os.path.join(folder, 'fatfs'), dirs_exist_ok=True)
+    config = os.path.join(folder, 'fatfs', 'ffconf.h')
+    with open(config) as f:
+        text = re.sub(r'(define FF_USE_MKFS\s+)\d', r'\g<1>1', f.read())
+    with open(config, 'w') as f:
+        f.write(text)
+    program = os.path.join(folder, 'fat_image')
+    fatfs = [os.path.join(folder, 'fatfs', name) for name in ('ff.c', 'ffunicode.c')]
+    subprocess.run(['gcc', '-std=gnu17', '-O1', '-w', '-I', folder, '-o', program, os.path.join(HERE, 'fat_image.c'), *fatfs], check=True)
+    return program
+
+
+def make_other_card(options, image, rom, extra):
+    size = max(300, os.path.getsize(rom) // 2 ** 20 + 100)
+    files = [(rom, 'A/game' + os.path.splitext(rom)[1].lower()), *extra]
+    subprocess.run([options.fat_image, image, 'make', options.format, str(size), *(name for pair in files for name in pair)], check=True)
+
+
+def get_place(options, image, rom, out):
+    if options.format == 'fat32':
+        subprocess.run(['mcopy', '-n', '-i', image, '::/menu/suspended/*.state', out], stderr=subprocess.DEVNULL)
+        return
+    header = read(rom)[:0x40]
+    name = f"{header[0x3B:0x3F].decode()}-{header[0x3F]:02X}-{header[0x10:0x18].hex().upper()}.state"
+    subprocess.run([options.fat_image, image, 'get', 'menu/suspended/' + name, out], stderr=subprocess.DEVNULL)
+
+
+def run(options, folder, name, image, steps, *settings):
     out = os.path.join(folder, name)
     os.makedirs(out)
     script, changes = os.path.join(out, 'keys.txt'), os.path.join(out, 'card.state')
@@ -35,7 +67,7 @@ def run(options, folder, name, image, steps):
         f.write('\n'.join(steps))
     environment = dict(os.environ, RIG_TIMEOUT='900', RIG_RENDER_THREADS='4', RIG_NO_PNG='1')
     subprocess.run([*RUN, options.menu, image, script, out, 'RIG_REAL_MEMSIZE=1', 'RIG_SD_READ_US=1', 'RIG_SD_READ_SECTOR_NS=0',
-                    'RIG_PANEL_RAM=1', f'RIG_CARD_STATE={changes}'], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    'RIG_PANEL_RAM=1', f'RIG_CARD_STATE={changes}', *settings], env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return out
 
 
@@ -66,13 +98,14 @@ def test(rom, options):
     with open(config, 'w') as f:
         f.write('[menu]\nschema_revision=1\nfirst_run=0\nsoundfx_enabled=0\nbgm_enabled=0\ndefault_directory=/A\n'
                 'loading_progress_bar_enabled=0\n')
-    make_card(image, rom, [(settings, 'A/game.ini'), (config, 'menu/config.ini')])
+    make = make_card if options.format == 'fat32' else lambda *arguments: make_other_card(options, *arguments)
+    make(image, rom, [(settings, 'A/game.ini'), (config, 'menu/config.ini')])
     first = run(options, folder, 'suspend', image, SUSPEND)
     result = 'no state on the card'
     second = os.path.join(folder, 'go-on')
     subprocess.run([sys.executable, os.path.join(HERE, 'card_state.py'), image, os.path.join(first, 'card.state'), later], check=True)
     state = os.path.join(folder, 'game.state')
-    subprocess.run(['mcopy', '-n', '-i', later, '::/menu/suspended/*.state', state], stderr=subprocess.DEVNULL)
+    get_place(options, later, rom, state)
     if os.path.exists(state):
         second = run(options, folder, 'go-on', later, GO_ON)
         suspended = read(os.path.join(first, 'open.ram'))
@@ -97,10 +130,13 @@ def main():
     parser.add_argument('out')
     parser.add_argument('roms', nargs='+')
     parser.add_argument('-j', '--jobs', type=int, default=1)
+    parser.add_argument('--format', choices=('exfat', 'fat16', 'fat32'), default='fat32', help='of the card')
     parser.add_argument('--keep', action='store_true', help='keep the cards and logs')
     options = parser.parse_args()
     options.out = os.path.abspath(options.out)
     os.makedirs(options.out, exist_ok=True)
+    if options.format != 'fat32':
+        options.fat_image = compile_fat_image(options.out)
     with concurrent.futures.ThreadPoolExecutor(options.jobs) as pool:
         for future in concurrent.futures.as_completed([pool.submit(test, rom, options) for rom in options.roms]):
             print(future.result(), flush=True)
