@@ -15,6 +15,8 @@
 #define REGISTER(address)       ((io32_t *) (address))
 #define MI_MODE                 REGISTER(0x04300000)
 #define MI_MODE_CLEAR_DP        (1 << 11)
+#define MI_INTERRUPT            REGISTER(0x04300008)
+#define MI_INTERRUPT_DP         (1 << 5)
 #define MI_MASK                 REGISTER(0x0430000C)
 #define MI_INTERRUPTS           (6)
 #define SI_DRAM_ADDR            REGISTER(0x04800000)
@@ -73,6 +75,16 @@ static void load_sp_status (uint32_t status) {
     cpu_io_write(&SP->SR, write);
 }
 
+static bool wait_for_rdp (void) {
+    uint32_t start = ticks();
+    while (cpu_io_read(&DPC->SR) & DPC_SR_BUSY) {
+        if (timed_out(start, RDP_TIMEOUT_MS)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * Games let the RDP go on where its last list ended, without telling it the place again. That list nearly always ends
  * with a full sync. Running it once more puts the RDP there, idle. Without one, the place doesn't matter.
@@ -87,11 +99,18 @@ static void load_rdp_position (const state_header_t *header) {
     if ((cpu_io_read(REGISTER(in_dmem ? (SP_MEM_BASE + last) : last)) >> 24) != RDP_SYNC_FULL) {
         return;
     }
+    // New commands can hang the RDP while it still runs a full sync
+    if (!wait_for_rdp()) {
+        return;
+    }
+    cpu_io_write(MI_MODE, MI_MODE_CLEAR_DP);
     cpu_io_write(&DPC->SR, DPC_SR_CLR_FREEZE);
     cpu_io_write(&DPC->START, last);
     cpu_io_write(&DPC->END, end);
+    // The status may not say yet that it is busy, but the interrupt only comes at the end
     uint32_t start = ticks();
-    while ((cpu_io_read(&DPC->SR) & DPC_SR_BUSY) && !timed_out(start, RDP_TIMEOUT_MS));
+    while (!(cpu_io_read(MI_INTERRUPT) & MI_INTERRUPT_DP) && !timed_out(start, RDP_TIMEOUT_MS));
+    wait_for_rdp();
 }
 
 /**
