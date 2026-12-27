@@ -117,6 +117,14 @@ file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover) {
     return state;
 }
 
+file_state_t safe_file_check_in_place (const char *path, int64_t *size, int64_t needed) {
+    file_state_t state = safe_file_check(path, size, NULL);
+    if (state == FILE_ERROR && file_get_state(path, size) == FILE_FOUND && *size >= needed) {
+        return FILE_FOUND;
+    }
+    return state;
+}
+
 bool safe_file_recover (const char *path) {
     int64_t size;
     bool recovered, leftover;

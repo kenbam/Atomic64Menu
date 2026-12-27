@@ -17,7 +17,7 @@ done
 if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
     # What gcc -MM prints for it
-    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/sound.h"
+    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
     needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit

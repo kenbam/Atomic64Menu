@@ -17,7 +17,7 @@
 
 bool save_copy_is_there (const char *path) {
     int64_t size;
-    return safe_file_check(path, &size, NULL) == FILE_FOUND && size > 0;
+    return safe_file_check_in_place(path, &size, 1) == FILE_FOUND && size > 0;
 }
 
 /** Returns NULL if the file can't be read. */
@@ -62,12 +62,12 @@ static save_copy_err_t write_copy (const uint8_t *data, size_t size, const char 
 }
 
 save_copy_err_t save_copy (const char *from, const char *to) {
-    file_state_t state = safe_file_check(to, NULL, NULL);
+    int64_t size;
+    file_state_t state = safe_file_check_in_place(to, &size, 1);
     if (state != FILE_MISSING) {
         return state == FILE_FOUND ? SAVE_COPY_ERR_EXISTS : SAVE_COPY_ERR_READ;
     }
-    int64_t size;
-    if (safe_file_check(from, &size, NULL) != FILE_FOUND || size <= 0 || size > SIZE_MAX_BYTES) {
+    if (safe_file_check_in_place(from, &size, 1) != FILE_FOUND || size <= 0 || size > SIZE_MAX_BYTES) {
         return SAVE_COPY_ERR_READ;
     }
     uint8_t *data = read_file(from, size);
