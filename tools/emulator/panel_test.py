@@ -40,7 +40,8 @@ PLAY_ON = ['press START 4 100', 'press A 4 300', 'press A 4 400', *look('t3'), '
 # Some games read the controller less often, so this holds longer than half a second
 OPEN = ['press RT+Z+START 100 20']
 PANEL = ['draw 1', *OPEN, 'shot p1', 'press D 4 10', 'press U 4 10', 'press A 4 30', 'shot p2', 'draw 0']
-EXIT = ['draw 1', *OPEN, 'press D 4 10', 'shot p3', 'press A 4 90', 'mark menu', 'wait 260', 'shot p4']
+# The last row, with or without the one to suspend the game
+EXIT = ['draw 1', *OPEN, 'press D 4 10', 'press D 4 10', 'shot p3', 'press A 4 90', 'mark menu', 'wait 260', 'shot p4']
 
 
 def run(folder, options, rom, name, steps, panel):
