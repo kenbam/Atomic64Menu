@@ -15,6 +15,7 @@
 #define MEMORY_H__
 #define UTILS_FS_H__
 #define COMPONENTS_CONSTANTS_H__
+#define UI_CLOCK_RATE                   (30)
 #define DISPLAY_WIDTH                   (64)
 #define DISPLAY_HEIGHT                  (48)
 #define DISPLAY_CENTER_X                (DISPLAY_WIDTH / 2)

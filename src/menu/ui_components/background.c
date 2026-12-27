@@ -68,7 +68,7 @@ static inline float fast_sinf(float x) {
 
 #define FREE_MEMORY_MIN         (512 * 1024)
 #ifndef RELEASE_TICKS                  // Tests make it shorter
-#define RELEASE_TICKS           (180)           // After a change of the look, for someone who tries several
+#define RELEASE_TICKS           (3 * UI_CLOCK_RATE)     // After a change of the look, for someone who tries several
 #endif
 #define FILLS_MAX               (48)
 #define VISUALIZER_ENERGY_STEP (0.06f)  /**< Per tick of the UI clock */
