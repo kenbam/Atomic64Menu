@@ -153,19 +153,16 @@ int library_index_get_revision (void);
  * @{
  */
 
-typedef struct {
-    uint32_t offset;        /**< For library_index_text(), 0 in an unused place */
-    uint16_t title_of;      /**< The number of a game with this title, plus 1, or 0 */
-    uint32_t place;         /**< For library_maker.c, 0 at first */
-} library_text_t;
-
 /** @brief Look at the texts before anything is added, a few of them in each call. Returns true at the end. */
 bool library_index_prepare_adding (bool *failed);
 void library_index_end_adding (void);
 
 /** @brief Get the offset of a text, or LIBRARY_NO_TEXT without memory. */
 uint32_t library_index_add_text (const char *text);
-library_text_t *library_index_find_text (uint32_t offset);
+
+/** @brief The number of a text, below library_index_text_slots(). Both change when texts are added. */
+uint32_t library_index_find_text (uint32_t offset);
+uint32_t library_index_text_slots (void);
 
 /** @brief Add a game with a new path. Returns its number, or -1 if there is no room. */
 int library_index_add (const library_game_t *game, const library_facts_t *facts);

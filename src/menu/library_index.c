@@ -629,6 +629,11 @@ library_facts_t *library_index_change_facts (int game) {
     return &facts[game / BLOCK_GAMES][game % BLOCK_GAMES];
 }
 
+typedef struct {
+    uint32_t offset;        // For library_index_text(), 0 in an unused place
+    uint16_t title_of;      // The number of a game with this title, plus 1, or 0
+} library_text_t;
+
 /** A hash table of all texts, so that equal ones have equal offsets. */
 static struct {
     library_text_t *slots;
@@ -650,8 +655,16 @@ static library_text_t *find_slot (const char *text) {
     return &table.slots[i];
 }
 
-library_text_t *library_index_find_text (uint32_t offset) {
+static library_text_t *find_offset (uint32_t offset) {
     return find_slot(library_index_text(offset));
+}
+
+uint32_t library_index_find_text (uint32_t offset) {
+    return find_offset(offset) - table.slots;
+}
+
+uint32_t library_index_text_slots (void) {
+    return table.count;
 }
 
 /** Start to add the texts again, to a larger table. */
@@ -708,7 +721,7 @@ bool library_index_prepare_adding (bool *failed) {
     for (int i = 0; i < PREPARE_TEXTS && table.next_game < all_count; i++) {
         uint32_t title = library_index_get(table.next_game)->title;
         if (title) {
-            library_index_find_text(title)->title_of = table.next_game + 1;
+            find_offset(title)->title_of = table.next_game + 1;
         }
         table.next_game++;
     }
@@ -732,7 +745,7 @@ static bool grow_table (void) {
     table.count = old_count * 2;
     for (uint32_t i = 0; i < old_count; i++) {
         if (old[i].offset) {
-            *library_index_find_text(old[i].offset) = old[i];
+            *find_offset(old[i].offset) = old[i];
         }
     }
     free(old);
@@ -780,7 +793,7 @@ static void link_title (int game) {
     twins[game] = 0;
     uint32_t title = library_index_get(game)->title;
     if (title) {
-        library_text_t *slot = library_index_find_text(title);
+        library_text_t *slot = find_offset(title);
         if (slot->title_of) {
             int other = slot->title_of - 1;
             same_title[game] = same_title[other];
@@ -802,7 +815,7 @@ void library_index_set_title (int game, uint32_t title) {
     }
     same_title[before] = same_title[game];
     if (library_index_get(game)->title) {
-        library_index_find_text(library_index_get(game)->title)->title_of = before == game ? 0 : before + 1;
+        find_offset(library_index_get(game)->title)->title_of = before == game ? 0 : before + 1;
     }
     library_index_change(game)->title = title;
     link_title(game);
