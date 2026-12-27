@@ -364,8 +364,9 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) 
 # Before raising it, run tools/emulator/memory_test.sh.
 MEMORY_LIMIT = 1610000
 
-# Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
+# Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves 400 bytes or more.
 SMALL_SRCS = \
+	boot/cheats.c \
 	libs/mini.c/src/mini.c \
 	menu/bookkeeping.c \
 	menu/card_space.c \
@@ -378,14 +379,17 @@ SMALL_SRCS = \
 	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
+	menu/disk_pairs.c \
 	menu/game_viewer.c \
 	menu/library_check.c \
 	menu/library_index.c \
 	menu/library_maker.c \
 	menu/library_roll.c \
+	menu/pak_backup.c \
 	menu/pak_image.c \
 	menu/players.c \
 	menu/playtime.c \
+	menu/playtime_months.c \
 	menu/rom_byte_order.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
@@ -399,8 +403,11 @@ SMALL_SRCS = \
 	menu/views/history_favorites.c \
 	menu/views/load_disk.c \
 	menu/views/load_rom.c \
+	menu/views/older_saves.c \
+	menu/views/pak_file.c \
 	menu/views/players.c \
 	menu/views/settings_editor.c \
+	menu/views/take_save.c \
 	menu/virtual_pak.c \
 	utils/fs.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
