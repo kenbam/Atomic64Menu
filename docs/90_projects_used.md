@@ -11,7 +11,7 @@ Every project, file and data set from somebody else, with its version, its licen
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |
-| [libdragon](https://github.com/DragonMinded/libdragon) by Shaun Taylor, Giovanni Bajo and others | `39d0d6096130836a65710da6730290701d060272` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
+| [libdragon](https://github.com/DragonMinded/libdragon) by Jennifer Taylor, Giovanni Bajo and others | `39d0d6096130836a65710da6730290701d060272` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
 | [FatFs](https://elm-chan.org/fsw/ff/) by ChaN | R0.16 patch 2, in libdragon | FatFs license, one condition | FAT32 and exFAT |
 | [libcart](https://github.com/devwizard64/libcart) by devwizard | in libdragon | MIT-0 | The SD card slot of the flashcart |
 | [newlib](https://sourceware.org/newlib/) and [GCC](https://gcc.gnu.org) | 4.4.0 of newlib, from the toolchain of libdragon | BSD and similar, GPL-3.0 with the exception for programs built with it | C library and compiler |

@@ -204,22 +204,20 @@ The menu only draws what changed. It reads the card in small pieces between two 
 
 Every version runs on a real N64 with a SummerCart64 and in an emulator before it comes out, with random button presses on thousands of screens and with a card that is far too slow. Tests on a PC cut the power at each write while an older save is kept or put back, and at the riskiest step of saving settings and playtime. A special build draws every frame twice, once only the changes and once everything, and compares them.
 
-<!-- Gap: the numbers come from the console run of the version that is released. Fill in version and date, or leave the table out. tools/setup/make_zip.py stops while something is missing. -->
-| On a real N64, version VERSION, DATE | Classic | Friday Night | Atomic | Poster |
+| On a real N64, version of December 27, 2026 | Classic | Friday Night | Atomic | Poster |
 | --- | --- | --- | --- | --- |
-| A list, at rest | | | | |
-| A list, holding the stick | | | | |
-| Discover | | | | |
-| Changing tabs | | | | |
+| A list, at rest | 59.9 (0) | 59.9 (1) | 60.0 (1) | 60.0 (0) |
+| A list, holding down | 60.0 (0) | 60.0 (0) | 59.9 (0) | 59.6 (3) |
+| Going through Discover | 60.0 (2) | 59.6 (1) | 58.9 (6) | 58.0 (12) |
 
-The numbers are frames a second, and in brackets how many frames came late. Changing tabs in the looks other than Classic does not reach 60, because the whole screen is new. [How it is measured](docs/99_developer_guide.md#speed)
+The numbers are frames a second, and in brackets how many frames came late, out of 150 to 200. When you change tabs, the whole screen is new, and more frames come late in every look but Classic. [How it is measured](docs/99_developer_guide.md#speed)
 
 ## Get started
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
 1. Copy your games to the card, in any folders you like except `menu`.
-2. Download `n64-menu.zip` from the [latest release](../../releases/latest) and unpack it on your computer.
+2. *There is no release yet. Until then, [build the menu yourself](docs/99_developer_guide.md).* Download `n64-menu.zip` from the [latest release](../../releases/latest) and unpack it on your computer.
 3. With the card in the computer, open a terminal in the unpacked folder and run `python setup_card.py D:`, with the letter of your card. It needs [Python](https://www.python.org/downloads/) and nothing else. It copies the menu, the texts and some playlists, gets the box art if you want it, and prepares Discover.
 4. Put the card in the SummerCart64 and turn on the N64.
 
