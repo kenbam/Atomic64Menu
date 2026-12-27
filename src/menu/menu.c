@@ -12,6 +12,7 @@
 
 #include "actions.h"
 #include "canvas.h"
+#include "card_space.h"
 #include "cover_pack.h"
 #include "boot/boot.h"
 #include "disk_pairs.h"
@@ -406,18 +407,21 @@ bool menu_frame_has_time (void) {
     return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
 }
 
-/** A few words, once per start. The page about the flashcart has the number. */
-static void tell_about_power (void) {
+/** A few words, once per start. The page about the flashcart has the numbers. */
+static void tell_about_power_and_card (void) {
     static bool looked_at_power = false;
     if (ui_components_actions_bar_has_note()) {
         return;
     }
+    uint64_t free_size, total_size;
     if (!looked_at_power) {
         looked_at_power = true;
         uint32_t millivolts = flashcart_get_voltage();
         if (millivolts > 0 && millivolts < FLASHCART_LOW_VOLTAGE) {
             ui_components_actions_bar_set_warning("Weak power supply");
         }
+    } else if (card_space_take_low() && card_space_get(&free_size, &total_size) == CARD_SPACE_KNOWN) {
+        ui_components_actions_bar_set_warning(free_size < CARD_SPACE_FULL ? "SD card full" : "SD card nearly full");
     }
 }
 
@@ -563,7 +567,7 @@ void menu_run (boot_params_t *boot_params) {
             ui_components_actions_bar_set_note("Safe start");
         }
         if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_frame_counter > 60) {
-            tell_about_power();
+            tell_about_power_and_card();
         }
         if (font_error && menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
             menu_show_error(menu, font_error);
@@ -623,8 +627,11 @@ void menu_run (boot_params_t *boot_params) {
             // Last, while the CPU has nothing to do. The game comes first.
             view_manual_viewer_poll(menu);
             game_viewer_poll();
-            if (!rom_preload_poll() && !menu->safe_start) {
-                cover_pack_poll();
+            bool is_loading = rom_preload_poll() || (!menu->safe_start && cover_pack_poll());
+            if (!menu_is_tab(menu->mode) && menu->mode != MENU_MODE_FLASHCART) {
+                card_space_pause();
+            } else if (!is_loading) {
+                card_space_poll();      // Its reads would hold up the others
             }
             remote_end_frame();
         } else {

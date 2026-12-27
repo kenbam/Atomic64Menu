@@ -40,6 +40,9 @@ That can happen when power is lost, or the card is pulled out, while something i
 Put the card in a PC and let it check for errors. In Windows, right-click the card in Explorer, then **Properties**, **Tools**, **Check**. On macOS, use **First Aid** in Disk Utility.
 Copy the files that matter to you to the PC first.
 
+### The menu says "SD card nearly full" or "SD card full"
+Less than 100 MB are free, or nothing at all. New saves, backups and your playtime need room there, so delete something on a PC. To see how much is free, press `Start` and choose **About** and **The flashcart**. That is what was free when the menu started.
+
 ### The menu says "Weak power supply"
 The SC64 gets less than 3.0 volts, where an N64 should give it 3.3. The N64 can crash then, and a save can get lost. Try another power supply and clean the contacts of the cartridge. To see the voltage, press `Start` and choose **About** and **The flashcart**.
 

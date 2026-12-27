@@ -103,6 +103,9 @@ run_fatfs() {
         -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-int-conversion -Wno-unused-function
     ASAN_OPTIONS=detect_leaks=0 "$out/test_start_reads"
     echo "ok test_start_reads"
+    compile_with_format test_card_space
+    "$out/test_card_space"
+    echo "ok test_card_space"
     compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
     "$out/test_async_file"
     echo "ok test_async_file"

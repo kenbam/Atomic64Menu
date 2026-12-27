@@ -176,7 +176,7 @@ static bool open_pack (void) {
 }
 
 /** Starts again after a read error. */
-void cover_pack_poll (void) {
+bool cover_pack_poll (void) {
     if (load.active) {
         background_load_poll(&load);
         if (load.end == 0) {
@@ -185,6 +185,7 @@ void cover_pack_poll (void) {
     } else if (load_errors > 0 && load_errors <= MAX_ERRORS && !is_too_early(load_errors, load_failed_at)) {
         start_background_load();
     }
+    return load.active;
 }
 
 static int compare_keys (const void *a, const void *b) {

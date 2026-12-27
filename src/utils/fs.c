@@ -267,6 +267,16 @@ static directory_result_t get_directory_error(directory_t *directory, FRESULT re
     return DIRECTORY_ERROR;
 }
 
+void *fs_get_volume(void) {
+    DIR directory;
+    if (f_opendir(&directory, "/") != FR_OK) {
+        return NULL;
+    }
+    void *volume = directory.obj.fs;    // Closing clears it
+    f_closedir(&directory);
+    return volume;
+}
+
 directory_result_t directory_open(directory_t *directory, const char *path) {
     *directory = (directory_t) {0};
     path = strip_fs_prefix((char *)path);

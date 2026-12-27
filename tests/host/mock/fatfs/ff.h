@@ -71,6 +71,7 @@ static inline FRESULT f_stat(const char *path, FILINFO *info) {
 typedef struct {
     DIR *handle;
     char path[4096];
+    struct { void *fs; } obj;
 } fat_dir_t;
 #define DIR fat_dir_t
 

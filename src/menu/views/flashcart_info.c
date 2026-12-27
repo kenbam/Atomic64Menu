@@ -1,4 +1,5 @@
 #include "views.h"
+#include "../card_space.h"
 #include "../playtime.h"
 #include "../sound.h"
 #include <libcart/cart.h>
@@ -51,6 +52,24 @@ static const char *format_power () {
     return buffer;
 }
 
+static const char *format_card_space () {
+    static char buffer[48];
+    uint64_t free_size, total_size;
+    switch (card_space_get(&free_size, &total_size)) {
+        case CARD_SPACE_COUNTING: return "Counting…";
+        case CARD_SPACE_FAILED: return "Not available";
+        case CARD_SPACE_KNOWN: break;
+    }
+    float gigabytes = free_size / (float)(1 << 30);
+    if (gigabytes < 1) {
+        snprintf(buffer, sizeof(buffer), "%lu MB free%s", (unsigned long)(free_size >> 20),
+            free_size < CARD_SPACE_FULL ? ", full" : free_size < CARD_SPACE_LOW ? ", nearly full" : "");
+    } else {
+        snprintf(buffer, sizeof(buffer), "%.*f of %.0f GB free", gigabytes < 10 ? 1 : 0, gigabytes, total_size / (float)(1 << 30));
+    }
+    return buffer;
+}
+
 static void process (menu_t *menu) {
     if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
@@ -75,6 +94,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "Flashcart:                 %s\n"
         "Firmware:                  %s\n"
         "Power:                     %s\n"
+        "SD card:                   %s\n"
         "\n"
         "64DD disks:                %s\n"
         "Clock:                     %s\n"
@@ -88,6 +108,7 @@ static void draw (menu_t *menu, surface_t *d) {
         format_cart_type(),
         format_cart_version(),
         format_power(),
+        format_card_space(),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_64DD)),
         format_boolean_type(flashcart_has_feature(FLASHCART_FEATURE_RTC)),
         format_boolean_type(counts_playtime),
