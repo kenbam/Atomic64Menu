@@ -822,7 +822,7 @@ const look_t look_poster = {
     .is_flat = true, .has_text_rows = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
 
     .tabs = { 36, 25, 452, 21 }, .tab_gap = 14, .actions_y = 434,
-    .list = { 36, 66, 340, 346 }, .row_height = 24, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
+    .list = { 36, 66, 340, 346 }, .row_height = 24, .new_rows = 20, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
     .list_art = { 548, 268, 304, 234 }, .list_about = { 440, 298, 166, 126 },
     .discover_about = { 36, 374, 568, 60 },
     .grid = { 38, GRID_Y, COVER_PACK_WIDTH + 4, COVER_PACK_HEIGHT + 4 }, .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 68, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 },

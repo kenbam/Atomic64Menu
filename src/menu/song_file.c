@@ -3,7 +3,8 @@
  * @brief Reads of a WAV64 for libdragon, which stops the console when one comes back short
  * @ingroup menu
  *
- * libdragon opens the song in a file system of ours. Every read there is complete, with silence for what is missing.
+ * libdragon opens the song in a file system of ours. Every read there is complete, with zeros for what is missing.
+ * They are silence, except in a song with Huffman codes, where they are noise until the player ends the song.
  */
 
 #include <fcntl.h>
@@ -55,7 +56,8 @@ static int read_song (void *file, uint8_t *out, int length) {
         done += MAX(count, 0);
     }
     memset(out + done, 0, length - done);
-    data_cache_hit_writeback(out, length);      // The RSP reads it, and libdragon only does this for some formats
+    // The RSP reads it, and libdragon writes there without the cache. It only does this itself for some formats.
+    data_cache_hit_writeback_invalidate(out, length);
     song.position += length;
     return length;
 }

@@ -308,6 +308,9 @@ void view_load_rom_display(menu_t *menu, surface_t *display);
  */
 void view_load_rom_prepare(menu_t *menu, const char *path);
 
+/** @brief Whether the page of the game that is selected in a list isn't complete yet. */
+bool view_load_rom_is_preparing(void);
+
 /**
  * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
  *
@@ -331,6 +334,13 @@ void view_load_rom_stop_clip(void);
 
 /** @brief Drop what was prepared, and menu->load.rom_path with it. */
 void view_load_rom_forget(menu_t *menu);
+
+/**
+ * @brief Read the page of menu->load.rom_path again, if it was freed while something covered it.
+ *
+ * Call it once per frame until it returns true, when the page can be shown with its box.
+ */
+bool view_load_rom_restore(menu_t *menu);
 
 /** @brief Free a page that was prepared but isn't open. It is made again while the game is still selected. */
 void view_load_rom_free_prepared(void);

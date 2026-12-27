@@ -23,6 +23,7 @@
 #define VADPCM_TABLES       (3)         // To unpack the sound, 8 bytes with lengths and 16 with codes
 #define VADPCM_TABLES_START (20)
 #define VADPCM_TABLE_SIZE   (24)
+#define VADPCM_ZERO_BITS    (139)       // libdragon reads twice the unpacked size, and stops the console if this is not enough
 #define VADPCM_POINT_SIZE   (8)         // Places where the sound can start
 #define VADPCM_VECTOR_SIZE  (16)
 #define VADPCM_STATE_SIZE   (48)
@@ -34,7 +35,8 @@ static uint32_t read_be32 (const uint8_t *data) {
     return ((uint32_t)data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
 }
 
-static bool table_is_valid (const uint8_t *table) {
+/** Returns how many bits the code has that is only zeros, or -1 if the table is wrong. */
+static int check_table (const uint8_t *table) {
     uint8_t symbols[256] = {0};
     for (int symbol = 0; symbol < 16; symbol++) {
         int length = (table[symbol / 2] >> (symbol % 2 ? 0 : 4)) & 15;
@@ -43,17 +45,17 @@ static bool table_is_valid (const uint8_t *table) {
             continue;       // Not used
         }
         if (length > 8 || (code >> length) != 0) {
-            return false;
+            return -1;
         }
         int count = 1 << (8 - length);
         for (int i = code * count; i < (code + 1) * count; i++) {
             if (symbols[i] != 0) {
-                return false;
+                return -1;
             }
             symbols[i] = (symbol << 4) | length;
         }
     }
-    return memchr(symbols, 0, sizeof(symbols)) == NULL;
+    return memchr(symbols, 0, sizeof(symbols)) ? -1 : symbols[0] & 15;
 }
 
 /** What comes between the header and the sound. */
@@ -68,12 +70,15 @@ static bool vadpcm_is_valid (const uint8_t *data, uint32_t size, int channels) {
         return false;
     }
     bool is_packed = data[3] & VADPCM_HUFFMAN;
+    int bits = 0;           // Of 9 bytes when only zeros are read, as after an error
     for (int i = 0; is_packed && i < VADPCM_TABLES; i++) {
-        if (!table_is_valid(&data[VADPCM_TABLES_START + (i * VADPCM_TABLE_SIZE)])) {
+        int length = check_table(&data[VADPCM_TABLES_START + (i * VADPCM_TABLE_SIZE)]);
+        if (length < 0) {
             return false;
         }
+        bits += i == VADPCM_TABLES - 1 ? length * 16 : length;
     }
-    return true;
+    return bits < VADPCM_ZERO_BITS;
 }
 
 /** Bytes of sound the file has to hold, 0 if it can't be played. */
