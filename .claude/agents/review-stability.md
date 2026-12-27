@@ -22,8 +22,9 @@ with the code, with file and line, and the input or timing that triggers them.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
-  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
-  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
+  `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
+  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds all three, see the skill `emulator-test`.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
   begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.

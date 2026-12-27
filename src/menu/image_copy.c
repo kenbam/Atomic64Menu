@@ -23,6 +23,7 @@
 
 #define START_COMMANDS      (5)             // Of 8 bytes
 #define STRIP_COMMANDS      (5)
+#define END_COMMANDS        (1)             // And one more to fill the last 16 bytes
 
 /** Of a line in the texture memory. */
 static int get_words (const area_t *part) {
@@ -32,8 +33,7 @@ static int get_words (const area_t *part) {
 int image_copy_get_size (const area_t *part) {
     int lines = TEXTURE_WORDS / get_words(part);
     int strips = (part->y1 - part->y0 + lines - 1) / lines;
-    // An empty command fills the last 16 bytes.
-    return ((START_COMMANDS + (strips * STRIP_COMMANDS) + 1) / 2) * 16;
+    return ((START_COMMANDS + (strips * STRIP_COMMANDS) + END_COMMANDS + 1) / 2) * 16;
 }
 
 void image_copy_put (void *buffer, const surface_t *image, const area_t *part) {
@@ -65,7 +65,8 @@ void image_copy_put (void *buffer, const surface_t *image, const area_t *part) {
         *out++ = (x0 << 21) | (y0 << 5);
         *out++ = COPY_STEP;
     }
-    if (out < (uint32_t *)(buffer + size)) {
+    // The next scissor may only come when the last rectangle is finished.
+    while (out < (uint32_t *)(buffer + size)) {
         *out++ = SYNC_PIPE;
         *out++ = 0;
     }

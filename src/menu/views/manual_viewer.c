@@ -528,6 +528,9 @@ static void draw_band (const void *arg, const area_t *clip) {
     } else {
         draw_strips(&it);
     }
+    if (!scaled) {
+        rdpq_sync_pipe();       // See canvas_set_copy_mode()
+    }
 }
 
 /** Draw a picture down to a line, without what is above `covered_y` on the screen. Each band is on its own, so only the new ones are drawn again. */

@@ -122,6 +122,7 @@ void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t s
  * @brief Copy mode for a canvas_custom function. Copy only what is in the part.
  *
  * The scissor doesn't cut the left side, because with one that doesn't begin at 0 the RDP of a console can hang.
+ * Call rdpq_sync_pipe after the last copy, so that the next scissor doesn't move while the RDP still copies.
  */
 void canvas_set_copy_mode (const area_t *part, bool see_through);
 

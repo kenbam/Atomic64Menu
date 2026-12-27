@@ -230,11 +230,11 @@ static void send (void) {
     for (int i = 0; i < sending_count; i++) {
         if (sendings[i].raw) {
             const area_t *part = &sendings[i].part;
+            rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             // Copies begin at the part already, see canvas_set_copy_mode()
             rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
         if (sendings[i].raw && sendings[i].block != copy_mode) {
-            rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             rdpq_set_mode_standard();       // See render()
         }
         rspq_block_run(sendings[i].block);
@@ -522,6 +522,7 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
         .width = part->x1 - part->x0,
         .height = part->y1 - part->y0,
     });
+    rdpq_sync_pipe();       // See canvas_set_copy_mode()
 }
 
 /** Copy a part of an image as large as the screen. */
