@@ -21,7 +21,7 @@ Press L To Levitate, Player 1 = Hold L to Fly, Player 1
 Infinite Health
 Infinite Ammo
 ! Everything Unlocked, Save File 1 = All Levels, File 1
-All Objectives Complete
+! All Objectives Complete
 Weak Enemies
 Walk through doors, objects = Walk Through Doors and Objects
 All 64 Characters In Multiplayer
@@ -29,7 +29,7 @@ All 64 Characters In Multiplayer
 [693BA2AEB7F14E9F] Ocarina of Time
 Infinite Energy = Infinite Health
 Infinite Magic
-Infinite Rupees
+! Infinite Rupees
 Infinite Arrows
 Infinite Bombs
 Infinite Bombchus
@@ -45,8 +45,8 @@ Use Any Item In Any House = Use Items Everywhere
 
 [5354631C03A2DEF0] Majora's Mask
 Infinite Health
-Infinite Rupees
-Infinite Items
+! Infinite Rupees
+! Infinite Items
 ! Max and Double Magic Meter = Double Magic, Always Full
 ! All Masks
 ! All Equipment Upgrades
@@ -96,11 +96,11 @@ Infinite Orange Bombs = Infinite Oranges
 Infinite Crystal Coconuts
 Infinite Camera Film = Infinite Film
 Infinite Ammo, Donkey Kong = Infinite Ammo
-Infinite Coins, Donkey Kong
-Infinite Coins, Diddy
-Infinite Coins, Lanky
-Infinite Coins, Tiny
-Infinite Coins, Chunky
+! Infinite Coins, Donkey Kong
+! Infinite Coins, Diddy
+! Infinite Coins, Lanky
+! Infinite Coins, Tiny
+! Infinite Coins, Chunky
 ! Free Pass (Access All Areas) = All Areas Open
 ! Donkey Kong, Has Moves = All Moves, Donkey Kong
 
@@ -113,7 +113,7 @@ Enable All Cheats = All Cheats in the Game's Menu
 Infinite HP
 Infinite FP
 Infinite Star Power
-Lots Of Coins = 999 Coins
+! Lots Of Coins = 999 Coins
 ! All Spirits = All Star Spirits
 ! Max Level
 ! Max Star Pieces
@@ -131,7 +131,7 @@ All Weapons, Player 1
 Infinite Lives Player 1 = Infinite Lives
 Infinite Health, Player 1 = Infinite Health
 Infinite Oxygen = Infinite Air
-Infinite Pots of cash = Infinite Cash
+! Infinite Pots of cash = Infinite Cash
 Infinite Bombs
 ! Access All Chapters, Scenes, and Multiplayer Characters = All Chapters and Characters
 Press L To Levitate, Player 1 = Hold L to Float Up
@@ -141,7 +141,7 @@ Infinite Lives
 Infinite Shield, Player 1 = Infinite Energy
 Have Boost From Start = Boost From the First Lap
 ! Unlock Everything = All Cups and Machines
-Max Grand Prix Points
+! Max Grand Prix Points
 
 [46039FB40337822C] Kirby 64
 Infinite Lives
@@ -156,7 +156,7 @@ Infinite Lives
 Infinite Eggs Once You Get One = Infinite Eggs After the First
 
 [492F4B6104E5146A] Wave Race 64
-Always First Place
+! Always First Place
 Maximum Power, Player 1 = Always Maximum Power
 Misses Don't Count = Missed Buoys Don't Count
 
@@ -165,9 +165,9 @@ Infinite Lives and Continues
 ! Enable All Levels and Boarders = All Levels and Boarders
 
 [2829657EA0621877] Mario Party
-Mini Game Island, 99 Coins = Mini-Game Island: 99 Coins
-Mini Game, Infinite 99 lives = Mini-Game Island: Infinite Lives
-Mini Game Island, Always Clear Level = Mini-Game Island: Always Win
+! Mini Game Island, 99 Coins = Mini-Game Island: 99 Coins
+! Mini Game, Infinite 99 lives = Mini-Game Island: Infinite Lives
+! Mini Game Island, Always Clear Level = Mini-Game Island: Always Win
 
 [90A5900331089864] WrestleMania 2000
 Max Spirit, Player 1
@@ -178,14 +178,14 @@ Specials Don't Run Out
 
 [7C3829D96E8247CE] Mario Party 3
 Top Left Character, Coin Options: 100 Coins = Always 100 Coins, Top Left Player
-Top Left Character, Star Options: 99 Stars = Always 99 Stars, Top Left Player
+! Top Left Character, Star Options: 99 Stars = Always 99 Stars, Top Left Player
 Top Right Character, Coin Options: 100 Coins = Always 100 Coins, Top Right Player
 Lower Left Character, Coin Options: 100 Coins = Always 100 Coins, Bottom Left Player
 Lower Right Character, Coin Options: 100 Coins = Always 100 Coins, Bottom Right Player
 
 [5001CF4FF30CB3BD] Mario Tennis
-All Characters Available = All Characters
-All Courts Available = All Courts
+! All Characters Available = All Characters
+! All Courts Available = All Courts
 Press C-Down For Easy Win Ring Shot - Game = C-Down Wins the Ring Shot
 
 [664BA3D4678A80B7] Mario Golf
@@ -205,11 +205,11 @@ Infinite Film
 
 [2F700DCD176CC5C9] Turok - Dinosaur Hunter
 Infinite Health
-Infinite Lives
+! Infinite Lives
 Infinite Ammo
 Infinite Body Armor = Infinite Armor
-All Weapons
-All Level Keys = All Keys
+! All Weapons
+! All Level Keys = All Keys
 Have Cheat Menu = All Cheats in the Game's Menu
 
 [E0B92B94B9A7E025] Turok 2
@@ -220,23 +220,23 @@ Invincible And Map Markers = Invincible, Full Map
 Infinite Armor
 Infinite Ammo All Weapons = Infinite Ammo
 All Keys
-Always Have BFG 9000 = BFG 9000
-Always Have Plasma Rifle = Plasma Rifle
-Always Have Have Rocket Launcher = Rocket Launcher
-Always Have Double Shotgun = Super Shotgun
-Always Have Chain Gun = Chaingun
+! Always Have BFG 9000 = BFG 9000
+! Always Have Plasma Rifle = Plasma Rifle
+! Always Have Have Rocket Launcher = Rocket Launcher
+! Always Have Double Shotgun = Super Shotgun
+! Always Have Chain Gun = Chaingun
 Enable Cheat Menu = Cheat Menu
 Max Brightness
 
 [AA18B1A507DB6AEB] Resident Evil 2
 Infinite Health
 Have Fine Condition Always = Always in Fine Condition
-All Guns In Chest = All Guns in the Item Box
+! All Guns In Chest = All Guns in the Item Box
 Quick Save Access = Save Anywhere
 Quick Chest Access = Open the Item Box Anywhere
 
 [72F703986556A98B] Episode I Racer
-Always 1st = Always First Place
+! Always 1st = Always First Place
 No Damage
 ! Infinite Truguts
 ! Unlock All Tracks and Characters = All Tracks and Racers
@@ -244,7 +244,7 @@ Super Traction
 Super Air Brakes
 
 [EDD6E03168136013] Rush 2
-Always Place 1st = Always First Place
+! Always Place 1st = Always First Place
 Have Game Timer Off = No Time Limit
 Unlock All Cheats = All Cheats in the Game's Menu
 ! Have Extra Cars = Extra Cars
@@ -254,13 +254,13 @@ Press R For Nitrous Boost = Hold R for Nitro
 
 [B34025547340C004] Cruis'n USA
 Infinite Time
-Always First Place, Player 1 = Always First Place
+! Always First Place, Player 1 = Always First Place
 
 [4BCDFF47AAA3AF8F] Castlevania
 Infinite Health
 Have Invincibility = Invincible
 Infinite Throwing Weapon = Infinite Throwing Weapons
-Infinite Funds = Infinite Gold
+! Infinite Funds = Infinite Gold
 Never Get Poisoned
 Max Power Up
 ! All Items
