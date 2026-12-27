@@ -34,6 +34,9 @@ typedef enum { RESET_COLD, RESET_WARM } reset_type_t;
 reset_type_t sys_reset_type (void);
 bool is_memory_expanded (void);
 
+typedef struct { bool card_dies_in_open; } wav64_t;
+void wav64_open (wav64_t *wav64, const char *path);
+
 #include <dirent.h>
 typedef struct {
     char d_name[256];
