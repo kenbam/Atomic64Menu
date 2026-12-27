@@ -49,8 +49,8 @@ check() {
 }
 
 mkdir -p "$out/pak"
-python3 "$here/make_pak.py" "$out/pak/a.pak" "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
-python3 "$here/make_pak.py" "$out/pak/b.pak" --banks 4 "QUAKE:150" "GAUNTLET:9"
+python3 "$here/make_pak.py" "$out/pak/a.pak" --seed 1 "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
+python3 "$here/make_pak.py" "$out/pak/b.pak" --seed 2 --banks 4 "QUAKE:150" "GAUNTLET:9"
 
 check grid grid.txt "" "GRID cover of .*" 60
 check manual manual.txt "" "MANUAL sheet [0-9]+" 5
