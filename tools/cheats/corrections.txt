@@ -108,13 +108,14 @@ without 810DDCEC        # Machine code, a typing error for 8004DCEC
 [BFA526B40691E430] Mischief Makers (USA) (Rev 1)
 without 81057458        # Machine code that all characters use
 without 810ED0E0        # Marina in the first version
+without 81175B66        # Red gems in the first version
 810EF5F0 03E8 Infinite Health, Marina
 
 [1E0E96E84E28826B] Charlie Blast's Territory (USA)
 without 8101D4FC        # One instruction too early, the clock went on
 8101D500 2400 Stop Timer From Counting Down
 
-# Numbers written over the machine code of a match. 4170 is no instruction.
+# Numbers written over the machine code of a match. 4170 is no instruction, the game stops with it.
 [C43E23A740B1681A] All-Star Baseball 99 (USA)
 without 800E2C31
 without 810E2BF0
@@ -152,3 +153,16 @@ without 8119ADEE        # Overwrites a call
 
 [BD8E206D98C35E1C] Doubutsu no Mori (Japan)
 without 813BC34C        # Overwrites a branch with a store to an odd address
+
+# The database has the same list for every version of these. Listed here, it is used.
+# Health, gold and jewels are at these addresses in play
+[4BCDFF47AAA3AF8F] Castlevania (USA) (Rev 2)
+
+# Nothing speaks against the addresses, but nobody has seen the effect
+[9C8FB2FA9B84A09B] Pokemon Stadium (USA) (Rev 2)
+
+[2388984CDA7B3CC5] Turok - Rage Wars (USA) (Rev 1)
+
+[2BCCF9C4403D9F6F] Choro Q 64 (Japan)
+without 802133B6        # "Always Win Race Heats" starts like this too, and the race never begins
+802133B6 0001 Always 1st
