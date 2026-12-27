@@ -1019,7 +1019,7 @@ void view_settings_init (menu_t *menu) {
 
 void view_settings_display (menu_t *menu, surface_t *display) {
     if (ui_components_background_save_failed()) {
-        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full.");
+        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full. If it is not, let a PC check it for errors.");
     }
     update_shown(menu);
     process(menu);
