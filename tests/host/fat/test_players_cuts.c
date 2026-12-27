@@ -21,6 +21,7 @@ bool sector_cache_make_directory (const char *path) {
 #include "menu/path.c"
 #include "utils/fs.c"
 #include "utils/safe_file.c"
+#include "utils/blank_save.c"
 #include "utils/ini_file.c"
 #include "utils/config_names.c"
 #include "menu/game_type.c"

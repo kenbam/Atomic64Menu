@@ -11,6 +11,7 @@ bool sector_cache_make_directory (const char *path) {
 #include "menu/path.c"
 #include "utils/fs.c"
 #include "utils/safe_file.c"
+#include "utils/blank_save.c"
 #include "menu/save_history.c"
 #include "menu/own_background.c"
 #include "menu/emulator_save.c"

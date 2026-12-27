@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "save_copy.h"
+#include "utils/blank_save.h"
 #include "utils/fs.h"
 #include "utils/safe_file.h"
 
@@ -21,22 +22,7 @@ bool save_copy_is_there (const char *path) {
 }
 
 bool save_copy_is_unused (const char *path) {
-    FILE *f = save_copy_is_there(path) ? fopen(path, "rb") : NULL;
-    if (!f) {
-        return false;
-    }
-    setbuf(f, NULL);
-    uint8_t data[2048];
-    bool unused = true;
-    size_t length;
-    while (unused && (length = fread(data, 1, sizeof(data), f)) > 0) {
-        for (size_t i = 0; i < length; i++) {
-            unused &= data[i] == 0xFF;
-        }
-    }
-    unused &= !ferror(f);
-    fclose(f);
-    return unused;
+    return save_copy_is_there(path) && blank_save_is(path);
 }
 
 /** Returns NULL if the file can't be read. */

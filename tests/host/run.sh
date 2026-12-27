@@ -16,7 +16,7 @@ done
 
 # The files in src that the cuts need. run_needs checks them.
 needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
-needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
+needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/blank_save.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
 if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
@@ -92,6 +92,9 @@ run_fatfs() {
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"
+    compile_with_format test_blank_save
+    "$out/test_blank_save"
+    echo "ok test_blank_save"
     compile_with_format test_damaged_folder src/utils/fat_errors.c \
         "-Wl$(printf -- ',--wrap=f_%s' open close read write lseek stat unlink mkdir rename utime)"
     ASAN_OPTIONS=detect_leaks=0 "$out/test_damaged_folder"

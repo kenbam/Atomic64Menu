@@ -46,6 +46,15 @@ int main (void) {
     CHECK(emulator_save_grow("missing.sav", 128 * KB));
     CHECK(size_of("missing.sav") == -1 && size_of("missing.sav.bak") == -1);
 
+    // One without contents is left to blank_save_make_if_missing(), without a copy.
+    for (int length = 0; length < 3; length++) {
+        FILE *f = fopen("blank.sav", "wb");
+        fwrite("\xFF\xFF", 1, length, f);
+        fclose(f);
+        CHECK(emulator_save_grow("blank.sav", 128 * KB));
+        CHECK(size_of("blank.sav") == length && size_of("blank.sav.bak") == -1);
+    }
+
     static const size_t sizes[] = { 32 * KB, 64 * KB, 96 * KB };
     for (int i = 0; i < 3; i++) {
         make_save("a.sav", i, sizes[i]);

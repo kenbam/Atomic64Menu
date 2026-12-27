@@ -11,8 +11,8 @@
 #include <libdragon.h>
 #include <usb.h>
 
+#include "utils/blank_save.h"
 #include "utils/fs.h"
-#include "utils/safe_file.h"
 #include "utils/utils.h"
 #include "flashcart.h"
 #include "background_load.h"
@@ -367,37 +367,12 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
 
 static bool save_is_open = false;
 
-static bool create_blank_save (const char *path, size_t size) {
-    FILE *f = safe_file_open(path);
-    if (!f) {
-        return false;
-    }
-    uint8_t blank[1024];
-    memset(blank, 0xFF, sizeof(blank));
-    for (size_t written = 0; written < size; written += sizeof(blank)) {
-        fwrite(blank, 1, MIN(size - written, sizeof(blank)), f);
-    }
-    return safe_file_commit(f, path);
-}
-
 size_t flashcart_get_save_size (flashcart_save_type_t save_type) {
     return (save_type < __FLASHCART_SAVE_TYPE_END) ? SAVE_SIZE[save_type] : 0;
 }
 
 static flashcart_err_t load_save_file (char *path, size_t size) {
-    int64_t actual;
-    file_state_t state = safe_file_check_in_place(path, &actual, size);
-    // A save that can't be read now must not be replaced by a blank one.
-    if (state == FILE_ERROR) {
-        return FLASHCART_ERR_LOAD;
-    }
-    if (state == FILE_MISSING || actual == 0) {
-        if (!create_blank_save(path, size)) {
-            return FLASHCART_ERR_LOAD;
-        }
-        actual = file_get_size(path);
-    }
-    if (actual != (int64_t)size) {
+    if (!blank_save_make_if_missing(path, size)) {
         return FLASHCART_ERR_LOAD;
     }
 
