@@ -55,7 +55,8 @@ static int read_song (void *file, uint8_t *out, int length) {
         done += MAX(count, 0);
     }
     memset(out + done, 0, length - done);
-    data_cache_hit_writeback(out, length);      // The RSP reads it, and libdragon only does this for some formats
+    // The RSP reads it, and libdragon writes there without the cache. It only does this itself for some formats.
+    data_cache_hit_writeback_invalidate(out, length);
     song.position += length;
     return length;
 }
