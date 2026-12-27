@@ -11,16 +11,20 @@
 #define IO(address)     (*(volatile uint32_t *)(address))
 #define CELL(offset)    (*(volatile uint32_t *)(0x80200000 + (offset)))
 #define FILL            (0x11111111)
-#define PAGES           (3)
+#define PAGES           (4)
 #define PAGE_WORDS      (6)
+#define REGISTERS       (28)
 
 static volatile uint32_t fields = 0, other_exceptions = 0;
 static uint32_t pages[PAGES][PAGE_WORDS];
 
 void install_vectors (void);
+void swap_registers (const uint64_t *loaded, uint64_t *seen);
 
 void game_exception (uint32_t cause) {
-    if ((cause & 0x7C) == 0 && (IO(0xA4300008) & 8)) {
+    if ((cause & 0x7C) == 0 && (cause & 0x100)) {
+        __asm__ volatile ("mtc0 $0, $13");      // From swap_registers
+    } else if ((cause & 0x7C) == 0 && (IO(0xA4300008) & 8)) {
         IO(0xA4400010) = 0;     // The picture is done
         fields++;
     } else {
@@ -108,6 +112,20 @@ static void look (int conditions_true) {
     pages[2][3] = CELL(0x70);
 }
 
+/** Lose the cheats while every register has a value with 64 bits. They have to be the same after the cheats are back. */
+static void check_registers (void) {
+    static uint64_t loaded[REGISTERS + 2], seen[REGISTERS + 2];
+    for (uint32_t i = 0; i < REGISTERS + 2; i++) {
+        loaded[i] = ((uint64_t)(0x5A000100 + i) << 32) | ((i & 1 ? 0x80000000 : 0) + 0x01010101 * i);
+    }
+    swap_registers(loaded, seen);
+    for (int i = 0; i < REGISTERS; i++) {
+        pages[3][0] |= (uint32_t)(seen[i] != loaded[i]) << i;
+    }
+    pages[3][1] |= (seen[REGISTERS] != loaded[REGISTERS]) | ((seen[REGISTERS + 1] != loaded[REGISTERS + 1]) << 1);
+    pages[3][2] = IO(0x807C5C00);   // The mark of the cheats
+}
+
 void game_main (void) {
     pages[2][2] = CELL(0x70);       // Before anything of the game writes there
     CELL(0x70) = 0;
@@ -128,6 +146,7 @@ void game_main (void) {
 
     for (uint32_t round = 1;; round++) {
         look(round & 1);
+        check_registers();
         pages[2][5] = other_exceptions;
         if (round < 3) {
             continue;
