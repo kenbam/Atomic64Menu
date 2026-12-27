@@ -13,6 +13,43 @@ static void expect (mini_t *ini, const char *group, const char *id, const char *
     }
 }
 
+/** Many values, some of them twice: the first one counts, in the order of the file, as if they were set one by one. */
+static void test_many_values (void) {
+    static const char *const groups[] = { "", "[a]\n", "[b]\n", "[a]\n" };
+    for (int round = 0; round < 50; round++) {
+        mini_t *expected = mini_create("many.ini");
+        FILE *file = fopen("many.ini", "w");
+        for (int g = 0; g < 4; g++) {
+            fputs(groups[g], file);
+            const char *group = g == 0 ? NULL : g == 2 ? "b" : "a";
+            for (int i = rand() % 100; i > 0; i--) {
+                char id[16], value[16];
+                snprintf(id, sizeof(id), "codes_%d", rand() % 80);
+                snprintf(value, sizeof(value), "%d", rand() % 1000);
+                fprintf(file, "%s=%s\n", id, value);
+                if (mini_value_exists(expected, group, id) != MINI_OK) {
+                    mini_set_string(expected, group, id, value);
+                }
+            }
+        }
+        fclose(file);
+        mini_t *ini = ini_load("many.ini");
+        CHECK(ini);
+        mini_group_t *a = ini->head, *b = expected->head;
+        for (; a && b; a = a->next, b = b->next) {
+            CHECK(!a->id == !b->id && (!a->id || strcmp(a->id, b->id) == 0));
+            mini_value_t *x = a->head, *y = b->head;
+            for (; x && y; x = x->next, y = y->next) {
+                CHECK(strcmp(x->id, y->id) == 0 && strcmp(x->val, y->val) == 0 && (x->next || x == a->tail) && (!x->next || x->next->prev == x));
+            }
+            CHECK(!x && !y);
+        }
+        CHECK(!a && !b);
+        mini_free(ini);
+        mini_free(expected);
+    }
+}
+
 int main (void) {
     CHECK(ini_load("missing.ini") == NULL);
 
@@ -67,5 +104,6 @@ int main (void) {
     mini_set_string(ini, NULL, "cheats_enabled", "1");
     CHECK(ini_save(ini) && !config_names_is_missing("games/new.ini"));
     mini_free(ini);
+    test_many_values();
     return 0;
 }
