@@ -17,7 +17,7 @@ REPOSITORY = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(REPOSITORY, 'tools', 'setup'))
 from project import HOME_PAGE     # noqa: E402
 
-RELEASE = 'emulators-1'
+RELEASE = 'v1.0.0'
 LIST = os.path.join(REPOSITORY, 'tools', 'setup', 'emulators.json')
 CREDITS = 'menu/emulators/credits.txt'
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
@@ -28,7 +28,7 @@ INTRO = f"""Emulators for the N64 menu
 These programs run games of other consoles on the N64. Other people wrote them. They are built from the source at the
 commits below, and what was changed is in the source. No games are in here.
 
-Without the setup tool: copy the folder "menu" to the card.
+To add them to a card by hand: copy the four programs to the folder menu/emulators on it.
 
 Source:  {HOME_PAGE}/releases/download/{RELEASE}/emulators-source.zip
 Guide:   {HOME_PAGE}/blob/main/docs/18_emulators.md
@@ -124,6 +124,8 @@ def credits_page(chosen, sources, built):
     for source in chosen.values():
         lines = [source['title'] + (f' for {source["systems"]}' if 'systems' in source else ''), f'By {source["author"]}',
                  f'{source["url"]}, commit {source["commit"]} of {source["date"]}', f'License: {source["license"]}']
+        if 'based on' in source:
+            lines.insert(3, 'Based on ' + ' and '.join(source['based on']))
         if 'file' in source:
             lines.insert(1, f'File: {source["file"]}, SHA-256 {sha256(built[source["file"]])}')
         parts.append('\n'.join(lines) + '\n')

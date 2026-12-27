@@ -75,14 +75,18 @@ makes everything in `docs/images` again, or only the scripts you name.
 
 `tools/setup/project.py` has the name and the address of the project. The Makefile, the menu and the tools take them from there.
 
-The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip`, `boxes.pack` and `boxes-large.pack` have a release of their own, with a tag such as `box-art-1`. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get a new release with the next tag, so that an older setup tool still finds the files it knows. Create it with `gh release create --latest=false`, because the guide links to the latest release for the menu.
-
-The emulators are a release of their own too, with a tag such as `emulators-1`:
+## A release
+The menu has its release here. Everything with scans is in [n64-menu-extras](https://github.com/kenbam/n64-menu-extras), so neither Git nor the build nor the tests need it. First the emulators, then all downloads:
 
     python tools/emulators/get.py SOURCES
     N64_INST=TOOLCHAIN tools/emulator/jail.sh bash tools/emulators/build.sh SOURCES BUILT
-    python tools/emulators/make_zip.py SOURCES BUILT OUT
+    python tools/emulators/make_zip.py SOURCES BUILT ZIPS
+    python tools/setup/make_zip.py OUT --menu output/sc64menu.n64 --emulators ZIPS --art ART --manuals MANUALS
 
-`tools/emulators/sources.json` has the commits. Those of our own forks have to be on GitHub, and `python tools/emulators/check_forks.py` says if a fork has something newer. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The second step writes down in `built-from.txt` what it built from, and the last one refuses an emulator that does not fit the commits or the sources. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of our older versions there, so that the setup tool replaces those and never one from the user. Put both zips in the release, because the GPL wants the source next to the program.
+- `OUT/menu` goes into the release here, with the tag that is `RELEASE` in `tools/emulators/make_zip.py`. `OUT/extras` goes into the release in the other project.
+- `OUT/box-art` is for the setup tool, a second release in the other project with a tag such as `box-art-1`. Create it with `gh release create --latest=false`, because the links go to the latest release. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get the next tag, so that an older setup tool still finds the files it knows.
+- Commit `box-art.json` and `emulators.json` before you set the tag.
+
+`tools/emulators/sources.json` has the commits. Those of our own forks have to be on GitHub, and `python tools/emulators/check_forks.py` says if a fork has something newer. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The second step writes down in `built-from.txt` what it built from, and the last one refuses an emulator that does not fit the commits or the sources. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of our older versions there, so that the setup tool replaces those and never one from the user. `emulators-source.zip` belongs in each release, because the GPL wants the source next to the program.
 
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).

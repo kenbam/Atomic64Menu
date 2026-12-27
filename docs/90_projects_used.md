@@ -74,10 +74,10 @@ The descriptions and trivia were written for this menu with the help of AI. Fact
 
 - [libretro-database](https://github.com/libretro/libretro-database), CC BY-SA 4.0: release dates.
 - [libretro-dats](https://github.com/robloach/libretro-dats) 2026.11.14, no license: names and codes of the releases, as [No-Intro](https://no-intro.org) lists them. They are in `tools/setup/releases.json` and `tests/host/official_releases.txt`.
-- [Internet Archive](https://archive.org/details/Nintendo64Manuals_201812): names, sizes and checksums of 205 scanned manuals in `tools/setup/manuals.json`. The scans are not in any download of this project.
+- [Internet Archive](https://archive.org/details/Nintendo64Manuals_201812): names, sizes and checksums of 205 scanned manuals in `tools/setup/manuals.json`. The manuals made from them are in [n64-menu-extras](https://github.com/kenbam/n64-menu-extras).
 
 ### Box art
-The boxes belong to the publishers of the games. The pictures are in a download of their own, and `SOURCES.csv` in it says for each one where it is from.
+The boxes belong to the publishers of the games. The pictures are in a project of their own, [n64-menu-extras](https://github.com/kenbam/n64-menu-extras), and `picture sources.csv` there says for each one where it is from.
 
 - [n64-flashcart-menu-metadata](https://github.com/n64-tools/n64-flashcart-menu-metadata) v0.1.0, Unlicense.
 - [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64) for the Nintendo 64 and the 64DD, no license.
@@ -85,7 +85,7 @@ The boxes belong to the publishers of the games. The pictures are in a download 
 
 ## In the download with emulators
 
-They are in a download of their own, `emulators.zip`, that the setup tool offers. The menu starts them and has no code of them. `tools/emulators` gets the source at these commits and builds it, and `emulators-source.zip` next to the download has all of it. `credits.txt` in the download has the licenses.
+They are in `menu/emulators` of the download. The menu starts them and has no code of them. `tools/emulators` gets the source at these commits and builds it, and `emulators-source.zip` next to the download has all of it. `credits.txt` in the same folder has the licenses.
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |

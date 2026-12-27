@@ -524,7 +524,7 @@ def test_downloads(test):
         for folder, picture in (('N/K/T/P', red), ('rom/00000000000000D5', blue), ('homebrew/DEMO', blue)):
             target.writestr(f'metadata/{folder}/boxart_front.png', picture)
     files = {pictures.PICTURES: packed.getvalue(), pictures.BOXES: b'BXP1' * 1000}
-    pictures.HERE, pictures.HOME_PAGE = downloads, pathlib.Path(server).as_uri()
+    pictures.HERE, pictures.EXTRAS_PAGE = downloads, pathlib.Path(server).as_uri()
     pictures.DOWNLOADS = {'release': '1', 'files': {name: [len(data), hashlib.sha256(data).hexdigest()] for name, data in files.items()}}
 
     def check(text, *missing):

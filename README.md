@@ -53,7 +53,7 @@ The page of a game says why to play it, who made it, and how long you have playe
 
 <p align="center"><img src="docs/images/game.webp" width="640" alt="The page of GoldenEye 007, with a description, players, year, playtime and box art."></p>
 
-Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides if you want them, 170 MB for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
+Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides, for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
 
 | Box and cartridge | The start of a game |
 | --- | --- |
@@ -63,7 +63,7 @@ Press `Z` to pick up the box or the cartridge and turn it with the stick. When y
 
 <p align="center"><img src="docs/images/disk-start.webp" width="640" alt="A Mario Artist disk goes into a 64DD under an N64."></p>
 
-**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The setup tool gets all but the one for Game Boy, which you add yourself. [Which ones](docs/18_emulators.md)
+**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The download has all but the one for Game Boy, which you add yourself. [Which ones](docs/18_emulators.md)
 
 ## Change it
 
@@ -91,7 +91,7 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 | --- | --- |
 | <img src="docs/images/players.webp" alt="Who's playing? Four squares in different colors, each with the name of a player."> | <img src="docs/images/players-poster.webp" alt="The same question in Poster, with the names in large letters."> |
 
-**Manuals** open with `L` on the page of a game, while the music goes on. The setup tool makes them from scans you have, or from a public set. [About manuals](docs/21_game_manuals.md)
+**Manuals** open with `L` on the page of a game, while the music goes on. You can [download 192 of them](docs/21_game_manuals.md#get-the-manuals), or make them from scans you have. [About manuals](docs/21_game_manuals.md)
 
 | The manual of a game | Turning pages and zooming in |
 | --- | --- |
@@ -187,7 +187,7 @@ Leave it alone and a **screensaver** starts. There are five. Attract Mode shows 
 - [Your own font](docs/81_faq.md#the-menu-says-that-my-font-cant-be-used), if you make one
 
 **Look after the card**
-- [A setup tool](docs/10_getting_started_sd.md) for Windows, macOS and Linux that never changes your games, saves or settings
+- [A setup tool](docs/10_getting_started_sd.md#the-setup-tool) for Windows, macOS and Linux that never changes your games, saves or settings
 - [An update](docs/80_update_the_menu.md) replaces one file
 - Open ZIP files and take files out of them, look at pictures and texts, and show [hidden files](docs/32_menu_settings.md#games-and-files)
 - [A safe start](docs/11_menu_controls.md#safe-start) with `Z`, if a picture or a song stops the menu
@@ -216,14 +216,15 @@ The numbers are frames a second, and in brackets how many frames came late, out 
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
-1. Copy your games to the card, in any folders you like except `menu`.
-2. *There is no release yet. Until then, [build the menu yourself](docs/99_developer_guide.md).* Download `n64-menu.zip` from the [latest release](../../releases/latest) and unpack it on your computer.
-3. With the card in the computer, open a terminal in the unpacked folder and run `python setup_card.py D:`, with the letter of your card. It needs [Python](https://www.python.org/downloads/) and nothing else. It copies the menu, the texts and some playlists, gets the box art if you want it, and prepares Discover.
-4. Put the card in the SummerCart64 and turn on the N64.
+1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 600 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
+2. Copy everything in it to the top of your SD card.
+3. Copy your games to the card, in any folders you like except `menu`. Put the card in the SummerCart64 and turn on the N64.
 
-[Setting up a card](docs/10_getting_started_sd.md) has every step, macOS and Linux, and a way without Python.
+**Do you have a menu on the card already?** Then copy only `sc64menu.n64`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
 
-The menu comes without games and without the startup programs of the 64DD. Emulators are a download of their own.
+192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. Discover, the search over the whole card and the example playlists come with the next version, or now with an [optional tool](docs/10_getting_started_sd.md#the-setup-tool). [Setting up a card](docs/10_getting_started_sd.md) has more help.
+
+The menu comes without games and without the startup programs of the 64DD. The box art and the manuals are in [their own project](https://github.com/kenbam/n64-menu-extras).
 
 ## What to know before
 
