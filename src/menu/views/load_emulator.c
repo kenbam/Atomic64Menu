@@ -147,7 +147,7 @@ static void draw (menu_t *menu, surface_t *d) {
             format_emulator_name(emu_type), can_start ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT,
             player ? "Playing as " : "", player ? player : "", player ? "\n\n" : "", played,
             favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : "",
-            STL_GRAY, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or turn it off." : ""
+            STL_DEFAULT, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or switch off." : ""
         );
         if (boxart) {
             ui_components_boxart_draw(boxart);
