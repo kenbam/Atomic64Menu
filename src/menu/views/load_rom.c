@@ -1634,7 +1634,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(game_model_create(menu, true), art_area);
+        game_viewer_open(menu, game_model_create(menu, true), art_area);
         game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu));
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);

@@ -566,6 +566,20 @@ def test_downloads(test):
     check(test.run('--pictures', 'yes', '--boxes', 'yes'))
     assert read(test.path('menu/boxes.pack')) == files[pictures.BOXES]
 
+
+    # The scans to read come with a release that has them, and only beside the other pack.
+    files[pictures.LARGE_BOXES] = b'BXL1' * 2000
+    pictures.DOWNLOADS['files'][pictures.LARGE_BOXES] = [8000, hashlib.sha256(files[pictures.LARGE_BOXES]).hexdigest()]
+    write(f'{server}/releases/download/1/{pictures.LARGE_BOXES}', files[pictures.LARGE_BOXES])
+    large = test.path('menu/boxes-large.pack')
+    assert 'No scans of the boxes to read them. --box-scans yes gets them.' in test.run('--pictures', 'yes') and not os.path.exists(large)
+    os.rename(test.path('menu/boxes.pack'), test.path('menu/boxes.old'))
+    test.run('--boxes', 'no', '--box-scans', 'yes')
+    assert not os.path.exists(large)
+    os.rename(test.path('menu/boxes.old'), test.path('menu/boxes.pack'))
+    test.run('--box-scans', 'yes')
+    assert read(large) == files[pictures.LARGE_BOXES] and read(test.path('menu/boxes.pack')) == files[pictures.BOXES]
+
     source = pictures.ZipPictures(f'{downloads}/download/{pictures.PICTURES}')
     fronts = {'N/K/T/E': 'E', 'N/K/T/P': 'P', 'N/T/R/J': 'J', 'N/G/R/E': 'G'}
     source.find = lambda folder: {'boxart_front': fronts[folder]} if folder in fronts else {}

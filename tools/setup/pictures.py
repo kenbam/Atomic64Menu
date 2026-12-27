@@ -1,4 +1,4 @@
-"""Box art from a folder or a zip of the user, or from the release of the menu. box-art.json has the size and SHA-256 of its two files."""
+"""Box art from a folder or a zip of the user, or from the release of the menu. box-art.json has the size and SHA-256 of its files."""
 import json
 import os
 import re
@@ -20,7 +20,7 @@ MAX_SOURCE_BYTES = 32 * 1024 * 1024
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, 'box-art.json'), encoding='utf-8') as source:
     DOWNLOADS = json.load(source)
-PICTURES, BOXES = 'n64-box-art.zip', 'boxes.pack'
+PICTURES, BOXES, LARGE_BOXES = 'n64-box-art.zip', 'boxes.pack', 'boxes-large.pack'
 
 
 class PicturesError(Exception):

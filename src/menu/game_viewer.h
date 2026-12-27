@@ -13,7 +13,7 @@
 #define GAME_VIEWER_CAMERA_DOWN (0.13f)
 
 /** @brief Pick the game up from where its image is on the page. The viewer frees the model, which can be NULL. */
-void game_viewer_open (game_model_t *model, component_rect_t from);
+void game_viewer_open (menu_t *menu, game_model_t *model, component_rect_t from);
 void game_viewer_close (void);
 
 /** @brief Each time the back of the box comes into view, one of these is shown below it. The text has to stay, see facts_pick(). */
@@ -22,6 +22,9 @@ bool game_viewer_is_open (void);
 
 /** @brief Handle the controller and draw a frame. `message` is what the start waits for, or NULL. Returns true when the game is to start. */
 bool game_viewer_display (menu_t *menu, surface_t *display, const char *message);
+
+/** @brief Load what is needed next. Call it between frames. */
+void game_viewer_poll (void);
 
 /** @brief Take the model to go on with it in another scene. The viewer closes. Returns NULL if it isn't open. */
 game_model_t *game_viewer_take_model (game_model_kind_t *kind, pose_t *pose);

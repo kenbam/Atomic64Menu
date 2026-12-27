@@ -260,7 +260,8 @@ def pad(data, size):
     return data + bytes(-len(data) % size)
 
 
-def write_manual(path, sheets):
+def pack_manual(sheets):
+    """sheets: for each one up to three pictures, as size and data"""
     offset = len(pad(bytes(HEADER.size + len(sheets) * 3 * PICTURE.size), SECTOR))
     table, pictures = b'', []
     for sheet in sheets:
@@ -272,11 +273,14 @@ def write_manual(path, sheets):
     checksum = 0x811C9DC5
     for word, in struct.iter_unpack('>I', table):
         checksum = (checksum ^ word) * 0x01000193 & 0xFFFFFFFF
+    return b''.join([pad(HEADER.pack(MAGIC, VERSION, len(sheets), len(table), checksum) + table, SECTOR)] + pictures)
+
+
+def write_manual(path, sheets):
+    data = pack_manual(sheets)
     with replacing(path) as f:
-        f.write(pad(HEADER.pack(MAGIC, VERSION, len(sheets), len(table), checksum) + table, SECTOR))
-        for data in pictures:
-            f.write(data)
-    return offset
+        f.write(data)
+    return len(data)
 
 
 def make_manual(magick, pool, sources, path, single):

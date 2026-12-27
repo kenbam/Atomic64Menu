@@ -82,7 +82,10 @@ SRCS = \
 	menu/disk_match.c \
 	menu/disk_pairs.c \
 	menu/discover_shelves.c \
+	menu/block_image.c \
 	menu/box_pack.c \
+	menu/box_scans.c \
+	menu/close_view.c \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \
@@ -352,10 +355,13 @@ MEMORY_LIMIT = 1610000
 SMALL_SRCS = \
 	libs/mini.c/src/mini.c \
 	menu/bookkeeping.c \
+	menu/box_scans.c \
 	menu/browser_search.c \
 	menu/cheat_list.c \
+	menu/close_view.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
+	menu/game_viewer.c \
 	menu/library_index.c \
 	menu/pak_image.c \
 	menu/players.c \

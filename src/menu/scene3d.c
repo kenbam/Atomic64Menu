@@ -16,6 +16,7 @@
 #define SMALL_AREA      (3000.0f)   // Twice the pixels of the first triangle
 #define TILE_WIDTH      (40)        // As much of an image as fits in the texture memory
 #define TILE_HEIGHT     (44)
+#define AREA_MIN        (1.0f)      // Also of the empty triangles where a surface ends in a point or is seen from the edge
 #define MIRROR_LIGHT    (0.30f)
 #define MIRROR_DEPTH    (0.42f)     // The reflection is gone this far below the floor
 
@@ -23,8 +24,10 @@ typedef struct {
     float x, y;
     float shade[4];
     float s, t, inv_w;
-    bool hidden;        // Below the screen, or where the reflection has ended
+    uint8_t outside;    // On which sides of the screen. Below it is also where the reflection has ended.
 } vertex_t;
+
+enum { OUT_LEFT = 1, OUT_RIGHT = 2, OUT_ABOVE = 4, OUT_BELOW = 8 };
 
 static const rdpq_trifmt_t format_plain = { .pos_offset = 0, .shade_offset = 2, .tex_offset = -1, .z_offset = -1 };
 static const rdpq_trifmt_t format_image = { .pos_offset = 0, .shade_offset = 2, .tex_offset = 6, .z_offset = -1 };
@@ -37,7 +40,7 @@ static material_t material;
 static float camera_sin = 0.0f;
 static float camera_cos = 1.0f;
 static float center_x = 320.0f, center_y = 240.0f;
-static float screen_height = 480.0f;
+static float screen_width = 640.0f, screen_height = 480.0f;
 static bool mirrored = false;
 static float mirror_y;
 
@@ -69,16 +72,17 @@ static vec3_t to_camera (vec3_t p) {
 }
 
 static void place (vertex_t *v, vec3_t world) {
-    v->hidden = false;
+    bool is_below = false;
     if (mirrored) {
-        v->hidden = world.y - mirror_y > MIRROR_DEPTH;
+        is_below = world.y - mirror_y > MIRROR_DEPTH;
         world.y = (2.0f * mirror_y) - world.y;
     }
     vec3_t p = to_camera(world);
     v->inv_w = 1.0f / (CAMERA_DISTANCE - p.z);
     v->x = center_x + (p.x * FOCAL_LENGTH * v->inv_w);
     v->y = center_y - (p.y * FOCAL_LENGTH * v->inv_w);
-    v->hidden = v->hidden || v->y > screen_height;
+    v->outside = (v->x < 0.0f ? OUT_LEFT : v->x > screen_width ? OUT_RIGHT : 0) |
+        (is_below || v->y > screen_height ? OUT_BELOW : v->y < 0.0f ? OUT_ABOVE : 0);
 }
 
 /** Twice the pixels of a triangle, negative when it is seen from behind. */
@@ -88,7 +92,7 @@ static float get_area (const vertex_t *a, const vertex_t *b, const vertex_t *c) 
 }
 
 static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c) {
-    return get_area(a, b, c) > 0.0f;
+    return get_area(a, b, c) > AREA_MIN;
 }
 
 /** Light from one lamp at the top left, with a highlight that moves over the surface. */
@@ -122,11 +126,23 @@ pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float 
     return pose;
 }
 
+void scene3d_face (pose_t *pose, vec3_t right, vec3_t down, vec3_t normal) {
+    *pose = (pose_t) {
+        .rotation = { { right.x, right.y, right.z }, { -down.x, -down.y, -down.z }, { normal.x, normal.y, normal.z } },
+        .position = pose->position, .scale = pose->scale,
+    };
+}
+
+float scene3d_get_scale (float pixels) {
+    return pixels * CAMERA_DISTANCE / FOCAL_LENGTH;
+}
+
 void scene3d_set_camera (float down, float screen_x, float screen_y) {
     camera_sin = sinf(down);
     camera_cos = cosf(down);
     center_x = screen_x;
     center_y = screen_y;
+    screen_width = display_get_width();
     screen_height = display_get_height();
 }
 
@@ -217,7 +233,7 @@ typedef struct {
 
 /** Many points are on the far side, so the light is computed when a point is needed. */
 static void draw_grid_triangle (const pose_t *pose, grid_point_t *a, grid_point_t *b, grid_point_t *c) {
-    if (!is_visible(&a->v, &b->v, &c->v) || (a->v.hidden && b->v.hidden && c->v.hidden)) {
+    if (!is_visible(&a->v, &b->v, &c->v) || (a->v.outside & b->v.outside & c->v.outside)) {
         return;
     }
     grid_point_t *points[3] = { a, b, c };
@@ -301,22 +317,23 @@ void scene3d_fan (const pose_t *pose, const surface_point_t *points, int count, 
 void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_t normal, color_t color) {
     vertex_t v[POINTS_MAX];
     vec3_t world[POINTS_MAX];
-    bool hidden = true, small = false;
+    uint8_t outside = 0xFF;
+    bool small = false;
     assert(count <= POINTS_MAX);
     for (int i = 0; i < count; i++) {
         world[i] = to_world(pose, points[i]);
         place(&v[i], world[i]);
-        hidden = hidden && v[i].hidden;
+        outside &= v[i].outside;
         if (i == 2) {
             float area = get_area(&v[0], &v[1], &v[2]);
-            if (area <= 0.0f) {
+            if (area <= AREA_MIN) {
                 return;
             }
             // The light is about the same everywhere on a small one.
             small = area < SMALL_AREA;
         }
     }
-    if (hidden) {
+    if (outside) {
         return;
     }
     bool lit = dot(normal, normal) > 0.0f;
@@ -329,7 +346,9 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
         set_shade(&v[i], color, diffuse, shine);
     }
     for (int i = 1; i < count - 1; i++) {
-        rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
+        if (is_visible(&v[0], &v[i], &v[i + 1])) {
+            rdpq_triangle(&format_plain, (float *)&v[0], (float *)&v[i], (float *)&v[i + 1]);
+        }
     }
 }
 
@@ -401,7 +420,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
         uint8_t level = fminf(255.0f, light_here * 255.0f);
         rdpq_set_prim_color(RGBA32(level, level, level, 255));
         for (int column = 0; column < columns; column++) {
-            if (above[column].hidden && above[column + 1].hidden && now[column].hidden && now[column + 1].hidden) {
+            if (above[column].outside & above[column + 1].outside & now[column].outside & now[column + 1].outside) {
                 continue;
             }
             int left = now[column].s, top = above[0].t;
@@ -411,8 +430,13 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
             } else {
                 rdpq_tex_upload_sub(TILE0, image, NULL, left, top, right, bottom);
             }
-            rdpq_triangle(&format_image, (float *)&above[column], (float *)&above[column + 1], (float *)&now[column]);
-            rdpq_triangle(&format_image, (float *)&now[column], (float *)&above[column + 1], (float *)&now[column + 1]);
+            vertex_t *a = &above[column], *b = &above[column + 1], *c = &now[column], *d = &now[column + 1];
+            if (is_visible(a, c, b)) {
+                rdpq_triangle(&format_image, (float *)a, (float *)b, (float *)c);
+            }
+            if (is_visible(b, c, d)) {
+                rdpq_triangle(&format_image, (float *)c, (float *)b, (float *)d);
+            }
         }
     }
 }
