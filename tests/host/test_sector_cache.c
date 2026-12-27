@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <sanitizer/asan_interface.h>
+
 #include <fatfs/diskio.h>
 
 #define CARD_SECTORS 1003   // The last cache line reaches past the end
@@ -19,7 +21,19 @@ static bool fail_writes = false;
 static int fail_until_wait = 0;     // Every read fails until the cache has waited this often
 
 #define WITHIN(p, a) ((const uint8_t *)(p) >= (a) && (const uint8_t *)(p) < (a) + sizeof(a))
-#define PhysicalAddr(p) ((WITHIN(p, cartridge) || WITHIN(p, other_memory)) ? 0x10000000u : 0u)
+#define PhysicalAddr(p) (WITHIN(p, cartridge) ? 0x10000000u : WITHIN(p, other_memory) ? 0x12000000u + (uint32_t)((const uint8_t *)(p) - other_memory) : 0u)
+
+// The SC64 writes this one to the card itself. The CPU can't read it, so it is poisoned until then.
+#define MOCK_LIBCART_H
+static int cart_card_wr_cart (uint32_t address, uint32_t sector, uint32_t count) {
+    ASAN_UNPOISON_MEMORY_REGION(other_memory, sizeof(other_memory));
+    if (sector + count > CARD_SECTORS) {
+        return -1;
+    }
+    memcpy(card[sector], other_memory + (address - 0x12000000u), (fail_writes ? count / 2 : count) * SECTOR);
+    ASAN_POISON_MEMORY_REGION(other_memory, sizeof(other_memory));
+    return fail_writes ? -1 : 0;
+}
 
 #define FLASHCART_UTILS_H__
 #define BACKGROUND_LOAD_H__
@@ -204,7 +218,14 @@ int main (void) {
                 buffer[j] = rand();
             }
             fail_writes = rand() % 10 == 0;
-            __wrap_disk_write(0, buffer, sector, count);
+            if (count <= 16 && rand() % 4 == 0) {
+                memcpy(other_memory, buffer, count * SECTOR);
+                ASAN_POISON_MEMORY_REGION(other_memory, sizeof(other_memory));
+                __wrap_disk_write(0, other_memory, sector, count);
+                ASAN_UNPOISON_MEMORY_REGION(other_memory, sizeof(other_memory));
+            } else {
+                __wrap_disk_write(0, buffer, sector, count);
+            }
             continue;
         }
 

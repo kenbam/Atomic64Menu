@@ -80,6 +80,9 @@ run_fatfs() {
         -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
     "$out/test_background"
     echo "ok test_background"
+    compile_with_format test_write_from_cart
+    "$out/test_write_from_cart"
+    echo "ok test_write_from_cart"
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"

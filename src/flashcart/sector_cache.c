@@ -457,8 +457,9 @@ static DRESULT write_through (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
         if (!line->valid || line->drive != drive || line->first >= sector + count || sector >= line->first + LINE_SECTORS) {
             continue;
         }
-        if (result != RES_OK) {
-            line->valid = false;    // Some of the sectors may have been written
+        // After an error, some of the sectors may have been written. The CPU can't copy from the cartridge.
+        if (result != RES_OK || PhysicalAddr(buffer) >= 0x00800000) {
+            line->valid = false;
             continue;
         }
         LBA_t start = (sector > line->first) ? sector : line->first;
