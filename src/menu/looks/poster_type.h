@@ -28,8 +28,12 @@ typedef struct {
  */
 const poster_block_t *poster_lay_out (const char *name, float width, float height, float size_max);
 
-/** @brief Draw it from the upper left corner. It is turned around another point. */
-void poster_block (const poster_block_t *block, float x, float y, float around_x, float around_y, float scale, float angle, color_t color);
+/**
+ * @brief Draw it from the upper left corner. It is turned around another point.
+ *
+ * @param rough_from This line and those below it have jagged edges, which takes the RDP less than half the time. POSTER_LINES for none.
+ */
+void poster_block (const poster_block_t *block, float x, float y, float around_x, float around_y, float scale, float angle, color_t color, int rough_from);
 
 /** @brief One line in capitals of letters that there are, the others are left out. */
 void poster_line (const char *text, float x, float y, float around_x, float around_y, float size, float angle, color_t color);

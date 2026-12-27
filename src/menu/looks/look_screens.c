@@ -22,7 +22,7 @@
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
 #define ROWS_NEW        (2)         // In a frame after a jump
-#define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
+#define PAGE_KEEP_FRAMES (3)        // The same on a page, which needs the memory
 #define ROW_GAP_MARGIN  (4)
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
@@ -381,8 +381,13 @@ int look_rows_memory (void) {
 void look_rows_poll (bool is_page) {
     frames_without_list++;
     if (row_pictures[0].picture.buffer && frames_without_list >= (is_page ? PAGE_KEEP_FRAMES : ROW_KEEP_FRAMES)) {
-        rspq_wait();
-        look_rows_free();
+        // Waiting for the RDP would take the time of a whole frame.
+        for (int i = 0; i < ROW_PICTURES; i++) {
+            if (row_pictures[i].picture.buffer) {
+                canvas_call_deferred(free_uncached, row_pictures[i].picture.buffer);
+            }
+            row_pictures[i] = (row_picture_t) { 0 };
+        }
     }
 }
 
