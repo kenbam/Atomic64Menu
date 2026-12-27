@@ -13,6 +13,7 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
+#include "../actions.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../folder_list.h"
@@ -2789,9 +2790,16 @@ static void process (menu_t *menu) {
     }
 }
 
-/** Look into one file per frame, the selected one first, then those on the screen. */
+/** Look into one file per frame, the selected one first, then those on the screen. Opening one takes too long while the list moves. */
 static void find_old_songs (menu_t *menu) {
     static const char *extensions[] = { "wav64", NULL };
+    static uint32_t pressed_at = 0;
+    if (actions_any(menu)) {
+        pressed_at = ui_clock_ticks();
+    }
+    if (ui_clock_ticks() - pressed_at < 20) {
+        return;
+    }
     int selected = menu->browser.selected;
     for (int i = 0; i <= 2 * LIST_ENTRIES; i++) {
         int index = selected + ((i & 1) ? (i + 1) / 2 : -i / 2);
