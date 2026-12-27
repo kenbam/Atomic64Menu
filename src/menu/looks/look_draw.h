@@ -15,6 +15,9 @@ extern const look_t *look_active;
 /** @brief Seconds since the last frame. */
 extern float look_dt;
 
+/** @brief Seconds since another tab opened, 0 in its first frame. */
+extern float look_tab_for;
+
 typedef struct { float value, speed; bool started; } spring_t;
 
 /** @brief Move towards the target. The first time it is there at once. Stops when it is close. */

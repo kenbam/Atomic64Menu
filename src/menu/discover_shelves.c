@@ -90,22 +90,48 @@ played_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_
     return played;
 }
 
+static bool is_later (const played_t *a, const played_t *b) {
+    return a->last_played > b->last_played;
+}
+
+static bool is_loved_more (const played_t *a, const played_t *b) {
+    return a->favorite != b->favorite ? a->favorite : a->seconds > b->seconds;
+}
+
+/** Keeps the first `max` games in this order that are still on the card. Needs room for one more. Returns their new number. */
+static int insert_played (const played_t *played, int game, int *games, int count, int max, bool (*is_before) (const played_t *, const played_t *)) {
+    int at = count;
+    while (at > 0 && is_before(&played[game], &played[games[at - 1]])) {
+        at--;
+    }
+    if (at >= max || get_played_version(played, game) < 0) {
+        return count;
+    }
+    memmove(&games[at + 1], &games[at], (count - at) * sizeof(games[0]));
+    games[at] = game;
+    return count < max ? count + 1 : max;
+}
+
 shelf_t discover_continue (const played_t *played) {
-    shelf_t shelf = {0};
-    while (shelf.count < CONTINUE_GAMES) {
-        int next = -1;
-        for (int i = 0; i < library_index_count(); i++) {
-            // The last game always counts, the others only if they were more than a try.
-            if (played[i].last_played > 0 && (played[i].seconds >= DISCOVER_PLAYED_SECONDS || shelf.count == 0)
-                && (next < 0 || played[i].last_played > played[next].last_played) && !shelf_contains(&shelf, i)
-                && get_played_version(played, i) >= 0) {
-                next = i;
+    int last[2], games[CONTINUE_GAMES + 1];
+    int last_count = 0, count = 0;
+    for (int i = 0, end = library_index_count(); i < end; i++) {
+        if (played[i].last_played > 0) {
+            last_count = insert_played(played, i, last, last_count, 1, is_later);
+            if (played[i].seconds >= DISCOVER_PLAYED_SECONDS) {
+                count = insert_played(played, i, games, count, CONTINUE_GAMES, is_later);
             }
         }
-        if (next < 0) {
-            break;
+    }
+    // The last game always counts, the others only if they were more than a try.
+    shelf_t shelf = {0};
+    if (last_count > 0) {
+        shelf_add(&shelf, get_played_version(played, last[0]));
+    }
+    for (int i = 0; i < count && shelf.count < CONTINUE_GAMES; i++) {
+        if (games[i] != last[0]) {
+            shelf_add(&shelf, get_played_version(played, games[i]));
         }
-        shelf_add(&shelf, get_played_version(played, next));
     }
     return shelf;
 }
@@ -204,23 +230,19 @@ shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count) 
 }
 
 shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip) {
+    int games[SHELF_GAMES_MAX + 1];
+    int count = 0;
+    for (int i = 0, end = library_index_count(); i < end; i++) {
+        const played_t *game = &played[i];
+        // The clock may not be set, then nothing is long ago.
+        if ((game->favorite || game->seconds >= MUCH_PLAYED_SECONDS) && now > game->last_played + FORGOTTEN_AFTER_SECONDS
+            && !shelf_contains(skip, i)) {
+            count = insert_played(played, i, games, count, SHELF_GAMES_MAX, is_loved_more);
+        }
+    }
     shelf_t shelf = {0};
-    while (shelf.count < SHELF_GAMES_MAX) {
-        int next = -1;
-        for (int i = 0; i < library_index_count(); i++) {
-            const played_t *game = &played[i];
-            // The clock may not be set, then nothing is long ago.
-            if ((game->favorite || game->seconds >= MUCH_PLAYED_SECONDS) && now > game->last_played + FORGOTTEN_AFTER_SECONDS
-                && (next < 0 || game->favorite > played[next].favorite
-                    || (game->favorite == played[next].favorite && game->seconds > played[next].seconds))
-                && !shelf_contains(&shelf, i) && !shelf_contains(skip, i) && get_played_version(played, i) >= 0) {
-                next = i;
-            }
-        }
-        if (next < 0) {
-            break;
-        }
-        shelf_add(&shelf, get_played_version(played, next));
+    for (int i = 0; i < count; i++) {
+        shelf_add(&shelf, get_played_version(played, games[i]));
     }
     return shelf;
 }

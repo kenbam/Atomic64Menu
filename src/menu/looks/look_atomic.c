@@ -4,7 +4,7 @@
  * @ingroup menu
  *
  * The shell is one picture with 256 shades. The trays of a page are drawn into a copy of it, which all has the same palette.
- * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in each frame.
+ * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in every second frame.
  */
 
 #include <malloc.h>
@@ -28,6 +28,8 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define CHUNK_WIDTH     (128)           // What fits in the texture memory at once
 #define CHUNK_LINES     (16)            // Of the picture. The screen has twice as many.
 #define MELT_RATE       (8.0f)          // Half of the way after 3.7 / 8 seconds, 90% after 6.7 / 8
+#define MELT_WAIT       (0.20f)         // Until the color follows. Each step draws the whole screen, and a new page needs the time.
+#define MELT_TAB_SECONDS (1.5f)         // The first color after another tab opened has arrived
 #define MELT_WAIT_MAX   (0.30f)         // Until the color follows, even if the page of the game is still being read
 #define RUN_WAIT        (0.50f)         // Faster steps than this are running through the games
 #define SHINE_WIDTH     (120.0f)
@@ -67,7 +69,7 @@ static struct {
     color_t color, to, wanted;
     look_hue_t at, speed;       // Of the color
     look_hue_t lead, lead_speed;
-    bool melts;
+    bool melts, is_between;
     float pace;                 // 1 is full speed
     uint32_t game;              // Hash of its name
     float game_for;             // Seconds since it is selected
@@ -407,12 +409,15 @@ static void follow (float *at, float *speed, float target) {
 /** A step to the color of the game. A new one in between only bends the way. */
 static void melt (void) {
     // It comes to rest while there is other work: each step draws the whole screen.
-    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : 0.0f);
+    bool rests = shell.game_for < (shell.runs ? RUN_WAIT : look_is_busy() ? MELT_WAIT_MAX : MELT_WAIT);
     if (!rests && !is_same(shell.wanted, shell.to)) {
         shell.to = shell.wanted;
         shell.melts = true;
     }
     shell.pace += ((rests ? 0.0f : 1.0f) - shell.pace) * fminf(1.0f, look_dt * 16.0f);
+    if (rests && look_tab_for < MELT_WAIT) {
+        shell.pace = 0.0f;      // Nobody sees that it stops at once while the whole page is new
+    }
     if (!shell.melts || (rests && shell.pace < 0.05f)) {
         return;
     }
@@ -427,7 +432,11 @@ static void melt (void) {
     follow(&shell.at.lightness, &shell.speed.lightness, shell.lead.lightness);
     follow(&shell.at.chroma, &shell.speed.chroma, shell.lead.chroma);
     follow(&shell.at.hue, &shell.speed.hue, shell.lead.hue);
-    shell.color = look_hue_to_color(shell.at);
+    // In the frames between, the canvas copies the last one, which takes half as long. A list that stands has the time without that.
+    shell.is_between = !shell.is_between && (drawn != LOOK_LIST || look_tab_for < MELT_TAB_SECONDS);
+    if (!shell.is_between) {
+        shell.color = look_hue_to_color(shell.at);
+    }
     float left = fabsf(to.lightness - shell.at.lightness) + fabsf(to.chroma - shell.at.chroma) + (fabsf(to.hue - shell.at.hue) * to.chroma);
     if (left < 0.006f) {
         shell.color = shell.to;
@@ -765,7 +774,7 @@ static void row (look_row_t *r) {
         draw_row_signs(r->is_folder, r->is_favorite, r->text_x, y);
     }
     r->text_x += r->is_folder ? 24 : 0;
-    r->hide_detail = r->is_folder;      // It only says "Folder".
+    r->hide_detail |= r->is_folder;     // It only says "Folder".
     if (r->bar > 0.0f) {
         float width = fmaxf(4.0f, r->bar * (r->text_right - r->text_x));
         look_rect(look_area(r->text_x, r->y + r->h - 3, width, 2), gold);
@@ -1085,7 +1094,7 @@ const look_t look_atomic = {
     .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .has_grid_letter = true, .close = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
-    .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .row_indent = 15, .row_base = 6,
+    .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .detail_rows = 2, .row_indent = 15, .row_base = 6,
     .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 267, 168, 155 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },

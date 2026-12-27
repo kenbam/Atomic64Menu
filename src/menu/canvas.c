@@ -78,7 +78,7 @@ static bool recording = false;
 static bool memory_is_short = false;    // The rest of the frame is drawn directly
 static int reserves = 0;                // Known to be free, each is enough for one command
 
-/** What the RSP gets when all of the frame is ready. While the RDP draws, everything else takes much longer. */
+/** What the RSP gets when all of the frame is ready, except for send_early(). While the RDP draws, everything else takes much longer. */
 static struct {
     rspq_block_t *block;
     void *raw;                          // To run after the block, or NULL
@@ -247,6 +247,12 @@ static void send (void) {
     rdpq_sync_pipe();
     rdpq_sync_tile();
     rdpq_sync_load();
+}
+
+/** Large and quickly recorded, so the RDP can draw it while the rest is recorded. */
+static void send_early (void) {
+    send();
+    rspq_flush();
 }
 
 /** For one more command in a block. The memory is often in smaller pieces, but looking for one large piece is faster. */
@@ -722,6 +728,10 @@ static void draw_whole (void) {
     area_t all = screen();
     int segment = 0;
     for (int i = 0; i < count; i++) {
+        if (i == background_count) {
+            draw_batch();
+            send_early();
+        }
         if (segment < segment_count && segments[segment].first == i) {
             draw_batch();
             end_recording();
@@ -915,10 +925,10 @@ void canvas_show (void) {
             allocate_background();      // Before the pictures of a look take the memory
         }
         damage_t recent;
-        // Drawing a fast background again takes no longer than a copy, which would also need the background as a picture.
-        bool has_last_frame = !background_is_fast && find_last_frame(&damage, &recent);
-        bool is_whole = background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
-        bool has_background = !is_whole && update_background();
+        bool has_last_frame = find_last_frame(&damage, &recent);
+        bool is_whole = !has_last_frame && background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
+        // A fast background is drawn again where the last frame differs. It has changed, or there would be no need for that frame.
+        bool has_background = !is_whole && !(has_last_frame && background_is_fast) && update_background();
         // The queue is short, and filling it directly means waiting for the RDP. The old blocks aren't used any more, like the buffer.
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
         while (content->block_count > 0) {
@@ -946,6 +956,7 @@ void canvas_show (void) {
         } else {
             if (has_last_frame) {
                 copy_last_frame(&damage, &recent);
+                send_early();
                 damage = recent;
             }
             draw_damage(&damage, has_background ? background_count : 0, count);

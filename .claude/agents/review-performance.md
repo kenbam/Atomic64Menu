@@ -37,16 +37,21 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Per-frame allocation and text layout.** Text that does not change is laid out once and kept. `canvas_line` keeps the last 48
   layouts and writes the commands for the RDP itself, 0.7 ms for a full list. libdragon took 8 ms. That works for the default font and
   textures that fit in the texture memory. The fonts of the looks, Japanese letters and `canvas_text` go through libdragon.
+- **The first frame of a page.** It lays out new texts, records everything and draws the whole screen, which is over 33 ms if nothing is done
+  about it. A list in Atomic shows its names first and the rest from the selected row outwards, see `detail_rows`. What a tab looks up about its games
+  waits until a row needs it.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
   `rdpq_*` directly is wrong, except inside a `canvas_custom` function. What such a function draws has to follow from
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
   so nothing that covers much of the screen may change in every frame. The exception is a background with `is_background_fast`,
-  like the melting shell of Atomic: the canvas then keeps everything that stays the same in blocks. Wide rectangles matter there:
+  like the melting shell of Atomic: the canvas then keeps everything that stays the same in blocks. Drawing it takes about 15 ms and copying the
+  last frame 8 ms, so the shell changes in every second frame, and waits 0.2 seconds after a press. Wide rectangles matter there:
   each line of a rectangle or a texture load costs the RDP extra, however short it is. Memory of an image is freed with
   `canvas_call_deferred`, never directly.
 - **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
-  while the RDP draws. Copy mode has its own rule, see `review-stability`.
+  while the RDP draws. Only the background and what is copied from the last frame go first, see `send_early`: they are large and quickly
+  recorded. On a console, Atomic then lost up to 6 frames fewer in 8 seconds of page jumps. Copy mode has its own rule, see `review-stability`.
 - **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
   `sector_cache_on_access` is off during that time. Nothing else that the card calls may draw.
 - **What a drawing function costs the CPU.** `rdpq_tex_blit` with `filtering` takes about 190 us for each piece, however small, because it

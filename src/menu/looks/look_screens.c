@@ -354,7 +354,7 @@ static void draw_row_text (const look_row_t *row, const list_row_t *text) {
             return;
         }
     }
-    look_text_note(type, row->color, row->text_x, base, width, text->text, text->note);
+    look_text_note(type, row->color, row->text_x, base, width, text->text, row->hide_note ? "" : text->note);
 }
 
 /** Rows that aren't selected, as pictures. */
@@ -370,6 +370,7 @@ static row_picture_t row_pictures[ROW_PICTURES];
 static uint32_t row_frame = 0;
 static int new_rows = 0;                // Pictures made for them in this frame
 static int frames_without_list = 0;
+static int details = 0;                 // Rows up to this far from the selected one have more than a name
 
 int look_rows_memory (void) {
     int bytes = 0;
@@ -552,6 +553,8 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     bool is_other = kept[selected % LIST_WINDOW_ROWS] == selected + 1 && !waits[selected % LIST_WINDOW_ROWS] && (now.game != last_now->game ||
         strcmp(now.text, last_now->text) != 0 || strcmp(now.note, last_now->note) != 0 || strcmp(now.detail, last_now->detail) != 0);
     bool is_same = !is_other && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    bool is_new = frames_without_list > 1 || look_tab_for == 0.0f;     // A list that only changed keeps its details
+    details = !look_active->detail_rows ? LIST_WINDOW_ROWS : is_new ? 0 : MIN(LIST_WINDOW_ROWS, details + look_active->detail_rows);
     int missing = 0;
     for (int i = first; i <= last; i++) {
         missing += kept[i % LIST_WINDOW_ROWS] != i + 1;
@@ -717,7 +720,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         }
         int index = i <= last ? i : selected;
         const list_row_t *text = &rows[index % LIST_WINDOW_ROWS];
-        bool on = index == selected;
+        bool on = index == selected, is_name = abs(index - selected) > details;
         float away = on ? 0.0f : fmaxf(-1.0f, fminf(1.0f, index - (bar.value / height)));
         float y = (index * height) - from + (away * (look->row_spread + (grow / 2)));
         if (y + height < 4 || y > list->h - 4) {
@@ -726,14 +729,15 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         float out = on ? lift.value : 0.0f;
         look_row_t row = {
             .x = list->x, .y = list->y + y - (grow * out / 2), .w = list->w, .h = height + (grow * out),
-            .out = out, .bar = text->bar, .game = text->game, .name = text->text, .selected = on, .is_folder = text->is_folder,
+            .out = out, .bar = is_name ? 0.0f : text->bar, .game = text->game, .name = text->text, .selected = on, .is_folder = text->is_folder,
             .moves = fabsf(scroll.speed) > 20.0f,
             .text_x = list->x + look->row_indent, .text_right = list->x + list->w - look->row_indent,
             .color = on && !look->bar_over_text ? look->row_selected_color : look->row_text.color,
             .detail_color = look->detail.color, .is_favorite = look_is_favorite(text->game),
+            .hide_detail = is_name, .hide_note = is_name,
         };
         bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
-        if (!on && !is_under_bar && draw_row_picture(&row, text)) {
+        if (!on && !is_name && !is_under_bar && draw_row_picture(&row, text)) {
             continue;
         }
         if (look->row) {
