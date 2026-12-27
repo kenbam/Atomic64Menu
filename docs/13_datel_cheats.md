@@ -24,6 +24,7 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 - Further codes of the same cheat follow without a name, or repeat the name. An empty line ends a cheat.
 - If one code of a cheat can't be used, such as `8033B1?? 0020`, the menu does not show the cheat.
 - Lines that start with `#`, `;` or `//` are comments.
+- A comment such as `# note: Cheats stop in level 3.` before the first cheat is shown below the list. Only the first one counts, and it should fit on one line.
 - A line that starts with `: ` is off until it is chosen in the menu.
 - Enabler codes, such as the ones with "(M)" or "Must Be On" in their name, are not needed. The menu ignores them.
 - Conditions without a code that they turn on, such as "Activator 1 P1", are not shown.

@@ -117,8 +117,12 @@ static bool has_tabs (void) {
     return row_count(PAGE_CHEATS) > 0 && row_count(PAGE_MODS) > 0;
 }
 
+static bool has_note (void) {
+    return page == PAGE_CHEATS && cheats && cheats->note;
+}
+
 static int visible_rows (void) {
-    return has_tabs() ? ROWS_MAX - 1 : ROWS_MAX;
+    return ROWS_MAX - has_tabs() - has_note();
 }
 
 static int count_cheats_on (void) {
@@ -267,7 +271,7 @@ static void draw_tab (page_t tab, const char *name, int on) {
     canvas_fill(x0, TABS_Y + 21, x1, TABS_Y + 24, tab == page ? GOLD_COLOR : DARK_GOLD_COLOR);
 }
 
-/** The end of a name that is too long for its row, or a hint. */
+/** The end of a name that is too long for its row, or a hint. The note of the file is above it. */
 static void draw_note (void) {
     const char *name = row_name(selected[page]);
     int cut = get_cut(name, row_name_width(selected[page]));
@@ -286,12 +290,17 @@ static void draw_note (void) {
         snprintf(note, sizeof(note), "What a cheat changes can stay in your save.");
     }
     canvas_line(hint ? STL_YELLOW : STL_GRAY, ALIGN_LEFT, TEXT_X, NOTE_Y, TEXT_WIDTH, note, NULL);
+    if (has_note()) {
+        // It has the last row of the list
+        shorten(note, sizeof(note), cheats->note, TEXT_WIDTH - TEXT_SPARE);
+        canvas_line(STL_DEFAULT, ALIGN_LEFT, TEXT_X, NOTE_Y - ROW_HEIGHT, TEXT_WIDTH, note, NULL);
+    }
 }
 
 static void draw_list (void) {
     int count = row_count(page);
     int rows = visible_rows();
-    int top = LIST_END - (rows * ROW_HEIGHT);
+    int top = LIST_END - ((rows + has_note()) * ROW_HEIGHT);
     if (count > rows) {
         ui_components_scrollbar_draw(PANEL_X1 - 14, top, 8, rows * ROW_HEIGHT, selected[page], count, rows);
     }
