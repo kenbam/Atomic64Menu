@@ -33,11 +33,15 @@ static inline FRESULT f_mkdir(const char *path) {
 #define FA_READ     0x01
 #define FA_WRITE    0x02
 #define FA_CREATE_NEW   0x04
+#define FA_CREATE_ALWAYS    0x08
 typedef struct {
     struct { uint64_t objsize; uint32_t sclust; BYTE stat; } obj;
     BYTE flag;
 } FIL;
-static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) { return FR_NO_FILE; }
+static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) {
+    FILE *f = mode & FA_CREATE_ALWAYS ? fopen(path, "wb") : NULL;
+    return f && fclose(f) == 0 ? FR_OK : FR_NO_FILE;
+}
 static inline FRESULT f_close(FIL *file) { return FR_OK; }
 typedef unsigned int UINT;
 static inline uint64_t f_size(FIL *file) { return 0; }

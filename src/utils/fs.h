@@ -148,6 +148,13 @@ file_state_t file_get_state(const char *path, int64_t *size);
  */
 bool file_create(const char *path);
 
+/**
+ * @brief Make a file empty before it is opened with "wb". Returns true on success.
+ *
+ * After an error of the card, the space of a file can be marked as free. Then fopen() would stop the console.
+ */
+bool file_clear(const char *path);
+
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 

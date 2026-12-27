@@ -355,6 +355,7 @@ static void test_list (void) {
 int main (void) {
     pak_backup_init("./");
     virtual_pak_init("./");
+    virtual_pak_use_folder("./menu/virtual_paks");
     directory_create("./menu/virtual_paks/GAME");
     menu.load.rom_path = path_create("./A game.z64");
     menu.load.rom_info.features.controller_pak = true;

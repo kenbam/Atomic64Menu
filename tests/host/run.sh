@@ -68,6 +68,10 @@ run_fatfs() {
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"
+    gcc $fatfs_checks -Wno-comment -O1 -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs \
+        -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+    printf 'CARD=%s\n' 0 1 2 3 | xargs -P "$(nproc)" -I{} env -S "{} $out/test_players_cuts"
+    echo "ok test_players_cuts"
 }
 
 # The menu never formats a card, but some tests do.
