@@ -18,7 +18,7 @@
  */
 mp3player_err_t song_file_open (wav64_t *wav64, const char *path);
 
-/** @brief Something of the song could not be read, or the file ends before it. From there on it is silent. */
+/** @brief Something of the song could not be read, or the file ends before it. The rest is only zeros then, so end the song. */
 bool song_file_has_failed (void);
 
 #endif

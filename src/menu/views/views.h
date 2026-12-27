@@ -308,6 +308,9 @@ void view_load_rom_display(menu_t *menu, surface_t *display);
  */
 void view_load_rom_prepare(menu_t *menu, const char *path);
 
+/** @brief Whether the page of the game that is selected in a list isn't complete yet. */
+bool view_load_rom_is_preparing(void);
+
 /**
  * @brief Prepare the page of a game that stays selected for a moment. For lists, once per frame after drawing.
  *
