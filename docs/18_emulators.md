@@ -6,7 +6,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | Games | Emulator | How to get it |
 | --- | --- | --- |
 | **NES** `.nes` | [neon64](https://github.com/kenbam/neon64v2) by Adam Gashlin (hcs), in a version made for this menu | the setup tool |
-| **SNES** `.sfc`, `.smc` | [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | the setup tool |
+| **SNES** `.sfc`, `.smc` | [sodium64](https://github.com/kenbam/n64-snes) by Hydr8gon, with the later work of ironangelo and kenbam | the setup tool |
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | the setup tool, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64) by Frank Hoedemakers, in a version made for this menu | the setup tool |

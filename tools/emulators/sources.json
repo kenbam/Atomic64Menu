@@ -5,8 +5,8 @@
   "more texts": {"emu2413 by Mitsutaka Okazaki, for the table of instruments in the FM sound of neon64": "docs/licenses/emu2413.txt"}
  },
  "sodium64": {
-  "url": "https://github.com/ironangelo/sodium64", "commit": "ed21d60a80291a3e1da4269152fcf931d2f442a9", "date": "2026-12-26",
-  "file": "sodium64.z64", "title": "sodium64", "author": "Hydr8gon, with the later work of ironangelo", "license": "GPL-3.0-or-later", "text": "LICENSE", "systems": "SNES"
+  "url": "https://github.com/kenbam/n64-snes", "commit": "9c321b745ce2d309077214e2c38d971986798a5d", "date": "2026-12-27",
+  "file": "sodium64.z64", "title": "sodium64", "author": "Hydr8gon, with the later work of ironangelo and kenbam", "license": "GPL-3.0-or-later", "text": "LICENSE", "systems": "SNES"
  },
  "smsplus64": {
   "url": "https://github.com/kenbam/smsPlus64", "commit": "20e9096712611fe6ffda405068b3d75ffcecdf20", "date": "2026-12-27",
