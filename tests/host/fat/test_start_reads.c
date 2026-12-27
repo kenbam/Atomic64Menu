@@ -99,7 +99,7 @@ int main (void) {
 
     // The start fails: the menu goes on with the second level.
     sector_cache_use_cart_memory(second_level);
-    CHECK(line_count == LINE_COUNT_4MB && !more_line_data);
+    CHECK(line_count == LINE_COUNT_4MB);
     CHECK(f_stat(path + 3, &(FILINFO) { 0 }) == FR_OK);
 
     memset(data, 77, sizeof(data));
@@ -114,6 +114,6 @@ int main (void) {
     sector_cache_use_cart_memory(second_level);
     has_memory = false;
     start(&save, path);
-    CHECK(line_count == LINE_COUNT_4MB && !more_line_data && data[0] == 77);
+    CHECK(line_count == LINE_COUNT_4MB && data[0] == 77);
     return 0;
 }

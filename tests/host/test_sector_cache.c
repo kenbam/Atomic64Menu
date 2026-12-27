@@ -88,8 +88,9 @@ static void wait_ms (unsigned long ms) {
     }
 }
 
+static bool has_expansion = true;
 static bool is_memory_expanded (void) {
-    return true;
+    return has_expansion;
 }
 
 #include "flashcart/sector_cache.c"
@@ -160,7 +161,6 @@ static void read_copied_line_late (int others) {
 
 /** With a few lines, each of them is soon the oldest. */
 static void test_few_lines (int count) {
-    line_count = count;
     __wrap_disk_initialize(0);
     line_count = count;
     sector_cache_use_cart_memory(cartridge);
@@ -192,6 +192,11 @@ int main (void) {
     }
 
     for (int i = 0; i < 300000; i++) {
+        if (i == 150000) {
+            // From here on, lines come when the second level goes, and the other way around.
+            has_expansion = false;
+            remove_lines();
+        }
         if (rand() % 3 == 0) {
             background_step();
         }
@@ -244,6 +249,7 @@ int main (void) {
         assert(result != RES_OK || memcmp(target, card[sector], count * SECTOR) == 0);
     }
 
+    has_expansion = true;
     for (int others = 100; others < 132; others++) {
         read_copied_line_late(others);
     }

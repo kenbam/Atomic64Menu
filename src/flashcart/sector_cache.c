@@ -56,7 +56,7 @@ static line_t lines[LINE_COUNT];
 static line_t blocks[BLOCK_COUNT];
 static uint8_t line_data[LINE_COUNT_4MB][LINE_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
 static uint8_t command_data[COMMAND_SECTORS * FF_MAX_SS] __attribute__((aligned(16)));
-static uint8_t *more_line_data = NULL;  // For the lines after that
+static uint8_t *more_line_data[LINE_COUNT - LINE_COUNT_4MB];    // For the lines after that. Single ones, to fit between the rest.
 static int line_count = LINE_COUNT_4MB;
 static uint32_t use_clock = 0;
 static BYTE *cart_memory = NULL;
@@ -116,20 +116,30 @@ static DRESULT card_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
 }
 
 static uint8_t *line_buffer (int index) {
-    return (index < LINE_COUNT_4MB) ? line_data[index] : more_line_data + ((index - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
+    return (index < LINE_COUNT_4MB) ? line_data[index] : more_line_data[index - LINE_COUNT_4MB];
 }
 
-static void add_lines (int count) {
-    more_line_data = memalign(16, (count - LINE_COUNT_4MB) * LINE_SECTORS * FF_MAX_SS);
-    line_count = more_line_data ? count : LINE_COUNT_4MB;
+/** As many as there is memory for, with this much left in one piece. */
+static void add_lines (int count, size_t keep_free) {
+    while (line_count < count) {
+        uint8_t *data = memalign(16, LINE_SECTORS * FF_MAX_SS);
+        void *volatile rest = malloc(keep_free);    // volatile, or the compiler removes it
+        free(rest);
+        if (!data || !rest) {
+            free(data);
+            return;
+        }
+        more_line_data[line_count++ - LINE_COUNT_4MB] = data;
+    }
 }
 
 static void remove_lines (void) {
-    memset(&lines[LINE_COUNT_4MB], 0, (LINE_COUNT - LINE_COUNT_4MB) * sizeof(lines[0]));
     recent_line = 0;
-    line_count = LINE_COUNT_4MB;
-    free(more_line_data);
-    more_line_data = NULL;
+    while (line_count > LINE_COUNT_4MB) {
+        line_count--;
+        lines[line_count] = (line_t) { 0 };
+        free(more_line_data[line_count - LINE_COUNT_4MB]);
+    }
 }
 
 DSTATUS __wrap_disk_initialize (BYTE drive) {
@@ -137,8 +147,8 @@ DSTATUS __wrap_disk_initialize (BYTE drive) {
     // A game that is loaded later overwrites the mark.
     read_only |= io_read(READ_ONLY_MARK) == 0x52454144 && io_read(READ_ONLY_MARK + 4) == 0x4F4E4C59;    // READONLY
 #endif
-    if (!more_line_data && is_memory_expanded()) {
-        add_lines(LINE_COUNT);
+    if (is_memory_expanded()) {
+        add_lines(LINE_COUNT, START_KEEP_FREE);
     }
     background_read_make_way();
     copying_line = -1;
@@ -277,15 +287,10 @@ void sector_cache_use_cart_memory (void *memory) {
     if (is_memory_expanded()) {
         return;
     }
-    if (memory && more_line_data) {
+    if (memory) {
         remove_lines();
-    } else if (!memory && !more_line_data) {
-        add_lines(LINE_COUNT_START);
-        void *volatile rest = malloc(START_KEEP_FREE);      // volatile, or the compiler removes it
-        if (!rest) {
-            remove_lines();
-        }
-        free(rest);
+    } else {
+        add_lines(LINE_COUNT_START, START_KEEP_FREE);
     }
 }
 
