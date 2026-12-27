@@ -338,6 +338,10 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) 
 	@echo "    [SPRITE] $@"
 	@$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o $(dir $@) "$<"
 
+# Code and fixed memory of a release build. With more than this, covers and manuals have no room without an Expansion Pak.
+# Before raising it, run tools/emulator/memory_test.sh.
+MEMORY_LIMIT = 1660000
+
 # Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
 SMALL_SRCS = \
 	libs/libspng/spng/spng.c \
@@ -426,6 +430,9 @@ $(@info $(shell mkdir -p ./$(OUTPUT_DIR) &> /dev/null))
 $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@# src/flashcart/background_load.h: the rest of the cartridge memory is in use while the menu runs.
 	@[ $$(wc -c < $<) -le 4194304 ] || { echo "The menu is larger than 4 MB"; rm $<; exit 1; }
+	@used=$$($(N64_SIZE) $(BUILD_DIR)/$(PROJECT_NAME).elf | awk 'NR == 2 { print $$4 }'); \
+	echo "    [SIZE] $$used of $(MEMORY_LIMIT) bytes"; \
+	[ -n "$(FLAGS)$(RDP_CHECK)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64
