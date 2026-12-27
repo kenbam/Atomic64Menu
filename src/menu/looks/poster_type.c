@@ -105,6 +105,11 @@ static void draw_line (const void *data, const area_t *clip) {
         }
         surface_t image = surface_make((uint8_t *)it->image.buffer + (letter * LETTER_HEIGHT * LETTER_STRIDE), FMT_I4, LETTER_WIDTH, LETTER_HEIGHT, LETTER_STRIDE);
         rdpq_tex_upload(TILE0, &image, NULL);
+        if (it->is_rough && it->angle == 0.0f) {
+            // Much faster than triangles, but only exact to a quarter of a pixel.
+            rdpq_texture_rectangle_scaled(TILE0, v[0][0], v[0][1], v[2][0], v[2][1], v[0][2], v[0][3], v[2][2], v[2][3]);
+            continue;
+        }
         rdpq_triangle(&TRIFMT_TEX, v[0], v[1], v[2]);
         rdpq_triangle(&TRIFMT_TEX, v[0], v[2], v[3]);
     }
