@@ -197,6 +197,12 @@ static void start_dma (surface_t *image, uintptr_t address, size_t size) {
     dma_read_raw_async(image->buffer, address, size);
 }
 
+/** Only whole sectors can go into cartridge memory. FatFs copies the rest with the CPU, which stops the menu. */
+static void *get_transfer_memory (uint32_t offset, size_t size) {
+    bool is_whole = offset % FS_SECTOR_SIZE == 0 && offset <= file_size && size <= file_size - offset;
+    return is_whole ? sector_cache_get_transfer_memory() : NULL;
+}
+
 /** Read pixels from the file. The last part is a DMA that runs while the menu draws. */
 static bool read_pixels (surface_t *image, uint32_t offset, size_t size, bool in_cartridge) {
     if (in_cartridge) {
@@ -206,9 +212,7 @@ static bool read_pixels (surface_t *image, uint32_t offset, size_t size, bool in
     if (fseek(file, offset, SEEK_SET) != 0) {
         return false;
     }
-    // Only whole sectors can go into cartridge memory. FatFs copies the rest with the CPU, which stops the menu.
-    bool is_whole = offset % FS_SECTOR_SIZE == 0 && offset <= file_size && size <= file_size - offset;
-    void *transfer = is_whole ? sector_cache_get_transfer_memory() : NULL;
+    void *transfer = get_transfer_memory(offset, size);
     if (!transfer) {
         return native_image_read_pixels(file, image, 0, size);
     }
@@ -222,7 +226,7 @@ static bool read_pixels (surface_t *image, uint32_t offset, size_t size, bool in
 /** Read a cover at half its size, a few rows at a time. */
 static bool read_small_pixels (surface_t *image, int width, uint32_t offset, size_t size, bool in_cartridge) {
     static uint16_t rows[ROWS_PER_STEP * COVER_PACK_WIDTH] __attribute__((aligned(16)));
-    void *transfer = in_cartridge ? NULL : sector_cache_get_transfer_memory();
+    void *transfer = in_cartridge ? NULL : get_transfer_memory(offset, size);
     if (!in_cartridge && (fseek(file, offset, SEEK_SET) != 0 || (transfer && fread(transfer, 1, size, file) != size))) {
         return false;
     }

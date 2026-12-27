@@ -30,6 +30,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
+  Before a call that draws text directly comes `rdpq_set_mode_standard`, because of what `render` in `canvas.c` says.
 - **Format strings.** Text from outside is an argument, never the format.
 - **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
