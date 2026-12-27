@@ -759,11 +759,10 @@ static bool update_background (void) {
 #ifdef CANVAS_CHECK
 /** Draw the whole frame somewhere else and compare. */
 static void check (void) {
-    static surface_t expected;
-    if (!expected.buffer) {
-        expected = surface_alloc(FMT_RGBA16, target->width, target->height);
-        assertf(expected.buffer, "No memory for the check");
-    }
+    // Taken from the start, or a look uses the memory before the first check.
+    static uint16_t pixels[640 * 480] __attribute__((aligned(64)));
+    surface_t expected = surface_make_linear(UncachedAddr(pixels), FMT_RGBA16, target->width, target->height);
+    assertf(target->width * target->height <= 640 * 480, "Too large for the check");
     area_t all = screen();
     rdpq_attach(&expected, NULL);
     for (int i = 0; i < count; i++) {
