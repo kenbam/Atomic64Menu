@@ -227,17 +227,19 @@ static grid_file_t get_path(void *arg, int index, char *out, size_t size) {
 static bool is_gone(void *arg, int index) { return gone; }
 
 /** Returns the number of frames in which there was something to do. */
-static int run(int seconds) {
+static int run_frames(int frames) {
     static menu_t menu = { .storage_prefix = "sd:" };
     browser_grid_list_t list = { .id = &menu, .count = 1, .get_path = get_path, .is_gone = is_gone };
     int busy = 0;
-    for (int i = 0; i < seconds * 60; i++) {
+    for (int i = 0; i < frames; i++) {
         ticks += i & 1;
         steps_in_frame = 0;
         busy += browser_grid_prepare(&menu, &list, false);
     }
     return busy;
 }
+
+static int run(int seconds) { return run_frames(seconds * 60); }
 
 static void start(const char *new_path) {
     browser_grid_clear();
@@ -271,6 +273,27 @@ int main(void) {
     start("a.z64");
     pack_missing = file_exists_now = true;
     assert(run(10) == 6 && reads == 1 && looks == 1);
+
+    // Files change in the middle of the search. It starts again, or it would miss what is new.
+    start("a.z64");
+    pack_missing = file_exists_now = true;
+    for (int i = 0; image_search.state.step < 3; i++) {
+        run_frames(1);
+        assert(i < 10);
+    }
+    browser_grid_forget_missing();
+    assert(image_search.key == 0 && image_search.state.step == 0);
+    assert(run(10) == 5 && looks == 1);
+
+    // An image that is damaged may have been replaced.
+    start("a.nes");
+    pack_missing = true;
+    next_image = make_image(false);
+    run(10);
+    assert(slots[0].boxart && looks == 1);
+    browser_grid_forget_missing();
+    run(10);
+    assert(looks > 1);
 
     // The card can't be read for a while.
     start("a.z64");

@@ -151,8 +151,11 @@ void browser_grid_refresh(void) {
 
 void browser_grid_forget_missing(void) {
     memset(missing, 0, sizeof(missing));
+    ui_components_boxart_search_cancel(&image_search.state);
+    image_search.key = 0;
     for (int i = 0; i < SLOTS; i++) {
-        if (!slots[i].cover && !slots[i].boxart) {
+        const component_boxart_t *boxart = slots[i].boxart;
+        if (!slots[i].cover && !(boxart && (boxart->image || boxart->loading))) {
             slot_free(&slots[i]);
         }
     }
