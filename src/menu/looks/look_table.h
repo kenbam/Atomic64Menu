@@ -46,6 +46,7 @@ typedef struct {
     int detail_color, detail_right;     /**< Where the detail ends if it isn't at the end of the text */
     bool is_favorite;
     bool hide_detail;       /**< There is something else in its place */
+    bool hide_note;
     float drawn_to;         /**< How far to the right the look drew something that belongs to the name. Only for is_ground_seen. */
     color_t ground;         /**< Behind the name. A name that is too long fades into it, transparent for a hard edge. */
 } look_row_t;
@@ -151,6 +152,7 @@ typedef struct {
     box_t list, list_about, discover_about, game_title, game_about, buttons;
     box_t list_art, game_art;           /**< x and y of the middle of the lower edge, width */
     box_t grid;                         /**< The upper left corner of the first tile, and from there to the next column and row */
+    int8_t detail_rows;                 /**< Rows of a new list that get more than their name in each frame, 0 for all at once */
     int8_t new_rows;                    /**< Pictures of rows made in one frame. More rows than that are drawn without. */
     int16_t row_height, row_base, row_selected_base, row_indent, row_overhang, row_spread, selected_height;
     int16_t shelf_y, shelf_height, tile_y, heading_x, heading_base;

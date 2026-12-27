@@ -31,6 +31,7 @@
 static const look_t *const looks[] = { NULL, &look_friday, &look_atomic, &look_poster };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
+float look_tab_for = 0.0f;
 
 static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
@@ -423,6 +424,7 @@ void look_draw_background (void) {
     status[0] = '\0';
     has_status = is_note = false;
     tab_names = NULL;
+    look_tab_for += look_dt;
     canvas_before_show(draw_actions);
     if (look_active->background) {
         look_active->background(screen);
@@ -487,6 +489,9 @@ static void draw_tabs (void) {
 }
 
 void look_draw_tabs (const char **names, int count, int selected) {
+    if (count != tab_count || selected != tab_selected) {
+        look_tab_for = 0.0f;
+    }
     tab_names = names;
     tab_count = count;
     tab_selected = selected;

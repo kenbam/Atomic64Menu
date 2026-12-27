@@ -765,7 +765,7 @@ static void row (look_row_t *r) {
         draw_row_signs(r->is_folder, r->is_favorite, r->text_x, y);
     }
     r->text_x += r->is_folder ? 24 : 0;
-    r->hide_detail = r->is_folder;      // It only says "Folder".
+    r->hide_detail |= r->is_folder;     // It only says "Folder".
     if (r->bar > 0.0f) {
         float width = fmaxf(4.0f, r->bar * (r->text_right - r->text_x));
         look_rect(look_area(r->text_x, r->y + r->h - 3, width, 2), gold);
@@ -1085,7 +1085,7 @@ const look_t look_atomic = {
     .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .has_grid_letter = true, .close = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
-    .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .row_indent = 15, .row_base = 6,
+    .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .detail_rows = 2, .row_indent = 15, .row_base = 6,
     .list_art = { 518, 212, 158, 130 }, .list_about = { 436, 267, 168, 155 },
     .discover_about = { 42, 380, 556, 42 }, .shelf_y = 52, .shelf_height = 162, .tile_y = 134, .heading_x = 42, .heading_base = 24,
     .game_art = { 158, 366, 226, 270 }, .game_about = { 318, 64, 284, 224 }, .buttons = { 316, 296, 286, 34 },
