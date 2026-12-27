@@ -80,6 +80,7 @@ void sound_play_effect (sound_effect_t effect) { error_sounds += effect == SFX_E
 uint32_t ui_clock_ticks (void) { return clock_ticks; }
 uint32_t flashcart_get_voltage (void) { return 0; }
 bool card_space_take_low (void) { return false; }
+bool card_space_is_looking (void) { return false; }
 card_space_t card_space_get (uint64_t *free_size, uint64_t *total_size) { return CARD_SPACE_FAILED; }
 void ui_components_actions_bar_set_note (const char *text) {}
 void ui_components_actions_bar_set_warning (const char *text) {}

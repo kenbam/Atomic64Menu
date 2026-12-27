@@ -14,6 +14,7 @@
 
 #include <libdragon.h>
 
+#include "card_space.h"
 #include "flashcart/sector_cache.h"
 #include "game_name.h"
 #include "game_type.h"
@@ -1009,6 +1010,10 @@ library_maker_state_t library_maker_step (void) {
             return LIBRARY_MAKER_GOES_ON;
 
         case WORK_OPEN_FILE:
+            if (card_space_is_looking()) {
+                return LIBRARY_MAKER_NEXT_FRAME;
+            }
+            sector_cache_leave_stream(false);   // This reads for the music, too
             maker.work = WORK_WRITE;
             if (!open_new_file()) {
                 end_saving();
@@ -1043,6 +1048,7 @@ library_maker_state_t library_maker_step (void) {
         }
 
         case WORK_REPLACE_FILE:
+            sector_cache_leave_stream(false);
             safe_file_commit(maker.file, maker.path);
             maker.file = NULL;
             end_saving();
