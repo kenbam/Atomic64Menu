@@ -1,4 +1,4 @@
-"""Box art from a folder or a zip of the user, or from the release of the menu. box-art.json has the size and SHA-256 of its files."""
+"""Box art from a folder or a zip of the user, or from the project with the scans. box-art.json has the size and SHA-256 of its files."""
 import json
 import os
 import re
@@ -9,7 +9,7 @@ import zlib
 from download import fetch, is_right
 from games import MORE_REGIONS
 from make_cover_pack import DAMAGED, read_png, resize
-from project import HOME_PAGE
+from project import EXTRAS_PAGE
 
 NAMES = ('boxart_front', 'boxart_back', 'boxart_top', 'boxart_bottom', 'boxart_left', 'boxart_right', 'gamepak_front', 'gamepak_back')
 EUROPE = 'DFISXYZU'       # And Australia. They mostly have the European box.
@@ -153,7 +153,7 @@ def download(name, progress):
     """Returns the path of the file. Downloads it the first time."""
     size, sha256 = DOWNLOADS['files'][name]
     path = os.path.join(HERE, 'download', name)
-    fetch(f'{HOME_PAGE}/releases/download/{DOWNLOADS["release"]}/{name}', path, size, sha256, lambda done: progress(min(done, size), size))
+    fetch(f'{EXTRAS_PAGE}/releases/download/{DOWNLOADS["release"]}/{name}', path, size, sha256, lambda done: progress(min(done, size), size))
     return path
 
 

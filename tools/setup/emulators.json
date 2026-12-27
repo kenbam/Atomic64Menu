@@ -1,9 +1,9 @@
 {
- "release": "emulators-1",
+ "release": "v1.0.0",
  "files": {
   "emulators.zip": [
-   835271,
-   "cc05d3f7b56f3962151dde4afb71df12dfadb643424102404c180571e8b0a643"
+   835280,
+   "84950920b6c9ad1791fc4bdbcec61f60e179d36256d5bf14ce456394e053ef07"
   ]
  },
  "versions": {
@@ -23,6 +23,7 @@
   ]
  },
  "credits": [
+  "27deac50fa820c447e00025ca61631f75814bbfdb32e221faec878b45477a510",
   "059b9347620a3ba36aaef88bdbba2852b8b1c2beff9a132d06c9d1ff271ccb07",
   "de7e10d0468c9615e151a9f4f03cdf02c53c0518e7f4d407af81852b02291e52",
   "1066a16ff9522abdad4e5f808b03db9390fcf26f3349e9296958c6506f426bcb",
