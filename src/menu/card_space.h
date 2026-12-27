@@ -24,9 +24,12 @@ typedef enum {
  * @brief Find out what is free, a few milliseconds at a time.
  *
  * A FAT32 card has the number written down. It can be wrong, so when it says that the card is nearly full, this counts.
+ * If not, it only looks for the next place with room, so that writing a file doesn't have to.
  * exFAT has no such number. The bits that this counts are 1 MB at most for the usual cluster sizes.
+ *
+ * @return whether it read from the card
  */
-void card_space_poll (void);
+bool card_space_poll (void);
 
 /** @brief Give back the memory until the next poll. */
 void card_space_pause (void);

@@ -80,6 +80,23 @@ static uint64_t count_with_fatfs (void) {
     return (uint64_t)clusters * found->csize * SECTOR;
 }
 
+/** Writing a file finds room at once, because the next clusters are free. */
+static void check_room (BYTE type) {
+    if (type == FS_FAT16) {
+        return;
+    }
+    assert(volume.last_clst >= 2 && !looks_for_room && buffer == NULL);
+    for (uint32_t i = 0; i < 32; i++) {
+        uint32_t cluster = volume.last_clst + i, entry = 0;
+        if (type == FS_FAT32) {
+            memcpy(&entry, &card[volume.fatbase * SECTOR + cluster * 4], sizeof(entry));
+        } else {
+            entry = card[volume.bitbase * SECTOR + (cluster - 2) / 8] >> ((cluster - 2) % 8) & 1;
+        }
+        assert(entry == 0);
+    }
+}
+
 static void test_card (const char *name, BYTE format, uint64_t size, uint32_t cluster_size, BYTE type) {
     static uint8_t work[1 << 20];
     if (card) munmap(card, CARD_SIZE);
@@ -111,10 +128,18 @@ static void test_card (const char *name, BYTE format, uint64_t size, uint32_t cl
     volume.free_clst = right / cluster_size;
     find(&found);
     assert(found == right && card_space_take_low() == (right < 100 * MB) && !card_space_take_low());
+    if (type == FS_FAT32) {
+        // From the start, where the files are
+        volume.last_clst = 2;
+        card_space_start_again();
+        while (card_space_poll() || looks_for_room || state == CARD_SPACE_COUNTING);
+        check_room(type);
+    }
     mount();
     volume.free_clst = 0xFFFFFFFF;
     int steps = find(&found);
     assert(found == right);
+    check_room(type);
     // Too low a number is counted again before anybody is told
     mount();
     volume.free_clst = 5;
