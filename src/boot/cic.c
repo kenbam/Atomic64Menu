@@ -170,6 +170,12 @@ cic_type_t cic_detect (uint8_t *ipl3) {
         case 0x45CC73EE317AULL: return CIC_6101;        // 6101
         case 0x44160EC5D9AFULL: return CIC_7102;        // 7102
         case 0xA536C0F1D859ULL: return CIC_x102;        // 6102 / 7101
+        // Each checksum takes about 4 ms on the console. With their own seed below, these need up to seven.
+        case 0xEE96D4646273ULL: return CIC_x103;
+        case 0x0FBFDECAAAD1ULL: return CIC_x105;
+        case 0x30A4B04DC903ULL: return CIC_x106;
+        case 0xFF67BED34205ULL: return CIC_5101;
+        case 0xF5E98550A7AEULL: return CIC_5167;
     }
     switch (cic_calculate_ipl3_checksum(ipl3, 0x78)) {
         case 0x586FD4709867ULL: return CIC_x103;        // 6103 / 7103
