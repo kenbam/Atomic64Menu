@@ -34,6 +34,8 @@
 #define SEGMENTS_AGE        (30)        // Frames until they are given up
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define RESERVES_MAX        (8)         // Looked for in one piece, as looking takes 10 us
+#define BLOCK_PIECE         (33 * 1024) // The most that libdragon takes at once for a block
+#define BLOCK_PIECES        (3)
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
@@ -244,6 +246,23 @@ static void send (void) {
     rdpq_sync_load();
 }
 
+/** For one more command in a block. The memory is often in smaller pieces, but looking for one large piece is faster. */
+static bool has_block_memory (void) {
+    if (memory_is_free(BLOCK_RESERVE)) {
+        return true;
+    }
+    void *volatile pieces[BLOCK_PIECES];     // See memory_is_free()
+    bool has_all = true;
+    for (int i = 0; i < BLOCK_PIECES; i++) {
+        pieces[i] = malloc(BLOCK_PIECE);
+        has_all = has_all && pieces[i];
+    }
+    for (int i = 0; i < BLOCK_PIECES; i++) {
+        free(pieces[i]);
+    }
+    return has_all;
+}
+
 /**
  * libdragon stops the console when a block runs out of memory, and drawing can't be taken back halfway.
  * So look before every command, and send what there is when memory gets short. The rest is then drawn directly.
@@ -253,7 +272,7 @@ static void check_recording (void) {
         return;
     }
     if (reserves == 0) {
-        reserves = memory_is_free(RESERVES_MAX * BLOCK_RESERVE) ? RESERVES_MAX : memory_is_free(BLOCK_RESERVE) ? 1 : 0;
+        reserves = memory_is_free(RESERVES_MAX * BLOCK_RESERVE) ? RESERVES_MAX : has_block_memory() ? 1 : 0;
     }
     if (reserves-- == 0 || (!recording && drawing->block_count == BLOCKS_MAX)) {
         memory_is_short = true;
@@ -618,7 +637,7 @@ static bool is_kept (int first, int last) {
 }
 
 static void add_segment (int place, int first, int last) {
-    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !memory_is_free(BLOCK_RESERVE)) {
+    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !has_block_memory()) {
         return;
     }
     area_t all = screen();
@@ -626,7 +645,7 @@ static void add_segment (int place, int first, int last) {
     int next = first;
     do {
         run(&commands[next], &drawn[next].area, &all);
-    } while (++next < last && memory_is_free(BLOCK_RESERVE));
+    } while (++next < last && has_block_memory());
     draw_batch();
     memmove(&segments[place + 1], &segments[place], (segment_count - place) * sizeof(segments[0]));
     segments[place].first = first;
