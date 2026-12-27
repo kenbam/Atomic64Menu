@@ -261,3 +261,6 @@ without 800E7B25        # The picture stays black
 
 [FCBCCB2172903C6B] Mystical Ninja Starring Goemon (USA)
 without 812F70EA        # Scrambles the textures. "Infinite Money" works
+
+[DFE61153D76118E6] Cruis'n World (USA)
+without 803BEE73        # "Dancing Girl Always On" stops the game
