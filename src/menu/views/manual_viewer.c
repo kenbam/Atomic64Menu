@@ -582,7 +582,7 @@ static void draw_number (const char *side) {
     int width = (strlen(text) * 9) + 16;
     int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
     canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x, y + 17, width - 8, text, NULL);
+    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x - 8, y + 17, width, text, NULL);    // Without some room to spare it ends in "…"
 }
 
 static void draw_hints (void) {
