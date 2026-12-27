@@ -134,6 +134,7 @@ SRCS = \
 	menu/path.c \
 	menu/heartbeat.c \
 	menu/perf_trace.c \
+	menu/rdp_trace.c \
 	menu/pad.c \
 	menu/remote.c \
 	menu/player_start.c \

@@ -29,6 +29,7 @@
 #define BATCH_KEYS_MAX      (256)
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
 #define COVER_PIXELS_MIN    (1000)
+#define BLEND_PIXELS_MIN    (2000)      // For less, looking for what hides it takes longer
 #define SEGMENTS_MAX        (8)
 #define SEGMENT_MIN         (3)         // Fewer commands are drawn directly
 #define SEGMENTS_AGE        (30)        // Frames until they are given up
@@ -43,8 +44,15 @@
 #define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
 #define ROUND_UP(n, d)      ((((n) + (d) - 1) / (d)) * (d))
 
+typedef enum {
+    OTHER,
+    OPAQUE,             // Nothing under it is seen
+    BLENDED,            // Takes long for each pixel, and can be drawn in parts
+} kind_t;
+
 typedef struct {
     canvas_draw_t *draw;
+    kind_t kind;
     const void *data;
     rdpq_paragraph_t *paragraph;        // To free after the frame
 } command_t;
@@ -591,7 +599,6 @@ typedef struct {
 } image_t;
 
 static void draw_fill (const void *arg, const area_t *part);
-static void draw_image (const void *arg, const area_t *part);
 
 /** The fill that is all one sees of the background in this area, or -1. It is much faster than copying the background. */
 static int find_plain_fill (const area_t *part, int background_count) {
@@ -607,22 +614,41 @@ static int find_plain_fill (const area_t *part, int background_count) {
     return -1;
 }
 
-static bool is_opaque (const command_t *command) {
-    return command->draw == draw_fill || (command->draw == draw_image && !((const image_t *)command->data)->scaled);
+static int get_size (const area_t *area) {
+    return (area->x1 - area->x0) * (area->y1 - area->y0);
+}
+
+/** What is seen of a part after the commands from `first` up to `last` are drawn over it. */
+static int find_seen (const area_t *part, int first, int last, area_t areas[UNCOVERED_MAX]) {
+    area_t covers[COVERS_MAX];
+    int cover_count = 0;
+    for (int i = first; i < last && cover_count < COVERS_MAX; i++) {
+        area_t area = drawn[i].area;
+        if (commands[i].kind == OPAQUE && area_intersect(&area, part) && get_size(&area) >= COVER_PIXELS_MIN) {
+            covers[cover_count++] = area;
+        }
+    }
+    return damage_uncovered(*part, covers, cover_count, areas);
+}
+
+/** Like run(), but blends only what is still seen after the commands up to `last`, such as the shadow around a card. */
+static void run_seen (int command, const area_t *part, int last) {
+    area_t visible = drawn[command].area;
+    if (commands[command].kind != BLENDED || !area_intersect(&visible, part) || get_size(&visible) < BLEND_PIXELS_MIN) {
+        run(&commands[command], &drawn[command].area, part);
+        return;
+    }
+    area_t areas[UNCOVERED_MAX];
+    int area_count = find_seen(&visible, command + 1, last, areas);
+    for (int i = 0; i < area_count; i++) {
+        run(&commands[command], &areas[i], &areas[i]);
+    }
 }
 
 /** The background, except for what gets covered anyway, like behind the rows of a list. */
 static void draw_background (const area_t *part, int background_count, int last) {
-    area_t covers[COVERS_MAX];
-    int cover_count = 0;
-    for (int i = background_count; i < last && cover_count < COVERS_MAX; i++) {
-        area_t area = drawn[i].area;
-        if (is_opaque(&commands[i]) && area_intersect(&area, part) && (area.x1 - area.x0) * (area.y1 - area.y0) >= COVER_PIXELS_MIN) {
-            covers[cover_count++] = area;
-        }
-    }
-    area_t areas[DAMAGE_AREAS_MAX];
-    int area_count = damage_uncovered(*part, covers, cover_count, areas);
+    area_t areas[UNCOVERED_MAX];
+    int area_count = find_seen(part, background_count, last, areas);
     for (int i = 0; i < area_count; i++) {
         const area_t *area = &areas[i];
         int plain = find_plain_fill(area, background_count);
@@ -642,7 +668,7 @@ static void draw_damage (const damage_t *damage, int first, int last) {
             draw_background(part, first, last);
         }
         for (int j = first; j < last; j++) {
-            run(&commands[j], &drawn[j].area, part);
+            run_seen(j, part, last);
         }
         draw_batch();
     }
@@ -661,26 +687,38 @@ static bool is_kept (int first, int last) {
     return memcmp(&whole[first], &drawn[first], (last - first) * sizeof(drawn_t)) == 0;
 }
 
+/** Frames until there is another try after the memory was full. */
+static int segment_wait = 0;
+
 static void add_segment (int place, int first, int last) {
-    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !has_block_memory()) {
+    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || segment_wait > 0 || !has_block_memory()) {
         return;
     }
     area_t all = screen();
     rspq_block_begin();
     int next = first;
     do {
-        run(&commands[next], &drawn[next].area, &all);
+        run_seen(next, &all, last);
     } while (++next < last && has_block_memory());
     draw_batch();
+    if (next < last) {
+        // What the missing commands cover was left out, so the shorter one is recorded again. No frame has used this block.
+        rspq_block_free(rspq_block_end());
+        // Without a pause a segment that gets too short would be recorded for nothing in every frame.
+        segment_wait = next - first < SEGMENT_MIN ? RETRY_FRAMES : 0;
+        add_segment(place, first, next);
+        return;
+    }
     memmove(&segments[place + 1], &segments[place], (segment_count - place) * sizeof(segments[0]));
     segments[place].first = first;
-    segments[place].last = next;
+    segments[place].last = last;
     segments[place].block = rspq_block_end();
     segment_count++;
 }
 
 /** Keeps the segments that are still right, and records what else stopped changing. */
 static void find_segments (void) {
+    segment_wait -= segment_wait > 0;
     int good = 0;
     for (int i = 0; i < segment_count; i++) {
         if (segments[i].last <= count && is_kept(segments[i].first, segments[i].last)) {
@@ -724,7 +762,7 @@ static void draw_whole (void) {
             }
             i = segments[segment++].last - 1;
         } else {
-            run(&commands[i], &drawn[i].area, &all);
+            run_seen(i, &all, count);
         }
     }
     draw_batch();
@@ -791,7 +829,7 @@ static bool find_last_frame (const damage_t *damage, damage_t *recent) {
 static void copy_last_frame (const damage_t *damage, const damage_t *recent) {
     surface_t image = surface_make(CachedAddr(previous), surface_get_format(target), target->width, target->height, target->stride);
     for (int i = 0; i < damage->count; i++) {
-        area_t areas[DAMAGE_AREAS_MAX];
+        area_t areas[UNCOVERED_MAX];
         int area_count = damage_uncovered(damage->areas[i], recent->areas, recent->count, areas);
         for (int j = 0; j < area_count; j++) {
             copy_part(&image, &areas[j]);
@@ -1133,12 +1171,25 @@ static void finish (uint32_t hash) {
     reset();
 }
 
-void canvas_custom (area_t area, canvas_draw_t *draw, const void *bytes, size_t size) {
+static void add_custom (area_t area, canvas_draw_t *draw, const void *bytes, size_t size, kind_t kind) {
     void *room = add(draw, &area, size);
     if (room) {
         memcpy(room, bytes, size);
+        commands[count].kind = kind;
         finish(0);
     }
+}
+
+void canvas_custom (area_t area, canvas_draw_t *draw, const void *bytes, size_t size) {
+    add_custom(area, draw, bytes, size, OTHER);
+}
+
+void canvas_opaque (area_t area, canvas_draw_t *draw, const void *bytes, size_t size) {
+    add_custom(area, draw, bytes, size, OPAQUE);
+}
+
+void canvas_blended (area_t area, canvas_draw_t *draw, const void *bytes, size_t size) {
+    add_custom(area, draw, bytes, size, BLENDED);
 }
 
 static void draw_fill (const void *arg, const area_t *part) {
@@ -1147,7 +1198,7 @@ static void draw_fill (const void *arg, const area_t *part) {
 }
 
 void canvas_fill (int x0, int y0, int x1, int y1, color_t color) {
-    canvas_custom((area_t) { x0, y0, x1, y1 }, draw_fill, &color, sizeof(color));
+    canvas_opaque((area_t) { x0, y0, x1, y1 }, draw_fill, &color, sizeof(color));
 }
 
 static void draw_blend (const void *arg, const area_t *part) {
@@ -1159,7 +1210,7 @@ static void draw_blend (const void *arg, const area_t *part) {
 }
 
 void canvas_blend (int x0, int y0, int x1, int y1, color_t color) {
-    canvas_custom((area_t) { x0, y0, x1, y1 }, draw_blend, &color, sizeof(color));
+    canvas_blended((area_t) { x0, y0, x1, y1 }, draw_blend, &color, sizeof(color));
 }
 
 static void draw_image (const void *arg, const area_t *part) {
@@ -1200,6 +1251,7 @@ void canvas_image (const surface_t *image, float x, float y, const rdpq_blitparm
         it->x = x;
         it->y = y;
         it->scaled = parms != NULL;
+        commands[count].kind = parms ? OTHER : OPAQUE;
         if (parms) {
             it->parms = *parms;
         }
@@ -1219,6 +1271,7 @@ void canvas_image_part (const surface_t *image, area_t area, int s, int t) {
         it->image = *image;
         it->x = x;
         it->y = y;
+        commands[count].kind = OPAQUE;
         finish(hash_pixels(image));
     }
 }
@@ -1260,6 +1313,7 @@ void canvas_picture (const surface_t *surface, int x, int y, uint32_t hash, bool
         it->image = *surface;
         it->x = x;
         it->y = y;
+        commands[count].kind = see_through ? OTHER : OPAQUE;
         finish(hash);
     }
 }
