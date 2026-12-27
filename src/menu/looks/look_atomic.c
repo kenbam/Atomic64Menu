@@ -933,7 +933,7 @@ static void tile (const look_art_t *t, float lift, bool selected) {
         it.light = is_dim ? 171 : 255;
         it.area = area;
         is_dim = false;
-        canvas_opaque(area, draw_cover, &it, sizeof(it));
+        canvas_custom(area, draw_cover, &it, sizeof(it));
     } else {
         canvas_image(t->cover, area.x0, area.y0, &(rdpq_blitparms_t) { .scale_x = (float)(area.x1 - area.x0) / t->cover->width, .scale_y = (float)(area.y1 - area.y0) / t->cover->height, .filtering = true });
     }
