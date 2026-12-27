@@ -51,14 +51,15 @@ enum { TILE0, TILE4 = 4 };
 #define sound_play_effect(effect)       ((void)0)
 #define look_is_active()                (false)
 #define look_draw_no_background()       ((void)0)
-#define look_draw_position(selected, count) ((void)0)
 #define look_made_room()                ((void)0)
+#define view_load_rom_restore(menu)     (is_restored)
 
 static uint64_t now = 100000;
 static bool copy_mode, is_loaded = true;
 static int bands_loaded = 100;     // Of the second sheet
 static area_t drawn_part;
 static int pictures_drawn, errors;
+static bool is_restored = true;
 
 static uint64_t get_ticks_ms (void) { return now; }
 bool is_memory_expanded (void) { return true; }
@@ -161,6 +162,24 @@ int main (void) {
     PRESS(go_right);
     CHECK(is_shown && shown.sheet == 1 && !coming.picture);
     PRESS(back);
+
+    // The last picture stays until the page of the game is there, but not for long.
+    open_manual();
+    frame();
+    is_restored = false;
+    PRESS(back);
+    PRESS(go_right);
+    CHECK(menu.next_mode == MENU_MODE_MANUAL_VIEWER && place.sheet == 0);
+    is_restored = true;
+    frame();
+    CHECK(menu.next_mode == MENU_MODE_LOAD_ROM);
+    open_manual();
+    is_restored = false;
+    PRESS(back);
+    now += LEAVING_MS + 1;
+    frame();
+    CHECK(menu.next_mode == MENU_MODE_LOAD_ROM);
+    is_restored = true;
 
     // The number is alone on the page after turning, and A reads to the last page.
     open_manual();
