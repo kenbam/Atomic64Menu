@@ -27,8 +27,18 @@ const char *suspend_get_obstacle(const char game_code[4], size_t rom_size);
 /** @brief Check if a state fits behind a ROM of this size. The panel offers to suspend the game then. */
 bool suspend_has_room(size_t rom_size);
 
+/** @brief What the panel could not say, because the game showed no picture that it can draw on. */
+typedef enum {
+    SUSPEND_NO_FAILURE,
+    SUSPEND_FAILED_SUSPENDING,
+    SUSPEND_FAILED_GOING_ON,
+} suspend_failure_t;
+
 /** @brief Whether the panel started the menu, and not the power switch. True only once. */
 bool suspend_has_left_game(void);
+
+/** @brief What went wrong since the last start of the menu. Tells it only once. */
+suspend_failure_t suspend_get_failure(void);
 
 /**
  * @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded.

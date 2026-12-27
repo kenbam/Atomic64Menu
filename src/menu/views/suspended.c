@@ -3,9 +3,10 @@
 #include "flashcart/flashcart.h"
 #include "views.h"
 
-/* Opens before anything else after a game was suspended. Its state is only in the memory of the cartridge, which nothing else may use until it is on the SD card. */
+/* Opens before anything else after a game was suspended. Its state is only in the memory of the cartridge, which nothing else may use until it is on the SD card.
+   Also says what the panel could not say in the game. */
 
-static enum { KEEP, KEPT, FAILED, ASK } step;
+static enum { KEEP, KEPT, FAILED, ASK, NOT_WENT_ON } step;
 static state_file_err_t err;
 static bool apart;
 
@@ -49,6 +50,9 @@ static void draw (surface_t *d) {
                     "The SD card may be full. It needs 9 MB.\n\nLeave the N64 on.\n\nA: Try again\nB: Give up");
             }
             break;
+        case NOT_WENT_ON:
+            ui_components_messagebox_draw("The game couldn't go on from your place.\n\nYour place is still in the options of the game.\n\nA: OK");
+            break;
         case ASK:
             ui_components_messagebox_draw("Give up your place in the game?\n\nWhat the game had saved is still there.\n\nA: Give up\nB: Back");
             break;
@@ -59,11 +63,20 @@ static void draw (surface_t *d) {
 static void leave (menu_t *menu) {
     state_file_forget_waiting();
     menu->game_waits = false;
+    menu->suspend_failure = SUSPEND_NO_FAILURE;
     menu->next_mode = MENU_MODE_STARTUP;
 }
 
 void view_suspended_init (menu_t *menu) {
-    step = KEEP;
+    apart = false;
+    if (menu->game_waits) {
+        step = KEEP;
+    } else if (menu->suspend_failure == SUSPEND_FAILED_GOING_ON) {
+        step = NOT_WENT_ON;
+    } else {
+        step = FAILED;
+        err = STATE_FILE_ERR_DAMAGED;
+    }
 }
 
 void view_suspended_display (menu_t *menu, surface_t *display) {
@@ -82,7 +95,7 @@ void view_suspended_display (menu_t *menu, surface_t *display) {
             leave(menu);
         }
         sound_play_effect(SFX_ENTER);
-    } else if (menu->actions.back && step != KEPT) {
+    } else if (menu->actions.back && (step == ASK || (step == FAILED && err != STATE_FILE_ERR_DAMAGED))) {
         step = (step == ASK) ? FAILED : ASK;
         sound_play_effect(SFX_EXIT);
     }

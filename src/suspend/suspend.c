@@ -63,6 +63,18 @@ bool suspend_has_left_game (void) {
     return true;
 }
 
+suspend_failure_t suspend_get_failure (void) {
+    if (!flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL)) {
+        return SUSPEND_NO_FAILURE;
+    }
+    uint32_t failure = io_read(FAILURE_CART_ADDRESS);
+    if (failure != FAILURE_SUSPENDING && failure != FAILURE_GOING_ON) {
+        return SUSPEND_NO_FAILURE;
+    }
+    io_write(FAILURE_CART_ADDRESS, 0);
+    return (failure == FAILURE_SUSPENDING) ? SUSPEND_FAILED_SUSPENDING : SUSPEND_FAILED_GOING_ON;
+}
+
 void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const char *places) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {

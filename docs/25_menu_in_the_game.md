@@ -16,7 +16,7 @@ This needs a SummerCart64 and an Expansion Pak.
 
 ## Suspend a game
 Choose `Suspend` in the panel. The menu starts and writes your place in the game to the SD card. Leave the console on until it says
-that you can switch it off. It takes 9 MB on the card, one place per game for each [player](./24_players.md).
+that you can switch it off. If the game just goes on, try again in a moment. It takes 9 MB on the card, one place per game for each [player](./24_players.md).
 
 The next time, the page of the game has `Continue`. Once you went on from there, the game starts from the beginning again, and the
 place is in the options as `Continue from`.

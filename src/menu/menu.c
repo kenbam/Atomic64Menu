@@ -267,7 +267,8 @@ static void menu_init (boot_params_t *boot_params) {
 
     state_header_t state;
     menu->game_waits = flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) && state_file_is_waiting(&state);
-    if (menu->game_waits && menu->next_mode == MENU_MODE_STARTUP) {
+    menu->suspend_failure = suspend_get_failure();
+    if ((menu->game_waits || menu->suspend_failure) && menu->next_mode == MENU_MODE_STARTUP) {
         menu->next_mode = MENU_MODE_SUSPENDED;
     }
 

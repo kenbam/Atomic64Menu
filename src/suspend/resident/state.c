@@ -110,13 +110,14 @@ static void show_message (const char *line_1, const char *line_2, const char *li
     }
 }
 
-/** The last message, before the game goes on. */
-static void show_last_message (const char *line_1, const char *line_2, const char *line_3) {
-    if (!shows_message) {
+/** The last message, before the game goes on. If there is no picture to draw on, the menu says it at its next start. */
+static void show_last_message (uint32_t failure, const char *line_1, const char *line_2, const char *line_3) {
+    if (cart_set_writable(true)) {
         // Not tried yet, or there was less room next to the state
-        shows_message = cart_set_writable(true) && screen_open(false);
-        cart_set_writable(false);
+        shows_message = shows_message || screen_open(false);
+        cart_write(FAILURE_CART_ADDRESS, shows_message ? 0 : failure);
     }
+    cart_set_writable(false);
     show_message(line_1, line_2, line_3);
     if (shows_message) {
         wait_ms(MESSAGE_MS);
@@ -125,7 +126,7 @@ static void show_last_message (const char *line_1, const char *line_2, const cha
 }
 
 static void show_not_now (void) {
-    show_last_message("NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
+    show_last_message(FAILURE_SUSPENDING, "NOT POSSIBLE RIGHT NOW.", "THE GAME GOES ON.", "TRY AGAIN IN A MOMENT.");
 }
 
 static void show_cannot_go_on (void) {
@@ -134,7 +135,7 @@ static void show_cannot_go_on (void) {
         cart_write(PANEL_CART_ADDRESS + PANEL_CONFIG_OFFSET + offsetof(suspend_config_t, has_place), true);
     }
     cart_set_writable(false);
-    show_last_message("THE GAME CAN NOT GO ON.", "YOUR PLACE IS STILL IN", "THE OPTIONS OF THE GAME.");
+    show_last_message(FAILURE_GOING_ON, "THE GAME CAN NOT GO ON.", "YOUR PLACE IS STILL IN", "THE OPTIONS OF THE GAME.");
 }
 
 /** Adds up a part of the state. What is still the same in the memory of the console is compared with it. */
@@ -249,6 +250,8 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock) {
     if (cart_set_writable(true)) {
         // An older state in there is no longer whole from here on
         cart_write(STATE_CART(0), 0);
+        // The menu only looks at it if it finds no state, for example after a reset in the middle
+        cart_write(FAILURE_CART_ADDRESS, FAILURE_SUSPENDING);
         shows_message = screen_open(true);
         show_message("SUSPENDING THE GAME.", "KEEP THE POWER ON.", "");
         if (!cart_is_saving() && cart_store(SCRATCH_ADDRESS, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
@@ -336,6 +339,9 @@ static void go_on (uint64_t *registers, clock_state_t *clock) {
         if (load_more_code() && check_state()) {
             if (!replace_game(registers, clock) || !load_buffer(scratch, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
                 // Half of each. The state is still on the SD card.
+                if (cart_set_writable(true)) {
+                    cart_write(FAILURE_CART_ADDRESS, FAILURE_GOING_ON);
+                }
                 cart_select_menu();
                 menu_start(config.tv_type);
             }
