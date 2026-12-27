@@ -9,6 +9,7 @@
 #include <malloc.h>
 #include <libdragon.h>
 
+#include "canvas.h"
 #include "perf_trace.h"
 #include "sound.h"
 #include "utils/memory.h"
@@ -39,8 +40,8 @@ void perf_trace_poll(void) {
     for (size_t step = 4 * 1024 * 1024; step >= 256; step /= 2) {
         largest += memory_is_free(largest + step) ? step : 0;
     }
-    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d largest=%d underruns=%lu\n",
-        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost, (int)largest,
+    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d largest=%d background=%d underruns=%lu\n",
+        (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost, (int)largest, canvas_has_background(),
         (unsigned long)sound_get_underruns());
 }
 

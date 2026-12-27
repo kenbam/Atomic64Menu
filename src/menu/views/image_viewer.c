@@ -144,6 +144,9 @@ static void deinit (menu_t *menu) {
             ui_components_background_replace_image_temporary(image);
             view_background_picker_use(menu, strip_fs_prefix(path_get(path)), true);
             path_free(path);
+            if (!spare.buffer && !look_has_made_room()) {
+                canvas_keep_background(true);       // Another one, now or when there is memory again
+            }
         } else {
             rspq_wait(); // The last frame may still be drawing it
             surface_free(image);
