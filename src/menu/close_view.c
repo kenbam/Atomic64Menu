@@ -509,9 +509,9 @@ bool close_view_is_same (void) {
     static struct {
         float width, center_x, center_y;
         const surface_t *image;
-        int place, sheet, is_drawn, is_large;
+        int place, sheet, is_drawn, is_large, is_complete;
     } last, now;
-    now = (typeof(now)) { width, center_x, center_y, side.image, place, get_sheet(place), is_drawn, is_large };
+    now = (typeof(now)) { width, center_x, center_y, side.image, place, get_sheet(place), is_drawn, is_large, is_complete };
     bool same = memcmp(&now, &last, sizeof(now)) == 0 && amount >= 1.0f && turned >= 1.0f && (now.sheet < 0 || is_complete);
     last = now;
     return same;

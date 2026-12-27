@@ -145,7 +145,7 @@ bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_mode
 }
 
 static const manual_picture_t pictures[] = { [MANUAL_SHEET] = { 592, 432 }, [MANUAL_PAGE] = { 1024, 746 } };
-static bool is_loaded;
+static bool is_loaded[2];       // The sheet and the page
 int manual_file_count (void) { return 2; }
 void manual_file_close (void) {}
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return &pictures[part]; }
@@ -155,10 +155,10 @@ void manual_cache_draw_again (void) {}
 int manual_cache_band_height (const manual_picture_t *picture) { return 64; }
 bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) {
     assert(first >= 0 && last < pictures[part].height);
-    return is_loaded;
+    return is_loaded[part];
 }
 manual_cache_state_t manual_cache_poll (void) { return MANUAL_CACHE_OK; }
-void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded ? &triangles : NULL; }
+void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded[part] ? &triangles : NULL; }
 void block_image_draw (const block_image_part_t *part) {
     assert(part->x >= 0 && part->x + part->width <= part->picture_width + 0.01f);
     bands++;
@@ -272,7 +272,7 @@ static void play (game_model_t *it, game_model_kind_t of) {
             case 4: close_view_leave(); break;
             case 5: close_view_turn(rand() % 2 ? 1 : -1); break;
             case 6: case 7: close_view_read_on(); break;
-            case 8: is_loaded = rand() % 2; break;
+            case 8: is_loaded[rand() % 2] = rand() % 2; break;
             case 9: it->has_images = rand() % 2; break;
         }
         if (!close_view_is_wanted() && close_view_get_amount() == 0.0f) {
@@ -282,6 +282,31 @@ static void play (game_model_t *it, game_model_kind_t of) {
         float stick = rand() % 3 ? 0.0f : 1.0f;
         close_view_update(rand() % 5 ? 1 / 60.0f : random_from(0, 0.1f), stick * random_from(-1, 1), stick * random_from(-1, 1));
         draw_frame(it, of, &whole);
+    }
+    close_view_close();
+}
+
+/** The scan arrives when nothing moves any more. The drawing of the last frame doesn't have it. */
+static void check_late_page (game_model_t *it, game_model_kind_t of) {
+    menu_t menu = { "sd:/" };
+    pose_t whole = scene3d_pose(0, 0, 0, (vec3_t) { 0, 0, 0 }, 1.0f);
+    is_loaded[MANUAL_SHEET] = true;
+    is_loaded[MANUAL_PAGE] = false;
+    close_view_open(&menu, it);
+    for (int step = 0; step < 2; step++) {
+        close_view_move(1, of, &whole);
+        for (int i = 0; i < 100; i++) {
+            close_view_update(1 / 60.0f, 0, 0);
+            close_view_begin();
+            assert(!is_large || !close_view_is_same());
+        }
+    }
+    assert(is_large && !is_complete);
+    is_loaded[MANUAL_PAGE] = true;
+    for (int i = 0; i < 3; i++) {
+        close_view_update(1 / 60.0f, 0, 0);
+        close_view_begin();
+        assert(is_complete && close_view_is_same() == (i > 0));
     }
     close_view_close();
 }
@@ -321,6 +346,8 @@ int main (void) {
         game_model_t it = { .has_scan = i / 3 % 2, .has_images = i / 6, .image = image };
         play(&it, i % 3);
     }
+    check_late_page(&(game_model_t) { .has_scan = true, .has_images = true, .image = image }, GAME_MODEL_BOX);
+    check_late_page(&(game_model_t) { .has_scan = true, .has_images = true, .image = image }, GAME_MODEL_CARTRIDGE);
     assert(triangles > 10000 && lines > 10000 && blits > 100 && bands > 100);
     surface_free(&image);
     return 0;
