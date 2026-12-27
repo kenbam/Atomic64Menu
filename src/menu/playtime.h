@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <time.h>
 
+#include "playtime_waiting.h"
 #include "rom_info.h"
 
 #define PLAYTIME_RECENT_SESSIONS_MAX 5
@@ -46,6 +47,7 @@ typedef struct {
 typedef struct {
     playtime_entry_t *entries;
     uint32_t count;
+    playtime_waiting_t added;   // Is counted here, but may still be in the file with the waiting sessions
     playtime_new_session_t *sessions;
     uint32_t session_count;
     bool dirty;
@@ -60,6 +62,8 @@ void playtime_load(playtime_db_t *db);
 bool playtime_is_counted_by_flashcart (void);
 /** @brief Whether the flashcart still has the time of a game that is not counted in the loaded list. */
 bool playtime_has_uncounted_game (void);
+/** @brief Nobody's list has the game in the flashcart: tell the player. */
+void playtime_note_unknown_game (void);
 /** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
 bool playtime_is_unreadable (void);
 bool playtime_save(playtime_db_t *db);
@@ -78,10 +82,18 @@ bool playtime_finalize_active(playtime_db_t *db, const char *last_game, time_t n
  * @param is_busy The player presses something or a game starts, so the months wait.
  */
 void playtime_poll(playtime_db_t *db, bool is_busy);
-/** @brief Whether to tell the player that the time of the last game could not be saved. True once. */
-bool playtime_take_failure(void);
+/** @brief What the player has to know about time that isn't saved, or NULL. Each comes once. */
+const char *playtime_take_problem(void);
 
-void playtime_start_session(playtime_db_t *db, const char *path, time_t now);
+/**
+ * @brief Count from now on for this game.
+ *
+ * Returns false if it isn't counted, because the time of the last game can't be saved. If that is saved, but not the start of this game,
+ * `db->dirty` stays true.
+ */
+bool playtime_start_session(playtime_db_t *db, const char *path, time_t now);
+/** @brief The game was not started after all. */
+void playtime_cancel_session(playtime_db_t *db, const char *path);
 /** Set the time a game was played last, when the time itself is counted for something else such as its disk. */
 void playtime_mark_played(playtime_db_t *db, const char *path, time_t now);
 playtime_entry_t *playtime_get(playtime_db_t *db, const char *path);

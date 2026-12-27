@@ -134,7 +134,7 @@ It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
 function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
 libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
-`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
+`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, and for a log that is empty or cut off (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
 the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.

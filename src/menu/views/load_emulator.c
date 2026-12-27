@@ -1,7 +1,9 @@
 #include "../cart_load.h"
 #include "../favorites.h"
 #include "../game_name.h"
+#include "../launch_record.h"
 #include "boot/boot.h"
+#include "flashcart/sector_cache.h"
 #include "utils/fs.h"
 #include "../player_start.h"
 #include "../players.h"
@@ -204,8 +206,12 @@ static void load (menu_t *menu) {
         return;
     }
 
-    playtime_start_session(&menu->playtime, path_get(menu->load.emulated_path), menu->current_time);
-    bookkeeping_history_add(&menu->bookkeeping, menu->load.emulated_path, NULL, BOOKKEEPING_TYPE_EMULATED);
+    if (!launch_record(menu, menu->load.emulated_path, NULL, BOOKKEEPING_TYPE_EMULATED)) {
+        sector_cache_on_access(NULL);
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+        menu_show_error(menu, LAUNCH_RECORD_PROBLEM " Start the game again to play anyway.");
+        return;
+    }
     cart_load_draw_end();
     menu->next_mode = MENU_MODE_BOOT;
     menu->boot_params->device_type = BOOT_DEVICE_TYPE_ROM;

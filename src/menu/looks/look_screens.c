@@ -770,9 +770,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         if (look->name_only_in_row) {
             draw_about(&about_box, NULL, "", facts, library_index_text(info->genres), "", "", hook);
         } else {
-            // A row with a bar shows its value, so here it can make room for the hook.
-            bool is_in_row = now->bar > 0;
-            draw_about(&about_box, &look->title, library_index_text(info->title), facts, is_in_row ? text.detail : "", is_in_row ? "" : text.detail, "", hook);
+            draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", text.detail, "", hook);
         }
     } else if (has_about) {
         const char *inside = !is_menu ? describe_folder() : look->menu_folder ? look->menu_folder : "Files of this menu";

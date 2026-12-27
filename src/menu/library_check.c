@@ -14,6 +14,7 @@
 
 #include "library_check.h"
 #include "library_index.h"
+#include "utils/fs.h"
 
 #define SLICE_US            (2000)
 #define RETRY_US            (1000000)   // After a read error of the library. Doubles each time.
@@ -29,8 +30,7 @@ static uint8_t *states = NULL;
 static int missing_count = 0;
 static int next_game = 0;
 
-static DIR directory;
-static bool is_open = false;
+static directory_t directory;
 static char folder[256];                // As in the library, without a slash at the end
 
 static void continue_loading (void) {
@@ -89,25 +89,21 @@ static void open_folder (void) {
 
     char full_path[sizeof(folder) + 1];
     snprintf(full_path, sizeof(full_path), "/%s", folder);
-    FRESULT result = f_opendir(&directory, full_path);
-    is_open = result == FR_OK;
-    if (!is_open) {
-        finish_folder(result == FR_NO_PATH || result == FR_NO_FILE ? GAME_MISSING : GAME_THERE);
+    directory_result_t result = directory_open(&directory, full_path);
+    if (result != DIRECTORY_MORE) {
+        finish_folder(result == DIRECTORY_MISSING ? GAME_MISSING : GAME_THERE);
     }
 }
 
 static void read_entry (void) {
-    static FILINFO info;
-    FRESULT result = f_readdir(&directory, &info);
-    if (result != FR_OK || info.fname[0] == '\0') {
-        f_closedir(&directory);
-        is_open = false;
-        finish_folder(result == FR_OK ? GAME_MISSING : GAME_THERE);
+    directory_result_t result = directory_next(&directory);
+    if (result != DIRECTORY_MORE) {
+        finish_folder(result == DIRECTORY_COMPLETE ? GAME_MISSING : GAME_THERE);
         return;
     }
-    if (!(info.fattrib & AM_DIR)) {
-        char path[sizeof(folder) + sizeof(info.fname)];
-        snprintf(path, sizeof(path), "%s/%s", folder, info.fname);
+    if (!directory.is_directory) {
+        char path[sizeof(folder) + sizeof(((FILINFO *)0)->fname)];
+        snprintf(path, sizeof(path), "%s/%s", folder, directory.name);
         int game = library_index_find(path, 0);
         if (game >= 0) {
             set_state(game, GAME_THERE);
@@ -129,7 +125,7 @@ bool library_check_poll (void) {
     }
     uint64_t start = get_ticks_us();
     while (get_ticks_us() - start < SLICE_US) {
-        if (is_open) {
+        if (directory.state) {
             read_entry();
             continue;
         }

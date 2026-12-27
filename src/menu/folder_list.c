@@ -4,7 +4,6 @@
  * @ingroup menu
  */
 
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -81,7 +80,7 @@ static struct {
     bool show_protected;
     bool show_saves;
     enum { READING, COMPLETE, FAILED } state;
-    dir_t info;         // Open while reading
+    directory_t directory;
     int names;
     entry_t *list;
     name_block_t *file_names;
@@ -149,11 +148,11 @@ static bool is_hidden (const char *name) {
         return true;
     }
     // Settings and cheats of a game
-    return folder.info.d_type != DT_DIR && (has_ending(name, ".ini") || has_ending(name, ".datel.txt"));
+    return !folder.directory.is_directory && (has_ending(name, ".ini") || has_ending(name, ".datel.txt"));
 }
 
 static entry_type_t get_type (char *name) {
-    if (folder.info.d_type == DT_DIR) {
+    if (folder.directory.is_directory) {
         return ENTRY_TYPE_DIR;
     }
     for (size_t i = 0; i < sizeof(file_types) / sizeof(file_types[0]); i++) {
@@ -174,14 +173,14 @@ static bool add_file (void) {
         folder.list = list;
         folder.capacity = capacity;
     }
-    char *name = name_blocks_add(&folder.file_names, folder.info.d_name);
+    char *name = name_blocks_add(&folder.file_names, folder.directory.name);
     if (!name) {
         return false;
     }
     folder.list[folder.count] = (entry_t) {
         .name = name,
         .type = get_type(name),
-        .size = folder.info.d_size,
+        .size = folder.directory.size,
         .index = folder.count,
     };
     folder.count++;
@@ -196,23 +195,22 @@ static void free_entries (void) {
     folder.capacity = 0;
 }
 
-static void handle_result (int result) {
-    if (result == 0) {
-        config_names_add(folder.names, folder.info.d_name);
-        if (!is_hidden(folder.info.d_name) && !add_file()) {
-            directory_close((void *)folder.info.d_cookie);
+static void handle_result (directory_result_t result) {
+    if (result == DIRECTORY_MORE) {
+        config_names_add(folder.names, folder.directory.name);
+        if (!is_hidden(folder.directory.name) && !add_file()) {
+            directory_close(&folder.directory);
             free_entries();
             folder.state = FAILED;
         }
-    } else if (result == -1) {
+    } else if (result == DIRECTORY_COMPLETE) {
         config_names_finish(folder.names);
         folder.state = COMPLETE;
         remember_count();
+    } else if (folder.directory.is_damaged && folder.count > 0) {
+        folder.state = COMPLETE;        // What comes after the damage can't be opened either
     } else {
-        debugf("CARD folder %s failed after %d files: %s\n", folder.path, (int)folder.count, strerror(errno));
-        if (folder.info.d_cookie) {
-            directory_close((void *)folder.info.d_cookie);     // libdragon leaves it open after an error
-        }
+        debugf("CARD folder %s failed after %d files\n", folder.path, (int)folder.count);
         free_entries();
         folder.state = FAILED;
     }
@@ -234,7 +232,7 @@ static void start (const char *path, const settings_t *settings) {
     folder.show_saves = settings->show_saves_folder;
     folder.names = config_names_start(path);
     folder.state = READING;
-    handle_result(dir_findfirst(path, &folder.info));
+    handle_result(directory_first(&folder.directory, path));
 }
 
 bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t us) {
@@ -243,7 +241,7 @@ bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t
         start(path, settings);
     }
     while (folder.path && folder.state == READING && folder.count < PREPARED_MAX && get_ticks_us() - started < us) {
-        handle_result(dir_findnext(path, &folder.info));
+        handle_result(directory_next(&folder.directory));
     }
     return !folder.path || folder.state != READING || folder.count >= PREPARED_MAX;
 }
@@ -254,7 +252,7 @@ bool folder_list_read (const char *path, const settings_t *settings, entry_t **l
     }
     uint64_t polled = get_ticks_us();
     while (folder.path && folder.state == READING) {
-        handle_result(dir_findnext(path, &folder.info));
+        handle_result(directory_next(&folder.directory));
         if (get_ticks_us() - polled > AUDIO_US) {
             sound_poll_if_low();
             polled = get_ticks_us();
@@ -274,9 +272,7 @@ bool folder_list_read (const char *path, const settings_t *settings, entry_t **l
 }
 
 void folder_list_forget (void) {
-    if (folder.path && folder.state == READING) {
-        directory_close((void *)folder.info.d_cookie);
-    }
+    directory_close(&folder.directory);
     free_entries();
     free(folder.path);
     memset(&folder, 0, sizeof(folder));

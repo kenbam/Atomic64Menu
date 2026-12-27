@@ -139,7 +139,7 @@ void view_file_info_init (menu_t *menu) {
         path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
     }
 
-    if (stat(path_get(path), &st)) {
+    if (!file_get_details(path_get(path), &st)) {
         path_free(path);
         menu_show_error(menu, "This file can't be read.\n\nCopy it to the SD card again.");
         return;

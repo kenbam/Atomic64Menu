@@ -106,8 +106,6 @@ Infinite Coins, Chunky
 
 [E402430DD2FCFC9D] Diddy Kong Racing
 ! All 99 Balloons
-! All Keys
-! All Amulets
 ! All Levels Completely Finished = All Levels Finished
 Enable All Cheats = All Cheats in the Game's Menu
 
@@ -161,7 +159,6 @@ Infinite Eggs Once You Get One = Infinite Eggs After the First
 Always First Place
 Maximum Power, Player 1 = Always Maximum Power
 Misses Don't Count = Missed Buoys Don't Count
-Infinite Course Out Time = No Time Limit Off the Course
 
 [1FBAF1612C1C54F1] 1080 Snowboarding
 Infinite Lives and Continues
@@ -178,7 +175,6 @@ Always Special, Player 1
 Easy Pins and Longer Submissions, Player 1 = Easy Pins, Player 1
 Specials Don't Run Out
 ! All Characters
-Infinite Create-A-Wrestler Attribute Points = Infinite Points for New Wrestlers
 
 [7C3829D96E8247CE] Mario Party 3
 Top Left Character, Coin Options: 100 Coins = Always 100 Coins, Top Left Player
@@ -205,16 +201,13 @@ Pokemon, Infinite Spells, Player 1 = Infinite PP in Battle, Player 1
 
 [CA12B54771FA4EE4] Pokemon Snap
 ! Enable All Levels = All Levels
-! Have Apples Bombs and Flute = Apples, Pester Balls and Flute
 Infinite Film
-Have Rapid Fire Apples and Bombs = Throw Apples and Balls Fast
 
 [2F700DCD176CC5C9] Turok - Dinosaur Hunter
 Infinite Health
 Infinite Lives
 Infinite Ammo
 Infinite Body Armor = Infinite Armor
-Infinite Air
 All Weapons
 All Level Keys = All Keys
 Have Cheat Menu = All Cheats in the Game's Menu

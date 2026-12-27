@@ -10,7 +10,6 @@
 
 #define _GNU_SOURCE
 #include <ctype.h>
-#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -193,20 +192,18 @@ static char *find_directory (const char *storage_prefix, const char *base, const
     const char regions[] = { game_code[3], 'E', 'P', 'J', 'U', 'A' };
     size_t best = sizeof(regions);
 
-    dir_t info;
-    int result = dir_findfirst(path_get(path), &info);
-    bool exists = result == 0;
-    // Always read to the end, libdragon only closes the directory there.
-    while (result == 0) {
-        if (info.d_type == DT_DIR && info.d_name[0] != '\0' && info.d_name[1] == '\0') {
-            const char *match = memchr(regions, info.d_name[0], sizeof(regions));
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path_get(path));
+    bool exists = result == DIRECTORY_MORE;
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (directory.is_directory && directory.name[1] == '\0') {
+            const char *match = memchr(regions, directory.name[0], sizeof(regions));
             if (match && (size_t)(match - regions) < best) {
                 best = match - regions;
             }
         }
-        result = dir_findnext(path_get(path), &info);
     }
-    *failed |= result < -1 && errno != ENOENT && errno != EINVAL;     // EINVAL: the code can't be a name
+    *failed |= result == DIRECTORY_ERROR && !directory.has_bad_name && !directory.is_damaged;
 
     if (best < sizeof(regions)) {
         path_push(path, (char[]) { regions[best], '\0' });

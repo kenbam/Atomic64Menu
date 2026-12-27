@@ -10,6 +10,7 @@
 #include "../disk_pairs.h"
 #include "../game_name.h"
 #include "../game_viewer.h"
+#include "../launch_record.h"
 #include "../launch_scene.h"
 #include "../library_index.h"
 #include "../look.h"
@@ -789,8 +790,12 @@ static void load (menu_t *menu) {
         disk_pairs_set(disk_path, path_get(game));
         playtime_mark_played(&menu->playtime, path_get(game), menu->current_time);
     }
-    playtime_start_session(&menu->playtime, disk_path, menu->current_time);
-    bookkeeping_history_add(&menu->bookkeeping, menu->load.disk_path, game, BOOKKEEPING_TYPE_DISK);
+    if (!launch_record(menu, menu->load.disk_path, game, BOOKKEEPING_TYPE_DISK)) {
+        flashcart_set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU);
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+        load_failure_show_question(LAUNCH_RECORD_PROBLEM, "A: Start anyway");
+        return;
+    }
 
     set_boot_params(menu);
     menu->next_mode = MENU_MODE_BOOT;
