@@ -699,9 +699,9 @@ void look_draw_status (const char *text) {
     }
 }
 
-void look_draw_note (const char *text, bool warning) {
+void look_draw_note (const char *text, bool warning, bool is_welcome) {
     // The slip is for a game that comes back
-    if (!warning && look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
+    if (is_welcome && look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
         strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;

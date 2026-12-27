@@ -52,7 +52,7 @@ static void show_time_played (menu_t *menu) {
         char duration[24], note[32];
         time_text_duration(menu->after_game_seconds, duration, sizeof(duration));
         snprintf(note, sizeof(note), "Played %s", duration);
-        ui_components_actions_bar_set_note(note);
+        ui_components_actions_bar_set_welcome(note);
     }
 }
 

@@ -299,6 +299,9 @@ void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t a
 /** @brief Show a short text instead of the date and time, for some seconds from when it is drawn first. */
 void ui_components_actions_bar_set_note(const char *text);
 
+/** @brief A note after a game. Friday Night prints it on a slip. */
+void ui_components_actions_bar_set_welcome(const char *text);
+
 /** @brief The same in yellow, for what can cost a save. */
 void ui_components_actions_bar_set_warning(const char *text);
 

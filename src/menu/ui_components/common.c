@@ -882,12 +882,17 @@ void ui_components_actions_bar_text_draw (menu_font_style_t style, rdpq_align_t 
 
 static char note[32];
 static uint32_t note_until;
-static bool is_note_warning;
+static bool is_note_warning, is_note_welcome;
 
 void ui_components_actions_bar_set_note (const char *text) {
     snprintf(note, sizeof(note), "%s", text);
     note_until = 0;
-    is_note_warning = false;
+    is_note_warning = is_note_welcome = false;
+}
+
+void ui_components_actions_bar_set_welcome (const char *text) {
+    ui_components_actions_bar_set_note(text);
+    is_note_welcome = true;
 }
 
 void ui_components_actions_bar_set_warning (const char *text) {
@@ -918,7 +923,7 @@ static bool has_note (void) {
 
 void ui_components_actions_bar_note_draw (void) {
     if (look_is_active() && has_note()) {
-        look_draw_note(note, is_note_warning);
+        look_draw_note(note, is_note_warning, is_note_welcome);
     }
 }
 
@@ -936,7 +941,7 @@ void ui_components_actions_bar_clock_draw (time_t now) {
         time_text_date(local, false, text, sizeof(text));
     }
     if (look_is_active()) {
-        is_note ? look_draw_note(text, is_note_warning) : look_draw_status(text);
+        is_note ? look_draw_note(text, is_note_warning, is_note_welcome) : look_draw_status(text);
     } else if (fits_between_hints(text)) {
         ui_components_actions_bar_text_draw(is_note && is_note_warning ? STL_YELLOW : STL_DEFAULT, ALIGN_CENTER, VALIGN_TOP, "\n%s", text);
     }
