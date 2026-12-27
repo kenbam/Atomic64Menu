@@ -28,7 +28,8 @@
 #include "utils/safe_file.h"
 
 #define KEEP_FREE       (512 * 1024)
-#define KEEP_FREE_4MB   (96 * 1024)     /**< For covers and the game page */
+#define KEEP_FREE_4MB   (128 * 1024)    /**< For covers and the game page, in pieces */
+#define PIECE_4MB       (48 * 1024)     /**< The largest of them. A cover is 30 KB. */
 #define OLD_FACTS_SIZE  (16)            /**< Without what library_facts_t says about the file */
 #define MAX_FACTS_SIZE  (64)
 #define CHUNK_SIZE      (32 * 1024)
@@ -384,7 +385,10 @@ bool library_index_has_file (void) {
 }
 
 bool library_index_has_room (size_t bytes) {
-    return memory_is_free(bytes + (is_memory_expanded() ? KEEP_FREE : KEEP_FREE_4MB));
+    if (is_memory_expanded()) {
+        return memory_is_free(bytes + KEEP_FREE);
+    }
+    return memory_left() >= bytes + KEEP_FREE_4MB && memory_is_free(bytes + PIECE_4MB);
 }
 
 int library_index_count (void) {

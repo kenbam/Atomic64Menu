@@ -14,6 +14,7 @@ static bool has_expansion = true;
 static size_t memory_limit = SIZE_MAX;
 static bool is_memory_expanded (void) { return has_expansion; }
 bool memory_is_free (size_t bytes) { return bytes < memory_limit; }
+size_t memory_left (void) { return memory_limit; }
 
 void sound_poll_if_low (void) {}
 bool sound_allows_card_work (int *waited) { return (*waited)++ % 3 == 2; }

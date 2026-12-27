@@ -35,6 +35,7 @@ static void file_seek_card_written (LBA_t sector, UINT count) {}
 static bool has_expansion = true;
 bool is_memory_expanded (void) { return has_expansion; }
 bool memory_is_free (size_t bytes) { return true; }
+size_t memory_left (void) { return 1 << 30; }
 static unsigned long long fake_time;
 #define get_ticks_us() (fake_time += 200)
 #include "flashcart/sector_cache.c"

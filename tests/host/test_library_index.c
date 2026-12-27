@@ -15,6 +15,7 @@ static unsigned long long fake_time;
 
 bool is_memory_expanded (void) { return true; }
 bool memory_is_free (size_t bytes) { return true; }
+size_t memory_left (void) { return 1 << 30; }
 void sector_cache_leave_stream (bool leave) {}
 
 #include "menu/path.c"
