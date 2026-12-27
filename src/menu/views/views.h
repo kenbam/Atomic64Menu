@@ -235,6 +235,28 @@ void view_older_saves_display(menu_t *menu, surface_t *display);
  */
 void older_saves_open(menu_t *menu, const game_save_t *save, const char *title, menu_mode_t back_mode);
 
+/** @brief The players. Open it with one of the functions below. */
+void view_players_init(menu_t *menu);
+void view_players_display(menu_t *menu, surface_t *display);
+
+/** @brief Ask who plays, and go on with the start of the menu after the answer. */
+void players_open_question(menu_t *menu);
+/** @brief For an entry of a menu: let somebody else play. */
+void players_open_change(menu_t *menu, void *arg);
+/** @brief For an entry of a menu: add, rename and delete players. */
+void players_open_list(menu_t *menu, void *arg);
+
+/** @brief Start a game with the save of another player. Open it with take_save_open(). */
+void view_take_save_init(menu_t *menu);
+void view_take_save_display(menu_t *menu, surface_t *display);
+
+/** @brief Path of the save of a player for the open game. The caller frees it. */
+typedef path_t *take_save_path_t(menu_t *menu, int player);
+
+/** @brief Whether the current player has no save of the open game, and somebody else does. */
+bool take_save_is_possible(menu_t *menu, take_save_path_t *get_path);
+void take_save_open(menu_t *menu, take_save_path_t *get_path, const char *title, menu_mode_t back_mode);
+
 /** @brief The Controller Pak backups on the SD card. */
 void view_pak_backups_init(menu_t *menu);
 void view_pak_backups_display(menu_t *menu, surface_t *display);

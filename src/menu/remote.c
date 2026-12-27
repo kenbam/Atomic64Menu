@@ -23,6 +23,8 @@
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
 #define PARTS_MAX       (24)
+#define VIEWS_MAX       (6)
+#define SETTLE_FRAMES   (60)            // After a picture, until the music has caught up
 #define STOP_MARK       (0x103FFFF8)
 #define STOPPED         (0x53544F50)    // STOP
 #define RCP_MHZ         (RCP_FREQUENCY / 1000000)
@@ -67,6 +69,10 @@ static struct {
         const char *name;
         uint32_t us;
     } parts[PARTS_MAX];         // All frames together
+    struct {
+        const char *name;
+        int frames;
+    } views[VIEWS_MAX];
 } segment = { .name = "boot" };
 
 /** Time since the last frame started. */
@@ -186,14 +192,18 @@ static void print_pads (void) {
     memset(pads, 0, sizeof(pads));
 }
 
-static void end_segment (const char *next) {
+static void print_segment (void) {
     // The 32-bit counter only lasts 91 seconds.
     uint32_t ms = get_ticks_ms() - segment.start_ms;
     int frames = segment.frames ? segment.frames : 1;
-    debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu\n", segment.name,
+    char views[160] = "";
+    for (int i = 0, length = 0; i < VIEWS_MAX && segment.views[i].name && length < (int)sizeof(views); i++) {
+        length += snprintf(views + length, sizeof(views) - length, " %s:%d", segment.views[i].name, segment.views[i].frames);
+    }
+    debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu views%s\n", segment.name,
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
-        (unsigned long)(sound_get_underruns() - segment.underruns));
+        (unsigned long)(sound_get_underruns() - segment.underruns), views);
     print_steps(frames);
     print_pads();
     for (char *line = strtok(long_frames, "\n"); line; line = strtok(NULL, "\n")) {
@@ -201,12 +211,27 @@ static void end_segment (const char *next) {
     }
     long_frames[0] = '\0';
     long_frames_length = 0;
+}
+
+static void start_segment (const char *name) {
     uint32_t now = TICKS_READ();
+    long_frames_length = 0;
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
     segment.last_frame = frame_start = now;
     segment.underruns = sound_get_underruns();
-    strcpy(segment.name, next);
+    strcpy(segment.name, name);
+}
+
+void remote_in_view (const char *name) {
+    int i = 0;
+    while (i < VIEWS_MAX && segment.views[i].name && segment.views[i].name != name) {
+        i++;
+    }
+    if (i < VIEWS_MAX) {
+        segment.views[i].name = name;
+        segment.views[i].frames++;
+    }
 }
 
 void remote_end_frame (void) {
@@ -288,7 +313,15 @@ void remote_update (void) {
     while (count > 0) {
         step_t *step = &steps[first];
         if (step->kind == 'm') {
-            end_segment(step->name);
+            // The picture shows where the last segment ended and this one starts.
+            if (frame == 0) {
+                print_segment();
+                send_picture(step->name);
+            }
+            if (frame++ < SETTLE_FRAMES) {
+                break;
+            }
+            start_segment(step->name);
         } else if (step->kind == 'd') {
             canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {

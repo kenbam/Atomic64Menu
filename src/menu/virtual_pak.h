@@ -28,8 +28,11 @@ typedef struct {
     uint8_t number;                         /**< 1 to VIRTUAL_PAK_COUNT */
 } virtual_pak_entry_t;
 
-/** @brief Set up the storage. Call once at startup. */
+/** @brief Set up what all players share: the session and the backup of the real pak. Call once at startup. */
 void virtual_pak_init (const char *storage_prefix);
+
+/** @brief Set the folder with the virtual paks. Each player has another one. A session keeps the path of its own pak. */
+void virtual_pak_use_folder (const char *path);
 
 /** @brief Check if a real pak still holds a virtual one. entry can be NULL. */
 bool virtual_pak_is_pending (virtual_pak_entry_t *entry);

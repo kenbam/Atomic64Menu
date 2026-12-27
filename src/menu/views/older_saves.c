@@ -8,6 +8,7 @@
 
 #include <libdragon.h>
 
+#include "../players.h"
 #include "../save_history.h"
 #include "../pad.h"
 #include "../screensaver.h"
@@ -110,7 +111,8 @@ static void draw (surface_t *d) {
     ui_components_background_draw();
     ui_components_layout_draw();
     ui_components_title_draw(game_title);
-    ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_TOP, "\nYour save when the game was started");
+    const char *player = players_shown_name();
+    ui_components_main_text_draw(STL_GRAY, ALIGN_CENTER, VALIGN_TOP, "\n%s%s save when the game was started", player ? player : "Your", player ? "'s" : "");
     ui_components_list_draw(LIST_Y, history.count, selected, get_row, NULL);
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back", can_restore() ? "A: Put back" : "");
     if (asked) {

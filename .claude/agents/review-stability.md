@@ -40,10 +40,17 @@ with the code, with file and line, and the input or timing that triggers them.
 - **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
 - **Leaving a view.** Views clean up in their display function when `next_mode` is another view. Code outside a view sets `next_mode` and lets the view run once more. It never changes `menu->mode`.
 - **Playtime.** The flashcart keeps the seconds of the last game until `playtime.ini` has them, with the same `tracker` line. A game only starts a new count when that is done. The one exception is a game that is in neither the list nor the newest history entry: its time waits until the same game starts, and is lost if another one starts first.
+- **Playtime per month.** A session stays in `playtime.ini` until the file with the months has it. Its first line names every session of its own that
+  `playtime.ini` may still list, or that one counts again. A session only leaves the list in memory once `playtime.ini` was saved without it. The file is written in `playtime_poll`, a few milliseconds per frame and never before the first picture. Whatever changes the sessions stops it first. It is next to the path that `playtime_init` gets, and too large to stay in memory.
 - **Game saves.** Only `save_history_restore` replaces a save file, because it keeps the present one first. Before that it reads the
   copy, since a name with the right checksum proves nothing. Whatever starts a game with a save calls `save_history_keep` before
   `flashcart_load_save`, and starts the game even if that fails, but not when it returns `SAVE_KEEP_UNFINISHED`. A marker file only says
   which copies a save can be a mix of. Never write to a save because of it without comparing the contents, and never delete a copy that a marker names. If a start fails after the save was loaded, set the save type to none.
+- **Players.** No path of a save, an older save, a virtual pak, the history, the favorites or the playtime is built without the player:
+  saves come from `save_path_create`, everything in `menu` from `players_get_path`. A new file with something personal belongs there and
+  in `open_files` in `player_start.c`. The first player's paths never change. Whatever boots a game, or writes to a pak for it, asks
+  `player_get_problem` first. Nobody else may be chosen while `flashcart_save_is_open()`. Names of folders are never used again or
+  shown on the screen. Try changes with `tests/host/fat/test_players_cuts.c`.
 - **Losing power.** A rename can leave two names for the same data, and deleting one damages the other, so call `file_drop_second_name`
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.

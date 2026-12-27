@@ -17,7 +17,7 @@ done
 if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
     # What gcc -MM prints for it
-    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/menu_paths.h src/menu/sound.h"
+    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/sound.h"
     needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit
@@ -71,6 +71,10 @@ run_fatfs() {
     compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
     "$out/test_async_file"
     echo "ok test_async_file"
+    gcc $fatfs_checks -Wno-comment -O1 -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs \
+        -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+    printf 'CARD=%s\n' 0 1 2 3 | xargs -P "$(nproc)" -I{} env -S "{} $out/test_players_cuts"
+    echo "ok test_players_cuts"
 }
 
 # compile_with_format TEST [OPTION...]: the menu never formats a card, but some tests do.

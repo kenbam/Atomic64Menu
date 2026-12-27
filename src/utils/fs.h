@@ -129,7 +129,7 @@ bool file_create(const char *path);
 /**
  * @brief As file_create(), but an old file is deleted first.
  *
- * After a cut on exFAT, an old file can have clusters that count as free. fopen() with "wb" would stop the console.
+ * After a cut on exFAT or an error of the card, an old file can have clusters that count as free. fopen() with "wb" would stop the console.
  */
 bool file_recreate(const char *path);
 
