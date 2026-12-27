@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "../canvas.h"
+#include "../strips.h"
 #include "look_draw.h"
 #include "poster_art.h"
 #include "poster_type.h"
@@ -164,11 +165,38 @@ typedef struct {
     float x, y, w, h, angle;
 } picture_t;
 
+/** The same pixels as rdpq_tex_blit. Rectangles would be cheaper, but they round where a picture begins. */
+static void draw_strips (const picture_t *it) {
+    const surface_t *image = &it->image;
+    int lines = strips_begin(image, image->width);
+    float c = cosf(it->angle), s = sinf(it->angle), scale_x = it->w / image->width, scale_y = it->h / image->height;
+    float right[2] = { c * scale_x, -s * scale_x }, down[2] = { s * scale_y, c * scale_y };
+    int middle_s = image->width / 2, middle_t = image->height / 2;
+    float left_x = it->x - ((middle_s * right[0]) + (middle_t * down[0])), left_y = it->y - ((middle_s * right[1]) + (middle_t * down[1]));
+    float wide_x = right[0] * image->width, wide_y = right[1] * image->width;
+    for (int t = 0; t < image->height;) {
+        // The filter needs a line above and one below.
+        int first = MAX(t - 1, 0), last = MIN(first + lines, image->height), end = last == image->height ? last : last - 1;
+        float x0 = left_x + (down[0] * t), y0 = left_y + (down[1] * t), x1 = left_x + (down[0] * end), y1 = left_y + (down[1] * end);
+        float corners[4][5] = {
+            { x0, y0, 0, t, 1 }, { x0 + wide_x, y0 + wide_y, image->width, t, 1 }, { x1 + wide_x, y1 + wide_y, image->width, end, 1 }, { x1, y1, 0, end, 1 },
+        };
+        rdpq_load_tile(TILE0, 0, first, image->width, last);
+        rdpq_triangle(&TRIFMT_TEX, corners[0], corners[1], corners[2]);
+        rdpq_triangle(&TRIFMT_TEX, corners[0], corners[2], corners[3]);
+        t = end;
+    }
+}
+
 static void draw_picture (const void *data, const area_t *clip) {
     const picture_t *it = data;
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_TEX);
     rdpq_mode_filter(FILTER_BILINEAR);
+    if (PhysicalAddr(it->image.buffer) % 8 == 0 && strips_can_draw(&it->image)) {
+        draw_strips(it);
+        return;
+    }
     rdpq_tex_blit(&it->image, it->x, it->y, &(rdpq_blitparms_t) {
         .cx = it->image.width / 2, .cy = it->image.height / 2, .theta = it->angle, .filtering = true,
         .scale_x = it->w / it->image.width, .scale_y = it->h / it->image.height,
