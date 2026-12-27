@@ -3059,6 +3059,8 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     prepare_page(menu);
     if (menu->next_mode != MENU_MODE_BROWSER) {
         browser_grid_list_t grid = get_grid(menu);
-        browser_grid_leave(view_browser_is_grid(menu) ? &grid : NULL);
+        if (view_browser_is_grid(menu) || !menu_is_tab(menu->next_mode) || !is_memory_expanded()) {
+            browser_grid_leave(view_browser_is_grid(menu) ? &grid : NULL);
+        }
     }
 }
