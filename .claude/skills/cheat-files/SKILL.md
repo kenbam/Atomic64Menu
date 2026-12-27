@@ -74,8 +74,11 @@ a value that stays in memory only shows that the engine runs.
 A cheat with a wrong address often does nothing you notice, and still damages something. So compare every new list:
 
 1. Dump the memory in the title screen, in play and a minute later as `CHECK_CODE-NAME.ram`. Addresses hold other things in each.
-2. `python tools/cheats/check_addresses.py DUMPS OUT report.tsv` prints the cheats that write into machine code. A `value` there is
-   a wrong address and goes into `corrections.txt`. An `instruction` can be right, and stays out until a picture shows it.
+2. `python tools/cheats/check_addresses.py DUMPS OUT report.tsv` prints the cheats that write into machine code. Many do that on
+   purpose, so a cheat stays until it is shown to be wrong. Look at the instructions around it before and after: a store that becomes
+   `2400`, a jump to a routine of its own or a changed comparison is meant that way. It is wrong when the result is no instruction, when
+   a plain number like 999 lands in a function, or when the game stops with it and not without it. Then look for the right address: lists
+   of other regions are often the same with a fixed distance, and the code around it shows where the value is kept.
 3. Look at what the other addresses hold in play: 2 lives where the screen shows 2. Turok's "Infinite Lives" was the arrows.
 
 Some games keep the player at a different place in each level. Check the pointer to the player first, with a `D1` code before each
