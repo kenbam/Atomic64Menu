@@ -287,6 +287,66 @@ static void test_unreadable (void) {
     CHECK(failures > 0);
 }
 
+/** As if the card or the file was another one now. */
+static void change_known (bool only_groups) {
+    FIL file;
+    FILINFO info;
+    CHECK(f_open(&file, "/menu/games.idx", FA_READ) == FR_OK && f_stat("/menu/games.idx", &info) == FR_OK);
+    for (FSIZE_t at = 0; at < info.fsize; at += SECTOR) {
+        BYTE data[SECTOR];
+        UINT done;
+        CHECK(f_lseek(&file, at) == FR_OK && f_read(&file, data, 1, &done) == FR_OK && done == 1);
+        LBA_t sector = file.sect;
+        memcpy(data, &card[sector * SECTOR], SECTOR);
+        for (FSIZE_t i = at < sizeof(known_header_t) ? sizeof(known_header_t) : at; i < at + SECTOR && i < info.fsize; i++) {
+            size_t game = (i - sizeof(known_header_t)) / sizeof(known_t), byte = (i - sizeof(known_header_t)) % sizeof(known_t);
+            bool is_group = game < known.header.count && byte / sizeof(uint16_t) == offsetof(known_t, group) / sizeof(uint16_t);
+            data[i - at] = is_group || !only_groups ? 0xEE : data[i - at];
+        }
+        CHECK(disk_write(0, data, sector, 1) == RES_OK);
+    }
+    f_close(&file);
+}
+
+/** games.idx changes after it was checked. Then nothing is saved, and the next start makes the new list. */
+static void test_known_changes (void) {
+    remember_card();
+    uint32_t old = checksum_of("/menu/library.idx");
+    turn_on();
+    CHECK(run(IS_NEVER));
+    uint32_t new = checksum_of("/menu/library.idx");
+    int all_polls = polls, kept = 0;
+    turn_off();
+    restore_card();
+    CHECK(new != old);
+    for (int at = 0; at < 2 * all_polls; at++) {
+        snprintf(situation, sizeof(situation), "games.idx changes at %d of %d", at, 2 * all_polls);
+        turn_on();
+        library_index_load("sd:/");
+        library_check_init("sd:/");
+        bool was_checked = false;
+        for (int i = 0; !library_check_poll(false); i++) {
+            if (i == at / 2) {
+                was_checked = known.is_good;
+                change_known(at % 2);
+            }
+        }
+        uint32_t now = checksum_of("/menu/library.idx");
+        kept += now == old;
+        // Before that, games.idx is just a bad file.
+        CHECK(now == old || now == new || !was_checked);
+        CHECK(old == 0 || library_index_count() - missing_count > 0);
+        turn_off();
+        restore_card();
+        turn_on();
+        CHECK(run(IS_NEVER) && checksum_of("/menu/library.idx") == new);
+        turn_off();
+        restore_card();
+    }
+    printf("games.idx changed at %d times, the old list stayed %d times\n", 2 * all_polls, kept);
+    CHECK(kept > 0);
+}
+
 /** The new file is not what was written, or the card gets full. Then the old list stays, and the next start makes the new one. */
 static void test_bad_file (void) {
     remember_card();
@@ -456,13 +516,14 @@ int main (int argc, char **argv) {
     CHECK(argc >= 5);
     contents = malloc(CARD_SECTORS * SECTOR);
     bool fragmented = false, faults = false, memory = false, bad_file = false;
-    bool again = false, unreadable = false;
+    bool again = false, unreadable = false, known_changes = false;
     const char *damaged = NULL;
     for (int i = 5; i < argc; i++) {
         fragmented |= strcmp(argv[i], "fragmented") == 0;
         faults |= strcmp(argv[i], "faults") == 0;
         memory |= strcmp(argv[i], "memory") == 0;
         again |= strcmp(argv[i], "again") == 0;
+        known_changes |= strcmp(argv[i], "changes") == 0;
         unreadable |= strcmp(argv[i], "unreadable") == 0;
         bad_file |= strcmp(argv[i], "badfile") == 0;
         shows_discover |= strcmp(argv[i], "discover") == 0;
@@ -478,6 +539,9 @@ int main (int argc, char **argv) {
     }
     if (faults) {
         test_faults();
+    }
+    if (known_changes) {
+        test_known_changes();
     }
     if (unreadable) {
         test_unreadable();

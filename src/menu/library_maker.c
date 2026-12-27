@@ -88,7 +88,6 @@ static struct {
     uint32_t checksum;
     size_t position;
     bool is_good;
-    bool failed;            // The card. The list is not saved then.
 } known;
 
 typedef enum {
@@ -125,6 +124,7 @@ static struct {
     int unsaved;            // Games
     bool has_found;         // `found` has to be added
     bool no_memory;
+    bool known_failed;      // games.idx could not be read again, or is another file now. Nothing is saved then.
     bool is_full;           // LIBRARY_GAMES_MAX
 
     work_t work;
@@ -248,8 +248,8 @@ static bool read_known (void) {
 
 /** After the header */
 static bool read_from_known (size_t offset, void *data, size_t size) {
-    known.failed = known.failed || fseek(known.file, sizeof(known.header) + offset, SEEK_SET) != 0 || fread(data, 1, size, known.file) != size;
-    return !known.failed;
+    maker.known_failed = maker.known_failed || fseek(known.file, sizeof(known.header) + offset, SEEK_SET) != 0 || fread(data, 1, size, known.file) != size;
+    return !maker.known_failed;
 }
 
 static bool find_known (uint64_t key, known_t *game) {
@@ -258,7 +258,9 @@ static bool find_known (uint64_t key, known_t *game) {
     while (first < end) {
         int middle = (first + end) / 2;
         if (known.keys[middle] == key) {
-            return read_from_known(middle * sizeof(*game), game, sizeof(*game));
+            bool ok = read_from_known(middle * sizeof(*game), game, sizeof(*game)) && game->key == key && known_game_is_valid(game);
+            maker.known_failed |= !ok;
+            return ok;
         }
         if (known.keys[middle] < key) {
             first = middle + 1;
@@ -498,7 +500,7 @@ static void add_found (void) {
 
     source_t source = find_source(found.path, game.game_code, game.check_code);
     bool ok = has_memory() && describe(&game, &facts, found.path, &source);
-    if (known.failed) {
+    if (maker.known_failed) {
         return;
     }
     if (ok && !(facts.flags & LIBRARY_KEEP_SUGGEST)) {
@@ -682,6 +684,9 @@ static void set_best (int game) {
     library_game_t *info = library_index_change(game);
     info->best = versions.best[versions.leader[game]];
     source_t source = get_source(game);
+    if (maker.known_failed) {
+        return;
+    }
     int group = get_group(&source);
     bool is_readable = get_version_of(info->best).region < 3;
     if (group >= 0 && !source.is_alone) {
@@ -698,6 +703,9 @@ static void set_similar (int game) {
     int group = get_group(&source);
     uint16_t similar[KNOWN_SIMILAR];
     bool has_similar = group >= 0 && read_from_known((known.header.count * sizeof(known_t)) + (group * sizeof(similar)), similar, sizeof(similar));
+    if (maker.known_failed) {
+        return;
+    }
     memset(info->similar, 0xFF, sizeof(info->similar));
     for (int i = 0, count = 0; has_similar && i < KNOWN_SIMILAR && count < LIBRARY_SIMILAR; i++) {
         int other = similar[i];
@@ -965,7 +973,7 @@ static void prepare (void) {
 }
 
 library_maker_state_t library_maker_step (void) {
-    if (known.failed) {
+    if (maker.known_failed && known.file) {
         forget_known();
         end_saving();
     }
@@ -976,7 +984,7 @@ library_maker_state_t library_maker_step (void) {
         case WORK_NONE: {
             bool is_enough = maker.finishing || maker.unsaved >= SAVE_EVERY + library_index_all_count() - maker.unsaved;
             // After a read error the menu knows too little to write anything. Without memory, the list on the card is the better one.
-            if (!maker.changed || !is_enough || sector_cache_get_failures() != maker.failures || (maker.no_memory && library_index_has_file())) {
+            if (!maker.changed || !is_enough || maker.known_failed || sector_cache_get_failures() != maker.failures || (maker.no_memory && library_index_has_file())) {
                 return LIBRARY_MAKER_IDLE;
             }
             start_versions();

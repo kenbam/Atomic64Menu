@@ -263,6 +263,10 @@ with tempfile.TemporaryDirectory() as TEXTS:
     for card in ('fat', 'exfat'):
         make({**files, **GAMES, 'menu/library.idx': first}, 'unreadable', card=card, cluster=512)
     print('ok, nothing is lost when the card can not be read')
+    files['USA/New.z64'] = rom(b'NSME', 5)
+    make({**files, **GAMES}, 'changes', cluster=512)
+    make({**files, **GAMES, 'menu/library.idx': first}, 'changes', cluster=512)
+    print('ok, games.idx changes while it is used')
 
     # What is in a damaged folder is not gone.
     files = {f'USA/Game number {i}.z64': rom(CODES[i * 7], i) for i in range(60)} | {'EU/Other.z64': rom(b'NKTP', 99)}
