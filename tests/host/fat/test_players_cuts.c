@@ -483,7 +483,7 @@ static void check_months (void) {
         bool is_damaged = safe_file_check(months_path, NULL, NULL) == FILE_ERROR;
         played_t found[2] = { 0 };
         if (is_damaged) {
-            // A cut or an error can leave half an entry on exFAT, if the folder just grew by a cluster of one sector. The sessions wait in playtime.ini.
+            // A cut or an error can leave half an entry on exFAT, if the entry lies in two sectors. The sessions wait in playtime.ini.
             CHECK(may_be_damaged);
             damaged_folders++;
             for (int game = 0; game < 2; game++) {
@@ -542,7 +542,7 @@ static bool change_while_writing (int polls, int fault, int step, bool from_star
         set_fault(fault, step);
     }
     bool ok = player_choose(&menu, 1) == NULL;
-    may_be_damaged = step >= 0 && fs.fs_type == FS_EXFAT && fs.csize == 1;
+    may_be_damaged = step >= 0 && fs.fs_type == FS_EXFAT;
     bool happened = step >= 0 && (!power || (fault == FAILED_READ ? reads : writes) > step);
     faults_tried++;
     CHECK(ok || happened);
