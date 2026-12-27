@@ -25,8 +25,9 @@ def main():
     assert names([levels, health, same, other, lives, *unwanted]) == ['Infinite Lives', 'Infinite Health', 'Infinite Energy', 'All Levels' + SAVED]
     assert names([health, lives], [('Infinite Lives', 'Lives'), ('Not there', 'X')]) == ['Lives']
 
-    assert all(map(changes_save, ('Max Cash, Player 1', 'Always 1st', 'Always Win Race Heats', 'Max Sponsor Credits', 'All Levels')))
-    assert not any(map(changes_save, ('Infinite Magic Points', 'Always 1st Down', "Always Win Judge's Decision", 'Infinite Credits', 'Max Speed')))
+    assert all(map(changes_save, ('Max Cash, Player 1', 'Always 1st', 'Always Win Race Heats', 'Max Sponsor Credits', 'All Levels',
+        'Max Heart Containers', 'Infinite Flower Card Points', 'Max Agi, Magnus', 'Max Speed, Create A Player', 'Max Strength, Championship Mode')))
+    assert not any(map(changes_save, ('Infinite Magic Points', 'Always 1st Down', "Always Win Judge's Decision", 'Infinite Credits', 'Max Speed', 'Infinite Damage, Front End, Championship Mode, Brazil')))
 
     # A result counts for the codes that were tried. A name can stand for others later
     result = json.loads(json.dumps({'cheats': tried([lives, health]), 'to blame': tried([levels]), 'passed': True}))

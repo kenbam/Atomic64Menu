@@ -27,7 +27,8 @@ NOT_WANTED = re.compile(
     r'Player [2-4]|\bP[2-4]\b|File [B-D2-4]|\b(beta|debug|code|part|test|unused|press|multi|zero|invisible|enem\w*|opponent\w*|cpu|computer|away)\b|\bvs\b|\bno \w*(health|time|energy)|always the|fake|alternate|neither|repeating|flash|level \d+, (break|do not)|\blose\b|bad|hardest'
     r'|\(\d\)|: ', re.I)
 # What stays in the save that the player didn't earn. Health, magic and ammunition don't count
-KEPT = re.compile(r'money|cash|\bcoins?\b|rupee|(max|sponsor).*credit|ticket|creation|upgrade|\bkeys\b|\bscore\b|experience|\bexp\b|always.*(first|1st(?! down)|win (?!judg))|max.*(points|hp\b|mp\b|str\b|rating|attribute)', re.I)
+KEPT = re.compile(r'money|cash|\bcoins?\b|rupee|(max|sponsor).*credit|ticket|creation|upgrade|\bkeys\b|\bscore\b|experience|\bexp\b|always.*(first|1st(?! down)|win (?!judg))|max.*(points|hp\b|mp\b|str\b|rating|attribute)'
+    r'|heart containers|card points|\bmedals\b|shipped in|create a player|max (agi|dex|int|mem|vit),|max (dexterity|endurance|stamina|strength), championship', re.I)
 # Games keep what is open, found or won
 PROGRESS = re.compile(r'unlock|complete|finished|100%|open|access|everything|quest|gems|\ball\b', re.I)
 NOT_PROGRESS = re.compile(r'infinit|invinc|invuln|max|stop|freeze|time|always|damage|speed|all (players|modes|guns)', re.I)
