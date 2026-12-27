@@ -21,6 +21,13 @@
 
 static bool chosen = false;
 
+/** Count a game of the current player that is still in the flashcart. */
+static void count_last_game (menu_t *menu) {
+    path_t *last_game = menu->bookkeeping.history_items[0].primary_path;
+    menu->after_game = playtime_finalize_active(&menu->playtime, path_has_value(last_game) ? path_get(last_game) : NULL,
+        menu->current_time, &menu->after_game_seconds);
+}
+
 /** Load what belongs to the current player, and count a game of theirs that is still in the flashcart. */
 static void open_files (menu_t *menu) {
     char path[PATH_LENGTH];
@@ -45,9 +52,7 @@ static void open_files (menu_t *menu) {
     menu->after_game = false;
     menu->after_game_seconds = 0;
     if (known) {
-        path_t *last_game = menu->bookkeeping.history_items[0].primary_path;
-        menu->after_game = playtime_finalize_active(&menu->playtime, path_has_value(last_game) ? path_get(last_game) : NULL,
-            menu->current_time, &menu->after_game_seconds);
+        count_last_game(menu);
     }
 }
 
@@ -90,6 +95,11 @@ const char *player_choose (menu_t *menu, int player) {
     if (flashcart_save_is_open()) {
         // The flashcart still writes to the save of the last player.
         return "The player can't be changed now.\n\nTurn the N64 off and on again.";
+    }
+    if (playtime_is_unreadable()) {
+        // The next game takes the place of the last one in the flashcart, so try again to count that.
+        playtime_load(&menu->playtime);
+        count_last_game(menu);
     }
     playtime_save_if_dirty(&menu->playtime);
     if (!bookkeeping_flush(&menu->bookkeeping) || (menu->playtime.dirty && !playtime_is_unreadable())
