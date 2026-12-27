@@ -53,7 +53,7 @@ The page of a game says why to play it, who made it, and how long you have playe
 
 <p align="center"><img src="docs/images/game.webp" width="640" alt="The page of GoldenEye 007, with a description, players, year, playtime and box art."></p>
 
-Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides if you want them, 170 MB for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
+Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides, for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
 
 | Box and cartridge | The start of a game |
 | --- | --- |
