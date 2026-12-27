@@ -92,6 +92,9 @@ They are in a download of their own, `emulators.zip`, that the setup tool offers
 | [neon64v2](https://github.com/kenbam/neon64v2), our fork of [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `7baaf8f0f90f4d60b5265e06a155f1eef27d23ba`, from `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
 | [emu2413](https://github.com/digital-sound-antiques/emu2413) by Mitsutaka Okazaki | 1.7.1, `cfcf0386c8bc1eba283cd032c5e27e75ee10d94d` | MIT | In neon64v2: its table of instruments for the FM sound of the VRC7 chip, which Nuke.YKT read out of a chip. The sound code itself is new, and follows what emu2413 shows about the chip. The license is in `credits.txt` and with the sources |
 | [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | `ed21d60a80291a3e1da4269152fcf931d2f442a9` | GPL-3.0-or-later | SNES |
+| [smsPlus64](https://github.com/kenbam/smsPlus64), our fork of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers, which is based on SMS Plus by Charles MacDonald | `20e9096712611fe6ffda405068b3d75ffcecdf20`, from `80d9502bbb595072425d2b0acb4978ddd47ef9d2` | GPL-3.0 | Master System, Game Gear and SG-1000. The parts with a non-commercial license are replaced. Its `ORIGIN.md` lists where every file is from |
+| [N64-Z80](https://github.com/mike-r129/N64-Z80) by mike-r129, made from [z80](https://github.com/superzazu/z80) by Nicolas Allemand | `db55991622bfba22ae04d7fa5e53fe006137f842` | MIT | The processor in smsPlus64 |
+| [ed64-pro-pub](https://github.com/krikzz/ed64-pro-pub) by krikzz | as in smsPlus64 by Frank Hoedemakers | MIT | In smsPlus64, for the EverDrive-64 PRO |
 | [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | `3b9929445be3ac42cafafd81ff60532dee09b559` | MIT | Channel F |
 | [libpressf](https://github.com/celerizer/libpressf) by Keith Bourdon | `bb7b54c0c93931057e315455f08cd077fea3a60d` | MIT | In Press-F-Ultra |
 | [FastLZ](https://github.com/ariya/FastLZ) by Ariya Hidayat | `b1342dabcf5257ab303743c9332fe75e9147a011` | MIT | In Press-F-Ultra |
@@ -99,13 +102,11 @@ They are in a download of their own, `emulators.zip`, that the setup tool offers
 | [libdragon](https://github.com/DragonMinded/libdragon) | the same as for the menu | Unlicense | In all of them |
 | [bass](https://github.com/ARM9/bass) by byuu (Near), with changes by ARM9 | `1d8cb37f40e6c9ffad4a11b2eab68852092226ae` | GPL-3.0 | Only to build neon64v2 |
 
-`tools/emulators` also builds [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers at `80d9502bbb595072425d2b0acb4978ddd47ef9d2`, but it is not in the download. The program is GPL-3.0, and its Z80 by Juergen Buchmueller is only for non-commercial purposes. These two do not go together.
-
 ## What you add yourself
 
 The package has none of these.
 
-- **Emulators for the Game Boy and Sega consoles:** [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT, with parts of Nintendo's development kit in its builds) and [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers. See [where to get them](./18_emulators.md).
+- **An emulator for the Game Boy:** [gb64](https://github.com/lambertjamesd/gb64) by lambertjamesd (MIT, with parts of Nintendo's development kit in its builds). See [where to get it](./18_emulators.md).
 - **Cheats:** the files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats), GPL-2.0.
 - **The IPL of the 64DD**, which belongs to Nintendo.
 

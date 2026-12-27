@@ -61,7 +61,7 @@ Press `Z` to pick up the box or the cartridge and turn it with the stick. When y
 
 <p align="center"><img src="docs/images/disk-start.webp" width="640" alt="A Mario Artist disk goes into a 64DD under an N64."></p>
 
-**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The setup tool gets the ones for NES, SNES and Channel F, and you add the others yourself. [Which ones](docs/18_emulators.md)
+**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The setup tool gets all but the one for Game Boy, which you add yourself. [Which ones](docs/18_emulators.md)
 
 ## Change it
 

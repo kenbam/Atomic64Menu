@@ -9,10 +9,14 @@
   "file": "sodium64.z64", "title": "sodium64", "author": "Hydr8gon, with the later work of ironangelo", "license": "GPL-3.0-or-later", "text": "LICENSE", "systems": "SNES"
  },
  "smsplus64": {
-  "url": "https://github.com/fhoedemakers/smsplus64", "commit": "80d9502bbb595072425d2b0acb4978ddd47ef9d2", "date": "2026-11-28",
-  "file": "smsPlus64.z64", "title": "smsPlus64", "author": "Frank Hoedemakers, from SMS Plus by Charles MacDonald with the Z80 of Juergen Buchmueller", "license": "GPL-3.0", "text": "LICENSE",
-  "left out": "smsplus/z80.c may only be used for non-commercial purposes, which does not go together with the GPL",
-  "systems": "Master System, Game Gear and SG-1000"
+  "url": "https://github.com/kenbam/smsPlus64", "commit": "20e9096712611fe6ffda405068b3d75ffcecdf20", "date": "2026-12-27",
+  "file": "smsPlus64.z64", "title": "smsPlus64", "author": "Frank Hoedemakers, from SMS Plus by Charles MacDonald, with the later work of kenbam", "license": "GPL-3.0", "text": "LICENSE",
+  "systems": "Master System, Game Gear and SG-1000",
+  "more texts": {
+   "N64-Z80 by mike-r129, the processor in smsPlus64": "smsplus/n64z80/LICENSE",
+   "z80 by Nicolas Allemand, which N64-Z80 was made from": "smsplus/n64z80/reference/z80.LICENSE",
+   "ed64-pro-pub by krikzz, for the EverDrive-64 PRO in smsPlus64": "ed64pro_drv.LICENSE"
+  }
  },
  "Press-F-Ultra": {
   "url": "https://github.com/celerizer/Press-F-Ultra", "commit": "3b9929445be3ac42cafafd81ff60532dee09b559", "date": "2025-08-18",
