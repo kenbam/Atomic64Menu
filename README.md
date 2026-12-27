@@ -6,7 +6,9 @@ It only works with the [SummerCart64](https://summercart64.dev). For another fla
 
 <p align="center"><img src="docs/images/first.webp" width="640" alt="A list of games in see-through plastic changes its color with each game. One opens, and its cartridge slides into an N64."></p>
 
-**[Set up your SD card](docs/10_getting_started_sd.md)** · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
+This is Atomic, one of four [looks](#make-it-yours).
+
+**[Get it](#get-started)** · [Set up your SD card](docs/10_getting_started_sd.md) · [Everything it does](#everything-it-does) · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
 ## Find a game
 
@@ -77,39 +79,67 @@ Press `Z` to pick up the box or the cartridge and turn it with the stick. When y
 
 The menu keeps **the last 8 versions of every save**. If you saved at the wrong moment, put an older one back. [About saves](docs/23_saves.md)
 
-**Up to 8 people** can play on one console, each with their own saves, favorites and playtime. The menu asks who plays when you turn the N64 on. [About players](docs/24_players.md)
-
 **Controller Paks** can be backed up to the card and restored, whole or one save at a time. A **virtual pak** gives a game a pak of its own on the card. You still need one real pak for that. [About Controller Paks](docs/15_controller_paks.md)
 
 | Older saves | A Controller Pak |
 | --- | --- |
 | <img src="docs/images/saves.webp" alt="Six older saves of a game with their dates."> | <img src="docs/images/pak.webp" alt="Three saves on a Controller Pak with their sizes."> |
 
+**Up to 8 people** can play on one console, each with their own saves, favorites and playtime. The menu asks who plays when you turn the N64 on. [About players](docs/24_players.md)
+
+| Who's playing? | The same in Poster |
+| --- | --- |
+| <img src="docs/images/players.webp" alt="Who's playing? Four squares in different colors, each with the name of a player."> | <img src="docs/images/players-poster.webp" alt="The same question in Poster, with the names in large letters."> |
+
 **Manuals** open with `L` on the page of a game, while the music goes on. The setup tool makes them from scans you have, or from a public set. [About manuals](docs/21_game_manuals.md)
+
+| The manual of a game | Turning pages and zooming in |
+| --- | --- |
+| <img src="docs/images/manual-page.webp" alt="The first page of a manual, on the whole screen."> | <img src="docs/images/manual.webp" alt="Turning the pages of a manual, then zooming in and moving around on a page. The manual was made for this clip."> |
 
 ## Make it yours
 
-**Looks** change the whole menu. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. **Poster** prints the names in huge letters on the color of the box. All three need an Expansion Pak.
+**Looks** change the whole menu. **Classic** is the fast, plain one. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. **Poster** prints the names in huge letters on the color of the box. All but Classic need an Expansion Pak. [All settings](docs/32_menu_settings.md)
 
-| Friday Night | Atomic |
+| Friday Night | Atomic | Poster |
+| --- | --- | --- |
+| <img src="docs/images/friday.webp" alt="Friday Night: games on a wooden shelf like videotapes, then Discover."> | <img src="docs/images/atomic.webp" alt="Atomic: a list in see-through plastic that melts from one color to the next with each game, then Discover."> | <img src="docs/images/poster.webp" alt="Poster: huge letters on the color of the box. The whole screen changes with each game, then Discover."> |
+| <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> | <img src="docs/images/poster-game.webp" alt="The page of a game in Poster."> |
+| <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> | <img src="docs/images/poster-discover.webp" alt="Discover in Poster."> |
+
+Classic has 13 color themes and background pictures.
+
+| Classic | Changing the color theme |
 | --- | --- |
-| <img src="docs/images/friday.webp" alt="Games on a wooden shelf like videotapes, with handwriting next to them."> | <img src="docs/images/atomic.webp" alt="A list in see-through plastic that changes its color with each game."> |
-| <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> |
-| <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> |
-
-The fourth look is **Classic**. It has 13 color themes, background pictures, and visualizers that move with the music. [All settings](docs/32_menu_settings.md)
-
-| Color themes | Music |
-| --- | --- |
-| <img src="docs/images/themes.webp" alt="The settings. The colors of the menu change while the cursor moves through the names of the themes."> | <img src="docs/images/music.webp" alt="The music player with a waveform and the position in the song."> |
+| <img src="docs/images/classic.webp" alt="Classic: the selection moves down a list of games, on to Discover, and through its rows of covers."> | <img src="docs/images/themes.webp" alt="The settings. The colors of the menu change while the cursor moves through the names of the themes."> |
 
 <p align="center"><img src="docs/images/all-themes.webp" width="640" alt="The same list of games in all 13 color themes, each with its name."></p>
 
-Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract Mode with boxes from your library, Living Gradient, Mystify, and DVD Logo.
+Your own music plays while you browse, and four **visualizers** move with it. [About music](docs/41_music.md)
 
-| 3D Pipes | Attract Mode |
+| Bars | Pulse Wash | Sunburst |
+| --- | --- | --- |
+| <img src="docs/images/visualizer-bars.webp" alt="Bars: columns behind the menu rise and fall with the music."> | <img src="docs/images/visualizer-pulse.webp" alt="Pulse Wash: the background glows with the beat."> | <img src="docs/images/visualizer-sunburst.webp" alt="Sunburst: rays behind the menu grow with the music."> |
+
+| Oscilloscope | The music player |
 | --- | --- |
-| <img src="docs/images/pipes.webp" alt="Colored pipes grow through a dark room."> | <img src="docs/images/attract.webp" alt="Boxes of games turn in 3D, one after the other."> |
+| <img src="docs/images/visualizer-oscilloscope.webp" alt="Oscilloscope: the wave of the music runs across the background."> | <img src="docs/images/music.webp" alt="The music player with a waveform and the position in the song."> |
+
+Leave it alone and a **screensaver** starts. There are five. Attract Mode shows boxes from your library, and now and then asks you which game it is. `A` opens the game.
+
+| Attract Mode | Attract Mode asks |
+| --- | --- |
+| <img src="docs/images/attract.webp" alt="Attract Mode: the box of a game arrives and turns around, with a line about the game below it."> | <img src="docs/images/quiz.webp" alt="Attract Mode asks which game a clue is about. The box turns around and shows its cover."> |
+
+| 3D Pipes | Living Gradient |
+| --- | --- |
+| <img src="docs/images/pipes.webp" alt="3D Pipes: colored pipes grow through a dark room."> | <img src="docs/images/gradient.webp" alt="Living Gradient: soft patches of blue, purple and pink drift into each other."> |
+
+| Mystify | DVD Logo |
+| --- | --- |
+| <img src="docs/images/mystify.webp" alt="Mystify: two shapes of thin lines bounce around and leave trails."> | <img src="docs/images/dvd.webp" alt="DVD Logo: the logo flies into a corner of the screen and changes its color."> |
+
+[All clips, large](docs/24_clips.md)
 
 ## Everything it does
 
@@ -117,7 +147,7 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - [Discover](docs/31_file_browser.md#discover): the last games you played, four for tonight, games you never started, games that came out in this month, and favorites you forgot
 - [Search](docs/31_file_browser.md#search) in the whole card while you type
 - [Lists with clean names](docs/31_file_browser.md#lists), sorted from A to Z, Z to A, or as they are on the card, and a [grid of covers](docs/31_file_browser.md#covers)
-- [History, favorites and playtime](docs/31_file_browser.md#history-and-playtime), which stay with a game when you move its file
+- [History, favorites and playtime](docs/31_file_browser.md#history-and-playtime), which stay with a game when you move its file. How long you played in each month is recorded too, but no screen shows it yet.
 - [Playlists](docs/20_playlists.md) you write, and playlists that fill themselves by genre, players, year, developer, series and more. Each can have its own theme, background, music and visualizer.
 - [A random game](docs/11_menu_controls.md#random-games) with `L`: any, never played, hardly played, a favorite, or a surprise
 - More like this: similar games, and others by the same developer
@@ -154,11 +184,13 @@ Leave it alone and a **screensaver** starts. There are five: 3D Pipes, Attract M
 - [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-a-file)
 - Four [visualizers](docs/41_music.md#visualizers): Bars, Pulse Wash, Sunburst and Oscilloscope, in three strengths
 - [Sound effects](docs/32_menu_settings.md#sound), with their own set in Friday Night
+- [Your own font](docs/81_faq.md#the-menu-says-that-my-font-cant-be-used), if you make one
 
 **Look after the card**
 - [A setup tool](docs/10_getting_started_sd.md) for Windows, macOS and Linux that never changes your games, saves or settings
 - [An update](docs/80_update_the_menu.md) replaces one file
 - Open ZIP files and take files out of them, look at pictures and texts, and show [hidden files](docs/32_menu_settings.md#games-and-files)
+- [A safe start](docs/11_menu_controls.md#safe-start) with `Z`, if a picture or a song stops the menu
 - See the header and the check code of a ROM, and pages about the menu, the flashcart and the console
 - [Set the clock](docs/32_menu_settings.md#console) of the flashcart
 
@@ -166,21 +198,21 @@ Something doesn't work? [Questions and problems](docs/81_faq.md) · Want to buil
 
 ## Fast, and tested on a real N64
 
-A frame takes 16.6 ms at 60 frames a second, and the menu tries to have each one ready in that time. Music goes on without gaps, also on a slow card. When the power goes or the card is full while a file is written, the old version stays. A new save on an exFAT card is [the exception](docs/23_saves.md#older-saves), so FAT32 is safer. Without an Expansion Pak you get everything except cheats, the looks Friday Night and Atomic, the 3D views, and the screensavers 3D Pipes and Attract Mode.
+A frame takes 16.7 ms at 60 frames a second, and the menu tries to have each one ready in that time. Music goes on without gaps, also on a slow card. When the power goes or the card is full while a file is written, the old version stays. A new save on an exFAT card is [the exception](docs/23_saves.md#older-saves), so FAT32 is safer. Cheats, 64DD disks, every look but Classic, the 3D views, and the screensavers 3D Pipes and Attract Mode need an Expansion Pak.
 
 The menu only draws what changed. It reads the card in small pieces between two frames, and music comes first.
 
 Every version runs on a real N64 with a SummerCart64 and in an emulator before it comes out, with random button presses on thousands of screens and with a card that is far too slow. Tests on a PC cut the power at each write while an older save is kept or put back, and at the riskiest step of saving settings and playtime. A special build draws every frame twice, once only the changes and once everything, and compares them.
 
-<!-- Gap: the numbers come from the console run of the version that is released. Fill in version and date, or leave the table out. -->
-| On a real N64, version VERSION, DATE | Classic | Friday Night | Atomic |
-| --- | --- | --- | --- |
-| A list, at rest | | | |
-| A list, holding the stick | | | |
-| Discover | | | |
-| Changing tabs | | | |
+<!-- Gap: the numbers come from the console run of the version that is released. Fill in version and date, or leave the table out. tools/setup/make_zip.py stops while something is missing. -->
+| On a real N64, version VERSION, DATE | Classic | Friday Night | Atomic | Poster |
+| --- | --- | --- | --- | --- |
+| A list, at rest | | | | |
+| A list, holding the stick | | | | |
+| Discover | | | | |
+| Changing tabs | | | | |
 
-The numbers are frames a second, and in brackets how many frames came late. Changing tabs in Friday Night and Atomic does not reach 60, because the whole screen is new. [How it is measured](docs/99_developer_guide.md#speed)
+The numbers are frames a second, and in brackets how many frames came late. Changing tabs in the looks other than Classic does not reach 60, because the whole screen is new. [How it is measured](docs/99_developer_guide.md#speed)
 
 ## Get started
 

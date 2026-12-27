@@ -5,6 +5,7 @@ end
 press A 3 100
 press D 3 10
 press D 3 10
+press D 3 10
 press A 3 260
 shot playlist
 quit

@@ -1,0 +1,7 @@
+#! screensaver_style=2
+#! screensaver_wait_seconds=5
+wait 900
+record gradient 4 # from 0 to 8 fade 10 quality 82 whole 1
+wait 500
+record -
+quit

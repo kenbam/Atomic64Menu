@@ -1,7 +1,10 @@
 #! screensaver_style=4
 #! screensaver_wait_seconds=5
-wait 1000
-record attract 4
-wait 460
+# The first box asks which game it is, the second one doesn't.
+wait 700
+record quiz 4 # from 2 to 8 fade 6 quality 35 whole 6
+wait 1100
+record attract 4 # from 9 to 15 fade 6 whole 6
+wait 1150
 record -
 quit

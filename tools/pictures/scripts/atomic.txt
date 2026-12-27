@@ -1,5 +1,14 @@
 #! look=2
 wait 500
+# Once through the tabs, so that the covers of Discover are there
+press CR 3 60
+press CR 3 60
+press CR 3 60
+press CR 3 260
+press CL 3 60
+press CL 3 60
+press CL 3 60
+press CL 3 60
 repeat 4
 press D 3 14
 end
@@ -7,18 +16,37 @@ press A 3 160
 press D 3 20
 press D 3 20
 press D 3 20
-wait 60
-record atomic 4
+# And once along the way of the clip
+repeat 4
+press D 3 60
+end
+press CR 3 60
+press CR 3 60
+press CR 3 60
+press CR 3 260
+press CL 3 60
+press CL 3 60
+press CL 3 60
+press CL 3 60
+repeat 4
+press U 3 40
+end
+wait 90
+record atomic 4 # whole 6
 wait 20
 repeat 4
-press D 3 30
+press D 3 34
 end
+press CR 3 30
+press CR 3 30
+press CR 3 30
+press CR 3 60
+press R 3 30
+press D 3 40
+wait 30
 record -
-press B 3 80
-press CR 3 200
-press CR 3 100
-press CR 3 100
-press CR 3 260
+press L 3 30
+press U 3 60
 shot atomic-discover
 press A 3 300
 shot atomic-game
