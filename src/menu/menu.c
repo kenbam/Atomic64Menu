@@ -316,7 +316,10 @@ static void menu_deinit (menu_t *menu) {
     path_free(menu->browser.directory);
     free(menu);
 
+    // With interrupts on, libdragon sometimes sees the vblank before its handler has run, and stops at an assert
+    disable_interrupts();
     display_close();
+    enable_interrupts();
 
     sound_deinit();
 
