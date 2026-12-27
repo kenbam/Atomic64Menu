@@ -34,6 +34,9 @@ with the code, with file and line, and the input or timing that triggers them.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
   Before a call that draws text directly comes `rdpq_set_mode_standard`, because of what `render` in `canvas.c` says.
+- **Addresses that are kept.** `rdpq_paragraph_builder_begin` keeps the address of its settings until `rdpq_paragraph_builder_end`, so they are never local to a
+  function that returns before. `fonts_begin` copies them. The same goes for whatever a DMA, a timer, the mixer or a deferred call uses. The compiler doesn't
+  warn, and it often works by luck. Test such a function in `tests/host/state` with `detect_stack_use_after_return=1`.
 - **Format strings.** Text from outside is an argument, never the format.
 - **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old

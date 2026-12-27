@@ -11,9 +11,9 @@
 
 #include <libdragon.h>
 
+#include "attract_text.h"
 #include "clip_player.h"
 #include "cover_pack.h"
-#include "discover_shelves.h"
 #include "facts.h"
 #include "fonts.h"
 #include "game_texts.h"
@@ -27,7 +27,6 @@
 #include "screensaver_attract.h"
 #include "screensaver_random.h"
 #include "sound.h"
-#include "time_text.h"
 #include "ui_components.h"
 #include "ui_components/constants.h"
 #include "utils/fs.h"
@@ -55,8 +54,6 @@
 #define MARK_Y              (-0.13f)
 #define TEXT_START          (0.6f)
 #define TEXT_SECONDS        (0.6f)      /**< Until all of the text can be seen */
-#define TEXT_WIDTH          (VISIBLE_AREA_WIDTH)
-#define TEXT_HEIGHT         (96)
 #define TEXT_Y              (366)
 
 #define CAMERA_DISTANCE     (4.0f)
@@ -138,79 +135,6 @@ static void free_game(void) {
     memset(&game, 0, sizeof(game));
 }
 
-static void add_text(int style, const char *text) {
-    rdpq_paragraph_builder_style(style);
-    rdpq_paragraph_builder_span(text, strlen(text));
-}
-
-static void add_lines(int style, const char *text) {
-    while (*text) {
-        size_t length = strcspn(text, "\n");
-        rdpq_paragraph_builder_newline();
-        rdpq_paragraph_builder_style(style);
-        rdpq_paragraph_builder_span(text, length);
-        text += length + (text[length] == '\n');
-    }
-}
-
-static void begin_text(void) {
-    // The builder keeps the address.
-    static const rdpq_textparms_t parms = { .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD };
-    rdpq_paragraph_builder_begin(&parms, FNT_DEFAULT, NULL);
-}
-
-static bool fits_in_line(const char *text) {
-    begin_text();
-    add_text(STL_DEFAULT, text);
-    rdpq_paragraph_t *paragraph = rdpq_paragraph_builder_end();
-    bool fits = paragraph->nlines <= 1;
-    rdpq_paragraph_free(paragraph);
-    return fits;
-}
-
-static void add_detail(char *details, size_t size, const char *text) {
-    size_t length = strlen(details);
-    snprintf(details + length, size - length, "%s%s", length && text[0] ? "  ·  " : "", text);
-}
-
-/** `played` is how many seconds, to say so instead of the number of players. */
-static void make_text(const char *title, const char *hook, int year, const char *genres, int players_min, int players_max, uint32_t played) {
-    char details[160], kinds[96], released[8] = "", players[48] = "";
-    snprintf(kinds, sizeof(kinds), "%s", genres);
-    if (year > 0) {
-        snprintf(released, sizeof(released), "%d", year);
-    }
-    if (played >= DISCOVER_PLAYED_SECONDS) {
-        char duration[24];
-        time_text_duration(played, duration, sizeof(duration));
-        snprintf(players, sizeof(players), "You played it for %s", duration);
-    } else if (players_max > 0 && players_min > 0 && players_min != players_max) {
-        snprintf(players, sizeof(players), "%d-%d players", players_min, players_max);
-    } else if (players_max > 0) {
-        snprintf(players, sizeof(players), "%d player%s", players_max, players_max > 1 ? "s" : "");
-    }
-    for (;;) {
-        details[0] = '\0';
-        add_detail(details, sizeof(details), released);
-        add_detail(details, sizeof(details), kinds);
-        add_detail(details, sizeof(details), players);
-        if (!kinds[0] || fits_in_line(details)) {
-            break;
-        }
-        // Without the last genre
-        char *comma = strrchr(kinds, ',');
-        *(comma ? comma : kinds) = '\0';
-    }
-
-    begin_text();
-    add_text(STL_YELLOW, title);
-    if (details[0]) {
-        add_lines(STL_BLUE, details);
-    }
-    add_lines(STL_DEFAULT, hook);
-    game.text = rdpq_paragraph_builder_end();
-}
-
 /** A fact that doesn't name the game, and the box shows what it is after a while. */
 static void ask(menu_t *menu, const library_game_t *info) {
     if (--games_until_question > 0 || !(game.cover || game.boxart)) {
@@ -220,17 +144,14 @@ static void ask(menu_t *menu, const library_game_t *info) {
     char fact[FACT_LENGTH];
     if (text && game_text_read(menu->storage_prefix, info->game_code, info->check_code, "trivia.txt", text, FACTS_TEXT_LENGTH)
         && facts_pick(text, random_int(100), QUESTION_LONGEST, QUESTION_LENGTH, library_index_text(info->title), fact)) {
-        begin_text();
-        add_text(STL_YELLOW, "Which game is this?");
         game.answer_at = facts_get_seconds(fact) + THINK_SECONDS;
         facts_break_lines(fact, QUESTION_LINE);
-        add_lines(STL_DEFAULT, fact);
-        game.question = rdpq_paragraph_builder_end();
+        game.question = attract_text_question(fact);
 
         // The answer keeps the clue, to see how it fits.
         const playtime_entry_t *played = playtime_get_if_cached(&menu->playtime, path_get(game.path));
         rdpq_paragraph_free(game.text);
-        make_text(library_index_text(info->title), fact, info->year, library_index_text(info->genres), info->players_min, info->players_max,
+        game.text = attract_text_game(library_index_text(info->title), fact, info->year, library_index_text(info->genres), info->players_min, info->players_max,
             played ? played->total_seconds : 0);
         games_until_question = GAMES_PER_QUESTION;
         game.is_american = info->game_code[3] == 'E';
@@ -253,7 +174,7 @@ static void load_library_game(menu_t *menu, const library_game_t *info) {
     path_push(game.path, library_index_text(info->path));
     game.is_disk = info->is_disk;
     game.check_code = info->check_code;
-    make_text(library_index_text(info->title), library_index_text(info->hook), info->year, library_index_text(info->genres),
+    game.text = attract_text_game(library_index_text(info->title), library_index_text(info->hook), info->year, library_index_text(info->genres),
         info->players_min, info->players_max, 0);
     game.cover = cover_pack_load(library_index_text(info->path));
     if (!game.cover && !info->is_disk) {
@@ -320,7 +241,7 @@ static bool pick_from_history(menu_t *menu) {
         game.check_code = info.check_code;
         char genres[sizeof(info.metadata.genre) + 32];
         rom_metadata_format_list(genres, sizeof(genres), info.metadata.genre);
-        make_text(info.metadata.name[0] ? info.metadata.name : info.title, info.metadata.short_desc, info.metadata.release_year,
+        game.text = attract_text_game(info.metadata.name[0] ? info.metadata.name : info.title, info.metadata.short_desc, info.metadata.release_year,
             genres, info.metadata.players_min, info.metadata.players_max, 0);
         game.boxart = ui_components_boxart_init(menu->storage_prefix, info.check_code, info.game_code, info.title, IMAGE_BOXART_FRONT);
         return true;
@@ -631,7 +552,7 @@ static void draw_text(bool can_open) {
     }
     rdpq_set_scissor((DISPLAY_WIDTH / 2) - half, 0, (DISPLAY_WIDTH / 2) + half, DISPLAY_HEIGHT);
     rdpq_set_mode_standard();       // See render() in canvas.c
-    rdpq_paragraph_render(game.question && !is_answered() ? game.question : game.text, (DISPLAY_WIDTH - TEXT_WIDTH) / 2, TEXT_Y);
+    rdpq_paragraph_render(game.question && !is_answered() ? game.question : game.text, (DISPLAY_WIDTH - ATTRACT_TEXT_WIDTH) / 2, TEXT_Y);
     rdpq_set_scissor(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     if (can_open && button && shown == 1.0f) {
         rdpq_set_mode_standard();

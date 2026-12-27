@@ -59,6 +59,7 @@ SRCS = \
 	libs/miniz/miniz_zip.c \
 	libs/miniz/miniz.c \
 	menu/actions.c \
+	menu/attract_text.c \
 	menu/bookkeeping.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
