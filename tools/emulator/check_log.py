@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """check_log.py OUT_DIR [rdp|canvas]: fails if a run found drawing faults, or if its log doesn't show that it ran to its end.
 
-Exit 4: faults, also of a check that nobody asked for. Exit 3: not checked. The log is empty or cut off, or with rdp or
-canvas, the build has no such check.
+Exit 4: faults, also of a check that nobody asked for. Exit 3: not checked. The log is empty or cut off, or a check that
+is in menu.n64 never ran, or with rdp or canvas, the build has no such check.
 """
 import os
 import re
+import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
@@ -40,6 +41,53 @@ def read(path):
         return b''
 
 
+def unpack(data):
+    """Reads LZ4. Damaged data ends early."""
+    out, at = bytearray(), 0
+
+    def length(at, value):
+        if value == 15:
+            while data[at] == 255:
+                at, value = at + 1, value + 255
+            at, value = at + 1, value + data[at]
+        return at, value
+
+    try:
+        while at < len(data):
+            token = data[at]
+            at, count = length(at + 1, token >> 4)
+            out += data[at:at + count]
+            at += count
+            back = data[at] | data[at + 1] << 8
+            at, count = length(at + 2, token & 15)
+            count += 4
+            if not 0 < back <= len(out):
+                break
+            piece = out[-back:][:count]
+            out += (piece * (count // back + 1))[:count]
+    except IndexError:
+        pass
+    return bytes(out)
+
+
+def checks_in(rom):
+    """The checks that a menu was built with. n64elfcompress packs the program, so their texts can't be found in the ROM itself."""
+    start = rom.find(b'\x7fELF\x01\x02')
+    if start < 0 or len(rom) < start + 52:
+        return []
+    table, entry, count = struct.unpack_from('>I10xHH', rom, start + 28)
+    texts = []
+    for i in range(count):
+        at = start + table + i * entry
+        if at + 32 > len(rom):
+            break
+        kind, offset, _, _, size, _, flags, _ = struct.unpack_from('>8I', rom, at)
+        if kind == 1:
+            data = rom[start + offset:start + offset + size]
+            texts.append(unpack(data) if flags & 0x1000 else data)
+    return [name for name, proof in PROOF.items() if any(proof in text for text in texts)]
+
+
 def check(out, wanted=None):
     """Returns the exit code and a line that says why."""
     logs = {name: read(os.path.join(out, name)) for name in ('stdout.txt', 'events.log')}
@@ -58,9 +106,13 @@ def check(out, wanted=None):
         return 3, f'NOT CHECKED: events.log is cut off, it has {done} of {expected} segments'
     if lines[-2].rstrip() not in logs['stdout.txt']:
         return 3, 'NOT CHECKED: stdout.txt is cut off'
-    if wanted and not any(PROOF[wanted] in log for log in logs.values()):
-        return 3, f'NOT CHECKED: no "{PROOF[wanted].decode()}" in the log, so this build has no such check'
-    return 0, f'{wanted} check: 0 faults' if wanted else ''
+    built_in = checks_in(read(os.path.join(out, 'menu.n64')))
+    names = list(dict.fromkeys(([wanted] if wanted else []) + built_in))
+    for name in names:
+        if not any(PROOF[name] in log for log in logs.values()):
+            why = 'but this build has the check' if name in built_in else 'so this build has no such check'
+            return 3, f'NOT CHECKED: no "{PROOF[name].decode()}" in the log, {why}'
+    return 0, ', '.join(f'{name} check: 0 faults' for name in names)
 
 
 if __name__ == '__main__':
