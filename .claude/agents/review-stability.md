@@ -22,6 +22,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+- **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
+  begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
@@ -67,7 +69,7 @@ with the code, with file and line, and the input or timing that triggers them.
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It never writes to an `ipl3_word`: some games check those and stop.
   Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
-- **What only the console refuses.** Emulators accept some machine code that stops a real N64. In `src/boot` and in code that is written
+- **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
   at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
@@ -89,3 +91,4 @@ with the code, with file and line, and the input or timing that triggers them.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.
+`tests/host/run.sh --list` prints the parts it can run alone. A file that `test_save_history_cuts.c` starts to include has to be added there.

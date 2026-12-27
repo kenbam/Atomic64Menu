@@ -59,6 +59,9 @@ const char *fonts_init(const char *custom_font_path);
  */
 void fonts_set_theme(int theme_id);
 
+/** @brief The color that a style has now, for things next to text. */
+color_t fonts_get_color(int style);
+
 /** @brief Return the number of font themes. Must match ui_components_theme_count(). */
 int fonts_theme_count(void);
 

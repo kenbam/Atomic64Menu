@@ -56,6 +56,21 @@ typedef struct {
  */
 cheat_list_t *cheat_list_load (const char *path, const char game_code[4]);
 
+/** @brief The same in steps, for a screen that goes on meanwhile. Finding and reading the file take up to 10 ms each, all others less than 1. */
+typedef struct cheat_loader_s cheat_loader_t;
+
+/** @brief Reads nothing yet. Returns NULL if there is no memory. */
+cheat_loader_t *cheat_loader_start (const char *path, const char game_code[4]);
+
+/** @brief Returns true if there is more to do. */
+bool cheat_loader_continue (cheat_loader_t *loader);
+
+/** @brief Free the loader after its last step. Returns the list, or NULL if there are no cheats. */
+cheat_list_t *cheat_loader_finish (cheat_loader_t *loader);
+
+/** @brief Free the loader before its end. */
+void cheat_loader_free (cheat_loader_t *loader);
+
 /**
  * @brief Sort a list for people: what is on, then lives, health, ammo, time, money, unlocks and level select, then the rest
  * from A to Z, codes without a name, and what can't run in this game. Cheats that are in the file twice become one.

@@ -5,7 +5,7 @@
 For the SummerCart64. An Expansion Pak is worth having, and the parts that need one say so.
 
 - **Find a game**
-	- Discover suggests what to play: the last game, four games for tonight, games you never started, and favorites you forgot. It counts the controllers that are plugged in.
+	- Discover suggests what to play: the last game, four games for tonight, games you never started, games that came out in this month, and favorites you forgot. It counts the controllers that are plugged in.
 	- The search covers the whole card and matches while you type. When one game is left, it is selected and `A` opens it.
 	- Folders are lists with clean names, or grids of covers.
 	- History, favorites and playtime. They stay with a game when you move or rename its file.
@@ -17,7 +17,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **The page of a game**
 	- A description, players, year, trivia, how long you have played, and pictures of the box and the cartridge.
-	- `Z` picks up the box or the cartridge in 3D. The back and the sides of the box are scans, if you want the 170 MB on your card.
+	- `Z` picks up the box or the cartridge in 3D. Turn the box around for a fact about the game. The back and the sides of the box are scans, if you want the 170 MB on your card.
 	- The game loads while its page is open. The cartridge slides into an N64 while you wait for the rest.
 	- Scanned manuals, page by page.
 
@@ -25,7 +25,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Cheats from a text file next to the game. The menu remembers what you turned on.
 	- Mods and translations are applied while the game loads. The ROM on the card stays as it is, and every mod has its own save.
 	- 64DD disks start like any other game. The menu finds the startup program, the cartridge game and the other disks.
-	- Games for NES, SNES, Game Boy, Master System, Game Gear and Channel F start in emulators that you add yourself.
+	- Games for NES, SNES, Game Boy, Master System, Game Gear and Channel F start in emulators. The setup tool gets the ones for NES, SNES and Channel F.
 
 - **Saves and Controller Paks**
 	- The last 8 versions of every save are kept, and an older one can be put back.
@@ -34,8 +34,8 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 
 - **How it looks and sounds**
-	- Two looks for the whole menu, Friday Night and Atomic. 13 color themes, background pictures, visualizers, and your own music.
-	- Five screensavers: 3D Pipes, Attract Mode, Living Gradient, Mystify, and DVD Logo.
+	- Three looks for the whole menu, Friday Night, Atomic and Poster. 13 color themes, background pictures, visualizers, and your own music.
+	- Five screensavers: 3D Pipes, Attract Mode, Living Gradient, Mystify, and DVD Logo. Attract Mode asks now and then which game is in the box.
 	- Up to 60 fps.
 	- Hold `Z` while you turn the N64 on for a safe start, if a look, a picture or a song stops the menu.
 

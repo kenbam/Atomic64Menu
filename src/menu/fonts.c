@@ -21,6 +21,7 @@ typedef struct {
 } font_theme_t;
 
 static rdpq_font_t *default_font = NULL;
+static color_t colors_now[STL_INK + 1];
 static const font_glyph_t *default_glyphs = NULL;
 static int line_height = 0;
 static int colors_version = 0;
@@ -204,12 +205,17 @@ void fonts_set_theme(int theme_id) {
     }
 
     for (int i = 0; i <= STL_GRAY; i++) {
-        rdpq_font_style(default_font, i, &((rdpq_fontstyle_t){ .color = font_themes[theme_id].style[i] }));
+        colors_now[i] = font_themes[theme_id].style[i];
+        rdpq_font_style(default_font, i, &((rdpq_fontstyle_t){ .color = colors_now[i] }));
     }
     colors_version++;
 }
 
 // rdpq_font_load() asserts on fonts compressed by an older mkfont.
+color_t fonts_get_color (int style) {
+    return colors_now[style];
+}
+
 static bool font_is_supported (const char *path) {
     char head[4] = {0};
     FILE *f = fopen(path, "rb");
@@ -272,7 +278,8 @@ static font_file_result_t load_default_font (const char *custom_font_path) {
     if (!default_font) {
         default_font = rdpq_font_load(font_path);
     }
-    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF), .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
+    colors_now[STL_INK] = RGBA32(0x18, 0x18, 0x20, 0xFF);
+    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = colors_now[STL_INK], .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
     fonts_set_theme(0);
     default_glyphs = find_glyphs(default_font);
 
@@ -367,6 +374,9 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
         rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){
             .color = colors[style], .outline_color = is_dark ? RGBA32(0xF6, 0xEC, 0xCE, 0xFF) : RGBA32(0, 0, 0, 0xFF),
         }));
+        if (style <= STL_INK) {
+            colors_now[style] = colors[style];
+        }
     }
     colors_version++;
     measure(FNT_LOOK, &look_ascent, &look_height, &look_line_height);

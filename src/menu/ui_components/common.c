@@ -281,8 +281,7 @@ void ui_components_set_theme(int theme_id) {
 }
 
 void ui_components_set_palette(const ui_theme_palette_t *palette) {
-    active_theme = *palette;
-    canvas_forget();
+    active_theme = *palette;        // The canvas sees new colors by itself
 }
 
 int ui_components_get_theme(void) {
@@ -307,6 +306,10 @@ color_t ui_components_get_highlight_color(void) {
 
 color_t ui_components_file_list_highlight_color(void) {
     return active_theme.file_list_highlight;
+}
+
+color_t ui_components_get_progress_color(void) {
+    return active_theme.progress_done;
 }
 
 void ui_components_selected_row_draw(int x0, int y0, int x1, int y1) {

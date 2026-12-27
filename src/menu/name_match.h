@@ -29,6 +29,9 @@ name_match_t name_match (const char *name, const char *query, uint64_t *next);
 /** @brief The same words. A query finds both names or neither. */
 bool name_is_same (const char *name, const char *other);
 
+/** @brief Read one character, in lower case and without its accent. 0 if it is neither a letter nor a digit. */
+char name_next_char (const char **text);
+
 /** @brief The bit of a letter or digit. */
 uint64_t name_match_key (char c);
 

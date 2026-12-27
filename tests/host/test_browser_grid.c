@@ -148,6 +148,11 @@ void sound_play_effect(sound_effect_t effect) { }
 bool memory_is_free(size_t size) { return true; }
 uint32_t ui_clock_ticks(void) { return ticks; }
 bool game_type_is_disk(const char *path) { return false; }
+bool look_is_screen(look_screen_t screen) { return false; }
+bool look_draws_whole_grid(void) { return false; }
+component_rect_t look_get_grid_place(int column, int row, int width, int height, int grow) { return (component_rect_t) { 0 }; }
+void look_draw_grid_tile(const look_grid_tile_t *tile, bool over) { }
+void look_draw_grid_position(int selected, int count, int page, int pages) { }
 bool game_type_is_emulated(const char *path) { return strstr(path, ".nes"); }
 uint64_t path_make_key(const char *path) { return 1 + (unsigned char)path[0]; }
 
@@ -195,7 +200,7 @@ static bool is_gone(void *arg, int index) { return gone; }
 /** Returns the number of frames in which there was something to do. */
 static int run(int seconds) {
     static menu_t menu = { .storage_prefix = "sd:" };
-    browser_grid_list_t list = { .id = &list, .count = 1, .get_path = get_path, .is_gone = is_gone };
+    browser_grid_list_t list = { .id = &menu, .count = 1, .get_path = get_path, .is_gone = is_gone };
     int busy = 0;
     for (int i = 0; i < seconds * 60; i++) {
         ticks += i & 1;
@@ -225,15 +230,15 @@ int main(void) {
     // A game that is no longer on the card is looked for once.
     start("a.z64");
     pack_missing = true;
-    assert(run(10) == 2 && reads == 1 && looks == 0);
+    assert(run(10) == 3 && reads == 1 && looks == 0);     // The first frame of a page does nothing else
     start("a.z64");
     pack_missing = gone = true;
-    assert(run(10) == 2 && reads == 0);
+    assert(run(10) == 3 && reads == 0);
 
     // The same without its image
     start("a.z64");
     pack_missing = file_exists_now = true;
-    assert(run(10) == 5 && reads == 1 && looks == 1);
+    assert(run(10) == 6 && reads == 1 && looks == 1);
 
     // The card can't be read for a while.
     start("a.z64");
@@ -260,12 +265,12 @@ int main(void) {
     start("a.z64");
     pack_unreadable = file_exists_now = true;
     next_image = make_image(false);
-    assert(run(10) == 5 && image_loads == 1);
+    assert(run(10) == 6 && image_loads == 1);
 
     // Four places for the image of an emulated game, one per frame
     start("a.nes");
     pack_missing = true;
-    assert(run(10) == 5 && looks == 4);
+    assert(run(10) == 6 && looks == 4);
 
     // Without an Expansion Pak, a cover that has no room is not freed while the cartridge still writes it.
     start("a.z64");

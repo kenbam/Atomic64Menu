@@ -82,6 +82,7 @@ SRCS = \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \
+	menu/facts.c \
 	menu/favorites.c \
 	menu/font_file.c \
 	menu/fonts.c \
@@ -102,8 +103,11 @@ SRCS = \
 	menu/looks/look_atomic.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
+	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
+	menu/looks/poster_art.c \
+	menu/looks/poster_type.c \
 	menu/manual_cache.c \
 	menu/manual_file.c \
 	menu/manual_pages.c \
@@ -236,6 +240,10 @@ check-libdragon:
 	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
 .PHONY: check-libdragon
 endif
+$(OBJS): | check-fatfs
+check-fatfs:
+	@sh tools/check_fatfs.sh "$(N64_AR)" "$(N64_GCCPREFIX_TRIPLET)readelf" "$(N64_LIBDIR)/libdragon.a"
+.PHONY: check-fatfs
 ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
 OBJS += $(BUILD_DIR)/menu/font_start_check.o
 $(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
@@ -276,14 +284,19 @@ LOOK_FONTS = \
 	pen24:GochiHand-Regular:24 \
 	gel17:MPLUSRounded1c-Bold:17 \
 	gel20:MPLUSRounded1c-Black:20 \
-	gel26:MPLUSRounded1c-Black:26
+	gel26:MPLUSRounded1c-Black:26 \
+	poster18:BarlowSemiCondensed-SemiBold:18 \
+	poster22:BarlowCondensed-Bold:22 \
+	poster26:Anton-Regular:26 \
+	poster32:Anton-Regular:32
 
 LOOK_IMAGES = \
 	wood.png \
 	glow.png \
 	shell.png \
 	parts.png \
-	cartridge.png
+	cartridge.png \
+	letters.png
 
 FILESYSTEM += \
 	$(foreach f,$(LOOK_FONTS),$(FILESYSTEM_DIR)/$(firstword $(subst :, ,$(f))).font64) \
@@ -291,6 +304,7 @@ FILESYSTEM += \
 
 $(FILESYSTEM_DIR)/wood.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
 $(FILESYSTEM_DIR)/glow.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
+$(FILESYSTEM_DIR)/letters.sprite: MKSPRITE_FLAGS+=-f I4 --compress 1
 $(FILESYSTEM_DIR)/shell.sprite: MKSPRITE_FLAGS+=-f I8 --compress 1
 $(FILESYSTEM_DIR)/parts.sprite: MKSPRITE_FLAGS+=-f IA16 --compress 1
 $(FILESYSTEM_DIR)/cartridge.sprite: MKSPRITE_FLAGS+=-f IA16 --compress 1
@@ -342,9 +356,9 @@ $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo
 	@echo "    [NIMG] $@"
 	@bash tools/sc64/menu_assets.sh screensaver-native "$<" "$@"
 
-# tools/setup_card.py finds the date in the ROM, where the program is compressed
+# tools/setup_card.py finds this in the ROM, where the program is compressed. Marks: see facts.h
 $(FILESYSTEM_DIR)/build.txt: .FORCE
-	@echo Menu build $(BUILD_TIMESTAMP) > $@
+	@echo Menu build $(BUILD_TIMESTAMP), knows marks in trivia > $@
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 

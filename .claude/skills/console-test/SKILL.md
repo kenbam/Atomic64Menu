@@ -31,11 +31,16 @@ the segment, with their steps and what reading the card took:
 
     LONG 46.8ms: build=1.6 page_settings=44.0 | card 0 reads 0.0ms, longest 0.0ms
 
+Each segment has a line for every real controller, like `PAD 1 buttons 0010 at 21340 ms, stick 3 1`: all buttons that were down
+(`joypad_buttons_t.raw`), when the first one was, and how far the stick was from the center. A script may then have run in a menu
+that this press opened, so `console.py` ends with `NOT VALID` and exit code 3. Measure again after that.
+
 The names come from `remote_end_step`. Add calls to split a step further. A step that is slow without
 reads is often FatFs searching a big folder. `sound` and `usb` also contain waiting for the next frame.
 
-A script to measure with has no `shot`, since the lines after one often get lost, and fewer than 100 steps
-with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
+A script to measure with has no `shot`. Sending the picture stops the menu for 0.3 s, and `fps` counts that: a segment
+of 150 frames says 52 where the menu ran at 60. If there is one anyway, compare `late`. The lines after a shot also get lost often.
+Keep it below 100 steps with `repeat` counted out. Look at pictures from a second run to see that it opened what you think.
 
 ## Failed reads
 
