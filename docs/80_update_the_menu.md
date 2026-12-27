@@ -1,11 +1,21 @@
 [Back to the index](./00_index.md)
 # Update the menu
 
-Download the [latest release](../../../releases/latest) and run its [setup tool](./10_getting_started_sd.md) with the card in the computer. It also brings the new texts.
+1. Download `sc64menu.n64` from the [latest release](../../../releases/latest).
+2. Copy it to the top of the SD card, over the old one.
 
-For the menu alone, copy the new `sc64menu.n64` to the top folder of the SD card, over the old one. It is in the package too. The setup tool of an older release leaves a newer menu and its texts alone.
+**Copy only that file.** Never copy the folder `menu` from a download over the one on your card. A Mac deletes the old folder first, and your settings, playtime, history, favorites and older saves are in it.
 
-Your games, saves, settings, history and playtime stay as they are. The firmware of the SummerCart64 is something else. It is updated
-[over USB](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate).
+## New texts, emulators or box art
+The release notes say when one of these files is new. Unpack the download on your computer, open its folder `menu`, and copy the file into the folder `menu` on the card, one at a time:
 
-`Start`, **About** and **This menu** shows the version you have.
+| File | What it is |
+| --- | --- |
+| `texts.pack` | The descriptions of the games |
+| The files in `emulators` | Into the folder `emulators` on the card |
+| `boxes.pack`, `boxes-large.pack` | The boxes in 3D |
+
+If you started without box art, get [n64-menu-art.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-art.zip). Copy everything in it into the folder `menu` on the card. If you put pictures of your own in `menu/metadata`, keep a copy of them first.
+
+## The firmware
+The firmware of the SummerCart64 is something else. It is updated [over USB](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate).

@@ -1,7 +1,7 @@
 [Back to the index](./00_index.md)
 # Box art and texts
 
-The [setup tool](./10_getting_started_sd.md) puts box art in `/menu/metadata` on the SD card, one folder for each game, and the texts for all games in
+[The download](./10_getting_started_sd.md) puts box art in `/menu/metadata` on the SD card, one folder for each game, and the texts for all games in
 `/menu/texts.pack`. This page is for changing them or adding your own.
 
 ## Where the folder of a game is
@@ -60,11 +60,11 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 - `? ` the same, and as a clue in Attract Mode. A clue with a word of the title in it is not used.
 - `+ ` only on the page, because it says too much for somebody who hasn't played the game yet.
 
-After changing pictures or texts, run the setup tool again, so that the grid and Discover know about it.
+If you use the setup tool, run it again after changing pictures or texts, so that the grid and Discover know about it.
 
 ### Backs and sides of many boxes in one file
-`menu/boxes.pack` has the back, the top and the sides of many boxes. Copying one file takes minutes, and thousands of small ones take hours. The setup tool can
-[download it](./10_getting_started_sd.md#4-run-the-setup-tool). `Z` on the page of a game shows the box in 3D with these large pictures. The page takes its smaller ones from there too, if the game
+`menu/boxes.pack` has the back, the top and the sides of many boxes. Copying one file takes minutes, and thousands of small ones take hours. It is in
+`n64-menu-complete.zip`. `Z` on the page of a game shows the box in 3D with these large pictures. The page takes its smaller ones from there too, if the game
 has none in `menu/metadata`. A side without a picture gets the color of the edge of the front, with the title on the spine.
 
 To make the file from your own scans, put them in folders named as above (`N/G/E/E/boxart_back.png`). 680 pixels wide or more looks best:

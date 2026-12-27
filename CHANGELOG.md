@@ -17,7 +17,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **The page of a game**
 	- A description, players, year, trivia, how long you have played, and pictures of the box and the cartridge.
-	- `Z` picks up the box or the cartridge in 3D. Turn the box around for a fact about the game. The back and the sides of the box are scans, if you want the 170 MB on your card.
+	- `Z` picks up the box or the cartridge in 3D. Turn the box around for a fact about the game. The back and the sides of the box are scans, for about 500 games.
 	- `R` holds the box so close that you can read it, from side to side. This takes another 400 MB.
 	- The game loads while its page is open. The cartridge slides into an N64 while you wait for the rest.
 	- Scanned manuals, page by page.
@@ -26,7 +26,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Cheats from a text file next to the game. The menu remembers what you turned on.
 	- Mods and translations are applied while the game loads. The ROM on the card stays as it is, and every mod has its own save.
 	- 64DD disks start like any other game. The menu finds the startup program, the cartridge game and the other disks.
-	- Games for NES, SNES, Game Boy, Master System, Game Gear and Channel F start in emulators. The setup tool gets the ones for NES, SNES and Channel F.
+	- Games for NES, SNES, Game Boy, Master System, Game Gear and Channel F start in emulators. The download has all but the one for Game Boy.
 
 - **Saves and Controller Paks**
 	- The last 8 versions of every save are kept, and an older one can be put back.
@@ -48,5 +48,6 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Hold `Z` while you turn the N64 on for a safe start, if a look, a picture or a song stops the menu.
 
 - **Setting up a card**
-	- `setup_card.py` prepares a card on Windows, macOS or Linux. It copies the menu, texts for about 400 games, playlists, and box art if you want it. After you add games, run it again. It leaves alone what you changed.
+	- Unpack one download, copy it to the card, and add your games. Box art, texts and emulators are in it, and 192 manuals are a second download.
+	- `setup_card.py`, for Windows, macOS and Linux, makes the list for Discover, the search over the whole card, and playlists. After you add games, run it again. It leaves alone what you changed.
 	- Your own texts go in `menu/my-texts`, and win.
