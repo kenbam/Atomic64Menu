@@ -99,3 +99,10 @@ without D20FF51D
 
 [423E96F4CE88F05B] Doom 64 (USA) (Rev 1)
 without 810633EA        # Stops the game when it starts
+
+[B34025547340C004] Cruis'n USA (USA) (Rev 2)
+without 8015024A        # Stops the game
+
+[46039FB40337822C] Kirby 64 - The Crystal Shards (USA)
+without 800D714F        # An unused table
+800D6E4F 0064 Infinite Lives

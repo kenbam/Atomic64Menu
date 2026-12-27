@@ -255,7 +255,6 @@ Press R For Nitrous Boost = Hold R for Nitro
 [B34025547340C004] Cruis'n USA
 Infinite Time
 Always First Place, Player 1 = Always First Place
-Always Have Fastest Car, Player 1 = Always the Fastest Car
 
 [4BCDFF47AAA3AF8F] Castlevania
 Infinite Health
