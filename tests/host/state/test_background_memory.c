@@ -115,6 +115,11 @@ static FILE *native_image_open_sidecar (const char *path, const char *extension,
 bool ui_components_background_load_temporary_cached (const char *path);
 void ui_components_background_reload_cache (void);
 
+/** Only "playlist" has a file next to it */
+static char *native_image_make_sidecar_path (const char *path, const char *extension) {
+    return strdup(strcmp(path, "playlist") == 0 ? "." : "missing.nimg");
+}
+
 #include "menu/ui_components/background.c"
 
 static FILE *native_image_open_sidecar (const char *path, const char *extension, int max_width, int max_height, surface_t **image, async_file_t *async) {
@@ -248,12 +253,47 @@ int main (void) {
     use_look(false);
     CHECK(shows(8));
 
-    // Its picture still has to be decoded. Until then there is the user's own.
+    // Its picture has to be decoded first, also in a look. After that there is a copy, and it goes.
     use_look(true);
     pass(RELEASE_TICKS);
-    CHECK(ui_components_background_load_temporary_cached("only a PNG"));
+    CHECK(!ui_components_background_load_temporary_cached("only.png"));
+    CHECK(!ui_components_background_is_temporary());
+    ui_components_background_replace_image_temporary(make_picture(10));
+    ui_components_background_save_temporary_cache("only.png");
+    pass(1);
+    CHECK(pictures == 0 && ui_components_background_is_temporary());
+    CHECK(ui_components_background_load_temporary_cached("only.png"));
     use_look(false);
-    CHECK(shows(8) && !ui_components_background_is_temporary() && !room_is_made);
+    CHECK(pictures == 1 && ui_components_background_is_temporary() && *(uint16_t *)background->image->buffer == 10);
+
+    // The copy is gone: the user's own comes, and nothing else is given up for it. The browser then decodes it again.
+    use_look(true);
+    pass(RELEASE_TICKS);
+    char *copy = make_variant_cache_path(OWN, "only.png");
+    CHECK(remove(copy) == 0);
+    free(copy);
+    rooms = 0;
+    use_look(false);
+    CHECK(shows(8) && !ui_components_background_is_temporary() && rooms == 0 && !room_is_made);
+
+    // Nor for the user's own if it is missing or damaged
+    for (int i = 0; i < 2; i++) {
+        use_look(true);
+        pass(RELEASE_TICKS);
+        CHECK(rename(OWN, "away.data") == 0);
+        if (i == 1) {
+            FILE *damaged = fopen(OWN, "wb");
+            fputs("damaged", damaged);
+            fclose(damaged);
+        }
+        use_look(false);
+        CHECK(pictures == 0 && rooms == 0 && !room_is_made && ui_components_background_exists());
+        remove(OWN);
+        CHECK(rename("away.data", OWN) == 0);
+    }
+    use_look(true);
+    use_look(false);
+    CHECK(shows(8));
 
     // Too little memory: first the covers go. If that isn't enough, there is no picture, but the choice stays.
     for (room_helps = true;; room_helps = false) {

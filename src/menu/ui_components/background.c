@@ -213,6 +213,40 @@ static size_t next_chunk_size(size_t done, size_t total, size_t chunk_size) {
     return (chunk < total - done) ? chunk : total - done;
 }
 
+/** @return the file behind its header, or NULL if it is missing or damaged */
+static FILE *open_checked(const char *cache_path, uint32_t magic, uint32_t source_size, cache_metadata_t *meta) {
+    FILE *f = fopen(cache_path, "rb");
+    if (!f) {
+        return NULL;
+    }
+    setbuf(f, NULL);
+
+    struct stat st;
+    if (fread(meta, sizeof(*meta), 1, f) != 1 || fstat(fileno(f), &st) != 0 || meta->magic != magic ||
+        meta->width == 0 || meta->width > DISPLAY_WIDTH || meta->height == 0 || meta->height > DISPLAY_HEIGHT) {
+        fclose(f);
+        return NULL;
+    }
+
+    uint32_t pixels_size = meta->width * meta->height * sizeof(uint16_t);
+    uint32_t expected = (magic == VARIANT_CACHE_MAGIC) ? source_size : pixels_size;
+    if (meta->size != expected || st.st_size < (off_t)(sizeof(*meta) + pixels_size)) {
+        fclose(f);
+        return NULL;
+    }
+    return f;
+}
+
+static bool is_good_copy(const char *cache_path, uint32_t magic, uint32_t source_size) {
+    cache_metadata_t meta;
+    FILE *f = cache_path ? open_checked(cache_path, magic, source_size, &meta) : NULL;
+    return f && fclose(f) == 0;
+}
+
+static bool is_good_own(const char *path) {
+    return is_good_copy(path, DARK_CACHE_MAGIC, 0) || is_good_copy(path, CACHE_METADATA_MAGIC, 0);
+}
+
 /**
  * @brief Open a cache file, check it and allocate the image.
  *
@@ -220,24 +254,9 @@ static size_t next_chunk_size(size_t done, size_t total, size_t chunk_size) {
  * @return File positioned at the first pixel, or NULL.
  */
 static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t source_size, surface_t **out_image, async_file_t *async) {
-    FILE *f = fopen(cache_path, "rb");
-    if (!f) {
-        return NULL;
-    }
-    setbuf(f, NULL);
-
     cache_metadata_t meta;
-    struct stat st;
-    if (fread(&meta, sizeof(meta), 1, f) != 1 || fstat(fileno(f), &st) != 0 || meta.magic != magic ||
-        meta.width == 0 || meta.width > DISPLAY_WIDTH || meta.height == 0 || meta.height > DISPLAY_HEIGHT) {
-        fclose(f);
-        return NULL;
-    }
-
-    uint32_t pixels_size = meta.width * meta.height * sizeof(uint16_t);
-    uint32_t expected = (magic == VARIANT_CACHE_MAGIC) ? source_size : pixels_size;
-    if (meta.size != expected || st.st_size < (off_t)(sizeof(meta) + pixels_size)) {
-        fclose(f);
+    FILE *f = open_checked(cache_path, magic, source_size, &meta);
+    if (!f) {
         return NULL;
     }
 
@@ -853,6 +872,25 @@ static void finish_load(void) {
     }
 }
 
+/** @return whether a playlist's picture is on the card without the need to decode a PNG */
+static bool has_copy(const char *source_path) {
+    if (string_ends_with(source_path, OWN_BACKGROUND_EXTENSION)) {
+        return is_good_own(source_path);
+    }
+    if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
+        return !file_is_missing(source_path);
+    }
+    char *path = native_image_make_sidecar_path(source_path, BACKGROUND_NATIVE_SIDECAR);
+    bool found = path && !file_is_missing(path);
+    free(path);
+    if (!found) {
+        path = make_variant_cache_path(background->cache_location, source_path);
+        found = is_good_copy(path, VARIANT_CACHE_MAGIC, (uint32_t)file_get_size((char *)source_path));
+        free(path);
+    }
+    return found;
+}
+
 static bool start_again(void) {
     if (background->temporary_path) {
         return ui_components_background_load_temporary_cached(background->temporary_path);
@@ -862,11 +900,18 @@ static bool start_again(void) {
 }
 
 void ui_components_background_restore(void) {
-    if (!background || background->image || background->io.file || (!background->temporary_path && !(background->use_own && background->main_exists))) {
+    if (!background || background->image || background->io.file) {
+        return;
+    }
+    if (background->temporary_path && !has_copy(background->temporary_path)) {
+        set_temporary_path(NULL);       // The browser decodes it
+    }
+    if (!background->temporary_path && !(background->use_own && background->main_exists)) {
         return;
     }
     bool started = start_again();
-    if (!started && !look_has_made_room() && look_make_room()) {
+    bool needs_room = !started && (background->temporary_path || is_good_own(background->cache_location));
+    if (needs_room && !look_has_made_room() && look_make_room()) {
         started = start_again();
         finish_load();
         look_made_room();
@@ -1054,7 +1099,8 @@ bool ui_components_background_exists(void) {
 }
 
 bool ui_components_background_is_temporary(void) {
-    return background && ((background->image && !background->image_is_main)
+    return background && ((look_is_active() && background->temporary_path)
+        || (background->image && !background->image_is_main)
         || (background->io.file && !background->io.saving && !background->io.is_main));
 }
 
@@ -1083,6 +1129,10 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
         return false;
     }
     if (look_is_active()) {
+        if (!has_copy(source_path)) {
+            set_temporary_path(NULL);
+            return false;
+        }
         return true;        // Classic will show it
     }
 

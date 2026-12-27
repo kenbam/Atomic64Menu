@@ -646,6 +646,7 @@ static void playlist_background_callback (png_err_t err, surface_t *decoded_imag
     playlist_override.background_loading = false;
 
     if (err != PNG_OK) {
+        playlist_override.background_applied = err == PNG_ERR_OUT_OF_MEM;   // To try again when the browser opens
         return;
     }
 
@@ -1746,6 +1747,7 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
     if (playlist_override.background_step == BACKGROUND_TRY_DECODE && !png_decoder_is_busy()) {
         png_err_t err = png_decoder_start(playlist_override.background_path, 640, 480, playlist_background_callback, NULL);
         playlist_override.background_loading = (err == PNG_OK);
+        playlist_override.background_applied = playlist_override.background_applied || err == PNG_ERR_OUT_OF_MEM;
         // A missing or broken file will not get better, do not try it again every frame.
         playlist_override.background_step = BACKGROUND_IDLE;
         return;
