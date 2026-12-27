@@ -270,9 +270,6 @@ check-libdragon:
 	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
 .PHONY: check-libdragon
 endif
-# After other flags, all objects are old.
-$(shell mkdir -p $(BUILD_DIR); echo '$(FLAGS) $(RDP_CHECK)' | cmp -s - $(BUILD_DIR)/flags || echo '$(FLAGS) $(RDP_CHECK)' > $(BUILD_DIR)/flags)
-$(OBJS): Makefile $(BUILD_DIR)/flags
 $(OBJS): | check-fatfs
 check-fatfs:
 	@sh tools/check_fatfs.sh "$(N64_AR)" "$(N64_GCCPREFIX_TRIPLET)readelf" "$(N64_LIBDIR)/libdragon.a"
@@ -288,6 +285,10 @@ ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
+
+# After other flags, all objects are old.
+$(shell mkdir -p $(BUILD_DIR); echo '$(FLAGS) $(RDP_CHECK)' | cmp -s - $(BUILD_DIR)/flags || echo '$(FLAGS) $(RDP_CHECK)' > $(BUILD_DIR)/flags)
+$(OBJS): Makefile $(BUILD_DIR)/flags
 
 DEPS = $(OBJS:.o=.d)
 
