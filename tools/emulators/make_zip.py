@@ -68,8 +68,9 @@ def credits_page(chosen, sources, built):
     if 'Press-F-Ultra' in chosen:
         parts.append('Tuffy, the font of Press F Ultra\nBy Thatcher Ulrich, Karoly Barta and Michael Evans\nLicense: public domain\n')
     for name, source in chosen.items():
-        text = read(os.path.join(sources, name, source['text'])).decode('utf-8').replace('\r\n', '\n').strip('\n')
-        parts.append(f'{"=" * 100}\n{source["title"]}: license\n{"=" * 100}\n\n{text}\n')
+        for title, file in {source['title']: source['text'], **source.get('more texts', {})}.items():
+            text = read(os.path.join(sources, name, file)).decode('utf-8').replace('\r\n', '\n').strip('\n')
+            parts.append(f'{"=" * 100}\n{title}: license\n{"=" * 100}\n\n{text}\n')
     with open(os.path.join(REPOSITORY, 'docs', 'licenses.txt'), encoding='utf-8') as f:
         others = f.read().split('=' * 100 + '\n')
     for heading, text in zip(others[1::2], others[2::2]):

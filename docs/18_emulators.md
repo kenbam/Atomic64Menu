@@ -5,7 +5,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 
 | Games | Emulator | How to get it |
 | --- | --- | --- |
-| **NES** `.nes` | [neon64](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | the setup tool |
+| **NES** `.nes` | [neon64](https://github.com/kenbam/neon64v2) by Adam Gashlin (hcs), in a version made for this menu | the setup tool |
 | **SNES** `.sfc`, `.smc` | [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | the setup tool |
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | the setup tool, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
@@ -21,7 +21,10 @@ Why the last two are missing in the download: every gb64 contains parts of Ninte
 ### NES
 - The homebrew games we tried run at full speed. If the chip in a cartridge is not known, you see "Unsupported mapper".
 - For a European game that runs too fast, hold `L` and `R` and choose **Reboot PAL**.
-- **Saving takes a step of its own.** Hold `L` and `R`, choose **Save** and wait for "Save ok!". Then wait 5 more seconds before you switch the console off, because the save still goes to the SD card. Do this also after you saved in the game.
+- **Games save by themselves.** After you save in a game, wait 10 seconds before you switch the console off. To be sure, hold `L` and `R`, choose **Save**, wait for "Save ok!" and then 5 more seconds, because the save still goes to the SD card. Another version of neon64 may only save this way, and then the page of the game says so.
+- If the power goes out while a save is written, you keep the save before it.
+- Homebrew that saves to its own cartridge flash can keep up to 28 KB. If a game wants more, you see "Save too large" and the save before stays.
+- In Mickey's Safari in Letterland, parts of the picture can be one line too high or too low. The cartridge has Acclaim's own version of the MMC3 chip, which counts lines at a different moment. The Incredible Crash Dummies shows the same in a few pictures, and other Acclaim games with this chip may too.
 - `Z` is Select.
 - A save from an emulator on a PC doesn't work here. The game starts without it.
 

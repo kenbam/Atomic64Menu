@@ -89,7 +89,8 @@ They are in a download of their own, `emulators.zip`, that the setup tool offers
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |
-| [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
+| [neon64v2](https://github.com/kenbam/neon64v2), our fork of [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `7baaf8f0f90f4d60b5265e06a155f1eef27d23ba`, from `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
+| [emu2413](https://github.com/digital-sound-antiques/emu2413) by Mitsutaka Okazaki | 1.7.1, `cfcf0386c8bc1eba283cd032c5e27e75ee10d94d` | MIT | In neon64v2: its table of instruments for the FM sound of the VRC7 chip, which Nuke.YKT read out of a chip. The sound code itself is new, and follows what emu2413 shows about the chip. The license is in `credits.txt` and with the sources |
 | [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | `ed21d60a80291a3e1da4269152fcf931d2f442a9` | GPL-3.0-or-later | SNES |
 | [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | `3b9929445be3ac42cafafd81ff60532dee09b559` | MIT | Channel F |
 | [libpressf](https://github.com/celerizer/libpressf) by Keith Bourdon | `bb7b54c0c93931057e315455f08cd077fea3a60d` | MIT | In Press-F-Ultra |
