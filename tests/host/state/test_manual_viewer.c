@@ -81,6 +81,7 @@ static void canvas_custom (area_t area, void (*draw) (const void *, const area_t
     draw(data, &drawn_part);
 }
 
+#include "menu/block_image.c"
 #include "menu/views/manual_viewer.c"
 
 static const manual_picture_t pictures[] = {
@@ -88,7 +89,7 @@ static const manual_picture_t pictures[] = {
     [MANUAL_PAGE] = { .width = 576, .height = 800 },
     [MANUAL_PAGE_RIGHT] = { .width = 576, .height = 800 },
 };
-static uint8_t pixels[8 * MANUAL_BLOCK * 1024];
+static uint8_t pixels[8 * BLOCK_IMAGE_SIZE * 1024];
 
 bool manual_file_open (const char *path) { return true; }
 void manual_file_close (void) {}
@@ -97,7 +98,7 @@ int manual_file_start (void) { return 0; }
 bool manual_file_is_old (void) { return false; }
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return &pictures[part]; }
 void manual_cache_clear (void) {}
-int manual_cache_band_height (const manual_picture_t *picture) { return MANUAL_BLOCK; }
+int manual_cache_band_height (const manual_picture_t *picture) { return BLOCK_IMAGE_SIZE; }
 void manual_cache_begin (void) {}
 bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) { return is_loaded && (sheet != 1 || bands_loaded == 100); }
 manual_cache_state_t manual_cache_poll (void) { return MANUAL_CACHE_OK; }
@@ -154,7 +155,7 @@ int main (void) {
     for (int i = 1, last = 0; i < 4; i++) {
         bands_loaded = i;
         frame();
-        CHECK(!is_shown && coming_lines == i * MANUAL_BLOCK && get_covered_y() > last);
+        CHECK(!is_shown && coming_lines == i * BLOCK_IMAGE_SIZE && get_covered_y() > last);
         last = get_covered_y();
     }
     // Back to the page that is still there, and forward again

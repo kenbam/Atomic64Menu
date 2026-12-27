@@ -43,6 +43,12 @@ extern const material_t scene3d_glossy;
 /** @brief Turn by yaw, then pitch, then roll, in radians. */
 pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float scale);
 
+/** @brief Turned so that a side is straight in front of the camera. The directions are those of the object, with a length of 1. */
+void scene3d_face (pose_t *pose, vec3_t right, vec3_t down, vec3_t normal);
+
+/** @brief The scale that makes one unit of an object as wide as this on the screen, at the center of the scene. */
+float scene3d_get_scale (float pixels);
+
 /** @brief Look down by this angle, with the center of the scene at this height on the screen. */
 void scene3d_set_camera (float down, float screen_x, float screen_y);
 

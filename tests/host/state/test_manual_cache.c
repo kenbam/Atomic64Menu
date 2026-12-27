@@ -195,7 +195,7 @@ int main (void) {
 
     // The widest strip that a file may have fits in the small buffers.
     has_expansion = false;
-    manual_picture_t widest = { .strip_lines = MANUAL_BLOCK, .strip_bytes = MANUAL_STRIP_BYTES_MAX };
-    CHECK(manual_cache_band_height(&widest) == MANUAL_BLOCK);
+    manual_picture_t widest = { .strip_lines = BLOCK_IMAGE_SIZE, .strip_bytes = MANUAL_STRIP_BYTES_MAX };
+    CHECK(manual_cache_band_height(&widest) == BLOCK_IMAGE_SIZE);
     return 0;
 }

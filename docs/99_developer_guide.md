@@ -75,7 +75,7 @@ makes everything in `docs/images` again, or only the scripts you name.
 
 `tools/setup/project.py` has the name and the address of the project. The Makefile, the menu and the tools take them from there.
 
-The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip` and `boxes.pack` have a release of their own, with a tag such as `box-art-1`. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get a new release with the next tag, so that an older setup tool still finds the files it knows. Create it with `gh release create --latest=false`, because the guide links to the latest release for the menu.
+The box art is not in Git, and neither the build nor the tests need it. `n64-box-art.zip`, `boxes.pack` and `boxes-large.pack` have a release of their own, with a tag such as `box-art-1`. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get a new release with the next tag, so that an older setup tool still finds the files it knows. Create it with `gh release create --latest=false`, because the guide links to the latest release for the menu.
 
 The emulators are a release of their own too, with a tag such as `emulators-1`:
 

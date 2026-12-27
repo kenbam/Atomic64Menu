@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "block_image.h"
 #include "flashcart/async_file.h"
 
 #define MANUAL_EXTENSION    ".manual"
@@ -34,22 +35,21 @@ typedef struct {
     bool unreadable;            /**< Of an older manual: the file could not be opened */
 } manual_picture_t;
 
-/**
- * A strip of a new manual has blocks of 64 x 64 pixels. It starts with 4 palettes of 16 colors for each block, one for each quarter.
- * The pixels of the whole strip follow, 4 bits each. The last strip is complete too. In an older manual the pixels are RGBA16.
- */
-#define MANUAL_BLOCK            (64)
-#define MANUAL_BLOCK_COLORS     (4 * 16)
-#define MANUAL_PALETTE_BYTES(width) (((width) + MANUAL_BLOCK - 1) / MANUAL_BLOCK * MANUAL_BLOCK_COLORS * (int)sizeof(uint16_t))
-
-/** Of one strip, what the smallest band of the cache holds. make_manuals.py makes nothing wider than a TV shows. */
+/** Of one strip. See block_image.h. In an older manual the pixels are RGBA16. make_manuals.py makes nothing wider than a TV shows. */
 #define MANUAL_WIDTH_MAX        (576)
-#define MANUAL_STRIP_BYTES_MAX  (MANUAL_PALETTE_BYTES(MANUAL_WIDTH_MAX) + (MANUAL_WIDTH_MAX / 2 * MANUAL_BLOCK))
+#define MANUAL_STRIP_BYTES_MAX  BLOCK_IMAGE_STRIP_BYTES(MANUAL_WIDTH_MAX)
+#define MANUAL_STRIP_BYTES_WIDE BLOCK_IMAGE_STRIP_BYTES(1024)     /**< The scan of a box can have this width */
 
 /** @brief Open a file, or the folder of an older manual. Close the last one before. Returns false if it can't be read or is damaged. */
 bool manual_file_open (const char *path);
 
+/** @brief Open what is the same as a manual, but in another file from `start` on. Its pictures can be wider. */
+bool manual_file_open_inside (const char *path, uint32_t start);
+
 void manual_file_close (void);
+
+/** @brief Its pictures can be wider than those of a manual, see manual_file_open_inside(). */
+bool manual_file_is_wide (void);
 
 /** @brief Number of sheets. */
 int manual_file_count (void);

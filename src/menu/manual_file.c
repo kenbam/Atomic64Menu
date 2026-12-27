@@ -46,6 +46,8 @@ static struct {
     int count;
     int start;
     bool old;
+    bool wide;
+    uint32_t offset;                // Where it starts in the file
     manual_picture_t *pictures;     // For an older manual one per sheet, with width 0 until it is known
     bool is_open;
     async_file_t async;
@@ -62,6 +64,10 @@ int manual_file_start (void) {
 
 bool manual_file_is_old (void) {
     return manual.old;
+}
+
+bool manual_file_is_wide (void) {
+    return manual.wide;
 }
 
 static bool open_file (void) {
@@ -119,14 +125,15 @@ static bool read_table (const header_t *header, const entry_t *entries, int64_t 
         if (entry->width == 0 || entry->height == 0 || entry->width > SIZE_MAX_PX || entry->height > SIZE_MAX_PX || entry->width % 16 != 0) {
             return false;
         }
-        int strip_bytes = MANUAL_PALETTE_BYTES(entry->width) + (entry->width / 2 * MANUAL_BLOCK);
-        int size = ROUND_UP(entry->height, MANUAL_BLOCK) / MANUAL_BLOCK * strip_bytes;
-        if (strip_bytes > MANUAL_STRIP_BYTES_MAX || entry->offset % FS_SECTOR_SIZE != 0 || (int64_t)entry->offset + size > file_size) {
+        int strip_bytes = BLOCK_IMAGE_STRIP_BYTES(entry->width);
+        int size = ROUND_UP(entry->height, BLOCK_IMAGE_SIZE) / BLOCK_IMAGE_SIZE * strip_bytes;
+        if (strip_bytes > (manual.wide ? MANUAL_STRIP_BYTES_WIDE : MANUAL_STRIP_BYTES_MAX) || entry->offset % FS_SECTOR_SIZE != 0
+            || (int64_t)manual.offset + entry->offset + size > file_size) {
             return false;
         }
         manual.pictures[i] = (manual_picture_t) {
-            .width = entry->width, .height = entry->height, .strip_lines = MANUAL_BLOCK, .strip_bytes = strip_bytes, .size = size,
-            .offset = entry->offset,
+            .width = entry->width, .height = entry->height, .strip_lines = BLOCK_IMAGE_SIZE, .strip_bytes = strip_bytes, .size = size,
+            .offset = manual.offset + entry->offset,
         };
     }
     return true;
@@ -134,13 +141,13 @@ static bool read_table (const header_t *header, const entry_t *entries, int64_t 
 
 static bool open_new (void) {
     header_t header;
-    if (!open_file() || !async_file_read_now(&manual.async, 0, &header, sizeof(header)) || header.magic != MAGIC || header.version != VERSION
+    if (!open_file() || !async_file_read_now(&manual.async, manual.offset, &header, sizeof(header)) || header.magic != MAGIC || header.version != VERSION
         || header.sheets == 0 || header.sheets > SHEETS_MAX || header.table_size != header.sheets * MANUAL_PICTURES * sizeof(entry_t)) {
         return false;
     }
     entry_t *entries = malloc(header.table_size);
     manual.pictures = calloc(header.sheets * MANUAL_PICTURES, sizeof(*manual.pictures));
-    bool ok = entries && manual.pictures && async_file_read_now(&manual.async, sizeof(header), entries, header.table_size)
+    bool ok = entries && manual.pictures && async_file_read_now(&manual.async, manual.offset + sizeof(header), entries, header.table_size)
         && table_is_valid(&header, entries) && read_table(&header, entries, async_file_get_size(&manual.async));
     free(entries);
     manual.count = ok ? header.sheets : 0;
@@ -182,6 +189,18 @@ bool manual_file_open (const char *path) {
     size_t length = strlen(path);
     bool is_file = length > strlen(MANUAL_EXTENSION) && strcasecmp(path + length - strlen(MANUAL_EXTENSION), MANUAL_EXTENSION) == 0;
     if (!manual.path || !(is_file ? open_new() : open_old())) {
+        manual_file_close();
+        return false;
+    }
+    return true;
+}
+
+bool manual_file_open_inside (const char *path, uint32_t start) {
+    manual_file_close();
+    manual.path = strdup(path);
+    manual.offset = start;
+    manual.wide = true;
+    if (start % FS_SECTOR_SIZE != 0 || !manual.path || !open_new()) {
         manual_file_close();
         return false;
     }

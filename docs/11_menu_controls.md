@@ -22,8 +22,21 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 | Left and right | More pictures, if there are any. |
 
 ## Pick up a game
-Press `Z` on the page of a game. Turn the box with the stick. `R` changes between the box and the cartridge, `A` plays, and `B` or `Z` puts it back.
+Press `Z` on the page of a game. Turn the box with the stick. `Z` changes between the box and the cartridge, `A` plays, and `B` puts it back.
 A 64DD disk has its own shell. All of this needs an Expansion Pak.
+
+`R` holds it closer, as in the manuals, so that you can read what is on the box:
+
+| Close to the box | |
+| --- | --- |
+| `R` and `L` | Closer and farther. |
+| Stick | Move over the side. |
+| D-pad left and right | The next side. |
+| `A` | Read on: down, to the right, and then the next side. |
+| `B` | Back to the whole box. |
+| `Start` | Show or hide the buttons. |
+
+The small text on the front and the back needs [the scans to read](./19_gamepak_boxart.md#scans-to-read). Without them you see one side as large as the screen.
 
 The back of the box has a fact about the game under it, and another one each time you turn it around.
 

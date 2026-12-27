@@ -11,6 +11,7 @@
 
 #define CARTRIDGE_WIDTH     (116.0f)
 #define CARTRIDGE_HEIGHT    (75.5f)
+#define CARTRIDGE_DEPTH     (19.2f)
 
 typedef struct {
     color_t shell;

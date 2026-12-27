@@ -77,3 +77,13 @@ To make the file from your own scans, put them in folders named as above (`N/G/E
 - The front still needs its own picture in `menu/metadata`, or the menu does not look for the game in the file.
 - A side that looks as if it had no picture can come from an interrupted copy. Copy the file again, and always eject the card before you pull it out.
 - Text has to be readable without turning the picture. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.
+
+### Scans to read
+`menu/boxes-large.pack` has the front and the back as large as they were scanned, up to 1024 pixels. `R` in the 3D view shows them. It works together with
+`menu/boxes.pack`, and only the part on the screen is in memory. This makes it from the same folders:
+
+`python tools/covers/make_large_box_pack.py scans -o D:/menu/boxes-large.pack`
+
+- It needs ImageMagick, and makes the whole file each time.
+- Pictures are never enlarged, so how close you can go depends on the scan. 680 pixels are enough to read the text on most boxes, and 1024 are better.
+- A back below 576 pixels, or below 304 for a high box, is left out, and then the front too.
