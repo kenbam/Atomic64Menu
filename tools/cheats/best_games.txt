@@ -78,7 +78,7 @@ Infinite Health
 Infinite Air
 Infinite Eggs
 Infinite Red Feathers
-Infinite Golden Feathers = Infinite Gold Feathers
+Infinite Gold Feathers
 Hold L to Float Up
 
 [C2E9AA9A475D70AA] Banjo-Tooie
