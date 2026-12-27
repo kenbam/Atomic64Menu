@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs the downloads of a release: make_zip.py OUT --menu sc64menu.n64 --emulators FOLDER [--art FOLDER --manuals FOLDER]
+"""Packs the downloads of a release: make_zip.py OUT --menu sc64menu.n64 --emulators FOLDER [--art FOLDER --labels FILE --manuals FOLDER]
 
 FOLDER of the emulators is what tools/emulators/make_zip.py wrote. The one with the art has metadata/, boxes.pack,
 boxes-large.pack and "picture sources.csv", and the one with the manuals only .manual files.
@@ -29,6 +29,7 @@ ABOUT = 'menu/about'            # The menu does not show the folder "menu"
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
 LARGEST = (1 << 31) - 1         # On GitHub
 PACKS = ('boxes.pack', 'boxes-large.pack')
+LABELS = 'labels-large.pack'    # For a menu that shows the label of a cartridge from close
 SOURCES = 'picture sources.csv'
 
 README = f"""The N64 menu {VERSION}
@@ -39,9 +40,14 @@ Put the card in the SummerCart64 and turn on the console.
 UPDATE: copy ONLY sc64menu.n64. Never copy the folder "menu" over the one on your card. A Mac deletes the old
 folder, and with it your settings, playtime, favorites and older saves.
 
+Discover and the search over the whole card come with the next version, or with the tool in the guide.
+
 Guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
 Box art and manuals: {EXTRAS_PAGE}
 Licenses and where the pictures come from: {ABOUT}
+NES:  https://github.com/kenbam/neon64v2, from neon64 by Adam Gashlin (hcs)
+SNES: https://github.com/kenbam/n64-snes, from sodium64 by Hydr8gon and ironangelo
+Sega: https://github.com/kenbam/smsPlus64, from smsPlus64 by Frank Hoedemakers
 """
 
 
@@ -104,7 +110,7 @@ def write_zip(path, files):
         for name, content in sorted(files.items()):
             entry = zipfile.ZipInfo(name, DATE)
             entry.create_system, entry.external_attr = 3, 0o100644 << 16
-            stored = name.endswith(('.png', '.manual', *PACKS))
+            stored = name.endswith(('.png', '.nimg', '.manual', '-large.pack', 'boxes.pack'))
             entry.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
             if isinstance(content, bytes):
                 target.writestr(entry, content, compresslevel=9)
@@ -138,6 +144,7 @@ def main():
     parser.add_argument('--menu', required=True)
     parser.add_argument('--emulators', required=True)
     parser.add_argument('--art')
+    parser.add_argument('--labels')
     parser.add_argument('--manuals')
     parser.add_argument('--playlists', action='store_true', help='with the examples. A menu needs library.idx to show them.')
     options = parser.parse_args()
@@ -161,10 +168,12 @@ def main():
     if options.art:
         extras, for_tool = folder('extras'), folder('box-art')
         art, sources = art_files(options.art), read_text(os.path.join(options.art, SOURCES))
+        pictures = {name: path for name, path in art.items() if name not in PACKS}
+        if options.labels:
+            art[LABELS] = options.labels
         write_zip(os.path.join(extras, 'n64-menu-complete.zip'),
                   {**files, **{f'menu/{name}': path for name, path in art.items()}, f'{ABOUT}/{SOURCES}': sources})
         write_zip(os.path.join(extras, 'n64-menu-art.zip'), {**art, SOURCES: sources})
-        pictures = {name: path for name, path in art.items() if name not in PACKS}
         write_zip(os.path.join(for_tool, 'n64-box-art.zip'), {**pictures, SOURCES: sources})
         for name in PACKS:
             shutil.copyfile(art[name], os.path.join(for_tool, name))

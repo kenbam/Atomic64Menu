@@ -124,6 +124,8 @@ def credits_page(chosen, sources, built):
     for source in chosen.values():
         lines = [source['title'] + (f' for {source["systems"]}' if 'systems' in source else ''), f'By {source["author"]}',
                  f'{source["url"]}, commit {source["commit"]} of {source["date"]}', f'License: {source["license"]}']
+        if 'based on' in source:
+            lines.insert(3, 'Based on ' + ' and '.join(source['based on']))
         if 'file' in source:
             lines.insert(1, f'File: {source["file"]}, SHA-256 {sha256(built[source["file"]])}')
         parts.append('\n'.join(lines) + '\n')
