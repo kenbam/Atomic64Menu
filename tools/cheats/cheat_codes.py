@@ -132,8 +132,21 @@ def read_list(text):
     return [cheat for cheat in cheats if not any(cheat is other for other in broken)]
 
 
-def write_list(cheats):
-    out = []
+def read_note(text):
+    """The note for the player, or ''. The same rules as read_note() in cheat_list.c."""
+    for line in text.removeprefix('\ufeff').split('\n'):
+        line = line.strip()
+        code = line.removeprefix(':').strip()
+        if CODE.fullmatch(code) or is_broken_code(code):
+            break
+        note = re.fullmatch(r'#\s*note:\s*(.+)', line, re.I)
+        if note:
+            return note[1]
+    return ''
+
+
+def write_list(cheats, note=''):
+    out = [f'# note: {note}', ''] if note else []
     for cheat in cheats:
         for i, (address, value) in enumerate(cheat.codes):
             out.append(f': {address:08X} {value:04X}' + (f' {cheat.name}' if i == 0 else ''))

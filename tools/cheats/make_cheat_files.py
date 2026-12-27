@@ -73,7 +73,7 @@ def main():
     if os.path.realpath(options.out) == os.path.realpath(options.card):
         parser.error('OUT must be another folder than CARD, the old cheat files are still needed')
     known = project64.read(options.database)
-    corrections = project64.read_corrections()
+    corrections, notes = project64.read_corrections(), project64.read_notes()
     checked = {}
     if options.checked:
         with open(options.checked, encoding='utf-8') as f:
@@ -104,7 +104,7 @@ def main():
         path = os.path.join(options.out, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(write_list(cheats))
+            f.write(write_list(cheats, notes.get(check_code, '')))
 
     if options.report:
         with open(options.report, 'w', encoding='utf-8', newline='\n') as f:

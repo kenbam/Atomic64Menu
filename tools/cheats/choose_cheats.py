@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-from cheat_codes import read_list, write_list
+from cheat_codes import read_list, read_note, write_list
 
 BEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'best_games.txt')
 MOST = 12
@@ -92,10 +92,11 @@ def main():
     old_stays = []
     for row in rows:
         path, code = os.path.join(options.cheats, row['ROM'] + '.datel.txt'), row['check code']
-        cheats = []
+        cheats, note = [], ''
         if os.path.exists(path):
             with open(path, encoding='utf-8') as f:
-                cheats = read_list(f.read())
+                text = f.read()
+            cheats, note = read_list(text), read_note(text)
         chosen = choose(cheats, best.get(code))
         missing = {new for _, new in best.get(code, [])} - {cheat.name for cheat in chosen}
         if cheats and missing:
@@ -106,7 +107,7 @@ def main():
             out = os.path.join(options.out, row['ROM'] + '.datel.txt')
             os.makedirs(os.path.dirname(out), exist_ok=True)
             with open(out, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(write_list(chosen))
+                f.write(write_list(chosen, note))
         elif int(row['before']):
             result = results.get(code)
             old_stays.append(f'{row["ROM"]} ({"not tested" if cheats and not result else "failed" if cheats else "no cheats for this version"})')

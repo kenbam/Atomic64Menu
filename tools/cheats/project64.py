@@ -114,6 +114,8 @@ def read_corrections(path=CORRECTIONS):
             line = line.partition('#')[0].strip()
             if line.startswith('['):
                 wrong, entries = out.setdefault(line[1:17], (set(), []))
+            elif line.startswith('note '):
+                pass        # read_notes()
             elif line.startswith('without '):
                 wrong.add(int(line[8:], 16))
             elif line:
@@ -122,6 +124,18 @@ def read_corrections(path=CORRECTIONS):
                     entries.append(Entry(name[0]))
                 entries[-1].codes.append((int(address, 16), value))
     return out
+
+
+def read_notes(path=CORRECTIONS):
+    """{check code: what the menu shows below the cheats}"""
+    notes, check_code = {}, ''
+    with open(path, encoding='utf-8') as f:
+        for line in f.read().splitlines():
+            if line.startswith('['):
+                check_code = line[1:17]
+            elif line.startswith('note '):
+                notes[check_code] = line[5:].strip()
+    return notes
 
 
 def corrected(games, path=CORRECTIONS):

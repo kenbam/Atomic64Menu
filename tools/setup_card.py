@@ -379,7 +379,7 @@ def write_cheats(card, roms, folder):
     known = project64.read(folder)
     if not known:
         raise CardError(f'{folder} is not the folder Config/Cheats of Project64.')
-    count = 0
+    count, notes = 0, project64.read_notes()
     for rom in roms:
         path = rom.path[:-len(rom.name)] + rom.stem + '.datel.txt'
         if rom.check_code not in known or os.path.exists(card.path(path)) or card.was_deleted(path):
@@ -387,7 +387,7 @@ def write_cheats(card, roms, folder):
         cheats = clean(project64.convert(known[rom.check_code][1])[0], rom.code, collections.Counter())
         if cheats:
             try:
-                card.write(path, write_list(cheats).encode())
+                card.write(path, write_list(cheats, notes.get(rom.check_code, '')).encode())
                 count += 1
             except ValueError as error:
                 print(f'Left out {path}: {error}')
