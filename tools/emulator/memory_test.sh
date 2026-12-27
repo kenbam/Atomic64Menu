@@ -10,11 +10,24 @@ if [ -z "$out" ] || [ -e "$out" ]; then
     exit 2
 fi
 
+# free_memory LOG: the least that was free in one piece, and in all, in KB. `largest` is what one malloc gets. When malloc makes the heap
+# larger, it doesn't count the free end it already has (`top`), so `largest` can jump by 16 KB with the same memory in use.
+free_memory() {
+    grep -a "HEAP t=" "$1" | tr -d '\r' | awk '{
+        for (i = 1; i <= NF; i++) if (split($i, part, "=") == 2) value[part[1]] = part[2] + 0
+        end = value["top"] + value["total"] - value["arena"]
+        piece = value["largest"] > end ? value["largest"] : end
+        all = value["total"] - value["used"]
+        if (NR == 1 || piece < least_piece) least_piece = piece
+        if (NR == 1 || all < least) least = all
+    } END { printf "%d KB free in one piece, %d KB in all", least_piece / 1024, least / 1024 }'
+}
+
 # check NAME SCRIPT PROOF COUNT [NAME=VALUE...]: PROOF has to be there in at least COUNT different lines
 check() {
     local name=$1 script=$2 proof=$3 count=$4 log="$out/$1/stdout.txt"; shift 4
     ${RUN:-"$here/run.sh"} "$rom" "$card" "$here/scripts/$script" "$out/$name" RIG_4MB=1 "$@" > "$out/$name.log" 2>&1
-    local total found faults smallest
+    local total found faults
     total=$(grep -aom1 " total=[0-9]*" "$log" 2>/dev/null | cut -d= -f2)
     if [ -z "$total" ] || [ "$total" -gt 4194304 ]; then
         echo "FAILED $name: no run with 4 MB, see $out/$name.log"
@@ -23,12 +36,11 @@ check() {
     fi
     found=$(grep -aoE "$proof" "$log" | sort -u | wc -l)
     faults=$(grep -acE "NO MEMORY|PAK change [0-9] gave [1-9]|ERROR " "$log")
-    smallest=$(grep -ao " largest=[0-9]*" "$log" | cut -d= -f2 | sort -n | head -1)
     if [ "$found" -lt "$count" ] || [ "$faults" -gt 0 ]; then
         echo "FAILED $name: $found of $count found, $faults times without memory"
         failed=1
     else
-        echo "ok $name: at least $((smallest / 1024)) KB free in one piece"
+        echo "ok $name: at least $(free_memory "$log")"
     fi
 }
 

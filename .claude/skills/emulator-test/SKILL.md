@@ -107,13 +107,15 @@ a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `
 ## Memory without an Expansion Pak
 
 `scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
-right and the box art. `largest` in the `HEAP` lines is the largest piece of memory that is free:
+right and the box art. `largest` in the `HEAP` lines is what one `malloc` gets:
 
     RIG_4MB=1 tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/game_pages.txt ~/n64/out/pages
     grep HEAP ~/n64/out/pages/stdout.txt
 
 `memory_test.sh` goes through a grid of covers, turns the pages of a manual, visits all tabs, the page of a game and its
 manual in one run, and deletes, erases and restores Controller Paks. It fails when a cover, a page or a change is missing, or after an error. Run it before each release and after raising `MEMORY_LIMIT`.
+To compare two versions, use the KB in all that it prints. The largest piece depends on where the last things were allocated, and
+`largest` in the log also on whether malloc has made the heap larger just before.
 It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`. The card has all games in the second folder of the list, with their covers,
 and the last game there has a manual in the new format:
 
