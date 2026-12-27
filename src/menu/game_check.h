@@ -20,6 +20,9 @@ typedef enum {
 /** @brief Check this game too. Returns a number for game_check_is_missing(), or -1 if there are too many. */
 int game_check_add (const char *path);
 
+/** @brief The same only for game_check_get_picture(). These have fewer places, so that a playlist leaves enough for history and playtime. */
+int game_check_add_picture (const char *path);
+
 /** @brief Check for about 2 ms. Returns true when there is nothing left to check. */
 bool game_check_poll (void);
 

@@ -147,16 +147,25 @@ int main (void) {
     check_all();
     assert(game_check_is_missing(kart) && !directory_take_damaged());
 
+    // The pictures of a long playlist leave all places for the marks of history and playtime.
+    int before = count;
+    for (int i = 0; i < 1000; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "sd:/NES/Game %d.nes", i);
+        assert(game_check_add_picture(path) == (i < PICTURES_MAX ? before + i : -1));
+    }
+    assert(game_check_add_picture("sd:/USA/kart.z64") == kart);
+
     // They stay between the covers that load at the same time, and keep the memory in small pieces.
     allocations = 0;
-    for (int i = 0; count < GAMES_MAX; i++) {
+    for (int i = 0; count < GAMES_MAX + PICTURES_MAX; i++) {
         char path[64];
         snprintf(path, sizeof(path), "sd:/N64 - USA/Game %d (USA).z64", i);
         assert(game_check_add(path) == count - 1);
     }
     assert(allocations <= 14);
     assert(game_check_add("sd:/USA/One more.z64") == -1);
-    assert(strcmp(games[GAMES_STEP].path, "/N64 - USA/Game 47 (USA).z64") == 0);
+    assert(strcmp(games[before + PICTURES_MAX].path, "/N64 - USA/Game 0 (USA).z64") == 0);
 
     name_blocks_free(&paths);
     free(games);

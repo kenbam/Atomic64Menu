@@ -20,6 +20,7 @@
 #include "utils/hash.h"
 
 #define GAMES_MAX   (512)
+#define PICTURES_MAX (128)      // More games, only for their pictures
 #define GAMES_STEP  (64)
 #define SLICE_US    (2000)
 #define RETRY_US    (5000000)   // After a read error
@@ -42,6 +43,7 @@ typedef struct {
 static game_t *games = NULL;
 static name_block_t *paths = NULL;      // The first games are added between the covers of Discover
 static int count = 0;
+static int picture_count = 0;           // Of them, only for their pictures
 static int next_game = 0;
 
 static directory_t directory;
@@ -90,7 +92,7 @@ static uint64_t get_picture_key (const char *path) {
     return add_to_key(key, ".png", 4);
 }
 
-int game_check_add (const char *path) {
+static int add_game (const char *path, bool only_picture) {
     path = strip_fs_prefix((char *)path);
     uint64_t key = add_to_key(FNV1A_64_OFFSET_BASIS, path, strlen(path));
     for (int i = 0; i < count; i++) {
@@ -98,7 +100,7 @@ int game_check_add (const char *path) {
             return i;
         }
     }
-    if (count == GAMES_MAX) {
+    if (only_picture ? picture_count == PICTURES_MAX : count - picture_count == GAMES_MAX) {
         return -1;
     }
     if (count % GAMES_STEP == 0) {
@@ -121,7 +123,16 @@ int game_check_add (const char *path) {
         .picture = get_first_picture(path),
     };
     directory_close(&directory);    // Its name may have gone by already
+    picture_count += only_picture;
     return count++;
+}
+
+int game_check_add (const char *path) {
+    return add_game(path, false);
+}
+
+int game_check_add_picture (const char *path) {
+    return add_game(path, true);
 }
 
 /** Set what is still unknown in the folder. */

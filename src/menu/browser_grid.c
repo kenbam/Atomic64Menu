@@ -470,7 +470,7 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
         // Looking for one file in a large folder takes several frames.
-        slot->check = list->has_picture ? -1 : game_check_add(path);
+        slot->check = list->has_picture ? -1 : game_check_add_picture(path);
     } else if (!game_type_is_disk(path)) {
         slot->is_searching = true;
     }

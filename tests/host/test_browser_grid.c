@@ -170,7 +170,7 @@ file_state_t file_get_state(const char *path, int64_t *size) {
 static game_picture_t picture;
 static int folder_reads;         // Frames until the folder is read
 static bool folder_fails;
-int game_check_add(const char *path) { return 0; }
+int game_check_add_picture(const char *path) { return 0; }
 game_picture_t game_check_get_picture(int number) { return folder_reads > 0 || folder_fails ? PICTURE_LATER : picture; }
 bool game_check_is_failing(void) { return folder_fails; }
 bool game_check_poll(void) { return folder_reads == 0 || --folder_reads == 0; }
