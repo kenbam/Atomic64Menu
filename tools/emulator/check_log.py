@@ -10,8 +10,9 @@ import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
-# Drawing directly is slow, and only 4 MB should need it.
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB')
+# With 8 MB, 20 frames in a run may be drawn directly. They are slower but right, and in 10 minutes of full lists the memory gets short a few times.
+# In walks of 30,000 frames and more there were at most 18. The menu logs the 1st, the 20th and then every 20th.
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB, time (?!1?\d:)')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
 
 
