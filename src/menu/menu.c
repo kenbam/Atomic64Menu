@@ -24,6 +24,7 @@
 #include "library_index.h"
 #include "look.h"
 #include "menu_files.h"
+#include "menu_paths.h"
 #include "manual_pages.h"
 #include "manuals.h"
 #include "menu_bgm.h"
@@ -237,7 +238,9 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_CACHE_DIRECTORY);
     directory_create(path_get(path));
     path_push(path, BACKGROUND_CACHE_FILE);
-    ui_components_background_init(path_get(path), !menu->safe_start);
+    path_t *pictures = path_init(menu->storage_prefix, MENU_DIR_BACKGROUNDS);
+    ui_components_background_init(path_get(path), path_get(pictures), !menu->safe_start);
+    path_free(pictures);
     path_pop(path);
 
     // After fonts_init, which gives the text its first colors.

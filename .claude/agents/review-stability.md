@@ -34,6 +34,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
   file. Pictures and other large files go to a `.tmp` first, then `file_rename`. A file from the card can be cut short, have Windows line endings, or miss its last newline.
+  A file that is written over many frames, such as the background picture, follows `own_background.c`.
 - **SD errors.** `f_readdir` ends a folder with an empty name. Any other result than `FR_OK` is an error, and what was read up to then is not kept. After a read error, FatFs refuses every read of that file until it is opened again.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` or `safe_file_check()` says so. A read error must keep it.
 - **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
@@ -55,7 +56,8 @@ with the code, with file and line, and the input or timing that triggers them.
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
   Try changes with `tests/host/fat/test_save_history_cuts.c`.
 - **Damaged folders.** `stat`, `remove` and `dir_findfirst` stop the console on half of an entry, and so does `fopen` for a name that
-  isn't found before it. Use `file_get_state`, `file_create`, `file_delete` and `directory_read`.
+  isn't found before it. `fopen` with "wb" also stops it on a leftover file whose clusters count as free. Use `file_get_state`, `file_create`,
+  `file_recreate`, `file_delete` and `directory_read`.
 - **Controller Paks.** They hold real saves. Go through `pak_io.h`, which checks that the same pak is still in. Change a
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls

@@ -71,6 +71,7 @@ bool memory_is_free(size_t size) { return true; }
 bool file_exists(char *path) { return false; }
 bool directory_create(char *path) { return false; }
 bool file_rename(const char *from, const char *to) { return true; }
+bool file_recreate(const char *path) { return true; }
 bool file_delete(const char *path) { return true; }
 char *file_basename(char *path) { return strrchr(path, '/') + 1; }
 static file_state_t card_state = FILE_MISSING;      // Of all other files

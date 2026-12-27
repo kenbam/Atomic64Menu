@@ -21,6 +21,7 @@
 #include "remote.h"
 #include "usb_comm.h"
 #include "utils/config_names.h"
+#include "utils/fs.h"
 #include "utils/utils.h"
 
 #define MAX_FILE_SIZE   MiB(4)
@@ -137,7 +138,7 @@ static void command_receive_file (menu_t *menu) {
 
     path_t *path = path_init(menu->storage_prefix, buffer);
 
-    if ((f = fopen(path_get(path), "wb")) == NULL) {
+    if (!file_recreate(path_get(path)) || (f = fopen(path_get(path), "wb")) == NULL) {
         path_free(path);
         return usb_comm_send_error("Couldn't create file\n");
     }

@@ -22,6 +22,9 @@ static char situation[128];
 static void pi_dma_read_data_start (void *src, void *dst, size_t length) { abort(); }
 static void pi_dma_read_data (void *src, void *dst, size_t length) { abort(); }
 static void background_read_make_way (void) {}
+#define FILE_SEEK_H__
+static void file_seek_forget_all (void) {}
+static void file_seek_card_written (LBA_t sector, UINT count) {}
 static void background_load_forget_all (void) {}
 static void background_load_card_written (LBA_t sector, UINT count) {}
 static bool is_memory_expanded (void) { return true; }
