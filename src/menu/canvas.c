@@ -30,6 +30,7 @@
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
 #define COVER_PIXELS_MIN    (1000)
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
+#define RESERVES_MAX        (8)         // Looked for in one piece, as looking takes 10 us
 #define PICTURE_DATA        (2 * 1024)  // Room for the largest command in a picture
 #define TEXT_MARGIN         (3)         // Glyphs and their outlines can be a bit outside of the text area
 #define IMAGE_SAMPLES       (47)        // A prime number, so that they are in different columns
@@ -68,6 +69,7 @@ static content_t contents[BUFFERS_MAX];
 static content_t *drawing = NULL;       // What is drawn in blocks
 static bool recording = false;
 static bool memory_is_short = false;    // The rest of the frame is drawn directly
+static int reserves = 0;                // Known to be free, each is enough for one command
 
 /** What the RSP gets when all of the frame is ready. While the RDP draws, everything else takes much longer. */
 static struct {
@@ -244,7 +246,10 @@ static void check_recording (void) {
     if (!drawing || memory_is_short) {
         return;
     }
-    if (!memory_is_free(BLOCK_RESERVE) || (!recording && drawing->block_count == BLOCKS_MAX)) {
+    if (reserves == 0) {
+        reserves = memory_is_free(RESERVES_MAX * BLOCK_RESERVE) ? RESERVES_MAX : memory_is_free(BLOCK_RESERVE) ? 1 : 0;
+    }
+    if (reserves-- == 0 || (!recording && drawing->block_count == BLOCKS_MAX)) {
         memory_is_short = true;
         send();
     } else if (!recording) {
@@ -760,6 +765,7 @@ void canvas_show (void) {
         text_commands_start_frame();
         drawing = content;
         memory_is_short = false;
+        reserves = 0;
         copy_last_frame(&damage, previous && previous != target->buffer ? find_content(previous) : NULL);
         draw_damage(&damage, has_background ? background_count : 0, count);
         send();
