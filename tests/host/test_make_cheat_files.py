@@ -180,6 +180,22 @@ def main():
         assert names_and_codes(os.path.join(out, 'USA', 'Three.datel.txt')) == {'A': [(0x80100000, 2)]}
         assert not os.path.exists(os.path.join(out, 'USA', 'Four.datel.txt'))
 
+        corrections = os.path.join(folder, 'corrections.txt')
+        with open(corrections, 'w') as f:
+            f.write('[0000000000000001] One\nwithout 8033B21D\nwithout 80123456\nwithout 80100020\nagain 8033B21D 0064 Infinite Lives\n'
+                    '80100020 0001 Debug\n80800000 0001 Too Far\nagain 80100060 0001 New\n[0000000000000003] Three\nwithout 80100000\n')
+        printed = subprocess.run([*tool, os.path.join(folder, 'corrected'), '--checked', checked, '--corrections', corrections],
+                                 check=True, stdout=subprocess.PIPE, text=True).stdout
+        assert [line.split(': ')[1] for line in printed.splitlines() if line.startswith('corrections.txt, ')] == [
+            'no cheat starts with 80123456',
+            '"Debug" is the same as a cheat left out above. If it has to stay, write "again" before it',
+            'can\'t use the correction "Too Far"', '"New" is new, take away "again"'], printed
+        one = names_and_codes(os.path.join(folder, 'corrected', 'USA', 'One.datel.txt'))
+        assert [name for name in one if name in ('Infinite Lives', 'Debug', 'New', 'Too Far', 'Debug Mode')] == ['Infinite Lives', 'Debug', 'New'], one
+        assert one['Infinite Lives'] == [(0x8033B21D, 0x64)]
+        # The cheat of the old list is out as well
+        assert not os.path.exists(os.path.join(folder, 'corrected', 'USA', 'Three.datel.txt'))
+
         # Without a result no game gets a file, and the old list of Three stays on the card
         results = os.path.join(folder, 'results.jsonl')
         open(results, 'w').close()

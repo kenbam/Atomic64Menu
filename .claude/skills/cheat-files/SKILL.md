@@ -31,7 +31,8 @@ What the tool does with the lists:
 - Leaves out cheats that crash the game unless they are turned on later. The note in the database says so, and the menu turns
   cheats on before the game starts.
 - Takes over `tools/cheats/corrections.txt`: wrong cheats of the database, right ones in their place, and a `note` for the player,
-  for example about a level where the cheats stop. The menu shows the comment `# note: TEXT`, older menus skip it.
+  for example about a level where the cheats stop. The menu shows the comment `# note: TEXT`, older menus skip it. The tool prints
+  a line when a correction does nothing, or adds a cheat that a `without` takes out. If that is meant, write `again` before it.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.

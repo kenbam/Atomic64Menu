@@ -1,5 +1,6 @@
 # What the memory of the running game showed. A game is listed here when its cheats in Project64 were compared with it.
-# "without" and an address: leave out the cheats that start with this address. Other lines are cheats to add.
+# "without" and an address: leave out the cheats that start with this address. Other lines are cheats to add,
+# with "again" before the first if one of the cheats left out is the same.
 # "note" and a text: what the menu shows below the cheats of the game. It has room for 51 letters.
 
 [CD7559ACB26CF5AE] Banjo-Kazooie (USA) (Rev 1)
@@ -18,7 +19,6 @@ note Area 51: Infiltration ends cheats until a restart.
 without 8120677C
 without 81206790
 without 8020769F
-without 80206EFB
 without 80207F10
 without 80209B80        # Players 2 to 4 have the same problem
 without 8020930F
@@ -102,6 +102,7 @@ without 800D714F        # An unused table
 # The European list is the same, 0x30 higher. 8004DCEC holds 0x258 with full health.
 [5326696FFE9A99C3] Body Harvest (USA)
 without 810DDCEC        # Machine code, a typing error for 8004DCEC
+without 81052B18        # "Infinite Greece", nobody knows what it does
 8104DCEC 0258 Infinite Health
 
 # Health is in a table at 800EF510 with 408 bytes for each character. Marina is number 0, Teran number 48.
@@ -109,6 +110,7 @@ without 810DDCEC        # Machine code, a typing error for 8004DCEC
 without 81057458        # Machine code that all characters use
 without 810ED0E0        # Marina in the first version
 without 81175B66        # Red gems in the first version
+without 80171B18        # All stages: a new game goes straight to the credits
 810EF5F0 03E8 Infinite Health, Marina
 
 [1E0E96E84E28826B] Charlie Blast's Territory (USA)
@@ -120,7 +122,6 @@ without 8101D4FC        # One instruction too early, the clock went on
 without 800E2C31
 without 810E2BF0
 without 810E2BF4
-without 810E2BF8
 without 810E2BFC
 without 810E2C00
 without 810E2C04
@@ -166,7 +167,7 @@ without 810AE580        # Infinite PP, the game hangs
 
 [2BCCF9C4403D9F6F] Choro Q 64 (Japan)
 without 802133B6        # "Always Win Race Heats" starts like this too, and the race never begins
-802133B6 0001 Always 1st
+again 802133B6 0001 Always 1st
 
 # Health is at another address in each arena, and in the others there is something else. So write only over a number from 1 to 255.
 [FA5A3DFFB4C9CDB9] Clay Fighter - Sculptor's Cut (USA)
@@ -276,3 +277,20 @@ without 8117BB10
 [FBB9F1FA6BF88689] Duck Dodgers Starring Daffy Duck (USA)
 without 81159286        # Infinite atoms and quarks each stop the game
 without 81159282
+
+# At these addresses the running game holds something that does not look like the right thing
+[36281F23009756CF] Ken Griffey Jr.'s Slugfest (USA)
+without 8105BB98
+without 8105CE68
+
+[DEE584A20F161187] Destruction Derby 64 (USA)
+without D01FC428
+without D02B5F2D        # On all other tracks the health is 15 bytes after what the condition reads
+D02B56A4 0080 Infinite Health, Terminal Impact, Player 1
+802B56B3 00E1
+
+[8979169CF189F6A0] Dezaemon 3D (Japan)
+without 8024BD89
+
+[441768D07D73F24F] NHL Breakaway 99 (USA)
+without 8112B254
