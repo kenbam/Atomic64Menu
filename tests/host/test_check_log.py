@@ -39,6 +39,10 @@ for faults in ((clean + FAULT, clean), (clean, FAULT + clean), (FAULT, ''), ('CA
 code, text = run(FAULT * 3 + clean)
 assert text.startswith('3 drawing faults, the first: [RDPQ_VALIDATION] ERROR: fill')
 
+direct = 'CANVAS draws directly with {} MB, time 1: no memory for a block, 2 blocks, 700 KB free\n'
+assert run(direct.format(8) + clean)[0] == 4
+assert run(direct.format(4) + clean)[0] == 0
+
 for check in (rdp, []):
     assert run('', check=check)[0] == 3
     assert run(clean, '', check)[0] == 3

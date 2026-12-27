@@ -146,6 +146,8 @@ the console. One check is that the scissor begins at 0 in copy mode: with anothe
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
+That only takes the blocks after the first one away. When the menu draws without blocks by itself, a trace build logs `CANVAS draws directly` and why,
+and with 8 MB the run fails.
 
 ## Flashing
 

@@ -10,7 +10,8 @@ import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong')
+# Drawing directly is slow, and only 4 MB should need it.
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
 
 
