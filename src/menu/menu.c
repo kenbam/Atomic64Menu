@@ -278,6 +278,7 @@ static void menu_init (boot_params_t *boot_params) {
 
 typedef const struct {
     menu_mode_t id;
+    const char *name;
     void (*init) (menu_t *menu);
     void (*show) (menu_t *menu, surface_t *display);
     void (*deinit) (menu_t *menu);
@@ -335,37 +336,39 @@ static void menu_deinit (menu_t *menu) {
     flashcart_deinit();
 }
 
+#define VIEW(mode)      .id = MENU_MODE_##mode, .name = #mode
+
 static view_t menu_views[] = {
-    { .id = MENU_MODE_STARTUP, .init = view_startup_init, .show = view_startup_display },
-    { .id = MENU_MODE_BROWSER, .init = view_browser_init, .show = view_browser_display },
-    { .id = MENU_MODE_FILE_INFO, .init = view_file_info_init, .show = view_file_info_display },
-    { .id = MENU_MODE_SYSTEM_INFO, .init = view_system_info_init, .show = view_system_info_display },
-    { .id = MENU_MODE_IMAGE_VIEWER, .init = view_image_viewer_init, .show = view_image_viewer_display },
-    { .id = MENU_MODE_TEXT_VIEWER, .init = view_text_viewer_init, .show = view_text_viewer_display },
-    { .id = MENU_MODE_MANUAL_VIEWER, .init = view_manual_viewer_init, .show = view_manual_viewer_display },
-    { .id = MENU_MODE_MUSIC_PLAYER, .init = view_music_player_init, .show = view_music_player_display },
-    { .id = MENU_MODE_CREDITS, .init = view_credits_init, .show = view_credits_display },
-    { .id = MENU_MODE_SETTINGS_EDITOR, .init = view_settings_init, .show = view_settings_display },
-    { .id = MENU_MODE_BACKGROUND_PICKER, .init = view_background_picker_init, .show = view_background_picker_display, .deinit = view_background_picker_deinit },
-    { .id = MENU_MODE_RTC, .init = view_rtc_init, .show = view_rtc_display },
-    { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display },
-    { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
-    { .id = MENU_MODE_OLDER_SAVES, .init = view_older_saves_init, .show = view_older_saves_display },
-    { .id = MENU_MODE_PAK_BACKUPS, .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
-    { .id = MENU_MODE_PAK_FILE, .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
-    { .id = MENU_MODE_FLASHCART, .init = view_flashcart_info_init, .show = view_flashcart_info_display },
-    { .id = MENU_MODE_LOAD_ROM, .init = view_load_rom_init, .show = view_load_rom_display },
-    { .id = MENU_MODE_LOAD_DISK, .init = view_load_disk_init, .show = view_load_disk_display },
-    { .id = MENU_MODE_LOAD_EMULATOR, .init = view_load_emulator_init, .show = view_load_emulator_display },
-    { .id = MENU_MODE_ERROR, .init = view_error_init, .show = view_error_display },
-    { .id = MENU_MODE_FAULT, .init = view_fault_init, .show = view_fault_display },
-    { .id = MENU_MODE_FAVORITE, .init = view_favorite_init, .show = view_favorite_display },
-    { .id = MENU_MODE_HISTORY, .init = view_history_init, .show = view_history_display },
-    { .id = MENU_MODE_PLAYTIME, .init = view_playtime_init, .show = view_playtime_display },
-    { .id = MENU_MODE_DISCOVER, .init = view_discover_init, .show = view_discover_display, .deinit = view_discover_deinit },
-    { .id = MENU_MODE_SIMILAR, .init = view_similar_init, .show = view_discover_display, .deinit = view_discover_deinit },
-    { .id = MENU_MODE_CHEATS, .init = view_cheats_init, .show = view_cheats_display },
-    { .id = MENU_MODE_EXTRACT_FILE, .init = view_extract_file_init, .show = view_extract_file_display },
+    { VIEW(STARTUP), .init = view_startup_init, .show = view_startup_display },
+    { VIEW(BROWSER), .init = view_browser_init, .show = view_browser_display },
+    { VIEW(FILE_INFO), .init = view_file_info_init, .show = view_file_info_display },
+    { VIEW(SYSTEM_INFO), .init = view_system_info_init, .show = view_system_info_display },
+    { VIEW(IMAGE_VIEWER), .init = view_image_viewer_init, .show = view_image_viewer_display },
+    { VIEW(TEXT_VIEWER), .init = view_text_viewer_init, .show = view_text_viewer_display },
+    { VIEW(MANUAL_VIEWER), .init = view_manual_viewer_init, .show = view_manual_viewer_display },
+    { VIEW(MUSIC_PLAYER), .init = view_music_player_init, .show = view_music_player_display },
+    { VIEW(CREDITS), .init = view_credits_init, .show = view_credits_display },
+    { VIEW(SETTINGS_EDITOR), .init = view_settings_init, .show = view_settings_display },
+    { VIEW(BACKGROUND_PICKER), .init = view_background_picker_init, .show = view_background_picker_display, .deinit = view_background_picker_deinit },
+    { VIEW(RTC), .init = view_rtc_init, .show = view_rtc_display },
+    { VIEW(CONTROLLER_PAK), .init = view_controller_pak_init, .show = view_controller_pak_display },
+    { VIEW(VIRTUAL_PAKS), .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
+    { VIEW(OLDER_SAVES), .init = view_older_saves_init, .show = view_older_saves_display },
+    { VIEW(PAK_BACKUPS), .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },
+    { VIEW(PAK_FILE), .init = view_pak_file_init, .show = view_pak_file_display, .deinit = view_pak_file_deinit },
+    { VIEW(FLASHCART), .init = view_flashcart_info_init, .show = view_flashcart_info_display },
+    { VIEW(LOAD_ROM), .init = view_load_rom_init, .show = view_load_rom_display },
+    { VIEW(LOAD_DISK), .init = view_load_disk_init, .show = view_load_disk_display },
+    { VIEW(LOAD_EMULATOR), .init = view_load_emulator_init, .show = view_load_emulator_display },
+    { VIEW(ERROR), .init = view_error_init, .show = view_error_display },
+    { VIEW(FAULT), .init = view_fault_init, .show = view_fault_display },
+    { VIEW(FAVORITE), .init = view_favorite_init, .show = view_favorite_display },
+    { VIEW(HISTORY), .init = view_history_init, .show = view_history_display },
+    { VIEW(PLAYTIME), .init = view_playtime_init, .show = view_playtime_display },
+    { VIEW(DISCOVER), .init = view_discover_init, .show = view_discover_display, .deinit = view_discover_deinit },
+    { VIEW(SIMILAR), .init = view_similar_init, .show = view_discover_display, .deinit = view_discover_deinit },
+    { VIEW(CHEATS), .init = view_cheats_init, .show = view_cheats_display },
+    { VIEW(EXTRACT_FILE), .init = view_extract_file_init, .show = view_extract_file_display },
 };
 
 /**
@@ -445,6 +448,7 @@ void menu_run (boot_params_t *boot_params) {
             }
 
             if (screensaver_is_active()) {
+                remote_in_view("SCREENSAVER");
                 screensaver_draw(menu, display);
                 canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
@@ -466,6 +470,7 @@ void menu_run (boot_params_t *boot_params) {
 
             view_t *view = menu_get_view(menu->mode);
             if (view && view->show) {
+                remote_in_view(view->name);
                 view->show(menu, display);
             } else {
                 rdpq_attach_clear(display, NULL);
