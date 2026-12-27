@@ -254,9 +254,10 @@ void view_take_save_display(menu_t *menu, surface_t *display);
 /** @brief Path of the save of a player for the open game. The caller frees it. */
 typedef path_t *take_save_path_t(menu_t *menu, int player);
 
-/** @brief Whether the current player has no save of the open game, and somebody else does. */
+/** @brief Whether the current player has no save of the open game, or an unused one, and somebody else does. */
 bool take_save_is_possible(menu_t *menu, take_save_path_t *get_path);
-void take_save_open(menu_t *menu, take_save_path_t *get_path, const char *title, menu_mode_t back_mode);
+/** @param save The save of the current player. It has to stay there while the view is open. */
+void take_save_open(menu_t *menu, take_save_path_t *get_path, const game_save_t *save, const char *title, menu_mode_t back_mode);
 
 /** @brief The Controller Pak backups on the SD card. */
 void view_pak_backups_init(menu_t *menu);

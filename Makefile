@@ -153,6 +153,7 @@ SRCS = \
 	menu/save_retry.c \
 	menu/random_game.c \
 	menu/settings.c \
+	menu/song_file.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \

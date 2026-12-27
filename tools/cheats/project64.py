@@ -14,6 +14,10 @@ SECTION = re.compile(r'\[([0-9A-F]{8})-([0-9A-F]{8})-C:[0-9A-F]{2}\]', re.I)
 LINE = re.compile(r'([0-9A-F]{8}) ([0-9A-F?]{4})(?::[0-9A-F]{4})?', re.I)
 VERSION = re.compile(r'\s*\((?:V|Rev )[\d.]+\w?\)', re.I)
 OPTION = re.compile(r'([0-9A-F]{2,4}) (.+)', re.I)
+# "Only put this on in the lobby or it will crash the game": the menu turns cheats on before the game starts
+CRASHES = re.compile(r'\b(will|can|could|may|might|cause|or|and)\b.*(\bcrash|\bfreez|\bhang)', re.I)
+HELPS = re.compile(r'\bfix(es)?\b|if emulator hangs', re.I)
+CORRECTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corrections.txt')
 
 
 class Entry:
@@ -97,24 +101,60 @@ def read(folder):
                 elif entry and OPTION.fullmatch(line):
                     match = OPTION.fullmatch(line)
                     entry.options.append((match[1], match[2]))
-    return without_unmoved(games)
+    for _, entries in games.values():
+        entries[:] = [entry for entry in entries if not CRASHES.search(entry.note) or HELPS.search(entry.note)]
+    return corrected(games)
 
 
-def without_unmoved(games):
+def read_corrections(path=CORRECTIONS):
+    """{check code: (first addresses of wrong cheats, [Entry])}, measured in the running games"""
+    out, entries = {}, None
+    with open(path, encoding='utf-8') as f:
+        for line in f.read().splitlines():
+            line = line.partition('#')[0].strip()
+            if line.startswith('['):
+                wrong, entries = out.setdefault(line[1:17], (set(), []))
+            elif line.startswith('without '):
+                wrong.add(int(line[8:], 16))
+            elif line:
+                address, value, *name = line.split(' ', 2)
+                if name:
+                    entries.append(Entry(name[0]))
+                entries[-1].codes.append((int(address, 16), value))
+    return out
+
+
+def corrected(games, path=CORRECTIONS):
+    corrections = read_corrections(path)
+    without_unmoved(games, corrections)
+    for check_code, (wrong, right) in corrections.items():
+        if check_code in games:
+            entries = games[check_code][1]
+            entries[:] = right + [entry for entry in entries if not entry.codes or entry.codes[0][0] not in wrong]
+    return games
+
+
+def without_unmoved(games, checked=()):
     """Some files have codes of another version of the game. When a cheat has the same addresses in two versions and others moved,
-    one of the two is wrong, and nothing here says which."""
+    one of the two is wrong, and nothing here says which. When no address moved, the whole file can be a copy, so only the versions
+    that were checked in the running game keep it."""
     versions = {}
-    for name, entries in games.values():
+    for check_code, (name, entries) in games.items():
         places = {entry.path: tuple(address for address, _ in entry.codes) for entry in entries}
-        versions.setdefault(VERSION.sub('', name), []).append((entries, places))
+        versions.setdefault(VERSION.sub('', name), []).append((check_code, entries, places))
     for group in versions.values():
         wrong = set()
-        for i, (_, one) in enumerate(group):
-            for _, other in group[i + 1:]:
+        copied = set()
+        for i, (first, _, one) in enumerate(group):
+            for second, _, other in group[i + 1:]:
                 same = {path for path in one.keys() & other.keys() if one[path] == other[path]}
                 if same != one.keys() & other.keys():
                     wrong |= {(path, one[path]) for path in same}
-        for entries, _ in group:
+                elif same:
+                    copied |= {first, second}
+        for check_code, entries, _ in group:
+            if check_code in copied and check_code not in checked:
+                entries.clear()
             entries[:] = [entry for entry in entries if (entry.path, tuple(address for address, _ in entry.codes)) not in wrong]
     return games
 
