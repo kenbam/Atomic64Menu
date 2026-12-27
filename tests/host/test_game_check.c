@@ -103,6 +103,14 @@ int main (void) {
     assert(game_check_get_picture(zelda) == PICTURE_POSSIBLE && game_check_get_picture(metroid) == PICTURE_POSSIBLE);
     assert(game_check_get_picture(contra) == PICTURE_NONE && game_check_get_picture(no_card_folder) == PICTURE_NONE);
 
+    // FAT knows upper and lower case of all letters, also of those that have several bytes.
+    create("card/USA/POKÉMON.png");
+    create("card/USA/Œuvre я.nes");
+    int pokemon = game_check_add("sd:/USA/Pokémon.nes"), accents = game_check_add("sd:/USA/œuvre Я.nes"), other = game_check_add("sd:/USA/Pokèmon.nes");
+    check_all();
+    assert(game_check_get_picture(pokemon) == PICTURE_POSSIBLE && !game_check_is_missing(accents));
+    assert(game_check_get_picture(other) == PICTURE_NONE);
+
     // Another game stops reading the folder after the game was found, and before its picture was.
     create("card/NES1.nes");
     create("card/NES1.png");
@@ -148,7 +156,7 @@ int main (void) {
     }
     assert(allocations <= 14);
     assert(game_check_add("sd:/USA/One more.z64") == -1);
-    assert(strcmp(games[GAMES_STEP].path, "/N64 - USA/Game 50 (USA).z64") == 0);
+    assert(strcmp(games[GAMES_STEP].path, "/N64 - USA/Game 47 (USA).z64") == 0);
 
     name_blocks_free(&paths);
     free(games);

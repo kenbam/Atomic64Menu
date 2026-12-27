@@ -50,8 +50,20 @@ static uint64_t failed_at = 0;
 
 /** FAT doesn't tell upper and lower case apart. */
 static uint64_t add_to_key (uint64_t key, const char *text, size_t length) {
-    for (size_t i = 0; i < length; i++) {
-        key = (key ^ (uint8_t)tolower((uint8_t)text[i])) * FNV1A_64_PRIME;
+    for (size_t i = 0; i < length;) {
+        uint32_t letter = (uint8_t)text[i++];
+        if (letter < 0x80) {
+            letter = toupper(letter);
+        } else {
+            // UTF-8. The first byte says how many follow, and has the first bits.
+            int more = letter >= 0xF0 ? 3 : letter >= 0xE0 ? 2 : letter >= 0xC0 ? 1 : 0;
+            letter &= 0x3F >> more;
+            for (; more > 0 && i < length; more--) {
+                letter = (letter << 6) | (text[i++] & 0x3F);
+            }
+            letter = ff_wtoupper(letter);
+        }
+        key = (key ^ letter) * FNV1A_64_PRIME;
     }
     return key;
 }
