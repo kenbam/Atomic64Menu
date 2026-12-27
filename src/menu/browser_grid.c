@@ -105,6 +105,7 @@ static struct {
     uint32_t since;                     // The frame
     bool is_known[SLOTS];
     uint64_t key[SLOTS];                // 0 for what can't have a cover
+    bool has_name[SLOTS];               // The tile was drawn with its name
 } keys;
 
 /** The keys of games without a cover. Nobody looks for it a second time. */
@@ -163,6 +164,7 @@ static uint64_t get_key(const browser_grid_list_t *list, int index) {
         keys.first = page - PAGE;
         keys.since = frame;
         memset(keys.is_known, 0, sizeof(keys.is_known));
+        memset(keys.has_name, 0, sizeof(keys.has_name));
     }
     int i = index - keys.first;
     if (index < 0 || index >= list->count || i < 0 || i >= SLOTS) {
@@ -750,6 +752,14 @@ static bool is_cover_loading(const slot_t *slot, uint64_t key) {
     return key != 0 && (!slot ? !is_missing(key) : (!slot->failed && (is_unfinished(slot) || (slot->boxart && slot->boxart->loading))));
 }
 
+/** Whether a tile stays empty for now. Once it has shown its name, only the cover takes its place. */
+static bool tile_waits(int index, uint64_t key, const slot_t *slot, bool has_image, bool may_wait) {
+    bool *has_name = &keys.has_name[index - keys.first];
+    bool waits = !has_image && may_wait && !*has_name && is_cover_loading(slot, key);
+    *has_name = !has_image && !waits;
+    return waits;
+}
+
 /** Like draw_tile(), with the look drawing everything but the cover. */
 static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
     bool is_selected = index == list->selected;
@@ -763,7 +773,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
 
     list_row_t row = { .style = STL_DEFAULT, .detail_style = STL_GRAY, .game = -1 };
     char kind[8] = "";
-    bool is_loading = !image && is_cover_loading(slot, key);
+    bool is_loading = tile_waits(index, key, slot, image != NULL, true);
     if (is_selected || !image || slot->is_folder) {
         list->get_row(list->arg, index, &row);
     }
@@ -822,7 +832,7 @@ static surface_t *draw_tile(const browser_grid_list_t *list, int index) {
     surface_t *image = get_image(slot, &area);
     bool is_folder = image && slot->is_folder;
     surface_t *moving = NULL;
-    bool waits = !image && frame - keys.since < NAME_FRAMES && is_cover_loading(slot, key);
+    bool waits = tile_waits(index, key, slot, image != NULL, frame - keys.since < NAME_FRAMES);
 
     list_row_t row = { .style = STL_DEFAULT, .detail_style = STL_GRAY, .game = -1 };
     if ((!image && !waits) || is_folder || is_selected) {

@@ -322,10 +322,18 @@ int main(void) {
 
     // While the folder can't be read, the tile shows the name. Later the picture comes.
     start("a.nes");
-    pack_missing = folder_fails = true;
+    pack_missing = true;
+    folder_reads = 1000;
     run(1);
-    assert(slots[0].key && !is_cover_loading(&slots[0], slots[0].key));
+    assert(tile_waits(0, slots[0].key, &slots[0], false, true));
+    folder_reads = 0;
+    folder_fails = true;
+    run(1);
+    assert(slots[0].key && !tile_waits(0, slots[0].key, &slots[0], false, true));
     folder_fails = false;
+    slots[0].failed = false;
+    assert(is_cover_loading(&slots[0], slots[0].key) && !tile_waits(0, slots[0].key, &slots[0], false, true));   // The name stays
+    slots[0].failed = true;
     next_image = make_image(false);
     run(2);
     assert(image_loads == 1);
