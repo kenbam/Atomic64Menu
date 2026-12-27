@@ -19,7 +19,7 @@
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
-#define RAW_SIZE            (24 * 1024) // For one frame. What doesn't fit is drawn by libdragon, which takes longer
+#define RAW_SIZE            (12 * 1024) // For one frame, and the most that was ever needed. What doesn't fit is drawn by libdragon, which takes longer
 #ifndef BLOCKS_MAX                      // Tests make it smaller
 #define BLOCKS_MAX          (32)        // For one frame
 #endif
