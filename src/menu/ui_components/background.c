@@ -67,6 +67,9 @@ static inline float fast_sinf(float x) {
 #include "utils/memory.h"
 
 #define FREE_MEMORY_MIN         (512 * 1024)
+#ifndef RELEASE_TICKS                  // Tests make it shorter
+#define RELEASE_TICKS           (180)           // After a change of the look, for someone who tries several
+#endif
 #define FILLS_MAX               (48)
 #define VISUALIZER_ENERGY_STEP (0.06f)  /**< Per tick of the UI clock */
 #define CACHE_METADATA_MAGIC    (0x424B4731) /* BKG1, the dark overlay is not in the pixels yet */
@@ -108,6 +111,7 @@ typedef struct {
     surface_t *image;          /**< Pointer to the loaded image surface. */
     bool image_is_main;        /**< It is the user's own background, not one of a playlist. */
     surface_t *main_image;     /**< The user's own background while a playlist shows another. */
+    char *temporary_path;      /**< The background of the playlist, to load it again after a look. */
     bool visualizer_enabled;   /**< Draw animated visualizer instead of image. */
     int visualizer_style;      /**< Visualizer style enum. */
     int visualizer_intensity;  /**< 0=subtle,1=normal,2=full */
@@ -123,6 +127,7 @@ typedef struct {
     bool main_exists;          /**< The user's own background is on the card, even if it could not be loaded. */
     bool save_failed;          /**< The user's own background is not on the card. */
     bool load_failed;          /**< The last temporary background can't be read. */
+    uint32_t look_changed_at;  /**< See ui_components_background_keep_a_moment. */
 } component_background_t;
 
 /**
@@ -803,10 +808,73 @@ static void finish_main_save(void) {
     }
 }
 
+static void set_temporary_path(const char *path) {
+    char *copy = path ? strdup(path) : NULL;       // It can be the same one
+    free(background->temporary_path);
+    background->temporary_path = copy;
+}
+
+/** Looks don't show it, so the memory is theirs. */
+static void release_all(void) {
+    if (background->io.file && background->io.saving) {
+        return;     // It is saved from this memory, and goes afterwards
+    }
+    if (background->io.file) {
+        io_cancel();
+    }
+    if (background->image || background->main_image) {
+        release_image();
+        release_main_image();
+        canvas_forget();
+    }
+}
+
 void ui_components_background_poll(void) {
     if (background && background->io.file) {
         io_poll(false);
     }
+    // Also a new one, once it is saved
+    if (background && look_is_active() && ui_clock_ticks() - background->look_changed_at >= RELEASE_TICKS) {
+        release_all();
+    }
+}
+
+void ui_components_background_keep_a_moment(void) {
+    if (background) {
+        background->look_changed_at = ui_clock_ticks();
+    }
+}
+
+/** Read all of it now. */
+static void finish_load(void) {
+    while (background->io.file && !background->io.saving) {
+        io_poll(true);
+        sound_poll_if_low();
+    }
+}
+
+static bool start_again(void) {
+    if (background->temporary_path) {
+        return ui_components_background_load_temporary_cached(background->temporary_path);
+    }
+    ui_components_background_reload_cache();
+    return background->io.file;
+}
+
+void ui_components_background_restore(void) {
+    if (!background || background->image || background->io.file || (!background->temporary_path && !(background->use_own && background->main_exists))) {
+        return;
+    }
+    bool started = start_again();
+    if (!started && !look_has_made_room() && look_make_room()) {
+        started = start_again();
+        finish_load();
+        look_made_room();
+    }
+    if (!started && background->temporary_path) {
+        ui_components_background_reload_cache();
+    }
+    finish_load();
 }
 
 /**
@@ -837,9 +905,7 @@ void ui_components_background_init(const char *cache_location, const char *pictu
         }
         background->main_exists = !file_is_missing(cache_location);
         ui_components_background_reload_cache();
-        while (background->io.file) {
-            io_poll(true);
-        }
+        finish_load();
     }
 }
 
@@ -852,6 +918,7 @@ void ui_components_background_free(void) {
         io_cancel();
         release_image();
         release_main_image();
+        free(background->temporary_path);
         free(background->cache_location);
         free(background->pictures);
         free(background);
@@ -902,6 +969,7 @@ void ui_components_background_keep(bool keep_old, bool (*save_name)(void *arg, b
     finish_main_save();
     io_cancel();
     release_main_image();
+    set_temporary_path(NULL);
     background->image_is_main = true;
     background->use_own = true;
     if (!own_background_recover(background->cache_location, background->pictures)) {
@@ -940,6 +1008,7 @@ void ui_components_background_hide(void) {
         finish_main_save();
         io_cancel();
         set_image(NULL, false, false);
+        set_temporary_path(NULL);
         background->load_failed = false;
     }
 }
@@ -984,6 +1053,11 @@ bool ui_components_background_exists(void) {
     return background && background->main_exists;
 }
 
+bool ui_components_background_is_temporary(void) {
+    return background && ((background->image && !background->image_is_main)
+        || (background->io.file && !background->io.saving && !background->io.is_main));
+}
+
 bool ui_components_background_is_main(void) {
     return ui_components_background_has_image() && background->image_is_main;
 }
@@ -1003,6 +1077,14 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     finish_main_save();
     io_cancel();
     background->load_failed = false;
+    set_temporary_path(source_path);
+    source_path = background->temporary_path;
+    if (!source_path) {
+        return false;
+    }
+    if (look_is_active()) {
+        return true;        // Classic will show it
+    }
 
     async_file_t async;
     surface_t *image = NULL;
@@ -1051,12 +1133,29 @@ void ui_components_background_save_temporary_cache(const char *source_path) {
     }
     finish_main_save();
     io_cancel();
+    set_temporary_path(source_path);
     io_start_save(make_variant_cache_path(background->cache_location, source_path), false, (uint32_t)file_get_size((char *)source_path));
 }
 
 /**
  * @brief Go back to the user's own background.
  */
+/** @return false if there is none or too little memory for it */
+static bool start_own(void) {
+    async_file_t async;
+    surface_t *image = NULL;
+    bool darkened = true;
+    FILE *f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
+    if (!f) {
+        darkened = false;
+        f = open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image, &async);
+    }
+    if (f) {
+        io_start_load(f, &async, image, darkened, true);
+    }
+    return f != NULL;
+}
+
 void ui_components_background_reload_cache(void) {
     if (!background) {
         return;
@@ -1064,6 +1163,11 @@ void ui_components_background_reload_cache(void) {
 
     finish_main_save();
     io_cancel();
+    set_temporary_path(NULL);
+    if (look_is_active()) {
+        release_all();
+        return;
+    }
     if (background->main_image) {
         release_image();
         background->image = background->main_image;
@@ -1077,21 +1181,15 @@ void ui_components_background_reload_cache(void) {
     if (!is_memory_expanded()) {
         release_image();    // There is no room for two
     }
-    async_file_t async;
-    surface_t *image = NULL;
-    bool darkened = true;
-    FILE *f = NULL;
-    if (background->cache_location && background->use_own) {
-        f = open_cache_file(background->cache_location, DARK_CACHE_MAGIC, 0, &image, &async);
-        if (!f) {
-            darkened = false;
-            f = open_cache_file(background->cache_location, CACHE_METADATA_MAGIC, 0, &image, &async);
-        }
+    bool has_own = background->cache_location && background->use_own;
+    if (has_own && start_own()) {
+        return;
     }
-    if (f) {
-        io_start_load(f, &async, image, darkened, true);
-    } else {
+    if (background->image) {
         release_image();
+        if (has_own) {
+            start_own();    // Now there may be room
+        }
     }
 }
 

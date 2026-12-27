@@ -346,11 +346,19 @@ bool ui_components_background_exists(void);
 bool ui_components_background_move_to_pictures(void);
 /** @brief Check if the user's own background is shown, not one of a playlist. */
 bool ui_components_background_is_main(void);
+/** @brief Check if a playlist's background is shown or being read. */
+bool ui_components_background_is_temporary(void);
+/** @brief Start to load a playlist's background. While a look is active, it comes with Classic. False if only the PNG is there. */
 bool ui_components_background_load_temporary_cached(const char *source_path);
 /** @brief Check if the last one couldn't be read to the end. */
 bool ui_components_background_load_failed(void);
 void ui_components_background_save_temporary_cache(const char *source_path);
+/** @brief Go back to the user's own background. While a look is active, which doesn't show it, nothing is loaded. */
 void ui_components_background_reload_cache(void);
+/** @brief A look was chosen. It doesn't show the backgrounds, so ui_components_background_poll gives their memory back in 3 seconds. */
+void ui_components_background_keep_a_moment(void);
+/** @brief Load the background of the playlist or the user's own again after a look. Nothing happens if one is there. */
+void ui_components_background_restore(void);
 
 typedef enum {
     UI_BACKGROUND_VISUALIZER_BARS = 0,
