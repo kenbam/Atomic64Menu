@@ -152,9 +152,12 @@ int main (void) {
     manual_cache_clear();
     CHECK(manual_cache_band_height(manual_file_get(0, MANUAL_SHEET)) == large);
 
-    // The larger pieces run out in the middle of a sheet.
+    // The larger pieces run out in the middle of a sheet. That is known before the first read, so nothing is read twice.
     largest_piece = 1 << 20;
     large_left = 3;
+    before = started;
+    CHECK(frames(0, 1, &complete) == MANUAL_CACHE_OK && started == before);
+    CHECK(manual_cache_band_height(manual_file_get(0, MANUAL_SHEET)) < large);
     CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
     manual_cache_clear();
 

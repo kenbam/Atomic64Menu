@@ -244,13 +244,21 @@ static void test_transfer_memory(void) {
     assert(truncate("menu/covers.pack", 512 * COUNT + 100) == 0);
     reopen();
     assert(load_cover(PATHS[COUNT - 1]) == 0 && transfer_memory[0] == 0xEE);
+    fake_time += 100 * 1000000;
+    assert(!cover_pack_load_small(PATHS[COUNT - 1]));
+    assert(transfer_memory[0] == 0xEE);
+    fake_time += 100 * 1000000;
     covers[0].offset = 700;
     covers[1].offset = 0xFFFFFE00;
     for (int i = 0; i < COUNT; i++) {
         bool is_moved = path_make_key(PATHS[i]) == covers[0].key || path_make_key(PATHS[i]) == covers[1].key;
         int value = is_moved ? load_cover(PATHS[i]) : 0;
         assert(value == 0 || value == 1 || value == 2);
-        assert(transfer_memory[0] == 0xEE);
+        fake_time += 100 * 1000000;
+        is_small_cover(PATHS[i], is_moved ? 1 : 0);
+        assert(!is_moved || transfer_memory[0] == 0xEE);
+        memset(transfer_memory, 0xEE, sizeof(transfer_memory));
+        fake_time += 100 * 1000000;
     }
     has_transfer_memory = false;
 }
