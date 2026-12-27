@@ -161,6 +161,31 @@ static void sheet (float x, float y, float w, float h, float angle, color_t colo
 }
 
 typedef struct {
+    float outer[8], inner[8];
+} rim_t;
+
+static void draw_rim (const void *data, const area_t *clip) {
+    const rim_t *it = data;
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_set_prim_color(white);
+    for (int i = 0; i < 4; i++) {
+        const int a = i * 2, b = (i + 1) % 4 * 2;
+        rdpq_triangle(&TRIFMT_FILL, &it->outer[a], &it->outer[b], &it->inner[b]);
+        rdpq_triangle(&TRIFMT_FILL, &it->outer[a], &it->inner[b], &it->inner[a]);
+    }
+}
+
+/** The white paper around a picture of this size. What the picture covers isn't drawn, apart from a small edge. */
+static void rim (float x, float y, float w, float h, float paper, float angle) {
+    const float edge = 6;
+    rim_t it;
+    poster_turn(it.outer, x, y, w + paper, h + paper, angle);
+    poster_turn(it.inner, x, y, w - edge, h - edge, angle);
+    canvas_custom(poster_bounds(it.outer), draw_rim, &it, sizeof(it));
+}
+
+typedef struct {
     float x, y, size;
     color_t color;
 } star_t;
@@ -377,7 +402,7 @@ static void draw_pile (const look_art_t *a, float slide) {
         }
         float x = a->x + places[i].x + (slide * (1.0f + (i * 0.3f))), y = a->y + places[i].y;
         float s = fminf(160.0f / cover->width, 116.0f / cover->height), w = cover->width * s, h = cover->height * s;
-        sheet(x, y, w + 9, h + 9, places[i].angle, white);
+        rim(x, y, w, h, 9, places[i].angle);
         poster_picture(cover, false, false, x, y, w, h, places[i].angle);
     }
 }
@@ -397,7 +422,7 @@ static void art (const look_art_t *a, look_screen_t where) {
     if (a->cover) {
         // The side of a box is so low that the name would cover it.
         float y = where == LOOK_GAME && h < 150 ? 104 : a->y - (h / 2);
-        sheet(x, y, w + PAPER, h + PAPER, angle, white);
+        rim(x, y, w, h, PAPER, angle);
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
@@ -509,7 +534,7 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
         w = cover->width * s;
         h = cover->height * s;
         if (selected) {
-            sheet(middle, bottom - (h / 2), w + 10, h + 10, angle, white);
+            rim(middle, bottom - (h / 2), w, h, 10, angle);
         }
         poster_picture(cover, selected && grown > 0.99f, true, middle, bottom - (h / 2), w, h, angle);
     } else if (is_waiting(game, cover, color)) {
@@ -623,7 +648,7 @@ static void draw_grid_cover (const look_grid_tile_t *tile, float x, float bottom
     float y = bottom - (height / 2);
     y = fmaxf(y, y + ((GRID_Y + (h / 2) - y + 4) * out));     // Below the tabs
     if (tile->is_selected) {
-        sheet(x, y, w + 10, h + 10, angle, white);
+        rim(x, y, w, h, 10, angle);
     }
     poster_picture(cover, tile->is_selected && out >= 1.0f, true, x, y, w, h, angle);
     if (tile->is_gone) {
@@ -750,7 +775,7 @@ static void player (const look_player_t *p) {
     color_t color = p->is_new ? RGBA32(184, 184, 192, 255) : print_color(p->color), on = is_bright(color) ? black : white;
     if (is_out) {
         want_color(p->is_new ? red : p->color, true);
-        sheet(x, y, w + PAPER, h + PAPER, angle, white);
+        rim(x, y, w, h, PAPER, angle);
     }
     sheet(x, y, w, h, angle, color);
     char text[2] = { toupper((unsigned char)p->name[0]), '\0' };
