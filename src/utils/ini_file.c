@@ -31,7 +31,7 @@ static mini_group_t *find_group (mini_t *ini, const char *name) {
 }
 
 /** Like mini_set_string() for a new value. That one compares it with all others of the group, 80 ms for 200 cheats on the console. */
-static bool add_value (mini_t *ini, const char *group_name, const char *id, const char *text) {
+static bool link_value (mini_t *ini, const char *group_name, const char *id, const char *text) {
     mini_group_t *group = find_group(ini, group_name);
     if (!group || !group->head) {
         return mini_set_string(ini, group_name, id, text) == MINI_OK;
@@ -89,7 +89,7 @@ static bool parse (mini_t *ini, char *text) {
             continue;
         }
         hashes[count++] = id;
-        if (!add_value(ini, group, line, value)) {
+        if (!link_value(ini, group, line, value)) {
             free(hashes);
             return false;
         }
