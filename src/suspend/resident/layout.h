@@ -63,6 +63,9 @@
 /** @brief Has LEFT_GAME when the panel starts the menu. For the menu it looks like the console was turned on. */
 #define LEFT_GAME_CART_ADDRESS  0x13F07000
 #define LEFT_GAME               0x4C454654
+/** @brief The folder for the places of the player who plays, a text with a zero at the end. */
+#define PLACES_CART_ADDRESS     0x13F07010
+#define PLACES_LENGTH           64
 /** @brief Holds SCRATCH_ADDRESS until it is certain that a state can be loaded. */
 #define SCRATCH_CART_ADDRESS    0x13F08000
 /** @brief Holds the lines of the picture that are under the panel. */

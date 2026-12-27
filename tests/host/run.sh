@@ -111,6 +111,9 @@ run_states() {
         "$out/test_state_file"
     done
     echo "ok test_state_file"
+    compile_with_format test_place_of_player -DSTATE_MEMORY_SIZE=0x10000 -I src/libs -Wno-unused-function
+    "$out/test_place_of_player"
+    echo "ok test_place_of_player"
 }
 
 run_tools() {

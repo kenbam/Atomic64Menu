@@ -17,7 +17,7 @@
 
 #define STATE_MAGIC             (0x4E363453)    // N64S
 /** @brief Goes up when anything in here or the memory addresses in layout.h change. */
-#define STATE_VERSION           (1)
+#define STATE_VERSION           (2)
 
 #define STATE_HEADER_SIZE       (0x1000)
 #define STATE_RSP_OFFSET        (STATE_HEADER_SIZE)
@@ -44,6 +44,7 @@ typedef struct {
     uint32_t size;              /**< Of the file */
     uint32_t memory_size;       /**< Of the console, 8 MB with the Expansion Pak */
     uint32_t rom[4];            /**< The words at 0x10, 0x14, 0x38 and 0x3C of the ROM */
+    uint32_t places[PLACES_LENGTH / sizeof(uint32_t)];  /**< Folder of the player who played, a text */
     state_checksum_t body;      /**< Everything behind the header */
     state_checksum_t save;      /**< The save on the cartridge at that moment */
     uint32_t suspended_at;      /**< Seconds since 1970. Set by the menu. */

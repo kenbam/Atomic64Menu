@@ -2179,7 +2179,8 @@ static void load (menu_t *menu) {
     menu->boot_params->go_on = goes_on;
     if (menu->boot_params->in_game_panel) {
         bool has_place = !goes_on && !suspended.used && (suspended.found || suspended.other_version);
-        suspend_stage(file_get_size(path_get(menu->load.rom_path)), get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), has_place);
+        suspend_stage(file_get_size(path_get(menu->load.rom_path)), get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), has_place,
+            suspended_game_get_folder());
     }
 }
 

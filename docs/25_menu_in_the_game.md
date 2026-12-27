@@ -27,6 +27,9 @@ place is in the options as `Continue from`.
 - It works with this version of the game and with the Expansion Pak only.
 - An update of the menu can make a suspended game unusable until the older menu is back. Finish it before you update.
 - Suspending again replaces the older place. The panel says so if you haven't used it.
+- The place goes to the player who started the game, even if the list of players is damaged. If the folder of that player is no
+  longer on the card, the menu says so and puts the file in `menu/suspended`, with the name of the folder in front. To use it, put
+  it in a folder `suspended` in the folder of the player, and delete the part of its name up to the space before the game code.
 
 ## If the panel says that the SD card was removed
 What you saved since then is only in the memory of the SummerCart64, and putting the card back doesn't change that. It is gone

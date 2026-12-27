@@ -7,6 +7,7 @@
 
 static enum { KEEP, KEPT, FAILED, ASK } step;
 static state_file_err_t err;
+static bool apart;
 
 
 static void draw_progress (float progress) {
@@ -32,6 +33,12 @@ static void draw (surface_t *d) {
             ui_components_loader_draw(0.0f, "Suspending. Keep the N64 on.");
             break;
         case KEPT:
+            if (apart) {
+                ui_components_messagebox_draw("The game is suspended, but the folder of the player is gone.\n\n"
+                    "Your place is in menu/suspended on the SD card. The file starts with the name of that folder.\n\n"
+                    "You can switch the N64 off.\n\nA: Go to the menu");
+                break;
+            }
             ui_components_messagebox_draw("The game is suspended.\n\nYou can switch the N64 off.\n\nTo go on, open the game and choose Continue.\n\nA: Go to the menu");
             break;
         case FAILED:
@@ -62,7 +69,7 @@ void view_suspended_init (menu_t *menu) {
 void view_suspended_display (menu_t *menu, surface_t *display) {
     if (step == KEEP) {
         draw(display);
-        err = suspended_game_keep(menu->current_time, draw_progress);
+        err = suspended_game_keep(menu->current_time, draw_progress, &apart);
         step = (err == STATE_FILE_OK) ? KEPT : FAILED;
         menu->game_waits = (err != STATE_FILE_OK);
         sound_play_effect(err == STATE_FILE_OK ? SFX_ENTER : SFX_ERROR);

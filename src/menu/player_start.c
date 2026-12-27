@@ -19,7 +19,6 @@
 #define PLAYTIME_FILE       "playtime.ini"
 #define SAVE_HISTORY_FOLDER "save_history"
 #define VIRTUAL_PAK_FOLDER  "virtual_paks"
-#define SUSPENDED_FOLDER    "suspended"
 
 static bool chosen = false;
 

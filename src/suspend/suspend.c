@@ -63,7 +63,7 @@ bool suspend_has_left_game (void) {
     return true;
 }
 
-void suspend_stage (size_t rom_size, size_t save_size, bool has_place) {
+void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const char *places) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
         case TV_PAL: tv_type = BOOT_TV_TYPE_PAL; break;
@@ -89,6 +89,12 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place) {
         uint32_t offset = PANEL_CONFIG_OFFSET + i * sizeof(uint32_t);
         io_write(PANEL_CART_ADDRESS + offset, ((const uint32_t *) (&config))[i]);
         io_write(STATE_CODE_CART_ADDRESS + offset, ((const uint32_t *) (&config))[i]);
+    }
+
+    uint32_t text[PLACES_LENGTH / sizeof(uint32_t)] = { 0 };
+    strncpy((char *) (text), places, PLACES_LENGTH - 1);
+    for (size_t i = 0; i < PLACES_LENGTH / sizeof(uint32_t); i++) {
+        io_write(PLACES_CART_ADDRESS + i * sizeof(uint32_t), text[i]);
     }
 }
 

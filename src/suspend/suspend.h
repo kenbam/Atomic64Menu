@@ -35,8 +35,9 @@ bool suspend_has_left_game(void);
  *
  * @param save_size 0 if the game has none.
  * @param has_place There is a place that a new one would replace. The panel says so.
+ * @param places Folder for the places of the player, see suspended_game_get_folder(). It becomes part of a new one.
  */
-void suspend_stage(size_t rom_size, size_t save_size, bool has_place);
+void suspend_stage(size_t rom_size, size_t save_size, bool has_place, const char *places);
 
 /**
  * @brief Make the game that is about to start watch for the buttons.
