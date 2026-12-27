@@ -31,6 +31,7 @@ bool sector_cache_make_directory (const char *path) {
 #include "menu/bookkeeping.c"
 #undef load_failed
 #undef retry
+#include "menu/playtime_months.c"
 #include "menu/playtime.c"
 #include "menu/player_start.c"
 #include "menu/save_path.c"
