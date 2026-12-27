@@ -16,6 +16,7 @@
 #include "../look.h"
 #include "../ui_components.h"
 #include "../native_image.h"
+#include "../png_decoder.h"
 #include "../own_background.h"
 
 /** Fast sine approximation via 256-entry LUT. Input in radians, output in [-1, 1]. */
@@ -245,6 +246,23 @@ static bool is_good_copy(const char *cache_path, uint32_t magic, uint32_t source
 
 static bool is_good_own(const char *path) {
     return is_good_copy(path, DARK_CACHE_MAGIC, 0) || is_good_copy(path, CACHE_METADATA_MAGIC, 0);
+}
+
+static bool is_good_native(const char *path) {
+    int width, height;
+    struct stat st;
+    FILE *f = path ? native_image_open_header(path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &width, &height, NULL) : NULL;
+    bool is_good = f && fstat(fileno(f), &st) == 0 && st.st_size >= (off_t)(NATIVE_IMAGE_HEADER_SIZE + (width * height * sizeof(uint16_t)));
+    if (f) {
+        fclose(f);
+    }
+    return is_good;
+}
+
+/** @return the native image itself, or the one next to a PNG. The caller frees it. */
+static char *make_native_path(const char *source_path) {
+    return string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR) ? strdup(source_path)
+        : native_image_make_sidecar_path(source_path, BACKGROUND_NATIVE_SIDECAR);
 }
 
 /**
@@ -877,11 +895,8 @@ static bool has_copy(const char *source_path) {
     if (string_ends_with(source_path, OWN_BACKGROUND_EXTENSION)) {
         return is_good_own(source_path);
     }
-    if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
-        return !file_is_missing(source_path);
-    }
-    char *path = native_image_make_sidecar_path(source_path, BACKGROUND_NATIVE_SIDECAR);
-    bool found = path && !file_is_missing(path);
+    char *path = make_native_path(source_path);
+    bool found = is_good_native(path);
     free(path);
     if (!found) {
         path = make_variant_cache_path(background->cache_location, source_path);
@@ -1151,11 +1166,9 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
         }
         return f != NULL;
     }
-    if (string_ends_with(source_path, BACKGROUND_NATIVE_SIDECAR)) {
-        f = native_image_open(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
-    } else {
-        f = native_image_open_sidecar(source_path, BACKGROUND_NATIVE_SIDECAR, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async);
-    }
+    char *native_path = make_native_path(source_path);
+    f = is_good_native(native_path) ? native_image_open(native_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, &image, &async) : NULL;
+    free(native_path);
     if (f) {
         io_start_load(f, &async, image, false, false);
         return true;
@@ -1172,6 +1185,15 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     }
     io_start_load(f, &async, image, true, false);
     return true;
+}
+
+png_err_t ui_components_background_decode(char *source_path, png_callback_t *callback) {
+    png_err_t err = png_decoder_start(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, callback, NULL);
+    if (err == PNG_OK && look_is_active() && memory_left() < FREE_MEMORY_MIN) {
+        png_decoder_abort();
+        return PNG_ERR_OUT_OF_MEM;
+    }
+    return err;
 }
 
 /**

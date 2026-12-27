@@ -10,6 +10,7 @@
 #define LOOK_H__
 #define UI_COMPONENTS_H__
 #define MENU_NATIVE_IMAGE_H__
+#define PNG_DECODER_H__
 #define SOUND_H__
 #define UI_CLOCK_H__
 #define MEMORY_H__
@@ -44,7 +45,6 @@
 #define sound_allows_card_work(waited)  (true)
 #define is_memory_expanded()            (true)
 #define file_get_size(path)             ((int64_t)99)
-#define native_image_open(...)          ((FILE *)NULL)
 
 typedef struct { uint8_t r, g, b, a; } color_t;
 typedef struct { float avg_l, avg_r, peak_l, peak_r; } sound_bgm_meter_t;
@@ -60,7 +60,17 @@ static bool look, has_memory = true, room_helps, room_is_made, read_fails;
 static bool sound_bgm_meter_get (sound_bgm_meter_t *meter) { return false; }
 static uint32_t ui_clock_ticks (void) { return ticks; }
 static float ui_clock_elapsed (void) { return 1; }
-static size_t memory_left (void) { return 4 << 20; }
+static size_t memory_free = 4 << 20;
+static size_t memory_left (void) { return memory_free; }
+
+typedef enum { PNG_OK, PNG_ERR_OUT_OF_MEM } png_err_t;
+typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *callback_data);
+static bool decodes;
+static png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data) {
+    decodes = true;
+    return PNG_OK;
+}
+static void png_decoder_abort (void) { decodes = false; }
 static bool look_is_active (void) { return look; }
 static bool look_has_made_room (void) { return room_is_made; }
 static bool look_make_room (void) {
@@ -109,31 +119,48 @@ bool own_background_swap (const char *file, const char *folder, bool keep, bool 
     return rename(path, file) == 0;
 }
 
-/** "playlist" has a picture of the color 9, any other PNG has to be decoded */
-static FILE *native_image_open_sidecar (const char *path, const char *extension, int max_width, int max_height, surface_t **image, async_file_t *async);
-
 bool ui_components_background_load_temporary_cached (const char *path);
 void ui_components_background_reload_cache (void);
 
-/** Only "playlist" has a file next to it */
 static char *native_image_make_sidecar_path (const char *path, const char *extension) {
-    return strdup(strcmp(path, "playlist") == 0 ? "." : "missing.nimg");
+    char *name = NULL;
+    CHECK(asprintf(&name, "%s%s", path, extension) > 0);
+    return name;
 }
+static FILE *native_image_open_header (const char *path, int max_width, int max_height, int *width, int *height, async_file_t *async) {
+    uint32_t header[4];
+    FILE *file = fopen(path, "rb");
+    if (file && (fread(header, sizeof(header), 1, file) != 1 || header[0] != 1)) {
+        fclose(file);
+        file = NULL;
+    }
+    *width = file ? header[1] : 0;
+    *height = file ? header[2] : 0;
+    return file;
+}
+static FILE *native_image_open (const char *path, int max_width, int max_height, surface_t **image, async_file_t *async);
 
 #include "menu/ui_components/background.c"
 
-static FILE *native_image_open_sidecar (const char *path, const char *extension, int max_width, int max_height, surface_t **image, async_file_t *async) {
-    surface_t picture = strcmp(path, "playlist") == 0 ? canvas_alloc_picture(DISPLAY_WIDTH, DISPLAY_HEIGHT) : (surface_t) { 0 };
+static FILE *native_image_open (const char *path, int max_width, int max_height, surface_t **image, async_file_t *async) {
+    surface_t picture = canvas_alloc_picture(DISPLAY_WIDTH, DISPLAY_HEIGHT);
     if (!picture.buffer) {
         return NULL;
     }
     *image = malloc(sizeof(surface_t));
     **image = picture;
-    async->file = tmpfile();
-    for (int i = 0; i < NATIVE_IMAGE_HEADER_SIZE / 2 + DISPLAY_WIDTH * DISPLAY_HEIGHT; i++) {
-        fwrite(&(uint16_t) { 9 }, 2, 1, async->file);
-    }
+    async->file = fopen(path, "rb");
     return async->file;
+}
+
+/** A picture of the color 9, without its last bytes */
+static void write_native (const char *path, uint32_t magic, int missing) {
+    FILE *file = fopen(path, "wb");
+    fwrite(&(uint32_t[]) { magic, DISPLAY_WIDTH, DISPLAY_HEIGHT, 0 }, NATIVE_IMAGE_HEADER_SIZE, 1, file);
+    for (int i = 0; i < (DISPLAY_WIDTH * DISPLAY_HEIGHT) - (missing / 2); i++) {
+        fwrite(&(uint16_t) { 9 }, 2, 1, file);
+    }
+    fclose(file);
 }
 
 #define OWN "own.data"
@@ -174,6 +201,8 @@ static bool shows_temporary (void) {
 }
 
 int main (void) {
+    write_native("playlist.nimg", 1, 0);
+
     // Without a picture, nothing happens in any look.
     ui_components_background_init(OWN, "pictures", true);
     use_look(true);
@@ -265,6 +294,39 @@ int main (void) {
     CHECK(ui_components_background_load_temporary_cached("only.png"));
     use_look(false);
     CHECK(pictures == 1 && ui_components_background_is_temporary() && *(uint16_t *)background->image->buffer == 10);
+
+    // In a look, a PNG is only decoded if enough memory stays free. Classic always tries it.
+    for (int i = 0; i < 4; i++) {
+        look = i & 1;
+        memory_free = FREE_MEMORY_MIN - (i < 2);
+        bool is_refused = i == 1;
+        CHECK(ui_components_background_decode("only.png", NULL) == (is_refused ? PNG_ERR_OUT_OF_MEM : PNG_OK));
+        CHECK(decodes == !is_refused);
+    }
+    memory_free = 4 << 20;
+    look = false;
+
+    // The file next to it is damaged. In a look and in Classic it is as if there was none.
+    for (int i = 0; i < 2; i++) {
+        write_native("damaged.png.nimg", i, i == 1 ? 2 : 0);
+        use_look(true);
+        pass(RELEASE_TICKS);
+        CHECK(!ui_components_background_load_temporary_cached("damaged.png"));
+        CHECK(!ui_components_background_load_temporary_cached("damaged.png.nimg"));
+        ui_components_background_replace_image_temporary(make_picture(11));
+        ui_components_background_save_temporary_cache("damaged.png");
+        pass(1);
+        CHECK(ui_components_background_load_temporary_cached("damaged.png"));
+        use_look(false);
+        CHECK(pictures == 1 && ui_components_background_is_temporary() && *(uint16_t *)background->image->buffer == 11);
+        char *made = make_variant_cache_path(OWN, "damaged.png");
+        CHECK(remove(made) == 0);
+        free(made);
+        use_look(true);
+        pass(RELEASE_TICKS);
+    }
+    CHECK(ui_components_background_load_temporary_cached("only.png"));
+    use_look(false);
 
     // The copy is gone: the user's own comes, and nothing else is given up for it. The browser then decodes it again.
     use_look(true);
