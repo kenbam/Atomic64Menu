@@ -24,6 +24,7 @@ NOTE_LETTERS = 51       # What fits on a line in the Classic look
 class Entry:
     def __init__(self, path):
         self.path, self.codes, self.options, self.note = path, [], [], ''
+        self.again = False      # A correction that is also in the database
 
     def cheats(self):
         """One cheat, or one for each choice. None if a choice doesn't fit the codes."""
@@ -79,8 +80,8 @@ def join_parts(entries):
     return out
 
 
-def read(folder):
-    """{check code: (file name, [Entry])}"""
+def read(folder, left_out=None, corrections=CORRECTIONS):
+    """{check code: (file name, [Entry])}. LEFT_OUT gets the entries that corrections.txt takes out, {check code: [Entry]}."""
     games = {}
     for path in sorted(glob.glob(os.path.join(glob.escape(folder), '*.cht'))):
         entries, entry = None, None
@@ -104,7 +105,7 @@ def read(folder):
                     entry.options.append((match[1], match[2]))
     for _, entries in games.values():
         entries[:] = [entry for entry in entries if not CRASHES.search(entry.note) or HELPS.search(entry.note)]
-    return corrected(games)
+    return corrected(games, corrections, left_out)
 
 
 def read_corrections(path=CORRECTIONS):
@@ -120,9 +121,11 @@ def read_corrections(path=CORRECTIONS):
             elif line.startswith('without '):
                 wrong.add(int(line[8:], 16))
             elif line:
-                address, value, *name = line.split(' ', 2)
+                again = line.startswith('again ')
+                address, value, *name = line.removeprefix('again ').split(' ', 2)
                 if name:
                     entries.append(Entry(name[0]))
+                    entries[-1].again = again
                 entries[-1].codes.append((int(address, 16), value))
     return out
 
@@ -141,13 +144,16 @@ def read_notes(path=CORRECTIONS):
     return notes
 
 
-def corrected(games, path=CORRECTIONS):
+def corrected(games, path=CORRECTIONS, left_out=None):
     corrections = read_corrections(path)
     without_unmoved(games, corrections)
     for check_code, (wrong, right) in corrections.items():
         if check_code in games:
             entries = games[check_code][1]
-            entries[:] = right + [entry for entry in entries if not entry.codes or entry.codes[0][0] not in wrong]
+            out = [entry for entry in entries if entry.codes and entry.codes[0][0] in wrong]
+            if left_out is not None:
+                left_out[check_code] = out
+            entries[:] = right + [entry for entry in entries if entry not in out]
     return games
 
 

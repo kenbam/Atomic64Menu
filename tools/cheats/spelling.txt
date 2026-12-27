@@ -197,6 +197,27 @@ unlim. = unlimited
 max. = max
 min. = min
 
+indestrucible = indestructible
+invunerability = invulnerability
+vechicles = vehicles
+defence = defense
+metre = meter
+tyre = tire
+tred = tread
+transportational = transport
+
+# --- commas and small words that make a name hard to read
+
+unlock all, = unlock all
+enable all, = enable all
+maximum, = max
+found all, = all
+costumes, unlocked = Costumes
+levels, unlocked = Levels
+on all levels = on All Levels
+always max = Always Max
+hp in-battle = HP in Battle
+
 # --- capitals that shout, or are in the wrong place
 
 ALL = All
@@ -234,6 +255,8 @@ THE TERMINATOR = The Terminator
 WETWORK = Wetwork
 QBS = QBs
 RDUS = RDUs
+Hp = HP
+Sp = SP
 TDS = TDs
 gameboy = Game Boy
 infinite = infinite
@@ -318,3 +341,87 @@ jerichos' = Jericho's
 
 [Wipeout 64]
 direx = Qirex
+
+[007 - The World]
+ammo on clip = Ammo in the Clip
+
+[AeroFighters]
+infinite 99 lives = Infinite Lives
+
+[Airboarder]
+infinite time, attack time time 000000 = Infinite Time, Time Attack Stays at 00:00:00
+
+[Batman Beyond]
+nun chaku = nunchaku
+
+[Blast Corps]
+all rdus = All RDUs Found
+all scientists = All Scientists Found
+all survivors = All Survivors Found
+
+[Donald Duck]
+gladstones time attack = Gladstone's Time Attack
+nephews toy hunting = Nephews' Toy Hunting
+
+[Fighters Destiny]
+stop timer for fastest to get robot = Stop Timer in Fastest Mode (to Win Robert the Robot)
+
+[Fighting Cup]
+stop timer for fastest to get robot = Stop Timer in Fastest Mode (to Win Robert the Robot)
+
+[Forsaken 64]
+mrfi missiles = MFRL Missiles
+invincibility cheat is activated = invincibility
+infinite main weapon cheat is activated = infinite main weapon
+
+[Mickey's Speedway]
+1st and final time = 1st, Final Time
+
+[Mortal Kombat 4]
+player 1 always meat = Player 1 Is Always Meat
+
+[NBA Showtime]
+chose all privileges = all privileges
+ptrs = pointers
+
+[NFL Quarterback Club]
+max acc = max accuracy
+max cat = max catch
+max end = max endurance
+max hnd = max hands
+max rng = max range
+max scr = max scramble
+max spd = max speed
+max aware = max awareness
+max pass acc = max pass accuracy
+max pass rng = max pass range
+
+[Ogre Battle]
+max agi = max agility
+max dex = max dexterity
+max int = max intelligence
+max mem = max mentality
+max str = max strength
+max vit = max vitality
+
+[Road Rash]
+health, to bike = health, bike
+health, to character = health, rider
+access infinite and all weapons = All Weapons, Infinite Use
+all the starting bikes are free (when you first start big game mode) = All Starting Bikes Are Free, Big Game Mode
+all bikes in the bike shop are free (in big game mode) = All Bikes in the Shop Are Free, Big Game Mode
+
+[Roadsters]
+have always 1st = Always 1st
+
+[Shadow Man]
+the poign = the Poigne
+
+[Tony Hawk]
+have all 5of5 stat points = All Stat Points
+
+[Wayne Gretzky]
+anger meter always full = Anger Meter Always Full
+
+[WinBack]
+infinite health p = infinite health, player 4

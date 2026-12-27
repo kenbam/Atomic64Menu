@@ -2,8 +2,8 @@
 """check_addresses.py DUMPS LISTS REPORT
 
 Prints the cheats that write into the machine code of the running game. DUMPS has its memory (CHECK_CODE-NAME.ram, from the
-emulator), LISTS and REPORT are from make_cheat_files.py. "value" is a wrong address. "instruction" replaces whole instructions
-and can be right, a picture has to show it.
+emulator), LISTS and REPORT are from make_cheat_files.py. "value" changes a part of an instruction, "instruction" all of it.
+Both can be right: look at the machine code before and after.
 """
 import csv
 import glob

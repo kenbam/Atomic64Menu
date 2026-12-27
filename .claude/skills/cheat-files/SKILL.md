@@ -31,7 +31,8 @@ What the tool does with the lists:
 - Leaves out cheats that crash the game unless they are turned on later. The note in the database says so, and the menu turns
   cheats on before the game starts.
 - Takes over `tools/cheats/corrections.txt`: wrong cheats of the database, right ones in their place, and a `note` for the player,
-  for example about a level where the cheats stop. The menu shows the comment `# note: TEXT`, older menus skip it.
+  for example about a level where the cheats stop. The menu shows the comment `# note: TEXT`, older menus skip it. The tool prints
+  a line when a correction does nothing, or adds a cheat that a `without` takes out. If that is meant, write `again` before it.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.
@@ -74,8 +75,11 @@ a value that stays in memory only shows that the engine runs.
 A cheat with a wrong address often does nothing you notice, and still damages something. So compare every new list:
 
 1. Dump the memory in the title screen, in play and a minute later as `CHECK_CODE-NAME.ram`. Addresses hold other things in each.
-2. `python tools/cheats/check_addresses.py DUMPS OUT report.tsv` prints the cheats that write into machine code. A `value` there is
-   a wrong address and goes into `corrections.txt`. An `instruction` can be right, and stays out until a picture shows it.
+2. `python tools/cheats/check_addresses.py DUMPS OUT report.tsv` prints the cheats that write into machine code. Many do that on
+   purpose, so a cheat stays until it is shown to be wrong. Look at the instructions around it before and after: a store that becomes
+   `2400`, a jump to a routine of its own or a changed comparison is meant that way. It is wrong when the result is no instruction, when
+   a plain number like 999 lands in a function, or when the game stops with it and not without it. Then look for the right address: lists
+   of other regions are often the same with a fixed distance, and the code around it shows where the value is kept.
 3. Look at what the other addresses hold in play: 2 lives where the screen shows 2. Turok's "Infinite Lives" was the arrows.
 
 Some games keep the player at a different place in each level. Check the pointer to the player first, with a `D1` code before each
