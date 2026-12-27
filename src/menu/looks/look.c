@@ -578,9 +578,9 @@ static bool parse_action (action_t *action, const char *plain) {
     if (!colon || colon - plain >= (int)sizeof(action->key)) {
         return false;
     }
-    snprintf(action->key, sizeof(action->key), "%.*s", (int)(colon - plain), plain);
+    strlcpy(action->key, plain, colon - plain + 1);      // Every frame, and snprintf is slow
     const char *name = colon + 2;
-    snprintf(action->text, sizeof(action->text), "%s", strcmp(name, "Search, settings") == 0 ? "Menu" : name);
+    strlcpy(action->text, strcmp(name, "Search, settings") == 0 ? "Menu" : name, sizeof(action->text));
     return true;
 }
 
@@ -638,7 +638,7 @@ static void add_action (const char *text, size_t length) {
     size_t arrow = strlen("◀ "), end = strlen(plain);
     if (end > 2 * arrow && end - (2 * arrow) < sizeof(action->text) && strncmp(plain, "◀ ", arrow) == 0 && strcmp(&plain[end - arrow], " ▶") == 0) {
         strcpy(action->key, "◀ ▶");
-        snprintf(action->text, sizeof(action->text), "%.*s", (int)(end - (2 * arrow)), &plain[arrow]);
+        strlcpy(action->text, &plain[arrow], end - (2 * arrow) + 1);
         action->order = 10;
         action_count++;
         return;
@@ -671,17 +671,17 @@ void look_draw_actions (const char *text) {
 void look_draw_status (const char *text) {
     if (!has_status) {
         is_clock = true;
-        snprintf(status, sizeof(status), "%s", text);
+        strlcpy(status, text, sizeof(status));
     }
 }
 
 void look_draw_note (const char *text) {
     if (look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
-        snprintf(slip_text, sizeof(slip_text), "%s", text);
+        strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;
     }
-    snprintf(status, sizeof(status), "%s", text);
+    strlcpy(status, text, sizeof(status));
     is_clock = false;
     has_status = is_note = true;
 }
