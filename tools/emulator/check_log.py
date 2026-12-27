@@ -12,9 +12,11 @@ import sys
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
 # From rdpcheck.rs in the emulator, one line for each kind of fault
 COMMANDS = b'RDPCHECK on: '
-# With 8 MB, 20 frames in a run may be drawn directly. They are slower but right, and in 10 minutes of full lists the memory gets short a few times.
-# In walks of 30,000 frames and more there were at most 18. The menu logs the 1st, the 20th and then every 20th.
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|RDPCHECK (?!on: )|CANVAS draws directly with 8 MB, time (?!1?\d:)')
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|RDPCHECK (?!on: )')
+# The menu logs this every few seconds. Frames without blocks are slower but right.
+DIRECT = re.compile(rb'CANVAS with 8 MB: (\d+) frames, (\d+) direct')
+DIRECT_SHARE_MAX = 0.1  # The most in a walk of 9 minutes was 4 %, still with 59 to 60 fps. It changes a lot from run to run.
+DIRECT_MIN = 20         # In a short run, a few are a large share
 # libdragon writes its crash screens to the log too. Every one of the CPU has a backtrace.
 CRASH = re.compile(rb'ASSERTION FAILED|RSP CRASH \||RDP CRASHED|Backtrace:')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
@@ -105,6 +107,10 @@ def check(out, wanted=None):
     found = max(faults.values(), key=len)
     if found:
         return 4, f"{len(found)} drawing faults, the first: {found[0].decode(errors='replace')[:200]}"
+    counts = [tuple(map(int, last)) for log in logs.values() for last in DIRECT.findall(log)[-1:]]
+    frames, direct = max(counts, default=(0, 0))
+    if direct >= DIRECT_MIN and direct > frames * DIRECT_SHARE_MAX:
+        return 4, f'{direct} of {frames} frames were drawn without blocks, because the memory was short'
     for name, log in logs.items():
         if not log.strip():
             return 3, f'NOT CHECKED: {name} is empty or missing'

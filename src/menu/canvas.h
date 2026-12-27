@@ -43,6 +43,11 @@ void canvas_keep_background (bool keep);
 
 bool canvas_has_background (void);
 
+#ifdef FEATURE_PERF_TRACE
+/** @brief Log how many frames were drawn, and how many of them directly, without blocks. */
+void canvas_log_frames (void);
+#endif
+
 /**
  * @brief Between two frames: take the buffer of the background, which is as large as the screen, for something that covers the screen.
  *

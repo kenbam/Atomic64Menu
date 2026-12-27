@@ -161,7 +161,7 @@ and games do such things, so start none: with `TEST_NO_START` a game loads and t
 Look at its pictures. A script that opens the wrong page tests nothing, and its log doesn't tell.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 That only takes the blocks after the first one away. When the menu draws without blocks by itself, a trace build logs `CANVAS draws directly` and why,
-and with 8 MB the run fails from the 20th frame.
+and every few seconds how many frames that were. With 8 MB the run fails when it is more than 10 %.
 
 ## Flashing
 
