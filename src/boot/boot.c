@@ -87,9 +87,21 @@ void boot (boot_params_t *params) {
 
     cpu_io_write(&PI->SR, PI_SR_CLR_INTR | PI_SR_RESET);
     while ((cpu_io_read(&VI->CURR_LINE) & ~(VI_CURR_LINE_FIELD)) != 0);
-    cpu_io_write(&VI->V_INTR, 0x3FF);
+    // The state after a power on. CURR_LINE stands still from here on. H_SYNC also sets how often the RDRAM is refreshed.
+    cpu_io_write(&VI->CR, 0);
     cpu_io_write(&VI->H_LIMITS, 0);
+    cpu_io_write(&VI->MADDR, 0);
+    cpu_io_write(&VI->H_WIDTH, 0);
+    cpu_io_write(&VI->V_INTR, 0x3FF);
     cpu_io_write(&VI->CURR_LINE, 0);
+    cpu_io_write(&VI->TIMING, 1);
+    cpu_io_write(&VI->V_SYNC, 0);
+    cpu_io_write(&VI->H_SYNC, 0x7FF);
+    cpu_io_write(&VI->H_SYNC_LEAP, 0);
+    cpu_io_write(&VI->V_LIMITS, 0);
+    cpu_io_write(&VI->COLOR_BURST, 0);
+    cpu_io_write(&VI->H_SCALE, 0);
+    cpu_io_write(&VI->V_SCALE, 0);
     cpu_io_write(&AI->MADDR, 0);
     cpu_io_write(&AI->LEN, 0);
 
