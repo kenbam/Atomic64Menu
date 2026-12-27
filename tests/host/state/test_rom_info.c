@@ -19,7 +19,7 @@ bool directory_exists (char *path) {
 }
 
 static void write_rom (const char *path, const char *game_code, uint8_t version) {
-    uint8_t header[4096] = { 0x40, 0x12, 0x37, 0x80 };
+    uint8_t header[4096] = { 0x80, 0x37, 0x12, 0x40 };
     memcpy(&header[0x20], "A TITLE FULL OF TEXT", 20);
     memcpy(&header[0x3B], game_code, 4);
     header[0x3F] = version;

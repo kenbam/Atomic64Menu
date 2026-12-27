@@ -153,6 +153,7 @@ SRCS = \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
 	menu/read_ahead.c \
+	menu/rom_byte_order.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
 	menu/screensaver.c \
@@ -373,6 +374,7 @@ SMALL_SRCS = \
 	menu/pak_image.c \
 	menu/players.c \
 	menu/playtime.c \
+	menu/rom_byte_order.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
 	menu/save_history.c \
