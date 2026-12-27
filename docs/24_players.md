@@ -18,7 +18,7 @@ The menu asks when the N64 is turned on. The last player is selected, so `A` goe
 To change the player later, press `START` on any tab and choose the last row. The page of a game says who is playing.
 
 ## Go on with somebody else's save
-If you have no save of a game, but another player does, `R` on the page of the game has "Take a save from...". The save is copied. The other player keeps theirs, and from then on each of you has your own. The menu never replaces a save with this.
+If you have no save of a game, but another player does, `R` on the page of the game has "Take a save from...". The save is copied. The other player keeps theirs, and from then on each of you has your own. The menu never replaces a save with this. If you started the game once and it never saved, the unused file goes to **Older saves** first.
 
 ## Removing a player
 Removing a player only takes them off the list. Their files stay on the card, and New player offers to bring them back. If somebody else has the name by then, they get a number. To delete them for good, delete the folders with the name of the player on a computer. The first player can't be removed.

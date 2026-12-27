@@ -609,7 +609,7 @@ static void test_months (void) {
 }
 
 /** A save for another player, with each step failing. It is there completely or not at all, and never over another one. */
-static void test_save_copy (size_t size) {
+static void test_save_copy (size_t size, bool over_unused) {
     turn_on();
     start_menu();
     path_t *game = path_create(OTHER_GAME);
@@ -622,10 +622,15 @@ static void test_save_copy (size_t size) {
     text[size] = '\0';
     put_file(path_get(from), text);
     snapshot_t *before = take_snapshot();
+    char *unused = calloc(1, size + 1);
+    memset(unused, 0xFF, size);
+    if (over_unused) {
+        put_file(path_get(to), unused);
+    }
     remember_card();
     for (int fault = 0; fault < FAULTS; fault++) {
         for (int step = 0;; step += size > 4096 ? 5 : 1) {
-            snprintf(situation, sizeof(situation), "copy of a save, size %zu, fault %d, step %d", size, fault, step);
+            snprintf(situation, sizeof(situation), "copy of a save%s, size %zu, fault %d, step %d", over_unused ? " over an unused one" : "", size, fault, step);
             turn_on();
             set_fault(fault, step);
             save_copy_err_t err = save_path_create_folder(to, game) ? save_copy(path_get(from), path_get(to)) : SAVE_COPY_ERR_WRITE;
@@ -637,7 +642,9 @@ static void test_save_copy (size_t size) {
             // As the next start of the game looks at it
             bool there = safe_file_check(path_get(to), NULL, NULL) == FILE_FOUND;
             CHECK(there || err != SAVE_COPY_OK);
-            if (there) {
+            if (there && save_copy_is_unused(path_get(to))) {
+                CHECK(over_unused && err != SAVE_COPY_OK);
+            } else if (there) {
                 CHECK(save_copy(path_get(from), path_get(to)) == SAVE_COPY_ERR_EXISTS);
                 uint8_t *copy = read_file(path_get(to), size);
                 CHECK(copy && memcmp(copy, text, size) == 0);
@@ -652,6 +659,22 @@ static void test_save_copy (size_t size) {
     }
     turn_on();
     snprintf(situation, sizeof(situation), "copy of an empty save");
+    if (over_unused) {
+        // Nearly unused, or only zeros: a game wrote that.
+        for (int i = 0; i < 3; i++) {
+            memset(unused, i == 2 ? 0x01 : 0xFF, size);
+            unused[i == 0 ? 0 : size - 1] = 'x';
+            put_file(path_get(to), unused);
+            CHECK(save_copy(path_get(from), path_get(to)) == SAVE_COPY_ERR_EXISTS);
+        }
+        CHECK(f_unlink(fat_path(path_get(to))) == FR_OK);
+        FILE *f = fopen(path_get(to), "wb");
+        for (size_t i = 0; i < size; i++) {
+            fputc(0, f);
+        }
+        CHECK(fclose(f) == 0 && save_copy(path_get(from), path_get(to)) == SAVE_COPY_ERR_EXISTS);
+        CHECK(f_unlink(fat_path(path_get(to))) == FR_OK);
+    }
     memset(text, 0xFF, size);
     put_file(path_get(from), text);
     CHECK(save_copy(path_get(from), path_get(to)) == SAVE_COPY_ERR_EMPTY && file_is_missing(path_get(to)));
@@ -660,6 +683,7 @@ static void test_save_copy (size_t size) {
     CHECK(!save_copy_is_there(path_get(from)));
     remember_card();
     free(before);
+    free(unused);
     free(text);
     path_free(from);
     path_free(to);
@@ -732,8 +756,10 @@ int main (void) {
         give_files(2, "third");
         test_damaged_list();
         test_time();
-        test_save_copy(512);
-        test_save_copy(32 * 1024);
+        test_save_copy(512, false);
+        test_save_copy(32 * 1024, false);
+        test_save_copy(512, true);
+        test_save_copy(32 * 1024, true);
 
         prepare(cards[i].format, cards[i].cluster);
         test_months();
