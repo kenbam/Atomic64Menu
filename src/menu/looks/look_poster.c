@@ -4,12 +4,14 @@
  * @ingroup menu
  */
 
+#include <ctype.h>
 #include <math.h>
 #include <string.h>
 
 #include "../canvas.h"
 #include "../cover_pack.h"
 #include "../library_index.h"
+#include "../player_tile.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
 #include "poster_art.h"
@@ -22,7 +24,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
 #define DISCOVER_Y      (368)       // The black part of Discover
-#define HEAD_Y          (46)        // Plain screens are black below this
+#define HEAD_Y          (48)        // Plain screens are black below this
 #define STRIP_Y         (20)        // Above pages without a title
 #define EDGE_LEAN       (104)       // The black side starts further left at the footer than at the top
 #define EDGE_LIST       (508)
@@ -430,7 +432,6 @@ static void draw_behind (const char *text) {
 
 static void head (const char *text) {
     look_rect((area_t) { 0, STRIP_Y, 640, HEAD_Y }, ground);
-    slab(0, HEAD_Y, 640, HEAD_Y, 640, HEAD_Y, 0, HEAD_Y + 2, ground);
     draw_behind(text);
     const float x = VISIBLE_AREA_X0 + 4, width = VISIBLE_AREA_WIDTH - 8;
     const poster_block_t *block = poster_lay_out(text, width, 20, 20);
@@ -737,6 +738,34 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
     }
 }
 
+/** A small poster for each, and the screen takes the color of the selected one. */
+static void player (const look_player_t *p) {
+    static const type_t name = LOOK_TYPE(NARROW, STL_GRAY, .align = ALIGN_CENTER, .upper = true);
+    const bool is_out = p->selected || !p->is_named;
+    // Without a name, the title and the typed name are close to it.
+    const float x = p->x + (p->w / 2.0f), y = p->y + (p->h / 2.0f), angle = is_out ? -0.045f : 0.0f, scale = p->is_named ? 1.0f : 0.84f;
+    const float w = p->w * scale, h = p->h * scale;
+    color_t color = p->is_new ? RGBA32(184, 184, 192, 255) : print_color(p->color), on = is_bright(color) ? black : white;
+    if (is_out) {
+        want_color(p->is_new ? red : p->color, true);
+        sheet(x, y, w + PAPER, h + PAPER, angle, white);
+    }
+    sheet(x, y, w, h, angle, color);
+    char text[2] = { toupper((unsigned char)p->name[0]), '\0' };
+    if (p->is_new) {
+        sheet(x, y, h * 0.42f, h * 0.12f, angle, on);
+        sheet(x, y, h * 0.12f, h * 0.42f, angle, on);
+    } else if (poster_width(text) > 0) {
+        float size = h * 0.76f;
+        poster_line(text, x - (poster_width(text) * size / 2), y - (size / 2), x, y, size, angle, on);
+    } else {
+        player_letter_draw(x, y, p->h < PLAYER_TILE_HEIGHT ? 8 : 10, p->name, false);
+    }
+    if (p->is_named) {
+        look_text(&name, p->selected ? STL_DEFAULT : STL_GRAY, p->x - 5, p->y + p->h + 29, p->w + 10, p->name);
+    }
+}
+
 static void close (void) {
     poster_art_free();
     ground = red;
@@ -789,7 +818,7 @@ const look_t look_poster = {
         .tab_inactive_bg = { 56, 48, 64, 255 }, .tab_active_bg = { 200, 32, 24, 255 },
     },
     .background = background, .panel = panel, .tab = tab, .row = row, .selection = selection, .get_row_ground = get_row_ground, .key = key, .button = button,
-    .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .grid_tile = grid_tile, .draws_whole_grid = true, .launch = launch, .close = close, .ink = ink,
+    .art = art, .letter = letter, .head = head, .query = draw_behind, .game_name = game_name, .shelves = shelves, .grid_tile = grid_tile, .draws_whole_grid = true, .player = player, .launch = launch, .close = close, .ink = ink,
     .is_flat = true, .has_text_rows = true, .has_steady_rows = true, .has_smaller_row = true, .name_only_in_row = true, .art_first = true,
 
     .tabs = { 36, 25, 452, 21 }, .tab_gap = 14, .actions_y = 434,

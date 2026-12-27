@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <assert.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +12,6 @@
 
 #include <libdragon.h>
 
-#include "menu_paths.h"
 #include "save_history.h"
 #include "sound.h"
 #include "utils/fs.h"
@@ -19,7 +19,7 @@
 #include "utils/safe_file.h"
 
 #define CHUNK_SIZE          (16 * 1024)
-#define COPY_PATH_LENGTH    (192)
+#define COPY_PATH_LENGTH    (240)
 #define FIRST_REAL_YEAR     (2020)
 #define NUMBER_MAX          (99999)
 #define CHECKSUM_LENGTH     (6)
@@ -64,7 +64,7 @@ typedef struct {
     char leftover[SAVE_HISTORY_NAME_LENGTH];    // from a power cut or a full card, or empty
 } folder_t;
 
-static char directory[64];
+static char directory[96];
 
 /** One call of sound_poll_if_low adds less music than a slow card takes for a chunk. */
 static void play_music (void) {
@@ -74,8 +74,9 @@ static void play_music (void) {
 }
 
 
-void save_history_init (const char *storage_prefix) {
-    snprintf(directory, sizeof(directory), "%s" MENU_DIR_SAVE_HISTORY, storage_prefix);
+void save_history_use_folder (const char *path) {
+    size_t length = snprintf(directory, sizeof(directory), "%s", path);
+    assert(length < sizeof(directory));
 }
 
 bool save_history_set_path (game_save_t *save, const char *path) {

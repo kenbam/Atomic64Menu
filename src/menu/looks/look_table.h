@@ -94,6 +94,7 @@ typedef struct {
     bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
+    const char *never_played_by_you;            /**< The same if somebody else could have. NULL: never_played */
     const char *menu_folder;                    /**< About the folder of the menu itself */
     bool hides_empty_about;                     /**< No panel for a folder without games */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
@@ -114,6 +115,7 @@ typedef struct {
     void (*shelf) (int y, bool selected, int label_width);
     void (*tile) (const look_art_t *tile, float lift, bool selected);
     void (*art) (const look_art_t *art, look_screen_t screen);
+    void (*player) (const look_player_t *player);           /**< With the name if is_named */
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */

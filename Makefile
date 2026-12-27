@@ -121,6 +121,7 @@ SRCS = \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
 	menu/mp3_player.c \
+	menu/name_keyboard.c \
 	menu/name_match.c \
 	menu/native_image.c \
 	menu/own_background.c \
@@ -129,7 +130,11 @@ SRCS = \
 	menu/perf_trace.c \
 	menu/pad.c \
 	menu/remote.c \
+	menu/player_start.c \
+	menu/player_tile.c \
+	menu/players.c \
 	menu/playtime.c \
+	menu/playtime_months.c \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
 	menu/read_ahead.c \
@@ -143,6 +148,8 @@ SRCS = \
 	menu/screensaver_pipes.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
+	menu/save_copy.c \
+	menu/save_path.c \
 	menu/save_retry.c \
 	menu/random_game.c \
 	menu/settings.c \
@@ -196,6 +203,8 @@ SRCS = \
 	menu/views/pak_backups.c \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
+	menu/views/players.c \
+	menu/views/take_save.c \
 	utils/config_names.c \
 	utils/fs.c \
 	utils/ini_file.c \
@@ -355,9 +364,9 @@ $(FILESYSTEM_DIR)/dvd_logo_builtin.nimg: $(ASSETS_DIR)/screensaver/nintendo-logo
 	@echo "    [NIMG] $@"
 	@bash tools/sc64/menu_assets.sh screensaver-native "$<" "$@"
 
-# tools/setup_card.py finds the date in the ROM, where the program is compressed
+# tools/setup_card.py finds this in the ROM, where the program is compressed. Marks: see facts.h
 $(FILESYSTEM_DIR)/build.txt: .FORCE
-	@echo Menu build $(BUILD_TIMESTAMP) > $@
+	@echo Menu build $(BUILD_TIMESTAMP), knows marks in trivia > $@
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(FILESYSTEM)
 

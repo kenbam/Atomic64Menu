@@ -240,6 +240,7 @@ int main (void) {
     setenv("TZ", "UTC", 1);
     pak_backup_init("./");
     virtual_pak_init("./");
+    virtual_pak_use_folder("./menu/virtual_paks");
     test_backup();
     test_files();
     test_changes();

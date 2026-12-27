@@ -35,7 +35,7 @@ typedef enum {
     GAME_TEXTS_PLACES,
 } game_texts_place_t;
 
-/** All texts of one game in the pack. Free it with free(). */
+/** All texts of one game in the pack. Free it with game_texts_free(). */
 typedef struct game_texts_s game_texts_t;
 
 /** @brief Read the list of games in the pack, so that no page has to wait for it. */
@@ -50,6 +50,15 @@ void game_texts_init (const char *storage_prefix);
  */
 bool game_texts_open (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
     char *directory, game_texts_t **texts);
+
+/** @brief The same without reading the texts. Unless they are NULL, call game_texts_continue() until it returns false. */
+bool game_texts_start (const char *storage_prefix, const char game_code[4], uint64_t check_code, game_texts_place_t place,
+    char *directory, game_texts_t **texts);
+
+/** @brief Read a part, about as much as fits in a frame. Returns true if there is more to do. Sets `texts` to NULL after an error. */
+bool game_texts_continue (game_texts_t **texts);
+
+void game_texts_free (game_texts_t *texts);
 
 /** @brief Get one text, such as "metadata.ini". NULL if there is none, also when `texts` is NULL. */
 const char *game_texts_get (const game_texts_t *texts, const char *name);

@@ -93,7 +93,7 @@ def run(script, out, timeout=120):
                 log.write(f"{time.time():.2f} {line}")
                 log.flush()
                 if SHOWN.search(line):
-                    print(line.rstrip()[:170], flush=True)
+                    print(line.rstrip()[:220], flush=True)
                 if "CARD locked" in line:
                     locked.set()
                 if "REMOTE done" in line:

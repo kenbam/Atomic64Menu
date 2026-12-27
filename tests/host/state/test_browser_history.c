@@ -18,7 +18,7 @@ static browser_screen_t make_screen (int entries, int selected) {
     memset(name, 'x', 99);
     for (int i = 0; i < entries; i++) {
         screen.list[i].name = name_blocks_add(&screen.names, name);
-        screen.list[i].path = (i % 2) ? strdup("sd:/x") : NULL;
+        screen.list[i].path = (i % 2) ? name_blocks_add(&screen.names, "sd:/x") : NULL;
     }
     return screen;
 }

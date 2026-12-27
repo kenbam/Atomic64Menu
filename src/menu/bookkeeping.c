@@ -17,6 +17,7 @@
 static char *history_path = NULL;
 static bookkeeping_t init;
 static save_retry_t retry;
+static bool unsaved = false;
 
 static bool bookkeeping_item_fill_game_id(bookkeeping_item_t *item) {
     if (!item || item->game_id[0] != '\0') {
@@ -46,7 +47,7 @@ void bookkeeping_init (char *path) {
     if (history_path) {
         free(history_path);
     }
-    history_path = strdup(path);
+    history_path = path ? strdup(path) : NULL;
 }
 
 /**
@@ -97,12 +98,9 @@ bool bookkeeping_is_unreadable (void) {
  * @param history Pointer to the bookkeeping structure.
  */
 void bookkeeping_load (bookkeeping_t *history) {
-    if (!history_path) {
-        return;
-    }
-
-    mini_t *bookkeeping_ini = ini_load(history_path);
-    load_failed = !bookkeeping_ini && !file_is_missing(history_path);
+    mini_t *bookkeeping_ini = history_path ? ini_load(history_path) : NULL;
+    load_failed = history_path && !bookkeeping_ini && !file_is_missing(history_path);
+    unsaved = false;
     if (!bookkeeping_ini) {
         bookkeeping_save(&init);
     }
@@ -137,6 +135,7 @@ void bookkeeping_save (bookkeeping_t *history) {
     if (!history_path || load_failed) {
         return;
     }
+    unsaved = true;
     FILE *f = safe_file_open(history_path);
     if (!f) {
         save_retry_note(&retry, false);
@@ -144,7 +143,8 @@ void bookkeeping_save (bookkeeping_t *history) {
     }
     save_list(history->history_items, HISTORY_COUNT, f, "history");
     save_list(history->favorite_items, FAVORITES_COUNT, f, "favorite");
-    save_retry_note(&retry, safe_file_commit(f, history_path));
+    unsaved = !safe_file_commit(f, history_path);
+    save_retry_note(&retry, !unsaved);
 }
 
 void bookkeeping_poll (bookkeeping_t *history) {
@@ -157,6 +157,13 @@ void bookkeeping_save_again (bookkeeping_t *history) {
     if (retry.pending) {
         bookkeeping_save(history);
     }
+}
+
+bool bookkeeping_flush (bookkeeping_t *history) {
+    if (unsaved) {
+        bookkeeping_save(history);
+    }
+    return !unsaved;
 }
 
 bool bookkeeping_take_failure (void) {

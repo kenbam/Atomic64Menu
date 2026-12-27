@@ -57,7 +57,9 @@ typedef enum {
     MENU_MODE_CHEATS,
     MENU_MODE_EXTRACT_FILE,
     MENU_MODE_MANUAL_VIEWER,
-    MENU_MODE_BACKGROUND_PICKER
+    MENU_MODE_BACKGROUND_PICKER,
+    MENU_MODE_PLAYERS,
+    MENU_MODE_TAKE_SAVE
 } menu_mode_t;
 
 /** @brief File entry type enumeration */
@@ -81,7 +83,7 @@ typedef enum {
 
 /** @brief File Entry Structure */
 typedef struct {
-    char *name;             /**< In the names of the list, or a part of path */
+    char *name;             /**< This and path are in the names of the list */
     char *path;
     entry_type_t type;
     int64_t size;

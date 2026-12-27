@@ -18,5 +18,6 @@
 #define MENU_DIR_VIRTUAL_PAKS   "menu/virtual_paks"
 #define MENU_DIR_PAK_BACKUPS    "menu/pak_backups"
 #define MENU_DIR_SAVE_HISTORY   "menu/save_history"
+#define MENU_DIR_PLAYERS        "menu/players"
 
 #endif
