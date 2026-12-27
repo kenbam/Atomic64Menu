@@ -340,7 +340,7 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) 
 
 # Code and fixed memory of a release build. With more than this, covers and manuals have no room without an Expansion Pak.
 # Before raising it, run tools/emulator/memory_test.sh.
-MEMORY_LIMIT = 1660000
+MEMORY_LIMIT = 1610000
 
 # Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
 SMALL_SRCS = \
@@ -372,6 +372,10 @@ SMALL_SRCS = \
 	menu/virtual_pak.c \
 	utils/fs.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
+# Copies of functions in their callers only pay off where most of the time goes.
+FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/miniz/miniz_tinfl.o \
+	menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
+$(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
