@@ -29,6 +29,7 @@
 #define COVER_BYTES         (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES         (KiB(160))      // With less, other things make room for a cover
 #define FREE_BYTES_MIN      (KiB(96))       // With less, no cover is loaded
+#define IN_PIECES_MIN       (KiB(256))
 #define NO_COVER            (1)
 
 typedef struct {
@@ -173,7 +174,9 @@ static void load_cover (int game) {
                 return;
             }
             view_load_rom_free_prepared();
-            if (!memory_is_free(COVER_BYTES + FREE_BYTES_MIN)) {
+            // A list needs all of its covers. If the memory is only free in small pieces, waiting doesn't help, and a cover fits in one of them.
+            bool is_in_pieces = heap.total - heap.used > IN_PIECES_MIN && memory_is_free(COVER_BYTES);
+            if (!memory_is_free(COVER_BYTES + FREE_BYTES_MIN) && !is_in_pieces) {
                 return;
             }
         }
