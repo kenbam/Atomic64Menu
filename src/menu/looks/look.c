@@ -375,7 +375,8 @@ static void draw_actions (void) {
             remove_action("Tabs");
             all = measure_actions();
         }
-        status_width = all + status_width > right - left ? 0 : status_width;
+        // A warning is only there for a few seconds, so it can hide the last hints.
+        status_width = !is_warning && all + status_width > right - left ? 0 : status_width;
         if (all > right - left) {
             remove_action("Tabs");
         }
