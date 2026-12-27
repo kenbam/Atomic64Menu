@@ -10,9 +10,11 @@ import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
+# From rdpcheck.rs in the emulator, one line for each kind of fault
+COMMANDS = b'RDPCHECK on: '
 # With 8 MB, 20 frames in a run may be drawn directly. They are slower but right, and in 10 minutes of full lists the memory gets short a few times.
 # In walks of 30,000 frames and more there were at most 18. The menu logs the 1st, the 20th and then every 20th.
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB, time (?!1?\d:)')
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|RDPCHECK (?!on: )|CANVAS draws directly with 8 MB, time (?!1?\d:)')
 # libdragon writes its crash screens to the log too. Every one of the CPU has a backtrace.
 CRASH = re.compile(rb'ASSERTION FAILED|RSP CRASH \||RDP CRASHED|Backtrace:')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
@@ -114,6 +116,8 @@ def check(out, wanted=None):
     if lines[-2].rstrip() not in logs['stdout.txt']:
         return 3, 'NOT CHECKED: stdout.txt is cut off'
     built_in = checks_in(read(os.path.join(out, 'menu.n64')))
+    if os.environ.get('RIG_RDP', '0') != '0' and COMMANDS not in logs['events.log']:
+        return 3, 'NOT CHECKED: RIG_RDP is set, but this emulator has no such check'
     names = list(dict.fromkeys(([wanted] if wanted else []) + built_in))
     for name in names:
         if not any(PROOF[name] in log for log in logs.values()):

@@ -532,6 +532,16 @@ pub fn origin_write(now: u64, origin: u32) {
     }
 }
 
+/// Where the results go, and the name of the last mark.
+pub fn place() -> (std::path::PathBuf, String) {
+    RIG.lock().unwrap().as_ref().map_or_else(Default::default, |rig| (rig.out.clone(), rig.seg.name.clone()))
+}
+
+/// Milliseconds of the emulated console.
+pub fn ms_now(count: u64) -> u64 {
+    RIG.lock().unwrap().as_ref().map_or(0, |rig| rig.ms(count) as u64)
+}
+
 pub fn note(text: &str) {
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         let _ = writeln!(rig.log, "{text}");
