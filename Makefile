@@ -442,6 +442,9 @@ $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@used=$$($(N64_SIZE) $(BUILD_DIR)/$(PROJECT_NAME).elf | awk 'NR == 2 { print $$4 }'); \
 	echo "    [SIZE] $$used of $(MEMORY_LIMIT) bytes"; \
 	[ -n "$(FLAGS)$(RDP_CHECK)" ] || [ "$$used" -le $(MEMORY_LIMIT) ] || { echo "The program takes too much memory for a console without an Expansion Pak, see MEMORY_LIMIT in the Makefile"; exit 1; }
+	@# A game keeps 64-bit values in registers. cheat_early is where the handler of the game goes later.
+	@! command -v python3 > /dev/null || python3 -B tools/check_handlers.py $(BUILD_DIR)/$(PROJECT_NAME).elf \
+		0x800001A8 cheat_stub=0x80000190:cheat_stub_end cheat_early=0x80000120:cheat_early_end --leave 0x80000120 --jumps-leave || { rm $<; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64

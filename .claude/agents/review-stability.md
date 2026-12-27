@@ -89,6 +89,9 @@ with the code, with file and line, and the input or timing that triggers them.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
   at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
+- **Code that interrupts a game.** It saves registers with `sd` and restores them with `ld`, on every way out, and HI and LO if it multiplies.
+  Games keep 64-bit values in registers, and `sw` and `lw` lose the upper half. Only `$k0` and `$k1` are free. The build runs `tools/check_handlers.py`
+  on the handlers of the cheat engine. A new handler belongs in that call in the Makefile.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.
