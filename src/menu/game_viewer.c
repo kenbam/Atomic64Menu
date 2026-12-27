@@ -360,6 +360,7 @@ static void draw_background (void) {
     }
     rdpq_set_mode_copy(false);
     rdpq_tex_upload(TILE0, &background, &(rdpq_texparms_t) { .s.repeats = REPEAT_INFINITE });
+    rdpq_set_tile_size(TILE0, 0, 0, width, height);     // It repeats, and RDP_CHECK takes that for a mistake
     draw_background_part(0, 0, hole.x0, height);
     draw_background_part(hole.x1, 0, width, height);
     draw_background_part(hole.x0, 0, hole.x1, hole.y0);
