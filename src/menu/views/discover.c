@@ -18,6 +18,7 @@
 #include "../library_index.h"
 #include "../look.h"
 #include "../menu.h"
+#include "../remote.h"
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../time_text.h"
@@ -369,9 +370,7 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
 #endif
         return true;
     }
-#ifdef FEATURE_PERF_TRACE
-    debugf("DISCOVER cover of %s\n", library_index_text(info->path));
-#endif
+    remote_note("DISCOVER cover of %s\n", library_index_text(info->path));
     if (!slot->cover) {
         find_loose_image(menu, slot, info);
     }

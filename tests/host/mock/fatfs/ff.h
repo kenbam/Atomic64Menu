@@ -9,6 +9,8 @@
 #include <unistd.h>
 
 typedef uint8_t BYTE;
+typedef uint32_t DWORD;
+DWORD ff_wtoupper(DWORD uni);     // In ffunicode.c of FatFs
 typedef enum { FR_OK = 0, FR_DISK_ERR, FR_INT_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME, FR_DENIED } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
@@ -71,6 +73,7 @@ static inline FRESULT f_stat(const char *path, FILINFO *info) {
 typedef struct {
     DIR *handle;
     char path[4096];
+    struct { void *fs; } obj;
 } fat_dir_t;
 #define DIR fat_dir_t
 

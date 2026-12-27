@@ -48,6 +48,9 @@ char *file_basename(char *path);
  */
 bool file_exists(char *path);
 
+/** @brief The FATFS of the SD card, or NULL if it can't be read. */
+void *fs_get_volume(void);
+
 /**
  * @brief Check if a path is known not to exist, which file_exists() can't tell from a read error.
  */

@@ -31,7 +31,7 @@ Run `dot_clean -m /Volumes/<name of the card>`.
 Delete `menu/config.ini`. The menu makes a new one with the settings it had at first.
 
 ### The menu stops at every start
-Hold `Z` while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
+Hold `Z` on the first controller while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
 and font. Discover and many playlists stay empty, because the list of your games is not read. Your settings stay as they are. Choose another look, another song or no background picture in the settings, then turn the N64 off and on.
 If it still stops, press `R` in the settings to reset them. Holding `Z` while you press reset does the same, unless reset restarts the game.
 
@@ -39,6 +39,12 @@ If it still stops, press `R` in the settings to reset them. Holding `Z` while yo
 That can happen when power is lost, or the card is pulled out, while something is written to it. The menu shows the files it can still find in this folder.
 Put the card in a PC and let it check for errors. In Windows, right-click the card in Explorer, then **Properties**, **Tools**, **Check**. On macOS, use **First Aid** in Disk Utility.
 Copy the files that matter to you to the PC first.
+
+### The menu says "SD card nearly full" or "SD card full"
+Less than 100 MB are free, or nothing at all. New saves, backups and your playtime need room there, so delete something on a PC. To see how much is free, press `Start` and choose **About** and **The flashcart**. That is what was free when the menu started.
+
+### The menu says "Weak power supply"
+The SC64 gets less than 3.0 volts, where an N64 should give it 3.3. The N64 can crash then, and a save can get lost. Try another power supply and clean the contacts of the cartridge. To see the voltage, press `Start` and choose **About** and **The flashcart**.
 
 ### The menu says that my font can't be used
 `menu/custom.font64` replaces the font of the menu. It has to come from the `mkfont` of the libdragon that this menu is built with. If the file is damaged or from another version, the menu uses its own font. That also happens with a font made with `--compress 2` or `3`, so use `0` or `1`. Copy the font again, or delete it.

@@ -55,6 +55,7 @@ static int errors = 0;                  // In a row
 static uint64_t failed_at = 0;
 static bool waiting = false;            // For the last cover
 static bool missing = false;            // The last cover
+static bool gave_up = false;            // The same, after read errors
 static background_load_t load;                  // The whole file, into cartridge memory
 static int load_errors = 0;
 static uint64_t load_failed_at = 0;
@@ -92,6 +93,10 @@ bool cover_pack_is_waiting (void) {
 
 bool cover_pack_is_missing (void) {
     return missing;
+}
+
+bool cover_pack_gave_up (void) {
+    return gave_up;
 }
 
 bool cover_pack_is_gone (void) {
@@ -176,7 +181,7 @@ static bool open_pack (void) {
 }
 
 /** Starts again after a read error. */
-void cover_pack_poll (void) {
+bool cover_pack_poll (void) {
     if (load.active) {
         background_load_poll(&load);
         if (load.end == 0) {
@@ -185,6 +190,7 @@ void cover_pack_poll (void) {
     } else if (load_errors > 0 && load_errors <= MAX_ERRORS && !is_too_early(load_errors, load_failed_at)) {
         start_background_load();
     }
+    return load.active;
 }
 
 static int compare_keys (const void *a, const void *b) {
@@ -265,6 +271,7 @@ static bool prepare_file (void) {
 static surface_t *load_image (const char *rom_path, bool is_small) {
     waiting = false;
     missing = false;
+    gave_up = false;
     if (!pack_path[0] || (!covers && !prepare_file())) {
         missing = !pack_path[0];
         return NULL;
@@ -295,6 +302,7 @@ static surface_t *load_image (const char *rom_path, bool is_small) {
     }
     if (is_small ? !read_small_pixels(image, cover->width, cover->offset, size, in_cartridge) : !read_pixels(image, cover->offset, size, in_cartridge)) {
         if (!note_failure() || errors > MAX_ERRORS) {
+            gave_up = errors > MAX_ERRORS;
             errors = 0;     // Go on with the next cover
             missing = true;
         }

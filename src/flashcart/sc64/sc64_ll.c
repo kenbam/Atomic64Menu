@@ -28,6 +28,7 @@ typedef struct {
 /** @brief SummerCart64 Command IDs. */
 typedef enum {
     CMD_ID_VERSION_GET          = 'V',
+    CMD_ID_DIAGNOSTIC_GET       = '%',
     CMD_ID_CONFIG_GET           = 'c',
     CMD_ID_CONFIG_SET           = 'C',
     CMD_ID_SETTING_GET          = 'a',
@@ -178,6 +179,16 @@ sc64_error_t sc64_ll_get_version (uint16_t *major, uint16_t *minor, uint32_t *re
     *major = ((cmd.rsp[0] >> 16) & 0xFFFF);
     *minor = (cmd.rsp[0] & 0xFFFF);
     *revision = cmd.rsp[1];
+    return error;
+}
+
+sc64_error_t sc64_ll_get_voltage (uint32_t *millivolts) {
+    sc64_cmd_t cmd = {
+        .id = CMD_ID_DIAGNOSTIC_GET,
+        .arg = { 0 }    // Voltage, and the temperature in the lower half
+    };
+    sc64_error_t error = sc64_ll_execute_cmd(&cmd);
+    *millivolts = cmd.rsp[1] >> 16;
     return error;
 }
 

@@ -32,7 +32,8 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 - **Saves and Controller Paks**
 	- The last 8 versions of every save are kept, and an older one can be put back.
 	- Controller Paks can be backed up and restored, whole or one save at a time. A game can have a virtual pak on the card.
-	- A power cut or a full card keeps the old file.
+	- A power cut or a full card keeps the old file. The menu says when the card is nearly full.
+	- A weak power supply can cost saves, so the menu says when the voltage is too low.
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 	- If the card can't save that a game starts, the menu asks before it starts. Time that was played anyway is kept until the menu knows its game.
 	- A damaged folder no longer stops the menu. It shows what it can read, names the folder, and says that a PC can repair it.

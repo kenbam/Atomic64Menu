@@ -2257,6 +2257,7 @@ static void delete_entry (menu_t *menu) {
     disk_library_forget();
     library_check_set_missing(path_get(path));
     game_check_forget();
+    browser_grid_forget_missing();
 
     path_free(path);
 

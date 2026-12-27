@@ -104,6 +104,7 @@ def main():
         missing = {new for _, new in best.get(code, [])} - {cheat.name for cheat in chosen}
         if cheats and missing:
             print(f'{row["ROM"]}: no {sorted(missing)}')
+        wanted = bool(chosen)
         if options.results:
             chosen = passed(chosen, results.get(code))
         if chosen:
@@ -113,7 +114,7 @@ def main():
                 f.write(write_list(chosen, note))
         elif int(row['before']):
             result = results.get(code)
-            old_stays.append(f'{row["ROM"]} ({"not tested" if cheats and not result else "failed" if cheats else "no cheats for this version"})')
+            old_stays.append(f'{row["ROM"]} ({"no cheats for this version" if not cheats else "nothing to choose" if not wanted else "failed" if result else "not tested"})')
     if old_stays:
         print('These keep the old list that is on the card:', *old_stays, sep='\n  ')
 

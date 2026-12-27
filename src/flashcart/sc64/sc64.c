@@ -275,6 +275,11 @@ static flashcart_firmware_version_t sc64_get_firmware_version (void) {
     return version_info;
 }
 
+static uint32_t sc64_get_voltage (void) {
+    uint32_t millivolts;
+    return sc64_ll_get_voltage(&millivolts) == SC64_OK ? millivolts : 0;
+}
+
 /**
  * @brief Initialize the SummerCart64.
  * 
@@ -729,6 +734,7 @@ static flashcart_t flashcart_sc64 = {
     .deinit = sc64_deinit,
     .has_feature = sc64_has_feature,
     .get_firmware_version = sc64_get_firmware_version,
+    .get_voltage = sc64_get_voltage,
     .load_rom = sc64_load_rom,
     .load_file = sc64_load_file,
     .load_save = sc64_load_save,

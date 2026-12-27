@@ -1,6 +1,7 @@
 # What the memory of the running game showed. A game is listed here when its cheats in Project64 were compared with it.
 # "without" and an address: leave out the cheats that start with this address. Other lines are cheats to add,
 # with "again" before the first if one of the cheats left out is the same.
+# "without any cheat": the game gets no list.
 # "note" and a text: what the menu shows below the cheats of the game. It has room for 51 letters.
 
 [CD7559ACB26CF5AE] Banjo-Kazooie (USA) (Rev 1)
@@ -282,6 +283,7 @@ without 81159282
 [36281F23009756CF] Ken Griffey Jr.'s Slugfest (USA)
 without 8105BB98
 without 8105CE68
+without 8105C5F8        # Max Arm Strength: no picture
 
 [DEE584A20F161187] Destruction Derby 64 (USA)
 without D01FC428
@@ -293,4 +295,40 @@ D02B56A4 0080 Infinite Health, Terminal Impact, Player 1
 without 8024BD89
 
 [441768D07D73F24F] NHL Breakaway 99 (USA)
-without 8112B254
+without 8112B254        # Machine code of the menus while they are up
+
+# The skills of a player you create. In a match the same bytes are something else, five of these cheats scramble the picture
+[5F2763C462412AE5] International Superstar Soccer 64 (USA)
+without 801AF964
+without 801AF965
+without 801AF966
+without 801AF967
+without 801AF968
+without 801AF969
+without 801AF96A
+without 801AF96B
+without 801AF96C
+without D01AF971        # Creation points: a match hung in 2 of 3 runs, and in 1 of 3 without cheats. Out until it is clear
+
+[2374957880DC58FD] NASCAR 99 (USA)
+without 810C9E90        # Max Gear Ratios: the picture is shifted and the race stands still
+
+[4E69B487FE18E290] NBA Hangtime (USA)
+without 810A665C        # Infinite Time stops the clock at 0:03. Timer Always At 3:00 does it right
+
+[5129B6DA9DEF3C8C] Namco Museum 64 (USA)
+without 800CD3D0        # Infinite Credits, Galaxian: the game stays black
+
+# It keeps what it finds at the exception vector and calls it later. With cheats that is the jump to the engine, which calls the game
+[6DFDCDC34DE701C8] NHL Breakaway 98 (USA)
+without any cheat
+
+[03571182892FD06D] Pokemon Stadium 2 (USA)
+without 8114738C        # Infinite Continues: no picture
+
+# Damage is only at these addresses on the courses of Australia. Elsewhere the game turns black
+[73A88E3D3AC5C571] Rally Challenge 2000 (USA)
+without 80178FA0
+without 80178FA4
+without 80178FA8
+without 80178FAC

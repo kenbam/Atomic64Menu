@@ -6,6 +6,7 @@
 
 #ifdef FEATURE_PERF_TRACE
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +45,7 @@ static int count = 0;
 static int frame = 0;           // Of the first step
 static uint32_t frame_start = 0;
 static joypad_buttons_t down;
+static uint16_t ignored;            // Until they are released
 static joypad_buttons_t pressed;
 
 /** Of the real controllers, since the last mark */
@@ -83,9 +85,9 @@ static struct {
 static int part_count = 0;
 static uint32_t part_start = 0;
 
-/** Lines about long frames. Sending one takes some milliseconds, which would make the next frame long too. */
-static char long_frames[8 * 1024];
-static int long_frames_length = 0;
+/** Lines to send at the next mark. Sending one takes some milliseconds, which would make frames late. */
+static char notes[16 * 1024];
+static int notes_length = 0;
 
 static joypad_buttons_t parse_buttons (const char *text) {
     joypad_buttons_t buttons = {0};
@@ -168,7 +170,7 @@ static void print_steps (int frames) {
     }
 }
 
-/** What the real controllers did. A script can't know what they opened. */
+/** What the real controllers did, without what was down from the start. A script can't know what they opened. */
 static void note_pads (void) {
     JOYPAD_PORT_FOREACH (port) {
         joypad_buttons_t buttons = pad_get_buttons(port);
@@ -177,8 +179,10 @@ static void note_pads (void) {
             pads[port].first_ms = get_ticks_ms();
         }
         pads[port].buttons |= buttons.raw;
-        pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
-        pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
+        if (!pad_is_direction_ignored(port)) {
+            pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
+            pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
+        }
     }
 }
 
@@ -206,16 +210,38 @@ static void print_segment (void) {
         (unsigned long)(sound_get_underruns() - segment.underruns), views);
     print_steps(frames);
     print_pads();
-    for (char *line = strtok(long_frames, "\n"); line; line = strtok(NULL, "\n")) {
+    for (char *line = strtok(notes, "\n"); line; line = strtok(NULL, "\n")) {
         debugf("%s\n", line);
     }
-    long_frames[0] = '\0';
-    long_frames_length = 0;
+    notes[0] = '\0';
+    notes_length = 0;
+}
+
+/** Returns false if there is no room. */
+static bool add_note (const char *text) {
+    int length = strlen(text);
+    if (notes_length + length >= (int)sizeof(notes)) {
+        return false;
+    }
+    strcpy(notes + notes_length, text);
+    notes_length += length;
+    return true;
+}
+
+void remote_note (const char *format, ...) {
+    char text[320];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    if (count == 0 || !add_note(text)) {
+        debugf("%s", text);
+    }
 }
 
 static void start_segment (const char *name) {
     uint32_t now = TICKS_READ();
-    long_frames_length = 0;
+    notes_length = 0;
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
     segment.last_frame = frame_start = now;
@@ -278,9 +304,11 @@ static void note_long_frame (uint32_t us, uint32_t rdp_us) {
             length += snprintf(text + length, sizeof(text) - length, " %s=%.1f", parts[i].name, parts[i].us / 1000.0f);
         }
     }
-    if (length > 0 && long_frames_length + 320 < (int)sizeof(long_frames)) {
-        long_frames_length += sprintf(long_frames + long_frames_length, "LONG %.1fms:%s | rdp %.1fms | card %d reads %.1fms, longest %.1fms\n", us / 1000.0f, text, rdp_us / 1000.0f,
+    if (length > 0) {
+        char line[sizeof(text) + 96];
+        snprintf(line, sizeof(line), "LONG %.1fms:%s | rdp %.1fms | card %d reads %.1fms, longest %.1fms\n", us / 1000.0f, text, rdp_us / 1000.0f,
             sector_cache_times.commands, sector_cache_times.us / 1000.0f, sector_cache_times.longest_us / 1000.0f);
+        add_note(line);
     }
 }
 
@@ -341,6 +369,7 @@ void remote_update (void) {
         }
     }
     pressed.raw = down.raw & ~before.raw;
+    ignored &= down.raw;
 }
 
 void remote_stop_before_game (void) {
@@ -353,7 +382,7 @@ void remote_stop_before_game (void) {
 
 joypad_buttons_t remote_get_buttons (joypad_port_t port) {
     joypad_buttons_t buttons = pad_get_buttons(port);
-    buttons.raw |= port == JOYPAD_PORT_1 ? down.raw : 0;
+    buttons.raw |= port == JOYPAD_PORT_1 ? down.raw & ~ignored : 0;
     return buttons;
 }
 
@@ -365,13 +394,19 @@ joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port) {
 
 joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes) {
     if (port == JOYPAD_PORT_1) {
+        joypad_buttons_t held = { .raw = down.raw & ~ignored };
         bool c = axes == JOYPAD_2D_C;
-        if (c ? down.c_up : down.d_up) return JOYPAD_8WAY_UP;
-        if (c ? down.c_down : down.d_down) return JOYPAD_8WAY_DOWN;
-        if (c ? down.c_left : down.d_left) return JOYPAD_8WAY_LEFT;
-        if (c ? down.c_right : down.d_right) return JOYPAD_8WAY_RIGHT;
+        if (c ? held.c_up : held.d_up) return JOYPAD_8WAY_UP;
+        if (c ? held.c_down : held.d_down) return JOYPAD_8WAY_DOWN;
+        if (c ? held.c_left : held.d_left) return JOYPAD_8WAY_LEFT;
+        if (c ? held.c_right : held.d_right) return JOYPAD_8WAY_RIGHT;
     }
     return pad_get_direction(port, axes);
+}
+
+void remote_ignore_held (void) {
+    pad_ignore_held();
+    ignored = down.raw;
 }
 
 #endif

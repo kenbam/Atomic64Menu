@@ -223,6 +223,13 @@ static bool card_can_be_read (void) {
     return false;
 }
 
+/** libcart asks for an EverDrive first, and takes a byte of a save that is still mapped after a reset for one. */
+static void find_sc64 (void) {
+    if ((cart_type == CART_NULL) && !sys_bbplayer() && (sc_init() >= 0)) {
+        cart_type = CART_SC;
+    }
+}
+
 /**
  * @brief Initialize the flashcart.
  * 
@@ -233,6 +240,7 @@ flashcart_err_t flashcart_init (const char **storage_prefix) {
     flashcart_err_t err;
 
     *storage_prefix = "sd:/";
+    find_sc64();
     bool sd_card_initialized = debug_init_sdfs(*storage_prefix, -1);
 
     switch (cart_type) {
@@ -319,6 +327,10 @@ flashcart_firmware_version_t flashcart_get_firmware_version (void) {
     }
 
     return flashcart->get_firmware_version();
+}
+
+uint32_t flashcart_get_voltage (void) {
+    return flashcart->get_voltage ? flashcart->get_voltage() : 0;
 }
 
 /**

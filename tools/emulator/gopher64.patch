@@ -380,6 +380,50 @@ index 3f97169..b33828e 100644
                      }
                  }
              }
+diff --git a/src/device/cart/sram.rs b/src/device/cart/sram.rs
+index a1e5633..f937b28 100644
+--- a/src/device/cart/sram.rs
++++ b/src/device/cart/sram.rs
+@@ -49,6 +49,17 @@ fn is_sram(device: &device::Device) -> bool {
+     })
+ }
+ 
++// The SC64 answers on the first 128 KB only, except for banked SRAM. Without this, libcart
++// takes a save byte at 0x0804002C for the version of an EverDrive after a reset.
++fn is_mapped(device: &device::Device, address: u32) -> bool {
++    address & 0x000F_FFFF < 0x20000
++        || device
++            .ui
++            .storage
++            .save_type
++            .contains(&ui::storage::SaveTypes::Sram768k)
++}
++
+ pub fn sram_size(device: &device::Device) -> usize {
+     let save_type = &device.ui.storage.save_type;
+     if save_type.contains(&ui::storage::SaveTypes::Sram1m) {
+@@ -146,6 +157,10 @@ pub fn read_mem(
+     let cycles = device::pi::calculate_cycles(device, 2, 4);
+     device::cop0::add_cycles(device, cycles);
+ 
++    if !is_mapped(device, address as u32) {
++        let bus = address as u32 & 0xFFFF;
++        return (bus << 16) | bus;
++    }
+     if is_sram(device) {
+         read_mem_sram(device, address)
+     } else {
+@@ -180,7 +195,9 @@ fn write_mem_flash(device: &mut device::Device, address: u64, value: u32, mask:
+ }
+ 
+ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u32) {
+-    if is_sram(device) {
++    if !is_mapped(device, address as u32) {
++        // Nothing takes the value
++    } else if is_sram(device) {
+         write_mem_sram(device, address, value, mask)
+     } else {
+         write_mem_flash(device, address, value, mask)
 diff --git a/src/device/controller.rs b/src/device/controller.rs
 index 714ed70..d958ca5 100644
 --- a/src/device/controller.rs

@@ -78,6 +78,7 @@ SRCS = \
 	menu/launch_record.c \
 	menu/launch_scene.c \
 	menu/scene3d.c \
+	menu/card_space.c \
 	menu/cover_pack.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
@@ -107,6 +108,7 @@ SRCS = \
 	menu/library_roll.c \
 	menu/image_copy.c \
 	menu/line_layout.c \
+	menu/looks/cover_wait.c \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../pad.h"
 #include "../player_start.h"
 #include "../start_tab.h"
 #include "../virtual_pak.h"
@@ -22,18 +23,13 @@ void view_startup_init (menu_t *menu) {
     }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     // FIXME: rather than use a controller button, would it be better to use the cart button?
-    JOYPAD_PORT_FOREACH (port) {
-        joypad_poll();
-        joypad_buttons_t b_held = joypad_get_buttons_held(port);
-
-        if (menu->settings.rom_autoload_enabled && b_held.start) {
-            menu->settings.rom_autoload_enabled = false;
-            free(menu->settings.rom_autoload_path);
-            menu->settings.rom_autoload_path = strdup("");
-            free(menu->settings.rom_autoload_filename);
-            menu->settings.rom_autoload_filename = strdup("");
-            settings_save(&menu->settings);
-        }
+    if (menu->settings.rom_autoload_enabled && pad_get_first_controller().start) {
+        menu->settings.rom_autoload_enabled = false;
+        free(menu->settings.rom_autoload_path);
+        menu->settings.rom_autoload_path = strdup("");
+        free(menu->settings.rom_autoload_filename);
+        menu->settings.rom_autoload_filename = strdup("");
+        settings_save(&menu->settings);
     }
     if (menu->settings.rom_autoload_enabled && !menu->safe_start) {
         path_free(menu->browser.directory);

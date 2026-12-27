@@ -26,6 +26,9 @@ void remote_end_frame (void);
 /** @brief The step with this name is done. A frame that took too long prints what its steps took. */
 void remote_end_step (const char *name);
 
+/** @brief As debugf(), but during a script the line is only sent at the next mark. Sending one takes about 7 ms. */
+void remote_note (const char *format, ...) __attribute__((format(printf, 1, 2)));
+
 /** @brief The view that draws this frame. A test prints them, so that one sees if its script went somewhere else. */
 void remote_in_view (const char *name);
 
@@ -33,6 +36,7 @@ void remote_in_view (const char *name);
 joypad_buttons_t remote_get_buttons (joypad_port_t port);
 joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port);
 joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
+void remote_ignore_held (void);
 
 #else
 
@@ -42,10 +46,12 @@ joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
 #define remote_end_frame()                      ((void)0)
 #define remote_end_step(name)                   ((void)(name))
 #define remote_stop_before_game()               ((void)0)
+#define remote_note(...)                        ((void)0)
 #define remote_in_view(name)                    ((void)(name))
 #define remote_get_buttons(port)                pad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        pad_get_buttons_pressed(port)
 #define remote_get_direction(port, axes)        pad_get_direction(port, axes)
+#define remote_ignore_held()                    pad_ignore_held()
 
 #endif
 

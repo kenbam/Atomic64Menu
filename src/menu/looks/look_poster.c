@@ -192,11 +192,18 @@ typedef struct {
 
 static void draw_star (const void *data, const area_t *clip) {
     const star_t *it = data;
+    static float shape[10][2];      // With a size of 1
+    if (shape[0][1] == 0.0f) {
+        for (int i = 0; i < 10; i++) {
+            float r = i & 1 ? 0.42f : 1.0f, a = i * (float)M_PI / 5;
+            shape[i][0] = sinf(a) * r;
+            shape[i][1] = -cosf(a) * r;
+        }
+    }
     float middle[2] = { it->x, it->y }, points[10][2];
     for (int i = 0; i < 10; i++) {
-        float r = i & 1 ? it->size * 0.42f : it->size, a = i * (float)M_PI / 5;
-        points[i][0] = it->x + (sinf(a) * r);
-        points[i][1] = it->y - (cosf(a) * r);
+        points[i][0] = it->x + (shape[i][0] * it->size);
+        points[i][1] = it->y + (shape[i][1] * it->size);
     }
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
@@ -539,7 +546,7 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
             rim(middle, bottom - (h / 2), w, h, 10, angle);
         }
         poster_picture(cover, selected && grown > 0.99f, true, middle, bottom - (h / 2), w, h, angle);
-    } else if (is_waiting(game, cover, color)) {
+    } else if (look_cover_is_coming(game)) {
         sheet(middle, bottom - (h / 2), w, h, angle, look_mix(get_ground(bottom), black, 0.3f));
     } else {
         draw_name_poster(name, color, middle, bottom - (h / 2), w, h, angle, w);
@@ -726,7 +733,7 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
     static const type_t kind = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_RIGHT);
     static struct { int index; float shown_for; spring_t out; } places[GRID_TILES];
     typeof(places[0]) *place = &places[tile->index % GRID_TILES];
-    place->shown_for += look_dt;
+    place->shown_for = tile->is_new ? 0.0f : place->shown_for + look_dt;
     if (place->index != tile->index || screen_for == 0.0f) {
         place->index = tile->index;
         place->shown_for = 0.0f;

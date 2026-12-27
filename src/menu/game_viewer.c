@@ -67,6 +67,7 @@ static color_t background_color;
 static rspq_block_t *hints = NULL;          // Drawn again until they change
 static char hints_keys[96];
 static bool shows_back;
+static bool stick_was_centered[JOYPAD_PORT_COUNT];     // Since it opened. A stick that is stuck must not turn the box.
 static float hints_left;            // How long the controls stay, in seconds, while it is close
 
 static void free_block (void *block) {
@@ -114,6 +115,7 @@ void game_viewer_open (menu_t *menu, game_model_t *new_model, component_rect_t f
     idle_time = 0.0f;
     last_frame = TICKS_READ();
     shows_back = false;
+    memset(stick_was_centered, 0, sizeof(stick_was_centered));
     if (model) {
         close_view_open(menu, model);
     }
@@ -183,7 +185,9 @@ static void read_direction (float *x, float *y, bool is_close) {
     JOYPAD_PORT_FOREACH (port) {
         joypad_inputs_t inputs = joypad_get_inputs(port);
         joypad_buttons_t buttons = remote_get_buttons(port);
-        if (abs(inputs.stick_x) > STICK_DEAD || abs(inputs.stick_y) > STICK_DEAD) {
+        bool is_out = abs(inputs.stick_x) > STICK_DEAD || abs(inputs.stick_y) > STICK_DEAD;
+        stick_was_centered[port] |= !is_out;
+        if (is_out && stick_was_centered[port]) {
             *x += inputs.stick_x / STICK_MAX;
             *y += inputs.stick_y / STICK_MAX;
         }

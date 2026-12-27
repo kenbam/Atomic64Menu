@@ -18,6 +18,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
 - **Buttons.** Views read `menu->actions`. The buttons of the controllers come from `pad.h`, which notes every press between two frames. `joypad_get_buttons_pressed` misses presses, because a timer polls too.
+  A button may stay down forever, because something lies on a controller. Never wait until everything is released: call `actions_ignore_until_released`, which ignores only what is down.
   After work that stops the menu for long, call `pad_forget` before the result is shown. Otherwise an old press closes it.
 - **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
 - **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
