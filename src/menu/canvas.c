@@ -275,14 +275,21 @@ static bool has_block_memory (void) {
 }
 
 #ifdef FEATURE_PERF_TRACE
-/** With 8 MB a test fails from the 20th time, see check_log.py. A test that asks for it with BLOCKS_MAX doesn't. */
+static uint32_t frames_drawn = 0, frames_direct = 0;
+
 static void log_direct (void) {
-    static int times = 0;
-    if (BLOCKS_MAX > 1 && (++times == 1 || times % 20 == 0)) {
+    if (++frames_direct == 1 || frames_direct % 20 == 0) {
         heap_stats_t heap;
         sys_get_heap_stats(&heap);
-        debugf("CANVAS draws directly with %d MB, time %d: %s, %d blocks, %d KB free\n", get_memory_size() >> 20, times,
+        debugf("CANVAS draws directly, time %lu: %s, %d blocks, %d KB free\n", frames_direct,
             !recording && drawing->block_count == BLOCKS_MAX ? "too many blocks" : "no memory for a block", drawing->block_count, (heap.total - heap.used) / 1024);
+    }
+}
+
+/** With 8 MB a test fails when it is too many, see check_log.py. A test that asks for it with BLOCKS_MAX doesn't. */
+void canvas_log_frames (void) {
+    if (BLOCKS_MAX > 1) {
+        debugf("CANVAS with %d MB: %lu frames, %lu direct\n", get_memory_size() >> 20, frames_drawn, frames_direct);
     }
 }
 #endif
@@ -966,6 +973,9 @@ void canvas_show (void) {
         }
         content->raw_used = 0;
         drawing = content;
+#ifdef FEATURE_PERF_TRACE
+        frames_drawn++;
+#endif
         memory_is_short = false;
         reserves = 0;
         data_cache_hit_writeback(nothing, sizeof(nothing));

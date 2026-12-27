@@ -43,6 +43,7 @@ void perf_trace_poll(void) {
     debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d largest=%d background=%d underruns=%lu\n",
         (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost, (int)largest, canvas_has_background(),
         (unsigned long)sound_get_underruns());
+    canvas_log_frames();
 }
 
 #endif
