@@ -148,6 +148,9 @@ bool file_create(const char *path);
  */
 bool file_recreate(const char *path);
 
+/** @brief Write a small file at once, in place of an old one. Without power or room, less of it can be there. Returns true on success. */
+bool file_save(const char *path, const void *data, size_t length);
+
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 

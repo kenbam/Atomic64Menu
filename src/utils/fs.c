@@ -524,6 +524,16 @@ bool file_drop_second_name(const char *name, const char *keep) {
     return true;
 }
 
+bool file_save(const char *path, const void *data, size_t length) {
+    FIL file;
+    UINT written = 0;
+    if (f_open(&file, strip_fs_prefix((char *)path), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+        return false;
+    }
+    bool ok = f_write(&file, data, length, &written) == FR_OK && written == length;
+    return f_close(&file) == FR_OK && ok;
+}
+
 bool file_overwrite(const char *path, size_t offset, const void *data, size_t length) {
     FIL file;
     UINT written = 0;
