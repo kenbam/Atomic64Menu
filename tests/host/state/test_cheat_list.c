@@ -174,6 +174,59 @@ static void test_large_file (void) {
     cheat_list_free(list);
 }
 
+static void check_note (const char *text, const char *note) {
+    write_file("note.txt", text);
+    cheat_list_t *list = cheat_list_load("note.txt", "NSME", &(bool){ false });
+    CHECK(list && list->count == 1 && strcmp(list->cheats[0].name, "Lives") == 0 && list->cheats[0].code_count == 1);
+    CHECK(note ? list->note && strcmp(list->note, note) == 0 : !list->note);
+    cheat_list_free(list);
+    CHECK(compare_loaders("note.txt", "missing.ini") == 1);
+}
+
+static void test_notes (void) {
+    #define LIVES "80100000 0001 Lives\n"
+    check_note(LIVES, NULL);
+    check_note("# note: Stops in level 3.\n\n" LIVES, "Stops in level 3.");
+    check_note("\xEF\xBB\xBF  #Note:\tStops in level 3. \r\n" LIVES, "Stops in level 3.");
+    // Only the first one, and only in front of the cheats
+    check_note("# From a website\n# note:\n# note: One\n# note: Two\n" LIVES, "One");
+    check_note(LIVES "# note: Too late\n", NULL);
+    check_note("note: No comment\n# notes: None\n; note: None\n# note\n#\n" LIVES, NULL);
+    check_note("# note: \x01\x7F \r\n" LIVES, NULL);
+    // Broken letters, and one that is cut by the end of the line
+    check_note("# note: \x02" "A\x1B[1m\tB\xFF\xC3 \xC3\xA9 \xE2\x82\n" LIVES, "A [1m B   \xC3\xA9");
+    // As long as the file
+    char *text = malloc(500100);
+    strcpy(text, "# note: a");
+    for (int i = 9; i < 500000; i += 2) {
+        memcpy(text + i, "\xC3\xA9", 3);
+    }
+    strcat(text, "\n" LIVES);
+    write_file("note.txt", text);
+    cheat_list_t *list = cheat_list_load("note.txt", "NSME", &(bool){ false });
+    CHECK(list && strlen(list->note) == 199 && list->note[198] == '\xA9');
+    cheat_list_free(list);
+    free(text);
+    // Anything else in it
+    for (int round = 0; round < 2000; round++) {
+        char line[400] = "# note:";
+        int length = 7;
+        for (int count = rand() % 300; count > 0; count--) {
+            int byte = 1 + rand() % 255;
+            line[length++] = byte == '\n' ? 0xE3 : byte;
+        }
+        strcpy(line + length, "\n" LIVES);
+        write_file("note.txt", line);
+        list = cheat_list_load("note.txt", "NSME", &(bool){ false });
+        CHECK(list && list->count == 1);
+        for (const char *p = list->note; p && *p; p++) {
+            CHECK((unsigned char)*p >= ' ' && *p != 0x7F);
+        }
+        CHECK(!list->note || (strlen(list->note) > 0 && strlen(list->note) <= 200));
+        cheat_list_free(list);
+    }
+}
+
 static void test_failures (void) {
     bool has_failed;
     CHECK(!load_in_steps("missing.txt", "a.ini", &has_failed) && !has_failed);
@@ -468,6 +521,7 @@ int main (int argc, char **argv) {
     test_random_files();
     test_choices();
     test_large_file();
+    test_notes();
     test_failures();
     return 0;
 }

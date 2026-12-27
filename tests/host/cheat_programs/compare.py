@@ -27,11 +27,19 @@ def build(tree, program):
         header = f.read()
     options = ['-DLIST_FOR_GAME'] if 'game_code' in header else []
     options += ['-DLIST_CAN_FAIL'] if 'bool *has_failed);\n\n/**\n * @brief Read only' in header else []
+    options += ['-DLIST_HAS_NOTE'] if '*note;' in header else []
     subprocess.run([
         'gcc', '-std=gnu17', '-O1', '-g', '-w', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', *options, '-iquote', state, '-iquote', source, '-I', state, '-I', os.path.join(TREE, 'src', 'libs'),
         '-o', program, os.path.join(HERE, 'dump.c'), os.path.join(state, 'host.c'),
         *(os.path.join(source, name) for name in ('menu/cheat_list.c', 'utils/safe_file.c', 'utils/ini_file.c', 'utils/config_names.c')),
         os.path.join(TREE, 'src', 'libs', 'mini.c', 'src', 'mini.c')], check=True)
+
+
+def notes(tree, files):
+    with tempfile.TemporaryDirectory() as folder:
+        program = os.path.join(folder, 'dump')
+        build(tree, program)
+        return subprocess.run([program, '--notes', *files], check=True, stdout=subprocess.PIPE).stdout.split(b'\n')[:-1]
 
 
 def cheats(tree, files):

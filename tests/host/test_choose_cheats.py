@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'cheats'))
 from cheat_codes import Cheat, write_list   # noqa: E402
 from check_in_game import done_already, tried   # noqa: E402
-from choose_cheats import SAVED, best_games, choose, passed   # noqa: E402
+from choose_cheats import SAVED, best_games, changes_save, choose, passed   # noqa: E402
 
 
 def names(cheats, best=None):
@@ -24,6 +24,10 @@ def main():
     unwanted = [Cheat(name, [(0x80100030 + i, 1)]) for i, name in enumerate(('Infinite Lives, Player 2', 'Code 1', 'Always Dark (2)', 'Infinite Ammo: 5', 'Fog'))]
     assert names([levels, health, same, other, lives, *unwanted]) == ['Infinite Lives', 'Infinite Health', 'Infinite Energy', 'All Levels' + SAVED]
     assert names([health, lives], [('Infinite Lives', 'Lives'), ('Not there', 'X')]) == ['Lives']
+
+    assert all(map(changes_save, ('Max Cash, Player 1', 'Always 1st', 'Always Win Race Heats', 'Max Sponsor Credits', 'All Levels',
+        'Max Heart Containers', 'Infinite Flower Card Points', 'Max Agi, Magnus', 'Max Speed, Create A Player', 'Max Strength, Championship Mode')))
+    assert not any(map(changes_save, ('Infinite Magic Points', 'Always 1st Down', "Always Win Judge's Decision", 'Infinite Credits', 'Max Speed', 'Infinite Damage, Front End, Championship Mode, Brazil')))
 
     # A result counts for the codes that were tried. A name can stand for others later
     result = json.loads(json.dumps({'cheats': tried([lives, health]), 'to blame': tried([levels]), 'passed': True}))

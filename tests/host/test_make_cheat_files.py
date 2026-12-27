@@ -10,7 +10,7 @@ import tempfile
 sys.dont_write_bytecode = True
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'cheats')
 sys.path.insert(0, TOOLS)
-from cheat_codes import Cheat, problem, read_list   # noqa: E402
+from cheat_codes import Cheat, problem, read_list, read_note, write_list   # noqa: E402
 from cheat_names import plain_name                  # noqa: E402
 from old_lists import same_version                  # noqa: E402
 import check_addresses                              # noqa: E402
@@ -101,7 +101,27 @@ def names_and_codes(path):
     return {cheat.name: cheat.codes for cheat in read_list(text)}
 
 
+def check_notes():
+    cheats = [Cheat('Lives', [(0x80100000, 9)])]
+    text = write_list(cheats, 'Stops in level 3.')
+    assert text.startswith('# note: Stops in level 3.\n\n: 80100000') and read_note(text) == 'Stops in level 3.'
+    assert [cheat.name for cheat in read_list(text)] == ['Lives']
+    assert read_note(write_list(cheats)) == read_note(write_list(cheats) + '# note: Too late\n') == read_note('# notes: x\n#\nnote: x\n') == ''
+    notes = project64.read_notes()
+    assert notes and set(notes) <= set(project64.read_corrections())
+    with tempfile.TemporaryDirectory() as folder:
+        for note, is_right in (('a' * 51, True), ('a' * 52, False), ('Caf\u00e9', False)):
+            path = os.path.join(folder, 'notes.txt')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(f'[0123456789ABCDEF] Game\nnote {note}\n')
+            try:
+                assert project64.read_notes(path) == {'0123456789ABCDEF': note} and is_right
+            except ValueError:
+                assert not is_right
+
+
 def main():
+    check_notes()
     names = {
         r'Pac-Man\Infinite\Lives\Player 1': 'Infinite Lives, Pac-Man, Player 1', r'Infinite\Ammo (All Levels)': 'Infinite Ammo',
         r'Bottles\Bottle 1 Modifier': 'Bottle 1', r'Donkey Kong\All Golden Bananas\DK Isle': 'All Golden Bananas, DK Isle, Donkey Kong',
