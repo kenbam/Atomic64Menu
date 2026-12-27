@@ -20,6 +20,7 @@
 #include "../players.h"
 #include "../scene3d.h"
 #include "../views/views.h"
+#include "cover_wait.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -31,7 +32,6 @@
 #define FREE_BYTES_MIN      (KiB(96))       // With less, no cover is loaded
 #define IN_PIECES_MIN       (KiB(256))
 #define NO_COVER            (1)
-#define NAME_SECONDS        (0.5f)          // Without a new cover, until names take their places
 
 typedef struct {
     int game;
@@ -46,7 +46,6 @@ static int wanted = -1;             // The first cover that was missing in this 
 static uint16_t *colors = NULL;     // One of each game of the library, 0 if its cover was not read yet
 static int color_count = 0;
 static bool is_waiting = false;
-static float none_for = 0.0f;       // Since the last cover came, while more are missing
 
 void look_covers_wait (bool wait) {
     is_waiting = wait;
@@ -143,7 +142,7 @@ bool look_covers_are_loading (void) {
 }
 
 bool look_cover_is_coming (int game) {
-    return game >= 0 && get_color(game) != NO_COVER && !cover_pack_is_unreadable() && none_for < NAME_SECONDS;
+    return game >= 0 && cover_wait(game, get_color(game) != NO_COVER && !cover_pack_is_unreadable());
 }
 
 static void load_cover (int game) {
@@ -268,15 +267,16 @@ void look_poll (menu_t *menu) {
         color_count = library_index_count();
         colors = calloc(color_count + 1, sizeof(*colors));
     }
-    none_for = wanted >= 0 ? none_for + look_dt : 0.0f;
+    bool has_new = false;
     for (int i = 0; i < COVERS; i++) {
         if (covers[i].image && !covers[i].ready) {
-            none_for = 0.0f;
+            has_new = true;
             cover_pack_wait(covers[i].image);
             covers[i].ready = true;
             look_learn_color(covers[i].game, covers[i].image);
         }
     }
+    cover_wait_step(wanted >= 0 && !has_new, look_dt);
     if (wanted >= 0 && !is_waiting) {
         load_cover(wanted);
     }
