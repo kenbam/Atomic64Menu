@@ -11,13 +11,14 @@
 
 #include <libdragon.h>
 
+#include "card_walk.h"
 #include "disk_library.h"
 #include "disk_match.h"
+#include "game_type.h"
 #include "path.h"
 #include "rom_info.h"
 #include "utils/fs.h"
 
-#define MAX_DEPTH       (8)
 #define ROM_SIZE_MIN    (4096)      // Smaller files have no complete header
 #define SAVES_FOLDER    "saves"     // One in every folder with games
 
@@ -37,16 +38,6 @@ typedef struct {
     int next;                       // First one that was not opened yet
 } library_list_t;
 
-/** A walk over all folders of the card. Only one is open at a time. */
-typedef struct {
-    bool running;
-    char **folders;                 // Still to visit
-    int count;
-    int capacity;
-    directory_t directory;
-    char *folder;                   // The open one
-} walk_t;
-
 typedef enum {
     SEARCH_NONE,
     SEARCH_RUNNING,
@@ -57,7 +48,7 @@ static library_list_t disks;
 static library_list_t games;
 static disk_label_t label;          // Of the next disk, if that is being read
 static bool reading_disk;
-static walk_t walk;
+static card_walk_t walk;            // Only one is open at a time
 static search_t search;
 static bool searched_all_roms;
 static bool searching_all_roms;
@@ -88,132 +79,28 @@ static void list_add (library_list_t *list, char *path, int64_t size) {
     }
 }
 
-static char *join (const char *folder, const char *name) {
-    size_t length = strlen(folder) + strlen(name) + 2;
-    char *path = malloc(length);
-    if (path) {
-        bool has_slash = folder[0] != '\0' && folder[strlen(folder) - 1] == '/';
-        snprintf(path, length, "%s%s%s", folder, has_slash ? "" : "/", name);
-    }
-    return path;
-}
-
-static void walk_close_folder (void) {
-    directory_close(&walk.directory);
-    free(walk.folder);
-    walk.folder = NULL;
-}
-
-static void walk_stop (void) {
-    walk_close_folder();
-    for (int i = 0; i < walk.count; i++) {
-        free(walk.folders[i]);
-    }
-    free(walk.folders);
-    walk = (walk_t) {0};
-}
-
-/** Takes ownership of folder. */
-static void walk_push (char *folder) {
-    if (folder && walk.count == walk.capacity) {
-        int capacity = walk.capacity ? walk.capacity * 2 : 32;
-        char **folders = realloc(walk.folders, capacity * sizeof(char *));
-        if (!folders) {
-            free(folder);
-            return;
-        }
-        walk.folders = folders;
-        walk.capacity = capacity;
-    }
-    if (folder) {
-        walk.folders[walk.count++] = folder;
-    }
-}
-
-static int folder_depth (const char *folder) {
-    int depth = 0;
-    for (const char *c = folder; *c; c++) {
-        depth += *c == '/';
-    }
-    return depth;
-}
-
-static bool is_searched_folder (void) {
-    const char *name = walk.directory.name;
-    if (name[0] == '.' || walk.directory.is_hidden || folder_depth(walk.folder) > MAX_DEPTH) {
+static bool is_searched_folder (const card_walk_t *walk) {
+    const char *name = walk->directory.name;
+    if (name[0] == '.' || walk->directory.is_hidden) {
         return false;
     }
     // The menu's own folder is large and has no games.
-    if (strcmp(strip_fs_prefix(walk.folder), "/") == 0 && strcasecmp(name, "menu") == 0) {
+    if (strcmp(strip_fs_prefix(walk->folder), "/") == 0 && strcasecmp(name, "menu") == 0) {
         return false;
     }
     return strcasecmp(name, "ED64") != 0 && strcasecmp(name, "ED64P") != 0 && strcasecmp(name, SAVES_FOLDER) != 0;
 }
 
+static void note_failure (const char *folder, bool is_permanent) {
+    read_failed |= !is_permanent;
+}
+
 /** Likely folders come first, a card can have thousands of files for other consoles. */
-static char *take_next_folder (void) {
-    int best = walk.count - 1;
-    int best_priority = -1;
-    for (int i = walk.count - 1; i >= 0; i--) {
-        int priority = disk_match_folder_priority(walk.folders[i]);
-        if (priority > best_priority) {
-            best_priority = priority;
-            best = i;
-        }
-    }
-    char *folder = walk.folders[best];
-    walk.folders[best] = walk.folders[--walk.count];
-    return folder;
-}
-
-/**
- * Continue the walk by one file or folder.
- *
- * @return true for a file in walk.directory, false if there was nothing of interest or the walk ended.
- */
-static bool walk_step (void) {
-    if (!walk.directory.state) {
-        if (walk.count == 0) {
-            walk.running = false;
-            return false;
-        }
-        walk.folder = take_next_folder();
-        if (directory_open(&walk.directory, walk.folder) != DIRECTORY_MORE) {
-            read_failed |= !walk.directory.is_damaged;
-            walk_close_folder();
-            return false;
-        }
-    }
-
-    directory_result_t result = directory_next(&walk.directory);
-    if (result != DIRECTORY_MORE) {
-        read_failed |= result != DIRECTORY_COMPLETE && !walk.directory.is_damaged;     // Reading it again doesn't help
-        walk_close_folder();
-        return false;
-    }
-    if (walk.directory.is_directory) {
-        if (is_searched_folder()) {
-            walk_push(join(walk.folder, walk.directory.name));
-        }
-        return false;
-    }
-    return walk.directory.name[0] != '.';   // Leftovers of macOS have the names of real files
-}
-
 static void walk_start (const char *storage_prefix) {
-    walk_stop();
-    walk.running = true;
-    walk_push(strdup(storage_prefix));
-}
-
-static bool is_disk (const char *name) {
-    static const char *extensions[] = { "ndd", NULL };
-    return file_has_extensions((char *)name, extensions);
-}
-
-static bool is_rom (const char *name) {
-    static const char *extensions[] = { "z64", "n64", "v64", "rom", NULL };
-    return file_has_extensions((char *)name, extensions);
+    walk.enters = is_searched_folder;
+    walk.priority = disk_match_folder_priority;
+    walk.fails = note_failure;
+    card_walk_start(&walk, storage_prefix);
 }
 
 /** Read a bit of the next disk. */
@@ -244,7 +131,7 @@ void disk_library_forget (void) {
         disk_label_close(&label);
         reading_disk = false;
     }
-    walk_stop();
+    card_walk_stop(&walk);
     list_clear(&disks);
     list_clear(&games);
     search = SEARCH_NONE;
@@ -271,15 +158,15 @@ bool disk_library_poll (const char *storage_prefix, int budget_us) {
             read_disk();
         } else if (games.next < games.count) {
             read_game(&games.items[games.next++]);
-        } else if (walk_step()) {
+        } else if (card_walk_step(&walk)) {
             const char *name = walk.directory.name;
-            if (is_disk(name)) {
-                list_add(&disks, join(walk.folder, name), walk.directory.size);
-            } else if (is_rom(name) && disk_match_name_is_likely(name)) {
-                list_add(&games, join(walk.folder, name), walk.directory.size);
+            if (game_type_is_disk(name)) {
+                list_add(&disks, card_walk_join(walk.folder, name), walk.directory.size);
+            } else if (game_type_is_rom(name) && disk_match_name_is_likely(name)) {
+                list_add(&games, card_walk_join(walk.folder, name), walk.directory.size);
             }
         } else if (!walk.running) {
-            walk_stop();
+            card_walk_stop(&walk);
             search = SEARCH_DONE;
         }
     }
@@ -312,10 +199,10 @@ bool disk_library_poll_all_roms (const char *storage_prefix, const disk_info_t *
 
     uint64_t start = get_ticks_us();
     while (walk.running && get_ticks_us() - start < (uint64_t)budget_us) {
-        if (!walk_step() || !is_rom(walk.directory.name) || disk_match_name_is_likely(walk.directory.name)) {
+        if (!card_walk_step(&walk) || !game_type_is_rom(walk.directory.name) || disk_match_name_is_likely(walk.directory.name)) {
             continue;
         }
-        library_file_t file = { .path = join(walk.folder, walk.directory.name), .size = walk.directory.size };
+        library_file_t file = { .path = card_walk_join(walk.folder, walk.directory.name), .size = walk.directory.size };
         if (file.path) {
             read_game(&file);
         }
@@ -337,7 +224,7 @@ bool disk_library_poll_all_roms (const char *storage_prefix, const disk_info_t *
     if (walk.running) {
         return false;
     }
-    walk_stop();
+    card_walk_stop(&walk);
     searching_all_roms = false;
     searched_all_roms = true;
     return true;

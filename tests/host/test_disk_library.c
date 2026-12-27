@@ -3,8 +3,10 @@
 static unsigned long long fake_time;
 #define get_ticks_us() (fake_time += 1000)
 
+#include "menu/card_walk.c"
 #include "menu/disk_library.c"
 #include "menu/disk_match.c"
+#include "menu/game_type.c"
 #include "menu/path.c"
 #include "utils/fs.c"
 

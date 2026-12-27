@@ -64,6 +64,7 @@ SRCS = \
 	menu/actions.c \
 	menu/attract_text.c \
 	menu/bookkeeping.c \
+	menu/card_walk.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
 	menu/cheat_order.c \
@@ -360,6 +361,7 @@ MEMORY_LIMIT = 1610000
 SMALL_SRCS = \
 	libs/mini.c/src/mini.c \
 	menu/bookkeeping.c \
+	menu/card_walk.c \
 	menu/box_scans.c \
 	menu/browser_search.c \
 	menu/cheat_list.c \

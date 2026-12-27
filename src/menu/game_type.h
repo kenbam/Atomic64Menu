@@ -9,6 +9,9 @@
 
 #include <stdbool.h>
 
+/** @brief A game for the console itself. */
+bool game_type_is_rom (const char *path);
+
 /** @brief A 64DD disk. */
 bool game_type_is_disk (const char *path);
 
