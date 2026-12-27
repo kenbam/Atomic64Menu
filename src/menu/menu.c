@@ -143,7 +143,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     joypad_init();
     // Before anything that the player put on the card is read
-    menu->safe_start = pad_is_z_held_at_start();
+    menu->safe_start = pad_get_first_controller().z;
     timer_init();
     rtc_init();
     rspq_init();

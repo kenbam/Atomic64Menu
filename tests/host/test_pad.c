@@ -97,25 +97,25 @@ static counts_t run(int frames) {
 
 static void test_safe_start(void) {
     const uint16_t z = B(.z = 1);
-    assert(!pad_is_z_held_at_start());
+    assert(!pad_get_first_controller().z);
     held[1].raw = z;
-    assert(!pad_is_z_held_at_start());
+    assert(!pad_get_first_controller().z);
     held[0].raw = B(.a = 1);
-    assert(!pad_is_z_held_at_start());
+    assert(!pad_get_first_controller().z);
     held[0].raw = z;
-    assert(pad_is_z_held_at_start());
+    assert(pad_get_first_controller().z);
     // Nothing is in the first port: the next one counts, and only that one.
     held[0].raw = 0;
     connected[0] = false;
-    assert(pad_is_z_held_at_start());
+    assert(pad_get_first_controller().z);
     held[1].raw = 0;
     connected[2] = true;
     held[2].raw = z;
-    assert(!pad_is_z_held_at_start());
+    assert(!pad_get_first_controller().z);
     connected[1] = false;
-    assert(pad_is_z_held_at_start());
+    assert(pad_get_first_controller().z);
     connected[2] = false;
-    assert(!pad_is_z_held_at_start());
+    assert(!pad_get_first_controller().z);
     connected[0] = connected[1] = true;
     held[2].raw = 0;
 }

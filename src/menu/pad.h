@@ -9,8 +9,8 @@
 
 #include <libdragon.h>
 
-/** @brief Z on the first controller that is connected. Call it after joypad_init(). START is taken by the autoload. */
-bool pad_is_z_held_at_start (void);
+/** @brief What is down on the first controller that is connected, for the start: Z is the safe start, START stops the autoload. */
+joypad_buttons_t pad_get_first_controller (void);
 
 /** @brief Start to note what is pressed, after timer_init() and joypad_init(). */
 void pad_init (void);

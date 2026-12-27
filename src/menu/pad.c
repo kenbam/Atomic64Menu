@@ -108,14 +108,14 @@ static void take_change (void) {
     }
 }
 
-bool pad_is_z_held_at_start (void) {
+joypad_buttons_t pad_get_first_controller (void) {
     joypad_poll();
     JOYPAD_PORT_FOREACH (port) {
         if (joypad_is_connected(port)) {
-            return joypad_get_buttons(port).z;
+            return joypad_get_buttons(port);
         }
     }
-    return false;
+    return (joypad_buttons_t) { 0 };
 }
 
 void pad_init (void) {
