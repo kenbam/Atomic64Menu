@@ -35,6 +35,7 @@ typedef struct {
     char text[POSTER_CHARS];
     float x, y, size, angle;        // The upper left corner of the first letter
     color_t color;
+    bool is_rough;
 } line_t;
 
 void poster_turn (float corners[8], float x, float y, float w, float h, float angle) {
@@ -67,11 +68,16 @@ static void draw_line (const void *data, const area_t *clip) {
     const float scale = it->size / CAPITAL, c = cosf(it->angle), s = sinf(it->angle);
     rdpq_set_mode_standard();
     // (alpha - 0.25) * 1.7, so that the edges are still sharp when the letters are large. More would leave the range of the RDP.
-    rdpq_mode_combiner(RDPQ_COMBINER2((0, 0, 0, PRIM), (TEX0, ENV, PRIM, 0), (0, 0, 0, COMBINED), (COMBINED, 0, PRIM, COMBINED)));
-    rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    // It is written so that one cycle is enough, because the letters cover half the screen.
+    rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, PRIM), (TEX0, ENV, PRIM, TEX0)));
+    if (it->is_rough) {
+        rdpq_mode_alphacompare(128);    // Without smooth edges the RDP doesn't have to read what is below.
+    } else {
+        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    }
     rdpq_mode_filter(FILTER_BILINEAR);
-    rdpq_set_prim_color(RGBA32(it->color.r, it->color.g, it->color.b, 230));
-    rdpq_set_env_color(RGBA32(0, 0, 0, 64));
+    rdpq_set_prim_color(RGBA32(it->color.r, it->color.g, it->color.b, 180));
+    rdpq_set_env_color(RGBA32(0, 0, 0, 155));
     float pen = 0.0f;
     for (const char *text = it->text; *text; text++) {
         const char *at = strchr(letters, *text);
@@ -80,8 +86,6 @@ static void draw_line (const void *data, const area_t *clip) {
             continue;
         }
         int letter = at - letters;
-        surface_t image = surface_make((uint8_t *)it->image.buffer + (letter * LETTER_HEIGHT * LETTER_STRIDE), FMT_I4, LETTER_WIDTH, LETTER_HEIGHT, LETTER_STRIDE);
-        rdpq_tex_upload(TILE0, &image, NULL);
         // There is 1 pixel of room at the left and above.
         float v[4][5], w = widths[letter] + 2;
         for (int i = 0; i < 4; i++) {
@@ -93,13 +97,20 @@ static void draw_line (const void *data, const area_t *clip) {
             v[i][3] = t;
             v[i][4] = 1.0f;
         }
+        pen += widths[letter] + LETTER_GAP;
+        // While a page opens, a line is drawn once for each part of the screen that changes.
+        area_t area = poster_bounds((float[8]) { v[0][0], v[0][1], v[1][0], v[1][1], v[2][0], v[2][1], v[3][0], v[3][1] });
+        if (!area_intersect(&area, clip)) {
+            continue;
+        }
+        surface_t image = surface_make((uint8_t *)it->image.buffer + (letter * LETTER_HEIGHT * LETTER_STRIDE), FMT_I4, LETTER_WIDTH, LETTER_HEIGHT, LETTER_STRIDE);
+        rdpq_tex_upload(TILE0, &image, NULL);
         rdpq_triangle(&TRIFMT_TEX, v[0], v[1], v[2]);
         rdpq_triangle(&TRIFMT_TEX, v[0], v[2], v[3]);
-        pen += widths[letter] + LETTER_GAP;
     }
 }
 
-void poster_line (const char *text, float x, float y, float around_x, float around_y, float size, float angle, color_t color) {
+static void add_line (const char *text, float x, float y, float around_x, float around_y, float size, float angle, color_t color, bool is_rough) {
     const surface_t *image = look_image_get(0);
     if (!image) {
         return;
@@ -114,15 +125,21 @@ void poster_line (const char *text, float x, float y, float around_x, float arou
     it.size = size;
     it.angle = angle;
     it.color = color;
+    it.is_rough = is_rough;
     // From the upper left corner to below the comma
     float corners[8], w = (poster_width(it.text) * size) + 8, h = (size * LETTER_HEIGHT / CAPITAL) + 8, mx = (w / 2) - 4, my = (h / 2) - 4;
     poster_turn(corners, it.x + (mx * c) + (my * s), it.y + (my * c) - (mx * s), w, h, angle);
     canvas_custom(poster_bounds(corners), draw_line, &it, sizeof(it));
 }
 
+void poster_line (const char *text, float x, float y, float around_x, float around_y, float size, float angle, color_t color) {
+    add_line(text, x, y, around_x, around_y, size, angle, color, false);
+}
+
 void poster_block (const poster_block_t *block, float x, float y, float around_x, float around_y, float scale, float angle, color_t color) {
     for (int i = 0; i < block->count; i++) {
-        poster_line(block->lines[i].text, x, y + (block->lines[i].y * scale), around_x, around_y, block->lines[i].size * scale, angle, color);
+        // One that changes its size is only there for a few frames, and covers half the screen.
+        add_line(block->lines[i].text, x, y + (block->lines[i].y * scale), around_x, around_y, block->lines[i].size * scale, angle, color, scale != 1.0f);
     }
 }
 
