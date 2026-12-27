@@ -165,7 +165,7 @@ typedef struct {
     float x, y, w, h, angle;
 } picture_t;
 
-/** The same pixels as rdpq_tex_blit. Rectangles would be cheaper, but they round where a picture begins. */
+/** The same pixels as rdpq_tex_blit with `filtering`, which draws triangles at any angle. Rectangles would be cheaper, but they round where a picture begins. */
 static void draw_strips (const picture_t *it) {
     const surface_t *image = &it->image;
     int lines = strips_begin(image, image->width);
