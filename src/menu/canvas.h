@@ -51,6 +51,18 @@ bool canvas_has_background (void);
 surface_t canvas_borrow_background (void);
 void canvas_return_background (surface_t lent);
 
+/** @brief Whether canvas_alloc_picture() may use the buffer of the background. */
+void canvas_lend_to_pictures (bool lend);
+
+/**
+ * @brief Between two frames: as surface_alloc(), for a picture that covers the screen.
+ *
+ * Freed pictures leave pieces that are a few bytes too small for the next one. If there is no other piece,
+ * the picture gets the buffer of the background, and the next one of that size that is freed gives it back.
+ */
+surface_t canvas_alloc_picture (uint32_t width, uint32_t height);
+void canvas_free_picture (surface_t *picture);
+
 /** @brief Call it after each frame, for the ones that were drawn without a canvas. */
 void canvas_check_frame (const surface_t *display);
 

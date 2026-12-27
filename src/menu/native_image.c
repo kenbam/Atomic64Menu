@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "canvas.h"
 #include "native_image.h"
 #include "utils/fs.h"
 
@@ -152,7 +153,7 @@ FILE *native_image_open(const char *path, int max_width, int max_height, surface
         return NULL;
     }
 
-    *image = surface_alloc(FMT_RGBA16, width, height);
+    *image = canvas_alloc_picture(width, height);
     if (!image->buffer) {
         free(image);
         fclose(f);

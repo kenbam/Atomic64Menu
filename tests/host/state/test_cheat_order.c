@@ -35,7 +35,7 @@ int main (void) {
         "Rabbits", "infinite lives", "Infinite Lives", "Infinite Health P1", "Stop Timer", "Infinite Money", "Unlock everything",
         "Level Select", "2nd star", "10th star", "\"Alien\" trees", "Always 1 Life", "No Health Bar", "Olive Yoshi, sometimes", "P1 Always The Bomb", "Zebra Mario",
     };
-    cheat_list_t *list = cheat_list_load("a.txt", "NSME");
+    cheat_list_t *list = cheat_list_load("a.txt", "NSME", &(bool){ false });
     CHECK(list && list->count == 20);
     list->cheats[16].on = true;
     cheat_list_sort(list);

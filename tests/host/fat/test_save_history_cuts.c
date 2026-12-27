@@ -12,6 +12,7 @@ bool sector_cache_make_directory (const char *path) {
 #include "utils/fs.c"
 #include "utils/safe_file.c"
 #include "menu/save_history.c"
+#include "menu/emulator_save.c"
 
 #define NOW             (1782655380)    // 2026-06-28 14:03 UTC
 
@@ -107,8 +108,8 @@ static void fill_free_clusters (void) {
     memset(buffer, 0xEE, sizeof(buffer));
     fs.last_clst = 2;   // Start with the first ones
     CHECK(f_open(&file, "/noise", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
-    // The large card is mostly empty.
-    int blocks = card_sectors > 100000 ? 20 : card_sectors;
+    // The large cards are mostly empty.
+    int blocks = card_sectors > 50000 ? 20 : card_sectors;
     FRESULT result = FR_OK;
     while (blocks-- > 0 && (result = f_write(&file, buffer, 128 * 1024, &done)) == FR_OK && done == 128 * 1024) {}
     CHECK(result == FR_OK && f_close(&file) == FR_OK);
@@ -502,6 +503,103 @@ static void test_outage (BYTE format) {
     turn_on();
 }
 
+/** On exFAT, an error between the two sectors of an entry leaves half of it, like a cut. Nothing after it is found. */
+static bool folder_is_damaged (void) {
+    DIR dir;
+    FILINFO info;
+    CHECK(f_opendir(&dir, "/games") == FR_OK);
+    FRESULT result;
+    while ((result = f_readdir(&dir, &info)) == FR_OK && info.fname[0]) {}
+    return result == FR_INT_ERR;
+}
+
+/** After a cut, the save can have two names. If the card then fails at one read of the next write, the save has to stay. */
+static void test_write_after_cut (BYTE format) {
+    int two_names = 0;
+    // They only come from a cut when their entries are in different sectors of the directory.
+    for (int fillers = 0; fillers < 16; fillers++) {
+        prepare(format, 0, fillers);
+        CHECK(save_safely(game_path, 1, save_size));
+        remember_card();
+        bool was_cut = true;
+        for (int cut = 0; was_cut; cut++) {
+            bool failed = true;
+            for (int read = 0; failed; read++) {
+                snprintf(situation, sizeof(situation), "%d fillers, a cut at write %d, read %d of the next save fails", fillers, cut, read);
+                writes = 0;
+                writes_until_cut = cut;
+                save_safely(game_path, 2, save_size);
+                was_cut = !power;
+                turn_on();
+                int64_t size = 0;
+                failed = file_get_state(game_path, &size) == FILE_FOUND && size > 0
+                    && file_get_state(with_end(".tmp"), &size) == FILE_FOUND && size > 0;
+                if (failed) {
+                    two_names++;
+                    reads = 0;
+                    fail_read = read;
+                    bool saved = save_safely(game_path, 3, save_size);
+                    failed = reads > read;
+                    turn_on();
+                    if (exfat && folder_is_damaged()) {
+                        // The save must not count as missing, or an empty one would be made.
+                        CHECK(!saved && safe_file_check(game_path, NULL, NULL) != FILE_MISSING);
+                        damaged_folders++;
+                        restore_card();
+                        turn_on();
+                        continue;
+                    }
+                    CHECK(safe_file_check(game_path, NULL, NULL) == FILE_FOUND);
+                    fill_free_clusters();
+                    int number = read_number(game_path, save_size);
+                    CHECK(saved ? number == 3 : number >= 1 && number <= 3);
+                    CHECK(save_safely(game_path, 4, save_size) && read_number(game_path, save_size) == 4);
+                    faults_tried++;
+                }
+                restore_card();
+                turn_on();
+            }
+        }
+    }
+    CHECK(two_names > 0);
+}
+
+/** Power goes off while a save for another game is made. The save that is there already can still be used. */
+static void test_new_save_cut (BYTE format) {
+    const char *other = "sd:/games/Another Game with a Long Name (USA).sav";
+    int damaged = 0;
+    for (int fillers = 0; fillers < 12; fillers++) {
+        prepare(format, 0, fillers);
+        write_contents(game_path, 1, save_size);
+        remember_card();
+        for (int cut = 0;; cut++) {
+            snprintf(situation, sizeof(situation), "%d fillers, a cut at write %d of a new save", fillers, cut);
+            writes = 0;
+            writes_until_cut = cut;
+            save_safely(other, 2, save_size);
+            if (power) {
+                break;
+            }
+            turn_on();
+            int64_t size;
+            damaged += safe_file_check(game_path, NULL, NULL) == FILE_ERROR;
+            CHECK(safe_file_check_in_place(game_path, &size, save_size) == FILE_FOUND && size == (int64_t)save_size);
+            CHECK(emulator_save_grow(game_path, save_size) && read_number(game_path, save_size) == 1);
+            // It can't grow while the leftover is unknown.
+            CHECK(safe_file_check(game_path, NULL, NULL) != FILE_ERROR
+                || (safe_file_check_in_place(game_path, &size, save_size + 1) == FILE_ERROR && !emulator_save_grow(game_path, 2 * save_size)));
+            CHECK(read_number(game_path, save_size) == 1);
+            restore_card();
+            turn_on();
+            faults_tried++;
+        }
+        restore_card();
+        turn_on();
+    }
+    // Without half an entry, this proves nothing.
+    CHECK((damaged > 0) == (format == FM_EXFAT));
+}
+
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
@@ -551,13 +649,15 @@ int main (void) {
         }
         if (stride == 1) {
             test_outage(format);
+            test_write_after_cut(format);
+            test_new_save_cut(format);
         }
         if (in_share()) {
             prepare(format, 9, 0);
             test_full_card();
         }
     }
-    printf("%d folders damaged by a cut without a save to replace\n", damaged_folders);
+    printf("%d folders damaged on exFAT\n", damaged_folders);
     printf("%d put-backs stopped halfway, and then once more\n", stopped);
     printf("%d faults\n", faults_tried);
     return 0;

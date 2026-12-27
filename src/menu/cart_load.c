@@ -495,7 +495,7 @@ bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t emu_typ
     }
     if (missing) {
         // Press F Ultra also looks in other places
-        snprintf(text, size, "If the game doesn't start, copy two files\nfrom the console to the SD card:\n/press-f/%s\n/press-f/%s", console_files[0], console_files[1]);
+        snprintf(text, size, "If the game doesn't start, copy the two\nChannel F system files to the SD card:\n/press-f/%s\n/press-f/%s", console_files[0], console_files[1]);
     }
     return false;
 }
