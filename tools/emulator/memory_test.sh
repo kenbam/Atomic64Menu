@@ -3,7 +3,7 @@
 # Needs a build with FLAGS=-DFEATURE_PERF_TRACE, a new folder for OUT_DIR, and a card for scripts/grid.txt, manual.txt and tour.txt.
 # RUN="farm emu" uses another program than run.sh to start the emulator.
 here=$(cd "$(dirname "$0")" && pwd)
-rom=$1 card=$2 out=$3 failed=0
+rom=$1 card=$2 out=$3 failed=
 
 if [ -z "$out" ] || [ -e "$out" ]; then
     echo "memory_test.sh ROM CARD_IMAGE OUT_DIR, where OUT_DIR is a new folder"
@@ -23,22 +23,26 @@ free_memory() {
     } END { printf "%d KB free in one piece, %d KB in all", least_piece / 1024, least / 1024 }'
 }
 
-# check NAME SCRIPT PROOF COUNT [NAME=VALUE...]: PROOF has to be there in at least COUNT different lines
+# check NAME SCRIPT NAME=VALUE PROOF COUNT [PROOF COUNT...]: each PROOF has to be there in at least COUNT different lines. NAME=VALUE can be empty.
 check() {
-    local name=$1 script=$2 proof=$3 count=$4 log="$out/$1/stdout.txt"; shift 4
-    ${RUN:-"$here/run.sh"} "$rom" "$card" "$here/scripts/$script" "$out/$name" RIG_4MB=1 "$@" > "$out/$name.log" 2>&1
-    local total found faults
+    local name=$1 script=$2 setting=$3 log="$out/$1/stdout.txt" code=0 total found problem fault; shift 3
+    ${RUN:-"$here/run.sh"} "$rom" "$card" "$here/scripts/$script" "$out/$name" RIG_4MB=1 ${setting:+"$setting"} > "$out/$name.log" 2>&1 || code=$?
     total=$(grep -aom1 " total=[0-9]*" "$log" 2>/dev/null | cut -d= -f2)
     if [ -z "$total" ] || [ "$total" -gt 4194304 ]; then
-        echo "FAILED $name: no run with 4 MB, see $out/$name.log"
-        failed=1
-        return
+        problem=", no run with 4 MB"
+    else
+        [ "$code" -eq 0 ] || problem=", the run ended with exit $code"
+        while [ $# -gt 1 ]; do
+            found=$(grep -aoE "$1" "$log" | sort -u | wc -l)
+            [ "$found" -ge "$2" ] || problem="$problem, $found of $2 with \"$1\""
+            shift 2
+        done
+        fault=$(grep -am1 -oE "NO MEMORY.*|PAK change [0-9] gave [1-9]|ERROR .*" "$log" | tr -d '\r')
+        [ -z "$fault" ] || problem="$problem, the log has \"$fault\""
     fi
-    found=$(grep -aoE "$proof" "$log" | sort -u | wc -l)
-    faults=$(grep -acE "NO MEMORY|PAK change [0-9] gave [1-9]|ERROR " "$log")
-    if [ "$found" -lt "$count" ] || [ "$faults" -gt 0 ]; then
-        echo "FAILED $name: $found of $count found, $faults times without memory"
-        failed=1
+    if [ -n "$problem" ]; then
+        echo "FAILED $name: ${problem#, }, see $out/$name.log"
+        failed="$failed $name"
     else
         echo "ok $name: at least $(free_memory "$log")"
     fi
@@ -48,8 +52,12 @@ mkdir -p "$out/pak"
 python3 "$here/make_pak.py" "$out/pak/a.pak" "MARIO KART 64:60" "HEXEN:20" "TUROK:7"
 python3 "$here/make_pak.py" "$out/pak/b.pak" --banks 4 "QUAKE:150" "GAUNTLET:9"
 
-check grid grid.txt "GRID cover of .*" 60
-check manual manual.txt "MANUAL sheet [0-9]+" 5
-check tour tour.txt "(MANUAL sheet [0-9]+|DISCOVER cover of .*)" 20
-check pak pak.txt "PAK change [0-9] gave 0" 3 RIG_CONTROLLERS=2
-exit $failed
+check grid grid.txt "" "GRID cover of .*" 60
+check manual manual.txt "" "MANUAL sheet [0-9]+" 5
+check tour tour.txt "" "DISCOVER cover of .*" 16 "MANUAL sheet [0-9]+" 4
+check pak pak.txt RIG_CONTROLLERS=2 "PAK change [0-9] gave 0" 3
+if [ -n "$failed" ]; then
+    echo "MEMORY TEST FAILED:$failed"
+    exit 1
+fi
+echo "MEMORY TEST PASSED, all 4 parts"

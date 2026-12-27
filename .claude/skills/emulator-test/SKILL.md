@@ -113,11 +113,13 @@ right and the box art. `largest` in the `HEAP` lines is what one `malloc` gets:
     grep HEAP ~/n64/out/pages/stdout.txt
 
 `memory_test.sh` goes through a grid of covers, turns the pages of a manual, visits all tabs, the page of a game and its
-manual in one run, and deletes, erases and restores Controller Paks. It fails when a cover, a page or a change is missing, or after an error. Run it before each release and after raising `MEMORY_LIMIT`.
-To compare two versions, use the KB in all that it prints. The largest piece depends on where the last things were allocated, and
+manual in one run, and deletes, erases and restores Controller Paks. It fails when a cover, a page or a change is missing, or after an error.
+It takes some minutes for each of the four parts, and only the last line, `MEMORY TEST PASSED`, says that it passed. Run it before each release and after raising `MEMORY_LIMIT`.
+To compare two versions, use the KB in all of `manual` and `tour`. Those of `grid` differ by 20 KB between runs, as covers come and go. The largest piece depends on where the last things were allocated, and
 `largest` in the log also on whether malloc has made the heap larger just before.
 It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`. The card has all games in the second folder of the list, with their covers,
-and the last game there has a manual in the new format:
+and two games have a manual in the new format, a file in `menu/manuals`: the last game there, and the one that was played last,
+which Discover shows first:
 
     tools/emulator/memory_test.sh ROM CARD_IMAGE ~/n64/out/memory
 
