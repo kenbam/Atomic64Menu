@@ -255,6 +255,37 @@ static void test_faults (void) {
     printf("%d writes, %d reads, %d polls\n", all_writes, all_reads, all_polls);
 }
 
+/** Nothing on the card changed. Whatever can't be read, for a moment or for good, no game is gone and the list stays as it is. */
+static void test_unreadable (void) {
+    uint32_t old = checksum_of("/menu/library.idx");
+    turn_on();
+    CHECK(run(IS_NEVER) && missing_count == 0 && writes == 0);
+    int all_reads = reads, count = library_index_count(), failures = 0;
+    turn_off();
+    enum { ONCE, STAYS, OUTAGE, KINDS };
+    for (int kind = ONCE; kind < KINDS; kind++) {
+        for (int at = 0; at < all_reads; at++) {
+            snprintf(situation, sizeof(situation), "unreadable %d at %d of %d", kind, at, all_reads);
+            turn_on();
+            *(kind == OUTAGE ? &outage_end : &fail_read) = at;
+            outage_start = kind == OUTAGE ? 0 : -1;
+            fail_stays = kind == STAYS;
+            commands = 0;
+            library_index_load("sd:/");
+            library_check_init("sd:/");
+            for (int i = 0; i < 100000 && !library_check_poll(false); i++);
+            CHECK(missing_count == 0 && writes == 0);
+            CHECK(library_index_count() == count || library_index_count() == 0);
+            failures += failed_count > 0;
+            turn_off();
+            turn_on();
+            CHECK(checksum_of("/menu/library.idx") == old);
+        }
+    }
+    printf("%d reads, a folder failed %d times\n", all_reads, failures);
+    CHECK(failures > 0);
+}
+
 /** The new file is not what was written, or the card gets full. Then the old list stays, and the next start makes the new one. */
 static void test_bad_file (void) {
     remember_card();
@@ -424,13 +455,14 @@ int main (int argc, char **argv) {
     CHECK(argc >= 5);
     contents = malloc(CARD_SECTORS * SECTOR);
     bool fragmented = false, faults = false, memory = false, bad_file = false;
-    bool again = false;
+    bool again = false, unreadable = false;
     const char *damaged = NULL;
     for (int i = 5; i < argc; i++) {
         fragmented |= strcmp(argv[i], "fragmented") == 0;
         faults |= strcmp(argv[i], "faults") == 0;
         memory |= strcmp(argv[i], "memory") == 0;
         again |= strcmp(argv[i], "again") == 0;
+        unreadable |= strcmp(argv[i], "unreadable") == 0;
         bad_file |= strcmp(argv[i], "badfile") == 0;
         shows_discover |= strcmp(argv[i], "discover") == 0;
         clock_step = strcmp(argv[i], "slowly") == 0 ? 2000 : clock_step;
@@ -445,6 +477,9 @@ int main (int argc, char **argv) {
     }
     if (faults) {
         test_faults();
+    }
+    if (unreadable) {
+        test_unreadable();
     }
     if (bad_file) {
         test_bad_file();

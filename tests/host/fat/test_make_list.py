@@ -257,6 +257,13 @@ with tempfile.TemporaryDirectory() as TEXTS:
         'best': games['USA/Zelda.z64']['best'], 'similar': games['USA/Zelda.z64']['similar']}
     print('ok, changed files')
 
+    # An error of the card at each read, also in the middle of a folder and at the start.
+    files = {f'USA/Game number {i}.z64': rom(CODES[i * 7], i) for i in range(60)} | {'EU/Other.z64': rom(b'NKTP', 99)}
+    first = make({**files, **GAMES}, cluster=512, result=False)
+    for card in ('fat', 'exfat'):
+        make({**files, **GAMES, 'menu/library.idx': first}, 'unreadable', card=card, cluster=512)
+    print('ok, nothing is lost when the card can not be read')
+
     # What is in a damaged folder is not gone.
     files = {f'USA/Game number {i}.z64': rom(CODES[i * 7], i) for i in range(60)} | {'EU/Other.z64': rom(b'NKTP', 99)}
     first = make({**files, **GAMES}, cluster=512, result=False)

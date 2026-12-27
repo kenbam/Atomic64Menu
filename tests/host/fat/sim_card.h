@@ -28,6 +28,8 @@ static int changed_count;
 static int writes, reads;
 static int writes_until_cut = -1;   // then nothing works any more
 static int fail_write = -1, fail_read = -1;
+static bool fail_stays;             // Each later read of that sector fails, too
+static LBA_t failed_sector;
 static int bad_write = -1;          // The card says that it worked. Only of what is in files, not folders.
 static bool bad_write_is_lost;      // or some bytes are wrong
 static int commands, outage_start = -1, outage_end;     // in between everything fails
@@ -53,7 +55,10 @@ static bool in_outage (void) {
 }
 
 DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
-    if (!power || in_outage() || reads++ == fail_read) {
+    if (reads++ == fail_read) {
+        failed_sector = sector;
+    }
+    if (!power || in_outage() || reads - 1 == fail_read || (fail_stays && failed_sector >= sector && failed_sector < sector + count)) {
         return RES_ERROR;
     }
     CHECK(sector + count <= (LBA_t)card_sectors);
@@ -106,6 +111,8 @@ static void turn_on (void) {
     power = true;
     writes = reads = 0;
     writes_until_cut = fail_write = fail_read = outage_start = bad_write = -1;
+    fail_stays = false;
+    failed_sector = -1;
     CHECK(f_mount(&fs, "", 1) == FR_OK);
 }
 
