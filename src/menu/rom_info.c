@@ -1088,16 +1088,15 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
     }
 
     bool found = false;
-    dir_t info;
-    int result = dir_findfirst(path_get(dir_path), &info);
-    // Always read the directory to the end: stopping early leaks it.
-    while (result == 0) {
-        bool is_dir = (info.d_type == DT_DIR);
-        if (!found && (is_dir ? rom_identity_should_scan_dir(info.d_name) : file_has_extensions(info.d_name, rom_extensions))) {
-            path_t *entry_path = path_clone_push(dir_path, info.d_name);
-            if (is_dir) {
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path_get(dir_path));
+    for (; !found && result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        char *file = (char *)directory.name;
+        if (directory.is_directory ? rom_identity_should_scan_dir(file) : file_has_extensions(file, rom_extensions)) {
+            path_t *entry_path = path_clone_push(dir_path, file);
+            if (directory.is_directory) {
                 found = rom_identity_scan_dir(entry_path, target_game_id, name, out, out_len, depth + 1);
-            } else if (!name || strcasecmp(info.d_name, name) == 0) {
+            } else if (!name || strcasecmp(file, name) == 0) {
                 char game_id[ROM_STABLE_ID_LENGTH];
                 if (!rom_info_read_stable_id(path_get(entry_path), game_id, sizeof(game_id))) {
                     // A file too short to be a ROM is not a read error.
@@ -1111,9 +1110,9 @@ static bool rom_identity_scan_dir(path_t *dir_path, const char *target_game_id, 
             path_free(entry_path);
         }
         sound_poll_if_low();
-        result = dir_findnext(path_get(dir_path), &info);
     }
-    if (result != -1) {
+    directory_close(&directory);
+    if (result == DIRECTORY_ERROR || result == DIRECTORY_MISSING) {
         rom_identity_scan_failed = true;
     }
 

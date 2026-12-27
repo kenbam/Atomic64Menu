@@ -318,19 +318,18 @@ path_t *cart_load_find_64dd_ipl (const char *storage_prefix, disk_region_t regio
     // The file can have any name, so look inside. The newest version wins.
     int best_version = 0;
     char best_name[256];
-    dir_t info;
-    int result = dir_findfirst(path_get(path), &info);
-    while (result == 0) {
-        if (info.d_type != DT_DIR && info.d_name[0] != '.' && file_has_extensions(info.d_name, extensions)) {
-            path_push(path, info.d_name);
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path_get(path));
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (!directory.is_directory && directory.name[0] != '.' && file_has_extensions((char *)directory.name, extensions)) {
+            path_push(path, (char *)directory.name);
             int version = read_ipl_version(path, ipl);
             path_pop(path);
             if (version > best_version) {
                 best_version = version;
-                snprintf(best_name, sizeof(best_name), "%s", info.d_name);
+                snprintf(best_name, sizeof(best_name), "%s", directory.name);
             }
         }
-        result = dir_findnext(path_get(path), &info);
     }
 
     if (best_version == 0) {

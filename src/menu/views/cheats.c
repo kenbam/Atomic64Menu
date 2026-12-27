@@ -388,15 +388,16 @@ static void deinit (void) {
 
 static void load_mods (menu_t *menu) {
     const char *chosen = menu->load.rom_info.settings.mod;
-    mod_count = rom_mod_list(menu->storage_prefix, menu->load.rom_info.check_code, &mods);
+    bool complete;
+    mod_count = rom_mod_list(menu->storage_prefix, menu->load.rom_info.check_code, &mods, &complete);
     chosen_mod = -1;
     for (int i = 0; i < mod_count; i++) {
         if (strcmp(mods[i], chosen) == 0) {
             chosen_mod = i;
         }
     }
-    // Forget a mod that is no longer on the card. Its folder can also be unreadable just now.
-    mod_changed = mod_count > 0 && chosen_mod < 0 && chosen[0];
+    // Forget a mod that is no longer on the card.
+    mod_changed = complete && mod_count > 0 && chosen_mod < 0 && chosen[0];
 }
 
 static void load_cheats (menu_t *menu) {

@@ -40,8 +40,7 @@ static name_block_t *paths = NULL;      // The first games are added between the
 static int count = 0;
 static int next_game = 0;
 
-static DIR directory;
-static bool is_open = false;
+static directory_t directory;
 static uint64_t folder_key;     // With the slash at the end
 static uint64_t failed_at = 0;
 
@@ -56,13 +55,6 @@ static uint64_t add_to_key (uint64_t key, const char *text, size_t length) {
 static size_t folder_length (const char *path) {
     const char *slash = strrchr(path, '/');
     return slash ? slash - path + 1 : 0;
-}
-
-static void close_folder (void) {
-    if (is_open) {
-        f_closedir(&directory);
-        is_open = false;
-    }
 }
 
 static game_state_t get_first_state (const char *path) {
@@ -99,7 +91,7 @@ int game_check_add (const char *path) {
         .folder_key = add_to_key(FNV1A_64_OFFSET_BASIS, path, folder_length(path)),
         .state = get_first_state(path),
     };
-    close_folder();     // Its name may have gone by already
+    directory_close(&directory);    // Its name may have gone by already
     return count++;
 }
 
@@ -112,6 +104,15 @@ static void finish_folder (game_state_t state) {
     }
 }
 
+/** After an error. */
+static void handle_error (void) {
+    if (directory.is_damaged || directory.has_bad_name) {
+        finish_folder(GAME_THERE);
+    } else {
+        failed_at = get_ticks_us();
+    }
+}
+
 static void open_folder (void) {
     game_t *game = &games[next_game];
     folder_key = game->folder_key;
@@ -119,36 +120,30 @@ static void open_folder (void) {
     size_t end = length > 1 ? length - 1 : length;      // The root keeps its slash
     char kept = game->path[end];
     game->path[end] = '\0';
-    FRESULT result = f_opendir(&directory, game->path);
+    directory_result_t result = directory_open(&directory, game->path);
     game->path[end] = kept;
 
-    is_open = result == FR_OK;
-    if (result == FR_NO_PATH || result == FR_NO_FILE) {
+    if (result == DIRECTORY_MISSING) {
         finish_folder(GAME_MISSING);
-    } else if (result == FR_INVALID_NAME) {
-        finish_folder(GAME_THERE);
-    } else if (!is_open) {
-        failed_at = get_ticks_us();
+    } else if (result == DIRECTORY_ERROR) {
+        handle_error();
     }
 }
 
 static void read_entry (void) {
-    static FILINFO info;
-    FRESULT result = f_readdir(&directory, &info);
-    if (result != FR_OK) {
-        close_folder();
-        failed_at = get_ticks_us();
+    directory_result_t result = directory_next(&directory);
+    if (result == DIRECTORY_ERROR) {
+        handle_error();
         return;
     }
-    if (info.fname[0] == '\0') {
-        close_folder();
+    if (result == DIRECTORY_COMPLETE) {
         finish_folder(GAME_MISSING);
         return;
     }
-    if (info.fattrib & AM_DIR) {
+    if (directory.is_directory) {
         return;
     }
-    uint64_t key = add_to_key(folder_key, info.fname, strlen(info.fname));
+    uint64_t key = add_to_key(folder_key, directory.name, strlen(directory.name));
     for (int i = next_game; i < count; i++) {
         if (games[i].key == key) {
             games[i].state = GAME_THERE;
@@ -164,7 +159,7 @@ bool game_check_poll (void) {
     }
     failed_at = 0;
     while (failed_at == 0 && get_ticks_us() - start < SLICE_US) {
-        if (is_open) {
+        if (directory.state) {
             read_entry();
             continue;
         }
@@ -184,7 +179,7 @@ bool game_check_is_missing (int number) {
 }
 
 void game_check_forget (void) {
-    close_folder();
+    directory_close(&directory);
     next_game = 0;
     for (int i = 0; i < count; i++) {
         games[i].state = get_first_state(games[i].path);

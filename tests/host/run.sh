@@ -57,8 +57,17 @@ run_needs() {
     [ -z "$missing" ] || { echo "Add to needs in tests/host/run.sh:" $missing; exit 1; }
 }
 
+# Fails if something goes past the functions in src/utils/fs.h.
+check_calls() {
+    local calls
+    calls=$(grep -rnE '(^|[^A-Za-z0-9_.>])(dir_find(first|next)|dir_walk|stat|remove|unlink|rename|f_(opendir|readdir|closedir|findfirst|findnext)) ?\(' \
+        src --include='*.[ch]' --exclude-dir=libs | grep -vE '^src/utils/(fs\.[ch]|fat_errors\.c):|^[^:]*:[0-9]+: *(\*|//|/\*)' || true)
+    [ -z "$calls" ] || { echo "Use the functions in src/utils/fs.h, see Damaged folders in .claude/agents/review-stability.md:"; echo "$calls"; exit 1; }
+}
+
 run_mock() {
     local test name
+    check_calls
     for test in tests/host/test_*.c; do
         name=$(basename "$test" .c)
         gcc $checks -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" -lm
@@ -83,6 +92,10 @@ run_fatfs() {
     compile_with_format test_new_folder
     "$out/test_new_folder"
     echo "ok test_new_folder"
+    compile_with_format test_damaged_folder src/utils/fat_errors.c \
+        "-Wl$(printf -- ',--wrap=f_%s' open close read write lseek stat unlink mkdir rename utime)"
+    ASAN_OPTIONS=detect_leaks=0 "$out/test_damaged_folder"
+    echo "ok test_damaged_folder"
     compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
     "$out/test_async_file"
     echo "ok test_async_file"

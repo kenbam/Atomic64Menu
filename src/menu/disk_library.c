@@ -9,7 +9,6 @@
 #include <string.h>
 #include <strings.h>
 
-#include <fatfs/ff.h>
 #include <libdragon.h>
 
 #include "disk_library.h"
@@ -44,8 +43,7 @@ typedef struct {
     char **folders;                 // Still to visit
     int count;
     int capacity;
-    bool open;
-    DIR directory;
+    directory_t directory;
     char *folder;                   // The open one
 } walk_t;
 
@@ -101,10 +99,7 @@ static char *join (const char *folder, const char *name) {
 }
 
 static void walk_close_folder (void) {
-    if (walk.open) {
-        f_closedir(&walk.directory);
-        walk.open = false;
-    }
+    directory_close(&walk.directory);
     free(walk.folder);
     walk.folder = NULL;
 }
@@ -143,11 +138,16 @@ static int folder_depth (const char *folder) {
     return depth;
 }
 
-static bool is_searched_folder (const char *folder, const FILINFO *info) {
-    if (info->fname[0] == '.' || (info->fattrib & (AM_HID | AM_SYS)) || folder_depth(folder) > MAX_DEPTH) {
+static bool is_searched_folder (void) {
+    const char *name = walk.directory.name;
+    if (name[0] == '.' || walk.directory.is_hidden || folder_depth(walk.folder) > MAX_DEPTH) {
         return false;
     }
-    return strcasecmp(info->fname, "ED64") != 0 && strcasecmp(info->fname, "ED64P") != 0 && strcasecmp(info->fname, SAVES_FOLDER) != 0;
+    // The menu's own folder is large and has no games.
+    if (strcmp(strip_fs_prefix(walk.folder), "/") == 0 && strcasecmp(name, "menu") == 0) {
+        return false;
+    }
+    return strcasecmp(name, "ED64") != 0 && strcasecmp(name, "ED64P") != 0 && strcasecmp(name, SAVES_FOLDER) != 0;
 }
 
 /** Likely folders come first, a card can have thousands of files for other consoles. */
@@ -169,39 +169,35 @@ static char *take_next_folder (void) {
 /**
  * Continue the walk by one file or folder.
  *
- * @param info Receives the file.
- * @return true for a file, false if there was nothing of interest or the walk ended.
+ * @return true for a file in walk.directory, false if there was nothing of interest or the walk ended.
  */
-static bool walk_step (FILINFO *info) {
-    if (!walk.open) {
+static bool walk_step (void) {
+    if (!walk.directory.state) {
         if (walk.count == 0) {
             walk.running = false;
             return false;
         }
         walk.folder = take_next_folder();
-        if (f_opendir(&walk.directory, strip_fs_prefix(walk.folder)) != FR_OK) {
-            read_failed = true;
+        if (directory_open(&walk.directory, walk.folder) != DIRECTORY_MORE) {
+            read_failed |= !walk.directory.is_damaged;
             walk_close_folder();
             return false;
         }
-        walk.open = true;
     }
 
-    FRESULT result = f_readdir(&walk.directory, info);
-    if (result != FR_OK || info->fname[0] == '\0') {
-        read_failed |= result != FR_OK;
+    directory_result_t result = directory_next(&walk.directory);
+    if (result != DIRECTORY_MORE) {
+        read_failed |= result != DIRECTORY_COMPLETE && !walk.directory.is_damaged;     // Reading it again doesn't help
         walk_close_folder();
         return false;
     }
-    if (info->fattrib & AM_DIR) {
-        // The menu's own folder is large and has no games.
-        bool is_menu = strcmp(strip_fs_prefix(walk.folder), "/") == 0 && strcasecmp(info->fname, "menu") == 0;
-        if (!is_menu && is_searched_folder(walk.folder, info)) {
-            walk_push(join(walk.folder, info->fname));
+    if (walk.directory.is_directory) {
+        if (is_searched_folder()) {
+            walk_push(join(walk.folder, walk.directory.name));
         }
         return false;
     }
-    return info->fname[0] != '.';   // Leftovers of macOS have the names of real files
+    return walk.directory.name[0] != '.';   // Leftovers of macOS have the names of real files
 }
 
 static void walk_start (const char *storage_prefix) {
@@ -210,14 +206,14 @@ static void walk_start (const char *storage_prefix) {
     walk_push(strdup(storage_prefix));
 }
 
-static bool is_disk (char *name) {
+static bool is_disk (const char *name) {
     static const char *extensions[] = { "ndd", NULL };
-    return file_has_extensions(name, extensions);
+    return file_has_extensions((char *)name, extensions);
 }
 
-static bool is_rom (char *name) {
+static bool is_rom (const char *name) {
     static const char *extensions[] = { "z64", "n64", "v64", "rom", NULL };
-    return file_has_extensions(name, extensions);
+    return file_has_extensions((char *)name, extensions);
 }
 
 /** Read a bit of the next disk. */
@@ -265,7 +261,6 @@ void disk_library_retry_after_error (void) {
 
 bool disk_library_poll (const char *storage_prefix, int budget_us) {
     uint64_t start = get_ticks_us();
-    FILINFO info;
 
     if (search == SEARCH_NONE) {
         walk_start(storage_prefix);
@@ -276,11 +271,12 @@ bool disk_library_poll (const char *storage_prefix, int budget_us) {
             read_disk();
         } else if (games.next < games.count) {
             read_game(&games.items[games.next++]);
-        } else if (walk_step(&info)) {
-            if (is_disk(info.fname)) {
-                list_add(&disks, join(walk.folder, info.fname), info.fsize);
-            } else if (is_rom(info.fname) && disk_match_name_is_likely(info.fname)) {
-                list_add(&games, join(walk.folder, info.fname), info.fsize);
+        } else if (walk_step()) {
+            const char *name = walk.directory.name;
+            if (is_disk(name)) {
+                list_add(&disks, join(walk.folder, name), walk.directory.size);
+            } else if (is_rom(name) && disk_match_name_is_likely(name)) {
+                list_add(&games, join(walk.folder, name), walk.directory.size);
             }
         } else if (!walk.running) {
             walk_stop();
@@ -294,7 +290,7 @@ bool disk_library_likely_folders_done (void) {
     if (search == SEARCH_DONE) {
         return true;
     }
-    if (search == SEARCH_NONE || disks.next < disks.count || (walk.open && disk_match_folder_priority(walk.folder) > 0)) {
+    if (search == SEARCH_NONE || disks.next < disks.count || (walk.directory.state && disk_match_folder_priority(walk.folder) > 0)) {
         return false;
     }
     for (int i = 0; i < walk.count; i++) {
@@ -315,12 +311,11 @@ bool disk_library_poll_all_roms (const char *storage_prefix, const disk_info_t *
     }
 
     uint64_t start = get_ticks_us();
-    FILINFO info;
     while (walk.running && get_ticks_us() - start < (uint64_t)budget_us) {
-        if (!walk_step(&info) || !is_rom(info.fname) || disk_match_name_is_likely(info.fname)) {
+        if (!walk_step() || !is_rom(walk.directory.name) || disk_match_name_is_likely(walk.directory.name)) {
             continue;
         }
-        library_file_t file = { .path = join(walk.folder, info.fname), .size = info.fsize };
+        library_file_t file = { .path = join(walk.folder, walk.directory.name), .size = walk.directory.size };
         if (file.path) {
             read_game(&file);
         }
