@@ -70,8 +70,8 @@ static save_copy_err_t write_copy (const uint8_t *data, size_t size, const char 
     }
     fwrite(data, 1, size, f);
     bool ok = safe_file_commit(f, to);
-    uint8_t *written = read_file(to, size);
-    ok = written && memcmp(written, data, size) == 0 && ok;
+    uint8_t *written = ok ? read_file(to, size) : NULL;
+    ok = written && memcmp(written, data, size) == 0;
     free(written);
     if (!ok) {
         // There was none before, or an unused one, so this is only the broken copy.
