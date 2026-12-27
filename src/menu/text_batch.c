@@ -8,25 +8,12 @@
 
 #include "fonts.h"
 #include "text_batch.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "text_commands.h"
 
 #define LINES_MAX       (40)            // Fewer than LINE_LAYOUTS, so that all of them are still valid
 #define KEYS_MAX        (TEXT_RUNS_MAX)
-#define SETUPS_MAX      (64)
-#define SETUP_RESERVE   (96 * 1024)     // Far more than a block for a texture needs
-#define OFF_SCREEN      (1000)
-#define NO_COMMAND      (0xC0000000)
-#define TEXTURE_RECTANGLE   (0xE4000000)
-#define ONE_TO_ONE      (0x04000400)    // A texel for each pixel
 
 _Static_assert(LINES_MAX < LINE_LAYOUTS, "Lines would be replaced before they are drawn");
-
-typedef struct {
-    uint32_t w[4];
-} rectangle_t;
-
-_Static_assert(sizeof(rectangle_t) == TEXT_BATCH_CHAR_BYTES, "One command for each character");
 
 static struct {
     const line_layout_t *line;
@@ -45,14 +32,6 @@ static struct {
     rspq_block_t *setup;
 } keys[KEYS_MAX];
 static int key_count = 0;
-
-/** Loading a texture and setting a color, for each key that was ever drawn. */
-static struct {
-    uint16_t key;
-    rspq_block_t *block;
-} setups[SETUPS_MAX];
-static int setup_count = 0;
-static int setup_colors = 0;
 
 static uint16_t get_key (const line_group_t *group, int style) {
     return (group->atlas << 8) | (group->is_note ? STL_GRAY : style);
@@ -152,96 +131,41 @@ void text_batch_draw (void) {
     forget_lines();
 }
 
-static void put_rectangle (rectangle_t *out, const font_glyph_t *glyph, int x, int y) {
-    int x1 = x + glyph->x1, y1 = y + glyph->y1;
-    x += glyph->x0;
-    y += glyph->y0;
-    // The RDP has no negative coordinates.
-    int x0 = MAX(x, 0), y0 = MAX(y, 0);
-    if (x0 >= x1 || y0 >= y1 || x1 > 1023 || y1 > 1023) {
-        out->w[0] = out->w[2] = NO_COMMAND;
-        out->w[1] = out->w[3] = 0;
-        return;
-    }
-    out->w[0] = TEXTURE_RECTANGLE | (x1 << 14) | (y1 << 2);
-    out->w[1] = (glyph->tile << 24) | (x0 << 14) | (y0 << 2);
-    out->w[2] = ((glyph->s + x0 - x) << 21) | ((glyph->t + y0 - y) << 5);
-    out->w[3] = ONE_TO_ONE;
-}
-
-static void free_block (void *block) {
-    rspq_block_free(block);
-}
-
-void text_batch_start_frame (void) {
-    if (setup_colors != fonts_get_colors_version() || setup_count > SETUPS_MAX - 16) {
-        while (setup_count > 0) {
-            rdpq_call_deferred(free_block, setups[--setup_count].block);
-        }
-        setup_colors = fonts_get_colors_version();
-    }
-}
-
 /** Get what is needed before the characters of each key. Returns false without memory. */
 static bool find_setups (void) {
     for (int i = 0; i < key_count; i++) {
-        int found = 0;
-        while (found < setup_count && setups[found].key != keys[i].key) {
-            found++;
+        keys[i].setup = text_commands_get_setup(FNT_DEFAULT, keys[i].key >> 8, keys[i].key & 0xFF, keys[i].glyph);
+        if (!keys[i].setup) {
+            return false;
         }
-        if (found == setup_count) {
-            if (setup_count == SETUPS_MAX || !memory_is_free(SETUP_RESERVE)) {
-                return false;
-            }
-            // libdragon only does this together with a character, so draw one that is not visible.
-            struct {
-                rdpq_paragraph_t paragraph;
-                rdpq_paragraph_char_t room[2];
-            } one = { .paragraph.nchars = 1 };
-            one.paragraph.chars[0] = make_char(keys[i].key, OFF_SCREEN, OFF_SCREEN, keys[i].glyph);
-            one.paragraph.chars[1] = (rdpq_paragraph_char_t) { 0 };
-            rspq_block_begin();
-            rdpq_paragraph_render(&one.paragraph, 0, 0);
-            setups[setup_count].key = keys[i].key;
-            setups[setup_count++].block = rspq_block_end();
-        }
-        keys[i].setup = setups[found].block;
     }
     return true;
 }
 
-/** All of it gets written, so the CPU doesn't have to read it first. */
-static inline void claim_cache_line (rectangle_t *rectangle) {
-    _Static_assert(sizeof(rectangle_t) == 16, "This is the size of a line");
-    const int create_dirty_exclusive = 0x0D;
-    asm volatile ("cache %0, (%1)" : : "i" (create_dirty_exclusive), "r" (rectangle) : "memory");
-}
-
 int text_batch_put (void *buffer, text_run_t *runs) {
-    const font_glyph_t *glyphs = fonts_get_glyphs();
+    const font_glyph_t *glyphs = fonts_get_glyphs(FNT_DEFAULT);
     if (!glyphs || !find_setups()) {
         return 0;
     }
     sort_keys();
-    rectangle_t *rectangles = buffer;
+    text_command_t *rectangles = buffer;
     for (int i = 0; i < line_count; i++) {
         const line_layout_t *line = lines[i].line;
         const line_char_t *c = line->chars;
         for (int g = 0; g < line->group_count; g++) {
             typeof(keys[0]) *key = &keys[find_key(get_key(&line->groups[g], lines[i].style))];
-            rectangle_t *out = &rectangles[key->next];
+            text_command_t *out = &rectangles[key->next];
             key->next += line->groups[g].count;
             for (int j = 0; j < line->groups[g].count; j++, c++, out++) {
-                claim_cache_line(out);
-                put_rectangle(out, &glyphs[c->glyph], lines[i].x + c->x, lines[i].y);
+                text_commands_put(out, &glyphs[c->glyph], lines[i].x + c->x, lines[i].y);
             }
         }
     }
-    data_cache_hit_writeback(buffer, char_count * sizeof(rectangle_t));
+    data_cache_hit_writeback(buffer, char_count * sizeof(text_command_t));
 
     int count = key_count;
     for (int i = 0; i < count; i++) {
-        runs[i] = (text_run_t) { .setup = keys[i].setup, .commands = &rectangles[keys[i].first], .size = keys[i].count * sizeof(rectangle_t) };
+        runs[i] = (text_run_t) { .setup = keys[i].setup, .commands = &rectangles[keys[i].first], .size = keys[i].count * sizeof(text_command_t) };
     }
     forget_lines();
     return count;

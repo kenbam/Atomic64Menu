@@ -156,7 +156,11 @@ static void draw_pane (area_t a, int scale) {
             int s = x / CHUNK_WIDTH * CHUNK_WIDTH;
             next = MIN(a.x1, s + CHUNK_WIDTH);
             rdpq_load_tile(TILE0, s, t, s + CHUNK_WIDTH, t + CHUNK_LINES);
-            rdpq_texture_rectangle_scaled(TILE0, x, y, next, below, x, (float)y / scale, next, (float)below / scale);
+            if (below - y == 1) {
+                rdpq_texture_rectangle(TILE0, x, y, next, below, x, y / scale);     // Half a line is outside of the tile
+            } else {
+                rdpq_texture_rectangle_scaled(TILE0, x, y, next, below, x, (float)y / scale, next, (float)below / scale);
+            }
         }
     }
 }

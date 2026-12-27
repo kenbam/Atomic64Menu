@@ -30,6 +30,7 @@ static int colors_version = 0;
 static float default_ascent, default_height;    // Of one line, without the space to the next
 
 static rdpq_font_t *look_fonts[FONTS_LOOK_MAX];
+static const font_glyph_t *look_glyphs[FONTS_LOOK_MAX];
 static int look_font_count = 0;
 static float look_ascent, look_height;
 static int look_line_height;
@@ -295,12 +296,12 @@ static font_file_result_t load_default_font (const char *custom_font_path) {
     return result;
 }
 
-const font_glyph_t *fonts_get_glyphs (void) {
-    return default_glyphs;
+const font_glyph_t *fonts_get_glyphs (int font) {
+    return font == FNT_DEFAULT ? default_glyphs : look_glyphs[font - FNT_LOOK];
 }
 
-bool fonts_loads_each_glyph (int atlas) {
-    return !default_glyphs || ((const font_start_t *)default_font)->atlases[atlas].sprite->hslices == 0;
+bool fonts_loads_each_glyph (int font, int atlas) {
+    return !fonts_get_glyphs(font) || ((const font_start_t *)rdpq_text_get_font(font))->atlases[atlas].sprite->hslices == 0;
 }
 
 int fonts_get_colors_version (void) {
@@ -344,6 +345,7 @@ static void free_look_fonts (void) {
         rdpq_font_free(look_fonts[i]);
     }
     look_font_count = 0;
+    colors_version++;       // Nothing that was recorded with them may be used again
 }
 
 bool fonts_use (const char *const *files, int count, const color_t *colors, int color_count) {
@@ -369,6 +371,7 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
             rdpq_font_style(look_fonts[i], style, &((rdpq_fontstyle_t){ .color = colors[style] }));
         }
         rdpq_text_register_font(FNT_LOOK + i, look_fonts[i]);
+        look_glyphs[i] = find_glyphs(look_fonts[i]);
         look_font_count = i + 1;
     }
     for (int style = 0; style < color_count; style++) {

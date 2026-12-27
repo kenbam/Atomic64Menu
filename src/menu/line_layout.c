@@ -73,7 +73,7 @@ static bool keep (line_layout_t *line, const rdpq_paragraph_t *paragraph) {
             }
             group = &line->groups[line->group_count++];
             *group = (line_group_t) { .atlas = c->atlas_id, .is_note = is_note };
-            line->needs_libdragon |= fonts_loads_each_glyph(c->atlas_id);
+            line->needs_libdragon |= fonts_loads_each_glyph(FNT_DEFAULT, c->atlas_id);
         }
         group->count++;
         line->chars[i] = (line_char_t) { .x = x + c->x, .glyph = c->glyph };

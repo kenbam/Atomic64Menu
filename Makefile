@@ -163,6 +163,7 @@ SRCS = \
 	menu/start_menu.c \
 	menu/start_tab.c \
 	menu/text_batch.c \
+	menu/text_commands.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
 	menu/pak_file_name.c \
