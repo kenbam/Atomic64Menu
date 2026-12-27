@@ -609,6 +609,10 @@ bool look_draws_whole_grid (void) {
     return look_active->draws_whole_grid;
 }
 
+bool look_has_grid_letter (void) {
+    return look_active->draws_whole_grid || look_active->has_grid_letter;
+}
+
 void look_draw_grid_position (int selected, int count, int page, int pages) {
     look_draw_position(selected, count);
     if (pages > 1 && !look_active->draws_whole_grid) {

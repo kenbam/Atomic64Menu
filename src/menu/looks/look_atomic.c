@@ -79,7 +79,7 @@ static struct {
 static int page = NOTHING;          // Of the last plain screen
 static int drawn;
 static bool has_page, has_tabs;
-static float look_time, bar_y;
+static float look_time, bar_y, knob_y;
 static spring_t lamp;
 
 /* The shell */
@@ -1013,6 +1013,7 @@ static void draw_scrollbar (const void *data, const area_t *clip) {
 }
 
 static void scrollbar (area_t bar, area_t knob) {
+    knob_y = (knob.y0 + knob.y1) / 2.0f;
     scrollbar_t it;
     memset(&it, 0, sizeof(it));
     it.bar = bar;
@@ -1050,7 +1051,8 @@ static void player (const look_player_t *p) {
 /** A drop of gel at the bar */
 static void letter (char c) {
     static const type_t type = LOOK_TYPE(HUGE, STL_DARK, .align = ALIGN_CENTER);
-    area_t area = look_area(338, fmaxf(60, fminf(362, bar_y - 28)), 56, 56);
+    bool is_grid = look_is_screen(LOOK_GRID);
+    area_t area = look_area(is_grid ? 540 : 338, fmaxf(60, fminf(362, (is_grid ? knob_y : bar_y) - 28)), 56, 56);
     add_part(&knob, area, 0, shade(shell.color, 0.36f), white);
     look_text(&type, STL_DARK, area.x0, area.y0 + 37, 56, (char[]) { c, '\0' });
 }
@@ -1075,7 +1077,7 @@ const look_t look_atomic = {
     .row_ground = { 14, 12, 16, 255 }, .is_ground_seen = true, .is_background_fast = true, .has_text_rows = true,
     .dialog_shade = 80, .dialog_selected_color = STL_DARK, .never_played = "Never played",
     .background = background, .panel = panel, .tab = tab, .row = row, .scrollbar = scrollbar, .selection = selection, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .close = free_baked,
+    .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .letter = letter, .grid_tile = grid_tile, .has_grid_letter = true, .close = free_baked,
 
     .tabs = { 32, 23, 540, 22 }, .tab_gap = 2, .actions_y = 432,
     .list = { 34, 58, 366, 360 }, .row_height = 24, .new_rows = 4, .row_indent = 15, .row_base = 6,

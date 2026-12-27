@@ -179,6 +179,7 @@ component_rect_t look_get_grid_place (int column, int row, int width, int height
 void look_draw_grid_tile (const look_grid_tile_t *tile, bool over);
 /** @brief Whether the look does all of it: the covers and the letter while scrolling fast */
 bool look_draws_whole_grid (void);
+bool look_has_grid_letter (void);
 void look_draw_grid_position (int selected, int count, int page, int pages);
 
 #endif /* LOOK_H__ */
