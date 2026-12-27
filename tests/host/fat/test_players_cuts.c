@@ -595,6 +595,83 @@ static bool change_while_writing (int polls, int fault, int step, bool from_star
     return happened;
 }
 
+static uint64_t get_seconds (int game) {
+    const playtime_entry_t *entry = playtime_get(&menu.playtime, games[game]);
+    return entry ? entry->total_seconds : 0;
+}
+
+/** The card fails while the menu starts after a game of either player. Then the second one goes on and plays. No time is lost. */
+static void test_time_after_errors (void) {
+    now_s = NOW;
+    memset(tracker, 0, sizeof(tracker));
+    reset = RESET_COLD;
+    turn_on_menu();
+    CHECK(players_add("Alice", "Tom"));
+    for (int i = 0; i < 2; i++) {
+        CHECK(player_choose(&menu, i) == NULL);
+        playtime_start_session(&menu.playtime, GAME, now_s);
+        tracker[3] = 100;
+        start_menu();
+    }
+    for (int way = 0; way < 4; way++) {
+        int player = way & 1;       // Who played
+        bool warm = way & 2;        // Without the question
+        turn_on();
+        reset = RESET_COLD;
+        start_menu();
+        uint64_t before[2];
+        for (int i = 0; i < 2; i++) {
+            CHECK(player_choose(&menu, i) == NULL);
+            before[i] = get_seconds(0);
+        }
+        CHECK(before[0] >= 100 && before[1] >= 100);
+        CHECK(player_choose(&menu, player) == NULL && players_set_asks(!warm));
+        playtime_start_session(&menu.playtime, GAME, now_s);
+        CHECK(players_select(1));
+        uint32_t old_tracker[4];
+        remember_card();
+        tracker[3] = 13;
+        memcpy(old_tracker, tracker, sizeof(tracker));
+        for (int length = 1; length <= 3; length += 2) {
+            for (int step = 0, more = 1; more; step++) {
+                snprintf(situation, sizeof(situation), "time, player %d, %s, %d errors from %d", player, warm ? "warm" : "cold", length, step);
+                turn_on();
+                reset = warm ? RESET_WARM : RESET_COLD;
+                commands = 0;
+                outage_start = step;
+                outage_end = step + length;
+                playtime_free(&menu.playtime);
+                player_start_init(&menu);
+                more = commands > step;
+                faults_tried++;
+                if (warm && !player_start_needs_question(&menu) && players_current() == 1) {
+                    CHECK(player_is_chosen());
+                } else {
+                    const char *problem = player_choose(&menu, 1);
+                    // Somebody tries again, or turns the console off and on.
+                    problem = problem ? player_choose(&menu, 1) : NULL;
+                    if (problem) {
+                        turn_on();
+                        start_menu();
+                        CHECK(player_choose(&menu, 1) == NULL);
+                    }
+                }
+                playtime_start_session(&menu.playtime, GAME, now_s);
+                CHECK(tracker[1] == 1);
+                tracker[3] = 3;
+                turn_on();
+                start_menu();
+                for (int i = 0; i < 4; i++) {
+                    CHECK(player_choose(&menu, i & 1) == NULL);
+                    CHECK(get_seconds(0) == before[i & 1] + ((i & 1) == player ? 13 : 0) + ((i & 1) ? 3 : 0));
+                }
+                restore_card();
+                memcpy(tracker, old_tracker, sizeof(tracker));
+            }
+        }
+    }
+}
+
 static void test_months (void) {
     now_s = NOW;
     memset(played, 0, sizeof(played));
@@ -804,6 +881,9 @@ int main (void) {
 
         prepare(cards[i].format, cards[i].cluster);
         test_same_name();
+
+        prepare(cards[i].format, cards[i].cluster);
+        test_time_after_errors();
     }
     printf("%d damaged folders\n", damaged_folders);
     printf("%d faults\n", faults_tried);
