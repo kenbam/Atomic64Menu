@@ -56,9 +56,9 @@ static bool pak_is_unchanged (void) {
 
 static int count_backups (void) {
     int count = 0;
-    dir_t dir;
-    for (int r = dir_findfirst("./menu/pak_backups", &dir); r == 0; r = dir_findnext("./menu/pak_backups", &dir)) {
-        count += strstr(dir.d_name, ".pak") != NULL;
+    directory_t dir;
+    for (directory_result_t r = directory_first(&dir, "./menu/pak_backups"); r == DIRECTORY_MORE; r = directory_next(&dir)) {
+        count += strstr(dir.name, ".pak") != NULL;
     }
     return count;
 }

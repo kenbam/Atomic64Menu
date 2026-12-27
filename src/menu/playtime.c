@@ -16,6 +16,7 @@
 #include "playtime_months.h"
 #include "save_retry.h"
 #include "sound.h"
+#include "time_text.h"
 #include "utils/fs.h"
 #include "utils/safe_file.h"
 
@@ -29,6 +30,7 @@ static char *playtime_path = NULL;
 static char *months_path = NULL;
 static save_retry_t months_retry;
 static bool months_are_due = false;
+static bool month_is_lost = false;
 static uint64_t busy_at_us;         // 0 until the menu runs with this list
 static uint64_t recent_max = LONGEST_GUESS;
 
@@ -198,6 +200,7 @@ void playtime_free (playtime_db_t *db) {
     free(db->entries);
     db->entries = NULL;
     db->count = 0;
+    db->added = (playtime_waiting_t) { 0 };
 }
 
 void playtime_remove (playtime_db_t *db, playtime_entry_t *entry) {
@@ -260,7 +263,8 @@ static bool playtime_add_session(playtime_db_t *db, const char *game, int64_t st
         waiting += !db->sessions[i].is_counted;
     }
     if (waiting >= NEW_SESSIONS_MAX) {
-        return true;    // The file with the months could not be written for a long time
+        month_is_lost = true;   // The file with the months could not be written for a long time
+        return true;
     }
     playtime_new_session_t *more = realloc(db->sessions, (db->session_count + 1) * sizeof(*more));
     if (!more) {
@@ -286,19 +290,32 @@ static playtime_new_session_t *playtime_get_open_session(playtime_db_t *db) {
     return NULL;
 }
 
-/** The open session gets its time. If the clock doesn't fit to that, nobody knows its month. */
-static void playtime_end_session(playtime_db_t *db, uint32_t rom_hash, uint32_t seconds, time_t now) {
+/** The open session gets its time. If the clock doesn't fit to that, nobody knows its month. Returns false if it is one of another game. */
+static bool playtime_end_session(playtime_db_t *db, uint32_t rom_hash, uint32_t seconds, time_t now) {
     playtime_new_session_t *session = playtime_get_open_session(db);
     if (!session) {
-        return;
+        return false;
     }
+    bool is_same = playtime_tracker_key_hash(NULL, NULL, session->game) == rom_hash;
     session->is_open = false;
-    session->seconds = playtime_tracker_key_hash(NULL, NULL, session->game) == rom_hash ? seconds : 0;
+    session->seconds = is_same ? seconds : 0;
     if ((int64_t)now + CLOCK_SLACK < session->started_at + session->seconds) {
         free(session->game);
         db->session_count--;
         memmove(session, session + 1, (&db->sessions[db->session_count] - session) * sizeof(*session));
     }
+    return is_same;
+}
+
+/** A session needs a time of its own, which also tells it apart. */
+static void playtime_add_session_at(playtime_db_t *db, const playtime_entry_t *entry, int64_t started_at, uint32_t seconds, bool is_open) {
+    for (int i = 0; i < (int)db->session_count; i++) {
+        if (started_at == db->sessions[i].started_at) {
+            started_at++;
+            i = -1;
+        }
+    }
+    playtime_add_session(db, entry->game_id[0] ? entry->game_id : entry->path, started_at, seconds, is_open);
 }
 
 static void playtime_open_session(playtime_db_t *db, const playtime_entry_t *entry, time_t now) {
@@ -306,14 +323,7 @@ static void playtime_open_session(playtime_db_t *db, const playtime_entry_t *ent
     if (!playtime_months_is_date(now)) {
         return;
     }
-    int64_t started_at = now;
-    for (int i = 0; i < (int)db->session_count; i++) {
-        if (started_at == db->sessions[i].started_at) {
-            started_at++;       // The time also tells them apart
-            i = -1;
-        }
-    }
-    playtime_add_session(db, entry->game_id[0] ? entry->game_id : entry->path, started_at, 0, true);
+    playtime_add_session_at(db, entry, now, 0, true);
 }
 
 playtime_entry_t *playtime_get (playtime_db_t *db, const char *path) {
@@ -376,6 +386,9 @@ static save_retry_t retry;
 static uint32_t counted_hash = 0;
 static uint32_t counted_seconds = 0;
 static bool counted_is_unsaved = false;
+static int64_t last_played_before = 0;
+static bool tracker_is_new = false;         // It counted since the last menu, so none of it can be saved yet
+static uint32_t unknown_seconds = 0;        // To tell the player
 
 bool playtime_is_unreadable (void) {
     return load_failed;
@@ -391,6 +404,13 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
         if (sscanf(line + 8, "%" SCNx32 " %" SCNu32, &rom_hash, &seconds) == 2) {
             counted_hash = rom_hash;
             counted_seconds = seconds;
+        }
+        return;
+    }
+    if (strncmp(line, "added=", 6) == 0) {
+        playtime_waiting_t added;
+        if (sscanf(line + 6, "%" SCNx32 " %" SCNu32 " %" SCNd64, &added.rom_hash, &added.seconds, &added.ended_at) == 3) {
+            db->added = added;
         }
         return;
     }
@@ -537,6 +557,9 @@ bool playtime_save (playtime_db_t *db) {
     if (counted_hash != 0) {
         fprintf(f, "tracker=%08" PRIx32 " %" PRIu32 "\n", counted_hash, counted_seconds);
     }
+    if (db->added.rom_hash != 0) {
+        fprintf(f, "added=%08" PRIx32 " %" PRIu32 " %" PRId64 "\n", db->added.rom_hash, db->added.seconds, db->added.ended_at);
+    }
     for (uint32_t i = 0; i < db->session_count; i++) {
         const playtime_new_session_t *session = &db->sessions[i];
         if (session->is_counted) {
@@ -597,8 +620,26 @@ void playtime_poll (playtime_db_t *db, bool is_busy) {
     }
 }
 
-bool playtime_take_failure (void) {
-    return save_retry_take_failure(&retry);
+const char *playtime_take_problem (void) {
+    if (save_retry_take_failure(&retry)) {
+        return "The time of your last game can't be saved.\n\n"
+            "The SD card may be full or write-protected. Until it works, games you start aren't counted.";
+    }
+    if (month_is_lost) {
+        month_is_lost = false;
+        return "The playing time for each month can't be saved. The time of each game is.\n\n"
+            "The SD card may be full. If it is not, let a PC check it for errors.";
+    }
+    if (unknown_seconds > 0) {
+        static char text[256];
+        char time[32];
+        time_text_duration(unknown_seconds, time, sizeof(time));
+        unknown_seconds = 0;
+        snprintf(text, sizeof(text), "You played for %s, but the SD card couldn't save which game it was.\n\n"
+            "Start the game again, and the time is added to it. It doesn't matter when.", time);
+        return text;
+    }
+    return NULL;
 }
 
 void playtime_save_if_dirty (playtime_db_t *db) {
@@ -626,8 +667,15 @@ static uint32_t playtime_path_hash(const char *path) {
     return playtime_tracker_key_hash(NULL, path, game_id);
 }
 
+static void playtime_set_counted(uint32_t rom_hash, uint32_t seconds) {
+    counted_hash = rom_hash;
+    counted_seconds = seconds;
+    counted_is_unsaved = true;
+}
+
 /** Add the session in the flashcart to its game. */
 static void playtime_count_tracker(playtime_db_t *db, playtime_entry_t *entry, uint32_t rom_hash, uint32_t seconds, time_t now) {
+    bool had_no_clock = entry->last_played > 0 && !playtime_months_is_date(entry->last_played);
     entry->total_seconds += seconds;
     entry->last_session_seconds = seconds;
     entry->last_played = (int64_t)now;
@@ -635,10 +683,56 @@ static void playtime_count_tracker(playtime_db_t *db, playtime_entry_t *entry, u
         entry->play_count = 1;      // The save at the start of this session failed
     }
     playtime_push_recent_session(entry, seconds, (int64_t)now);
-    counted_hash = rom_hash;
-    counted_seconds = seconds;
-    counted_is_unsaved = true;
-    playtime_end_session(db, rom_hash, seconds, now);
+    playtime_set_counted(rom_hash, seconds);
+    if (!playtime_end_session(db, rom_hash, seconds, now) && !had_no_clock && playtime_months_is_date((int64_t)now - seconds)) {
+        // The save at its start failed
+        playtime_add_session_at(db, entry, (int64_t)now - seconds, seconds, false);
+    }
+}
+
+/** The next game takes the place of the last one in the flashcart. If nobody knows that, its time waits for it. Returns false if that fails. */
+static bool playtime_keep_unknown(uint32_t rom_hash, uint32_t seconds, time_t now) {
+    tracker_is_new = false;     // A save that fails can still turn up later
+    if (!playtime_waiting_add(rom_hash, seconds, now)) {
+        return false;
+    }
+    playtime_sc64_tracker_clear();
+    return true;
+}
+
+/** Count what waited for this game. Each session leaves the other file after this list has it, together with a note of that. */
+static void playtime_add_waiting(playtime_db_t *db, playtime_entry_t *entry) {
+    playtime_waiting_t waiting;
+    while (playtime_waiting_find(playtime_tracker_key_hash(entry, NULL, NULL), &waiting)) {
+        const playtime_waiting_t *added = &db->added;
+        if (added->rom_hash != waiting.rom_hash || added->seconds != waiting.seconds || added->ended_at != waiting.ended_at) {
+            if (added->rom_hash != 0 && (db->dirty || !playtime_waiting_remove(added))) {
+                return;     // There is only room for one note
+            }
+            entry->total_seconds += waiting.seconds;
+            entry->last_session_seconds = waiting.seconds;
+            entry->play_count++;
+            playtime_push_recent_session(entry, waiting.seconds, waiting.ended_at);
+            int64_t started_at = waiting.ended_at - waiting.seconds;
+            if (playtime_months_is_date(started_at)) {
+                playtime_stop_months();
+                playtime_add_session_at(db, entry, started_at, waiting.seconds, false);
+            }
+            db->added = waiting;
+            db->dirty = true;
+        }
+        if ((db->dirty && !playtime_save(db)) || !playtime_waiting_remove(&waiting)) {
+            return;
+        }
+        db->added = (playtime_waiting_t) { 0 };
+    }
+}
+
+void playtime_note_unknown_game (void) {
+    uint32_t active, rom_hash, seconds;
+    if (!load_failed && playtime_has_uncounted_game() && playtime_sc64_tracker_stop(&active, &rom_hash, &seconds)) {
+        unknown_seconds = seconds;
+    }
 }
 
 bool playtime_has_uncounted_game (void) {
@@ -650,6 +744,21 @@ bool playtime_has_uncounted_game (void) {
 /** Without a flashcart that counts, the time goes on while the console is off. A reset ends it right away. */
 static uint32_t playtime_get_sure_seconds(uint64_t seconds) {
     return seconds <= LONGEST_GUESS || (sys_reset_type() == RESET_WARM && seconds <= UINT32_MAX) ? seconds : 0;
+}
+
+/** Power can be lost right after the time in the flashcart was saved as waiting. Returns false if that can't be found out. */
+static bool playtime_drop_waiting_tracker(uint32_t rom_hash, uint32_t seconds, bool *dropped) {
+    *dropped = false;
+    if (tracker_is_new) {
+        return true;
+    }
+    if (!playtime_waiting_look_for(rom_hash, seconds, dropped)) {
+        return false;
+    }
+    if (*dropped) {
+        playtime_sc64_tracker_clear();
+    }
+    return true;
 }
 
 bool playtime_finalize_active (playtime_db_t *db, const char *last_game, time_t now, uint32_t *session) {
@@ -665,6 +774,7 @@ bool playtime_finalize_active (playtime_db_t *db, const char *last_game, time_t 
     uint32_t seconds = 0;
     bool sc64_tracker_available = playtime_sc64_tracker_stop(&active, &rom_hash, &seconds);
     bool played = sc64_tracker_available && active != 0 && rom_hash != 0;
+    tracker_is_new |= played;
     recent_max = sc64_tracker_available ? UINT64_MAX : LONGEST_GUESS;
     // Not active: an earlier start did not finish with it.
     if (sc64_tracker_available && active == 0 && rom_hash != 0 && rom_hash == counted_hash && seconds == counted_seconds) {
@@ -679,8 +789,9 @@ bool playtime_finalize_active (playtime_db_t *db, const char *last_game, time_t 
         if (!game && last_game && playtime_path_hash(last_game) == rom_hash) {
             game = playtime_get_or_add(db, last_game);
         }
-        // A game that is not found stays in the flashcart until it is started again, or another one is.
-        if (game) {
+        // A game that is not found stays in the flashcart until the next one is started.
+        bool dropped;
+        if (game && playtime_drop_waiting_tracker(rom_hash, seconds, &dropped) && !dropped) {
             playtime_count_tracker(db, game, rom_hash, seconds, now);
             *session = active ? seconds : 0;     // What to say about the game that just ended
             changed = true;
@@ -737,28 +848,41 @@ void playtime_mark_played (playtime_db_t *db, const char *path, time_t now) {
     }
 }
 
-void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
+bool playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
     if (!db || !path || now < 0) {
-        return;
+        return true;
     }
     if (load_failed) {
-        // This session can't be saved, and starting the tracker would lose the time of the last game.
-        return;
+        // This session can't be saved, and starting the tracker would lose the time of the last game. The menu told so when it started.
+        return true;
     }
 
     playtime_entry_t *entry = playtime_get_or_add(db, path);
     if (!entry) {
-        return;
+        return false;
     }
 
     uint32_t active, rom_hash, seconds;
-    if (playtime_sc64_tracker_stop(&active, &rom_hash, &seconds) && rom_hash != 0 && seconds > 0
-        && (rom_hash != counted_hash || seconds != counted_seconds) && playtime_path_hash(path) == rom_hash) {
+    bool is_uncounted = playtime_sc64_tracker_stop(&active, &rom_hash, &seconds) && rom_hash != 0 && seconds > 0
+        && (rom_hash != counted_hash || seconds != counted_seconds);
+    if (is_uncounted) {
+        bool dropped;
+        if (!playtime_drop_waiting_tracker(rom_hash, seconds, &dropped)) {
+            return false;
+        }
+        is_uncounted = !dropped;
+    }
+    bool is_same = is_uncounted && playtime_path_hash(path) == rom_hash;
+    if (is_uncounted && !is_same && !playtime_keep_unknown(rom_hash, seconds, now)) {
+        return false;
+    }
+    playtime_add_waiting(db, entry);
+    if (is_same) {
         playtime_count_tracker(db, entry, rom_hash, seconds, now);
     }
     if (counted_is_unsaved && !playtime_save(db)) {
-        // Only the flashcart has the time of the last game, so this session isn't counted. The menu told so when it started.
-        return;
+        // Only the flashcart has the time of the last game.
+        return false;
     }
 
     if (db->session_count >= NEW_SESSIONS_MAX / 2) {
@@ -767,8 +891,10 @@ void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
         }
     }
 
+    last_played_before = entry->last_played;
     entry->last_played = (int64_t)now;
     counted_hash = counted_seconds = 0;
+    tracker_is_new = false;
     if (playtime_sc64_tracker_start(path)) {
         entry->active = false;
         entry->active_start = 0;
@@ -780,4 +906,23 @@ void playtime_start_session (playtime_db_t *db, const char *path, time_t now) {
     playtime_open_session(db, entry, now);
 
     playtime_save(db);
+    return true;
+}
+
+void playtime_cancel_session (playtime_db_t *db, const char *path) {
+    playtime_entry_t *entry = playtime_get(db, path);
+    if (!entry || load_failed) {
+        return;
+    }
+    playtime_stop_months();
+    playtime_sc64_tracker_clear();
+    playtime_end_session(db, 0, 0, INT64_MIN);      // Removes it
+    entry->active = false;
+    entry->active_start = 0;
+    entry->play_count -= entry->play_count > 0;
+    entry->last_played = last_played_before;
+    if (entry->play_count == 0 && entry->total_seconds == 0) {
+        playtime_remove(db, entry);
+    }
+    playtime_save(db);      // It may be on the card as a game that runs
 }

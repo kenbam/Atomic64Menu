@@ -569,6 +569,12 @@ void view_extract_file_display(menu_t *menu, surface_t *display);
  */
 void menu_show_error(menu_t *menu, const char *error_message);
 
+/** @brief Name a damaged folder that was found since the last time, and say how to repair it. Returns false if there is none. */
+bool menu_show_damaged_folder (menu_t *menu);
+
+/** @brief Say that something can't be read, and name the damaged folder if that is why. */
+void menu_show_card_error (menu_t *menu);
+
 /**
  * @brief Show a message that isn't an error, then go on to the next screen.
  *

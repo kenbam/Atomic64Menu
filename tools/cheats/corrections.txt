@@ -68,10 +68,12 @@ without 812C16D4        # A table
 without 80128E1F        # The arrows, not the lives
 without 80129180
 80128FAB 00FF Infinite Lives
+800715E1 00C0 Infinite Health
 
 [90A5900331089864] WWF WrestleMania 2000 (USA)
 without 8011A81B        # Machine code
 without 50000502
+without 8112AD94        # Replaces an instruction, effect not seen yet
 
 [492F4B6104E5146A] Wave Race 64 - Kawasaki Jet Ski (USA) (Rev 1)
 without 801C2C03        # The countdown off the course still ends the race
@@ -79,3 +81,15 @@ without 801C2C03        # The countdown off the course still ends the race
 # Infinite Health is a routine that finds the player by itself. Its other addresses are right.
 [DCBC50D109FD1AA3] GoldenEye 007 (USA)
 without 811E6554        # Machine code
+
+[EC58EABFAD7C7169] Donkey Kong 64 (USA)
+without 817FCC4C        # Adds melons, but doesn't fill them
+807FCC4B 0010 Infinite Health
+807FCC4C 0004
+
+# These replace an instruction, and nobody has seen the effect yet
+[635A2BFF8B022326] Super Mario 64 (USA)
+without 81250900
+
+[664BA3D4678A80B7] Mario Golf (USA)
+without D20FF51D
