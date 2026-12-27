@@ -99,7 +99,7 @@ compile_with_format() {
         cp -r "$fatfs" "$out/format/fatfs"
         sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.h"
     fi
-    gcc $fatfs_checks -O1 "${@:2}" -iquote src -I tests/host/fat -I "$out/format" -o "$out/$1" "tests/host/fat/$1.c" \
+    gcc $fatfs_checks -O1 "${@:2}" -iquote src -I tests/host/fat -I "$out/format" -I tests/host/mock -o "$out/$1" "tests/host/fat/$1.c" \
         -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
 }
 
