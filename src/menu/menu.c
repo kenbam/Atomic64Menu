@@ -351,7 +351,7 @@ static view_t menu_views[] = {
     { .id = MENU_MODE_SETTINGS_EDITOR, .init = view_settings_init, .show = view_settings_display },
     { .id = MENU_MODE_BACKGROUND_PICKER, .init = view_background_picker_init, .show = view_background_picker_display, .deinit = view_background_picker_deinit },
     { .id = MENU_MODE_RTC, .init = view_rtc_init, .show = view_rtc_display },
-    { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display },
+    { .id = MENU_MODE_CONTROLLER_PAK, .init = view_controller_pak_init, .show = view_controller_pak_display, .deinit = view_controller_pak_deinit },
     { .id = MENU_MODE_VIRTUAL_PAKS, .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
     { .id = MENU_MODE_OLDER_SAVES, .init = view_older_saves_init, .show = view_older_saves_display },
     { .id = MENU_MODE_PAK_BACKUPS, .init = view_pak_backups_init, .show = view_pak_backups_display, .deinit = view_pak_backups_deinit },

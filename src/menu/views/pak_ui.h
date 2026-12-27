@@ -36,7 +36,7 @@ typedef struct {
     pak_slot_state_t state;
     int page;
     int errors;
-    uint8_t header[PAK_HEADER_PAGES(PAK_MAX_BANKS) * PAK_PAGE_SIZE];
+    uint8_t *header;            /**< Memory for the largest one, only while a screen needs it */
     pak_contents_t contents;
 } pak_reader_t;
 
@@ -45,6 +45,9 @@ pak_reader_t *pak_ui_reader (void);
 
 /** @brief Start again with a controller. */
 void pak_ui_reader_start (int port);
+
+/** @brief Free the memory. Call it when the screen is left. */
+void pak_ui_reader_end (void);
 
 /** @brief Select the next or previous controller. */
 void pak_ui_reader_move (int direction);

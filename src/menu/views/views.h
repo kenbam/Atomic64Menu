@@ -217,6 +217,7 @@ void view_rtc_display(menu_t *menu, surface_t *display);
 /** @brief The saves on a real Controller Pak. */
 void view_controller_pak_init(menu_t *menu);
 void view_controller_pak_display(menu_t *menu, surface_t *display);
+void view_controller_pak_deinit(menu_t *menu);
 
 /** @brief The virtual paks, and the way back from one after a game. */
 void view_virtual_paks_init(menu_t *menu);
