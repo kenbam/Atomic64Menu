@@ -74,6 +74,7 @@ typedef struct {
     surface_t *next;                    /**< Read in the last frame */
     surface_t *unfinished;              /**< Becomes `cover` when all are in it, because the menu doesn't draw the same surface twice */
     bool failed;                        /**< The card could not be read */
+    bool pack_failed;                   /**< The same for its cover in the pack, which is not tried again */
     uint32_t tried_at;
     bool is_searching;                  /**< See image_search */
     uint8_t places;                     /**< Where to look for the image of an emulated game, see BOXART_PLACES */
@@ -432,7 +433,7 @@ static bool is_unfinished(const slot_t *slot) {
 
 /** After each step of looking for a cover. */
 static void note_missing(const slot_t *slot) {
-    if (!slot->is_folder && !slot->cover && !slot->boxart && !slot->failed && !is_unfinished(slot)) {
+    if (!slot->is_folder && !slot->cover && !slot->boxart && !slot->failed && !slot->pack_failed && !is_unfinished(slot)) {
         missing[next_missing] = slot->key;
         next_missing = (next_missing + 1) % MISSING_MAX;
     }
@@ -462,7 +463,7 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         return;     // Try again later
     }
     slot_t *slot = take_slot();
-    *slot = (slot_t) { .key = key, .last_used_frame = frame };
+    *slot = (slot_t) { .key = key, .last_used_frame = frame, .pack_failed = !cover && cover_pack_gave_up() };
     if (cover) {
         slot->cover = cover;
         remote_note("GRID cover of %s\n", path);

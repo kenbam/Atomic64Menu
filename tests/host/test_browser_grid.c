@@ -78,7 +78,7 @@ enum { VISIBLE_AREA_X0 = 32, VISIBLE_AREA_Y0 = 24, VISIBLE_AREA_X1 = 608, TAB_HE
 static void draw_nothing(int first, ...) { }
 static void ui_components_cover_move_stop(void) { }
 
-static bool is_expanded, pack_missing, pack_unreadable, try_later;
+static bool is_expanded, pack_missing, pack_gave_up, pack_unreadable, try_later;
 static bool card_fails, file_exists_now;
 static int reads, looks, image_loads, folder_games;
 static uint32_t ticks;
@@ -184,6 +184,7 @@ int library_index_find_in_folder(const char *folder, uint16_t *found, int count)
 
 void cover_pack_open(const char *prefix) { }
 bool cover_pack_is_missing(void) { return pack_missing; }
+bool cover_pack_gave_up(void) { return pack_gave_up; }
 bool cover_pack_is_unreadable(void) { return pack_unreadable; }
 
 surface_t *cover_pack_load(const char *path) {
@@ -243,7 +244,7 @@ static void start(const char *new_path) {
     path = new_path;
     is_expanded = true;
     surfaces = 1000;
-    pack_missing = pack_unreadable = try_later = card_fails = file_exists_now = gone = false;
+    pack_missing = pack_gave_up = pack_unreadable = try_later = card_fails = file_exists_now = gone = false;
     reads = looks = image_loads = folder_games = folder_reads = 0;
     picture = PICTURE_POSSIBLE;
 }
@@ -313,6 +314,15 @@ int main(void) {
     assert(run(10) == 1 && looks == 2 && !is_cover_loading(NULL, get_key(&(browser_grid_list_t) { .count = 1, .get_path = get_path }, 0)));
     browser_grid_forget_missing();
     assert(run(10) > 1 && looks == 4);
+
+    // A cover that couldn't be read is not a missing one.
+    start("a.nes");
+    pack_missing = pack_gave_up = true;
+    run(10);
+    pack_missing = pack_gave_up = false;
+    browser_grid_clear();
+    run(1);
+    assert(slots[0].cover);
 
     // Without an Expansion Pak, a cover that has no room is not freed while the cartridge still writes it.
     start("a.z64");
