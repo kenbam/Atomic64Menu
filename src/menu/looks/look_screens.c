@@ -897,17 +897,22 @@ static int draw_sessions (const box_t *box, const char *sessions, const char *pl
     type_t type = look->fact;
     type.color = look->session.color;
     const char *text = NULL;
+    int text_height = 0;
     if (count == 0) {
         text = place[0] ? place : look->never_played_by_you && players_shown_name() ? look->never_played_by_you : look->never_played;
-        count = look_text_width(&type, text) > box->w - 2 ? 2 : 1;
+        count = 1;
+        if (look_text_width(&type, text) > box->w - 2) {
+            text_height = look_text_block(&type, type.color, -1, 0, box->w - 2, box->h / 2, text);
+        }
     }
-    int height = (count * look->session_height) + 8, y = box->y + box->h - height;
+    int height = (text_height ? text_height : count * look->session_height) + 8, y = box->y + box->h - height;
     look_rect((area_t) { box->x, y, box->x + box->w, y + 2 }, look->colors[look->session.color]);
-    if (text && count == 1) {
-        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, text);
+    if (text_height) {
+        look_text_block(&type, type.color, box->x + 2, y + 6, box->w - 2, box->h / 2, text);
         return height;
-    } else if (text) {
-        look_text_block(&type, type.color, box->x + 2, y + 6, box->w - 2, height - 6, text);
+    }
+    if (text) {
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, text);
         return height;
     }
     type_t right = look->session;
