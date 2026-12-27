@@ -340,7 +340,7 @@ static view_t menu_views[] = {
     { VIEW(SETTINGS_EDITOR), .init = view_settings_init, .show = view_settings_display },
     { VIEW(BACKGROUND_PICKER), .init = view_background_picker_init, .show = view_background_picker_display, .deinit = view_background_picker_deinit },
     { VIEW(RTC), .init = view_rtc_init, .show = view_rtc_display },
-    { VIEW(CONTROLLER_PAK), .init = view_controller_pak_init, .show = view_controller_pak_display, .deinit = view_controller_pak_deinit },
+    { VIEW(CONTROLLER_PAK), .init = view_controller_pak_init, .show = view_controller_pak_display },
     { VIEW(VIRTUAL_PAKS), .init = view_virtual_paks_init, .show = view_virtual_paks_display, .deinit = view_virtual_paks_deinit },
     { VIEW(OLDER_SAVES), .init = view_older_saves_init, .show = view_older_saves_display },
     { VIEW(PLAYERS), .init = view_players_init, .show = view_players_display },

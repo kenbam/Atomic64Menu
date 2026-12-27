@@ -242,10 +242,6 @@ void view_controller_pak_init (menu_t *menu) {
     ui_components_context_menu_init(&options_menu);
 }
 
-void view_controller_pak_deinit (menu_t *menu) {
-    pak_ui_reader_end();
-}
-
 void view_controller_pak_display (menu_t *menu, surface_t *display) {
     pak_ui_reader_poll();
     if (selected >= pak_ui_reader()->contents.count) {

@@ -218,7 +218,6 @@ void view_pak_file_init (menu_t *menu) {
 void view_pak_file_deinit (menu_t *menu) {
     free(data);
     data = NULL;
-    pak_ui_reader_end();
 }
 
 void view_pak_file_display (menu_t *menu, surface_t *display) {

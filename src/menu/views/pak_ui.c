@@ -5,7 +5,6 @@
  */
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -23,24 +22,17 @@
 
 static pak_reader_t reader;
 
+
 pak_reader_t *pak_ui_reader (void) {
     return &reader;
 }
 
 void pak_ui_reader_start (int port) {
-    if (!reader.header) {
-        reader.header = malloc(PAK_HEADER_PAGES(PAK_MAX_BANKS) * PAK_PAGE_SIZE);
-    }
     reader.port = port;
     reader.state = PAK_SLOT_READING;
     reader.page = 0;
     reader.errors = 0;
     memset(&reader.contents, 0, sizeof(reader.contents));
-}
-
-void pak_ui_reader_end (void) {
-    free(reader.header);
-    reader.header = NULL;
 }
 
 void pak_ui_reader_move (int direction) {
@@ -68,10 +60,6 @@ void pak_ui_reader_poll (void) {
         pak_ui_reader_start(reader.port);
     }
     if (reader.state != PAK_SLOT_READING) {
-        return;
-    }
-    if (!reader.header) {
-        reader.state = PAK_SLOT_UNREADABLE;
         return;
     }
 
