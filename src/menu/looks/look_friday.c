@@ -64,7 +64,7 @@ static void background (look_screen_t screen) {
 }
 
 static void draw_board (area_t a, color_t color) {
-    look_glass((area_t) { a.x0 + 3, a.y0 + 3, a.x1 + 3, a.y1 + 3 }, RGBA32(0, 0, 0, 120));
+    look_shadow((area_t) { a.x0 + 3, a.y0 + 3, a.x1 + 3, a.y1 + 3 }, a, 120);
     look_rect(a, color);
     look_rect((area_t) { a.x0, a.y0, a.x1, a.y0 + 2 }, look_mix(color, white, 0.5f));
     look_rect((area_t) { a.x0, a.y1 - 2, a.x1, a.y1 }, look_mix(color, black, 0.35f));
@@ -225,7 +225,7 @@ static void panel (area_t a, look_panel_t kind) {
     switch (kind) {
         case PANEL_ABOUT: {
             area_t card = { a.x0 - 10, a.y0 - 8, a.x1 + 10, a.y1 + 6 };
-            look_glass((area_t) { card.x0 + 4, card.y0 + 5, card.x1 + 4, card.y1 + 5 }, RGBA32(0, 0, 0, 120));
+            look_shadow((area_t) { card.x0 + 4, card.y0 + 5, card.x1 + 4, card.y1 + 5 }, card, 120);
             look_rect(card, paper);
             if (a.y1 - a.y0 > 60) {
                 // Tape
@@ -240,7 +240,7 @@ static void panel (area_t a, look_panel_t kind) {
             break;
         case PANEL_PAGE:
             // The membership card
-            look_glass((area_t) { a.x0 + 2, a.y0 + 4, a.x1 + 5, a.y1 + 5 }, RGBA32(0, 0, 0, 130));
+            look_shadow((area_t) { a.x0 + 2, a.y0 + 4, a.x1 + 5, a.y1 + 5 }, a, 130);
             look_rect(a, paper);
             break;
         case PANEL_ERROR: {
@@ -476,7 +476,7 @@ static void draw_reel (const void *data, const area_t *clip) {
 static void music (const char *name, float progress, float turn) {
     static const type_t type = LOOK_TYPE(HAND, INK, .align = ALIGN_CENTER), side = LOOK_TYPE(BIG, STL_DEFAULT, .align = ALIGN_CENTER);
     const area_t body = { 154, 62, 486, 278 }, label = { 174, 78, 466, 206 }, window = { 214, 128, 426, 196 };
-    look_glass((area_t) { body.x0 + 6, body.y0 + 6, body.x1 + 6, body.y1 + 6 }, RGBA32(0, 0, 0, 130));
+    look_shadow((area_t) { body.x0 + 6, body.y0 + 6, body.x1 + 6, body.y1 + 6 }, body, 130);
     look_rect(body, RGBA32(52, 48, 60, 255));
     look_rect((area_t) { body.x0, body.y0, body.x1, body.y0 + 4 }, RGBA32(104, 98, 114, 255));
     look_rect((area_t) { 206, 236, 434, body.y1 }, RGBA32(70, 66, 80, 255));

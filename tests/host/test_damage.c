@@ -93,6 +93,28 @@ static void test_areas (void) {
     assert(damage.count == 2);
 }
 
+static void test_overlapping (void) {
+    // A cross of two large areas is less work as one, a small one far away stays.
+    drawn_t after[3] = { { 1, { 0, 100, 600, 400 } }, { 1, { 100, 0, 600, 400 } }, { 1, { 0, 460, 20, 470 } } };
+    damage_t damage = { 0 };
+    damage_find(&damage, NULL, 0, after, 3);
+    assert(damage.count == 2);
+    // The corners of a large area
+    drawn_t corners[2] = { { 1, { 0, 0, 200, 200 } }, { 1, { 190, 190, 400, 400 } } };
+    damage = (damage_t) { 0 };
+    damage_find(&damage, NULL, 0, corners, 2);
+    assert(damage.count == 2);
+    // With large corners, the part that both have is only drawn once.
+    drawn_t large[2] = { { 1, { 0, 0, 200, 200 } }, { 1, { 100, 100, 300, 300 } } };
+    damage = (damage_t) { 0 };
+    damage_find(&damage, NULL, 0, large, 2);
+    int pixels = 0;
+    for (int i = 0; i < damage.count; i++) {
+        pixels += size(&damage.areas[i]);
+    }
+    assert(damage.count == 3 && pixels == 70000);
+}
+
 static area_t random_area (void) {
     return random_drawn().area;
 }
@@ -149,6 +171,7 @@ int main (void) {
     test_list_covers();
     test_no_change();
     test_areas();
+    test_overlapping();
     test_random_changes();
     return 0;
 }

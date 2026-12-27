@@ -29,6 +29,7 @@
 #define COVER_BYTES         (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES         (KiB(160))      // With less, other things make room for a cover
 #define FREE_BYTES_MIN      (KiB(96))       // With less, no cover is loaded
+#define IN_PIECES_MIN       (KiB(256))
 #define NO_COVER            (1)
 
 typedef struct {
@@ -173,7 +174,9 @@ static void load_cover (int game) {
                 return;
             }
             view_load_rom_free_prepared();
-            if (!memory_is_free(COVER_BYTES + FREE_BYTES_MIN)) {
+            // A list needs all of its covers. If the memory is only free in small pieces, waiting doesn't help, and a cover fits in one of them.
+            bool is_in_pieces = heap.total - heap.used > IN_PIECES_MIN && memory_is_free(COVER_BYTES);
+            if (!memory_is_free(COVER_BYTES + FREE_BYTES_MIN) && !is_in_pieces) {
                 return;
             }
         }
@@ -343,6 +346,12 @@ void look_fill (int x0, int y0, int x1, int y1, color_t color, const area_t *cli
 
 void look_glass (area_t a, color_t color) {
     canvas_blend(a.x0, a.y0, a.x1, a.y1, color);
+}
+
+void look_shadow (area_t a, area_t over, int alpha) {
+    const color_t color = RGBA32(0, 0, 0, alpha);
+    look_glass((area_t) { over.x1, a.y0, a.x1, a.y1 }, color);
+    look_glass((area_t) { a.x0, over.y1, over.x1, a.y1 }, color);
 }
 
 typedef struct {

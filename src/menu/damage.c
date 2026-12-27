@@ -5,10 +5,12 @@
  */
 
 #include <stddef.h>
+#include <string.h>
 
 #include "damage.h"
 
 #define EXTRA_PIXELS    (2000)      // What setting up another area costs, about
+#define CUT_PIXELS_MIN  (6000)      // For less, drawing twice is faster than another area
 #define BANDS_MAX       (DAMAGE_AREAS_MAX / 2)
 #define BAND_EXTRA_PIXELS   (400)
 
@@ -69,6 +71,73 @@ static int find (const drawn_t *wanted, const drawn_t *list, int first, int coun
     return -1;
 }
 
+/** Where areas overlap, everything is drawn more than once. Join two when that is more work than all pixels around both. */
+static bool join_overlapping (damage_t *damage) {
+    for (int i = 0; i < damage->count; i++) {
+        for (int j = i + 1; j < damage->count; j++) {
+            const area_t joined = area_join(&damage->areas[i], &damage->areas[j]);
+            int pixels = 0, others = 0;
+            area_t kept[DAMAGE_AREAS_MAX];
+            for (int k = 0; k < damage->count; k++) {
+                const area_t *area = &damage->areas[k], around = area_join(&joined, area);
+                if (size(&around) == size(&joined)) {
+                    pixels += size(area) + EXTRA_PIXELS;
+                } else {
+                    kept[others++] = *area;
+                }
+            }
+            if (size(&joined) + EXTRA_PIXELS <= pixels) {
+                kept[others++] = joined;
+                memcpy(damage->areas, kept, others * sizeof(*kept));
+                damage->count = others;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** What is left of an area without the other one: above, below, left and right of it. */
+static int cut (const area_t *area, const area_t *other, area_t pieces[4]) {
+    area_t both = *other;
+    if (!area_intersect(&both, area)) {
+        return -1;
+    }
+    const area_t around[4] = {
+        { area->x0, area->y0, area->x1, both.y0 }, { area->x0, both.y1, area->x1, area->y1 },
+        { area->x0, both.y0, both.x0, both.y1 }, { both.x1, both.y0, area->x1, both.y1 },
+    };
+    int count = 0;
+    for (int i = 0; i < 4; i++) {
+        if (around[i].x0 < around[i].x1 && around[i].y0 < around[i].y1) {
+            pieces[count++] = around[i];
+        }
+    }
+    return count;
+}
+
+/** Two areas that are left can still overlap at a corner or cross each other. Draw that part once. */
+static bool cut_overlapping (damage_t *damage) {
+    for (int i = 0; i < damage->count; i++) {
+        for (int j = 0; j < damage->count; j++) {
+            area_t pieces[4], both = damage->areas[i];
+            int count = i == j ? -1 : cut(&damage->areas[j], &damage->areas[i], pieces);
+            if (count < 0 || count > 2 || damage->count - 1 + count > DAMAGE_AREAS_MAX) {
+                continue;
+            }
+            area_intersect(&both, &damage->areas[j]);
+            if (count == 2 && size(&both) < CUT_PIXELS_MIN) {
+                continue;
+            }
+            damage->areas[j] = damage->areas[--damage->count];
+            memcpy(&damage->areas[damage->count], pieces, count * sizeof(*pieces));
+            damage->count += count;
+            return true;
+        }
+    }
+    return false;
+}
+
 void damage_find (damage_t *damage, const drawn_t *before, int before_count, const drawn_t *after, int after_count) {
     // What is left out of the damage is in both lists in the same order, so it gives the same pixels.
     int i = 0, j = 0;
@@ -99,6 +168,8 @@ void damage_find (damage_t *damage, const drawn_t *before, int before_count, con
     while (j < after_count) {
         damage_add(damage, after[j++].area);
     }
+    while (join_overlapping(damage));
+    while (cut_overlapping(damage));
 }
 
 /** A part of the height, where everything from x0 up to x1 is covered. */

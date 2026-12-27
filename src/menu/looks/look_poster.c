@@ -161,6 +161,31 @@ static void sheet (float x, float y, float w, float h, float angle, color_t colo
 }
 
 typedef struct {
+    float outer[8], inner[8];
+} rim_t;
+
+static void draw_rim (const void *data, const area_t *clip) {
+    const rim_t *it = data;
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_set_prim_color(white);
+    for (int i = 0; i < 4; i++) {
+        const int a = i * 2, b = (i + 1) % 4 * 2;
+        rdpq_triangle(&TRIFMT_FILL, &it->outer[a], &it->outer[b], &it->inner[b]);
+        rdpq_triangle(&TRIFMT_FILL, &it->outer[a], &it->inner[b], &it->inner[a]);
+    }
+}
+
+/** The white paper around a picture of this size. What the picture covers isn't drawn, apart from a small edge. */
+static void rim (float x, float y, float w, float h, float paper, float angle) {
+    const float edge = 6;
+    rim_t it;
+    poster_turn(it.outer, x, y, w + paper, h + paper, angle);
+    poster_turn(it.inner, x, y, w - edge, h - edge, angle);
+    canvas_custom(poster_bounds(it.outer), draw_rim, &it, sizeof(it));
+}
+
+typedef struct {
     float x, y, size;
     color_t color;
 } star_t;
@@ -197,7 +222,7 @@ static void draw_name_poster (const char *name, color_t color, float x, float y,
     }
     const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
     if (block) {
-        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white);
+        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white, POSTER_LINES);
     } else {
         const type_t *type = w > 150 ? &look_poster.title : &look_poster.body;
         look_text_block(type, bright ? STL_DARK : STL_DEFAULT, x - (w / 2) + 12, y - (h / 2) + 12, visible - 24, h - 24, name);
@@ -377,7 +402,7 @@ static void draw_pile (const look_art_t *a, float slide) {
         }
         float x = a->x + places[i].x + (slide * (1.0f + (i * 0.3f))), y = a->y + places[i].y;
         float s = fminf(160.0f / cover->width, 116.0f / cover->height), w = cover->width * s, h = cover->height * s;
-        sheet(x, y, w + 9, h + 9, places[i].angle, white);
+        rim(x, y, w, h, 9, places[i].angle);
         poster_picture(cover, false, false, x, y, w, h, places[i].angle);
     }
 }
@@ -397,7 +422,7 @@ static void art (const look_art_t *a, look_screen_t where) {
     if (a->cover) {
         // The side of a box is so low that the name would cover it.
         float y = where == LOOK_GAME && h < 150 ? 104 : a->y - (h / 2);
-        sheet(x, y, w + PAPER, h + PAPER, angle, white);
+        rim(x, y, w, h, PAPER, angle);
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
@@ -436,7 +461,7 @@ static void head (const char *text) {
     const float x = VISIBLE_AREA_X0 + 4, width = VISIBLE_AREA_WIDTH - 8;
     const poster_block_t *block = poster_lay_out(text, width, 20, 20);
     if (block && block->count == 1 && block->height > 15) {
-        poster_block(block, x, 44 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0));
+        poster_block(block, x, 44 - block->height, 0, 0, 1.0f, 0.0f, get_ink(0), POSTER_LINES);
     } else {
         type_t type = look_poster.tab_text;
         type.align = ALIGN_LEFT;
@@ -454,6 +479,10 @@ static void game_name (const look_game_t *game) {
     float height = 0;
     if (block) {
         height = block->height * scale;
+        // Smooth letters of this size take the RDP most of a frame, so they come once nothing moves behind them, one line at a time.
+        static float still_for = 0.0f;
+        still_for = scale > 1.0f || fabsf(edge.value - EDGE_GAME) >= 1.0f ? 0.0f : still_for + look_dt;
+        int rough_from = still_for / 0.06f;
         // White letters have a black edge, and black ones are on a strip of the ground. Both can be read on any art.
         for (int i = 0; bright && i < block->count; i++) {
             float y = bottom - height + (block->lines[i].y * scale), size = block->lines[i].size * scale;
@@ -461,12 +490,12 @@ static void game_name (const look_game_t *game) {
             slab(0, y - 8, right + 10, y - 8, right, y + size + 7, 0, y + size + 7, under);
         }
         if (!bright && scale <= 1.0f) {
-            poster_block(block, box->x - 2, bottom - height - 2, 0, 0, scale, 0.0f, black);
+            poster_block(block, box->x - 2, bottom - height - 2, 0, 0, scale, 0.0f, black, rough_from);
         }
-        if (!bright) {
-            poster_block(block, box->x + 4, bottom - height + 4, 0, 0, scale, 0.0f, black);
+        if (!bright && scale < 1.15f) {
+            poster_block(block, box->x + 4, bottom - height + 4, 0, 0, scale, 0.0f, black, rough_from);
         }
-        poster_block(block, box->x, bottom - height, 0, 0, scale, 0.0f, on);
+        poster_block(block, box->x, bottom - height, 0, 0, scale, 0.0f, on, rough_from);
     } else {
         const type_t *type = &look_poster.big_title;
         height = look_text_block(type, AUTO, -1, 0, box->w, box->h, game->title);
@@ -507,7 +536,7 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
         w = cover->width * s;
         h = cover->height * s;
         if (selected) {
-            sheet(middle, bottom - (h / 2), w + 10, h + 10, angle, white);
+            rim(middle, bottom - (h / 2), w, h, 10, angle);
         }
         poster_picture(cover, selected && grown > 0.99f, true, middle, bottom - (h / 2), w, h, angle);
     } else if (is_waiting(game, cover, color)) {
@@ -534,7 +563,7 @@ static void draw_big_name (const char *name, float y) {
     const float x = 36 + get_step(1.0f), width = 604 - x, height = 76;
     const poster_block_t *block = poster_lay_out(name, width, height, 76);
     if (block) {
-        poster_block(block, x, y + height - block->height, 0, 0, 1.0f, 0.0f, get_ink(y));
+        poster_block(block, x, y + height - block->height, 0, 0, 1.0f, 0.0f, get_ink(y), POSTER_LINES);
     } else {
         look_text_block(&look_poster.big_title, AUTO, x, y, width, height, name);
     }
@@ -621,7 +650,7 @@ static void draw_grid_cover (const look_grid_tile_t *tile, float x, float bottom
     float y = bottom - (height / 2);
     y = fmaxf(y, y + ((GRID_Y + (h / 2) - y + 4) * out));     // Below the tabs
     if (tile->is_selected) {
-        sheet(x, y, w + 10, h + 10, angle, white);
+        rim(x, y, w, h, 10, angle);
     }
     poster_picture(cover, tile->is_selected && out >= 1.0f, true, x, y, w, h, angle);
     if (tile->is_gone) {
@@ -646,7 +675,7 @@ static void draw_grid_name (const look_grid_tile_t *tile) {
     int width = right - x - (text_width ? text_width + 14 : 0);
     const poster_block_t *block = poster_lay_out(tile->name, width, height, height);
     if (block && block->count == 1) {
-        poster_block(block, x, GRID_NAME_Y - block->height, 0, 0, 1.0f, 0.0f, get_ink(GRID_NAME_Y));
+        poster_block(block, x, GRID_NAME_Y - block->height, 0, 0, 1.0f, 0.0f, get_ink(GRID_NAME_Y), POSTER_LINES);
     } else {
         const type_t *large = &look_poster.big_title;
         look_text(look_text_width(large, tile->name) <= width ? large : &look_poster.title, AUTO, x, GRID_NAME_Y - 3, width, tile->name);
@@ -748,7 +777,7 @@ static void player (const look_player_t *p) {
     color_t color = p->is_new ? RGBA32(184, 184, 192, 255) : print_color(p->color), on = is_bright(color) ? black : white;
     if (is_out) {
         want_color(p->is_new ? red : p->color, true);
-        sheet(x, y, w + PAPER, h + PAPER, angle, white);
+        rim(x, y, w, h, PAPER, angle);
     }
     sheet(x, y, w, h, angle, color);
     char text[2] = { toupper((unsigned char)p->name[0]), '\0' };
@@ -792,7 +821,7 @@ static void launch (float progress, const char *title) {
         int x0 = i * 640 / strips, x1 = (i + 1) * 640 / strips, middle = MAX(x0, MIN(x1, edge));
         for (int side = 0; side < 2; side++) {
             canvas_set_clip(side ? middle : x0, 0, side ? x1 : middle, 480);
-            poster_block(block, left, 240 - (block->height / 2), 0, 0, 1.0f, 0.0f, side ? dim : on);
+            poster_block(block, left, 240 - (block->height / 2), 0, 0, 1.0f, 0.0f, side ? dim : on, POSTER_LINES);
         }
     }
     canvas_reset_clip();
