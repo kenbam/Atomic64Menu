@@ -147,6 +147,10 @@ the console. One check is that the scissor begins at 0 in copy mode: with anothe
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 
+To see what costs the RDP its time, build with `RDP_CHECK=1` and `FLAGS="-DFEATURE_PERF_TRACE -DRDP_TRACE=400000"`. The log then has all commands
+of frames that draw at least that many pixels. `python tools/emulator/rdp_cost.py events.log` adds up pixels, loads and what is hidden for each kind of command.
+Its times are estimates, about 10% off for a whole frame on a console.
+
 ## Flashing
 
 Fast flashing of a large area can cause seizures. Record every field for 11 seconds and check the pictures:
