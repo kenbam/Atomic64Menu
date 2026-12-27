@@ -274,10 +274,10 @@ static void find_edges (game_model_t *model, const surface_t *image, int bar) {
     model->edges[SIDE_BOTTOM] = find_average(image, 2, bottom - 3, right, bottom);
 }
 
-/** Small images often have black bars above and below, to make them square. */
-static int find_bars (const surface_t *image) {
+/** Small images often have black bars above and below, to make them square. Those of a strip, as the top of a box, are the largest. */
+static int find_bars (const surface_t *image, bool is_strip) {
     bool dark = image->width == image->height;
-    int bar = dark ? -1 : 0, most = image->height / 4;
+    int bar = dark ? -1 : 0, most = is_strip ? image->height * 9 / 20 : image->height / 4;
     while (dark && ++bar < most) {
         const uint16_t *first = (uint16_t *)(image->buffer + (bar * image->stride));
         const uint16_t *last = (uint16_t *)(image->buffer + ((image->height - 1 - bar) * image->stride));
@@ -298,7 +298,7 @@ static float get_ratio (game_model_t *model) {
     front = front ? front : get_image(model->sides[SIDE_FRONT]);
     front = front ? front : get_image(model->sides[SIDE_BACK]);
     if (model->ratio == 0.0f && front) {
-        model->ratio = (float)front->width / (front->height - (2 * find_bars(front)));
+        model->ratio = (float)front->width / (front->height - (2 * find_bars(front, false)));
         model->drawn = false;   // The spine is different on a high box
     }
     return model->ratio > 0.0f ? model->ratio : 1.41f;
@@ -431,7 +431,7 @@ void game_model_prepare (game_model_t *model) {
     replace_missing_images(model, false);
     if (!model->has_color && model->front && model->front->image) {
         model->color = find_color(model->front->image);
-        find_edges(model, model->front->image, find_bars(model->front->image));
+        find_edges(model, model->front->image, find_bars(model->front->image, false));
         model->has_color = true;
         model->drawn = false;
     }
@@ -536,7 +536,7 @@ static void get_corners (const game_model_t *model, side_t side, vec3_t size, ve
 static int get_bar (game_model_t *model, side_t side, const surface_t *image) {
     if (model->measured[side] != image) {
         model->measured[side] = image;
-        model->bars[side] = find_bars(image);
+        model->bars[side] = find_bars(image, side >= SIDE_TOP);
     }
     return model->bars[side];
 }
