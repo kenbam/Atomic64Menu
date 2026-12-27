@@ -41,6 +41,7 @@
 #define COVER_SLOTS_4MB (ROWS_VISIBLE * COLUMNS)
 #define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs
+#define OTHER_BYTES_4MB (48 * 1024)
 #define LISTS_OTHER_BYTES (64 * 1024)   // For the names and pictures on the shelves
 #define IMAGE_RETRY_MS  (3000)
 #define PAGES_MAX       (8)
@@ -316,13 +317,19 @@ static void find_loose_image (menu_t *menu, slot_t *slot, const library_game_t *
     }
 }
 
+static surface_t *load_from_pack (const library_game_t *info) {
+    // Without an Expansion Pak two rows of covers only fit at half the size.
+    const char *path = library_index_text(info->path);
+    return is_memory_expanded() ? cover_pack_load(path) : cover_pack_load_small(path);
+}
+
 /** Returns false if it read a cover, or if it needs another frame. One per frame keeps the menu smooth on a slow card. */
 static bool load_cover (menu_t *menu, int game, bool visible) {
     const library_game_t *info = library_index_get(game);
     slot_t *known = find_slot(game);
     if (known) {
         if (known->try_again) {
-            known->cover = cover_pack_load(library_index_text(info->path));
+            known->cover = load_from_pack(info);
             known->try_again = !known->cover && !cover_pack_is_missing();
             if (known->cover || known->try_again) {
                 return known->try_again;
@@ -333,7 +340,7 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
         find_loose_image(menu, known, info);
         return false;
     }
-    if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
+    if (!memory_is_free(COVER_BYTES + (is_memory_expanded() ? OTHER_BYTES : OTHER_BYTES_4MB))) {
         if (!visible) {
             return true;
         }
@@ -352,7 +359,7 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
 
     slot->game = game;
     slot->last_used = frame;
-    slot->cover = cover_pack_load(library_index_text(info->path));
+    slot->cover = load_from_pack(info);
     slot->try_again = !slot->cover && cover_pack_is_unreadable();
     if (!slot->cover && !cover_pack_is_missing() && !slot->try_again) {
         slot->game = -1;    // Try again
