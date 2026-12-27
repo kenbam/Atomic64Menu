@@ -347,6 +347,10 @@ pub fn exception(now: u64, cause: u32, pc: u32, address: u32) {
 }
 
 pub fn watch(now: u64, value: u32, pc: u32) {
+    // cheat_early in cheat_engine.S does this every few microseconds until the game has its exception handler
+    if (0x80000120..0x80000180).contains(&pc) {
+        return;
+    }
     let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         if rig.last_watch == Some(value) {
