@@ -149,7 +149,7 @@ index 7ab97c2..284ed40 100644
  
      [
 diff --git a/src/device/cart/rom.rs b/src/device/cart/rom.rs
-index 3994201..05539c9 100644
+index 3994201..a22462d 100644
 --- a/src/device/cart/rom.rs
 +++ b/src/device/cart/rom.rs
 @@ -54,6 +54,9 @@ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u3
@@ -192,6 +192,21 @@ index 3994201..05539c9 100644
          }
          ui::storage::schedule_save(device, ui::storage::SaveTypes::Romsave);
      }
+@@ -115,7 +125,13 @@ pub fn dma_write(
+             .rdram
+             .mem
+             .get_mut(i as usize ^ device.byte_swap)
+-            .unwrap_or(&mut 0) = if let Some(value) = device.ui.storage.saves.romsave.data.get(&j) {
++            .unwrap_or(&mut 0) = if let Some(value) = crate::testrig::save_in_rom(
++            &device.ui.storage.saves,
++            device.cart.sc64.cfg[device::cart::sc64::SC64_SAVE_TYPE as usize],
++            j,
++        ) {
++            value
++        } else if let Some(value) = device.ui.storage.saves.romsave.data.get(&j) {
+             *value
+         } else {
+             *device.cart.rom.get(j as usize).unwrap_or(&0)
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
 index 3f97169..8839043 100644
 --- a/src/device/cart/sc64.rs
@@ -1082,7 +1097,7 @@ index 7e6498a..5fcb04a 100644
  
  pub fn data_write(
 diff --git a/src/device/pi.rs b/src/device/pi.rs
-index dea4bf3..2c7f5c7 100644
+index dea4bf3..767a634 100644
 --- a/src/device/pi.rs
 +++ b/src/device/pi.rs
 @@ -67,6 +67,9 @@ fn dma_read(device: &mut device::Device) {
@@ -1105,6 +1120,15 @@ index dea4bf3..2c7f5c7 100644
  
      let cycles = (handler.write)(device, cart_addr, dram_addr, length);
  
+@@ -114,7 +120,7 @@ fn get_handler(address: u32) -> PiHandler {
+         write: device::cart::rom::dma_write,
+     };
+     if address >= device::memory::MM_SC64_BUFFER as u32
+-        && address < (device::memory::MM_SC64_BUFFER + 0x2000) as u32
++        && address < (device::memory::MM_SC64_BUFFER + 0x2800) as u32
+     {
+         handler.read = device::cart::sc64::dma_read;
+         handler.write = device::cart::sc64::dma_write;
 diff --git a/src/device/pif.rs b/src/device/pif.rs
 index e4da5cf..22ff5cd 100644
 --- a/src/device/pif.rs

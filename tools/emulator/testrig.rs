@@ -755,6 +755,16 @@ pub fn set_setting(id: u32, value: u32) -> bool {
     cart.settings.get_mut(id as usize).map(|setting| *setting = value).is_some()
 }
 
+/// SRAM and FlashRAM are the end of the memory behind the ROM, at offset 0x03FE0000.
+pub fn save_in_rom(saves: &crate::ui::storage::Saves, save_type: u32, offset: u32) -> Option<u8> {
+    let data = match save_type {
+        3 | 5 | 6 => &saves.sram.data,
+        4 => &saves.flash.data,
+        _ => return None,
+    };
+    data.get(offset.checked_sub(0x03FE_0000)? as usize).copied()
+}
+
 /// Writes a changed save to the card, some time after the last change.
 fn flashcart_field(device: &device::Device) {
     let mut cart = FLASHCART.lock().unwrap();
@@ -803,6 +813,14 @@ pub fn panel_check(device: &device::Device, opens: bool) {
     registers.extend([device.cpu.lo, device.cpu.hi]);
     registers.extend([COP0_COMPARE_REG, device::cop0::COP0_STATUS_REG, device::cop0::COP0_EPC_REG, device::cop0::COP0_WATCHLO_REG]
         .map(|i| device.cpu.cop0.regs[i]));
+    // With RIG_PANEL_RAM=1: the memory at both ends, to compare a suspended game with the one that goes on later
+    if std::env::var("RIG_PANEL_RAM").is_ok()
+        && let Some(rig) = RIG.lock().unwrap().as_ref()
+    {
+        let name = if opens { "open" } else { "close" };
+        std::fs::write(rig.out.join(format!("{name}.ram")), &memory).unwrap();
+        std::fs::write(rig.out.join(format!("{name}.txt")), format!("{registers:X?}\n")).unwrap();
+    }
     let state = GameState { memory, registers, interrupts: device.mi.regs[device::mi::MI_INTR_REG] };
     let mut game = GAME.lock().unwrap();
     if opens {
