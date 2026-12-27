@@ -10,7 +10,9 @@ import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong')
+# With 8 MB, 20 frames in a run may be drawn directly. They are slower but right, and in 10 minutes of full lists the memory gets short a few times.
+# In walks of 30,000 frames and more there were at most 18. The menu logs the 1st, the 20th and then every 20th.
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB, time (?!1?\d:)')
 # libdragon writes its crash screens to the log too. Every one of the CPU has a backtrace.
 CRASH = re.compile(rb'ASSERTION FAILED|RSP CRASH \||RDP CRASHED|Backtrace:')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
