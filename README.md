@@ -6,7 +6,9 @@ It only works with the [SummerCart64](https://summercart64.dev). For another fla
 
 <p align="center"><img src="docs/images/first.webp" width="640" alt="A list of games in see-through plastic changes its color with each game. One opens, and its cartridge slides into an N64."></p>
 
-**[Set up your SD card](docs/10_getting_started_sd.md)** · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
+This is Atomic, one of four [looks](#make-it-yours).
+
+**[Get it](#get-started)** · [Set up your SD card](docs/10_getting_started_sd.md) · [Everything it does](#everything-it-does) · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
 ## Find a game
 
@@ -77,17 +79,17 @@ Press `Z` to pick up the box or the cartridge and turn it with the stick. When y
 
 The menu keeps **the last 8 versions of every save**. If you saved at the wrong moment, put an older one back. [About saves](docs/23_saves.md)
 
-**Up to 8 people** can play on one console, each with their own saves, favorites and playtime. The menu asks who plays when you turn the N64 on. [About players](docs/24_players.md)
-
-| Who's playing? | The same in Poster |
-| --- | --- |
-| <img src="docs/images/players.webp" alt="Who's playing? Four squares in different colors, each with the name of a player."> | <img src="docs/images/players-poster.webp" alt="The same question in Poster, with the names in large letters."> |
-
 **Controller Paks** can be backed up to the card and restored, whole or one save at a time. A **virtual pak** gives a game a pak of its own on the card. You still need one real pak for that. [About Controller Paks](docs/15_controller_paks.md)
 
 | Older saves | A Controller Pak |
 | --- | --- |
 | <img src="docs/images/saves.webp" alt="Six older saves of a game with their dates."> | <img src="docs/images/pak.webp" alt="Three saves on a Controller Pak with their sizes."> |
+
+**Up to 8 people** can play on one console, each with their own saves, favorites and playtime. The menu asks who plays when you turn the N64 on. [About players](docs/24_players.md)
+
+| Who's playing? | The same in Poster |
+| --- | --- |
+| <img src="docs/images/players.webp" alt="Who's playing? Four squares in different colors, each with the name of a player."> | <img src="docs/images/players-poster.webp" alt="The same question in Poster, with the names in large letters."> |
 
 **Manuals** open with `L` on the page of a game, while the music goes on. The setup tool makes them from scans you have, or from a public set. [About manuals](docs/21_game_manuals.md)
 
@@ -182,11 +184,13 @@ Leave it alone and a **screensaver** starts. There are five. Attract Mode shows 
 - [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-a-file)
 - Four [visualizers](docs/41_music.md#visualizers): Bars, Pulse Wash, Sunburst and Oscilloscope, in three strengths
 - [Sound effects](docs/32_menu_settings.md#sound), with their own set in Friday Night
+- [Your own font](docs/81_faq.md#the-menu-says-that-my-font-cant-be-used), if you make one
 
 **Look after the card**
 - [A setup tool](docs/10_getting_started_sd.md) for Windows, macOS and Linux that never changes your games, saves or settings
 - [An update](docs/80_update_the_menu.md) replaces one file
 - Open ZIP files and take files out of them, look at pictures and texts, and show [hidden files](docs/32_menu_settings.md#games-and-files)
+- [A safe start](docs/11_menu_controls.md#safe-start) with `Z`, if a picture or a song stops the menu
 - See the header and the check code of a ROM, and pages about the menu, the flashcart and the console
 - [Set the clock](docs/32_menu_settings.md#console) of the flashcart
 
@@ -194,7 +198,7 @@ Something doesn't work? [Questions and problems](docs/81_faq.md) · Want to buil
 
 ## Fast, and tested on a real N64
 
-A frame takes 16.6 ms at 60 frames a second, and the menu tries to have each one ready in that time. Music goes on without gaps, also on a slow card. When the power goes or the card is full while a file is written, the old version stays. A new save on an exFAT card is [the exception](docs/23_saves.md#older-saves), so FAT32 is safer. Cheats, 64DD disks, every look but Classic, the 3D views, and the screensavers 3D Pipes and Attract Mode need an Expansion Pak.
+A frame takes 16.7 ms at 60 frames a second, and the menu tries to have each one ready in that time. Music goes on without gaps, also on a slow card. When the power goes or the card is full while a file is written, the old version stays. A new save on an exFAT card is [the exception](docs/23_saves.md#older-saves), so FAT32 is safer. Cheats, 64DD disks, every look but Classic, the 3D views, and the screensavers 3D Pipes and Attract Mode need an Expansion Pak.
 
 The menu only draws what changed. It reads the card in small pieces between two frames, and music comes first.
 
