@@ -192,11 +192,18 @@ typedef struct {
 
 static void draw_star (const void *data, const area_t *clip) {
     const star_t *it = data;
+    static float shape[10][2];      // With a size of 1
+    if (shape[0][1] == 0.0f) {
+        for (int i = 0; i < 10; i++) {
+            float r = i & 1 ? 0.42f : 1.0f, a = i * (float)M_PI / 5;
+            shape[i][0] = sinf(a) * r;
+            shape[i][1] = -cosf(a) * r;
+        }
+    }
     float middle[2] = { it->x, it->y }, points[10][2];
     for (int i = 0; i < 10; i++) {
-        float r = i & 1 ? it->size * 0.42f : it->size, a = i * (float)M_PI / 5;
-        points[i][0] = it->x + (sinf(a) * r);
-        points[i][1] = it->y - (cosf(a) * r);
+        points[i][0] = it->x + (shape[i][0] * it->size);
+        points[i][1] = it->y + (shape[i][1] * it->size);
     }
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
