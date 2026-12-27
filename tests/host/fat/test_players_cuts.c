@@ -33,8 +33,8 @@ bool sector_cache_make_directory (const char *path) {
 #undef retry
 static time_t now_s;
 #define time(x)         (now_s)
-#include "menu/playtime.c"
 #include "menu/playtime_months.c"
+#include "menu/playtime.c"
 #undef time
 #include "menu/player_start.c"
 #include "menu/save_path.c"
