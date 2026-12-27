@@ -177,7 +177,7 @@ static void test_missing_and_short (void) {
 /** Each of these stopped the menu or made it read somewhere else. */
 static void test_bad_numbers (void) {
     static const struct { int offset; uint32_t value; } changes[] = {
-        { 4, 5 }, { 12, 1000 }, { 12, 0 }, { 24, 5000 }, { 28, 9 }, { 28, 0 }, { 32, 0 }, { 32, 0x7FFF0000 }, { 36, 0 }, { 36, 100000 }, { 40, 0 }, { 40, 40000 }, { 40, 1000 },
+        { 4, 5 }, { 12, 1000 }, { 12, 0 }, { 8, -32 }, { 16, 500 }, { 28, 9 }, { 28, 0 }, { 32, 0 }, { 32, 0x7FFF0000 }, { 36, 0 }, { 36, 100000 }, { 40, 0 }, { 40, 40000 }, { 40, 1000 },
         { 44, 0 }, { 44, 60 }, { 48, 1000 }, { 48, 1 }, { 64, 0x80001000 }, { 72, 0xFFFFFFF0 }, { 76, 0 }, { 76, 1000 }, { 80, 0 }, { 84, 1000 },
         { 88, 1000 }, { 92, 1000 }, { 104, 5 }, { 104, 0xFFFFFFFF }, { 124, 9 }, { 140, 0 }, { 144, 0 }, { 144, 0x80000000 }, { 160, 0x0508F904 },
         { 164, 0x000E0100 }, { 164, 0x00000104 }, { 192, 0x00010002 }, { 208, 241 }, { 208, 0xFFFFFF00 }, { 212, 100 }, { 212, 1000 },
@@ -211,6 +211,22 @@ static void test_texture_memory (void) {
         put32(&font[212], 8 + pixels + 128);
         expect(font, SPRITE + 8 + pixels + 128, height == 170 ? FONT_FILE_OK : FONT_FILE_BAD);
     }
+}
+
+/** Good fonts have these. */
+static void test_odd_numbers (void) {
+    static const struct { int offset; uint32_t value; } numbers[] = { { 16, 1 }, { 24, 5000 } };
+    for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); i++) {
+        uint8_t font[FONT_SIZE] = {0};
+        make_font(font);
+        put32(&font[numbers[i].offset], numbers[i].value);
+        expect(font, FONT_SIZE, FONT_FILE_OK);
+    }
+    uint8_t font[FONT_SIZE] = {0};
+    make_font(font);
+    put32(&font[8], -32);
+    put32(&font[84], 0);        // No kerning
+    expect(font, FONT_SIZE, FONT_FILE_OK);
 }
 
 static void test_random_damage (const uint8_t *data, size_t size, int rounds) {
@@ -255,6 +271,7 @@ int main (int argc, char **argv) {
     test_missing_and_short();
     test_bad_numbers();
     test_texture_memory();
+    test_odd_numbers();
     uint8_t font[FONT_SIZE], packed[2048];
     make_font(font);
     size_t packed_size = pack(font, sizeof(font), packed);

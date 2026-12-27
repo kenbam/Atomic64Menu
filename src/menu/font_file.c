@@ -182,12 +182,14 @@ static bool font_is_valid (bytes_t font) {
         return false;
     }
     uint32_t type = get32(&data[4]), glyphs = get32(&data[40]);
-    int32_t point_size = get32(&data[8]), ascent = get32(&data[12]), descent = get32(&data[16]), gap = get32(&data[20]), space = get32(&data[24]);
-    bool lines_fit = point_size >= 0 && point_size <= MAX_LINE && ascent > 0 && ascent <= MAX_LINE && descent <= 0 && descent >= -MAX_LINE
-        && gap >= -MAX_LINE && gap <= MAX_LINE && ascent - descent + gap > 0 && space >= 0 && space <= MAX_LINE;
+    int32_t ascent = get32(&data[12]), descent = get32(&data[16]), gap = get32(&data[20]);
+    bool lines_fit = ascent > 0 && ascent <= MAX_LINE && descent <= MAX_LINE && descent >= -MAX_LINE
+        && gap >= -MAX_LINE && gap <= MAX_LINE && ascent - descent + gap > 0;
+    // Only the kerning uses the size, which is negative in some BMFonts.
+    bool has_size = get32(&data[84]) == 0 || get32(&data[8]) <= MAX_LINE;
     uint32_t ellipsis = get16(&data[30]), repetitions = get16(&data[32]);
     bool has_ellipsis = ellipsis > 0 && ellipsis < glyphs && repetitions > 0 && repetitions <= 8;
-    return type <= 4 && lines_fit && glyphs > 0 && glyphs <= INT16_MAX && has_ellipsis
+    return type <= 4 && lines_fit && glyphs > 0 && glyphs <= INT16_MAX && has_ellipsis && has_size
         && get32(&data[64]) == 0 && get32(&data[68]) == 0       // The address of a function
         && ranges_are_valid(font, glyphs) && kerning_is_valid(font, glyphs) && glyphs_are_valid(font, glyphs, type);
 }
