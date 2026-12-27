@@ -46,6 +46,13 @@ A script to measure with has no `shot`. Sending the picture stops the menu for 0
 of 150 frames says 52 where the menu ran at 60. If there is one anyway, compare `late`. The lines after a shot also get lost often.
 Keep it below 100 steps with `repeat` counted out.
 
+## Memory in small pieces
+
+A large allocation can fail while much memory is free, because it is in small pieces. The emulator can pass where the console fails: opening
+a manual after the grid worked there every time, and on the console it had 780 KB free but no piece over 59 KB.
+A change to a screen that needs large pieces is only tested by a run on the console that visits other screens first, or by a
+test build that prints the largest free piece, found with `memory_is_free()`. The `HEAP` lines show only the total.
+
 ## Failed reads
 
 A test build prints each failed read of the card, and `sector_cache.c` tries three times:

@@ -135,6 +135,10 @@ component_rect_t look_draw_game (const look_game_t *game);
 void look_draw_background (void);
 void look_draw_frame (bool tabbed);
 void look_draw_tabs (const char **names, int count, int selected);
+/** @brief For a page that draws all of the screen itself and still shows its controls. */
+void look_draw_no_background (void);
+/** @brief "3/20" at the right of the controls, instead of the clock. */
+void look_draw_position (int selected, int count);
 void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
