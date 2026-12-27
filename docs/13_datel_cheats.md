@@ -28,6 +28,8 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 - Enabler codes, such as the ones with "(M)" or "Must Be On" in their name, are not needed. The menu ignores them.
 - Conditions without a code that they turn on, such as "Activator 1 P1", are not shown.
 - Up to 512 codes can be on at the same time.
+- A file can have 1 MB. A list of more than about 10,000 cheats can be too long for the screen where you choose them.
+- If the cheats that are on can't be loaded, the menu asks whether to start the game without them.
 
 For Majora's Mask (USA):
 ```text
@@ -43,7 +45,7 @@ FF000220 0000
 ```
 
 ## Cheat files for your version of a game
-Lists on the web often mix the codes for all versions of a game. The [setup tool](./10_getting_started_sd.md#more) makes files for exactly your ROMs, from the cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
+Lists on the web often mix the codes for all versions of a game. The [setup tool](./10_getting_started_sd.md#more) makes files for exactly your ROMs, from the cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats). It leaves out a cheat when it isn't clear which version it is for, or when it crashes the game at the start.
 
 `tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top. A cheat that is on stays on if the new file has the same codes for it.
 

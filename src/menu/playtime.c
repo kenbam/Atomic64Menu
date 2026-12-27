@@ -165,11 +165,9 @@ static void playtime_entry_set_identity(playtime_entry_t *entry, const char *pat
 }
 
 void playtime_init (char *path) {
-    char *dup = path ? strdup(path) : NULL;
-    if (dup || !path) {
-        free(playtime_path);
-        playtime_path = dup;
-    }
+    // Without memory for it nothing is written, because the last path can belong to another player.
+    free(playtime_path);
+    playtime_path = path ? strdup(path) : NULL;
     free(months_path);
     months_path = NULL;
     months_retry = (save_retry_t) { 0 };
@@ -456,12 +454,15 @@ static void playtime_parse_line(playtime_db_t *db, char *line) {
 }
 
 void playtime_load (playtime_db_t *db) {
-    if (!db || !playtime_path) {
+    if (!db) {
         return;
     }
 
     playtime_free(db);
     db->dirty = false;
+    if (!playtime_path) {
+        return;
+    }
 
     safe_file_recover(playtime_path);
     // In a damaged folder, fopen would stop the console.
@@ -638,6 +639,12 @@ static void playtime_count_tracker(playtime_db_t *db, playtime_entry_t *entry, u
     counted_seconds = seconds;
     counted_is_unsaved = true;
     playtime_end_session(db, rom_hash, seconds, now);
+}
+
+bool playtime_has_uncounted_game (void) {
+    uint32_t active, rom_hash, seconds;
+    return playtime_sc64_tracker_stop(&active, &rom_hash, &seconds) && rom_hash != 0 && seconds > 0
+        && (rom_hash != counted_hash || seconds != counted_seconds);
 }
 
 /** Without a flashcart that counts, the time goes on while the console is off. A reset ends it right away. */

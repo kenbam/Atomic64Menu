@@ -27,6 +27,10 @@ What the tool does with the lists:
   such cheats with "Can't run". `problem()` in `cheat_codes.py` and `cheats_get_size()` have the same rules, change both.
 - Leaves out a cheat of Project64 that has the same addresses for two versions of a game while others of its cheats moved. Its
   Banjo-Kazooie V1.1 has the addresses of V1.0 for lives, eggs and feathers, and writes into the code of the game with them.
+  When all addresses are the same in two versions, as in Perfect Dark, both lists stay out until `corrections.txt` has the version.
+- Leaves out cheats that crash the game unless they are turned on later. The note in the database says so, and the menu turns
+  cheats on before the game starts.
+- Takes over `tools/cheats/corrections.txt`: wrong cheats of the database, and right ones in their place.
 - Makes one cheat for each choice, except for choices such as every item for every slot.
 - Keeps the cheats of the old file when the database has fewer than 24 and at least a tenth of its addresses are in the old
   list as well. In merged lists it takes only the version that matches: the codes of a name are in the order of the versions.
@@ -63,6 +67,18 @@ of its list on, presses Start and A for a minute and saves pictures. A game that
 of the cheats until the one to blame is known. It does not test that each cheat does what its name says.
 Crashes are the `EXC` lines in `events.log`. Code 23 is normal. After a change to `cheat_engine.S` see the emulator-test skill. A picture has to show the effect:
 a value that stays in memory only shows that the engine runs.
+
+## Compare the addresses with the running game
+
+A cheat with a wrong address often does nothing you notice, and still damages something. So compare every new list:
+
+1. Dump the memory in the title screen, in play and a minute later as `CHECK_CODE-NAME.ram`. Addresses hold other things in each.
+2. `python tools/cheats/check_addresses.py DUMPS OUT report.tsv` prints the cheats that write into machine code. A `value` there is
+   a wrong address and goes into `corrections.txt`. An `instruction` can be right, and stays out until a picture shows it.
+3. Look at what the other addresses hold in play: 2 lives where the screen shows 2. Turok's "Infinite Lives" was the arrows.
+
+Some games keep the player at a different place in each level. Check the pointer to the player first, with a `D1` code before each
+write, so that the cheat does nothing in other levels. Perfect Dark in `corrections.txt` does this.
 
 ## Check the cheat engine on a console
 

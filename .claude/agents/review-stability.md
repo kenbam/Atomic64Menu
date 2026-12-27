@@ -31,7 +31,7 @@ with the code, with file and line, and the input or timing that triggers them.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
 - **Format strings.** Text from outside is an argument, never the format.
-- **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does.
+- **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
   file. Pictures and other large files go to a `.tmp` first, then `file_rename`. A file from the card can be cut short, have Windows line endings, or miss its last newline.
   A file that is written over many frames, such as the background picture, follows `own_background.c`.
@@ -78,7 +78,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Mods and cheats.** A mod can be a patch or a complete ROM, larger than the game and with another save type. Its save has
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It never writes to an `ipl3_word`: some games check those and stop.
-  Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
+  Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true. A game whose cheats are on never starts without them unless the player
+  said so: `cheat_loader_finish` and `cheat_list_load` tell an error from a file without cheats.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
   at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
