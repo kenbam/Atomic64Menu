@@ -107,6 +107,7 @@ typedef enum {
     WORK_WRITE,
     WORK_WRITE_HEADER,
     WORK_READ_BACK,
+    WORK_CLOSE_FILE,
     WORK_REPLACE_FILE,
 } work_t;
 
@@ -1078,15 +1079,25 @@ library_maker_state_t library_maker_step (void) {
             if (!read_back(&more)) {
                 end_saving();
             } else if (!more) {
-                maker.work = WORK_REPLACE_FILE;
+                maker.work = WORK_CLOSE_FILE;
+            }
+            return LIBRARY_MAKER_NEXT_FRAME;
+        }
+
+        case WORK_CLOSE_FILE: {
+            sector_cache_leave_stream(false);
+            bool closed = safe_file_close(maker.file, maker.path);
+            maker.file = NULL;
+            maker.work = WORK_REPLACE_FILE;
+            if (!closed) {
+                end_saving();
             }
             return LIBRARY_MAKER_NEXT_FRAME;
         }
 
         case WORK_REPLACE_FILE:
             sector_cache_leave_stream(false);
-            safe_file_commit(maker.file, maker.path);
-            maker.file = NULL;
+            safe_file_replace(maker.path);
             end_saving();
             return LIBRARY_MAKER_NEXT_FRAME;
     }

@@ -23,6 +23,14 @@ static char *get_tmp_path (const char *path) {
     return tmp_path;
 }
 
+static void delete_tmp (const char *path) {
+    char *tmp_path = get_tmp_path(path);
+    if (tmp_path) {
+        file_delete(tmp_path);
+        free(tmp_path);
+    }
+}
+
 FILE *safe_file_open (const char *path) {
     char *tmp_path = get_tmp_path(path);
     if (!tmp_path) {
@@ -42,6 +50,10 @@ FILE *safe_file_open (const char *path) {
 }
 
 bool safe_file_commit (FILE *f, const char *path) {
+    return safe_file_close(f, path) && safe_file_replace(path);
+}
+
+bool safe_file_close (FILE *f, const char *path) {
     bool ok = !ferror(f);
     if (fflush(f)) {
         ok = false;
@@ -50,28 +62,23 @@ bool safe_file_commit (FILE *f, const char *path) {
         ok = false;
     }
     sound_poll_if_low();
-
-    char *tmp_path = get_tmp_path(path);
-    if (!tmp_path) {
-        return false;
-    }
     if (!ok) {
-        file_delete(tmp_path);
-    } else {
-        ok = file_rename(tmp_path, path);
-        sound_poll_if_low();
+        delete_tmp(path);
     }
+    return ok;
+}
+
+bool safe_file_replace (const char *path) {
+    char *tmp_path = get_tmp_path(path);
+    bool ok = tmp_path && file_rename(tmp_path, path);
+    sound_poll_if_low();
     free(tmp_path);
     return ok;
 }
 
 void safe_file_discard (FILE *f, const char *path) {
     fclose(f);
-    char *tmp_path = get_tmp_path(path);
-    if (tmp_path) {
-        file_delete(tmp_path);
-        free(tmp_path);
-    }
+    delete_tmp(path);
 }
 
 /** Returns the state of the file afterwards. */

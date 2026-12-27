@@ -20,6 +20,10 @@ FILE *safe_file_open (const char *path);
 /** @brief Close the file and swap it in. On failure the old file is kept and false is returned. */
 bool safe_file_commit (FILE *f, const char *path);
 
+/** @brief The two halves of safe_file_commit(), for a menu that goes on in between. */
+bool safe_file_close (FILE *f, const char *path);
+bool safe_file_replace (const char *path);
+
 /** @brief Close the file and throw it away. */
 void safe_file_discard (FILE *f, const char *path);
 
