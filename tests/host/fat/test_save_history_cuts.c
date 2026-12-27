@@ -646,6 +646,16 @@ static void test_outage (BYTE format) {
     turn_on();
 }
 
+/** On exFAT, an error between the two sectors of an entry leaves half of it, like a cut. Nothing after it is found. */
+static bool folder_is_damaged (void) {
+    DIR dir;
+    FILINFO info;
+    CHECK(f_opendir(&dir, "/games") == FR_OK);
+    FRESULT result;
+    while ((result = f_readdir(&dir, &info)) == FR_OK && info.fname[0]) {}
+    return result == FR_INT_ERR;
+}
+
 /** After a cut, the save can have two names. If the card then fails at one read of the next write, the save has to stay. */
 static void test_write_after_cut (BYTE format) {
     int two_names = 0;
@@ -674,6 +684,14 @@ static void test_write_after_cut (BYTE format) {
                     bool saved = save_safely(game_path, 3, save_size);
                     failed = reads > read;
                     turn_on();
+                    if (exfat && folder_is_damaged()) {
+                        // The save must not count as missing, or an empty one would be made.
+                        CHECK(!saved && safe_file_check(game_path, NULL, NULL) != FILE_MISSING);
+                        damaged_folders++;
+                        restore_card();
+                        turn_on();
+                        continue;
+                    }
                     CHECK(safe_file_check(game_path, NULL, NULL) == FILE_FOUND);
                     fill_free_clusters();
                     int number = read_number(game_path, save_size);
@@ -779,7 +797,7 @@ int main (void) {
         prepare(format, 9, 0);
         test_full_card();
     }
-    printf("%d folders damaged by a cut without a save to replace\n", damaged_folders);
+    printf("%d folders damaged on exFAT\n", damaged_folders);
     printf("%d put-backs stopped halfway, and then once more\n", stopped);
     printf("%d faults\n", faults_tried);
     return 0;
