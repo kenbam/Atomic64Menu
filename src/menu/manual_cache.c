@@ -240,6 +240,10 @@ static bool reserve_page (void) {
             return !use_smaller_bands();
         }
     }
+    // A page that moves shows a part of one more. Later there may be no room for it.
+    if (!is_memory_expanded()) {
+        add_buffer(true);
+    }
     return true;
 }
 
