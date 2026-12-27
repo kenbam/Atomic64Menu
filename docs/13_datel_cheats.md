@@ -28,6 +28,8 @@ A cheat file is next to the ROM and has its name, with the extension `datel.txt`
 - Enabler codes, such as the ones with "(M)" or "Must Be On" in their name, are not needed. The menu ignores them.
 - Conditions without a code that they turn on, such as "Activator 1 P1", are not shown.
 - Up to 512 codes can be on at the same time.
+- A file can have 1 MB. A list of more than about 10,000 cheats can be too long for the screen where you choose them.
+- If the cheats that are on can't be loaded, the menu asks whether to start the game without them.
 
 For Majora's Mask (USA):
 ```text

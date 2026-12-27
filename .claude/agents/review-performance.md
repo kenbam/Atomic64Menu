@@ -22,7 +22,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Cartridge memory.** Tables are built in RAM and written with `pi_dma_write_data` in blocks. `io_write` for each word took
   0.4 seconds for the sector table of a 64DD disk.
 - **Work in one frame.** Anything over a few milliseconds is split: box art in
-  `ui_components_boxart_poll`, the page of a game in `continue_page` (a step opens a file, reads it or works on it, never two of these), cheat files in `cheat_loader_continue`, backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice,
+  `ui_components_boxart_poll`, the page of a game in `continue_page` (a step opens a file, reads it or works on it, never two of these), cheat files in `cheat_loader_continue` (only the cheats that are on, a whole list needs 2 MB), backgrounds in `io_poll`, PNG in `png_decoder_poll`, searches by time slice,
   games that may be missing in `library_check.c`.
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
