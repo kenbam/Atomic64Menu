@@ -24,8 +24,8 @@
 #include "menu/cheat_list.h"
 
 // The installer looks up two offsets in the assembly code
-__asm__(".data\n.balign 4\n.globl cheat_patcher, cheat_stub_params, cheat_patcher_end\n"
-        "cheat_patcher:\n.long 0\ncheat_stub_params:\n.long 0, 0, 0, 0\ncheat_patcher_end:\n.long 0\n.text\n");
+__asm__(".data\n.balign 4\n.globl cheat_patcher, cheat_stub, cheat_stub_params, cheat_stub_end, cheat_patcher_end\n"
+        "cheat_patcher:\ncheat_stub:\n.long 0\ncheat_stub_params:\n.long 0, 0, 0, 0\ncheat_stub_end:\ncheat_patcher_end:\n.long 0\n.text\n");
 
 static const char *const games[] = { "NSME", "NDOE", "NPDE", "NZSE", "NDPE", "CZLE" };
 #define GAMES (sizeof(games) / sizeof(games[0]))
