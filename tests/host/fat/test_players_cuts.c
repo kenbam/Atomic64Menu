@@ -55,6 +55,7 @@ static uint64_t ticks = 1;
 uint64_t get_ticks_us (void) { return ticks += 2000; }
 static char history_folder[128], pak_folder[128];
 void save_history_use_folder (const char *path) { snprintf(history_folder, sizeof(history_folder), "%s", path); }
+void suspended_game_use_folder (const char *path) {}
 void virtual_pak_use_folder (const char *path) { snprintf(pak_folder, sizeof(pak_folder), "%s", path); }
 bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t size) { snprintf(out, size, "ID %s", strrchr(path, '/') + 1); return true; }
 bool rom_info_get_stable_id_for_path_cached (const char *path, char *out, size_t size) { return rom_info_get_stable_id_for_path(path, out, size); }
