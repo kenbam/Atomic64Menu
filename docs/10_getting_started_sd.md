@@ -13,7 +13,7 @@ Most SD cards are ready as they are. The SummerCart64 reads FAT32 and exFAT. If 
 The [quick start guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md) of the SummerCart64 says how to update its firmware. You can do that later.
 
 ## 2. Copy the menu to the card
-Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) (600 MB) and unpack it on your computer. On Windows, right-click it and choose **Extract All**. Then copy everything in the unpacked folder to the top of the card. The file `sc64menu.n64` must be at the top and not in a folder.
+Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) (780 MB) and unpack it on your computer. On Windows, right-click it and choose **Extract All**. Then copy everything in the unpacked folder to the top of the card. The file `sc64menu.n64` must be at the top and not in a folder.
 
 If you don't want box art, take `n64-menu.zip` from the [latest release](../../../releases/latest). It is 3 MB and has everything else.
 

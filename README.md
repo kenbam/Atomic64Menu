@@ -216,7 +216,7 @@ The numbers are frames a second, and in brackets how many frames came late, out 
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
-1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 600 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
+1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 780 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
 2. Copy everything in it to the top of your SD card.
 3. Copy your games to the card, in any folders you like except `menu`. Put the card in the SummerCart64 and turn on the N64.
 
