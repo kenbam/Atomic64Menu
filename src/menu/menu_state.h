@@ -132,6 +132,7 @@ typedef struct {
     char *error_message;
     flashcart_err_t flashcart_err;
     flashcart_err_t fault;              /**< Why the fault screen is shown */
+    bool game_waits;                    /**< A suspended game is in cartridge memory and has to get to the SD card */
     bool fault_can_end;                 /**< The menu had started before, so it can go on */
 
     bool safe_start;                    /**< Z was held at power-on: nothing the player chose is used, as it may be what stops the menu */

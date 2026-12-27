@@ -276,7 +276,8 @@ static void menu_init (boot_params_t *boot_params) {
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
     state_header_t state;
-    if (menu->next_mode == MENU_MODE_STARTUP && flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) && state_file_is_waiting(&state)) {
+    menu->game_waits = flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) && state_file_is_waiting(&state);
+    if (menu->game_waits && menu->next_mode == MENU_MODE_STARTUP) {
         menu->next_mode = MENU_MODE_SUSPENDED;
     }
 
@@ -431,9 +432,9 @@ static void show_dead_card (menu_t *menu) {
     }
 }
 
-/** The game comes first. A suspended game may still be in the memory for this. */
+/** The game comes first. */
 static void load_ahead (void) {
-    if (menu->mode != MENU_MODE_SUSPENDED && !rom_preload_poll() && !menu->safe_start) {
+    if (!menu->game_waits && !rom_preload_poll() && !menu->safe_start) {
         cover_pack_poll();
     }
 }

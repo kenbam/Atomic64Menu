@@ -51,6 +51,7 @@ static void draw (surface_t *d) {
 
 static void leave (menu_t *menu) {
     state_file_forget_waiting();
+    menu->game_waits = false;
     menu->next_mode = MENU_MODE_STARTUP;
 }
 
@@ -63,6 +64,7 @@ void view_suspended_display (menu_t *menu, surface_t *display) {
         draw(display);
         err = suspended_game_keep(menu->current_time, draw_progress);
         step = (err == STATE_FILE_OK) ? KEPT : FAILED;
+        menu->game_waits = (err != STATE_FILE_OK);
         sound_play_effect(err == STATE_FILE_OK ? SFX_ENTER : SFX_ERROR);
         return;
     }

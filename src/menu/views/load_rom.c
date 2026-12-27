@@ -1330,6 +1330,8 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
         char when[48];
         format_suspended("Suspended", when, sizeof(when));
         add_chosen_fact(when);
+    } else if (!suspended.used && (suspended.other_version || suspended.damaged)) {
+        add_chosen_fact(suspended.damaged ? "Can't continue, the file is damaged" : "Can't continue with this menu version");
     }
     char pak[16] = "";
     format_virtual_pak(menu, pak, sizeof(pak));

@@ -21,6 +21,8 @@ static void draw (menu_t *menu, surface_t *d) {
             "Update it to at least:\n"
             "SummerCart64 2.17.0\n"
             "64drive 2.05";
+    } else if (menu->fault == FLASHCART_ERR_SD_CARD && menu->game_waits) {
+        advice = "Leave the N64 on, your suspended game isn't on the card yet. Take the SD card out, put it back in, and press Reset.";
     } else if (menu->fault == FLASHCART_ERR_SD_CARD) {
         advice = "Turn the N64 off, take the SD card out, put it back in, and turn the N64 on again.";
     }
@@ -44,7 +46,7 @@ void view_fault_display (menu_t *menu, surface_t *display) {
     if (menu->fault_can_end && TICKS_SINCE(checked_at) > TICKS_FROM_MS(CHECK_MS)) {
         if (sector_cache_card_answers()) {
             menu->fault = FLASHCART_OK;
-            menu->next_mode = virtual_pak_is_pending(NULL) ? MENU_MODE_VIRTUAL_PAKS
+            menu->next_mode = menu->game_waits ? MENU_MODE_SUSPENDED : virtual_pak_is_pending(NULL) ? MENU_MODE_VIRTUAL_PAKS
                 : menu->browser.picker != BROWSER_PICKER_NONE ? MENU_MODE_BROWSER : menu->tab;
             // A change of the last moments may not have reached the card.
             settings_save_soon();

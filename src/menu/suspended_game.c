@@ -100,7 +100,10 @@ suspended_game_t suspended_game_find (const rom_info_t *rom_info, const game_sav
     char path[PATH_LENGTH];
     state_header_t header;
     suspended_game_t found = { 0 };
-    if (find(&game, path, &header, &found.used) == STATE_FILE_OK) {
+    state_file_err_t err = find(&game, path, &header, &found.used);
+    found.other_version = (err == STATE_FILE_ERR_OTHER_VERSION);
+    found.damaged = (err == STATE_FILE_ERR_DAMAGED);
+    if (err == STATE_FILE_OK) {
         found.found = true;
         found.when = header.suspended_at;
         found.save_changed = save && save->size && !is_same_save(save, header.save);

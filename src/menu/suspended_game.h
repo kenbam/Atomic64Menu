@@ -20,6 +20,8 @@
 typedef struct {
     bool found;
     bool used;              /**< The player already went on from here */
+    bool other_version;     /**< Not found, but there is one of another version of the menu */
+    bool damaged;           /**< Not found, but there is one that can't be used */
     bool save_changed;      /**< The game saved after it was suspended */
     time_t when;
 } suspended_game_t;
