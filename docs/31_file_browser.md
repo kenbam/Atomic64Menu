@@ -12,7 +12,7 @@
 
 ## The list of your games
 Discover, the titles in the lists and the search in the whole card use a list of your games. The menu makes it by itself. Put games on the card, turn the N64 on, and it looks at them while you use the menu.
-The line at the bottom says how many it has found. The first time, that takes about half a minute for 500 games, and longer with thousands of other files on the card. Discover fills up as it goes.
+The line at the bottom says how many it has found. The first time, that takes about a minute for 750 games, and longer with thousands of other files on the card. Discover fills up as it goes.
 
 At each start the menu looks through the folders for games that are new, moved or gone. If you start a game before it is done, it goes on the next time.
 
