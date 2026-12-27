@@ -117,6 +117,10 @@ bool game_viewer_is_open (void) {
     return model != NULL;
 }
 
+bool game_viewer_make_room (void) {
+    return close_view_free_scans();
+}
+
 game_model_t *game_viewer_take_model (game_model_kind_t *model_kind, pose_t *model_pose) {
     game_model_t *taken = model;
     *model_kind = kind;

@@ -87,6 +87,7 @@ static bool made_room = false;      // In the memory of the look
 
 /** Before the models are made, or they would lie between the free pieces. begin() checks if it was enough. */
 static void make_room (size_t bytes) {
+    made_room = game_viewer_make_room();
     while (look_is_active() && !memory_is_free_in_pieces(bytes) && look_make_room()) {
         made_room = true;
     }
