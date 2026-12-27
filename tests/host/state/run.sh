@@ -57,4 +57,5 @@ run test_wav64_file src/menu/wav64_file.c
 run test_song_file src/menu/song_file.c -Wl,--wrap=read,--wrap=open,--wrap=close
 run test_manual_cache -I tests/host/mock src/menu/manual_file.c
 run test_manual_viewer -I tests/host/mock src/menu/path.c -lm
+run test_box_scans -I tests/host/mock src/menu/manual_file.c src/menu/box_scans.c src/menu/path.c
 run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c

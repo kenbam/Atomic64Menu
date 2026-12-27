@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "views.h"
+#include "../block_image.h"
 #include "../look.h"
 #include "../manual_cache.h"
 #include "../manual_file.h"
@@ -31,8 +32,6 @@
 #define LEAVING_MS          (500)
 #define LOADER_AFTER_MS     (300)       // Without a new part of the page
 #define HINTS_Y             (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
-#define QUARTER             (MANUAL_BLOCK / 2)
-#define BLOCK_PITCH         (MANUAL_BLOCK / 2)      // Bytes per line of a block in the texture memory
 #define OLD_COLUMNS         (120)       // With a neighbor pixel for scaling, 16 lines of these fill the texture memory
 #define OLD_LINES           (15)
 #define OLD_BYTES_PER_FRAME (64 * 1024) // Of a new page. All three framebuffers get it, and a whole page takes 40 ms
@@ -438,42 +437,6 @@ static area_f_t get_screen_area (const drawing_t *view, float x0, float y0, floa
     };
 }
 
-/** Draw a strip of blocks with 16 colors for each quarter. */
-static void draw_strip (const drawing_t *it, const uint8_t *strip, int strip_y) {
-    const uint16_t *palettes = (const uint16_t *)strip;
-    const uint8_t *pixels = strip + MANUAL_PALETTE_BYTES(it->picture_width);
-    float x_end = it->x + it->width, y_end = it->y + it->height;
-    for (int block = (int)it->x / MANUAL_BLOCK; block * MANUAL_BLOCK < x_end; block++) {
-        int block_x = block * MANUAL_BLOCK;
-        rdpq_tex_upload_tlut((uint16_t *)&palettes[block * MANUAL_BLOCK_COLORS], 0, MANUAL_BLOCK_COLORS);
-        rdpq_set_texture_image_raw(0, PhysicalAddr(pixels), FMT_CI8, it->picture_width / 2, MANUAL_BLOCK);
-        rdpq_load_tile(TILE4, block_x / 2, 0, MIN(block_x + MANUAL_BLOCK, it->picture_width) / 2, MANUAL_BLOCK);
-        for (int i = 0; i < 4; i++) {
-            int x = block_x + (i % 2 * QUARTER), y = strip_y + (i / 2 * QUARTER);
-            float x0 = MAX(x, it->x), y0 = MAX(y, it->y);
-            float x1 = MIN(x + QUARTER, x_end), y1 = MIN(y + QUARTER, y_end);
-            if (x0 < x1 && y0 < y1) {
-                area_f_t to = get_screen_area(it, x0, y0, x1, y1);
-                rdpq_texture_rectangle_scaled(TILE0 + i, to.x0, to.y0, to.x1, to.y1, x0 - x, y0 - y, x1 - x, y1 - y);
-            }
-        }
-    }
-}
-
-static void draw_strips (const drawing_t *it) {
-    rdpq_mode_tlut(TLUT_RGBA16);
-    for (int i = 0; i < 4; i++) {
-        int address = (i % 2 * QUARTER / 2) + (i / 2 * QUARTER * BLOCK_PITCH);
-        rdpq_set_tile(TILE0 + i, FMT_CI4, address, BLOCK_PITCH, &(rdpq_tileparms_t) { .palette = i });
-        rdpq_set_tile_size(TILE0 + i, 0, 0, QUARTER, QUARTER);
-    }
-    rdpq_set_tile(TILE4, FMT_CI8, 0, BLOCK_PITCH, NULL);
-    int strip_bytes = MANUAL_PALETTE_BYTES(it->picture_width) + (it->picture_width / 2 * MANUAL_BLOCK);
-    for (int y = (int)it->y / MANUAL_BLOCK * MANUAL_BLOCK; y < it->y + it->height; y += MANUAL_BLOCK) {
-        draw_strip(it, (const uint8_t *)it->pixels + ((y - it->band_y) / MANUAL_BLOCK * strip_bytes), y);
-    }
-}
-
 /** Draw a picture of an older manual, in blocks that are as wide as the texture memory allows. */
 static void draw_old (const drawing_t *it, bool scaled) {
     float x_end = it->x + it->width, y_end = it->y + it->height;
@@ -526,7 +489,11 @@ static void draw_band (const void *arg, const area_t *clip) {
     if (it.old) {
         draw_old(&it, scaled);
     } else {
-        draw_strips(&it);
+        block_image_draw(&(block_image_part_t) {
+            .strips = it.pixels, .picture_width = it.picture_width, .first_line = it.band_y,
+            .x = it.x, .y = it.y, .width = it.width, .height = it.height,
+            .scale_x = it.scale, .scale_y = it.scale, .screen_x = it.screen_x, .screen_y = it.screen_y,
+        });
     }
 }
 

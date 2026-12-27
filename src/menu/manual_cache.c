@@ -15,6 +15,7 @@
 #define BAND_BYTES_SMALLER  (32 * 1024)
 #define BAND_BYTES_4MB      (MANUAL_STRIP_BYTES_MAX)
 #define BAND_BYTES_OLD      (16 * 1024)                         // The same for an older manual, one strip of a wide page
+#define BAND_BYTES_WIDE     (MANUAL_STRIP_BYTES_WIDE)           // The scan of a box needs the Expansion Pak, but gets what is left of it
 #define BUFFERS_MAX         (MANUAL_BANDS_MAX)
 #define WANTS_MAX           (128)
 #define TRIES_MAX           (3)
@@ -53,6 +54,9 @@ static band_t failed;
 static int failures;
 
 static int band_bytes (void) {
+    if (manual_file_is_wide()) {
+        return BAND_BYTES_WIDE;
+    }
     if (!is_memory_expanded()) {
         return BAND_BYTES_4MB;
     }
@@ -112,7 +116,7 @@ void manual_cache_clear (void) {
 
 /** After a while the free memory is in many pieces. Smaller bands fit in more of them. */
 static bool use_smaller_bands (void) {
-    if (!is_memory_expanded() || smaller == 2) {
+    if (!is_memory_expanded() || manual_file_is_wide() || smaller == 2) {
         return false;
     }
     free_buffers();
