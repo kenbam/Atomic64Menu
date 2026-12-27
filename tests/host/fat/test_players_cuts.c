@@ -420,6 +420,34 @@ static void test_time (void) {
     CHECK(players_current() == 0 && playtime_get(&menu.playtime, GAME)->total_seconds == 50 && player_start_needs_question(&menu));
     CHECK(player_choose(&menu, 1) == NULL && playtime_get(&menu.playtime, GAME)->total_seconds == total + 107);
 
+    // An older menu started a game while the second player was the last one.
+    CHECK(player_choose(&menu, 0) == NULL);
+    for (unsigned starts = 1; starts <= 2; starts++) {
+        playtime_start_session(&menu.playtime, GAME, NOW);
+        CHECK(players_select(1));
+        tracker[3] = 13;
+        for (unsigned i = 0; i < starts; i++) {
+            start_menu();
+            CHECK(players_current() == 1 && !menu.after_game && menu.after_game_seconds == 0 && player_start_needs_question(&menu));
+            CHECK(playtime_get(&menu.playtime, GAME)->total_seconds == total + 107 + (starts - 1) * 3);
+        }
+        CHECK(player_choose(&menu, 1) == NULL);
+        playtime_start_session(&menu.playtime, GAME, NOW);
+        tracker[3] = 3;
+        start_menu();
+        CHECK(menu.after_game && menu.after_game_seconds == 3 && playtime_get(&menu.playtime, GAME)->total_seconds == total + 107 + starts * 3);
+        CHECK(player_choose(&menu, 0) == NULL && playtime_get(&menu.playtime, GAME)->total_seconds == 50 + starts * 13);
+    }
+    CHECK(player_choose(&menu, 1) == NULL);
+
+    // Nobody has this game. The time stays in the flashcart.
+    tracker[2] = 12345;
+    tracker[3] = 9;
+    start_menu();
+    CHECK(players_current() == 1 && tracker[2] == 12345 && tracker[3] == 9);
+    CHECK(playtime_get(&menu.playtime, GAME)->total_seconds == total + 113);
+    memset(tracker, 0, sizeof(tracker));
+
     save_open = true;
     CHECK(player_choose(&menu, 0) && players_current() == 1 && player_choose(&menu, 1) == NULL);
     save_open = false;
@@ -605,6 +633,16 @@ static void test_months (void) {
     start_menu();
     CHECK(players_current() == 0);
     poll(100);
+    check_months();
+
+    // An older menu started a game of the first player. The new one counts it, whoever was last.
+    snprintf(situation, sizeof(situation), "months, an older menu");
+    CHECK(player_choose(&menu, 0) == NULL && players_select(1));
+    play(0, 0, 15);
+    start_menu();
+    CHECK(players_current() == 1 && !menu.after_game);
+    play(1, 0, 25);
+    start_menu();
     check_months();
 }
 

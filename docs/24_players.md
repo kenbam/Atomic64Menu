@@ -24,7 +24,8 @@ If you have no save of a game, but another player does, `R` on the page of the g
 Removing a player only takes them off the list. Their files stay on the card, and New player offers to bring them back. If somebody else has the name by then, they get a number. To delete them for good, delete the folders with the name of the player on a computer. The first player can't be removed.
 
 ## Files
-The first player has the files that the menu always had, so an older menu still finds them. It doesn't know the other players and leaves their files alone.
+The first player has the files that the menu always had, so an older menu still finds them. It doesn't know the other players and leaves their files alone. What you play with it counts for the first player.
+Start this menu once after a game of another player before you go back to an older one, or the time of that game is lost.
 
 Each of the others has a folder with a name such as `Alice - player K3F9Z`. The end is random, so that a new player never gets the files of one with the same name. Don't rename the folder, not even when the player gets another name.
 

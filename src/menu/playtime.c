@@ -640,6 +640,12 @@ static void playtime_count_tracker(playtime_db_t *db, playtime_entry_t *entry, u
     playtime_end_session(db, rom_hash, seconds, now);
 }
 
+bool playtime_has_uncounted_game (void) {
+    uint32_t active, rom_hash, seconds;
+    return playtime_sc64_tracker_stop(&active, &rom_hash, &seconds) && rom_hash != 0 && seconds > 0
+        && (rom_hash != counted_hash || seconds != counted_seconds);
+}
+
 /** Without a flashcart that counts, the time goes on while the console is off. A reset ends it right away. */
 static uint32_t playtime_get_sure_seconds(uint64_t seconds) {
     return seconds <= LONGEST_GUESS || (sys_reset_type() == RESET_WARM && seconds <= UINT32_MAX) ? seconds : 0;

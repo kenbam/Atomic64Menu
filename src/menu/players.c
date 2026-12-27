@@ -424,9 +424,13 @@ bool players_is_settled (void) {
     return !unsure;
 }
 
-void players_get_path (const char *name, char *out, size_t size) {
-    const char *folder = list.players[list.current].folder;
+void players_get_path_of (int player, const char *name, char *out, size_t size) {
+    const char *folder = list.players[player].folder;
     snprintf(out, size, "%s%s%s/%s", prefix, folder[0] ? MENU_DIR_PLAYERS "/" : "menu", folder, name);
+}
+
+void players_get_path (const char *name, char *out, size_t size) {
+    players_get_path_of(list.current, name, out, size);
 }
 
 bool players_create_folder (int player) {
