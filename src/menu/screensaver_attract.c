@@ -154,9 +154,9 @@ static void add_lines(int style, const char *text) {
 }
 
 static void begin_text(void) {
-    rdpq_paragraph_builder_begin(&(rdpq_textparms_t){
-        .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD,
-    }, FNT_DEFAULT, NULL);
+    // The builder keeps the address.
+    static const rdpq_textparms_t parms = { .width = TEXT_WIDTH, .height = TEXT_HEIGHT, .align = ALIGN_CENTER, .wrap = WRAP_WORD };
+    rdpq_paragraph_builder_begin(&parms, FNT_DEFAULT, NULL);
 }
 
 static bool fits_in_line(const char *text) {
