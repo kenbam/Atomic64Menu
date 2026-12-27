@@ -19,6 +19,7 @@
 
 #include "background_load.h"
 #include "background_read.h"
+#include "file_seek.h"
 #include "flashcart_utils.h"
 #include "sector_cache.h"
 
@@ -131,6 +132,7 @@ DSTATUS __wrap_disk_initialize (BYTE drive) {
     memset(blocks, 0, sizeof(blocks));
     stream_block = -1;
     background_load_forget_all();
+    file_seek_forget_all();
     return __real_disk_initialize(drive);
 }
 
@@ -435,6 +437,7 @@ static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
 static DRESULT write_through (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
     background_read_make_way();
     background_load_card_written(sector, count);
+    file_seek_card_written(sector, count);
     DRESULT result = write_sectors(drive, buffer, sector, count);
     note_result(drive, result);
 

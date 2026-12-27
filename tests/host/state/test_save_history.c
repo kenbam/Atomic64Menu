@@ -763,6 +763,22 @@ static void test_keep_unused (void) {
         kept += is_save(get_copy(i), 1, SIZE) + is_save(get_copy(i), 2, SIZE);
     }
     CHECK(kept == 2);
+
+    // Eight real ones all stay.
+    start_over();
+    for (int i = 0; i < SAVE_HISTORY_COPIES; i++) {
+        play(i);
+        CHECK(keep(NOW + (i * DAY)));
+    }
+    f = fopen(game.path, "wb");
+    for (int i = 0; i < SIZE; i++) {
+        fputc(0xFF, f);
+    }
+    fclose(f);
+    CHECK(save_history_keep_unused(&game, NOW + (20 * DAY)) && save_history_list(&game, &history) && history.count == SAVE_HISTORY_COPIES);
+    for (int i = 0; i < SAVE_HISTORY_COPIES; i++) {
+        CHECK(is_save(get_copy(i), SAVE_HISTORY_COPIES - 1 - i, SIZE));
+    }
 }
 
 int main (void) {

@@ -20,6 +20,7 @@ typedef enum {
     MP3PLAYER_ERR_IO,           /**< Input/Output error */
     MP3PLAYER_ERR_NO_FILE,      /**< No file found error */
     MP3PLAYER_ERR_INVALID_FILE, /**< Invalid file error */
+    MP3PLAYER_ERR_OLD_FILE,     /**< A WAV64 for an older menu */
 } mp3player_err_t;
 
 /**

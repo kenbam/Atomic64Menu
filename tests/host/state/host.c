@@ -107,14 +107,19 @@ bool directory_create (char *path) {
     return system(command) != 0;
 }
 
-bool file_clear (const char *path) {
-    FILE *f = fopen(path, "wb");
-    return f && fclose(f) == 0;
-}
-
 bool file_create (const char *path) {
     FILE *f = fopen(path, "wbx");
     return f && fclose(f) == 0;
+}
+
+bool file_recreate (const char *path) {
+    // fill_card() made a link, and the write has to end there.
+    struct stat st;
+    if (lstat(path, &st) == 0 && S_ISLNK(st.st_mode)) {
+        return true;
+    }
+    file_delete(path);
+    return file_create(path);
 }
 
 bool file_delete (const char *path) {

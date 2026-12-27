@@ -65,7 +65,7 @@ static void get_row (void *arg, int index, list_row_t *row) {
 static save_copy_err_t copy (menu_t *menu, path_t *game) {
     path_t *from = get_path(menu, owners[selected]);
     path_t *to = get_path(menu, players_current());
-    bool ready = !flashcart_save_is_open() && save_path_create_folder(to, game);
+    bool ready = save_path_create_folder(to, game);
     if (ready && save_copy_is_unused(path_get(to))) {
         ready = save_history_keep_unused(own_save, menu->current_time);
     }
@@ -78,6 +78,13 @@ static save_copy_err_t copy (menu_t *menu, path_t *game) {
 
 static void run (menu_t *menu) {
     const char *owner = players_get(owners[selected])->name;
+    if (flashcart_save_is_open()) {
+        // The flashcart can still write to the save.
+        done = false;
+        sound_play_effect(SFX_ERROR);
+        snprintf(message, sizeof(message), "Nothing was changed.\n\nTurn the N64 off and on again.");
+        return;
+    }
     save_copy_err_t err = copy(menu, back_mode == MENU_MODE_LOAD_EMULATOR ? menu->load.emulated_path : menu->load.rom_path);
     done = err == SAVE_COPY_OK || err == SAVE_COPY_ERR_EXISTS;
     sound_play_effect(err == SAVE_COPY_OK ? SFX_ENTER : SFX_ERROR);

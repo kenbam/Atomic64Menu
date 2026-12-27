@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include <libdragon.h>
 
@@ -47,6 +48,7 @@ typedef struct {
 static bool opened = false;
 static char pack_path[64] = "";         // Empty if there is no good pack
 static FILE *file = NULL;
+static uint32_t file_size = 0;
 static cover_t *covers = NULL;          // The index, NULL until it is needed
 static uint32_t cover_count = 0;
 static int errors = 0;                  // In a row
@@ -135,6 +137,8 @@ static bool open_pack (void) {
     file = fopen(pack_path, "rb");
     if (file) {
         setbuf(file, NULL);
+        struct stat st;
+        file_size = fstat(fileno(file), &st) == 0 ? st.st_size : 0;
         if (covers) {
             return true;
         }
@@ -202,7 +206,9 @@ static bool read_pixels (surface_t *image, uint32_t offset, size_t size, bool in
     if (fseek(file, offset, SEEK_SET) != 0) {
         return false;
     }
-    void *transfer = sector_cache_get_transfer_memory();
+    // Only whole sectors can go into cartridge memory. FatFs copies the rest with the CPU, which stops the menu.
+    bool is_whole = offset % FS_SECTOR_SIZE == 0 && offset <= file_size && size <= file_size - offset;
+    void *transfer = is_whole ? sector_cache_get_transfer_memory() : NULL;
     if (!transfer) {
         return native_image_read_pixels(file, image, 0, size);
     }

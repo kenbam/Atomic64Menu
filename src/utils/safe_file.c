@@ -31,10 +31,7 @@ FILE *safe_file_open (const char *path) {
     // The leftover may be the only good copy, so put it back before writing over it.
     FILE *f = NULL;
     if (safe_file_check(path, NULL, NULL) != FILE_ERROR) {
-        file_state_t state = file_get_state(tmp_path, NULL);
-        if (state == FILE_FOUND ? file_clear(tmp_path) : state == FILE_MISSING && file_create(tmp_path)) {
-            f = fopen(tmp_path, "wb");
-        }
+        f = file_recreate(tmp_path) ? fopen(tmp_path, "wb") : NULL;
     }
     sound_poll_if_low();    // All of this is about 14 commands, which take 0.3 s with a slow card
     if (f) {

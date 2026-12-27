@@ -74,7 +74,7 @@ static void count_game_of_others (menu_t *menu) {
             uint32_t seconds;
             open_playtime(menu, player);
             playtime_finalize_active(&menu->playtime, NULL, menu->current_time, &seconds);
-            counted = !playtime_has_uncounted_game();
+            counted = !playtime_has_uncounted_game() && !menu->playtime.dirty;
         }
     }
     open_playtime(menu, players_current());
@@ -84,6 +84,21 @@ static void count_game_of_others (menu_t *menu) {
     }
     // If it was counted for somebody else, the last game of the current player is an older one.
     menu->after_game = after_game && !counted;
+}
+
+/** The next game takes the place of the last one in the flashcart, so try again if the start could not count that. */
+static void count_again (menu_t *menu) {
+    if (players_get_state() == PLAYERS_UNREADABLE) {
+        return;
+    }
+    if (playtime_is_unreadable()) {
+        bool after_game = menu->after_game;
+        playtime_load(&menu->playtime);
+        count_last_game(menu);
+        menu->after_game = after_game;
+    }
+    playtime_save_if_dirty(&menu->playtime);
+    count_game_of_others(menu);
 }
 
 void player_start_init (menu_t *menu) {
@@ -104,6 +119,9 @@ bool player_start_needs_question (menu_t *menu) {
         bool warm = sys_reset_type() == RESET_WARM;
         // Without a game before it, the reset may have come before the answer.
         bool same = players_count() < 2 || (warm && (menu->after_game || !players_asks()));
+        if (same) {
+            count_again(menu);
+        }
         if (same || (!players_asks() && player_choose(menu, 0) == NULL)) {
             chosen = true;
         }
@@ -116,6 +134,7 @@ bool player_is_chosen (void) {
 }
 
 const char *player_choose (menu_t *menu, int player) {
+    count_again(menu);
     if (player == players_current() && players_is_settled()) {
         chosen = true;
         return NULL;
@@ -127,17 +146,12 @@ const char *player_choose (menu_t *menu, int player) {
         // The flashcart still writes to the save of the last player.
         return "The player can't be changed now.\n\nTurn the N64 off and on again.";
     }
-    if (playtime_is_unreadable()) {
-        // The next game takes the place of the last one in the flashcart, so try again to count that.
-        playtime_load(&menu->playtime);
-        count_last_game(menu);
-    }
-    playtime_save_if_dirty(&menu->playtime);
     if (!bookkeeping_flush(&menu->bookkeeping) || (menu->playtime.dirty && !playtime_is_unreadable())
         || !players_create_folder(player) || !players_select(player)) {
         return "The player can't be changed now.\n\nThe SD card may be full or write-protected.";
     }
     open_files(menu);
+    count_game_of_others(menu);
     menu->after_game = false;
     menu->after_game_seconds = 0;
     view_load_rom_forget(menu);
