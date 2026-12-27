@@ -39,6 +39,7 @@ enum { TILE0, TILE4 = 4 };
 #define rdpq_set_mode_fill(color)      ((void)0)
 #define rdpq_fill_rectangle(...)        ((void)0)
 #define rdpq_set_mode_standard()        (copy_mode = false)
+#define rdpq_sync_pipe()                ((void)0)
 #define canvas_set_copy_mode(part, see_through) (copy_mode = true)
 #define canvas_begin(display)           ((void)0)
 #define canvas_show()                   ((void)0)

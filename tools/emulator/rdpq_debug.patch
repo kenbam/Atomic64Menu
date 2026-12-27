@@ -1,5 +1,5 @@
---- a/src/rdpq/rdpq_debug.c	2026-12-26 15:05:35.170393700 -0700
-+++ b/src/rdpq/rdpq_debug.c	2026-12-26 15:05:35.200950800 -0700
+--- a/src/rdpq/rdpq_debug.c	2026-12-26 23:13:12.897459775 -0700
++++ b/src/rdpq/rdpq_debug.c	2026-12-26 23:13:12.933203776 -0700
 @@ -1015,10 +1015,12 @@
          VALIDATE_CRASH(rdp.clip.x0  == 0,
              "drawing command in COPY mode: scissor left bound (%d) must be zero", rdp.clip.x0);
@@ -17,7 +17,16 @@
  }
  
  /** @brief Non-zero if the current CC uses the TEX0 slot aka the first texture in 1cycle mode */
-@@ -1647,9 +1649,11 @@
+@@ -1629,6 +1631,8 @@
+         rdp.mode_changed = true;
+         break;
+     case 0x2D: // SET_SCISSOR
++        VALIDATE_ERR(!(rdp.busy.pipe && rdp.som.cycle_type == 2 && BITS(buf[0],44,55)),
++            "scissor left bound becomes %d while a COPY rectangle may still be drawn, SYNC_PIPE is missing", (int)BITS(buf[0],44,55) >> 2);
+         rdp.clip.x0 = BITS(buf[0],44,55)*FX(2); rdp.clip.y0 = BITS(buf[0],32,43)*FX(2);
+         rdp.clip.x1 = BITS(buf[0],12,23)*FX(2); rdp.clip.y1 = BITS(buf[0], 0,11)*FX(2);
+         rdp.sent_scissor = true;
+@@ -1647,9 +1651,11 @@
          int h = (BITS(buf[0], 32, 43) - BITS(buf[0],  0, 11))*FX(2);
          float s0 = BITS(buf[1], 48, 63)*FX(5), t0 = BITS(buf[1], 32, 47)*FX(5);
          float sw = SBITS(buf[1], 16, 31)*FX(10), tw = SBITS(buf[1],  0, 15)*FX(10);
@@ -31,7 +40,7 @@
          if (rdp.som.cycle_type == 2) {
              uint16_t dsdx = BITS(buf[1], 16, 31);
              if (dsdx != 4<<10) {
-@@ -1679,6 +1683,7 @@
+@@ -1679,6 +1685,7 @@
          lazy_validate_rendertarget();
          lazy_validate_rendermode();
          validate_draw_cmd(false, false, false, false);
