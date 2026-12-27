@@ -292,6 +292,26 @@ static void give_files (int player, const char *text) {
     CHECK(playtime_save(&menu.playtime));
 }
 
+/** Somebody can write a longer name into the list on a PC. */
+static void test_names (void) {
+    static const struct { const char *name, *shown; } names[] = {
+        { "Alice", "Alice" }, { "  Alice  ", "Alice" },
+        { "123456789012345678901234567890123456789", "123456789012345678901234567890123456789" },
+        { "1234567890123456789012345678901234567890", "123456789012345678901234567890123456789" },
+        { "12345678901234567890123456789012345678é", "12345678901234567890123456789012345678" },
+        { " 1234567890123456789012345678901234567é", "1234567890123456789012345678901234567é" },
+        { "123456789012345678901234567890123456€€", "123456789012345678901234567890123456€" },
+        { "1234567890123456789012345678901234567€", "1234567890123456789012345678901234567" },
+        { "éééééééééééééééééééééééé", "ééééééééééééééééééé" },
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        char name[PLAYER_NAME_LENGTH];
+        snprintf(situation, sizeof(situation), "the name %.60s", names[i].name);
+        clean_name(names[i].name, name);
+        CHECK(strcmp(name, names[i].shown) == 0);
+    }
+}
+
 static void break_list (const char *path) {
     put_file(path, "[players]\ncount=3\ncur");
 }
@@ -638,6 +658,7 @@ static void prepare (BYTE format, int cluster) {
 }
 
 int main (void) {
+    test_names();
     static const struct { BYTE format; int sectors, cluster; } cards[] = {
         { FM_FAT32, 72000, 512 }, { FM_FAT, 12000, 4096 }, { FM_EXFAT, 12000, 4096 }, { FM_EXFAT, 12000, 512 },
     };

@@ -64,11 +64,12 @@ static bool is_folder (const char *folder) {
 }
 
 static void clean_name (const char *name, char out[PLAYER_NAME_LENGTH]) {
-    snprintf(out, PLAYER_NAME_LENGTH, "%s", name + strspn(name, " "));
+    name += strspn(name, " ");
+    snprintf(out, PLAYER_NAME_LENGTH, "%s", name);
     size_t length = strlen(out);
     // Not half of a letter
-    while (strlen(name) >= PLAYER_NAME_LENGTH && length > 0 && (out[length] & 0xC0) == 0x80) {
-        out[length--] = '\0';
+    while (length > 0 && (name[length] & 0xC0) == 0x80) {
+        out[--length] = '\0';
     }
     while (length > 0 && (out[length - 1] == ' ' || iscntrl((unsigned char)out[length - 1]))) {
         out[--length] = '\0';
