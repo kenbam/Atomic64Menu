@@ -29,6 +29,7 @@
 #define MAX_COVERS      (16384)
 #define RETRY_US        (100000)        /**< After a read error. Doubles each time. */
 #define MAX_ERRORS      (6)             /**< In a row, about 6 seconds */
+#define ROWS_PER_STEP (8)
 #define MAX_LOAD_SIZE   (24 * 1024 * 1024)      /**< The rest of the cartridge memory is for the next game */
 
 typedef struct {
@@ -212,6 +213,36 @@ static bool read_pixels (surface_t *image, uint32_t offset, size_t size, bool in
     return true;
 }
 
+/** Read a cover at half its size, a few rows at a time. */
+static bool read_small_pixels (surface_t *image, int width, uint32_t offset, size_t size, bool in_cartridge) {
+    static uint16_t rows[ROWS_PER_STEP * COVER_PACK_WIDTH] __attribute__((aligned(16)));
+    void *transfer = in_cartridge ? NULL : sector_cache_get_transfer_memory();
+    if (!in_cartridge && (fseek(file, offset, SEEK_SET) != 0 || (transfer && fread(transfer, 1, size, file) != size))) {
+        return false;
+    }
+    uintptr_t address = in_cartridge ? load.address + offset : (uintptr_t)transfer;
+    int stride = width * sizeof(uint16_t);
+    for (int y = 0; y < 2 * image->height; y += ROWS_PER_STEP) {
+        int count = MIN(ROWS_PER_STEP, 2 * image->height - y);
+        if (address) {
+            dma_wait();
+            data_cache_hit_writeback_invalidate(rows, sizeof(rows));
+            dma_read_raw_async(rows, address + y * stride, count * stride);
+            dma_wait();
+        } else if (fread(rows, stride, count, file) != (size_t)count) {
+            return false;
+        }
+        for (int row = 0; row < count; row += 2) {
+            const uint16_t *upper = rows + row * width, *lower = upper + width;
+            uint16_t *out = (uint16_t *)((uint8_t *)image->buffer + (y + row) / 2 * image->stride);
+            for (int x = 0; x < image->width; x++) {
+                out[x] = cover_pack_mix(upper[2 * x], upper[2 * x + 1], lower[2 * x], lower[2 * x + 1]);
+            }
+        }
+    }
+    return true;
+}
+
 /** Whether the file can be read now. */
 static bool prepare_file (void) {
     bool ready = !is_too_early(errors, failed_at) && open_pack();
@@ -219,7 +250,7 @@ static bool prepare_file (void) {
     return ready;
 }
 
-surface_t *cover_pack_load (const char *rom_path) {
+static surface_t *load_image (const char *rom_path, bool is_small) {
     waiting = false;
     missing = false;
     if (!pack_path[0] || (!covers && !prepare_file())) {
@@ -244,13 +275,13 @@ surface_t *cover_pack_load (const char *rom_path) {
     if (!image) {
         return NULL;
     }
-    *image = surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
-    image->height = cover->height;
+    *image = is_small ? surface_alloc(FMT_RGBA16, cover->width / 2, cover->height / 2) : surface_alloc(FMT_RGBA16, cover->width, (size + stride - 1) / stride);
+    image->height = is_small ? image->height : cover->height;
     if (!image->buffer) {
         free(image);
         return NULL;
     }
-    if (!read_pixels(image, cover->offset, size, in_cartridge)) {
+    if (is_small ? !read_small_pixels(image, cover->width, cover->offset, size, in_cartridge) : !read_pixels(image, cover->offset, size, in_cartridge)) {
         if (!note_failure() || errors > MAX_ERRORS) {
             errors = 0;     // Go on with the next cover
             missing = true;
@@ -261,8 +292,16 @@ surface_t *cover_pack_load (const char *rom_path) {
         return NULL;
     }
     errors = in_cartridge ? errors : 0;
-    last_loaded = image;
+    last_loaded = is_small ? last_loaded : image;
     return image;
+}
+
+surface_t *cover_pack_load (const char *rom_path) {
+    return load_image(rom_path, false);
+}
+
+surface_t *cover_pack_load_small (const char *rom_path) {
+    return load_image(rom_path, true);
 }
 
 void cover_pack_wait (const surface_t *cover) {

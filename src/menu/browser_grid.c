@@ -286,13 +286,6 @@ static void continue_emulated(menu_t *menu, const browser_grid_list_t *list, int
     }
 }
 
-/** Average of four pixels */
-static uint16_t mix(uint16_t a, uint16_t b, uint16_t c, uint16_t d) {
-    #define SPREAD(p) (((p) | ((uint32_t)(p) << 16)) & 0x07C0F83E)
-    uint32_t sum = ((SPREAD(a) + SPREAD(b) + SPREAD(c) + SPREAD(d)) >> 2) & 0x07C0F83E;
-    return sum | (sum >> 16) | 1;
-}
-
 /** Draw a cover at half its size into one of the four places. The end of a high one is cut off. */
 static void add_to_folder(surface_t *folder, int place, const surface_t *cover) {
     int width = cover->width / 2, height = MIN(cover->height / 2, FOLDER_HEIGHT / 2 - 1);
@@ -306,29 +299,30 @@ static void add_to_folder(surface_t *folder, int place, const surface_t *cover) 
         const uint16_t *lower = (const uint16_t *)((const uint8_t *)upper + cover->stride);
         uint16_t *out = (uint16_t *)((uint8_t *)folder->buffer + (y0 + y) * folder->stride) + x0;
         for (int x = 0; x < width; x++) {
-            out[x] = mix(upper[2 * x], upper[2 * x + 1], lower[2 * x], lower[2 * x + 1]);
+            out[x] = cover_pack_mix(upper[2 * x], upper[2 * x + 1], lower[2 * x], lower[2 * x + 1]);
         }
     }
 }
 
-/** Without an Expansion Pak a page of covers only fits with half of the columns. A TV hardly shows the difference. */
+/** Half the size without an Expansion Pak, like the other covers. */
 static surface_t *make_small(surface_t *cover) {
     if (!cover || is_memory_expanded()) {
         return cover;
     }
     surface_t *small = malloc(sizeof(surface_t));
     if (small) {
-        *small = surface_alloc(FMT_RGBA16, cover->width / 2, cover->height);
+        *small = surface_alloc(FMT_RGBA16, cover->width / 2, cover->height / 2);
     }
     cover_pack_wait(cover);     // Also before it is freed
     if (small && small->buffer) {
         const uint8_t *pixels = CachedAddr(cover->buffer);
         data_cache_hit_invalidate((void *)pixels, ALIGN(cover->height * cover->stride, 16));
         for (int y = 0; y < small->height; y++) {
-            const uint16_t *in = (const uint16_t *)(pixels + y * cover->stride);
+            const uint16_t *upper = (const uint16_t *)(pixels + 2 * y * cover->stride);
+            const uint16_t *lower = (const uint16_t *)((const uint8_t *)upper + cover->stride);
             uint16_t *out = (uint16_t *)((uint8_t *)small->buffer + y * small->stride);
             for (int x = 0; x < small->width; x++) {
-                out[x] = mix(in[2 * x], in[2 * x + 1], in[2 * x], in[2 * x + 1]);
+                out[x] = cover_pack_mix(upper[2 * x], upper[2 * x + 1], lower[2 * x], lower[2 * x + 1]);
             }
         }
     } else {
@@ -401,17 +395,15 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         slot->games_left = library_index_find_in_folder(path, slot->games, 2 * FOLDER_COVERS);
         return;
     }
-    surface_t *cover = cover_pack_load(path);
+    // Without an Expansion Pak a page of covers only fits at half the size.
+    surface_t *cover = is_memory_expanded() ? cover_pack_load(path) : cover_pack_load_small(path);
     if (!cover && !cover_pack_is_missing() && !cover_pack_is_unreadable()) {
         return;     // Try again in the next frame
     }
     slot_t *slot = take_slot();
     *slot = (slot_t) { .key = key, .last_used_frame = frame };
     if (cover) {
-        slot->cover = make_small(cover);
-        if (!slot->cover) {
-            note_failure(slot);
-        }
+        slot->cover = cover;
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
     } else if (!game_type_is_disk(path)) {
@@ -516,9 +508,9 @@ static surface_t *get_image(const slot_t *slot, component_rect_t *area) {
     if (!image) {
         return NULL;
     }
-    int full_width = slot->cover && !is_memory_expanded() ? 2 * image->width : image->width;
-    float scale = slot->cover ? area->width / TILE_WIDTH : fminf(area->width / full_width, area->height / image->height);
-    int width = full_width * scale;
+    int size = slot->cover && !is_memory_expanded() ? 2 : 1;
+    float scale = slot->cover ? size * area->width / TILE_WIDTH : fminf(area->width / image->width, area->height / image->height);
+    int width = image->width * scale;
     int height = image->height * scale;
     area->x += ((int)area->width - width) / 2;
     area->y += ((int)area->height - height) / 2;

@@ -77,6 +77,8 @@ static void dma_read_raw_async(void *ram_address, uintptr_t pi_address, unsigned
 static void dma_wait(void) {
 }
 
+#define data_cache_hit_writeback_invalidate(address, size) ((void)(address))
+
 #include "menu/path.c"
 #include "utils/fs.c"
 
@@ -125,6 +127,20 @@ static int load_cover(const char *path) {
     surface_free(image);
     free(image);
     return value;
+}
+
+/** Pixels of the pack are the number of the cover twice, 0x0101 to 0x0303. */
+static bool is_small_cover(const char *path, int number) {
+    surface_t *image = cover_pack_load_small(path);
+    bool is_good = image && image->width == 4 && image->height == 5;
+    for (int i = 0; is_good && i < 20; i++) {
+        is_good = ((uint16_t *)((uint8_t *)image->buffer + (i / 4) * image->stride))[i % 4] == (0x0101 * number | 1);
+    }
+    if (image) {
+        surface_free(image);
+        free(image);
+    }
+    return is_good;
 }
 
 static void reopen(void) {
@@ -237,6 +253,13 @@ int main(void) {
     assert(load_cover("sd:/n64 - usa/f-zero x (usa).Z64") == 1);
     assert(load_cover("/other.z64") == 0);
 
+    for (int i = 0; i < 2 * COUNT; i++) {
+        has_transfer_memory = i >= COUNT;
+        assert(is_small_cover(PATHS[i % COUNT], i % COUNT + 1));
+    }
+    assert(!cover_pack_load_small("/other.z64") && cover_pack_is_missing());
+    assert(cover_pack_mix(0xF801, 1, 0xF801, 1) == 0x7801 && cover_pack_mix(0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF) == 0xFFFF);
+
     // Covers come from cartridge memory as soon as they are there, and from the card before.
     can_load = true;
     reopen();
@@ -250,6 +273,7 @@ int main(void) {
         from_cartridge += value == 9;
     }
     assert(from_cartridge == 1);
+    assert(is_small_cover(PATHS[0], 9));
     can_load = false;
     test_missing();
     test_read_errors();

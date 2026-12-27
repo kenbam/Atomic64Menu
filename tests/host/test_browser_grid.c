@@ -185,6 +185,19 @@ surface_t *cover_pack_load(const char *path) {
     return cover;
 }
 
+/** Has its own memory, and nothing writes to it later. */
+surface_t *cover_pack_load_small(const char *path) {
+    surface_t *cover = pack_missing || pack_unreadable ? NULL : malloc(sizeof(*cover));
+    if (cover) {
+        *cover = surface_alloc(FMT_RGBA16, COVER_PACK_WIDTH / 2, COVER_PACK_HEIGHT / 2);
+        if (!cover->buffer) {
+            free(cover);
+            return NULL;
+        }
+    }
+    return cover;
+}
+
 void cover_pack_wait(const surface_t *cover) { written_by_dma = NULL; }
 
 static const char *path;
