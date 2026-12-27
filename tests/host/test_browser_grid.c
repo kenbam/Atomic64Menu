@@ -83,6 +83,8 @@ static uint32_t ticks;
 static uint64_t now_us;
 static int steps_in_frame;
 static int surfaces;             // That there is memory for
+static size_t free_memory = 100000;
+static int cover_loads;
 static void *written_by_dma;
 static component_boxart_t *next_image;
 
@@ -146,6 +148,8 @@ static void ui_components_boxart_free(component_boxart_t *image) { free(image); 
 
 void sound_play_effect(sound_effect_t effect) { }
 bool memory_is_free(size_t size) { return true; }
+size_t memory_left(void) { return free_memory; }
+bool cover_pack_is_waiting(void) { return false; }
 uint32_t ui_clock_ticks(void) { return ticks; }
 bool game_type_is_disk(const char *path) { return false; }
 bool look_is_screen(look_screen_t screen) { return false; }
@@ -187,9 +191,10 @@ surface_t *cover_pack_load(const char *path) {
 
 /** Has its own memory, and nothing writes to it later. */
 surface_t *cover_pack_load_small(const char *path) {
+    cover_loads++;
     surface_t *cover = pack_missing || pack_unreadable ? NULL : malloc(sizeof(*cover));
     if (cover) {
-        *cover = surface_alloc(FMT_RGBA16, COVER_PACK_WIDTH / 2, COVER_PACK_HEIGHT / 2);
+        *cover = fake_alloc(FMT_RGBA16, COVER_PACK_WIDTH / 2, COVER_PACK_HEIGHT / 2);
         if (!cover->buffer) {
             free(cover);
             return NULL;
@@ -289,9 +294,20 @@ int main(void) {
     start("a.z64");
     is_expanded = false;
     surfaces = 0;
+    cover_loads = 0;
     run(3);
+    assert(cover_loads == 1 && !slots[0].cover);   // It is tried again after something was freed, or for another game.
+    path = "b.z64";
+    browser_grid_refresh();
+    run(3);
+    assert(cover_loads == 2);
+    free_memory += 500;
+    run(1);
+    assert(cover_loads == 2);
     surfaces = 1000;
+    free_memory += 5000;
     run(2);
+    assert(cover_loads == 3);
     assert(slots[0].cover && slots[0].cover->width == COVER_PACK_WIDTH / 2 && !slots[0].failed);
 
     // The same for a folder, and for its small copy
