@@ -3,9 +3,11 @@
 make_pak.py FILE --banks 1 "MARIO KART 64:121" "QUAKE:10"    a new pak with these saves
 make_pak.py FILE --add "MARIO KART 64:121"                   what a game does: it adds or replaces a save
 make_pak.py FILE --list
+--seed 1 makes the same file every time. Without it, no two paks are the same.
 """
 import argparse
 import os
+import random
 import struct
 
 PAGE = 256
@@ -18,7 +20,7 @@ def header_pages(banks):
 
 def new_pak(banks):
     data = bytearray(banks * BANK)
-    ident = os.urandom(24) + struct.pack('>HBB', 1, banks, 0)
+    ident = random_bytes(24) + struct.pack('>HBB', 1, banks, 0)
     total = sum(struct.unpack('>14H', ident)) & 0xFFFF
     ident += struct.pack('>HH', total, (0xFFF2 - total) & 0xFFFF)
     for offset in (0x20, 0x60, 0x80, 0xC0):
@@ -79,7 +81,7 @@ def add_note(data, name, pages):
     for link, following in zip(free, free[1:] + [1]):
         struct.pack_into('>H', data, PAGE + (link >> 8) * PAGE + (link & 0xFF) * 2, following)
         offset = (link >> 8) * BANK + (link & 0xFF) * PAGE
-        data[offset:offset + PAGE] = os.urandom(PAGE)
+        data[offset:offset + PAGE] = random_bytes(PAGE)
     header = (1 + 2 * banks) * PAGE + index * 32
     data[header:header + 32] = b'NKTE01' + struct.pack('>HB', free[0], 2) + bytes(7) + encode(name)
     update_checksums(data, banks)
@@ -91,7 +93,9 @@ parser.add_argument('saves', nargs='*')
 parser.add_argument('--banks', type=int, default=1)
 parser.add_argument('--add', action='store_true')
 parser.add_argument('--list', action='store_true')
+parser.add_argument('--seed', type=int)
 args = parser.parse_intermixed_args()
+random_bytes = os.urandom if args.seed is None else random.Random(args.seed).randbytes
 
 pak = bytearray(open(args.file, 'rb').read()) if args.add or args.list else new_pak(args.banks)
 for save in args.saves:
