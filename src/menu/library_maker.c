@@ -5,6 +5,7 @@
  */
 
 #include <ctype.h>
+#include <errno.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,8 +41,6 @@
 #define DISK_CODE_OFFSET    (0x43670)
 #define SAVE_EVERY          (64)            // New games, and as many as were there before. After less, the next start looks at them again.
 #define STEP_GAMES          (16)            // In one step of what only needs the CPU
-#define KEEP_FREE           (512 * 1024)
-#define KEEP_FREE_4MB       (96 * 1024)     // For covers and the game page
 #define SUGGEST_HACK        (4)
 #define SUGGEST_ONE_LIST    (16)            // With more, at least two playlists recommend it
 
@@ -103,6 +102,7 @@ typedef enum {
     WORK_OPEN_FILE,
     WORK_WRITE,
     WORK_WRITE_HEADER,
+    WORK_READ_BACK,
     WORK_REPLACE_FILE,
 } work_t;
 
@@ -117,7 +117,9 @@ static struct {
     bool keeps_suggest;     // The library has games with LIBRARY_KEEP_SUGGEST
     uint32_t failures;      // Of the card, at the start
     int unsaved;            // Games
-    bool leaves_out;        // Too little memory, or too many games
+    bool has_found;         // `found` has to be added
+    bool no_memory;
+    bool is_full;           // LIBRARY_GAMES_MAX
 
     work_t work;
     FILE *file;
@@ -155,6 +157,7 @@ static struct {
     size_t used;
     bool has_header;        // It is written
     uint32_t checksum;
+    uint32_t read_checksum;
     int part;               // Games, facts and texts
     int text;               // Of the game `maker.next`
     uint32_t text_position;
@@ -207,10 +210,6 @@ static bool open_known (void) {
     return false;
 }
 
-static size_t keep_free (void) {
-    return is_memory_expanded() ? KEEP_FREE : KEEP_FREE_4MB;
-}
-
 /** Returns true if there is more to read. Without the file, games only get a title. */
 static bool read_known (void) {
     if (!maker.file) {
@@ -219,10 +218,11 @@ static bool read_known (void) {
         }
         size_t games_size = known.header.count * sizeof(known_t), similar_size = known.header.group_count * sizeof(known.similar[0]);
         known.size = games_size + similar_size + known.header.text_size;
-        known.data = memory_is_free(known.size + keep_free()) ? malloc(known.size) : NULL;
+        known.data = library_index_has_room(known.size) ? malloc(known.size) : NULL;
         if (!known.data) {
-            maker.leaves_out = true;
+            maker.no_memory = true;
             close_file();
+            forget_known();
             return false;
         }
         known.games = (const known_t *)known.data;
@@ -313,6 +313,7 @@ static bool read_file (uint32_t offset, void *data, size_t size) {
     snprintf(path, sizeof(path), "%.*s%s", (int)maker.prefix_length, maker.path, found.path);
     FILE *file = fopen(path, "rb");
     if (!file) {
+        maker.no_memory |= errno == ENOMEM;
         return false;
     }
     setbuf(file, NULL);
@@ -336,6 +337,7 @@ static bool read_disk_code (char code[4]) {
 static bool read_rom_codes (library_game_t *game) {
     uint8_t *start = memalign(16, ROM_START_SIZE);
     if (!start) {
+        maker.no_memory = true;
         return false;
     }
     size_t used = found.size < ROM_HEADER_USED ? found.size : ROM_HEADER_USED;
@@ -453,7 +455,7 @@ static bool copy_suggest (library_game_t *game) {
 
 static bool has_memory (void) {
     int count = library_index_all_count();
-    return count < LIBRARY_GAMES_MAX && (count % STEP_GAMES != 0 || memory_is_free(keep_free()));
+    return count < LIBRARY_GAMES_MAX && (count % STEP_GAMES != 0 || library_index_has_room(0));
 }
 
 static void add_found (void) {
@@ -502,7 +504,8 @@ static void add_found (void) {
         maker.new_count += ok;
     }
     if (!ok) {
-        maker.leaves_out = true;
+        maker.is_full = library_index_all_count() == LIBRARY_GAMES_MAX;
+        maker.no_memory = !maker.is_full;
         return;
     }
     maker.changed = true;
@@ -510,7 +513,7 @@ static void add_found (void) {
 }
 
 void library_maker_found (const char *path, const directory_t *directory) {
-    if (maker.leaves_out || strlen(path) >= sizeof(found.path)) {
+    if (maker.no_memory || maker.is_full || strlen(path) >= sizeof(found.path)) {
         return;
     }
     int game = library_index_find_new(path);
@@ -540,6 +543,7 @@ void library_maker_found (const char *path, const directory_t *directory) {
     found.sector = directory_first_sector(directory);
     found.size = directory->size;
     found.time = directory->time;
+    maker.has_found = true;
     maker.work = known.header.count > 0 && !known.data ? WORK_READ_KNOWN : maker.prepared ? WORK_ADD : WORK_PREPARE;
 }
 
@@ -685,12 +689,12 @@ static void set_similar (int game) {
     }
 }
 
-/** Do the next few games, in the order of the file. Returns true at the end. */
+/** Do the next few games that go into the file, in its order. Returns true at the end. */
 static bool for_each_game (void (*step) (int game)) {
     int end = maker.next + STEP_GAMES;
     for (; maker.next < end && maker.next < library_index_all_count(); maker.next++) {
         int game = library_index_get_sorted(maker.next);
-        if (!library_check_is_missing(game)) {
+        if (saving.place[game] != LIBRARY_NO_GAME) {
             step(game);
         }
     }
@@ -705,21 +709,17 @@ static void free_saving (void) {
     memset(&saving, 0, sizeof(saving));
 }
 
-static bool start_saving (void) {
+/** What is gone now stays out, also if that changes before the end. */
+static bool place_games (void) {
     int count = library_index_all_count();
     saving.place = allocate_numbers(count + 1);
-    saving.buffer = malloc(WRITE_SIZE);
-    if (!saving.place || !saving.buffer) {
-        return false;
-    }
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; saving.place && i < count; i++) {
         int game = library_index_get_sorted(i);
-        if (!library_check_is_missing(game)) {
+        if (!library_check_is_gone(game)) {
             saving.place[game] = saving.count++;
         }
     }
-    saving.text_size = 1;
-    return true;
+    return saving.place;
 }
 
 /** The texts of a game in the order of the file. Returns NULL after the last. */
@@ -759,7 +759,10 @@ static void add_game (int game) {
         *text = get_new_offset(*text);
     }
     if (saving.part == 1) {
-        facts.flags &= ~LIBRARY_NO_FACTS;
+        if (facts.flags & LIBRARY_NO_FACTS) {
+            facts.flags &= ~LIBRARY_NO_FACTS;
+            facts.games_stamp = NO_GAMES_STAMP;
+        }
         add_to_buffer(&facts, sizeof(facts));
         return;
     }
@@ -867,12 +870,39 @@ static void end_saving (void) {
     maker.work = WORK_NONE;
 }
 
-static bool write_header (void) {
-    library_header_t header = {
+static library_header_t get_header (void) {
+    return (library_header_t) {
         .magic = LIBRARY_MAGIC, .facts_size = sizeof(library_facts_t), .count = saving.count,
         .text_size = saving.text_position, .checksum = saving.checksum,
     };
+}
+
+static bool write_header (void) {
+    library_header_t header = get_header();
+    maker.position = 0;
     return fseek(maker.file, 0, SEEK_SET) == 0 && fwrite(&header, sizeof(header), 1, maker.file) == 1;
+}
+
+/** The next part of what is on the card now. Returns whether it is right. */
+static bool read_back (bool *more) {
+    library_header_t header = get_header();
+    size_t size = sizeof(header) + (saving.count * (sizeof(library_game_t) + sizeof(library_facts_t))) + saving.text_position;
+    size_t part = size - maker.position < WRITE_SIZE ? size - maker.position : WRITE_SIZE;
+    if (fseek(maker.file, maker.position, SEEK_SET) != 0 || fread(saving.buffer, 1, part, maker.file) != part) {
+        return false;
+    }
+    size_t skipped = 0;
+    if (maker.position == 0) {
+        skipped = sizeof(header);
+        saving.read_checksum = FNV1A_32_OFFSET_BASIS;
+        if (memcmp(saving.buffer, &header, sizeof(header)) != 0) {
+            return false;
+        }
+    }
+    saving.read_checksum = library_index_add_checksum(saving.read_checksum, (const uint32_t *)&saving.buffer[skipped], (part - skipped) / sizeof(uint32_t));
+    maker.position += part;
+    *more = maker.position < size;
+    return *more || saving.read_checksum == saving.checksum;
 }
 
 /* The steps */
@@ -884,13 +914,13 @@ static void go_on_with (work_t work) {
 
 /** Something is new. Without games.idx, the versions and similar games stay as they are. */
 static void start_versions (void) {
-    maker.unsaved = 0;
     if (known.header.count > 0 && !known.data) {
         maker.work = WORK_READ_KNOWN;
         return;
     }
-    if (known.data && !allocate_versions()) {
-        maker.leaves_out = true;
+    maker.unsaved = 0;
+    if (!place_games() || (known.data && !allocate_versions())) {
+        maker.no_memory = true;
         end_saving();
         return;
     }
@@ -901,10 +931,12 @@ static void prepare (void) {
     bool failed = false;
     bool is_ready = maker.prepared || library_index_prepare_adding(&failed);
     if (is_ready && maker.work == WORK_PREPARE_SAVE) {
-        failed = !start_saving();
+        saving.buffer = malloc(WRITE_SIZE);
+        saving.text_size = 1;
+        failed = !saving.buffer;
     }
     if (failed) {
-        maker.leaves_out = true;
+        maker.no_memory = true;
         end_saving();
     } else if (is_ready) {
         maker.prepared = true;
@@ -919,8 +951,8 @@ library_maker_state_t library_maker_step (void) {
     switch (maker.work) {
         case WORK_NONE: {
             bool is_enough = maker.finishing || maker.unsaved >= SAVE_EVERY + library_index_all_count() - maker.unsaved;
-            // After a read error the menu knows too little to write anything.
-            if (!maker.changed || !is_enough || sector_cache_get_failures() != maker.failures) {
+            // After a read error the menu knows too little to write anything. Without memory, the list on the card is the better one.
+            if (!maker.changed || !is_enough || sector_cache_get_failures() != maker.failures || (maker.no_memory && library_index_has_file())) {
                 return LIBRARY_MAKER_IDLE;
             }
             start_versions();
@@ -938,8 +970,7 @@ library_maker_state_t library_maker_step (void) {
 
         case WORK_READ_KNOWN:
             if (!read_known()) {
-                maker.work = maker.leaves_out || maker.finishing ? WORK_NONE : WORK_PREPARE;
-                maker.changed = maker.changed && !maker.leaves_out;
+                maker.work = maker.no_memory || !maker.has_found ? WORK_NONE : WORK_PREPARE;
             }
             return LIBRARY_MAKER_NEXT_FRAME;
 
@@ -950,6 +981,7 @@ library_maker_state_t library_maker_step (void) {
 
         case WORK_ADD:
             maker.work = WORK_NONE;
+            maker.has_found = false;
             add_found();
             return LIBRARY_MAKER_GOES_ON;
 
@@ -960,6 +992,10 @@ library_maker_state_t library_maker_step (void) {
         case WORK_SET_SIMILAR: {
             static void (*const steps[]) (int game) = { group_known, group_others, find_best, set_best, set_similar };
             if (for_each_game(steps[maker.work - WORK_GROUP_KNOWN])) {
+                // From now on, games name others by their number, so the menu has to know all of them.
+                if (maker.work == WORK_FIND_BEST || maker.work == WORK_SET_SIMILAR) {
+                    library_index_publish();
+                }
                 go_on_with(maker.work + 1);
             }
             return LIBRARY_MAKER_GOES_ON;
@@ -990,11 +1026,21 @@ library_maker_state_t library_maker_step (void) {
         }
 
         case WORK_WRITE_HEADER:
-            maker.work = WORK_REPLACE_FILE;
+            maker.work = WORK_READ_BACK;
             if (!write_header()) {
                 end_saving();
             }
             return LIBRARY_MAKER_NEXT_FRAME;
+
+        case WORK_READ_BACK: {
+            bool more = false;
+            if (!read_back(&more)) {
+                end_saving();
+            } else if (!more) {
+                maker.work = WORK_REPLACE_FILE;
+            }
+            return LIBRARY_MAKER_NEXT_FRAME;
+        }
 
         case WORK_REPLACE_FILE:
             safe_file_commit(maker.file, maker.path);
@@ -1015,7 +1061,7 @@ void library_maker_start (const char *storage_prefix) {
 }
 
 void library_maker_leave_out_missing (void) {
-    maker.changed = maker.changed || !maker.leaves_out;
+    maker.changed = true;
 }
 
 void library_maker_finish (void) {
@@ -1026,9 +1072,16 @@ void library_maker_stop (void) {
     if (maker.work <= WORK_OPEN_FILE) {
         close_file();       // games.idx
     }
+    // The games stay in the library, so they still have to get into the file.
+    bool changed = maker.changed;
+    int new_count = maker.new_count;
     end_saving();
     forget_known();
     memset(&maker, 0, sizeof(maker));
+    if (changed) {
+        maker.changed = true;
+        maker.new_count = maker.unsaved = new_count;
+    }
 }
 
 int library_maker_get_new_count (void) {
@@ -1036,5 +1089,5 @@ int library_maker_get_new_count (void) {
 }
 
 bool library_maker_has_left_out (void) {
-    return maker.leaves_out;
+    return maker.no_memory || maker.is_full;
 }

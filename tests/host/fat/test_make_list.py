@@ -205,6 +205,13 @@ with tempfile.TemporaryDirectory() as TEXTS:
         make({**files, 'menu/library.idx': first}, 'faults', card=card, cluster=cluster)
     print('ok, power cuts and errors with an old list')
 
+    # Discover is open while the games come in.
+    for seed in range(30, 34):
+        make({**random_card(seed, 300), **GAMES}, 'discover', 'slowly', card='exfat')
+    older = random_card(34, 40)
+    make({**random_card(35, 300), **older, **GAMES, 'menu/library.idx': make({**older, **GAMES}, result=False)}, 'discover', 'slowly')
+    print('ok, Discover while the list grows')
+
     # A list from the PC keeps its suggestions and what only the PC knows.
     files = random_card(21, 200)
     pc = make_with_tool(files)
@@ -228,7 +235,8 @@ with tempfile.TemporaryDirectory() as TEXTS:
         assert games['USA/moved here.z64']['suggest'] == values[moved] and gone not in games and moved not in games
         assert all(game['suggest'] == values[path] for path, game in games.items() if path in values)
         compare(games, read_list(make_with_tool(new)))
-    print('ok, an old list keeps its suggestions')
+        make({**new, **GAMES, 'menu/library.idx': old}, 'memory', card='exfat' if facts_size == 16 else 'fat')
+    print('ok, an old list keeps its suggestions, also without memory at each allocation')
 
     # Another game in a file with the same name
     files = {**random_card(22, 100), 'USA/Kart.z64': rom(b'NKTE', 5), 'USA/Zelda.z64': rom(b'NZLE', 6)}

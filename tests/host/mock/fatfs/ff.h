@@ -83,7 +83,6 @@ typedef struct {
     uint32_t dptr, sect;
     DIR *handle;
     char path[4096];
-    struct { void *fs; } obj;
 } fat_dir_t;
 #define DIR fat_dir_t
 

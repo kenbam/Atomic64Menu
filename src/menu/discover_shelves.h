@@ -33,11 +33,20 @@ typedef struct {
     bool favorite;
 } played_t;
 
-/** @return One per game in the library for the caller to free, or NULL if there is no memory. */
-played_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_t *bookkeeping);
+/** One per game that the library had when it was made. The library can have more by now. */
+typedef struct {
+    int count;
+    played_t games[];
+} played_list_t;
+
+/** @brief Nothing for a game that is not in the list. */
+const played_t *discover_find_played (const played_list_t *played, int game);
+
+/** @return A list for the caller to free, or NULL if there is no memory. */
+played_list_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_t *bookkeeping);
 
 /** @brief The games played last. */
-shelf_t discover_continue (const played_t *played);
+shelf_t discover_continue (const played_list_t *played);
 
 /**
  * @brief A few games of different kinds for this many players.
@@ -48,10 +57,10 @@ shelf_t discover_continue (const played_t *played);
 shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip, int skip_count);
 
 /** @brief Random games that were never really played. */
-shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count);
+shelf_t discover_not_played (const played_list_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count);
 
 /** @brief Favorites, and games with a lot of playtime, that were not played for two months. */
-shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip);
+shelf_t discover_forgotten (const played_list_t *played, time_t now, const shelf_t *skip);
 
 /** @brief Random games that came out in the month of `now`, the same ones all day. Empty if there are only a few or the clock is not set. */
 shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count);

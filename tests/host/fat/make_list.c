@@ -7,7 +7,8 @@
 #include "sim_card.h"
 
 static unsigned long long fake_time;
-#define get_ticks_us() (fake_time += 50)
+static int clock_step = 50;
+#define get_ticks_us() (fake_time += clock_step)
 
 static bool has_expansion = true;
 static size_t memory_limit = SIZE_MAX;
@@ -17,7 +18,44 @@ bool memory_is_free (size_t bytes) { return bytes < memory_limit; }
 void sound_poll_if_low (void) {}
 bool sound_allows_card_work (int *waited) { return (*waited)++ % 3 == 2; }
 uint32_t sector_cache_get_failures (void) { return (fail_read >= 0 && reads > fail_read) + (outage_start >= 0 && commands > outage_start); }
+void sector_cache_leave_stream (bool leave) {}
 static char note[64];
+
+/* Memory that runs out: at one allocation, from there on, or from there on only for large pieces */
+
+static int allocations, fail_from = -1, fail_to = -1, writes_before;
+static size_t fails_above;
+static bool has_failed;
+
+static bool has_no_memory (size_t size) {
+    int allocation = allocations++;
+    bool fails = fail_from >= 0 && allocation >= fail_from && allocation < fail_to && size > fails_above;
+    writes_before = fails && !has_failed ? writes : writes_before;
+    has_failed |= fails;
+    return fails;
+}
+
+static void *test_malloc (size_t size) { return has_no_memory(size) ? NULL : malloc(size); }
+static void *test_calloc (size_t count, size_t size) { return has_no_memory(count * size) ? NULL : calloc(count, size); }
+static void *test_realloc (void *old, size_t size) { return has_no_memory(size) ? NULL : realloc(old, size); }
+static void *test_memalign (size_t alignment, size_t size) { return has_no_memory(size) ? NULL : aligned_alloc(alignment, size); }
+static char *test_strdup (const char *text) { return has_no_memory(strlen(text) + 1) ? NULL : strdup(text); }
+static FILE *test_fopen (const char *path, const char *mode) {
+    if (has_no_memory(1)) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    return sim_fopen(path, mode);
+}
+#include <malloc.h>
+#undef fopen
+#undef strdup
+#define malloc(size)                test_malloc(size)
+#define calloc(count, size)         test_calloc(count, size)
+#define realloc(old, size)          test_realloc(old, size)
+#define memalign(alignment, size)   test_memalign(alignment, size)
+#define strdup(text)                test_strdup(text)
+#define fopen(path, mode)           test_fopen(path, mode)
 
 bool sector_cache_make_directory (const char *path) {
     FRESULT result = f_mkdir(path);
@@ -34,6 +72,7 @@ bool sector_cache_make_directory (const char *path) {
 #include "menu/library_index.c"
 #include "menu/library_check.c"
 #include "menu/library_maker.c"
+#include "menu/discover_shelves.c"
 
 static uint8_t work[1 << 20];
 static uint8_t *contents;
@@ -80,16 +119,52 @@ static void fill_card (const char *files, bool fragmented) {
 }
 
 static int polls;
+static bool shows_discover;
+
+/** What the Discover tab does while the list grows. AddressSanitizer looks at the numbers. `old` is from an earlier frame. */
+static void show_discover (void) {
+    static played_list_t *old;
+    static playtime_entry_t entries[LIBRARY_GAMES_MAX];
+    if (!shows_discover || library_index_count() == 0) {
+        return;
+    }
+    playtime_db_t playtime = { .entries = entries, .count = library_index_count() };
+    bookkeeping_t bookkeeping = { 0 };
+    for (int i = 0; i < library_index_count(); i++) {
+        const library_game_t *game = library_index_get(i);
+        CHECK(game->best < library_index_count());
+        for (int k = 0; k < LIBRARY_SIMILAR; k++) {
+            CHECK(game->similar[k] == LIBRARY_NO_GAME || game->similar[k] < library_index_count());
+        }
+        entries[i] = (playtime_entry_t) { .path = (char *)library_index_text(game->path), .total_seconds = 1000 + i, .last_played = 1 + i };
+    }
+    played_list_t *played = discover_get_played(&playtime, &bookkeeping);
+    CHECK(played);
+    for (int i = 0; i < 2; i++) {
+        const played_list_t *list = i == 0 && old ? old : played;
+        shelf_t shelf = discover_continue(list);
+        discover_not_played(list, polls, (const shelf_t *[]) { &shelf }, 1);
+        discover_forgotten(list, 1800000000, &shelf);
+        discover_find_played(list, library_index_get(library_index_count() - 1)->best);
+    }
+    if (polls % 7 == 0 || !old) {
+        free(old);
+        old = played;
+    } else {
+        free(played);
+    }
+}
 
 /** Returns false if it did not end. */
 static bool run (int polls_max) {
     library_index_load("sd:/");
-    CHECK(!library_index_is_loading());
+    CHECK(!library_index_is_loading() || fail_from >= 0);
     library_check_init("sd:/");
     for (polls = 0; polls < polls_max; polls++) {
         if (library_check_poll(false)) {
             return true;
         }
+        show_discover();
     }
     return false;
 }
@@ -97,6 +172,8 @@ static bool run (int polls_max) {
 static void turn_off (void) {
     library_check_stop();
     check = CHECK_WAITING;
+    leaves_out = false;
+    memset(&maker, 0, sizeof(maker));
     free(states);
     states = NULL;
     missing_count = 0;
@@ -176,6 +253,71 @@ static void test_faults (void) {
     printf("%d writes, %d reads, %d polls\n", all_writes, all_reads, all_polls);
 }
 
+static int library_index_find_key (uint64_t key) {
+    int place = find_place(key);
+    return place < all_count && library_index_get(by_key[place])->key == key ? by_key[place] : -1;
+}
+
+/** At every single allocation. The list on the card stays, byte for byte, or gets its new games and loses nothing. */
+static void test_memory (void) {
+    remember_card();
+    uint32_t old = checksum_of("/menu/library.idx");
+    turn_on();
+    library_index_load("sd:/");
+    int old_count = library_index_count();
+    struct { uint64_t key; uint8_t suggest; } *before = calloc(old_count, sizeof(*before));
+    for (int i = 0; i < old_count; i++) {
+        before[i].key = library_index_get(i)->key;
+        before[i].suggest = library_index_get(i)->suggest;
+    }
+    allocations = 0;
+    CHECK(run(IS_NEVER));
+    int all = allocations, kept = 0;
+    for (int i = 0; i < old_count; i++) {
+        // Only of the games that are still there
+        before[i].key = library_check_is_missing(i) ? 0 : before[i].key;
+    }
+    uint32_t new = checksum_of("/menu/library.idx");
+    CHECK(old_count > 0 && new != old && new != 0);
+    turn_off();
+    restore_card();
+
+    static const struct { int length; size_t above; } kinds[] = { { 1, 0 }, { 3, 0 }, { IS_NEVER, 0 }, { IS_NEVER, 1000 }, { IS_NEVER, 8000 } };
+    for (size_t kind = 0; kind < sizeof(kinds) / sizeof(kinds[0]); kind++) {
+        for (int at = 0; at < all; at++) {
+            snprintf(situation, sizeof(situation), "no memory %zu at %d of %d", kind, at, all);
+            turn_on();
+            allocations = 0;
+            has_failed = false;
+            fail_from = at;
+            fail_to = at + kinds[kind].length;
+            fails_above = kinds[kind].above;
+            run(100000);
+            // What was saved before that is complete.
+            CHECK(!library_check_has_left_out() || writes == writes_before);
+            turn_off();
+            fail_from = -1;
+            turn_on();
+            uint32_t now = checksum_of("/menu/library.idx");
+            CHECK(now != 0);
+            kept += now == old;
+            library_index_load("sd:/");
+            for (int i = 0; i < old_count; i++) {
+                int game = before[i].key ? library_index_find_key(before[i].key) : -1;
+                CHECK(!before[i].key || (game >= 0 && library_index_get(game)->suggest == before[i].suggest));
+            }
+            CHECK(run(IS_NEVER));
+            CHECK(!library_check_has_left_out());
+            uint32_t end = checksum_of("/menu/library.idx");
+            CHECK(end == new);
+            turn_off();
+            restore_card();
+        }
+    }
+    free(before);
+    printf("%d allocations, the old list stayed %d times\n", all, kept);
+}
+
 /** The folder ends in the middle, because its next cluster is wrong. */
 static void damage_folder (const char *path) {
     DIR folder;
@@ -188,11 +330,14 @@ static void damage_folder (const char *path) {
 int main (int argc, char **argv) {
     CHECK(argc >= 5);
     contents = malloc(CARD_SECTORS * SECTOR);
-    bool fragmented = false, faults = false;
+    bool fragmented = false, faults = false, memory = false;
     const char *damaged = NULL;
     for (int i = 5; i < argc; i++) {
         fragmented |= strcmp(argv[i], "fragmented") == 0;
         faults |= strcmp(argv[i], "faults") == 0;
+        memory |= strcmp(argv[i], "memory") == 0;
+        shows_discover |= strcmp(argv[i], "discover") == 0;
+        clock_step = strcmp(argv[i], "slowly") == 0 ? 2000 : clock_step;
         has_expansion &= strcmp(argv[i], "4mb") != 0;
         memory_limit = strncmp(argv[i], "memory=", 7) == 0 ? (size_t)atoi(argv[i] + 7) : memory_limit;
         damaged = strncmp(argv[i], "damaged=", 8) == 0 ? argv[i] + 8 : damaged;
@@ -204,6 +349,9 @@ int main (int argc, char **argv) {
     }
     if (faults) {
         test_faults();
+    }
+    if (memory) {
+        test_memory();
     }
     turn_on();
     CHECK(run(IS_NEVER));

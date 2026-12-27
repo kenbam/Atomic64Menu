@@ -23,7 +23,7 @@ typedef enum {
     LIBRARY_MAKER_NEXT_FRAME,   /**< It used the card, so the rest of the frame belongs to others */
 } library_maker_state_t;
 
-/** @brief Start again. What is not written yet is thrown away. */
+/** @brief Start, or start again. */
 void library_maker_start (const char *storage_prefix);
 
 /**
@@ -43,7 +43,7 @@ void library_maker_finish (void);
 /** @brief There are games in the library that are not on the card any more. */
 void library_maker_leave_out_missing (void);
 
-/** @brief Stop, and throw away what is not written yet. */
+/** @brief Stop, and give back the memory. What is not written yet is written after the next start. */
 void library_maker_stop (void);
 
 /** @brief Number of games it added. */

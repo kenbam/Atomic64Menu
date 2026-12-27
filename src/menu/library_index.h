@@ -74,6 +74,9 @@ void library_index_load (const char *storage_prefix);
 /** @brief There were read errors, and the library is empty until the rest of the file is read. */
 bool library_index_is_loading (void);
 
+/** @brief The file is there, but there was no memory for it. The library is empty then, and nothing may replace the file. */
+bool library_index_does_not_fit (void);
+
 /** @brief Read a part of the rest. Returns false after a read error. */
 bool library_index_continue (void);
 
@@ -141,6 +144,9 @@ void library_index_tell_apart (int game, bool one_folder, char *note, size_t siz
 /** @brief Compare the games with the title of this one again, after it was added or turned out to be missing. */
 void library_index_forget_twins (int game);
 
+/** @brief Another number each time that there are new games, or that the versions of games changed. */
+int library_index_get_revision (void);
+
 /** @name For library_maker.c
  *
  * The rest of the menu doesn't see new games before library_index_publish(). Their numbers don't change.
@@ -169,6 +175,12 @@ library_facts_t *library_index_change_facts (int game);
 
 /** @brief Show the new games to the menu. */
 void library_index_publish (void);
+
+/** @brief Whether the library came from a file. */
+bool library_index_has_file (void);
+
+/** @brief Whether this much memory can be used without taking it from the covers and the game page. */
+bool library_index_has_room (size_t bytes);
 
 /** @brief The number of games with the new ones. */
 int library_index_all_count (void);

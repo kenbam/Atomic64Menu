@@ -12,6 +12,8 @@
 #include "utils/fs.h"
 
 bool library_check_is_missing (int game) { return false; }
+bool is_memory_expanded (void) { return true; }
+bool memory_is_free (size_t bytes) { return true; }
 
 bool directory_exists (char *path) {
     struct stat st;

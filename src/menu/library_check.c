@@ -14,6 +14,7 @@
 #include <libdragon.h>
 
 #include "card_walk.h"
+#include "flashcart/sector_cache.h"
 #include "game_type.h"
 #include "library_check.h"
 #include "library_index.h"
@@ -29,6 +30,7 @@
 #define SHOW_US             (2000000)   // New games come to the screen this often, as Discover fills its rows again
 #define SHOW_FIRST_US       (500000)    // Until then Discover is empty
 #define FAILED_FOLDERS_MAX  (16)
+#define PATH_SIZE           (512)
 
 typedef enum {
     CHECK_WAITING,
@@ -45,6 +47,7 @@ static check_t check = CHECK_WAITING;
 static uint8_t *states = NULL;          // For as many games as there can be, because the library grows
 static int missing_count = 0;
 static int found_count = 0;
+static int first_new = 0;               // The games from here on were just found, so they are there
 static uint64_t shown_at = 0;
 static card_walk_t walk;
 static char *failed_folders[FAILED_FOLDERS_MAX];    // Nobody knows what is in them
@@ -121,7 +124,7 @@ static void see_file (void) {
         || strcasecmp(name, "N64FlashcartMenu.n64") == 0) {
         return;
     }
-    char path[512];
+    char path[PATH_SIZE];
     const char *folder = from_root(walk.folder);
     if (snprintf(path, sizeof(path), "%s%s%s", folder, folder[0] ? "/" : "", name) >= (int)sizeof(path)) {
         return;
@@ -137,14 +140,14 @@ static void see_file (void) {
 
 /** The whole card was seen, so what was not found is gone. Except where the card could not be read. */
 static void find_missing (void) {
-    for (int i = 0; i < library_index_count(); i++) {
+    for (int i = 0; i < first_new; i++) {
         if (states[i] & STATE_FOUND) {
             continue;
         }
         const char *path = library_index_text(library_index_get(i)->path);
         const char *name = strrchr(path, '/');
-        // FatFs lists a longer name as a short one, such as GAME~1.Z64.
-        bool has_long_name = strlen(name ? name + 1 : path) >= sizeof(((FILINFO *)0)->fname);
+        // FatFs lists a longer name as a short one, such as GAME~1.Z64, and see_file() leaves out longer paths.
+        bool has_long_name = strlen(name ? name + 1 : path) >= sizeof(((FILINFO *)0)->fname) || strlen(path) >= PATH_SIZE;
         set_missing(i, !has_long_name && !may_be_in_failed_folder(path));
     }
 }
@@ -154,6 +157,7 @@ static void start_walk (void) {
     walk.fails = note_failure;
     forget_failures();
     found_count = 0;
+    first_new = library_index_all_count();
     for (int i = 0; i < LIBRARY_GAMES_MAX; i++) {
         states[i] &= ~STATE_FOUND;
     }
@@ -164,10 +168,6 @@ static void start_walk (void) {
 }
 
 static void show_new_games (void) {
-    // They are on the card, they were just found.
-    for (int i = library_index_count(); i < library_index_all_count(); i++) {
-        states[i] = STATE_FOUND;
-    }
     library_index_publish();
     shown_at = get_ticks_us();
 }
@@ -176,7 +176,7 @@ static void end_walk (void) {
     card_walk_stop(&walk);
     show_new_games();
     find_missing();
-    if (missing_count > 0) {
+    if (missing_count > 0 && failed_count == 0) {
         library_maker_leave_out_missing();
     }
     library_maker_finish();
@@ -195,7 +195,7 @@ void library_check_init (const char *storage_prefix) {
     snprintf(prefix, sizeof(prefix), "%s", storage_prefix);
 }
 
-bool library_check_poll (bool slowly) {
+static bool poll (bool slowly) {
     if (library_index_is_loading()) {
         continue_loading();
         return true;
@@ -204,8 +204,11 @@ bool library_check_poll (bool slowly) {
         return true;
     }
     if (!states) {
-        states = calloc(LIBRARY_GAMES_MAX, 1);
+        states = library_index_does_not_fit() ? NULL : calloc(LIBRARY_GAMES_MAX, 1);
         if (!states) {
+            // The file on the card is good, or may be. A new list would be the poorer one.
+            leaves_out = true;
+            check = CHECK_STOPPED;
             return true;
         }
     }
@@ -247,6 +250,25 @@ bool library_check_poll (bool slowly) {
     return false;
 }
 
+bool library_check_poll (bool slowly) {
+    sector_cache_leave_stream(true);
+    bool is_done = poll(slowly);
+    sector_cache_leave_stream(false);
+    return is_done;
+}
+
+static void start_again (void) {
+    card_walk_stop(&walk);
+    library_maker_stop();
+    check = CHECK_WAITING;
+}
+
+void library_check_pause (void) {
+    if (check == CHECK_WALKING || check == CHECK_FINISHING) {
+        start_again();
+    }
+}
+
 void library_check_stop (void) {
     if (check != CHECK_DONE) {
         card_walk_stop(&walk);
@@ -273,6 +295,11 @@ bool library_check_is_missing (int game) {
     return states && (states[game] & STATE_MISSING);
 }
 
+bool library_check_is_gone (int game) {
+    // It could have been moved to a folder that can't be read.
+    return library_check_is_missing(game) && failed_count == 0;
+}
+
 void library_check_set_missing (const char *path) {
     int game = states ? library_index_find_new(path) : -1;
     if (game >= 0) {
@@ -285,9 +312,7 @@ void library_check_set_there (const char *path) {
     if (game >= 0) {
         set_missing(game, false);
     } else if (check != CHECK_STOPPED && (game_type_is_rom(path) || game_type_is_disk(path))) {
-        card_walk_stop(&walk);
-        library_maker_stop();
-        check = CHECK_WAITING;
+        start_again();
     }
 }
 
@@ -299,8 +324,8 @@ const char *library_check_why_empty (void) {
     if (library_index_count() > 0) {
         return NULL;
     }
-    return check == CHECK_STOPPED || (check == CHECK_DONE && failed_count > 0) ? "The SD card couldn't be read.\n\nTurn the N64 off and on to look for your games again."
-        : leaves_out ? "There is not enough memory for the list of your games.\n\nTurn off the music or the background picture, then turn the N64 off and on."
+    return leaves_out ? "There is not enough memory for the list of your games.\n\nTurn off the music or the background picture, then turn the N64 off and on."
+        : check == CHECK_STOPPED || (check == CHECK_DONE && failed_count > 0) ? "The SD card couldn't be read.\n\nTurn the N64 off and on to look for your games again."
         : NULL;
 }
 

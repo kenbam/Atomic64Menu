@@ -17,13 +17,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <libdragon.h>
+
 #include "game_name.h"
 #include "library_check.h"
 #include "library_index.h"
 #include "path.h"
 #include "utils/hash.h"
+#include "utils/memory.h"
 #include "utils/safe_file.h"
 
+#define KEEP_FREE       (512 * 1024)
+#define KEEP_FREE_4MB   (96 * 1024)     /**< For covers and the game page */
 #define OLD_FACTS_SIZE  (16)            /**< Without what library_facts_t says about the file */
 #define MAX_FACTS_SIZE  (64)
 #define CHUNK_SIZE      (32 * 1024)
@@ -58,6 +63,9 @@ static int capacity = 0;
 static uint16_t *by_key = NULL;         // The games, sorted by key
 static uint8_t *twins = NULL;
 static uint16_t *same_title = NULL;     // The next game with the same title. The last one leads to the first.
+
+static bool does_not_fit = false;       // The file is there, but there is no memory for it
+static int revision = 0;
 
 uint32_t library_index_add_checksum (uint32_t checksum, const uint32_t *words, size_t count) {
     for (size_t i = 0; i < count; i++) {
@@ -119,8 +127,8 @@ static bool read_part (void *data, size_t size) {
     }
     bool is_error = loading.file ? !feof(loading.file) : errno != ENOENT;
     if (!is_error) {
-        // Power failed while a new list took the place of the old one.
-        if (!loading.file && safe_file_recover(loading.path)) {
+        // Power failed while a new list took the place of the old one. Nobody may take a file that can't be found now for a missing one.
+        if (!loading.file && safe_file_check(loading.path, NULL, NULL) != FILE_MISSING) {
             return false;
         }
         stop_loading();
@@ -239,7 +247,11 @@ static void unpack_facts (uint8_t *memory, const header_t *header) {
 /** Use the games if all of them are good. */
 static void finish_loading (void) {
     const header_t *header = &loading.header;
-    bool valid = loading.checksum == header->checksum && loading.parts[2][header->text_size - 1] == '\0' && grow(header->count);
+    bool valid = loading.checksum == header->checksum && loading.parts[2][header->text_size - 1] == '\0';
+    if (valid && !grow(header->count)) {
+        does_not_fit = true;
+        valid = false;
+    }
     library_game_t *loaded = (library_game_t *)loading.parts[0];
     for (uint32_t i = 0; valid && i < header->count; i++) {
         valid = game_is_valid(&loaded[i], header) && (i == 0 || loaded[i].key > loaded[i - 1].key);
@@ -291,6 +303,7 @@ bool library_index_continue (void) {
                 loading.parts[0] = malloc(rounded_count(header) * sizeof(library_game_t));
                 loading.parts[1] = malloc(facts_memory(header));
                 loading.parts[2] = malloc(header->text_size);
+                does_not_fit = !loading.parts[0] || !loading.parts[1] || !loading.parts[2];
             }
             if (!loading.parts[0] || !loading.parts[1] || !loading.parts[2]) {
                 stop_loading();
@@ -342,6 +355,7 @@ static void forget (void) {
     same_title = NULL;
     file_blocks = game_count = all_count = capacity = 0;
     file_text_size = new_text_size = 0;
+    does_not_fit = false;
     library_index_end_adding();
 }
 
@@ -359,6 +373,18 @@ void library_index_load (const char *storage_prefix) {
 
 bool library_index_is_loading (void) {
     return loading.active;
+}
+
+bool library_index_does_not_fit (void) {
+    return does_not_fit;
+}
+
+bool library_index_has_file (void) {
+    return file_text_size > 0;
+}
+
+bool library_index_has_room (size_t bytes) {
+    return memory_is_free(bytes + (is_memory_expanded() ? KEEP_FREE : KEEP_FREE_4MB));
 }
 
 int library_index_count (void) {
@@ -809,6 +835,11 @@ int library_index_add (const library_game_t *game, const library_facts_t *facts_
 
 void library_index_publish (void) {
     game_count = all_count;
+    revision++;
+}
+
+int library_index_get_revision (void) {
+    return revision;
 }
 
 int library_index_all_count (void) {

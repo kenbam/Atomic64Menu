@@ -83,8 +83,8 @@ typedef struct {
 
 static page_t pages[PAGES_MAX];     // The first one is the tab, the others are "More like this"
 static int current_page = 0;
-static played_t *played = NULL;
-static int library_count = 0;       // Entries in `played`
+static played_list_t *played = NULL;
+static int library_revision = 0;    // Of `played`
 static int shuffled_count = 0;      // Games in the library when the random rows were filled
 static int tonight_players = 1;
 static bool players_changed = false;
@@ -236,16 +236,16 @@ static void drop_missing_games (menu_t *menu) {
 
 /** Longer rows where there is room. What is in them stays. */
 static void add_new_games (menu_t *menu) {
-    if (library_count == library_index_count()) {
+    if (library_revision == library_index_get_revision()) {
         return;
     }
-    played_t *with_new = discover_get_played(&menu->playtime, &menu->bookkeeping);
+    played_list_t *with_new = discover_get_played(&menu->playtime, &menu->bookkeeping);
     if (!with_new) {
         return;     // Without memory it stays as it is
     }
     free(played);
     played = with_new;
-    library_count = library_index_count();
+    library_revision = library_index_get_revision();
     for (row_kind_t kind = ROW_TONIGHT; kind <= ROW_MONTH; kind++) {
         const shelf_t *shelf = home_shelf(kind);
         shelf_t longer = shelf ? *shelf : (shelf_t) { 0 };
@@ -592,7 +592,7 @@ static void draw_info (menu_t *menu, int game) {
         snprintf(facts + length, sizeof(facts) - length, "%s%d", length ? ", " : "", info->year);
     }
     char history[64];
-    format_played(history, sizeof(history), &played[info->best], menu->current_time);
+    format_played(history, sizeof(history), discover_find_played(played, info->best), menu->current_time);
 
     const char *genres = library_index_text(info->genres);
     const char *developer = library_index_text(info->developer);
@@ -739,7 +739,7 @@ static void prepare_page (menu_t *menu) {
 
 /** Room for the lists of open_page and of the shelves. What the other tabs keep comes back by itself. */
 static void make_room_for_lists (void) {
-    size_t bytes = library_index_count() * (sizeof(*played) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
+    size_t bytes = library_index_count() * (sizeof(played->games[0]) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
     bool is_first = !look_has_made_room();
     while (!memory_is_free(bytes) && look_make_room());
     if (is_first) {
@@ -759,7 +759,7 @@ static void open_page (menu_t *menu) {
     }
     make_room_for_lists();
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
-    library_count = library_index_count();
+    library_revision = library_index_get_revision();
     if (!played) {
         menu_show_error(menu, ERROR_TEXT_MEMORY);
     }

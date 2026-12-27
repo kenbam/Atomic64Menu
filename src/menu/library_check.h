@@ -23,6 +23,9 @@ void library_check_init (const char *storage_prefix);
  */
 bool library_check_poll (bool slowly);
 
+/** @brief Give back the memory. The next poll starts to look again. */
+void library_check_pause (void);
+
 /** @brief Stop until the menu starts again, because a game starts or the card doesn't work. */
 void library_check_stop (void);
 
@@ -40,6 +43,9 @@ bool library_check_take_result (char *out, size_t size);
 
 /** @brief The game is not on the card. False as long as that is not known. */
 bool library_check_is_missing (int game);
+
+/** @brief Whether it can leave the file as well, because the whole card was read and it is nowhere. */
+bool library_check_is_gone (int game);
 
 /** @brief Tell that the file at a path is gone. */
 void library_check_set_missing (const char *path);

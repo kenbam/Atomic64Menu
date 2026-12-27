@@ -143,13 +143,14 @@ static int cookie_close (void *file) {
 }
 
 static FILE *sim_fopen (const char *path, const char *mode) {
-    BYTE flags = strcmp(mode, "r+b") == 0 ? FA_READ | FA_WRITE : mode[0] == 'r' ? FA_READ : strcmp(mode, "wb") == 0 ? FA_WRITE | FA_CREATE_ALWAYS : FA_WRITE | FA_CREATE_NEW;
+    BYTE flags = strcmp(mode, "r+b") == 0 ? FA_READ | FA_WRITE : mode[0] == 'r' ? FA_READ : strcmp(mode, "wb") == 0 ? FA_WRITE | FA_CREATE_ALWAYS
+        : strcmp(mode, "w+b") == 0 ? FA_READ | FA_WRITE | FA_CREATE_ALWAYS : FA_WRITE | FA_CREATE_NEW;
     FIL *file = calloc(1, sizeof(FIL));
     if (set_errno(f_open(file, fat_path(path), flags))) {
         free(file);
         return NULL;
     }
-    return fopencookie(file, mode[0] == 'r' ? mode : "wb", (cookie_io_functions_t) { cookie_read, cookie_write, cookie_seek, cookie_close });
+    return fopencookie(file, mode[0] == 'r' || mode[1] == '+' ? mode : "wb", (cookie_io_functions_t) { cookie_read, cookie_write, cookie_seek, cookie_close });
 }
 
 static int sim_stat (const char *path, struct stat *st) {

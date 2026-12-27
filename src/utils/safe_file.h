@@ -14,7 +14,7 @@
 
 #include "fs.h"
 
-/** @brief Open "<path>.tmp" for writing. Returns NULL on error. */
+/** @brief Open "<path>.tmp" for writing, and for reading it back. Returns NULL on error. */
 FILE *safe_file_open (const char *path);
 
 /** @brief Close the file and swap it in. On failure the old file is kept and false is returned. */

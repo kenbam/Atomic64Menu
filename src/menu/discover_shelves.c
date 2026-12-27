@@ -43,8 +43,8 @@ static void shelf_add (shelf_t *shelf, int game) {
 }
 
 /** The version to show of a game that was played, or -1 if it is not on the card anymore. */
-static int get_played_version (const played_t *played, int game) {
-    int version = played[game].last_played ? played[game].last_version : game;
+static int get_played_version (const played_list_t *played, int game) {
+    int version = played->games[game].last_played ? played->games[game].last_version : game;
     return !library_check_is_missing(version) ? version : !library_check_is_missing(game) ? game : -1;
 }
 
@@ -58,18 +58,24 @@ int discover_find_game (const char *path, const char *game_id) {
     return library_index_find(path, get_check_code(game_id));
 }
 
-played_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_t *bookkeeping) {
-    played_t *played = calloc(library_index_count(), sizeof(*played));
+const played_t *discover_find_played (const played_list_t *played, int game) {
+    static const played_t nothing = { 0 };
+    return game < played->count ? &played->games[game] : &nothing;
+}
+
+played_list_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_t *bookkeeping) {
+    played_list_t *played = calloc(1, sizeof(*played) + (library_index_count() * sizeof(played->games[0])));
     if (!played) {
         return NULL;
     }
+    played->count = library_index_count();
     for (uint32_t i = 0; i < playtime->count; i++) {
         const playtime_entry_t *entry = &playtime->entries[i];
         int game = entry->path ? discover_find_game(entry->path, entry->game_id) : -1;
         if (game < 0) {
             continue;
         }
-        played_t *total = &played[library_index_get(game)->best];
+        played_t *total = &played->games[library_index_get(game)->best];
         uint64_t seconds = total->seconds + entry->total_seconds;
         total->seconds = seconds < UINT32_MAX ? seconds : UINT32_MAX;
         if (entry->last_played > total->last_played) {
@@ -82,7 +88,7 @@ played_t *discover_get_played (const playtime_db_t *playtime, const bookkeeping_
         if (item->bookkeeping_type != BOOKKEEPING_TYPE_EMPTY && path_has_value(item->primary_path)) {
             int game = discover_find_game(path_get(item->primary_path), item->game_id);
             if (game >= 0) {
-                played[library_index_get(game)->best].favorite = true;
+                played->games[library_index_get(game)->best].favorite = true;
             }
         }
     }
@@ -98,9 +104,9 @@ static bool is_loved_more (const played_t *a, const played_t *b) {
 }
 
 /** Keeps the first `max` games in this order that are still on the card. Needs room for one more. Returns their new number. */
-static int insert_played (const played_t *played, int game, int *games, int count, int max, bool (*is_before) (const played_t *, const played_t *)) {
+static int insert_played (const played_list_t *played, int game, int *games, int count, int max, bool (*is_before) (const played_t *, const played_t *)) {
     int at = count;
-    while (at > 0 && is_before(&played[game], &played[games[at - 1]])) {
+    while (at > 0 && is_before(&played->games[game], &played->games[games[at - 1]])) {
         at--;
     }
     if (at >= max || get_played_version(played, game) < 0) {
@@ -111,13 +117,13 @@ static int insert_played (const played_t *played, int game, int *games, int coun
     return count < max ? count + 1 : max;
 }
 
-shelf_t discover_continue (const played_t *played) {
+shelf_t discover_continue (const played_list_t *played) {
     int last[2], games[CONTINUE_GAMES + 1];
     int last_count = 0, count = 0;
-    for (int i = 0, end = library_index_count(); i < end; i++) {
-        if (played[i].last_played > 0) {
+    for (int i = 0; i < played->count; i++) {
+        if (played->games[i].last_played > 0) {
             last_count = insert_played(played, i, last, last_count, 1, is_later);
-            if (played[i].seconds >= DISCOVER_PLAYED_SECONDS) {
+            if (played->games[i].seconds >= DISCOVER_PLAYED_SECONDS) {
                 count = insert_played(played, i, games, count, CONTINUE_GAMES, is_later);
             }
         }
@@ -186,7 +192,7 @@ shelf_t discover_tonight (int players, uint32_t seed, const shelf_t *const *skip
     return shelf;
 }
 
-shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count) {
+shelf_t discover_not_played (const played_list_t *played, uint32_t seed, const shelf_t *const *skip, int skip_count) {
     shelf_t shelf = {0};
     uint8_t *weights = calloc(library_index_count(), 1);
     if (!weights) {
@@ -194,7 +200,7 @@ shelf_t discover_not_played (const played_t *played, uint32_t seed, const shelf_
     }
     for (int i = 0; i < library_index_count(); i++) {
         const library_game_t *game = library_index_get(i);
-        if (game->best == i && !library_check_is_missing(i) && played[i].seconds < DISCOVER_PLAYED_SECONDS
+        if (game->best == i && !library_check_is_missing(i) && discover_find_played(played, i)->seconds < DISCOVER_PLAYED_SECONDS
             && !shelves_contain(skip, skip_count, i)) {
             weights[i] = game->suggest;
         }
@@ -228,11 +234,11 @@ shelf_t discover_month (time_t now, const shelf_t *const *skip, int skip_count) 
     return shelf;
 }
 
-shelf_t discover_forgotten (const played_t *played, time_t now, const shelf_t *skip) {
+shelf_t discover_forgotten (const played_list_t *played, time_t now, const shelf_t *skip) {
     int games[SHELF_GAMES_MAX + 1];
     int count = 0;
-    for (int i = 0, end = library_index_count(); i < end; i++) {
-        const played_t *game = &played[i];
+    for (int i = 0; i < played->count; i++) {
+        const played_t *game = &played->games[i];
         // The clock may not be set, then nothing is long ago.
         if ((game->favorite || game->seconds >= MUCH_PLAYED_SECONDS) && now > game->last_played + FORGOTTEN_AFTER_SECONDS
             && !shelf_contains(skip, i)) {

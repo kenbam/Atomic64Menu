@@ -13,6 +13,10 @@ static unsigned long long fake_time;
 
 #define get_ticks_us() (fake_time += 100)
 
+bool is_memory_expanded (void) { return true; }
+bool memory_is_free (size_t bytes) { return true; }
+void sector_cache_leave_stream (bool leave) {}
+
 #include "menu/path.c"
 #include "game_name.c"
 #include "library_index.c"
@@ -321,15 +325,17 @@ static void test_check (void) {
     library_check_set_missing("sd:/USA/Zelda.z64");
     assert(library_check_is_missing(position[ZELDA]) && library_check_missing_count() == 4);
 
-    played_t played[COUNT] = {0};
-    played[position[KART_USA]] = (played_t) { .last_played = 5, .seconds = 9999, .last_version = position[KART_EU] };
-    played[position[RACER]] = (played_t) { .last_played = 3, .seconds = 9999, .last_version = position[RACER] };
+    played_list_t *played = calloc(1, sizeof(*played) + COUNT * sizeof(played->games[0]));
+    played->count = COUNT;
+    played->games[position[KART_USA]] = (played_t) { .last_played = 5, .seconds = 9999, .last_version = position[KART_EU] };
+    played->games[position[RACER]] = (played_t) { .last_played = 3, .seconds = 9999, .last_version = position[RACER] };
     assert(SHELF_IS(discover_continue(played), RACER));
     assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
     for (uint32_t seed = 0; seed < 200; seed++) {
         assert(!contains(discover_tonight(1, seed, NULL, 0), ZELDA));
         assert(!contains(discover_not_played(played, seed, NULL, 0), ZELDA));
     }
+    free(played);
 
     shelf_t shelf = { .count = 3, .games = { position[ZELDA], position[RACER], position[KART_USA] } };
     shelf_t others = { .count = 2, .games = { position[RACER], position[PUZZLE] } };
@@ -353,11 +359,11 @@ static void test_shelves (void) {
     playtime_db_t playtime = { .entries = entries, .count = sizeof(entries) / sizeof(*entries) };
     bookkeeping_t bookkeeping = {0};
     bookkeeping.favorite_items[5] = (bookkeeping_item_t) { .bookkeeping_type = BOOKKEEPING_TYPE_ROM, .primary_path = path_create("sd:/USA/Puzzle.z64") };
-    played_t *played = discover_get_played(&playtime, &bookkeeping);
+    played_list_t *played = discover_get_played(&playtime, &bookkeeping);
     assert(played);
 
     // The versions of a game count together, and the one played last is shown.
-    assert(played[position[KART_USA]].seconds == 800 && played[position[KART_EU]].seconds == 0);
+    assert(played->games[position[KART_USA]].seconds == 800 && played->games[position[KART_EU]].seconds == 0);
     // Shooter was only tried. So was Racer, but it was the last one.
     shelf_t recent = discover_continue(played);
     assert(SHELF_IS(recent, RACER, ZELDA, KART_EU));
