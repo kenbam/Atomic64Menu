@@ -1904,7 +1904,7 @@ static void load (menu_t *menu) {
     if (!load_cheats(menu, &cheats)) {
         launch_scene_end(false);
         cheats_have_failed = true;
-        load_failure_show_question("The cheats of this game can't be loaded.", "A: Start without cheats");
+        load_failure_show_question("The cheats can't be loaded.", "A: Start without cheats");
         return;
     }
     pak_err_t pak_err = virtual_pak_prepare_launch(menu, draw_pak_progress);

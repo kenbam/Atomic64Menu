@@ -407,7 +407,7 @@ static void load_cheats (menu_t *menu) {
         cheats = cheat_list_load(path_get(path), menu->load.rom_info.game_code, &has_failed);
     } while (has_failed && look_make_room());
     if (has_failed) {
-        notice = "The cheats of this game can't be loaded.";
+        notice = "The cheats can't be loaded.";
     }
     if (cheats) {
         path_free(path);
