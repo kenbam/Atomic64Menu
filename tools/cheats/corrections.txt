@@ -294,3 +294,15 @@ without 8024BD89
 
 [441768D07D73F24F] NHL Breakaway 99 (USA)
 without 8112B254
+
+# The skills of a player you create. In a match the same bytes are something else, five of these cheats scramble the picture
+[5F2763C462412AE5] International Superstar Soccer 64 (USA)
+without 801AF964
+without 801AF965
+without 801AF966
+without 801AF967
+without 801AF968
+without 801AF969
+without 801AF96A
+without 801AF96B
+without 801AF96C
