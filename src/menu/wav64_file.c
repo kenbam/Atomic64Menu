@@ -108,6 +108,22 @@ static uint64_t get_sound_size (const uint8_t *header) {
     return frames * (1 + residual_bits * 2) * channels;
 }
 
+static bool is_old (const uint8_t *header) {
+    return memcmp(header, "WV64", 4) == 0 && header[4] < VERSION;
+}
+
+bool wav64_file_is_old (const char *path) {
+    uint8_t start[8];
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    setbuf(f, NULL);
+    bool result = fread(start, sizeof(start), 1, f) == 1 && is_old(start);
+    fclose(f);
+    return result;
+}
+
 mp3player_err_t wav64_file_check (const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -125,7 +141,7 @@ mp3player_err_t wav64_file_check (const char *path) {
     uint64_t size = header_size == sizeof(header) ? get_sound_size(header) : 0;
     if (size == 0 || start < HEADER_SIZE || start > START_MAX || start + size > (uint64_t)st.st_size) {
         fclose(f);
-        return MP3PLAYER_ERR_INVALID_FILE;
+        return is_old(header) ? MP3PLAYER_ERR_OLD_FILE : MP3PLAYER_ERR_INVALID_FILE;
     }
 
     uint8_t *data = malloc(start);      // wav64_open() needs as much, and stops the menu without it

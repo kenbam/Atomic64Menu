@@ -86,7 +86,8 @@ typedef struct {
     entry_type_t type;
     int64_t size;
     int32_t index;
-    bool looked_up;         /**< If game and last_played are known, see browser_entry.c */
+    bool looked_up;         /**< If game and last_played are known, see browser_entry.c. For a song, if is_old is. */
+    bool is_old;            /**< A WAV64 for an older menu */
     int32_t game;           /**< In the library, -1 if it is not there */
     time_t last_played;
 } entry_t;

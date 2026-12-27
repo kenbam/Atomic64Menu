@@ -47,6 +47,7 @@
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../ui_clock.h"
+#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
@@ -2788,6 +2789,23 @@ static void process (menu_t *menu) {
     }
 }
 
+/** Look into one file per frame, the selected one first, then those on the screen. */
+static void find_old_songs (menu_t *menu) {
+    static const char *extensions[] = { "wav64", NULL };
+    int selected = menu->browser.selected;
+    for (int i = 0; i <= 2 * LIST_ENTRIES; i++) {
+        int index = selected + ((i & 1) ? (i + 1) / 2 : -i / 2);
+        entry_t *entry = index >= 0 && index < menu->browser.entries ? &menu->browser.list[index] : NULL;
+        if (entry && !entry->looked_up && entry->type == ENTRY_TYPE_MUSIC && file_has_extensions(entry->name, extensions)) {
+            char *path = browser_entry_path(menu, index);
+            entry->is_old = path && wav64_file_is_old(path);
+            entry->looked_up = true;
+            free(path);
+            return;
+        }
+    }
+}
+
 static bool has_games (menu_t *menu) {
     for (int i = 0; i < menu->browser.entries; i++) {
         if (browser_entry_is_game(&menu->browser.list[i])) {
@@ -3015,6 +3033,9 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
 
     process(menu);
+    if (menu->browser.picker == BROWSER_PICKER_MENU_BGM) {
+        find_old_songs(menu);
+    }
 
     draw(menu, display);
     if (browser_search_is_active() && menu_is_tab(menu->next_mode) && menu->next_mode != MENU_MODE_BROWSER) {

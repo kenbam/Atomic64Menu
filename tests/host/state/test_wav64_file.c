@@ -79,7 +79,17 @@ int main (void) {
     CHECK(check_rate(0xFFFFFFFF) == MP3PLAYER_ERR_INVALID_FILE);
 
     CHECK(is_refused_with(0, 'R'));
-    CHECK(is_refused_with(4, 9));       // Version
+    CHECK(is_refused_with(4, 11));      // Version
+    reset();
+    file[4] = 4;
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_OLD_FILE);
+    CHECK(wav64_file_is_old("song.wav64"));
+    file[4] = 10;
+    CHECK(check(sizeof(file)) == MP3PLAYER_OK);
+    CHECK(!wav64_file_is_old("song.wav64"));
+    CHECK(check(5) == MP3PLAYER_ERR_INVALID_FILE);
+    CHECK(!wav64_file_is_old("song.wav64"));
+    CHECK(!wav64_file_is_old("missing.wav64"));
     CHECK(is_refused_with(5, 3));       // Opus
     CHECK(is_refused_with(6, 0));       // Channels
     CHECK(is_refused_with(6, 3));

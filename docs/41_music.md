@@ -15,7 +15,7 @@ An MP3 with 32 kHz and 48 to 64 kbps is easy on the console. WAV64 needs less wo
     tools/sc64/menu_assets.sh music-mp3 song.flac song.mp3
     tools/sc64/menu_assets.sh music-wav64 song.mp3
 
-WAV64 also needs `audioconv64` from libdragon, in the version the menu was built with. After an update of libdragon, convert these files again.
+WAV64 also needs `audioconv64` from libdragon, in the version the menu was built with. After an update of libdragon, convert these files again. The list of songs marks the ones that need it with "Convert again".
 
 ## Visualizers
 Bars, Pulse Wash, Sunburst and Oscilloscope move with the music behind the menu. They are in the settings under **Appearance**.

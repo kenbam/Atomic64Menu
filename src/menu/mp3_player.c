@@ -333,6 +333,7 @@ char *mp3player_error_text (mp3player_err_t err) {
     switch (err) {
         case MP3PLAYER_ERR_OUT_OF_MEM: return "There is not enough memory to play this song.\n\nTurn the N64 off and on again.";
         case MP3PLAYER_ERR_INVALID_FILE: return "This song can't be played.\n\nIt may be damaged or of a kind\nthat the menu can't play.";
+        case MP3PLAYER_ERR_OLD_FILE: return "This song was made for an older menu.\n\nConvert it again on a PC,\nor choose an MP3.";
         default: return "This song can't be read.\n\nCopy it to the SD card again.";
     }
 }
