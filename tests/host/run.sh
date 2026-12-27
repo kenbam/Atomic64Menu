@@ -45,9 +45,10 @@ fatfs_checks="$checks -ftrivial-auto-var-init=pattern"
 
 # Fails if a file is missing in the list, because then the cuts can't be built on another machine.
 run_needs() {
-    local missing patterns
+    local files missing patterns
     read -ra patterns <<< "$needs"
-    missing=$(gcc -MM -iquote src -I tests/host/fat -I "$out" tests/host/fat/test_save_history_cuts.c | tr -s ' \\' '\n' | grep '^src/' \
+    files=$(gcc -MM -iquote src -I tests/host/fat -I "$out" tests/host/fat/test_save_history_cuts.c)
+    missing=$(tr -s ' \\' '\n' <<< "$files" | grep '^src/' \
         | xargs realpath --relative-to=. | sort -u \
         | while read -r file; do
             for pattern in "${patterns[@]}"; do [[ $file != $pattern ]] || continue 2; done
