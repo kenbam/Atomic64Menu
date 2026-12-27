@@ -14,11 +14,11 @@ for card in "${!shares[@]}"; do
     for ((share = 0; share < shares[card]; share++)); do cuts+=("cuts-$card-$share"); done
 done
 
+# The files in src that the cuts need. run_needs checks them.
+needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
+needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
 if [ "$1" = --list ]; then
     printf '%s\n' mock fatfs tools
-    # What gcc -MM prints for it
-    needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
-    needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit
 fi
@@ -43,6 +43,19 @@ checks="-std=gnu17 -g -Wall -Wextra -Wno-unused-parameter -fsanitize=address,und
 # FatFs uses variables that it never sets, see tools/check_fatfs.sh. libdragon compiles it with this option.
 fatfs_checks="$checks -ftrivial-auto-var-init=pattern"
 
+# Fails if a file is missing in the list, because then the cuts can't be built on another machine.
+run_needs() {
+    local missing patterns
+    read -ra patterns <<< "$needs"
+    missing=$(gcc -MM -iquote src -I tests/host/fat -I "$out" tests/host/fat/test_save_history_cuts.c | tr -s ' \\' '\n' | grep '^src/' \
+        | xargs realpath --relative-to=. | sort -u \
+        | while read -r file; do
+            for pattern in "${patterns[@]}"; do [[ $file != $pattern ]] || continue 2; done
+            echo "$file"
+        done)
+    [ -z "$missing" ] || { echo "Add to needs in tests/host/run.sh:" $missing; exit 1; }
+}
+
 run_mock() {
     local test name
     for test in tests/host/test_*.c; do
@@ -56,6 +69,7 @@ run_mock() {
 # With the FatFs of libdragon instead of a mock.
 run_fatfs() {
     ln -s "$fatfs" "$out/fatfs"
+    run_needs
     gcc $fatfs_checks -iquote src -I tests/host/fat -I "$out" -o "$out/test_read_to_cart" tests/host/fat/test_read_to_cart.c \
         -x c -w "$fatfs/ff.c" "$fatfs/ffunicode.c"
     "$out/test_read_to_cart"
