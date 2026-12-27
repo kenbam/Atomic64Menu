@@ -74,6 +74,7 @@ static bool show_extra_info_message = false;
 static const char *notice = NULL;       // About what was just chosen
 static const char *launching_mod = "";
 static suspended_game_t suspended;
+static bool knows_suspended = false;    // For this game
 static bool goes_on = false;         // The game that loads goes on where it was suspended
 static bool ask_to_go_on = false;
 static bool in_3d = false;           // Loading is shown as a cartridge and a slot
@@ -904,11 +905,19 @@ static bool goes_on_first (void) {
 }
 
 static void find_suspended (menu_t *menu) {
+    knows_suspended = true;
     game_save_t save;
     bool has_save = cart_load_get_save(menu, &save);
     suspended = suspended_game_find(&menu->load.rom_info, has_save ? &save : NULL);
     // The panel brings the state back, so whatever stops the panel stops this too
     suspended.found = suspended.found && !get_in_game_panel_obstacle(menu);
+}
+
+/** The page looks for it late. Whatever depends on it can't wait for that, and must not use the one of the last game. */
+static void need_suspended (menu_t *menu) {
+    if (!knows_suspended) {
+        find_suspended(menu);
+    }
 }
 
 static void format_suspended (const char *before, char *out, size_t size) {
@@ -963,6 +972,7 @@ static component_context_menu_t options_menu = { .row_selected = -1, .list = { [
 
 static void add_option (const char *text, void (*action) (menu_t *menu, void *arg), void *arg, component_context_menu_t *submenu) {
     int row = options_menu.row_count++;
+    need_suspended(menu);
     options_menu.list[row].text = text;
     options_menu.list[row].action = action;
     options_menu.list[row].arg = arg;
@@ -1024,7 +1034,7 @@ static void update_buttons (menu_t *menu) {
         add_button("Continue", go_on, NULL);
         add_button("Start from the beginning", start_from_beginning, NULL);
     } else {
-        add_button(start, start_from_beginning, NULL);
+        add_button(start, start_or_go_on, NULL);    // The page may not know yet that there is a place
     }
     add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
     if (library_game >= 0 && !goes_on_first()) {    // Then there is only room for it in the options
@@ -1098,6 +1108,7 @@ static void open_options (menu_t *menu) {
         add_option("More like this", discover_open_similar, NULL, NULL);
     }
     if (has_manual(menu)) {
+    need_suspended(menu);
         add_option("Read the manual", open_manual, NULL, NULL);
     }
     if (disk_path) {
@@ -2205,6 +2216,8 @@ static void close_page (void) {
     boxart = NULL;
     page_title[0] = '\0';
     free_details_layout();
+    knows_suspended = false;
+    suspended = (suspended_game_t) { 0 };
     invalidate_metadata_directory_cache();
     current_metadata_image_index = 0;
     metadata_images_scanned = false;
