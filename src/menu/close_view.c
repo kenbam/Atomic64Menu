@@ -224,6 +224,61 @@ static pose_t get_straight_pose (void) {
     return pose;
 }
 
+static float length_of (vec3_t v) {
+    return sqrtf((v.x * v.x) + (v.y * v.y) + (v.z * v.z));
+}
+
+/** What a rotation by this angle leaves as it is, with a length of 1. */
+static vec3_t find_axis (const float m[3][3], float angle) {
+    vec3_t axis = { m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1] };
+    if (angle > 2.0f) {
+        // At half a turn, these differences are 0. The longest column of the rest is safe.
+        vec3_t sign = axis;
+        float c = cosf(angle);
+        int i = m[0][0] > m[1][1] ? (m[0][0] > m[2][2] ? 0 : 2) : (m[1][1] > m[2][2] ? 1 : 2);
+        float column[3] = { m[0][i] + m[i][0], m[1][i] + m[i][1], m[2][i] + m[i][2] };
+        column[i] -= 2.0f * c;
+        axis = (vec3_t) { column[0], column[1], column[2] };
+        if ((axis.x * sign.x) + (axis.y * sign.y) + (axis.z * sign.z) < 0.0f) {
+            axis = (vec3_t) { -axis.x, -axis.y, -axis.z };
+        }
+    }
+    float length = length_of(axis);
+    return length > 0.0f ? (vec3_t) { axis.x / length, axis.y / length, axis.z / length } : (vec3_t) { 0, 1, 0 };
+}
+
+/** A pose between two others. It turns the shortest way. */
+static pose_t mix (const pose_t *from, const pose_t *to, float amount) {
+    float all[3][3], part[3][3];        // The turn from one to the other, and the part of it
+    for (int i = 0; i < 9; i++) {
+        const float *a = to->rotation[i / 3], *b = from->rotation[i % 3];
+        all[i / 3][i % 3] = (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
+    }
+    vec3_t twice = { all[2][1] - all[1][2], all[0][2] - all[2][0], all[1][0] - all[0][1] };
+    float angle = atan2f(length_of(twice), all[0][0] + all[1][1] + all[2][2] - 1.0f);
+    vec3_t n = find_axis(all, angle);
+    float s = sinf(angle * amount), c = cosf(angle * amount);
+    const float axis[3] = { n.x, n.y, n.z };
+    const float cross[3][3] = { { 0, -n.z, n.y }, { n.z, 0, -n.x }, { -n.y, n.x, 0 } };
+    pose_t pose = {
+        .position = {
+            from->position.x + ((to->position.x - from->position.x) * amount),
+            from->position.y + ((to->position.y - from->position.y) * amount),
+            from->position.z + ((to->position.z - from->position.z) * amount),
+        },
+        .scale = from->scale + ((to->scale - from->scale) * amount),
+    };
+    for (int i = 0; i < 9; i++) {
+        int row = i / 3, column = i % 3;
+        part[row][column] = (row == column ? c : 0.0f) + (s * cross[row][column]) + ((1.0f - c) * axis[row] * axis[column]);
+    }
+    for (int i = 0; i < 9; i++) {
+        const float *a = part[i / 3];
+        pose.rotation[i / 3][i % 3] = (a[0] * from->rotation[0][i % 3]) + (a[1] * from->rotation[1][i % 3]) + (a[2] * from->rotation[2][i % 3]);
+    }
+    return pose;
+}
+
 pose_t close_view_get_pose (const pose_t *whole_box) {
     if (amount == 0.0f) {
         return *whole_box;
@@ -231,10 +286,10 @@ pose_t close_view_get_pose (const pose_t *whole_box) {
     pose_t pose = get_straight_pose();
     if (turned < 1.0f) {
         float t = turned * turned * (3.0f - (2.0f * turned));
-        pose = scene3d_mix(&turned_from, &pose, t);
+        pose = mix(&turned_from, &pose, t);
         pose.position.z -= 0.5f * sinf(t * (float)M_PI);     // The corners need room
     }
-    return scene3d_mix(whole_box, &pose, close_view_get_amount());
+    return mix(whole_box, &pose, close_view_get_amount());
 }
 
 void close_view_get_turn (float *yaw, float *pitch) {

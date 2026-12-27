@@ -50,7 +50,6 @@ static void scene3d_face (pose_t *pose, vec3_t right, vec3_t down, vec3_t normal
     pose->rotation[2][1] = normal.y;
     pose->rotation[2][2] = normal.z;
 }
-static pose_t scene3d_mix (const pose_t *from, const pose_t *to, float t) { return t < 0.5f ? *from : *to; }
 
 static const picture_t image = { 320, 220 };
 static bool has_front_scan = true;

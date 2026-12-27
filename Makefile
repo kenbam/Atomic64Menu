@@ -355,10 +355,14 @@ SMALL_SRCS = \
 	menu/bookkeeping.c \
 	menu/box_scans.c \
 	menu/browser_search.c \
+	menu/cartridge_model.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
+	menu/disk_model.c \
+	menu/game_model.c \
+	menu/game_viewer.c \
 	menu/library_index.c \
 	menu/pak_image.c \
 	menu/players.c \
