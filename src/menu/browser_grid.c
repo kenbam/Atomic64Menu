@@ -696,13 +696,12 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
     }
     look_grid_tile_t tile = {
         .name = row.text, .note = row.note, .detail = row.is_folder ? "" : row.detail, .kind = kind, .place = place,
-        .cover = image ? area : (component_rect_t) { 0 }, .is_folder = row.is_folder, .is_selected = is_selected, .is_loading = is_loading,
+        .cover = image ? area : (component_rect_t) { 0 }, .image = image, .game = row.game, .is_folder = row.is_folder, .is_selected = is_selected, .is_loading = is_loading,
     };
     if (look_draws_whole_grid()) {
         if (image) {
             cover_pack_wait(image);
         }
-        tile.image = image;
         tile.index = index;
         tile.game = list->get_game(list->arg, index);
         tile.is_gone = list->is_gone && list->is_gone(list->arg, index);

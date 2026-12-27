@@ -39,6 +39,11 @@ void look_covers_trim (void);
 /** @brief The color that stands out on the cover, or one made from the name. */
 color_t look_color (int game, const char *name);
 
+/** @brief Whether look_color() is the one of the cover, which is kept when the cover isn't. */
+bool look_has_cover_color (int game);
+
+/** @brief Whether covers or the page of the selected game are still being read. What moves only for show can wait for it. */
+bool look_is_busy (void);
 /** @brief The same from a picture of the front, and look_color() knows it from then on. It takes a few milliseconds if it is new. */
 color_t look_learn_color (int game, const surface_t *front);
 
@@ -58,6 +63,9 @@ int look_text_note (const type_t *type, int color, float x, float y, int width, 
 
 /** @brief Several lines from the top `y` down. Returns the height, with x < 0 without drawing. */
 int look_text_block (const type_t *type, int color, float x, float y, int width, int height, const char *text);
+
+/** @brief The same for a sentence that says nothing when its end is missing: without room for all of it, nothing is drawn. */
+int look_text_whole (const type_t *type, int color, float x, float y, int width, int height, const char *text);
 
 /** @brief Width of one line, and whether it would be cut. */
 int look_text_width (const type_t *type, const char *text);

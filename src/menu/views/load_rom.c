@@ -2180,8 +2180,13 @@ void view_load_rom_free_prepared (void) {
     }
 }
 
+static uint64_t selected = 0;           // Hash of the path of the game that a list has selected
+
+bool view_load_rom_is_preparing (void) {
+    return selected != 0 && is_memory_expanded() && !(page_rom && (page_step == PAGE_DONE || page_step == PAGE_FAILED));
+}
+
 void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) {
-    static uint64_t selected = 0;
     static uint32_t selected_at = 0;
 
     if (menu->next_mode != menu->mode) {

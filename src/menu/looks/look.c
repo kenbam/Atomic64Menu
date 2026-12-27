@@ -75,6 +75,10 @@ bool look_is_active (void) {
     return look_active != NULL;
 }
 
+bool look_is_busy (void) {
+    return look_covers_are_loading() || view_load_rom_is_preparing();
+}
+
 const surface_t *look_image_get (int index) {
     return images[index].buffer ? &images[index] : NULL;
 }
@@ -145,6 +149,9 @@ bool look_make_room (void) {
     }
     if (room_made == 1 && look_active) {
         rspq_wait();
+        if (look_active->close) {
+            look_active->close();       // What was drawn since the first step
+        }
         free_images();
         canvas_forget();
         room_made = 2;
@@ -395,7 +402,7 @@ static void draw_actions (void) {
 
 void look_draw_background (void) {
     uint32_t now = TICKS_READ();
-    look_dt = fminf(0.05f, TICKS_DISTANCE(last_ticks, now) / (float)TICKS_PER_SECOND);
+    look_dt = fmaxf(0.0f, fminf(0.05f, TICKS_DISTANCE(last_ticks, now) / (float)TICKS_PER_SECOND));     // Negative after a pause of 46 seconds
     last_ticks = now;
     screen = next_screen;
     next_screen = LOOK_PLAIN;
@@ -480,7 +487,7 @@ void look_draw_frame (bool tabbed) {
         fonts_set_page_styles(look_active->page_styles[0] ? look_active->page_styles : NULL);
     }
     if (!look_active->is_flat) {
-        canvas_end_background();
+        canvas_end_background(look_active->is_background_fast);
     }
     if (tab_names && tab_count > 0) {
         draw_tabs();
@@ -508,6 +515,14 @@ void look_draw_dialog (area_t area) {
     set_dialog_styles();
     dialog_text = fonts_page_style(STL_DEFAULT);
     is_error = false;
+}
+
+bool look_draw_scrollbar (area_t bar, area_t knob) {
+    if (!look_active || !look_active->scrollbar) {
+        return false;
+    }
+    look_active->scrollbar(bar, knob);
+    return true;
 }
 
 void look_draw_query (const char *text) {
@@ -568,9 +583,9 @@ static bool parse_action (action_t *action, const char *plain) {
     if (!colon || colon - plain >= (int)sizeof(action->key)) {
         return false;
     }
-    snprintf(action->key, sizeof(action->key), "%.*s", (int)(colon - plain), plain);
+    strlcpy(action->key, plain, colon - plain + 1);      // Every frame, and snprintf is slow
     const char *name = colon + 2;
-    snprintf(action->text, sizeof(action->text), "%s", strcmp(name, "Search, settings") == 0 ? "Menu" : name);
+    strlcpy(action->text, strcmp(name, "Search, settings") == 0 ? "Menu" : name, sizeof(action->text));
     return true;
 }
 
@@ -628,7 +643,7 @@ static void add_action (const char *text, size_t length) {
     size_t arrow = strlen("◀ "), end = strlen(plain);
     if (end > 2 * arrow && end - (2 * arrow) < sizeof(action->text) && strncmp(plain, "◀ ", arrow) == 0 && strcmp(&plain[end - arrow], " ▶") == 0) {
         strcpy(action->key, "◀ ▶");
-        snprintf(action->text, sizeof(action->text), "%.*s", (int)(end - (2 * arrow)), &plain[arrow]);
+        strlcpy(action->text, &plain[arrow], end - (2 * arrow) + 1);
         action->order = 10;
         action_count++;
         return;
@@ -661,17 +676,17 @@ void look_draw_actions (const char *text) {
 void look_draw_status (const char *text) {
     if (!has_status) {
         is_clock = true;
-        snprintf(status, sizeof(status), "%s", text);
+        strlcpy(status, text, sizeof(status));
     }
 }
 
 void look_draw_note (const char *text) {
     if (look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
-        snprintf(slip_text, sizeof(slip_text), "%s", text);
+        strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;
     }
-    snprintf(status, sizeof(status), "%s", text);
+    strlcpy(status, text, sizeof(status));
     is_clock = false;
     has_status = is_note = true;
 }
