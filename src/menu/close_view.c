@@ -425,7 +425,7 @@ static void draw_small (void) {
     rdpq_set_mode_standard();
     rdpq_mode_filter(FILTER_BILINEAR);
     rdpq_tex_blit(side.image, left + (s0 * scale_x), top + (t0 * scale_y), &(rdpq_blitparms_t) {
-        .s0 = s0, .t0 = t0 + side.bar, .width = s1 - s0, .height = t1 - t0, .scale_x = scale_x, .scale_y = scale_y,
+        .s0 = s0, .t0 = t0 + side.bar, .width = s1 - s0, .height = t1 - t0, .scale_x = scale_x, .scale_y = scale_y, .filtering = true,
     });
 }
 

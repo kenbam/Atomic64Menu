@@ -18,7 +18,7 @@ typedef struct { int number; } game_model_t;
 typedef struct { vec3_t right, down, normal; float width, height, distance; const picture_t *image; int bar; } game_model_side_t;
 typedef enum { GAME_MODEL_BOX, GAME_MODEL_CARTRIDGE } game_model_kind_t;
 typedef enum { GAME_MODEL_FRONT, GAME_MODEL_RIGHT, GAME_MODEL_BACK, GAME_MODEL_LEFT, GAME_MODEL_TOP, GAME_MODEL_SIDES } game_model_place_t;
-typedef struct { int s0, t0, width, height; float scale_x, scale_y; } blit_t;
+typedef struct { int s0, t0, width, height; float scale_x, scale_y; bool filtering; } blit_t;
 enum { TILE0, TILE4 = 4 };
 #define rdpq_blitparms_t                blit_t
 #define rdpq_tileparms_t                struct { int palette; }
@@ -40,6 +40,7 @@ static blit_t small;
 static int smalls;
 static void rdpq_tex_blit (const picture_t *image, float x, float y, const blit_t *p) {
     CHECK(x > -p->scale_x && y > -p->scale_y && p->s0 >= 0 && p->s0 + p->width <= image->width && p->t0 >= 0 && p->t0 + p->height <= image->height);
+    CHECK(p->filtering);        // Without it, the picture has seams
     small = *p;
     smalls++;
 }
