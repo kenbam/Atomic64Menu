@@ -13,6 +13,7 @@ static bool has_expansion_pak = true;
 
 static tv_type_t get_tv_type (void) { return TV_NTSC; }
 static bool is_memory_expanded (void) { return has_expansion_pak; }
+static uint32_t io_read (uint32_t address) { return 0; }
 static void io_write (uint32_t address, uint32_t value) {}
 
 #pragma GCC diagnostic ignored "-Wpointer-to-int-cast"
