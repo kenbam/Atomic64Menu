@@ -1,6 +1,7 @@
 #!/bin/bash
 # build.sh SOURCES OUT: builds the emulators from the folders get.py made. Run it in tools/emulator/jail.sh.
 # N64_INST is the toolchain with the libdragon of the menu. The path of SOURCES does not change the result.
+# OUT also gets built-from.txt. make_zip.py refuses emulators that were built from something else than its sources.
 set -eo pipefail
 here=$(dirname "$(realpath "$0")"); sources=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2")
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
@@ -12,6 +13,28 @@ map="-ffile-prefix-map=$N64_INST=/n64 -ffile-prefix-map=$work=/src"
 compilers=("N64_CC=$N64_INST/bin/mips64-elf-gcc $map" "N64_CXX=$N64_INST/bin/mips64-elf-g++ $map")
 step() { echo "$1"; cp -r "$sources/$1" "$work/$1"; cd "$work/$1"; }
 quiet() { "$@" > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }; }
+
+# The same libdragon as in the sources
+(cd "$sources/libdragon/include" && find . -type f) | while read -r file; do
+    cmp "$sources/libdragon/include/$file" "$N64_INST/mips64-elf/include/$file"
+done
+cmp "$sources/libdragon/n64.ld" "$N64_INST/mips64-elf/lib/n64.ld"
+
+checksum() { sha256sum | cut -d' ' -f1; }
+# Without the files that make_zip.py leaves out, so that the source zip gives the same checksums
+folder_checksum() {
+    (cd "$1" && find . -type f ! -iname '*.exe' ! -iname '*.dll' ! -iname '*.nes' ! -iname '*n64_bootcode.bin' -print0 \
+        | sort -z | xargs -0 sha256sum -b) | checksum
+}
+rm -f "$out"/*.z64 "$out"/*.rom "$out/built-from.txt"
+{
+    for commit in "$sources"/*.commit; do
+        name=$(basename "$commit" .commit)
+        echo "source $name $(tr -d '\r\n' < "$commit") $(folder_checksum "$sources/$name")"
+    done
+    cd "$here"
+    for file in build.sh patches/*.patch; do echo "script $file $(tr -d '\r' < "$file" | checksum)"; done
+} > "$work/built-from.txt"
 
 step neon64v2
 rm -rf tools/bass-src && cp -r "$sources/bass" tools/bass-src
@@ -42,4 +65,7 @@ quiet make "${compilers[@]}" GIT_VERSION="$(cut -c1-8 "$sources/Press-F-Ultra.co
 cp Press-F.z64 "$out/"
 
 rm "$out/build.log"
-cd "$out" && sha256sum -- *
+cd "$out"
+for file in *.rom *.z64; do echo "file $file $(checksum < "$file")"; done >> "$work/built-from.txt"
+cp "$work/built-from.txt" .
+cat built-from.txt
