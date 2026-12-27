@@ -402,11 +402,11 @@ static uint32_t get_row_key (const list_row_t *text, bool is_favorite, color_t g
 
 /** All at once, before the covers take the memory. */
 static void make_row_pictures (int width, int height) {
-    heap_stats_t heap;
-    sys_get_heap_stats(&heap);
     if (row_pictures[0].picture.buffer) {
         return;
     }
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);      // Slow: it looks at every free piece.
     int count = MIN(ROW_PICTURES, (look_active->list.h / height) + 3);
     int size = count * width * height * 2;
     if (heap.total - heap.used < size + COVERS_KEEP_FREE - MIN(size, ROW_MEMORY_SHARED)) {
