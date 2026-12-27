@@ -671,8 +671,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (!look->row && look->selection && !look->bar_over_text) {
         look->selection(bar_area, bar.speed);
     }
-    look_row_t drawn[LIST_WINDOW_ROWS];
-    const list_row_t *texts[LIST_WINDOW_ROWS];
+    static look_row_t drawn[LIST_WINDOW_ROWS];      // Static, or the compiler fills it in each frame.
+    static const list_row_t *texts[LIST_WINDOW_ROWS];
     int drawn_count = 0;
     row_frame++;
     if (look->row_ground.a || look->get_row_ground) {
