@@ -15,6 +15,7 @@
 
 #define FONT_UNPACKED_MAX   (4)     // Times the size of the file
 #define MEMORY_FOR_MENU     (512 * 1024)
+#define FONT_MAX_4MB        (64 * 1024)     // As much as its own font. The menu needs nearly everything else.
 
 typedef struct {
     color_t style[7];
@@ -255,7 +256,7 @@ static rdpq_font_t *load_own_font (const char *path, font_file_result_t *result)
     if (*result != FONT_FILE_OK) {
         return NULL;
     }
-    if (!memory_is_free(MEMORY_FOR_MENU)) {
+    if (is_memory_expanded() ? !memory_is_free(MEMORY_FOR_MENU) : size > FONT_MAX_4MB) {
         free(data);
         *result = FONT_FILE_NO_MEMORY;
         return NULL;
