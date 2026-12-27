@@ -45,10 +45,6 @@ rspq_block_t *text_commands_get_setup (int font, int atlas, int style, int glyph
     // libdragon only does this together with a character, so draw one that is not visible.
     rdpq_paragraph_char_t one[2] = { { .font_id = font, .atlas_id = atlas, .style_id = style, .x = OFF_SCREEN, .y = OFF_SCREEN, .glyph = glyph } };
     rspq_block_begin();
-    if (font != FNT_DEFAULT) {
-        // The fonts of the looks lose all letters if something blended was drawn just before. Another mode in between helps.
-        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
-    }
     rdpq_font_render_paragraph(rdpq_text_get_font(font), one, 0, 0);
     setups[setup_count].key = key;
     setups[setup_count].block = rspq_block_end();
