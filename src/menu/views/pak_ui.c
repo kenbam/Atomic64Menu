@@ -5,6 +5,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -39,6 +40,15 @@ void pak_ui_reader_move (int direction) {
     pak_ui_reader_start((reader.port + direction + JOYPAD_PORT_COUNT) % JOYPAD_PORT_COUNT);
 }
 
+/** Large paks have a header of up to 32 KB, most have 1 KB. */
+static bool resize_header (int banks) {
+    uint8_t *header = realloc(reader.header, PAK_HEADER_PAGES(banks) * PAK_PAGE_SIZE);
+    if (header) {
+        reader.header = header;
+    }
+    return header != NULL;
+}
+
 static pak_slot_state_t get_empty_state (int port) {
     if (!joypad_is_connected((joypad_port_t)port)) {
         return PAK_SLOT_NO_CONTROLLER;
@@ -63,6 +73,10 @@ void pak_ui_reader_poll (void) {
         return;
     }
 
+    if (reader.page == 0 && !resize_header(1)) {
+        reader.state = PAK_SLOT_UNREADABLE;
+        return;
+    }
     if (pak_io_read(reader.port, reader.page, 1, reader.header + (reader.page * PAK_PAGE_SIZE), NULL, NULL) != PAK_OK) {
         if (++reader.errors >= READ_ATTEMPTS) {
             reader.state = PAK_SLOT_UNREADABLE;
@@ -77,6 +91,10 @@ void pak_ui_reader_poll (void) {
     }
     // All of the header is needed to notice later that it's another pak, even if this one is broken.
     int banks = pak_image_banks(reader.header);
+    if (reader.page == 1 && banks > 1 && !resize_header(banks)) {
+        reader.state = PAK_SLOT_UNREADABLE;
+        return;
+    }
     if (reader.page >= PAK_HEADER_PAGES(banks > 0 ? banks : 1)) {
         reader.state = pak_image_list(reader.header, &reader.contents) ? PAK_SLOT_READY : PAK_SLOT_DAMAGED;
     }

@@ -36,7 +36,7 @@ typedef struct {
     pak_slot_state_t state;
     int page;
     int errors;
-    uint8_t header[PAK_HEADER_PAGES(PAK_MAX_BANKS) * PAK_PAGE_SIZE];
+    uint8_t *header;            /**< Complete when the state is ready or damaged */
     pak_contents_t contents;
 } pak_reader_t;
 
