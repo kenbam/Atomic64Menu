@@ -10,6 +10,7 @@
 #include "flashcart/sc64/sc64_ll.h"
 #include "layout.h"
 #include "menu_start.h"
+#include "state_format.h"
 
 #define ROUNDS              5
 #define BLOCK_SIZE          (64 * 1024)
