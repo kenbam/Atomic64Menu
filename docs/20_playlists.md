@@ -85,7 +85,7 @@ These lines change the menu while the playlist is open. Everything goes back whe
 | --- | --- |
 | `#SC64_VIEW=GRID` | Opens as a grid of covers. `LIST` opens as a list. |
 | `#SC64_THEME=Nord` | Uses a theme from the settings |
-| `#SC64_BG=/menu/backgrounds/snow.png` | Shows a background picture |
+| `#SC64_BG=/menu/backgrounds/snow.png` | Shows a background picture, only in the look Classic |
 | `#SC64_BGM=/menu/music/calm.mp3` | Plays music, `.mp3` or `.wav64` |
 | `#SC64_VIZ_STYLE=Bars` | `Bars`, `Pulse`, `Sunburst` or `Oscilloscope` behind the list |
 | `#SC64_VIZ_INTENSITY=Subtle` | `Subtle`, `Normal` or `Full` |

@@ -192,8 +192,10 @@ bool look_use (int number, int theme) {
     if (look && !menu_files_are_there()) {
         return false;
     }
+    bool had_look = look_active != NULL;
     unload();
     if (look) {
+        ui_components_background_keep_a_moment();
         int count = 0;
         while (count < FONTS_LOOK_MAX && look->fonts[count]) {
             count++;
@@ -211,6 +213,9 @@ bool look_use (int number, int theme) {
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
     sound_use_effects(NULL);
+    if (look || had_look) {
+        ui_components_background_restore();
+    }
     return number == 0 || !look_can_change();
 }
 

@@ -2990,8 +2990,8 @@ void view_browser_open_search (menu_t *menu, void *arg) {
 
 void view_browser_init (menu_t *menu) {
     opening_folder = false;
-    if (playlist_override.background_applied && ui_components_background_is_main()) {
-        playlist_override.background_step = BACKGROUND_TRY_CACHE;   // The background picker was open
+    if (playlist_override.background_applied && !ui_components_background_is_temporary()) {
+        playlist_override.background_step = BACKGROUND_TRY_CACHE;   // The background picker was open, or there was too little memory
     }
     if (!menu->browser.valid) {
         browser_history_clear();
