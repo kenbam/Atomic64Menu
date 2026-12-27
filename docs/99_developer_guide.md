@@ -63,7 +63,7 @@ music. The emulator does not know what drawing costs, so numbers about speed onl
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` draws every frame a second time in full and reports each difference. `tests/host/fat` cuts the power, or fails, at each write of the older saves. `tests/host/state` cuts it between deleting the old file and renaming the new one, for settings, playtime and the saves of emulators.
 
 ## The pictures in the README
-They are made in the emulator. `tools/pictures/make_card.py` makes a card image from a folder with games and box art, with a made-up history. Then
+They are made in the emulator. `tools/pictures/make_card.py` makes a card image from a folder with games and box art, with a made-up history. For `label.webp` the folder also needs `menu/labels-large.pack`. Then
 
     make -j sc64 FLAGS=-DFEATURE_PERF_TRACE
     tools/pictures/make_pictures.py output/sc64menu.n64 card.img

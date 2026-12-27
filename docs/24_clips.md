@@ -97,6 +97,10 @@ They move with the music behind the menu, here at full strength. [About music an
 
 <img src="images/box.webp" width="640" alt="The box of Ocarina of Time turns to its back and sides, then changes to its gold cartridge.">
 
+**Closer**, with `R`, to read the [label](./19_gamepak_boxart.md#scans-to-read) or the box:
+
+<img src="images/label.webp" width="640" alt="The cartridge of GoldenEye 007 comes closer until its label fills the screen, and the view moves down to the small print.">
+
 **The start of a game**:
 
 <img src="images/start.webp" width="640" alt="The Paper Mario cartridge slides into an N64 while the game loads.">
