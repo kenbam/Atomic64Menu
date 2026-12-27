@@ -357,25 +357,72 @@ pak_err_t pak_backup_note (int port, const uint8_t *header, int index, time_t no
     return err;
 }
 
-/** Make what the pak should have. */
-static pak_err_t apply_change (const pak_change_t *change, const uint8_t *now, int now_banks, uint8_t *wanted) {
-    memcpy(wanted, now, now_banks * PAK_BANK_SIZE);
-    switch (change->type) {
-        case PAK_CHANGE_ERASE: {
-            uint8_t serial[24];
-            pak_new_serial(serial);
-            pak_image_format(wanted, now_banks, serial);
-            return PAK_OK;
-        }
-        case PAK_CHANGE_REPLACE:
-            memcpy(wanted, change->data, change->banks * PAK_BANK_SIZE);
-            return PAK_OK;
-        case PAK_CHANGE_ADD_NOTE:
-            return pak_image_add_note(wanted, change->data, change->size) ? PAK_OK : PAK_ERR_NO_ROOM;
-        case PAK_CHANGE_DELETE_NOTE:
-            return pak_image_delete_note(wanted, change->index) ? PAK_OK : PAK_ERR_NOTE_DAMAGED;
+/** What the pak should have. Only the pages that change take memory of their own. */
+typedef struct {
+    const uint8_t **pages;
+    uint8_t *header;
+    uint16_t *targets;                  // where the pages of a save go
+    uint8_t last_page[PAK_PAGE_SIZE];   // of a save that ends within a page
+} wanted_t;
+
+static void free_wanted (wanted_t *wanted) {
+    if (wanted) {
+        free(wanted->pages);
+        free(wanted->header);
+        free(wanted->targets);
+        free(wanted);
     }
-    return PAK_ERR_WRITE;
+}
+
+static wanted_t *new_wanted (int banks) {
+    wanted_t *wanted = calloc(1, sizeof(*wanted));
+    if (wanted) {
+        wanted->pages = malloc(banks * PAK_BANK_PAGES * sizeof(*wanted->pages));
+        wanted->header = malloc(PAK_HEADER_PAGES(banks) * PAK_PAGE_SIZE);
+        wanted->targets = malloc(banks * PAK_BANK_PAGES * sizeof(*wanted->targets));
+    }
+    if (wanted && (!wanted->pages || !wanted->header || !wanted->targets)) {
+        free_wanted(wanted);
+        return NULL;
+    }
+    return wanted;
+}
+
+static pak_err_t apply_change (const pak_change_t *change, const uint8_t *now, int banks, wanted_t *wanted) {
+    static const uint8_t empty_page[PAK_PAGE_SIZE];
+    int header_pages = PAK_HEADER_PAGES(banks);
+    pak_io_set_pages(wanted->pages, now, banks * PAK_BANK_PAGES);
+    if (change->type == PAK_CHANGE_REPLACE) {
+        pak_io_set_pages(wanted->pages, change->data, change->banks * PAK_BANK_PAGES);
+        return PAK_OK;
+    }
+
+    memcpy(wanted->header, now, header_pages * PAK_PAGE_SIZE);
+    pak_io_set_pages(wanted->pages, wanted->header, header_pages);
+    if (change->type == PAK_CHANGE_DELETE_NOTE) {
+        return pak_image_delete_note(wanted->header, change->index) ? PAK_OK : PAK_ERR_NOTE_DAMAGED;
+    }
+    if (change->type == PAK_CHANGE_ERASE) {
+        uint8_t serial[24];
+        pak_new_serial(serial);
+        pak_image_format(wanted->header, banks, serial);
+        for (int i = header_pages; i < banks * PAK_BANK_PAGES; i++) {
+            wanted->pages[i] = empty_page;
+        }
+        return PAK_OK;
+    }
+
+    int count = pak_image_add_note(wanted->header, change->data, change->size, wanted->targets);
+    for (int i = 0; i < count; i++) {
+        size_t start = PAK_NOTE_HEADER_SIZE + (i * PAK_PAGE_SIZE);
+        const uint8_t *page = change->data + start;
+        if (change->size - start < PAK_PAGE_SIZE) {
+            memcpy(wanted->last_page, page, change->size - start);
+            page = wanted->last_page;
+        }
+        wanted->pages[wanted->targets[i]] = page;
+    }
+    return count > 0 ? PAK_OK : PAK_ERR_NO_ROOM;
 }
 
 pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, char path[PAK_BACKUP_PATH_LENGTH], pak_progress_t progress) {
@@ -395,7 +442,7 @@ pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, ch
         return err;
     }
 
-    uint8_t *wanted = malloc(banks * PAK_BANK_SIZE);
+    wanted_t *wanted = new_wanted(banks);
     pak_contents_t *contents = malloc(sizeof(*contents));
     if (!wanted || !contents) {
         err = PAK_ERR_MEMORY;
@@ -413,10 +460,10 @@ pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, ch
         }
     }
     if (err == PAK_OK) {
-        err = pak_io_write(port, wanted, data, banks, PAK_LABEL_LAST, progress, "Writing the Controller Pak");
+        err = pak_io_write(port, wanted->pages, data, banks, PAK_LABEL_LAST, progress, "Writing the Controller Pak");
     }
     free(contents);
-    free(wanted);
+    free_wanted(wanted);
     free(data);
     return err;
 }

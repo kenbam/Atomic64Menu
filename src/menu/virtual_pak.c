@@ -252,9 +252,13 @@ static pak_err_t save_virtual_pak (const session_t *session, uint8_t *data, int 
 
 static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *backup, int banks, time_t now, pak_progress_t progress) {
     uint8_t *data = malloc(banks * PAK_BANK_SIZE);
-    if (!data) {
+    const uint8_t **pages = malloc(banks * PAK_BANK_PAGES * sizeof(*pages));
+    if (!data || !pages) {
+        free(data);
+        free(pages);
         return PAK_ERR_MEMORY;
     }
+    pak_io_set_pages(pages, backup, banks * PAK_BANK_PAGES);
     pak_err_t err = pak_io_read(port, 0, banks * PAK_BANK_PAGES, data, progress, "Reading the Controller Pak");
     if (err == PAK_OK && owner == PAK_IS_RESTORED &&
         memcmp(data + PAK_LABEL_SIZE, backup + PAK_LABEL_SIZE, (banks * PAK_BANK_SIZE) - PAK_LABEL_SIZE) != 0) {
@@ -274,9 +278,10 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
         }
     }
     if (err == PAK_OK) {
-        err = pak_io_write(port, backup, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
+        err = pak_io_write(port, pages, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
     }
     free(data);
+    free(pages);
     if (err == PAK_OK) {
         err = session_end();
     }
@@ -483,6 +488,7 @@ static pak_err_t load_virtual_pak (const session_t *session, uint8_t **data, int
     }
     uint8_t serial[24];
     pak_new_serial(serial);
+    memset(*data, 0, PAK_BANK_SIZE);
     pak_image_format(*data, 1, serial);
     pak_err_t err = directory_create(directory) ? PAK_ERR_FILE_WRITE : pak_file_save(session->pak_path, *data, PAK_BANK_SIZE);
     if (err != PAK_OK) {
@@ -508,7 +514,7 @@ static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int
         return err;
     }
 
-    uint8_t *wanted = malloc(banks * PAK_BANK_SIZE);
+    const uint8_t **wanted = malloc(banks * PAK_BANK_PAGES * sizeof(*wanted));
     err = wanted ? pak_file_save(session->backup_path, own, banks * PAK_BANK_SIZE) : PAK_ERR_MEMORY;
     if (err == PAK_OK) {
         hash_to_text(own, banks, session->backup_hash, sizeof(session->backup_hash));
@@ -523,9 +529,12 @@ static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int
         err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
     }
     if (err == PAK_OK) {
-        memcpy(wanted, own, banks * PAK_BANK_SIZE);
-        memcpy(wanted, virtual_pak, virtual_banks * PAK_BANK_SIZE);
-        memcpy(wanted, session->marker, PAK_LABEL_SIZE);
+        uint8_t first_page[PAK_PAGE_SIZE];
+        memcpy(first_page, virtual_pak, sizeof(first_page));
+        memcpy(first_page, session->marker, PAK_LABEL_SIZE);
+        pak_io_set_pages(wanted, own, banks * PAK_BANK_PAGES);
+        pak_io_set_pages(wanted, virtual_pak, virtual_banks * PAK_BANK_PAGES);
+        wanted[0] = first_page;
         err = pak_io_write(PORT, wanted, own, banks, PAK_LABEL_FIRST, progress, "Loading the virtual pak");
         if (err == PAK_OK) {
             session->phase = PHASE_IN_GAME;

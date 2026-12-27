@@ -4,6 +4,7 @@
 #include "libdragon.h"
 #include "menu/pak_backup.h"
 #include "menu/virtual_pak.h"
+#include "put_note.h"
 #include "sim_pak.h"
 #include "utils/fs.h"
 
@@ -54,7 +55,7 @@ static void play (int port) {
     for (size_t i = PAK_NOTE_HEADER_SIZE; i < sizeof(note); i++) {
         note[i] = rand();
     }
-    CHECK(pak_image_add_note(sim[port].data, note, sizeof(note)));
+    CHECK(put_note(sim[port].data, note, sizeof(note)));
     memcpy(played, sim[port].data, sizeof(played));
 }
 
@@ -342,7 +343,7 @@ static void test_list (void) {
     directory_create("./menu/virtual_paks/NZZE-00-0000000000000001");
     static uint8_t pak[BANK], note[PAK_NOTE_HEADER_SIZE + PAK_PAGE_SIZE], serial[24];
     pak_image_format(pak, 1, serial);
-    CHECK(pak_note_header_parse("NZZE.01-ZIGZAG", note) && pak_image_add_note(pak, note, sizeof(note)));
+    CHECK(pak_note_header_parse("NZZE.01-ZIGZAG", note) && put_note(pak, note, sizeof(note)));
     CHECK(pak_file_save("./menu/virtual_paks/NZZE-00-0000000000000001/slot01.pak", pak, BANK) == PAK_OK);
     CHECK(virtual_pak_list(&entries, find_title, NULL) == 3);
     CHECK(strcmp(entries[1].title, "Known game") == 0 && strcmp(entries[2].title, "ZIGZAG") == 0);

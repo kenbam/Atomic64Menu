@@ -65,14 +65,17 @@ typedef enum {
  * @brief Write whole banks and read them back. Blocks that are already right are skipped.
  *
  * @param port Controller, from 0.
- * @param data What the pak should have.
+ * @param pages What each page of the pak should have. Most can point into current.
  * @param current What it has now.
  * @param banks Number of banks in both.
  * @param order If power is lost, this tells whether the first block still has the old contents.
  * @param progress Optional.
  * @param message Shown with the progress.
  */
-pak_err_t pak_io_write (int port, const uint8_t *data, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message);
+pak_err_t pak_io_write (int port, const uint8_t *const *pages, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message);
+
+/** @brief Point count entries of a table for pak_io_write() at pages that follow each other. */
+void pak_io_set_pages (const uint8_t **pages, const uint8_t *data, int count);
 
 /** @brief Count the banks a pak really has. Changes its first block for a moment. */
 pak_err_t pak_io_count_banks (int port, int *banks);
