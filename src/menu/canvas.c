@@ -671,8 +671,11 @@ static bool is_kept (int first, int last) {
     return memcmp(&whole[first], &drawn[first], (last - first) * sizeof(drawn_t)) == 0;
 }
 
+/** Frames until there is another try after the memory was full. */
+static int segment_wait = 0;
+
 static void add_segment (int place, int first, int last) {
-    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || !has_block_memory()) {
+    if (last - first < SEGMENT_MIN || segment_count == SEGMENTS_MAX || segment_wait > 0 || !has_block_memory()) {
         return;
     }
     area_t all = screen();
@@ -685,6 +688,8 @@ static void add_segment (int place, int first, int last) {
     if (next < last) {
         // What the missing commands cover was left out, so the shorter one is recorded again. No frame has used this block.
         rspq_block_free(rspq_block_end());
+        // Without a pause a segment that gets too short would be recorded for nothing in every frame.
+        segment_wait = next - first < SEGMENT_MIN ? RETRY_FRAMES : 0;
         add_segment(place, first, next);
         return;
     }
@@ -697,6 +702,7 @@ static void add_segment (int place, int first, int last) {
 
 /** Keeps the segments that are still right, and records what else stopped changing. */
 static void find_segments (void) {
+    segment_wait -= segment_wait > 0;
     int good = 0;
     for (int i = 0; i < segment_count; i++) {
         if (segments[i].last <= count && is_kept(segments[i].first, segments[i].last)) {
