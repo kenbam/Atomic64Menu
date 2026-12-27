@@ -167,6 +167,12 @@ file_state_t file_get_state(const char *path, int64_t *size) {
     return card_fails ? FILE_ERROR : file_exists_now ? FILE_FOUND : FILE_MISSING;
 }
 
+static game_picture_t picture;
+static int folder_reads;         // Frames until the folder is read
+int game_check_add(const char *path) { return 0; }
+game_picture_t game_check_get_picture(int number) { return folder_reads > 0 ? PICTURE_LATER : picture; }
+bool game_check_poll(void) { return folder_reads == 0 || --folder_reads == 0; }
+
 static library_game_t game;
 int library_index_find(const char *path, uint64_t check_code) { return -1; }
 const library_game_t *library_index_get(int index) { return &game; }
@@ -237,7 +243,8 @@ static void start(const char *new_path) {
     is_expanded = true;
     surfaces = 1000;
     pack_missing = pack_unreadable = try_later = card_fails = file_exists_now = gone = false;
-    reads = looks = image_loads = folder_games = 0;
+    reads = looks = image_loads = folder_games = folder_reads = 0;
+    picture = PICTURE_POSSIBLE;
 }
 
 static component_boxart_t *make_image(bool try_again) {
@@ -291,6 +298,13 @@ int main(void) {
     start("a.nes");
     pack_missing = true;
     assert(run(10) == 6 && looks == 4);
+
+    // Two of them are next to the game. Its folder is read first.
+    start("a.nes");
+    pack_missing = true;
+    picture = PICTURE_NONE;
+    folder_reads = 20;
+    assert(run(10) >= 20 && looks == 2);
 
     // Without an Expansion Pak, a cover that has no room is not freed while the cartridge still writes it.
     start("a.z64");

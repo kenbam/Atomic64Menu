@@ -1,6 +1,6 @@
 /**
  * @file game_check.c
- * @brief Which games of the history, the favorites and the playtime are still on the card
+ * @brief Which games of a list are still on the card, and which emulated ones have a picture next to them
  * @ingroup menu
  */
 
@@ -8,11 +8,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
 #include "game_check.h"
+#include "game_type.h"
 #include "name_blocks.h"
 #include "utils/fs.h"
 #include "utils/hash.h"
@@ -32,7 +34,9 @@ typedef struct {
     char *path;                 // Without the prefix of the card
     uint64_t key;
     uint64_t folder_key;
-    game_state_t state;
+    uint64_t picture_key;       // Of the PNG with the name of the game
+    uint8_t state;              // A game_state_t
+    uint8_t picture;            // A game_picture_t
 } game_t;
 
 static game_t *games = NULL;
@@ -63,6 +67,17 @@ static game_state_t get_first_state (const char *path) {
     return length > 0 && strlen(path + length) < sizeof(((FILINFO *)0)->fname) ? GAME_UNKNOWN : GAME_THERE;
 }
 
+/** What is known without the card. Other games have their pictures somewhere else. */
+static game_picture_t get_first_picture (const char *path) {
+    return !game_type_is_emulated(path) ? PICTURE_NONE : get_first_state(path) == GAME_UNKNOWN ? PICTURE_LATER : PICTURE_POSSIBLE;
+}
+
+static uint64_t get_picture_key (const char *path) {
+    const char *ending = strrchr(path, '.');
+    uint64_t key = add_to_key(FNV1A_64_OFFSET_BASIS, path, ending ? (size_t)(ending - path) : strlen(path));
+    return add_to_key(key, ".png", 4);
+}
+
 int game_check_add (const char *path) {
     path = strip_fs_prefix((char *)path);
     uint64_t key = add_to_key(FNV1A_64_OFFSET_BASIS, path, strlen(path));
@@ -89,7 +104,9 @@ int game_check_add (const char *path) {
         .path = copy,
         .key = key,
         .folder_key = add_to_key(FNV1A_64_OFFSET_BASIS, path, folder_length(path)),
+        .picture_key = get_picture_key(path),
         .state = get_first_state(path),
+        .picture = get_first_picture(path),
     };
     directory_close(&directory);    // Its name may have gone by already
     return count++;
@@ -98,8 +115,14 @@ int game_check_add (const char *path) {
 /** Set what is still unknown in the folder. */
 static void finish_folder (game_state_t state) {
     for (int i = next_game; i < count; i++) {
-        if (games[i].state == GAME_UNKNOWN && games[i].folder_key == folder_key) {
+        if (games[i].folder_key != folder_key) {
+            continue;
+        }
+        if (games[i].state == GAME_UNKNOWN) {
             games[i].state = state;
+        }
+        if (games[i].picture == PICTURE_LATER) {
+            games[i].picture = state == GAME_MISSING ? PICTURE_NONE : PICTURE_POSSIBLE;
         }
     }
 }
@@ -143,7 +166,19 @@ static void read_entry (void) {
     if (directory.is_directory) {
         return;
     }
-    uint64_t key = add_to_key(folder_key, directory.name, strlen(directory.name));
+    size_t length = strlen(directory.name);
+    if (length > 9 && strcasecmp(directory.name + length - 9, ".png.nimg") == 0) {
+        length -= 5;
+    }
+    uint64_t key = add_to_key(folder_key, directory.name, length);
+    if (length > 4 && strncasecmp(directory.name + length - 4, ".png", 4) == 0) {
+        for (int i = next_game; i < count; i++) {
+            if (games[i].picture_key == key && games[i].picture == PICTURE_LATER) {
+                games[i].picture = PICTURE_POSSIBLE;
+            }
+        }
+        return;
+    }
     for (int i = next_game; i < count; i++) {
         if (games[i].key == key) {
             games[i].state = GAME_THERE;
@@ -163,7 +198,7 @@ bool game_check_poll (void) {
             read_entry();
             continue;
         }
-        while (next_game < count && games[next_game].state != GAME_UNKNOWN) {
+        while (next_game < count && games[next_game].state != GAME_UNKNOWN && games[next_game].picture != PICTURE_LATER) {
             next_game++;
         }
         if (next_game == count) {
@@ -178,10 +213,15 @@ bool game_check_is_missing (int number) {
     return number >= 0 && games[number].state == GAME_MISSING;
 }
 
+game_picture_t game_check_get_picture (int number) {
+    return number >= 0 ? games[number].picture : PICTURE_POSSIBLE;
+}
+
 void game_check_forget (void) {
     directory_close(&directory);
     next_game = 0;
     for (int i = 0; i < count; i++) {
         games[i].state = get_first_state(games[i].path);
+        games[i].picture = get_first_picture(games[i].path);
     }
 }

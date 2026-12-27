@@ -30,7 +30,7 @@ typedef struct {
     bool (*is_gone)(void *arg, int index);
     /** In the library, or -1 */
     int (*get_game)(void *arg, int index);
-    /** Whether the folder has a PNG with the name of an emulated game. NULL to look on the card, which takes long in a large folder. */
+    /** Whether the folder has a PNG with the name of an emulated game. NULL to read its folder, a bit per frame. */
     bool (*has_picture)(void *arg, int index);
     void *arg;                  /**< For all of them */
 } browser_grid_list_t;

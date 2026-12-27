@@ -34,6 +34,8 @@ static int allocations = 0;
 #define realloc(old, size)  (allocations++, realloc(old, size))
 #define strdup(text)        (allocations++, strdup(text))
 
+bool game_type_is_emulated (const char *path) { return strstr(path, ".nes"); }
+
 #include "name_blocks.c"
 #include "game_check.c"
 
@@ -90,6 +92,33 @@ int main (void) {
     assert(game_check_is_missing(gone) && game_check_is_missing(top_gone) && game_check_is_missing(no_folder) && game_check_is_missing(is_folder));
     assert(!game_check_is_missing(-1));
 
+    // A picture next to an emulated game, also for one that comes after the folder was read
+    assert(game_check_get_picture(mario) == PICTURE_NONE && game_check_get_picture(-1) == PICTURE_POSSIBLE);
+    create("card/USA/zelda.PNG");
+    create("card/USA/Metroid.png.nimg");
+    int zelda = game_check_add("sd:/USA/Zelda.nes"), metroid = game_check_add("sd:/USA/Metroid.nes"), contra = game_check_add("sd:/USA/Contra.nes");
+    int no_card_folder = game_check_add("sd:/EU/Contra.nes");
+    assert(game_check_get_picture(zelda) == PICTURE_LATER);
+    check_all();
+    assert(game_check_get_picture(zelda) == PICTURE_POSSIBLE && game_check_get_picture(metroid) == PICTURE_POSSIBLE);
+    assert(game_check_get_picture(contra) == PICTURE_NONE && game_check_get_picture(no_card_folder) == PICTURE_NONE);
+
+    // Another game stops reading the folder after the game was found, and before its picture was.
+    create("card/NES1.nes");
+    create("card/NES1.png");
+    int nes = game_check_add("sd:/NES1.nes");
+    while (games[nes].state == GAME_UNKNOWN) {
+        if (directory.state) {
+            read_entry();
+        } else {
+            next_game = nes;
+            open_folder();
+        }
+    }
+    game_check_add("sd:/NES2.nes");
+    check_all();
+    assert(game_check_get_picture(nes) == PICTURE_POSSIBLE && next_game == count);
+
     create("card/USA/Gone.z64");
     unlink("card/USA/Kart.z64");
     game_check_forget();
@@ -103,6 +132,7 @@ int main (void) {
     game_check_forget();
     check_all();
     assert(!game_check_is_missing(kart) && game_check_is_missing(no_folder) && next_game == count);
+    assert(game_check_get_picture(contra) == PICTURE_POSSIBLE);
     assert(strcmp(directory_take_damaged(), "/USA") == 0);
     read_fails = false;
     game_check_forget();
@@ -118,7 +148,7 @@ int main (void) {
     }
     assert(allocations <= 14);
     assert(game_check_add("sd:/USA/One more.z64") == -1);
-    assert(strcmp(games[GAMES_STEP].path, "/N64 - USA/Game 56 (USA).z64") == 0);
+    assert(strcmp(games[GAMES_STEP].path, "/N64 - USA/Game 50 (USA).z64") == 0);
 
     name_blocks_free(&paths);
     free(games);

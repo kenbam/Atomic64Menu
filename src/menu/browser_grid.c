@@ -15,6 +15,7 @@
 #include "browser_grid.h"
 #include "cover_pack.h"
 #include "fonts.h"
+#include "game_check.h"
 #include "game_type.h"
 #include "library_index.h"
 #include "look.h"
@@ -75,6 +76,7 @@ typedef struct {
     uint32_t tried_at;
     bool is_searching;                  /**< See image_search */
     uint8_t places;                     /**< Where to look for the image of an emulated game, see BOXART_PLACES */
+    int check;                          /**< Its number in game_check.h, or -1 */
 } slot_t;
 
 static slot_t slots[SLOTS];
@@ -91,6 +93,7 @@ static struct {
     uint64_t selected;                  // Its key
 } no_memory;
 static uint32_t frame = 0;
+static bool waits_for_folder;           // An emulated game in this frame, see game_check.h
 static component_rect_t selected_area;  // Of the cover, where it was drawn last
 
 /** The keys of the games around the open page, because making one takes a while. */
@@ -299,6 +302,18 @@ static void continue_emulated(menu_t *menu, const browser_grid_list_t *list, int
     }
 }
 
+/** Whether the folder of an emulated game has to be read first. */
+static bool must_wait(slot_t *slot) {
+    if (!(slot->places & BOXART_NEXT_TO_GAME)) {
+        return false;
+    }
+    game_picture_t picture = game_check_get_picture(slot->check);
+    if (picture == PICTURE_NONE) {
+        slot->places &= ~BOXART_NEXT_TO_GAME;
+    }
+    return picture == PICTURE_LATER;
+}
+
 /** Draw a cover at half its size into one of the four places. The end of a high one is cut off. */
 static void add_to_folder(surface_t *folder, int place, const surface_t *cover) {
     int width = cover->width / 2, height = MIN(cover->height / 2, FOLDER_HEIGHT / 2 - 1);
@@ -427,6 +442,8 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         remote_note("GRID cover of %s\n", path);
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
+        // Looking for one file in a large folder takes several frames.
+        slot->check = list->has_picture ? -1 : game_check_add(path);
     } else if (!game_type_is_disk(path)) {
         slot->is_searching = true;
     }
@@ -447,6 +464,10 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
         bool again = slot && slot->failed && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
         bool goes_on = slot && is_unfinished(slot);
         if (key == 0 || (slot && !again && !goes_on) || (!goes_on && no_memory.memory > 0)) {
+            continue;
+        }
+        if (goes_on && must_wait(slot)) {
+            waits_for_folder = true;
             continue;
         }
         if (!has_room(menu, visible) || !ui_components_boxart_has_room()) {
@@ -500,8 +521,12 @@ bool browser_grid_prepare(menu_t *menu, const browser_grid_list_t *list, bool de
 
     int next = backwards ? page - 1 : page_end + 1;
     int next_end = backwards ? page - PAGE : page_end + PAGE;
-    return !load_cover(menu, list, list->selected, list->selected, true) || !load_cover(menu, list, page, page_end, true)
-        || !load_cover(menu, list, next, next_end, false);
+    waits_for_folder = false;
+    if (!load_cover(menu, list, list->selected, list->selected, true) || !load_cover(menu, list, page, page_end, true)
+        || !load_cover(menu, list, next, next_end, false)) {
+        return true;
+    }
+    return waits_for_folder && !game_check_poll();
 }
 
 bool browser_grid_move(menu_t *menu, int *selected, int count) {
