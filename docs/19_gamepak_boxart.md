@@ -29,7 +29,7 @@ All pictures are PNG files. Only the front is needed.
 
 Left and right on the page of a game go through the pictures that are there. The 3D box and cartridge use them as well.
 
-A picture can also be a `.nimg` file, such as `boxart_front.png.nimg`. It loads faster, and the menu takes it first. The PNG doesn't have to be there then.
+A picture can also be a `.nimg` file, such as `boxart_front.png.nimg`. It loads faster, and the menu takes it first. The PNG doesn't have to be there then. The download has its pictures in this form. To use a PNG of your own instead, delete the `.nimg` file with the same name.
 
 ## Texts
 Your own texts go in `/menu/my-texts/NKTE`, where `NKTE` is the game code, or in a folder with the check code for one exact ROM. They win over the ones that came with

@@ -14,12 +14,15 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
 import games as game_data     # noqa: E402
+from make_cover_pack import DITHER, read_png     # noqa: E402
 from project import EXTRAS_PAGE, HOME_PAGE     # noqa: E402
 
 REPOSITORY = os.path.normpath(os.path.join(game_data.HERE, '..', '..'))
@@ -96,6 +99,17 @@ def art_files(folder):
     return files
 
 
+def native(path):
+    """The picture as the menu keeps it. It shows twice as fast as a PNG, and the menu doesn't have to write its own copy."""
+    rows = read_png(path)
+    pixels = bytearray()
+    for y, row in enumerate(rows):
+        for x, pixel in enumerate(row):
+            r, g, b = (min(31, int(v * 31 / 255 + (DITHER[y & 3][x & 3] + .5) / 16)) for v in pixel[:3])
+            pixels += struct.pack('>H', r << 11 | g << 6 | b << 1 | 1)
+    return struct.pack('>4I', 0x4E494D47, len(rows[0]), len(rows), len(pixels)) + pixels       # See native_image.c
+
+
 def manual_files(folder):
     names = sorted(os.listdir(folder))
     for name in names:
@@ -110,9 +124,9 @@ def write_zip(path, files):
         for name, content in sorted(files.items()):
             entry = zipfile.ZipInfo(name, DATE)
             entry.create_system, entry.external_attr = 3, 0o100644 << 16
-            stored = name.endswith(('.png', '.nimg', '.manual', '-large.pack', 'boxes.pack'))
+            stored = name.endswith(('.png', '.manual', '-large.pack', 'boxes.pack'))
             entry.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
-            if isinstance(content, bytes):
+            if not isinstance(content, str):
                 target.writestr(entry, content, compresslevel=9)
                 continue
             entry.file_size = os.path.getsize(content)
@@ -171,6 +185,7 @@ def main():
         pictures = {name: path for name, path in art.items() if name not in PACKS}
         if options.labels:
             art[LABELS] = options.labels
+        art = {**{f'{name}.nimg': native(path) for name, path in pictures.items()}, **{name: path for name, path in art.items() if name not in pictures}}
         write_zip(os.path.join(extras, 'n64-menu-complete.zip'),
                   {**files, **{f'menu/{name}': path for name, path in art.items()}, f'{ABOUT}/{SOURCES}': sources})
         write_zip(os.path.join(extras, 'n64-menu-art.zip'), {**art, SOURCES: sources})
