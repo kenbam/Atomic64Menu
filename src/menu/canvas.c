@@ -925,10 +925,10 @@ void canvas_show (void) {
             allocate_background();      // Before the pictures of a look take the memory
         }
         damage_t recent;
-        // Drawing a fast background again takes no longer than a copy, which would also need the background as a picture.
-        bool has_last_frame = !background_is_fast && find_last_frame(&damage, &recent);
-        bool is_whole = background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
-        bool has_background = !is_whole && update_background();
+        bool has_last_frame = find_last_frame(&damage, &recent);
+        bool is_whole = !has_last_frame && background_is_fast && background_count > 0 && damage.count == 1 && memcmp(&damage.areas[0], &all, sizeof(all)) == 0;
+        // A fast background is drawn again where the last frame differs. It has changed, or there would be no need for that frame.
+        bool has_background = !is_whole && !(has_last_frame && background_is_fast) && update_background();
         // The queue is short, and filling it directly means waiting for the RDP. The old blocks aren't used any more, like the buffer.
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
         while (content->block_count > 0) {
