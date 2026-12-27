@@ -202,7 +202,7 @@ def main():
         open(results, 'w').close()
         choose = [sys.executable, '-B', os.path.join(TOOLS, 'choose_cheats.py'), out, report, os.path.join(folder, 'chosen'), '--results', results]
         printed = subprocess.run(choose, check=True, stdout=subprocess.PIPE, text=True).stdout
-        assert printed.splitlines()[1:] == ['  USA/Three (not tested)'], printed
+        assert printed.splitlines()[1:] == ['  USA/Three (nothing to choose)'], printed
         assert not os.path.exists(os.path.join(folder, 'chosen'))
 
 
