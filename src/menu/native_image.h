@@ -53,6 +53,9 @@ bool native_image_read_header(const uint8_t *bytes, int max_width, int max_heigh
  */
 FILE *native_image_open(const char *path, int max_width, int max_height, surface_t **image, async_file_t *async);
 
+/** @brief Name of the image next to a PNG. The caller frees it. */
+char *native_image_make_sidecar_path(const char *source_path, const char *sidecar_extension);
+
 FILE *native_image_open_sidecar(const char *source_path, const char *sidecar_extension, int max_width, int max_height, surface_t **image, async_file_t *async);
 
 /** @brief Write an RGBA16 image. A file at `path` is only replaced once the new one is complete. */

@@ -64,7 +64,7 @@ const char *native_image_error_string(native_image_error_t err) {
     }
 }
 
-static char *native_image_make_sidecar_path(const char *source_path, const char *sidecar_extension) {
+char *native_image_make_sidecar_path(const char *source_path, const char *sidecar_extension) {
     if (!source_path || !sidecar_extension || sidecar_extension[0] == '\0') {
         native_image_set_last_error(NATIVE_IMAGE_ERR_INVALID_ARGUMENT);
         return NULL;
