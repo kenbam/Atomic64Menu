@@ -72,3 +72,10 @@ without 80129180
 [90A5900331089864] WWF WrestleMania 2000 (USA)
 without 8011A81B        # Machine code
 without 50000502
+
+[492F4B6104E5146A] Wave Race 64 - Kawasaki Jet Ski (USA) (Rev 1)
+without 801C2C03        # The countdown off the course still ends the race
+
+# Infinite Health is a routine that finds the player by itself. Its other addresses are right.
+[DCBC50D109FD1AA3] GoldenEye 007 (USA)
+without 811E6554        # Machine code
