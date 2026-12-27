@@ -2,6 +2,7 @@
 
 #include "host.h"
 #include "libdragon.h"
+#include "menu/box_scans.h"
 #include "menu/manual_file.h"
 
 /* The view is built with a model that has a front, a back and a top, and a screen that has only what it uses. */
@@ -15,8 +16,8 @@ typedef struct { float rotation[3][3]; vec3_t position; float scale; } pose_t;
 typedef struct { int width, height; } picture_t;
 typedef struct { const char *storage_prefix; } menu_t;
 typedef struct { int number; } game_model_t;
-typedef struct { vec3_t right, down, normal; float width, height, distance; const picture_t *image; int bar; } game_model_side_t;
-typedef enum { GAME_MODEL_BOX, GAME_MODEL_CARTRIDGE } game_model_kind_t;
+typedef struct { vec3_t right, down, normal; float width, height, whole_width, whole_height, up, border_x, border_y, corner_x, corner_y, distance; const picture_t *image; int bar; } game_model_side_t;
+typedef enum { GAME_MODEL_BOX, GAME_MODEL_CARTRIDGE, GAME_MODEL_DISK } game_model_kind_t;
 typedef enum { GAME_MODEL_FRONT, GAME_MODEL_RIGHT, GAME_MODEL_BACK, GAME_MODEL_LEFT, GAME_MODEL_TOP, GAME_MODEL_SIDES } game_model_place_t;
 typedef struct { int s0, t0, width, height; float scale_x, scale_y; bool filtering; } blit_t;
 enum { TILE0, TILE4 = 4 };
@@ -31,7 +32,7 @@ enum { TILE0, TILE4 = 4 };
 #define rdpq_load_tile(...)             ((void)0)
 #define rdpq_tex_upload_tlut(colors, ...) ((void)(colors))
 #define rdpq_set_texture_image_raw(...) ((void)0)
-#define rdpq_texture_rectangle_scaled(tile, x0, y0, x1, y1, ...) (scan_parts++, scan_right = fmaxf(scan_right, x1))
+#define rdpq_texture_rectangle_scaled(tile, x0, y0, x1, y1, ...) (scan_parts++, top_left = y0 < scan_top ? x0 : top_left, scan_top = fminf(scan_top, y0), scan_left = fminf(scan_left, x0), scan_right = fmaxf(scan_right, x1))
 
 static bool room_is_made;
 static int rooms_back;
@@ -42,7 +43,7 @@ static void look_made_room (void) {
 }
 
 static int scan_parts;
-static float scan_right;
+static float scan_left, scan_right, scan_top, top_left;
 static blit_t small;
 static int smalls;
 static void rdpq_tex_blit (const picture_t *image, float x, float y, const blit_t *p) {
@@ -68,19 +69,35 @@ static bool game_model_get_side (game_model_t *model, game_model_kind_t kind, ga
     }
     *side = (game_model_side_t) { .normal = normals[place], .width = 1.5f, .height = place == GAME_MODEL_TOP ? 0.2f : 1.1f,
         .image = kind == GAME_MODEL_BOX ? &image : NULL };
+    side->whole_width = side->width;
+    side->whole_height = side->height;
+    if (kind == GAME_MODEL_CARTRIDGE) {
+        side->width = 0.8f;
+        side->height = 0.88f;
+        side->up = 0.1f;
+        side->border_x = side->border_y = 0.03f;
+        side->corner_x = 0.1f;
+        side->corner_y = 0.02f;
+    }
     return true;
 }
+static const char *game_model_get_label (const game_model_t *model) { return "folder"; }
 static const char *game_model_get_scans (const game_model_t *model, bool *has_front) { *has_front = has_front_scan; return "folder"; }
 
 static bool in_pack = true, is_loaded = true, is_open;
 static int page_width = 672;
 static manual_picture_t whole = { .width = 576, .height = 422 }, page;
 static uint8_t pixels[64 * 1024];
-bool box_scans_open (const char *prefix, const char *directory) { CHECK(!is_open); return is_open = in_pack; }
-int manual_file_count (void) { return 2; }
+static box_scans_kind_t open_kind;
+bool box_scans_open (const char *prefix, box_scans_kind_t kind, const char *directory) {
+    CHECK(!is_open);
+    open_kind = kind;
+    return is_open = in_pack;
+}
+int manual_file_count (void) { return open_kind == BOX_SCANS_BOX ? 2 : 1; }
 void manual_file_close (void) { CHECK(is_open); is_open = false; }
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) {
-    CHECK(is_open);
+    CHECK(is_open && sheet < manual_file_count());
     page = (manual_picture_t) { .width = page_width, .height = page_width * 1.1f / 1.5f };
     return part == MANUAL_SHEET ? &whole : &page;
 }
@@ -103,12 +120,19 @@ static menu_t the_menu = { "" };
 static game_model_t the_model;
 static const pose_t to_front = { .rotation = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0.2f, 0.9f } }, .scale = 1.0f };
 
+static bool covers;
+static void draw (void) {
+    covers = close_view_begin();
+    close_view_draw();
+}
+
 static void wait (int frames) {
     for (int i = 0; i < frames; i++) {
         CHECK(!close_view_update(0.017f, 0, 0));
         smalls = scan_parts = 0;
+        scan_left = scan_top = 1000.0f;
         scan_right = 0.0f;
-        close_view_draw();
+        draw();
         close_view_poll();
     }
 }
@@ -140,7 +164,7 @@ int main (void) {
     // It stops where the edge is still on a TV
     for (int i = 0; i < 200; i++) {
         close_view_update(0.017f, 1.0f, -1.0f);
-        close_view_draw();
+        draw();
     }
     CHECK(fabsf(((1.0f - center_x) * width) - 288.0f) < 0.1f);
 
@@ -165,7 +189,7 @@ int main (void) {
 
     close_view_leave();
     wait(60);
-    CHECK(close_view_get_amount() == 0.0f && !close_view_draw() && is_open);
+    CHECK(close_view_get_amount() == 0.0f && !covers && is_open);
     close_view_close();
     CHECK(!is_open && rooms_back == 0);
 
@@ -209,11 +233,64 @@ int main (void) {
     CHECK(!close_view_has_closer() && close_view_has_sides());
     close_view_close();
 
-    // A cartridge is drawn in 3D and has no other side
+    // A cartridge without a scan stays in 3D
     close_view_open(&the_menu, &the_model);
     CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front));
     wait(60);
-    CHECK(!close_view_draw() && !close_view_has_sides() && !close_view_turn(1) && !close_view_read_on());
+    CHECK(!covers && scan_parts == 0 && !close_view_has_closer() && !close_view_has_sides() && !close_view_turn(1) && !close_view_read_on());
     close_view_close();
+
+    // With one, the label is on it, without its border. The scan of the box makes way for it.
+    in_pack = is_loaded = true;
+    page_width = 944;
+    close_view_open(&the_menu, &the_model);
+    CHECK(close_view_move(1, GAME_MODEL_BOX, &to_front));
+    close_view_leave();
+    wait(60);
+    room_is_made = true;
+    CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front) && open_kind == BOX_SCANS_LABEL && is_open && room_is_made);
+    wait(60);
+    float whole = 576.0f * 0.8f / 1.5f;
+    CHECK(fabsf(width - whole) < 0.01f && !covers && scan_parts > 0 && !close_view_has_sides());
+    CHECK(scan_left > 320.0f - (whole / 2) + 5.0f && scan_right < 320.0f + (whole / 2) - 5.0f);
+    CHECK(top_left > scan_left + (whole * 0.1f / 0.8f) - 2.0f);     // Its upper corners would be over the round top
+    pose_t pose = close_view_get_pose(&to_front);
+    CHECK(fabsf(pose.position.y + (0.1f * pose.scale)) < 0.01f);
+
+    // Close to it, there is nothing else on the screen, and a TV never cuts more than the border.
+    CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front));
+    wait(60);
+    CHECK(width == 944.0f && covers && scan_left <= 0.0f && scan_right >= 640.0f);
+    CHECK(fabsf((center_x * width) - 288.0f - (944.0f * 0.03f / 0.8f)) < 0.1f);
+    is_loaded = false;
+    wait(1);
+    CHECK(!covers && !close_view_covers_label());
+    is_loaded = true;
+    wait(1);
+    CHECK(close_view_covers_label());
+    for (parts = 0; close_view_read_on(); parts++) {
+        CHECK(parts < 10);
+        wait(120);
+    }
+    CHECK(parts > 0 && place == GAME_MODEL_FRONT);
+
+    // On the way out, the small scan takes over before the large one gets too slow
+    CHECK(close_view_move(-1, GAME_MODEL_CARTRIDGE, &to_front) && close_view_move(-1, GAME_MODEL_CARTRIDGE, &to_front));
+    for (parts = 0; width > whole; parts++) {
+        CHECK(parts < 100 && is_large == (width >= 944.0f * SHRINK_MIN) && close_view_covers_label());
+        wait(1);
+    }
+
+    // Without the pack for labels, the memory of the look goes back at once
+    close_view_leave();
+    wait(100);
+    CHECK(close_view_move(1, GAME_MODEL_BOX, &to_front) && open_kind == BOX_SCANS_BOX && is_open);
+    close_view_leave();
+    wait(100);
+    in_pack = false;
+    rooms_back = 0;
+    CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front) && !is_open && rooms_back == 1);
+    close_view_close();
+    CHECK(rooms_back == 1);
     return 0;
 }

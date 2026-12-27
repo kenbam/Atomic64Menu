@@ -20,7 +20,7 @@ MAX_SOURCE_BYTES = 32 * 1024 * 1024
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, 'box-art.json'), encoding='utf-8') as source:
     DOWNLOADS = json.load(source)
-PICTURES, BOXES, LARGE_BOXES = 'n64-box-art.zip', 'boxes.pack', 'boxes-large.pack'
+PICTURES, BOXES, LARGE_BOXES, LABELS = 'n64-box-art.zip', 'boxes.pack', 'boxes-large.pack', 'labels-large.pack'
 
 
 class PicturesError(Exception):

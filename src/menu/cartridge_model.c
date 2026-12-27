@@ -23,11 +23,12 @@
 #define SCAN_MM         (0.734f)    // Size of a pixel
 #define SCAN_WIDTH      (158)
 #define SCAN_HEIGHT     (158)       // Lower ones have the cartridge in the middle too, with less around it
-#define SCAN_HEIGHT_MIN (112)
+#define SCAN_HEIGHT_MIN (107)
 #define SCAN_BOTTOM     (132)       // Line of the bottom edge
 #define CONTACTS        (25)
 
 static const material_t plastic = { .ambient = 0.50f, .diffuse = 0.60f, .shine = 0.22f, .sharpness = 4 };
+static const float scan_light = 0.955f;     // The plastic next to the label is a little darker than where cartridge_model_find_shell() looks
 static const vec3_t front = { 0, 0, 1 };
 
 /** North American games that were sold in colored plastic, some of them also in gray. A scan is used first. */
@@ -275,7 +276,10 @@ void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
         back.rotation[i][0] = -back.rotation[i][0];
         back.rotation[i][2] = -back.rotation[i][2];
     }
-    scene3d_set_material(&plastic);
+    material_t material = plastic;
+    material.ambient += look->reading_light * (scan_light - scene3d_get_light(front, &plastic));
+    material.shine *= 1.0f - look->reading_light;
+    scene3d_set_material(&material);
     scene3d_begin_plain();
     if (scene3d_is_mirrored()) {
         draw_reflection(pose, &back, look->shell);
@@ -293,7 +297,7 @@ void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     }
     draw_half(pose, look->shell);
     draw_seam(pose, shade(look->shell, 0.62f));
-    if (scene3d_get_facing(pose, (vec3_t) { 0, 0, FRONT_Z }, front) > 0.0f) {
+    if (!look->is_label_covered && scene3d_get_facing(pose, (vec3_t) { 0, 0, FRONT_Z }, front) > 0.0f) {
         draw_label(pose, look);
     }
 }

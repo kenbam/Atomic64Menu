@@ -97,9 +97,13 @@ static bool is_visible (const vertex_t *a, const vertex_t *b, const vertex_t *c)
     return get_area(a, b, c) > AREA_MIN;
 }
 
+float scene3d_get_light (vec3_t normal, const material_t *of) {
+    return of->ambient + (of->diffuse * fmaxf(0.0f, dot(normal, light)));
+}
+
 /** Light from one lamp at the top left, with a highlight that moves over the surface. */
 static void get_light (vec3_t world, vec3_t normal, float *diffuse, float *shine) {
-    *diffuse = material.ambient + (material.diffuse * fmaxf(0.0f, dot(normal, light)));
+    *diffuse = scene3d_get_light(normal, &material);
     vec3_t eye = { -world.x, (CAMERA_DISTANCE * camera_sin) - world.y, (CAMERA_DISTANCE * camera_cos) - world.z };
     float scale = 1.0f / sqrtf(dot(eye, eye));
     vec3_t half = { (eye.x * scale) + light.x, (eye.y * scale) + light.y, (eye.z * scale) + light.z };

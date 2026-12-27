@@ -55,6 +55,9 @@ void scene3d_set_camera (float down, float screen_x, float screen_y);
 /** @brief How everything that follows reflects the light. */
 void scene3d_set_material (const material_t *material);
 
+/** @brief How bright a side is that faces this way, without a highlight. 1 is the color as it is. */
+float scene3d_get_light (vec3_t normal, const material_t *material);
+
 /** @brief How much a flat side faces the camera: 1 is head on, and below 0 it cannot be seen. */
 float scene3d_get_facing (const pose_t *pose, vec3_t point, vec3_t normal);
 

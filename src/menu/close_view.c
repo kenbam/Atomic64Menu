@@ -1,6 +1,6 @@
 /**
  * @file close_view.c
- * @brief Holds the box of the 3D view so close that its text can be read
+ * @brief Holds the box or the cartridge of the 3D view so close that its text can be read
  * @ingroup menu
  */
 
@@ -23,6 +23,7 @@
 #define READ_STEP       (0.85f)     // Of the screen, so that some lines stay on it
 #define READ_REST       (0.12f)     // Less than this isn't worth a step
 #define LARGE           (1.5f)      // Pixels of the screen for one of the scan at the closest step, as for manuals
+#define SHRINK_MIN      (0.65f)     // A large scan that is smaller on the screen takes longer than a frame
 #define STEP_FACTOR     (1.35f)     // Steps that are closer to each other are left out
 #define STEPS_MAX       (4)
 #define FLICK           (0.7f)      // Of the way of the stick
@@ -41,7 +42,9 @@ static float center_x, center_y;    // The point of the side in the middle of th
 static float goal_x, goal_y;
 static bool stick_is_out;
 static bool has_scans, asked_for_scans;
+static game_model_kind_t scans_kind;
 static manual_cache_state_t cache_state;
+static bool is_drawn, is_large, is_complete, is_covered;     // In this frame: the side, its large scan, all lines of the scan that belong there, and all lines of any scan
 
 void close_view_open (menu_t *new_menu, game_model_t *new_model) {
     close_view_close();
@@ -72,27 +75,38 @@ void close_view_close (void) {
 /** Only when somebody wants to be close, because most don't, and it reads the card. */
 static void find_scans (void) {
     bool has_front;
-    const char *directory = game_model_get_scans(model, &has_front);
-    if (!asked_for_scans && directory) {
-        has_scans = box_scans_open(menu->storage_prefix, directory);
+    if (asked_for_scans && scans_kind == kind) {
+        return;
+    }
+    bool made_room = close_view_free_scans();
+    const char *directory = kind == GAME_MODEL_BOX ? game_model_get_scans(model, &has_front) : game_model_get_label(model);
+    if (directory) {
+        has_scans = box_scans_open(menu->storage_prefix, kind == GAME_MODEL_BOX ? BOX_SCANS_BOX : BOX_SCANS_LABEL, directory);
         cache_state = MANUAL_CACHE_OK;
     }
     asked_for_scans = true;
+    scans_kind = kind;
+    if (made_room && !has_scans) {
+        look_made_room();
+    }
 }
 
 /** Returns -1 if there is no scan of this side. */
 static int get_sheet (game_model_place_t of) {
     bool has_front;
-    if (!has_scans || kind != GAME_MODEL_BOX) {
+    if (!has_scans || kind == GAME_MODEL_DISK) {
         return -1;
+    }
+    if (kind == GAME_MODEL_CARTRIDGE) {
+        return 0;
     }
     game_model_get_scans(model, &has_front);
     return of == GAME_MODEL_BACK ? BOX_SCANS_BACK : of == GAME_MODEL_FRONT && has_front && manual_file_count() > BOX_SCANS_FRONT ? BOX_SCANS_FRONT : -1;
 }
 
-/** The whole side fits on every TV. */
+/** Then the whole object fits on every TV. */
 static float get_whole_width (const game_model_side_t *of) {
-    return fminf(VISIBLE_AREA_WIDTH, VISIBLE_AREA_HEIGHT * of->width / of->height);
+    return fminf(VISIBLE_AREA_WIDTH * of->width / of->whole_width, VISIBLE_AREA_HEIGHT * of->width / of->whole_height);
 }
 
 /** How wide the side is at each step, from 1 on. Returns the number of steps. A scan limits them, so that nothing gets blurred. */
@@ -121,10 +135,18 @@ static float get_height (void) {
     return width * side.height / side.width;
 }
 
-/** How far the middle of the screen can be from the edge of the side. */
-static float limit (float center, float size, float visible) {
-    float half = visible / 2 / size;
-    return size <= visible ? 0.5f : fminf(1.0f - half, fmaxf(half, center));
+/** How far the middle of the screen can be from the edge of the side. The border is a part of the size. */
+static float limit (float center, float size, float visible, float border) {
+    float half = (visible / 2 / size) + border;
+    return half >= 0.5f ? 0.5f : fminf(1.0f - half, fmaxf(half, center));
+}
+
+static float limit_x (float center, float across) {
+    return limit(center, across, VISIBLE_AREA_WIDTH, side.border_x / side.width);
+}
+
+static float limit_y (float center, float down) {
+    return limit(center, down, VISIBLE_AREA_HEIGHT, side.border_y / side.height);
 }
 
 bool close_view_is_wanted (void) {
@@ -207,8 +229,8 @@ bool close_view_read_on (void) {
     if (close_view_can_move()) {
         get_steps(widths);
         float across = widths[get_shown_step()], down = across * side.height / side.width;
-        float right = limit(1.0f, across, VISIBLE_AREA_WIDTH), bottom = limit(1.0f, down, VISIBLE_AREA_HEIGHT);
-        float x = limit(goal_x, across, VISIBLE_AREA_WIDTH), y = limit(goal_y, down, VISIBLE_AREA_HEIGHT);
+        float right = limit_x(1.0f, across), bottom = limit_y(1.0f, down);
+        float x = limit_x(goal_x, across), y = limit_y(goal_y, down);
         if ((bottom - y) * down > VISIBLE_AREA_HEIGHT * READ_REST) {
             goal_x = x;
             goal_y = y + (VISIBLE_AREA_HEIGHT * READ_STEP / down);
@@ -223,10 +245,20 @@ bool close_view_read_on (void) {
     return close_view_turn(1);
 }
 
-/** Straight in front of the camera, with the side as wide as it is flat. */
+/** Where the side is on the screen, on whole pixels so that it doesn't flicker. */
+static void get_corner (float *left, float *top) {
+    *left = roundf((DISPLAY_WIDTH / 2) - (center_x * width));
+    *top = roundf((DISPLAY_HEIGHT / 2) - (center_y * get_height()));
+}
+
+/** Straight in front of the camera, with the side where it is flat. */
 static pose_t get_straight_pose (void) {
-    pose_t pose = { .scale = scene3d_get_scale(get_whole_width(&side)) / side.width };
-    pose.position.z = -side.distance * pose.scale;
+    float left, top;
+    get_corner(&left, &top);
+    pose_t pose = { .scale = scene3d_get_scale(width) / side.width };
+    pose.position = (vec3_t) {
+        scene3d_get_scale(left + ((width - DISPLAY_WIDTH) / 2)), -scene3d_get_scale(top + ((get_height() - DISPLAY_HEIGHT) / 2)) - (side.up * pose.scale), -side.distance * pose.scale,
+    };
     scene3d_face(&pose, side.right, side.down, side.normal);
     return pose;
 }
@@ -348,15 +380,15 @@ bool close_view_update (float seconds, float x, float y) {
     float height = get_height();
     bool can_move = close_view_can_move() && turned >= 1.0f && !turns;
     if (can_move && (x != 0.0f || y != 0.0f)) {
-        goal_x = limit(center_x, width, VISIBLE_AREA_WIDTH) + (x * fabsf(x) * MOVE_SPEED * seconds / width);
-        goal_y = limit(center_y, height, VISIBLE_AREA_HEIGHT) - (y * fabsf(y) * MOVE_SPEED * seconds / height);
+        goal_x = limit_x(center_x, width) + (x * fabsf(x) * MOVE_SPEED * seconds / width);
+        goal_y = limit_y(center_y, height) - (y * fabsf(y) * MOVE_SPEED * seconds / height);
         center_x = goal_x;
         center_y = goal_y;
     }
-    go_on(&center_x, limit(goal_x, width, VISIBLE_AREA_WIDTH), grip, 0.5f / width);
-    go_on(&center_y, limit(goal_y, height, VISIBLE_AREA_HEIGHT), grip, 0.5f / height);
-    center_x = limit(center_x, width, VISIBLE_AREA_WIDTH);
-    center_y = limit(center_y, height, VISIBLE_AREA_HEIGHT);
+    go_on(&center_x, limit_x(goal_x, width), grip, 0.5f / width);
+    go_on(&center_y, limit_y(goal_y, height), grip, 0.5f / height);
+    center_x = limit_x(center_x, width);
+    center_y = limit_y(center_y, height);
 
     bool is_out = fabsf(x) > FLICK;
     bool flicked = is_out && !stick_is_out && step > 0 && !close_view_can_move() && amount == 1.0f;
@@ -378,10 +410,11 @@ bool close_view_has_sides (void) {
     return find_next_side(1, &next);
 }
 
-/** Where the side is on the screen, on whole pixels so that it doesn't flicker. */
-static void get_corner (float *left, float *top) {
-    *left = roundf((DISPLAY_WIDTH / 2) - (center_x * width));
-    *top = roundf((DISPLAY_HEIGHT / 2) - (center_y * get_height()));
+/** Whether the side has no edge on the screen. */
+static bool fills_screen (void) {
+    float left, top;
+    get_corner(&left, &top);
+    return left <= 0.0f && top <= 0.0f && left + width >= DISPLAY_WIDTH && top + get_height() >= DISPLAY_HEIGHT;
 }
 
 /** The lines of a picture that are on the screen. */
@@ -398,15 +431,13 @@ static bool want_picture (int sheet, manual_part_t part, manual_want_t want) {
     return manual_cache_want(sheet, part, first, last, want);
 }
 
-static void draw_scan (int sheet, manual_part_t part) {
+/** Some lines of a picture, without `edge` pixels at both ends. */
+static void draw_lines (int sheet, manual_part_t part, int first, int last, float edge) {
     const manual_picture_t *picture = manual_file_get(sheet, part);
     float left, top, scale_x = width / picture->width, scale_y = get_height() / picture->height;
-    int first, last, lines = manual_cache_band_height(picture);
+    int lines = manual_cache_band_height(picture);
     get_corner(&left, &top);
-    get_lines(picture, &first, &last);
-    float x = fmaxf(0.0f, -left / scale_x);
-    rdpq_set_mode_standard();
-    rdpq_mode_filter(scale_x == 1.0f && scale_y == 1.0f ? FILTER_POINT : FILTER_BILINEAR);
+    float x = fmaxf(edge, -left / scale_x);
     for (int band = first / lines; band <= last / lines; band++) {
         uint32_t serial;
         const uint8_t *strips = manual_cache_get(sheet, part, band, &serial);
@@ -416,10 +447,32 @@ static void draw_scan (int sheet, manual_part_t part) {
         int y = MAX(first, band * lines);
         block_image_draw(&(block_image_part_t) {
             .strips = strips, .picture_width = picture->width, .first_line = band * lines,
-            .x = x, .y = y, .width = fminf(picture->width, (DISPLAY_WIDTH - left) / scale_x) - x, .height = MIN(last + 1, (band + 1) * lines) - y,
+            .x = x, .y = y, .width = fminf(picture->width - edge, (DISPLAY_WIDTH - left) / scale_x) - x, .height = MIN(last + 1, (band + 1) * lines) - y,
             .scale_x = scale_x, .scale_y = scale_y, .screen_x = left + (x * scale_x), .screen_y = top + (y * scale_y),
         });
     }
+}
+
+/** The border is only for the edge of the screen. Otherwise the cartridge is there. */
+static void draw_scan (int sheet, manual_part_t part) {
+    const manual_picture_t *picture = manual_file_get(sheet, part);
+    int first, last;
+    get_lines(picture, &first, &last);
+    rdpq_set_mode_standard();
+    rdpq_mode_filter(width == picture->width && get_height() == picture->height ? FILTER_POINT : FILTER_BILINEAR);
+    if (fills_screen()) {
+        draw_lines(sheet, part, first, last, 0.0f);
+        return;
+    }
+    float across = picture->width / side.width, down = picture->height / side.height;
+    int border = roundf(side.border_y * down), corner = border + roundf(side.corner_y * down);
+    first = MAX(first, border);
+    last = MIN(last, picture->height - 1 - border);
+    if (first < corner) {
+        draw_lines(sheet, part, first, MIN(last, corner - 1), roundf((side.border_x + side.corner_x) * across));
+        first = corner;
+    }
+    draw_lines(sheet, part, first, last, roundf(side.border_x * across));
 }
 
 static void draw_small (void) {
@@ -436,20 +489,32 @@ static void draw_small (void) {
     });
 }
 
-bool close_view_draw (void) {
-    if (amount < 1.0f || turned < 1.0f || !side.image) {
-        return false;
-    }
+bool close_view_begin (void) {
     int sheet = get_sheet(place);
-    bool is_large = sheet >= 0 && width > get_whole_width(&side);
-    bool is_complete = false;
-    if (sheet >= 0) {
+    is_drawn = amount >= 1.0f && turned >= 1.0f && (side.image || sheet >= 0);
+    is_large = sheet >= 0 && width > get_whole_width(&side) && width >= manual_file_get(sheet, MANUAL_PAGE)->width * SHRINK_MIN;
+    is_complete = false;
+    bool has_other = false;
+    if (is_drawn && sheet >= 0) {
         manual_cache_begin();
         // The step that is on the screen comes first. The other one makes the next change look sharp from the start.
         is_complete = want_picture(sheet, is_large ? MANUAL_PAGE : MANUAL_SHEET, MANUAL_NEEDED);
-        want_picture(sheet, is_large ? MANUAL_SHEET : MANUAL_PAGE, MANUAL_LATER);
+        has_other = want_picture(sheet, is_large ? MANUAL_SHEET : MANUAL_PAGE, MANUAL_LATER);
     }
-    if (!is_complete) {
+    is_covered = is_complete || (is_large && has_other);
+    return is_drawn && (side.image || (fills_screen() && is_covered));
+}
+
+bool close_view_covers_label (void) {
+    return is_covered;
+}
+
+void close_view_draw (void) {
+    if (!is_drawn) {
+        return;
+    }
+    int sheet = get_sheet(place);
+    if (!is_complete && side.image) {
         draw_small();
     }
     if (sheet >= 0 && (!is_large || !is_complete)) {
@@ -458,7 +523,6 @@ bool close_view_draw (void) {
     if (is_large) {
         draw_scan(sheet, MANUAL_PAGE);
     }
-    return true;
 }
 
 void close_view_poll (void) {
