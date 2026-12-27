@@ -73,6 +73,7 @@ typedef struct {
 } known_game_t;
 
 static uint16_t *sorted_games = NULL;   // The library from A to Z
+static int sorted_count = 0;
 static enum __attribute__((packed)) { FILE_UNKNOWN, FILE_LIKE_TITLE, FILE_DIFFERENT } *file_names = NULL;     // Of each game of the library
 static known_game_t *known_games = NULL;    // The one played last comes first, those only tried at the end
 static int known_count = 0;
@@ -106,9 +107,11 @@ static int compare_games(const void *a, const void *b) {
 
 static bool sort_library(void) {
     int count = library_index_count();
-    if (sorted_games || count == 0) {
-        return sorted_games != NULL;
+    if (sorted_count == count) {
+        return count > 0;
     }
+    free(sorted_games);
+    free(file_names);
     sort_item_t *items = malloc(count * sizeof(*items));
     sorted_games = malloc(count * sizeof(*sorted_games));
     file_names = calloc(count, sizeof(*file_names));
@@ -118,6 +121,7 @@ static bool sort_library(void) {
         free(file_names);
         sorted_games = NULL;
         file_names = NULL;
+        sorted_count = 0;
         return false;
     }
     for (int i = 0; i < count; i++) {
@@ -133,6 +137,7 @@ static bool sort_library(void) {
         sorted_games[i] = items[i].game;
     }
     free(items);
+    sorted_count = count;
     return true;
 }
 

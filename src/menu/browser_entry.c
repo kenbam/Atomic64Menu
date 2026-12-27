@@ -21,10 +21,12 @@ bool browser_entry_is_game (const entry_t *entry) {
 
 /** Only for the files that are shown, a folder can have hundreds. */
 static void look_up (menu_t *menu, entry_t *entry) {
-    if (entry->looked_up) {
+    // The library can get this game later.
+    if (entry->looked_up && (entry->game >= 0 || entry->library == library_index_count())) {
         return;
     }
     entry->looked_up = !library_index_is_loading();
+    entry->library = library_index_count();
     path_t *path = entry->path ? path_create(entry->path) : path_clone_push(menu->browser.directory, entry->name);
     entry->game = library_index_find(path_get(path), 0);
     playtime_entry_t *playtime = playtime_get_if_cached(&menu->playtime, path_get(path));

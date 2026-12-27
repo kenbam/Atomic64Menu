@@ -66,7 +66,7 @@ If a USB cable is connected, the last game also starts again after the console w
 - **3D Pipes** builds up to four pipes at once. Room, colors and speed change with every scene. It needs an Expansion Pak.
 - **Living Gradient** has lights that wander, in six color themes.
 - **Attract Mode** shows boxes from your library. The back of a box shows the video from `/menu/previews`, if there is one. `A` opens the game,
-  left and right show another one. It needs an Expansion Pak. Without `/menu/library.idx` it takes favorites and games you have played.
+  left and right show another one. It needs an Expansion Pak. Until the menu has a list of your games, it takes favorites and games you have played.
 - **Mystify** is two polygons with a trail.
 - **Random** changes every four minutes.
 

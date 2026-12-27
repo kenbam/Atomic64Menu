@@ -1,18 +1,42 @@
 /**
  * @file library_check.h
- * @brief Which games of the library are still on the card
+ * @brief Compares the library with the games on the card
  * @ingroup menu
  *
- * Goes through the folders of the library a few files at a time, while the menu has nothing else to do.
+ * Goes through all folders of the card each time the menu starts, a few files at a time, while there is nothing else to do.
+ * library_maker.c adds what is new. What is gone doesn't show up any more.
  */
 
 #ifndef LIBRARY_CHECK_H__
 #define LIBRARY_CHECK_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 
-/** @brief Check for about 2 ms. After a read error of the library, read the rest of it first. Returns true when there is nothing left to check. */
-bool library_check_poll (void);
+void library_check_init (const char *storage_prefix);
+
+/**
+ * @brief Go on for a few ms. After a read error of the library, read the rest of it first.
+ *
+ * @param slowly Music is playing. Decoding it can take more than half of the time.
+ * @return true when there is nothing to do
+ */
+bool library_check_poll (bool slowly);
+
+/** @brief Stop until the menu starts again, because a game starts or the card doesn't work. */
+void library_check_stop (void);
+
+/** @brief What the check is doing. Returns false when there is nothing to say, as long as there are no new games. */
+bool library_check_get_progress (char *out, size_t size);
+
+/** @brief Whether there are games that did not fit into the list. */
+bool library_check_has_left_out (void);
+
+/** @brief If the list is empty because something went wrong, says what and what to do. Otherwise NULL. */
+const char *library_check_why_empty (void);
+
+/** @brief What the check has found, once. Returns false when there is nothing to say. */
+bool library_check_take_result (char *out, size_t size);
 
 /** @brief The game is not on the card. False as long as that is not known. */
 bool library_check_is_missing (int game);

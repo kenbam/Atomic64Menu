@@ -899,6 +899,10 @@ bool ui_components_actions_bar_has_note (void) {
     return note[0] && (note_until == 0 || ui_clock_ticks() < note_until);
 }
 
+bool ui_components_actions_bar_has_warning (void) {
+    return is_note_warning && ui_components_actions_bar_has_note();
+}
+
 static bool fits_between_hints (const char *text) {
     int longest = MAX(second_line_chars[0], second_line_chars[1]);
     return (2 * (longest + 1) + strlen(text)) * FONT_CHAR_WIDTH <= VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2);
@@ -920,8 +924,8 @@ void ui_components_actions_bar_note_draw (void) {
 
 void ui_components_actions_bar_clock_draw (time_t now) {
     struct tm *local = now >= 0 ? localtime(&now) : NULL;
-    // Without room, a warning waits for a screen that has it
-    bool is_note = (!is_note_warning || look_is_active() || fits_between_hints(note)) && has_note();
+    // Without room, it waits for a screen that has it
+    bool is_note = (look_is_active() || fits_between_hints(note)) && has_note();
     if (!local && !is_note) {
         return;
     }

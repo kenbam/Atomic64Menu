@@ -42,7 +42,7 @@ The back of the box has a fact about the game under it, and another one each tim
 
 ## Random games
 After `L` in the top folder, `A` opens the game and `L` picks another one. `R` and **L picks from** sets which games it can be.
-This needs the file `menu/library.idx`, see [lists, search and Discover](./31_file_browser.md).
+It picks from the [list of your games](./31_file_browser.md#the-list-of-your-games).
 
 ## Safe start
 Hold `Z` on the first controller while you turn the N64 on. The menu starts without your look, pictures and music, in case one of them stops it. Your settings stay, and the next

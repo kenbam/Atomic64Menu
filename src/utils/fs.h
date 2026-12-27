@@ -163,6 +163,7 @@ typedef enum {
 typedef struct {
     const char *name;       /**< Of the current entry, until the next call */
     int64_t size;           /**< 0 for a directory */
+    uint32_t time;          /**< Of the last change, as FatFs has it. Only good to compare. */
     bool is_directory;
     bool is_hidden;         /**< Marked as hidden or as part of a system */
     bool is_damaged;        /**< After DIRECTORY_ERROR: only a PC can repair it. The entries up to here can be used. */
@@ -183,6 +184,18 @@ directory_result_t directory_next(directory_t *directory);
 
 /** @brief Open a directory and go to its first entry. */
 directory_result_t directory_first(directory_t *directory, const char *path);
+
+/**
+ * @brief Find where the file starts that directory_next() just found, which is far faster than opening it in a large directory.
+ *
+ * Call it before anything else uses the card. It only reads what is in memory.
+ *
+ * @return Number of the first sector, or 0 if it isn't known. Then open the file.
+ */
+uint32_t directory_first_sector(const directory_t *directory);
+
+/** @brief Read the first `size` bytes of a file from the sector that directory_first_sector() found. Up to 4 KB, in whole sectors. */
+bool directory_read_start(const directory_t *directory, uint32_t sector, void *buffer, size_t size);
 
 /** @brief Close a directory that was not read to the end. Does nothing if it is closed. */
 void directory_close(directory_t *directory);

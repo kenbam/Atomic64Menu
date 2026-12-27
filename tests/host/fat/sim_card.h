@@ -11,7 +11,9 @@
 #include <fatfs/diskio.h>
 
 #define SECTOR          (512)
+#ifndef CARD_SECTORS
 #define CARD_SECTORS    (540000)
+#endif
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #x, situation); exit(1); } } while (0)
 

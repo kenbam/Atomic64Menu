@@ -117,6 +117,9 @@ with the code, with file and line, and the input or timing that triggers them.
   selected game (`view_load_rom_prepare`). A view that adds or removes files the browser shows sets `menu->browser.reload`.
 - **Missing games.** The library can name files that are gone. Whatever suggests a game asks `library_check_is_missing`, and only a folder that was read to the end makes a game missing. Whatever writes a game file calls `library_check_set_there`.
 - **The setup tool.** `tools/setup_card.py` writes only what `ALLOWED` in `tools/setup/card.py` names, and never a file that the user changed or deleted. `tests/host/test_setup_card.py` stops it at every file.
+- **The list of games.** `library_maker.c` and `tools/library/make_library_index.py` have to make the same list for the same card. Change both, and
+  `tests/host/fat/test_make_list.py` compares them. `library.idx` is only written under a new name, after a walk without a read error. The number of a game and pointers to
+  it stay valid while the menu runs, but `library_index_count()` grows, so whatever has one entry per game looks at it again.
 - **Texts about games.** Their places and order are in `game_texts_open` and, for the tools, in `tools/library/game_texts.py`. Change both, and `tests/host/texts/test_text_order.py`. What `metadata.ini` can say is in `tests/host/texts/metadata.txt`, which both read.
 - **Screensaver.** It starts over any screen and that screen stays in memory. A view that reads, searches, copies, or asks before it deletes calls
   `screensaver_keep_awake()` in each of those frames. A new style that allocates has to be in `has_memory_for`.

@@ -305,6 +305,9 @@ void ui_components_actions_bar_set_warning(const char *text);
 /** @brief Whether a note is still on the screen or waits for it. */
 bool ui_components_actions_bar_has_note(void);
 
+/** @brief The same for a warning. */
+bool ui_components_actions_bar_has_warning(void);
+
 /** @brief Draw this text on a screen of a look that has no date and time. Nothing if there is none. */
 void ui_components_actions_bar_note_draw(void);
 

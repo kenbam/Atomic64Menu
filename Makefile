@@ -103,6 +103,7 @@ SRCS = \
 	menu/time_text.c \
 	menu/hdmi.c \
 	menu/library_check.c \
+	menu/library_maker.c \
 	menu/game_texts.c \
 	menu/list_view.c \
 	menu/library_index.c \
@@ -371,6 +372,7 @@ SMALL_SRCS = \
 	menu/disk_library.c \
 	menu/game_viewer.c \
 	menu/library_index.c \
+	menu/library_maker.c \
 	menu/pak_image.c \
 	menu/players.c \
 	menu/playtime.c \

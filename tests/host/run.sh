@@ -111,6 +111,9 @@ run_fatfs() {
     compile_with_format test_async_file -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast
     "$out/test_async_file"
     echo "ok test_async_file"
+    compile_with_format make_list -D_GNU_SOURCE -Wno-unused-function -iquote src/menu
+    python3 tests/host/fat/test_make_list.py "$out/make_list"
+    echo "ok test_make_list"
     gcc $fatfs_checks -Wno-comment -O1 -iquote src -I tests/host/state -I tests/host/fat -I "$out/format" -I src/libs \
         -o "$out/test_players_cuts" tests/host/fat/test_players_cuts.c -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
     printf 'CARD=%s\n' 0 1 2 3 | xargs -P "$(nproc)" -I{} env -S "{} $out/test_players_cuts"

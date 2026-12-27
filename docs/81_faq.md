@@ -12,7 +12,9 @@ screensavers need it as well, and a background picture often doesn't fit in memo
 Many hacks need an Expansion Pak, and some only work in emulators. Old ones may need another CIC or save type, see [options of a ROM](./12_rom_configuration.md).
 
 ### Discover doesn't work, and the lists show file names
-The card has no `menu/library.idx`. [Setting up a card](./10_getting_started_sd.md) says how to make it.
+The menu makes a [list of your games](./31_file_browser.md#the-list-of-your-games) when it starts. Wait until the line at the bottom stops counting.
+If it says "Some games not listed", there is not enough memory for all of them, or the card has more than 8,192. They still start from **Files**. An Expansion Pak helps, and so does turning off the music or the background picture.
+If `menu/games.idx` is missing on the card, games only have the names of their files. It is in the package of the menu.
 
 ### The playtime of a game is far too long
 You turned the console off without going back to the menu, and the original firmware can't tell the menu when. Press reset first, or install the [firmware that counts in the cartridge](../README.md#the-cartridge-counts-your-playtime). With that firmware, a USB cable that stayed connected can also be the reason.

@@ -43,7 +43,7 @@ You can also name a game by its game code. Then it does not matter what the file
 #SC64_GAME=CLBE,NLBP Mario Party
 ```
 
-The menu takes the version you have, from any region. What follows the code is only for you to read. If a game has different codes in different regions, write them with commas. This needs the list that the setup tool makes. You find the codes in `games.json`, in the folder `tools/setup` of the source.
+The menu takes the version you have, from any region. What follows the code is only for you to read. If a game has different codes in different regions, write them with commas. While the menu still [looks at your games](./31_file_browser.md#the-list-of-your-games), some can be missing. You find the codes in `games.json`, in the folder `tools/setup` of the source.
 
 The menu itself can't make a playlist. For a quick list on the console, use the favorites: press `R` on a game in any list.
 

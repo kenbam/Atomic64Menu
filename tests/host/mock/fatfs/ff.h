@@ -57,6 +57,7 @@ static inline FRESULT f_write(FIL *file, const void *data, UINT length, UINT *wr
 
 typedef struct {
     uint64_t fsize;
+    uint16_t fdate, ftime;
     uint8_t fattrib;
     char fname[256];
 } FILINFO;
@@ -70,7 +71,16 @@ static inline FRESULT f_stat(const char *path, FILINFO *info) {
     return FR_OK;
 }
 
+// No test here reads sectors.
+#define FS_EXFAT    4
 typedef struct {
+    BYTE fs_type, pdrv, *dirbuf, win[512];
+    uint32_t winsect, n_fatent, database, csize;
+} FATFS;
+
+typedef struct {
+    struct { FATFS *fs; } obj;
+    uint32_t dptr, sect;
     DIR *handle;
     char path[4096];
     struct { void *fs; } obj;

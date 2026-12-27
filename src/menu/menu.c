@@ -16,6 +16,7 @@
 #include "cover_pack.h"
 #include "boot/boot.h"
 #include "disk_pairs.h"
+#include "flashcart/background_read.h"
 #include "flashcart/flashcart.h"
 #include "flashcart/rom_preload.h"
 #include "flashcart/sector_cache.h"
@@ -23,6 +24,8 @@
 #include "game_viewer.h"
 #include "hdmi.h"
 #include "game_texts.h"
+#include "browser_search.h"
+#include "library_check.h"
 #include "library_index.h"
 #include "look.h"
 #include "menu_files.h"
@@ -182,6 +185,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     if (!menu->safe_start) {
         library_index_load(menu->storage_prefix);
+        library_check_init(menu->storage_prefix);
         game_texts_init(menu->storage_prefix);
     }
     manuals_init(menu->storage_prefix);
@@ -275,6 +279,7 @@ static view_t *menu_get_view (menu_mode_t id);
 static void menu_deinit (menu_t *menu) {
     hdmi_send_game_id(menu->boot_params);
 
+    library_check_stop();
     ui_components_background_free();
 
     menu_bgm_deinit();
@@ -427,6 +432,43 @@ static void show_dead_card (menu_t *menu) {
     }
 }
 
+#define LIBRARY_STARTS_AFTER    (4 * UI_CLOCK_RATE)     // The first screen, its pictures and the music come first
+#define LIBRARY_WAITS_FOR       (UI_CLOCK_RATE / 2)     // After a button, for the pictures and the page of the selected game
+
+/** Look for new games while the player looks at a list, or at the screensaver over it. */
+static void check_library (menu_t *menu, bool has_time) {
+    static uint32_t idle_since = 0;
+    static uint32_t started_at = 0;
+    uint32_t now = ui_clock_ticks();
+    if (menu->fault != FLASHCART_OK || sector_cache_card_is_dead()) {
+        library_check_stop();
+        return;
+    }
+    if (!menu_is_tab(menu->mode)) {
+        return;
+    }
+    started_at = started_at ? started_at : now;
+    if (actions_any(menu) || menu->next_mode != menu->mode) {
+        idle_since = now;
+    }
+    bool plays_music = mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
+    if (has_time && !(plays_music && sound_is_low()) && !menu->safe_start && now - started_at >= LIBRARY_STARTS_AFTER && now - idle_since >= LIBRARY_WAITS_FOR
+        && !browser_search_is_active() && !background_read_is_busy()) {
+        library_check_poll(plays_music);
+    }
+    static bool told = false;
+    char text[32];
+    if (ui_components_actions_bar_has_warning()) {
+        return;
+    }
+    if (!told && library_check_has_left_out()) {
+        told = true;
+        ui_components_actions_bar_set_warning("Some games not listed");
+    } else if ((library_check_get_progress(text, sizeof(text)) && text[0] != '0') || library_check_take_result(text, sizeof(text))) {
+        ui_components_actions_bar_set_note(text);
+    }
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
@@ -465,9 +507,9 @@ void menu_run (boot_params_t *boot_params) {
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
-                if (!rom_preload_poll() && !menu->safe_start) {
-                    cover_pack_poll();
-                }
+                bool is_loading = rom_preload_poll() || (!menu->safe_start && cover_pack_poll());
+                // Some of them need all the time there is.
+                check_library(menu, !is_loading && TICKS_SINCE(frame_start) < TICKS_FROM_MS(8));
                 remote_end_frame();
                 continue;
             }
@@ -601,7 +643,8 @@ void menu_run (boot_params_t *boot_params) {
         remote_end_step("png");
         ui_components_background_poll();
         remote_end_step("background");
-        if (menu_frame_has_time()) {
+        bool has_time = menu_frame_has_time();
+        if (has_time) {
             ui_components_boxart_poll();
             frames_without_time = 0;
         }
@@ -619,6 +662,8 @@ void menu_run (boot_params_t *boot_params) {
             } else if (!is_loading) {
                 card_space_poll();      // Its reads would hold up the others
             }
+            check_library(menu, has_time && !is_loading);
+            remote_end_step("library");
             remote_end_frame();
         } else {
             view_manual_viewer_continue(menu);

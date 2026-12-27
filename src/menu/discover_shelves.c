@@ -13,7 +13,6 @@
 #include "library_index.h"
 
 #define CONTINUE_GAMES          (8)
-#define TONIGHT_GAMES           (4)
 #define MUCH_PLAYED_SECONDS     (30 * 60)
 #define MONTH_GAMES_MIN         (4)
 #define CLOCK_SET_YEAR          (2020)
@@ -278,6 +277,14 @@ shelf_t discover_same_developer (int game, const shelf_t *skip) {
         shelf_add(&shelf, next);
     }
     return shelf;
+}
+
+void discover_add_games (shelf_t *shelf, const shelf_t *others, int max) {
+    for (int i = 0; i < others->count && shelf->count < max; i++) {
+        if (!shelf_contains(shelf, others->games[i])) {
+            shelf_add(shelf, others->games[i]);
+        }
+    }
 }
 
 bool discover_replace_missing (shelf_t *shelf, const shelf_t *others) {

@@ -16,6 +16,7 @@
 #include "playtime.h"
 
 #define SHELF_GAMES_MAX         (12)
+#define TONIGHT_GAMES           (4)   /**< At most in discover_tonight() */
 #define DISCOVER_PLAYERS_MAX    (4)
 #define DISCOVER_PLAYED_SECONDS (10 * 60)   /**< Less only counts as tried */
 
@@ -63,6 +64,9 @@ shelf_t discover_same_developer (int game, const shelf_t *skip);
 
 /** @brief Put other games in the place of those that are not on the card. The rest stays. Returns true if there were any. */
 bool discover_replace_missing (shelf_t *shelf, const shelf_t *others);
+
+/** @brief Add games from another shelf that are not in this one, up to `max`. */
+void discover_add_games (shelf_t *shelf, const shelf_t *others, int max);
 
 /** @brief Find a game from its path or its stable ID. Returns -1 if it is not in the library. */
 int discover_find_game (const char *path, const char *game_id);
