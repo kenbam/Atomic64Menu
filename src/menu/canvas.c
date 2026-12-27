@@ -605,7 +605,7 @@ static void draw_background (const area_t *part, int background_count, int last)
             covers[cover_count++] = area;
         }
     }
-    area_t areas[DAMAGE_AREAS_MAX];
+    area_t areas[UNCOVERED_MAX];
     int area_count = damage_uncovered(*part, covers, cover_count, areas);
     for (int i = 0; i < area_count; i++) {
         const area_t *area = &areas[i];
@@ -775,7 +775,7 @@ static bool find_last_frame (const damage_t *damage, damage_t *recent) {
 static void copy_last_frame (const damage_t *damage, const damage_t *recent) {
     surface_t image = surface_make(CachedAddr(previous), surface_get_format(target), target->width, target->height, target->stride);
     for (int i = 0; i < damage->count; i++) {
-        area_t areas[DAMAGE_AREAS_MAX];
+        area_t areas[UNCOVERED_MAX];
         int area_count = damage_uncovered(damage->areas[i], recent->areas, recent->count, areas);
         for (int j = 0; j < area_count; j++) {
             copy_part(&image, &areas[j]);

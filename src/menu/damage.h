@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #define DAMAGE_AREAS_MAX    (8)
+#define UNCOVERED_MAX       (32)
 
 /** @brief Pixels from x0 and y0 up to but without x1 and y1. */
 typedef struct {
@@ -43,7 +44,7 @@ void damage_find (damage_t *damage, const drawn_t *before, int before_count, con
 /**
  * @brief Find what still shows of an area when other areas are drawn over it.
  *
- * @param out Gets up to DAMAGE_AREAS_MAX areas, which don't overlap. They can have some covered pixels too.
+ * @param out Gets up to UNCOVERED_MAX areas, which don't overlap. They can have some covered pixels too.
  * @return How many there are.
  */
 int damage_uncovered (area_t area, const area_t *covers, int count, area_t *out);
