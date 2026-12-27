@@ -8,7 +8,7 @@ The main thing comes first, so you can stop after any part.
 ## Before, 5 minutes
 
 1. Turn the console off and copy all `saves` folders, `cpak_saves` and `sc64menu.n64` from the SD card to the computer.
-2. Put the test build of the menu on the card, as `sc64menu.n64`.
+2. Put the test build of the menu on the card, as `sc64menu.n64`, and `cart_memory.z64` for part 5.
 3. Copy the folder `Panel test` to the card: Super Mario 64, Extreme-G, Ocarina of Time, Paper Mario, Rogue Squadron. Next to
    each ROM is a file with the same name, ending in `.ini`, that says `in_game_panel=1`. The folder gets its own saves, so your
    real ones aren't touched.
@@ -56,8 +56,8 @@ If a game crashes or looks wrong some time after Continue, note how long after.
 
 A suspended game waits there until the menu writes it to the SD card. No game is involved.
 
-1. Copy `cart_memory.z64` to the card, start it in the menu and press A. It fills 8 MB, restarts and compares, 5 times, about
-   10 seconds each. The screen is black in between. At the end it says "PASSED. The memory kept everything."
+1. Start `cart_memory.z64` in the menu and press A. It fills 8 MB, restarts and compares, 5 times, about 10 seconds each.
+   The screen is black in between. At the end it says "PASSED. The memory kept everything."
    If the menu comes up in between, start the file again, and it goes on with the count.
 2. If anything says "FAILED" or "NOT kept", take a picture of the screen. The reset button goes back to the menu.
 
