@@ -29,7 +29,7 @@
 // Finding a file reads its whole directory in order. If that is larger than the cache, nothing in here ever helps.
 // 256 KB is enough for about 1300 files with long names.
 #define LINE_COUNT      (128)
-#define LINE_COUNT_4MB  (64)
+#define LINE_COUNT_4MB  (32)    // The second level below catches the rest
 #define DIRECT_SECTORS  (8)     // Reads of this size and up skip the cache
 #define STREAM_SECTORS  (32)    // Reads up to this size can be a song
 #define READ_ONLY_MARK  (0x103FFFF0)
