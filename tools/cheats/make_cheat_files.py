@@ -95,8 +95,9 @@ def main():
         cheats += new_ones(cheats, [Cheat(c['name'], [tuple(code) for code in c['codes']]) for c in found.get('add', [])])
         bad = {tuple(map(tuple, codes)) for codes in found.get('leave_out', [])}
         why['does not run in the game'] += sum(c.key() in bad for c in cheats)
-        wrong = corrections.get(check_code, ((), ()))[0]
-        cheats = clean([c for c in cheats if c.key() not in bad and c.codes and c.codes[0][0] not in wrong], game_code, why)
+        wrong, right = corrections.get(check_code, ((), ()))
+        right = {c.key() for entry in right for c in entry.cheats()}
+        cheats = clean([c for c in cheats if c.key() not in bad and c.codes and (c.codes[0][0] not in wrong or c.key() in right)], game_code, why)
         report.append((os.path.splitext(rom)[0].replace(os.sep, '/'), check_code, len(old), len(cheats), source or ('tested in the emulator' if cheats else '')))
         if not cheats:
             continue
