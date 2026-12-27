@@ -256,11 +256,12 @@ static void suspend (const uint64_t *registers, const clock_state_t *clock) {
         show_message("SUSPENDING THE GAME.", "KEEP THE POWER ON.", "");
         if (!cart_is_saving() && cart_store(SCRATCH_ADDRESS, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE)) {
             failed = !load_more_code() || !store_state(registers, clock);
-            if (failed) {
-                cart_write(STATE_CART(0), 0);
-            }
             if (cart_set_writable(false) && !failed && cart_select_menu()) {
                 menu_start(config.tv_type);
+            }
+            // The game goes on, so the menu must not find a state from now
+            if (cart_set_writable(true)) {
+                cart_write(STATE_CART(0), 0);
             }
             load_buffer(scratch, STATE_MEMORY_CART(SCRATCH_ADDRESS), SCRATCH_SIZE);
         }
