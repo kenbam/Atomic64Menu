@@ -885,7 +885,7 @@ static uint32_t note_until;
 static bool is_note_warning, is_note_welcome;
 
 void ui_components_actions_bar_set_note (const char *text) {
-    snprintf(note, sizeof(note), "%s", text);
+    strlcpy(note, text, sizeof(note));
     note_until = 0;
     is_note_warning = is_note_welcome = false;
 }

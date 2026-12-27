@@ -280,7 +280,14 @@ void library_check_stop (void) {
 bool library_check_get_progress (char *out, size_t size) {
     bool shows = check < CHECK_DONE && !library_index_is_loading() && (library_maker_get_new_count() > 0 || library_index_count() == 0);
     if (shows) {
-        snprintf(out, size, "%d %s so far", found_count, found_count == 1 ? "game" : "games");
+        // This is asked many times per frame
+        static char text[32];
+        static int count = -1;
+        if (count != found_count) {
+            count = found_count;
+            snprintf(text, sizeof(text), "%d %s so far", count, count == 1 ? "game" : "games");
+        }
+        strlcpy(out, text, size);
     }
     return shows;
 }
