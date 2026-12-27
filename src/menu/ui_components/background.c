@@ -16,6 +16,7 @@
 #include "../look.h"
 #include "../ui_components.h"
 #include "../native_image.h"
+#include "../png_decoder.h"
 #include "../own_background.h"
 
 /** Fast sine approximation via 256-entry LUT. Input in radians, output in [-1, 1]. */
@@ -1184,6 +1185,15 @@ bool ui_components_background_load_temporary_cached(const char *source_path) {
     }
     io_start_load(f, &async, image, true, false);
     return true;
+}
+
+png_err_t ui_components_background_decode(char *source_path, png_callback_t *callback) {
+    png_err_t err = png_decoder_start(source_path, DISPLAY_WIDTH, DISPLAY_HEIGHT, callback, NULL);
+    if (err == PNG_OK && look_is_active() && memory_left() < FREE_MEMORY_MIN) {
+        png_decoder_abort();
+        return PNG_ERR_OUT_OF_MEM;
+    }
+    return err;
 }
 
 /**

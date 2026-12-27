@@ -10,6 +10,7 @@
 #define LOOK_H__
 #define UI_COMPONENTS_H__
 #define MENU_NATIVE_IMAGE_H__
+#define PNG_DECODER_H__
 #define SOUND_H__
 #define UI_CLOCK_H__
 #define MEMORY_H__
@@ -59,7 +60,17 @@ static bool look, has_memory = true, room_helps, room_is_made, read_fails;
 static bool sound_bgm_meter_get (sound_bgm_meter_t *meter) { return false; }
 static uint32_t ui_clock_ticks (void) { return ticks; }
 static float ui_clock_elapsed (void) { return 1; }
-static size_t memory_left (void) { return 4 << 20; }
+static size_t memory_free = 4 << 20;
+static size_t memory_left (void) { return memory_free; }
+
+typedef enum { PNG_OK, PNG_ERR_OUT_OF_MEM } png_err_t;
+typedef void png_callback_t (png_err_t err, surface_t *decoded_image, void *callback_data);
+static bool decodes;
+static png_err_t png_decoder_start (char *path, int max_width, int max_height, png_callback_t *callback, void *callback_data) {
+    decodes = true;
+    return PNG_OK;
+}
+static void png_decoder_abort (void) { decodes = false; }
 static bool look_is_active (void) { return look; }
 static bool look_has_made_room (void) { return room_is_made; }
 static bool look_make_room (void) {
@@ -283,6 +294,17 @@ int main (void) {
     CHECK(ui_components_background_load_temporary_cached("only.png"));
     use_look(false);
     CHECK(pictures == 1 && ui_components_background_is_temporary() && *(uint16_t *)background->image->buffer == 10);
+
+    // In a look, a PNG is only decoded if enough memory stays free. Classic always tries it.
+    for (int i = 0; i < 4; i++) {
+        look = i & 1;
+        memory_free = FREE_MEMORY_MIN - (i < 2);
+        bool is_refused = i == 1;
+        CHECK(ui_components_background_decode("only.png", NULL) == (is_refused ? PNG_ERR_OUT_OF_MEM : PNG_OK));
+        CHECK(decodes == !is_refused);
+    }
+    memory_free = 4 << 20;
+    look = false;
 
     // The file next to it is damaged. In a look and in Classic it is as if there was none.
     for (int i = 0; i < 2; i++) {

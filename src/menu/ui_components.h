@@ -13,6 +13,7 @@
 #include "menu_state.h"
 #include "fonts.h"
 #include "game_name.h"
+#include "png_decoder.h"
 
 
 /** 
@@ -350,6 +351,8 @@ bool ui_components_background_is_main(void);
 bool ui_components_background_is_temporary(void);
 /** @brief Start to load a playlist's background. While a look is active, it comes with Classic. False if only the PNG is there. */
 bool ui_components_background_load_temporary_cached(const char *source_path);
+/** @brief Start to decode the PNG of a playlist's background. A look needs the memory itself, so there it can be refused with PNG_ERR_OUT_OF_MEM. */
+png_err_t ui_components_background_decode(char *source_path, png_callback_t *callback);
 /** @brief Check if the last one couldn't be read to the end. */
 bool ui_components_background_load_failed(void);
 void ui_components_background_save_temporary_cache(const char *source_path);

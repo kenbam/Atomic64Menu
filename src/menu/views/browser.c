@@ -1745,7 +1745,7 @@ static void browser_apply_playlist_overrides_deferred(menu_t *menu) {
 
     // The decoder may still be busy with boxart, wait for it.
     if (playlist_override.background_step == BACKGROUND_TRY_DECODE && !png_decoder_is_busy()) {
-        png_err_t err = png_decoder_start(playlist_override.background_path, 640, 480, playlist_background_callback, NULL);
+        png_err_t err = ui_components_background_decode(playlist_override.background_path, playlist_background_callback);
         playlist_override.background_loading = (err == PNG_OK);
         playlist_override.background_applied = playlist_override.background_applied || err == PNG_ERR_OUT_OF_MEM;
         // A missing or broken file will not get better, do not try it again every frame.
