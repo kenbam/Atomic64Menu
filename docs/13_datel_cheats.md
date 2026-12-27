@@ -43,7 +43,7 @@ FF000220 0000
 ```
 
 ## Cheat files for your version of a game
-Lists on the web often mix the codes for all versions of a game. The [setup tool](./10_getting_started_sd.md#more) makes files for exactly your ROMs, from the cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats).
+Lists on the web often mix the codes for all versions of a game. The [setup tool](./10_getting_started_sd.md#more) makes files for exactly your ROMs, from the cheat files of [Project64](https://github.com/project64/project64/tree/1bde8589e95478a7e82bfa67e84c3face0802e1b/Config/Cheats). It leaves out a cheat when it isn't clear which version it is for, or when it crashes the game at the start.
 
 `tools/cheats/choose_cheats.py` makes a short list for each game from these files, with the most wanted cheats at the top. A cheat that is on stays on if the new file has the same codes for it.
 

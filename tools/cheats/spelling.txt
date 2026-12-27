@@ -19,6 +19,7 @@ apear = appear
 assistnace = assistance
 assitance = assistance
 availible = available
+balltlelord = battlelord
 boyou = bayou
 butten = button
 cant = can't
