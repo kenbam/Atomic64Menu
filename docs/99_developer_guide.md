@@ -51,7 +51,7 @@ A frame has 16.7 ms for the CPU and as much for the RDP. Everything on the scree
 | Copying a picture over the whole screen | 8 ms of the RDP |
 | A page of text | 8 ms of the RDP |
 | Music that is decoded ahead | 740 ms |
-| Free memory after the start without an Expansion Pak | about 650 KB |
+| Free memory after the start without an Expansion Pak | about 300 KB |
 
 So anything that takes more than a few milliseconds is split over several frames, and only what changed is drawn. `.claude/agents/review-performance.md` has the rules.
 
