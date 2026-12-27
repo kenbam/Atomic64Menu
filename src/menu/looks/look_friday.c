@@ -216,6 +216,9 @@ static void row (look_row_t *r) {
         r->text_right = left - 28;
     }
     r->color = look_luma(color) > 0.52f ? STL_DARK : STL_DEFAULT;
+    if (r->selected && r->bar <= 0) {
+        r->detail_color = r->color;     // Gray is hard to read on the brighter color.
+    }
 }
 
 static void panel (area_t a, look_panel_t kind) {
