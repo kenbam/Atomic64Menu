@@ -26,7 +26,8 @@ place is in the options as `Continue from`.
 - Games larger than 43 MB don't have it, the memory of the SummerCart64 is too small for both.
 - The same for a Controller Pak: the menu can't know what is newer on it, so it asks each time when the game can use one. The save
   history has no copies of a pak.
-- It works with the same ROM file and with the Expansion Pak only.
+- It works with the same ROM file and with the Expansion Pak only. The menu compares the size and 256 pieces of the file, so it can miss a
+  small change between them in a file of the same size.
 - An update of the menu can make a suspended game unusable until the older menu is back. Finish it before you update.
 - Suspending again replaces the older place. The panel says so if you started from the beginning.
 - The place goes to the player who started the game, even if the list of players is damaged. If the folder of that player is no
