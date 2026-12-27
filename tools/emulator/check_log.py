@@ -10,8 +10,10 @@ import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
+# From rdpcheck.rs in the emulator, one line for each kind of fault
+COMMANDS = b'RDPCHECK on: '
 # Drawing directly is slow, and only 4 MB should need it.
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB')
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|RDPCHECK (?!on: )|CANVAS draws directly with 8 MB')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
 
 
@@ -108,6 +110,8 @@ def check(out, wanted=None):
     if lines[-2].rstrip() not in logs['stdout.txt']:
         return 3, 'NOT CHECKED: stdout.txt is cut off'
     built_in = checks_in(read(os.path.join(out, 'menu.n64')))
+    if os.environ.get('RIG_RDP', '0') != '0' and COMMANDS not in logs['events.log']:
+        return 3, 'NOT CHECKED: RIG_RDP is set, but this emulator has no such check'
     names = list(dict.fromkeys(([wanted] if wanted else []) + built_in))
     for name in names:
         if not any(PROOF[name] in log for log in logs.values()):

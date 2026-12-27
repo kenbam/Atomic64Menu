@@ -194,7 +194,7 @@ index 3994201..05539c9 100644
          ui::storage::schedule_save(device, ui::storage::SaveTypes::Romsave);
      }
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..7a084a1 100644
+index 3f97169..b33828e 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
 @@ -32,17 +32,42 @@ pub struct Sc64 {
@@ -291,14 +291,13 @@ index 3f97169..7a084a1 100644
 -                                    "unknown sc64 sd card operation: {}",
 -                                    device.cart.sc64.regs[SC64_DATA1_REG]
 -                                )
--                            }
 +                            op @ (0 | 1) => {
 +                                let error = crate::testrig::card_init(op == 1);
 +                                if error != 0 {
 +                                    device.cart.sc64.failed = true;
 +                                    device.cart.sc64.regs[SC64_DATA0_REG] = error;
 +                                }
-+                            }
+                             }
 +                            op @ (4 | 5) => crate::testrig::set_byte_swap(op == 4),
 +                            2 => device.cart.sc64.regs[SC64_DATA1_REG] = crate::testrig::card_status(),
 +                            _ => device.cart.sc64.failed = true,
@@ -552,7 +551,7 @@ index 1fe4cbb..535e405 100644
          return;
      }
 diff --git a/src/device/cpu.rs b/src/device/cpu.rs
-index 07aedb0..ec8ccc3 100644
+index 07aedb0..6595074 100644
 --- a/src/device/cpu.rs
 +++ b/src/device/cpu.rs
 @@ -35,6 +35,8 @@ pub struct Cpu {
@@ -564,6 +563,24 @@ index 07aedb0..ec8ccc3 100644
      #[serde(skip, default = "savestates::default_instructions")]
      pub instrs: [fn(&mut device::Device, u32); 64],
      #[serde(skip, default = "savestates::default_instructions")]
+@@ -260,7 +262,17 @@ pub fn in_delay_slot_taken(device: &device::Device) -> bool {
+ 
+ pub fn run(device: &mut device::Device) {
+     device.cpu.running = true;
++    let heap = *crate::rdpcheck::HEAP;
+     while device.cpu.running {
++        if let Some(heap) = heap {
++            let pc = device.cpu.pc as u32;
++            if crate::rdpcheck::RETURNS.load(std::sync::atomic::Ordering::Relaxed) {
++                crate::rdpcheck::heap_return(device, pc);
++            }
++            if let Some(which) = heap.iter().position(|f| *f == pc) {
++                crate::rdpcheck::heap(device, which);
++            }
++        }
+         device.cpu.gpr[0] = 0; // gpr 0 is read only
+         let (cached, err);
+         (device.cpu.pc_phys, cached, err) = device::memory::translate_address(
 diff --git a/src/device/cpu_instructions.rs b/src/device/cpu_instructions.rs
 index 6496c9b..ae4c744 100644
 --- a/src/device/cpu_instructions.rs
@@ -1067,6 +1084,39 @@ index e4da5cf..22ff5cd 100644
          netplay.connected[port]
      } else if let Some(playback) = &device.bk2_playback {
          playback.connected(port)
+diff --git a/src/device/rdp.rs b/src/device/rdp.rs
+index bb062e5..3197bc8 100644
+--- a/src/device/rdp.rs
++++ b/src/device/rdp.rs
+@@ -114,6 +114,9 @@ pub fn write_regs_dpc(device: &mut device::Device, address: u64, value: u32, mas
+ }
+ 
+ fn run_rdp(device: &mut device::Device) {
++    if *crate::rdpcheck::ON {
++        crate::rdpcheck::list(device, device.rdp.regs_dpc[DPC_CURRENT_REG], device.rdp.regs_dpc[DPC_END_REG]);
++    }
+     // The RSP runs a whole burst while COUNT stands still, so commands it
+     // submits arrive at COUNT plus its progress through the current burst.
+     let rsp_cycles = if device.rsp.cpu.running {
+@@ -122,7 +125,7 @@ fn run_rdp(device: &mut device::Device) {
+         0
+     };
+     let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + rsp_cycles;
+-    let timer = ui::video::process_rdp_list(now);
++    let timer = ui::video::process_rdp_list(now) * *crate::rdpcheck::SLOW;
+     device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_START_GCLK | DPC_STATUS_PIPE_BUSY;
+     device.rdp.regs_dpc[DPC_PIPEBUSY_REG] = 0xFFFFFF;
+ 
+@@ -209,6 +212,9 @@ pub fn init(device: &mut device::Device) {
+ }
+ 
+ pub fn rdp_interrupt_event(device: &mut device::Device) {
++    if *crate::rdpcheck::ON {
++        crate::rdpcheck::done(device);
++    }
+     device.rdp.regs_dpc[DPC_STATUS_REG] &=
+         !(DPC_STATUS_START_GCLK | DPC_STATUS_PIPE_BUSY | DPC_STATUS_CMD_BUSY);
+ 
 diff --git a/src/device/rdram.rs b/src/device/rdram.rs
 index e8f6740..e2d0fc0 100644
 --- a/src/device/rdram.rs
@@ -1140,13 +1190,26 @@ index 090e301..8f9aa9e 100644
      let reg = (address & 0xFFFF) >> 2;
      if reg as usize == RI_SELECT_REG {
 diff --git a/src/device/rsp_interface.rs b/src/device/rsp_interface.rs
-index 2823aef..4be3321 100644
+index 2823aef..6c36ef9 100644
 --- a/src/device/rsp_interface.rs
 +++ b/src/device/rsp_interface.rs
-@@ -185,6 +185,9 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
+@@ -160,6 +160,9 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
+     if dma.dir == DmaDir::Read {
+         // SP read DMA: DMEM/IMEM -> RDRAM
+         ui::video::check_rdram_write(dram_addr, dram_length);
++        if *crate::rdpcheck::ON {
++            crate::rdpcheck::rsp_wrote(device, dram_addr, dram_length);
++        }
+         let mut j = 0;
+         while j < count {
+             let mut i = 0;
+@@ -185,6 +188,12 @@ fn do_dma(device: &mut device::Device, dma: RspDma) {
          }
      } else {
          ui::video::check_rdram_read(dram_addr, dram_length);
++        if *crate::rdpcheck::ON {
++            crate::rdpcheck::rsp_reads(device, dram_addr);
++        }
 +        if dram_addr < 0x400 {
 +            crate::testrig::low_read(device, "RSP", dram_addr, dram_length);
 +        }
@@ -1239,11 +1302,14 @@ index 593659b..a098992 100644
  
  fn reset_pace_deadline(device: &mut device::Device) {
 diff --git a/src/lib.rs b/src/lib.rs
-index 4e51a1b..7571fc6 100644
+index 4e51a1b..02b2ed5 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -5,6 +5,7 @@ mod device;
+@@ -3,8 +3,10 @@
+ mod cheats;
+ mod device;
  mod netplay;
++mod rdpcheck;
  mod retroachievements;
  mod savestates;
 +mod testrig;

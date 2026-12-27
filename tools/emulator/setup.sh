@@ -10,6 +10,6 @@ cd "$rig/gopher64"
 git checkout -q --force "$commit"
 git submodule update --init --recursive
 git apply "$here/gopher64.patch"
-cp "$here/testrig.rs" src/
+cp "$here/testrig.rs" "$here/rdpcheck.rs" src/
 cargo fetch --locked
 "$here/jail.sh" cargo build --release --locked --offline --no-default-features

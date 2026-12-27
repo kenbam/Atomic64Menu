@@ -145,6 +145,17 @@ libdragon's validator then reads every command. The log must have the line `RDP_
 the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+The emulator accepts commands and memory that a console hangs on. To check them, with a build that has `-DTEST_NO_START` in `FLAGS`:
+
+    tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR $(tools/emulator/rdp_vars.sh build/menu.elf)
+
+`rdpcheck.rs` then reads every command and hashes what it points to: when the RDP is sent there, and again at the end of the frame. It reports
+memory that changed or was freed too early, wrong addresses and sizes, missing syncs, and commands that are known to hang the RDP. `RIG_RDP_SLOW=8`
+makes the RDP slower, which gives such faults more time. A fault is a line `RDPCHECK` in the log, and `run.sh` fails. Commands of a game are checked too,
+and games do such things, so start none: with `TEST_NO_START` a game loads and then the menu goes on.
+`dynamic.bin` has the commands that were not in blocks, with `RIG_RDP_ALL=1` all of them.
+`wander.py SEED MINUTES` writes a script that uses the menu like a person: with pauses, the stick, games, manuals, players, looks and the screensaver.
+Look at its pictures. A script that opens the wrong page tests nothing, and its log doesn't tell.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 That only takes the blocks after the first one away. When the menu draws without blocks by itself, a trace build logs `CANVAS draws directly` and why,
 and with 8 MB the run fails.
