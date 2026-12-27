@@ -30,6 +30,8 @@
 #define KEEP_FREE       (512 * 1024)
 #define KEEP_FREE_4MB   (192 * 1024)    /**< For covers, the game page and a manual, in pieces */
 #define PIECE_4MB       (48 * 1024)     /**< The largest of them. A cover is 30 KB. */
+#define LOADED_FREE_4MB (160 * 1024)    /**< Less than for new games, so a list that was made with 4 MB always fits */
+#define TAKEN_LATER     (1395 * 1024)   /**< By the screen, the fonts and all the rest, with 4 MB. Measured after the start. */
 #define OLD_FACTS_SIZE  (16)            /**< Without what library_facts_t says about the file */
 #define MAX_FACTS_SIZE  (64)
 #define CHUNK_SIZE      (32 * 1024)
@@ -99,6 +101,7 @@ static struct {
     uint32_t checksum;
     size_t position;            // In the file
     bool active;
+    bool at_start;              // Of the menu, when most of the memory is still free
 } loading;
 
 static void stop_loading (void) {
@@ -111,6 +114,11 @@ static void stop_loading (void) {
     }
     loading.file = NULL;
     loading.active = false;
+}
+
+/** A larger list, from a console with an Expansion Pak, could leave so little that the menu can't start. */
+static bool has_room_for_file (void) {
+    return is_memory_expanded() || memory_left() >= LOADED_FREE_4MB + (loading.at_start ? TAKEN_LATER : 0);
 }
 
 /** Returns false after a read error. A file that is missing or too short ends the loading. */
@@ -304,9 +312,9 @@ bool library_index_continue (void) {
                 loading.parts[0] = malloc(rounded_count(header) * sizeof(library_game_t));
                 loading.parts[1] = malloc(facts_memory(header));
                 loading.parts[2] = malloc(header->text_size);
-                does_not_fit = !loading.parts[0] || !loading.parts[1] || !loading.parts[2];
+                does_not_fit = !loading.parts[0] || !loading.parts[1] || !loading.parts[2] || !has_room_for_file();
             }
-            if (!loading.parts[0] || !loading.parts[1] || !loading.parts[2]) {
+            if (!loading.parts[0] || does_not_fit) {
                 stop_loading();
             }
             loading.checksum = FNV1A_32_OFFSET_BASIS;
@@ -366,10 +374,12 @@ void library_index_load (const char *storage_prefix) {
     snprintf(loading.path, sizeof(loading.path), "%s%s", storage_prefix, LIBRARY_FILE);
     loading.position = 0;
     loading.active = true;
+    loading.at_start = true;
     int errors = 0;
     while (loading.active && errors < MAX_ERRORS) {
         errors += library_index_continue() ? 0 : 1;
     }
+    loading.at_start = false;
 }
 
 bool library_index_is_loading (void) {
