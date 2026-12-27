@@ -19,6 +19,9 @@
 #include "damage.h"
 #include "fonts.h"
 
+/** @brief Call it once, before the first frame. With an Expansion Pak it takes the memory for a third framebuffer and the background. */
+void canvas_init (void);
+
 /** @brief Use instead of rdpq_attach. */
 void canvas_begin (surface_t *display);
 

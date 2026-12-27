@@ -18,6 +18,7 @@
 #define COMMANDS_MAX        (256)
 #define DATA_SIZE           (16 * 1024)
 #define BUFFERS_MAX         (3)
+#define BUFFERS_4MB         (2)
 #define DEFERRED_MAX        (32)     // All covers of a look can go in one frame
 #define RAW_SIZE            (12 * 1024) // For one frame, and the most that was ever needed. What doesn't fit is drawn by libdragon, which takes longer
 #ifndef BLOCKS_MAX                      // Tests make it smaller
@@ -72,7 +73,9 @@ static int count = 0;
 static uint8_t data[DATA_SIZE] __attribute__((aligned(8)));
 static size_t data_used = 0;
 
-static content_t contents[BUFFERS_MAX];
+static content_t first_contents[BUFFERS_4MB];
+static content_t *contents[BUFFERS_MAX] = { &first_contents[0], &first_contents[1] };
+static int content_count = BUFFERS_4MB; // With fewer than there are buffers, everything is drawn in every frame
 static content_t *drawing = NULL;       // What is drawn in blocks
 static bool recording = false;
 static bool memory_is_short = false;    // The rest of the frame is drawn directly
@@ -92,7 +95,7 @@ static uint64_t nothing[2] __attribute__((aligned(16))) = { 0xC000000000000000, 
 
 static int next_content = 0;
 
-static content_t background_content;
+static content_t *background_content = NULL;     // Without it there is no background
 static surface_t background;
 static rspq_block_t *copy_mode = NULL;
 #ifdef CANVAS_WITHOUT_BACKGROUND
@@ -757,7 +760,7 @@ static bool try_background_again (void) {
 }
 
 static bool allocate_background (void) {
-    if (!background.buffer && background_is_allowed && is_memory_expanded()) {
+    if (!background.buffer && background_is_allowed && background_content) {
         if (background_wait > 0 && !try_background_again()) {
             return false;
         }
@@ -773,9 +776,9 @@ static bool allocate_background (void) {
 }
 
 static content_t *find_content (const void *buffer) {
-    for (int i = 0; i < BUFFERS_MAX; i++) {
-        if (contents[i].buffer == buffer) {
-            return &contents[i];
+    for (int i = 0; i < content_count; i++) {
+        if (contents[i]->buffer == buffer) {
+            return contents[i];
         }
     }
     return NULL;
@@ -824,12 +827,12 @@ static bool update_background (void) {
         return false;
     }
     damage_t damage;
-    find_damage(&damage, &background_content, background_count);
+    find_damage(&damage, background_content, background_count);
     if (damage.count > 0) {
         rdpq_attach(&background, NULL);
         draw_damage(&damage, 0, background_count);
         rdpq_detach();
-        remember(&background_content, background_count);
+        remember(background_content, background_count);
     }
     return true;
 }
@@ -884,6 +887,15 @@ static void reset (void) {
     background_count = 0;
 }
 
+void canvas_init (void) {
+    if (!is_memory_expanded()) {
+        return;
+    }
+    background_content = calloc(1, sizeof(content_t));
+    contents[content_count] = calloc(1, sizeof(content_t));
+    content_count += contents[content_count] != NULL;
+}
+
 void canvas_begin (surface_t *display) {
     assertf(!target, "canvas_begin twice");
     target = display;
@@ -912,8 +924,8 @@ void canvas_show (void) {
         if (!content) {
             // The display was opened again. The block can still be in use for the buffer that had this place.
             rspq_wait();
-            content = &contents[next_content];
-            next_content = (next_content + 1) % BUFFERS_MAX;
+            content = contents[next_content];
+            next_content = (next_content + 1) % content_count;
             content->buffer = target->buffer;
             content->known = false;
         }
@@ -990,10 +1002,12 @@ void canvas_end_background (bool is_fast) {
 }
 
 void canvas_forget (void) {
-    for (int i = 0; i < BUFFERS_MAX; i++) {
-        contents[i].known = false;
+    for (int i = 0; i < content_count; i++) {
+        contents[i]->known = false;
     }
-    background_content.known = false;
+    if (background_content) {
+        background_content->known = false;
+    }
     free_segments();
 }
 

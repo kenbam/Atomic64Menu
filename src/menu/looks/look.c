@@ -103,7 +103,7 @@ static void unload (void) {
     if (look_active && look_active->close) {
         look_active->close();
     }
-    look_text_free(true);
+    look_text_close();
     look_covers_free();
     look_rows_free();
     look_lists_close();
@@ -201,7 +201,7 @@ bool look_use (int number, int theme) {
         while (count < FONTS_LOOK_MAX && look->fonts[count]) {
             count++;
         }
-        if (look_lists_open() && fonts_use(look->fonts, count, look->colors, look->color_count)) {
+        if (look_lists_open() && look_text_open() && fonts_use(look->fonts, count, look->colors, look->color_count)) {
             look_active = look;
             ui_components_set_palette(&look->palette);
             load_images(look);
@@ -211,6 +211,7 @@ bool look_use (int number, int theme) {
         }
     }
     look_lists_close();
+    look_text_close();
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
     sound_use_effects(NULL);
