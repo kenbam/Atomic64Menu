@@ -225,6 +225,7 @@ static void send (void) {
             rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
         if (sendings[i].raw && sendings[i].block != copy_mode) {
+            rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             rdpq_set_mode_standard();       // See render()
         }
         rspq_block_run(sendings[i].block);
