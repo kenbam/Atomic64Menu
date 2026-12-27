@@ -1,7 +1,6 @@
 // Where the images of games are looked for, and which errors are worth another try.
 #define _GNU_SOURCE
 #include <assert.h>
-#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -46,17 +45,17 @@ typedef struct {
 } boxart_search_t;
 #define BOXART_NEXT_TO_GAME (3)
 #define BOXART_IN_METADATA  (12)
-#define DT_DIR  4
 #define BOXART_LOADING_COLOR            0
 #define ui_components_box_draw(...)     ((void)0)
 #define canvas_image(...)               ((void)0)
-typedef struct { char d_name[256]; int d_type; } dir_t;
 
-static int folder_error, looks;
+static directory_t folder;
+static directory_result_t folder_result = DIRECTORY_MISSING;
+static int looks;
 static const char *image_on_card = "";
 
-static int dir_findfirst(const char *path, dir_t *info) { looks++; errno = folder_error; return -2; }
-static int dir_findnext(const char *path, dir_t *info) { return -1; }
+directory_result_t directory_first(directory_t *directory, const char *path) { looks++; *directory = folder; return folder_result; }
+directory_result_t directory_next(directory_t *directory) { return DIRECTORY_COMPLETE; }
 
 #include "path.c"
 #include "native_image.c"
@@ -176,11 +175,15 @@ int main(void) {
     assert(!has_image("NEDE", "Other") && looks == 1 && !ui_components_boxart_try_later());
 
     // The same for a game code. Only an error of the card is worth another try.
-    folder_error = EINVAL;
+    folder_result = DIRECTORY_ERROR;
+    folder.has_bad_name = true;
     assert(!has_image("N?*E", "") && !ui_components_boxart_try_later());
-    folder_error = ENOENT;
+    folder = (directory_t) { .is_damaged = true };
+    assert(!has_image("NADE", "") && !ui_components_boxart_try_later());
+    folder_result = DIRECTORY_MISSING;
     assert(!has_image("NABE", "") && !ui_components_boxart_try_later());
-    folder_error = EIO;
+    folder_result = DIRECTORY_ERROR;
+    folder = (directory_t) {0};
     assert(!has_image("NACE", "") && ui_components_boxart_try_later());
 
     test_pack();

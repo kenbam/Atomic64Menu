@@ -31,10 +31,10 @@ static int selected;
 
 
 static void add_backups (const char *directory, bool notes) {
-    dir_t info;
-    // Read to the end, or the directory stays open.
-    for (int result = dir_findfirst(directory, &info); result == 0; result = dir_findnext(directory, &info)) {
-        if (info.d_type == DT_DIR || !(notes ? pak_file_is_note(info.d_name) : pak_file_is_pak(info.d_name))) {
+    directory_t files;
+    directory_result_t result = directory_first(&files, directory);
+    for (; result == DIRECTORY_MORE; result = directory_next(&files)) {
+        if (files.is_directory || !(notes ? pak_file_is_note(files.name) : pak_file_is_pak(files.name))) {
             continue;
         }
         if (count == capacity) {
@@ -46,7 +46,7 @@ static void add_backups (const char *directory, bool notes) {
             backups = list;
             capacity = larger;
         }
-        char *name = strdup(info.d_name);
+        char *name = strdup(files.name);
         if (name) {
             backups[count++] = (backup_t) { .folder = directory, .name = name, .is_note = notes };
         }

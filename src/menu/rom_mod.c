@@ -208,20 +208,22 @@ static int compare_names (const void *a, const void *b) {
     return strcasecmp(a, b);
 }
 
-int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_t **names) {
+int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_t **names, bool *complete) {
     *names = NULL;
+    *complete = false;
     char path[256];
     if (!make_path(path, sizeof(path), storage_prefix, check_code, NULL, "")) {
         return 0;
     }
 
     int count = 0;
-    dir_t info;
-    for (int result = dir_findfirst(path, &info); result == 0; result = dir_findnext(path, &info)) {
-        size_t length = strlen(info.d_name);
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path);
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        size_t length = strlen(directory.name);
         size_t name_length = length - EXTENSION_LENGTH;
-        if (info.d_type == DT_DIR || info.d_name[0] == '.' || length <= EXTENSION_LENGTH || name_length >= ROM_MOD_NAME_LENGTH
-            || (strcasecmp(info.d_name + name_length, PATCH_EXTENSION) != 0 && strcasecmp(info.d_name + name_length, ROM_EXTENSION) != 0)) {
+        if (directory.is_directory || directory.name[0] == '.' || length <= EXTENSION_LENGTH || name_length >= ROM_MOD_NAME_LENGTH
+            || (strcasecmp(directory.name + name_length, PATCH_EXTENSION) != 0 && strcasecmp(directory.name + name_length, ROM_EXTENSION) != 0)) {
             continue;
         }
         rom_mod_name_t *more = realloc(*names, (count + 1) * sizeof(**names));
@@ -229,9 +231,11 @@ int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_
             break;
         }
         *names = more;
-        memcpy(more[count], info.d_name, name_length);
+        memcpy(more[count], directory.name, name_length);
         more[count++][name_length] = '\0';
     }
+    directory_close(&directory);
+    *complete = result == DIRECTORY_COMPLETE || result == DIRECTORY_MISSING;
     if (count > 1) {
         qsort(*names, count, sizeof(**names), compare_names);
     }

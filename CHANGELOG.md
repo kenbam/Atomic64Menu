@@ -32,6 +32,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- Controller Paks can be backed up and restored, whole or one save at a time. A game can have a virtual pak on the card.
 	- A power cut or a full card keeps the old file.
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
+	- A damaged folder no longer stops the menu. It shows what it can read, names the folder, and says that a PC can repair it.
 
 - **Players**
 	- Up to 8 people can play on one console, each with their own saves, virtual paks, favorites, history and playtime. The menu asks who plays when the N64 is turned on.

@@ -6,26 +6,24 @@
 #include <stdio.h>
 #include <string.h>
 
-#define DT_DIR 2
-typedef struct {
-    char d_name[256];
-    int d_type;
-} dir_t;
+#include "utils/fs.h"
 
-static const dir_t *files;
+static const directory_t *files;
 
-static int dir_findnext (const char *path, dir_t *info) {
-    if (!files->d_name[0]) {
-        return -1;
+directory_result_t directory_next (directory_t *directory) {
+    if (!files->name) {
+        return files->is_damaged ? DIRECTORY_ERROR : DIRECTORY_COMPLETE;
     }
-    *info = *files++;
-    return 0;
+    *directory = *files++;
+    return DIRECTORY_MORE;
 }
 
-static int dir_findfirst (const char *path, dir_t *info) {
+directory_result_t directory_first (directory_t *directory, const char *path) {
     assert(strcmp(path, "sd:/menu/mods/0123456789ABCDEF") == 0);
-    return dir_findnext(path, info);
+    return directory_next(directory);
 }
+
+void directory_close (directory_t *directory) {}
 
 static uint8_t rom[64 * 1024 * 1024];
 static uint8_t expected[sizeof(rom)];
@@ -46,30 +44,30 @@ static void pi_dma_write_data (void *src, void *dst, size_t length) {
 static char renamed_to[256];
 static const char *existing = "";
 
-static char *file_basename (char *path) {
+char *file_basename (char *path) {
     return strrchr(path, '/') + 1;
 }
 
-static int64_t file_get_size (char *path) {
+int64_t file_get_size (char *path) {
     return -1;
 }
 
-static bool directory_create (char *path) {
+bool directory_create (char *path) {
     assert(strcmp(path, "sd:/menu/mods/0123456789ABCDEF") == 0);
     return false;
 }
 
-static bool file_is_missing (const char *path) {
+bool file_is_missing (const char *path) {
     return strcmp(path, existing) != 0;
 }
 
-static bool file_rename (const char *old_path, const char *new_path) {
+bool file_rename (const char *old_path, const char *new_path) {
     assert(strcmp(old_path, "sd:/A/My Hack.ips") == 0);
     strcpy(renamed_to, new_path);
     return true;
 }
 
-static bool file_exists (char *path) {
+bool file_exists (char *path) {
     return strcmp(path, "sd:/menu/mods/0123456789ABCDEF/Full.z64") == 0;
 }
 
@@ -152,10 +150,15 @@ int main (void) {
     file = tmpfile(); fputs("IPS32", file); put(0xFFFFFFFF, 4); put(2, 2); put(0, 2); assert(run() == ROM_MOD_ERR_FORMAT);
     assert(memcmp(rom, expected, sizeof(rom)) == 0);
 
-    dir_t list[] = { { "zelda.ips", 1 }, { "Full.z64", 1 }, { "Full.ips", 1 }, { "Beta.IPS", 1 }, { "folder.ips", DT_DIR }, { "._x.ips", 1 }, { ".ips", 1 }, { "a", 1 }, { "readme.txt", 1 }, { "", 0 } };
+    directory_t list[] = { { .name = "zelda.ips" }, { .name = "Full.z64" }, { .name = "Full.ips" }, { .name = "Beta.IPS" }, { .name = "folder.ips", .is_directory = true }, { .name = "._x.ips" }, { .name = ".ips" }, { .name = "a" }, { .name = "readme.txt" }, { .name = NULL } };
     files = list;
     rom_mod_name_t *names;
-    assert(rom_mod_list("sd:/", 0x0123456789ABCDEF, &names) == 3);
+    bool complete;
+    assert(rom_mod_list("sd:/", 0x0123456789ABCDEF, &names, &complete) == 3 && complete);
+    free(names);
+    files = list;
+    list[9].is_damaged = true;
+    assert(rom_mod_list("sd:/", 0x0123456789ABCDEF, &names, &complete) == 3 && !complete);
     assert(strcmp(names[0], "Beta") == 0 && strcmp(names[1], "Full") == 0 && strcmp(names[2], "zelda") == 0);
     char *path = rom_mod_get_rom_path("sd:/", 0x0123456789ABCDEF, "Full");
     assert(path);

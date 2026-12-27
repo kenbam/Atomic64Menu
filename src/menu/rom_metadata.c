@@ -97,7 +97,7 @@ struct rom_metadata_loader_s {
     char files[TEXT_FIELD_COUNT][128];
 };
 
-/** Pre-scanned directory listing to avoid per-file stat() calls. */
+/** The files of a directory, to look for each of them only once. */
 #define DIR_LISTING_MAX 48
 typedef struct {
     char names[DIR_LISTING_MAX][64];
@@ -111,19 +111,20 @@ static void dir_listing_scan(dir_listing_t *listing, const char *dir_path) {
     if (!dir_path) {
         return;
     }
-    dir_t info;
-    int result = dir_findfirst(dir_path, &info);
-    // Always read to the end: stopping early leaks the open directory.
-    while (result == 0) {
-        if (info.d_type != DT_DIR) {
-            if ((listing->count < DIR_LISTING_MAX) && (strlen(info.d_name) < sizeof(listing->names[0]))) {
-                strcpy(listing->names[listing->count++], info.d_name);
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, dir_path);
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (!directory.is_directory) {
+            if ((listing->count < DIR_LISTING_MAX) && (strlen(directory.name) < sizeof(listing->names[0]))) {
+                strcpy(listing->names[listing->count++], directory.name);
             } else {
                 // The listing is incomplete, so the files have to be opened to find out if they exist.
                 listing->scanned = false;
             }
         }
-        result = dir_findnext(dir_path, &info);
+    }
+    if (result == DIRECTORY_ERROR) {
+        listing->scanned = false;
     }
 }
 

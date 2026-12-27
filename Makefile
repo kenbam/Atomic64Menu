@@ -209,6 +209,7 @@ SRCS = \
 	menu/views/players.c \
 	menu/views/take_save.c \
 	utils/config_names.c \
+	utils/fat_errors.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/memory.c \
@@ -380,6 +381,8 @@ $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\
 # src/flashcart/sector_cache.c and flashcart.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
+# src/utils/fat_errors.c
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += $(addprefix --wrap=f_,open close read write lseek stat unlink mkdir rename utime)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
 
 disassembly: $(BUILD_DIR)/$(PROJECT_NAME).elf

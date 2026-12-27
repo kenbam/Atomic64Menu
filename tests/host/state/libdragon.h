@@ -36,14 +36,3 @@ bool is_memory_expanded (void);
 
 typedef struct { bool card_dies_in_open; } wav64_t;
 void wav64_open (wav64_t *wav64, const char *path);
-
-#include <dirent.h>
-typedef struct {
-    char d_name[256];
-    int d_type;
-    int64_t d_size;
-    void *d_cookie;
-} dir_t;
-// Like the real ones, these leak unless the directory is read to the end.
-int dir_findfirst (const char *path, dir_t *dir);
-int dir_findnext (const char *path, dir_t *dir);

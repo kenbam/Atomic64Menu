@@ -172,18 +172,17 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
     snprintf(parent, sizeof(parent), "%c/%c/%c", game_code[0], game_code[1], game_code[2]);
     path_push(path, parent);
 
-    // Single dir scan replaces up to 7 directory_exists() calls.
+    // One look into the directory instead of up to 7.
     const char preferred_regions[] = { game_code[3], 'E', 'P', 'J', 'U', 'A', '\0' };
     char found_region = '\0';
     int found_priority = 99;
 
-    // Always read the directory to the end: stopping early leaks it.
-    dir_t info;
-    int result = dir_findfirst(path_get(path), &info);
-    while (result == 0) {
-        if (info.d_type == DT_DIR && info.d_name[0] != '.' &&
-            info.d_name[0] != '\0' && info.d_name[1] == '\0') {
-            char region = info.d_name[0];
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path_get(path));
+    bool exists = result != DIRECTORY_MISSING && !directory.has_bad_name;
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (directory.is_directory && directory.name[0] != '.' && directory.name[1] == '\0') {
+            char region = directory.name[0];
             for (int i = 0; preferred_regions[i] != '\0'; i++) {
                 if (region == preferred_regions[i] && i < found_priority) {
                     found_region = region;
@@ -192,7 +191,6 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
                 }
             }
         }
-        result = dir_findnext(path_get(path), &info);
     }
 
     if (found_region != '\0') {
@@ -205,7 +203,7 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
     }
 
     // No region subdir found — use parent itself if it exists
-    if (directory_exists(path_get(path))) {
+    if (exists) {
         if (resolved && resolved_size > 0) {
             snprintf(resolved, resolved_size, "%s", parent);
         }
@@ -345,14 +343,15 @@ static uint8_t find_images_in (const char *storage_prefix, const char *directory
         "gamepak_back.png"
     };
 
-    // Single directory scan instead of 16 individual stat() calls
-    dir_t info;
+    // One look into the directory instead of 16
+    directory_t files;
     uint8_t found = 0;
-    for (int result = dir_findfirst(directory, &info); result == 0; result = dir_findnext(directory, &info)) {
+    directory_result_t result = directory_first(&files, directory);
+    for (; result == DIRECTORY_MORE; result = directory_next(&files)) {
         for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
             size_t length = strlen(names[i]);
-            if (strncasecmp(info.d_name, names[i], length) == 0
-                && (info.d_name[length] == '\0' || strcasecmp(&info.d_name[length], ".nimg") == 0)) {
+            if (strncasecmp(files.name, names[i], length) == 0
+                && (files.name[length] == '\0' || strcasecmp(&files.name[length], ".nimg") == 0)) {
                 found |= 1u << i;
                 break;
             }
@@ -1481,10 +1480,9 @@ static void refresh_save_info(menu_t *menu) {
     bool init_save_expected = (init_save_type != SAVE_TYPE_NONE);
     char init_save_path[512];
     if (init_save_expected && get_save_file_path(menu, init_save_path, sizeof(init_save_path))) {
-        // Single stat() for both health and modified checks (saves 2 redundant SD ops).
         struct stat save_st;
         path_t *save_stat_path = path_init(menu->storage_prefix, init_save_path);
-        bool save_stat_ok = file_exists(path_get(save_stat_path)) && (stat(path_get(save_stat_path), &save_st) == 0);
+        bool save_stat_ok = file_get_details(path_get(save_stat_path), &save_st) && S_ISREG(save_st.st_mode);
         path_free(save_stat_path);
 
         size_t init_expected_size = get_expected_save_size(init_save_type);

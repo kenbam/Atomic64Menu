@@ -216,10 +216,8 @@ char *flashcart_convert_error_message (flashcart_err_t err) {
 
 /** FatFs only mounts the card on the first use, and every file would seem broken if that fails. */
 static bool card_can_be_read (void) {
-    DIR root;
     for (int i = 0; i < 3; i++) {
-        if (f_opendir(&root, "/") == FR_OK) {
-            f_closedir(&root);
+        if (directory_exists("/")) {
             return true;
         }
     }

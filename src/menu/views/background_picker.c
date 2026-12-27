@@ -78,9 +78,10 @@ static path_t *get_path (menu_t *menu, const char *name) {
 static void read_names (menu_t *menu) {
     path_t *folder = get_path(menu, NULL);
     directory_create(path_get(folder));
-    dir_t info;
-    for (int result = dir_findfirst(path_get(folder), &info); result == 0; result = dir_findnext(path_get(folder), &info)) {
-        if (info.d_type == DT_DIR || info.d_name[0] == '.' || !file_has_extensions(info.d_name, extensions)) {
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path_get(folder));
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (directory.is_directory || directory.name[0] == '.' || !file_has_extensions((char *)directory.name, extensions)) {
             continue;
         }
         char **more = realloc(names, (count + 1) * sizeof(*names));
@@ -88,12 +89,13 @@ static void read_names (menu_t *menu) {
             break;
         }
         names = more;
-        names[count] = strdup(info.d_name);
+        names[count] = strdup(directory.name);
         if (!names[count]) {
             break;
         }
         count++;
     }
+    directory_close(&directory);
     path_free(folder);
     if (count > 1) {
         qsort(names, count, sizeof(*names), compare_names);

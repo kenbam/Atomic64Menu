@@ -56,9 +56,12 @@ with the code, with file and line, and the input or timing that triggers them.
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
   Try changes with `tests/host/fat/test_save_history_cuts.c`.
-- **Damaged folders.** `stat`, `remove` and `dir_findfirst` stop the console on half of an entry, and so does `fopen` for a name that
-  isn't found before it. `fopen` with "wb" also stops it on a leftover file whose clusters count as free. Use `file_get_state`, `file_create`,
-  `file_recreate`, `file_delete` and `directory_read`.
+- **Damaged folders.** libdragon stops the console on `FR_INT_ERR`, which FatFs returns for half an entry or a broken chain of clusters.
+  `fat_errors.c` turns it into a read error, for `fopen` and everything after it. A new FatFs function that libdragon calls needs the same.
+  List folders with `directory_first` and `directory_next`, and ask for files with `file_get_state` or `file_get_details`. `tests/host/run.sh`
+  finds direct calls. After `DIRECTORY_ERROR` with `is_damaged`, trying again is pointless: use what was found, but call nothing missing. The menu
+  names the folder to the player once, see `directory_take_damaged`. `fopen` with "wb" fails on a leftover file whose clusters count as
+  free, so call `file_recreate` first.
 - **Controller Paks.** They hold real saves. Go through `pak_io.h`, which checks that the same pak is still in. Change a
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls

@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/stat.h>
 
 /**
  * @def FS_SECTOR_SIZE
@@ -119,6 +120,9 @@ typedef enum {
  */
 file_state_t file_get_state(const char *path, int64_t *size);
 
+/** @brief As stat(), for the date and what else file_get_state() doesn't tell. Returns true on success. */
+bool file_get_details(const char *path, struct stat *details);
+
 /**
  * @brief Create an empty file, if there is none with this name. Returns true on success.
  *
@@ -136,22 +140,56 @@ bool file_recreate(const char *path);
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 
-/** @brief Called by directory_read() for each entry. The size of a directory is 0. */
-typedef void directory_entry_t(void *arg, const char *name, int64_t size, bool is_directory);
-
-/** @brief Result of directory_read(). */
+/** @brief Result of the functions that list a directory. */
 typedef enum {
     DIRECTORY_COMPLETE,
     DIRECTORY_MISSING,
     DIRECTORY_ERROR,    /**< There may be more entries */
+    DIRECTORY_MORE,
 } directory_result_t;
 
+/** @brief A directory that is being listed. Set it to zero before anything else. */
+typedef struct {
+    const char *name;       /**< Of the current entry, until the next call */
+    int64_t size;           /**< 0 for a directory */
+    bool is_directory;
+    bool is_hidden;         /**< Marked as hidden or as part of a system */
+    bool is_damaged;        /**< After DIRECTORY_ERROR: only a PC can repair it. The entries up to here can be used. */
+    bool has_bad_name;      /**< After DIRECTORY_ERROR: FatFs doesn't allow this name */
+    void *state;            /**< NULL when it is closed */
+} directory_t;
+
 /**
- * @brief Read all entries of a directory.
+ * @brief Open a directory. Returns DIRECTORY_MORE if that worked, also for an empty one.
  *
- * On exFAT a power cut can leave an incomplete entry. This reports it, while dir_findfirst() and stat() stop the console.
+ * After a power cut a directory can have an incomplete entry. This and directory_next() return an error there,
+ * while dir_findfirst() and stat() stop the console.
  */
+directory_result_t directory_open(directory_t *directory, const char *path);
+
+/** @brief Go to the next entry. Anything else than DIRECTORY_MORE closes the directory. */
+directory_result_t directory_next(directory_t *directory);
+
+/** @brief Open a directory and go to its first entry. */
+directory_result_t directory_first(directory_t *directory, const char *path);
+
+/** @brief Close a directory that was not read to the end. Does nothing if it is closed. */
+void directory_close(directory_t *directory);
+
+/** @brief Called by directory_read() for each entry. The size of a directory is 0. */
+typedef void directory_entry_t(void *arg, const char *name, int64_t size, bool is_directory);
+
+/** @brief Read all entries of a directory. */
 directory_result_t directory_read(const char *path, directory_entry_t *entry, void *arg);
+
+/** @brief Remember for directory_take_damaged() that this directory is damaged, or one above it if it can't be found. */
+void directory_add_damaged(const char *path, size_t length);
+
+/** @brief The path of a damaged directory that was found since the last call, or NULL. Each one comes only once. */
+const char *directory_take_damaged(void);
+
+/** @brief Whether directory_take_damaged() has something to tell. */
+bool directory_has_damaged(void);
 
 /**
  * @brief Remove a name that leads to the same data as another one.
@@ -182,9 +220,6 @@ bool file_overwrite(const char *path, size_t offset, const void *data, size_t le
  * @return true if a valid file was found, false otherwise.
  */
 bool resolve_existing_rom_path(const char *storage_prefix, const char *current_path, char *out, size_t out_len);
-
-/** @brief Close a directory of dir_findfirst() that was not read to the end, given its d_cookie. */
-void directory_close (void *cookie);
 
 /** @brief What macOS leaves next to each file. Opening one that is named like a ROM hangs the console. */
 static inline bool is_macos_leftover (const char *name) {
