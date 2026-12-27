@@ -88,8 +88,8 @@ static file_state_t recover (const char *path, int64_t *size, bool *recovered, b
     file_state_t state = file_get_state(path, size);
     bool has_contents = state == FILE_FOUND && *size > 0;
 
-    if (state != FILE_ERROR && !has_contents && tmp_state == FILE_ERROR) {
-        // The leftover may be the only good copy.
+    if (tmp_state == FILE_ERROR) {
+        // The leftover may be the only good copy, or a second name for the file. Writing to it would free the space of the file.
         state = FILE_ERROR;
     } else if (tmp_state == FILE_FOUND && has_contents) {
         *leftover = true;
