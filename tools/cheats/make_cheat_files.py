@@ -12,7 +12,7 @@ import json
 import os
 
 import project64
-from cheat_codes import Cheat, problem, read_list, write_list
+from cheat_codes import Cheat, problem, read_list, read_note, write_list
 from old_lists import new_ones, same_version
 
 ROMS = ('.z64', '.n64', '.v64')
@@ -81,10 +81,11 @@ def main():
     report, why, kinds = [], collections.Counter(), collections.Counter()
     for rom, check_code, game_code in roms(options.card):
         name = os.path.splitext(rom)[0] + '.datel.txt'
-        old = []
+        old, note = [], ''
         if os.path.exists(os.path.join(options.card, name)):
             with open(os.path.join(options.card, name), encoding='utf-8', errors='replace') as f:
-                old = read_list(f.read())
+                text = f.read()
+            old, note = read_list(text), read_note(text)
         found = checked.get(check_code, {})
         source, cheats = '', []
         if check_code in known:
@@ -104,7 +105,7 @@ def main():
         path = os.path.join(options.out, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(write_list(cheats, notes.get(check_code, '')))
+            f.write(write_list(cheats, notes.get(check_code, note)))
 
     if options.report:
         with open(options.report, 'w', encoding='utf-8', newline='\n') as f:

@@ -109,7 +109,15 @@ def check_notes():
     assert read_note(write_list(cheats)) == read_note(write_list(cheats) + '# note: Too late\n') == read_note('# notes: x\n#\nnote: x\n') == ''
     notes = project64.read_notes()
     assert notes and set(notes) <= set(project64.read_corrections())
-    assert all(note.isascii() and 0 < len(note) <= 66 for note in notes.values()), notes
+    with tempfile.TemporaryDirectory() as folder:
+        for note, is_right in (('a' * 51, True), ('a' * 52, False), ('Caf\u00e9', False)):
+            path = os.path.join(folder, 'notes.txt')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(f'[0123456789ABCDEF] Game\nnote {note}\n')
+            try:
+                assert project64.read_notes(path) == {'0123456789ABCDEF': note} and is_right
+            except ValueError:
+                assert not is_right
 
 
 def main():

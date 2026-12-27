@@ -18,6 +18,7 @@ OPTION = re.compile(r'([0-9A-F]{2,4}) (.+)', re.I)
 CRASHES = re.compile(r'\b(will|can|could|may|might|cause|or|and)\b.*(\bcrash|\bfreez|\bhang)', re.I)
 HELPS = re.compile(r'\bfix(es)?\b|if emulator hangs', re.I)
 CORRECTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corrections.txt')
+NOTE_LETTERS = 51       # What fits on a line in the Classic look
 
 
 class Entry:
@@ -127,7 +128,7 @@ def read_corrections(path=CORRECTIONS):
 
 
 def read_notes(path=CORRECTIONS):
-    """{check code: what the menu shows below the cheats}"""
+    """{check code: what the menu shows below the cheats}. A note that the screen would cut is an error."""
     notes, check_code = {}, ''
     with open(path, encoding='utf-8') as f:
         for line in f.read().splitlines():
@@ -135,6 +136,8 @@ def read_notes(path=CORRECTIONS):
                 check_code = line[1:17]
             elif line.startswith('note '):
                 notes[check_code] = line[5:].strip()
+                if not notes[check_code].isascii() or len(notes[check_code]) > NOTE_LETTERS:
+                    raise ValueError(f'{path}: the note of {check_code} has to be {NOTE_LETTERS} plain letters or less')
     return notes
 
 
