@@ -45,10 +45,10 @@ static void draw_rows (row_t selected) {
     }
     screen_draw_text(get_exit_row(), "EXIT TO MENU", selected == ROW_EXIT);
     if (selected == ROW_SUSPEND) {
-        draw_message(config.has_place ? "REPLACES YOUR OLD PLACE." : "KEEPS YOUR PLACE.", "WAIT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
+        draw_message(config.has_place ? "REPLACES YOUR OLD PLACE." : "KEEPS YOUR PLACE.", "NOT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
     } else if (selected == ROW_EXIT) {
         // Only the save on the cartridge can be asked for, not one on a Controller Pak
-        draw_message("UNSAVED PROGRESS IS LOST.", "WAIT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
+        draw_message("UNSAVED PROGRESS IS LOST.", "NOT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
     } else {
         draw_message("", "", "");
     }

@@ -14,7 +14,7 @@ Write down what stops, looks wrong, or never opens, with the game and what was o
 Holding means R, Z and Start together until the panel opens. That takes half a second, or a second longer after a save.
 
 The panel is a dark box in the middle with "CONTINUE" and "EXIT TO MENU", and a blue bar on the chosen row. B also continues.
-Below the rows it says "UNSAVED PROGRESS IS LOST." and "WAIT WHILE THE GAME SAVES TO A CONTROLLER PAK." It has to be readable
+Below the rows it says "UNSAVED PROGRESS IS LOST." and "NOT WHILE THE GAME SAVES TO A CONTROLLER PAK." It has to be readable
 on the TV from where you sit.
 
 ## 1. Does it open, and does the game survive? 12 minutes
