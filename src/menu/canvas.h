@@ -125,6 +125,16 @@ void canvas_label (const rdpq_paragraph_t *paragraph, uint32_t hash, float x, fl
 typedef void canvas_draw_t (const void *data, const area_t *clip);
 void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t size);
 
+/** @brief The same for what draws every pixel of the area without blending, so that nothing is drawn below it. */
+void canvas_opaque (area_t area, canvas_draw_t *draw, const void *data, size_t size);
+
+/**
+ * @brief The same for what blends many pixels. What a later canvas_opaque(), fill or picture covers is left out.
+ *
+ * `draw` can be called several times for that, with parts that don't overlap. It should only load what a part needs.
+ */
+void canvas_blended (area_t area, canvas_draw_t *draw, const void *data, size_t size);
+
 /**
  * @brief Copy mode for a canvas_custom function. Copy only what is in the part.
  *

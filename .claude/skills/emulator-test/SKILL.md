@@ -163,6 +163,10 @@ To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
 That only takes the blocks after the first one away. When the menu draws without blocks by itself, a trace build logs `CANVAS draws directly` and why,
 and with 8 MB the run fails from the 20th frame.
 
+To see what costs the RDP its time, build with `RDP_CHECK=1` and `FLAGS="-DFEATURE_PERF_TRACE -DRDP_TRACE=400000"`. The log then has all commands
+of frames that draw at least that many pixels. `python tools/emulator/rdp_cost.py events.log` adds up pixels, loads and what is hidden for each kind of command.
+Its times are estimates, about 10% off for a whole frame on a console.
+
 ## Flashing
 
 Fast flashing of a large area can cause seizures. Record every field for 11 seconds and check the pictures:

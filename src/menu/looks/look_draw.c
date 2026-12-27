@@ -434,9 +434,12 @@ static void draw_tint (const void *data, const area_t *clip) {
         rdpq_tex_upload(TILE0, &it->image, &(rdpq_texparms_t) { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
         rdpq_texture_rectangle(TILE0, a->x0, a->y0, a->x1, a->y1, 0, 0);
     } else {
-        rdpq_tex_blit(&it->image, a->x0, a->y0, &(rdpq_blitparms_t) {
-            .scale_x = (float)(a->x1 - a->x0) / it->image.width, .scale_y = (float)(a->y1 - a->y0) / it->image.height, .filtering = true,
-        });
+        const float scale_x = (float)(a->x1 - a->x0) / it->image.width, scale_y = (float)(a->y1 - a->y0) / it->image.height;
+        if (surface_get_format(&it->image) == FMT_IA16) {
+            strips_draw_part(&it->image, a->x0, a->y0, scale_x, scale_y, clip);
+        } else {
+            rdpq_tex_blit(&it->image, a->x0, a->y0, &(rdpq_blitparms_t) { .scale_x = scale_x, .scale_y = scale_y, .filtering = true });
+        }
     }
 }
 
@@ -450,7 +453,11 @@ static void add_tint (const surface_t *image, area_t area, bool repeat, bool is_
         it.light = light;
         it.repeat = repeat;
         it.is_light = is_light;
-        canvas_custom(area, draw_tint, &it, sizeof(it));
+        if (repeat) {
+            canvas_custom(area, draw_tint, &it, sizeof(it));
+        } else {
+            canvas_blended(area, draw_tint, &it, sizeof(it));
+        }
     } else if (!is_light) {
         look_rect(area, look_mix(dark, light, 0.5f));
     }

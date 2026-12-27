@@ -44,7 +44,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   so nothing that covers much of the screen may change in every frame. The exception is a background with `is_background_fast`,
   like the melting shell of Atomic: the canvas then keeps everything that stays the same in blocks. Wide rectangles matter there:
   each line of a rectangle or a texture load costs the RDP extra, however short it is. Memory of an image is freed with
-  `canvas_call_deferred`, never directly.
+  `canvas_call_deferred`, never directly. What draws every pixel of its area belongs in `canvas_opaque`, and what blends many pixels
+  in `canvas_blended`: the canvas then leaves out what is covered later. Only call it opaque if it never blends.
 - **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
   while the RDP draws. Copy mode has its own rule, see `review-stability`.
 - **Drawing inside the mixer.** `sound_poll` reads songs, and libdragon stops the console if something is drawn meanwhile. The step of
