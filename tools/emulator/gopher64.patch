@@ -1085,7 +1085,7 @@ index e4da5cf..22ff5cd 100644
      } else if let Some(playback) = &device.bk2_playback {
          playback.connected(port)
 diff --git a/src/device/rdp.rs b/src/device/rdp.rs
-index bb062e5..3197bc8 100644
+index bb062e5..bdc6851 100644
 --- a/src/device/rdp.rs
 +++ b/src/device/rdp.rs
 @@ -114,6 +114,9 @@ pub fn write_regs_dpc(device: &mut device::Device, address: u64, value: u32, mas
@@ -1098,7 +1098,7 @@ index bb062e5..3197bc8 100644
      // The RSP runs a whole burst while COUNT stands still, so commands it
      // submits arrive at COUNT plus its progress through the current burst.
      let rsp_cycles = if device.rsp.cpu.running {
-@@ -122,7 +125,7 @@ fn run_rdp(device: &mut device::Device) {
+@@ -122,12 +125,15 @@ fn run_rdp(device: &mut device::Device) {
          0
      };
      let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] + rsp_cycles;
@@ -1107,7 +1107,16 @@ index bb062e5..3197bc8 100644
      device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_START_GCLK | DPC_STATUS_PIPE_BUSY;
      device.rdp.regs_dpc[DPC_PIPEBUSY_REG] = 0xFFFFFF;
  
-@@ -209,6 +212,9 @@ pub fn init(device: &mut device::Device) {
+     if timer != 0 {
+-        device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_CMD_BUSY;
++        // On a console, BUSY goes off when all commands are read, long before a SYNC_FULL is done. Only PIPE_BUSY stays on.
++        if !*crate::rdpcheck::ON {
++            device.rdp.regs_dpc[DPC_STATUS_REG] |= DPC_STATUS_CMD_BUSY;
++        }
+         device::events::create_event(device, device::events::EVENT_TYPE_DP, rsp_cycles + timer)
+     }
+ }
+@@ -209,6 +215,9 @@ pub fn init(device: &mut device::Device) {
  }
  
  pub fn rdp_interrupt_event(device: &mut device::Device) {

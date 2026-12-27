@@ -60,6 +60,7 @@ struct Check {
     command_pages: Vec<u16>, // How many command buffers are in every 4 KB
     last_target: (usize, usize),
     ending: usize, // Uses before the last SYNC_FULL
+    syncing: Option<u64>, // Since when a SYNC_FULL runs
     targets: Vec<(usize, usize, u32)>,
     frame: u32,
     partial: Vec<u64>,
@@ -500,12 +501,22 @@ pub fn list(device: &device::Device, start: u32, end: u32) {
     let new = words.len() - (end - start) / 8;
     check.run_words.extend_from_slice(&words[new..]);
     let mut at = 0;
+    let mut told = false;
     while at < words.len() {
         let length = LENGTHS[(words[at] >> 56 & 63) as usize];
         if at + length > words.len() {
             break;
         }
+        let op = words[at] >> 56 & 63;
+        if let Some(since) = check.syncing.filter(|_| !told) {
+            told = true;
+            let detail = format!("{start:x}-{end:x}, op {op:x} at {at}, SYNC_FULL at {}", testrig::ms_now(since));
+            check.say(device, "HANG: commands behind a SYNC_FULL that isn't done", detail);
+        }
         check.command(device, &words[at..at + length]);
+        if op == 0x29 {
+            check.syncing = Some(count(device));
+        }
         at += length;
     }
     check.partial = words.split_off(at);
@@ -514,6 +525,7 @@ pub fn list(device: &device::Device, start: u32, end: u32) {
 /// The RDP is done with a frame, so everything it was sent before is no longer in use.
 pub fn done(device: &device::Device) {
     let mut check = STATE.lock().unwrap();
+    check.syncing = None;
     if !check.is_on(device) {
         return;
     }

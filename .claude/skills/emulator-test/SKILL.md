@@ -150,7 +150,8 @@ The emulator accepts commands and memory that a console hangs on. To check them,
     tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR $(tools/emulator/rdp_vars.sh build/menu.elf)
 
 `rdpcheck.rs` then reads every command and hashes what it points to: when the RDP is sent there, and again at the end of the frame. It reports
-memory that changed or was freed too early, wrong addresses and sizes, missing syncs, and commands that are known to hang the RDP. `RIG_RDP_SLOW=8`
+memory that changed or was freed too early, wrong addresses and sizes, missing syncs, and commands that are known to hang the RDP. With `RIG_RDP=1`, BUSY goes off before a SYNC_FULL is done, as on
+a console, and commands that come before its end are reported: they hang the RDP. `RIG_RDP_SLOW=8`
 makes the RDP slower, which gives such faults more time. A fault is a line `RDPCHECK` in the log, and `run.sh` fails. Commands of a game are checked too,
 and games do such things, so start none: with `TEST_NO_START` a game loads and then the menu goes on.
 `dynamic.bin` has the commands that were not in blocks, with `RIG_RDP_ALL=1` all of them.
