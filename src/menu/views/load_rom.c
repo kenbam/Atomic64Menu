@@ -112,6 +112,7 @@ static enum {
     PAGE_OPEN,
     PAGE_HEADER,
     PAGE_SETTINGS,
+    PAGE_PLACE,         // Before the first frame, so that no button changes while the player looks at them
     PAGE_METADATA,
     PAGE_TEXTS,
     PAGE_IMAGE,
@@ -913,7 +914,7 @@ static void find_suspended (menu_t *menu) {
     suspended.found = suspended.found && !get_in_game_panel_obstacle(menu);
 }
 
-/** The page looks for it late. Whatever depends on it can't wait for that, and must not use the one of the last game. */
+/** Whatever depends on it must not use the one of the last game. */
 static void need_suspended (menu_t *menu) {
     if (!knows_suspended) {
         find_suspended(menu);
@@ -1046,7 +1047,7 @@ static void update_buttons (menu_t *menu) {
         add_button("Continue", go_on, NULL);
         add_button("Start from the beginning", start_from_beginning, NULL);
     } else {
-        add_button(start, start_or_go_on, NULL);    // The page may not know yet that there is a place
+        add_button(start, start_or_go_on, NULL);
     }
     add_button("Cheats and mods", button_open, (void *) (MENU_MODE_CHEATS));
     if (library_game >= 0 && !goes_on_first()) {    // Then there is only room for it in the options
@@ -1628,7 +1629,7 @@ static void refresh_playtime_info (menu_t *menu) {
 }
 
 static void refresh_save_info(menu_t *menu) {
-    find_suspended(menu);
+    need_suspended(menu);
     refresh_playtime_info(menu);
     cached_save_problem_buf[0] = '\0';
     cached_save_modified_buf[0] = '\0';
@@ -1666,6 +1667,7 @@ static void refresh_display_cache(menu_t *menu) {
     if (!menu) {
         return;
     }
+    find_suspended(menu);
     refresh_save_info(menu);
     refresh_manual_info(menu);
     rebuild_details_layout(menu);
@@ -2320,6 +2322,9 @@ static bool run_page_step (menu_t *menu) {
             rom_config_load_settings(menu->load.rom_path, &menu->load.rom_info);
             cached_cheats_on = wants_cheats(menu) ? CHEATS_UNKNOWN : 0;
             break;
+        case PAGE_PLACE:
+            find_suspended(menu);
+            break;
         case PAGE_METADATA:
             metadata_loader = rom_metadata_loader_start(menu->load.rom_path, &menu->load.rom_info);
             break;
@@ -2371,7 +2376,7 @@ static bool run_page_step (menu_t *menu) {
 
 static void continue_page (menu_t *menu) {
     static const char *const names[] = {
-        [PAGE_OPEN] = "page_open", [PAGE_HEADER] = "page_header", [PAGE_SETTINGS] = "page_settings", [PAGE_METADATA] = "page_metadata", [PAGE_TEXTS] = "page_texts",
+        [PAGE_OPEN] = "page_open", [PAGE_HEADER] = "page_header", [PAGE_SETTINGS] = "page_settings", [PAGE_PLACE] = "page_place", [PAGE_METADATA] = "page_metadata", [PAGE_TEXTS] = "page_texts",
         [PAGE_IMAGE] = "page_image", [PAGE_OTHER_IMAGE] = "page_other_image", [PAGE_SAVE] = "page_save",
         [PAGE_MANUAL] = "page_manual", [PAGE_LAYOUT] = "page_layout",
     };
