@@ -14,7 +14,7 @@ D02804C9 0020 Hold L to Float Up
 # Area 51: Infiltration loads its data over the cheat engine, and nothing brings it back.
 # The player is at another place in missions 1, 3 and 5 to 9, in mission 2, and in mission 4. 8009A024 points to it.
 [41F2B98FB458B466] Perfect Dark (USA) (Rev 1)
-note Area 51: Infiltration turns cheats off. Restart.
+note Area 51: Infiltration ends cheats until a restart.
 without 8120677C
 without 81206790
 without 8020769F
