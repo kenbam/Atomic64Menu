@@ -93,6 +93,28 @@ bool file_get_details(const char *path, struct stat *details) {
     return stat(path, details) == 0;
 }
 
+file_state_t file_load(const char *path, size_t max_size, char **text, size_t *size) {
+    FIL file;
+    UINT done;
+    *text = NULL;
+    *size = 0;
+    FRESULT result = f_open(&file, strip_fs_prefix((char *)path), FA_READ);
+    if (result != FR_OK) {
+        return (result == FR_NO_FILE || result == FR_NO_PATH) ? FILE_MISSING : FILE_ERROR;
+    }
+    *size = f_size(&file) > max_size ? max_size + 1 : f_size(&file);
+    if (*size <= max_size && (*text = malloc(*size + 1))) {
+        if (f_read(&file, *text, *size, &done) == FR_OK && done == *size) {
+            (*text)[*size] = '\0';
+        } else {
+            free(*text);
+            *text = NULL;
+        }
+    }
+    f_close(&file);
+    return FILE_FOUND;
+}
+
 bool file_is_missing(const char *path) {
     return file_get_state(path, NULL) == FILE_MISSING;
 }

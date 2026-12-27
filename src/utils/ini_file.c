@@ -99,44 +99,21 @@ static bool parse (mini_t *ini, char *text) {
     return true;
 }
 
-static FILE *open_with_size (const char *path, long *size) {
-    FILE *f = fopen(path, "rb");
-    *size = (f && fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
-    return f;
-}
-
 mini_t *ini_load (const char *path) {
-    long size = -1;
-    file_state_t state = file_get_state(path, NULL);
-    if (state == FILE_ERROR) {
-        // In a damaged folder, fopen would stop the console.
+    char *text;
+    size_t size;
+    file_state_t state = file_load(path, INI_MAX_SIZE, &text, &size);
+    if ((state == FILE_MISSING || (state == FILE_FOUND && size == 0)) && safe_file_recover(path)) {
+        free(text);
+        file_load(path, INI_MAX_SIZE, &text, &size);
+    }
+    if (!text) {
         return NULL;
     }
-    // Each search in a folder with many games takes some ms.
-    FILE *f = state == FILE_FOUND ? open_with_size(path, &size) : NULL;
-    if (!f || size == 0) {
-        bool empty = f;
-        if (f) {
-            fclose(f);
-        }
-        f = (safe_file_recover(path) || empty) ? open_with_size(path, &size) : NULL;
-    }
-    if (!f) {
-        return NULL;
-    }
-
-    char *text = (size >= 0 && size <= INI_MAX_SIZE) ? malloc(size + 1) : NULL;
-    bool ok = text && fseek(f, 0, SEEK_SET) == 0 && fread(text, 1, size, f) == (size_t)size;
-    fclose(f);
-
-    mini_t *ini = NULL;
-    if (ok) {
-        text[size] = '\0';
-        ini = mini_create(path);
-        if (!parse(ini, text)) {
-            mini_free(ini);
-            ini = NULL;
-        }
+    mini_t *ini = mini_create(path);
+    if (!parse(ini, text)) {
+        mini_free(ini);
+        ini = NULL;
     }
     free(text);
     return ini;

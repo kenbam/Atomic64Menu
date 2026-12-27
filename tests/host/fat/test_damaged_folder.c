@@ -67,11 +67,43 @@ static void check_file_calls (void) {
     CHECK(!fopen("sd:/games/new", "rb") && !fopen("sd:/games/new", "wb"));
     CHECK(!fopen("sd:/games/Game number 39.z64", "rb"));
     CHECK(file_get_state("sd:/games/new", NULL) == FILE_ERROR && !file_is_missing("sd:/games/new"));
+    char *text;
+    size_t length;
+    CHECK(file_load("sd:/games/new", 100, &text, &length) == FILE_ERROR && !text);
     CHECK(!file_get_details("sd:/games/new", &st) && stat("sd:/games/new", &st) != 0 && remove("sd:/games/new") != 0);
     CHECK(!file_create("sd:/games/new") && !file_delete("sd:/games/new") && !file_rename("sd:/other/file", "sd:/games/new"));
     CHECK(directory_create("sd:/games/new/folder"));
     // The rest of the card works.
     CHECK(file_exists("sd:/other/file") && file_is_missing("sd:/other/new") && file_create("sd:/other/new") && file_delete("sd:/other/new"));
+}
+
+/** Reading a file searches its folder only once. */
+static void check_load (void) {
+    char *text;
+    size_t size;
+    memset(work, 'x', 3000);
+    create("sd:/games/last.ini", 700);
+    create("sd:/games/empty.ini", 0);
+    turn_on();
+    CHECK(file_get_state("sd:/games/last.ini", NULL) == FILE_FOUND);
+    int search = reads;
+    turn_on();
+    CHECK(file_load("sd:/games/last.ini", 700, &text, &size) == FILE_FOUND && size == 700 && strlen(text) == 700);
+    CHECK(reads <= search + 4);     // The contents and the FAT
+    free(text);
+    CHECK(file_load("sd:/games/last.ini", 699, &text, &size) == FILE_FOUND && !text && size > 699);
+    CHECK(file_load("sd:/games/empty.ini", 700, &text, &size) == FILE_FOUND && text && !text[0] && size == 0);
+    free(text);
+    CHECK(file_load("sd:/games/new.ini", 700, &text, &size) == FILE_MISSING && !text);
+    CHECK(file_load("sd:/new/new.ini", 700, &text, &size) == FILE_MISSING && !text);
+    turn_on();
+    fail_read = search;
+    CHECK(file_load("sd:/games/last.ini", 700, &text, &size) == FILE_FOUND && !text);
+    turn_on();
+    fail_read = reads;
+    CHECK(file_load("sd:/games/last.ini", 700, &text, &size) == FILE_ERROR && !text);
+    turn_on();
+    CHECK(file_delete("sd:/games/last.ini") && file_delete("sd:/games/empty.ini"));
 }
 
 static void check_told (const char *path) {
@@ -86,6 +118,7 @@ int main (void) {
 
     snprintf(situation, sizeof(situation), "exFAT, half an entry");
     format(FM_EXFAT);
+    check_load();
     CHECK(count_games(&result, &directory) == 41 && result == DIRECTORY_COMPLETE);
     CHECK(directory_first(&directory, "sd:/missing") == DIRECTORY_MISSING && !directory_take_damaged());
     CHECK(directory_first(&directory, "sd:/bad*name") == DIRECTORY_ERROR && directory.has_bad_name && !directory.is_damaged);
@@ -116,6 +149,7 @@ int main (void) {
 
     snprintf(situation, sizeof(situation), "FAT32, broken chain");
     format(FM_FAT32);
+    check_load();
     FIL file;
     DIR games;
     CHECK(f_opendir(&games, "/games") == FR_OK && f_open(&file, "/other/file", FA_READ) == FR_OK);
