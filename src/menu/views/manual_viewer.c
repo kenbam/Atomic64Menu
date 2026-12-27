@@ -417,6 +417,12 @@ void view_manual_viewer_poll (menu_t *menu) {
     }
 }
 
+void view_manual_viewer_continue (menu_t *menu) {
+    if (menu->mode == MENU_MODE_MANUAL_VIEWER && menu->next_mode == MENU_MODE_MANUAL_VIEWER && !is_leaving) {
+        manual_cache_continue();
+    }
+}
+
 /** One band of a picture, as far as it is on the screen. */
 typedef struct {
     float x, y, width, height;      // In the picture

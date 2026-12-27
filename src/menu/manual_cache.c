@@ -261,6 +261,13 @@ static bool start_reading (int buffer) {
     return true;
 }
 
+void manual_cache_continue (void) {
+    async_file_t *file = reading >= 0 ? manual_file_use(buffers[reading].key.sheet) : NULL;
+    if (file) {
+        async_file_poll(file);
+    }
+}
+
 manual_cache_state_t manual_cache_poll (void) {
     finish_reading();
     if (buffer_count == 0 && !reserve_page()) {

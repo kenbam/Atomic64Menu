@@ -596,6 +596,8 @@ void menu_run (boot_params_t *boot_params) {
                 cover_pack_poll();
             }
             remote_end_frame();
+        } else {
+            view_manual_viewer_continue(menu);
         }
     }
 

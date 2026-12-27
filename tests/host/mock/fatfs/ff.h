@@ -45,6 +45,7 @@ static inline FRESULT f_close(FIL *file) { return FR_OK; }
 typedef unsigned int UINT;
 static inline uint64_t f_size(FIL *file) { return 0; }
 static inline FRESULT f_lseek(FIL *file, uint64_t offset) { return FR_DISK_ERR; }
+static inline FRESULT f_read(FIL *file, void *data, UINT length, UINT *read) { return FR_DISK_ERR; }
 static inline FRESULT f_write(FIL *file, const void *data, UINT length, UINT *written) { return FR_DISK_ERR; }
 
 // Folders are read from "card" in the current one.

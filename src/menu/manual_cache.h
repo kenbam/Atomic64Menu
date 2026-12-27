@@ -44,6 +44,9 @@ bool manual_cache_want (int sheet, manual_part_t part, int first_line, int last_
 /** @brief Load the next part of what is wanted. Call it last in a frame, because everything else that needs the card waits for it. */
 manual_cache_state_t manual_cache_poll (void);
 
+/** @brief Continue the read that is running, but start no other one. Between two frames it saves waiting for the next. */
+void manual_cache_continue (void);
+
 /** @brief Try to read again what failed. */
 void manual_cache_retry (void);
 

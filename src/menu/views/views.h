@@ -139,6 +139,9 @@ void view_manual_viewer_open (menu_t *menu, path_t *path);
 /** @brief Read the pages that are needed next. Call it at the end of each frame. */
 void view_manual_viewer_poll (menu_t *menu);
 
+/** @brief Continue a read of the manual between two frames. */
+void view_manual_viewer_continue (menu_t *menu);
+
 /**
  * @brief Initialize the manual viewer view.
  *

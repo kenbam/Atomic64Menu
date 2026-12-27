@@ -58,6 +58,14 @@ file_state_t file_get_state (const char *path, int64_t *size) {
     return S_ISREG(st.st_mode) || S_ISCHR(st.st_mode) ? FILE_FOUND : FILE_ERROR;
 }
 
+file_state_t file_load (const char *path, size_t max_size, char **text, size_t *size) {
+    int64_t found;
+    file_state_t state = file_get_state(path, &found);
+    *size = found;
+    *text = state == FILE_FOUND && *size <= max_size ? read_file(path) : NULL;
+    return state;
+}
+
 char *strip_fs_prefix (char *path) {
     char *found = strstr(path, ":/");
     return found ? found + 1 : path;
