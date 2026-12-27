@@ -9,6 +9,9 @@
 
 #include <libdragon.h>
 
+/** @brief Z on the first controller that is connected. Call it after joypad_init(). START is taken by the autoload. */
+bool pad_is_z_held_at_start (void);
+
 /** @brief Start to note what is pressed, after timer_init() and joypad_init(). */
 void pad_init (void);
 
@@ -21,10 +24,16 @@ void pad_update (void);
 /** @brief Forget what was pressed and not used yet, because it was meant for another screen. */
 void pad_forget (void);
 
+/** @brief Ignore each button and direction that is down now until it is released. The others work at once. */
+void pad_ignore_held (void);
+
 joypad_buttons_t pad_get_buttons (joypad_port_t port);
 joypad_buttons_t pad_get_buttons_pressed (joypad_port_t port);
 
 /** @brief Direction of the C buttons for JOYPAD_2D_C, or else of the stick and the D-pad. */
 joypad_8way_t pad_get_direction (joypad_port_t port, joypad_2d_t axes);
+
+/** @brief For those who read the stick itself. */
+bool pad_is_direction_ignored (joypad_port_t port);
 
 #endif

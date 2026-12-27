@@ -31,7 +31,7 @@ Run `dot_clean -m /Volumes/<name of the card>`.
 Delete `menu/config.ini`. The menu makes a new one with the settings it had at first.
 
 ### The menu stops at every start
-Hold `Z` while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
+Hold `Z` on the first controller while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
 and font. Discover and many playlists stay empty, because the list of your games is not read. Your settings stay as they are. Choose another look, another song or no background picture in the settings, then turn the N64 off and on.
 If it still stops, press `R` in the settings to reset them. Holding `Z` while you press reset does the same, unless reset restarts the game.
 

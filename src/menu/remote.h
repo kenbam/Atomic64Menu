@@ -36,6 +36,7 @@ void remote_in_view (const char *name);
 joypad_buttons_t remote_get_buttons (joypad_port_t port);
 joypad_buttons_t remote_get_buttons_pressed (joypad_port_t port);
 joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
+void remote_ignore_held (void);
 
 #else
 
@@ -50,6 +51,7 @@ joypad_8way_t remote_get_direction (joypad_port_t port, joypad_2d_t axes);
 #define remote_get_buttons(port)                pad_get_buttons(port)
 #define remote_get_buttons_pressed(port)        pad_get_buttons_pressed(port)
 #define remote_get_direction(port, axes)        pad_get_direction(port, axes)
+#define remote_ignore_held()                    pad_ignore_held()
 
 #endif
 

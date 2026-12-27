@@ -120,17 +120,6 @@ void menu_apply_settings (menu_t *menu) {
     }
 }
 
-/** START is taken by the autoload. */
-static bool is_z_held (void) {
-    joypad_poll();
-    JOYPAD_PORT_FOREACH (port) {
-        if (joypad_get_buttons(port).z) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /**
  * @brief Initialize the menu system.
  * 
@@ -154,7 +143,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     joypad_init();
     // Before anything that the player put on the card is read
-    menu->safe_start = is_z_held();
+    menu->safe_start = pad_is_z_held_at_start();
     timer_init();
     rtc_init();
     rspq_init();
@@ -166,9 +155,6 @@ static void menu_init (boot_params_t *boot_params) {
     menu_files_init();
 
     actions_init();
-    if (menu->safe_start) {
-        actions_ignore_until_released(menu);
-    }
     sound_init();
 
     hdmi_clear_game_id();

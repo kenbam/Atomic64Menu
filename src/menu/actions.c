@@ -11,7 +11,7 @@
 
 static uint32_t dir_held_ticks;
 static joypad_8way_t last_dir = JOYPAD_8WAY_NONE;
-static bool waits_for_release = false;
+static joypad_port_t last_port;
 
 
 static void actions_clear (menu_t *menu) {
@@ -34,7 +34,10 @@ static void actions_update_direction (menu_t *menu) {
     joypad_8way_t held_dir = JOYPAD_8WAY_NONE;
     joypad_8way_t fast_dir = JOYPAD_8WAY_NONE;
 
+    joypad_port_t port = JOYPAD_PORT_1;
+
     JOYPAD_PORT_FOREACH (i) {
+        port = i;
         held_dir = remote_get_direction(i, JOYPAD_2D_DPAD | JOYPAD_2D_STICK);
         fast_dir = remote_get_direction(i, JOYPAD_2D_C);
         if (held_dir != JOYPAD_8WAY_NONE || fast_dir != JOYPAD_8WAY_NONE) {
@@ -49,7 +52,7 @@ static void actions_update_direction (menu_t *menu) {
 
     joypad_8way_t final_dir = held_dir;
 
-    if ((last_dir != held_dir) && (last_dir == JOYPAD_8WAY_NONE)) {
+    if (held_dir != JOYPAD_8WAY_NONE && (last_dir == JOYPAD_8WAY_NONE || port != last_port)) {
         dir_held_ticks = 0;
     } else {
         // Repeats once per tick after the delay
@@ -94,6 +97,7 @@ static void actions_update_direction (menu_t *menu) {
     }
 
     last_dir = held_dir;
+    last_port = port;
 }
 
 static void actions_update_buttons (menu_t *menu) {    
@@ -143,18 +147,10 @@ bool actions_any (const menu_t *menu) {
         menu->actions.look;
 }
 
-static bool is_anything_held (void) {
-    JOYPAD_PORT_FOREACH (i) {
-        if (remote_get_buttons(i).raw || remote_get_direction(i, JOYPAD_2D_DPAD | JOYPAD_2D_STICK) != JOYPAD_8WAY_NONE) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void actions_ignore_until_released (menu_t *menu) {
     actions_clear(menu);
-    waits_for_release = true;
+    last_dir = JOYPAD_8WAY_NONE;
+    remote_ignore_held();
 }
 
 void actions_update (menu_t *menu) {
@@ -162,13 +158,6 @@ void actions_update (menu_t *menu) {
     remote_update();
 
     actions_clear(menu);
-    if (waits_for_release && is_anything_held()) {
-        return;
-    }
-    if (waits_for_release) {
-        waits_for_release = false;
-        last_dir = JOYPAD_8WAY_NONE;
-    }
     actions_update_direction(menu);
     actions_update_buttons(menu);
 }

@@ -13,6 +13,7 @@
 #include "facts.h"
 #include "game_viewer.h"
 #include "look.h"
+#include "pad.h"
 #include "remote.h"
 #include "sound.h"
 #include "ui_components/constants.h"
@@ -143,7 +144,8 @@ static void read_direction (float *x, float *y, bool is_close) {
     JOYPAD_PORT_FOREACH (port) {
         joypad_inputs_t inputs = joypad_get_inputs(port);
         joypad_buttons_t buttons = remote_get_buttons(port);
-        if (abs(inputs.stick_x) > STICK_DEAD || abs(inputs.stick_y) > STICK_DEAD) {
+        bool is_out = abs(inputs.stick_x) > STICK_DEAD || abs(inputs.stick_y) > STICK_DEAD;
+        if (is_out && !pad_is_direction_ignored(port)) {
             *x += inputs.stick_x / STICK_MAX;
             *y += inputs.stick_y / STICK_MAX;
         }
