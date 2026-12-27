@@ -45,6 +45,7 @@ A suspended game would wait there until the menu writes it to the SD card. No ga
 
 1. Copy `cart_memory.z64` to the card, start it in the menu and press A. It fills 8 MB, restarts and compares, 5 times, about
    10 seconds each. The screen is black in between. At the end it says "PASSED. The memory kept everything."
+   If the menu comes up in between, start the file again, and it goes on with the count.
 2. Press A once more. This time the menu starts. Start the same file again right away. It should say "PASSED. It was kept through
    the menu too." Wrong words are possible here if the menu was open for longer, because it loads covers into the same memory.
 3. If anything says "FAILED" or "NOT kept", take a picture of the screen. The reset button goes back to the menu.
