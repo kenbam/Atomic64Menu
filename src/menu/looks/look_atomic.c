@@ -351,6 +351,7 @@ static void draw_strip (const void *data, const area_t *clip) {
     } else {
         set_picture(&baked.image, FMT_CI8);
         draw_pane(*clip, 2);
+        rdpq_sync_pipe();       // See canvas_set_copy_mode()
     }
 }
 

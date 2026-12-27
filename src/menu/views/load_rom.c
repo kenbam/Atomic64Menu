@@ -2156,6 +2156,16 @@ static void continue_page (menu_t *menu) {
     }
 }
 
+/** Steps for one frame that began at `start`. The settings can need a search of the whole folder, so they get a frame of their own. */
+static void continue_page_for_frame (menu_t *menu, uint32_t start) {
+    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
+        continue_page(menu);
+        if (page_step == PAGE_SETTINGS) {
+            break;
+        }
+    }
+}
+
 static bool page_is_for (const char *path) {
     return page_rom && strcmp(path_get(page_rom), path) == 0;
 }
@@ -2183,16 +2193,14 @@ void view_load_rom_forget (menu_t *menu) {
 }
 
 bool view_load_rom_restore (menu_t *menu) {
+    uint32_t start = TICKS_READ();
     if (!page_rom) {
         if (!menu->load.rom_path) {
             return true;
         }
         start_page(menu);
     }
-    uint32_t start = TICKS_READ();
-    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
-        continue_page(menu);
-    }
+    continue_page_for_frame(menu, start);
     return page_step == PAGE_FAILED || (page_step == PAGE_DONE && !(boxart && boxart->loading));
 }
 
@@ -2353,10 +2361,7 @@ static void start_preload (menu_t *menu) {
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
     bool shown = false;
-    uint32_t start = TICKS_READ();
-    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
-        continue_page(menu);
-    }
+    continue_page_for_frame(menu, TICKS_READ());
     if (page_step == PAGE_DONE) {
         find_disk(menu);
         if (!clip_opened && ui_clock_ticks() - opened_at >= CLIP_OPEN_TICKS) {

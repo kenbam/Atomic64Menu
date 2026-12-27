@@ -10,6 +10,8 @@
 
 #include "../browser_grid.h"
 #include "../canvas.h"
+#include "../cover_pack.h"
+#include "../line_layout.h"
 #include "../menu_files.h"
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
@@ -103,6 +105,7 @@ static void unload (void) {
     look_text_free(true);
     look_covers_free();
     look_rows_free();
+    look_lists_close();
     free_images();
     look_active = NULL;
 }
@@ -138,6 +141,10 @@ bool look_make_room (void) {
         view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
+        line_layout_free();                 // This and the index lie in the middle of the free memory
+        if (!is_memory_expanded()) {
+            cover_pack_free_index();
+        }
         if (look_active && look_active->close) {
             look_active->close();
         }
@@ -191,7 +198,7 @@ bool look_use (int number, int theme) {
         while (count < FONTS_LOOK_MAX && look->fonts[count]) {
             count++;
         }
-        if (fonts_use(look->fonts, count, look->colors, look->color_count)) {
+        if (look_lists_open() && fonts_use(look->fonts, count, look->colors, look->color_count)) {
             look_active = look;
             ui_components_set_palette(&look->palette);
             load_images(look);
@@ -200,6 +207,7 @@ bool look_use (int number, int theme) {
             return true;
         }
     }
+    look_lists_close();
     fonts_use(NULL, 0, NULL, 0);
     ui_components_set_theme(theme);
     sound_use_effects(NULL);

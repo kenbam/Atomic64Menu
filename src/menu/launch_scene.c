@@ -291,6 +291,7 @@ static void draw_cartridge (const pose_t *pose) {
         scene3d_project(pose, (vec3_t) { 0, 0, 0 }, &x, &y);
         rdpq_set_mode_copy(true);
         rdpq_tex_blit(&picture, (int)x - (PICTURE_WIDTH / 2), (int)(y + 0.5f) - (PICTURE_HEIGHT / 2), NULL);
+        rdpq_sync_pipe();       // See canvas_set_copy_mode()
     } else {
         game_model_draw(cartridge.model, GAME_MODEL_CARTRIDGE, pose);
     }
@@ -308,6 +309,7 @@ static void record_disk (const pose_t *pose, float t) {
     }
     if (disk_drawing) {
         // It has memory of the RDP too, which may still read it
+        canvas_leave_block();
         rdpq_call_deferred(free_block, disk_drawing);
     }
     drawn_depth = depth;

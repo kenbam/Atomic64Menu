@@ -32,6 +32,7 @@ void strips_copy (const surface_t *image, const area_t *area, int s, int t) {
         rdpq_load_tile(TILE0, s, t, s + width, t + height);
         rdpq_texture_rectangle(TILE0, area->x0, y, area->x1, y + height, s, t);
     }
+    rdpq_sync_pipe();       // See canvas_set_copy_mode()
 }
 
 void strips_draw (const surface_t *image, float x0, float y0, float x1, float y1) {

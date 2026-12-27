@@ -20,10 +20,13 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
 - **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
+  After a block has run, the RSP writes the next commands into the rest of its memory. Before `rdpq_call_deferred` frees the block that
+  ran last, call `canvas_leave_block`.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
-  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
-  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
+  `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
+  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds all three, see the skill `emulator-test`.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
   begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
@@ -89,6 +92,9 @@ with the code, with file and line, and the input or timing that triggers them.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
   at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
+- **Code that interrupts a game.** It saves registers with `sd` and restores them with `ld`, on every way out, and HI and LO if it multiplies.
+  Games keep 64-bit values in registers, and `sw` and `lw` lose the upper half. Only `$k0` and `$k1` are free. The build runs `tools/check_handlers.py`
+  on the handlers of the cheat engine. A new handler belongs in that call in the Makefile.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.

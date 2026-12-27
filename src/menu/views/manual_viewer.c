@@ -416,6 +416,12 @@ void view_manual_viewer_poll (menu_t *menu) {
     }
 }
 
+void view_manual_viewer_continue (menu_t *menu) {
+    if (menu->mode == MENU_MODE_MANUAL_VIEWER && menu->next_mode == MENU_MODE_MANUAL_VIEWER && !is_leaving) {
+        manual_cache_continue();
+    }
+}
+
 /** One band of a picture, as far as it is on the screen. */
 typedef struct {
     float x, y, width, height;      // In the picture
@@ -494,6 +500,9 @@ static void draw_band (const void *arg, const area_t *clip) {
             .x = it.x, .y = it.y, .width = it.width, .height = it.height,
             .scale_x = it.scale, .scale_y = it.scale, .screen_x = it.screen_x, .screen_y = it.screen_y,
         });
+    }
+    if (!scaled) {
+        rdpq_sync_pipe();       // See canvas_set_copy_mode()
     }
 }
 
@@ -643,8 +652,8 @@ void view_manual_viewer_display (menu_t *menu, surface_t *display) {
         process(menu);
     }
     if (is_leaving) {
-        // The last picture stays until the page of the game is there again.
-        if (menu->manual.return_mode != MENU_MODE_LOAD_ROM || view_load_rom_restore(menu) || get_ticks_ms() - leaving_ms > LEAVING_MS) {
+        // The last picture stays until the page of the game is there again. Without an Expansion Pak there is no room for both.
+        if (menu->manual.return_mode != MENU_MODE_LOAD_ROM || !is_memory_expanded() || view_load_rom_restore(menu) || get_ticks_ms() - leaving_ms > LEAVING_MS) {
             menu->next_mode = menu->manual.return_mode;
         }
     } else {

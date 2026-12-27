@@ -35,9 +35,10 @@ typedef struct {
     bool unreadable;            /**< Of an older manual: the file could not be opened */
 } manual_picture_t;
 
-/** Of one strip. See block_image.h. In an older manual the pixels are RGBA16. */
-#define MANUAL_STRIP_BYTES_MAX  (20 * 1024)
-#define MANUAL_STRIP_BYTES_WIDE (35 * 1024)     /**< With the 1024 pixels that the scan of a box can have */
+/** Of one strip. See block_image.h. In an older manual the pixels are RGBA16. make_manuals.py makes nothing wider than a TV shows. */
+#define MANUAL_WIDTH_MAX        (576)
+#define MANUAL_STRIP_BYTES_MAX  BLOCK_IMAGE_STRIP_BYTES(MANUAL_WIDTH_MAX)
+#define MANUAL_STRIP_BYTES_WIDE BLOCK_IMAGE_STRIP_BYTES(1024)     /**< The scan of a box can have this width */
 
 /** @brief Open a file, or the folder of an older manual. Close the last one before. Returns false if it can't be read or is damaged. */
 bool manual_file_open (const char *path);

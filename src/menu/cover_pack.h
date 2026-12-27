@@ -58,6 +58,9 @@ static inline uint16_t cover_pack_mix (uint16_t a, uint16_t b, uint16_t c, uint1
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);
 
+/** @brief Free the index. It is read again for the next cover. */
+void cover_pack_free_index (void);
+
 /** @brief Close the file and free the index. */
 void cover_pack_close (void);
 

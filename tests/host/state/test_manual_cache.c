@@ -16,6 +16,8 @@ static bool is_card_there = true, has_expansion = true;
 static int opened, started, missing_sheet;
 static size_t largest_piece = 1 << 20;     // Of the free memory
 static int large_left = 100;               // Pieces of more than 32 KB
+static bool has_idle_time;                 // Between two frames
+static int frame_count;
 
 #define LOOK_H__
 static bool look_make_room (void) { return false; }
@@ -90,9 +92,15 @@ static manual_cache_state_t frames (int sheet, int count, bool *complete) {
             }
         }
         state = manual_cache_poll();
+        frame_count++;
         if (state != MANUAL_CACHE_OK) {
             break;
         }
+        int before = started;
+        for (int pass = 0; has_idle_time && pass < 5; pass++) {
+            manual_cache_continue();
+        }
+        CHECK(started == before);
     }
     return state;
 }
@@ -142,6 +150,20 @@ int main (void) {
         manual_cache_clear();
         manual_file_close();
     }
+
+    // The time between two frames makes it faster, but starts nothing.
+    open_old();
+    manual_cache_clear();
+    manual_cache_continue();
+    frame_count = 0;
+    CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
+    int slow = frame_count;
+    manual_cache_clear();
+    has_idle_time = true;
+    frame_count = 0;
+    CHECK(frames(0, FRAMES, &complete) == MANUAL_CACHE_OK && complete);
+    CHECK(frame_count <= slow / 2 + 2);
+    has_idle_time = false;
 
     // The free memory is in small pieces. The next manual gets large bands again.
     open_old();

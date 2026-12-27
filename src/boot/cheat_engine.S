@@ -33,7 +33,7 @@
 #define ENGINE_LAST             (ADJUST + 12)
 #define SPARE_SIZE              (ADJUST + 16)
 #define SPARE_SUM               (ADJUST + 20)
-#define SAVED                   0x274
+#define SAVED                   0x168       // the end of cheat_early, which is not used any more by then
 #define STUB_CODE               (CHEAT_STUB + 24)
 #define EARLY_JUMP              0x15C
 #define KEPT                    0xFFFFFFFF
@@ -253,9 +253,9 @@ stub_run:
 
     # Get the cheats back from the spare copy. If it is gone too, leave the exceptions to the game.
 stub_restore:
-    sw $t0, SAVED($k0)
-    sw $t1, (SAVED + 4)($k0)
-    sw $t2, (SAVED + 8)($k0)
+    sd $t0, SAVED($k0)          # games keep 64-bit values in registers
+    sd $t1, (SAVED + 8)($k0)
+    sd $t2, (SAVED + 16)($k0)
     lw $t0, SPARE_SIZE($k0)
     lw $t2, SPARE_SUM($k0)
     b restore_word
@@ -283,19 +283,16 @@ stub_watch:
     jr $k1                      # uncached, the old instruction may be in the cache
     nop
 
-.org cheat_stub + (SAVED - ADJUST)
-    .word 0, 0, 0
-
     # Diddy Kong Racing, NBA Courtside, Cruis'n World
     ipl3_word 0x80000284, cheat_stub, CHEAT_STUB
     ipl3_word 0x8000028C, cheat_stub, CHEAT_STUB
 
 restore_done:
     move $k1, $t2
-    lw $t0, SAVED($k0)
-    lw $t1, (SAVED + 4)($k0)
+    ld $t0, SAVED($k0)
+    ld $t1, (SAVED + 8)($k0)
     beqz $k1, stub_run
-    lw $t2, (SAVED + 8)($k0)
+    ld $t2, (SAVED + 16)($k0)
     mtc0 $zero, C0_WATCH_LO     # before the store to the vector, see cheat_early
     li $k1, JUMP(CHEAT_MOVED_VECTOR)
     b leave_to_game

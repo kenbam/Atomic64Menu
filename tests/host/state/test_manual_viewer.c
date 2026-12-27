@@ -39,6 +39,7 @@ enum { TILE0, TILE4 = 4 };
 #define rdpq_set_mode_fill(color)      ((void)0)
 #define rdpq_fill_rectangle(...)        ((void)0)
 #define rdpq_set_mode_standard()        (copy_mode = false)
+#define rdpq_sync_pipe()                ((void)0)
 #define canvas_set_copy_mode(part, see_through) (copy_mode = true)
 #define canvas_begin(display)           ((void)0)
 #define canvas_show()                   ((void)0)
@@ -101,6 +102,7 @@ int manual_cache_band_height (const manual_picture_t *picture) { return BLOCK_IM
 void manual_cache_begin (void) {}
 bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) { return is_loaded && (sheet != 1 || bands_loaded == 100); }
 manual_cache_state_t manual_cache_poll (void) { return MANUAL_CACHE_OK; }
+void manual_cache_continue (void) {}
 void manual_cache_retry (void) {}
 void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded && (sheet != 1 || band < bands_loaded) ? pixels : NULL; }
 int manual_pages_get (const char *manual, int fallback) { return fallback; }

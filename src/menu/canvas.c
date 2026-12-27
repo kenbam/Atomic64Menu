@@ -230,11 +230,11 @@ static void send (void) {
     for (int i = 0; i < sending_count; i++) {
         if (sendings[i].raw) {
             const area_t *part = &sendings[i].part;
+            rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             // Copies begin at the part already, see canvas_set_copy_mode()
             rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
         if (sendings[i].raw && sendings[i].block != copy_mode) {
-            rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             rdpq_set_mode_standard();       // See render()
         }
         rspq_block_run(sendings[i].block);
@@ -522,6 +522,7 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
         .width = part->x1 - part->x0,
         .height = part->y1 - part->y0,
     });
+    rdpq_sync_pipe();       // See canvas_set_copy_mode()
 }
 
 /** Copy a part of an image as large as the screen. */
@@ -543,6 +544,11 @@ static void copy_part (const surface_t *image, const area_t *part) {
     }
     check_recording();
     copy_image(image, 0, 0, part);
+}
+
+void canvas_leave_block (void) {
+    data_cache_hit_writeback(nothing, sizeof(nothing));
+    rdpq_exec(nothing, sizeof(nothing));
 }
 
 /** Without a known content everything is damaged. */
@@ -920,7 +926,7 @@ void canvas_show (void) {
         }
         send();
         drawing = NULL;
-        rdpq_exec(nothing, sizeof(nothing));
+        canvas_leave_block();
         reset_scissor();
         remote_end_step("draw");
 #ifdef CANVAS_CHECK

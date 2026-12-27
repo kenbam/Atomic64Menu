@@ -24,6 +24,8 @@ PAGES = [
      ('D2, equal', F, F), ('D2, not equal', 0x99111111, F)],
     [('D3, equal', F, F), ('D3, not equal', 0x34561111, F), ('written before the start', lambda v: v >> 16 == 0x4321 and v & 0xFF == 0x65, None),
      ('the same later, must not come back', F, F), ('memory size', 0x400000, None), ('unexpected exceptions', 0, 0)],
+    # The game overwrites the cheats while it runs
+    [('registers that changed', 0, 0), ('HI or LO changed', 0, 0), ('the cheats are back', 0x43484541, 0)],
 ]
 
 

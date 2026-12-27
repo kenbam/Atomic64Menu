@@ -59,14 +59,14 @@ int pak_image_banks (const uint8_t *data);
  */
 bool pak_image_list (const uint8_t *data, pak_contents_t *contents);
 
-/** @brief Make an empty pak. The serial number tells paks apart. */
-void pak_image_format (uint8_t *data, int banks, const uint8_t serial[24]);
+/** @brief Make the header of an empty pak, PAK_HEADER_PAGES(banks) pages. The serial number tells paks apart. */
+void pak_image_format (uint8_t *header, int banks, const uint8_t serial[24]);
 
 /** @brief Get the serial number of a pak, or NULL if it is broken. */
 const uint8_t *pak_image_serial (const uint8_t *data);
 
-/** @brief Delete a save. */
-bool pak_image_delete_note (uint8_t *data, int index);
+/** @brief Delete a save. Only the header changes. */
+bool pak_image_delete_note (uint8_t *header, int index);
 
 /**
  * @brief Copy a save out of a pak.
@@ -79,14 +79,15 @@ bool pak_image_delete_note (uint8_t *data, int index);
 uint8_t *pak_image_extract_note (const uint8_t *data, int index, size_t *size);
 
 /**
- * @brief Put a save on a pak. It replaces the same save of the same game.
+ * @brief Make room for a save. It replaces the same save of the same game.
  *
- * @param data The whole pak. Unchanged if this fails.
+ * @param header Header of the pak. Unchanged if this fails.
  * @param note Header and pages, as pak_image_extract_note() returns them.
  * @param size Size of note.
- * @return bool false if there is no room.
+ * @param pages Set to the pages of the pak where the save goes, PAK_BANK_PAGES for each bank is enough.
+ * @return int Number of pages, or 0 if there is no room.
  */
-bool pak_image_add_note (uint8_t *data, const uint8_t *note, size_t size);
+int pak_image_add_note (uint8_t *header, const uint8_t *note, size_t size, uint16_t *pages);
 
 /** @brief Check the header of a save that was read from a file. */
 bool pak_note_header_is_valid (const uint8_t *header);
