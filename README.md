@@ -32,7 +32,7 @@ Folders are lists with clean names, or a grid of covers with `Z`. [More about li
 
 ## The cartridge counts your playtime
 
-Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64) for the SummerCart64. No other menu we looked at does this.
+Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer) for the SummerCart64. No other menu we looked at does this.
 
 The cartridge counts the seconds of a game, and every 15 seconds it stores the count in memory that doesn't need the console's power. The next time you turn the N64 on, the menu asks for the count and adds it to the right game. At most the last 15 seconds are missing.
 

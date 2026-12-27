@@ -59,7 +59,7 @@ None of this is in the menu.
 | Project | Version | License | For |
 | --- | --- | --- | --- |
 | [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) by Mateusz Faderewski | 2.20.2 | GPL-3.0 | The flashcart itself, and `sc64deployer` to try a build |
-| [Firmware that counts playtime](https://github.com/kenbam/SummerCart64), from this project | `v2.20.3-playtime-timer.1`, commit `8566a2b` | GPL-3.0 | Optional, for exact playtime |
+| [Firmware that counts playtime](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer), from this project | `v2.20.3-playtime-timer.1`, commit `8566a2b` | GPL-3.0 | Optional, for exact playtime |
 | [gopher64](https://github.com/gopher64/gopher64) by loganmc10, with [parallel-rdp](https://github.com/Themaister/parallel-rdp) (MIT) | v1.2.4, `d6c41d5bef0940e305eab866632537957a4ecdec` | GPL-3.0 | Tests in the emulator. `tools/emulator/gopher64.patch` and `testrig.rs` add what the tests need. |
 | [Python](https://www.python.org) | 3.8 or newer | PSF | All tools |
 | [NumPy](https://numpy.org) | any | BSD 3-Clause | Drawing the looks and their sounds |
