@@ -1,7 +1,8 @@
 {
  "neon64v2": {
-  "url": "https://github.com/hcs64/neon64v2", "commit": "a0d110fe473f8d2a18741658a2b9fddc03259fa9", "date": "2025-01-05",
-  "file": "neon64bu.rom", "title": "neon64", "author": "Adam Gashlin (hcs)", "license": "ISC", "text": "LICENSE.txt", "systems": "NES"
+  "url": "https://github.com/kenbam/neon64v2", "commit": "7baaf8f0f90f4d60b5265e06a155f1eef27d23ba", "date": "2026-12-27",
+  "file": "neon64bu.rom", "title": "neon64", "author": "Adam Gashlin (hcs), with the later work of kenbam", "license": "ISC", "text": "LICENSE.txt", "systems": "NES",
+  "more texts": {"emu2413 by Mitsutaka Okazaki, for the table of instruments in the FM sound of neon64": "docs/licenses/emu2413.txt"}
  },
  "sodium64": {
   "url": "https://github.com/ironangelo/sodium64", "commit": "ed21d60a80291a3e1da4269152fcf931d2f442a9", "date": "2026-12-26",
