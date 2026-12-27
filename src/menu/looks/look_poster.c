@@ -479,8 +479,10 @@ static void game_name (const look_game_t *game) {
     float height = 0;
     if (block) {
         height = block->height * scale;
-        // Smooth letters of this size take the RDP most of a frame, so they come after the landing, one line at a time.
-        int rough_from = scale > 1.0f ? 0 : (screen_for - 0.11f) / 0.06f;
+        // Smooth letters of this size take the RDP most of a frame, so they come once nothing moves behind them, one line at a time.
+        static float still_for = 0.0f;
+        still_for = scale > 1.0f || fabsf(edge.value - EDGE_GAME) >= 1.0f ? 0.0f : still_for + look_dt;
+        int rough_from = still_for / 0.06f;
         // White letters have a black edge, and black ones are on a strip of the ground. Both can be read on any art.
         for (int i = 0; bright && i < block->count; i++) {
             float y = bottom - height + (block->lines[i].y * scale), size = block->lines[i].size * scale;
