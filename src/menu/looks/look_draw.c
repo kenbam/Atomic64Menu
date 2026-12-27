@@ -348,6 +348,12 @@ void look_glass (area_t a, color_t color) {
     canvas_blend(a.x0, a.y0, a.x1, a.y1, color);
 }
 
+void look_shadow (area_t a, area_t over, int alpha) {
+    const color_t color = RGBA32(0, 0, 0, alpha);
+    look_glass((area_t) { over.x1, a.y0, a.x1, a.y1 }, color);
+    look_glass((area_t) { a.x0, over.y1, over.x1, a.y1 }, color);
+}
+
 typedef struct {
     float corners[8];
     color_t colors[4];

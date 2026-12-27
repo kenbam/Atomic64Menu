@@ -205,8 +205,9 @@ static component_rect_t draw_photo (const box_t *place, const surface_t *image) 
     surface_t photo = crop_photo(image);
     float width = fminf(place->w, 200.0f * photo.width / photo.height);
     float height = width * photo.height / photo.width, x = place->x - (width / 2), y = place->y - height - border;
-    look_glass(look_area(x - border + 4, y - border + 4, width + (2 * border), height + (2 * border)), RGBA32(0, 0, 0, 110));
-    look_rect(look_area(x - border, y - border, width + (2 * border), height + (2 * border)), RGBA32(236, 234, 228, 255));
+    const area_t paper = look_area(x - border, y - border, width + (2 * border), height + (2 * border));
+    look_shadow((area_t) { paper.x0 + 4, paper.y0 + 4, paper.x1 + 4, paper.y1 + 4 }, paper, 110);
+    look_rect(paper, RGBA32(236, 234, 228, 255));
     look_box(&photo, RGBA32(236, 234, 228, 255), place->x, y + (height / 2), width, 0.0f, 0.0f, 0.0f);
     return (component_rect_t) { x, y, width, height };
 }

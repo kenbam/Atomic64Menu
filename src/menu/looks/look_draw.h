@@ -78,6 +78,9 @@ area_t look_area (float x, float y, float w, float h);
 void look_rect (area_t area, color_t color);
 void look_glass (area_t area, color_t color);
 
+/** @brief A shadow of `alpha` in the area `a`, which goes further right and down than what is drawn over it. Only what shows is drawn. */
+void look_shadow (area_t a, area_t over, int alpha);
+
 /** @brief Four corners as x and y, clockwise, each with its color. */
 void look_quad (const float corners[8], const color_t colors[4]);
 
