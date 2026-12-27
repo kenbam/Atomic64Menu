@@ -10,9 +10,10 @@ import struct
 import sys
 
 PROOF = {'rdp': b'RDP_CHECK is on', 'canvas': b'CANVAS frame'}
-FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong')
 # libdragon writes its crash screens to the log too. Every one of the CPU has a backtrace.
 CRASH = re.compile(rb'ASSERTION FAILED|RSP CRASH \||RDP CRASHED|Backtrace:')
+# Drawing directly is slow, and only 4 MB should need it.
+FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|CANVAS draws directly with 8 MB')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
 
 

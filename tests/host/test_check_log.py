@@ -47,6 +47,10 @@ for crash in ('ASSERTION FAILED: ycur < 2048\n', 'RSP CRASH | rspq | rspq_wait (
             code, text = run(*logs, check)
             assert code == 5 and text.startswith('The menu crashed: ' + crash[:10]), logs
 
+direct = 'CANVAS draws directly with {} MB, time 1: no memory for a block, 2 blocks, 700 KB free\n'
+assert run(direct.format(8) + clean)[0] == 4
+assert run(direct.format(4) + clean)[0] == 0
+
 for check in (rdp, []):
     assert run('', check=check)[0] == 3
     assert run(clean, '', check)[0] == 3
