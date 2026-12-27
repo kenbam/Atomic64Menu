@@ -27,6 +27,8 @@ with the code, with file and line, and the input or timing that triggers them.
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
   `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds all three, see the skill `emulator-test`.
+- **Commands behind a SYNC_FULL.** They hang the RDP if it isn't done. On a console BUSY goes off too early, only PIPE_BUSY tells, both measured.
+  A test program hung a console that way, with the same status as a crash of the menu. `rdp_test.sh` has to pass after a change to drawing or to libdragon.
 - **Memory that the RDP still reads.** The emulator reads it too early to show a fault. Ask for a run with the settings of `rdp_vars.sh`, see the skill
   `emulator-test`: it finds memory that was changed or freed before the end of the frame.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
