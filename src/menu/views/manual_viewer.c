@@ -567,6 +567,20 @@ static void draw_page (void) {
     }
 }
 
+/** The page number alone, for a moment after turning. In a look also next to the controls. */
+static void draw_number (const char *side) {
+    char text[32];
+    if (at_end) {
+        snprintf(text, sizeof(text), "The last page");
+    } else {
+        snprintf(text, sizeof(text), "%d of %d%s%s", place.sheet + 1, manual_file_count(), side ? ", " : "", side ? side : "");
+    }
+    int width = (strlen(text) * 9) + 16;
+    int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
+    canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
+    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x, y + 17, width - 8, text, NULL);
+}
+
 static void draw_hints (void) {
     static const char *const sides[] = { "left", "right" };
     bool two = place.zoom != ZOOM_SHEET && get_page_count(place.sheet) == 2;
@@ -574,7 +588,7 @@ static void draw_hints (void) {
     const char *back = place.zoom == ZOOM_SHEET ? "Close" : "Whole page";
     if (look_is_active()) {
         look_draw_no_background();
-        look_draw_position(place.sheet, manual_file_count());
+        draw_number(two ? sides[place.page] : NULL);
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "B: %s", back);
     } else {
         ui_components_actions_bar_text_draw(
@@ -590,20 +604,6 @@ static void draw_hints (void) {
         [ZOOM_LARGE] = "A: Read on | C ◀ ▶: Turn\nStick: Move | L: Smaller",
     };
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", actions[place.zoom]);
-}
-
-/** Just the page number, for a moment after turning. */
-static void draw_number (void) {
-    char text[32];
-    if (at_end) {
-        snprintf(text, sizeof(text), "The last page");
-    } else {
-        snprintf(text, sizeof(text), "%d of %d", place.sheet + 1, manual_file_count());
-    }
-    int width = (strlen(text) * 9) + 16;
-    int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
-    canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, x, y + 17, width, text, NULL);
 }
 
 static void draw (menu_t *menu, surface_t *display) {
@@ -622,7 +622,7 @@ static void draw (menu_t *menu, surface_t *display) {
     if (get_ticks_ms() < hints_until_ms) {
         draw_hints();
     } else if (get_ticks_ms() < number_until_ms) {
-        draw_number();
+        draw_number(NULL);
     }
     canvas_show();
 }
