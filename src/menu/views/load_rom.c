@@ -41,9 +41,11 @@
 #include "../facts.h"
 #include "../game_name.h"
 #include "../game_viewer.h"
+#include "../launch_record.h"
 #include "../launch_scene.h"
 #include "../native_image.h"
 #include "flashcart/rom_preload.h"
+#include "flashcart/sector_cache.h"
 
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
 #define LINE_HEIGHT         (18)
@@ -1950,9 +1952,15 @@ static void load (menu_t *menu) {
         return;
     }
 
-    playtime_start_session(&menu->playtime, path_get(menu->load.rom_path), menu->current_time);
-
-    bookkeeping_history_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    if (!launch_record(menu, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM)) {
+        free(cheats);
+        launch_scene_end(false);
+        sector_cache_on_access(NULL);
+        flashcart_set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU);       // Without the save, a reset must not start the game
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+        load_failure_show_question(LAUNCH_RECORD_PROBLEM, "A: Start anyway");
+        return;
+    }
     cart_load_draw_end();
 
     menu->next_mode = MENU_MODE_BOOT;
