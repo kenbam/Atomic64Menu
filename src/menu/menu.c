@@ -19,6 +19,7 @@
 #include "flashcart/rom_preload.h"
 #include "flashcart/sector_cache.h"
 #include "fonts.h"
+#include "game_viewer.h"
 #include "hdmi.h"
 #include "game_texts.h"
 #include "library_index.h"
@@ -592,6 +593,7 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             // Last, while the CPU has nothing to do. The game comes first.
             view_manual_viewer_poll(menu);
+            game_viewer_poll();
             if (!rom_preload_poll() && !menu->safe_start) {
                 cover_pack_poll();
             }

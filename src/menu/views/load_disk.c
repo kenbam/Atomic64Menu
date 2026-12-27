@@ -415,7 +415,7 @@ static void process (menu_t *menu) {
         request_start();
     } else if (menu->actions.look && game_model_is_enabled(menu) && step > STEP_METADATA) {
         sound_play_effect(SFX_PICKUP);
-        game_viewer_open(create_model(menu, true), get_art_area());
+        game_viewer_open(menu, create_model(menu, true), get_art_area());
     } else if (menu->actions.lz_context && has_other_game) {
         const char *next = disk_library_next_game(&disk, path_get(game));
         if (next) {

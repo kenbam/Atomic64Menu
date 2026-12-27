@@ -22,6 +22,25 @@ typedef enum {
 
 typedef struct game_model game_model_t;
 
+/** A side to look at closely, upright. */
+typedef struct {
+    vec3_t right, down, normal;     // Directions in the box, with a length of 1
+    float width, height;            // As it lies then
+    float distance;                 // From the middle of the box
+    const surface_t *image;         // NULL if it can only be drawn in 3D
+    int bar;                        // Lines to leave out above and below in it
+} game_model_side_t;
+
+/** The order when turning to the right. A wide box has its name on the top, a high one on the left and the right. */
+typedef enum {
+    GAME_MODEL_FRONT,
+    GAME_MODEL_RIGHT,
+    GAME_MODEL_BACK,
+    GAME_MODEL_LEFT,
+    GAME_MODEL_TOP,
+    GAME_MODEL_SIDES,
+} game_model_place_t;
+
 /** @brief 3D needs the Expansion Pak, and can be turned off in the settings. */
 bool game_model_is_enabled (const menu_t *menu);
 
@@ -40,6 +59,16 @@ void game_model_load_images (game_model_t *model);
 void game_model_prepare (game_model_t *model);
 
 void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t *pose);
+
+/** @brief From 0 to 1, how much light comes from the front, to read it. */
+void game_model_set_reading_light (float amount);
+
+/** @brief Get a side. Returns false if there is nothing to see on it. A cartridge and a disk only have a front. */
+bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_model_place_t place, game_model_side_t *side);
+
+/** @brief The folder in menu/metadata with the pictures of the box, for box_scans_open(). Returns NULL if they are not in the pack.
+ *         `has_front` is false if the ROM has another front than the box in the pack. */
+const char *game_model_get_scans (const game_model_t *model, bool *has_front);
 
 /** @brief What is in the box: a cartridge or a disk. */
 game_model_kind_t game_model_get_content (const game_model_t *model);

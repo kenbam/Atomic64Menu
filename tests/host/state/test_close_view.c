@@ -1,0 +1,198 @@
+#include <math.h>
+
+#include "host.h"
+#include "libdragon.h"
+#include "menu/manual_file.h"
+
+/* The view is built with a model that has a front, a back and a top, and a screen that has only what it uses. */
+#define GAME_MODEL_H__
+#define LOOK_H__
+#define DISPLAY_WIDTH   (640)
+#define DISPLAY_HEIGHT  (480)
+
+typedef struct { float x, y, z; } vec3_t;
+typedef struct { float rotation[3][3]; vec3_t position; float scale; } pose_t;
+typedef struct { int width, height; } picture_t;
+typedef struct { const char *storage_prefix; } menu_t;
+typedef struct { int number; } game_model_t;
+typedef struct { vec3_t right, down, normal; float width, height, distance; const picture_t *image; int bar; } game_model_side_t;
+typedef enum { GAME_MODEL_BOX, GAME_MODEL_CARTRIDGE } game_model_kind_t;
+typedef enum { GAME_MODEL_FRONT, GAME_MODEL_RIGHT, GAME_MODEL_BACK, GAME_MODEL_LEFT, GAME_MODEL_TOP, GAME_MODEL_SIDES } game_model_place_t;
+typedef struct { int s0, t0, width, height; float scale_x, scale_y; } blit_t;
+enum { TILE0, TILE4 = 4 };
+#define rdpq_blitparms_t                blit_t
+#define rdpq_tileparms_t                struct { int palette; }
+#define PhysicalAddr(pixels)            (pixels)
+#define rdpq_mode_tlut(...)             ((void)0)
+#define rdpq_mode_filter(...)           ((void)0)
+#define rdpq_set_mode_standard()        ((void)0)
+#define rdpq_set_tile(tile, format, address, pitch, ...) ((void)(address))
+#define rdpq_set_tile_size(...)         ((void)0)
+#define rdpq_load_tile(...)             ((void)0)
+#define rdpq_tex_upload_tlut(colors, ...) ((void)(colors))
+#define rdpq_set_texture_image_raw(...) ((void)0)
+#define rdpq_texture_rectangle_scaled(tile, x0, y0, x1, y1, ...) (scan_parts++, scan_right = fmaxf(scan_right, x1))
+#define look_made_room()                ((void)0)
+
+static int scan_parts;
+static float scan_right;
+static blit_t small;
+static int smalls;
+static void rdpq_tex_blit (const picture_t *image, float x, float y, const blit_t *p) {
+    CHECK(x > -p->scale_x && y > -p->scale_y && p->s0 >= 0 && p->s0 + p->width <= image->width && p->t0 >= 0 && p->t0 + p->height <= image->height);
+    small = *p;
+    smalls++;
+}
+
+static float scene3d_get_scale (float pixels) { return pixels / 240.0f; }
+static void scene3d_face (pose_t *pose, vec3_t right, vec3_t down, vec3_t normal) {
+    pose->rotation[2][0] = normal.x;
+    pose->rotation[2][1] = normal.y;
+    pose->rotation[2][2] = normal.z;
+}
+static pose_t scene3d_mix (const pose_t *from, const pose_t *to, float t) { return t < 0.5f ? *from : *to; }
+
+static const picture_t image = { 320, 220 };
+static bool has_front_scan = true;
+static bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_model_place_t place, game_model_side_t *side) {
+    static const vec3_t normals[] = { [GAME_MODEL_FRONT] = { 0, 0, 1 }, [GAME_MODEL_BACK] = { 0, 0, -1 }, [GAME_MODEL_TOP] = { 0, 1, 0 } };
+    if (place == GAME_MODEL_LEFT || place == GAME_MODEL_RIGHT || (kind != GAME_MODEL_BOX && place != GAME_MODEL_FRONT)) {
+        return false;
+    }
+    *side = (game_model_side_t) { .normal = normals[place], .width = 1.5f, .height = place == GAME_MODEL_TOP ? 0.2f : 1.1f,
+        .image = kind == GAME_MODEL_BOX ? &image : NULL };
+    return true;
+}
+static const char *game_model_get_scans (const game_model_t *model, bool *has_front) { *has_front = has_front_scan; return "folder"; }
+
+static bool in_pack = true, is_loaded = true, is_open;
+static int page_width = 672;
+static manual_picture_t whole = { .width = 576, .height = 422 }, page;
+static uint8_t pixels[64 * 1024];
+bool box_scans_open (const char *prefix, const char *directory) { CHECK(!is_open); return is_open = in_pack; }
+int manual_file_count (void) { return 2; }
+void manual_file_close (void) { CHECK(is_open); is_open = false; }
+const manual_picture_t *manual_file_get (int sheet, manual_part_t part) {
+    CHECK(is_open);
+    page = (manual_picture_t) { .width = page_width, .height = page_width * 1.1f / 1.5f };
+    return part == MANUAL_SHEET ? &whole : &page;
+}
+void manual_cache_clear (void) {}
+int manual_cache_band_height (const manual_picture_t *picture) { return BLOCK_IMAGE_SIZE; }
+void manual_cache_begin (void) {}
+
+#include "menu/manual_cache.h"
+bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) {
+    CHECK(first >= 0 && first <= last && last < manual_file_get(sheet, part)->height);
+    return is_loaded;
+}
+manual_cache_state_t manual_cache_poll (void) { return MANUAL_CACHE_OK; }
+void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded ? pixels : NULL; }
+
+#include "menu/block_image.c"
+#include "menu/close_view.c"
+
+static menu_t the_menu = { "" };
+static game_model_t the_model;
+static const pose_t to_front = { .rotation = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0.2f, 0.9f } }, .scale = 1.0f };
+
+static void wait (int frames) {
+    for (int i = 0; i < frames; i++) {
+        CHECK(!close_view_update(0.017f, 0, 0));
+        smalls = scan_parts = 0;
+        scan_right = 0.0f;
+        close_view_draw();
+        close_view_poll();
+    }
+}
+
+static void start (void) {
+    close_view_open(&the_menu, &the_model);
+    CHECK(!close_view_is_wanted() && !close_view_move(-1, GAME_MODEL_BOX, &to_front));
+    CHECK(close_view_move(1, GAME_MODEL_BOX, &to_front) && place == GAME_MODEL_FRONT);
+    wait(60);
+}
+
+int main (void) {
+    // The whole side, then as close as the scan allows
+    start();
+    CHECK(width == 576.0f && close_view_get_amount() == 1.0f && scan_parts > 0 && smalls == 0 && scan_right <= 608.0f);
+    CHECK(close_view_has_closer() && close_view_move(1, GAME_MODEL_BOX, &to_front));
+    wait(60);
+    CHECK(width == 1008.0f && !close_view_has_closer() && !close_view_move(1, GAME_MODEL_BOX, &to_front) && close_view_can_move());
+
+    // Reading on goes down, to the right, and to the back, where it starts again
+    int parts = 0;
+    for (; place == GAME_MODEL_FRONT; parts++) {
+        CHECK(parts < 10 && close_view_read_on());
+        wait(120);
+    }
+    CHECK(parts == 4 && place == GAME_MODEL_BACK && width == 1008.0f);
+    CHECK(center_x * width == 288.0f && fabsf((center_y * get_height()) - 216.0f) < 0.1f);
+
+    // It stops where the edge is still on a TV
+    for (int i = 0; i < 200; i++) {
+        close_view_update(0.017f, 1.0f, -1.0f);
+        close_view_draw();
+    }
+    CHECK(fabsf(((1.0f - center_x) * width) - 288.0f) < 0.1f);
+
+    // The top has no scan, so it has one step
+    CHECK(close_view_turn(1) && !close_view_turn(1));
+    wait(120);
+    CHECK(place == GAME_MODEL_TOP && width == 576.0f && !close_view_can_move() && !close_view_has_closer() && smalls == 1 && scan_parts == 0);
+    // The step is the same again on the next side with a scan
+    CHECK(close_view_turn(1));
+    wait(120);
+    CHECK(place == GAME_MODEL_FRONT && width == 1008.0f);
+    CHECK(close_view_turn(-1));
+    wait(120);
+    CHECK(place == GAME_MODEL_TOP);
+
+    // On the whole side the stick turns, once for each push
+    int turns = 0;
+    for (int i = 0; i < 20; i++) {
+        turns += close_view_update(0.017f, 1.0f, 0);
+    }
+    CHECK(turns == 1);
+
+    close_view_leave();
+    wait(60);
+    CHECK(close_view_get_amount() == 0.0f && !close_view_draw() && is_open);
+    close_view_close();
+    CHECK(!is_open);
+
+    // Until the scan is there, the small image is. A large scan has a step between.
+    is_loaded = false;
+    page_width = 1024;
+    start();
+    CHECK(smalls == 1 && scan_parts == 0);
+    CHECK(close_view_move(1, GAME_MODEL_BOX, &to_front));
+    wait(60);
+    CHECK(width == 1024.0f && smalls == 1 && close_view_move(1, GAME_MODEL_BOX, &to_front));
+    wait(60);
+    CHECK(width == 1536.0f && small.width < 160);
+    CHECK(close_view_move(-1, GAME_MODEL_BOX, &to_front));
+    close_view_leave();     // From far in, all the way out
+    wait(100);
+    CHECK(close_view_get_amount() == 0.0f);
+    close_view_close();
+
+    // Without the pack, or for a ROM with another front, only the whole side
+    has_front_scan = false;
+    start();
+    CHECK(!close_view_has_closer() && smalls == 1);
+    close_view_close();
+    in_pack = false;
+    start();
+    CHECK(!close_view_has_closer() && close_view_has_sides());
+    close_view_close();
+
+    // A cartridge is drawn in 3D and has no other side
+    close_view_open(&the_menu, &the_model);
+    CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front));
+    wait(60);
+    CHECK(!close_view_draw() && !close_view_has_sides() && !close_view_turn(1) && !close_view_read_on());
+    close_view_close();
+    return 0;
+}

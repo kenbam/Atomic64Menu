@@ -13,7 +13,7 @@
 #include "utils/utils.h"
 
 #define SEAM_X          (33.6f)     // Between the middle and the sides
-#define FRONT_Z         (9.6f)
+#define FRONT_Z         (CARTRIDGE_DEPTH / 2)
 #define LIFT            (0.12f)     // Of details above the surface
 #define COLUMNS         (19)
 #define ROWS            (5)

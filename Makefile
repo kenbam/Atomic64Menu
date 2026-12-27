@@ -83,6 +83,7 @@ SRCS = \
 	menu/block_image.c \
 	menu/box_pack.c \
 	menu/box_scans.c \
+	menu/close_view.c \
 	menu/canvas.c \
 	menu/strips.c \
 	menu/damage.c \

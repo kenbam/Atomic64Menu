@@ -122,6 +122,66 @@ pose_t scene3d_pose (float yaw, float pitch, float roll, vec3_t position, float 
     return pose;
 }
 
+void scene3d_face (pose_t *pose, vec3_t right, vec3_t down, vec3_t normal) {
+    *pose = (pose_t) {
+        .rotation = { { right.x, right.y, right.z }, { -down.x, -down.y, -down.z }, { normal.x, normal.y, normal.z } },
+        .position = pose->position, .scale = pose->scale,
+    };
+}
+
+/** What a rotation by this angle leaves as it is, with a length of 1. */
+static vec3_t find_axis (const float m[3][3], float angle) {
+    vec3_t axis = { m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1] };
+    if (angle > 2.0f) {
+        // At half a turn, these differences are 0. The longest column of the rest is safe.
+        vec3_t sign = axis;
+        float c = cosf(angle);
+        int i = m[0][0] > m[1][1] ? (m[0][0] > m[2][2] ? 0 : 2) : (m[1][1] > m[2][2] ? 1 : 2);
+        float column[3] = { m[0][i] + m[i][0], m[1][i] + m[i][1], m[2][i] + m[i][2] };
+        column[i] -= 2.0f * c;
+        axis = (vec3_t) { column[0], column[1], column[2] };
+        if (dot(axis, sign) < 0.0f) {
+            axis = (vec3_t) { -axis.x, -axis.y, -axis.z };
+        }
+    }
+    float length = sqrtf(dot(axis, axis));
+    return length > 0.0f ? (vec3_t) { axis.x / length, axis.y / length, axis.z / length } : (vec3_t) { 0, 1, 0 };
+}
+
+pose_t scene3d_mix (const pose_t *from, const pose_t *to, float amount) {
+    float all[3][3], part[3][3];        // The turn from one to the other, and the part of it
+    for (int i = 0; i < 9; i++) {
+        const float *a = to->rotation[i / 3], *b = from->rotation[i % 3];
+        all[i / 3][i % 3] = (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
+    }
+    float angle = acosf(fminf(1.0f, fmaxf(-1.0f, (all[0][0] + all[1][1] + all[2][2] - 1.0f) / 2.0f)));
+    vec3_t n = find_axis(all, angle);
+    float s = sinf(angle * amount), c = cosf(angle * amount);
+    const float axis[3] = { n.x, n.y, n.z };
+    const float cross[3][3] = { { 0, -n.z, n.y }, { n.z, 0, -n.x }, { -n.y, n.x, 0 } };
+    pose_t pose = {
+        .position = {
+            from->position.x + ((to->position.x - from->position.x) * amount),
+            from->position.y + ((to->position.y - from->position.y) * amount),
+            from->position.z + ((to->position.z - from->position.z) * amount),
+        },
+        .scale = from->scale + ((to->scale - from->scale) * amount),
+    };
+    for (int i = 0; i < 9; i++) {
+        int row = i / 3, column = i % 3;
+        part[row][column] = (row == column ? c : 0.0f) + (s * cross[row][column]) + ((1.0f - c) * axis[row] * axis[column]);
+    }
+    for (int i = 0; i < 9; i++) {
+        const float *a = part[i / 3];
+        pose.rotation[i / 3][i % 3] = (a[0] * from->rotation[0][i % 3]) + (a[1] * from->rotation[1][i % 3]) + (a[2] * from->rotation[2][i % 3]);
+    }
+    return pose;
+}
+
+float scene3d_get_scale (float pixels) {
+    return pixels * CAMERA_DISTANCE / FOCAL_LENGTH;
+}
+
 void scene3d_set_camera (float down, float screen_x, float screen_y) {
     camera_sin = sinf(down);
     camera_cos = cosf(down);

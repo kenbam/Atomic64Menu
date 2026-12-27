@@ -58,6 +58,8 @@ struct game_model {
     uint64_t check_code;
     char game_code[4];              // Homebrew may start with a zero
     char *rom_title;
+    char *scans;                    // The folder that the large images are for, or NULL
+    bool has_front_scan;
     float ratio;                    // Width by height of the front, 0 until it is known
     const surface_t *measured[SIDE_COUNT];  // The image that `bars` is for
     int bars[SIDE_COUNT];           // The height of the black bars above and below
@@ -88,6 +90,7 @@ static const file_image_type_t small_images[SIDE_COUNT] = {
     [SIDE_LEFT] = IMAGE_BOXART_LEFT, [SIDE_RIGHT] = IMAGE_BOXART_RIGHT,
 };
 
+static float reading_light = 0.0f;
 static const color_t gray = RGBA32(0x70, 0x72, 0x78, 0xFF);
 static const color_t paper = RGBA32(0xE8, 0xE8, 0xE2, 0xFF);     // Also the outline of STL_INK
 
@@ -124,6 +127,16 @@ static void load_sides (game_model_t *model, bool with_scans) {
     }
 }
 
+/** The images can be given up later, so this comes first. */
+static void find_scans (game_model_t *model) {
+    const component_boxart_t *front = model->sides[SIDE_FRONT], *back = model->sides[SIDE_BACK];
+    if (back && back->is_scan) {
+        model->scans = strdup(back->path);
+        *strrchr(model->scans, '/') = '\0';
+        model->has_front_scan = front && front->is_scan;
+    }
+}
+
 static char *copy_text (const char *text) {
     return text[0] ? strdup(text) : NULL;
 }
@@ -142,6 +155,7 @@ game_model_t *game_model_create (menu_t *menu, bool with_scans) {
     model->front = load_image(model, IMAGE_BOXART_FRONT);
     model->cartridge = load_image(model, IMAGE_GAMEPAK_FRONT);
     load_sides(model, with_scans);
+    find_scans(model);
     model->look.shell = cartridge_model_get_shell(rom->game_code);
 
     const char *file = menu->load.rom_path ? path_last_get(menu->load.rom_path) : "";
@@ -170,6 +184,7 @@ game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, con
         memcpy(model->game_code, disk->id, sizeof(model->game_code));
         model->front = load_image(model, IMAGE_BOXART_FRONT);
         load_sides(model, with_scans);
+        find_scans(model);
         snprintf(model->code, sizeof(model->code), "%.4s-%s", disk->id, regions[disk->region]);
     }
     model->title = copy_text(title);
@@ -198,6 +213,7 @@ void game_model_free (game_model_t *model) {
     for (int i = 0; i < SIDE_COUNT; i++) {
         ui_components_boxart_free(model->sides[i]);
     }
+    free(model->scans);
     free(model->rom_title);
     free(model->title);
     free(model->facts);
@@ -490,30 +506,45 @@ static const surface_t *get_side (const game_model_t *model, side_t side, bool i
     }
 }
 
+/** Half of it, from the center to the corner. */
+static vec3_t get_size (game_model_t *model) {
+    float width, height;
+    game_model_get_box_size(model, &width, &height);
+    return (vec3_t) { width / 2, height / 2, BOX_DEPTH / 2 };
+}
+
+/** Where its image is: top left, top right, bottom left, bottom right. */
+static void get_corners (const game_model_t *model, side_t side, vec3_t size, vec3_t c[4]) {
+    for (int i = 0; i < 3; i++) {
+        vec3_t corner = shapes[side].corners[i];
+        c[i] = (vec3_t) { corner.x * size.x, corner.y * size.y, corner.z * size.z };
+    }
+    c[3] = (vec3_t) { c[1].x + c[2].x - c[0].x, c[1].y + c[2].y - c[0].y, c[1].z + c[2].z - c[0].z };
+    if ((side == SIDE_LEFT || side == SIDE_RIGHT) && !model->sides[side] && get_image(model->sides[get_opposite(side)])) {
+        // The left side starts at the top of the box, and the right one at the bottom. Turned, the image is upright on both.
+        vec3_t first = c[0], second = c[1];
+        c[0] = c[3];
+        c[3] = first;
+        c[1] = c[2];
+        c[2] = second;
+    }
+}
+
+static int get_bar (game_model_t *model, side_t side, const surface_t *image) {
+    if (model->measured[side] != image) {
+        model->measured[side] = image;
+        model->bars[side] = find_bars(image);
+    }
+    return model->bars[side];
+}
+
 static void draw_box (game_model_t *model, const pose_t *pose) {
-    vec3_t size = { 0, 0, BOX_DEPTH / 2 };
-    game_model_get_box_size(model, &size.x, &size.y);
-    size.x /= 2;
-    size.y /= 2;
+    vec3_t size = get_size(model);
     vec3_t corners[SIDE_COUNT][4];
     const surface_t *images[SIDE_COUNT];
     for (int i = 0; i < SIDE_COUNT; i++) {
         images[i] = get_side(model, i, size.x > size.y);
-        for (int j = 0; j < 3; j++) {
-            vec3_t c = shapes[i].corners[j];
-            corners[i][j] = (vec3_t) { c.x * size.x, c.y * size.y, c.z * size.z };
-        }
-        vec3_t *c = corners[i];
-        c[3] = (vec3_t) { c[1].x + c[2].x - c[0].x, c[1].y + c[2].y - c[0].y, c[1].z + c[2].z - c[0].z };
-        side_t other = get_opposite(i);
-        if ((i == SIDE_LEFT || i == SIDE_RIGHT) && !model->sides[i] && get_image(model->sides[other])) {
-            // The left side starts at the top of the box, and the right one at the bottom. Turned, the image is upright on both.
-            vec3_t first = c[0], second = c[1];
-            c[0] = c[3];
-            c[3] = first;
-            c[1] = c[2];
-            c[2] = second;
-        }
+        get_corners(model, i, size, corners[i]);
     }
 
     scene3d_begin_plain();
@@ -527,11 +558,7 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
     scene3d_begin_images();
     for (int i = 0; i < SIDE_COUNT; i++) {
         if (images[i]) {
-            if (model->measured[i] != images[i]) {
-                model->measured[i] = images[i];
-                model->bars[i] = find_bars(images[i]);
-            }
-            int bar = model->bars[i];
+            int bar = get_bar(model, i, images[i]);
             scene3d_image(pose, corners[i], shapes[i].normal, images[i], 0, bar, images[i]->width, images[i]->height - bar);
         }
     }
@@ -540,9 +567,62 @@ static void draw_box (game_model_t *model, const pose_t *pose) {
     }
 }
 
+void game_model_set_reading_light (float amount) {
+    reading_light = amount;
+}
+
+const char *game_model_get_scans (const game_model_t *model, bool *has_front) {
+    *has_front = model->has_front_scan;
+    return model->scans;
+}
+
+/** Straight in front, and nothing to turn to. */
+static game_model_side_t get_front (float width, float height, float depth) {
+    return (game_model_side_t) {
+        .right = { 1, 0, 0 }, .down = { 0, -1, 0 }, .normal = { 0, 0, 1 }, .width = width, .height = height, .distance = depth / 2,
+    };
+}
+
+static float length_of (vec3_t a) {
+    return fabsf(a.x) + fabsf(a.y) + fabsf(a.z);    // Along one axis
+}
+
+bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_model_place_t place, game_model_side_t *found) {
+    static const side_t sides[] = {
+        [GAME_MODEL_FRONT] = SIDE_FRONT, [GAME_MODEL_RIGHT] = SIDE_RIGHT, [GAME_MODEL_BACK] = SIDE_BACK,
+        [GAME_MODEL_LEFT] = SIDE_LEFT, [GAME_MODEL_TOP] = SIDE_TOP,
+    };
+    if (kind != GAME_MODEL_BOX) {
+        *found = kind == GAME_MODEL_DISK ? get_front(DISK_WIDTH * DISK_SCALE, DISK_LENGTH * DISK_SCALE, DISK_THICKNESS * DISK_SCALE)
+            : get_front(CARTRIDGE_WIDTH * CARTRIDGE_SCALE, CARTRIDGE_HEIGHT * CARTRIDGE_SCALE, CARTRIDGE_DEPTH * CARTRIDGE_SCALE);
+        return place == GAME_MODEL_FRONT;
+    }
+    side_t side = sides[place];
+    vec3_t size = get_size(model), c[4];
+    const surface_t *image = get_side(model, side, size.x > size.y);
+    if (side != SIDE_FRONT && (!image || image == &model->spine || (side == SIDE_RIGHT && image == get_image(model->sides[SIDE_LEFT])))) {
+        return false;
+    }
+    get_corners(model, side, size, c);
+    vec3_t right = { c[1].x - c[0].x, c[1].y - c[0].y, c[1].z - c[0].z }, down = { c[2].x - c[0].x, c[2].y - c[0].y, c[2].z - c[0].z };
+    vec3_t normal = shapes[side].normal;
+    float width = length_of(right), height = length_of(down);
+    *found = (game_model_side_t) {
+        .right = { right.x / width, right.y / width, right.z / width }, .down = { down.x / height, down.y / height, down.z / height },
+        .normal = normal, .width = width, .height = height,
+        .distance = fabsf((normal.x * size.x) + (normal.y * size.y) + (normal.z * size.z)),
+        .image = image, .bar = image ? get_bar(model, side, image) : 0,
+    };
+    return true;
+}
+
 void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t *pose) {
     if (kind == GAME_MODEL_BOX) {
-        scene3d_set_material(&scene3d_glossy);
+        material_t light = scene3d_glossy;
+        light.ambient += (1.0f - light.ambient) * reading_light;
+        light.diffuse *= 1.0f - reading_light;
+        light.shine *= 1.0f - reading_light;
+        scene3d_set_material(&light);
         draw_box(model, pose);
     } else if (kind == GAME_MODEL_DISK) {
         pose_t real_size = *pose;
