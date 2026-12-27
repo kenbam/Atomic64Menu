@@ -36,7 +36,7 @@ static void draw (surface_t *d) {
         case KEPT:
             if (apart) {
                 ui_components_messagebox_draw("The game is suspended, but the folder of the player is gone.\n\n"
-                    "Your place is in menu/suspended on the SD card. The file starts with the name of that folder.\n\n"
+                    "Your place is on the SD card, in\n" SUSPENDED_APART ".\n\n"
                     "You can switch the N64 off.\n\nA: Go to the menu");
                 break;
             }

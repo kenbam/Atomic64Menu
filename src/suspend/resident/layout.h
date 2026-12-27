@@ -68,9 +68,8 @@
 #define FAILURE_SUSPENDING      0x4641494C  // And the game did not go on
 #define FAILURE_NOT_SUSPENDED   0x4E4F5045  // The game went on
 #define FAILURE_GOING_ON        0x474F4F4E
-/** @brief The folder for the places of the player who plays, a text with a zero at the end. */
-#define PLACES_CART_ADDRESS     0x13F07010
-#define PLACES_LENGTH           64
+/** @brief state_origin_t in state_format.h. The menu writes it for the game that starts. */
+#define ORIGIN_CART_ADDRESS     0x13F07010
 /** @brief Holds SCRATCH_ADDRESS until it is certain that a state can be loaded. */
 #define SCRATCH_CART_ADDRESS    0x13F08000
 /** @brief Holds the lines of the picture that are under the panel. */

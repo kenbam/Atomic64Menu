@@ -19,6 +19,10 @@
 
 #define PIECE_SIZE              (64 * 1024)
 #define PATH_LENGTH             (512)
+#define ROM_ADDRESS             (0x10000000)
+// All of a small game, and 4 of every 128 KB of one with 32 MB
+#define ROM_PIECE_SIZE          (4 * 1024)
+#define ROM_PIECES              (256)
 
 // Shares of the progress when a state is written. The SD card takes most of the time.
 #define CHECK_SHARE             (0.2f)
@@ -60,7 +64,23 @@ static state_file_err_t check_header (const state_header_t *header, const state_
     if (game && (header->memory_size != game->memory_size)) {
         return STATE_FILE_ERR_OTHER_MEMORY;
     }
+    if (game && game->file.size && (memcmp(&header->origin.rom_file, &game->file, sizeof(game->file)) != 0)) {
+        return STATE_FILE_ERR_OTHER_FILE;
+    }
     return STATE_FILE_OK;
+}
+
+state_rom_file_t state_file_describe_rom (size_t rom_size) {
+    static uint32_t buffer[ROM_PIECE_SIZE / sizeof(uint32_t)] __attribute__((aligned(16)));
+    state_rom_file_t file = { .size = rom_size };
+    uint32_t size = MIN(ROM_PIECE_SIZE, rom_size & ~7), last = rom_size - size;
+    for (int i = 0; i < ROM_PIECES; i++) {
+        // From the first bytes to the last ones. The pieces of a small game overlap.
+        uint32_t offset = ((uint64_t) (last) * i / (ROM_PIECES - 1)) & ~7;
+        pi_dma_read_data(CART_POINTER(ROM_ADDRESS + offset), buffer, size);
+        state_checksum_add(&file.pieces, buffer, size);
+    }
+    return file;
 }
 
 static void read_header_in_cart (state_header_t *header) {
@@ -109,6 +129,21 @@ static state_file_err_t check_file (FIL *file, const state_game_t *game, part_t 
     return state_checksum_is_same(body, header.body) ? STATE_FILE_OK : STATE_FILE_ERR_DAMAGED;
 }
 
+/**
+ * The new file. On exFAT a longer name could cut the entries of the other games in half, so it can't be "<path>.tmp".
+ * Returns false if the path is too long.
+ */
+static bool get_new_path (const char *path, char out[PATH_LENGTH]) {
+    const char *extension = strrchr(path, '.');
+    int length = extension ? extension - path : (int) (strlen(path));
+    return snprintf(out, PATH_LENGTH, "%.*s.tmp", length, path) < PATH_LENGTH;
+}
+
+static file_state_t look_for_file (const char *path) {
+    char new_path[PATH_LENGTH];
+    return get_new_path(path, new_path) ? safe_file_check_from(new_path, path) : FILE_ERROR;
+}
+
 static state_file_err_t open_file (FIL *file, const char *path) {
     file_state_t state = look_for_file(path);
     if (state != FILE_FOUND) {
@@ -129,21 +164,6 @@ static bool write_file (FIL *file, const state_header_t *header, part_t part) {
         }
         offset += size;
         draw_part(&part, offset);
-/**
- * The new file. On exFAT a longer name could cut the entries of the other games in half, so it can't be "<path>.tmp".
- * Returns false if the path is too long.
- */
-static bool get_new_path (const char *path, char out[PATH_LENGTH]) {
-    const char *extension = strrchr(path, '.');
-    int length = extension ? extension - path : (int) (strlen(path));
-    return snprintf(out, PATH_LENGTH, "%.*s.tmp", length, path) < PATH_LENGTH;
-}
-
-static file_state_t look_for_file (const char *path) {
-    char new_path[PATH_LENGTH];
-    return get_new_path(path, new_path) ? safe_file_check_from(new_path, path) : FILE_ERROR;
-}
-
     }
     return true;
 }

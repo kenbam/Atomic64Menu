@@ -24,12 +24,14 @@ place is in the options as `Continue from`.
 - Your place is not a save. Save in the game too.
 - If the game saved after you suspended it, the menu asks before you go back, because the game may replace the newer save.
 - Games larger than 43 MB don't have it, the memory of the SummerCart64 is too small for both.
-- It works with this version of the game and with the Expansion Pak only.
+- The same for a Controller Pak: the menu can't know what is newer on it, so it asks each time when the game can use one. The save
+  history has no copies of a pak.
+- It works with the same ROM file and with the Expansion Pak only.
 - An update of the menu can make a suspended game unusable until the older menu is back. Finish it before you update.
-- Suspending again replaces the older place. The panel says so if you haven't used it.
+- Suspending again replaces the older place. The panel says so if you started from the beginning.
 - The place goes to the player who started the game, even if the list of players is damaged. If the folder of that player is no
-  longer on the card, the menu says so and puts the file in `menu/suspended`, with the name of the folder in front. To use it, put
-  it in a folder `suspended` in the folder of the player, and delete the part of its name up to the space before the game code.
+  longer on the card, the menu says so and puts the place in `menu/places without player`, in a folder with the same name. To use
+  it, move the file to a folder `suspended` in the folder of the player.
 
 ## If the panel says that the SD card was removed
 What you saved since then is only in the memory of the SummerCart64, and putting the card back doesn't change that. It is gone

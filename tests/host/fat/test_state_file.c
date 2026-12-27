@@ -4,7 +4,8 @@
 #include "sim_card.h"
 
 static uint8_t *cart;       // What is at STATE_CART_ADDRESS
-#define CART_POINTER(address)   ((void *) (cart + ((address) - STATE_CART_ADDRESS)))
+static uint8_t rom[3 * 1024 * 1024];
+#define CART_POINTER(address)   ((void *) ((address) < STATE_CART_ADDRESS ? rom + ((address) - 0x10000000) : cart + ((address) - STATE_CART_ADDRESS)))
 #define memalign(alignment, size)   malloc(size)
 #define MIN(a, b)               ((a) < (b) ? (a) : (b))
 
@@ -242,6 +243,90 @@ static void test_foreign_files (void) {
     CHECK(state_file_load(PATH, &game, &header, NULL) == STATE_FILE_ERR_DAMAGED);
 }
 
+static void get_neighbor (int number, char out[64]) {
+    snprintf(out, 64, "sd:/menu/suspended/N%c%cE-00-%08X%08X.%s", 'A' + number, 'Q' - number, 0x1D4136F3u * (number + 1), 0xE97955C6u - number,
+        number % 3 == 1 ? "used" : "state");
+}
+
+/** A power cut must not harm the places in other games. On exFAT that depends on how many there are and on the length of the names. */
+static void test_neighbors (BYTE format, int cluster) {
+    for (int count = 0; count < 9; count++) {
+        prepare(format, cluster);
+        char path[64];
+        state_header_t header;
+        for (int i = 0; i < count; i++) {
+            get_neighbor(i, path);
+            suspend_game(100 + i);
+            CHECK(state_file_keep(path, NOW, NULL) == STATE_FILE_OK);
+        }
+        for (int has_old = 0; has_old < 2; has_old++) {
+            if (has_old) {
+                suspend_game(1);
+                CHECK(state_file_keep(PATH, NOW, NULL) == STATE_FILE_OK);
+            }
+            remember_card();
+            bool happened = true;
+            for (int step = 0; happened; step++, cases++) {
+                snprintf(situation, sizeof(situation), "%d other games, old %d, cut %d", count, has_old, step);
+                suspend_game(2);
+                writes = 0;
+                writes_until_cut = step;
+                state_file_keep(PATH, NOW, NULL);
+                happened = !power;
+                turn_on();
+                for (int i = 0; i < count; i++) {
+                    get_neighbor(i, path);
+                    CHECK(state_file_look(path, &game, &header) == STATE_FILE_OK && header.epc == (uint32_t) (100 + i));
+                }
+                suspend_game(3);
+                CHECK(state_file_keep(PATH, NOW, NULL) == STATE_FILE_OK && load_number() == 3);
+                restore_card();
+                turn_on();
+            }
+        }
+    }
+}
+
+/** The same game in its header, but something behind it is different. */
+static void test_rom_file (void) {
+    snprintf(situation, sizeof(situation), "ROM file");
+    for (size_t i = 0; i < sizeof(rom); i++) {
+        rom[i] = (i * 7) ^ (i >> 9);
+    }
+    static const uint32_t sizes[] = { 1000, 4096, 1024 * 1024, 1024 * 1024 + 4, sizeof(rom) };
+    for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        state_game_t here = game;
+        here.file = state_file_describe_rom(sizes[i]);
+        CHECK(here.file.size == sizes[i]);
+        suspend_game(1);
+        state_header_t header;
+        memcpy(&header, cart, sizeof(header));
+        header.origin.rom_file = here.file;
+        header.header = state_header_checksum(&header);
+        memcpy(cart, &header, sizeof(header));
+        CHECK(state_file_keep(PATH, NOW, NULL) == STATE_FILE_OK);
+        CHECK(state_file_load(PATH, &here, &header, NULL) == STATE_FILE_OK);
+        CHECK(state_file_look(PATH, &game, &header) == STATE_FILE_OK);  // Not loaded yet
+
+        // Nearly every byte of a small one counts, and a change of 32 KB in all of them
+        for (uint32_t at = 0; at + 4 <= sizes[i]; at += sizes[i] < sizeof(rom) ? 4 * 1021 : 32 * 1024) {
+            uint32_t most = sizes[i] < sizeof(rom) ? 16 : 32 * 1024, length = sizes[i] - at < most ? sizes[i] - at : most;
+            for (uint32_t j = 0; j < length; j++) {
+                rom[at + j] ^= 0x40;
+            }
+            here.file = state_file_describe_rom(sizes[i]);
+            memset(cart, 0xAA, STATE_SIZE);
+            CHECK(state_file_load(PATH, &here, &header, NULL) == STATE_FILE_ERR_OTHER_FILE && *(uint32_t *) (cart) == 0);
+            for (uint32_t j = 0; j < length; j++) {
+                rom[at + j] ^= 0x40;
+            }
+            cases++;
+        }
+        here.file = state_file_describe_rom(sizes[i] - 1);
+        CHECK(state_file_load(PATH, &here, &header, NULL) == STATE_FILE_ERR_OTHER_FILE);
+    }
+}
+
 /** Cartridge memory that changed on the way to the menu. It must not replace an older state. */
 static void test_damaged_memory (void) {
     snprintf(situation, sizeof(situation), "damaged memory");
@@ -282,6 +367,11 @@ int main (void) {
             test_foreign_files();
             prepare(formats[i].format, formats[i].cluster);
             test_damaged_memory();
+            if (card_sectors < 10000) {
+                test_neighbors(formats[i].format, formats[i].cluster);
+            }
+            prepare(formats[i].format, formats[i].cluster);
+            test_rom_file();
         }
     }
     printf("%d cases\n", cases);

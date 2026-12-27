@@ -76,7 +76,7 @@ static const char *launching_mod = "";
 static suspended_game_t suspended;
 static bool knows_suspended = false;    // For this game
 static bool goes_on = false;         // The game that loads goes on where it was suspended
-static bool ask_to_go_on = false;
+static const char *go_on_warning = NULL;    // Waits for an answer
 static bool in_3d = false;           // Loading is shown as a cartridge and a slot
 static component_boxart_t *boxart;
 static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
@@ -936,6 +936,8 @@ static void describe_place (char *out, size_t size) {
         snprintf(out, size, "Your place is damaged");
     } else if (!suspended.used && suspended.other_version) {
         snprintf(out, size, "Suspended with another menu version");
+    } else if (!suspended.used && suspended.other_file) {
+        snprintf(out, size, "Suspended with another ROM file");
     }
 }
 
@@ -949,17 +951,28 @@ static void start_from_beginning (menu_t *menu, void *arg) {
     menu->load_pending.rom_file = true;
 }
 
-static void go_on (menu_t *menu, void *arg) {
-    if (suspended.save_changed && !ask_to_go_on) {
-        ask_to_go_on = true;
-        return;
+static bool uses_pak (menu_t *menu) {
+    bool present = false;
+    JOYPAD_PORT_FOREACH (port) {
+        present = present || pak_io_is_present(port);
     }
-    ask_to_go_on = false;
+    return present && menu->load.rom_info.features.controller_pak;
+}
+
+static void go_on (menu_t *menu, void *arg) {
+    if (!go_on_warning) {
+        go_on_warning = suspended_game_get_warning(&suspended, uses_pak(menu));
+        if (go_on_warning) {
+            return;
+        }
+    }
+    go_on_warning = NULL;
     goes_on = true;
     menu->load_pending.rom_file = true;
 }
 
 static void start_or_go_on (menu_t *menu, void *arg) {
+    need_suspended(menu);
     if (goes_on_first()) {
         go_on(menu, NULL);
     } else {
@@ -972,7 +985,6 @@ static component_context_menu_t options_menu = { .row_selected = -1, .list = { [
 
 static void add_option (const char *text, void (*action) (menu_t *menu, void *arg), void *arg, component_context_menu_t *submenu) {
     int row = options_menu.row_count++;
-    need_suspended(menu);
     options_menu.list[row].text = text;
     options_menu.list[row].action = action;
     options_menu.list[row].arg = arg;
@@ -1096,6 +1108,7 @@ static bool has_manual (menu_t *menu) {
 
 static void open_options (menu_t *menu) {
     options_menu.row_count = 0;
+    need_suspended(menu);
     static char go_back[48];
     if (goes_on_first()) {
         add_option("Start from the beginning", start_from_beginning, NULL, NULL);
@@ -1108,7 +1121,6 @@ static void open_options (menu_t *menu) {
         add_option("More like this", discover_open_similar, NULL, NULL);
     }
     if (has_manual(menu)) {
-    need_suspended(menu);
         add_option("Read the manual", open_manual, NULL, NULL);
     }
     if (disk_path) {
@@ -1772,11 +1784,11 @@ static void process (menu_t *menu) {
         return;
     }
 
-    if (ask_to_go_on) {
+    if (go_on_warning) {
         if (menu->actions.enter) {
             go_on(menu, NULL);
         } else if (menu->actions.back) {
-            ask_to_go_on = false;
+            go_on_warning = NULL;
             sound_play_effect(SFX_EXIT);
         }
         return;
@@ -1917,7 +1929,7 @@ static void draw_actions (menu_t *menu) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message && !notice && !ask_to_go_on;
+    bool with_buttons = look_is_active() && !shows_text && !show_extra_info_message && !notice && !go_on_warning;
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     with_buttons = with_buttons && !(menu->load_pending.rom_file && menu->settings.loading_progress_bar_enabled);
 #endif
@@ -1978,9 +1990,8 @@ static void draw (menu_t *menu, surface_t *d) {
         if (notice) {
             ui_components_messagebox_draw("%s\n\nA: OK", notice);
         }
-        if (ask_to_go_on) {
-            ui_components_messagebox_draw("You have a newer save.\n\nIf you continue from here, the game may replace it with an older one.\n\n"
-                "A: Continue anyway\nB: Back");
+        if (go_on_warning) {
+            ui_components_messagebox_draw("%s", go_on_warning);
         }
 
         if (show_extra_info_message) {
@@ -2072,7 +2083,8 @@ static void draw_state_progress (float progress) {
 static const char *state_error_text (state_file_err_t err) {
     switch (err) {
         case STATE_FILE_ERR_OTHER_VERSION: return "The game was suspended with another version of the menu.\n\nYou can still start the game from the beginning.";
-        case STATE_FILE_ERR_CARD: return "Your place in the game can't be read from the SD card.";
+        case STATE_FILE_ERR_CARD: return "The game can't go on from your place.\n\nThe SD card can't be read or written.";
+        case STATE_FILE_ERR_OTHER_FILE: return "The ROM file is not the one that you played.\n\nPut the old file back to continue, or start the game from the beginning.";
         default: return "Your place in the game is damaged.\n\nYou can still start the game from the beginning.";
     }
 }
@@ -2141,8 +2153,14 @@ static void load (menu_t *menu) {
         load_failure_show_cart_error(err);
         return;
     }
+    bool in_game_panel = (menu->load.rom_info.settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
+    size_t rom_size = file_get_size(path_get(menu->load.rom_path));
+    state_origin_t origin = { 0 };
+    if (in_game_panel) {
+        origin = suspended_game_get_origin(rom_size);
+    }
     if (goes_on) {
-        state_file_err_t state_err = suspended_game_load(&menu->load.rom_info, draw_state_progress);
+        state_file_err_t state_err = suspended_game_load(&menu->load.rom_info, &origin.rom_file, draw_state_progress);
         if (state_err != STATE_FILE_OK) {
             free(cheats);
             // The flashcart must not write to the save of a game that doesn't start.
@@ -2153,14 +2171,14 @@ static void load (menu_t *menu) {
                 // It would fail again. Without it, the page offers to play from the beginning.
                 suspended.found = false;
                 suspended.other_version = (state_err == STATE_FILE_ERR_OTHER_VERSION);
-                suspended.damaged = !suspended.other_version;
+                suspended.other_file = (state_err == STATE_FILE_ERR_OTHER_FILE);
+                suspended.damaged = !suspended.other_version && !suspended.other_file;
                 goes_on = false;
                 rebuild_details_layout(menu);
             }
             load_failure_show(state_error_text(state_err), state_err == STATE_FILE_ERR_CARD);
             return;
         }
-        suspended_game_set_used(&menu->load.rom_info);
     }
 
     playtime_start_session(&menu->playtime, path_get(menu->load.rom_path), menu->current_time);
@@ -2186,12 +2204,11 @@ static void load (menu_t *menu) {
     }
     menu->boot_params->cheat_list = cheats;
 
-    menu->boot_params->in_game_panel = (menu->load.rom_info.settings.in_game_panel || goes_on) && !get_in_game_panel_obstacle(menu);
+    menu->boot_params->in_game_panel = in_game_panel;
     menu->boot_params->go_on = goes_on;
     if (menu->boot_params->in_game_panel) {
-        bool has_place = !goes_on && !suspended.used && (suspended.found || suspended.other_version);
-        suspend_stage(file_get_size(path_get(menu->load.rom_path)), get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), has_place,
-            suspended_game_get_folder());
+        need_suspended(menu);
+        suspend_stage(rom_size, get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), !goes_on && suspended.exists, &origin);
     }
 }
 
@@ -2199,6 +2216,8 @@ static void close_page (void) {
     path_free(page_rom);
     page_rom = NULL;
     page_step = PAGE_FAILED;
+    knows_suspended = false;
+    suspended = (suspended_game_t) { 0 };
     if (page_file) {
         fclose(page_file);
         page_file = NULL;
@@ -2216,8 +2235,6 @@ static void close_page (void) {
     boxart = NULL;
     page_title[0] = '\0';
     free_details_layout();
-    knows_suspended = false;
-    suspended = (suspended_game_t) { 0 };
     invalidate_metadata_directory_cache();
     current_metadata_image_index = 0;
     metadata_images_scanned = false;
@@ -2520,7 +2537,7 @@ void view_load_rom_init (menu_t *menu) {
 
     show_extra_info_message = false;
     notice = NULL;
-    ask_to_go_on = false;
+    go_on_warning = NULL;
     goes_on = false;
 
     if (!menu->load.rom_path || !path_has_value(menu->load.rom_path)) {

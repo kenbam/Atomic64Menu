@@ -9,7 +9,8 @@
 #pragma GCC diagnostic pop
 
 static uint8_t cart[0x20000];       // What is at STATE_CART_ADDRESS
-#define CART_POINTER(address)   ((void *) (cart + ((address) - STATE_CART_ADDRESS)))
+static uint8_t rom[1024 * 1024];
+#define CART_POINTER(address)   ((void *) ((address) < STATE_CART_ADDRESS ? rom + ((address) - 0x10000000) : cart + ((address) - STATE_CART_ADDRESS)))
 #define memalign(alignment, size)   malloc(size)
 #define MIN(a, b)               ((a) < (b) ? (a) : (b))
 
@@ -68,7 +69,8 @@ static void suspend_game (int number, const char *places_of_player) {
     memset(cart, 0, STATE_HEADER_SIZE);
     state_header_t header = { .magic = STATE_MAGIC, .version = STATE_VERSION, .purpose = STATE_IS_NEW, .size = STATE_SIZE,
         .memory_size = STATE_MEMORY_SIZE, .rom = { 0x635A2BFF, 0x8B022326, 'N', ('S' << 24) | ('M' << 16) | ('E' << 8) }, .epc = number };
-    snprintf((char *) (header.places), sizeof(header.places), "%s", places_of_player);
+    snprintf(header.origin.places, sizeof(header.origin.places), "%s", places_of_player);
+    header.origin.rom_file = state_file_describe_rom(sizeof(rom));
     state_checksum_add(&header.body, (uint32_t *) (cart + STATE_HEADER_SIZE), STATE_SIZE - STATE_HEADER_SIZE);
     header.header = state_header_checksum(&header);
     memcpy(cart, &header, sizeof(header));
@@ -170,7 +172,7 @@ static void test_other_current_player (void) {
             start_menu();
             CHECK(players_count() == COUNT && players_select(current));
             start_menu();
-            CHECK(players_current() == current && strcmp(suspended_game_get_folder(), folders[current]) == 0);
+            CHECK(players_current() == current && strcmp(suspended_game_get_origin(sizeof(rom)).places, folders[current]) == 0);
             suspend_game(9, folders[player]);
             bool apart;
             CHECK(suspended_game_keep(NOW, NULL, &apart) == STATE_FILE_OK && !apart);
@@ -179,16 +181,16 @@ static void test_other_current_player (void) {
     }
 }
 
-/** It gets a name of its own, and no place of anybody is touched. */
+/** It gets a folder of its own, and no place of anybody is touched. */
 static void test_no_folder (void) {
-    static const struct { const char *places, *name; } cases[] = {
-        { PLAYERS "Dora - player AB2CD/suspended", "Dora - player AB2CD " NAME },
-        { "sd:/other/suspended", "other " NAME },
-        { "", "Unknown player " NAME },
+    static const struct { const char *places, *folder; } cases[] = {
+        { PLAYERS "Dora - player AB2CD/suspended", "Dora - player AB2CD" },
+        { "sd:/other/suspended", "other" },
+        { "", "Unknown player" },
         // Cut short, as when reading cartridge memory fails
-        { PLAYERS ALICE, ALICE " " NAME },
-        { "sd:/menu/susp", "susp " NAME },
-        { PLAYERS "\x01\x80?*", "____ " NAME },
+        { PLAYERS ALICE, ALICE },
+        { "sd:/menu/susp", "susp" },
+        { PLAYERS "\x01\x80?*", "____" },
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         prepare();
@@ -198,7 +200,9 @@ static void test_no_folder (void) {
         bool apart;
         CHECK(suspended_game_keep(NOW, NULL, &apart) == STATE_FILE_OK && apart && !is_waiting());
         check_places(-1, 0);
-        CHECK(read_number(folders[BOB], cases[i].name) == 9);
+        char folder[128];
+        snprintf(folder, sizeof(folder), "sd:/" SUSPENDED_APART "/%s", cases[i].folder);
+        CHECK(read_number(folder, NAME) == 9);
     }
 }
 
@@ -226,10 +230,65 @@ static void test_read_errors (void) {
     }
 }
 
+static const rom_info_t mario = { .check_code = 0x635A2BFF8B022326, .game_code = "NSME" };
+
+static state_file_err_t go_on (void) {
+    state_rom_file_t file = state_file_describe_rom(sizeof(rom));
+    return suspended_game_load(&mario, &file, NULL);
+}
+
+/** Bob goes on from his place, on a card that fails at some moment. The menu must not start it and still offer it first. */
+static void test_going_on (void) {
+    int *const faults[] = { &fail_read, &fail_write, &writes_until_cut };
+    for (int fault = 0; fault < 3; fault++) {
+        bool happened = true;
+        for (int step = 0; happened; step++) {
+            prepare();
+            snprintf(situation, sizeof(situation), "going on, fault %d, step %d", fault, step);
+            suspended_game_use_folder(folders[BOB]);
+            suspended_game_t place = suspended_game_find(&mario, NULL);
+            CHECK(place.found && place.exists && !place.used);
+            writes = reads = 0;
+            *faults[fault] = step;
+            state_file_err_t err = go_on();
+            happened = fault == 0 ? reads > step : writes > step || !power;
+            turn_on();
+            place = suspended_game_find(&mario, NULL);
+            CHECK(place.found && place.exists && (err != STATE_FILE_OK || place.used));
+            CHECK(err == STATE_FILE_OK || io_read(STATE_CART_ADDRESS) != STATE_MAGIC);
+        }
+    }
+    // The next one replaces it, and a used one still exists
+    CHECK(go_on() == STATE_FILE_OK && suspended_game_find(&mario, NULL).exists);
+    CHECK(f_unlink("/menu/suspended/NSME-00-635A2BFF8B022326.used") == FR_OK && !suspended_game_find(&mario, NULL).exists);
+}
+
+static void test_other_file (void) {
+    prepare();
+    snprintf(situation, sizeof(situation), "other ROM file");
+    suspended_game_use_folder(folders[BOB]);
+    rom[700000] ^= 1;
+    CHECK(go_on() == STATE_FILE_ERR_OTHER_FILE && !suspended_game_find(&mario, NULL).used);
+    rom[700000] ^= 1;
+    CHECK(go_on() == STATE_FILE_OK && suspended_game_find(&mario, NULL).used);
+}
+
+static void test_warnings (void) {
+    snprintf(situation, sizeof(situation), "warnings");
+    suspended_game_t place = { .found = true };
+    CHECK(suspended_game_get_warning(&place, false) == NULL);
+    CHECK(strstr(suspended_game_get_warning(&place, true), "Controller Pak"));
+    place.save_changed = true;
+    CHECK(strstr(suspended_game_get_warning(&place, false), "newer save"));
+}
+
 int main (void) {
     test_lists();
     test_other_current_player();
     test_no_folder();
     test_read_errors();
+    test_going_on();
+    test_other_file();
+    test_warnings();
     return 0;
 }

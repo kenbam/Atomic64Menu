@@ -45,7 +45,7 @@ _Static_assert(STUB_COPY_ADDRESS + STUB_MAX_SIZE <= PANEL_CART_ADDRESS, "copies"
 _Static_assert(PANEL_CART_ADDRESS + PANEL_SIZE <= STATE_CODE_CART_ADDRESS, "panel in the cartridge");
 _Static_assert(STATE_CODE_CART_ADDRESS + PANEL_SIZE <= STATE_MORE_CART_ADDRESS, "code for states");
 _Static_assert(STATE_MORE_CART_ADDRESS + STATE_MORE_SIZE <= LEFT_GAME_CART_ADDRESS, "code for states");
-_Static_assert(FAILURE_CART_ADDRESS + 4 <= PLACES_CART_ADDRESS && PLACES_CART_ADDRESS + PLACES_LENGTH <= SCRATCH_CART_ADDRESS, "words for the menu");
+_Static_assert(FAILURE_CART_ADDRESS + 4 <= ORIGIN_CART_ADDRESS && ORIGIN_CART_ADDRESS + sizeof(state_origin_t) <= SCRATCH_CART_ADDRESS, "words for the menu");
 _Static_assert(SCRATCH_CART_ADDRESS + SCRATCH_SIZE <= SCREEN_CART_ADDRESS, "scratch");
 _Static_assert(SCRATCH_ADDRESS + SCRATCH_SIZE == PANEL_ADDRESS, "scratch");
 _Static_assert(SCREEN_CART_ADDRESS + SCREEN_CART_SIZE <= SAVE_CART_ADDRESS, "picture");

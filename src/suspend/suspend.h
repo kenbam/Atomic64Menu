@@ -14,6 +14,7 @@
 #include <stddef.h>
 
 #include "boot/cic.h"
+#include "resident/state_format.h"
 
 /**
  * @brief Check if the flashcart, the console and the game allow the panel.
@@ -46,9 +47,9 @@ suspend_failure_t suspend_get_failure(void);
  *
  * @param save_size 0 if the game has none.
  * @param has_place There is a place that a new one would replace. The panel says so.
- * @param places Folder for the places of the player, see suspended_game_get_folder(). It becomes part of a new one.
+ * @param origin Becomes part of a new place, see suspended_game_get_origin().
  */
-void suspend_stage(size_t rom_size, size_t save_size, bool has_place, const char *places);
+void suspend_stage(size_t rom_size, size_t save_size, bool has_place, const state_origin_t *origin);
 
 /**
  * @brief Make the game that is about to start watch for the buttons.

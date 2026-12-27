@@ -17,7 +17,7 @@
 
 #define STATE_MAGIC             (0x4E363453)    // N64S
 /** @brief Goes up when anything in here or the memory addresses in layout.h change. */
-#define STATE_VERSION           (2)
+#define STATE_VERSION           (3)
 
 #define STATE_HEADER_SIZE       (0x1000)
 #define STATE_RSP_OFFSET        (STATE_HEADER_SIZE)
@@ -37,6 +37,22 @@ typedef struct {
     uint32_t sum_of_sums;       /**< Notices words in the wrong place */
 } state_checksum_t;
 
+#define PLACES_LENGTH           (64)
+
+/** @brief A file can change without its header, for example with a translation. */
+typedef struct {
+    uint32_t size;
+    state_checksum_t pieces;    /**< Of some pieces from all over the ROM, as the game reads it */
+} state_rom_file_t;
+
+/** @brief What only the menu knows about the game that is suspended. */
+typedef struct {
+    char places[PLACES_LENGTH]; /**< Folder of the player who plays */
+    state_rom_file_t rom_file;
+} state_origin_t;
+
+_Static_assert(sizeof(state_origin_t) % sizeof(uint32_t) == 0, "It is copied in words");
+
 typedef struct {
     uint32_t magic;
     uint32_t version;
@@ -44,7 +60,7 @@ typedef struct {
     uint32_t size;              /**< Of the file */
     uint32_t memory_size;       /**< Of the console, 8 MB with the Expansion Pak */
     uint32_t rom[4];            /**< The words at 0x10, 0x14, 0x38 and 0x3C of the ROM */
-    uint32_t places[PLACES_LENGTH / sizeof(uint32_t)];  /**< Folder of the player who played, a text */
+    state_origin_t origin;
     state_checksum_t body;      /**< Everything behind the header */
     state_checksum_t save;      /**< The save on the cartridge at that moment */
     uint32_t suspended_at;      /**< Seconds since 1970. Set by the menu. */

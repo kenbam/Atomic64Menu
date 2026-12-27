@@ -77,7 +77,7 @@ suspend_failure_t suspend_get_failure (void) {
     }
 }
 
-void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const char *places) {
+void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const state_origin_t *origin) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
         case TV_PAL: tv_type = BOOT_TV_TYPE_PAL; break;
@@ -105,10 +105,8 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const cha
         io_write(STATE_CODE_CART_ADDRESS + offset, ((const uint32_t *) (&config))[i]);
     }
 
-    uint32_t text[PLACES_LENGTH / sizeof(uint32_t)] = { 0 };
-    strncpy((char *) (text), places, PLACES_LENGTH - 1);
-    for (size_t i = 0; i < PLACES_LENGTH / sizeof(uint32_t); i++) {
-        io_write(PLACES_CART_ADDRESS + i * sizeof(uint32_t), text[i]);
+    for (size_t i = 0; i < sizeof(state_origin_t); i += sizeof(uint32_t)) {
+        io_write(ORIGIN_CART_ADDRESS + i, ((const uint32_t *) (origin))[i / sizeof(uint32_t)]);
     }
 }
 

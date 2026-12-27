@@ -181,8 +181,8 @@ MORE static void fill_header (const uint64_t *registers, const clock_state_t *cl
     for (size_t i = 0; i < sizeof(rom_offsets); i++) {
         header->rom[i] = cart_read(ROM_CART_BASE + rom_offsets[i]);
     }
-    for (size_t i = 0; i < PLACES_LENGTH / sizeof(uint32_t); i++) {
-        header->places[i] = cart_read(PLACES_CART_ADDRESS + i * sizeof(uint32_t));
+    for (size_t i = 0; i < sizeof(state_origin_t); i += sizeof(uint32_t)) {
+        ((uint32_t *) (&header->origin))[i / sizeof(uint32_t)] = cart_read(ORIGIN_CART_ADDRESS + i);
     }
     header->save = get_save_checksum();
 

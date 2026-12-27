@@ -22,6 +22,8 @@ The in-game-panel skill says where everything is.
 - **Commands.** The SC64 ignores a command while another one runs. Wait for the earlier one, and fail if it doesn't end.
 - **States.** Nothing in the memory of the game changes before all of a state is checked. The header is written last, and cleared first.
   A state goes to the folder that is in it. Every way out that fails says so in the game or leaves it in `FAILURE_CART_ADDRESS`.
+  If the game goes on after all, no state may stay in cartridge memory, or the menu keeps it over an older one at its next start.
+  A new file in the folder of the places has a name with 16 to 30 letters, and `f_write` from cartridge memory never lets the CPU read it.
 - **Off means off.** A game without the panel starts with the same code path and the same memory as before.
 - **Tested list.** A new entry needs a run on a console, said in the commit.
 - **Origin.** No code from the save state fork without a note. No checked-in machine code.
