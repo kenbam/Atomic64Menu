@@ -282,6 +282,7 @@ without 81159282
 [36281F23009756CF] Ken Griffey Jr.'s Slugfest (USA)
 without 8105BB98
 without 8105CE68
+without 8105C5F8        # Max Arm Strength: no picture
 
 [DEE584A20F161187] Destruction Derby 64 (USA)
 without D01FC428
@@ -306,3 +307,6 @@ without 801AF969
 without 801AF96A
 without 801AF96B
 without 801AF96C
+
+[2374957880DC58FD] NASCAR 99 (USA)
+without 810C9E90        # Max Gear Ratios: the picture is shifted and the race stands still
