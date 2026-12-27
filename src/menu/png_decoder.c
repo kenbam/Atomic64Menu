@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <libspng/spng/spng.h>
+#include "canvas.h"
 #include "png_decoder.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -72,7 +73,7 @@ static png_err_t png_decoder_start_common (int max_width, int max_height, png_ca
         return PNG_ERR_OUT_OF_MEM;
     }
 
-    *decoder->image = surface_alloc(FMT_RGBA16, decoder->ihdr.width, decoder->ihdr.height);
+    *decoder->image = canvas_alloc_picture(decoder->ihdr.width, decoder->ihdr.height);
     size_t stride = ALIGN(decoder->ihdr.width * sizeof(uint16_t), 8);
     if (decoder->image->buffer == NULL && decoder->spare != NULL && decoder->spare->buffer != NULL
         && stride * decoder->ihdr.height <= decoder->spare->stride * decoder->spare->height) {
@@ -195,7 +196,7 @@ static void png_decoder_deinit (bool free_image) {
             spng_ctx_free(decoder->ctx);
         }
         if ((decoder->image != NULL) && free_image) {
-            surface_free(decoder->image);
+            canvas_free_picture(decoder->image);
             free(decoder->image);
         }
         if (decoder->row_buffer != NULL) {

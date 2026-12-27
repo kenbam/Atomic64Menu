@@ -234,11 +234,11 @@ static FILE *open_cache_file(const char *cache_path, uint32_t magic, uint32_t so
 
     surface_t *image = calloc(1, sizeof(surface_t));
     if (image) {
-        *image = surface_alloc(FMT_RGBA16, meta.width, meta.height);
+        *image = canvas_alloc_picture(meta.width, meta.height);
     }
     if (!image || !image->buffer || memory_left() < FREE_MEMORY_MIN) {
         if (image) {
-            surface_free(image);
+            canvas_free_picture(image);
         }
         free(image);
         fclose(f);
@@ -674,7 +674,7 @@ static void free_image(surface_t **image) {
         return;
     }
     rspq_wait();
-    surface_free(*image);
+    canvas_free_picture(*image);
     free(*image);
     *image = NULL;
 }
@@ -710,7 +710,7 @@ static void io_cancel(void) {
         fclose(io->file);
     }
     if (io->image) {
-        surface_free(io->image);
+        canvas_free_picture(io->image);
         free(io->image);
     }
     free(io->path);
@@ -847,7 +847,7 @@ void ui_components_background_free(void) {
 
 static void replace_image(surface_t *image, bool is_main) {
     if (!background) {
-        surface_free(image);
+        canvas_free_picture(image);
         free(image);
         return;
     }
