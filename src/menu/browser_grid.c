@@ -19,6 +19,7 @@
 #include "library_index.h"
 #include "look.h"
 #include "path.h"
+#include "remote.h"
 #include "rom_info.h"
 #include "sound.h"
 #include "ui_clock.h"
@@ -423,9 +424,7 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     *slot = (slot_t) { .key = key, .last_used_frame = frame };
     if (cover) {
         slot->cover = cover;
-#ifdef FEATURE_PERF_TRACE
-        debugf("GRID cover of %s\n", path);
-#endif
+        remote_note("GRID cover of %s\n", path);
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
     } else if (!game_type_is_disk(path)) {

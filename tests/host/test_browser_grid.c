@@ -14,6 +14,7 @@
 #define ROM_INFO_H__
 #define VIEWS_H__
 #define UTILS_H__
+#define REMOTE_H__
 
 #define MAX(a, b)       ((a) > (b) ? (a) : (b))
 #define MIN(a, b)       ((a) < (b) ? (a) : (b))
@@ -52,6 +53,7 @@ enum { VISIBLE_AREA_X0 = 32, VISIBLE_AREA_Y0 = 24, VISIBLE_AREA_X1 = 608, TAB_HE
 #define BOXART_PLACES       (15)
 
 #define data_cache_hit_invalidate(address, size)    ((void)0)
+#define remote_note(...)                            ((void)0)
 #define rspq_wait()                                 ((void)0)
 #define canvas_call_deferred(function, arg)         function(arg)
 #define canvas_fill(...)                            draw_nothing(0, __VA_ARGS__)
