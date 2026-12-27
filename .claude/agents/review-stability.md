@@ -10,6 +10,8 @@ with the code, with file and line, and the input or timing that triggers them.
   allocation. Look for leaks on error paths and when a view closes while it is still loading.
   Free memory is in many pieces: a small allocation that stays between large ones keeps them apart. Names of a list go in `name_blocks.h`,
   and nothing on the screen may depend on one large piece without a way that needs only small ones.
+  Memory of `surface_alloc` doesn't fit into the place of a surface of the same size that was freed: the alignment needs up to 100 bytes more.
+  Large pictures that are replaced use `canvas_alloc_picture` and `canvas_free_picture`. Test with little free memory, because it works while a larger piece is left.
 - **Global state.** Whatever turns on something for the whole menu, such as `sound_music_hold`, turns it off again on every way out.
 - **Busy is not broken.** There is one PNG decoder. While `png_decoder_is_busy()`, wait and try again in a later frame.
 - **Trying again.** After a read error, try again after a pause. For a file that is missing, too short or broken, never.
@@ -22,29 +24,42 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
   shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
   begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+- **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
+  begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
 - **Text.** `rdpq_text_print*` and `rdpq_paragraph_build` stop with an assert on a lone `$` or `^`.
   File names and metadata go through the `ui_components_*_text_draw` functions or
   `ui_components_text_escape`. `rdpq_paragraph_builder_span` prints text as it is.
+  Before a call that draws text directly comes `rdpq_set_mode_standard`, because of what `render` in `canvas.c` says.
 - **Format strings.** Text from outside is an argument, never the format.
-- **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does.
+- **Asserts in libdragon.** `wav64_open` and `sprite_load` stop the console on files they do not support, and the mixer on a sample rate above the channel's limit. Check the file first, as `wav64_file.h` does. A song also stops it when a read comes back short, so it only gets one through `song_file_open`.
 - **Files.** Saved state is written with `safe_file.h` or `ini_file.h`, so a full card or a power cut keeps the old
   file. Pictures and other large files go to a `.tmp` first, then `file_rename`. A file from the card can be cut short, have Windows line endings, or miss its last newline.
+  A file that is written over many frames, such as the background picture, follows `own_background.c`.
+  libdragon stops the menu when a font, a sprite or a song is damaged, so a file from the card is checked first, as in `font_file.c` and `wav64_file.c`.
 - **SD errors.** `f_readdir` ends a folder with an empty name. Any other result than `FR_OK` is an error, and what was read up to then is not kept. After a read error, FatFs refuses every read of that file until it is opened again.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` or `safe_file_check()` says so. A read error must keep it.
 - **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
 - **Leaving a view.** Views clean up in their display function when `next_mode` is another view. Code outside a view sets `next_mode` and lets the view run once more. It never changes `menu->mode`.
 - **Playtime.** The flashcart keeps the seconds of the last game until `playtime.ini` has them, with the same `tracker` line. A game only starts a new count when that is done. The one exception is a game that is in neither the list nor the newest history entry: its time waits until the same game starts, and is lost if another one starts first.
+- **Playtime per month.** A session stays in `playtime.ini` until the file with the months has it. Its first line names every session of its own that
+  `playtime.ini` may still list, or that one counts again. A session only leaves the list in memory once `playtime.ini` was saved without it. The file is written in `playtime_poll`, a few milliseconds per frame and never before the first picture. Whatever changes the sessions stops it first. It is next to the path that `playtime_init` gets, and too large to stay in memory.
 - **Game saves.** Only `save_history_restore` replaces a save file, because it keeps the present one first. Before that it reads the
   copy, since a name with the right checksum proves nothing. Whatever starts a game with a save calls `save_history_keep` before
   `flashcart_load_save`, and starts the game even if that fails, but not when it returns `SAVE_KEEP_UNFINISHED`. A marker file only says
   which copies a save can be a mix of. Never write to a save because of it without comparing the contents, and never delete a copy that a marker names. If a start fails after the save was loaded, set the save type to none.
+- **Players.** No path of a save, an older save, a virtual pak, the history, the favorites or the playtime is built without the player:
+  saves come from `save_path_create`, everything in `menu` from `players_get_path`. A new file with something personal belongs there and
+  in `open_files` in `player_start.c`. The first player's paths never change. Whatever boots a game, or writes to a pak for it, asks
+  `player_get_problem` first. Nobody else may be chosen while `flashcart_save_is_open()`. Names of folders are never used again or
+  shown on the screen. Try changes with `tests/host/fat/test_players_cuts.c`.
 - **Losing power.** A rename can leave two names for the same data, and deleting one damages the other, so call `file_drop_second_name`
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
   Try changes with `tests/host/fat/test_save_history_cuts.c`.
 - **Damaged folders.** `stat`, `remove` and `dir_findfirst` stop the console on half of an entry, and so does `fopen` for a name that
-  isn't found before it. Use `file_get_state`, `file_create`, `file_delete` and `directory_read`.
+  isn't found before it. `fopen` with "wb" also stops it on a leftover file whose clusters count as free. Use `file_get_state`, `file_create`,
+  `file_recreate`, `file_delete` and `directory_read`.
 - **Controller Paks.** They hold real saves. Go through `pak_io.h`, which checks that the same pak is still in. Change a
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls
@@ -65,9 +80,11 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Mods and cheats.** A mod can be a patch or a complete ROM, larger than the game and with another save type. Its save has
   its own file. Cheat code runs inside the game, in memory that the game must not use, so a change to `cheat_engine.S`
   is tried with `tools/cheats/check_handler.py`. It goes around the words in `ipl3_words.h`: some games check those and stop.
-  Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true.
-- **What only the console refuses.** Emulators accept some machine code that stops a real N64. In `src/boot` and in code that is written
-  at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). A change to `src/boot` runs `tests/console/cheats` on a console before a release.
+  Cheats never start together with a mod for which `rom_mod_is_rebuilt()` is true. A game whose cheats are on never starts without them unless the player
+  said so: `cheat_loader_finish` and `cheat_list_load` tell an error from a file without cheats.
+- **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
+  at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
+  while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.
@@ -87,3 +104,4 @@ with the code, with file and line, and the input or timing that triggers them.
   A playlist's overrides go in the `runtime_*` fields of `menu_t`, never in `menu->settings`.
 
 Changes to saved state need a host test in `tests/host`. Run them with `tests/host/run.sh` and `tests/host/state/run.sh`.
+`tests/host/run.sh --list` prints the parts it can run alone. A file that `test_save_history_cuts.c` starts to include has to be added there.

@@ -1,5 +1,4 @@
-// An SD card in memory, with FatFs on it, for tests that include the source files. Power can go off after every sector that
-// is written, and reads and writes can fail. Below it is what libdragon does between fopen() and FatFs.
+// A card in memory with FatFs on it, for tests that include the C files they test. A power cut or an error can come at every sector.
 #pragma once
 #define _GNU_SOURCE
 #include <errno.h>
@@ -13,11 +12,10 @@
 
 #define SECTOR          (512)
 #define CARD_SECTORS    (540000)
+
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #x, situation); exit(1); } } while (0)
 
 static char situation[128];
-
-/* The card */
 
 static int card_sectors;
 static uint8_t card[CARD_SECTORS * SECTOR];
@@ -126,6 +124,16 @@ static ssize_t cookie_write (void *file, const char *data, size_t size) {
     return set_errno(f_write(file, data, size, &done)) ? 0 : (ssize_t)done;
 }
 
+static int cookie_seek (void *file, off64_t *offset, int whence) {
+    FIL *f = file;
+    off64_t from = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (off64_t)f_tell(f) : (off64_t)f_size(f);
+    if (set_errno(f_lseek(f, from + *offset))) {
+        return -1;
+    }
+    *offset = f_tell(f);
+    return 0;
+}
+
 static int cookie_close (void *file) {
     int result = set_errno(f_close(file));
     free(file);
@@ -133,13 +141,13 @@ static int cookie_close (void *file) {
 }
 
 static FILE *sim_fopen (const char *path, const char *mode) {
-    BYTE flags = strcmp(mode, "rb") == 0 ? FA_READ : strcmp(mode, "wb") == 0 ? FA_WRITE | FA_CREATE_ALWAYS : FA_WRITE | FA_CREATE_NEW;
+    BYTE flags = mode[0] == 'r' ? FA_READ : strcmp(mode, "wb") == 0 ? FA_WRITE | FA_CREATE_ALWAYS : FA_WRITE | FA_CREATE_NEW;
     FIL *file = calloc(1, sizeof(FIL));
     if (set_errno(f_open(file, fat_path(path), flags))) {
         free(file);
         return NULL;
     }
-    return fopencookie(file, flags & FA_READ ? "rb" : "wb", (cookie_io_functions_t) { cookie_read, cookie_write, NULL, cookie_close });
+    return fopencookie(file, flags & FA_READ ? "rb" : "wb", (cookie_io_functions_t) { cookie_read, cookie_write, cookie_seek, cookie_close });
 }
 
 static int sim_stat (const char *path, struct stat *st) {
@@ -155,5 +163,3 @@ static int sim_stat (const char *path, struct stat *st) {
 #define stat(path, st)      sim_stat(path, st)
 #define remove(path)        set_errno(f_unlink(fat_path(path)))
 #define mkdir(path, mode)   set_errno(f_mkdir(fat_path(path)))
-void sound_poll_if_low (void) {}
-void sound_fill (void) {}

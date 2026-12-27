@@ -8,6 +8,9 @@
 #include <time.h>
 
 #include "../canvas.h"
+#include "../player_start.h"
+#include "../player_tile.h"
+#include "../players.h"
 #include "look_draw.h"
 #include "utils/utils.h"
 
@@ -44,6 +47,12 @@ static void background (look_screen_t screen) {
         case LOOK_DISCOVER:
             draw_glow(320, 110, 640, 140);
             draw_glow(320, 268, 640, 140);
+            break;
+        case LOOK_GRID:
+            for (int y = 52; y < COUNTER_Y - 100; y += 124) {
+                draw_glow(320, y + 60, 640, 120);
+                draw_plank((area_t) { 0, y + 106, 640, y + 122 }, 0.7f);
+            }
             break;
         case LOOK_GAME:
             draw_glow(170, 250, 330, 320);
@@ -207,6 +216,9 @@ static void row (look_row_t *r) {
         r->text_right = left - 28;
     }
     r->color = look_luma(color) > 0.52f ? STL_DARK : STL_DEFAULT;
+    if (r->selected && r->bar <= 0) {
+        r->detail_color = r->color;     // Gray is hard to read on the brighter color.
+    }
 }
 
 static void panel (area_t a, look_panel_t kind) {
@@ -252,8 +264,10 @@ static void title_board (int text_width) {
     if (text_width > 280) {
         return;
     }
-    look_text(&type, STL_YELLOW, 44, 41, 130, "Member");
-    int count = look_play_count();
+    // Before the question is answered, it is nobody's card.
+    bool is_known = player_is_chosen();
+    look_text(&type, STL_YELLOW, 44, 41, 130, is_known && players_shown_name() ? players_shown_name() : "Member");
+    int count = is_known ? look_play_count() : 0;
     if (count > 0) {
         char rentals[24];
         snprintf(rentals, sizeof(rentals), "%d rental%s", count, count == 1 ? "" : "s");
@@ -362,6 +376,71 @@ static void tile (const look_art_t *t, float lift, bool selected) {
     }
     if (look_is_favorite(t->game)) {
         draw_sticker(t->x - (w / 2) + 8, t->y - h + 8, 30);
+    }
+}
+
+/** A membership card */
+static void player (const look_player_t *p) {
+    static const type_t name = LOOK_TYPE(HAND, INK, .align = ALIGN_CENTER);
+    bool is_small = p->h < PLAYER_TILE_HEIGHT;
+    int x0 = p->x, y0 = p->y - (p->selected ? 8 : 0), x1 = x0 + p->w, y1 = y0 + p->h, line = y0 + (is_small ? 46 : 68);
+    look_glass((area_t) { x0 + 4, y0 + 4, x1 + (p->selected ? 9 : 4), y1 + (p->selected ? 9 : 4) }, RGBA32(0, 0, 0, 90));
+    if (p->selected) {
+        look_rect((area_t) { x0 - 6, y0 - 6, x1 + 6, y1 + 6 }, tray);
+        look_rect((area_t) { x0 - 4, y0 - 4, x1 + 4, y1 + 4 }, yellow);
+    }
+    look_rect((area_t) { x0, y0, x1, y1 }, tray);
+    look_rect((area_t) { x0 + 2, y0 + 2, x1 - 2, line }, p->color);
+    look_rect((area_t) { x0 + 2, line + 2, x1 - 2, y1 - 2 }, white);
+    player_letter_draw((x0 + x1) / 2, (y0 + 2 + line) / 2, is_small ? 5 : 8, p->name, p->is_new);
+    look_text(&name, INK, x0 + 2, y1 - (is_small ? 12 : 14), x1 - x0 - 4, p->name);
+}
+
+/** What a folder has in it is behind its sign. The name of the selected tile is also on the edge of the shelf. */
+static void grid_tile (const look_grid_tile_t *t, bool over) {
+    static const type_t name = LOOK_TYPE(LABEL, STL_DARK), detail = LOOK_TYPE(LABEL, RED_INK, .align = ALIGN_RIGHT),
+        sign = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), small = LOOK_TYPE(LABEL, STL_DARK, .align = ALIGN_CENTER);
+    int x0 = t->place.x, y0 = t->place.y, x1 = x0 + t->place.width, y1 = y0 + t->place.height, middle = (x0 + x1) / 2;
+    bool has_cover = t->cover.width > 0;
+    if (!over) {
+        area_t a = has_cover && !t->is_folder ? look_area(t->cover.x, t->cover.y, t->cover.width, t->cover.height) : (area_t) { x0, y0, x1, y1 };
+        if (t->is_selected) {
+            look_rect((area_t) { a.x0 - 5, a.y0 - 4, a.x1 + 5, a.y1 + 1 }, yellow);
+        } else if (has_cover) {
+            look_glass((area_t) { a.x0 + 4, a.y1, a.x1 + 4, a.y1 + 4 }, RGBA32(0, 0, 0, 120));
+        }
+        look_art_t art = { .game = -1, .name = t->name, .inside = "", .x = middle, .y = y1, .w = x1 - x0 };
+        if (t->is_loading) {
+            look_rect((area_t) { x0, y0 + 8, x1, y1 }, tray);
+        } else if (!has_cover && t->is_folder) {
+            draw_folder(&art);
+        } else if (!has_cover) {
+            draw_case(&art);
+            if (t->kind[0]) {
+                look_rect((area_t) { x1 - 52, y1 - 24, x1 - 4, y1 - 5 }, yellow);
+                look_text(&small, STL_DARK, x1 - 52, y1 - 9, 48, t->kind);
+            }
+        }
+        return;
+    }
+    if (t->is_folder && (has_cover || t->is_loading)) {
+        area_t board = { x0 - 1, y0, x1 + 1, y0 + 22 };
+        draw_board(board, t->is_selected ? yellow : blue);
+        look_text(&sign, t->is_selected ? STL_DARK : STL_DEFAULT, x0 + 3, y0 + 17, x1 - x0 - 6, t->name);
+    }
+    if (t->is_selected) {
+        int detail_width = t->detail[0] ? look_text_width(&detail, t->detail) + 14 : 0;
+        int note_width = t->note[0] ? look_text_width(&name, t->note) + 10 : 0;
+        int name_width = look_text_width(&name, t->name);
+        if (name_width + note_width + detail_width + 18 > 568) {
+            note_width = MIN(note_width, MAX(190, 550 - name_width - detail_width));
+        }
+        int width = MIN(568, name_width + note_width + detail_width + 18);
+        int x = MAX(32, MIN(middle - (width / 2), 602 - width));
+        look_rect((area_t) { x, y1 + 1, x + width, y1 + 18 }, yellow);
+        int used = look_text(&name, STL_DARK, x + 8, y1 + 15, width - 16 - detail_width - note_width, t->name);
+        look_text(&name, GRAY_INK, x + 18 + used, y1 + 15, note_width, t->note);
+        look_text(&detail, RED_INK, x + 8, y1 + 15, width - 16, t->detail);
     }
 }
 
@@ -500,7 +579,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
@@ -511,13 +590,13 @@ const look_t look_friday = {
         .tab_inactive_bg = { 226, 212, 176, 255 }, .tab_active_bg = { 250, 206, 40, 255 },
     },
     .background = background, .panel = panel, .title_board = title_board, .tab = tab, .row = row, .key = key, .button = button,
-    .shelf = shelf, .tile = tile, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .empty = empty, .letter = letter,
+    .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .empty = empty, .letter = letter, .grid_tile = grid_tile,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
-    .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
+    .list = { 30, 54, 374, 366 }, .row_height = 24, .new_rows = 4, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,
-    .game_art = { 170, 408, 250, 262 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
+    .game_art = { 170, 408, 250, 262 }, .grid = { 37, 52, 141, 124 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },
     .fact_gap = 2, .body_gap = 4, .session_height = 24,
 
     .page_title = LOOK_TYPE(NAME, STL_DEFAULT), .title_rise = 3,

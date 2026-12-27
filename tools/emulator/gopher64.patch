@@ -93,18 +93,19 @@ index b741e0d..c068c44 100644
    }
  }
 diff --git a/src/device.rs b/src/device.rs
-index ced2472..ea7978d 100644
+index ced2472..fe4c9b2 100644
 --- a/src/device.rs
 +++ b/src/device.rs
-@@ -385,6 +385,7 @@ impl Device {
+@@ -385,6 +385,8 @@ impl Device {
                  },
                  gpr: [0; 32],
                  clock_rate: 0,
 +                watch: u64::MAX,
++                watch_held_back: false,
                  pc: 0xBFC00000,
                  pc_phys: 0,
                  llbit: false,
-@@ -430,6 +431,9 @@ impl Device {
+@@ -430,6 +432,9 @@ impl Device {
                      usb_buffer: vec![],
                      usb_read_type: 0,
                      usb_read_size: 0,
@@ -513,7 +514,7 @@ index 714ed70..d958ca5 100644
                  PakType::MemPak => mempak::write(device, channel, address, data),
                  PakType::RumblePak => rumble::write(device, channel, address, last_byte),
 diff --git a/src/device/cop0.rs b/src/device/cop0.rs
-index 749a6c1..b6caedd 100644
+index 749a6c1..3c45c37 100644
 --- a/src/device/cop0.rs
 +++ b/src/device/cop0.rs
 @@ -19,7 +19,7 @@ pub const COP0_EPC_REG: usize = 14;
@@ -542,7 +543,21 @@ index 749a6c1..b6caedd 100644
  pub const COP0_CAUSE_IP2: u64 = 1 << 10;
  pub const COP0_CAUSE_IP4: u64 = 1 << 12;
  pub const COP0_CAUSE_IP7: u64 = 1 << 15;
-@@ -212,6 +213,8 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
+@@ -173,6 +174,13 @@ fn eret(device: &mut device::Device, _opcode: u32) {
+         device::exceptions::address_error_exception(device, device.cpu.pc);
+         return;
+     }
++    if device.cpu.watch_held_back
++        && device.cpu.cop0.regs[COP0_STATUS_REG] & (COP0_STATUS_EXL | COP0_STATUS_ERL) == 0
++    {
++        device.cpu.watch_held_back = false;
++        device::exceptions::raise_watch(device);
++        return;
++    }
+     device::exceptions::check_pending_interrupts(device)
+ }
+ 
+@@ -212,6 +220,8 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
              data <<= 1;
              device::events::translate_events(device, device.cpu.cop0.regs[COP0_COUNT_REG], data);
              device::rdp::translate_busy_until(device.cpu.cop0.regs[COP0_COUNT_REG], data);
@@ -551,7 +566,7 @@ index 749a6c1..b6caedd 100644
              device.cpu.cop0.regs[COP0_COUNT_REG] = data;
              let compare = device.cpu.cop0.regs[COP0_COMPARE_REG];
              schedule_compare_event(device, compare);
-@@ -230,6 +233,19 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
+@@ -230,6 +240,19 @@ fn set_control_registers(device: &mut device::Device, index: u32, mut data: u64)
          data,
          device.cpu.cop0.reg_write_masks[index as usize],
      );
@@ -640,19 +655,20 @@ index 1fe4cbb..535e405 100644
          return;
      }
 diff --git a/src/device/cpu.rs b/src/device/cpu.rs
-index 07aedb0..c953b5b 100644
+index 07aedb0..ec8ccc3 100644
 --- a/src/device/cpu.rs
 +++ b/src/device/cpu.rs
-@@ -35,6 +35,7 @@ pub struct Cpu {
+@@ -35,6 +35,8 @@ pub struct Cpu {
      pub llbit: bool,
      pub overclock: bool,
      pub clock_rate: u64,
 +    pub watch: u64, // watched doubleword, u64::MAX when off
++    pub watch_held_back: bool,
      #[serde(skip, default = "savestates::default_instructions")]
      pub instrs: [fn(&mut device::Device, u32); 64],
      #[serde(skip, default = "savestates::default_instructions")]
 diff --git a/src/device/cpu_instructions.rs b/src/device/cpu_instructions.rs
-index 6496c9b..c6bca25 100644
+index 6496c9b..ae4c744 100644
 --- a/src/device/cpu_instructions.rs
 +++ b/src/device/cpu_instructions.rs
 @@ -236,7 +236,7 @@ pub fn ldl(device: &mut device::Device, opcode: u32) {
@@ -853,7 +869,19 @@ index 6496c9b..c6bca25 100644
      if err {
          return;
      }
-@@ -745,11 +736,10 @@ pub fn cache(device: &mut device::Device, opcode: u32) {
+@@ -629,6 +620,11 @@ pub fn swr(device: &mut device::Device, opcode: u32) {
+ 
+ pub fn cache(device: &mut device::Device, opcode: u32) {
+     let virt_address = device.cpu.gpr[rs(opcode) as usize].wrapping_add(se16(imm(opcode) as i16));
++    // The console stops on an odd address here
++    if virt_address & 3 != 0 {
++        device::exceptions::data_address_error_exception(device, virt_address, false);
++        return;
++    }
+     let (phys_address, _, err) =
+         device::memory::translate_address(device, virt_address, device::memory::AccessType::Read);
+     if err {
+@@ -745,11 +741,10 @@ pub fn cache(device: &mut device::Device, opcode: u32) {
  }
  
  pub fn ll(device: &mut device::Device, opcode: u32) {
@@ -867,7 +895,7 @@ index 6496c9b..c6bca25 100644
      if err {
          return;
      }
-@@ -765,11 +755,10 @@ pub fn ll(device: &mut device::Device, opcode: u32) {
+@@ -765,11 +760,10 @@ pub fn ll(device: &mut device::Device, opcode: u32) {
  }
  
  pub fn lld(device: &mut device::Device, opcode: u32) {
@@ -881,7 +909,7 @@ index 6496c9b..c6bca25 100644
      if err {
          return;
      }
-@@ -794,11 +783,10 @@ pub fn lld(device: &mut device::Device, opcode: u32) {
+@@ -794,11 +788,10 @@ pub fn lld(device: &mut device::Device, opcode: u32) {
  }
  
  pub fn ld(device: &mut device::Device, opcode: u32) {
@@ -895,7 +923,7 @@ index 6496c9b..c6bca25 100644
      if err {
          return;
      }
-@@ -821,11 +809,10 @@ pub fn ld(device: &mut device::Device, opcode: u32) {
+@@ -821,11 +814,10 @@ pub fn ld(device: &mut device::Device, opcode: u32) {
  
  pub fn sc(device: &mut device::Device, opcode: u32) {
      if device.cpu.llbit {
@@ -909,7 +937,7 @@ index 6496c9b..c6bca25 100644
          if err {
              return;
          }
-@@ -845,11 +832,10 @@ pub fn sc(device: &mut device::Device, opcode: u32) {
+@@ -845,11 +837,10 @@ pub fn sc(device: &mut device::Device, opcode: u32) {
  
  pub fn scd(device: &mut device::Device, opcode: u32) {
      if device.cpu.llbit {
@@ -923,7 +951,7 @@ index 6496c9b..c6bca25 100644
          if err {
              return;
          }
-@@ -875,11 +861,10 @@ pub fn scd(device: &mut device::Device, opcode: u32) {
+@@ -875,11 +866,10 @@ pub fn scd(device: &mut device::Device, opcode: u32) {
  }
  
  pub fn sd(device: &mut device::Device, opcode: u32) {
@@ -970,10 +998,10 @@ index 5aba34e..9388191 100644
 +    create_event(device, EVENT_TYPE_PROFILE, 9371);
 +}
 diff --git a/src/device/exceptions.rs b/src/device/exceptions.rs
-index e510345..e0f66b4 100644
+index e510345..6ac14c3 100644
 --- a/src/device/exceptions.rs
 +++ b/src/device/exceptions.rs
-@@ -92,6 +92,32 @@ pub fn address_error_exception(device: &mut device::Device, address: u64) {
+@@ -92,6 +92,39 @@ pub fn address_error_exception(device: &mut device::Device, address: u64) {
      exception_general(device, 0x180)
  }
  
@@ -990,23 +1018,30 @@ index e510345..e0f66b4 100644
 +}
 +
 +/// VR4300 manual 6.4.17: raised before a load or store of the doubleword in WatchLo,
-+/// held back while EXL or ERL is set, never by CACHE.
++/// held back while EXL or ERL is set (see eret), never by CACHE.
 +pub fn watch_exception(device: &mut device::Device, write: bool) -> bool {
 +    let enabled = device.cpu.cop0.regs[device::cop0::COP0_WATCHLO_REG] & if write { 1 } else { 2 };
 +    let status = device.cpu.cop0.regs[device::cop0::COP0_STATUS_REG];
-+    if enabled == 0 || status & (device::cop0::COP0_STATUS_EXL | device::cop0::COP0_STATUS_ERL) != 0
-+    {
++    if enabled == 0 {
 +        return false;
 +    }
++    if status & (device::cop0::COP0_STATUS_EXL | device::cop0::COP0_STATUS_ERL) != 0 {
++        device.cpu.watch_held_back = true;
++        return false;
++    }
++    raise_watch(device);
++    true
++}
++
++pub fn raise_watch(device: &mut device::Device) {
 +    set_exception_cause(device, device::cop0::COP0_CAUSE_EXCCODE_WATCH);
 +    exception_general(device, 0x180);
-+    true
 +}
 +
  pub fn tlb_miss_exception(
      device: &mut device::Device,
      address: u64,
-@@ -168,11 +194,22 @@ pub fn reset_event(device: &mut device::Device) {
+@@ -168,11 +201,22 @@ pub fn reset_event(device: &mut device::Device) {
      device.cpu.branch_state.state = device::cpu::State::Step;
  
      device::pif::reset_pif(device, true);

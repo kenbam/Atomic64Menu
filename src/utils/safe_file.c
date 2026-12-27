@@ -31,10 +31,7 @@ FILE *safe_file_open (const char *path) {
     // The leftover may be the only good copy, so put it back before writing over it.
     FILE *f = NULL;
     if (safe_file_check(path, NULL, NULL) != FILE_ERROR) {
-        file_state_t state = file_get_state(tmp_path, NULL);
-        if (state == FILE_FOUND || (state == FILE_MISSING && file_create(tmp_path))) {
-            f = fopen(tmp_path, "wb");
-        }
+        f = file_recreate(tmp_path) ? fopen(tmp_path, "wb") : NULL;
     }
     sound_poll_if_low();    // All of this is about 14 commands, which take 0.3 s with a slow card
     if (f) {
@@ -91,8 +88,8 @@ static file_state_t recover (const char *path, int64_t *size, bool *recovered, b
     file_state_t state = file_get_state(path, size);
     bool has_contents = state == FILE_FOUND && *size > 0;
 
-    if (state != FILE_ERROR && !has_contents && tmp_state == FILE_ERROR) {
-        // The leftover may be the only good copy.
+    if (tmp_state == FILE_ERROR) {
+        // The leftover may be the only good copy, or a second name for the file. Writing to it would free the space of the file.
         state = FILE_ERROR;
     } else if (tmp_state == FILE_FOUND && has_contents) {
         *leftover = true;
@@ -116,6 +113,14 @@ file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover) {
     }
     if (leftover) {
         *leftover = found_leftover;
+    }
+    return state;
+}
+
+file_state_t safe_file_check_in_place (const char *path, int64_t *size, int64_t needed) {
+    file_state_t state = safe_file_check(path, size, NULL);
+    if (state == FILE_ERROR && file_get_state(path, size) == FILE_FOUND && *size >= needed) {
+        return FILE_FOUND;
     }
     return state;
 }

@@ -13,6 +13,8 @@
 #include "../launch_scene.h"
 #include "../library_index.h"
 #include "../look.h"
+#include "../player_start.h"
+#include "../players.h"
 #include "../playtime.h"
 #include "../rom_info.h"
 #include "../rom_metadata.h"
@@ -469,6 +471,10 @@ static void draw_buttons (menu_t *menu) {
     static const char *const buttons[] = { "Play", "About this disk" };
     const playtime_entry_t *played = playtime_get_if_cached(&menu->playtime, path_get(menu->load.disk_path));
     char total[40] = "", time[24];
+    char player[PLAYER_NAME_LENGTH + 16] = "";
+    if (players_shown_name()) {
+        snprintf(player, sizeof(player), "Playing as %s", players_shown_name());
+    }
     bool was_played = played && played->total_seconds > 0;
     if (was_played) {
         time_text_duration(played->total_seconds, time, sizeof(time));
@@ -481,7 +487,7 @@ static void draw_buttons (menu_t *menu) {
         .played = total,
         .sessions = was_played ? NULL : "",
         .is_favorite = is_favorite,
-        .chosen = step == STEP_READY ? get_disk_kind() : get_waiting_text(),
+        .chosen = step != STEP_READY ? get_waiting_text() : player[0] ? player : get_disk_kind(),
         .text = disk_description,
         .art = boxart ? boxart->image : NULL,
         .buttons = buttons,
@@ -512,6 +518,9 @@ static void draw_details (menu_t *menu) {
 
     append_status(text, sizeof(text));
 
+    if (players_shown_name()) {
+        append(text, sizeof(text), "^%02XPlaying as %s. All players share what is saved on the disk.^%02X\n\n", STL_YELLOW, players_shown_name(), STL_DEFAULT);
+    }
     if (game) {
         copy_name(name, sizeof(name), path_get(game));
         append(text, sizeof(text), "Cartridge game:\n%s\n\n", name);
@@ -735,6 +744,10 @@ static void set_boot_params (menu_t *menu) {
 
 static void load (menu_t *menu) {
     menu->flashcart_err = FLASHCART_OK;
+    if (player_get_problem()) {
+        load_failure_show(player_get_problem(), false);
+        return;
+    }
     progress_done = 0.0f;
     if (game && !read_game_info(menu)) {
         return;

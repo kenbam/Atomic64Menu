@@ -41,6 +41,7 @@ Up and down change the row, left and right the game, and `A` opens it. `R` adds 
 - **Continue playing**: the games you played last.
 - **Tonight**: four different games for as many players as there are controllers. `R` changes the number until the power is off, and `L` picks others.
 - **Not played yet**: games you never started, or gave less than ten minutes. `L` picks others.
+- **Came out in December**, or whatever month it is: other games each day. This needs the clock to be set.
 - **Forgotten favorites**: favorites, and games with more than half an hour of playtime, that you have not played for two months.
 
 Versions of a game for other regions count as one game. The American one is suggested, then a translation, then the European one. Games in the playlists of the
@@ -58,6 +59,10 @@ that is the next day. Press reset to come back to the menu before you stop, and 
 There is a [firmware](https://github.com/kenbam/SummerCart64/releases/tag/v2.20.3-playtime-timer.1) that counts in the cartridge instead. It counts every second and stores the count every 15 seconds, so you can switch the console off at any time
 and lose 15 seconds at most. The menu notices it by itself, and everything else works the same without it. It is a pre-release from April 2026, and you install it like
 [an official one](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md#firmware-backupupdate). To see if your firmware counts, press `Start` and choose **About** and **The flashcart**. The version there is 2.20.2 with both firmwares, so look at **Exact playtime**. "No" means that the menu counts with the clock, as described above. The cartridge also counts when a USB cable gives it power, so take the cable out, or press reset before you switch off.
+
+`menu/playtime_months.txt` has how often and how long you played each game in each month. No screen shows it yet. A line is the month, the starts, the
+seconds and the game: `2026-12 3 5400 NSME-00-635A2BFF8B022326`. It begins with the sessions that the menu already knew. Without a clock, or with one that is
+wrong, a session only counts for the total. With the original firmware, more than four hours count as a start without time, because the console was probably off.
 
 ## Videos of a game
 The page of a game shows a short video in place of the box art when the card has `menu/previews/<first digit>/<check code>.clip`. You have to make these files

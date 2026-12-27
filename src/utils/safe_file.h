@@ -35,6 +35,16 @@ bool safe_file_recover (const char *path);
  */
 file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover);
 
+/**
+ * @brief As safe_file_check(), for a file that is only read, or changed in place.
+ *
+ * After a power cut on exFAT, half an entry in the folder makes each search for a missing file fail, also the one for the
+ * leftover. The file itself can still be used then.
+ *
+ * @param needed With fewer bytes than this, the result is that of safe_file_check().
+ */
+file_state_t safe_file_check_in_place (const char *path, int64_t *size, int64_t needed);
+
 /** @brief Delete the file and any leftover "<path>.tmp" that would bring it back. */
 void safe_file_remove (const char *path);
 

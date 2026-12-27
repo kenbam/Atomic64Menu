@@ -19,9 +19,10 @@ import threading
 import time
 
 DEPLOYER = os.environ.get("SC64_DEPLOYER", "sc64deployer")
-SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|xception|ssert|rror|creenshot")
+SHOWN = re.compile(r"SEG|REMOTE|SHOT|HEAP|PAD |xception|ssert|rror|creenshot")
 STEPS_AT_ONCE = 100
 MARK_OFFSET = 0x3FFFF0      # As in sector_cache.c
+STICK_CENTER = 20           # A worn stick rests a bit away from 0
 
 
 def power(state):
@@ -70,6 +71,15 @@ def read_script(path):
     return steps
 
 
+def find_real_input(log):
+    """The first sign that somebody used a controller during the test, or None."""
+    for line in open(log, encoding="utf8"):
+        pad = re.search(r"PAD \d buttons (\w+) at \d+ ms, stick (\d+) (\d+)", line)
+        if pad and (int(pad[1], 16) or max(int(pad[2]), int(pad[3])) >= STICK_CENTER):
+            return pad[0]
+    return None
+
+
 def run(script, out, timeout=120):
     os.makedirs(out, exist_ok=True)
     console = subprocess.Popen([DEPLOYER, "debug", "--isv", "0x03FF0000", "--no-writeback"], cwd=out,
@@ -83,7 +93,7 @@ def run(script, out, timeout=120):
                 log.write(f"{time.time():.2f} {line}")
                 log.flush()
                 if SHOWN.search(line):
-                    print(line.rstrip()[:170], flush=True)
+                    print(line.rstrip()[:220], flush=True)
                 if "CARD locked" in line:
                     locked.set()
                 if "REMOTE done" in line:
@@ -111,6 +121,12 @@ def run(script, out, timeout=120):
     finally:
         console.terminate()
         console.wait()
+    used = find_real_input(os.path.join(out, "log.txt"))
+    if used:
+        with open(os.path.join(out, "log.txt"), "a", encoding="utf8") as log:
+            log.write(f"NOT VALID {used}\n")
+        print(f"NOT VALID, a real controller was used: {used}")
+        sys.exit(3)
 
 
 if __name__ == "__main__":

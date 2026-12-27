@@ -14,12 +14,11 @@
 #include "utils/fs.h"
 #include "utils/safe_file.h"
 
-#define DIRECTORY           "menu/suspended"
 #define NEW_EXTENSION       "state"
 #define USED_EXTENSION      "used"
 #define PATH_LENGTH         (128)
 
-static char directory[64];
+static char directory[96];
 
 
 static void get_path (const state_game_t *game, const char *extension, char out[PATH_LENGTH]) {
@@ -72,8 +71,8 @@ static bool is_same_save (const game_save_t *save, state_checksum_t expected) {
     return state_checksum_is_same(checksum, expected);
 }
 
-void suspended_game_init (const char *storage_prefix) {
-    snprintf(directory, sizeof(directory), "%s" DIRECTORY, storage_prefix);
+void suspended_game_use_folder (const char *path) {
+    snprintf(directory, sizeof(directory), "%s", path);
 }
 
 state_file_err_t suspended_game_keep (time_t now, state_progress_t *progress) {

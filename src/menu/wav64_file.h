@@ -20,4 +20,7 @@
  */
 mp3player_err_t wav64_file_check(const char *path);
 
+/** @brief Check only if a file is from an audioconv64 that is too old. This reads the first bytes. */
+bool wav64_file_is_old(const char *path);
+
 #endif

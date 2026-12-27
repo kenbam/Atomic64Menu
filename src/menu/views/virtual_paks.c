@@ -17,6 +17,7 @@
 #include "../playtime.h"
 #include "../screensaver.h"
 #include "../sound.h"
+#include "../players.h"
 #include "../virtual_pak.h"
 #include "pak_file.h"
 #include "pak_ui.h"
@@ -186,7 +187,9 @@ static void draw_pending (void) {
 }
 
 static void draw_list (void) {
-    ui_components_title_draw("Virtual paks");
+    char title[PLAYER_NAME_LENGTH + 24];
+    snprintf(title, sizeof(title), "Virtual paks%s%s", players_shown_name() ? " of " : "", players_shown_name() ? players_shown_name() : "");
+    ui_components_title_draw(title);
     if (count > 0) {
         pak_ui_list_draw(count, selected, row);
     } else {

@@ -320,14 +320,14 @@ void sound_poll (void) {
         return;
     }
 
-    // A frame at 60 fps plays about 1.5 chunks. Decoding is slow, so hurry only when the
-    // ring is about to run dry. The time left over between frames fills it up.
+    // A frame at 60 fps plays about 1.5 chunks, so two fill the ring slowly, and menu_run() can leave some frames out.
+    // Decoding is slow, so hurry only when it is about to run dry.
     uint32_t filled = ring_write - ring_read;
     if (filled == 0) {
         starting = true;
     }
     uint32_t free_samples = RING_SAMPLES - filled;
-    uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : (filled < 16384) ? 2 : 1;
+    uint32_t chunks = (filled < 4096) ? 8 : (filled < 8192) ? 4 : 2;
     if (chunks > free_samples / RING_CHUNK) {
         chunks = free_samples / RING_CHUNK;
     }
@@ -337,6 +337,10 @@ void sound_poll (void) {
     uint32_t enough = (level < 2048) ? 2048 : (level > RING_SAMPLES / 2) ? RING_SAMPLES / 2 : level;
     uint32_t start = TICKS_READ();
     for (uint32_t i = 0; i < chunks; i++) {
+        // With enough music the second chunk can wait if the first one was slow.
+        if (i > 0 && filled >= RING_SAMPLES / 2 && TICKS_SINCE(start) >= TICKS_FROM_MS(3)) {
+            break;
+        }
         // Filling up in one go would cost a frame. But what was played since the last call comes back, or slow frames empty it.
         if (i > 0 && ring_write - ring_read >= enough && TICKS_SINCE(start) >= TICKS_FROM_MS(8)) {
             break;
@@ -358,24 +362,17 @@ void sound_poll (void) {
     }
 }
 
+bool sound_is_low (void) {
+    return ring_write - ring_read < RING_SAMPLES / 2;
+}
+
 /**
  * @brief Mix music only if less than half of the ring is left, and not after it was faded out.
  */
 void sound_poll_if_low (void) {
-    if (ring_write != fade_end && ring_write - ring_read < RING_SAMPLES / 2) {
+    if (ring_write != fade_end && sound_is_low()) {
         sound_poll();
     }
-}
-
-void sound_fill (void) {
-    uint32_t before;
-    int calls = 0;
-    do {
-        before = ring_write;
-        if (ring_write != fade_end) {
-            sound_poll();
-        }
-    } while (ring_write != before && ++calls < RING_SAMPLES / RING_CHUNK);
 }
 
 bool sound_allows_card_work (int *waited) {

@@ -205,6 +205,9 @@ size_t flashcart_get_save_size (flashcart_save_type_t save_type);
  */
 flashcart_err_t flashcart_load_save (char *save_path, flashcart_save_type_t save_type);
 
+/** @brief Whether the flashcart was given a save file that it writes to. Somebody else's files may not be opened then. */
+bool flashcart_save_is_open (void);
+
 /**
  * @brief Load the 64DD IPL (BIOS) onto the flashcart.
  * 

@@ -54,6 +54,12 @@ short-desc=Arcade kart racer with battle arenas and four-player split-screen.
 `author` is the publisher. `esrb` is E, E10+, T, M or AO. Longer texts are files of their own next to it: `description.txt`, `why_play.txt`, `trivia.txt`,
 `reception.txt` and some more. **About this game** shows them. `hook.txt` is the line "In short" there, and `short-desc` is the line in Discover.
 
+`trivia.txt` has one fact per line. The mark at the start of a line says where it is shown:
+
+- `- ` on the page, and under the back of the 3D box.
+- `? ` the same, and as a clue in Attract Mode. A clue with a word of the title in it is not used.
+- `+ ` only on the page, because it says too much for somebody who hasn't played the game yet.
+
 After changing pictures or texts, run the setup tool again, so that the grid and Discover know about it.
 
 ### Backs and sides of many boxes in one file
@@ -67,6 +73,7 @@ To make the file from your own scans, put them in folders named as above (`N/G/E
 
 - It needs only Python. Run it again with more scans to add games and pictures to the file.
 - A game needs `boxart_back.png`, and the other sides are optional. With `boxart_front.png`, the 3D box has a sharper front too.
+- If only the left or only the right side has a picture, the 3D box shows it on both. The bottom always shows the picture of the top.
 - The front still needs its own picture in `menu/metadata`, or the menu does not look for the game in the file.
 - A side that looks as if it had no picture can come from an interrupted copy. Copy the file again, and always eject the card before you pull it out.
 - Text has to be readable without turning the picture. On a real Japanese box, the title starts at the top on the left side and at the bottom on the right side.

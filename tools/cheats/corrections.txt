@@ -1,0 +1,81 @@
+# What the memory of the running game showed. A game is listed here when its cheats in Project64 were compared with it.
+# "without" and an address: leave out the cheats that start with this address. Other lines are cheats to add.
+
+[CD7559ACB26CF5AE] Banjo-Kazooie (USA) (Rev 1)
+803851AB 0009 Infinite Lives
+80385187 0063 Infinite Eggs
+8038518F 0063 Infinite Red Feathers
+80385193 0063 Infinite Gold Feathers
+80385183 0063 Infinite Notes
+D02804C9 0020 Hold L to Float Up
+8137B6BC 43E0
+
+# The player is at another place in missions 1, 3 and 5 to 9, in mission 2, and in mission 4. 8009A024 points to it.
+[41F2B98FB458B466] Perfect Dark (USA) (Rev 1)
+without 8120677C
+without 81206790
+without 8020769F
+without 80206EFB
+without 80207F10
+without 80209B80        # Players 2 to 4 have the same problem
+without 8020930F
+without 812083EC
+without 811FF5C0
+without D009C7E4        # Levitate
+without D009C7EC
+without D009C7F4
+without D009C7FC
+D109A026 66A0 Infinite Health, Player 1
+8120677C 3F80
+D109A026 D6A0
+811ED77C 3F80
+D109A026 46A0
+811D477C 3F80
+
+D109A026 66A0 Infinite Shield, Player 1
+81206790 3F80
+D109A026 D6A0
+811ED790 3F80
+D109A026 46A0
+811D4790 3F80
+
+D109A026 66A0 Infinite Ammo, Player 1
+8020769F 00FF
+D109A026 66A0
+80206EFB 00FF
+D109A026 D6A0
+801EE69F 00FF
+D109A026 D6A0
+801EDEFB 00FF
+D109A026 46A0
+801D569F 00FF
+D109A026 46A0
+801D4EFB 00FF
+
+D109A026 66A0 All Weapons, Player 1
+80207F10 0007
+D109A026 D6A0
+801EEF10 0007
+D109A026 46A0
+801D5F10 0007
+
+[CA12B54771FA4EE4] Pokemon Snap (USA)
+without 80382CB7        # Other data outside of a level
+without 803AE51F
+
+[2F700DCD176CC5C9] Turok - Dinosaur Hunter (USA) (Rev 2)
+without 812C16D4        # A table
+without 80128E1F        # The arrows, not the lives
+without 80129180
+80128FAB 00FF Infinite Lives
+
+[90A5900331089864] WWF WrestleMania 2000 (USA)
+without 8011A81B        # Machine code
+without 50000502
+
+[492F4B6104E5146A] Wave Race 64 - Kawasaki Jet Ski (USA) (Rev 1)
+without 801C2C03        # The countdown off the course still ends the race
+
+# Infinite Health is a routine that finds the player by itself. Its other addresses are right.
+[DCBC50D109FD1AA3] GoldenEye 007 (USA)
+without 811E6554        # Machine code

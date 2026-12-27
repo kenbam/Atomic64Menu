@@ -83,6 +83,8 @@ static uint32_t ticks;
 static uint64_t now_us;
 static int steps_in_frame;
 static int surfaces;             // That there is memory for
+static size_t free_memory = 100000;
+static int cover_loads;
 static void *written_by_dma;
 static component_boxart_t *next_image;
 
@@ -146,8 +148,15 @@ static void ui_components_boxart_free(component_boxart_t *image) { free(image); 
 
 void sound_play_effect(sound_effect_t effect) { }
 bool memory_is_free(size_t size) { return true; }
+size_t memory_left(void) { return free_memory; }
+bool cover_pack_is_waiting(void) { return false; }
 uint32_t ui_clock_ticks(void) { return ticks; }
 bool game_type_is_disk(const char *path) { return false; }
+bool look_is_screen(look_screen_t screen) { return false; }
+bool look_draws_whole_grid(void) { return false; }
+component_rect_t look_get_grid_place(int column, int row, int width, int height, int grow) { return (component_rect_t) { 0 }; }
+void look_draw_grid_tile(const look_grid_tile_t *tile, bool over) { }
+void look_draw_grid_position(int selected, int count, int page, int pages) { }
 bool game_type_is_emulated(const char *path) { return strstr(path, ".nes"); }
 uint64_t path_make_key(const char *path) { return 1 + (unsigned char)path[0]; }
 
@@ -180,6 +189,20 @@ surface_t *cover_pack_load(const char *path) {
     return cover;
 }
 
+/** Has its own memory, and nothing writes to it later. */
+surface_t *cover_pack_load_small(const char *path) {
+    cover_loads++;
+    surface_t *cover = pack_missing || pack_unreadable ? NULL : malloc(sizeof(*cover));
+    if (cover) {
+        *cover = fake_alloc(FMT_RGBA16, COVER_PACK_WIDTH / 2, COVER_PACK_HEIGHT / 2);
+        if (!cover->buffer) {
+            free(cover);
+            return NULL;
+        }
+    }
+    return cover;
+}
+
 void cover_pack_wait(const surface_t *cover) { written_by_dma = NULL; }
 
 static const char *path;
@@ -195,7 +218,7 @@ static bool is_gone(void *arg, int index) { return gone; }
 /** Returns the number of frames in which there was something to do. */
 static int run(int seconds) {
     static menu_t menu = { .storage_prefix = "sd:" };
-    browser_grid_list_t list = { .id = &list, .count = 1, .get_path = get_path, .is_gone = is_gone };
+    browser_grid_list_t list = { .id = &menu, .count = 1, .get_path = get_path, .is_gone = is_gone };
     int busy = 0;
     for (int i = 0; i < seconds * 60; i++) {
         ticks += i & 1;
@@ -225,15 +248,15 @@ int main(void) {
     // A game that is no longer on the card is looked for once.
     start("a.z64");
     pack_missing = true;
-    assert(run(10) == 2 && reads == 1 && looks == 0);
+    assert(run(10) == 3 && reads == 1 && looks == 0);     // The first frame of a page does nothing else
     start("a.z64");
     pack_missing = gone = true;
-    assert(run(10) == 2 && reads == 0);
+    assert(run(10) == 3 && reads == 0);
 
     // The same without its image
     start("a.z64");
     pack_missing = file_exists_now = true;
-    assert(run(10) == 5 && reads == 1 && looks == 1);
+    assert(run(10) == 6 && reads == 1 && looks == 1);
 
     // The card can't be read for a while.
     start("a.z64");
@@ -260,20 +283,31 @@ int main(void) {
     start("a.z64");
     pack_unreadable = file_exists_now = true;
     next_image = make_image(false);
-    assert(run(10) == 5 && image_loads == 1);
+    assert(run(10) == 6 && image_loads == 1);
 
     // Four places for the image of an emulated game, one per frame
     start("a.nes");
     pack_missing = true;
-    assert(run(10) == 5 && looks == 4);
+    assert(run(10) == 6 && looks == 4);
 
     // Without an Expansion Pak, a cover that has no room is not freed while the cartridge still writes it.
     start("a.z64");
     is_expanded = false;
     surfaces = 0;
+    cover_loads = 0;
     run(3);
+    assert(cover_loads == 1 && !slots[0].cover);   // It is tried again after something was freed, or for another game.
+    path = "b.z64";
+    browser_grid_refresh();
+    run(3);
+    assert(cover_loads == 2);
+    free_memory += 500;
+    run(1);
+    assert(cover_loads == 2);
     surfaces = 1000;
+    free_memory += 5000;
     run(2);
+    assert(cover_loads == 3);
     assert(slots[0].cover && slots[0].cover->width == COVER_PACK_WIDTH / 2 && !slots[0].failed);
 
     // The same for a folder, and for its small copy

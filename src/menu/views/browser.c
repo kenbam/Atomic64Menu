@@ -13,6 +13,7 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
+#include "../actions.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../folder_list.h"
@@ -47,6 +48,7 @@
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../ui_clock.h"
+#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
@@ -163,6 +165,7 @@ typedef struct {
     char *playlist_path;
     uint64_t content_hash;
     char **paths;
+    name_block_t *names;    // The text of the paths
     int count;
     size_t bytes;
     uint32_t last_used;
@@ -1007,9 +1010,7 @@ static bool smart_playlist_match_init(
 }
 
 static void smart_results_free(smart_results_t *results) {
-    for (int i = 0; i < results->count; i++) {
-        free(results->paths[i]);
-    }
+    name_blocks_free(&results->names);
     free(results->paths);
     free(results->playlist_path);
     memset(results, 0, sizeof(*results));
@@ -1101,10 +1102,13 @@ static bool browser_has_memory(int entries, int more_entries) {
     return heap.free >= (int)(MEMORY_RESERVE + more_entries * (sizeof(entry_t) + 64));
 }
 
-/** Append a ROM to the list. Takes ownership of path, also on failure. */
-static bool browser_append_rom(menu_t *menu, char *path, int *capacity) {
-    if (!path || !browser_has_memory(menu->browser.entries, 0) || !browser_reserve_entry_capacity(menu, capacity, 1)) {
-        free(path);
+/** Append a ROM to the list, with a copy of the path. */
+static bool browser_append_rom(menu_t *menu, const char *rom_path, int *capacity) {
+    if (!browser_has_memory(menu->browser.entries, 0) || !browser_reserve_entry_capacity(menu, capacity, 1)) {
+        return false;
+    }
+    char *path = name_blocks_add(&menu->browser.names, rom_path);
+    if (!path) {
         return false;
     }
 
@@ -1135,7 +1139,7 @@ static bool playlist_prepend_text_entry(menu_t *menu, const char *entry_path, in
     menu->browser.entries++;
     entry_t *entry = &menu->browser.list[0];
     memset(entry, 0, sizeof(*entry));
-    entry->path = strdup(entry_path);
+    entry->path = name_blocks_add(&menu->browser.names, entry_path);
     entry->name = entry->path ? file_basename(entry->path) : NULL;
     entry->type = ENTRY_TYPE_TEXT;
     entry->size = -1;
@@ -1364,13 +1368,18 @@ static bool smart_scan_store_results(void) {
         qsort(matches, (size_t)unique, sizeof(*matches), smart_playlist_compare_key);
     }
 
+    smart_scan->count = unique;
     for (int i = 0; i < unique; i++) {
-        results.paths[i] = matches[i].path;
-        results.bytes += strlen(matches[i].path) + 1 + sizeof(char *);
-        free(matches[i].sort_key);
+        results.paths[i] = name_blocks_add(&results.names, matches[i].path);
+        if (!results.paths[i]) {
+            smart_results_free(&results);
+            return false;
+        }
+        smart_playlist_match_free(&matches[i]);
+        matches[i] = (smart_playlist_match_t) { 0 };
     }
     results.count = unique;
-    smart_scan->count = 0;
+    results.bytes = name_blocks_size(results.names) + unique * sizeof(char *);
     smart_results_add(results);
     return true;
 }
@@ -1870,7 +1879,7 @@ static bool playlist_append_results(menu_t *menu, const playlist_t *playlist, sm
         for (int j = 0; j < listed && !duplicate; j++) {
             duplicate = (strcmp(menu->browser.list[j].path, results->paths[i]) == 0);
         }
-        if (!duplicate && !browser_append_rom(menu, strdup(results->paths[i]), capacity)) {
+        if (!duplicate && !browser_append_rom(menu, results->paths[i], capacity)) {
             return false;
         }
         browser_poll_audio(&audio_us);
@@ -1915,6 +1924,7 @@ static char *load_playlist (menu_t *menu, path_t *previous_directory) {
     uint64_t audio_us = get_ticks_us();
     for (int i = 0; ok && i < playlist.count; i++) {
         ok = browser_append_rom(menu, playlist.paths[i], &capacity);
+        free(playlist.paths[i]);
         playlist.paths[i] = NULL;
         browser_poll_audio(&audio_us);
     }
@@ -1962,8 +1972,6 @@ static void keep_folders (menu_t *menu) {
         entry_t *entry = &menu->browser.list[i];
         if (entry->type == ENTRY_TYPE_DIR) {
             menu->browser.list[kept++] = *entry;
-        } else {
-            free(entry->path);
         }
     }
     menu->browser.entries = kept;
@@ -2227,7 +2235,7 @@ static void ask_to_delete (menu_t *menu, void *arg) {
 static void delete_entry (menu_t *menu) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
-    if (remove(path_get(path))) {
+    if (!file_delete(path_get(path))) {
         menu->browser.valid = false;
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
             menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
@@ -2466,10 +2474,15 @@ static bool has_picture (void *arg, int index) {
     return false;
 }
 
+static int get_grid_game (void *arg, int index) {
+    entry_t *entry = &((menu_t *)arg)->browser.list[index];
+    return browser_entry_is_game(entry) ? entry->game : -1;
+}
+
 static browser_grid_list_t get_grid (menu_t *menu) {
     return (browser_grid_list_t) {
         .id = menu->browser.list, .count = menu->browser.entries, .selected = menu->browser.selected,
-        .get_row = browser_entry_get_row, .get_path = get_grid_path,
+        .get_row = browser_entry_get_row, .get_path = get_grid_path, .get_game = get_grid_game,
         .has_picture = menu->browser.playlist ? NULL : has_picture, .arg = menu,
     };
 }
@@ -2777,6 +2790,30 @@ static void process (menu_t *menu) {
     }
 }
 
+/** Look into one file per frame, the selected one first, then those on the screen. Opening one takes too long while the list moves. */
+static void find_old_songs (menu_t *menu) {
+    static const char *extensions[] = { "wav64", NULL };
+    static uint32_t pressed_at = 0;
+    if (actions_any(menu)) {
+        pressed_at = ui_clock_ticks();
+    }
+    if (ui_clock_ticks() - pressed_at < 20) {
+        return;
+    }
+    int selected = menu->browser.selected;
+    for (int i = 0; i <= 2 * LIST_ENTRIES; i++) {
+        int index = selected + ((i & 1) ? (i + 1) / 2 : -i / 2);
+        entry_t *entry = index >= 0 && index < menu->browser.entries ? &menu->browser.list[index] : NULL;
+        if (entry && !entry->looked_up && entry->type == ENTRY_TYPE_MUSIC && file_has_extensions(entry->name, extensions)) {
+            char *path = browser_entry_path(menu, index);
+            entry->is_old = path && wav64_file_is_old(path);
+            entry->looked_up = true;
+            free(path);
+            return;
+        }
+    }
+}
+
 static bool has_games (menu_t *menu) {
     for (int i = 0; i < menu->browser.entries; i++) {
         if (browser_entry_is_game(&menu->browser.list[i])) {
@@ -2810,6 +2847,7 @@ static const char *get_empty_text (menu_t *menu) {
     }
     if (menu->browser.playlist) {
         return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
+            : menu->safe_start ? SAFE_START_NO_LIST
             : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
     }
     if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {
@@ -2863,9 +2901,10 @@ static void draw_letter (menu_t *menu, int top) {
 static void draw (menu_t *menu, surface_t *d) {
     canvas_begin(d);
 
-    if (!browser_search_is_active() && !view_browser_is_grid(menu)) {
-        look_begin_screen(LOOK_LIST);
-        if (menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
+    bool use_grid = view_browser_is_grid(menu);
+    if (!browser_search_is_active()) {
+        look_begin_screen(use_grid ? LOOK_GRID : LOOK_LIST);
+        if (!use_grid && menu->browser.entry && menu->browser.entry->type == ENTRY_TYPE_DIR) {
             char *path = browser_entry_path(menu, menu->browser.selected);
             look_set_folder(path_get(menu->browser.directory), menu->browser.entry->name, path ? folder_list_get_count(path) : -1);
             free(path);
@@ -2893,8 +2932,6 @@ static void draw (menu_t *menu, surface_t *d) {
 
     ui_components_layout_draw_tabbed();
 
-    bool use_grid = view_browser_is_grid(menu);
-
     if (browser_search_is_active()) {
         browser_search_draw(menu);
     }
@@ -2902,7 +2939,7 @@ static void draw (menu_t *menu, surface_t *d) {
     if (!browser_search_is_active() && use_grid) {
         browser_grid_list_t grid = get_grid(menu);
         browser_grid_draw(&grid);
-        draw_letter(menu, 24);     // Below the name
+        draw_letter(menu, look_is_screen(LOOK_GRID) ? 0 : 24);     // Below the name
     } else if (!browser_search_is_active()) {
         if (menu->browser.entries == 0) {
             ui_components_list_draw_empty(get_empty_text(menu));
@@ -2989,7 +3026,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         screensaver_keep_awake();
     }
     if (ui_components_background_save_failed()) {
-        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full. If it is not, let a PC check it for errors.");
     }
     if (smart_scan) {
         if (menu->actions.back) {
@@ -3004,6 +3041,9 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
 
     process(menu);
+    if (menu->browser.picker == BROWSER_PICKER_MENU_BGM) {
+        find_old_songs(menu);
+    }
 
     draw(menu, display);
     if (browser_search_is_active() && menu_is_tab(menu->next_mode) && menu->next_mode != MENU_MODE_BROWSER) {

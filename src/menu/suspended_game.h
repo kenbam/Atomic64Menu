@@ -3,7 +3,7 @@
  * @brief Which games are suspended, and where their states are
  * @ingroup menu
  *
- * Each game has one state in menu/suspended. Once the player went on from it, it gets another name. The menu doesn't
+ * Each player has one state per game, in the folder suspended. Once the player went on from it, it gets another name. The menu doesn't
  * offer it first any more, because that would lose what was played since then.
  */
 
@@ -26,8 +26,8 @@ typedef struct {
     time_t when;
 } suspended_game_t;
 
-/** @brief Set the storage to use. */
-void suspended_game_init(const char *storage_prefix);
+/** @brief Set the folder with the states of the current player. */
+void suspended_game_use_folder(const char *path);
 
 /** @brief Write the state that a game left in cartridge memory to the SD card. */
 state_file_err_t suspended_game_keep(time_t now, state_progress_t *progress);

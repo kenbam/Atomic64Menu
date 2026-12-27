@@ -141,6 +141,9 @@ color_t ui_components_get_highlight_color(void);
  */
 color_t ui_components_file_list_highlight_color(void);
 
+/** @brief Get themed color of the part of a progress bar that is done. */
+color_t ui_components_get_progress_color(void);
+
 /** @brief Mark the selected row of a list, in the way of the look. */
 void ui_components_selected_row_draw(int x0, int y0, int x1, int y1);
 
@@ -305,21 +308,31 @@ void ui_components_actions_bar_clock_draw(time_t now);
  * @brief Initialize the background component.
  * 
  * @param cache_location Location of the cache.
+ * @param pictures Folder with the pictures one can choose.
  * @param use_own Show the user's own background. Without it, there is none until the user chooses one.
  */
-void ui_components_background_init(char *cache_location, bool use_own);
+void ui_components_background_init(const char *cache_location, const char *pictures, bool use_own);
 
 /**
  * @brief Free the background component resources.
  */
 void ui_components_background_free(void);
 
-/** @brief Show another background from now on. It is saved in the next frames, see ui_components_background_save_failed. */
-void ui_components_background_replace_image(surface_t *image);
 /** @brief Show another background until ui_components_background_reload_cache. */
 void ui_components_background_replace_image_temporary(surface_t *image);
-/** @brief Make the temporary background the user's own. */
-void ui_components_background_keep(void);
+/**
+ * @brief Make the temporary background the user's own.
+ *
+ * It is saved in the next frames, and then takes the place of the old one. See ui_components_background_save_failed.
+ *
+ * @param keep_old Move the old one to the pictures one can choose.
+ * @param save_name See own_background_swap().
+ */
+void ui_components_background_keep(bool keep_old, bool (*save_name)(void *arg, bool is_new), void *arg);
+/** @brief Check if the user's own background is not on the card yet. */
+bool ui_components_background_is_saving(void);
+/** @brief Don't return before it is. */
+void ui_components_background_finish_save(void);
 /** @brief Show no picture until ui_components_background_reload_cache. */
 void ui_components_background_hide(void);
 /** @brief Show no picture from now on. */
@@ -329,8 +342,8 @@ bool ui_components_background_save_failed(void);
 bool ui_components_background_has_image(void);
 /** @brief Check if the user has a background on the card, even if it could not be loaded. */
 bool ui_components_background_exists(void);
-/** @brief Move the file of the user's own background to the pictures in `folder`. False if it is still in its place. */
-bool ui_components_background_move_to(const char *folder);
+/** @brief Move the file of the user's own background to the pictures one can choose. False if it is still in its place. */
+bool ui_components_background_move_to_pictures(void);
 /** @brief Check if the user's own background is shown, not one of a playlist. */
 bool ui_components_background_is_main(void);
 bool ui_components_background_load_temporary_cached(const char *source_path);
@@ -371,6 +384,9 @@ bool ui_components_background_is_busy(void);
  * @brief Draw the background component.
  */
 void ui_components_background_draw(void);
+
+/** @brief Darken a part of the visualizer that was just drawn, much faster than blending. False if there is none that can do it. */
+bool ui_components_background_darken(int x0, int y0, int x1, int y1, uint8_t alpha);
 
 /** @brief The colors of the shared parts */
 typedef struct {

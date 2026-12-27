@@ -9,6 +9,8 @@ static uint8_t *cart;       // What is at STATE_CART_ADDRESS
 #define MIN(a, b)               ((a) < (b) ? (a) : (b))
 
 static uint32_t io_read (uint32_t address);
+void sound_poll_if_low (void) {}
+bool sector_cache_make_directory (const char *path) { return false; }
 
 #include "menu/path.c"
 #include "utils/fs.c"

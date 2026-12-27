@@ -1,0 +1,23 @@
+{
+ "release": "emulators-1",
+ "files": {
+  "emulators.zip": [
+   453207,
+   "a15f3adb8d1c2f139a5fe1d46660ef692a664a9f7ac7bed5c4d0589eed671f5e"
+  ]
+ },
+ "versions": {
+  "neon64bu.rom": [
+   "3b9e3fc258063462a4c2297c2b8b72045a89900e5a2b69585c99ceb943cf507b"
+  ],
+  "sodium64.z64": [
+   "5e383950345675e76e2402b95d98b92f6228f33eb6a0ea53785927f84290508f"
+  ],
+  "Press-F.z64": [
+   "87dec9912f40685de65ae84943e549d648149a986c3442a680e66f4b67e90ccf"
+  ]
+ },
+ "credits": [
+  "985d6099691b64b55e055d0c2f4fbdbd59c886aa4015d87a9c2ff53222759103"
+ ]
+}

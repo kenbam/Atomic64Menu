@@ -281,8 +281,7 @@ void ui_components_set_theme(int theme_id) {
 }
 
 void ui_components_set_palette(const ui_theme_palette_t *palette) {
-    active_theme = *palette;
-    canvas_forget();
+    active_theme = *palette;        // The canvas sees new colors by itself
 }
 
 int ui_components_get_theme(void) {
@@ -307,6 +306,10 @@ color_t ui_components_get_highlight_color(void) {
 
 color_t ui_components_file_list_highlight_color(void) {
     return active_theme.file_list_highlight;
+}
+
+color_t ui_components_get_progress_color(void) {
+    return active_theme.progress_done;
 }
 
 void ui_components_selected_row_draw(int x0, int y0, int x1, int y1) {
@@ -376,7 +379,9 @@ static void ui_components_text_panel_draw (int y0) {
         return;
     }
 
-    canvas_blend(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, text_panel_alpha));
+    if (!ui_components_background_darken(x0, y0, x1, y1, text_panel_alpha)) {
+        canvas_blend(x0, y0, x1, y1, RGBA32(0x00, 0x00, 0x00, text_panel_alpha));
+    }
 }
 
 void ui_components_set_text_panel (bool enabled, uint8_t alpha) {
@@ -424,7 +429,7 @@ void ui_components_layout_draw_tabbed (void) {
         active_theme.border
     );
     if (!ui_components_background_is_animated()) {
-        canvas_end_background();
+        canvas_end_background(false);
     }
 }
 
@@ -453,7 +458,7 @@ void ui_components_layout_draw (void) {
         active_theme.border
     );
     if (!ui_components_background_is_animated()) {
-        canvas_end_background();
+        canvas_end_background(false);
     }
 }
 
@@ -534,6 +539,9 @@ void ui_components_scrollbar_draw (int x, int y, int width, int height, int posi
         int scroll_height = (int) ((visible_items / (float) (items)) * height);
         float scroll_position = ((position / (float) (items - 1)) * (height - scroll_height));
 
+        if (look_draw_scrollbar((area_t) { x, y, x + width, y + height }, (area_t) { x, y + scroll_position, x + width, y + scroll_position + scroll_height })) {
+            return;
+        }
         ui_components_box_draw(x, y, x + width, y + height, active_theme.scrollbar_bg);
         ui_components_box_draw(x, y + scroll_position, x + width, y + scroll_position + scroll_height, active_theme.scrollbar_position);
     }

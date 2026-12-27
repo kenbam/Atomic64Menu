@@ -22,6 +22,11 @@
 #define GROUP           "cheats"
 #define KEY_LENGTH      (sizeof("codes_") + 8)
 #define HASH_START      (2166136261u)
+#define NAME_MAX_LENGTH (200)
+// The loader reads parts of this size, with room for the start of a line before them
+#define PART_SIZE       (16 * 1024)
+#define LINE_SIZE       (1024)
+#define STEP_LINES      (20)
 
 /** Reads exactly `digits` hex digits. Codes with placeholders such as "XX" are not usable. */
 static bool parse_hex (const char **p, int digits, uint32_t *out) {
@@ -157,19 +162,24 @@ static uint32_t hash (uint32_t value, const void *data, size_t size) {
     return value;
 }
 
-/** Cut stars at the end. They point to a note on the website that the file came from. */
-static void cut_stars (char *name) {
+/** Cut what is too long, and stars at the end. They point to a note on the website that the file came from. */
+static void cut_name (char *name) {
     size_t length = strlen(name);
+    if (length > NAME_MAX_LENGTH) {
+        for (length = NAME_MAX_LENGTH; length > 0 && (name[length] & 0xC0) == 0x80; length--);     // Not inside a letter
+        name[length] = '\0';
+    }
     while (length > 1 && (name[length - 1] == '*' || name[length - 1] == ' ')) {
         name[--length] = '\0';
     }
 }
 
-/** Returns false for a cheat that is not worth showing. */
-static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
-    bool enabler = true;
-    bool button = false;
-    cheat->id = hash(HASH_START, cheat->name, strlen(cheat->name));
+/** The start of the ID of a cheat. */
+static uint32_t hash_name (const char *name) {
+    return hash(HASH_START, name, strnlen(name, NAME_MAX_LENGTH));
+}
+
+static void finish_ids (cheat_t *cheat, const cheat_code_t *codes) {
     cheat->codes_id = HASH_START;
     for (int i = 0; i < cheat->code_count; i++) {
         const cheat_code_t *code = &codes[cheat->first_code + i];
@@ -177,40 +187,22 @@ static bool finish_cheat (cheat_t *cheat, const cheat_code_t *codes) {
         cheat->id = hash(cheat->id, &code->value, sizeof(code->value));
         cheat->codes_id = hash(cheat->codes_id, &code->address, sizeof(code->address));
         cheat->codes_id = hash(cheat->codes_id, &code->value, sizeof(code->value));
-        enabler = enabler && is_enabler_code(code);
-        button = button || is_button_code(code);
     }
-    cut_stars((char *)cheat->name);     // After the ID, which finds the user's choice again
+}
+
+/** Returns false for a cheat that is not worth showing. */
+static bool is_usable (const cheat_t *cheat, const cheat_code_t *codes) {
+    bool enabler = true;
+    bool button = false;
     bool complete = true;
     for (int i = 0; i < cheat->code_count; i++) {
         const cheat_code_t *code = &codes[cheat->first_code + i];
+        enabler = enabler && is_enabler_code(code);
+        button = button || is_button_code(code);
         // cheat_list_build() leaves out the enabler codes
         complete = complete && !(needs_next_code(code) && (i + 1 == cheat->code_count || is_enabler_code(code + 1)));
     }
     return !cheat->broken && !enabler && !button && complete && !is_enabler_name(cheat->name);
-}
-
-static char *read_text (const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        return NULL;
-    }
-    setbuf(f, NULL);
-
-    char *text = NULL;
-    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
-    if (size > 0 && size <= MAX_FILE_SIZE && fseek(f, 0, SEEK_SET) == 0) {
-        text = malloc(size + 1);
-        if (text && fread(text, 1, size, f) != (size_t)size) {
-            free(text);
-            text = NULL;
-        }
-        if (text) {
-            text[size] = '\0';
-        }
-    }
-    fclose(f);
-    return text;
 }
 
 /** Copies the codes of a cheat for the cheat engine, with two zeros at the end. Returns the position of those. */
@@ -225,6 +217,15 @@ static uint32_t *copy_codes (const cheat_list_t *list, const cheat_t *cheat, uin
     out[0] = 0;
     out[1] = 0;
     return out;
+}
+
+/** The space in the cheat engine. `copy` has room for the longest cheat. */
+static int get_size (const cheat_list_t *list, const cheat_t *cheat, uint32_t *copy, const char game_code[4]) {
+    if (cheat->code_count > CHEAT_LIST_MAX_CODES) {
+        return -1;
+    }
+    copy_codes(list, cheat, copy);
+    return cheats_get_size(copy, game_code);
 }
 
 bool cheat_list_fits (const cheat_list_t *list, const cheat_t *cheat) {
@@ -246,6 +247,7 @@ static void turn_off_what_does_not_fit (cheat_list_t *list) {
     int size = 0;
     list->left_out = NULL;
     list->left_out_count = 0;
+    list->count_on = 0;
     for (int i = 0; i < list->count; i++) {
         cheat_t *cheat = &list->cheats[i];
         cheat->on = cheat->on && cheat->size >= 0;
@@ -256,140 +258,503 @@ static void turn_off_what_does_not_fit (cheat_list_t *list) {
         }
         codes += cheat->on ? cheat->code_count : 0;
         size += cheat->on ? cheat->size : 0;
+        list->count_on += cheat->on;
     }
-}
-
-cheat_list_t *cheat_list_load (const char *path, const char game_code[4]) {
-    cheat_list_t *list = calloc(1, sizeof(*list));
-    if (!list) {
-        return NULL;
-    }
-
-    safe_file_recover(path);
-    list->text = read_text(path);
-    int lines = 1;
-    for (const char *p = list->text; p && *p; p++) {
-        lines += *p == '\n';
-    }
-    if (list->text) {
-        list->cheats = malloc(lines * sizeof(*list->cheats));
-        list->codes = malloc(lines * sizeof(*list->codes));
-    }
-    if (!list->cheats || !list->codes) {
-        cheat_list_free(list);
-        return NULL;
-    }
-
-    int total = 0;
-    int codes = 0;
-    cheat_t *cheat = NULL;
-    // Some editors put a mark at the start of the file
-    char *first_line = strncmp(list->text, "\xEF\xBB\xBF", 3) == 0 ? list->text + 3 : list->text;
-    for (char *line = first_line, *next; line; line = next) {
-        next = strchr(line, '\n');
-        if (next) {
-            *next++ = '\0';
-        }
-
-        char *name, *shown;
-        bool on;
-        line_type_t type = parse_line(line, &list->codes[codes], &name, &shown, &on);
-        if (type == LINE_TEXT) {
-            // A line that is not a code ends a cheat, only a comment may stand in between.
-            char *text = skip_spaces(line);
-            if (*text != '#' && *text != ';' && *text != '/') {
-                cheat = NULL;
-            }
-            continue;
-        }
-
-        // Some files repeat the name for each code.
-        bool more = cheat && (*name == '\0' || strcmp(name, cheat->name) == 0 || is_repeater(&list->codes[codes - 1]));
-        if (!more) {
-            cheat = &list->cheats[total++];
-            *cheat = (cheat_t){ .name = *name ? name : shown, .first_code = codes, .on = on, .unnamed = !*name };
-        }
-        // Without one of its codes a cheat does something else
-        cheat->broken = cheat->broken || type == LINE_BROKEN_CODE;
-        cheat->code_count++;
-        codes++;
-    }
-
-    int most_codes = 0;
-    for (int i = 0; i < total; i++) {
-        if (finish_cheat(&list->cheats[i], list->codes)) {
-            cheat = &list->cheats[list->count++];
-            *cheat = list->cheats[i];
-            most_codes = cheat->code_count > most_codes ? cheat->code_count : most_codes;
-        }
-    }
-    uint32_t *copy = malloc((most_codes + 1) * 2 * sizeof(*copy));
-    if (list->count == 0 || !copy) {
-        free(copy);
-        cheat_list_free(list);
-        return NULL;
-    }
-    for (int i = 0; i < list->count; i++) {
-        copy_codes(list, &list->cheats[i], copy);
-        list->cheats[i].size = cheats_get_size(copy, game_code);
-    }
-    free(copy);
-    list->space = cheats_get_space(game_code);
-    turn_off_what_does_not_fit(list);
-    return list;
 }
 
 static void make_key (char key[KEY_LENGTH], const char *prefix, uint32_t id) {
     snprintf(key, KEY_LENGTH, "%s%08lx", prefix, (unsigned long)id);
 }
 
-/** The same cheat can be in the file twice, once is enough. */
-static bool is_first (const cheat_list_t *list, int index) {
-    for (int i = 0; i < index; i++) {
-        if (list->cheats[i].id == list->cheats[index].id) {
-            return false;
+/** An ID in the settings file of the game that is on. */
+typedef struct {
+    uint32_t id;
+    uint32_t cheat;         // For the ID of codes: the first cheat with them
+    int kept;               // Its number in the list, from 1
+    bool is_found;
+    bool is_shared;         // Different cheats have these codes
+    bool is_used;           // The same cheat can be in the file twice, once is enough
+} chosen_t;
+
+/** What was on when the game was started last. */
+typedef struct {
+    mini_t *ini;            // NULL if there is no choice
+    chosen_t *cheats, *codes;   // Sorted
+    int cheat_count, code_count;
+} choice_t;
+
+static int compare_chosen (const void *a, const void *b) {
+    uint32_t left = ((const chosen_t *)a)->id, right = ((const chosen_t *)b)->id;
+    return (left > right) - (left < right);
+}
+
+static chosen_t *find_chosen (chosen_t *chosen, int count, uint32_t id) {
+    return count > 0 ? bsearch(&(chosen_t){ .id = id }, chosen, count, sizeof(*chosen), compare_chosen) : NULL;
+}
+
+static void choice_free (choice_t *choice) {
+    if (choice->ini) {
+        mini_free(choice->ini);
+    }
+    free(choice->cheats);
+    free(choice->codes);
+    *choice = (choice_t) { 0 };
+}
+
+/** Returns false if it can't be read. Without a choice, the marks in the cheat file count. */
+static bool choice_open (choice_t *choice, const char *ini_path) {
+    *choice = (choice_t) { .ini = ini_load(ini_path) };
+    if (!choice->ini) {
+        return file_is_missing(ini_path);
+    }
+    if (!mini_get_string(choice->ini, GROUP, "chosen", NULL)) {
+        choice_free(choice);
+        return true;
+    }
+    mini_group_t *group = choice->ini->head;
+    while (group && !(group->id && strcmp(group->id, GROUP) == 0)) {
+        group = group->next;
+    }
+    int count = 0;
+    for (mini_value_t *value = group ? group->head : NULL; value; value = value->next) {
+        count++;
+    }
+    choice->cheats = calloc(count + 1, sizeof(chosen_t));
+    choice->codes = calloc(count + 1, sizeof(chosen_t));
+    if (!choice->cheats || !choice->codes) {
+        choice_free(choice);
+        return false;
+    }
+    for (mini_value_t *value = group ? group->head : NULL; value; value = value->next) {
+        bool is_codes = strncmp(value->id, "codes_", 6) == 0;
+        const char *digits = value->id + (is_codes ? 6 : 0);
+        uint32_t id;
+        if (strlen(digits) == 8 && parse_hex(&digits, 8, &id) && value->val && atoi(value->val) != 0) {
+            *(is_codes ? &choice->codes[choice->code_count++] : &choice->cheats[choice->cheat_count++]) = (chosen_t) { .id = id };
         }
     }
+    qsort(choice->cheats, choice->cheat_count, sizeof(chosen_t), compare_chosen);
+    qsort(choice->codes, choice->code_count, sizeof(chosen_t), compare_chosen);
     return true;
 }
 
-static bool has_codes_alone (const cheat_list_t *list, const cheat_t *cheat) {
-    for (int i = 0; i < list->count; i++) {
-        if (list->cheats[i].codes_id == cheat->codes_id && list->cheats[i].id != cheat->id) {
-            return false;
-        }
+/** Remember which cheats have the same codes. */
+static void compare_codes (chosen_t *codes, const cheat_t *cheat) {
+    codes->is_shared = codes->is_shared || (codes->is_found && codes->cheat != cheat->id);
+    codes->is_found = true;
+    codes->cheat = cheat->id;
+}
+
+/** A code in a cheat file. */
+typedef struct {
+    cheat_code_t code;
+    const char *name;
+    uint32_t name_id;
+    bool on, unnamed, broken;
+    bool is_new;            // The first one of a cheat
+} code_line_t;
+
+/** Puts lines together to cheats. */
+typedef struct {
+    bool is_open;           // The next line may belong to the same cheat
+    bool needs_next;        // It does, whatever its name is
+    uint32_t name_id;
+} line_reader_t;
+
+/** Returns false if there is no code in the line. */
+static bool read_line (line_reader_t *reader, char *line, code_line_t *out) {
+    char *name, *shown;
+    line_type_t type = parse_line(line, &out->code, &name, &shown, &out->on);
+    if (type == LINE_TEXT) {
+        // A line that is not a code ends a cheat, only a comment may stand in between.
+        char *text = skip_spaces(line);
+        reader->is_open = reader->is_open && (*text == '#' || *text == ';' || *text == '/');
+        return false;
     }
+    out->unnamed = *name == '\0';
+    out->name = out->unnamed ? shown : name;
+    out->name_id = hash_name(out->name);
+    out->broken = type == LINE_BROKEN_CODE;
+    // Some files repeat the name for each code.
+    out->is_new = !(reader->is_open && (out->unnamed || out->name_id == reader->name_id || reader->needs_next));
+    if (out->is_new) {
+        reader->name_id = out->name_id;
+    }
+    reader->is_open = true;
+    reader->needs_next = is_repeater(&out->code);
     return true;
 }
 
-void cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
-    mini_t *ini = ini_load(ini_path);
-    if (!ini) {
-        return;
-    }
-    // Without a choice, the marks in the cheat file count.
-    if (mini_get_string(ini, GROUP, "chosen", NULL)) {
-        static bool save_failed;    // Then don't try again on every load
-        bool new_keys = false;
-        for (int i = 0; i < list->count; i++) {
-            cheat_t *cheat = &list->cheats[i];
-            char key[KEY_LENGTH], codes_key[KEY_LENGTH];
-            make_key(key, "", cheat->id);
-            make_key(codes_key, "codes_", cheat->codes_id);
-            bool by_name = mini_get_bool(ini, GROUP, key, false);
-            bool by_codes = mini_get_bool(ini, GROUP, codes_key, false);
-            cheat->on = (by_name || (by_codes && has_codes_alone(list, cheat))) && is_first(list, i);
-            // Older menus only wrote the first key
-            if (by_name && !by_codes) {
-                new_keys = mini_set_bool(ini, GROUP, codes_key, true) == MINI_OK || new_keys;
+static void add_code (cheat_t *cheat, const code_line_t *line) {
+    // Without one of its codes a cheat does something else
+    cheat->broken = cheat->broken || line->broken;
+    cheat->code_count++;
+}
+
+/** Without contents, they can be in a leftover. */
+static FILE *open_file (const char *path, long *size) {
+    for (int i = 0; i < 2; i++) {
+        FILE *file = i == 0 || safe_file_recover(path) ? fopen(path, "rb") : NULL;
+        if (file) {
+            setbuf(file, NULL);
+            *size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : 0;
+            if (*size > 0 && fseek(file, 0, SEEK_SET) == 0) {
+                return file;
             }
+            fclose(file);
         }
-        if (new_keys && !save_failed) {
-            save_failed = !ini_save(ini);
+    }
+    return NULL;
+}
+
+/** After open_file(). Returns false if there is no file, or an empty one. */
+static bool is_unreadable (const char *path) {
+    int64_t size;
+    file_state_t state = file_get_state(path, &size);
+    return state == FILE_ERROR || (state == FILE_FOUND && size > 0);
+}
+
+static char *skip_mark (char *text) {
+    return strncmp(text, "\xEF\xBB\xBF", 3) == 0 ? text + 3 : text;     // Some editors put one at the start of the file
+}
+
+struct cheat_loader_s {
+    cheat_list_t *list;     // Only the cheats to turn on. The one that is read now has its codes after theirs
+    int cheats_size, codes_size, kept_codes;
+    char game_code[4];
+    const char *path, *ini_path;
+    enum { LOAD_CHOICE, LOAD_OPEN, LOAD_PART, LOAD_LINES, LOAD_DONE } stage;
+    bool has_failed;
+    choice_t choice;
+    FILE *file;
+    long left;              // Not read yet
+    char *text;             // LINE_SIZE, then a part of the file
+    char *line, *end;
+    bool skips_line;        // The rest of a line that is too long
+    line_reader_t reader;
+    cheat_t cheat;          // The one that is read now, if it has codes
+    char name[NAME_MAX_LENGTH + 1];
+    int used_codes, used_size;
+    uint32_t copy[(CHEAT_LIST_MAX_CODES + 1) * 2];
+};
+
+cheat_loader_t *cheat_loader_start (const char *path, const char *ini_path, const char game_code[4]) {
+    size_t length = strlen(path) + 1, ini_length = strlen(ini_path) + 1;
+    cheat_loader_t *loader = calloc(1, sizeof(*loader) + length + ini_length);
+    if (!loader || !(loader->list = calloc(1, sizeof(*loader->list)))) {
+        free(loader);
+        return NULL;
+    }
+    memcpy(loader->game_code, game_code, sizeof(loader->game_code));
+    char *paths = (char *)(loader + 1);
+    loader->path = memcpy(paths, path, length);
+    loader->ini_path = memcpy(paths + length, ini_path, ini_length);
+    loader->list->space = cheats_get_space(game_code);
+    return loader;
+}
+
+/** The last step. Always returns false. */
+static bool stop (cheat_loader_t *loader, bool has_failed) {
+    loader->has_failed = has_failed;
+    loader->stage = LOAD_DONE;
+    return false;
+}
+
+/** Room for one more cheat, and for the codes of the next one. */
+static bool make_room (cheat_loader_t *loader) {
+    cheat_list_t *list = loader->list;
+    if (list->count == loader->cheats_size) {
+        int size = loader->cheats_size + 32;
+        cheat_t *cheats = realloc(list->cheats, size * sizeof(*cheats));
+        if (!cheats) {
+            return false;
+        }
+        list->cheats = cheats;
+        loader->cheats_size = size;
+    }
+    if (loader->kept_codes + CHEAT_LIST_MAX_CODES > loader->codes_size) {
+        int size = loader->kept_codes + CHEAT_LIST_MAX_CODES * 2;
+        cheat_code_t *codes = realloc(list->codes, size * sizeof(*codes));
+        if (!codes) {
+            return false;
+        }
+        list->codes = codes;
+        loader->codes_size = size;
+    }
+    return true;
+}
+
+static bool open_cheats (cheat_loader_t *loader) {
+    loader->file = open_file(loader->path, &loader->left);
+    if (!loader->file) {
+        return stop(loader, is_unreadable(loader->path));
+    }
+    loader->text = malloc(LINE_SIZE + PART_SIZE + 1);
+    if (loader->left > MAX_FILE_SIZE || !loader->text || !make_room(loader)) {
+        return stop(loader, true);
+    }
+    loader->line = loader->end = loader->text + LINE_SIZE;
+    loader->stage = LOAD_PART;
+    return true;
+}
+
+static bool read_part (cheat_loader_t *loader) {
+    // The start of a line goes right before the rest of it.
+    char *part = loader->text + LINE_SIZE;
+    size_t start = loader->end - loader->line;
+    loader->line = memmove(part - start, loader->line, start);
+    size_t length = loader->left < PART_SIZE ? loader->left : PART_SIZE;
+    if (fread(part, 1, length, loader->file) != length) {
+        return stop(loader, true);
+    }
+    bool is_first = ftell(loader->file) == (long)length;
+    loader->left -= length;
+    loader->end = part + length;
+    *loader->end = '\0';
+    loader->line = is_first ? skip_mark(loader->line) : loader->line;
+    loader->stage = LOAD_LINES;
+    return true;
+}
+
+/** Keeps the cheat that was read if it is to be on. Returns false if there is no memory. */
+static bool take_cheat (cheat_loader_t *loader) {
+    cheat_list_t *list = loader->list;
+    cheat_t cheat = loader->cheat;
+    choice_t *choice = &loader->choice;
+    loader->cheat.code_count = 0;
+    if (cheat.code_count == 0 || cheat.code_count > CHEAT_LIST_MAX_CODES || (!choice->ini && !cheat.on)) {
+        return true;
+    }
+    finish_ids(&cheat, list->codes);
+    chosen_t *by_name = find_chosen(choice->cheats, choice->cheat_count, cheat.id);
+    chosen_t *by_codes = find_chosen(choice->codes, choice->code_count, cheat.codes_id);
+    if ((choice->ini && !by_name && !by_codes) || !is_usable(&cheat, list->codes)) {
+        return true;
+    }
+    if (by_codes) {
+        compare_codes(by_codes, &cheat);
+    }
+    if (by_name ? by_name->is_used : by_codes && (by_codes->is_shared || by_codes->kept)) {
+        return true;
+    }
+    cheat.size = get_size(list, &cheat, loader->copy, loader->game_code);
+    if (!choice->ini) {
+        // In a file where all are on, most don't fit.
+        if (cheat.size < 0 || loader->used_codes + cheat.code_count > CHEAT_LIST_MAX_CODES || loader->used_size + cheat.size > list->space) {
+            return true;
+        }
+        loader->used_codes += cheat.code_count;
+        loader->used_size += cheat.size;
+    }
+    cheat.on = true;
+    cheat.name = "";
+    list->cheats[list->count++] = cheat;
+    loader->kept_codes += cheat.code_count;
+    if (by_name) {
+        by_name->is_used = true;
+    } else if (by_codes) {
+        by_codes->kept = list->count;
+    }
+    return make_room(loader);
+}
+
+static bool load_line (cheat_loader_t *loader, char *text) {
+    code_line_t line;
+    if (!read_line(&loader->reader, text, &line)) {
+        return true;
+    }
+    if (line.is_new) {
+        if (!take_cheat(loader)) {
+            return false;
+        }
+        snprintf(loader->name, sizeof(loader->name), "%s", line.name);
+        cut_name(loader->name);
+        loader->cheat = (cheat_t) { .name = loader->name, .id = line.name_id, .first_code = loader->kept_codes, .on = line.on };
+    }
+    if (loader->cheat.code_count < CHEAT_LIST_MAX_CODES) {
+        loader->list->codes[loader->kept_codes + loader->cheat.code_count] = line.code;
+    }
+    add_code(&loader->cheat, &line);
+    return true;
+}
+
+static bool load_lines (cheat_loader_t *loader) {
+    for (int i = 0; i < STEP_LINES; i++) {
+        char *line = loader->line;
+        char *end = memchr(line, '\n', loader->end - line);
+        bool is_cut = !end && loader->end - line > LINE_SIZE;
+        if (!end && !is_cut && loader->left > 0) {
+            loader->stage = LOAD_PART;
+            return true;
+        }
+        bool is_last = !end && loader->left == 0;
+        loader->line = end ? end + 1 : loader->end;
+        *(end ? end : loader->end) = '\0';
+        bool skips = loader->skips_line;
+        loader->skips_line = is_cut;
+        if ((!skips && !load_line(loader, line)) || (is_last && !take_cheat(loader))) {
+            return stop(loader, true);
+        }
+        if (is_last) {
+            return stop(loader, false);
+        }
+    }
+    return true;
+}
+
+bool cheat_loader_continue (cheat_loader_t *loader) {
+    switch (loader->stage) {
+        case LOAD_CHOICE:
+            if (!choice_open(&loader->choice, loader->ini_path)) {
+                return stop(loader, true);
+            }
+            loader->stage = LOAD_OPEN;
+            return true;
+        case LOAD_OPEN:
+            return open_cheats(loader);
+        case LOAD_PART:
+            return read_part(loader);
+        case LOAD_LINES:
+            return load_lines(loader);
+        default:
+            return false;
+    }
+}
+
+cheat_list_t *cheat_loader_finish (cheat_loader_t *loader, bool *has_failed) {
+    cheat_list_t *list = NULL;
+    *has_failed = !loader || loader->has_failed || loader->stage != LOAD_DONE;
+    if (!*has_failed && loader->list->count > 0) {
+        list = loader->list;
+        loader->list = NULL;
+        for (int i = 0; i < loader->choice.code_count; i++) {
+            chosen_t *codes = &loader->choice.codes[i];
+            if (codes->kept && codes->is_shared) {
+                list->cheats[codes->kept - 1].on = false;
+            }
         }
         turn_off_what_does_not_fit(list);
     }
-    mini_free(ini);
+    cheat_loader_free(loader);
+    return list;
+}
+
+void cheat_loader_free (cheat_loader_t *loader) {
+    if (loader) {
+        if (loader->file) {
+            fclose(loader->file);
+        }
+        choice_free(&loader->choice);
+        cheat_list_free(loader->list);
+        free(loader->text);
+        free(loader);
+    }
+}
+
+/** Reads all lines of list->text. Returns false if there is no memory. */
+static bool parse_text (cheat_list_t *list, const char game_code[4]) {
+    int lines = 1, total = 0, codes = 0, most_codes = 0;
+    for (const char *p = list->text; (p = strchr(p, '\n')); p++) {
+        lines++;
+    }
+    list->cheats = malloc(lines * sizeof(*list->cheats));
+    list->codes = malloc(lines * sizeof(*list->codes));
+    if (!list->cheats || !list->codes) {
+        return false;
+    }
+    line_reader_t reader = { 0 };
+    for (char *text = skip_mark(list->text), *next; text; text = next) {
+        next = strchr(text, '\n');
+        if (next) {
+            *next++ = '\0';
+        }
+        code_line_t line;
+        if (read_line(&reader, text, &line)) {
+            if (line.is_new) {
+                list->cheats[total++] = (cheat_t) { .name = line.name, .id = line.name_id, .first_code = codes, .on = line.on, .unnamed = line.unnamed };
+            }
+            list->codes[codes++] = line.code;
+            add_code(&list->cheats[total - 1], &line);
+        }
+    }
+    for (int i = 0; i < total; i++) {
+        cheat_t *cheat = &list->cheats[i];
+        finish_ids(cheat, list->codes);
+        cut_name((char *)cheat->name);
+        if (is_usable(cheat, list->codes)) {
+            most_codes = cheat->code_count > most_codes ? cheat->code_count : most_codes;
+            list->cheats[list->count++] = *cheat;
+        }
+    }
+    uint32_t *copy = malloc((most_codes + 1) * 2 * sizeof(*copy));
+    for (int i = 0; copy && i < list->count; i++) {
+        list->cheats[i].size = get_size(list, &list->cheats[i], copy, game_code);
+    }
+    free(copy);
+    return copy;
+}
+
+cheat_list_t *cheat_list_load (const char *path, const char game_code[4], bool *has_failed) {
+    long size;
+    FILE *file = open_file(path, &size);
+    if (!file) {
+        *has_failed = is_unreadable(path);
+        return NULL;
+    }
+    cheat_list_t *list = calloc(1, sizeof(*list));
+    *has_failed = true;
+    if (list && size <= MAX_FILE_SIZE && (list->text = malloc(size + 1)) && fread(list->text, 1, size, file) == (size_t)size) {
+        list->text[size] = '\0';
+        *has_failed = !parse_text(list, game_code);
+    }
+    fclose(file);
+    if (*has_failed || list->count == 0) {
+        cheat_list_free(list);
+        return NULL;
+    }
+    list->space = cheats_get_space(game_code);
+    turn_off_what_does_not_fit(list);
+    return list;
+}
+
+bool cheat_list_load_choice (cheat_list_t *list, const char *ini_path) {
+    static bool save_failed;    // Then don't try again on every load
+    choice_t choice;
+    if (!choice_open(&choice, ini_path)) {
+        return false;
+    }
+    if (!choice.ini) {
+        return true;
+    }
+    for (int i = 0; i < list->count; i++) {
+        chosen_t *codes = find_chosen(choice.codes, choice.code_count, list->cheats[i].codes_id);
+        if (codes) {
+            compare_codes(codes, &list->cheats[i]);
+        }
+    }
+    bool is_changed = false;
+    for (int i = 0; i < list->count; i++) {
+        cheat_t *cheat = &list->cheats[i];
+        chosen_t *by_name = find_chosen(choice.cheats, choice.cheat_count, cheat->id);
+        chosen_t *by_codes = find_chosen(choice.codes, choice.code_count, cheat->codes_id);
+        // Older menus only wrote the first key
+        if (by_name && !by_codes) {
+            char key[KEY_LENGTH];
+            make_key(key, "codes_", cheat->codes_id);
+            is_changed = mini_set_bool(choice.ini, GROUP, key, true) == MINI_OK || is_changed;
+        }
+        chosen_t *chosen = by_name ? by_name : by_codes && !by_codes->is_shared ? by_codes : NULL;
+        cheat->on = chosen && !chosen->is_used;
+        if (chosen) {
+            chosen->is_used = true;
+        }
+    }
+    if (is_changed && !save_failed) {
+        save_failed = !ini_save(choice.ini);
+    }
+    turn_off_what_does_not_fit(list);
+    choice_free(&choice);
+    return true;
 }
 
 /** mini_delete_group() leaves a dangling pointer when it deletes the last group. */
@@ -453,10 +818,13 @@ uint32_t *cheat_list_build (const cheat_list_t *list) {
     uint32_t *p = out;
     p[0] = 0;
     p[1] = 0;
+    int used = 0, size = 0;
     for (int i = 0; i < list->count; i++) {
         const cheat_t *cheat = &list->cheats[i];
-        if (cheat->on && cheat_list_fits(list, cheat)) {
+        if (cheat->on && cheat->size >= 0 && used + cheat->code_count <= CHEAT_LIST_MAX_CODES && size + cheat->size <= list->space) {
             p = copy_codes(list, cheat, p);
+            used += cheat->code_count;
+            size += cheat->size;
         }
     }
     return out;

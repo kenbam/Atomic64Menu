@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 typedef uint8_t BYTE;
-typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME } FRESULT;
+typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME, FR_DENIED } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
     return unlink(path) == 0 ? FR_OK : FR_NO_FILE;
@@ -37,7 +37,10 @@ typedef struct {
     struct { uint64_t objsize; uint32_t sclust; BYTE stat; } obj;
     BYTE flag;
 } FIL;
-static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) { return FR_NO_FILE; }
+static inline FRESULT f_open(FIL *file, const char *path, BYTE mode) {
+    FILE *f = mode & FA_CREATE_NEW ? fopen(path, "wbx") : NULL;
+    return f && fclose(f) == 0 ? FR_OK : FR_NO_FILE;
+}
 static inline FRESULT f_close(FIL *file) { return FR_OK; }
 typedef unsigned int UINT;
 typedef uint64_t FSIZE_t;

@@ -72,6 +72,10 @@ One command per line. Times are in fields, 60 per second.
 
 Don't use 1080 Snowboarding for `reset` or `menu`: the screen stays black after it, also without failing reads. AeroFighters Assault works.
 
+## Memory
+
+A pass here does not show that a large allocation works on the console. See "Memory in small pieces" in the console-test skill.
+
 ## Reads in the background
 
 A read from the card fills its memory with 0xDB at first. The data comes when the command is done and the menu asked for the
@@ -83,6 +87,10 @@ The log has a line for each exception that a game should not cause (`EXC`), with
 change of WatchLo (`WATCHLO`). Code 23 is the watch the cheat engine sets on the exception vector. Expect one
 for each time a game writes its vectors. Codes 4 and 5 are address errors and mean a crash. To see that the
 cheats keep running, add a code for an unused byte such as `80000358 005A`, `poke` it to 0, and `mem` it later.
+
+Two things stopped a console and not the emulator, so the patch adds them: a `cache` instruction with an address that is not a multiple
+of 4 is an address error, and a watch exception inside an exception handler comes after the `eret`. Run `setup.sh` again to get them.
+There can be more of the kind, so run `tests/console/cheats` on a console too, see the cheat-files skill.
 
 After a change to `cheat_engine.S`, `python3 tools/cheats/check_handler.py MENU_ROM ROMS OUT` starts the games that check the memory
 behind the exception vectors, without cheats and with one that changes nothing. Look at the pictures too: Banjo-Kazooie only
@@ -103,6 +111,14 @@ a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `
 `PANEL changed bytes=0`. Anything else means that the game's memory or registers were not put back.
 Exit to menu starts the menu directly, without the bootloader of the SC64.
 
+## Memory without an Expansion Pak
+
+`scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
+right and the box art. `largest` in the `HEAP` lines is the largest piece of memory that is free:
+
+    RIG_4MB=1 tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/game_pages.txt ~/n64/out/pages
+    grep HEAP ~/n64/out/pages/stdout.txt
+
 ## Controller Paks
 
 `make_pak.py` makes a pak with saves, adds one like a game does, or lists them. A pak can have 1 to 62 banks.
@@ -119,16 +135,31 @@ To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change 
 ## Drawing
 
 `FLAGS="-DFEATURE_PERF_TRACE -DCANVAS_CHECK"` builds a slow menu that draws every frame a second time in full and
-compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`.
+compares. After a random run (`fuzz`), the log must have `CANVAS frame` lines and no `CANVAS wrong`. `RIG_CHECK=canvas` makes `run.sh` fail otherwise.
 It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the background.
 
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
-function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in all three looks, with a game started and a `fuzz`.
-libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`. These files go to `build/rdp_check`. The menu stops at a command that would stop
+function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
+libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
+`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
 the console. One check is that the scissor begins at 0 in copy mode: with another one, a page of a manual probably hung the RDP, which is our reading of one crash.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
-for a rectangle that begins left of the scissor. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
 To test what happens when the memory for a frame runs out, add `-DBLOCKS_MAX=1`.
+
+## Flashing
+
+Fast flashing of a large area can cause seizures. Record every field for 11 seconds and check the pictures:
+
+    record NAME 1
+    wait 660
+    record -
+
+    tools/emulator/check_flashing.py OUT_DIR
+
+What follows the music needs the worst case, a loud beat a little faster than three times a second. Put this on the card as `/menu/music/menu.mp3`:
+
+    ffmpeg -f lavfi -i "aevalsrc='0.95*sin(2*PI*60*t)*lt(mod(t,0.29),0.1)':s=44100:d=29" -ac 2 beat.mp3
 
 ## Card images
 

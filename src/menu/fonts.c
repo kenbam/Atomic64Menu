@@ -5,6 +5,7 @@
 #include <libdragon.h>
 
 #include "canvas.h"
+#include "font_file.h"
 #include "font_start.h"
 #include "fonts.h"
 #include "line_layout.h"
@@ -13,12 +14,16 @@
 #include "utils/memory.h"
 
 #define FONT_UNPACKED_MAX   (4)     // Times the size of the file
+#define MEMORY_FOR_MENU     (512 * 1024)
+#define FONT_MAX_4MB        (64 * 1024)     // As much as its own font. The menu needs nearly everything else.
+#define TEXTURES_MAX_4MB    (24)            // Each needs a block, too. A font of this size normally has up to 17.
 
 typedef struct {
     color_t style[7];
 } font_theme_t;
 
 static rdpq_font_t *default_font = NULL;
+static color_t colors_now[STL_INK + 1];
 static const font_glyph_t *default_glyphs = NULL;
 static int line_height = 0;
 static int colors_version = 0;
@@ -202,12 +207,17 @@ void fonts_set_theme(int theme_id) {
     }
 
     for (int i = 0; i <= STL_GRAY; i++) {
-        rdpq_font_style(default_font, i, &((rdpq_fontstyle_t){ .color = font_themes[theme_id].style[i] }));
+        colors_now[i] = font_themes[theme_id].style[i];
+        rdpq_font_style(default_font, i, &((rdpq_fontstyle_t){ .color = colors_now[i] }));
     }
     colors_version++;
 }
 
 // rdpq_font_load() asserts on fonts compressed by an older mkfont.
+color_t fonts_get_color (int style) {
+    return colors_now[style];
+}
+
 static bool font_is_supported (const char *path) {
     char head[4] = {0};
     FILE *f = fopen(path, "rb");
@@ -239,15 +249,40 @@ static const font_glyph_t *find_glyphs (const rdpq_font_t *font) {
     return start->glyphs;
 }
 
-static void load_default_font (char *custom_font_path) {
+/** Returns NULL with the reason in `result`. */
+static rdpq_font_t *load_own_font (const char *path, font_file_result_t *result) {
+    void *data;
+    size_t size;
+    *result = font_file_load(path, &data, &size);
+    if (*result != FONT_FILE_OK) {
+        return NULL;
+    }
+    bool is_small = size <= FONT_MAX_4MB && ((const font_start_t *)data)->num_atlases <= TEXTURES_MAX_4MB;
+    if (is_memory_expanded() ? !memory_is_free(MEMORY_FOR_MENU) : !is_small) {
+        free(data);
+        *result = FONT_FILE_NO_MEMORY;
+        return NULL;
+    }
+    rdpq_font_t *font = rdpq_font_load_buf(data, size);
+    if (rdpq_font_get_glyph_index(font, 'A') < 0) {
+        rdpq_font_free(font);
+        free(data);
+        *result = FONT_FILE_BAD;
+        return NULL;
+    }
+    return font;
+}
+
+static font_file_result_t load_default_font (const char *custom_font_path) {
     char *font_path = is_memory_expanded() ? "rom:/Firple-Bold.font64" : "rom:/Firple-Bold-4MB.font64";
 
-    if (custom_font_path && font_is_supported(custom_font_path)) {
-        font_path = custom_font_path;
+    font_file_result_t result = FONT_FILE_MISSING;
+    default_font = custom_font_path ? load_own_font(custom_font_path, &result) : NULL;
+    if (!default_font) {
+        default_font = rdpq_font_load(font_path);
     }
-
-    default_font = rdpq_font_load(font_path);
-    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = RGBA32(0x18, 0x18, 0x20, 0xFF), .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
+    colors_now[STL_INK] = RGBA32(0x18, 0x18, 0x20, 0xFF);
+    rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = colors_now[STL_INK], .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
     fonts_set_theme(0);
     default_glyphs = find_glyphs(default_font);
 
@@ -257,6 +292,7 @@ static void load_default_font (char *custom_font_path) {
     rdpq_paragraph_t *lines = rdpq_paragraph_build(&(rdpq_textparms_t) { .height = 1000 }, FNT_DEFAULT, "A\nA", &length);
     line_height = abs(lines->chars[1].y - lines->chars[0].y);
     rdpq_paragraph_free(lines);
+    return result;
 }
 
 const font_glyph_t *fonts_get_glyphs (void) {
@@ -341,6 +377,9 @@ bool fonts_use (const char *const *files, int count, const color_t *colors, int 
         rdpq_font_style(default_font, style, &((rdpq_fontstyle_t){
             .color = colors[style], .outline_color = is_dark ? RGBA32(0xF6, 0xEC, 0xCE, 0xFF) : RGBA32(0, 0, 0, 0xFF),
         }));
+        if (style <= STL_INK) {
+            colors_now[style] = colors[style];
+        }
     }
     colors_version++;
     measure(FNT_LOOK, &look_ascent, &look_height, &look_line_height);
@@ -526,6 +565,11 @@ float fonts_get_width (const char *text) {
 }
 
 
-void fonts_init (char *custom_font_path) {
-    load_default_font(custom_font_path);
+const char *fonts_init (const char *custom_font_path) {
+    switch (load_default_font(custom_font_path)) {
+        case FONT_FILE_UNREADABLE: return "Your font menu/custom.font64\ncan't be read.\n\nCopy it to the SD card again.\n\nThe menu uses its own.";
+        case FONT_FILE_BAD: return "Your font menu/custom.font64\ncan't be used.\n\nIt may be damaged, or made with\nanother version of mkfont.\n\nThe menu uses its own.";
+        case FONT_FILE_NO_MEMORY: return "There is not enough memory for your\nfont menu/custom.font64.\n\nThe menu uses its own.";
+        default: return NULL;
+    }
 }

@@ -34,17 +34,32 @@ typedef struct {
     uint32_t recent_sessions_count;
 } playtime_entry_t;
 
+/** A session on its way to the file with the months. See playtime_months.h. */
+typedef struct {
+    int64_t started_at;
+    uint32_t seconds;
+    bool is_open;               // Its time isn't known yet
+    bool is_counted;            // The other file has it, but playtime.ini still lists it
+    char *game;                 // The game id, or the path without one
+} playtime_new_session_t;
+
 typedef struct {
     playtime_entry_t *entries;
     uint32_t count;
+    playtime_new_session_t *sessions;
+    uint32_t session_count;
     bool dirty;
 } playtime_db_t;
 
 void playtime_init(char *path);
+/** @brief Set the folder of the player, empty for the first one. The flashcart then knows whose game it counts. */
+void playtime_set_player(const char *folder);
 void playtime_load(playtime_db_t *db);
 
 /** @brief Whether the firmware of the flashcart counts the time of a game, see docs/31_file_browser.md. */
 bool playtime_is_counted_by_flashcart (void);
+/** @brief Whether the flashcart still has the time of a game that is not counted in the loaded list. */
+bool playtime_has_uncounted_game (void);
 /** @brief Whether the file is there but could not be read. Nothing is saved then, or the file would be lost. */
 bool playtime_is_unreadable (void);
 bool playtime_save(playtime_db_t *db);
@@ -58,8 +73,11 @@ bool playtime_set_path(playtime_entry_t *entry, const char *path);
  */
 bool playtime_finalize_active(playtime_db_t *db, const char *last_game, time_t now, uint32_t *seconds);
 
-/** @brief Save again a few seconds after a save failed. */
-void playtime_poll(playtime_db_t *db);
+/**
+ * @brief Save again a few seconds after a save failed, and count the new sessions for their month.
+ * @param is_busy The player presses something or a game starts, so the months wait.
+ */
+void playtime_poll(playtime_db_t *db, bool is_busy);
 /** @brief Whether to tell the player that the time of the last game could not be saved. True once. */
 bool playtime_take_failure(void);
 

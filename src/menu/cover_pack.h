@@ -10,6 +10,7 @@
 #define COVER_PACK_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include <surface.h>
 
@@ -32,6 +33,9 @@ void cover_pack_poll (void);
  */
 surface_t *cover_pack_load (const char *rom_path);
 
+/** @brief The same at half the size, for a menu without an Expansion Pak. It never takes memory for the whole cover. */
+surface_t *cover_pack_load_small (const char *rom_path);
+
 /** @brief After a read error: the last cover was not loaded, but may be if you try again on a later frame. False after several tries. */
 bool cover_pack_is_waiting (void);
 
@@ -42,6 +46,14 @@ bool cover_pack_is_missing (void);
 bool cover_pack_is_gone (void);
 /** @brief The pack could not be read several times in a row. A load still tries again every few seconds, as the card can come back. */
 bool cover_pack_is_unreadable (void);
+
+/** @brief Average of four pixels */
+static inline uint16_t cover_pack_mix (uint16_t a, uint16_t b, uint16_t c, uint16_t d) {
+    #define SPREAD(p) (((p) | ((uint32_t)(p) << 16)) & 0x07C0F83E)
+    uint32_t sum = ((SPREAD(a) + SPREAD(b) + SPREAD(c) + SPREAD(d)) >> 2) & 0x07C0F83E;
+    #undef SPREAD
+    return sum | (sum >> 16) | 1;
+}
 
 /** @brief Wait until the pixels of a cover are there. Call it before drawing or freeing the cover. */
 void cover_pack_wait (const surface_t *cover);

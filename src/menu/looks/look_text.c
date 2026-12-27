@@ -42,6 +42,10 @@ void look_text_free (bool all) {
     }
 }
 
+static int get_ink (int color, float x, float y) {
+    return look_active->ink ? look_active->ink(color, x, y) : color;
+}
+
 /** Also the letters with accents, which toupper leaves alone. */
 static const char *change_case (const type_t *type, const char *text, char *out, size_t size) {
     if (!type->upper) {
@@ -123,7 +127,7 @@ static void break_words (const type_t *type, int width, const char *text, char *
 }
 
 /** Words that don't fit any more are left out without a sign, so end with dots instead. */
-static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width, int height, const char *text, bool *is_cut) {
+static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width, int height, const char *text, bool only_whole, bool *is_cut) {
     char shorter[TEXT_MAX + 4];
     // Some fonts have the dots at half height, and leave them out.
     const char *dots = rdpq_font_get_glyph_index(rdpq_text_get_font(FNT_LOOK + type->font), 0x2026) < 0 ? "..." : "…";
@@ -140,7 +144,7 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
         missing = count_letters(text, length) - block->nchars;
     }
     *is_cut = missing > 0;
-    for (int tries = 0; missing > 0 && tries < 12 && length > 1; tries++) {
+    for (int tries = 0; missing > 0 && !only_whole && tries < 12 && length > 1; tries++) {
         length = MIN(length - 1, TEXT_MAX);
         for (int skipped = 1; length > 1 && (skipped < missing || text[length] != ' '); length--) {
             skipped++;
@@ -157,9 +161,28 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
     return block;
 }
 
-static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text) {
+/** Not in get(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
+static __attribute__((noinline)) void make (entry_t_ *entry, const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
     char changed[TEXT_MAX];
-    uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (type->align * 7) + type->upper);
+    text = change_case(type, text, changed, sizeof(changed));
+    if (height) {
+        entry->text = lay_out_block(type, color, width, height, text, only_whole, &entry->is_cut);
+    } else {
+        entry->is_cut = width < LINE_MAX;
+        entry->text = lay_out(type, color, width, 0, entry->is_cut ? WRAP_ELLIPSES : WRAP_NONE, text, strlen(text));
+        entry->width = entry->text->nchars ? ceilf(entry->text->bbox.x1) : 0;
+    }
+}
+
+static entry_t_ *get (const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
+    if (!height && width < LINE_MAX) {
+        // Most lines aren't cut, so one layout is enough for any width.
+        entry_t_ *full = get(type, color, LINE_MAX, 0, text, false);
+        if (!full || full->width <= width) {
+            return full;
+        }
+    }
+    uint32_t key = look_hash(text) ^ ((((type->font * 16) + color + 1) * 0x9E3779B1) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35) + (type->spacing * 77) + (height ? type->align * 7 : 0) + type->upper + (only_whole * 13));
     entry_t_ *oldest = NULL;
     for (int i = 0; i < TRIES; i++) {
         entry_t_ *it = &entries[(((key * 0x9E3779B1) >> 16) + i) % ENTRIES];
@@ -177,22 +200,9 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
         }
         rdpq_paragraph_free(oldest->text);
     }
-    text = change_case(type, text, changed, sizeof(changed));
-    bool is_cut = false;
-    rdpq_paragraph_t *block;
-    int full = 0;
-    if (height) {
-        block = lay_out_block(type, color, width, height, text, &is_cut);
-    } else {
-        block = lay_out(type, color, LINE_MAX, 0, WRAP_NONE, text, strlen(text));
-        full = block->nchars ? ceilf(block->bbox.x1) : 0;
-        if (full > width) {
-            is_cut = true;
-            rdpq_paragraph_free(block);
-            block = lay_out(type, color, width, 0, WRAP_ELLIPSES, text, strlen(text));
-        }
-    }
-    *oldest = (entry_t_) { .key = key, .used = frame, .text = block, .width = full, .is_cut = is_cut };
+    entry_t_ made = { .key = key, .used = frame };
+    make(&made, type, color, width, height, text, only_whole);
+    *oldest = made;
     return oldest;
 }
 
@@ -208,7 +218,7 @@ int look_text (const type_t *type, int color, float x, float y, int width, const
     if (!text[0] || width <= 0) {
         return 0;
     }
-    const entry_t_ *it = get(type, color, width, 0, text);
+    const entry_t_ *it = get(type, get_ink(color, x, y), width, 0, text, false);
     if (!it) {
         return 0;
     }
@@ -236,11 +246,20 @@ int look_text_note (const type_t *type, int color, float x, float y, int width, 
     return drawn + gap + look_text(&left, color == type->color ? small->color : color, x + drawn + gap, y, note_width + 1, note);
 }
 
+int look_text_whole (const type_t *type, int color, float x, float y, int width, int height, const char *text) {
+    const entry_t_ *it = text[0] && width > 0 && height > 0 ? get(type, get_ink(color, x, y), width, height, text, true) : NULL;
+    if (!it || it->is_cut) {
+        return 0;
+    }
+    draw(it, x, y);
+    return ceilf(it->text->bbox.y1);
+}
+
 int look_text_block (const type_t *type, int color, float x, float y, int width, int height, const char *text) {
     if (!text[0] || width <= 0 || height <= 0) {
         return 0;
     }
-    const entry_t_ *it = get(type, color, width, height, text);
+    const entry_t_ *it = get(type, get_ink(color, x, y), width, height, text, false);
     if (!it) {
         return 0;
     }
@@ -251,6 +270,7 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
 }
 
 int look_text_width (const type_t *type, const char *text) {
-    const entry_t_ *it = text[0] ? get(type, type->color, LINE_MAX, 0, text) : NULL;
+    // The color makes no difference, but it is likely to be drawn in this one.
+    const entry_t_ *it = text[0] ? get(type, get_ink(type->color, 0, 0), LINE_MAX, 0, text, false) : NULL;
     return it ? it->width : 0;
 }

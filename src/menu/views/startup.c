@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../player_start.h"
 #include "../start_tab.h"
 #include "../virtual_pak.h"
 #include "utils/fs.h"
@@ -14,6 +15,11 @@ static void draw (menu_t *menu, surface_t *d) {
 
 
 void view_startup_init (menu_t *menu) {
+    if (player_start_needs_question(menu)) {
+        // It comes back here.
+        players_open_question(menu);
+        return;
+    }
 #ifdef FEATURE_AUTOLOAD_ROM_ENABLED
     // FIXME: rather than use a controller button, would it be better to use the cart button?
     JOYPAD_PORT_FOREACH (port) {

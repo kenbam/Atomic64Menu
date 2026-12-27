@@ -73,6 +73,9 @@ static void background_read_make_way (void) {
     background_runs = false;
 }
 
+#define FILE_SEEK_H__
+static void file_seek_forget_all (void) {}
+static void file_seek_card_written (LBA_t sector, UINT count) {}
 static void background_load_forget_all (void) {
 }
 
@@ -104,6 +107,10 @@ DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
         return RES_ERROR;
     }
     memcpy(buffer, card[sector], count * SECTOR);
+    return RES_OK;
+}
+
+DRESULT __real_disk_ioctl (BYTE drive, BYTE command, void *buffer) {
     return RES_OK;
 }
 

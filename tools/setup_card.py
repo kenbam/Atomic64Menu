@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path[:0] = [os.path.join(HERE, name) for name in ('setup', 'covers', 'library', 'cheats', 'manuals')]
 
+import emulators as emulator_data                                                       # noqa: E402
 import games as game_data                                                               # noqa: E402
 import manuals as manual_data                                                           # noqa: E402
 import pictures as picture_data                                                         # noqa: E402
@@ -35,6 +36,7 @@ TEXTS_FILE = 'menu/texts.pack'
 BOXES_FILE = 'menu/boxes.pack'
 MENU_FILE = 'sc64menu.n64'
 BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
+KNOWS_MARKS = b'knows marks in trivia'
 TITLE = slice(0x20, 0x34)        # In the header of a ROM
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
@@ -174,19 +176,19 @@ def keep_menu(card, data):
 
 def write_menu(card, data, is_chosen):
     """Only a menu that the user chose replaces a newer one, or one that doesn't say how old it is.
-    Returns whether the one on the card is newer, and what to say."""
+    Returns the one that is on the card then, and what to say."""
     old = card.read(MENU_FILE)
     is_ours = old is not None and (old == data or card.is_ours(MENU_FILE, old))
     if old is not None and old != data and not is_chosen and (is_ours or old[TITLE] == data[TITLE]):
         there, here = build_date(old), build_date(data)
         if there > here:
-            return True, f'on the card is newer than the one of this tool, so it stays. To go back to the older one, add --menu {MENU_FILE}'
+            return old, f'on the card is newer than the one of this tool, so it stays. To go back to the older one, add --menu {MENU_FILE}'
         if not there and not is_ours:
-            return False, f'on the card is damaged or from somewhere else, so it stays. To replace it, add --menu {MENU_FILE}'
+            return old, f'on the card is damaged or from somewhere else, so it stays. To replace it, add --menu {MENU_FILE}'
     copy = keep_menu(card, old) if old and not is_ours else None
     result = card.write(MENU_FILE, data, generated=True)
     card.save_state()
-    return False, f'replaces another one, which is now {copy}' if copy else \
+    return data, f'replaces another one, which is now {copy}' if copy else \
         {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
@@ -216,7 +218,12 @@ def is_strange_pack(card, data):
     return not text_pack.pack_flags(data) & text_pack.FROM_SETUP
 
 
-def write_texts(card, data):
+def write_texts(card, data, menu):
+    """menu: the one on the card. An older one would show the marks in front of the facts."""
+    if menu and KNOWS_MARKS not in menu:
+        print(f'The menu on the card is older than the texts of this tool, so {TEXTS_FILE} is not written. '
+              f'Copy the {MENU_FILE} of the same release to the card and run this again.')
+        return
     old = card.read(TEXTS_FILE)
     if old is not None and is_strange_pack(card, old):
         print(f'{TEXTS_FILE} is not from this tool, so it stays. For the texts of this tool, delete it and run this again.')
@@ -324,6 +331,45 @@ def write_playlists(card, roms, again):
                     if not named or named & owned:
                         card.write(relative, data)
             return
+
+
+def write_emulators(card, emulated, option):
+    """For the games of other consoles on the card, or all of them if they are wanted. The ones of the user stay."""
+    chosen = [name for name in emulator_data.DOWNLOAD['versions'] if name in emulated or option == 'yes']
+    if chosen and (option == 'no' or not option and card.state.get('emulators') is False):
+        without(card, 'emulators', option, 'emulators')
+        return
+    there = {}
+    for name in chosen + [emulator_data.CREDITS] * bool(chosen):
+        try:
+            there[name] = emulator_data.state(card, name)
+        except CardError as error:      # Nothing else needs the emulators
+            print(f'\n{error}')
+    paths = {name: f'{emulator_data.FOLDER}/{name}' for name in there}
+    new = [name for name in chosen if there.get(name) == 'older' or there.get(name) == 'missing' and (option or not card.was_deleted(paths[name]))]
+    if new:
+        size = megabytes(emulator_data.size())
+        if not wants(card, 'emulators', option, f'Emulators for the games of other consoles on the card, about {size}. Download them?'):
+            without(card, 'emulators', option, 'emulators')
+            return
+        if card.dry_run and not emulator_data.is_downloaded():
+            print(f'{emulator_data.ZIP} would be downloaded ({size}). It is not in the numbers below.')
+            return
+        try:
+            files = emulator_data.download(lambda done, size: show(f'Downloading emulators: {done * 100 // size}%'))
+        except DownloadError as error:
+            print(f'\n{error}\nThe setup goes on without it.')
+            return
+        finally:
+            end_line()
+        # First the page that says whose work they are
+        for name in [emulator_data.CREDITS] * (there.get(emulator_data.CREDITS) in ('missing', 'older')) + new:
+            card.write(paths[name], files[name], generated=True)
+    own = [name for name in chosen if there.get(name) == 'own']
+    if own and option:
+        print(f'{", ".join(own)} in {emulator_data.FOLDER} {"is" if len(own) == 1 else "are"} not from this tool and '
+              f'{"stays" if len(own) == 1 else "stay"}. For {"the one" if len(own) == 1 else "those"} of this tool, delete '
+              f'{"it" if len(own) == 1 else "them"} and add --emulators yes.')
 
 
 def write_cheats(card, roms, folder):
@@ -490,20 +536,23 @@ def set_up(card, options):
         print(note)
 
     print()
-    is_newer = False
     if menu:
-        is_newer, result = write_menu(card, menu, options.menu)
+        there, result = write_menu(card, menu, options.menu)
         if not card.dry_run:
             print(f'The menu {result}.')
-    elif not os.path.exists(card.path(MENU_FILE)):
+    else:
+        there = card.read(MENU_FILE)
+    if there is None:
         print(f'There is no {MENU_FILE} next to this tool. Copy it to the card yourself.')
+    is_newer = menu and build_date(there) > build_date(menu)
     if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
-        write_texts(card, pack)
+        write_texts(card, pack, there)
     write_pictures(card, pictures)
     if source and options.pictures in (None, 'yes') or options.boxes:
         write_boxes(card, options.boxes)
     if playlists:
         write_playlists(card, library.roms, options.playlists == 'yes')
+    write_emulators(card, library.emulated, options.emulators)
     if options.cheats:
         write_cheats(card, library.roms, options.cheats)
 
@@ -541,6 +590,7 @@ def main():
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
     parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
+    parser.add_argument('--emulators', choices=('yes', 'no'), help='download emulators for games of other consoles, or leave them out')
     parser.add_argument('--cheats', metavar='FOLDER', help='add cheats from the folder Config/Cheats of Project64')
     parser.add_argument('--menu', metavar='FILE', help='the menu to copy, if it is not next to this tool')
     parser.add_argument('--dry-run', action='store_true', help='only show what it would do')

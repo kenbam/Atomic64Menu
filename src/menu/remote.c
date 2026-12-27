@@ -7,6 +7,7 @@
 #ifdef FEATURE_PERF_TRACE
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <libdragon.h>
@@ -17,10 +18,13 @@
 #include "pad.h"
 #include "remote.h"
 #include "sound.h"
+#include "utils/utils.h"
 
 #define STEPS_MAX       (256)
 #define NAME_LENGTH     (24)
 #define PARTS_MAX       (24)
+#define VIEWS_MAX       (6)
+#define SETTLE_FRAMES   (60)            // After a picture, until the music has caught up
 #define STOP_MARK       (0x103FFFF8)
 #define STOPPED         (0x53544F50)    // STOP
 #define RCP_MHZ         (RCP_FREQUENCY / 1000000)
@@ -42,6 +46,13 @@ static uint32_t frame_start = 0;
 static joypad_buttons_t down;
 static joypad_buttons_t pressed;
 
+/** Of the real controllers, since the last mark */
+static struct {
+    uint16_t buttons;           // All that were down
+    uint32_t first_ms;
+    int stick_x, stick_y;       // The furthest from the center
+} pads[JOYPAD_PORT_COUNT];
+
 /** What happened since the last mark. */
 static struct {
     char name[NAME_LENGTH];
@@ -58,6 +69,10 @@ static struct {
         const char *name;
         uint32_t us;
     } parts[PARTS_MAX];         // All frames together
+    struct {
+        const char *name;
+        int frames;
+    } views[VIEWS_MAX];
 } segment = { .name = "boot" };
 
 /** Time since the last frame started. */
@@ -153,26 +168,70 @@ static void print_steps (int frames) {
     }
 }
 
-static void end_segment (const char *next) {
+/** What the real controllers did. A script can't know what they opened. */
+static void note_pads (void) {
+    JOYPAD_PORT_FOREACH (port) {
+        joypad_buttons_t buttons = pad_get_buttons(port);
+        joypad_inputs_t inputs = joypad_get_inputs(port);
+        if (buttons.raw && !pads[port].buttons) {
+            pads[port].first_ms = get_ticks_ms();
+        }
+        pads[port].buttons |= buttons.raw;
+        pads[port].stick_x = MAX(pads[port].stick_x, abs(inputs.stick_x));
+        pads[port].stick_y = MAX(pads[port].stick_y, abs(inputs.stick_y));
+    }
+}
+
+static void print_pads (void) {
+    JOYPAD_PORT_FOREACH (port) {
+        if (joypad_is_connected(port) || pads[port].buttons) {
+            debugf("PAD %d buttons %04x at %lu ms, stick %d %d\n", port + 1, pads[port].buttons,
+                (unsigned long)pads[port].first_ms, pads[port].stick_x, pads[port].stick_y);
+        }
+    }
+    memset(pads, 0, sizeof(pads));
+}
+
+static void print_segment (void) {
     // The 32-bit counter only lasts 91 seconds.
     uint32_t ms = get_ticks_ms() - segment.start_ms;
     int frames = segment.frames ? segment.frames : 1;
-    debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu\n", segment.name,
+    char views[160] = "";
+    for (int i = 0, length = 0; i < VIEWS_MAX && segment.views[i].name && length < (int)sizeof(views); i++) {
+        length += snprintf(views + length, sizeof(views) - length, " %s:%d", segment.views[i].name, segment.views[i].frames);
+    }
+    debugf("SEG %-16s fps=%.1f frames=%d late=%d max=%.1fms cpu=%.1fms rdp=%.1fms pipe=%.1fms underruns=%lu views%s\n", segment.name,
         segment.frames * 1000.0f / ms, segment.frames, segment.late, segment.longest_us / 1000.0f, segment.cpu_us / 1000.0f / frames,
         segment.drawing_us / 1000.0f / frames, segment.pipe_us / 1000.0f / frames,
-        (unsigned long)(sound_get_underruns() - segment.underruns));
+        (unsigned long)(sound_get_underruns() - segment.underruns), views);
     print_steps(frames);
+    print_pads();
     for (char *line = strtok(long_frames, "\n"); line; line = strtok(NULL, "\n")) {
         debugf("%s\n", line);
     }
     long_frames[0] = '\0';
     long_frames_length = 0;
+}
+
+static void start_segment (const char *name) {
     uint32_t now = TICKS_READ();
+    long_frames_length = 0;
     memset(&segment, 0, sizeof(segment));
     segment.start_ms = get_ticks_ms();
     segment.last_frame = frame_start = now;
     segment.underruns = sound_get_underruns();
-    strcpy(segment.name, next);
+    strcpy(segment.name, name);
+}
+
+void remote_in_view (const char *name) {
+    int i = 0;
+    while (i < VIEWS_MAX && segment.views[i].name && segment.views[i].name != name) {
+        i++;
+    }
+    if (i < VIEWS_MAX) {
+        segment.views[i].name = name;
+        segment.views[i].frames++;
+    }
 }
 
 void remote_end_frame (void) {
@@ -226,6 +285,7 @@ static void note_long_frame (uint32_t us, uint32_t rdp_us) {
 }
 
 void remote_update (void) {
+    note_pads();
     // The counters run at the speed of the RCP and are 24 bits wide.
     uint32_t rdp_us = (*DP_BUSY & 0xFFFFFF) / RCP_MHZ;
     segment.drawing_us += rdp_us;
@@ -253,7 +313,15 @@ void remote_update (void) {
     while (count > 0) {
         step_t *step = &steps[first];
         if (step->kind == 'm') {
-            end_segment(step->name);
+            // The picture shows where the last segment ended and this one starts.
+            if (frame == 0) {
+                print_segment();
+                send_picture(step->name);
+            }
+            if (frame++ < SETTLE_FRAMES) {
+                break;
+            }
+            start_segment(step->name);
         } else if (step->kind == 'd') {
             canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {
@@ -268,6 +336,7 @@ void remote_update (void) {
         frame = 0;
         first = (first + 1) % STEPS_MAX;
         if (--count == 0) {
+            print_pads();
             debugf("REMOTE done\n");
         }
     }

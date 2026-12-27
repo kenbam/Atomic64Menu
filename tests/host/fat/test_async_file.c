@@ -1,0 +1,252 @@
+// Reads all over large files on cards with small clusters, while the card is busy now and then. Every part has to arrive,
+// and no frame may read more than a small piece of the FAT.
+#include <stdio.h>
+#include <sys/mman.h>
+
+#include <libdragon.h>
+#include <fatfs/ff.h>
+#include <fatfs/diskio.h>
+
+#define SECTOR      (512)
+#define CARD_SIZE   (5ull << 30)    // Only what is written takes memory
+
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #x, situation); exit(1); } } while (0)
+
+static char situation[128];
+
+#define FLASHCART_UTILS_H__
+#define BACKGROUND_LOAD_H__
+#define CachedAddr(p) (p)
+static uint8_t cartridge[6 << 20] __attribute__((aligned(16)));
+#define PhysicalAddr(p) ((uint8_t *)(p) >= cartridge && (uint8_t *)(p) < cartridge + sizeof(cartridge) ? 0x10000000u : 0u)
+static int lines_copied, card_commands, fat_reads;
+static FATFS fs;
+
+static void pi_dma_read_data (void *src, void *dst, size_t length) { lines_copied++; memcpy(dst, src, length); }
+static void pi_dma_read_data_start (void *src, void *dst, size_t length) { pi_dma_read_data(src, dst, length); }
+static void background_load_forget_all (void) {}
+static void background_load_card_written (LBA_t sector, UINT count) {}
+static bool is_memory_expanded (void) { return true; }
+
+#include "flashcart/sector_cache.c"
+#undef FLASHCART_UTILS_H__
+#define pi_dma_read_data utils_read_data
+#define pi_dma_read_data_start utils_read_data_start
+#include "flashcart/flashcart_utils.c"
+
+/* The card */
+
+static uint8_t *card;
+
+DWORD get_fattime (void) { return 0x5A210000; }
+DSTATUS disk_status (BYTE drive) { return 0; }
+DSTATUS __real_disk_initialize (BYTE drive) { return 0; }
+
+DRESULT __real_disk_ioctl (BYTE drive, BYTE command, void *buffer) {
+    if (command == GET_SECTOR_COUNT) {
+        *(LBA_t *)buffer = CARD_SIZE / SECTOR;
+    } else if (command == GET_BLOCK_SIZE) {
+        *(DWORD *)buffer = 1;
+    }
+    return RES_OK;
+}
+
+DRESULT __real_disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    card_commands++;
+    memcpy(buffer, card + sector * SECTOR, count * SECTOR);
+    return RES_OK;
+}
+
+DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
+    memcpy(card + sector * SECTOR, buffer, count * SECTOR);
+    return RES_OK;
+}
+
+DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
+    fat_reads += sector >= fs.fatbase && sector < fs.fatbase + fs.fsize;
+    return __wrap_disk_read(drive, buffer, sector, count);
+}
+
+DSTATUS disk_initialize (BYTE drive) { return __wrap_disk_initialize(drive); }
+DRESULT disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) { return __wrap_disk_write(drive, buffer, sector, count); }
+DRESULT disk_ioctl (BYTE drive, BYTE command, void *buffer) { return __wrap_disk_ioctl(drive, command, buffer); }
+
+/* The background read. It is not free in some frames. */
+
+static int busy_frames;
+static bool available = true;
+
+static bool background_read_is_free (void) {
+    return busy_frames == 0 || busy_frames-- == 0;
+}
+
+bool background_read_is_available (void) { return available; }
+
+bool background_read_copy (background_read_t *read, uint32_t sector, uint32_t skip, uint32_t size, void *out) {
+    background_read_cancel(read);
+    if (!background_read_is_free()) {
+        return false;
+    }
+    memcpy(out, card + (uint64_t)sector * SECTOR + skip, size);
+    read->state = BACKGROUND_READ_RUNNING;
+    return true;
+}
+
+background_read_state_t background_read_poll (background_read_t *read) {
+    if (read->state == BACKGROUND_READ_RUNNING) {
+        read->state = BACKGROUND_READ_DONE;
+    }
+    return read->state;
+}
+
+void background_read_cancel (background_read_t *read) { read->state = BACKGROUND_READ_IDLE; }
+void background_read_make_way (void) {}
+
+char *strip_fs_prefix (char *path) { return strchr(path, ':') + 1; }
+
+#include "flashcart/file_seek.c"
+#include "flashcart/async_file.c"
+
+/* The tests */
+
+#define PART    (128 * 1024)
+
+static uint8_t work[128 * 1024];
+static uint8_t part[PART] __attribute__((aligned(16)));
+
+/** Each sector of the file begins with its number, as far as the test looks at it. */
+static void write_numbers (FIL *file, uint32_t offset, uint32_t size) {
+    UINT done;
+    for (uint32_t at = offset - offset % SECTOR; at < offset + size; at += SECTOR) {
+        uint32_t data[SECTOR / 4];
+        for (int i = 0; i < SECTOR / 4; i++) {
+            data[i] = at + i * 4;
+        }
+        CHECK(f_lseek(file, at) == FR_OK && f_write(file, data, SECTOR, &done) == FR_OK && done == SECTOR);
+    }
+}
+
+static int longest_fat, longest_lines, longest_commands, frames;
+
+/** What one call may cost counts, because the menu stands still for so long. */
+static void start_count (void) {
+    fat_reads = lines_copied = card_commands = 0;
+}
+
+static void end_count (void) {
+    longest_fat = MAX(longest_fat, fat_reads);
+    longest_lines = MAX(longest_lines, lines_copied);
+    longest_commands = MAX(longest_commands, card_commands);
+}
+
+static void read_part (async_file_t *async, uint32_t offset, uint32_t size, int busy) {
+    snprintf(situation + strlen(situation), 40, " at %u", offset);
+    memset(part, 0xDD, sizeof(part));
+    busy_frames = busy;
+    start_count();
+    bool started = async_file_read(async, offset, part, size);
+    end_count();
+    int left = 400;
+    for (;; left--) {
+        CHECK(left > 0);
+        frames++;
+        start_count();
+        if (!started) {
+            started = async_file_read(async, offset, part, size);
+        } else {
+            background_read_state_t state = async_file_poll(async);
+            CHECK(state != BACKGROUND_READ_FAILED);
+            if (state == BACKGROUND_READ_DONE) {
+                break;
+            }
+        }
+        end_count();
+    }
+    for (uint32_t i = 0; i < size; i += 4) {
+        CHECK(*(uint32_t *)(part + i) == offset + i);
+    }
+}
+
+/** Makes a file by moving its end, without writing what is in it. With `other`, its clusters are not in a row. */
+static void make_file (FIL *file, const char *path, uint32_t size, FIL *other) {
+    CHECK(f_open(file, path, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
+    for (uint32_t at = 0; other && at < size; at += size / 97) {
+        CHECK(f_lseek(file, at) == FR_OK && f_lseek(other, f_size(other) + 1) == FR_OK);
+        CHECK(f_lseek(other, f_size(other) + fs.csize * SECTOR) == FR_OK);
+    }
+    CHECK(f_lseek(file, size) == FR_OK && f_tell(file) == size);
+}
+
+#define PLACES_READ (40)
+
+static void test_card (int type, int cluster, uint32_t size, bool in_pieces) {
+    char name[64];
+    snprintf(name, sizeof(name), "%s, clusters of %d KB%s", type == FM_EXFAT ? "exFAT" : "FAT32", cluster / 1024, in_pieces ? ", in pieces" : "");
+    snprintf(situation, sizeof(situation), "%s", name);
+    __wrap_disk_initialize(0);
+    MKFS_PARM format = { .fmt = type, .au_size = cluster };
+    CHECK(f_mkfs("", &format, work, sizeof(work)) == FR_OK);
+    CHECK(f_mount(&fs, "", 1) == FR_OK && fs.csize * SECTOR == cluster);
+    FIL file, other;
+    CHECK(f_open(&other, "/other", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
+    make_file(&file, "/large", size, in_pieces ? &other : NULL);
+
+    // The first ones are the worst jumps, the others anywhere.
+    uint32_t places[PLACES_READ] = { 4096, size - PART, size / 2, size / 2 + PART, size - 3 * PART };
+    srand(cluster);
+    for (int i = 0; i < PLACES_READ; i++) {
+        places[i] = i < 5 ? places[i] : (uint32_t)rand() % (size / SECTOR - PART / SECTOR) * SECTOR;
+        write_numbers(&file, places[i], PART);
+    }
+    CHECK(f_close(&file) == FR_OK);
+
+    async_file_t async;
+    async_file_open(&async, NULL, "sd:/large");
+    CHECK(async.has_fil);
+    for (int busy = 0; busy < 6; busy++) {
+        longest_fat = longest_lines = longest_commands = frames = 0;
+        for (int i = 0; i < PLACES_READ; i++) {
+            snprintf(situation, sizeof(situation), "%s, busy for %d frames", name, busy);
+            read_part(&async, places[i], PART, busy);
+            // Another file changes the FAT, and the places are found again.
+            if (busy == 5 && i % 8 == 0) {
+                CHECK(f_lseek(&other, f_size(&other) + cluster) == FR_OK && f_sync(&other) == FR_OK);
+            }
+        }
+        if (busy == 0 || busy == 4) {
+            printf("%s, busy for %d frames: %d FAT sectors, %d lines and %d commands in a call, %d frames for %d parts\n", name, busy,
+                longest_fat, longest_lines, longest_commands, frames, PLACES_READ);
+        }
+        // Two steps, and the clusters of the part itself.
+        CHECK(longest_fat <= 2 * 17 + 2);
+    }
+
+    // A file with the same size and the same start, but other clusters behind it.
+    CHECK(f_close(&async.fil) == FR_OK && f_unlink("/large") == FR_OK);
+    make_file(&file, "/large", size, &other);
+    for (int i = 0; i < PLACES_READ; i++) {
+        write_numbers(&file, places[i], PART);
+    }
+    CHECK(f_close(&file) == FR_OK && f_close(&other) == FR_OK);
+    async_file_open(&async, NULL, "sd:/large");
+    for (int i = 0; i < PLACES_READ; i++) {
+        snprintf(situation, sizeof(situation), "%s, another file", name);
+        read_part(&async, places[i], PART, 0);
+    }
+    f_close(&async.fil);
+    f_mount(NULL, "", 0);
+    memset(card, 0, 64 << 20);
+}
+
+int main (void) {
+    card = mmap(NULL, CARD_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    CHECK(card != MAP_FAILED);
+    CHECK(sizeof(cartridge) >= SECTOR_CACHE_CART_MEMORY_SIZE);
+    sector_cache_use_cart_memory(cartridge);
+    int clusters[] = { 2048, 4096, 32768 };
+    for (int i = 0; i < 6; i++) {
+        for (int type = 0; type < 2; type++) {
+            test_card(type ? FM_EXFAT : FM_FAT32, clusters[i / 2], 160 << 20, i % 2);
+        }
+    }
+}

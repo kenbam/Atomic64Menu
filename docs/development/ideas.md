@@ -17,6 +17,7 @@
 - "Now Playing" mini-OSD for menu music.
 - Challenge mode + party mode launchers based on curated playlists.
 - Emulator experience upgrades:
+  - give two games with the same name on different consoles their own saves: [Two games that share one save](./shared_saves.md).
   - emulator details page should show which core will be used, expected save type, and whether a matching emulator binary exists in `/menu/emulators`.
   - add per-core compatibility / caveat notes (for example header stripping, save quirks, unsupported mappers/chips, likely performance issues).
   - surface emulator ROM metadata where cheap:
@@ -118,6 +119,7 @@ These experiments expand on the backlog above. Their order is a suggested starti
 - **Continue playing**, never launched, forgotten favorites, picks for a number of players and links to similar games are in the [Discover tab](../31_file_browser.md). Left to try: a year in review. Show the last game and save profile wherever resume is unavailable.
 - Let users explore releases by month and year with contemporary artwork, manuals and historical notes. Handle missing dates explicitly.
 - Try per-game save profiles and automatic versioned backups. Test restoration on disposable saves with interrupted writes, a full card and profile switches.
+- A fact about the game while it loads was built and removed. Games take 1.5 s (12 MB), 2.7 s (32 MB) and 5 s (64 MB), too short to read one, and it made the start 50 ms slower.
 
 ### Runtime research
 

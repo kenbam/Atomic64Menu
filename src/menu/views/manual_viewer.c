@@ -28,12 +28,14 @@
 #define TURN_MS             (120)       // While the direction is held
 #define HINTS_MS            (3000)
 #define NUMBER_MS           (1200)
-#define LOADER_AFTER_MS     (300)       // Most pages are there sooner
+#define LEAVING_MS          (500)
+#define LOADER_AFTER_MS     (300)       // Without a new part of the page
 #define HINTS_Y             (LAYOUT_ACTIONS_SEPARATOR_Y + 6)
 #define QUARTER             (MANUAL_BLOCK / 2)
 #define BLOCK_PITCH         (MANUAL_BLOCK / 2)      // Bytes per line of a block in the texture memory
 #define OLD_COLUMNS         (120)       // With a neighbor pixel for scaling, 16 lines of these fill the texture memory
 #define OLD_LINES           (15)
+#define OLD_BYTES_PER_FRAME (64 * 1024) // Of a new page. All three framebuffers get it, and a whole page takes 40 ms
 
 typedef enum { ZOOM_SHEET, ZOOM_PAGE, ZOOM_LARGE } zoom_t;
 
@@ -55,7 +57,9 @@ static struct {
     float target_x, target_y;
 } place;
 
-static view_t shown;        // Stays on the screen until the next one is loaded
+static view_t shown;        // Stays on the screen until the next one covers it
+static view_t coming;       // Covers `shown` from the top. Without a picture there is none
+static int coming_lines;    // Of its picture, that are drawn
 static bool is_shown;       // `shown` is where the reader is
 static bool unreadable;
 static manual_cache_state_t cache_state;
@@ -63,6 +67,9 @@ static bool at_end;
 static uint64_t hints_until_ms;     // They cover a part of the page
 static uint64_t number_until_ms;
 static uint64_t turned_ms;
+static uint64_t part_shown_ms;
+static bool is_leaving;
+static uint64_t leaving_ms;
 
 static int get_page_count (int sheet) {
     const manual_picture_t *picture = manual_file_get(sheet, manual_file_is_old() ? MANUAL_SHEET : MANUAL_PAGE_RIGHT);
@@ -242,7 +249,8 @@ static void process (menu_t *menu) {
         }
         sound_play_effect(SFX_EXIT);
         manual_pages_set(path_get(menu->manual.path), place.sheet);
-        menu->next_mode = menu->manual.return_mode;
+        is_leaving = true;
+        leaving_ms = get_ticks_ms();
     } else if (menu->actions.settings) {
         if (get_ticks_ms() < hints_until_ms) {
             hints_until_ms = 0;
@@ -309,6 +317,51 @@ static void want_later (void) {
     }
 }
 
+static bool is_same_page (const view_t *a, const view_t *b) {
+    return a->picture && a->picture == b->picture && a->sheet == b->sheet && a->part == b->part && a->scale == b->scale;
+}
+
+static float get_screen_y (const view_t *view, float y) {
+    return view->screen_y + ((y - view->y) * view->scale);
+}
+
+/** The new page covers the screen down to here. */
+static int get_covered_y (void) {
+    return coming.picture && coming_lines > coming.y ? (int)get_screen_y(&coming, coming_lines) : 0;
+}
+
+/** Draw more of the new page: what is loaded, but not too much in one frame. Returns true if all of it is drawn. */
+static bool cover_more (void) {
+    const manual_picture_t *picture = coming.picture;
+    int height = manual_cache_band_height(picture);
+    int end = ceilf(coming.y + coming.height);
+    int last = end;
+    if (manual_file_is_old()) {
+        last = MIN(end, coming_lines + MAX(height, OLD_BYTES_PER_FRAME / (picture->width * (int)sizeof(uint16_t))));
+    }
+    while (coming_lines < last) {
+        uint32_t serial;
+        int band = coming_lines / height;
+        if (!manual_cache_get(coming.sheet, coming.part, band, &serial)) {
+            break;
+        }
+        coming_lines = MIN(end, (band + 1) * height);
+        part_shown_ms = get_ticks_ms();
+    }
+    return coming_lines >= end;
+}
+
+/** Keep what is still visible of the last page. The upper parts go first, because the new page covers them next. */
+static void keep_shown (void) {
+    int height = manual_cache_band_height(shown.picture);
+    int covered_y = get_covered_y();
+    for (int band = (int)(shown.y + shown.height - 1) / height; band >= (int)shown.y / height; band--) {
+        if (get_screen_y(&shown, (band + 1) * height) > covered_y) {
+            manual_cache_want(shown.sheet, shown.part, band * height, band * height, MANUAL_KEEP);
+        }
+    }
+}
+
 static void update (menu_t *menu) {
 #ifdef FEATURE_PERF_TRACE
     static uint64_t traced_ms;
@@ -320,23 +373,35 @@ static void update (menu_t *menu) {
     view_t view;
     is_shown = false;
     unreadable = !get_view(&view);
-    if (!unreadable) {
+    if (unreadable) {
+        coming.picture = NULL;
+    } else {
         bool complete = want_view(&view, MANUAL_NEEDED);
         // The same picture only moves. What is missing without an Expansion Pak follows soon.
-        bool same = shown.picture && shown.sheet == view.sheet && shown.part == view.part && shown.scale == view.scale;
-        if (complete || same) {
+        if (is_same_page(&shown, &view)) {
+            coming.picture = NULL;
+            shown = view;
+            is_shown = true;
+        } else {
+            if (!is_same_page(&coming, &view) || coming.y != view.y) {
+                coming_lines = view.y;
+            }
+            coming = view;
+            if (cover_more()) {
+                coming.picture = NULL;
+                shown = view;
+                is_shown = true;
+            } else if (shown.picture) {
+                keep_shown();
+            }
+        }
+        if (complete) {
 #ifdef FEATURE_PERF_TRACE
-            if (complete && traced_ms != turned_ms) {
+            if (traced_ms != turned_ms) {
                 debugf("MANUAL sheet %d page %d after %d ms\n", view.sheet, (int)view.part, (int)(get_ticks_ms() - turned_ms));
                 traced_ms = turned_ms;
             }
 #endif
-            shown = view;
-            is_shown = true;
-        } else if (shown.picture) {
-            want_view(&shown, MANUAL_KEEP);
-        }
-        if (complete) {
             want_later();
         }
     }
@@ -347,24 +412,26 @@ static void update (menu_t *menu) {
 }
 
 void view_manual_viewer_poll (menu_t *menu) {
-    if (menu->mode == MENU_MODE_MANUAL_VIEWER && menu->next_mode == MENU_MODE_MANUAL_VIEWER) {
+    if (menu->mode == MENU_MODE_MANUAL_VIEWER && menu->next_mode == MENU_MODE_MANUAL_VIEWER && !is_leaving) {
         cache_state = manual_cache_poll();
     }
 }
 
+/** One band of a picture, as far as it is on the screen. */
 typedef struct {
-    view_t view;
-    int picture_width, picture_height, band_height;
-    bool old;
-    int first_band;
-    void *bands[MANUAL_BANDS_MAX];
-    uint32_t serials;       // The same memory can get other pixels
+    float x, y, width, height;      // In the picture
+    float scale;
+    float screen_x, screen_y;
+    int picture_width, band_y, lines;
+    void *pixels;
+    uint32_t serial;        // The same memory can get other pixels
+    int old;
 } drawing_t;
 
 typedef struct { float x0, y0, x1, y1; } area_f_t;
 
 /** Where a part of the picture is on the screen. */
-static area_f_t get_screen_area (const view_t *view, float x0, float y0, float x1, float y1) {
+static area_f_t get_screen_area (const drawing_t *view, float x0, float y0, float x1, float y1) {
     return (area_f_t) {
         view->screen_x + ((x0 - view->x) * view->scale), view->screen_y + ((y0 - view->y) * view->scale),
         view->screen_x + ((x1 - view->x) * view->scale), view->screen_y + ((y1 - view->y) * view->scale),
@@ -373,21 +440,20 @@ static area_f_t get_screen_area (const view_t *view, float x0, float y0, float x
 
 /** Draw a strip of blocks with 16 colors for each quarter. */
 static void draw_strip (const drawing_t *it, const uint8_t *strip, int strip_y) {
-    const view_t *view = &it->view;
     const uint16_t *palettes = (const uint16_t *)strip;
     const uint8_t *pixels = strip + MANUAL_PALETTE_BYTES(it->picture_width);
-    float x_end = view->x + view->width, y_end = view->y + view->height;
-    for (int block = (int)view->x / MANUAL_BLOCK; block * MANUAL_BLOCK < x_end; block++) {
+    float x_end = it->x + it->width, y_end = it->y + it->height;
+    for (int block = (int)it->x / MANUAL_BLOCK; block * MANUAL_BLOCK < x_end; block++) {
         int block_x = block * MANUAL_BLOCK;
         rdpq_tex_upload_tlut((uint16_t *)&palettes[block * MANUAL_BLOCK_COLORS], 0, MANUAL_BLOCK_COLORS);
         rdpq_set_texture_image_raw(0, PhysicalAddr(pixels), FMT_CI8, it->picture_width / 2, MANUAL_BLOCK);
         rdpq_load_tile(TILE4, block_x / 2, 0, MIN(block_x + MANUAL_BLOCK, it->picture_width) / 2, MANUAL_BLOCK);
         for (int i = 0; i < 4; i++) {
             int x = block_x + (i % 2 * QUARTER), y = strip_y + (i / 2 * QUARTER);
-            float x0 = MAX(x, view->x), y0 = MAX(y, view->y);
+            float x0 = MAX(x, it->x), y0 = MAX(y, it->y);
             float x1 = MIN(x + QUARTER, x_end), y1 = MIN(y + QUARTER, y_end);
             if (x0 < x1 && y0 < y1) {
-                area_f_t to = get_screen_area(view, x0, y0, x1, y1);
+                area_f_t to = get_screen_area(it, x0, y0, x1, y1);
                 rdpq_texture_rectangle_scaled(TILE0 + i, to.x0, to.y0, to.x1, to.y1, x0 - x, y0 - y, x1 - x, y1 - y);
             }
         }
@@ -403,57 +469,58 @@ static void draw_strips (const drawing_t *it) {
     }
     rdpq_set_tile(TILE4, FMT_CI8, 0, BLOCK_PITCH, NULL);
     int strip_bytes = MANUAL_PALETTE_BYTES(it->picture_width) + (it->picture_width / 2 * MANUAL_BLOCK);
-    float y_end = it->view.y + it->view.height;
-    for (int y = (int)it->view.y / MANUAL_BLOCK * MANUAL_BLOCK; y < y_end; y += MANUAL_BLOCK) {
-        const uint8_t *band = it->bands[(y / it->band_height) - it->first_band];
-        if (band) {
-            draw_strip(it, band + (y % it->band_height / MANUAL_BLOCK * strip_bytes), y);
-        }
+    for (int y = (int)it->y / MANUAL_BLOCK * MANUAL_BLOCK; y < it->y + it->height; y += MANUAL_BLOCK) {
+        draw_strip(it, (const uint8_t *)it->pixels + ((y - it->band_y) / MANUAL_BLOCK * strip_bytes), y);
     }
 }
 
 /** Draw a picture of an older manual, in blocks that are as wide as the texture memory allows. */
 static void draw_old (const drawing_t *it, bool scaled) {
-    const view_t *view = &it->view;
-    float x_end = view->x + view->width, y_end = view->y + view->height;
-    for (int i = 0; i < MANUAL_BANDS_MAX && (it->first_band + i) * it->band_height < y_end; i++) {
-        if (!it->bands[i]) {
-            continue;
-        }
-        int band_y = (it->first_band + i) * it->band_height;
-        int lines = MIN(it->band_height, it->picture_height - band_y);
-        surface_t band = surface_make(it->bands[i], FMT_RGBA16, it->picture_width, lines, it->picture_width * sizeof(uint16_t));
-        float last = MIN(y_end, band_y + lines);
-        for (float y0 = MAX(view->y, band_y), y1; y0 < last; y0 = y1) {
-            y1 = MIN(last, floorf(y0) + OLD_LINES);
-            for (float x0 = view->x, x1; x0 < x_end; x0 = x1) {
-                x1 = MIN(x_end, floorf(x0) + OLD_COLUMNS);
-                // Scaled pixels are mixed with their neighbors, so those are loaded too.
-                rdpq_tex_upload_sub(TILE0, &band, NULL, (int)x0, (int)y0 - band_y,
-                    MIN((int)ceilf(x1) + scaled, band.width), MIN((int)ceilf(y1) + scaled - band_y, lines));
-                area_f_t to = get_screen_area(view, x0, y0, x1, y1);
-                rdpq_texture_rectangle_scaled(TILE0, to.x0, to.y0, to.x1, to.y1, x0, y0 - band_y, x1, y1 - band_y);
-            }
+    float x_end = it->x + it->width, y_end = it->y + it->height;
+    surface_t band = surface_make(it->pixels, FMT_RGBA16, it->picture_width, it->lines, it->picture_width * sizeof(uint16_t));
+    for (float y0 = it->y, y1; y0 < y_end; y0 = y1) {
+        y1 = MIN(y_end, floorf(y0) + OLD_LINES);
+        for (float x0 = it->x, x1; x0 < x_end; x0 = x1) {
+            x1 = MIN(x_end, floorf(x0) + OLD_COLUMNS);
+            // Scaled pixels are mixed with their neighbors, so those are loaded too.
+            rdpq_tex_upload_sub(TILE0, &band, NULL, (int)x0, (int)y0 - it->band_y,
+                MIN((int)ceilf(x1) + scaled, band.width), MIN((int)ceilf(y1) + scaled - it->band_y, it->lines));
+            area_f_t to = get_screen_area(it, x0, y0, x1, y1);
+            rdpq_texture_rectangle_scaled(TILE0, to.x0, to.y0, to.x1, to.y1, x0, y0 - it->band_y, x1, y1 - it->band_y);
         }
     }
 }
 
-static void draw_view (const void *arg, const area_t *part) {
+/** A band as wide as the screen, with black at its sides, because the last page can be wider. */
+static void draw_band (const void *arg, const area_t *clip) {
     drawing_t it = *(const drawing_t *)arg;
-    view_t *view = &it.view;
-    bool scaled = view->scale != 1.0f;
+    bool scaled = it.scale != 1.0f;
+    rdpq_set_mode_fill(RGBA32(0x00, 0x00, 0x00, 0xFF));
+    // The last line of a band can also be the first one of the next, and stays below it.
+    int fill_y = clip->y0 >= (int)it.screen_y ? MAX(clip->y0, (int)ceilf(it.screen_y)) : clip->y0;
+    if (fill_y < clip->y1) {
+        rdpq_fill_rectangle(clip->x0, fill_y, clip->x1, clip->y1);
+    }
+    area_t cut = {
+        MAX(clip->x0, (int)it.screen_x), MAX(clip->y0, (int)it.screen_y),
+        MIN(clip->x1, (int)ceilf(it.screen_x + (it.width * it.scale))), clip->y1,
+    };
+    const area_t *part = &cut;
+    if (cut.x0 >= cut.x1 || cut.y0 >= cut.y1) {
+        return;
+    }
     // Copy mode can't scale
     if (scaled) {
         rdpq_set_mode_standard();
         rdpq_mode_filter(FILTER_BILINEAR);
     } else {
         // The RDP of a console hangs when the scissor cuts the left side of something in copy mode.
-        view->x += part->x0 - view->screen_x;
-        view->y += part->y0 - view->screen_y;
-        view->screen_x = part->x0;
-        view->screen_y = part->y0;
-        view->width = part->x1 - part->x0;
-        view->height = part->y1 - part->y0;
+        it.x += part->x0 - it.screen_x;
+        it.y += part->y0 - it.screen_y;
+        it.screen_x = part->x0;
+        it.screen_y = part->y0;
+        it.width = part->x1 - part->x0;
+        it.height = part->y1 - part->y0;
         canvas_set_copy_mode(part, false);
     }
     if (it.old) {
@@ -463,41 +530,78 @@ static void draw_view (const void *arg, const area_t *part) {
     }
 }
 
-static void draw_page (void) {
-    drawing_t drawing;
-    memset(&drawing, 0, sizeof(drawing));       // The canvas compares all of it
-    const manual_picture_t *picture = shown.picture;
-    drawing.view = shown;
-    drawing.old = manual_file_is_old();
-    drawing.picture_width = picture->width;
-    drawing.picture_height = picture->height;
-    drawing.band_height = manual_cache_band_height(picture);
-    drawing.first_band = (int)shown.y / drawing.band_height;
-    for (int i = 0; i < MANUAL_BANDS_MAX; i++) {
-        uint32_t serial = 0;
-        if ((drawing.first_band + i) * drawing.band_height < shown.y + shown.height) {
-            drawing.bands[i] = manual_cache_get(shown.sheet, shown.part, drawing.first_band + i, &serial);
+/** Draw a picture down to a line, without what is above `covered_y` on the screen. Each band is on its own, so only the new ones are drawn again. */
+static void draw_view (const view_t *view, float last_line, int covered_y) {
+    const manual_picture_t *picture = view->picture;
+    int height = manual_cache_band_height(picture);
+    float y_end = MIN(view->y + view->height, last_line);
+    for (int band = (int)view->y / height; band * height < y_end; band++) {
+        drawing_t it;
+        memset(&it, 0, sizeof(it));     // The canvas compares all of it
+        it.band_y = band * height;
+        it.lines = MIN(height, picture->height - it.band_y);
+        it.y = MAX(view->y, it.band_y);
+        it.height = MIN(y_end, it.band_y + it.lines) - it.y;
+        it.screen_y = get_screen_y(view, it.y);
+        float screen_end = it.screen_y + (it.height * view->scale);
+        if (screen_end <= covered_y) {
+            continue;
         }
-        drawing.serials = (drawing.serials * 31) + serial;
+        it.pixels = manual_cache_get(view->sheet, view->part, band, &it.serial);
+        if (!it.pixels || it.height <= 0) {
+            continue;
+        }
+        it.x = view->x;
+        it.width = view->width;
+        it.scale = view->scale;
+        it.screen_x = view->screen_x;
+        it.picture_width = picture->width;
+        it.old = manual_file_is_old();
+        area_t area = { 0, it.y == view->y ? 0 : it.screen_y, DISPLAY_WIDTH, ceilf(screen_end) };
+        canvas_custom(area, draw_band, &it, sizeof(it));
     }
-    area_t area = {
-        shown.screen_x, shown.screen_y,
-        ceilf(shown.screen_x + (shown.width * shown.scale)), ceilf(shown.screen_y + (shown.height * shown.scale)),
-    };
-    canvas_custom(area, draw_view, &drawing, sizeof(drawing));
+}
+
+static void draw_page (void) {
+    if (shown.picture) {
+        draw_view(&shown, shown.picture->height, get_covered_y());
+    }
+    if (coming.picture) {
+        draw_view(&coming, coming_lines, 0);
+    }
+}
+
+/** The page number alone, for a moment after turning. In a look also next to the controls. */
+static void draw_number (const char *side) {
+    char text[32];
+    if (at_end) {
+        snprintf(text, sizeof(text), "The last page");
+    } else {
+        snprintf(text, sizeof(text), "%d of %d%s%s", place.sheet + 1, manual_file_count(), side ? ", " : "", side ? side : "");
+    }
+    int width = (strlen(text) * 9) + 16;
+    int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
+    canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
+    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x - 8, y + 17, width, text, NULL);    // Without some room to spare it ends in "…"
 }
 
 static void draw_hints (void) {
     static const char *const sides[] = { "left", "right" };
     bool two = place.zoom != ZOOM_SHEET && get_page_count(place.sheet) == 2;
     ui_components_box_draw(VISIBLE_AREA_X0, HINTS_Y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    ui_components_actions_bar_text_draw(
-        STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
-        "Page %d of %d%s%s\n"
-        "B: %s",
-        place.sheet + 1, manual_file_count(), two ? ", " : "", two ? sides[place.page] : "",
-        place.zoom == ZOOM_SHEET ? "Close" : "Whole page"
-    );
+    const char *back = place.zoom == ZOOM_SHEET ? "Close" : "Whole page";
+    if (look_is_active()) {
+        look_draw_no_background();
+        draw_number(two ? sides[place.page] : NULL);
+        ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "B: %s", back);
+    } else {
+        ui_components_actions_bar_text_draw(
+            STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP,
+            "Page %d of %d%s%s\n"
+            "B: %s",
+            place.sheet + 1, manual_file_count(), two ? ", " : "", two ? sides[place.page] : "", back
+        );
+    }
     static const char *const actions[] = {
         [ZOOM_SHEET] = "◀ ▶: Turn | A: Read\nC ▲ ▼: 5 pages",
         [ZOOM_PAGE] = "A: Read on | ◀ ▶: Turn\n▲ ▼: Move | R: Larger",
@@ -506,37 +610,23 @@ static void draw_hints (void) {
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", actions[place.zoom]);
 }
 
-/** Just the page number, for a moment after turning. */
-static void draw_number (void) {
-    char text[32];
-    if (at_end) {
-        snprintf(text, sizeof(text), "The last page");
-    } else {
-        snprintf(text, sizeof(text), "%d of %d", place.sheet + 1, manual_file_count());
-    }
-    int width = (strlen(text) * 9) + 16;
-    int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
-    canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    canvas_line(STL_DEFAULT, ALIGN_CENTER, x, y + 17, width, text, NULL);
-}
-
 static void draw (menu_t *menu, surface_t *display) {
     canvas_begin(display);
     canvas_fill(0, 0, display->width, display->height, RGBA32(0x00, 0x00, 0x00, 0xFF));
 
-    if (shown.picture && !unreadable) {
+    if (!unreadable) {
         draw_page();
     }
     if (unreadable) {
         ui_components_messagebox_draw("This page can't be read.\n\nA: Try again   ◀ ▶: Other pages   B: Back");
-    } else if (!is_shown && get_ticks_ms() - turned_ms > LOADER_AFTER_MS) {
+    } else if (!is_shown && !is_leaving && get_ticks_ms() - MAX(turned_ms, part_shown_ms) > LOADER_AFTER_MS) {
         ui_components_loader_draw(0.0f, "Loading...");
     }
 
     if (get_ticks_ms() < hints_until_ms) {
         draw_hints();
     } else if (get_ticks_ms() < number_until_ms) {
-        draw_number();
+        draw_number(NULL);
     }
     canvas_show();
 }
@@ -558,11 +648,13 @@ void view_manual_viewer_open (menu_t *menu, path_t *path) {
 void view_manual_viewer_init (menu_t *menu) {
     memset(&place, 0, sizeof(place));
     memset(&shown, 0, sizeof(shown));
+    memset(&coming, 0, sizeof(coming));
     is_shown = false;
-    unreadable = false;
+    unreadable = is_leaving = false;
     cache_state = MANUAL_CACHE_OK;
     at_end = false;
     number_until_ms = 0;
+    part_shown_ms = 0;
     turned_ms = get_ticks_ms();
     show_hints();
 
@@ -580,8 +672,15 @@ void view_manual_viewer_init (menu_t *menu) {
 }
 
 void view_manual_viewer_display (menu_t *menu, surface_t *display) {
-    process(menu);
-    if (menu->next_mode == MENU_MODE_MANUAL_VIEWER) {
+    if (!is_leaving) {
+        process(menu);
+    }
+    if (is_leaving) {
+        // The last picture stays until the page of the game is there again.
+        if (menu->manual.return_mode != MENU_MODE_LOAD_ROM || view_load_rom_restore(menu) || get_ticks_ms() - leaving_ms > LEAVING_MS) {
+            menu->next_mode = menu->manual.return_mode;
+        }
+    } else {
         update(menu);
     }
     draw(menu, display);

@@ -15,7 +15,7 @@ void screensaver_attract_draw(menu_t *menu, surface_t *display, float dt, bool c
 /** @brief Go on to another game. */
 void screensaver_attract_next(void);
 
-/** @brief Go to the page of the game on the screen. */
-void screensaver_attract_open(menu_t *menu);
+/** @brief Go to the page of the game on the screen. Returns false if it only gave the answer, and the screensaver goes on. */
+bool screensaver_attract_open(menu_t *menu);
 
 #endif

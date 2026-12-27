@@ -5,8 +5,11 @@
  */
 
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "canvas.h"
+#include "facts.h"
 #include "game_viewer.h"
 #include "look.h"
 #include "remote.h"
@@ -24,6 +27,10 @@
 #define HORIZON         (312)
 #define TEXT_X          (VISIBLE_AREA_X0 + TEXT_MARGIN_HORIZONTAL)
 #define TEXT_Y          (LAYOUT_ACTIONS_SEPARATOR_Y + BORDER_THICKNESS + TEXT_MARGIN_VERTICAL)
+#define FACT_Y          (394)       // The last line
+#define FACT_CHARS      (108)       // Two lines
+#define FACT_LINE       (60)
+#define LINE_HEIGHT     (19)
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 
 static game_model_t *model = NULL;
@@ -35,6 +42,21 @@ static float swapping;              // From 0 to 1 while the box becomes the car
 static float yaw, pitch, yaw_speed, pitch_speed;
 static float idle_time;             // For a slow sway, so that the light moves over it
 static uint32_t last_frame;
+static const char *facts = NULL;
+static unsigned int facts_turn;
+static rdpq_paragraph_t *fact = NULL;
+static bool shows_back;
+
+static void free_fact (void *paragraph) {
+    rdpq_paragraph_free(paragraph);
+}
+
+static void forget_fact (void) {
+    if (fact) {
+        rdpq_call_deferred(free_fact, fact);    // The last frame may still draw it
+        fact = NULL;
+    }
+}
 
 
 void game_viewer_open (game_model_t *new_model, component_rect_t from) {
@@ -47,11 +69,40 @@ void game_viewer_open (game_model_t *new_model, component_rect_t from) {
     yaw = pitch = yaw_speed = pitch_speed = 0.0f;
     idle_time = 0.0f;
     last_frame = TICKS_READ();
+    shows_back = false;
 }
 
 void game_viewer_close (void) {
     game_model_free(model);
     model = NULL;
+    facts = NULL;
+    forget_fact();
+}
+
+void game_viewer_set_facts (const char *text, unsigned int turn) {
+    facts = text;
+    facts_turn = turn;
+}
+
+/** Another one each time the box is turned around. */
+static void update_fact (void) {
+    float facing = pose.rotation[2][2];
+    bool back = kind == GAME_MODEL_BOX && facing < (shows_back ? 0.0f : -0.35f);
+    if (!facts || back == shows_back) {
+        return;
+    }
+    shows_back = back;
+    char text[FACT_LENGTH];
+    forget_fact();
+    if (back && facts_pick(facts, facts_turn++, 60.0f, FACT_CHARS, NULL, text)) {
+        facts_break_lines(text, FACT_LINE);
+        char *escaped = ui_components_text_escape(text);
+        const char *shown = escaped ? escaped : text;
+        fact = fonts_build(&(rdpq_textparms_t) {
+            .style_id = STL_DEFAULT, .width = TEXT_WIDTH, .height = 80, .align = ALIGN_CENTER, .wrap = WRAP_WORD,
+        }, shown, strlen(shown));
+        free(escaped);
+    }
 }
 
 bool game_viewer_is_open (void) {
@@ -122,6 +173,17 @@ static pose_t get_pose (void) {
         (vec3_t) { from.x * left, (from.y * left) + (0.06f * bump), from.z * left }, from_scale + ((1.0f - from_scale) * (1.0f - left)));
 }
 
+/** On a dark band, because the box can come close and be bright. */
+static void draw_fact (void) {
+    int y = FACT_Y - ((fact->nlines - 1) * LINE_HEIGHT);
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    rdpq_set_prim_color(RGBA32(0, 0, 0, 0xA0));
+    rdpq_fill_rectangle(0, y - 8, display_get_width(), FACT_Y + LINE_HEIGHT + 7);
+    canvas_paragraph(fact, TEXT_X, y, false);
+}
+
 static void draw (surface_t *display, const char *message) {
     game_model_prepare(model);
     color_t c = game_model_get_color(model);
@@ -138,6 +200,9 @@ static void draw (surface_t *display, const char *message) {
     }
     game_model_draw(model, kind, &pose);
 
+    if (fact && !message) {
+        draw_fact();
+    }
     char actions[40];
     snprintf(actions, sizeof(actions), "Stick: Turn | R: %s",
         kind != GAME_MODEL_BOX ? "Box" : game_model_get_content(model) == GAME_MODEL_DISK ? "Disk" : "Cartridge");
@@ -175,6 +240,7 @@ bool game_viewer_display (menu_t *menu, surface_t *display, const char *message)
     update(seconds);
     scene3d_set_camera(GAME_VIEWER_CAMERA_DOWN, display_get_width() / 2, CENTER_Y);
     pose = get_pose();
+    update_fact();
     draw(display, message);
     return menu->actions.enter;
 }

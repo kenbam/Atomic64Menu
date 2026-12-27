@@ -1,15 +1,31 @@
-// Runs the save history on FatFs itself, on a card in memory. Power goes off after every single sector that is
+// Runs the save history and the change of the background picture on FatFs itself, on a card in memory. Power goes off after every single sector that is
 // written, reads and writes fail, and the card fills up. After each of them everything on the card is checked.
 #include "sim_card.h"
 
-#define NOW             (1782655380)    // 2026-06-28 14:03 UTC
+void sound_poll_if_low (void) {}
+bool sector_cache_make_directory (const char *path) {
+    FRESULT result = f_mkdir(path);
+    return result == FR_OK || result == FR_EXIST;
+}
 
 #include "menu/path.c"
 #include "utils/fs.c"
 #include "utils/safe_file.c"
 #include "menu/save_history.c"
+#include "menu/own_background.c"
+#include "menu/emulator_save.c"
 
-/* The tests */
+#define NOW             (1782655380)    // 2026-06-28 14:03 UTC
+
+/** SHARE=1/4 runs every fourth group of tests, from the second on. A group starts with a new card. */
+static bool in_share (void) {
+    static int group = 0;
+    int share = 0, shares = 1;
+    if (getenv("SHARE")) {
+        CHECK(sscanf(getenv("SHARE"), "%d/%d", &share, &shares) == 2 && share >= 0 && share < shares);
+    }
+    return group++ % shares == share;
+}
 
 static const char *game_name;
 static char game_path[80];
@@ -87,18 +103,21 @@ static uint64_t read_copies (void) {
 }
 
 /** New files get the clusters that are free, so data that is still in use but was freed is overwritten here. */
-static void fill_free_clusters (void) {
+static void fill_first_clusters (int blocks) {
     FIL file;
     UINT done;
     memset(buffer, 0xEE, sizeof(buffer));
     fs.last_clst = 2;   // Start with the first ones
     CHECK(f_open(&file, "/noise", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
-    // The large card is mostly empty.
-    int blocks = card_sectors > 100000 ? 20 : card_sectors;
     FRESULT result = FR_OK;
     while (blocks-- > 0 && (result = f_write(&file, buffer, 128 * 1024, &done)) == FR_OK && done == 128 * 1024) {}
     CHECK(result == FR_OK && f_close(&file) == FR_OK);
     CHECK(f_unlink("/noise") == FR_OK);
+}
+
+static void fill_free_clusters (void) {
+    // The large cards are mostly empty.
+    fill_first_clusters(card_sectors > 50000 ? 20 : card_sectors);
 }
 
 static void prepare (BYTE format, int copies, int fillers) {
@@ -449,6 +468,7 @@ static void test_outage (BYTE format) {
     uint64_t copies = read_copies();
     copies &= ~(1ull << read_copy(history.count - 1));      // The oldest may go
     for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        if (!in_share()) continue;
         for (int step = 0;; step++) {
             snprintf(situation, sizeof(situation), "outage of %d from %d, size %zu, cluster %d", lengths[i], step, size, cluster);
             turn_on();
@@ -487,10 +507,268 @@ static void test_outage (BYTE format) {
     turn_on();
 }
 
+/* The background picture */
+
+#define IN_USE      "sd:/menu/in_use"
+#define PICTURES_FAT "/menu/backgrounds"
+#define PICTURES    "sd:" PICTURES_FAT
+#define NAME_FILE   "sd:/menu/name"
+#define PICTURE     (5000)
+
+/** 0 is no name. */
+static bool save_name (void *number, bool is_new) {
+    make_contents(is_new ? *(int *)number : 0, 10);
+    FILE *f = safe_file_open(NAME_FILE);
+    if (!f) {
+        return false;
+    }
+    fwrite(buffer, 1, 10, f);
+    return safe_file_commit(f, NAME_FILE);
+}
+
+/** Like background.c. */
+static bool change_background (int number, bool keep) {
+    if (!own_background_recover(IN_USE, PICTURES)) {
+        return false;
+    }
+    char path[256];
+    own_background_new_path(IN_USE, path);
+    FILE *f = file_recreate(path) ? fopen(path, "wb") : NULL;
+    if (!f) {
+        return false;
+    }
+    setbuf(f, NULL);
+    static const uint8_t blank[16];
+    bool ok = fwrite(blank, sizeof(blank), 1, f) == 1;
+    make_contents(number, PICTURE);
+    ok = ok && fwrite(buffer + sizeof(blank), PICTURE - sizeof(blank), 1, f) == 1;
+    ok = ok && fseek(f, 0, SEEK_SET) == 0 && fwrite(buffer, sizeof(blank), 1, f) == 1;
+    ok = fclose(f) == 0 && ok;
+    if (!ok) {
+        file_delete(path);
+        return false;
+    }
+    return own_background_swap(IN_USE, PICTURES, keep, save_name, &number);
+}
+
+/** Bits of the pictures in the folder. All of them have to be complete. */
+static uint64_t read_pictures (void) {
+    uint64_t found = 0;
+    for (int i = 1; i <= 5; i++) {
+        char path[256];
+        get_path(PICTURES, i, path);
+        int number = read_number(path, PICTURE);
+        CHECK(number >= -1);
+        found |= number < 0 ? 0 : 1ull << number;
+    }
+    return found;
+}
+
+/** What the user can do next: another picture, or delete one. Nothing else may be damaged by it. */
+static void check_background (bool keep, int before, bool is_new) {
+    int in_use = read_number(IN_USE, PICTURE);
+    CHECK(in_use == before || in_use == 21);
+    CHECK(!is_new || in_use == 21);
+    uint64_t pictures = read_pictures();
+    CHECK(!keep || before != 20 || in_use == 20 || pictures & (1ull << 20));
+    CHECK(in_use != 20 || pictures == 0);
+    CHECK(file_get_state(IN_USE ".tmp", NULL) == FILE_MISSING);
+    // With the wrong name, the menu could delete a picture that is nowhere else.
+    safe_file_recover(NAME_FILE);
+    int name = read_number(NAME_FILE, 10);
+    CHECK(name == 0 || name == in_use);
+    // Nothing may be in clusters that count as free, or belong to two files.
+    fill_first_clusters(2);
+    CHECK(read_number(IN_USE, PICTURE) == in_use && read_pictures() == pictures);
+}
+
+static void check_deleting (void) {
+    int in_use = read_number(IN_USE, PICTURE);
+    char path[256];
+    get_path(PICTURES, 1, path);
+    file_delete(path);
+    fill_first_clusters(2);
+    CHECK(read_number(IN_USE, PICTURE) == in_use);
+}
+
+/** A change, or without a number the move alone, as for "None". */
+static bool change_or_move (int number, bool keep) {
+    if (number) {
+        return change_background(number, keep);
+    }
+    return own_background_recover(IN_USE, PICTURES) && own_background_move(IN_USE, PICTURES);
+}
+
+/** One start of the menu with a fault, and one without. Returns whether there was a fault. */
+static bool recover_with (int fault, int step) {
+    set_fault(fault, step);
+    own_background_recover(IN_USE, PICTURES);
+    bool happened = fault_happened(fault, step);
+    clear_fault();
+    CHECK(own_background_recover(IN_USE, PICTURES));
+    return happened;
+}
+
+static void test_background (int fault) {
+    static const struct { int number; bool keep; int before; } rounds[] = {
+        { 21, false, 20 }, { 21, true, 20 }, { 21, true, -1 }, { 0, true, 20 },
+    };
+    for (int round = 0; round < 4; round++) {
+        int number = rounds[round].number, before = rounds[round].before;
+        bool keep = rounds[round].keep;
+        int name = before == 20 && !keep ? 20 : 0;
+        if (before == 20) {
+            write_contents(IN_USE, 20, PICTURE);
+        }
+        save_name(&name, true);
+        remember_card();
+        bool more = true;
+        for (int step = 0; more; step++) {
+            // At the next start there is another fault, at each of its steps.
+            for (int next_fault = 0; more && next_fault < FAULTS; next_fault++) {
+                bool again = true;
+                for (int next = 0; more && again; next++) {
+                    snprintf(situation, sizeof(situation), "background, round %d, fault %d, step %d, then fault %d, step %d",
+                        round, fault, step, next_fault, next);
+                    set_fault(fault, step);
+                    bool ok = change_or_move(number, keep);
+                    more = fault_happened(fault, step);
+                    clear_fault();
+                    CHECK(more || ok);
+                    again = recover_with(next_fault, next);
+                    if (number) {
+                        check_background(keep, before, ok);
+                        check_deleting();
+                        CHECK(change_background(22, true) && read_number(IN_USE, PICTURE) == 22);
+                    } else {
+                        int in_use = read_number(IN_USE, PICTURE);
+                        uint64_t pictures = read_pictures();
+                        CHECK(in_use == 20 ? pictures == 0 : in_use == -1 && pictures == 1ull << 20);
+                        CHECK(!ok || in_use == -1);
+                        fill_first_clusters(2);
+                        CHECK(read_number(IN_USE, PICTURE) == in_use && read_pictures() == pictures);
+                    }
+                    restore_card();
+                    turn_on();
+                }
+            }
+        }
+        // The next round starts without the pictures of this one.
+        file_delete(IN_USE);
+        remember_card();
+    }
+}
+
+/** A PC can mark a picture as read-only. That doesn't stop a change, unless it is a second name for the one in use. */
+static void test_read_only (void) {
+    write_contents(IN_USE, 20, PICTURE);
+    CHECK(change_background(21, true));
+    CHECK(f_chmod(PICTURES_FAT "/Your own.background", AM_RDO, AM_RDO) == FR_OK);
+    CHECK(change_background(22, true) && read_number(IN_USE, PICTURE) == 22);
+    CHECK(read_pictures() == (1ull << 20 | 1ull << 21));
+}
+
+/** On exFAT, an error between the two sectors of an entry leaves half of it, like a cut. Nothing after it is found. */
+static bool folder_is_damaged (void) {
+    DIR dir;
+    FILINFO info;
+    CHECK(f_opendir(&dir, "/games") == FR_OK);
+    FRESULT result;
+    while ((result = f_readdir(&dir, &info)) == FR_OK && info.fname[0]) {}
+    return result == FR_INT_ERR;
+}
+
+/** After a cut, the save can have two names. If the card then fails at one read of the next write, the save has to stay. */
+static void test_write_after_cut (BYTE format) {
+    int two_names = 0;
+    // They only come from a cut when their entries are in different sectors of the directory.
+    for (int fillers = 0; fillers < 16; fillers++) {
+        prepare(format, 0, fillers);
+        CHECK(save_safely(game_path, 1, save_size));
+        remember_card();
+        bool was_cut = true;
+        for (int cut = 0; was_cut; cut++) {
+            bool failed = true;
+            for (int read = 0; failed; read++) {
+                snprintf(situation, sizeof(situation), "%d fillers, a cut at write %d, read %d of the next save fails", fillers, cut, read);
+                writes = 0;
+                writes_until_cut = cut;
+                save_safely(game_path, 2, save_size);
+                was_cut = !power;
+                turn_on();
+                int64_t size = 0;
+                failed = file_get_state(game_path, &size) == FILE_FOUND && size > 0
+                    && file_get_state(with_end(".tmp"), &size) == FILE_FOUND && size > 0;
+                if (failed) {
+                    two_names++;
+                    reads = 0;
+                    fail_read = read;
+                    bool saved = save_safely(game_path, 3, save_size);
+                    failed = reads > read;
+                    turn_on();
+                    if (exfat && folder_is_damaged()) {
+                        // The save must not count as missing, or an empty one would be made.
+                        CHECK(!saved && safe_file_check(game_path, NULL, NULL) != FILE_MISSING);
+                        damaged_folders++;
+                        restore_card();
+                        turn_on();
+                        continue;
+                    }
+                    CHECK(safe_file_check(game_path, NULL, NULL) == FILE_FOUND);
+                    fill_free_clusters();
+                    int number = read_number(game_path, save_size);
+                    CHECK(saved ? number == 3 : number >= 1 && number <= 3);
+                    CHECK(save_safely(game_path, 4, save_size) && read_number(game_path, save_size) == 4);
+                    faults_tried++;
+                }
+                restore_card();
+                turn_on();
+            }
+        }
+    }
+    CHECK(two_names > 0);
+}
+
+/** Power goes off while a save for another game is made. The save that is there already can still be used. */
+static void test_new_save_cut (BYTE format) {
+    const char *other = "sd:/games/Another Game with a Long Name (USA).sav";
+    int damaged = 0;
+    for (int fillers = 0; fillers < 12; fillers++) {
+        prepare(format, 0, fillers);
+        write_contents(game_path, 1, save_size);
+        remember_card();
+        for (int cut = 0;; cut++) {
+            snprintf(situation, sizeof(situation), "%d fillers, a cut at write %d of a new save", fillers, cut);
+            writes = 0;
+            writes_until_cut = cut;
+            save_safely(other, 2, save_size);
+            if (power) {
+                break;
+            }
+            turn_on();
+            int64_t size;
+            damaged += safe_file_check(game_path, NULL, NULL) == FILE_ERROR;
+            CHECK(safe_file_check_in_place(game_path, &size, save_size) == FILE_FOUND && size == (int64_t)save_size);
+            CHECK(emulator_save_grow(game_path, save_size) && read_number(game_path, save_size) == 1);
+            // It can't grow while the leftover is unknown.
+            CHECK(safe_file_check(game_path, NULL, NULL) != FILE_ERROR
+                || (safe_file_check_in_place(game_path, &size, save_size + 1) == FILE_ERROR && !emulator_save_grow(game_path, 2 * save_size)));
+            CHECK(read_number(game_path, save_size) == 1);
+            restore_card();
+            turn_on();
+            faults_tried++;
+        }
+        restore_card();
+        turn_on();
+    }
+    // Without half an entry, this proves nothing.
+    CHECK((damaged > 0) == (format == FM_EXFAT));
+}
+
 int main (void) {
     static game_save_t game = { .game = "NSGE-00-0123456789ABCDEF" };
     save = &game;
-    save_history_init("sd:/");
+    save_history_use_folder("sd:/menu/save_history");
 
     // Names of 10, 20 and 40 letters. On exFAT the entries of the first and the last cross the ends of sectors.
     static const char *names[] = { "Mario1.sav", "Super Game (USA).sav", "Legend of a Long Name, The (Europe).sav" };
@@ -514,8 +792,8 @@ int main (void) {
             snprintf(game_path, sizeof(game_path), "sd:/games/%s", game_name);
             CHECK(save_history_set_path(&game, game_path));
             for (int fault = 0; fault < FAULTS; fault++) {
-                prepare(format, 9, 0);
-                if (n == 1) {
+                if (n == 1 && in_share()) {
+                    prepare(format, 9, 0);
                     test_keep(fault);
                 }
                 // The name of the save and of its replacement can be in two sectors of the directory.
@@ -523,23 +801,39 @@ int main (void) {
                 for (int fillers = 0; fillers < positions; fillers += n == 1 ? 1 : 5) {
                     stop_twice = n == 1 && fillers == 0;
                     for (int present = -2; present < 1; present++) {
+                        if (!in_share()) continue;
                         prepare(format, 9, fillers);
                         test_restore(fault, present == 0 ? 20 : present);
                     }
                 }
             }
-            if (exfat && cluster > SECTOR) {
+            if (exfat && cluster > SECTOR && in_share()) {
                 test_unreadable();
                 test_damaged_folder();
             }
         }
-        if (stride == 1) {
+        for (int fault = 0; fault < FAULTS; fault++) {
+            if (!in_share()) continue;
+            prepare(format, 0, 0);
+            test_background(fault);
+        }
+        if (in_share()) {
+            prepare(format, 0, 0);
+            test_read_only();
+        }
+        if (stride == 1 && in_share()) {
             test_outage(format);
         }
-        prepare(format, 9, 0);
-        test_full_card();
+        if (stride == 1 && in_share()) {
+            test_write_after_cut(format);
+            test_new_save_cut(format);
+        }
+        if (in_share()) {
+            prepare(format, 9, 0);
+            test_full_card();
+        }
     }
-    printf("%d folders damaged by a cut without a save to replace\n", damaged_folders);
+    printf("%d folders damaged on exFAT\n", damaged_folders);
     printf("%d put-backs stopped halfway, and then once more\n", stopped);
     printf("%d faults\n", faults_tried);
     return 0;

@@ -778,7 +778,7 @@ static match_t find_rom_in_database (rom_header_t *rom_header) {
     return *match;
 }
 
-static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
+static rom_cic_type_t find_cic_type (uint8_t *ipl3) {
     switch (cic_detect(ipl3)) {
         case CIC_5101: return ROM_CIC_TYPE_5101;
         case CIC_5167: return ROM_CIC_TYPE_5167;
@@ -795,6 +795,22 @@ static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
         case CIC_8501: return ROM_CIC_TYPE_8501;
         default: return ROM_CIC_TYPE_UNKNOWN;
     }
+}
+
+/** Almost all games share a few boot codes, and finding the type of one takes up to 14 ms. */
+static rom_cic_type_t detect_cic_type (uint8_t *ipl3) {
+    static struct { uint64_t hash; rom_cic_type_t type; } known[8];
+    static int count = 0;
+    uint64_t hash = fnv1a64_buf(ipl3, IPL3_LENGTH);
+    for (int i = 0; i < count && i < 8; i++) {
+        if (known[i].hash == hash) {
+            return known[i].type;
+        }
+    }
+    int slot = count++ % 8;
+    known[slot].hash = hash;
+    known[slot].type = find_cic_type(ipl3);
+    return known[slot].type;
 }
 
 static uint32_t fix_boot_address (rom_cic_type_t cic_type, uint32_t boot_address) {
@@ -1400,14 +1416,22 @@ rom_err_t rom_config_setting_set_mod (path_t *path, rom_info_t *rom_info, const 
     return save_rom_config_string_setting_to_file(path, NULL, "mod", rom_info->settings.mod, "");
 }
 
+FILE *rom_config_open_header (path_t *path) {
+    FILE *f = fopen(path_get(path), "rb");
+    if (f) {
+        setbuf(f, NULL);
+    }
+    return f;
+}
+
 rom_err_t rom_config_load_header (path_t *path, rom_info_t *rom_info) {
-    FILE *f;
+    FILE *f = rom_config_open_header(path);
+    return f ? rom_config_read_header(f, path, rom_info) : ROM_ERR_NO_FILE;
+}
+
+rom_err_t rom_config_read_header (FILE *f, path_t *path, rom_info_t *rom_info) {
     rom_header_t rom_header;
 
-    if ((f = fopen(path_get(path), "rb")) == NULL) {
-        return ROM_ERR_NO_FILE;
-    }
-    setbuf(f, NULL);
     if (fread(&rom_header, sizeof(rom_header), 1, f) != 1) {
         fclose(f);
         return ROM_ERR_LOAD_IO;

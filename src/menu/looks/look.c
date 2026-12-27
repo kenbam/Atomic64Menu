@@ -26,7 +26,7 @@
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
-static const look_t *const looks[] = { NULL, &look_friday, &look_atomic };
+static const look_t *const looks[] = { NULL, &look_friday, &look_atomic, &look_poster };
 const look_t *look_active = NULL;
 float look_dt = 0.016f;
 
@@ -75,6 +75,10 @@ bool look_is_active (void) {
     return look_active != NULL;
 }
 
+bool look_is_busy (void) {
+    return look_covers_are_loading() || view_load_rom_is_preparing();
+}
+
 const surface_t *look_image_get (int index) {
     return images[index].buffer ? &images[index] : NULL;
 }
@@ -90,8 +94,12 @@ static void free_images (void) {
 }
 
 static void unload (void) {
-    // The old look has to be gone before the new one needs the memory.
-    rspq_wait();
+    // The old look has to be gone before the new one needs the memory. Not every look has a background to keep.
+    canvas_keep_background(false);      // Waits for the RSP
+    canvas_keep_background(true);
+    if (look_active && look_active->close) {
+        look_active->close();
+    }
     look_text_free(true);
     look_covers_free();
     look_rows_free();
@@ -130,6 +138,9 @@ bool look_make_room (void) {
         view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
+        if (look_active && look_active->close) {
+            look_active->close();
+        }
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -138,6 +149,9 @@ bool look_make_room (void) {
     }
     if (room_made == 1 && look_active) {
         rspq_wait();
+        if (look_active->close) {
+            look_active->close();       // What was drawn since the first step
+        }
         free_images();
         canvas_forget();
         room_made = 2;
@@ -193,7 +207,7 @@ bool look_use (int number, int theme) {
 }
 
 void look_begin_screen (look_screen_t which) {
-    next_screen = which;
+    next_screen = which == LOOK_GRID && look_active && !look_active->grid_tile ? LOOK_PLAIN : which;
 }
 
 bool look_is_screen (look_screen_t which) {
@@ -341,7 +355,8 @@ static void draw_actions (void) {
             remove_action("Random");
             all = measure_actions();
         }
-        if (is_note && all + status_width > right - left) {
+        // The tabs are in sight, the place in the list is not.
+        if (all + status_width > right - left) {
             remove_action("Tabs");
             all = measure_actions();
         }
@@ -387,7 +402,7 @@ static void draw_actions (void) {
 
 void look_draw_background (void) {
     uint32_t now = TICKS_READ();
-    look_dt = fminf(0.05f, TICKS_DISTANCE(last_ticks, now) / (float)TICKS_PER_SECOND);
+    look_dt = fmaxf(0.0f, fminf(0.05f, TICKS_DISTANCE(last_ticks, now) / (float)TICKS_PER_SECOND));     // Negative after a pause of 46 seconds
     last_ticks = now;
     screen = next_screen;
     next_screen = LOOK_PLAIN;
@@ -401,6 +416,11 @@ void look_draw_background (void) {
     } else {
         canvas_fill(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT, look_active->palette.dialog_bg);
     }
+}
+
+void look_draw_no_background (void) {
+    screen = LOOK_PLAIN;
+    canvas_before_show(draw_actions);
 }
 
 static void draw_panel (area_t area, look_panel_t kind) {
@@ -466,13 +486,19 @@ void look_draw_frame (bool tabbed) {
         draw_panel((area_t) { VISIBLE_AREA_X0, LAYOUT_ACTIONS_SEPARATOR_Y + 6, VISIBLE_AREA_X1, VISIBLE_AREA_Y1 }, PANEL_ACTIONS);
         fonts_set_page_styles(look_active->page_styles[0] ? look_active->page_styles : NULL);
     }
-    canvas_end_background();
+    if (!look_active->is_flat) {
+        canvas_end_background(look_active->is_background_fast);
+    }
     if (tab_names && tab_count > 0) {
         draw_tabs();
     }
 }
 
 void look_draw_title (const char *text) {
+    if (look_active->head) {
+        look_active->head(text);
+        return;
+    }
     type_t type = look_active->page_title;
     type.align = ALIGN_CENTER;
     if (look_active->title_board) {
@@ -489,6 +515,32 @@ void look_draw_dialog (area_t area) {
     set_dialog_styles();
     dialog_text = fonts_page_style(STL_DEFAULT);
     is_error = false;
+}
+
+bool look_draw_scrollbar (area_t bar, area_t knob) {
+    if (!look_active || !look_active->scrollbar) {
+        return false;
+    }
+    look_active->scrollbar(bar, knob);
+    return true;
+}
+
+void look_draw_query (const char *text) {
+    if (look_active && look_active->query && text[0]) {
+        look_active->query(text);
+    }
+}
+
+bool look_has_steady_rows (void) {
+    return look_active && look_active->has_steady_rows;
+}
+
+bool look_draw_launch (float progress, const char *title) {
+    if (!look_active || !look_active->launch) {
+        return false;
+    }
+    look_active->launch(progress, title);
+    return true;
 }
 
 bool look_has_selection (void) {
@@ -531,9 +583,9 @@ static bool parse_action (action_t *action, const char *plain) {
     if (!colon || colon - plain >= (int)sizeof(action->key)) {
         return false;
     }
-    snprintf(action->key, sizeof(action->key), "%.*s", (int)(colon - plain), plain);
+    strlcpy(action->key, plain, colon - plain + 1);      // Every frame, and snprintf is slow
     const char *name = colon + 2;
-    snprintf(action->text, sizeof(action->text), "%s", strcmp(name, "Search, settings") == 0 ? "Menu" : name);
+    strlcpy(action->text, strcmp(name, "Search, settings") == 0 ? "Menu" : name, sizeof(action->text));
     return true;
 }
 
@@ -591,7 +643,7 @@ static void add_action (const char *text, size_t length) {
     size_t arrow = strlen("◀ "), end = strlen(plain);
     if (end > 2 * arrow && end - (2 * arrow) < sizeof(action->text) && strncmp(plain, "◀ ", arrow) == 0 && strcmp(&plain[end - arrow], " ▶") == 0) {
         strcpy(action->key, "◀ ▶");
-        snprintf(action->text, sizeof(action->text), "%.*s", (int)(end - (2 * arrow)), &plain[arrow]);
+        strlcpy(action->text, &plain[arrow], end - (2 * arrow) + 1);
         action->order = 10;
         action_count++;
         return;
@@ -624,17 +676,17 @@ void look_draw_actions (const char *text) {
 void look_draw_status (const char *text) {
     if (!has_status) {
         is_clock = true;
-        snprintf(status, sizeof(status), "%s", text);
+        strlcpy(status, text, sizeof(status));
     }
 }
 
 void look_draw_note (const char *text) {
-    if (look_active->slip && screen != LOOK_PLAIN) {
-        snprintf(slip_text, sizeof(slip_text), "%s", text);
+    if (look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
+        strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;
     }
-    snprintf(status, sizeof(status), "%s", text);
+    strlcpy(status, text, sizeof(status));
     is_clock = false;
     has_status = is_note = true;
 }

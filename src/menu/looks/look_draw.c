@@ -17,6 +17,7 @@
 #include "../cover_pack.h"
 #include "../library_index.h"
 #include "../menu.h"
+#include "../players.h"
 #include "../scene3d.h"
 #include "../views/views.h"
 #include "look_draw.h"
@@ -226,10 +227,12 @@ int look_play_count (void) {
 
 static void count_plays (const playtime_db_t *playtime) {
     static uint32_t entries = 0;
-    if (entries == playtime->count) {
+    static int player = 0;
+    if (entries == playtime->count && player == players_current()) {
         return;
     }
     entries = playtime->count;
+    player = players_current();
     play_count = 0;
     for (uint32_t i = 0; i < entries; i++) {
         play_count += playtime->entries[i].play_count;
@@ -260,9 +263,7 @@ void look_poll (menu_t *menu) {
         if (covers[i].image && !covers[i].ready) {
             cover_pack_wait(covers[i].image);
             covers[i].ready = true;
-            if (colors && !colors[covers[i].game]) {
-                colors[covers[i].game] = color_to_packed16(find_color(covers[i].image));
-            }
+            look_learn_color(covers[i].game, covers[i].image);
         }
     }
     if (wanted >= 0 && !is_waiting) {
@@ -297,6 +298,10 @@ void look_covers_trim (void) {
     }
 }
 
+bool look_has_cover_color (int game) {
+    return get_color(game) > NO_COVER;
+}
+
 color_t look_color (int game, const char *name) {
     static const color_t plain[] = {
         { 118, 74, 190, 255 }, { 44, 128, 196, 255 }, { 46, 148, 96, 255 }, { 206, 96, 40, 255 }, { 190, 48, 70, 255 }, { 96, 104, 124, 255 },
@@ -306,6 +311,18 @@ color_t look_color (int game, const char *name) {
         return color_from_packed16(color);
     }
     return game >= 0 && color == 0 ? RGBA32(96, 100, 116, 255) : plain[look_hash(name) % 6];
+}
+
+color_t look_learn_color (int game, const surface_t *front) {
+    uint16_t known = get_color(game);
+    if (known > NO_COVER) {
+        return color_from_packed16(known);
+    }
+    color_t color = find_color(front);
+    if (game >= 0 && colors && game < color_count) {
+        colors[game] = color_to_packed16(color);
+    }
+    return color;
 }
 
 area_t look_area (float x, float y, float w, float h) {

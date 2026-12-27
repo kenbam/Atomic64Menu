@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "path.h"
 #include "rom_mod.h"
@@ -288,6 +289,12 @@ rom_err_t rom_config_load_ex(path_t *path, rom_info_t *rom_info, const rom_load_
 
 /** @brief First part of rom_config_load_ex: the header, and what the database knows. Resets everything else. */
 rom_err_t rom_config_load_header(path_t *path, rom_info_t *rom_info);
+
+/** @brief The first half of rom_config_load_header(): finding a file in a large folder takes most of a frame. NULL if there is none. */
+FILE *rom_config_open_header(path_t *path);
+
+/** @brief The second half. Closes the file. */
+rom_err_t rom_config_read_header(FILE *f, path_t *path, rom_info_t *rom_info);
 
 /** @brief Second part of rom_config_load_ex: the user's settings for this ROM. */
 void rom_config_load_settings(path_t *path, rom_info_t *rom_info);

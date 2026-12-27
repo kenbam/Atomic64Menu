@@ -15,7 +15,7 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 | Background picture | A PNG from `/menu/backgrounds`, or none. Only for Classic. See [background images](./16_background_images.md). |
 | Darken behind text, Darken strength | A dark area over the background picture, so that text is easy to read. |
 | Shimmer on selected row | A moving light on the selected file. |
-| Visualizer, style, strength | Moves with the music behind the menu. |
+| Visualizer, style, strength | Moves with the music behind the menu. The strength is how bright it is. |
 | 3D boxes and cartridges | `Z` on the page of a game shows its box in 3D, and a cartridge or a 64DD disk goes into the console while a game loads. Off starts games up to half a second sooner. Only shown with an Expansion Pak. |
 
 ## Sound
@@ -38,6 +38,8 @@ The settings are saved in `sd:/menu/config.ini`. A few advanced ones can only be
 
 | Setting | What it does |
 | --- | --- |
+| Players | Everybody who plays can have their own saves, favorites and playtime. See [players](./24_players.md). |
+| Ask who's playing | Ask when the N64 is turned on. Off always starts with the first player. Only shown with two or more players. |
 | Start on | The tab after turning on: Files, Discover, or the last one you used. After a game, that game is selected. |
 | Start in folder | Where the file list starts after turning on. Choose it from the folders of the card. The `R` menu of the file list has it too, as Start in this folder. |
 | Show hidden files | Also shows the files of the menu itself. |
@@ -57,6 +59,7 @@ If a USB cable is connected, the last game also starts again after the console w
 - **Classic** is the fast, plain one. It has 13 color themes and can show a background picture.
 - **Friday Night** is a video store on a Friday evening. Games stand on a shelf with their art on the spine.
 - **Atomic** is the see-through plastic of the colored consoles. It takes the color of the selected game.
+- **Poster** prints the names in huge letters, and the whole screen takes the color of the box.
 
 ## Screensavers
 - **DVD Logo** turns around exactly at the edge of the picture, with a new color each time.

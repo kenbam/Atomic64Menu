@@ -47,6 +47,17 @@ extern sector_cache_times_t sector_cache_times;
  */
 void sector_cache_on_access (void (*step) (void));
 
+/**
+ * @brief f_mkdir() with fewer commands.
+ *
+ * FatFs clears the first cluster of a new directory one sector at a time. With a slow card that takes 0.7 s for a cluster of
+ * 32 KB, and longer for a larger one. This writes the empty sectors 8 KB at a time, in the same order and before anything else.
+ *
+ * @param path Path without the prefix of the file system.
+ * @return true if the directory was made or is already there.
+ */
+bool sector_cache_make_directory (const char *path);
+
 /** @brief How many reads and writes have failed for good. */
 uint32_t sector_cache_get_failures (void);
 

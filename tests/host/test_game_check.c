@@ -27,6 +27,12 @@ char *strip_fs_prefix (char *path) {
     return found ? found + 1 : path;
 }
 
+static int allocations = 0;
+#define malloc(size)        (allocations++, malloc(size))
+#define realloc(old, size)  (allocations++, realloc(old, size))
+#define strdup(text)        (allocations++, strdup(text))
+
+#include "name_blocks.c"
 #include "game_check.c"
 
 static void check_all (void) {
@@ -89,9 +95,18 @@ int main (void) {
     check_all();
     assert(!game_check_is_missing(gone) && game_check_is_missing(kart));
 
-    for (int i = 0; i < count; i++) {
-        free(games[i].path);
+    // They stay between the covers that load at the same time, and keep the memory in small pieces.
+    allocations = 0;
+    for (int i = 0; count < GAMES_MAX; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "sd:/N64 - USA/Game %d (USA).z64", i);
+        assert(game_check_add(path) == count - 1);
     }
+    assert(allocations <= 14);
+    assert(game_check_add("sd:/USA/One more.z64") == -1);
+    assert(strcmp(games[GAMES_STEP].path, "/N64 - USA/Game 56 (USA).z64") == 0);
+
+    name_blocks_free(&paths);
     free(games);
     return system("rm -rf card") != 0;
 }

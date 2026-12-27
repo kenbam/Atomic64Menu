@@ -43,12 +43,174 @@ static void check_list (cheat_list_t *list) {
     free(codes);
 }
 
+/** The rules for the choice, cheat by cheat: by name and codes, or by the codes if no other cheat has them, and each cheat once. */
+static bool should_be_on (const cheat_list_t *list, int index, const char *ini) {
+    const cheat_t *cheat = &list->cheats[index];
+    char by_name[24], by_codes[24];
+    snprintf(by_name, sizeof(by_name), "\n%08lx=1", (unsigned long)cheat->id);
+    snprintf(by_codes, sizeof(by_codes), "\ncodes_%08lx=1", (unsigned long)cheat->codes_id);
+    bool alone = true, first = true;
+    for (int i = 0; i < list->count; i++) {
+        const cheat_t *other = &list->cheats[i];
+        alone = alone && !(other->codes_id == cheat->codes_id && other->id != cheat->id);
+        first = first && !(i < index && other->id == cheat->id);
+    }
+    return (strstr(ini, by_name) || (alone && strstr(ini, by_codes))) && first;
+}
+
+static cheat_list_t *load_in_steps (const char *path, const char *ini, bool *has_failed) {
+    cheat_loader_t *loader = cheat_loader_start(path, ini, "NSME");
+    while (cheat_loader_continue(loader)) {
+    }
+    return cheat_loader_finish(loader, has_failed);
+}
+
+/** Both ways to load a file must give the game the same codes. Returns how many cheats are on. */
+static int compare_loaders (const char *path, const char *ini) {
+    bool has_failed;
+    cheat_list_t *steps = load_in_steps(path, ini, &has_failed);
+    cheat_list_t *list = cheat_list_load(path, "NSME", &(bool){ false });
+    if (list) {
+        cheat_list_load_choice(list, ini);
+    }
+    int on = list ? list->count_on : 0;
+    CHECK(!has_failed && (steps ? steps->count_on : 0) == on);
+    uint32_t *a = steps ? cheat_list_build(steps) : NULL, *b = list ? cheat_list_build(list) : NULL;
+    CHECK(!a == !b);
+    for (int i = 0; a; i += 2) {
+        CHECK(a[i] == b[i] && a[i + 1] == b[i + 1]);
+        if (a[i] == 0 && a[i + 1] == 0) {
+            break;
+        }
+    }
+    free(a);
+    free(b);
+    cheat_list_free(steps);
+    cheat_list_free(list);
+    return on;
+}
+
+/** Files with everything in them, longer than what is read at once. */
+static void test_random_files (void) {
+    static const char *lines[] = {
+        "80%06x 00%02x Name %d\n", "80%06x 00%02x Name %d\n", ": 80%06x 00%02x Name %d\r\n", "80%06x 00%02x\n", "D0%06x 00%02x\n",
+        "50%06x 00%02x\n", "8033??%02x 00%02x Broken %d\n", "88%06x 00%02x Button\n", "F1%06x 2400 (M) Must Be On\n", "# comment %x\n",
+        "\n", "\r\n", "Just text %d\n",
+    };
+    for (int round = 0; round < 60; round++) {
+        FILE *file = fopen("random.txt", "wb");
+        fputs(round % 5 == 0 ? "\xEF\xBB\xBF" : "", file);
+        int count = 10 << rand() % 9;
+        for (int i = 0; i < count; i++) {
+            fprintf(file, lines[rand() % 13], rand() % 40, rand() % 3, rand() % 5);
+            if (rand() % 200 == 0) {
+                fprintf(file, "80000001 0001 %0*d\n", rand() % 40000, 7);
+            }
+        }
+        fputs(round % 2 ? "80000002 0002 Without an end" : "", file);
+        fclose(file);
+        remove("random.ini");
+        CHECK(compare_loaders("random.txt", "random.ini") > 0 || count < 100);     // The marks in the file count
+        cheat_list_t *list = cheat_list_load("random.txt", "NSME", &(bool){ false });
+        for (int i = 0; list && i < list->count; i++) {
+            list->cheats[i].on = rand() % (list->count / 20 + 1) == 0;
+        }
+        CHECK(!list || cheat_list_save_choice(list, "random.ini"));
+        cheat_list_free(list);
+        compare_loaders("random.txt", "random.ini");
+    }
+}
+
+static void test_choices (void) {
+    for (int round = 0; round < 300; round++) {
+        char text[4000] = "", ini[4000] = "[cheats]\nchosen=1\n";
+        size_t length = 0;
+        for (int i = 0; i < 40; i++) {
+            length += snprintf(text + length, sizeof(text) - length, "80100000 %04x Name %d\n\n", rand() % 12, rand() % 4);
+        }
+        write_file("choice.txt", text);
+        cheat_list_t *list = cheat_list_load("choice.txt", "NSME", &(bool){ false });
+        length = strlen(ini);
+        for (int i = 0; i < 6; i++) {
+            const cheat_t *cheat = &list->cheats[rand() % list->count];
+            length += snprintf(ini + length, sizeof(ini) - length, rand() % 2 ? "%08lx=1\n" : "codes_%2$08lx=1\n", (unsigned long)cheat->id, (unsigned long)cheat->codes_id);
+        }
+        write_file("choice.ini", ini);
+        bool has_failed;
+        cheat_list_free(load_in_steps("choice.txt", "choice.ini", &has_failed));
+        CHECK(!has_failed && file_is("choice.ini", ini));
+        int on = 0;
+        cheat_list_load_choice(list, "choice.ini");
+        for (int i = 0; i < list->count; i++) {
+            bool expected = should_be_on(list, i, ini);
+            CHECK(list->cheats[i].on == expected);
+            on += expected;
+        }
+        cheat_list_free(list);
+        CHECK(compare_loaders("choice.txt", "choice.ini") == on);
+    }
+}
+
+/** As large as the largest file that was seen: 27000 lines, with 100 cheats on. */
+static void test_large_file (void) {
+    FILE *file = fopen("large.txt", "w");
+    for (int i = 0; i < 21000; i++) {
+        fprintf(file, ": 80%06x %04x Cheat number %d\n", i, i & 0xFFFF, i);
+    }
+    fclose(file);
+    cheat_list_t *list = cheat_list_load("large.txt", "NSME", &(bool){ false });
+    CHECK(list && list->count == 21000);
+    for (int i = 0; i < 100; i++) {
+        list->cheats[i * 200].on = true;
+    }
+    CHECK(cheat_list_save_choice(list, "large.ini"));
+    cheat_list_free(list);
+    bool has_failed;
+    list = load_in_steps("large.txt", "large.ini", &has_failed);
+    CHECK(list && list->count == 100 && list->count_on == 100);
+    uint32_t *codes = cheat_list_build(list);
+    CHECK(codes && codes[198] && !codes[200] && !codes[201]);
+    free(codes);
+    cheat_list_free(list);
+}
+
+static void test_failures (void) {
+    bool has_failed;
+    CHECK(!load_in_steps("missing.txt", "a.ini", &has_failed) && !has_failed);
+    CHECK(!load_in_steps("empty.txt", "a.ini", &has_failed) && !has_failed);
+    CHECK(!load_in_steps("none.txt", "a.ini", &has_failed) && !has_failed);
+    // Too large
+    FILE *file = fopen("huge.txt", "w");
+    fseek(file, 1024 * 1024 + 1, SEEK_SET);
+    fputc('x', file);
+    fclose(file);
+    CHECK(!load_in_steps("huge.txt", "a.ini", &has_failed) && has_failed);
+    // The game would start with other cheats than the chosen ones.
+    CHECK(mkdir("folder.ini", 0755) == 0);
+    CHECK(!load_in_steps("a.txt", "folder.ini", &has_failed) && has_failed);
+    cheat_list_t *marks = cheat_list_load("a.txt", "NSME", &has_failed);
+    CHECK(marks && !cheat_list_load_choice(marks, "folder.ini") && cheat_list_load_choice(marks, "missing.ini"));
+    cheat_list_free(marks);
+
+    // A name of a megabyte
+    file = fopen("name.txt", "w");
+    fprintf(file, "80100000 0001 ");
+    for (int i = 0; i < 300000; i++) {
+        fputs("\xC3\xA9", file);
+    }
+    fclose(file);
+    cheat_list_t *list = cheat_list_load("name.txt", "NSME", &(bool){ false });
+    CHECK(list && strlen(list->cheats[0].name) == 200);
+    cheat_list_free(list);
+    CHECK(compare_loaders("name.txt", "missing.ini") == 1);
+}
+
 int main (int argc, char **argv) {
     // Real cheat files, to look for crashes.
     if (argc > 1) {
         int cheats = 0, most = 0;
         for (int i = 1; i < argc; i++) {
-            cheat_list_t *list = cheat_list_load(argv[i], "NSME");
+            cheat_list_t *list = cheat_list_load(argv[i], "NSME", &(bool){ false });
             if (!list) {
                 printf("no codes: %s\n", argv[i]);
                 continue;
@@ -84,7 +246,7 @@ int main (int argc, char **argv) {
         ": 80123456 0001 All arenas (use lo-res enabler)\r\n"
         ": 8010DD90 0002 Last, without a line end";
     write_file("a.txt", text);
-    cheat_list_t *list = cheat_list_load("a.txt", "NSME");
+    cheat_list_t *list = cheat_list_load("a.txt", "NSME", &(bool){ false });
     CHECK(list && list->count == 8);
     CHECK(find(list, "Invisible men") && find(list, "Distortion") && find(list, "All arenas (use lo-res enabler)"));
     CHECK(find(list, "Infinite lives")->code_count == 2);
@@ -113,13 +275,13 @@ int main (int argc, char **argv) {
     // It survives a new order in the file, and beats the marks there.
     write_file("a.txt",
         "80207723 0001 Moon jump\n80207724 0002\n\n: 8033B21D 0064 Infinite lives\n: 8033B21E 0065\n");
-    list = cheat_list_load("a.txt", "NSME");
+    list = cheat_list_load("a.txt", "NSME", &(bool){ false });
     cheat_list_load_choice(list, "a.ini");
     CHECK(!list->cheats[0].on && list->cheats[1].on);
 
     // The same cheat twice in a file is on once.
     write_file("twice.txt", "80207723 0001 Moon jump\n\n80207723 0001 Moon jump\n");
-    cheat_list_t *twice = cheat_list_load("twice.txt", "NSME");
+    cheat_list_t *twice = cheat_list_load("twice.txt", "NSME", &(bool){ false });
     CHECK(cheat_list_save_choice(twice, "twice.ini"));
     cheat_list_load_choice(twice, "twice.ini");
     CHECK(twice->cheats[0].on && !twice->cheats[1].on);
@@ -127,7 +289,7 @@ int main (int argc, char **argv) {
 
     // A cheat with a corrected name stays on, unless another one has the same codes. With other codes it is off.
     write_file("names.txt", "80100000 0001 Infinate Lifes\n80100001 0001\n\n80100002 0001 Jump\n\n80100003 0001 Speed\n\n: 80100004 0001 Off\n");
-    cheat_list_t *names = cheat_list_load("names.txt", "NSME");
+    cheat_list_t *names = cheat_list_load("names.txt", "NSME", &(bool){ false });
     for (int i = 0; i < 3; i++) {
         names->cheats[i].on = true;
     }
@@ -135,7 +297,7 @@ int main (int argc, char **argv) {
     cheat_list_free(names);
     write_file("names.txt", "80100000 0001 Infinite Lives\n80100001 0001\n\n80100002 0001 Jump High\n\n80100002 0001 Jump Higher\n\n"
         "80100003 0002 Speed\n\n80100004 0001 Still off\n");
-    names = cheat_list_load("names.txt", "NSME");
+    names = cheat_list_load("names.txt", "NSME", &(bool){ false });
     cheat_list_load_choice(names, "names.ini");
     CHECK(names->count == 5 && names->cheats[0].on);
     for (int i = 1; i < 5; i++) {
@@ -144,7 +306,7 @@ int main (int argc, char **argv) {
     cheat_list_free(names);
     // The name decides between two with the same codes
     write_file("names.txt", "80100002 0001 Jump Higher\n\n80100002 0001 Jump\n");
-    names = cheat_list_load("names.txt", "NSME");
+    names = cheat_list_load("names.txt", "NSME", &(bool){ false });
     cheat_list_load_choice(names, "names.ini");
     CHECK(!names->cheats[0].on && names->cheats[1].on);
     cheat_list_free(names);
@@ -157,14 +319,14 @@ int main (int argc, char **argv) {
     }
     write_file("names.ini", choice);
     free(choice);
-    names = cheat_list_load("names.txt", "NSME");
+    names = cheat_list_load("names.txt", "NSME", &(bool){ false });
     cheat_list_load_choice(names, "names.ini");
     CHECK(!names->cheats[0].on && names->cheats[1].on);
     cheat_list_free(names);
 
     // It got them when it was loaded, so the cheat stays on with a new name. Of two that are the same, the first one is on
     write_file("names.txt", "80100002 0001 Leap\n\n80100002 0001 Leap\n\n80100000 0001 Infinate Lifes\n80100001 0001\n");
-    names = cheat_list_load("names.txt", "NSME");
+    names = cheat_list_load("names.txt", "NSME", &(bool){ false });
     cheat_list_load_choice(names, "names.ini");
     CHECK(names->cheats[0].on && !names->cheats[1].on && names->cheats[2].on);
     cheat_list_free(names);
@@ -203,7 +365,7 @@ int main (int argc, char **argv) {
         "50000402 0000 Repeater\n8010000A 0001\n\n"
         "D010000B 0001 Repeater at the end\n8010000B 0002\n50000402 0000\n\n"
         "Decade 12\n8010000C 0001 After a text\n");
-    list = cheat_list_load("broken.txt", "NSME");
+    list = cheat_list_load("broken.txt", "NSME", &(bool){ false });
     CHECK(list && list->count == 6);
     CHECK(find(list, "After a byte order mark") && find(list, "Next name") && find(list, "Repeater") && find(list, "Before stars") && find(list, "Before zeros") && find(list, "After a text"));
     CHECK(find(list, "Next name")->code_count == 1);
@@ -213,7 +375,7 @@ int main (int argc, char **argv) {
     write_file("mixed.txt",
         "F1096820 2400 Notebook\nFF000220 0000\n811F05AA FFFF\nEE000000 0000\nD01F05AB 0001\n801F05AC 0002\n\n"
         "D0100000 0001 Condition for an enabler\nFF000220 0000\n80100001 0001\n");
-    list = cheat_list_load("mixed.txt", "NSME");
+    list = cheat_list_load("mixed.txt", "NSME", &(bool){ false });
     CHECK(list && list->count == 1);
     codes = cheat_list_build(list);
     uint32_t mixed[] = { 0x811F05AA, 0xFFFF, 0xD01F05AB, 1, 0x801F05AC, 2, 0, 0 };
@@ -224,7 +386,7 @@ int main (int argc, char **argv) {
 
     // All of a cheat stays off if the engine can't take one of its codes.
     refused = 0x801F05AC;
-    list = cheat_list_load("mixed.txt", "NSME");
+    list = cheat_list_load("mixed.txt", "NSME", &(bool){ false });
     CHECK(list->count == 1 && list->cheats[0].size < 0 && !list->cheats[0].on && !cheat_list_fits(list, &list->cheats[0]));
     CHECK(cheat_list_build(list) == NULL && list->left_out == NULL);
     refused = 0;
@@ -232,7 +394,7 @@ int main (int argc, char **argv) {
 
     // What doesn't fit stays off as a whole, the first ones win. Smaller ones after it can still be on.
     write_file("space.txt", "80100000 0001 One\n\n80100001 0001 Two and three\n80100002 0001\n80100003 0001\n\n80100004 0001 Four\n\n: 80100005 0001 Five\n\n: 80100006 0001 Six\n");
-    list = cheat_list_load("space.txt", "NDOE");
+    list = cheat_list_load("space.txt", "NDOE", &(bool){ false });
     CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && strcmp(list->left_out, "Two and three") == 0 && list->left_out_count == 1);
     CHECK(cheat_list_fits(list, &list->cheats[3]) && !cheat_list_fits(list, &list->cheats[1]));
     list->cheats[3].on = true;
@@ -244,19 +406,19 @@ int main (int argc, char **argv) {
     free(codes);
     // With more space all of them are on, and too many again in a game with less
     cheat_list_free(list);
-    list = cheat_list_load("space.txt", "NSME");
+    list = cheat_list_load("space.txt", "NSME", &(bool){ false });
     CHECK(list->cheats[1].on && !list->left_out);
     list->cheats[4].on = true;
     CHECK(cheat_list_save_choice(list, "space.ini"));
     cheat_list_free(list);
-    list = cheat_list_load("space.txt", "NDOE");
+    list = cheat_list_load("space.txt", "NDOE", &(bool){ false });
     cheat_list_load_choice(list, "space.ini");
     CHECK(list->cheats[0].on && !list->cheats[1].on && list->cheats[2].on && list->cheats[4].on && strcmp(list->left_out, "Two and three") == 0);
     cheat_list_free(list);
 
     // When the card is full, the cheat is on, and the key with the codes is not tried again
     write_file("full.txt", "80100002 0001 Jump\n");
-    list = cheat_list_load("full.txt", "NSME");
+    list = cheat_list_load("full.txt", "NSME", &(bool){ false });
     CHECK(cheat_list_save_choice(list, "full.ini"));
     char *full = read_file("full.ini");
     memcpy(strstr(full, "codes_"), "other_", 6);
@@ -270,12 +432,42 @@ int main (int argc, char **argv) {
     free(full);
     cheat_list_free(list);
 
-    CHECK(cheat_list_load("missing.txt", "NSME") == NULL);
+    CHECK(cheat_list_load("missing.txt", "NSME", &(bool){ false }) == NULL);
     write_file("empty.txt", "");
-    CHECK(cheat_list_load("empty.txt", "NSME") == NULL);
+    CHECK(cheat_list_load("empty.txt", "NSME", &(bool){ false }) == NULL);
     write_file("enabler.txt", "F1024300 2400 Must be on\n");
-    CHECK(cheat_list_load("enabler.txt", "NSME") == NULL);
+    CHECK(cheat_list_load("enabler.txt", "NSME", &(bool){ false }) == NULL);
     write_file("none.txt", "# nothing here\n\n");
-    CHECK(cheat_list_load("none.txt", "NSME") == NULL);
+    CHECK(cheat_list_load("none.txt", "NSME", &(bool){ false }) == NULL);
+
+    // The only copy is a leftover of a save that was cut off.
+    write_file("left.txt.tmp", "80207723 0001 Moon jump\n");
+    list = cheat_list_load("left.txt", "NSME", &(bool){ false });
+    CHECK(list && list->count == 1);
+    cheat_list_free(list);
+
+    // A screen that is left can stop at any step, and nothing leaks.
+    bool more = true;
+    for (int steps = 0; more; steps++) {
+        cheat_loader_t *loader = cheat_loader_start("a.txt", "a.ini", "NSME");
+        more = true;
+        for (int i = 0; i < steps && more; i++) {
+            more = cheat_loader_continue(loader);
+        }
+        if (more) {
+            cheat_loader_free(loader);
+        } else {
+            CHECK(steps >= 4);
+            bool has_failed = true;
+            list = cheat_loader_finish(loader, &has_failed);
+            CHECK(!has_failed);
+            cheat_list_free(list);
+        }
+    }
+    srand(1);
+    test_random_files();
+    test_choices();
+    test_large_file();
+    test_failures();
     return 0;
 }

@@ -47,9 +47,10 @@ typedef enum {
  * This function initializes the fonts used in the menu system. It can load
  * custom fonts from the specified path.
  * 
- * @param custom_font_path Path to the custom font file.
+ * @param custom_font_path Path to the custom font file, or NULL for none.
+ * @return A message for the player if the custom font can't be used, or NULL.
  */
-void fonts_init(char *custom_font_path);
+const char *fonts_init(const char *custom_font_path);
 
 /**
  * @brief Apply themed font colors to all menu styles.
@@ -57,6 +58,9 @@ void fonts_init(char *custom_font_path);
  * @param theme_id Theme identifier.
  */
 void fonts_set_theme(int theme_id);
+
+/** @brief The color that a style has now, for things next to text. */
+color_t fonts_get_color(int style);
 
 /** @brief Return the number of font themes. Must match ui_components_theme_count(). */
 int fonts_theme_count(void);

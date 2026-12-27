@@ -15,10 +15,12 @@
 #define COMPONENTS_CONSTANTS_H__
 #define ROM_METADATA_H__
 #define ASYNC_FILE_H__
+#define CANVAS_H__
 #define CachedAddr(x)   (x)
 #define data_cache_hit_writeback_invalidate(address, size) ((void)0)
 #define data_cache_hit_invalidate(address, size) ((void)0)
 #define canvas_call_deferred(function, arg)     function(arg)
+#define canvas_alloc_picture(width, height)     surface_alloc(FMT_RGBA16, width, height)
 enum { BOXART_WIDTH_MAX = 158, BOXART_HEIGHT_MAX = 158, BOXART_WIDTH_DD = 129, BOXART_HEIGHT_DD = 112, BOXART_WIDTH = 158, BOXART_HEIGHT = 112,
     BOXART_X, BOXART_Y, BOXART_X_JP, BOXART_Y_JP, BOXART_X_DD, BOXART_Y_DD };
 #define BACKGROUND_READ_COPY_SIZE   (128 * 1024)
@@ -69,6 +71,7 @@ bool memory_is_free(size_t size) { return true; }
 bool file_exists(char *path) { return false; }
 bool directory_create(char *path) { return false; }
 bool file_rename(const char *from, const char *to) { return true; }
+bool file_recreate(const char *path) { return true; }
 bool file_delete(const char *path) { return true; }
 char *file_basename(char *path) { return strrchr(path, '/') + 1; }
 static file_state_t card_state = FILE_MISSING;      // Of all other files

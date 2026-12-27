@@ -46,6 +46,8 @@ typedef struct {
     int detail_color, detail_right;     /**< Where the detail ends if it isn't at the end of the text */
     bool is_favorite;
     bool hide_detail;       /**< There is something else in its place */
+    float drawn_to;         /**< How far to the right the look drew something that belongs to the name. Only for is_ground_seen. */
+    color_t ground;         /**< Behind the name. A name that is too long fades into it, transparent for a hard edge. */
 } look_row_t;
 
 #define LOOK_PILE   (3)
@@ -88,9 +90,13 @@ typedef struct {
     int dialog_selected_color;
     /** Behind the rows of a list, if it is one color. Then they are kept as pictures, which makes scrolling much faster. */
     color_t row_ground;
+    /** Or the color of the moment, transparent if this row has to be drawn in the normal way. */
+    color_t (*get_row_ground) (const look_row_t *row);
     bool has_text_rows;                 /**< Rows don't show the cover or the color of the game */
+    bool is_background_fast;            /**< It often changes everywhere, and drawing it takes little time. So no picture of it is kept while it changes. */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
+    const char *never_played_by_you;            /**< The same if somebody else could have. NULL: never_played */
     const char *menu_folder;                    /**< About the folder of the menu itself */
     bool hides_empty_about;                     /**< No panel for a folder without games */
     ui_theme_palette_t palette;         /**< For the shared parts: borders, bars, highlights */
@@ -105,12 +111,14 @@ typedef struct {
     /** Of a list of games. With row_ground it is kept as a picture, which is only made again when the text, game, bar, is_favorite, is_folder,
         color or cover changes. So it may not depend on anything else, like the time. */
     void (*row) (look_row_t *row);
+    void (*scrollbar) (area_t bar, area_t knob);            /**< Default: two rectangles in the colors of the palette */
     void (*selection) (area_t area, float speed);           /**< Bar of the selected row, also in pop-ups */
     void (*key) (area_t area, color_t color, bool round);   /**< A button of the controller. White text follows. */
     void (*button) (area_t area, bool selected);            /**< On the page of a game */
     void (*shelf) (int y, bool selected, int label_width);
     void (*tile) (const look_art_t *tile, float lift, bool selected);
     void (*art) (const look_art_t *art, look_screen_t screen);
+    void (*player) (const look_player_t *player);           /**< With the name if is_named */
     void (*sign) (const char *genre, bool is_favorite);     /**< On the page of a game, over the art */
     void (*music) (const char *name, float progress, float turn);   /**< `turn` in radians goes on while it plays */
     void (*rest) (area_t area);                             /**< The part of a list without rows */
@@ -119,6 +127,21 @@ typedef struct {
     int16_t slip_height;                /**< Of list_about, for no text behind it */
     void (*empty) (const char *text, const char *advice);   /**< A list without rows. Default: the text in its middle */
     void (*letter) (char letter);                           /**< While scrolling fast */
+    void (*head) (const char *text);                        /**< The title of a plain screen, instead of page_title */
+    void (*query) (const char *text);                       /**< What was typed in the search, behind the results */
+    void (*game_name) (const look_game_t *game);            /**< Instead of the text in game_title */
+    void (*shelves) (const look_shelf_t *shelves, int count, int first, int selected);     /**< All of Discover, instead of shelf and tile */
+    void (*close) (void);                                   /**< Free what the look has allocated. The RDP is done with it. Can be called twice. */
+    void (*launch) (float progress, const char *title);     /**< The whole screen while a game loads */
+    /** The color for a text at this place, for types with a color that depends on what is behind them. */
+    int (*ink) (int color, float x, float y);
+    bool is_flat;                       /**< The background is only a few fills. Draw it each time, a kept picture takes longer to copy. */
+    bool has_smaller_row;               /**< row_selected_smaller is for names that are too long */
+    bool has_steady_rows;               /**< The selected row of a plain list doesn't shimmer */
+    bool name_only_in_row;              /**< The text next to the list doesn't start with the name again */
+    void (*grid_tile) (const look_grid_tile_t *tile, bool over);    /**< See look_draw_grid_tile(). Default: the grid is a plain screen */
+    bool has_grid_letter;              /**< `letter` is used in the grid too */
+    bool draws_whole_grid;             /**< grid_tile draws the cover too, and is only called with over = false. There is no scroll bar, and `letter` is used. */
 
     /* Places */
     int16_t tab_drop;                   /**< The selected tab comes down from this far above */
@@ -127,6 +150,8 @@ typedef struct {
     int16_t actions_y;                  /**< Of the list, Discover and the game page */
     box_t list, list_about, discover_about, game_title, game_about, buttons;
     box_t list_art, game_art;           /**< x and y of the middle of the lower edge, width */
+    box_t grid;                         /**< The upper left corner of the first tile, and from there to the next column and row */
+    int8_t new_rows;                    /**< Pictures of rows made in one frame. More rows than that are drawn without. */
     int16_t row_height, row_base, row_selected_base, row_indent, row_overhang, row_spread, selected_height;
     int16_t shelf_y, shelf_height, tile_y, heading_x, heading_base;
     int16_t fact_gap, body_gap;
@@ -135,11 +160,12 @@ typedef struct {
     /* Text */
     type_t page_title;                  /**< Of plain screens, in the middle */
     int8_t title_rise;                  /**< How far it is above its normal place */
-    type_t tab_text, title, big_title, row_text, row_selected_text, detail, heading, fact, body, session, button_text;
+    type_t tab_text, title, big_title, row_text, row_selected_text, row_selected_smaller, detail, heading, fact, body, session, button_text;
     uint8_t tab_selected_color, row_selected_color, button_selected_color, heading_selected_color;
 
     /* Motion */
-    float bar_stiffness, bar_damping;
+    float bar_stiffness, bar_damping;           /**< Stiffness 0: the bar is there at once */
+    float scroll_stiffness, scroll_damping;     /**< Of the list, 0 for the usual ones */
     bool art_first;                     /**< The art is behind the list */
     bool bar_over_text;                 /**< The selection covers the names, and what is on it has row_selected_color. So a name changes where the bar moves over it. */
 } look_t;

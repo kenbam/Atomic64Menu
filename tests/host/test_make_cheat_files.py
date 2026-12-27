@@ -13,6 +13,8 @@ sys.path.insert(0, TOOLS)
 from cheat_codes import Cheat, problem, read_list   # noqa: E402
 from cheat_names import plain_name                  # noqa: E402
 from old_lists import same_version                  # noqa: E402
+import check_addresses                              # noqa: E402
+import project64                                    # noqa: E402
 
 DATABASE = r"""[00000000-00000001-C:45]
 Name=Test Game (U) (V1.0)
@@ -64,11 +66,21 @@ $Same Name
 $Bad For The Game
 80100050 0001
 
+$Did Not Move
+80100060 0001
+
+$All Keys
+Note=Only put this on once you are in the lobby, or it will crash the game.
+80100070 0001
+
 [00000000-00000002-C:45]
 Name=Test Game (U) (V1.1)
 
 $Infinite\Lives
 8033B2CD 0064
+
+$Did Not Move
+80100060 0001
 """
 
 
@@ -157,5 +169,42 @@ def main():
         assert not os.path.exists(os.path.join(folder, 'chosen'))
 
 
+def test_corrections():
+    def game(name, *cheats):
+        entries = []
+        for path, address in cheats:
+            entries.append(project64.Entry(path))
+            entries[-1].codes.append((address, '0001'))
+        return name, entries
+
+    def names(entries):
+        return [entry.path for entry in entries]
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'corrections.txt')
+        with open(path, 'w') as f:
+            f.write('# A comment\n[0000000000000003] Two (V1.1)\nwithout 80100000   # writes over code\nD0100020 0001 Infinite Health\n80100030 0064\n')
+        copied = ('Health', 0x80100000), ('Lives', 0x80100010)
+        games = {'0000000000000001': game('One (V1.0)', *copied), '0000000000000002': game('Two (V1.0)', *copied),
+                 '0000000000000003': game('Two (V1.1)', *copied)}
+        project64.corrected(games, path)
+        assert names(games['0000000000000001'][1]) == ['Health', 'Lives']
+        assert names(games['0000000000000002'][1]) == []
+        assert names(games['0000000000000003'][1]) == ['Infinite Health', 'Lives']
+        assert games['0000000000000003'][1][0].codes == [(0xD0100020, '0001'), (0x80100030, '0064')]
+    project64.read_corrections()
+
+
+def test_addresses():
+    code = struct.pack('>64I', *(0x24020000 | i << 16 & 0x1F0000 | i for i in range(64)))       # addiu
+    memory = bytes(0x400) + code + struct.pack('>64f', *range(400, 464)) + bytes(0x400)
+    assert check_addresses.check(Cheat('Value', [(0x80000483, 0xFF)]), [memory]) == 'value'
+    assert check_addresses.check(Cheat('Nothing instead', [(0x81000480, 0x2400)]), [memory]) == 'instruction'
+    assert check_addresses.check(Cheat('Floats', [(0x81000580, 0x3F80)]), [memory]) is None
+    assert check_addresses.check(Cheat('Empty', [(0x80000100, 1)]), [memory, bytes(0x800)]) is None
+
+
 if __name__ == '__main__':
     main()
+    test_corrections()
+    test_addresses()

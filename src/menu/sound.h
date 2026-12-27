@@ -76,15 +76,15 @@ void sound_deinit(void);
  */
 void sound_poll(void);
 
+/** @brief Whether less than half of the music that can be mixed ahead is there. */
+bool sound_is_low(void);
+
 /**
  * @brief Keep the music going inside a long operation, without slowing it down more than needed.
  *
  * After sound_music_fade_out() it stays silent until the next sound_poll().
  */
 void sound_poll_if_low(void);
-
-/** @brief Fill the whole music buffer before something that can't be interrupted. Takes several frames. */
-void sound_fill(void);
 
 /**
  * @brief Whether a job that can wait may do its next step on the card now. Ask once per poll before every step that

@@ -10,6 +10,8 @@
 
 #include "flashcart/async_file.c"
 #include "flashcart/background_load.c"
+#include "flashcart/file_seek.c"
+#undef FILES
 #undef STEP_SIZE
 #include "flashcart/background_read.c"
 #undef SECTOR_SIZE
@@ -167,10 +169,11 @@ DRESULT __real_disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT co
     return fail ? RES_ERROR : RES_OK;
 }
 
+DRESULT __real_disk_ioctl (BYTE drive, BYTE command, void *buffer) { return RES_OK; }
 DWORD get_fattime (void) { return 0x5A210000; }
 char *strip_fs_prefix (char *path) { return path + 4; }
 DSTATUS disk_status (BYTE drive) { return 0; }
-DRESULT disk_ioctl (BYTE drive, BYTE command, void *buffer) { return RES_OK; }
+DRESULT disk_ioctl (BYTE drive, BYTE command, void *buffer) { return __wrap_disk_ioctl(drive, command, buffer); }
 DSTATUS disk_initialize (BYTE drive) { return __wrap_disk_initialize(drive); }
 DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) { return __wrap_disk_read(drive, buffer, sector, count); }
 DRESULT disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) { return __wrap_disk_write(drive, buffer, sector, count); }
@@ -454,7 +457,7 @@ static void test_random (int rounds) {
         if (!out) {
             async_file = rand() % FILES;
             async_file_open(&async, none, PATHS[async_file]);
-            CHECK(async.in_background);
+            CHECK(async.has_fil);
             size = 16 * (1 + rand() % 2048);
             offset = 2 * (rand() % ((SIZES[async_file] - size) / 2));
             out = aligned_alloc(16, size);
@@ -619,7 +622,7 @@ int main (void) {
             background_load_poll(&pack);
         }
         async_file_open(&async, art, PATHS[PACK]);
-        CHECK(async.in_background);
+        CHECK(async.has_fil);
         while (!async_file_read(&async, 6000, out, sizeof(out))) {}
         CHECK(async_file_poll(&async) == BACKGROUND_READ_RUNNING);
         launch(GAME, false);

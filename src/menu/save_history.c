@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <assert.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +12,6 @@
 
 #include <libdragon.h>
 
-#include "menu_paths.h"
 #include "save_history.h"
 #include "sound.h"
 #include "utils/fs.h"
@@ -19,7 +19,7 @@
 #include "utils/safe_file.h"
 
 #define CHUNK_SIZE          (16 * 1024)
-#define COPY_PATH_LENGTH    (192)
+#define COPY_PATH_LENGTH    (240)
 #define FIRST_REAL_YEAR     (2020)
 #define NUMBER_MAX          (99999)
 #define CHECKSUM_LENGTH     (6)
@@ -64,7 +64,7 @@ typedef struct {
     char leftover[SAVE_HISTORY_NAME_LENGTH];    // from a power cut or a full card, or empty
 } folder_t;
 
-static char directory[64];
+static char directory[96];
 
 /** One call of sound_poll_if_low adds less music than a slow card takes for a chunk. */
 static void play_music (void) {
@@ -73,9 +73,9 @@ static void play_music (void) {
     }
 }
 
-
-void save_history_init (const char *storage_prefix) {
-    snprintf(directory, sizeof(directory), "%s" MENU_DIR_SAVE_HISTORY, storage_prefix);
+void save_history_use_folder (const char *path) {
+    assert(strlen(path) < sizeof(directory));
+    snprintf(directory, sizeof(directory), "%s", path);
 }
 
 bool save_history_set_path (game_save_t *save, const char *path) {
@@ -866,6 +866,24 @@ save_keep_t save_history_keep (const game_save_t *save, time_t now) {
     }
     free(folder);
     return resolved != RESOLVED ? SAVE_KEEP_UNFINISHED : ok ? SAVE_KEEP_OK : SAVE_KEEP_FAILED;
+}
+
+bool save_history_keep_unused (const game_save_t *save, time_t now) {
+    size_t size;
+    contents_t contents = {0};
+    if (read_present(save, &size, &contents) != SAVE_PRESENT_BLANK) {
+        return false;
+    }
+    folder_t *folder = open_folder(save);
+    save_copy_t copy;
+    // With a marker it can be a part of a save that was put back.
+    bool ok = folder && folder->marker_count == 0;
+    // It isn't worth the place of a real one.
+    if (ok && folder->history.count < SAVE_HISTORY_COPIES) {
+        ok = keep_contents(save, folder, size, &contents, now, NULL, true, &copy);
+    }
+    free(folder);
+    return ok;
 }
 
 bool save_history_list (const game_save_t *save, save_history_t *history) {

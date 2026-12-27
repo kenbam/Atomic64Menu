@@ -14,6 +14,7 @@
 
 #include <libdragon.h>
 
+#include "damage.h"
 #include "menu_state.h"
 #include "ui_components.h"
 
@@ -61,6 +62,7 @@ typedef enum {
     LOOK_LIST,          /**< A list of games, with the selected one next to it */
     LOOK_DISCOVER,      /**< Shelves */
     LOOK_GAME,          /**< The page of a game */
+    LOOK_GRID,          /**< A list of games as covers. A plain screen if the look has nothing for it. */
     LOOK_SCREENS
 } look_screen_t;
 
@@ -98,6 +100,19 @@ typedef struct {
 /** @brief The rows on the screen, which start with `first` */
 void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int selected);
 
+/** @brief Somebody who plays, see player_tile.h */
+typedef struct {
+    int x, y, w, h;
+    color_t color;
+    const char *name;       /**< Empty while it is typed */
+    bool is_new;            /**< It adds a player */
+    bool is_named;          /**< The name belongs to the tile. If not, it is written next to it. */
+    bool selected;
+} look_player_t;
+
+/** @brief Returns false if the look has nothing for it. */
+bool look_draw_player (const look_player_t *player);
+
 /** @brief For the page of a game. Texts can be empty, but not NULL. */
 typedef struct {
     int game;               /**< In the library, or -1 */
@@ -121,9 +136,15 @@ component_rect_t look_draw_game (const look_game_t *game);
 void look_draw_background (void);
 void look_draw_frame (bool tabbed);
 void look_draw_tabs (const char **names, int count, int selected);
+/** @brief For a page that draws all of the screen itself and still shows its controls. */
+void look_draw_no_background (void);
 void look_draw_title (const char *text);
 void look_draw_dialog (area_t area);
 void look_draw_selection (area_t area);
+/** @brief Returns false if the look has nothing for it. */
+bool look_draw_scrollbar (area_t bar, area_t knob);
+void look_draw_query (const char *text);
+bool look_has_steady_rows (void);
 bool look_has_selection (void);         /**< Or rows are marked with a plain color */
 #define LOOK_KEYS_HEIGHT    (20)
 /** @brief Draw the controls of a dialog, "A: Delete   B: Cancel", in the middle of `width`. Returns how wide they are. */
@@ -137,5 +158,31 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
 /** @brief In place of the list when there is nothing in it. What to do about it comes after an empty line. */
 void look_draw_empty (const char *text);
 void look_draw_letter (char letter);
+
+/** @brief Returns false if the look has no screen of its own for this. */
+bool look_draw_launch (float progress, const char *title);
+
+/** @brief A game or folder in the grid. Texts can be empty, but not NULL. */
+typedef struct {
+    const char *name, *note, *detail;
+    const char *kind;           /**< Of a game without a cover: "NES" */
+    component_rect_t place;     /**< Of the tile */
+    component_rect_t cover;     /**< Without a width if there is none. A folder has four of them in one picture. */
+    const surface_t *image;     /**< Of the cover, NULL if there is none */
+    int game;                   /**< In the library, or -1. Only of the selected one, unless the look draws the cover too. */
+    bool is_folder, is_selected, is_loading;
+    /* For looks that draw the cover too */
+    int index;                  /**< In the list */
+    bool is_gone;               /**< No longer on the card */
+} look_grid_tile_t;
+
+/** @brief Where a tile stands. The selected one is `grow` wider. */
+component_rect_t look_get_grid_place (int column, int row, int width, int height, int grow);
+/** @brief The parts of a tile behind the cover, or the ones over it. The caller draws the cover, unless look_draws_whole_grid(). */
+void look_draw_grid_tile (const look_grid_tile_t *tile, bool over);
+/** @brief Whether the look does all of it: the covers and the letter while scrolling fast */
+bool look_draws_whole_grid (void);
+bool look_has_grid_letter (void);
+void look_draw_grid_position (int selected, int count, int page, int pages);
 
 #endif /* LOOK_H__ */
