@@ -20,6 +20,9 @@ cp tools/bass-src/bass/bass tools/bass
 # The boot code of upstream is Nintendo's. This one is free, and wants no checksum in the header.
 tail -c +65 "$sources/libdragon/boot/bin/ipl3_compat.z64" > src/lib/N64_BOOTCODE.BIN
 # Without the two demos that upstream shows if there is no game. They have no author and no license.
+# The menu knows by this name that games save by themselves.
+sed -i 's/"Neon64 2.0-WIP"/"Neon64 2.0 autosave"/' src/loader.asm
+grep -q '"Neon64 2.0 autosave"' src/loader.asm
 quiet make loader ERR_EMBED= CHKSUM64=:
 cp neon64bu.rom "$out/"
 
