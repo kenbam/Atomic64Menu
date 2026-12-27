@@ -505,6 +505,24 @@ bool close_view_begin (void) {
     return is_drawn && (side.image || (fills_screen() && is_covered));
 }
 
+bool close_view_is_same (void) {
+    static struct {
+        float width, center_x, center_y;
+        const surface_t *image;
+        int place, sheet, is_drawn, is_large;
+    } last, now;
+    now = (typeof(now)) { width, center_x, center_y, side.image, place, get_sheet(place), is_drawn, is_large };
+    bool same = memcmp(&now, &last, sizeof(now)) == 0 && amount >= 1.0f && turned >= 1.0f && (now.sheet < 0 || is_complete);
+    last = now;
+    return same;
+}
+
+void close_view_draw_again (void) {
+    if (is_drawn && get_sheet(place) >= 0) {
+        manual_cache_draw_again();
+    }
+}
+
 bool close_view_covers_label (void) {
     return is_covered;
 }

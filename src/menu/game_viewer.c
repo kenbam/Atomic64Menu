@@ -16,6 +16,8 @@
 #include "remote.h"
 #include "sound.h"
 #include "ui_components/constants.h"
+#include "utils/memory.h"
+#include "utils/utils.h"
 
 #define OPEN_SECONDS    (0.28f)
 #define SWAP_SECONDS    (0.40f)
@@ -33,6 +35,10 @@
 #define FACT_CHARS      (108)       // Two lines
 #define FACT_LINE       (60)
 #define LINE_HEIGHT     (19)
+#define RECORD_BYTES    (KiB(160))  // More than a scene takes: up to 127 KB
+#define PIECE_BYTES     (KiB(33))   // The largest piece of a block, with what malloc adds
+#define BACKGROUND_BYTES (KiB(64))
+#define HINTS_BYTES     (KiB(32))
 #define TEXT_WIDTH      (VISIBLE_AREA_WIDTH - (TEXT_MARGIN_HORIZONTAL * 2))
 #define HINTS_SECONDS   (3.0f)      // They cover a part of the side
 #define HINTS_Y         (LAYOUT_ACTIONS_SEPARATOR_Y + 14)
@@ -50,8 +56,32 @@ static uint32_t last_frame;
 static const char *facts = NULL;
 static unsigned int facts_turn;
 static rdpq_paragraph_t *fact = NULL;
+static rspq_block_t *recorded = NULL;       // The scene of the last frame
+static rspq_block_t *background = NULL;     // This and the hints are drawn again until they change
+static color_t background_color;
+static rspq_block_t *hints = NULL;
+static char hints_keys[96];
 static bool shows_back;
 static float hints_left;            // How long the controls stay, in seconds, while it is close
+
+static void free_block (void *block) {
+    rspq_block_free(block);
+}
+
+static void forget_block (rspq_block_t **block) {
+    if (*block) {
+        // It has memory of the RDP too, which may still read it
+        canvas_leave_block();
+        rdpq_call_deferred(free_block, *block);
+        *block = NULL;
+    }
+}
+
+static void forget_blocks (void) {
+    forget_block(&recorded);
+    forget_block(&background);
+    forget_block(&hints);
+}
 
 static void free_fact (void *paragraph) {
     rdpq_paragraph_free(paragraph);
@@ -86,6 +116,7 @@ void game_viewer_close (void) {
     game_model_free(model);
     model = NULL;
     facts = NULL;
+    forget_blocks();
     forget_fact();
 }
 
@@ -129,6 +160,7 @@ game_model_t *game_viewer_take_model (game_model_kind_t *model_kind, pose_t *mod
     *model_kind = kind;
     *model_pose = pose;
     model = NULL;
+    forget_blocks();
     close_view_close();
     return taken;
 }
@@ -221,16 +253,37 @@ static void draw_fact (void) {
 
 /** Over the side, on black. */
 static void draw_close_hints (void) {
-    char keys[96];
-    bool has_closer = close_view_has_closer(), can_move = close_view_can_move();
-    snprintf(keys, sizeof(keys), "%s%s%s%sB: Back", can_move ? "A: Read on | " : "", has_closer ? "R: Closer | " : "",
-        can_move && !has_closer ? "Stick: Move | " : "", close_view_has_sides() ? "◀ ▶: Turn | " : "");
     rdpq_set_mode_fill(RGBA32(0x00, 0x00, 0x00, 0xFF));
     rdpq_fill_rectangle(0, HINTS_Y, display_get_width(), display_get_height());
     if (look_is_active()) {
-        look_draw_keys(keys, TEXT_X, HINTS_Y + 12, TEXT_WIDTH, false);
+        look_draw_keys(hints_keys, TEXT_X, HINTS_Y + 12, TEXT_WIDTH, false);
     } else {
-        canvas_line(STL_DEFAULT, ALIGN_CENTER, TEXT_X, HINTS_Y + 12, TEXT_WIDTH, keys, NULL);
+        canvas_line(STL_DEFAULT, ALIGN_CENTER, TEXT_X, HINTS_Y + 12, TEXT_WIDTH, hints_keys, NULL);
+    }
+}
+
+static bool shows_close_hints (void) {
+    return close_view_is_wanted() && hints_left > 0.0f;
+}
+
+/** The text takes 2 ms of the CPU. */
+static void record_hints (void) {
+    if (!shows_close_hints()) {
+        forget_block(&hints);
+        return;
+    }
+    char keys[sizeof(hints_keys)];
+    bool has_closer = close_view_has_closer(), can_move = close_view_can_move();
+    snprintf(keys, sizeof(keys), "%s%s%s%sB: Back", can_move ? "A: Read on | " : "", has_closer ? "R: Closer | " : "",
+        can_move && !has_closer ? "Stick: Move | " : "", close_view_has_sides() ? "◀ ▶: Turn | " : "");
+    if (strcmp(keys, hints_keys) != 0) {
+        forget_block(&hints);
+        strcpy(hints_keys, keys);
+    }
+    if (!hints && memory_is_free_in_pieces(HINTS_BYTES, PIECE_BYTES)) {
+        rspq_block_begin();
+        draw_close_hints();
+        hints = rspq_block_end();
     }
 }
 
@@ -253,16 +306,64 @@ static void draw_box_hints (const char *message) {
     }
 }
 
-static void draw_scene (void) {
+static color_t get_background_color (void) {
     color_t c = game_model_get_color(model);
-    float close = close_view_get_amount();
-    float light = 1.0f - (0.6f * close);     // Next to a side that is read
-    #define SHADE(amount) RGBA32((int)(c.r * (amount) * light), (int)(c.g * (amount) * light), (int)(c.b * (amount) * light), 0xFF)
-    scene3d_gradient(0, HORIZON, SHADE(0.04f), SHADE(0.42f));
-    scene3d_gradient(HORIZON, display_get_height(), SHADE(0.20f), SHADE(0.03f));
-    #undef SHADE
+    float light = 1.0f - (0.6f * close_view_get_amount());      // Next to a side that is read
+    return RGBA32((int)(c.r * light), (int)(c.g * light), (int)(c.b * light), 0xFF);
+}
 
-    if (!close_view_begin()) {
+static void draw_lines (color_t c, const area_t *part, const area_t *hole) {
+    #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
+    scene3d_gradient(0, HORIZON, SHADE(0.04f), SHADE(0.42f), part, hole);
+    scene3d_gradient(HORIZON, display_get_height(), SHADE(0.20f), SHADE(0.03f), part, hole);
+    #undef SHADE
+}
+
+/** For the next frames, if it is the same as in the last one. Its lines take 5 ms of the CPU. */
+static void record_background (void) {
+    color_t color = get_background_color();
+    bool same = memcmp(&color, &background_color, sizeof(color)) == 0;
+    background_color = color;
+    if (!same) {
+        forget_block(&background);
+    } else if (!background && memory_is_free_in_pieces(BACKGROUND_BYTES, PIECE_BYTES)) {
+        rspq_block_begin();
+        draw_lines(color, NULL, NULL);
+        background = rspq_block_end();
+    }
+}
+
+static void draw_background (void) {
+    area_t hole;
+    bool has_hole = game_model_get_covered(model, kind, &pose, &hole);
+    if (!background) {
+        draw_lines(background_color, NULL, has_hole ? &hole : NULL);
+        return;
+    }
+    if (!has_hole) {
+        rspq_block_run(background);
+        return;
+    }
+    // Each run takes the RDP 1 ms for the commands alone, so only the parts with many lines get one.
+    int width = display_get_width(), height = display_get_height();
+    if (hole.x0 > 0) {
+        rdpq_set_scissor(0, 0, hole.x0, height);
+        rspq_block_run(background);
+    }
+    if (hole.x1 < width) {
+        rdpq_set_scissor(hole.x1, 0, width, height);
+        rspq_block_run(background);
+    }
+    rdpq_set_scissor(0, 0, width, height);
+    draw_lines(background_color, &(area_t) { hole.x0, 0, hole.x1, hole.y0 }, NULL);
+    draw_lines(background_color, &(area_t) { hole.x0, hole.y1, hole.x1, height }, NULL);
+}
+
+static void draw_scene (bool only_side) {
+    float close = close_view_get_amount();
+    draw_background();
+
+    if (!only_side) {
         game_model_set_reading_light(close);
         game_model_set_label_covered(close_view_covers_label());
         if (opened > 0.6f && close < 0.9f) {
@@ -277,17 +378,54 @@ static void draw_scene (void) {
     close_view_draw();
 }
 
-static void draw (surface_t *display, const char *message) {
-    game_model_prepare(model);
-    rdpq_attach(display, NULL);
-    draw_scene();
+static void draw_all (bool only_side, const char *message) {
+    draw_scene(only_side);
     if (fact && !message) {
         draw_fact();
     }
     if (!close_view_is_wanted()) {
         draw_box_hints(message);
-    } else if (hints_left > 0.0f) {
+    } else if (hints) {
+        rspq_block_run(hints);
+    } else if (shows_close_hints()) {
         draw_close_hints();
+    }
+}
+
+/** Whether the last frame can be used again. That is when a side or the cartridge is close, and nothing moves. */
+static bool can_draw_again (bool only_side, const char *message) {
+    static struct {
+        pose_t pose;
+        const void *label, *fact;
+        int only_side, has_hints, covers_label;
+    } last, now;
+    now = (typeof(now)) { pose, game_model_get_label_image(model), fact, only_side, hints_left > 0.0f, close_view_covers_label() };
+    bool same = memcmp(&now, &last, sizeof(now)) == 0;
+    last = now;
+    return close_view_is_same() && same && recorded && !message && close_view_is_wanted() && (only_side || kind == GAME_MODEL_CARTRIDGE);
+}
+
+static void draw (surface_t *display, const char *message) {
+    game_model_prepare(model);
+    rdpq_attach(display, NULL);
+    bool only_side = close_view_begin();
+    if (can_draw_again(only_side, message)) {
+        close_view_draw_again();
+        rspq_block_run(recorded);
+    } else {
+        forget_block(&recorded);
+        record_background();
+        record_hints();
+        if (memory_is_free_in_pieces(RECORD_BYTES, PIECE_BYTES)) {
+            // The queue is short. Without this the CPU waits for the RDP, and then the RDP for the next frame of the CPU.
+            rspq_block_begin();
+            draw_all(only_side, message);
+            recorded = rspq_block_end();
+            remote_end_step("record");
+            rspq_block_run(recorded);
+        } else {
+            draw_all(only_side, message);
+        }
     }
     rdpq_detach_show();
 }
@@ -339,6 +477,8 @@ bool game_viewer_display (menu_t *menu, surface_t *display, const char *message)
     uint32_t now = TICKS_READ();
     float seconds = fminf(0.1f, TICKS_TO_US(now - last_frame) / 1000000.0f);
     last_frame = now;
+
+    remote_in_view(close_view_is_wanted() ? "3D_CLOSE" : "3D");
 
     // Nothing else while the game is about to start
     bool starts = process(menu, !message);

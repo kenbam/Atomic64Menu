@@ -45,6 +45,13 @@ static const struct {
 };
 
 static surface_point_t half[ROWS * COLUMNS];
+// The front without what is always behind the label. The lower part is as wide as the grid, so that it is one with the rest.
+#define HOLE_X      (28.0f)
+#define HOLE_BOTTOM (7.2f)
+#define HOLE_TOP    (69.4f)
+#define SEAM_COLUMN (7)
+#define PANEL       (7)     // Columns between the seams, with those of the hole
+static surface_point_t beside[2][(SEAM_COLUMN + 1) * 2], above[PANEL * 2], below[PANEL * 2], next_to[2][4];
 static bool half_ready = false;
 
 
@@ -77,6 +84,38 @@ static float top_at (float x) {
     return CARTRIDGE_HEIGHT - (11.0f * t * t);
 }
 
+static surface_point_t between (const surface_point_t *a, const surface_point_t *b, float t) {
+    #define MIX(what) { a->what.x + ((b->what.x - a->what.x) * t), a->what.y + ((b->what.y - a->what.y) * t), a->what.z + ((b->what.z - a->what.z) * t) }
+    return (surface_point_t) { .position = MIX(position), .normal = MIX(normal) };
+    #undef MIX
+}
+
+/** The last row of the grid, cut into pieces around the label. */
+static void make_frame (void) {
+    const surface_point_t *rows[2] = { &half[(ROWS - 2) * COLUMNS], &half[(ROWS - 1) * COLUMNS] };
+    surface_point_t panel[4][PANEL];
+    for (int i = 0; i < PANEL; i++) {
+        // The second and the last but one are at the sides of the hole.
+        static const int columns[PANEL] = { 0, 0, 1, 2, 3, 3, 4 };
+        float t = i == 1 ? (SEAM_X - HOLE_X) / (SEAM_X - 16.0f) : i == PANEL - 2 ? (HOLE_X - 16.0f) / (SEAM_X - 16.0f) : 0.0f;
+        int column = SEAM_COLUMN + columns[i];
+        surface_point_t high = between(&rows[0][column], &rows[0][column + 1], t), low = between(&rows[1][column], &rows[1][column + 1], t);
+        float height = high.position.y - low.position.y;
+        panel[0][i] = high;
+        panel[1][i] = between(&high, &low, fmaxf(0.0f, high.position.y - HOLE_TOP) / height);
+        panel[2][i] = between(&high, &low, (high.position.y - HOLE_BOTTOM) / height);
+        panel[3][i] = low;
+    }
+    memcpy(above, panel[0], sizeof(above));
+    memcpy(below, panel[2], sizeof(below));
+    for (int row = 0; row < 2; row++) {
+        for (int side = 0; side < 2; side++) {
+            memcpy(&beside[side][row * (SEAM_COLUMN + 1)], &rows[row][side * (COLUMNS - 1 - SEAM_COLUMN)], sizeof(beside[0]) / 2);
+            memcpy(&next_to[side][row * 2], &panel[1 + row][side * (PANEL - 2)], sizeof(next_to[0]) / 2);
+        }
+    }
+}
+
 /** The front half: from the seam in the middle of the top over the edge and down, from the left side to the right. */
 static void make_half (void) {
     static const float section[(COLUMNS / 2) + 1][2] = {
@@ -96,6 +135,7 @@ static void make_half (void) {
         }
     }
     scene3d_find_normals(half, COLUMNS, ROWS);
+    make_frame();
     half_ready = true;
 }
 
@@ -122,9 +162,19 @@ static void draw_seam (const pose_t *pose, color_t color) {
 }
 
 /** What the front and the back have in common. */
-static void draw_half (const pose_t *pose, color_t shell) {
+static void draw_half (const pose_t *pose, color_t shell, bool has_hole) {
     color_t dark = shade(shell, 0.62f), soft = shade(shell, 0.86f), bright = shade(shell, 1.14f);
-    scene3d_grid(pose, half, COLUMNS, ROWS, shell);
+    if (has_hole) {
+        scene3d_grid(pose, half, COLUMNS, ROWS - 1, shell);
+        scene3d_grid(pose, above, PANEL, 2, shell);
+        scene3d_grid(pose, below, PANEL, 2, shell);
+        for (int side = 0; side < 2; side++) {
+            scene3d_grid(pose, beside[side], SEAM_COLUMN + 1, 2, shell);
+            scene3d_grid(pose, next_to[side], 2, 2, shell);
+        }
+    } else {
+        scene3d_grid(pose, half, COLUMNS, ROWS, shell);
+    }
 
     for (int side = -1; side <= 1; side += 2) {
         float x = side * SEAM_X, top = top_at(x), low = x, high = x * 0.971f;
@@ -267,6 +317,13 @@ static void draw_reflection (const pose_t *pose, const pose_t *back, color_t she
     scene3d_rectangle(pose, -LABEL_X, LABEL_BOTTOM, LABEL_X, top, z, label);
 }
 
+/** Without the edges and the back, nothing of the back half is on the screen. */
+static bool is_edge_visible (const pose_t *pose) {
+    const float x = CARTRIDGE_WIDTH / 2;
+    return scene3d_get_facing(pose, (vec3_t) { -x, 0, 0 }, (vec3_t) { -1, 0, 0 }) > 0.0f || scene3d_get_facing(pose, (vec3_t) { x, 0, 0 }, (vec3_t) { 1, 0, 0 }) > 0.0f ||
+        scene3d_get_facing(pose, (vec3_t) { 0, top_at(x), 0 }, (vec3_t) { 0, 1, 0 }) > 0.0f;
+}
+
 void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     if (!half_ready) {
         make_half();
@@ -290,14 +347,17 @@ void cartridge_model_draw (const pose_t *pose, const cartridge_look_t *look) {
     if (facing > 0.0f) {
         draw_bottom(pose, look->shell, facing > 0.35f);
     }
-    draw_half(&back, look->shell);
     facing = scene3d_get_facing(&back, (vec3_t) { 0, 0, FRONT_Z }, front);
+    if (facing > 0.0f || is_edge_visible(pose)) {
+        draw_half(&back, look->shell, false);
+    }
     if (facing > 0.0f) {
         draw_back(&back, look->shell, facing > 0.35f);
     }
-    draw_half(pose, look->shell);
+    facing = scene3d_get_facing(pose, (vec3_t) { 0, 0, FRONT_Z }, front);
+    draw_half(pose, look->shell, facing > 0.35f);     // From the side one could look under the label
     draw_seam(pose, shade(look->shell, 0.62f));
-    if (!look->is_label_covered && scene3d_get_facing(pose, (vec3_t) { 0, 0, FRONT_Z }, front) > 0.0f) {
+    if (!look->is_label_covered && facing > 0.0f) {
         draw_label(pose, look);
     }
 }

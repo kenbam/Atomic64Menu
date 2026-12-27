@@ -13,6 +13,11 @@
 #define CARTRIDGE_HEIGHT    (75.5f)
 #define CARTRIDGE_DEPTH     (19.2f)
 
+// The largest flat part on the front and the back, from the bottom edge up
+#define CARTRIDGE_FLAT_X    (52.0f)
+#define CARTRIDGE_FLAT_TOP  (63.0f)
+#define CARTRIDGE_FLAT_Z    (8.9f)
+
 /** What tools/covers/make_large_box_pack.py cuts out of a scan: the label in the middle of the front, with plastic around it for the edge
  *  of the screen. */
 #define CARTRIDGE_LABEL_WIDTH       (64.4f)

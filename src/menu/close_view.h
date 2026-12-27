@@ -53,6 +53,12 @@ void close_view_get_turn (float *yaw, float *pitch);
 /** @brief Ask for the parts of the scan that are on the screen. Returns true if nothing in 3D is to be seen. Call it before close_view_draw(). */
 bool close_view_begin (void);
 
+/** @brief Whether close_view_draw() would draw the same as in the last frame. Call it once per frame, after close_view_begin(). */
+bool close_view_is_same (void);
+
+/** @brief Instead of close_view_draw(), when the drawing of the last frame is used again. */
+void close_view_draw_again (void);
+
 /** @brief Whether close_view_draw() covers the label of the cartridge, after close_view_begin(). */
 bool close_view_covers_label (void);
 

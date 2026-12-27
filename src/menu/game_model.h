@@ -59,6 +59,12 @@ void game_model_free (game_model_t *model);
 /** @brief Wait a moment for the front, and give up large images that are not there yet. Call it before a start. */
 void game_model_load_images (game_model_t *model);
 
+/** @brief The picture on the label of the cartridge, NULL if there is none yet. */
+const surface_t *game_model_get_label_image (const game_model_t *model);
+
+/** @brief What the front or the back certainly covers on the screen, so that nothing has to be drawn there before it. */
+bool game_model_get_covered (game_model_t *model, game_model_kind_t kind, const pose_t *pose, area_t *covered);
+
 /** @brief Draw text on the box and on the label of a disk. Call it before attaching to the display. */
 void game_model_prepare (game_model_t *model);
 

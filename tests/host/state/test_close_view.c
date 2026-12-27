@@ -104,6 +104,7 @@ const manual_picture_t *manual_file_get (int sheet, manual_part_t part) {
 void manual_cache_clear (void) {}
 int manual_cache_band_height (const manual_picture_t *picture) { return BLOCK_IMAGE_SIZE; }
 void manual_cache_begin (void) {}
+void manual_cache_draw_again (void) {}
 
 #include "menu/manual_cache.h"
 bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) {

@@ -88,7 +88,7 @@ static bool made_room = false;      // In the memory of the look
 /** Before the models are made, or they would lie between the free pieces. begin() checks if it was enough. */
 static void make_room (size_t bytes) {
     made_room = game_viewer_make_room();
-    while (look_is_active() && !memory_is_free_in_pieces(bytes) && look_make_room()) {
+    while (look_is_active() && !memory_is_free_in_pieces(bytes, KiB(128)) && look_make_room()) {
         made_room = true;
     }
 }
@@ -123,7 +123,7 @@ static void take_from_page (item_t *item, component_rect_t from) {
 
 static bool begin (const char *name) {
     // Without memory for a drawing, libdragon stops the menu.
-    if (!memory_is_free_in_pieces(disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES)) {
+    if (!memory_is_free_in_pieces(disk.model ? DRAWING_BYTES + DRIVE_BYTES : DRAWING_BYTES, KiB(128))) {
         launch_scene_end(false);
         return false;
     }
@@ -360,7 +360,7 @@ static void draw (surface_t *display, float progress, const char *message, bool 
     color_t c = game_model_get_color(disk.model ? disk.model : cartridge.model);
     #define SHADE(amount) RGBA32((int)(c.r * (amount)), (int)(c.g * (amount)), (int)(c.b * (amount)), 0xFF)
     set_camera();
-    scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f));
+    scene3d_gradient(0, display_get_height(), SHADE(0.10f), SHADE(0.85f), NULL, NULL);
     #undef SHADE
 
     if (disk.model && recorded) {

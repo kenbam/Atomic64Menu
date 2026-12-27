@@ -651,6 +651,31 @@ bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_mode
     return true;
 }
 
+/** The middle of the cartridge is at the position. */
+static pose_t get_cartridge_pose (const pose_t *pose) {
+    pose_t real_size = *pose;
+    real_size.scale *= CARTRIDGE_SCALE;
+    vec3_t *p = &real_size.position;
+    p->x -= pose->rotation[0][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+    p->y -= pose->rotation[1][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+    p->z -= pose->rotation[2][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+    return real_size;
+}
+
+const surface_t *game_model_get_label_image (const game_model_t *model) {
+    return model->look.scan ? model->look.scan : model->look.cover;
+}
+
+bool game_model_get_covered (game_model_t *model, game_model_kind_t kind, const pose_t *pose, area_t *covered) {
+    float side = pose->rotation[2][2] > 0.0f ? 1.0f : -1.0f;
+    if (kind == GAME_MODEL_BOX) {
+        vec3_t size = get_size(model);
+        return scene3d_get_covered(pose, size.x, -size.y, size.y, size.z * side, covered);
+    }
+    pose_t real_size = get_cartridge_pose(pose);
+    return kind == GAME_MODEL_CARTRIDGE && scene3d_get_covered(&real_size, CARTRIDGE_FLAT_X, 0.0f, CARTRIDGE_FLAT_TOP, CARTRIDGE_FLAT_Z * side, covered);
+}
+
 void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t *pose) {
     if (kind == GAME_MODEL_BOX) {
         material_t light = scene3d_glossy;
@@ -664,13 +689,7 @@ void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t 
         real_size.scale *= DISK_SCALE;
         disk_model_draw(&real_size, &model->disk_look);
     } else {
-        pose_t real_size = *pose;
-        real_size.scale *= CARTRIDGE_SCALE;
-        // The middle of the cartridge is at the position
-        vec3_t *p = &real_size.position;
-        p->x -= pose->rotation[0][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
-        p->y -= pose->rotation[1][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
-        p->z -= pose->rotation[2][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+        pose_t real_size = get_cartridge_pose(pose);
         model->look.reading_light = reading_light;
         model->look.is_label_covered = is_label_covered;
         cartridge_model_draw(&real_size, &model->look);

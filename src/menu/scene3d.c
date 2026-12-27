@@ -177,27 +177,55 @@ void scene3d_mirror (bool enabled, float floor_y) {
 }
 
 /** The lower or the higher of the two nearest shades of the screen, with `up` of the difference added. */
-static int shade_near (float value, float up) {
-    int level = (value * 31.0f / 255.0f) + up;
+/** The value has 16 more bits. `up` is in parts of 1024 of one of the 32 steps. */
+static inline int shade_near (int value, int up) {
+    int level = (((value >> 6) * 31 / 255) + up) >> 10;
     return MIN(level, 31) << 3;
 }
 
-void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part) {
+static void draw_gradient (int y0, int y1, color_t top, color_t bottom, const area_t *part, const area_t *hole) {
     // Solid fills are 5 times as fast as shaded triangles. They can alternate two colors, enough to hide the steps.
-    static const float up[2][2] = { { 0.125f, 0.625f }, { 0.875f, 0.375f } };
+    if (y0 >= y1) {
+        return;
+    }
+    static const int up[2][2] = { { 128, 640 }, { 896, 384 } };
+    #define STEP(c) (((bottom.c - top.c) * 65536) / (y1 - y0))
+    int step_r = STEP(r), step_g = STEP(g), step_b = STEP(b);
+    #undef STEP
     rdpq_set_mode_fill(top);
     for (int y = MAX(y0, part->y0 - ((part->y0 - y0) & 1)); y < MIN(y1, part->y1); y += 2) {
-        float t = (float)(y - y0) / (y1 - y0);
-        float r = top.r + ((bottom.r - top.r) * t), g = top.g + ((bottom.g - top.g) * t), b = top.b + ((bottom.b - top.b) * t);
-        const float *u = up[(y >> 1) & 1];
+        int r = (top.r << 16) + (step_r * (y - y0)), g = (top.g << 16) + (step_g * (y - y0)), b = (top.b << 16) + (step_b * (y - y0));
+        const int *u = up[(y >> 1) & 1];
         rdpq_set_fill_color_stripes(RGBA32(shade_near(r, u[0]), shade_near(g, u[0]), shade_near(b, u[0]), 255),
             RGBA32(shade_near(r, u[1]), shade_near(g, u[1]), shade_near(b, u[1]), 255));
-        rdpq_fill_rectangle(part->x0, MAX(y, part->y0), part->x1, MIN(y + 2, MIN(y1, part->y1)));
+        int first = MAX(y, part->y0), end = MIN(y + 2, MIN(y1, part->y1));
+        if (first >= hole->y0 && end <= hole->y1) {
+            rdpq_fill_rectangle(part->x0, first, hole->x0, end);
+            rdpq_fill_rectangle(hole->x1, first, part->x1, end);
+        } else {
+            rdpq_fill_rectangle(part->x0, first, part->x1, end);
+        }
     }
 }
 
-void scene3d_gradient (int y0, int y1, color_t top, color_t bottom) {
-    scene3d_gradient_part(y0, y1, top, bottom, &(area_t) { 0, y0, display_get_width(), y1 });
+void scene3d_gradient_part (int y0, int y1, color_t top, color_t bottom, const area_t *part) {
+    draw_gradient(y0, y1, top, bottom, part, &(area_t) { 0 });
+}
+
+void scene3d_gradient (int y0, int y1, color_t top, color_t bottom, const area_t *part, const area_t *hole) {
+    draw_gradient(y0, y1, top, bottom, part ? part : &(area_t) { 0, y0, display_get_width(), y1 }, hole ? hole : &(area_t) { 0 });
+}
+
+bool scene3d_get_covered (const pose_t *pose, float x, float bottom, float top, float z, area_t *covered) {
+    vertex_t v[4];      // The left side, then the right one
+    for (int i = 0; i < 4; i++) {
+        place(&v[i], to_world(pose, (vec3_t) { (i < 2) == (z > 0) ? -x : x, i & 1 ? bottom : top, z }));
+    }
+    *covered = (area_t) {
+        ceilf(fmaxf(0.0f, fmaxf(v[0].x, v[1].x))) + 1, ceilf(fmaxf(0.0f, fmaxf(v[0].y, v[2].y))) + 1,
+        floorf(fminf(screen_width, fminf(v[2].x, v[3].x))) - 1, floorf(fminf(screen_height, fminf(v[1].y, v[3].y))) - 1,
+    };
+    return covered->x0 < covered->x1 && covered->y0 < covered->y1;
 }
 
 void scene3d_begin_plain (void) {
