@@ -16,6 +16,7 @@
 #include <libdragon.h>
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
+#include <libcart/cart.h>
 
 #include "background_load.h"
 #include "background_read.h"
@@ -414,6 +415,10 @@ static DRESULT write_sectors (BYTE drive, const BYTE *buffer, LBA_t sector, UINT
         return RES_OK;
     }
 #endif
+    if (PhysicalAddr(buffer) >= 0x00800000) {
+        // libdragon only writes from RDRAM
+        return cart_card_wr_cart(PhysicalAddr(buffer), sector, count) ? RES_ERROR : RES_OK;
+    }
     return __real_disk_write(drive, buffer, sector, count);
 }
 

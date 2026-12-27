@@ -8,9 +8,9 @@
 #include "font.h"
 #include "hardware.h"
 #include "screen.h"
+#include "state_format.h"
 
 #define MEMORY_END              (0x00800000)
-#define PANEL_MEMORY            (PANEL_ADDRESS & 0x1FFFFFFF)
 
 #define VI_TYPE_MASK            (0x3)
 #define VI_POSITION_MASK        (0x3FF)
@@ -44,6 +44,7 @@ static struct {
     int scale_y;
     uint32_t kept_address;
     uint32_t kept_size;
+    uint32_t kept_cart_address;
 } screen;
 
 
@@ -72,7 +73,7 @@ static void fill (int x, int y, int width, int height, uint32_t color) {
     }
 }
 
-bool screen_open (void) {
+bool screen_open (bool in_state) {
     uint32_t type = cpu_io_read(&VI->CR) & VI_TYPE_MASK;
     uint32_t origin = cpu_io_read(&VI->MADDR) & (MEMORY_END - 1);
     if (type < VI_CR_TYPE_16) {
@@ -101,10 +102,11 @@ bool screen_open (void) {
     uint32_t end = screen.address + (HEIGHT * screen.scale_y * screen.stride);
     screen.kept_address = screen.address & ~7;
     screen.kept_size = ((end + 7) & ~7) - screen.kept_address;
-    if ((end > PANEL_MEMORY) || (screen.kept_size > SCREEN_CART_SIZE)) {
+    if ((end > PHYSICAL_ADDRESS(in_state ? SCRATCH_ADDRESS : PANEL_ADDRESS)) || (screen.kept_size > SCREEN_CART_SIZE)) {
         return false;
     }
-    if (!cart_store_screen(screen.kept_address, screen.kept_size)) {
+    screen.kept_cart_address = in_state ? (STATE_CART_ADDRESS + STATE_MEMORY_OFFSET + screen.kept_address) : SCREEN_CART_ADDRESS;
+    if (!cart_store(screen.kept_address, screen.kept_cart_address, screen.kept_size)) {
         return false;
     }
 
@@ -130,5 +132,10 @@ void screen_draw_text (int row, const char *text, bool selected) {
 }
 
 void screen_close (void) {
-    cart_load_screen(screen.kept_address, screen.kept_size);
+    cart_load(screen.kept_address, screen.kept_cart_address, screen.kept_size);
+}
+
+void screen_get_kept (uint32_t *start, uint32_t *end) {
+    *start = screen.kept_address;
+    *end = screen.kept_address + screen.kept_size;
 }

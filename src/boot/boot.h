@@ -38,6 +38,7 @@ typedef struct {
     bool detect_cic_seed; /**< Flag to detect CIC seed */
     uint32_t *cheat_list; /**< Pointer to the cheat list */
     bool in_game_panel; /**< Watch for the buttons that open the panel, only without cheats */
+    bool go_on; /**< With the panel: load the state that is in cartridge memory */
 } boot_params_t;
 
 /**

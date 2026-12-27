@@ -19,15 +19,24 @@
 #define MI_INTR_SI              0x02
 #define SI_REGS                 0xA4800000
 #define SI_DRAM_ADDR            0x00
+#define SI_STATUS               0x18
+#define SI_STATUS_BUSY          0x0003
+#define MI_MASK                 0x0C
+#define MI_INTR_ALL             0x003F
+#define MI_INTR_VI              0x08
 #define SP_REGS                 0xA4040000
 #define SP_STATUS               0x10
 #define SP_STATUS_HALT          0x01
+#define SP_STATUS_NOT_IDLE      0x0C            /* DMA busy, DMA full */
 #define DPC_REGS                0xA4100000
 #define DPC_STATUS              0x0C
 #define DPC_STATUS_BUSY         0x140           /* reading commands */
+#define DPC_STATUS_PIPE_BUSY    0x020           /* until the last picture is done */
 
 # Joybus command to read a controller, with 1 byte to send and 4 to receive
 #define READ_BUTTONS            0xFF010401
+# The same with 3 bytes to receive, to ask what is connected
+#define ASK_STATUS              0xFF010300
 #define BUTTONS_Z_START_R       0x3010
 # No controller has this one. libultra fills the answer with ones before it sends the command.
 #define BUTTON_UNUSED           0x0040
@@ -42,6 +51,10 @@
 #define INDEX_INVALIDATE_I      0x00
 #define ICACHE_SIZE             0x4000
 
+# Lists for transfer, see entry.S
+#define PANEL_OPEN              UNCACHED_ADDRESS(PANEL_CART_ADDRESS + PANEL_OPEN_OFFSET)
+#define STATE_OPEN              UNCACHED_ADDRESS(STATE_CODE_CART_ADDRESS + PANEL_OPEN_OFFSET)
+
 #define UNCACHED_PI             (UNCACHED_ADDRESS(PI_REGS_ADDRESS) >> 16)
 
 # Offset of a variable from 0x80000000
@@ -54,12 +67,15 @@
 
 .global stub
 stub:
+.global move_vector
 move_vector:
     nop                         # replaced when the watch hits
     eret
     .word TRANSFER_ADDRESS + 4  # cheat_patcher copies the transfer code to 4 bytes before this
+.global hold_start
 hold_start:
     .word 0                     # Count when the buttons went down, 0 if they are up
+.global saved_t0
 saved_t0:
     .word 0, 0
 
@@ -89,6 +105,7 @@ interrupt:
     # Go on after a controller transfer
     lui $k0, MI_REGS >> 16
     lw $k0, MI_INTR($k0)
+arm_interrupt:
     andi $k0, $k0, MI_INTR_SI
     beqz $k0, to_game
     lui $k0, 0x8000
@@ -101,6 +118,7 @@ check_buttons:
     sd $t1, PAGE(saved_t1)($k0)
 
     lui $t0, SI_REGS >> 16
+arm_check:
     lw $t0, SI_DRAM_ADDR($t0)
     lui $t1, 0xA000
     or $t0, $t0, $t1
@@ -110,6 +128,7 @@ check_buttons:
     ori $k1, $k1, READ_BUTTONS & 0xFFFF
 
     ipl3_word 0x8000022C, stub, STUB_ADDRESS
+.global saved_dram_addr
 saved_dram_addr:
     .word 0
     ipl3_word 0x80000234, stub, STUB_ADDRESS
@@ -139,6 +158,7 @@ read_buttons:
     lui $t1, HALF_SECOND >> 16
 
     ipl3_word 0x80000284, stub, STUB_ADDRESS
+.global saved_cart_addr
 saved_cart_addr:
     .word 0
     ipl3_word 0x8000028C, stub, STUB_ADDRESS
@@ -149,6 +169,7 @@ check_time:
 
     # Nothing else may use the memory the panel borrows, and the game must not miss that its last
     # cartridge transfer ended. If this takes too long, the next controller transfer tries again.
+arm_target:
     lui $k1, RCP_TRIES >> 16
 wait_rcp:
     lui $t0, SP_REGS >> 16
@@ -219,8 +240,10 @@ resume:
 
     .word KEPT                  # ends what the guard compares
     .balign 8
+.global saved_t1
 saved_t1:
     .word 0, 0
+.global saved_t2
 saved_t2:
     .word 0, 0
 
@@ -263,6 +286,17 @@ next_transfer:
     nop
     .word KEPT
 
+.org transfer + TRANSFER_MODE_OFFSET
+.global suspend_mode
+suspend_mode:
+    .word MODE_PANEL
+.global suspend_tries
+suspend_tries:
+    .word 0                     # frames until it gives up
+.global suspend_moments
+suspend_moments:
+    .word 0                     # clean moments to let go by
+
 
 # Runs in the cartridge, where the game can't change it. No cartridge transfer may run meanwhile.
 .section .guard, "awx", %progbits
@@ -289,7 +323,16 @@ next_transfer:
 
 .global guard
 guard:
+    b guard_start
     sw $zero, PAGE(hold_start)($k0)
+.org guard + GUARD_ARM_OFFSET
+    # While a state is wanted, go from every picture interrupt straight to wait_rcp. See GUARD_ARM_OFFSET.
+    .word arm_check, 0x10000000 | (((arm_target - arm_check) / 4 - 1) & 0xFFFF)
+    lw $t0, SI_DRAM_ADDR($t0)
+    .word arm_interrupt
+    andi $k0, $k0, MI_INTR_VI
+    andi $k0, $k0, MI_INTR_SI
+guard_start:
     compare resume, (WATCH_COPY_ADDRESS + (resume - watch)), stay
     lui $t1, UNCACHED_PI
     lw $t0, PI_DRAM_ADDR($t1)
@@ -297,11 +340,79 @@ guard:
     sd $t2, PAGE(saved_t2)($k0)
     compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
 
+    lui $t0, %hi(PANEL_OPEN)
+    lw $t2, PAGE(suspend_mode)($k0)
+    beqz $t2, open
+    addiu $t0, $t0, %lo(PANEL_OPEN)
+
+    # A state can only be taken at the start of a picture, when nothing else is going on. The rules are from
+    # SC64 Save States by John Steinmeyer (mt_why in monitor.S and state_service in hook.c).
+    lui $t0, %hi(STATE_OPEN)
+    lw $t1, PAGE(suspend_tries)($k0)
+    beqz $t1, give_up
+    addiu $t1, $t1, -1
+    sw $t1, PAGE(suspend_tries)($k0)
+
+    lui $k1, MI_REGS >> 16
+    lw $t1, MI_INTR($k1)
+    lw $k1, MI_MASK($k1)
+    and $t1, $t1, $k1           # a game may leave others pending that it doesn't use
+    andi $t1, $t1, MI_INTR_ALL
+    xori $t1, $t1, MI_INTR_VI
+    bnez $t1, stay_and_resume
+
+    mfc0 $t1, C0_CAUSE
+    mfc0 $k1, C0_STATUS
+    and $t1, $t1, $k1
+    andi $t1, $t1, 0xFF00
+    xori $t1, $t1, CAUSE_RCP
+    bnez $t1, stay_and_resume
+
+    lui $k1, SP_REGS >> 16
+    lw $t1, SP_STATUS($k1)
+    andi $t1, $t1, SP_STATUS_HALT | SP_STATUS_NOT_IDLE
+    xori $t1, $t1, SP_STATUS_HALT
+    bnez $t1, stay_and_resume
+    lui $k1, DPC_REGS >> 16
+    lw $t1, DPC_STATUS($k1)
+    andi $t1, $t1, DPC_STATUS_BUSY | DPC_STATUS_PIPE_BUSY
+    bnez $t1, stay_and_resume
+
+    # The last command of the PIF has to be one that rcp_load can send again
+    lui $k1, SI_REGS >> 16
+    lw $t1, SI_STATUS($k1)
+    andi $t1, $t1, SI_STATUS_BUSY
+    bnez $t1, stay_and_resume
+    lw $t2, SI_DRAM_ADDR($k1)
+    lui $t1, 0xA000
+    or $t2, $t2, $t1
+    lui $k1, READ_BUTTONS >> 16
+    ori $k1, $k1, READ_BUTTONS & 0xFFFF
+.irp added, 0, 0x38             # a console adds this
+    lw $t1, -\added($t2)
+    beq $t1, $k1, 1f
+    xori $t1, $t1, READ_BUTTONS ^ ASK_STATUS
+    beq $t1, $k1, 1f
+    nop
+.endr
+    b stay_and_resume
+    nop
+1:
+    lw $t1, PAGE(suspend_moments)($k0)
+    beqz $t1, open
+    addiu $t0, $t0, %lo(STATE_OPEN)
+    addiu $t1, $t1, -1
+    b stay_and_resume
+    sw $t1, PAGE(suspend_moments)($k0)
+
+give_up:
+    addiu $t0, $t0, %lo(STATE_OPEN)
+    sw $t1, PAGE(suspend_tries)($k0)    # now NO_TRIES_LEFT
+open:
     lui $t1, %hi(transfer)
     addiu $t1, $t1, %lo(transfer)
-    lui $t0, %hi(open_transfers_cart)
     jr $t1
-    addiu $t0, $t0, %lo(open_transfers_cart)
+    nop
 
 stay:
     lui $t1, %hi(leave)

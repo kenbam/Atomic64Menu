@@ -24,8 +24,15 @@
  */
 const char *suspend_get_obstacle(const char game_code[4], size_t rom_size);
 
-/** @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded. */
-void suspend_stage(void);
+/** @brief Check if a state fits behind a ROM of this size. The panel offers to suspend the game then. */
+bool suspend_has_room(size_t rom_size);
+
+/**
+ * @brief Copy the panel to the cartridge memory above the game. Call it after the game was loaded.
+ *
+ * @param save_size 0 if the game has none.
+ */
+void suspend_stage(size_t rom_size, size_t save_size);
 
 /**
  * @brief Make the game that is about to start watch for the buttons.
@@ -33,9 +40,10 @@ void suspend_stage(void);
  * Call it after the IPL3 was copied to DMEM. Overwrites memory from 0x80700000.
  *
  * @param cic_type The type of CIC of the game.
+ * @param go_on Load the state that is in cartridge memory, some seconds after the start.
  * @return true if it will. The RDRAM must not be reset then.
  *         false if the game doesn't start with a known IPL3. Nothing is changed then.
  */
-bool suspend_install(cic_type_t cic_type);
+bool suspend_install(cic_type_t cic_type, bool go_on);
 
 #endif // SUSPEND_H__

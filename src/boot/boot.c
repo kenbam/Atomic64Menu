@@ -128,7 +128,7 @@ void boot (boot_params_t *params) {
         cpu_io_write(&ipl3_dst[i], io_read((uint32_t) (&ipl3_src[i])));
     }
 
-    bool patched = params->in_game_panel ? suspend_install(cic_type) : cheats_install(cic_type, params->cheat_list);
+    bool patched = params->in_game_panel ? suspend_install(cic_type, params->go_on) : cheats_install(cic_type, params->cheat_list);
 
     register uint32_t skip_rdram_reset asm ("a0");
     register uint32_t boot_device asm ("s3");

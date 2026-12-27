@@ -36,6 +36,10 @@ void view_startup_init(menu_t *menu);
  */
 void view_startup_display(menu_t *menu, surface_t *display);
 
+/** @brief Saves the state of a game that was just suspended. */
+void view_suspended_init(menu_t *menu);
+void view_suspended_display(menu_t *menu, surface_t *display);
+
 /**
  * @brief Initialize the browser view.
  *

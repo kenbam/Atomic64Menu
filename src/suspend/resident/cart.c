@@ -20,6 +20,8 @@
 #define SD_CARD_READY           (0x3)       // Inserted and initialized
 
 #define COMMAND_TIMEOUT_MS      (1000)
+// Takes 50 ms
+#define TRANSFER_PIECE          (256 * 1024)
 #define SWITCH_OFF_TRIES        (5)
 // The SC64 takes 200 ms to erase FlashRAM and only counts it as a change of the save afterwards
 #define FLASHRAM_ERASE_MS       (250)
@@ -39,7 +41,7 @@ uint32_t cart_read (uint32_t address) {
     return pi_wait() ? cpu_io_read((io32_t *) (address)) : 0;
 }
 
-static bool cart_write (uint32_t address, uint32_t value) {
+bool cart_write (uint32_t address, uint32_t value) {
     if (!pi_wait()) {
         return false;
     }
@@ -79,25 +81,31 @@ static bool switch_off (sc64_cfg_id_t id) {
     return false;
 }
 
-bool cart_store_screen (uint32_t memory, size_t size) {
-    bool stored = sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true);
-    if (stored) {
-        cpu_io_write(&PI->MADDR, memory);
-        cpu_io_write(&PI->PADDR, SCREEN_CART_ADDRESS);
-        cpu_io_write(&PI->RDMA, size - 1);
-        stored = pi_wait();
-    }
-    // Also after a failure, the answer may have come too late
-    return switch_off(CFG_ID_ROM_WRITE_ENABLE) && stored;
+bool cart_set_writable (bool writable) {
+    return writable ? sc64_command(SC64_COMMAND_CONFIG_SET, CFG_ID_ROM_WRITE_ENABLE, true) : switch_off(CFG_ID_ROM_WRITE_ENABLE);
 }
 
-void cart_load_screen (uint32_t memory, size_t size) {
-    if (pi_wait()) {
-        cpu_io_write(&PI->MADDR, memory);
-        cpu_io_write(&PI->PADDR, SCREEN_CART_ADDRESS);
-        cpu_io_write(&PI->WDMA, size - 1);
-        pi_wait();
+static bool transfer_pieces (uint32_t memory, uint32_t address, size_t size, bool store) {
+    bool ok = pi_wait();
+    while (ok && (size > 0)) {
+        size_t piece = (size > TRANSFER_PIECE) ? TRANSFER_PIECE : size;
+        cpu_io_write(&PI->MADDR, PHYSICAL_ADDRESS(memory));
+        cpu_io_write(&PI->PADDR, address);
+        cpu_io_write(store ? &PI->RDMA : &PI->WDMA, piece - 1);
+        ok = pi_wait();
+        memory += piece;
+        address += piece;
+        size -= piece;
     }
+    return ok;
+}
+
+bool cart_store (uint32_t memory, uint32_t address, size_t size) {
+    return transfer_pieces(memory, address, size, true);
+}
+
+bool cart_load (uint32_t memory, uint32_t address, size_t size) {
+    return transfer_pieces(memory, address, size, false);
 }
 
 bool cart_is_saving (void) {

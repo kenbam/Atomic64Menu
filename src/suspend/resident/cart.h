@@ -14,11 +14,17 @@
 /** @brief Read a word from the cartridge. Gives 0 if the bus stays busy. */
 uint32_t cart_read(uint32_t address);
 
-/** @brief Copy lines of the picture to the cartridge memory above the game. */
-bool cart_store_screen(uint32_t memory, size_t size);
+/** @brief Write a word to the cartridge. */
+bool cart_write(uint32_t address, uint32_t value);
 
-/** @brief Copy the lines back. */
-void cart_load_screen(uint32_t memory, size_t size);
+/** @brief Allow or forbid writing to the cartridge memory. Forbidding tries for longer. */
+bool cart_set_writable(bool writable);
+
+/** @brief Copy memory of the console to the cartridge. The address has to be a multiple of 8. Nothing of it may only be in the cache. */
+bool cart_store(uint32_t memory, uint32_t address, size_t size);
+
+/** @brief Copy cartridge memory to the console. Nothing of it may be in the cache. */
+bool cart_load(uint32_t memory, uint32_t address, size_t size);
 
 /**
  * @brief Check if the game changed its save a moment ago, or the SC64 still has to write it to the SD card.

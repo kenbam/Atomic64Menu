@@ -1,4 +1,4 @@
-# Start and end of the panel. $t0 to $t2 are already saved by stub.S.
+# Start and end of the panel, and of state.c, which is in the same memory at other times. $t0 to $t2 are already saved by stub.S.
 
 #include "layout.h"
 #include "registers.h"
@@ -6,9 +6,6 @@
 #define STACK_SIZE              0x700
 #define FRAME_SIZE              0x110
 #define SAVED(index)            (0x10 + (index) * 8)
-
-# Address of something in the panel, before it is copied to the memory of the console
-#define IN_CARTRIDGE(symbol)    (symbol - PANEL_ADDRESS + UNCACHED_ADDRESS(PANEL_CART_ADDRESS))
 
 #define PI(register)            UNCACHED_ADDRESS(PI_REGS_ADDRESS + register)
 #define KEY                     UNCACHED_ADDRESS(SC64_REGS_ADDRESS + SC64_REG_KEY)
@@ -26,7 +23,25 @@ panel_start:
 .org panel_start + PANEL_CONFIG_OFFSET
 .global config
 config:
-    .word 0
+    .space 16
+
+# Lists for transfer in stub.S. They are read from the cartridge.
+.org panel_start + PANEL_OPEN_OFFSET
+open_transfers:
+    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, KEY, SC64_KEY_RESET
+    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, KEY, SC64_KEY_UNLOCK_1
+    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, KEY, SC64_KEY_UNLOCK_2
+    .word PI(PI_CART_ADDR), SC64_BUFFER_ADDRESS, PI(PI_RD_LEN), PANEL_SIZE - 1
+    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, PI(PI_STATUS), PI_STATUS_CLEAR_INTR
+    .word PI(PI_CART_ADDR), overlay_cart_address, PI(PI_WR_LEN), PANEL_SIZE - 1
+    .word 0, panel_start, 0, 0
+
+close_transfers:
+.set CLOSE_OFFSET, close_transfers - panel_start
+    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, PI(PI_STATUS), PI_STATUS_CLEAR_INTR
+    .word PI(PI_CART_ADDR), SC64_BUFFER_ADDRESS, PI(PI_WR_LEN), PANEL_SIZE - 1
+    .word PI(PI_STATUS), PI_STATUS_CLEAR_INTR, KEY, SC64_KEY_LOCK
+    .word 0, resume, 0, 0
 1:
     addiu $k0, $k0, %lo(stack_end - FRAME_SIZE)
 .irp register, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31
@@ -36,6 +51,7 @@ config:
     mfhi $t1
     sd $t0, SAVED(8)($k0)
     sd $t1, SAVED(9)($k0)
+    addiu $a0, $k0, SAVED(0)
     jal panel_main
     move $sp, $k0
 
@@ -47,29 +63,10 @@ config:
 .irp register, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 30, 31, 29
     ld $\register, SAVED(\register)($k0)
 .endr
-    lui $t0, %hi(IN_CARTRIDGE(close_transfers))
+    lui $t0, %hi(overlay_cart_uncached + CLOSE_OFFSET)
     j transfer
-    addiu $t0, $t0, %lo(IN_CARTRIDGE(close_transfers))
+    addiu $t0, $t0, %lo(overlay_cart_uncached + CLOSE_OFFSET)
 
-
-.section .panel_transfers, "a", %progbits
-
-# Lists for transfer in stub.S
-.global open_transfers
-open_transfers:
-    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, KEY, SC64_KEY_RESET
-    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, KEY, SC64_KEY_UNLOCK_1
-    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, KEY, SC64_KEY_UNLOCK_2
-    .word PI(PI_CART_ADDR), SC64_BUFFER_ADDRESS, PI(PI_RD_LEN), PANEL_SIZE - 1
-    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, PI(PI_STATUS), PI_STATUS_CLEAR_INTR
-    .word PI(PI_CART_ADDR), PANEL_CART_ADDRESS, PI(PI_WR_LEN), PANEL_SIZE - 1
-    .word 0, panel_start, 0, 0
-
-close_transfers:
-    .word PI(PI_DRAM_ADDR), PANEL_MEMORY, PI(PI_STATUS), PI_STATUS_CLEAR_INTR
-    .word PI(PI_CART_ADDR), SC64_BUFFER_ADDRESS, PI(PI_WR_LEN), PANEL_SIZE - 1
-    .word PI(PI_STATUS), PI_STATUS_CLEAR_INTR, KEY, SC64_KEY_LOCK
-    .word 0, resume, 0, 0
 
 .section .panel_stack, "aw", %nobits
     .balign 16

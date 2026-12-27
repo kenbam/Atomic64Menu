@@ -4,6 +4,7 @@
 Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
 
 - **Continue** goes on with the game. `B` does the same.
+- **Suspend** keeps your place, so that you can switch the console off. See below.
 - **Exit to menu** starts the menu, as the reset button would. Progress since your last save in the game is lost.
 
 While the game saves, the panel doesn't open, because leaving then would keep half a save. It takes about a second until the
@@ -12,6 +13,18 @@ save is on the SD card. Keep holding the buttons, and the panel opens after that
 A real Controller Pak can't be checked, so don't exit while a game saves to one.
 
 This needs a SummerCart64 and an Expansion Pak.
+
+## Suspend a game
+Choose `Suspend` in the panel. The menu starts and writes your place in the game to the SD card. Leave the console on until it says
+that you can switch it off. It takes 9 MB on the card, one place per game.
+
+The next time, the page of the game has `Continue`. Once you went on from there, the game starts from the beginning again, and the
+place is in the options as `Go back to`.
+
+- Your place is not a save. Save in the game too.
+- If the game saved after you suspended it, the menu asks before you go back, because the game may replace the newer save.
+- Games larger than 43 MB don't have it, the memory of the SummerCart64 is too small for both.
+- It works with this version of the game and with the Expansion Pak only. A newer menu may not be able to open an older place.
 
 ## If the panel says that the SD card was removed
 What you saved since then is only in the memory of the SummerCart64, and putting the card back doesn't change that. It is gone
@@ -32,5 +45,5 @@ It is always off for:
 
 ## Credits
 The idea and much knowledge about how to do this on a real console come from the save states for the SummerCart64 by
-John Steinmeyer, with a contribution by drumstix576, in a fork of N64FlashcartMenu by Mateusz Faderewski (Polprzewodnikowy) and
-contributors, under the AGPL-3.0. The way it gets into a game is based on work by Jay Oster (Parasyte).
+John Steinmeyer (https://github.com/john-steinmeyer/sc64-savestates), with a contribution by drumstix576, in a fork of N64FlashcartMenu by Mateusz Faderewski (Polprzewodnikowy) and
+contributors, under the AGPL-3.0. The parts of `src/suspend/resident` that suspend a game are changed versions of its code. The way it gets into a game is based on work by Jay Oster (Parasyte).

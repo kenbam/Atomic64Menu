@@ -145,6 +145,7 @@ SRCS = \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
+	menu/suspended_game.c \
 	menu/text_batch.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
@@ -183,6 +184,7 @@ SRCS = \
 	menu/views/load_rom.c \
 	menu/views/music_player.c \
 	menu/views/startup.c \
+	menu/views/suspended.c \
 	menu/views/system_info.c \
 	menu/views/settings_editor.c \
 	menu/views/rtc.c \
@@ -193,6 +195,7 @@ SRCS = \
 	menu/views/pak_file.c \
 	menu/views/pak_ui.c \
 	suspend/resident_code.S \
+	suspend/state_file.c \
 	suspend/suspend.c \
 	suspend/tested_games.c \
 	utils/config_names.c \
@@ -204,14 +207,21 @@ SRCS = \
 # Stays with a running game, so it is linked on its own. See src/suspend/resident/resident.ld
 RESIDENT_SRCS = \
 	boot/reboot.S \
+	suspend/resident/arm.c \
 	suspend/resident/cart.c \
-	suspend/resident/controller.c \
 	suspend/resident/entry.S \
 	suspend/resident/font.c \
 	suspend/resident/menu_start.c \
-	suspend/resident/panel.c \
 	suspend/resident/screen.c \
 	suspend/resident/stub.S
+PANEL_SRCS = \
+	suspend/resident/controller.c \
+	suspend/resident/panel.c
+STATE_SRCS = \
+	suspend/resident/cpu_state.S \
+	suspend/resident/memory.c \
+	suspend/resident/rcp_state.c \
+	suspend/resident/state.c
 
 FONTS = \
 	Firple-Bold.ttf
@@ -263,8 +273,9 @@ OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
 
 RESIDENT_DIR = $(BUILD_DIR)/resident
-RESIDENT_OBJS = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(RESIDENT_SRCS))))
-RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer guard panel)
+resident_objs = $(addprefix $(RESIDENT_DIR)/, $(addsuffix .o,$(basename $(1))))
+RESIDENT_OBJS = $(call resident_objs,$(RESIDENT_SRCS) $(PANEL_SRCS) $(STATE_SRCS))
+RESIDENT_PARTS = $(addprefix $(RESIDENT_DIR)/resident., watch stub transfer guard panel) $(addprefix $(RESIDENT_DIR)/state., panel more)
 DEPS = $(OBJS:.o=.d) $(RESIDENT_OBJS:.o=.d)
 
 $(BUILD_DIR)/rdpq_debug.c: $(LIBDRAGON_DIR)/src/rdpq/rdpq_debug.c tools/emulator/rdpq_debug.patch
@@ -386,11 +397,16 @@ $(RESIDENT_DIR)/resident.ld: $(SOURCE_DIR)/suspend/resident/resident.ld $(SOURCE
 	@mkdir -p $(dir $@)
 	@$(N64_CC) -E -P -x c -Umips -o $@ $<
 
-$(RESIDENT_DIR)/resident.elf: $(RESIDENT_DIR)/resident.ld $(RESIDENT_OBJS)
+# The panel, and state.c in the same place
+$(RESIDENT_DIR)/resident.elf: $(call resident_objs,$(RESIDENT_SRCS) $(PANEL_SRCS))
+$(RESIDENT_DIR)/state.elf: $(call resident_objs,$(RESIDENT_SRCS) $(STATE_SRCS))
+$(RESIDENT_DIR)/resident.elf $(RESIDENT_DIR)/state.elf: $(RESIDENT_DIR)/resident.ld
 	@echo "    [LD] $@"
-	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(RESIDENT_OBJS)
+	@$(N64_LD) -T $< --gc-sections -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^)
 
-$(RESIDENT_PARTS): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
+$(filter $(RESIDENT_DIR)/resident.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/resident.%: $(RESIDENT_DIR)/resident.elf
+	@$(N64_OBJCOPY) -O binary -j .$* $< $@
+$(filter $(RESIDENT_DIR)/state.%,$(RESIDENT_PARTS)): $(RESIDENT_DIR)/state.%: $(RESIDENT_DIR)/state.elf
 	@$(N64_OBJCOPY) -O binary -j .$* $< $@
 
 $(BUILD_DIR)/suspend/resident_code.o: $(RESIDENT_PARTS)

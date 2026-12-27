@@ -19,6 +19,10 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
   game's memory through the buffer of the SC64, and swaps them back.
 - The guard in `stub.S` runs in the cartridge before the panel opens. It compares the code in the memory of the game with a copy in the
   cartridge. If the game wrote over it, the panel stays shut and the game goes on.
+- `state.c` suspends a game and brings it back. It is a second program at the same address as the panel, with more code in 8 KB below
+  it. The guard starts it at a clean moment: nothing but the VI interrupt is pending and the RSP, RDP and SI are idle. It only writes to
+  cartridge memory. `src/suspend/state_file.c` in the menu writes that to the card, and checks all of it before a game goes on.
+  `state_format.h` has the format. Raise `STATE_VERSION` when it or `layout.h` changes.
 - `src/suspend/suspend.c` is the part in the menu. `tested_games.c` also lists the games that can't have the panel.
 
 The normal build compiles all of it. `resident.ld` stops the build if a piece gets too large.

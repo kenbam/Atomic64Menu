@@ -44,6 +44,7 @@
 #include "usb_comm.h"
 #include "pak_backup.h"
 #include "save_history.h"
+#include "suspended_game.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
 #include "views/views.h"
@@ -211,6 +212,7 @@ static void menu_init (boot_params_t *boot_params) {
     pak_backup_init(menu->storage_prefix);
     virtual_pak_init(menu->storage_prefix);
     save_history_init(menu->storage_prefix);
+    suspended_game_init(menu->storage_prefix);
   
     bool pal60 = menu->settings.pal60_enabled && !menu->safe_start;     // Not every TV shows it
     if (menu->settings.pal60_compatibility_mode) { // hardware VI mods that dont really understand the output
@@ -272,6 +274,11 @@ static void menu_init (boot_params_t *boot_params) {
         menu->browser.directory = path_init(menu->storage_prefix, "/");
     }
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
+
+    state_header_t state;
+    if (menu->next_mode == MENU_MODE_STARTUP && flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) && state_file_is_waiting(&state)) {
+        menu->next_mode = MENU_MODE_SUSPENDED;
+    }
 
     debugf("%s starts\n", MENU_NAME);
 #ifdef RDP_CHECK
@@ -340,6 +347,7 @@ static void menu_deinit (menu_t *menu) {
 
 static view_t menu_views[] = {
     { .id = MENU_MODE_STARTUP, .init = view_startup_init, .show = view_startup_display },
+    { .id = MENU_MODE_SUSPENDED, .init = view_suspended_init, .show = view_suspended_display },
     { .id = MENU_MODE_BROWSER, .init = view_browser_init, .show = view_browser_display },
     { .id = MENU_MODE_FILE_INFO, .init = view_file_info_init, .show = view_file_info_display },
     { .id = MENU_MODE_SYSTEM_INFO, .init = view_system_info_init, .show = view_system_info_display },
@@ -423,6 +431,13 @@ static void show_dead_card (menu_t *menu) {
     }
 }
 
+/** The game comes first. A suspended game may still be in the memory for this. */
+static void load_ahead (void) {
+    if (menu->mode != MENU_MODE_SUSPENDED && !rom_preload_poll() && !menu->safe_start) {
+        cover_pack_poll();
+    }
+}
+
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
@@ -460,9 +475,7 @@ void menu_run (boot_params_t *boot_params) {
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
-                if (!rom_preload_poll() && !menu->safe_start) {
-                    cover_pack_poll();
-                }
+                load_ahead();
                 remote_end_frame();
                 continue;
             }
@@ -573,11 +586,9 @@ void menu_run (boot_params_t *boot_params) {
         usb_comm_poll(menu);
         remote_end_step("usb");
         if (display != NULL) {
-            // Last, while the CPU has nothing to do. The game comes first.
+            // Last, while the CPU has nothing to do.
             view_manual_viewer_poll(menu);
-            if (!rom_preload_poll() && !menu->safe_start) {
-                cover_pack_poll();
-            }
+            load_ahead();
             remote_end_frame();
         }
     }

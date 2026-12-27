@@ -16,3 +16,5 @@
     piece suspend_transfer, "resident.transfer", TRANSFER_MAX_SIZE
     piece suspend_guard, "resident.guard", GUARD_MAX_SIZE
     piece suspend_panel, "resident.panel", PANEL_SIZE
+    piece suspend_state, "state.panel", PANEL_SIZE
+    piece suspend_state_more, "state.more", STATE_MORE_SIZE

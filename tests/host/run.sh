@@ -37,6 +37,14 @@ sed -i 's/define FF_USE_MKFS.*/define FF_USE_MKFS 1/' "$out/format/fatfs/ffconf.
 gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all \
     -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_save_history_cuts" tests/host/fat/test_save_history_cuts.c \
     -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+# First with small states, to try every sector
+for size in 0x10000 0x800000; do
+    gcc -std=gnu17 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -DSTATE_MEMORY_SIZE=$size -iquote src -I tests/host/fat -I "$out/format" -o "$out/test_state_file" tests/host/fat/test_state_file.c \
+        -x c -w "$out/format/fatfs/ff.c" "$out/format/fatfs/ffunicode.c"
+    "$out/test_state_file"
+done
+echo "ok test_state_file"
 # One process per card, because this test takes minutes.
 jobs=""
 for card in 0 1 2 3 4 5 6; do

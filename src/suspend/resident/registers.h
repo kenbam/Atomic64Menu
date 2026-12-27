@@ -17,7 +17,9 @@
 #define PI_STATUS_INTR          0x0008
 #define PI_STATUS_CLEAR_INTR    0x0002
 
+#define C0_WIRED                $6
 #define C0_COUNT                $9
+#define C0_ENTRY_HI             $10
 #define C0_COMPARE              $11
 #define C0_STATUS               $12
 #define C0_CAUSE                $13
@@ -25,6 +27,7 @@
 #define C0_WATCH_LO             $18
 
 #define CAUSE_TIMER             0x8000
+#define CAUSE_RCP               0x0400
 #define CAUSE_PRE_NMI           0x1000
 
 #endif // SUSPEND_REGISTERS_H__

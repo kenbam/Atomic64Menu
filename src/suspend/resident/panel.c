@@ -6,24 +6,25 @@
  * @ingroup suspend
  */
 
+#include "arm.h"
 #include "cart.h"
+#include "config.h"
 #include "controller.h"
 #include "hardware.h"
 #include "menu_start.h"
 #include "screen.h"
 
 #define POLL_MS                 (16)
+#define SUSPEND_TRIES           (120)       // Frames, 2 seconds
 
 typedef enum {
     ROW_CONTINUE,
+    ROW_SUSPEND,
     ROW_EXIT,
-    ROW_MESSAGE_1 = 3,
+    ROW_MESSAGE_1 = 4,
     ROW_MESSAGE_2,
     ROW_MESSAGE_3,
 } row_t;
-
-/** @brief TV type of the console, written by the menu. The game may have been started with another one. */
-extern const volatile uint32_t config;
 
 
 static void draw_message (const char *line_1, const char *line_2, const char *line_3) {
@@ -32,10 +33,20 @@ static void draw_message (const char *line_1, const char *line_2, const char *li
     screen_draw_text(ROW_MESSAGE_3, line_3, false);
 }
 
+/** Without Suspend, there is no gap in its place. */
+static row_t get_exit_row (void) {
+    return config.can_suspend ? ROW_EXIT : ROW_SUSPEND;
+}
+
 static void draw_rows (row_t selected) {
     screen_draw_text(ROW_CONTINUE, "CONTINUE", selected == ROW_CONTINUE);
-    screen_draw_text(ROW_EXIT, "EXIT TO MENU", selected == ROW_EXIT);
-    if (selected == ROW_EXIT) {
+    if (config.can_suspend) {
+        screen_draw_text(ROW_SUSPEND, "SUSPEND", selected == ROW_SUSPEND);
+    }
+    screen_draw_text(get_exit_row(), "EXIT TO MENU", selected == ROW_EXIT);
+    if (selected == ROW_SUSPEND) {
+        draw_message("KEEPS THIS MOMENT ON THE", "SD CARD. THEN YOU CAN", "SWITCH OFF.");
+    } else if (selected == ROW_EXIT) {
         // Only the save on the cartridge can be asked for, not one on a Controller Pak
         draw_message("UNSAVED PROGRESS IS LOST.", "WAIT WHILE THE GAME SAVES", "TO A CONTROLLER PAK.");
     } else {
@@ -43,16 +54,28 @@ static void draw_rows (row_t selected) {
     }
 }
 
-/** Only returns if the game has to stay. */
-static void try_to_exit (void) {
+/** Says why, if not. */
+static bool can_leave (void) {
     if (cart_is_saving()) {
         draw_message("THE GAME IS STILL SAVING.", "CONTINUE AND WAIT A BIT.", "");
-    } else if (!cart_has_sd_card()) {
+        return false;
+    }
+    if (!cart_has_sd_card()) {
         draw_message("THE SD CARD WAS REMOVED.", "NEW SAVES ARE NOT ON IT.", "KEEP POWER ON. SEE GUIDE.");
-    } else if (!cart_select_menu()) {
+        return false;
+    }
+    return true;
+}
+
+/** Only returns if the game has to stay. */
+static void try_to_exit (void) {
+    if (!can_leave()) {
+        return;
+    }
+    if (!cart_select_menu()) {
         draw_message("THE FLASHCART DID NOT", "ANSWER. CONTINUE AND TRY", "AGAIN.");
     } else {
-        menu_start(config);
+        menu_start(config.tv_type);
     }
 }
 
@@ -68,14 +91,24 @@ static void run (void) {
         held = buttons;
 
         if (pressed & (BUTTON_UP | BUTTON_DOWN)) {
-            selected = (pressed & BUTTON_UP) ? ROW_CONTINUE : ROW_EXIT;
-            draw_rows(selected);
+            int step = config.can_suspend ? 1 : (ROW_EXIT - ROW_CONTINUE);
+            int next = (int) (selected) + ((pressed & BUTTON_UP) ? -step : step);
+            if ((next >= ROW_CONTINUE) && (next <= ROW_EXIT)) {
+                selected = next;
+                draw_rows(selected);
+            }
         }
         if (pressed & BUTTON_A) {
             if (selected == ROW_CONTINUE) {
                 return;
             }
-            try_to_exit();
+            if (selected == ROW_EXIT) {
+                try_to_exit();
+            } else if (can_leave()) {
+                // The game goes on until there is a moment for it. Then state.c takes over.
+                arm(MODE_SUSPEND, SUSPEND_TRIES);
+                return;
+            }
         }
         if (pressed & BUTTON_B) {
             return;
@@ -85,24 +118,20 @@ static void run (void) {
 
 /** Called by entry.S. */
 void panel_main (void) {
-    uint32_t start = ticks();
-    bool timer_was_due = READ_C0(C0_CAUSE) & CAUSE_TIMER;
-
-    // It would survive a reset
-    uint32_t watch = READ_C0(C0_WATCH_LO);
-    WRITE_C0(C0_WATCH_LO, 0);
+    clock_state_t clock = clock_stop();
 
     // In the middle of a save, leaving would keep half of it. The stub tries again while the buttons are held.
-    if (!cart_is_saving() && screen_open()) {
-        run();
-        screen_close();
-        controller_wait_for_release();
+    if (!cart_is_saving()) {
+        bool opened = cart_set_writable(true) && screen_open(false);
+        // Also after a failure, the answer may have come too late
+        if (cart_set_writable(false) && opened) {
+            run();
+        }
+        if (opened) {
+            screen_close();
+            controller_wait_for_release();
+        }
     }
 
-    // For the game no time went by. Writing Compare clears a timer interrupt that came up meanwhile.
-    WRITE_C0(C0_COUNT, start);
-    if (!timer_was_due) {
-        WRITE_C0(C0_COMPARE, READ_C0(C0_COMPARE));
-    }
-    WRITE_C0(C0_WATCH_LO, watch);
+    clock_go_on(&clock);
 }
