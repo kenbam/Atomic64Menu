@@ -539,7 +539,7 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
             rim(middle, bottom - (h / 2), w, h, 10, angle);
         }
         poster_picture(cover, selected && grown > 0.99f, true, middle, bottom - (h / 2), w, h, angle);
-    } else if (is_waiting(game, cover, color)) {
+    } else if (look_cover_is_coming(game)) {
         sheet(middle, bottom - (h / 2), w, h, angle, look_mix(get_ground(bottom), black, 0.3f));
     } else {
         draw_name_poster(name, color, middle, bottom - (h / 2), w, h, angle, w);
@@ -726,7 +726,7 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
     static const type_t kind = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_RIGHT);
     static struct { int index; float shown_for; spring_t out; } places[GRID_TILES];
     typeof(places[0]) *place = &places[tile->index % GRID_TILES];
-    place->shown_for += look_dt;
+    place->shown_for = tile->is_new ? 0.0f : place->shown_for + look_dt;
     if (place->index != tile->index || screen_for == 0.0f) {
         place->index = tile->index;
         place->shown_for = 0.0f;

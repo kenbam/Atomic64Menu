@@ -770,6 +770,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
             cover_pack_wait(image);
         }
         tile.index = index;
+        tile.is_new = keys.since == frame;
         tile.game = list->get_game(list->arg, index);
         tile.is_gone = list->is_gone && list->is_gone(list->arg, index);
         look_draw_grid_tile(&tile, false);

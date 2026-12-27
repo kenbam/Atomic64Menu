@@ -132,6 +132,8 @@ bool look_is_favorite (int game);
 int look_slip_height (void);
 /** @brief Put the note away, somebody goes on */
 void look_take_slip (void);
+/** @brief Whether look_cover() will have a cover soon. Without one, or when that takes long, the name can be drawn. */
+bool look_cover_is_coming (int game);
 /** @brief How often a game was started */
 int look_play_count (void);
 
