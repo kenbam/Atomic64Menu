@@ -77,4 +77,7 @@ void browser_grid_refresh(void);
 /** @brief Free all covers. */
 void browser_grid_clear(void);
 
+/** @brief Look again for the covers that were not there. Call it when files on the card have changed. */
+void browser_grid_forget_missing(void);
+
 #endif /* BROWSER_GRID_H__ */

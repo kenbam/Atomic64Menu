@@ -58,6 +58,7 @@
 #define ROM_HEADER_SIZE_MIN (64)
 #define SEARCH_US       (3000)          // Per frame, for the image of a game
 #define RETRY_TICKS     (30)            // After a read error
+#define MISSING_MAX     (64)
 #define NAME_FRAMES     (20)            // Most covers of a new page are there by then, and names take long to draw
 
 /** The cover of a game, or some covers of a folder. It stays when another list is shown, for the way back. */
@@ -104,6 +105,23 @@ static struct {
     bool is_known[SLOTS];
     uint64_t key[SLOTS];                // 0 for what can't have a cover
 } keys;
+
+/** The keys of games without a cover. Nobody looks for it a second time. */
+static uint64_t missing[MISSING_MAX];
+static int next_missing = 0;
+
+static bool is_missing(uint64_t key) {
+    for (int i = 0; key != 0 && i < MISSING_MAX; i++) {
+        if (missing[i] == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void browser_grid_forget_missing(void) {
+    memset(missing, 0, sizeof(missing));
+}
 
 static void cover_free(void *arg) {
     surface_free(arg);
@@ -412,6 +430,14 @@ static bool is_unfinished(const slot_t *slot) {
     return slot->is_searching || slot->places || (slot->is_folder && (slot->games_left > 0 || slot->next || slot->unfinished));
 }
 
+/** After each step of looking for a cover. */
+static void note_missing(const slot_t *slot) {
+    if (!slot->is_folder && !slot->cover && !slot->boxart && !slot->failed && !is_unfinished(slot)) {
+        missing[next_missing] = slot->key;
+        next_missing = (next_missing + 1) % MISSING_MAX;
+    }
+}
+
 /** Start to load the cover of one game or folder. */
 static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, uint64_t key) {
     char path[512];
@@ -450,6 +476,7 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     if (!slot->cover && cover_pack_is_unreadable()) {
         note_failure(slot);
     }
+    note_missing(slot);
 }
 
 /** Load the first missing cover from `first` to `last`. One per frame keeps the menu smooth. Returns false if there was one. */
@@ -463,7 +490,7 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
         }
         bool again = slot && slot->failed && ui_clock_ticks() - slot->tried_at >= RETRY_TICKS;
         bool goes_on = slot && is_unfinished(slot);
-        if (key == 0 || (slot && !again && !goes_on) || (!goes_on && no_memory.memory > 0)) {
+        if (key == 0 || (slot && !again && !goes_on) || (!slot && is_missing(key)) || (!goes_on && no_memory.memory > 0)) {
             continue;
         }
         if (goes_on && must_wait(slot)) {
@@ -479,10 +506,12 @@ static bool load_cover(menu_t *menu, const browser_grid_list_t *list, int first,
         }
         if (goes_on && slot->is_searching) {
             continue_image_search(menu, list, i, slot);
+            note_missing(slot);
             return false;
         }
         if (goes_on) {
             continue_emulated(menu, list, i, slot);
+            note_missing(slot);
             return false;
         }
         if (slot) {
@@ -709,7 +738,7 @@ static component_rect_t get_tile(int place, bool is_selected) {
 
 /** Whether there may still be a cover. */
 static bool is_cover_loading(const slot_t *slot, uint64_t key) {
-    return key != 0 && (!slot || (!slot->failed && (is_unfinished(slot) || (slot->boxart && slot->boxart->loading))));
+    return key != 0 && (!slot ? !is_missing(key) : (!slot->failed && (is_unfinished(slot) || (slot->boxart && slot->boxart->loading))));
 }
 
 /** Like draw_tile(), with the look drawing everything but the cover. */

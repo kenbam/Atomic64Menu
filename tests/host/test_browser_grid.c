@@ -238,6 +238,7 @@ static int run(int seconds) {
 
 static void start(const char *new_path) {
     browser_grid_clear();
+    browser_grid_forget_missing();
     browser_grid_refresh();
     path = new_path;
     is_expanded = true;
@@ -305,6 +306,13 @@ int main(void) {
     picture = PICTURE_NONE;
     folder_reads = 20;
     assert(run(10) >= 20 && looks == 2);
+
+    // Nobody looks again when the tab opens the next time, until files have changed.
+    browser_grid_clear();
+    browser_grid_refresh();
+    assert(run(10) == 1 && looks == 2 && !is_cover_loading(NULL, get_key(&(browser_grid_list_t) { .count = 1, .get_path = get_path }, 0)));
+    browser_grid_forget_missing();
+    assert(run(10) > 1 && looks == 4);
 
     // Without an Expansion Pak, a cover that has no room is not freed while the cartridge still writes it.
     start("a.z64");
