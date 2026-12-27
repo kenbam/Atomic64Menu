@@ -46,6 +46,7 @@
 #include "ui_clock.h"
 #include "usb_comm.h"
 #include "pak_backup.h"
+#include "suspend/suspend.h"
 #include "suspended_game.h"
 #include "virtual_pak.h"
 #include "utils/fs.h"
@@ -191,6 +192,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     time(&menu->current_time);
     virtual_pak_init(menu->storage_prefix);
+    menu->has_left_game = suspend_has_left_game();
     player_start_init(menu);
 
     if (!menu->safe_start) {

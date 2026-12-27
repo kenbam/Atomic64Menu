@@ -120,7 +120,7 @@ bool player_start_needs_question (menu_t *menu) {
         return false;
     }
     if (players_get_state() == PLAYERS_OK) {
-        bool warm = sys_reset_type() == RESET_WARM;
+        bool warm = sys_reset_type() == RESET_WARM || menu->has_left_game;
         // Without a game before it, the reset may have come before the answer.
         bool same = players_count() < 2 || (warm && (menu->after_game || !players_asks()));
         if (same) {

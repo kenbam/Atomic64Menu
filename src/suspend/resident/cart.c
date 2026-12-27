@@ -134,5 +134,9 @@ bool cart_select_menu (void) {
         switch_off(CFG_ID_BOOTLOADER_SWITCH);
         return false;
     }
+    if (cart_set_writable(true)) {
+        cart_write(LEFT_GAME_CART_ADDRESS, LEFT_GAME);
+    }
+    cart_set_writable(false);
     return true;
 }

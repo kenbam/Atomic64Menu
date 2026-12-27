@@ -60,6 +60,9 @@
 #define PANEL_CART_ADDRESS      0x13F00800
 #define STATE_CODE_CART_ADDRESS 0x13F03000
 #define STATE_MORE_CART_ADDRESS 0x13F05000
+/** @brief Has LEFT_GAME when the panel starts the menu. For the menu it looks like the console was turned on. */
+#define LEFT_GAME_CART_ADDRESS  0x13F07000
+#define LEFT_GAME               0x4C454654
 /** @brief Holds SCRATCH_ADDRESS until it is certain that a state can be loaded. */
 #define SCRATCH_CART_ADDRESS    0x13F08000
 /** @brief Holds the lines of the picture that are under the panel. */

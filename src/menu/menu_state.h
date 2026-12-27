@@ -140,6 +140,7 @@ typedef struct {
 
     bool safe_start;                    /**< Z was held at power-on: nothing the player chose is used, as it may be what stops the menu */
     time_t current_time;
+    bool has_left_game;                 /**< The panel in a game started the menu, which is like a reset */
     bool after_game;                    /**< A game ran before this start of the menu */
     uint32_t after_game_seconds;        /**< How long */
     bool bgm_reload_requested;

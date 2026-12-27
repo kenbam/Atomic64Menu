@@ -55,6 +55,14 @@ bool suspend_has_room (size_t rom_size) {
     return rom_size <= (STATE_CART_ADDRESS - ROM_ADDRESS);
 }
 
+bool suspend_has_left_game (void) {
+    if (!flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) || io_read(LEFT_GAME_CART_ADDRESS) != LEFT_GAME) {
+        return false;
+    }
+    io_write(LEFT_GAME_CART_ADDRESS, 0);
+    return true;
+}
+
 void suspend_stage (size_t rom_size, size_t save_size, bool has_place) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
