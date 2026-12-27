@@ -41,6 +41,7 @@
 #define COVER_SLOTS_4MB (ROWS_VISIBLE * COLUMNS)
 #define COVER_BYTES     (COVER_PACK_WIDTH * COVER_PACK_HEIGHT * 2 + 1024)
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs
+#define LISTS_OTHER_BYTES (64 * 1024)   // For the names and pictures on the shelves
 #define IMAGE_RETRY_MS  (3000)
 #define PAGES_MAX       (8)
 
@@ -694,6 +695,16 @@ static void prepare_page (menu_t *menu) {
     path_free(path);
 }
 
+/** Room for the lists of open_page and of the shelves. What the other tabs keep comes back by itself. */
+static void make_room_for_lists (void) {
+    size_t bytes = library_index_count() * (sizeof(*played) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
+    bool is_first = !look_has_made_room();
+    while (!memory_is_free(bytes) && look_make_room());
+    if (is_first) {
+        look_made_room();
+    }
+}
+
 static void open_page (menu_t *menu) {
     for (int i = 0; i < COVER_SLOTS; i++) {
         slots[i].game = -1;
@@ -704,6 +715,7 @@ static void open_page (menu_t *menu) {
     if (library_index_count() == 0) {
         return;
     }
+    make_room_for_lists();
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
     if (!played) {
         menu_show_error(menu, ERROR_TEXT_MEMORY);
