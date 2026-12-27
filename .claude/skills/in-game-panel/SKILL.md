@@ -50,7 +50,7 @@ See what is left with `mips64-elf-size -A build/resident/resident.elf`.
    No byte of the memory and no register may be different. `card dead` while the menu writes, then `card ok`, has to end with
    the state on the card. Run it with `--format exfat` and `--format fat16` too: other clusters are free there, and the names in a
    folder follow other rules.
-9. `tools/emulator/place_page_test.py MENU_ROM OUT_DIR ROM_A ROM_B` presses A before the page of a game knows if it is suspended.
+9. `tools/emulator/place_page_test.py MENU_ROM OUT_DIR ROM_A ROM_B` presses A from the first frame of the page of a game on.
 
 A save that fails while the card stays in can't be noticed. `writeback_disable()` in the SC64 firmware then makes the command
 `w` answer 0, the same as "written". The firmware would have to report that writing was turned off, for example with the second
