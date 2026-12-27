@@ -6,7 +6,7 @@ Only with the SummerCart64. For another one, look at the [original project](http
 
 ### Do I need an Expansion Pak?
 No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the
-screensavers need it as well, and a background picture often doesn't fit in memory.
+screensavers need it as well, and a background picture often doesn't fit in memory. The covers in grids and in Discover are less sharp.
 
 ### A ROM hack doesn't start or doesn't save
 Many hacks need an Expansion Pak, and some only work in emulators. Old ones may need another CIC or save type, see [options of a ROM](./12_rom_configuration.md).
@@ -34,6 +34,11 @@ Delete `menu/config.ini`. The menu makes a new one with the settings it had at f
 Hold `Z` while you turn the N64 on, until the menu is there. This safe start has the Classic look and the top folder, without your background picture, music
 and font. Discover and many playlists stay empty, because the list of your games is not read. Your settings stay as they are. Choose another look, another song or no background picture in the settings, then turn the N64 off and on.
 If it still stops, press `R` in the settings to reset them. Holding `Z` while you press reset does the same, unless reset restarts the game.
+
+### The menu says that a folder is damaged
+That can happen when power is lost, or the card is pulled out, while something is written to it. The menu shows the files it can still find in this folder.
+Put the card in a PC and let it check for errors. In Windows, right-click the card in Explorer, then **Properties**, **Tools**, **Check**. On macOS, use **First Aid** in Disk Utility.
+Copy the files that matter to you to the PC first.
 
 ### The menu says that my font can't be used
 `menu/custom.font64` replaces the font of the menu. It has to come from the `mkfont` of the libdragon that this menu is built with. If the file is damaged or from another version, the menu uses its own font. That also happens with a font made with `--compress 2` or `3`, so use `0` or `1`. Copy the font again, or delete it.

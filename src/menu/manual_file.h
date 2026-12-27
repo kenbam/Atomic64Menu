@@ -42,8 +42,9 @@ typedef struct {
 #define MANUAL_BLOCK_COLORS     (4 * 16)
 #define MANUAL_PALETTE_BYTES(width) (((width) + MANUAL_BLOCK - 1) / MANUAL_BLOCK * MANUAL_BLOCK_COLORS * (int)sizeof(uint16_t))
 
-/** Of one strip, what the smallest band of the cache holds. */
-#define MANUAL_STRIP_BYTES_MAX  (20 * 1024)
+/** Of one strip, what the smallest band of the cache holds. make_manuals.py makes nothing wider than a TV shows. */
+#define MANUAL_WIDTH_MAX        (576)
+#define MANUAL_STRIP_BYTES_MAX  (MANUAL_PALETTE_BYTES(MANUAL_WIDTH_MAX) + (MANUAL_WIDTH_MAX / 2 * MANUAL_BLOCK))
 
 /** @brief Open a file, or the folder of an older manual. Close the last one before. Returns false if it can't be read or is damaged. */
 bool manual_file_open (const char *path);

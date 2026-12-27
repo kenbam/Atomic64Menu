@@ -1,0 +1,28 @@
+# Scrolls through the first folder below menu as a grid, up and down, and rests now and then.
+wait 700
+press D 3 30
+press A 6 180
+press Z 3 300
+shot grid0
+press D 21 10
+press L 3 10
+wait 260
+shot grid1
+press D 36 10
+press R 3 10
+wait 260
+shot grid2
+press D 67 10
+wait 260
+shot grid3
+press U 64 10
+press R 3 10
+wait 260
+shot grid4
+press D 30 10
+wait 260
+shot grid5
+press U 4 10
+wait 260
+shot grid6
+quit

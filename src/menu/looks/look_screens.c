@@ -5,6 +5,7 @@
  */
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../canvas.h"
@@ -510,13 +511,30 @@ static void read_row (list_row_t *row, int index, list_get_row_t get_row, void *
     get_row(arg, index, row);
 }
 
+// Only while a look is open
+static struct {
+    list_row_t rows[LIST_WINDOW_ROWS], before[LIST_WINDOW_ROWS];
+    look_row_t drawn[LIST_WINDOW_ROWS];
+    int kept[LIST_WINDOW_ROWS];     // The index plus one
+} *lists;
+
+bool look_lists_open (void) {
+    lists = lists ? lists : calloc(1, sizeof(*lists));
+    return lists != NULL;
+}
+
+void look_lists_close (void) {
+    free(lists);
+    lists = NULL;
+}
+
 /**
  * The rows of the list, each at its index modulo LIST_WINDOW_ROWS. While the list moves, most of them are kept for a few frames.
  * After a jump, a whole page is too much for one frame: some rows show what was in their place before, until it is their turn.
  */
 static const list_row_t *get_rows (int first, int last, int count, int selected, list_get_row_t get_row, void *arg) {
-    static list_row_t rows[LIST_WINDOW_ROWS];
-    static int kept[LIST_WINDOW_ROWS];      // The index plus one
+    list_row_t *rows = lists->rows;
+    int *kept = lists->kept;
     static bool waits[LIST_WINDOW_ROWS];    // It shows an old row
     static struct { list_get_row_t get_row; void *arg; int count, first, last, selected; } of;
     static uint32_t frame = 0;
@@ -533,8 +551,8 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
         missing += kept[i % LIST_WINDOW_ROWS] != i + 1;
     }
     if (is_same && missing > ROWS_NEW) {
-        static list_row_t before[LIST_WINDOW_ROWS];
-        memcpy(before, rows, sizeof(before));
+        list_row_t *before = lists->before;
+        memcpy(before, rows, sizeof(lists->before));
         for (int i = first; i <= last; i++) {
             int old = of.first + i - first, at = i % LIST_WINDOW_ROWS;
             // The selected row looked different
@@ -676,7 +694,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (!look->row && look->selection && !look->bar_over_text) {
         look->selection(bar_area, bar.speed);
     }
-    static look_row_t drawn[LIST_WINDOW_ROWS];      // Static, or the compiler fills it in each frame.
+    look_row_t *drawn = lists->drawn;
     static const list_row_t *texts[LIST_WINDOW_ROWS];
     int drawn_count = 0;
     row_frame++;
@@ -770,9 +788,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         if (look->name_only_in_row) {
             draw_about(&about_box, NULL, "", facts, library_index_text(info->genres), "", "", hook);
         } else {
-            // A row with a bar shows its value, so here it can make room for the hook.
-            bool is_in_row = now->bar > 0;
-            draw_about(&about_box, &look->title, library_index_text(info->title), facts, is_in_row ? text.detail : "", is_in_row ? "" : text.detail, "", hook);
+            draw_about(&about_box, &look->title, library_index_text(info->title), facts, "", text.detail, "", hook);
         }
     } else if (has_about) {
         const char *inside = !is_menu ? describe_folder() : look->menu_folder ? look->menu_folder : "Files of this menu";

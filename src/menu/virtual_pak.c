@@ -142,13 +142,27 @@ void virtual_pak_use_folder (const char *path) {
     snprintf(root_path, sizeof(root_path), "%s", path);
 }
 
+/** Whether a virtual pak, or a pak that can't be read, is in one of the controllers. */
+static bool virtual_pak_may_be_in (void) {
+    pak_io_wait_for_pak();
+    for (int port = 0; port < PORT_COUNT; port++) {
+        uint8_t page[PAK_PAGE_SIZE];
+        if (pak_io_is_present(port)
+            && (pak_io_read(port, 0, 1, page, NULL, NULL) != PAK_OK || memcmp(page, MARKER_TEXT, sizeof(MARKER_TEXT)) == 0)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool virtual_pak_is_pending (virtual_pak_entry_t *entry) {
     session_t session;
     session_load(&session);
     if (entry) {
         *entry = session.entry;
     }
-    return session.active || session.unreadable;
+    // In a damaged folder, a missing file can't be told from one that can't be read. That must not block all games.
+    return session.active || (session.unreadable && virtual_pak_may_be_in());
 }
 
 bool virtual_pak_owns_label (const uint8_t *label) {
@@ -252,9 +266,13 @@ static pak_err_t save_virtual_pak (const session_t *session, uint8_t *data, int 
 
 static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *backup, int banks, time_t now, pak_progress_t progress) {
     uint8_t *data = malloc(banks * PAK_BANK_SIZE);
-    if (!data) {
+    const uint8_t **pages = malloc(banks * PAK_BANK_PAGES * sizeof(*pages));
+    if (!data || !pages) {
+        free(data);
+        free(pages);
         return PAK_ERR_MEMORY;
     }
+    pak_io_set_pages(pages, backup, banks * PAK_BANK_PAGES);
     pak_err_t err = pak_io_read(port, 0, banks * PAK_BANK_PAGES, data, progress, "Reading the Controller Pak");
     if (err == PAK_OK && owner == PAK_IS_RESTORED &&
         memcmp(data + PAK_LABEL_SIZE, backup + PAK_LABEL_SIZE, (banks * PAK_BANK_SIZE) - PAK_LABEL_SIZE) != 0) {
@@ -274,9 +292,10 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
         }
     }
     if (err == PAK_OK) {
-        err = pak_io_write(port, backup, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
+        err = pak_io_write(port, pages, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
     }
     free(data);
+    free(pages);
     if (err == PAK_OK) {
         err = session_end();
     }
@@ -483,6 +502,7 @@ static pak_err_t load_virtual_pak (const session_t *session, uint8_t **data, int
     }
     uint8_t serial[24];
     pak_new_serial(serial);
+    memset(*data, 0, PAK_BANK_SIZE);
     pak_image_format(*data, 1, serial);
     pak_err_t err = directory_create(directory) ? PAK_ERR_FILE_WRITE : pak_file_save(session->pak_path, *data, PAK_BANK_SIZE);
     if (err != PAK_OK) {
@@ -508,7 +528,7 @@ static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int
         return err;
     }
 
-    uint8_t *wanted = malloc(banks * PAK_BANK_SIZE);
+    const uint8_t **wanted = malloc(banks * PAK_BANK_PAGES * sizeof(*wanted));
     err = wanted ? pak_file_save(session->backup_path, own, banks * PAK_BANK_SIZE) : PAK_ERR_MEMORY;
     if (err == PAK_OK) {
         hash_to_text(own, banks, session->backup_hash, sizeof(session->backup_hash));
@@ -523,9 +543,12 @@ static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int
         err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
     }
     if (err == PAK_OK) {
-        memcpy(wanted, own, banks * PAK_BANK_SIZE);
-        memcpy(wanted, virtual_pak, virtual_banks * PAK_BANK_SIZE);
-        memcpy(wanted, session->marker, PAK_LABEL_SIZE);
+        uint8_t first_page[PAK_PAGE_SIZE];
+        memcpy(first_page, virtual_pak, sizeof(first_page));
+        memcpy(first_page, session->marker, PAK_LABEL_SIZE);
+        pak_io_set_pages(wanted, own, banks * PAK_BANK_PAGES);
+        pak_io_set_pages(wanted, virtual_pak, virtual_banks * PAK_BANK_PAGES);
+        wanted[0] = first_page;
         err = pak_io_write(PORT, wanted, own, banks, PAK_LABEL_FIRST, progress, "Loading the virtual pak");
         if (err == PAK_OK) {
             session->phase = PHASE_IN_GAME;
@@ -559,7 +582,12 @@ pak_err_t virtual_pak_prepare_launch (menu_t *menu, pak_progress_t progress) {
     if (err != PAK_OK || !menu->load.rom_info.features.controller_pak || !menu->load.rom_info.settings.virtual_pak_enabled) {
         return err;
     }
-    if (virtual_pak_is_pending(NULL)) {
+    session_t last;
+    session_load(&last);
+    if (last.unreadable) {
+        return PAK_ERR_FILE_READ;       // The backup on the card may still belong to another pak
+    }
+    if (last.active) {
         return PAK_ERR_WAITING;
     }
 
@@ -630,16 +658,17 @@ static bool entry_list_add (entry_list_t *list, const virtual_pak_entry_t *entry
 
 static bool find_games (entry_list_t *games) {
     bool ok = true;
-    dir_t info;
-    // Read to the end, or the directory stays open.
-    for (int result = dir_findfirst(root_path, &info); result == 0; result = dir_findnext(root_path, &info)) {
-        if (ok && info.d_type == DT_DIR && strlen(info.d_name) < ROM_STABLE_ID_LENGTH) {
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, root_path);
+    for (; ok && result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (directory.is_directory && strlen(directory.name) < ROM_STABLE_ID_LENGTH) {
             virtual_pak_entry_t game = {0};
-            memcpy(game.game_id, info.d_name, strlen(info.d_name) + 1);
+            strcpy(game.game_id, directory.name);
             ok = entry_list_add(games, &game);
         }
     }
-    return ok;
+    directory_close(&directory);
+    return ok && (result != DIRECTORY_ERROR || directory.is_damaged);    // The menu tells about a damaged folder
 }
 
 /** Add the virtual paks of a game. */

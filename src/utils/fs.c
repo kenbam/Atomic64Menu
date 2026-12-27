@@ -16,6 +16,7 @@
 #include "../menu/path.h"
 #include "../flashcart/sector_cache.h"
 #include "../menu/sound.h"
+#include "hash.h"
 #include "utils.h"
 
 #define FILE_MODIFIED   (0x40)  // FA_MODIFIED, which FatFs keeps to itself
@@ -88,6 +89,32 @@ file_state_t file_get_state(const char *path, int64_t *size) {
     return (info.fattrib & AM_DIR) ? FILE_ERROR : FILE_FOUND;
 }
 
+bool file_get_details(const char *path, struct stat *details) {
+    return stat(path, details) == 0;
+}
+
+file_state_t file_load(const char *path, size_t max_size, char **text, size_t *size) {
+    FIL file;
+    UINT done;
+    *text = NULL;
+    *size = 0;
+    FRESULT result = f_open(&file, strip_fs_prefix((char *)path), FA_READ);
+    if (result != FR_OK) {
+        return (result == FR_NO_FILE || result == FR_NO_PATH) ? FILE_MISSING : FILE_ERROR;
+    }
+    *size = f_size(&file) > max_size ? max_size + 1 : f_size(&file);
+    if (*size <= max_size && (*text = malloc(*size + 1))) {
+        if (f_read(&file, *text, *size, &done) == FR_OK && done == *size) {
+            (*text)[*size] = '\0';
+        } else {
+            free(*text);
+            *text = NULL;
+        }
+    }
+    f_close(&file);
+    return FILE_FOUND;
+}
+
 bool file_is_missing(const char *path) {
     return file_get_state(path, NULL) == FILE_MISSING;
 }
@@ -144,9 +171,11 @@ bool directory_exists(char *path) {
         struct stat st;
         return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
     }
-    // stat() stops the console when it finds an error in the file system. f_stat() doesn't know the root.
-    DIR dir;
-    return f_opendir(&dir, strip_fs_prefix(path)) == FR_OK && f_closedir(&dir) == FR_OK;
+    // f_stat() doesn't know the root.
+    directory_t directory;
+    bool exists = directory_open(&directory, path) == DIRECTORY_MORE;
+    directory_close(&directory);
+    return exists;
 }
 
 /**
@@ -226,18 +255,146 @@ bool file_delete(const char *path) {
     return f_unlink(strip_fs_prefix((char *)path)) == FR_OK;
 }
 
-directory_result_t directory_read(const char *path, directory_entry_t *entry, void *arg) {
+typedef struct {
     DIR dir;
     FILINFO info;
-    FRESULT result = f_opendir(&dir, strip_fs_prefix((char *)path));
-    if (result != FR_OK) {
-        return (result == FR_NO_FILE || result == FR_NO_PATH) ? DIRECTORY_MISSING : DIRECTORY_ERROR;
+    char path[];
+} listing_t;
+
+static directory_result_t get_directory_error(directory_t *directory, FRESULT result) {
+    directory->is_damaged = result == FR_INT_ERR;
+    directory->has_bad_name = result == FR_INVALID_NAME;
+    return DIRECTORY_ERROR;
+}
+
+directory_result_t directory_open(directory_t *directory, const char *path) {
+    *directory = (directory_t) {0};
+    path = strip_fs_prefix((char *)path);
+    size_t length = strlen(path);
+    listing_t *listing = malloc(sizeof(listing_t) + length + 1);
+    if (!listing) {
+        return DIRECTORY_ERROR;
     }
-    while ((result = f_readdir(&dir, &info)) == FR_OK && info.fname[0]) {
-        entry(arg, info.fname, info.fsize, (info.fattrib & AM_DIR) != 0);
+    memcpy(listing->path, path, length + 1);
+    FRESULT result = f_opendir(&listing->dir, path);
+    if (result == FR_OK) {
+        directory->state = listing;
+        return DIRECTORY_MORE;
     }
-    f_closedir(&dir);
-    return result == FR_OK ? DIRECTORY_COMPLETE : DIRECTORY_ERROR;
+    free(listing);
+    if (result == FR_NO_FILE || result == FR_NO_PATH) {
+        return DIRECTORY_MISSING;
+    }
+    if (result == FR_INT_ERR) {
+        directory_add_damaged(path, length);
+    }
+    return get_directory_error(directory, result);
+}
+
+directory_result_t directory_next(directory_t *directory) {
+    listing_t *listing = directory->state;
+    if (!listing) {
+        return DIRECTORY_COMPLETE;
+    }
+    FRESULT result = f_readdir(&listing->dir, &listing->info);
+    if (result == FR_OK && listing->info.fname[0]) {
+        directory->name = listing->info.fname;
+        directory->is_directory = listing->info.fattrib & AM_DIR;
+        directory->is_hidden = listing->info.fattrib & (AM_HID | AM_SYS);
+        directory->size = directory->is_directory ? 0 : listing->info.fsize;
+        return DIRECTORY_MORE;
+    }
+    if (result == FR_INT_ERR) {
+        directory_add_damaged(listing->path, strlen(listing->path));
+    }
+    directory_close(directory);
+    return result == FR_OK ? DIRECTORY_COMPLETE : get_directory_error(directory, result);
+}
+
+directory_result_t directory_first(directory_t *directory, const char *path) {
+    directory_result_t result = directory_open(directory, path);
+    return result == DIRECTORY_MORE ? directory_next(directory) : result;
+}
+
+void directory_close(directory_t *directory) {
+    listing_t *listing = directory->state;
+    if (listing) {
+        f_closedir(&listing->dir);
+        free(listing);
+    }
+    directory->state = NULL;
+    directory->name = NULL;
+}
+
+directory_result_t directory_read(const char *path, directory_entry_t *entry, void *arg) {
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path);
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        entry(arg, directory.name, directory.size, directory.is_directory);
+    }
+    return result;
+}
+
+static bool can_be_found(const char *path) {
+    DIR dir;
+    FRESULT result = f_opendir(&dir, path);
+    if (result == FR_OK) {
+        f_closedir(&dir);
+    }
+    return result != FR_INT_ERR;
+}
+
+static char damaged[256];           // Empty when there is nothing to tell
+
+void directory_add_damaged(const char *path, size_t length) {
+    static uint64_t known[16];
+    static int known_count = 0;
+
+    char name[sizeof(damaged)];
+    if (length >= 2 && path[1] == ':') {
+        path += 2;      // FatFs also gets paths as "0:menu", without a slash
+        length -= 2;
+    }
+    bool has_slash = length > 0 && path[0] == '/';
+    if (damaged[0] || length + !has_slash >= sizeof(name)) {
+        return;     // The next time that something looks into it
+    }
+    name[0] = '/';
+    memcpy(name + !has_slash, path, length);
+    length += !has_slash;
+    name[length] = '\0';
+    while (length > 1 && (name[length - 1] == '/' || !can_be_found(name))) {
+        while (length > 1 && name[length - 1] != '/') {
+            length--;
+        }
+        length -= length > 1;
+        name[length] = '\0';
+    }
+    uint64_t key = fnv1a64_str(name);
+    for (int i = 0; i < known_count; i++) {
+        if (known[i] == key) {
+            return;
+        }
+    }
+    if (known_count == sizeof(known) / sizeof(known[0])) {
+        return;
+    }
+    known[known_count++] = key;
+    strcpy(damaged, name);
+}
+
+bool directory_has_damaged(void) {
+    return damaged[0] != '\0';
+}
+
+const char *directory_take_damaged(void) {
+    static char taken[sizeof(damaged)];
+    if (!damaged[0]) {
+        return NULL;
+    }
+    strcpy(taken, damaged);
+    damaged[0] = '\0';
+    return taken;
 }
 
 bool file_drop_second_name(const char *name, const char *keep) {
@@ -312,10 +469,4 @@ bool resolve_existing_rom_path(const char *storage_prefix, const char *current_p
         path_free(prefixed);
     }
     return false;
-}
-
-// libdragon has no function for this. It does the same at the end of a directory.
-void directory_close (void *cookie) {
-    f_closedir(cookie);
-    free(cookie);
 }

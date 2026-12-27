@@ -413,6 +413,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
         if (!cover_pack_is_waiting()) {
             no_memory.memory = memory_left();
             no_memory.selected = get_key(list, list->selected);
+#ifdef FEATURE_PERF_TRACE
+            debugf("NO MEMORY for the cover of %s\n", path);
+#endif
         }
         return;     // Try again later
     }
@@ -420,6 +423,9 @@ static void load_slot(menu_t *menu, const browser_grid_list_t *list, int index, 
     *slot = (slot_t) { .key = key, .last_used_frame = frame };
     if (cover) {
         slot->cover = cover;
+#ifdef FEATURE_PERF_TRACE
+        debugf("GRID cover of %s\n", path);
+#endif
     } else if (game_type_is_emulated(path)) {
         slot->places = !list->has_picture || list->has_picture(list->arg, index) ? BOXART_PLACES : BOXART_IN_METADATA;
     } else if (!game_type_is_disk(path)) {
@@ -563,7 +569,9 @@ void browser_grid_draw_tile(surface_t *cover, component_boxart_t *boxart, const 
     int y1 = y0 + height;
     if (cover) {
         cover_pack_wait(cover);
-        canvas_image(cover, x0 + (width - cover->width) / 2, y0 + (height - cover->height) / 2, NULL);
+        int scale = is_memory_expanded() ? 1 : 2;       // See cover_pack_load_small()
+        int w = cover->width * scale, h = cover->height * scale;
+        ui_components_image_draw_scaled(cover, (component_rect_t) { x0 + (width - w) / 2, y0 + (height - h) / 2, w, h });
     } else if (boxart && boxart->image) {
         surface_t *img = boxart->image;
         float sx = (float)width / (float)img->width;

@@ -4,6 +4,7 @@
 #include "libdragon.h"
 #include "menu/pak_backup.h"
 #include "menu/virtual_pak.h"
+#include "put_note.h"
 #include "sim_pak.h"
 #include "utils/fs.h"
 
@@ -54,7 +55,7 @@ static void play (int port) {
     for (size_t i = PAK_NOTE_HEADER_SIZE; i < sizeof(note); i++) {
         note[i] = rand();
     }
-    CHECK(pak_image_add_note(sim[port].data, note, sizeof(note)));
+    CHECK(put_note(sim[port].data, note, sizeof(note)));
     memcpy(played, sim[port].data, sizeof(played));
 }
 
@@ -226,13 +227,13 @@ static void test_give_up (void) {
 
 static int count_own_backups (void) {
     int kept = 0;
-    dir_t info;
-    for (int result = dir_findfirst("./menu/pak_backups", &info); result == 0; result = dir_findnext("./menu/pak_backups", &info)) {
+    directory_t info;
+    for (directory_result_t result = directory_first(&info, "./menu/pak_backups"); result == DIRECTORY_MORE; result = directory_next(&info)) {
         char path[600];
         uint8_t *data;
         int banks;
-        snprintf(path, sizeof(path), "./menu/pak_backups/%s", info.d_name);
-        if (strstr(info.d_name, "own saves") && pak_file_load(path, &data, &banks) == PAK_OK) {
+        snprintf(path, sizeof(path), "./menu/pak_backups/%s", info.name);
+        if (strstr(info.name, "own saves") && pak_file_load(path, &data, &banks) == PAK_OK) {
             kept += memcmp(data, own, BANK) == 0;
             free(data);
         }
@@ -243,10 +244,24 @@ static int count_own_backups (void) {
 static void test_lost_session (void) {
     // The file can't be read: nothing starts, and nothing gets lost.
     start_over(1);
+    static uint8_t saves[BANK];
+    memcpy(saves, own, BANK);
     CHECK(launch() == PAK_OK);
     play(0);
     CHECK(rename(SESSION, "./session") == 0 && directory_create(SESSION) == false);
     CHECK(virtual_pak_is_pending(NULL) && finish() == PAK_ERR_FILE_READ && launch() == PAK_ERR_FILE_READ);
+    // Without that pak, games start, but none with a virtual pak.
+    static sim_pak_t virtual;
+    virtual = sim[0];
+    menu.load.rom_info.settings.virtual_pak_enabled = false;
+    sim_reset();
+    CHECK(!virtual_pak_is_pending(NULL) && launch() == PAK_OK);
+    insert_own_pak(0, 1);
+    CHECK(!virtual_pak_is_pending(NULL) && launch() == PAK_OK && is_own(0));
+    menu.load.rom_info.settings.virtual_pak_enabled = true;
+    CHECK(launch() == PAK_ERR_FILE_READ && is_own(0));
+    sim[0] = virtual;
+    memcpy(own, saves, BANK);
     CHECK(rmdir(SESSION) == 0 && rename("./session", SESSION) == 0);
     CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1));
 
@@ -342,7 +357,7 @@ static void test_list (void) {
     directory_create("./menu/virtual_paks/NZZE-00-0000000000000001");
     static uint8_t pak[BANK], note[PAK_NOTE_HEADER_SIZE + PAK_PAGE_SIZE], serial[24];
     pak_image_format(pak, 1, serial);
-    CHECK(pak_note_header_parse("NZZE.01-ZIGZAG", note) && pak_image_add_note(pak, note, sizeof(note)));
+    CHECK(pak_note_header_parse("NZZE.01-ZIGZAG", note) && put_note(pak, note, sizeof(note)));
     CHECK(pak_file_save("./menu/virtual_paks/NZZE-00-0000000000000001/slot01.pak", pak, BANK) == PAK_OK);
     CHECK(virtual_pak_list(&entries, find_title, NULL) == 3);
     CHECK(strcmp(entries[1].title, "Known game") == 0 && strcmp(entries[2].title, "ZIGZAG") == 0);

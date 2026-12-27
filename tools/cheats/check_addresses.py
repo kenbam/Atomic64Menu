@@ -45,7 +45,7 @@ def new_instructions(cheat, memory):
     halves = {address & MASK: value for address, value, size in cheat.writes() if size == 2}
     for address, _, size in cheat.writes():
         word = address & MASK & ~3
-        if size == 1 or address & 1 or word not in halves:
+        if size == 1 or address & 1 or word not in halves or word + 4 > len(memory):
             return False
         low = halves.get(word + 2, struct.unpack_from('>H', memory, word + 2)[0])
         if not is_instruction(halves[word] << 16 | low):

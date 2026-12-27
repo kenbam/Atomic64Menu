@@ -136,6 +136,12 @@ file_state_t safe_file_check_in_place (const char *path, int64_t *size, int64_t 
 }
 
 bool safe_file_recover (const char *path) {
+    char *tmp_path = get_tmp_path(path);
+    bool has_leftover = !tmp_path || !file_is_missing(tmp_path);
+    free(tmp_path);
+    if (!has_leftover) {
+        return false;       // Nearly always, and the search for the file itself takes as long
+    }
     int64_t size;
     bool recovered, leftover;
     recover(path, &size, &recovered, &leftover);

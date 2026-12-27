@@ -9,23 +9,25 @@
 
 static unsigned long long fake_time;
 static bool open_fails, read_fails;
+static FRESULT error = FR_DISK_ERR;
 
 static FRESULT test_opendir (DIR *dir, const char *path) {
-    return open_fails ? FR_DISK_ERR : f_opendir(dir, path);
+    return open_fails ? error : f_opendir(dir, path);
 }
 
 static FRESULT test_readdir (DIR *dir, FILINFO *info) {
-    return read_fails ? FR_DISK_ERR : f_readdir(dir, info);
+    return read_fails ? error : f_readdir(dir, info);
 }
 
 #define get_ticks_us()  (fake_time += 100)
 #define f_opendir       test_opendir
 #define f_readdir       test_readdir
 
-char *strip_fs_prefix (char *path) {
-    char *found = strstr(path, ":/");
-    return found ? found + 1 : path;
-}
+#include "menu/path.c"
+#include "utils/fs.c"
+
+void sound_poll_if_low (void) {}
+bool sector_cache_make_directory (const char *path) { return false; }
 
 static int allocations = 0;
 #define malloc(size)        (allocations++, malloc(size))
@@ -70,14 +72,14 @@ int main (void) {
     read_fails = true;
     fake_time += RETRY_US;
     check_all();
-    assert(!game_check_is_missing(gone) && !is_open);
+    assert(!game_check_is_missing(gone) && !directory.state);
     read_fails = false;
     check_all();        // Not again at once
     assert(!game_check_is_missing(gone));
     fake_time += RETRY_US;
 
     // In the middle of the folder, another game of it comes.
-    assert(!game_check_poll() && is_open);
+    assert(!game_check_poll() && directory.state);
     int mario = game_check_add("/USA/Mario.nes");
     int top = game_check_add("sd:/top.z64"), top_gone = game_check_add("sd:/other.z64");
     int no_folder = game_check_add("sd:/EU/Kart.z64"), is_folder = game_check_add("sd:/USA/Folder.z64");
@@ -94,6 +96,18 @@ int main (void) {
     assert(!game_check_is_missing(gone) && !game_check_is_missing(kart));
     check_all();
     assert(!game_check_is_missing(gone) && game_check_is_missing(kart));
+
+    // Behind damage nothing is known, and reading it again doesn't help.
+    error = FR_INT_ERR;
+    read_fails = true;
+    game_check_forget();
+    check_all();
+    assert(!game_check_is_missing(kart) && game_check_is_missing(no_folder) && next_game == count);
+    assert(strcmp(directory_take_damaged(), "/USA") == 0);
+    read_fails = false;
+    game_check_forget();
+    check_all();
+    assert(game_check_is_missing(kart) && !directory_take_damaged());
 
     // They stay between the covers that load at the same time, and keep the memory in small pieces.
     allocations = 0;

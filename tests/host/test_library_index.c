@@ -17,6 +17,7 @@ static unsigned long long fake_time;
 #include "game_name.c"
 #include "library_index.c"
 #include "library_check.c"
+#include "utils/fs.c"
 #include "discover_shelves.c"
 
 #define FILE_NAME   "menu/library.idx"
@@ -487,6 +488,9 @@ static void test_month (void) {
     assert(discover_month(december + (10 * DAY), NULL, 0).count == 0);
     assert(discover_month(1000, NULL, 0).count == 0);    // The clock is not set
 }
+
+void sound_poll_if_low (void) {}
+bool sector_cache_make_directory (const char *path) { return false; }
 
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";

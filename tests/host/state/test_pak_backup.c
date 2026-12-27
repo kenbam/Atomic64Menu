@@ -5,6 +5,7 @@
 #include "menu/pak_backup.h"
 #include "menu/rom_info.h"
 #include "menu/virtual_pak.h"
+#include "put_note.h"
 #include "sim_pak.h"
 #include "utils/fs.h"
 
@@ -23,7 +24,7 @@ static void add_save (int port, char letter, int pages) {
     memset(note, letter, sizeof(note));
     CHECK(pak_note_header_parse("NFZE.01-MARIO KART 64", note));
     note[16] = 0x1A + (letter - 'A');
-    CHECK(pak_image_add_note(sim[port].data, note, PAK_NOTE_HEADER_SIZE + (pages * PAK_PAGE_SIZE)));
+    CHECK(put_note(sim[port].data, note, PAK_NOTE_HEADER_SIZE + (pages * PAK_PAGE_SIZE)));
 }
 
 static void insert_with_saves (int port, int banks, int saves) {
@@ -55,9 +56,9 @@ static bool pak_is_unchanged (void) {
 
 static int count_backups (void) {
     int count = 0;
-    dir_t dir;
-    for (int r = dir_findfirst("./menu/pak_backups", &dir); r == 0; r = dir_findnext("./menu/pak_backups", &dir)) {
-        count += strstr(dir.d_name, ".pak") != NULL;
+    directory_t dir;
+    for (directory_result_t r = directory_first(&dir, "./menu/pak_backups"); r == DIRECTORY_MORE; r = directory_next(&dir)) {
+        count += strstr(dir.name, ".pak") != NULL;
     }
     return count;
 }
@@ -83,7 +84,7 @@ static void test_backup (void) {
     insert_with_saves(0, 1, 0);
     uint8_t note[PAK_NOTE_HEADER_SIZE + PAK_PAGE_SIZE] = {0};
     CHECK(pak_note_header_parse("NFZE.01-A:B?/C*\".D", note));
-    CHECK(pak_image_add_note(sim[0].data, note, sizeof(note)));
+    CHECK(put_note(sim[0].data, note, sizeof(note)));
     memcpy(header, sim[0].data, sizeof(header));
     CHECK(pak_backup_note(0, header, 0, NOW, path, NULL) == PAK_OK);
     CHECK(strcmp(path, "./menu/pak_backups/notes/Save 2026-06-28 14.03 ABC.D.paknote") == 0);
@@ -161,6 +162,8 @@ static void test_changes (void) {
     pak_change_t change = { .type = PAK_CHANGE_DELETE_NOTE, .index = 1, .header = header, .reason = "before delete" };
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, BANK));
     CHECK(pak_image_list(sim[0].data, &contents) && contents.count == 2);
+    size_t data_start = PAK_HEADER_PAGES(1) * PAK_PAGE_SIZE;
+    CHECK(memcmp(sim[0].data + data_start, before + data_start, BANK - data_start) == 0);
 
     // The screen shows another pak than the one that is in now.
     static uint8_t old_header[sizeof(header)];
@@ -187,6 +190,9 @@ static void test_changes (void) {
     memcpy(header, sim[0].data, sizeof(header));
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, 4 * BANK));
     CHECK(pak_image_list(sim[0].data, &contents) && contents.banks == 4 && contents.count == 0);
+    for (int i = PAK_HEADER_PAGES(4) * PAK_PAGE_SIZE; i < 4 * BANK; i++) {
+        CHECK(sim[0].data[i] == 0);
+    }
 
     // A backup of 4 banks doesn't fit on a small pak.
     static uint8_t data[4 * BANK];
@@ -201,7 +207,7 @@ static void test_changes (void) {
     insert_with_saves(0, 4, 3);
     change.banks = 1;
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, 4 * BANK));
-    CHECK(memcmp(sim[0].data, data, BANK) == 0);
+    CHECK(memcmp(sim[0].data, data, BANK) == 0 && memcmp(sim[0].data + BANK, before + BANK, 3 * BANK) == 0);
 
     // The pak is pulled out at any time: the backup is complete or the pak is unchanged.
     for (int at = 0; at < 3200; at += 97) {
@@ -226,6 +232,33 @@ static void test_changes (void) {
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_ERR_NO_ROOM && pak_is_unchanged());
 }
 
+/** Saves of an older version can end within a page. The others on the pak stay as they are. */
+static void test_add_save (void) {
+    for (int banks = 1; banks <= 4; banks += 3) {
+        sim_reset();
+        insert_with_saves(0, banks, 3);
+        static uint8_t note[PAK_NOTE_HEADER_SIZE + (30 * PAK_PAGE_SIZE) + 100];
+        for (size_t i = 0; i < sizeof(note); i++) {
+            note[i] = rand();
+        }
+        CHECK(pak_note_header_parse("NFZE.01-NEW", note));
+        pak_change_t change = { .type = PAK_CHANGE_ADD_NOTE, .data = note, .size = sizeof(note), .reason = "before change" };
+        CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, banks * BANK));
+        CHECK(pak_image_list(sim[0].data, &contents) && contents.count == 4 && contents.notes[3].pages == 31);
+        for (int i = 0; i < 4; i++) {
+            size_t size, old_size;
+            uint8_t *is = pak_image_extract_note(sim[0].data, i, &size);
+            uint8_t *was = i < 3 ? pak_image_extract_note(before, i, &old_size) : NULL;
+            CHECK(is && (was ? size == old_size && memcmp(is, was, size) == 0 : memcmp(is, note, sizeof(note)) == 0));
+            for (size_t n = sizeof(note); i == 3 && n < size; n++) {
+                CHECK(is[n] == 0);
+            }
+            free(is);
+            free(was);
+        }
+    }
+}
+
 /** Backups of an earlier version stay where they are, so there are two folders for each kind. */
 static void test_folders (void) {
     static const char *const folders[] = { "./menu/pak_backups", "./cpak_saves", "./menu/pak_backups/notes", "./cpak_saves/notes" };
@@ -244,6 +277,7 @@ int main (void) {
     test_backup();
     test_files();
     test_changes();
+    test_add_save();
     test_folders();
     return 0;
 }

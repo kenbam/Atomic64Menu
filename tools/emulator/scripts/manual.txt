@@ -1,0 +1,26 @@
+# Opens the last game of the first folder below menu, which needs a manual of at least 5 sheets, and turns the pages.
+wait 700
+press D 3 30
+press A 6 180
+press Z 3 200
+repeat 5
+press D 60 60
+end
+press Z 3 150
+press A 3 300
+press LT 3 220
+shot sheet1
+press R 3 100
+shot sheet2
+press R 3 100
+shot sheet3
+press R 3 100
+shot sheet4
+press R 3 100
+shot sheet5
+press A 3 150
+shot larger
+press B 3 100
+press B 3 200
+shot back
+quit

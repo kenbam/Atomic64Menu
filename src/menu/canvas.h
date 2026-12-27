@@ -66,6 +66,13 @@ void canvas_free_picture (surface_t *picture);
 /** @brief Call it after each frame, for the ones that were drawn without a canvas. */
 void canvas_check_frame (const surface_t *display);
 
+/**
+ * @brief Call it before a block is freed with rdpq_call_deferred, if it can be the last one that ran.
+ *
+ * The RSP writes what comes after a block into the rest of the memory of that block. rspq_wait() ends that too.
+ */
+void canvas_leave_block (void);
+
 /** @brief As rdpq_call_deferred, but also waits for the frame that is being noted down. */
 void canvas_call_deferred (void (*function) (void *), void *arg);
 
@@ -122,6 +129,7 @@ void canvas_custom (area_t area, canvas_draw_t *draw, const void *data, size_t s
  * @brief Copy mode for a canvas_custom function. Copy only what is in the part.
  *
  * The scissor doesn't cut the left side, because with one that doesn't begin at 0 the RDP of a console can hang.
+ * Call rdpq_sync_pipe after the last copy, so that the next scissor doesn't move while the RDP still copies.
  */
 void canvas_set_copy_mode (const area_t *part, bool see_through);
 

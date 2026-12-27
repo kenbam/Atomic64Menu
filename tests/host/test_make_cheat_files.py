@@ -202,6 +202,8 @@ def test_addresses():
     assert check_addresses.check(Cheat('Nothing instead', [(0x81000480, 0x2400)]), [memory]) == 'instruction'
     assert check_addresses.check(Cheat('Floats', [(0x81000580, 0x3F80)]), [memory]) is None
     assert check_addresses.check(Cheat('Empty', [(0x80000100, 1)]), [memory, bytes(0x800)]) is None
+    # A write above the memory of the dump
+    assert check_addresses.check(Cheat('Above', [(0x81000480, 0x2400), (0x81700000, 1)]), [memory]) == 'value'
 
 
 if __name__ == '__main__':

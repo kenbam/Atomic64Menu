@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "disk_info.h"
 #include "sound.h"
@@ -242,12 +241,12 @@ static disk_err_t load_and_verify_disk_id_lba (FILE *f, disk_info_t *disk_info) 
 
 /** Open a disk image. A short one would leave part of the disk mapped to whatever was in memory. */
 static FILE *open_image (path_t *path, disk_err_t *err) {
-    struct stat st;
-    if (stat(path_get(path), &st) != 0) {
+    int64_t size;
+    if (file_get_state(path_get(path), &size) != FILE_FOUND) {
         *err = DISK_ERR_NO_FILE;
         return NULL;
     }
-    if (st.st_size < DISK_IMAGE_SIZE) {
+    if (size < DISK_IMAGE_SIZE) {
         *err = DISK_ERR_INVALID;
         return NULL;
     }

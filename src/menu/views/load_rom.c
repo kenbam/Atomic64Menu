@@ -44,9 +44,11 @@
 #include "../facts.h"
 #include "../game_name.h"
 #include "../game_viewer.h"
+#include "../launch_record.h"
 #include "../launch_scene.h"
 #include "../native_image.h"
 #include "flashcart/rom_preload.h"
+#include "flashcart/sector_cache.h"
 
 #define GLYPH_WIDTH         (9)     // All letters of the font are equally wide
 #define LINE_HEIGHT         (18)
@@ -183,18 +185,17 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
     snprintf(parent, sizeof(parent), "%c/%c/%c", game_code[0], game_code[1], game_code[2]);
     path_push(path, parent);
 
-    // Single dir scan replaces up to 7 directory_exists() calls.
+    // One look into the directory instead of up to 7.
     const char preferred_regions[] = { game_code[3], 'E', 'P', 'J', 'U', 'A', '\0' };
     char found_region = '\0';
     int found_priority = 99;
 
-    // Always read the directory to the end: stopping early leaks it.
-    dir_t info;
-    int result = dir_findfirst(path_get(path), &info);
-    while (result == 0) {
-        if (info.d_type == DT_DIR && info.d_name[0] != '.' &&
-            info.d_name[0] != '\0' && info.d_name[1] == '\0') {
-            char region = info.d_name[0];
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path_get(path));
+    bool exists = result != DIRECTORY_MISSING && !directory.has_bad_name;
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        if (directory.is_directory && directory.name[0] != '.' && directory.name[1] == '\0') {
+            char region = directory.name[0];
             for (int i = 0; preferred_regions[i] != '\0'; i++) {
                 if (region == preferred_regions[i] && i < found_priority) {
                     found_region = region;
@@ -203,7 +204,6 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
                 }
             }
         }
-        result = dir_findnext(path_get(path), &info);
     }
 
     if (found_region != '\0') {
@@ -216,7 +216,7 @@ static bool resolve_metadata_directory_for_rom (path_t *path, const char game_co
     }
 
     // No region subdir found — use parent itself if it exists
-    if (directory_exists(path_get(path))) {
+    if (exists) {
         if (resolved && resolved_size > 0) {
             snprintf(resolved, resolved_size, "%s", parent);
         }
@@ -356,14 +356,15 @@ static uint8_t find_images_in (const char *storage_prefix, const char *directory
         "gamepak_back.png"
     };
 
-    // Single directory scan instead of 16 individual stat() calls
-    dir_t info;
+    // One look into the directory instead of 16
+    directory_t files;
     uint8_t found = 0;
-    for (int result = dir_findfirst(directory, &info); result == 0; result = dir_findnext(directory, &info)) {
+    directory_result_t result = directory_first(&files, directory);
+    for (; result == DIRECTORY_MORE; result = directory_next(&files)) {
         for (uint16_t i = 0; i < metadata_image_filename_cache_length; i++) {
             size_t length = strlen(names[i]);
-            if (strncasecmp(info.d_name, names[i], length) == 0
-                && (info.d_name[length] == '\0' || strcasecmp(&info.d_name[length], ".nimg") == 0)) {
+            if (strncasecmp(files.name, names[i], length) == 0
+                && (files.name[length] == '\0' || strcasecmp(&files.name[length], ".nimg") == 0)) {
                 found |= 1u << i;
                 break;
             }
@@ -1638,10 +1639,9 @@ static void refresh_save_info(menu_t *menu) {
     bool init_save_expected = (init_save_type != SAVE_TYPE_NONE);
     char init_save_path[512];
     if (init_save_expected && get_save_file_path(menu, init_save_path, sizeof(init_save_path))) {
-        // Single stat() for both health and modified checks (saves 2 redundant SD ops).
         struct stat save_st;
         path_t *save_stat_path = path_init(menu->storage_prefix, init_save_path);
-        bool save_stat_ok = file_exists(path_get(save_stat_path)) && (stat(path_get(save_stat_path), &save_st) == 0);
+        bool save_stat_ok = file_get_details(path_get(save_stat_path), &save_st) && S_ISREG(save_st.st_mode);
         path_free(save_stat_path);
 
         size_t init_expected_size = get_expected_save_size(init_save_type);
@@ -2189,9 +2189,15 @@ static void load (menu_t *menu) {
         }
     }
 
-    playtime_start_session(&menu->playtime, path_get(menu->load.rom_path), menu->current_time);
-
-    bookkeeping_history_add(&menu->bookkeeping, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM);
+    if (!launch_record(menu, menu->load.rom_path, NULL, BOOKKEEPING_TYPE_ROM)) {
+        free(cheats);
+        launch_scene_end(false);
+        sector_cache_on_access(NULL);
+        flashcart_set_next_boot_mode(FLASHCART_REBOOT_MODE_MENU);       // Without the save, a reset must not start the game
+        flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
+        load_failure_show_question(LAUNCH_RECORD_PROBLEM, "A: Start anyway");
+        return;
+    }
     cart_load_draw_end();
 
     menu->next_mode = MENU_MODE_BOOT;
@@ -2399,6 +2405,16 @@ static void continue_page (menu_t *menu) {
     }
 }
 
+/** Steps for one frame that began at `start`. The settings can need a search of the whole folder, so they get a frame of their own. */
+static void continue_page_for_frame (menu_t *menu, uint32_t start) {
+    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
+        continue_page(menu);
+        if (page_step == PAGE_SETTINGS) {
+            break;
+        }
+    }
+}
+
 static bool page_is_for (const char *path) {
     return page_rom && strcmp(path_get(page_rom), path) == 0;
 }
@@ -2426,16 +2442,14 @@ void view_load_rom_forget (menu_t *menu) {
 }
 
 bool view_load_rom_restore (menu_t *menu) {
+    uint32_t start = TICKS_READ();
     if (!page_rom) {
         if (!menu->load.rom_path) {
             return true;
         }
         start_page(menu);
     }
-    uint32_t start = TICKS_READ();
-    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
-        continue_page(menu);
-    }
+    continue_page_for_frame(menu, start);
     return page_step == PAGE_FAILED || (page_step == PAGE_DONE && !(boxart && boxart->loading));
 }
 
@@ -2597,10 +2611,7 @@ static void start_preload (menu_t *menu) {
 
 void view_load_rom_display (menu_t *menu, surface_t *display) {
     bool shown = false;
-    uint32_t start = TICKS_READ();
-    while (page_step != PAGE_FAILED && page_step != PAGE_DONE && TICKS_SINCE(start) < TICKS_FROM_MS(LOAD_SLICE_MS)) {
-        continue_page(menu);
-    }
+    continue_page_for_frame(menu, TICKS_READ());
     if (page_step == PAGE_DONE) {
         find_disk(menu);
         if (!clip_opened && ui_clock_ticks() - opened_at >= CLIP_OPEN_TICKS) {

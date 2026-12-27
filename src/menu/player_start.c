@@ -17,10 +17,16 @@
 #define PATH_LENGTH         (128)
 #define HISTORY_FILE        "history.ini"
 #define PLAYTIME_FILE       "playtime.ini"
+#define PLAYTIME_WAITING_FILE "playtime_waiting.txt"
 #define SAVE_HISTORY_FOLDER "save_history"
 #define VIRTUAL_PAK_FOLDER  "virtual_paks"
 
 static bool chosen = false;
+
+static void set_chosen (void) {
+    chosen = true;
+    playtime_note_unknown_game();       // All lists were looked at
+}
 
 /** Count a game of the current player that is still in the flashcart. */
 static void count_last_game (menu_t *menu) {
@@ -57,6 +63,8 @@ static void open_files (menu_t *menu) {
     menu->load.load_history_id = -1;
     menu->load.load_favorite_id = -1;
 
+    players_get_path_of(0, PLAYTIME_WAITING_FILE, path, sizeof(path));
+    playtime_waiting_init(known ? path : NULL);
     open_playtime(menu, players_current());
     menu->after_game = false;
     menu->after_game_seconds = 0;
@@ -126,7 +134,7 @@ bool player_start_needs_question (menu_t *menu) {
             count_again(menu);
         }
         if (same || (!players_asks() && player_choose(menu, 0) == NULL)) {
-            chosen = true;
+            set_chosen();
         }
     }
     return !chosen;
@@ -139,7 +147,7 @@ bool player_is_chosen (void) {
 const char *player_choose (menu_t *menu, int player) {
     count_again(menu);
     if (player == players_current() && players_is_settled()) {
-        chosen = true;
+        set_chosen();
         return NULL;
     }
     if (players_get_state() == PLAYERS_UNREADABLE) {
@@ -159,7 +167,7 @@ const char *player_choose (menu_t *menu, int player) {
     menu->after_game_seconds = 0;
     view_load_rom_forget(menu);
     menu->browser.reload = true;    // It knows when each game was played
-    chosen = true;
+    set_chosen();
     return NULL;
 }
 

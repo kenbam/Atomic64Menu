@@ -32,9 +32,10 @@ typedef enum {
  * @brief List the mods for a ROM in alphabetical order.
  *
  * @param names Receives the list, or NULL if there are none. The caller frees it.
+ * @param complete Tells if all of the folder could be read. A folder that is missing has no mods.
  * @return Number of mods.
  */
-int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_t **names);
+int rom_mod_list (const char *storage_prefix, uint64_t check_code, rom_mod_name_t **names, bool *complete);
 
 /** @return Path of the complete ROM for a mod, which the caller frees, or NULL if the mod is not one. */
 char *rom_mod_get_rom_path (const char *storage_prefix, uint64_t check_code, const char *name);

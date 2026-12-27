@@ -10,7 +10,6 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#include <fatfs/ff.h>
 #include <libdragon.h>
 
 #include "../actions.h"
@@ -148,7 +147,7 @@ typedef struct {
     int next_root;
     path_t *path;
     int depth;
-    DIR dirs[SMART_SCAN_MAX_DEPTH];
+    directory_t dirs[SMART_SCAN_MAX_DEPTH];
     rom_info_t rom_info;
     smart_playlist_match_t *matches;
     int count;
@@ -1202,7 +1201,7 @@ static void smart_scan_cancel(void) {
         return;
     }
     while (smart_scan->depth > 0) {
-        f_closedir(&smart_scan->dirs[--smart_scan->depth]);
+        directory_close(&smart_scan->dirs[--smart_scan->depth]);
     }
     for (int i = 0; i < smart_scan->count; i++) {
         smart_playlist_match_free(&smart_scan->matches[i]);
@@ -1229,18 +1228,19 @@ static bool smart_scan_start(menu_t *menu, const smart_playlist_query_t *query, 
     return true;
 }
 
-/** Returns false if the card can't be read. A folder that doesn't exist is skipped. */
+/** Returns false if the card can't be read. A folder that doesn't exist or can't be found because of damage is skipped. */
 static bool smart_scan_enter_dir(void) {
-    FRESULT result = FR_NO_PATH;
+    directory_t *directory = &smart_scan->dirs[smart_scan->depth];
+    directory_result_t result = DIRECTORY_MISSING;
     if (smart_scan->depth < SMART_SCAN_MAX_DEPTH) {
-        result = f_opendir(&smart_scan->dirs[smart_scan->depth], strip_fs_prefix(path_get(smart_scan->path)));
+        result = directory_open(directory, path_get(smart_scan->path));
     }
-    if (result == FR_OK) {
+    if (result == DIRECTORY_MORE) {
         smart_scan->depth++;
     } else if (smart_scan->depth > 0) {
         path_pop(smart_scan->path);
     }
-    return result == FR_OK || result == FR_NO_PATH || result == FR_NO_FILE || result == FR_INVALID_NAME;
+    return result != DIRECTORY_ERROR || directory->is_damaged || directory->has_bad_name;
 }
 
 /** What the list of games knows is enough for most playlists, so that no ROM has to be read. */
@@ -1317,23 +1317,23 @@ static smart_scan_status_t smart_scan_step(void) {
         return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
     }
 
-    FILINFO info;
-    DIR *dir = &smart_scan->dirs[smart_scan->depth - 1];
-    if (f_readdir(dir, &info) != FR_OK) {
+    directory_t *directory = &smart_scan->dirs[smart_scan->depth - 1];
+    directory_result_t result = directory_next(directory);
+    char *name = (char *)directory->name;
+    if (result == DIRECTORY_ERROR && !directory->is_damaged) {
         return SMART_SCAN_READ_ERROR;
     }
-    if (info.fname[0] == '\0') {
-        f_closedir(dir);
+    if (result != DIRECTORY_MORE) {
         if (--smart_scan->depth > 0) {
             path_pop(smart_scan->path);
         }
-    } else if (info.fattrib & AM_DIR) {
-        if (smart_playlist_should_scan_dir(info.fname)) {
-            path_push(smart_scan->path, info.fname);
+    } else if (directory->is_directory) {
+        if (smart_playlist_should_scan_dir(name)) {
+            path_push(smart_scan->path, name);
             return smart_scan_enter_dir() ? SMART_SCAN_RUNNING : SMART_SCAN_READ_ERROR;
         }
-    } else if (file_has_extensions(info.fname, n64_rom_extensions) && !is_macos_leftover(info.fname)) {
-        path_push(smart_scan->path, info.fname);
+    } else if (file_has_extensions(name, n64_rom_extensions) && !is_macos_leftover(name)) {
+        path_push(smart_scan->path, name);
         bool ok = smart_scan_check_rom();
         path_pop(smart_scan->path);
         return ok ? SMART_SCAN_RUNNING : SMART_SCAN_NO_MEMORY;
@@ -1977,6 +1977,12 @@ static void keep_folders (menu_t *menu) {
     menu->browser.entries = kept;
 }
 
+static void show_folder_error (menu_t *menu) {
+    if (!menu_show_damaged_folder(menu)) {
+        menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
+    }
+}
+
 static bool load_directory (menu_t *menu) {
     browser_grid_leave(NULL);
     close_playlist(menu);
@@ -2254,7 +2260,7 @@ static void delete_entry (menu_t *menu) {
 
     if (reload_directory(menu)) {
         menu->browser.valid = false;
-        menu_show_error(menu, ERROR_TEXT_CARD_READ);
+        menu_show_card_error(menu);
     }
 }
 
@@ -2580,7 +2586,7 @@ static void open_folder (menu_t *menu) {
     free(path);
     if (!opening_folder && push_directory(menu, menu->browser.entry->name, false)) {
         menu->browser.valid = false;
-        menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
+        show_folder_error(menu);
     }
 }
 
@@ -2687,7 +2693,7 @@ static void process (menu_t *menu) {
         !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
+            show_folder_error(menu);
         }
         sound_play_effect(SFX_EXIT);
         return;
@@ -2767,7 +2773,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.back && !path_is_root(menu->browser.directory)) {
         if (pop_directory(menu)) {
             menu->browser.valid = false;
-            menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
+            show_folder_error(menu);
         }
         sound_play_effect(SFX_EXIT);
     } else if (menu->actions.options && menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
@@ -2992,7 +2998,7 @@ void view_browser_init (menu_t *menu) {
         if (load_directory(menu)) {
             path_free(menu->browser.directory);
             menu->browser.directory = path_init(menu->storage_prefix, "");
-            menu_show_error(menu, ERROR_TEXT_CARD_READ);
+            menu_show_card_error(menu);
         } else {
             menu->browser.valid = true;
         }
@@ -3001,7 +3007,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.select_file) {
         if (select_file(menu, menu->browser.select_file)) {
             menu->browser.valid = false;
-            menu_show_error(menu, ERROR_TEXT_CARD_READ);
+            menu_show_card_error(menu);
         }
         path_free(menu->browser.select_file);
         menu->browser.select_file = NULL;
@@ -3010,7 +3016,7 @@ void view_browser_init (menu_t *menu) {
     if (menu->browser.reload) {
         menu->browser.reload = false;
         if (reload_directory(menu)) {
-            menu_show_error(menu, ERROR_TEXT_CARD_READ);
+            menu_show_card_error(menu);
             menu->browser.valid = false;
         }
     }

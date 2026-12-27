@@ -240,6 +240,10 @@ static bool reserve_page (void) {
             return !use_smaller_bands();
         }
     }
+    // A page that moves shows a part of one more. Later there may be no room for it.
+    if (!is_memory_expanded()) {
+        add_buffer(true);
+    }
     return true;
 }
 
@@ -255,6 +259,13 @@ static bool start_reading (int buffer) {
     // If the card is busy, polling starts the read.
     async_file_read(file, picture->offset + first, buffers[buffer].data, MIN(size, picture->size - first));
     return true;
+}
+
+void manual_cache_continue (void) {
+    async_file_t *file = reading >= 0 ? manual_file_use(buffers[reading].key.sheet) : NULL;
+    if (file) {
+        async_file_poll(file);
+    }
 }
 
 manual_cache_state_t manual_cache_poll (void) {

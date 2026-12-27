@@ -22,10 +22,6 @@ uint64_t get_ticks_us (void) {
     return now += 1000;
 }
 
-void directory_close (void *cookie) {
-    closedir(cookie);
-}
-
 static void create (const char *path) {
     fclose(fopen(path, "w"));
 }

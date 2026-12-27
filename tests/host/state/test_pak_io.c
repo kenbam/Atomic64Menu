@@ -8,6 +8,12 @@
 static uint8_t now[4 * BANK];
 static uint8_t wanted[4 * BANK];
 
+static const uint8_t **get_pages (void) {
+    static const uint8_t *pages[4 * PAK_BANK_PAGES];
+    pak_io_set_pages(pages, wanted, 4 * PAK_BANK_PAGES);
+    return pages;
+}
+
 bool rom_info_get_stable_id (const rom_info_t *rom_info, char *out, size_t out_len) { return false; }
 bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t out_len) { return false; }
 
@@ -37,7 +43,7 @@ int main (void) {
             wanted[rand() % (banks * BANK)] ^= 0x10;
         }
         sim_writes = 0;
-        CHECK(pak_io_write(0, wanted, now, banks, PAK_LABEL_LAST, NULL, NULL) == PAK_OK);
+        CHECK(pak_io_write(0, get_pages(), now, banks, PAK_LABEL_LAST, NULL, NULL) == PAK_OK);
         CHECK(memcmp(wanted, sim[0].data, banks * BANK) == 0 && sim_writes <= 50 && sim[0].bank == 0);
 
         int count;
@@ -71,7 +77,7 @@ int main (void) {
             wanted[n] = ~now[n];
         }
         sim_action_at = 500;
-        CHECK(pak_io_write(0, wanted, now, 1, PAK_LABEL_LAST, NULL, NULL) != PAK_OK);
+        CHECK(pak_io_write(0, get_pages(), now, 1, PAK_LABEL_LAST, NULL, NULL) != PAK_OK);
     }
 
     // Another pak since it was read: nothing gets written.
@@ -79,11 +85,11 @@ int main (void) {
     sim_insert(0, 1);
     CHECK(read_all(1) == PAK_OK);
     sim_insert(0, 1);
-    CHECK(pak_io_write(0, wanted, now, 1, PAK_LABEL_LAST, NULL, NULL) == PAK_ERR_CHANGED && sim_writes == 0);
+    CHECK(pak_io_write(0, get_pages(), now, 1, PAK_LABEL_LAST, NULL, NULL) == PAK_ERR_CHANGED && sim_writes == 0);
 
     // An empty battery.
     CHECK(read_all(1) == PAK_OK);
     sim[0].dead = true;
-    CHECK(pak_io_write(0, wanted, now, 1, PAK_LABEL_LAST, NULL, NULL) == PAK_ERR_WRITE);
+    CHECK(pak_io_write(0, get_pages(), now, 1, PAK_LABEL_LAST, NULL, NULL) == PAK_ERR_WRITE);
     return 0;
 }

@@ -93,6 +93,12 @@ void look_light (const surface_t *image, area_t area, color_t color);
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);
 
+/** @brief Get the memory for the lists of a look. Returns false if there is none. */
+bool look_lists_open (void);
+
+/** @brief Free it again. */
+void look_lists_close (void);
+
 /** @brief Free the pictures of the rows. The RSP has to be done with them. */
 void look_rows_free (void);
 

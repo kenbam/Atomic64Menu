@@ -205,7 +205,6 @@ char *flashcart_convert_error_message (flashcart_err_t err) {
         case FLASHCART_OK: return "No error";
         case FLASHCART_ERR_OUTDATED: return "The firmware of the flashcart is too old.";
         case FLASHCART_ERR_SD_CARD: return "The SD card can't be read.";
-        case FLASHCART_ERR_BBFS: return "The memory of the iQue can't be read.";
         case FLASHCART_ERR_ARGS: return "Invalid argument passed to flashcart function";
         case FLASHCART_ERR_LOAD: return "The flashcart can't load the menu data.";
         case FLASHCART_ERR_INT: return "The flashcart reported an error.";
@@ -216,10 +215,8 @@ char *flashcart_convert_error_message (flashcart_err_t err) {
 
 /** FatFs only mounts the card on the first use, and every file would seem broken if that fails. */
 static bool card_can_be_read (void) {
-    DIR root;
     for (int i = 0; i < 3; i++) {
-        if (f_opendir(&root, "/") == FR_OK) {
-            f_closedir(&root);
+        if (directory_exists("/")) {
             return true;
         }
     }
@@ -234,15 +231,6 @@ static bool card_can_be_read (void) {
  */
 flashcart_err_t flashcart_init (const char **storage_prefix) {
     flashcart_err_t err;
-
-    if (sys_bbplayer()) {
-        // TODO: Add iQue callbacks
-        *storage_prefix = "bbfs:/";
-        if (bbfs_init()) {
-            return FLASHCART_ERR_BBFS;
-        }
-        return FLASHCART_OK;
-    }
 
     *storage_prefix = "sd:/";
     bool sd_card_initialized = debug_init_sdfs(*storage_prefix, -1);

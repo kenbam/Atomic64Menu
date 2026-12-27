@@ -2,7 +2,8 @@
 """check_handlers.py ELF ENTRY[=ADDRESS[:END]]...: code that interrupts a game gives every register back with all 64 bits.
 
 Follows all paths of the finished program from each ENTRY, a symbol or an address, to eret or to a jump out of it. Finds registers
-that are changed without being saved, saved with 32 bits (sw), or not restored with ld. The same for HI and LO.
+that are changed without being saved, saved with 32 bits (sw), or not restored with ld from the same place. The same for HI and LO.
+A place is a register and an offset. The value of that register is not followed.
 ADDRESS is where code runs that is copied before it runs, and END the symbol behind it.
 
 --leave ADDRESS   the handler of the game: what jumps there leaves. An ENTRY can be at the same address, for code that is there before
@@ -16,6 +17,7 @@ NAMES = 'zero at v0 v1 a0 a1 a2 a3 t0 t1 t2 t3 t4 t5 t6 t7 s0 s1 s2 s3 s4 s5 s6 
 FREE = {0, 26, 27}
 HI, LO = 32, 33
 ERET = 0x42000018
+LOST = 'overwritten'
 
 
 class Program:
@@ -66,16 +68,17 @@ class Program:
 
 
 def run(w, state, fault):
-    """One instruction without its jump. The state is the sets of saved and of changed registers."""
-    saved, dirty = state
+    """One instruction without its jump. The state is the saved registers with their places, and the set of changed ones."""
+    saved, dirty = dict(state[0]), state[1]
     op, rs, rt, rd, function = w >> 26, w >> 21 & 31, w >> 16 & 31, w >> 11 & 31, w & 63
+    place = rs, w & 0xFFFF
     writes, restored = [], []
     if op == 0:
         if function in (0x10, 0x12):                # mfhi, mflo: saves them while they are still the old ones
             source = HI if function == 0x10 else LO
             writes = [rd]
             if source not in dirty:
-                saved = saved | {source}
+                saved[source] = None
         elif function in (0x11, 0x13):              # mthi, mtlo
             restored = [HI if function == 0x11 else LO]
         elif 0x18 <= function <= 0x1F:
@@ -90,19 +93,20 @@ def run(w, state, fault):
         restored = [rt]
     elif 8 <= op <= 0xF or 0x18 <= op <= 0x1B or op in (0x30, 0x34, 0x38, 0x3C) or 0x20 <= op <= 0x27:
         writes = [rt]
-    elif op == 0x3F:                                # sd
-        if rt not in dirty:
-            saved = saved | {rt}
-    elif 0x28 <= op <= 0x2E:
-        if rt not in FREE and rt not in dirty and rt not in saved:
+    elif 0x28 <= op <= 0x2E or op == 0x3F:          # stores, the last one is sd
+        for register in [r for r, there in saved.items() if there == place and r != rt]:
+            saved[register] = LOST
+        if op == 0x3F and rt not in dirty:
+            saved[rt] = place
+        elif op != 0x3F and rt not in FREE and rt not in dirty and rt not in saved:
             fault(f'stores {NAMES[rt]} of the game with less than 64 bits')
-            saved = saved | {rt}
+            saved[rt] = None
     elif op == 0x10 and rs in (0, 1):
         writes = [rt]
     elif op in (0x11, 0x31, 0x35, 0x39, 0x3D):
         fault('uses the floating point unit')
     for register in restored:
-        if register in saved:
+        if register in saved and (op != 0x37 or saved[register] in (None, place)):
             dirty = dirty - {register}
         else:
             writes.append(register)
@@ -110,9 +114,9 @@ def run(w, state, fault):
         if register not in FREE:
             if register not in saved:
                 fault(f'changes {NAMES[register]} without saving it')
-                saved = saved | {register}
+                saved[register] = None
             dirty = dirty | {register}
-    return saved, dirty
+    return frozenset(saved.items()), dirty
 
 
 def check(program, entry, leave=(), jumps_leave=False):

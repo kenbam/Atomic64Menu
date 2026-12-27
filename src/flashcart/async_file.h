@@ -19,7 +19,7 @@
 #include "background_read.h"
 
 typedef struct {
-    FILE *file;
+    FILE *file;             /**< NULL after async_file_open_path() if `fil` is used */
     bool has_fil;           /**< Without it, `file` is used */
     FIL fil;
     background_read_t read;
@@ -38,6 +38,22 @@ typedef struct {
  * @param path Path of the same file.
  */
 void async_file_open (async_file_t *async, FILE *file, const char *path);
+
+/**
+ * @brief Open a file that only this reads. Searches its folder once, which takes some ms with hundreds of files.
+ *
+ * @param async Doesn't need to be initialized. Close it with async_file_close().
+ */
+bool async_file_open_path (async_file_t *async, const char *path);
+
+/** @brief Close a file of async_file_open_path(). */
+void async_file_close (async_file_t *async);
+
+/** @brief Size of a file of async_file_open_path(), or -1. */
+int64_t async_file_get_size (async_file_t *async);
+
+/** @brief Read a small part at once, into memory that is not a surface. */
+bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size);
 
 /**
  * @brief Start to read. An earlier read of the same file is forgotten.

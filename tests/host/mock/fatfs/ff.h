@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 typedef uint8_t BYTE;
-typedef enum { FR_OK = 0, FR_DISK_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME, FR_DENIED } FRESULT;
+typedef enum { FR_OK = 0, FR_DISK_ERR, FR_INT_ERR, FR_NO_FILE, FR_NO_PATH, FR_EXIST, FR_INVALID_NAME, FR_DENIED } FRESULT;
 
 static inline FRESULT f_unlink(const char *path) {
     return unlink(path) == 0 ? FR_OK : FR_NO_FILE;
@@ -47,6 +47,7 @@ typedef uint64_t FSIZE_t;
 typedef uint32_t LBA_t;
 static inline uint64_t f_size(FIL *file) { return 0; }
 static inline FRESULT f_lseek(FIL *file, uint64_t offset) { return FR_DISK_ERR; }
+static inline FRESULT f_read(FIL *file, void *data, UINT length, UINT *read) { return FR_DISK_ERR; }
 static inline FRESULT f_write(FIL *file, const void *data, UINT length, UINT *written) { return FR_DISK_ERR; }
 
 // Folders are read from "card" in the current one.

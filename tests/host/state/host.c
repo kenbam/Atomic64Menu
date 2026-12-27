@@ -1,3 +1,4 @@
+#include <dirent.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -55,6 +56,14 @@ file_state_t file_get_state (const char *path, int64_t *size) {
     }
     // See fill_card
     return S_ISREG(st.st_mode) || S_ISCHR(st.st_mode) ? FILE_FOUND : FILE_ERROR;
+}
+
+file_state_t file_load (const char *path, size_t max_size, char **text, size_t *size) {
+    int64_t found;
+    file_state_t state = file_get_state(path, &found);
+    *size = found;
+    *text = state == FILE_FOUND && *size <= max_size ? read_file(path) : NULL;
+    return state;
 }
 
 char *strip_fs_prefix (char *path) {
@@ -126,22 +135,47 @@ bool file_delete (const char *path) {
     return !delete_fails && remove(path) == 0;
 }
 
-directory_result_t directory_read (const char *path, directory_entry_t *entry, void *arg) {
-    DIR *dir = opendir(path);
-    if (!dir) {
-        return errno == ENOENT ? DIRECTORY_MISSING : DIRECTORY_ERROR;
-    }
+directory_result_t directory_open (directory_t *directory, const char *path) {
+    *directory = (directory_t) { .state = opendir(path) };
+    return directory->state ? DIRECTORY_MORE : errno == ENOENT ? DIRECTORY_MISSING : DIRECTORY_ERROR;
+}
+
+directory_result_t directory_next (directory_t *directory) {
     struct dirent *found;
-    while ((found = readdir(dir))) {
-        char file[1024];
-        struct stat st;
-        snprintf(file, sizeof(file), "%s/%s", path, found->d_name);
-        if (found->d_name[0] != '.' && stat(file, &st) == 0) {
-            entry(arg, found->d_name, st.st_size, S_ISDIR(st.st_mode));
-        }
+    do {
+        found = readdir(directory->state);
+    } while (found && found->d_name[0] == '.');
+    if (!found) {
+        directory_close(directory);
+        return DIRECTORY_COMPLETE;
     }
-    closedir(dir);
-    return DIRECTORY_COMPLETE;
+    struct stat st = {0};
+    fstatat(dirfd(directory->state), found->d_name, &st, 0);
+    directory->name = found->d_name;
+    directory->is_directory = S_ISDIR(st.st_mode);
+    directory->size = directory->is_directory ? 0 : st.st_size;
+    return DIRECTORY_MORE;
+}
+
+directory_result_t directory_first (directory_t *directory, const char *path) {
+    directory_result_t result = directory_open(directory, path);
+    return result == DIRECTORY_MORE ? directory_next(directory) : result;
+}
+
+void directory_close (directory_t *directory) {
+    if (directory->state) {
+        closedir(directory->state);
+    }
+    directory->state = NULL;
+}
+
+directory_result_t directory_read (const char *path, directory_entry_t *entry, void *arg) {
+    directory_t directory;
+    directory_result_t result = directory_first(&directory, path);
+    for (; result == DIRECTORY_MORE; result = directory_next(&directory)) {
+        entry(arg, directory.name, directory.size, directory.is_directory);
+    }
+    return result;
 }
 
 bool file_drop_second_name (const char *name, const char *keep) { return true; }
@@ -164,26 +198,6 @@ bool file_rename (const char *old_path, const char *new_path) {
         rename_hook();
     }
     return !power_cut_before_rename && rename(old_path, new_path) == 0;
-}
-
-int dir_findnext (const char *path, dir_t *dir) {
-    struct dirent *entry;
-    do {
-        entry = readdir(dir->d_cookie);
-    } while (entry && entry->d_name[0] == '.');
-    if (!entry) {
-        closedir(dir->d_cookie);
-        dir->d_cookie = NULL;
-        return -1;
-    }
-    snprintf(dir->d_name, sizeof(dir->d_name), "%s", entry->d_name);
-    dir->d_type = entry->d_type;
-    return 0;
-}
-
-int dir_findfirst (const char *path, dir_t *dir) {
-    dir->d_cookie = opendir(path);
-    return dir->d_cookie ? dir_findnext(path, dir) : -2;
 }
 
 void sound_poll_if_low (void) {}

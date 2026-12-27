@@ -3,6 +3,7 @@
 #include "../look.h"
 #include "../pad.h"
 #include "../sound.h"
+#include "utils/fs.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -85,8 +86,31 @@ void menu_show_message (menu_t *menu, const char *message) {
     menu->error_message = error_message_buffer;
 }
 
+bool menu_show_damaged_folder (menu_t *menu) {
+    const char *path = directory_take_damaged();
+    if (!path) {
+        return false;
+    }
+    bool is_root = strcmp(path, "/") == 0;
+    char text[sizeof(error_message_buffer)];
+    snprintf(text, sizeof(text), "The %s%s of the SD card is damaged.\n\n"
+        "Some of its files may be missing in the menu. A PC can repair this: let it check the card for errors.",
+        is_root ? "main folder" : "folder ", is_root ? "" : path);
+    menu_show_error(menu, text);
+    return true;
+}
+
+void menu_show_card_error (menu_t *menu) {
+    if (!menu_show_damaged_folder(menu)) {
+        menu_show_error(menu, ERROR_TEXT_CARD_READ);
+    }
+}
+
 void menu_show_error (menu_t *menu, const char *error_message) {
     sound_play_effect(SFX_ERROR);
+#ifdef FEATURE_PERF_TRACE
+    debugf("ERROR %.60s\n", error_message ? error_message : "");
+#endif
     if (menu->mode != MENU_MODE_ERROR) {
         return_mode = get_return_mode(menu);
     }

@@ -31,6 +31,20 @@ bool sector_cache_make_directory (const char *path) {
 #include "menu/bookkeeping.c"
 #undef load_failed
 #undef retry
+#define load            waiting_load
+#define save            waiting_save
+#define find            waiting_find
+#define count           waiting_count
+#define file_path       waiting_file_path
+#define sessions        waiting_sessions
+#include "menu/playtime_waiting.c"
+#undef load
+#undef save
+#undef find
+#undef count
+#undef file_path
+#undef sessions
+#include "menu/time_text.c"
 static time_t now_s;
 #define time(x)         (now_s)
 #include "menu/playtime_months.c"

@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include "host.h"
+#include "utils/fs.h"
 #include "libdragon.h"
 #include "menu/save_history.h"
 
@@ -61,8 +62,8 @@ static bool exists (const char *path) {
 
 static int count_files (const char *folder) {
     int count = 0;
-    dir_t dir;
-    for (int r = dir_findfirst(folder, &dir); r == 0; r = dir_findnext(folder, &dir)) {
+    directory_t dir;
+    for (directory_result_t r = directory_first(&dir, folder); r == DIRECTORY_MORE; r = directory_next(&dir)) {
         count++;
     }
     return count;
@@ -76,10 +77,10 @@ static int find_present (void) {
 /** The only folder in the history. */
 static const char *get_folder (void) {
     static char folder[400];
-    dir_t dir;
+    directory_t dir;
     folder[0] = '\0';
-    for (int r = dir_findfirst("./menu/save_history", &dir); r == 0; r = dir_findnext("./menu/save_history", &dir)) {
-        snprintf(folder, sizeof(folder), "./menu/save_history/%s", dir.d_name);
+    for (directory_result_t r = directory_first(&dir, "./menu/save_history"); r == DIRECTORY_MORE; r = directory_next(&dir)) {
+        snprintf(folder, sizeof(folder), "./menu/save_history/%s", dir.name);
     }
     return folder;
 }
@@ -377,12 +378,12 @@ static int find_marker (char *path) {
     int count = 0;
     char folder[400];
     snprintf(folder, sizeof(folder), "%s", get_folder());
-    dir_t dir;
-    for (int r = dir_findfirst(folder, &dir); r == 0; r = dir_findnext(folder, &dir)) {
-        if (strncmp(dir.d_name, "put ", 4) == 0) {
+    directory_t dir;
+    for (directory_result_t r = directory_first(&dir, folder); r == DIRECTORY_MORE; r = directory_next(&dir)) {
+        if (strncmp(dir.name, "put ", 4) == 0) {
             // See FOLDER_LETTERS_MAX
-            CHECK(strlen(dir.d_name) == 30);
-            snprintf(path, 700, "%s/%s", folder, dir.d_name);
+            CHECK(strlen(dir.name) == 30);
+            snprintf(path, 700, "%s/%s", folder, dir.name);
             count++;
         }
     }

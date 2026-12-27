@@ -16,7 +16,6 @@ typedef enum {
     FLASHCART_OK, /**< No error */
     FLASHCART_ERR_OUTDATED, /**< Outdated firmware error */
     FLASHCART_ERR_SD_CARD, /**< SD card error */
-    FLASHCART_ERR_BBFS, /**< BBFS error */
     FLASHCART_ERR_ARGS, /**< Argument error */
     FLASHCART_ERR_LOAD, /**< Load error */
     FLASHCART_ERR_INT, /**< Internal error */

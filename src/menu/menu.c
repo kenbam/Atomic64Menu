@@ -229,6 +229,9 @@ static void menu_init (boot_params_t *boot_params) {
 
     path_push(path, MENU_CUSTOM_FONT_FILE);
     font_error = fonts_init(menu->safe_start ? NULL : path_get(path));
+    if (directory_has_damaged()) {
+        font_error = NULL;      // Nobody knows if there is a font, and the menu tells about the folder
+    }
 #ifdef TEST_LOOK
     menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
     menu->settings.start_on = START_ON_FILES;
@@ -533,9 +536,15 @@ void menu_run (boot_params_t *boot_params) {
             bool settings_failed = settings_take_failure();
             if (bookkeeping_take_failure() || settings_failed) {
                 menu_show_error(menu, "Your last changes can't be saved.\n\nThe SD card may be full or write-protected.");
-            } else if (playtime_take_failure()) {
-                menu_show_error(menu, "The time of your last game can't be saved.\n\nThe SD card may be full or write-protected. Until it works, games you start aren't counted.");
+            } else {
+                const char *problem = playtime_take_problem();
+                if (problem) {
+                    menu_show_error(menu, problem);
+                }
             }
+        }
+        if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
+            menu_show_damaged_folder(menu);
         }
         if (menu->safe_start && !told_safe_start && menu->mode == MENU_MODE_BROWSER && menu->next_mode == menu->mode) {
             told_safe_start = true;
@@ -601,6 +610,8 @@ void menu_run (boot_params_t *boot_params) {
             view_manual_viewer_poll(menu);
             load_ahead();
             remote_end_frame();
+        } else {
+            view_manual_viewer_continue(menu);
         }
     }
 

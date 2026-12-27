@@ -54,6 +54,11 @@ def main():
             'leaves with a changed or shortened t0', 'stores t0 of the game with less than 64 bits']
         assert faults([memory(SD, T0), CHANGE_T0, memory(LW, T0), ERET]) == ['leaves with a changed or shortened t0']
         assert faults([CHANGE_T0, memory(SD, T0), memory(LD, T0), ERET]) == ['changes t0 without saving it']
+        # Two registers in the wrong order, and two in one place
+        swapped = [memory(SD, T0), memory(SD, T1, 8), CHANGE_T0, memory(LD, T0, 8), memory(LD, T1), ERET]
+        assert faults(swapped) == ['leaves with a changed or shortened t0', 'leaves with a changed or shortened t1']
+        assert faults([memory(SD, T0), memory(SD, T1), CHANGE_T0, memory(LD, T0), memory(LD, T1), ERET]) == [
+            'leaves with a changed or shortened t0']
         # Only one of two ways restores it. The other one is a jump to the game, with an instruction behind it that still counts
         branch = 0x13400004                      # beqz $k0, to the second way
         ways = [memory(SD, T0), CHANGE_T0, branch, NOP, memory(LD, T0), ERET, NOP, jump(GAME), memory(LW, T0)]

@@ -20,10 +20,13 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Timers of libdragon.** They stop the menu when 1000 calls are late, which is 10 seconds with interrupts off for the one in `pad.c`.
 - **Vertical blank.** libdragon allows 4 handlers for it, and test builds use up to 3. One more stops the menu.
 - **RSP and RDP.** A buffer that was drawn may still be in use. Free it with `rdpq_call_deferred`, or after `rspq_wait`.
+  After a block has run, the RSP writes the next commands into the rest of its memory. Before `rdpq_call_deferred` frees the block that
+  ran last, call `canvas_leave_block`.
   Recording a block without memory stops the menu, so check `memory_is_free` before a large one. Call `cover_pack_wait` before a cover is read or freed, because the cartridge may still write it.
 - **Copy mode.** With a scissor that doesn't begin at 0, copy mode can hang the RDP of a console until it is switched off, and the emulator
-  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. In fill mode, a rectangle that
-  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds both, see the skill `emulator-test`.
+  shows nothing wrong. A `canvas_custom` function calls `canvas_set_copy_mode` and copies only what is in its part. After the last copy comes
+  `rdpq_sync_pipe`, before any scissor. libdragon doesn't add it, because it says that a scissor needs none. In fill mode, a rectangle that
+  begins left of the scissor is drawn wrong. The build with `RDP_CHECK=1` finds all three, see the skill `emulator-test`.
 - **Address of a picture.** The RDP reads pictures from addresses that are a multiple of 8, and the emulator draws others too. A part from `surface_make_sub`
   begins at `y0 * stride + x0 * bytes per pixel`, so round `x0` and `y0`. `strips_can_draw` stops test builds, `RDP_CHECK=1` finds the rest.
 - **Raw commands.** libdragon doesn't track what `rdpq_exec` runs, so a sync has to follow before it draws again.
@@ -41,7 +44,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Unreadable is not missing.** Only create or replace a saved file when `file_is_missing()` or `safe_file_check()` says so. A read error must keep it.
 - **A card that stops.** `flashcart_init` checks that the card can be read. Later, `menu_run` shows the fault screen when a read or write failed and the card no longer answers. A view only says what is wrong with its own file.
 - **Leaving a view.** Views clean up in their display function when `next_mode` is another view. Code outside a view sets `next_mode` and lets the view run once more. It never changes `menu->mode`.
-- **Playtime.** The flashcart keeps the seconds of the last game until `playtime.ini` has them, with the same `tracker` line. A game only starts a new count when that is done. The one exception is a game that is in neither the list nor the newest history entry: its time waits until the same game starts, and is lost if another one starts first.
+- **Playtime.** The flashcart keeps the seconds of the last game until `playtime.ini` has them, with the same `tracker` line. A game only starts a new count when that is done. A game that is in no player's list and not the newest history entry could not be saved when it started: the menu tells the player, and when another game starts, its time moves to `playtime_waiting.txt`, one file for all players, until the same game starts again. An `added=` line in `playtime.ini` names the session that was just taken from there, so a cut between the two files doesn't count it twice.
+- **The start of a game.** All views start one through `launch_record`, which adds it to the history and starts its time. If the card fails for a few seconds, it asks the player before a game starts that nobody can save. No time is dropped without a message from `playtime_take_problem`.
 - **Playtime per month.** A session stays in `playtime.ini` until the file with the months has it. Its first line names every session of its own that
   `playtime.ini` may still list, or that one counts again. A session only leaves the list in memory once `playtime.ini` was saved without it. The file is written in `playtime_poll`, a few milliseconds per frame and never before the first picture. Whatever changes the sessions stops it first. It is next to the path that `playtime_init` gets, and too large to stay in memory.
 - **Game saves.** Only `save_history_restore` replaces a save file, because it keeps the present one first. Before that it reads the
@@ -57,9 +61,12 @@ with the code, with file and line, and the input or timing that triggers them.
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
   Try changes with `tests/host/fat/test_save_history_cuts.c`.
-- **Damaged folders.** `stat`, `remove` and `dir_findfirst` stop the console on half of an entry, and so does `fopen` for a name that
-  isn't found before it. `fopen` with "wb" also stops it on a leftover file whose clusters count as free. Use `file_get_state`, `file_create`,
-  `file_recreate`, `file_delete` and `directory_read`.
+- **Damaged folders.** libdragon stops the console on `FR_INT_ERR`, which FatFs returns for half an entry or a broken chain of clusters.
+  `fat_errors.c` turns it into a read error, for `fopen` and everything after it. A new FatFs function that libdragon calls needs the same.
+  List folders with `directory_first` and `directory_next`, and ask for files with `file_get_state` or `file_get_details`. `tests/host/run.sh`
+  finds direct calls. After `DIRECTORY_ERROR` with `is_damaged`, trying again is pointless: use what was found, but call nothing missing. The menu
+  names the folder to the player once, see `directory_take_damaged`. `fopen` with "wb" fails on a leftover file whose clusters count as
+  free, so call `file_recreate` first.
 - **Controller Paks.** They hold real saves. Go through `pak_io.h`, which checks that the same pak is still in. Change a
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls
@@ -85,6 +92,9 @@ with the code, with file and line, and the input or timing that triggers them.
 - **What only the console refuses.** Emulators accept some machine code that stops a real N64. Ours knows the two cases here. In `src/boot` and in code that is written
   at run time, check that the address of a `cache` instruction is a multiple of 4 (libdragon's functions round it down themselves). An exception handler must not store to the watched address
   while WatchLo is set: the CPU raises the watch exception after the `eret`. A change to `src/boot` runs `tests/console/cheats` on a console before a release.
+- **Code that interrupts a game.** It saves registers with `sd` and restores them with `ld`, on every way out, and HI and LO if it multiplies.
+  Games keep 64-bit values in registers, and `sw` and `lw` lose the upper half. Only `$k0` and `$k1` are free. The build runs `tools/check_handlers.py`
+  on the handlers of the cheat engine. A new handler belongs in that call in the Makefile.
 - **Context menus.** One with `row_selected` 0 counts as open. Call `ui_components_context_menu_init` for each before the first use.
 - **Errors.** `menu_show_error` goes back to the view it came from. A view that fails while it opens has to be left out there, or the error repeats forever.
   A game or disk that fails to load stays on its page and uses `load_failure.h`, which offers another try.
