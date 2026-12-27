@@ -26,7 +26,7 @@ static void put32 (uint8_t *data, uint32_t value) {
 static void make_font (uint8_t font[FONT_SIZE]) {
     memset(font, 0, FONT_SIZE);
     memcpy(font, "FNT\x0B", 4);
-    static const int header[] = { 0, 12, 10, -3, 1, 6, 0, 0, 2, GLYPHS, 1, 2, 1 };
+    static const int header[] = { 0, 12, 10, -3, 1, 6, 3, 1 << 16, 2, GLYPHS, 1, 2, 1 };
     for (int i = 0; i < 13; i++) {
         put32(&font[4 + (i * 4)], header[i]);
     }
@@ -177,7 +177,7 @@ static void test_missing_and_short (void) {
 /** Each of these stopped the menu or made it read somewhere else. */
 static void test_bad_numbers (void) {
     static const struct { int offset; uint32_t value; } changes[] = {
-        { 4, 5 }, { 12, 1000 }, { 12, 0 }, { 24, 5000 }, { 28, 9 }, { 32, 0x7FFF0000 }, { 36, 0 }, { 36, 100000 }, { 40, 0 }, { 40, 40000 }, { 40, 1000 },
+        { 4, 5 }, { 12, 1000 }, { 12, 0 }, { 24, 5000 }, { 28, 9 }, { 28, 0 }, { 32, 0 }, { 32, 0x7FFF0000 }, { 36, 0 }, { 36, 100000 }, { 40, 0 }, { 40, 40000 }, { 40, 1000 },
         { 44, 0 }, { 44, 60 }, { 48, 1000 }, { 48, 1 }, { 64, 0x80001000 }, { 72, 0xFFFFFFF0 }, { 76, 0 }, { 76, 1000 }, { 80, 0 }, { 84, 1000 },
         { 88, 1000 }, { 92, 1000 }, { 104, 5 }, { 104, 0xFFFFFFFF }, { 124, 9 }, { 140, 0 }, { 144, 0 }, { 144, 0x80000000 }, { 160, 0x0508F904 },
         { 164, 0x000E0100 }, { 164, 0x00000104 }, { 192, 0x00010002 }, { 208, 241 }, { 208, 0xFFFFFF00 }, { 212, 100 }, { 212, 1000 },
@@ -194,6 +194,22 @@ static void test_bad_numbers (void) {
             printf("change %zu at %d is not found\n", i, changes[i].offset);
             abort();
         }
+    }
+}
+
+/** Each row takes whole pieces of 8 bytes of the texture memory: 34 pixels of 4 bits take 24. */
+static void test_texture_memory (void) {
+    for (int height = 170; height <= 171; height++) {
+        uint8_t font[4096] = {0};
+        make_font(font);
+        memset(&font[SPRITE + 8], 0, FONT_SIZE - SPRITE - 8);
+        int pixels = ((17 * height) + 7) & ~7;
+        put16(&font[SPRITE], 34);
+        put16(&font[SPRITE + 2], height);
+        put16(&font[SPRITE + 8 + pixels + 2], 6);
+        put16(&font[SPRITE + 8 + pixels + 64], 0x20);
+        put32(&font[212], 8 + pixels + 128);
+        expect(font, SPRITE + 8 + pixels + 128, height == 170 ? FONT_FILE_OK : FONT_FILE_BAD);
     }
 }
 
@@ -238,6 +254,7 @@ int main (int argc, char **argv) {
     test_copies();
     test_missing_and_short();
     test_bad_numbers();
+    test_texture_memory();
     uint8_t font[FONT_SIZE], packed[2048];
     make_font(font);
     size_t packed_size = pack(font, sizeof(font), packed);

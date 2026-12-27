@@ -125,7 +125,8 @@ static bool atlas_is_valid (bytes_t font, const uint8_t *atlas, uint32_t type) {
     if ((sprite[5] & 0xE0) != 0x80 || !is_known || width == 0 || width > 256 || height == 0 || height > 256) {
         return false;
     }
-    uint32_t pixels = ((((width * bits) + 7) / 8 * height) + 7) & ~7;
+    uint32_t row = ((width * bits) + 7) / 8;
+    uint32_t pixels = ((row * height) + 7) & ~7;
     if (pixels > size - SPRITE_HEADER - SPRITE_EXTRA) {
         return false;
     }
@@ -137,7 +138,7 @@ static bool atlas_is_valid (bytes_t font, const uint8_t *atlas, uint32_t type) {
     }
     // Other flags are for smaller copies of the picture and for patterns, which a font doesn't have.
     uint32_t flags = get16(&extra[64]);
-    bool fits = flags == 0x20 && pixels <= TEXTURE_MEMORY / (is_color_index ? 2 : 1);
+    bool fits = flags == 0x20 && ((row + 7) & ~7) * height <= TEXTURE_MEMORY / (is_color_index ? 2 : 1);
     if (get16(&extra[2]) != 6 || (flags != 0 && !fits)) {
         return false;
     }
@@ -184,8 +185,9 @@ static bool font_is_valid (bytes_t font) {
     int32_t point_size = get32(&data[8]), ascent = get32(&data[12]), descent = get32(&data[16]), gap = get32(&data[20]), space = get32(&data[24]);
     bool lines_fit = point_size >= 0 && point_size <= MAX_LINE && ascent > 0 && ascent <= MAX_LINE && descent <= 0 && descent >= -MAX_LINE
         && gap >= -MAX_LINE && gap <= MAX_LINE && ascent - descent + gap > 0 && space >= 0 && space <= MAX_LINE;
-    bool ellipsis_fits = get16(&data[30]) < glyphs && get16(&data[32]) <= 8;
-    return type <= 4 && lines_fit && glyphs > 0 && glyphs <= INT16_MAX && ellipsis_fits
+    uint32_t ellipsis = get16(&data[30]), repetitions = get16(&data[32]);
+    bool has_ellipsis = ellipsis > 0 && ellipsis < glyphs && repetitions > 0 && repetitions <= 8;
+    return type <= 4 && lines_fit && glyphs > 0 && glyphs <= INT16_MAX && has_ellipsis
         && get32(&data[64]) == 0 && get32(&data[68]) == 0       // The address of a function
         && ranges_are_valid(font, glyphs) && kerning_is_valid(font, glyphs) && glyphs_are_valid(font, glyphs, type);
 }
