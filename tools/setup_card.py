@@ -34,6 +34,7 @@ from project import HOME_PAGE                                                   
 
 TEXTS_FILE = 'menu/texts.pack'
 BOXES_FILE = 'menu/boxes.pack'
+LARGE_BOXES_FILE = 'menu/boxes-large.pack'
 MENU_FILE = 'sc64menu.n64'
 BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
 KNOWS_MARKS = b'knows marks in trivia'
@@ -292,29 +293,44 @@ def find_pictures(source, roms, known):
 
 
 def write_boxes(card, option):
-    """One file with large pictures of the boxes. Another one that is there already stays."""
-    size = picture_data.size_of_download(picture_data.BOXES)
-    path = card.path(BOXES_FILE)
+    size = megabytes(picture_data.size_of_download(picture_data.BOXES))
+    write_box_pack(card, 'boxes', option, picture_data.BOXES, BOXES_FILE, 'large pictures of the boxes',
+                   f'Large pictures of the boxes for the 3D view, with backs and sides, about {size}. Download them too?')
+
+
+def write_large_boxes(card, option):
+    """The menu only looks for them if it has the other file."""
+    if picture_data.LARGE_BOXES not in picture_data.DOWNLOADS['files'] or not os.path.exists(card.path(BOXES_FILE)):
+        return
+    size = megabytes(picture_data.size_of_download(picture_data.LARGE_BOXES))
+    write_box_pack(card, 'box-scans', option, picture_data.LARGE_BOXES, LARGE_BOXES_FILE, 'scans of the boxes to read them',
+                   f'The fronts and backs so large that you can read them on a TV, about {size}. Download them too?')
+
+
+def write_box_pack(card, name, option, file, on_card, what, question):
+    """One file with pictures. Another one that is there already stays."""
+    size = picture_data.size_of_download(file)
+    path = card.path(on_card)
     if os.path.exists(path):
         there = os.path.getsize(path)
-        if there in (size, card.state.get('own boxes')):       # Checking what is in it would take minutes on a slow card
+        if there in (size, card.state.get('own ' + name)):       # Checking what is in it would take minutes on a slow card
             return
-        if card.read_checksum(path) != card.files.get(BOXES_FILE):
-            card.state['own boxes'] = there     # Said once
-            print(f'{BOXES_FILE} is damaged or not from this tool, so it stays. For the one of this tool, delete it and add --boxes yes.')
+        if card.read_checksum(path) != card.files.get(on_card):
+            card.state['own ' + name] = there       # Said once
+            print(f'{on_card} is damaged or not from this tool, so it stays. For the one of this tool, delete it and add --{name} yes.')
             return
-    if card.was_deleted(BOXES_FILE) and not option:
+    if card.was_deleted(on_card) and not option:
         return
-    if not wants(card, 'boxes', option, f'Large pictures of the boxes for the 3D view, with backs and sides, about {megabytes(size)}. Download them too?'):
-        without(card, 'boxes', option, 'large pictures of the boxes')
+    if not wants(card, name, option, question):
+        without(card, name, option, what)
         return
     if card.free() < card.needed([size]):
-        print('The card is nearly full, so the large pictures of the boxes are left out.')
+        print(f'The card is nearly full, so the {what} are left out.')
         return
-    source = download(card, picture_data.BOXES)
+    source = download(card, file)
     if source:
         with open(source, 'rb') as f:
-            card.write(BOXES_FILE, f.read())
+            card.write(on_card, f.read())
 
 
 def write_playlists(card, roms, again):
@@ -548,8 +564,9 @@ def set_up(card, options):
     if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
         write_texts(card, pack, there)
     write_pictures(card, pictures)
-    if source and options.pictures in (None, 'yes') or options.boxes:
+    if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans:
         write_boxes(card, options.boxes)
+        write_large_boxes(card, options.box_scans)
     if playlists:
         write_playlists(card, library.roms, options.playlists == 'yes')
     write_emulators(card, library.emulated, options.emulators)
@@ -588,6 +605,7 @@ def main():
     parser.add_argument('card', nargs='?', help='the drive of the SD card, such as D: or /Volumes/N64')
     parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder or zip')
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
+    parser.add_argument('--box-scans', choices=('yes', 'no'), help='download the fronts and backs of the boxes so large that you can read them, or leave them out')
     parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--emulators', choices=('yes', 'no'), help='download emulators for games of other consoles, or leave them out')

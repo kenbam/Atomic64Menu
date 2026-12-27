@@ -29,13 +29,14 @@ Open a terminal in the unpacked folder `N64 menu`. On Windows, right-click in th
 | macOS | `python3 setup_card.py /Volumes/N64` |
 | Linux | `python3 setup_card.py /media/you/N64` |
 
-It asks up to three questions:
+It asks up to four questions:
 
 - **Box art, about 42 MB. Download it?** This is a download of its own, and nothing else needs it. Without it, games show a plain picture. `SOURCES.csv` in it says where each picture comes from. The pictures belong to the publishers of the games.
-- **Large pictures of the boxes for the 3D view, about 170 MB?** With these you can pick up a box and read the back.
+- **Large pictures of the boxes for the 3D view, about 170 MB?** With these you can pick up a box and turn it around.
+- **The fronts and backs so large that you can read them on a TV, about 400 MB?** Only with the ones above. Copying them takes some minutes more.
 - **Add some playlists?** See [Playlists](./20_playlists.md) for what they are.
 
-If you say no, you can still change your mind: add `--pictures yes` or `--boxes yes` the next time.
+If you say no, you can still change your mind: add `--pictures yes`, `--boxes yes` or `--box-scans yes` the next time.
 
 If a download fails, the rest is set up all the same. Run the tool again to try once more.
 
@@ -80,7 +81,7 @@ Copy everything in the folder `Without Python` to the card. You get the menu, th
 | `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
-| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. |
+| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. For `menu/boxes-large.pack` it is `--box-scans yes`. |
 | "The menu on the card is newer", or "from somewhere else" | It stays. To replace it with the one of the package, add `--menu sc64menu.n64`. |
 | A file with `-before` in its name | A copy of a menu, list or cover file that was not from the tool. Delete it if you don't miss anything. |
 | The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |
