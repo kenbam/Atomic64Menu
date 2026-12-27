@@ -35,7 +35,6 @@
 #include "heartbeat.h"
 #include "pad.h"
 #include "perf_trace.h"
-#include "rdp_trace.h"
 #include "remote.h"
 #include "player_start.h"
 #include "players.h"
@@ -161,7 +160,6 @@ static void menu_init (boot_params_t *boot_params) {
     rdpq_init();
 #ifdef RDP_CHECK
     rdpq_debug_start();
-    rdp_trace_init();
 #endif
     dfs_init(DFS_DEFAULT_LOCATION);
     menu_files_init();
@@ -428,7 +426,6 @@ void menu_run (boot_params_t *boot_params) {
         menu_frame_counter++;
         show_dead_card(menu);
         perf_trace_poll();
-        rdp_trace_poll();
         heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
         remote_end_step("wait");

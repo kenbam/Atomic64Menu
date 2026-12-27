@@ -9,7 +9,8 @@
 #include "damage.h"
 
 #define EXTRA_PIXELS    (2000)      // What setting up another area costs, about
-#define HIDDEN_PIXELS_MIN   (300)   // Drawing less for nothing is faster than drawing more areas
+#define BANDS_MAX       (DAMAGE_AREAS_MAX / 2)
+#define BAND_EXTRA_PIXELS   (400)
 
 static int size (const area_t *area) {
     return (area->x1 - area->x0) * (area->y1 - area->y0);
@@ -100,40 +101,60 @@ void damage_find (damage_t *damage, const drawn_t *before, int before_count, con
     }
 }
 
-/** Cuts an area into what is above, below, left and right of the cover. */
-static int cut (const area_t *area, const area_t *cover, area_t out[4]) {
-    const area_t pieces[4] = {
-        // The outer ones get the whole height, because rows and boxes mostly have the next one below.
-        { area->x0, area->y0, cover->x0, area->y1 }, { cover->x1, area->y0, area->x1, area->y1 },
-        { cover->x0, area->y0, cover->x1, cover->y0 }, { cover->x0, cover->y1, cover->x1, area->y1 },
-    };
-    int count = 0;
-    for (int i = 0; i < 4; i++) {
-        if (pieces[i].x0 < pieces[i].x1 && pieces[i].y0 < pieces[i].y1) {
-            out[count++] = pieces[i];
+/** A part of the height, where everything from x0 up to x1 is covered. */
+typedef struct {
+    int y0, y1, x0, x1;
+} band_t;
+
+static void add_band (band_t *bands, int *count, band_t band) {
+    band_t *last = *count > 0 ? &bands[*count - 1] : NULL;
+    if (last) {
+        int x0 = band.x0 > last->x0 ? band.x0 : last->x0, x1 = band.x1 < last->x1 ? band.x1 : last->x1;
+        x1 = x1 > x0 ? x1 : x0;
+        int extra = ((last->x1 - last->x0 - (x1 - x0)) * (last->y1 - last->y0)) + ((band.x1 - band.x0 - (x1 - x0)) * (band.y1 - band.y0));
+        if (extra <= BAND_EXTRA_PIXELS || *count == BANDS_MAX) {
+            *last = (band_t) { last->y0, band.y1, x0, x1 };
+            return;
         }
     }
-    return count;
+    bands[(*count)++] = band;
 }
 
 int damage_uncovered (area_t area, const area_t *covers, int count, area_t *out) {
-    int found = 1;
-    out[0] = area;
-    for (int i = 0; i < count; i++) {
-        for (int j = found - 1; j >= 0; j--) {
-            area_t cover = covers[i], pieces[4];
-            if (!area_intersect(&cover, &out[j]) || size(&cover) < HIDDEN_PIXELS_MIN) {
-                continue;
+    band_t bands[BANDS_MAX];
+    int band_count = 0;
+    for (int y = area.y0; y < area.y1;) {
+        // Up to the next edge the same areas cover it.
+        band_t band = { y, area.y1, area.x0, area.x0 };
+        for (int i = 0; i < count; i++) {
+            const area_t *cover = &covers[i];
+            if (cover->y0 > y) {
+                band.y1 = cover->y0 < band.y1 ? cover->y0 : band.y1;
+            } else if (cover->y1 > y) {
+                band.y1 = cover->y1 < band.y1 ? cover->y1 : band.y1;
+                int x0 = cover->x0 > area.x0 ? cover->x0 : area.x0, x1 = cover->x1 < area.x1 ? cover->x1 : area.x1;
+                if (x1 - x0 > band.x1 - band.x0) {
+                    band.x0 = x0;
+                    band.x1 = x1;
+                }
             }
-            int piece_count = cut(&out[j], &cover, pieces);
-            if (found - 1 + piece_count > UNCOVERED_MAX) {
-                continue;
-            }
-            // Only from here on, so the ones that are still to be looked at keep their places.
-            out[j] = out[--found];
-            for (int k = 0; k < piece_count; k++) {
-                out[found++] = pieces[k];
-            }
+        }
+        add_band(bands, &band_count, band);
+        y = band.y1;
+    }
+
+    int found = 0;
+    for (int i = 0; i < band_count; i++) {
+        const band_t *band = &bands[i];
+        if (band->x0 >= band->x1) {
+            out[found++] = (area_t) { area.x0, band->y0, area.x1, band->y1 };
+            continue;
+        }
+        if (band->x0 > area.x0) {
+            out[found++] = (area_t) { area.x0, band->y0, band->x0, band->y1 };
+        }
+        if (band->x1 < area.x1) {
+            out[found++] = (area_t) { band->x1, band->y0, area.x1, band->y1 };
         }
     }
     return found;
