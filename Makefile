@@ -131,6 +131,7 @@ SRCS = \
 	menu/pad.c \
 	menu/remote.c \
 	menu/playtime.c \
+	menu/playtime_months.c \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
 	menu/read_ahead.c \
