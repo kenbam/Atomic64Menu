@@ -80,6 +80,7 @@ static content_t *drawing = NULL;       // What is drawn in blocks
 static bool recording = false;
 static bool memory_is_short = false;    // The rest of the frame is drawn directly
 static int reserves = 0;                // Known to be free, each is enough for one command
+static int reserves_wanted;             // Less after a try failed in this frame
 
 /** What the RSP gets when all of the frame is ready, except for send_early(). While the RDP draws, everything else takes much longer. */
 static struct {
@@ -304,7 +305,10 @@ static void check_recording (void) {
         return;
     }
     if (reserves == 0) {
-        reserves = memory_is_free(RESERVES_MAX * BLOCK_RESERVE) ? RESERVES_MAX : has_block_memory() ? 1 : 0;
+        while (reserves_wanted > 1 && !memory_is_free(reserves_wanted * BLOCK_RESERVE)) {
+            reserves_wanted /= 2;
+        }
+        reserves = reserves_wanted > 1 ? reserves_wanted : has_block_memory();
     }
     if (reserves-- == 0 || (!recording && drawing->block_count == BLOCKS_MAX)) {
         memory_is_short = true;
@@ -962,6 +966,7 @@ void canvas_show (void) {
 #endif
         memory_is_short = false;
         reserves = 0;
+        reserves_wanted = RESERVES_MAX;
         data_cache_hit_writeback(nothing, sizeof(nothing));
         if (is_whole) {
             draw_whole();
