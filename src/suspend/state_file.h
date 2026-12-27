@@ -51,6 +51,7 @@ void state_file_forget_waiting(void);
  */
 state_file_err_t state_file_keep(const char *path, time_t now, state_progress_t *progress);
 
+ * @param path Its name without a folder needs 16 to 30 letters and an extension with 3 of them or more, see save_history.c.
 /** @brief Read only the header. The rest may still be damaged. */
 state_file_err_t state_file_look(const char *path, const state_game_t *game, state_header_t *header);
 

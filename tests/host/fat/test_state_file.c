@@ -36,7 +36,8 @@ static void state_write (uint32_t address, uint32_t value) {
     memcpy(CART_POINTER(address), &value, sizeof(value));
 }
 
-#define PATH        "sd:/menu/suspended/NSME.state"
+#define PATH        "sd:/menu/suspended/NSME-00-635A2BFF8B022326.state"
+#define NEW_PATH    "sd:/menu/suspended/NSME-00-635A2BFF8B022326.tmp"
 #define NOW         (1782655380)
 
 static const state_game_t game = { .rom = { 1, 2, 3, 4 }, .memory_size = STATE_MEMORY_SIZE };
@@ -129,7 +130,7 @@ static void test_faults (bool has_old, int stride) {
             suspend_game(3);
             CHECK(state_file_keep(PATH, NOW, NULL) == STATE_FILE_OK);
             CHECK(load_number() == 3);
-            CHECK(file_is_missing(PATH ".tmp"));
+            CHECK(file_is_missing(NEW_PATH));
             // A cut in the middle of FatFs can lose clusters for good, but not more than the file has
             CHECK(get_free_space() + 2 * (STATE_SIZE + 65536) >= free_space);
             restore_card();
@@ -155,7 +156,7 @@ static void test_full_card (void) {
         suspend_game(2);
         uint32_t free_space = get_free_space();
         bool kept = state_file_keep(PATH, NOW, NULL) == STATE_FILE_OK;
-        CHECK(kept == !is_waiting() && file_is_missing(PATH ".tmp"));
+        CHECK(kept == !is_waiting() && file_is_missing(NEW_PATH));
         CHECK(kept == (free_space >= STATE_SIZE));
         cases++;
         CHECK(load_number() == (kept ? 2 : 1));

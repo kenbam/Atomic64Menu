@@ -75,13 +75,9 @@ void safe_file_discard (FILE *f, const char *path) {
 }
 
 /** Returns the state of the file afterwards. */
-static file_state_t recover (const char *path, int64_t *size, bool *recovered, bool *leftover) {
+static file_state_t recover_from (const char *tmp_path, const char *path, int64_t *size, bool *recovered, bool *leftover) {
     *size = 0;
     *recovered = *leftover = false;
-    char *tmp_path = get_tmp_path(path);
-    if (!tmp_path) {
-        return FILE_ERROR;
-    }
     // The directory entry gets its size when the file is closed, so a non-empty leftover is complete.
     int64_t tmp_size;
     file_state_t tmp_state = file_get_state(tmp_path, &tmp_size);
@@ -100,8 +96,22 @@ static file_state_t recover (const char *path, int64_t *size, bool *recovered, b
         *recovered = file_rename(tmp_path, path);
         state = *recovered ? file_get_state(path, size) : FILE_ERROR;
     }
+    return state;
+}
+
+static file_state_t recover (const char *path, int64_t *size, bool *recovered, bool *leftover) {
+    *size = 0;
+    *recovered = *leftover = false;
+    char *tmp_path = get_tmp_path(path);
+    file_state_t state = tmp_path ? recover_from(tmp_path, path, size, recovered, leftover) : FILE_ERROR;
     free(tmp_path);
     return state;
+}
+
+file_state_t safe_file_check_from (const char *tmp_path, const char *path) {
+    int64_t size;
+    bool recovered, leftover;
+    return recover_from(tmp_path, path, &size, &recovered, &leftover);
 }
 
 file_state_t safe_file_check (const char *path, int64_t *size, bool *leftover) {
