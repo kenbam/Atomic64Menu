@@ -61,7 +61,7 @@ void card_tasks_tell_about_power_and_space (void) {
             ui_components_actions_bar_set_warning("Weak power supply");
         }
     } else if (card_space_take_low() && card_space_get(&free_size, &total_size) == CARD_SPACE_KNOWN) {
-        ui_components_actions_bar_set_warning(free_size < CARD_SPACE_FULL ? "SD card full" : "SD card nearly full");
+        ui_components_actions_bar_set_warning(free_size < CARD_SPACE_FULL ? "SD card full" : "Card nearly full");
     }
 }
 
@@ -73,7 +73,7 @@ static void tell_about_games (void) {
     }
     if (!is_told && library_check_has_left_out()) {
         is_told = true;
-        ui_components_actions_bar_set_warning("Some games not listed");
+        ui_components_actions_bar_set_warning("Not all games fit");
     } else if ((library_check_get_progress(text, sizeof(text)) && text[0] != '0') || library_check_take_result(text, sizeof(text))) {
         ui_components_actions_bar_set_note(text);
     }

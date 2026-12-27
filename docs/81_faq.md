@@ -13,7 +13,7 @@ Many hacks need an Expansion Pak, and some only work in emulators. Old ones may 
 
 ### Discover doesn't work, and the lists show file names
 The menu makes a [list of your games](./31_file_browser.md#the-list-of-your-games) when it starts. Wait until the line at the bottom stops counting.
-If it says "Some games not listed", there is not enough memory for all of them, or the card has more than 8,192. They still start from **Files**. An Expansion Pak helps, and so does turning off the music or the background picture.
+If it says "Not all games fit", there is not enough memory for all of them, or the card has more than 8,192. They still start from **Files**. An Expansion Pak helps, and so does turning off the music or the background picture.
 If `menu/games.idx` is missing on the card, games only have the names of their files. It is in the package of the menu.
 
 ### The playtime of a game is far too long
@@ -42,7 +42,7 @@ That can happen when power is lost, or the card is pulled out, while something i
 Put the card in a PC and let it check for errors. In Windows, right-click the card in Explorer, then **Properties**, **Tools**, **Check**. On macOS, use **First Aid** in Disk Utility.
 Copy the files that matter to you to the PC first.
 
-### The menu says "SD card nearly full" or "SD card full"
+### The menu says "Card nearly full" or "SD card full"
 Less than 100 MB are free, or nothing at all. New saves, backups and your playtime need room there, so delete something on a PC. To see how much is free, press `Start` and choose **About** and **The flashcart**. That is what was free when the menu started.
 
 ### The menu says "Weak power supply"
