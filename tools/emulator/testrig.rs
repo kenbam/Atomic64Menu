@@ -817,6 +817,10 @@ pub fn panel_check(device: &device::Device, opens: bool) {
     registers.extend([device.cpu.lo, device.cpu.hi]);
     registers.extend([COP0_COMPARE_REG, device::cop0::COP0_STATUS_REG, device::cop0::COP0_EPC_REG, device::cop0::COP0_WATCHLO_REG]
         .map(|i| device.cpu.cop0.regs[i]));
+    // Without Status.FR the game can't see the odd ones
+    let step = if device.cpu.cop0.regs[device::cop0::COP0_STATUS_REG as usize] & (1 << 26) != 0 { 1 } else { 2 };
+    registers.extend(device.cpu.cop1.fgr.iter().step_by(step));
+    registers.push(device.cpu.cop1.fcr31 as u64);
     // With RIG_PANEL_RAM=1: the memory at both ends, to compare a suspended game with the one that goes on later
     if std::env::var("RIG_PANEL_RAM").is_ok()
         && let Some(rig) = RIG.lock().unwrap().as_ref()
