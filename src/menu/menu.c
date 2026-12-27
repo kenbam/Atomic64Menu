@@ -225,6 +225,7 @@ static void menu_init (boot_params_t *boot_params) {
         vi_set_timing_preset(&VI_TIMING_PAL60);
     }
 
+    canvas_init();
     path_push(path, MENU_CUSTOM_FONT_FILE);
     font_error = fonts_init(menu->safe_start ? NULL : path_get(path));
     if (directory_has_damaged()) {
