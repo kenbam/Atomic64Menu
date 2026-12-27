@@ -49,7 +49,8 @@ with the code, with file and line, and the input or timing that triggers them.
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
   Try changes with `tests/host/fat/test_save_history_cuts.c`.
 - **Damaged folders.** `stat`, `remove` and `dir_findfirst` stop the console on half of an entry, and so does `fopen` for a name that
-  isn't found before it. Use `file_get_state`, `file_create`, `file_delete` and `directory_read`.
+  isn't found before it. `fopen` with "wb" also stops it on a leftover file whose clusters count as free. Use `file_get_state`, `file_create`,
+  `file_recreate`, `file_delete` and `directory_read`.
 - **Controller Paks.** They hold real saves. Go through `pak_io.h`, which checks that the same pak is still in. Change a
   pak with `pak_change_apply`, which makes a checked backup first. Never tell paks apart by their first block only.
   While a virtual pak is on a real one, only `virtual_pak_finish` may write to it. Whatever boots a game calls

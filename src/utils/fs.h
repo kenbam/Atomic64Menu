@@ -63,28 +63,6 @@ bool file_is_missing(const char *path);
 int64_t file_get_size(char *path);
 
 /**
- * @brief Allocate a file of the specified size at the given path.
- *
- * Creates a file of the specified size at the provided path. The file is filled with zeros.
- *
- * @param path The path to the file.
- * @param size The size of the file to create in bytes.
- * @return true on error, false on success.
- */
-bool file_allocate(char *path, size_t size);
-
-/**
- * @brief Fill a file with the specified value.
- *
- * Fills the file at the given path with the specified byte value.
- *
- * @param path The path to the file.
- * @param value The value to fill the file with (byte).
- * @return true on error, false on success.
- */
-bool file_fill(char *path, uint8_t value);
-
-/**
  * @brief Check if a file has one of the specified extensions.
  *
  * Checks if the file at the given path has one of the specified extensions.

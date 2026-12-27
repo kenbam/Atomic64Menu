@@ -106,80 +106,6 @@ int64_t file_get_size(char *path) {
 }
 
 /**
- * @brief Allocate a file of the specified size at the given path.
- *
- * Creates a file of the specified size at the provided path. The file is filled with zeros.
- *
- * @param path The path to the file.
- * @param size The size of the file to create in bytes.
- * @return true on error, false on success.
- */
-bool file_allocate(char *path, size_t size) {
-    FILE *f;
-    if ((f = fopen(path, "wb")) == NULL) {
-        return true;
-    }
-    if (fseek(f, size, SEEK_SET)) {
-        fclose(f);
-        return true;
-    }
-    if ((size_t)(ftell(f)) != size) {
-        fclose(f);
-        return true;
-    }
-    if (fclose(f)) {
-        return true;
-    }
-    return false;
-}
-
-/**
- * @brief Fill a file with the specified value.
- *
- * Fills the file at the given path with the specified byte value.
- *
- * @param path The path to the file.
- * @param value The value to fill the file with (byte).
- * @return true on error, false on success.
- */
-bool file_fill(char *path, uint8_t value) {
-    FILE *f;
-    bool error = false;
-    uint8_t buffer[FS_SECTOR_SIZE * 8];
-    size_t bytes_to_write;
-
-    for (size_t i = 0; i < sizeof(buffer); i++) {
-        buffer[i] = value;
-    }
-
-    if ((f = fopen(path, "rb+")) == NULL) {
-        return true;
-    }
-
-    setbuf(f, NULL);
-
-    fseek(f, 0, SEEK_END);
-    long end = ftell(f);
-    size_t size = (end > 0) ? (size_t)end : 0;
-    error = (end < 0);
-    fseek(f, 0, SEEK_SET);
-
-    for (size_t i = 0; i < size; i += sizeof(buffer)) {
-        bytes_to_write = MIN(size - ftell(f), sizeof(buffer));
-        if (fwrite(buffer, 1, bytes_to_write, f) != bytes_to_write) {
-            error = true;
-            break;
-        }
-    }
-
-    if (fclose(f)) {
-        error = true;
-    }
-
-    return error;
-}
-
-/**
  * @brief Check if a file has one of the specified extensions.
  *
  * Checks if the file at the given path has one of the specified extensions.
@@ -214,9 +140,13 @@ bool file_has_extensions(char *path, const char *extensions[]) {
  * @return true if the directory exists, false otherwise.
  */
 bool directory_exists(char *path) {
-    struct stat st;
-    int error = stat(path, &st);
-    return ((error == 0) && S_ISDIR(st.st_mode));
+    if (strncmp(path, "rom:", 4) == 0) {
+        struct stat st;
+        return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+    }
+    // stat() stops the console when it finds an error in the file system. f_stat() doesn't know the root.
+    DIR dir;
+    return f_opendir(&dir, strip_fs_prefix(path)) == FR_OK && f_closedir(&dir) == FR_OK;
 }
 
 /**
