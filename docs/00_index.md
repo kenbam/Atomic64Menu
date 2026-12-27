@@ -21,6 +21,7 @@
 
 ## Making it yours
 - [Settings, looks and screensavers](./32_menu_settings.md)
+- [Looks, screensavers and more in motion](./24_clips.md)
 - [Box art and texts](./19_gamepak_boxart.md)
 - [Music and visualizers](./41_music.md)
 - [Background pictures](./16_background_images.md)

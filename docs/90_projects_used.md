@@ -112,5 +112,5 @@ The package has none of these.
 
 No code was taken from these.
 
-- [N64brew Wiki](https://n64brew.dev), [micro-64.com](https://micro-64.com) and the N64 developer documents: how the console, the paks and the disks work.
+- [N64brew Wiki](https://n64brew.dev), [micro-64.com](http://micro-64.com) and the N64 developer documents: how the console, the paks and the disks work.
 - The screensavers 3D Pipes and Mystify are after the ones of Windows, and DVD Logo after the ones of DVD players.

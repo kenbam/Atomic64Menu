@@ -1,7 +1,7 @@
 [Back to the index](./00_index.md)
 # Set up an SD card
 
-You need a SummerCart64, an SD card, a computer with a card reader, and your own N64 ROMs. An Expansion Pak is worth having, but nothing here depends on it. Setting up takes a few minutes, and copying the games takes as long as your card needs.
+You need a SummerCart64, an SD card, a computer with a card reader, and your own N64 ROMs. An Expansion Pak is worth having, because [some features need it](./81_faq.md#do-i-need-an-expansion-pak). Setting up takes a few minutes, and copying the games takes as long as your card needs.
 
 At the end the menu has box art, descriptions, playlists, and a Discover tab that suggests what to play. Saves work without any setup.
 
