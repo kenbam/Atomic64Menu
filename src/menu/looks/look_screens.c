@@ -697,28 +697,28 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
     }
 }
 
-/** The last play sessions, at the end of the box. Returns their height. */
-static int draw_sessions (const box_t *box, const char *sessions) {
+/** The last play sessions at the end of the box, or where the game was suspended. Returns their height. */
+static int draw_sessions (const box_t *box, const char *sessions, const char *place) {
     const look_t *look = look_active;
-    if (!sessions) {
+    if (!sessions && !place[0]) {
         return 0;
     }
     int count = 0;
-    for (const char *at = sessions; (at = strchr(at, '\n')) != NULL; at++) {
+    for (const char *at = place[0] ? "" : sessions; (at = strchr(at, '\n')) != NULL; at++) {
         count++;
     }
     count = MIN(count, box->h > 200 ? 2 : 1);
-    if (!look->session_height || (count == 0 && !look->never_played)) {
+    if (!look->session_height || (count == 0 && !place[0] && !look->never_played)) {
         return 0;
     }
-    bool is_new = count == 0;
+    bool is_text = count == 0;
     count = MAX(count, 1);
     int height = (count * look->session_height) + 8, y = box->y + box->h - height;
     look_rect((area_t) { box->x, y, box->x + box->w, y + 2 }, look->colors[look->session.color]);
-    if (is_new) {
+    if (is_text) {
         type_t type = look->fact;
         type.color = look->session.color;
-        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, look->never_played);
+        look_text(&type, type.color, box->x + 2, y + look->session_height, box->w - 2, place[0] ? place : look->never_played);
         return height;
     }
     type_t right = look->session;
@@ -771,9 +771,12 @@ component_rect_t look_draw_game (const look_game_t *game) {
         look_text_block(fits, look->big_title.color, big->x, y, big->w, big->h, game->title);
     }
     box_t about = look->game_about;
-    int sessions = draw_sessions(&about, game->sessions);
+    const char *place = game->place ? game->place : "";
+    int sessions = draw_sessions(&about, game->sessions, place);
     about.h -= sessions;
-    played = sessions ? "" : played;
+    if (sessions ? !place[0] : place[0]) {
+        played = place;     // Said there already, or not said yet
+    }
     draw_about(&about, big->w ? NULL : &look->big_title, game->title, facts, kind, played, game->chosen, hook);
 
     const box_t *b = &look->buttons;

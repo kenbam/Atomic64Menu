@@ -32,11 +32,11 @@ static void draw (surface_t *d) {
             ui_components_loader_draw(0.0f, "Suspending. Keep the N64 on.");
             break;
         case KEPT:
-            ui_components_messagebox_draw("The game is suspended.\n\nYou can switch the N64 off.\n\nA: Go to the menu");
+            ui_components_messagebox_draw("The game is suspended.\n\nYou can switch the N64 off.\n\nTo go on, open the game and choose Continue.\n\nA: Go to the menu");
             break;
         case FAILED:
             if (err == STATE_FILE_ERR_DAMAGED) {
-                ui_components_messagebox_draw("The game couldn't be suspended.\n\nWhat it had saved is still there.\n\nA: OK");
+                ui_components_messagebox_draw("The game couldn't be suspended.\n\nYour place is lost. What the game had saved is still there.\n\nA: OK");
             } else {
                 ui_components_messagebox_draw("Your place in the game can't be saved.\n\n"
                     "The SD card may be full. It needs 9 MB.\n\nLeave the N64 on.\n\nA: Try again\nB: Give up");

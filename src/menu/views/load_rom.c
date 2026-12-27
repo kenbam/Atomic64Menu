@@ -898,6 +898,23 @@ static void format_suspended (const char *before, char *out, size_t size) {
     snprintf(out, size, "%s %s", before, date);
 }
 
+/** For the page. Empty if there is nothing to say. */
+static void describe_place (char *out, size_t size) {
+    out[0] = '\0';
+    if (goes_on_first()) {
+        format_suspended("Suspended", out, size);
+    } else if (!suspended.used && suspended.damaged) {
+        snprintf(out, size, "Your place is damaged");
+    } else if (!suspended.used && suspended.other_version) {
+        snprintf(out, size, "Suspended with another menu version");
+    }
+}
+
+static bool has_no_panel (menu_t *menu) {
+    const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
+    return settings->in_game_panel && (settings->cheats_enabled || settings->mod[0]);
+}
+
 static void start_from_beginning (menu_t *menu, void *arg) {
     goes_on = false;
     menu->load_pending.rom_file = true;
@@ -982,7 +999,7 @@ static void update_buttons (menu_t *menu) {
     buttons.count = 0;
     if (goes_on_first()) {
         add_button("Continue", go_on, NULL);
-        add_button("Start again", start_from_beginning, NULL);
+        add_button("Start from the beginning", start_from_beginning, NULL);
     } else {
         add_button(start, start_from_beginning, NULL);
     }
@@ -1050,7 +1067,7 @@ static void open_options (menu_t *menu) {
     if (goes_on_first()) {
         add_option("Start from the beginning", start_from_beginning, NULL, NULL);
     } else if (suspended.found) {
-        format_suspended("Go back to", go_back, sizeof(go_back));
+        format_suspended("Continue from", go_back, sizeof(go_back));
         add_option(go_back, go_on, NULL, NULL);
     }
     add_option(find_favorite(menu) < 0 ? "Add to favorites" : "Remove from favorites", toggle_favorite, NULL, NULL);
@@ -1323,16 +1340,12 @@ static void lay_out_facts (menu_t *menu, const char *players, const char *releas
     );
     const typeof(menu->load.rom_info.settings) *settings = &menu->load.rom_info.settings;
     add_chosen_fact(settings->mod);
-    if (settings->in_game_panel && (settings->cheats_enabled || settings->mod[0])) {
+    if (has_no_panel(menu)) {
         add_chosen_fact("No menu in the game");
     }
-    if (goes_on_first()) {
-        char when[48];
-        format_suspended("Suspended", when, sizeof(when));
-        add_chosen_fact(when);
-    } else if (!suspended.used && (suspended.other_version || suspended.damaged)) {
-        add_chosen_fact(suspended.damaged ? "Can't continue, the file is damaged" : "Can't continue with this menu version");
-    }
+    char place[48];
+    describe_place(place, sizeof(place));
+    add_chosen_fact(place);
     char pak[16] = "";
     format_virtual_pak(menu, pak, sizeof(pak));
     add_chosen_fact(pak);
@@ -1739,8 +1752,10 @@ static void draw_buttons (menu_t *menu) {
     char played[80];
     snprintf(played, sizeof(played), "%s%s%s", cached_last_played_buf, cached_total_buf[0] ? ", " : "", cached_total_buf);
     update_buttons(menu);
-    char pak[16] = "";
+    char place[48], pak[16] = "", chosen[48];
+    describe_place(place, sizeof(place));
     format_virtual_pak(menu, pak, sizeof(pak));
+    snprintf(chosen, sizeof(chosen), "%s%s%s", has_no_panel(menu) ? "No menu in the game" : "", has_no_panel(menu) && pak[0] ? ", " : "", pak);
     art_area = look_draw_game(&(look_game_t) {
         .game = library_game,
         // Its own title comes with the texts from the card.
@@ -1748,7 +1763,8 @@ static void draw_buttons (menu_t *menu) {
         .played = played,
         .sessions = short_sessions,
         .is_favorite = is_favorite,
-        .chosen = pak,
+        .place = place,
+        .chosen = chosen,
         .art = boxart ? boxart->image : NULL,
         .is_photo = metadata_image_filename_cache[current_metadata_image_index] != IMAGE_BOXART_FRONT,
         .buttons = buttons.text,
@@ -1945,9 +1961,9 @@ static void draw_state_progress (float progress) {
 
 static const char *state_error_text (state_file_err_t err) {
     switch (err) {
-        case STATE_FILE_ERR_OTHER_VERSION: return "The game was suspended with another version of the menu.\n\nYou can start it from the beginning in the options.";
+        case STATE_FILE_ERR_OTHER_VERSION: return "The game was suspended with another version of the menu.\n\nYou can still start the game from the beginning.";
         case STATE_FILE_ERR_CARD: return "Your place in the game can't be read from the SD card.";
-        default: return "Your place in the game is damaged.\n\nYou can start it from the beginning in the options.";
+        default: return "Your place in the game is damaged.\n\nYou can still start the game from the beginning.";
     }
 }
 
@@ -1988,7 +2004,15 @@ static void load (menu_t *menu) {
             flashcart_load_save(NULL, FLASHCART_SAVE_TYPE_NONE);
             cart_load_draw_end();
             launch_scene_end(false);
-            load_failure_show(state_error_text(state_err), true);
+            if (state_err != STATE_FILE_ERR_CARD) {
+                // It would fail again. Without it, the page offers to play from the beginning.
+                suspended.found = false;
+                suspended.other_version = (state_err == STATE_FILE_ERR_OTHER_VERSION);
+                suspended.damaged = !suspended.other_version;
+                goes_on = false;
+                rebuild_details_layout(menu);
+            }
+            load_failure_show(state_error_text(state_err), state_err == STATE_FILE_ERR_CARD);
             return;
         }
         suspended_game_set_used(&menu->load.rom_info);

@@ -105,6 +105,7 @@ typedef struct {
     const char *played;     /**< "Played 3d ago, 12 h" */
     const char *sessions;   /**< The last ones, in lines with a date, a tab and the time. NULL if they aren't known */
     bool is_favorite;
+    const char *place;      /**< "Suspended Dec 26, 5:33 PM". Shown where the play sessions are, if the look has them */
     const char *chosen;     /**< "Virtual pak 2" */
     const char *genre, *text;   /**< For what is not in the library, can be NULL */
     const surface_t *art;   /**< NULL for the cover from the library */
