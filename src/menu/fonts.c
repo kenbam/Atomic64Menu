@@ -564,9 +564,9 @@ float fonts_get_width (const char *text) {
 
 const char *fonts_init (const char *custom_font_path) {
     switch (load_default_font(custom_font_path)) {
-        case FONT_FILE_UNREADABLE: return "Your font menu/custom.font64 can't be read.\n\nThe menu uses its own. Copy the font to the SD card again.";
-        case FONT_FILE_BAD: return "Your font menu/custom.font64 can't be used.\n\nIt may be damaged, or made with another version of mkfont. The menu uses its own.";
-        case FONT_FILE_NO_MEMORY: return "There is not enough memory for your font menu/custom.font64.\n\nThe menu uses its own.";
+        case FONT_FILE_UNREADABLE: return "Your font menu/custom.font64\ncan't be read.\n\nCopy it to the SD card again.\n\nThe menu uses its own.";
+        case FONT_FILE_BAD: return "Your font menu/custom.font64\ncan't be used.\n\nIt may be damaged, or made with\nanother version of mkfont.\n\nThe menu uses its own.";
+        case FONT_FILE_NO_MEMORY: return "There is not enough memory for your\nfont menu/custom.font64.\n\nThe menu uses its own.";
         default: return NULL;
     }
 }
