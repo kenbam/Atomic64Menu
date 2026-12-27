@@ -26,6 +26,7 @@
 #define EMU_LOCATION            "/menu/emulators"
 #endif
 #define EMULATED_ROM_ID_BYTES   (4096)
+#define NEON64_AUTOSAVE_TITLE   "Neon64 2.0 autosave"   // See tools/emulators/build.sh
 #define GAME_SHARE              (0.8f)      // The saves are the rest of the progress
 #define SAVE_STEP_MS            (12)
 
@@ -473,6 +474,21 @@ const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
         case CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF: return "Press-F.z64";
     }
     return "";
+}
+
+bool cart_load_neon64_has_autosave (menu_t *menu) {
+    path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
+    path_push(path, (char *)cart_load_get_emulator_file(CART_LOAD_EMU_TYPE_NES));
+    char header[0x34];      // With the title at the end
+    bool ok = false;
+    FILE *f = fopen(path_get(path), "rb");
+    if (f) {
+        setbuf(f, NULL);
+        ok = fread(header, 1, sizeof(header), f) == sizeof(header) && memcmp(&header[0x20], NEON64_AUTOSAVE_TITLE, strlen(NEON64_AUTOSAVE_TITLE)) == 0;
+        fclose(f);
+    }
+    path_free(path);
+    return ok;
 }
 
 /** Says so only if a file is surely missing, and not if the card can't be read. */

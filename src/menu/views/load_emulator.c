@@ -26,7 +26,7 @@ static char title[GAME_NAME_LENGTH];
 static game_save_t game_save;
 static bool saves;               // The emulator
 static bool has_older_saves;
-static bool saves_on_request;
+static const char *save_hint;
 static char played[96];
 static char problem[160];               // What is missing, or empty
 static bool can_start;
@@ -62,8 +62,8 @@ static void write_played (menu_t *menu, const char *path) {
     }
 }
 
-/** neon64 only saves from its own menu, and only if the header of the game says that it has a battery. */
-static bool is_saved_on_request (const char *path) {
+/** neon64 saves only if the header of the game says that it has a battery. */
+static bool has_nes_battery (const char *path) {
     uint8_t header[8];
     FILE *f = emu_type == CART_LOAD_EMU_TYPE_NES ? fopen(path, "rb") : NULL;
     if (!f) {
@@ -149,7 +149,7 @@ static void draw (menu_t *menu, surface_t *d) {
             format_emulator_name(emu_type), can_start ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", STL_DEFAULT,
             player ? "Playing as " : "", player ? player : "", player ? "\n\n" : "", played,
             favorites_has(menu, path_get(menu->load.emulated_path)) ? "\n\nOne of your favorites" : "",
-            STL_DEFAULT, saves_on_request && !problem[0] ? "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or switch off." : ""
+            STL_DEFAULT, problem[0] ? "" : save_hint
         );
         if (boxart) {
             ui_components_boxart_draw(boxart);
@@ -229,7 +229,8 @@ static void deinit (void) {
 void view_load_emulator_init (menu_t *menu) {
     options_menu.row_selected = -1;
     menu->load_pending.emulator_file = false;
-    saves = has_older_saves = saves_on_request = false;
+    saves = has_older_saves = false;
+    save_hint = "";
     problem[0] = '\0';
     can_start = false;
 
@@ -259,7 +260,11 @@ void view_load_emulator_init (menu_t *menu) {
     game_name_from_file(file_basename(path), title, sizeof(title));
     write_played(menu, path);
     can_start = !cart_load_emulator_find_problem(menu, emu_type, problem, sizeof(problem));
-    saves_on_request = is_saved_on_request(path);
+    if (has_nes_battery(path)) {
+        save_hint = cart_load_neon64_has_autosave(menu)
+            ? "\n\nAfter you save, wait 10 seconds before\nyou press reset or switch off."
+            : "\n\nTo keep your save, hold L and R in the\ngame, choose Save, and wait 5 seconds\nbefore you press reset or switch off.";
+    }
 
     save_history_t history;
     boxart = ui_components_boxart_init_file(menu->storage_prefix, path, BOXART_PLACES);

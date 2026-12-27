@@ -91,6 +91,9 @@ const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type);
  */
 bool cart_load_emulator_find_problem(menu_t *menu, cart_load_emu_type_t emu_type, char *text, size_t size);
 
+/** @brief Whether the neon64 on the card is one that saves without the player asking for it. */
+bool cart_load_neon64_has_autosave (menu_t *menu);
+
 /**
  * @brief Path of the file that is loaded for the chosen ROM. That can be a mod.
  *
