@@ -33,6 +33,10 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- A power cut or a full card keeps the old file.
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 
+- **In a running game**
+	- Hold `R`, `Z` and `Start` to go back to the menu without the reset button, or to suspend the game and go on another day.
+	- Every game has its own switch for this, which is off for most games. It needs an Expansion Pak.
+
 - **Players**
 	- Up to 8 people can play on one console, each with their own saves, virtual paks, favorites, history and playtime. The menu asks who plays when the N64 is turned on.
 	- For one player nothing changes, and all files stay where they are.
