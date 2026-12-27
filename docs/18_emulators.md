@@ -9,13 +9,13 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | **SNES** `.sfc`, `.smc` | [sodium64](https://github.com/ironangelo/sodium64) by Hydr8gon, with the later work of ironangelo | the setup tool |
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | the setup tool, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
-| **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/fhoedemakers/smsplus64/releases) by Frank Hoedemakers | download it there. The file is `smsPlus64.z64` |
+| **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64) by Frank Hoedemakers, in a version made for this menu | the setup tool |
 
 The [setup tool](./10_getting_started_sd.md) asks for the emulators when it finds games for them on the card. `--emulators yes` gets them without asking. An emulator that you put on the card yourself stays. To change to the one of the tool, delete yours and run the tool with `--emulators yes`. Your saves work in both if yours is neon64 version 2 or any sodium64.
 
 Without the tool, unpack `emulators.zip` from the [releases](https://github.com/kenbam/N64FlashcartMenu/releases) and copy the folder `menu` in it to the card. All emulators are in `/menu/emulators`. `credits.txt` there says who made them, which version it is, and where the source is. If a file is missing, the page of the game says which one and where it goes.
 
-Why the last two are missing in the download: every gb64 contains parts of Nintendo's development kit, and one part of smsPlus64 has a license that does not go together with the rest.
+Why gb64 is missing in the download: every build of it contains parts of Nintendo's development kit.
 
 ## What works
 ### NES
@@ -42,7 +42,7 @@ Why the last two are missing in the download: every gb64 contains parts of Ninte
 - Games save.
 
 ### Master System, Game Gear and SG-1000
-- Games can't save yet.
+- Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Delete it and run the setup tool with `--emulators yes`.
 - `Z` is Pause.
 
 ## Saves

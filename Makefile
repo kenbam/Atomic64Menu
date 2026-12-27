@@ -217,6 +217,7 @@ SRCS = \
 	menu/views/pak_ui.c \
 	menu/views/players.c \
 	menu/views/take_save.c \
+	utils/blank_save.c \
 	utils/config_names.c \
 	utils/fat_errors.c \
 	utils/fs.c \

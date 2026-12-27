@@ -3,7 +3,6 @@
 
 SOURCES is from get.py, BUILT from build.sh. OUT gets emulators.zip,
 emulators-source.zip with everything to build the same files again, and tools/setup/emulators.json is updated.
-An emulator with "left out" in sources.json is in neither zip.
 """
 import hashlib
 import json
@@ -102,7 +101,7 @@ def main():
         sys.exit(__doc__)
     sources, folder, out = sys.argv[1:]
     with open(os.path.join(HERE, 'sources.json'), encoding='utf-8') as f:
-        chosen = {name: source for name, source in json.load(f).items() if 'left out' not in source}
+        chosen = json.load(f)
     shown = {name: source for name, source in chosen.items() if not source.get('tool')}
     built = {source['file']: read(os.path.join(folder, source['file'])) for source in chosen.values() if 'file' in source}
 

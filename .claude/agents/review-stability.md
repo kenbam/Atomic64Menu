@@ -72,7 +72,8 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Losing power.** A rename can leave two names for the same data, and deleting one damages the other, so call `file_drop_second_name`
   first. On exFAT, creating, renaming or deleting a file can leave half an entry, and nothing after it in the folder is found. Names
   with 16 to 30 letters prevent that in a folder of our own. In the folder of the saves, replace a save with `file_overwrite`.
-  Try changes with `tests/host/fat/test_save_history_cuts.c`.
+  The empty save of a first start is made by `blank_save.c` without a `.tmp`, so an empty or short file of only 0xFF counts as missing.
+  Try changes with `tests/host/fat/test_save_history_cuts.c` and `test_blank_save.c`.
 - **Damaged folders.** libdragon stops the console on `FR_INT_ERR`, which FatFs returns for half an entry or a broken chain of clusters.
   `fat_errors.c` turns it into a read error, for `fopen` and everything after it. A new FatFs function that libdragon calls needs the same.
   List folders with `directory_first` and `directory_next`, and ask for files with `file_get_state` or `file_get_details`. `tests/host/run.sh`

@@ -420,6 +420,8 @@ static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_ty
         // Neon64 v2 saves at 0x08010000, which banked SRAM doesn't map. v1.2 and v0.3 work with this type too.
         case CART_LOAD_EMU_TYPE_NES: return FLASHCART_SAVE_TYPE_SRAM_1MBIT;
         case CART_LOAD_EMU_TYPE_SNES: return FLASHCART_SAVE_TYPE_SRAM_256KBIT;
+        // Room for two copies. Versions of smsPlus64 that can't save don't touch it.
+        case CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT: return FLASHCART_SAVE_TYPE_SRAM_1MBIT;
         // TODO: Saves might be less problematic by using the FAKE type.
         case CART_LOAD_EMU_TYPE_GAMEBOY: return FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;
         case CART_LOAD_EMU_TYPE_GAMEBOY_COLOR: return FLASHCART_SAVE_TYPE_FLASHRAM_1MBIT; //FLASHCART_SAVE_TYPE_FLASHRAM_FAKE;

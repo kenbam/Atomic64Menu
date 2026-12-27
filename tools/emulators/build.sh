@@ -30,12 +30,9 @@ step sodium64
 quiet make
 cp sodium64.z64 "$out/"
 
-if [ -d "$sources/smsplus64" ]; then      # Not in emulators-source.zip
-    step smsplus64
-    patch -sp1 < "$here/patches/smsplus64.patch"
-    quiet make RELEASE=1 NODFS=1 "${compilers[@]}"
-    cp smsPlus64.z64 "$out/"
-fi
+step smsplus64
+quiet make RELEASE=1 NODFS=1 "${compilers[@]}" COMMIT="$(cut -c1-7 "$sources/smsplus64.commit")"
+cp smsPlus64.z64 "$out/"
 
 step Press-F-Ultra
 rm -rf src/libpressf src/FastLZ
