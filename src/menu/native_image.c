@@ -208,7 +208,7 @@ bool native_image_save(const char *path, const surface_t *image) {
         .height = image->height,
         .size = image->height * image->stride,
     };
-    FILE *f = fopen(temporary, "wb");
+    FILE *f = file_recreate(temporary) ? fopen(temporary, "wb") : NULL;
     bool ok = (f != NULL);
     if (f) {
         setbuf(f, NULL);
@@ -217,7 +217,7 @@ bool native_image_save(const char *path, const surface_t *image) {
     }
     ok = ok && file_rename(temporary, path);
     if (!ok) {
-        remove(temporary);
+        file_delete(temporary);
     }
     free(temporary);
     return ok;
