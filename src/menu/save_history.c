@@ -869,6 +869,24 @@ save_keep_t save_history_keep (const game_save_t *save, time_t now) {
     return resolved != RESOLVED ? SAVE_KEEP_UNFINISHED : ok ? SAVE_KEEP_OK : SAVE_KEEP_FAILED;
 }
 
+bool save_history_keep_unused (const game_save_t *save, time_t now) {
+    size_t size;
+    contents_t contents = {0};
+    if (read_present(save, &size, &contents) != SAVE_PRESENT_BLANK) {
+        return false;
+    }
+    folder_t *folder = open_folder(save);
+    save_copy_t copy;
+    // With a marker it can be a part of a save that was put back.
+    bool ok = folder && folder->marker_count == 0;
+    // It isn't worth the place of a real one.
+    if (ok && folder->history.count < SAVE_HISTORY_COPIES) {
+        ok = keep_contents(save, folder, size, &contents, now, NULL, true, &copy);
+    }
+    free(folder);
+    return ok;
+}
+
 bool save_history_list (const game_save_t *save, save_history_t *history) {
     history->count = 0;
     folder_t *folder = save->path[0] ? malloc(sizeof(folder_t)) : NULL;

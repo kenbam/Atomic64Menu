@@ -90,6 +90,10 @@ bool save_history_list (const game_save_t *save, save_history_t *history);
 /** @brief Look at the save file. `index` gets the copy with the same contents, or -1. */
 save_present_t save_history_find_present (const game_save_t *save, const save_history_t *history, int *index);
 
+/** @brief Make a copy of a save that is blank, because something else will take its place.
+ * No copy if that would push out an older save. Returns false if the save must not be replaced. */
+bool save_history_keep_unused (const game_save_t *save, time_t now);
+
 /** @brief Put a copy back. See save_present_t for what happens to the present save. */
 save_history_err_t save_history_restore (const game_save_t *save, const save_copy_t *copy, time_t now);
 

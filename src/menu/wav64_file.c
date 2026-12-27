@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -16,7 +17,14 @@
 #define FORMAT_RAW          (0)
 #define FORMAT_VADPCM       (1)
 #define HEADER_SIZE         (32)
-#define VADPCM_HEADER_SIZE  (8)         // The part of it that is checked
+#define START_MAX           (256 * 1024)    // The part before the sound stays in memory
+#define VADPCM_HEADER_SIZE  (96)
+#define VADPCM_CODEBOOK     (136)       // For each channel
+#define VADPCM_TABLES       (3)         // To unpack the sound, 8 bytes with lengths and 16 with codes
+#define VADPCM_TABLES_START (20)
+#define VADPCM_TABLE_SIZE   (24)
+#define VADPCM_POINT_SIZE   (8)         // Places where the sound can start
+#define VADPCM_VECTOR_SIZE  (16)
 #define VADPCM_STATE_SIZE   (48)
 #define VADPCM_HUFFMAN      (1 << 0)
 #define VADPCM_RESIDENT     (1 << 1)    // The whole song goes into memory
@@ -24,6 +32,48 @@
 
 static uint32_t read_be32 (const uint8_t *data) {
     return ((uint32_t)data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
+}
+
+static bool table_is_valid (const uint8_t *table) {
+    uint8_t symbols[256] = {0};
+    for (int symbol = 0; symbol < 16; symbol++) {
+        int length = (table[symbol / 2] >> (symbol % 2 ? 0 : 4)) & 15;
+        int code = table[8 + symbol];
+        if (length == 15) {
+            continue;       // Not used
+        }
+        if (length > 8 || (code >> length) != 0) {
+            return false;
+        }
+        int count = 1 << (8 - length);
+        for (int i = code * count; i < (code + 1) * count; i++) {
+            if (symbols[i] != 0) {
+                return false;
+            }
+            symbols[i] = (symbol << 4) | length;
+        }
+    }
+    return memchr(symbols, 0, sizeof(symbols)) == NULL;
+}
+
+/** What comes between the header and the sound. */
+static bool vadpcm_is_valid (const uint8_t *data, uint32_t size, int channels) {
+    if (size < (uint32_t)(VADPCM_HEADER_SIZE + (channels * VADPCM_CODEBOOK)) || read_be32(&data[8]) != 0) {
+        return false;
+    }
+    uint32_t room = size - VADPCM_HEADER_SIZE;
+    uint32_t count = (data[4] << 8) | data[5], points = read_be32(&data[12]), states = read_be32(&data[16]);
+    if (count > 0 && (count > INT16_MAX || points % 4 != 0 || points > room || count > (room - points) / VADPCM_POINT_SIZE ||
+        states % 8 != 0 || states > room || count > (room - states) / (VADPCM_VECTOR_SIZE * channels))) {
+        return false;
+    }
+    bool is_packed = data[3] & VADPCM_HUFFMAN;
+    for (int i = 0; is_packed && i < VADPCM_TABLES; i++) {
+        if (!table_is_valid(&data[VADPCM_TABLES_START + (i * VADPCM_TABLE_SIZE)])) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /** Bytes of sound the file has to hold, 0 if it can't be played. */
@@ -58,24 +108,50 @@ static uint64_t get_sound_size (const uint8_t *header) {
     return frames * (1 + residual_bits * 2) * channels;
 }
 
+static bool is_old (const uint8_t *header) {
+    return memcmp(header, "WV64", 4) == 0 && header[4] < VERSION;
+}
+
+bool wav64_file_is_old (const char *path) {
+    uint8_t start[8];
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return false;
+    }
+    setbuf(f, NULL);
+    bool result = fread(start, sizeof(start), 1, f) == 1 && is_old(start);
+    fclose(f);
+    return result;
+}
+
 mp3player_err_t wav64_file_check (const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) {
         return MP3PLAYER_ERR_IO;
     }
-    uint8_t header[HEADER_SIZE + VADPCM_HEADER_SIZE] = {0};
+    uint8_t header[HEADER_SIZE + 8] = {0};
     struct stat st;
     size_t header_size = fread(header, 1, sizeof(header), f);
-    bool failed = ferror(f) || fstat(fileno(f), &st) != 0;
-    fclose(f);
-    if (failed) {
+    if (ferror(f) || fstat(fileno(f), &st) != 0) {
+        fclose(f);
         return MP3PLAYER_ERR_IO;
     }
 
     uint32_t start = read_be32(&header[24]);
     uint64_t size = header_size == sizeof(header) ? get_sound_size(header) : 0;
-    if (size == 0 || start < HEADER_SIZE || start + size > (uint64_t)st.st_size) {
-        return MP3PLAYER_ERR_INVALID_FILE;
+    if (size == 0 || start < HEADER_SIZE || start > START_MAX || start + size > (uint64_t)st.st_size) {
+        fclose(f);
+        return is_old(header) ? MP3PLAYER_ERR_OLD_FILE : MP3PLAYER_ERR_INVALID_FILE;
     }
-    return MP3PLAYER_OK;
+
+    uint8_t *data = malloc(start);      // wav64_open() needs as much, and stops the menu without it
+    mp3player_err_t err = data ? MP3PLAYER_OK : MP3PLAYER_ERR_OUT_OF_MEM;
+    if (data && (fseek(f, 0, SEEK_SET) != 0 || fread(data, 1, start, f) != start)) {
+        err = MP3PLAYER_ERR_IO;
+    } else if (data && header[5] == FORMAT_VADPCM && !vadpcm_is_valid(&data[HEADER_SIZE], start - HEADER_SIZE, header[6])) {
+        err = MP3PLAYER_ERR_INVALID_FILE;
+    }
+    free(data);
+    fclose(f);
+    return err;
 }

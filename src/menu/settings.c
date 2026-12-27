@@ -215,10 +215,10 @@ bool settings_take_failure (void) {
     return save_retry_take_failure(&retry);
 }
 
-void settings_save (settings_t *settings) {
+bool settings_save (settings_t *settings) {
     save_pending = false;
     if (!settings_path || load_failed) {
-        return;
+        return false;
     }
     mini_t *ini = mini_create(settings_path);
 
@@ -270,9 +270,11 @@ void settings_save (settings_t *settings) {
     mini_set_bool(ini, "menu_beta_flag", "selected_row_shimmer_enabled", settings->selected_row_shimmer_enabled);
     // mini_set_bool(ini, "menu_beta_flag", "rumble_enabled", settings->rumble_enabled);
 
-    save_retry_note(&retry, ini_save(ini));
+    bool saved = ini_save(ini);
+    save_retry_note(&retry, saved);
 
     mini_free(ini);
+    return saved;
 }
 
 void settings_reset (settings_t *settings) {

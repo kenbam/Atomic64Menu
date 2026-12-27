@@ -43,6 +43,7 @@ SRCS = \
 	flashcart/async_file.c \
 	flashcart/background_load.c \
 	flashcart/background_read.c \
+	flashcart/file_seek.c \
 	flashcart/flashcart_utils.c \
 	flashcart/ed64/ed64_vseries.c \
 	flashcart/ed64/ed64_xseries.c \
@@ -84,6 +85,7 @@ SRCS = \
 	menu/damage.c \
 	menu/facts.c \
 	menu/favorites.c \
+	menu/font_file.c \
 	menu/fonts.c \
 	menu/game_name.c \
 	menu/game_check.c \
@@ -102,6 +104,7 @@ SRCS = \
 	menu/looks/look_atomic.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
+	menu/looks/look_hue.c \
 	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \

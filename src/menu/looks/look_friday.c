@@ -590,7 +590,7 @@ const look_t look_friday = {
     .shelf = shelf, .tile = tile, .player = player, .art = art, .sign = sign, .music = music, .rest = rest, .slip = slip, .slip_height = 84, .empty = empty, .letter = letter, .grid_tile = grid_tile,
 
     .tabs = { 36, 22, 568, 22 }, .tab_gap = 14, .tab_drop = 5, .actions_y = 433,
-    .list = { 30, 54, 374, 366 }, .row_height = 24, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
+    .list = { 30, 54, 374, 366 }, .row_height = 24, .new_rows = 4, .row_indent = 32, .row_base = 7, .row_selected_base = 9, .row_overhang = 40, .row_spread = 2, .selected_height = 38,
     .list_art = { 522, 188, 164, 132 }, .list_about = { 446, 210, 156, 202 },
     .discover_about = { 44, 374, 552, 42 }, .shelf_y = 46, .shelf_height = 158, .tile_y = 125, .heading_x = 40, .heading_base = 142,
     .game_art = { 170, 408, 250, 262 }, .grid = { 37, 52, 141, 124 }, .game_about = { 350, 44, 246, 226 }, .buttons = { 340, 290, 266, 34 },

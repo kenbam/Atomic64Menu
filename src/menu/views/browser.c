@@ -13,6 +13,7 @@
 #include <fatfs/ff.h>
 #include <libdragon.h>
 
+#include "../actions.h"
 #include "../cart_load.h"
 #include "../disk_library.h"
 #include "../folder_list.h"
@@ -47,6 +48,7 @@
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../ui_clock.h"
+#include "../wav64_file.h"
 
 #define LETTER_TICKS        (12)    // How long the letter stays after the list stops
 #define LETTER_ENTRIES      (60)    // Shorter lists don't show it
@@ -2233,7 +2235,7 @@ static void ask_to_delete (menu_t *menu, void *arg) {
 static void delete_entry (menu_t *menu) {
     path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
 
-    if (remove(path_get(path))) {
+    if (!file_delete(path_get(path))) {
         menu->browser.valid = false;
         if (menu->browser.entry->type == ENTRY_TYPE_DIR) {
             menu_show_error(menu, "This folder can't be deleted.\n\nDelete what is in it first.");
@@ -2788,6 +2790,30 @@ static void process (menu_t *menu) {
     }
 }
 
+/** Look into one file per frame, the selected one first, then those on the screen. Opening one takes too long while the list moves. */
+static void find_old_songs (menu_t *menu) {
+    static const char *extensions[] = { "wav64", NULL };
+    static uint32_t pressed_at = 0;
+    if (actions_any(menu)) {
+        pressed_at = ui_clock_ticks();
+    }
+    if (ui_clock_ticks() - pressed_at < 20) {
+        return;
+    }
+    int selected = menu->browser.selected;
+    for (int i = 0; i <= 2 * LIST_ENTRIES; i++) {
+        int index = selected + ((i & 1) ? (i + 1) / 2 : -i / 2);
+        entry_t *entry = index >= 0 && index < menu->browser.entries ? &menu->browser.list[index] : NULL;
+        if (entry && !entry->looked_up && entry->type == ENTRY_TYPE_MUSIC && file_has_extensions(entry->name, extensions)) {
+            char *path = browser_entry_path(menu, index);
+            entry->is_old = path && wav64_file_is_old(path);
+            entry->looked_up = true;
+            free(path);
+            return;
+        }
+    }
+}
+
 static bool has_games (menu_t *menu) {
     for (int i = 0; i < menu->browser.entries; i++) {
         if (browser_entry_is_game(&menu->browser.list[i])) {
@@ -3000,7 +3026,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
         screensaver_keep_awake();
     }
     if (ui_components_background_save_failed()) {
-        menu_show_error(menu, "The new background couldn't be saved.\n\nThe SD card may be full.");
+        menu_show_error(menu, "The change of the background couldn't be saved.\n\nThe SD card may be full. If it is not, let a PC check it for errors.");
     }
     if (smart_scan) {
         if (menu->actions.back) {
@@ -3015,6 +3041,9 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
 
     process(menu);
+    if (menu->browser.picker == BROWSER_PICKER_MENU_BGM) {
+        find_old_songs(menu);
+    }
 
     draw(menu, display);
     if (browser_search_is_active() && menu_is_tab(menu->next_mode) && menu->next_mode != MENU_MODE_BROWSER) {

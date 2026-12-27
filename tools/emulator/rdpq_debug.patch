@@ -1,5 +1,5 @@
---- a/src/rdpq/rdpq_debug.c	2026-12-26 10:18:16.588517371 -0700
-+++ b/src/rdpq/rdpq_debug.c	2026-12-26 10:18:16.640602072 -0700
+--- a/src/rdpq/rdpq_debug.c	2026-12-26 15:05:35.170393700 -0700
++++ b/src/rdpq/rdpq_debug.c	2026-12-26 15:05:35.200950800 -0700
 @@ -1015,10 +1015,12 @@
          VALIDATE_CRASH(rdp.clip.x0  == 0,
              "drawing command in COPY mode: scissor left bound (%d) must be zero", rdp.clip.x0);
@@ -17,16 +17,21 @@
  }
  
  /** @brief Non-zero if the current CC uses the TEX0 slot aka the first texture in 1cycle mode */
-@@ -1647,7 +1649,7 @@
+@@ -1647,9 +1649,11 @@
          int h = (BITS(buf[0], 32, 43) - BITS(buf[0],  0, 11))*FX(2);
          float s0 = BITS(buf[1], 48, 63)*FX(5), t0 = BITS(buf[1], 32, 47)*FX(5);
          float sw = SBITS(buf[1], 16, 31)*FX(10), tw = SBITS(buf[1],  0, 15)*FX(10);
 -        if (rdp.som.cycle_type == 2) w += 1;    // copy mode has inclusive horizontal bounds
 +        if (rdp.som.cycle_type == 2) w += 1, h += 1;    // copy mode has inclusive bounds
          if (rdp.som.cycle_type == 2) sw /= 4;   // copy mode has 4x horizontal scale
-         validate_use_tile(BITS(buf[0], 24, 26), (float[]){s0, t0, s0+sw*(w-1), t0+tw*(h-1)}, 2);
+-        validate_use_tile(BITS(buf[0], 24, 26), (float[]){s0, t0, s0+sw*(w-1), t0+tw*(h-1)}, 2);
++        float t1 = t0+tw*(h-1);
++        if (rdp.som.cycle_type == 2) t1 = floorf(t1);   // A line that is drawn twice begins and ends in the same texel
++        validate_use_tile(BITS(buf[0], 24, 26), (float[]){s0, t0, s0+sw*(w-1), t1}, 2);
          if (rdp.som.cycle_type == 2) {
-@@ -1679,6 +1681,7 @@
+             uint16_t dsdx = BITS(buf[1], 16, 31);
+             if (dsdx != 4<<10) {
+@@ -1679,6 +1683,7 @@
          lazy_validate_rendertarget();
          lazy_validate_rendermode();
          validate_draw_cmd(false, false, false, false);

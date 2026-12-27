@@ -736,6 +736,51 @@ static void test_power_cut (void) {
     CHECK(keep(NOW) && count_files(get_folder()) == 3);
 }
 
+/** Somebody takes the save of another player instead of one that was never used. */
+static void test_keep_unused (void) {
+    start_over();
+    CHECK(!save_history_keep_unused(&game, NOW));
+    play(1);
+    CHECK(!save_history_keep_unused(&game, NOW) && keep(NOW));
+    FILE *f = fopen(game.path, "wb");
+    for (int i = 0; i < SIZE; i++) {
+        fputc(0xFF, f);
+    }
+    fclose(f);
+    CHECK(keep(NOW + DAY) && save_history_list(&game, &history) && history.count == 1);
+    CHECK(save_history_keep_unused(&game, NOW + DAY) && save_history_keep_unused(&game, NOW + DAY));
+    CHECK(save_history_list(&game, &history) && history.count == 2 && is_save(get_copy(1), 1, SIZE));
+
+    // It can come back, and the save that took its place is kept.
+    play(2);
+    CHECK(save_history_restore(&game, &history.copies[0], NOW + (2 * DAY)) == SAVE_HISTORY_OK);
+    f = fopen(game.path, "rb");
+    CHECK(f && fgetc(f) == 0xFF);
+    fclose(f);
+    CHECK(save_history_list(&game, &history) && history.count == 3);
+    int kept = 0;
+    for (int i = 0; i < 3; i++) {
+        kept += is_save(get_copy(i), 1, SIZE) + is_save(get_copy(i), 2, SIZE);
+    }
+    CHECK(kept == 2);
+
+    // Eight real ones all stay.
+    start_over();
+    for (int i = 0; i < SAVE_HISTORY_COPIES; i++) {
+        play(i);
+        CHECK(keep(NOW + (i * DAY)));
+    }
+    f = fopen(game.path, "wb");
+    for (int i = 0; i < SIZE; i++) {
+        fputc(0xFF, f);
+    }
+    fclose(f);
+    CHECK(save_history_keep_unused(&game, NOW + (20 * DAY)) && save_history_list(&game, &history) && history.count == SAVE_HISTORY_COPIES);
+    for (int i = 0; i < SAVE_HISTORY_COPIES; i++) {
+        CHECK(is_save(get_copy(i), SAVE_HISTORY_COPIES - 1 - i, SIZE));
+    }
+}
+
 int main (void) {
     setenv("TZ", "UTC", 1);
     save_history_use_folder("./menu/save_history");
@@ -743,6 +788,7 @@ int main (void) {
     test_bad_saves();
     test_which_game();
     test_restore();
+    test_keep_unused();
     test_damaged_copy();
     test_present();
     test_unfinished();

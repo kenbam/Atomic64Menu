@@ -429,7 +429,7 @@ void ui_components_layout_draw_tabbed (void) {
         active_theme.border
     );
     if (!ui_components_background_is_animated()) {
-        canvas_end_background();
+        canvas_end_background(false);
     }
 }
 
@@ -458,7 +458,7 @@ void ui_components_layout_draw (void) {
         active_theme.border
     );
     if (!ui_components_background_is_animated()) {
-        canvas_end_background();
+        canvas_end_background(false);
     }
 }
 
@@ -539,6 +539,9 @@ void ui_components_scrollbar_draw (int x, int y, int width, int height, int posi
         int scroll_height = (int) ((visible_items / (float) (items)) * height);
         float scroll_position = ((position / (float) (items - 1)) * (height - scroll_height));
 
+        if (look_draw_scrollbar((area_t) { x, y, x + width, y + height }, (area_t) { x, y + scroll_position, x + width, y + scroll_position + scroll_height })) {
+            return;
+        }
         ui_components_box_draw(x, y, x + width, y + height, active_theme.scrollbar_bg);
         ui_components_box_draw(x, y + scroll_position, x + width, y + scroll_position + scroll_height, active_theme.scrollbar_position);
     }

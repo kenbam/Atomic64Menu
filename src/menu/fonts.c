@@ -5,6 +5,7 @@
 #include <libdragon.h>
 
 #include "canvas.h"
+#include "font_file.h"
 #include "font_start.h"
 #include "fonts.h"
 #include "line_layout.h"
@@ -13,6 +14,7 @@
 #include "utils/memory.h"
 
 #define FONT_UNPACKED_MAX   (4)     // Times the size of the file
+#define MEMORY_FOR_MENU     (512 * 1024)
 
 typedef struct {
     color_t style[7];
@@ -246,14 +248,37 @@ static const font_glyph_t *find_glyphs (const rdpq_font_t *font) {
     return start->glyphs;
 }
 
-static void load_default_font (char *custom_font_path) {
+/** Returns NULL with the reason in `result`. */
+static rdpq_font_t *load_own_font (const char *path, font_file_result_t *result) {
+    void *data;
+    size_t size;
+    *result = font_file_load(path, &data, &size);
+    if (*result != FONT_FILE_OK) {
+        return NULL;
+    }
+    if (!memory_is_free(MEMORY_FOR_MENU)) {
+        free(data);
+        *result = FONT_FILE_NO_MEMORY;
+        return NULL;
+    }
+    rdpq_font_t *font = rdpq_font_load_buf(data, size);
+    if (rdpq_font_get_glyph_index(font, 'A') < 0) {
+        rdpq_font_free(font);
+        free(data);
+        *result = FONT_FILE_BAD;
+        return NULL;
+    }
+    return font;
+}
+
+static font_file_result_t load_default_font (const char *custom_font_path) {
     char *font_path = is_memory_expanded() ? "rom:/Firple-Bold.font64" : "rom:/Firple-Bold-4MB.font64";
 
-    if (custom_font_path && font_is_supported(custom_font_path)) {
-        font_path = custom_font_path;
+    font_file_result_t result = FONT_FILE_MISSING;
+    default_font = custom_font_path ? load_own_font(custom_font_path, &result) : NULL;
+    if (!default_font) {
+        default_font = rdpq_font_load(font_path);
     }
-
-    default_font = rdpq_font_load(font_path);
     colors_now[STL_INK] = RGBA32(0x18, 0x18, 0x20, 0xFF);
     rdpq_font_style(default_font, STL_INK, &((rdpq_fontstyle_t){ .color = colors_now[STL_INK], .outline_color = RGBA32(0xE8, 0xE8, 0xE2, 0xFF) }));
     fonts_set_theme(0);
@@ -265,6 +290,7 @@ static void load_default_font (char *custom_font_path) {
     rdpq_paragraph_t *lines = rdpq_paragraph_build(&(rdpq_textparms_t) { .height = 1000 }, FNT_DEFAULT, "A\nA", &length);
     line_height = abs(lines->chars[1].y - lines->chars[0].y);
     rdpq_paragraph_free(lines);
+    return result;
 }
 
 const font_glyph_t *fonts_get_glyphs (int font) {
@@ -539,6 +565,11 @@ float fonts_get_width (const char *text) {
 }
 
 
-void fonts_init (char *custom_font_path) {
-    load_default_font(custom_font_path);
+const char *fonts_init (const char *custom_font_path) {
+    switch (load_default_font(custom_font_path)) {
+        case FONT_FILE_UNREADABLE: return "Your font menu/custom.font64 can't be read.\n\nThe menu uses its own. Copy the font to the SD card again.";
+        case FONT_FILE_BAD: return "Your font menu/custom.font64 can't be used.\n\nIt may be damaged, or made with another version of mkfont. The menu uses its own.";
+        case FONT_FILE_NO_MEMORY: return "There is not enough memory for your font menu/custom.font64.\n\nThe menu uses its own.";
+        default: return NULL;
+    }
 }

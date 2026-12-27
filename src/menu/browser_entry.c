@@ -80,6 +80,9 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
         time_text_days_ago(entry->last_played, menu->current_time, row->detail, sizeof(row->detail));
     } else if (entry->type == ENTRY_TYPE_DIR) {
         strcpy(row->detail, "Folder");
+    } else if (entry->is_old) {
+        row->style = STL_GRAY;
+        strcpy(row->detail, "Convert again");
     } else if (entry->type == ENTRY_TYPE_PLAYLIST) {
         char *extension = strrchr(row->text, '.');
         if (extension && strncasecmp(extension, ".m3u", 4) == 0) {

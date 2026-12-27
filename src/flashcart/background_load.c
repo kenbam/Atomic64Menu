@@ -9,6 +9,7 @@
 #include <libdragon.h>
 
 #include "background_load.h"
+#include "file_seek.h"
 #include "flashcart_utils.h"
 #include "utils/fs.h"
 #include "utils/utils.h"
@@ -82,7 +83,11 @@ void background_load_poll (background_load_t *load) {
     if (load->read_size == 0) {
         LBA_t sector;
         UINT size;
-        if (fatfs_find_sectors(&load->fil, load->done, MIN(load->end - load->done, STEP_SIZE), &sector, &size) != FR_OK) {
+        file_seek_t seek = load->done < f_size(&load->fil) ? file_seek(&load->fil, load->done) : FILE_SEEK_DONE;
+        if (seek == FILE_SEEK_GOES_ON) {
+            return;
+        }
+        if (seek == FILE_SEEK_FAILED || fatfs_find_sectors(&load->fil, load->done, MIN(load->end - load->done, STEP_SIZE), &sector, &size) != FR_OK) {
             background_load_forget(load);
             return;
         }

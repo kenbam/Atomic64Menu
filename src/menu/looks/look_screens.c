@@ -15,12 +15,14 @@
 #include "look_draw.h"
 #include "utils/utils.h"
 
+#define HOOK_MAX        (90)        // Letters
 #define ROW_PICTURES    (20)
 #define ROW_KEEP_FRAMES (60)        // Long after the last frame that shows them
 #define RUSH_FRAMES     (6)
 #define ROW_TEXT_FRAMES (4)         // While the list moves, the texts of a row are asked for this seldom
 #define ROWS_NEW        (2)         // In a frame after a jump
 #define PAGE_KEEP_FRAMES (5)        // The same on a page, which needs the memory
+#define ROW_GAP_MARGIN  (4)
 #define ROW_MEMORY_SHARED (256 * 1024)  // Covers may count this part of the pictures as free
 #define TILES           (4)         // In a shelf
 #define CALM_SECONDS    (0.25f)     // Faster steps than this don't turn the art
@@ -146,7 +148,9 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
     if (!look_active->art) {
         return;
     }
-    cover = cover ? cover : look_cover(game);
+    // The color of the game comes from its cover, even if there is other art.
+    const surface_t *own = !cover || !look_has_cover_color(game) ? look_cover(game) : NULL;
+    cover = cover ? cover : own;
     float width = art_width(place, cover);
     look_art_t it = {
         .game = game, .name = name, .cover = cover, .color = look_color(game, name), .is_folder = is_folder, .inside = is_folder ? describe_folder() : "",
@@ -236,17 +240,19 @@ static void draw_about (const box_t *box, const type_t *title, const char *name,
         if (lines[i] == kind && hook[0]) {
             // The hook is more fun than who made it, if there isn't room for both.
             int rows = 1 + (look_text_width(&look->body, hook) / (box->w * 0.88f)), kind_rows = 1 + (look_text_width(&look->fact, kind) / box->w);
-            if (y + (kind_rows * 24) + look->body_gap + (rows * 25) > bottom) {
+            int end = y + look->body_gap + (rows * 25);
+            if (end <= bottom && end + (kind_rows * 24) > bottom) {
                 continue;
             }
         }
         if (lines[i][0] && bottom - y > 20) {
-            y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
+            y += (lines[i] == kind ? look_text_whole : look_text_block)(&look->fact, look->fact.color, box->x, y, box->w, MIN(bottom - y, 48), lines[i]);
         }
     }
     y += look->body_gap;
     if (bottom - y > 20) {
-        look_text_block(&look->body, look->body.color, box->x, y, box->w, bottom - y, hook);
+        bool is_long = strlen(hook) > HOOK_MAX;     // Of a homebrew, where the beginning is better than nothing
+        (is_long ? look_text_block : look_text_whole)(&look->body, look->body.color, box->x, y, box->w, bottom - y, hook);
     }
 }
 
@@ -355,10 +361,12 @@ typedef struct {
     uint32_t key, used;
     uint16_t color;
     bool has_cover;
+    int16_t gap_x0, gap_x1;     // The empty part between the name and the detail
 } row_picture_t;
 
 static row_picture_t row_pictures[ROW_PICTURES];
 static uint32_t row_frame = 0;
+static int new_rows = 0;                // Pictures made for them in this frame
 static int frames_without_list = 0;
 
 int look_rows_memory (void) {
@@ -395,11 +403,11 @@ static uint32_t get_row_key (const list_row_t *text, bool is_favorite, color_t g
 
 /** All at once, before the covers take the memory. */
 static void make_row_pictures (int width, int height) {
-    heap_stats_t heap;
-    sys_get_heap_stats(&heap);
     if (row_pictures[0].picture.buffer) {
         return;
     }
+    heap_stats_t heap;
+    sys_get_heap_stats(&heap);      // Slow: it looks at every free piece.
     int count = MIN(ROW_PICTURES, (look_active->list.h / height) + 3);
     int size = count * width * height * 2;
     if (heap.total - heap.used < size + COVERS_KEEP_FREE - MIN(size, ROW_MEMORY_SHARED)) {
@@ -414,7 +422,20 @@ static void make_row_pictures (int width, int height) {
     }
 }
 
-/** Returns false if it has to be drawn the normal way. */
+/** Where nothing was drawn, if what is behind it stays. The RDP takes as long for an empty pixel as for any other. */
+static void find_gap (row_picture_t *it, const look_row_t *row, const list_row_t *text) {
+    const look_t *look = look_active;
+    int width = text->detail[0] && !row->hide_detail ? look_text_width(&look->detail, text->detail) + 1 : 0;
+    float end = row->text_x + look_text_width(&look->row_text, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
+    it->gap_x0 = MIN(it->picture.width, (int)fmaxf(end, row->drawn_to) + ROW_GAP_MARGIN);
+    it->gap_x1 = width ? (int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN : it->picture.width;
+    it->gap_x1 &= ~3;       // Textures begin at a multiple of 8 bytes.
+    if (!look->is_ground_seen || it->gap_x1 - it->gap_x0 < 2 * ROW_GAP_MARGIN) {
+        it->gap_x0 = it->gap_x1 = it->picture.width;
+    }
+}
+
+/** Returns false if it has to be drawn the normal way, also because there are many new ones after a jump. */
 static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
     color_t ground = look_active->get_row_ground ? look_active->get_row_ground(row) : look_active->row_ground;
     if (!ground.a) {
@@ -443,6 +464,9 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         if (it->used == row_frame) {
             return false;
         }
+        if (it->picture.buffer && it->key != key && ++new_rows > look_active->new_rows) {
+            return false;
+        }
         if (!it->picture.buffer || !canvas_begin_picture(&it->picture)) {
             return false;
         }
@@ -462,10 +486,28 @@ static bool draw_row_picture (look_row_t *row, const list_row_t *text) {
         }
         draw_row_text(row, text);
         canvas_end_picture();
+        find_gap(it, row, text);
     }
     it->used = row_frame;
-    canvas_picture(&it->picture, floorf(x + 0.5f), floorf(y + 0.5f), key + has_cover + (color << 1), look_active->is_ground_seen);
+    const int parts[2][2] = { { 0, it->gap_x0 }, { it->gap_x1, it->picture.width } };
+    for (int i = 0; i < 2; i++) {
+        int from = parts[i][0], width = parts[i][1] - from;
+        if (width > 0) {
+            surface_t part = surface_make_sub(&it->picture, from, 0, width, it->picture.height);
+            canvas_picture(&part, floorf(x + 0.5f) + from, floorf(y + 0.5f), key + has_cover + (color << 1), look_active->is_ground_seen);
+        }
+    }
     return true;
+}
+
+static void read_row (list_row_t *row, int index, list_get_row_t get_row, void *arg) {
+    row->text[0] = row->note[0] = row->detail[0] = '\0';
+    row->style = STL_DEFAULT;
+    row->detail_style = STL_GRAY;
+    row->bar = 0;
+    row->game = -1;
+    row->is_folder = false;
+    get_row(arg, index, row);
 }
 
 /**
@@ -479,7 +521,13 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     static struct { list_get_row_t get_row; void *arg; int count, first, last, selected; } of;
     static uint32_t frame = 0;
     frame++;
-    bool is_same = frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
+    // Another order or list shows at the selected row, so that one is always read.
+    list_row_t now;
+    read_row(&now, selected, get_row, arg);
+    list_row_t *last_now = &rows[selected % LIST_WINDOW_ROWS];
+    bool is_other = kept[selected % LIST_WINDOW_ROWS] == selected + 1 && !waits[selected % LIST_WINDOW_ROWS] && (now.game != last_now->game ||
+        strcmp(now.text, last_now->text) != 0 || strcmp(now.note, last_now->note) != 0 || strcmp(now.detail, last_now->detail) != 0);
+    bool is_same = !is_other && frames_without_list <= 1 && of.get_row == get_row && of.arg == arg && of.count == count;
     int missing = 0;
     for (int i = first; i <= last; i++) {
         missing += kept[i % LIST_WINDOW_ROWS] != i + 1;
@@ -504,24 +552,20 @@ static const list_row_t *get_rows (int first, int last, int count, int selected,
     of.last = last;
     of.selected = selected;
     bool keeps = is_same && fabsf(scroll.speed) > 20.0f;
-    int new_rows = 0;
+    int late = 0;
     for (int i = first; i <= last; i++) {
         int at = i % LIST_WINDOW_ROWS;
-        list_row_t *row = &rows[at];
-        bool is_kept = is_same && kept[at] == i + 1 && i != selected;
-        if (is_kept && (waits[at] ? ++new_rows > ROWS_NEW : keeps && (i + frame) % ROW_TEXT_FRAMES != 0)) {
+        bool is_kept = is_same && kept[at] == i + 1;
+        if (i == selected || (is_kept && (waits[at] ? ++late > ROWS_NEW : keeps && (i + frame) % ROW_TEXT_FRAMES != 0))) {
             continue;
         }
         kept[at] = i + 1;
         waits[at] = false;
-        row->text[0] = row->note[0] = row->detail[0] = '\0';
-        row->style = STL_DEFAULT;
-        row->detail_style = STL_GRAY;
-        row->bar = 0;
-        row->game = -1;
-        row->is_folder = false;
-        get_row(arg, i, row);
+        read_row(&rows[at], i, get_row, arg);
     }
+    kept[selected % LIST_WINDOW_ROWS] = selected + 1;
+    waits[selected % LIST_WINDOW_ROWS] = false;
+    *last_now = now;
     return rows;
 }
 
@@ -551,11 +595,22 @@ component_rect_t look_get_grid_place (int column, int row, int width, int height
 }
 
 void look_draw_grid_tile (const look_grid_tile_t *tile, bool over) {
+    if (over && tile->is_selected && !tile->is_folder && !tile->is_loading) {
+        if (tile->image) {
+            look_learn_color(tile->game, tile->image);
+        } else {
+            look_cover(tile->game);     // To know that there is none
+        }
+    }
     look_active->grid_tile(tile, over);
 }
 
 bool look_draws_whole_grid (void) {
     return look_active->draws_whole_grid;
+}
+
+bool look_has_grid_letter (void) {
+    return look_active->draws_whole_grid || look_active->has_grid_letter;
 }
 
 void look_draw_grid_position (int selected, int count, int page, int pages) {
@@ -621,13 +676,15 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     if (!look->row && look->selection && !look->bar_over_text) {
         look->selection(bar_area, bar.speed);
     }
-    look_row_t drawn[LIST_WINDOW_ROWS];
-    const list_row_t *texts[LIST_WINDOW_ROWS];
+    static look_row_t drawn[LIST_WINDOW_ROWS];      // Static, or the compiler fills it in each frame.
+    static const list_row_t *texts[LIST_WINDOW_ROWS];
     int drawn_count = 0;
     row_frame++;
     if (look->row_ground.a || look->get_row_ground) {
         make_row_pictures(list->w, height);
     }
+    // The first frame of a list has the whole screen to draw.
+    new_rows = frames_without_list > 1 ? look->new_rows : 0;
     frames_without_list = 0;
     // The selected one comes last, because it can be larger. Otherwise the order stays, so that only what changes is drawn again.
     for (int i = first; i <= last + !look->bar_over_text; i++) {
@@ -811,7 +868,11 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
         bool is_long = look_text_width(&look->title, title) > about->w - width - 12;
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w - (is_long ? 0 : width + 12), title);
         look_text(&look->fact, look->fact.color, about->x + about->w - width, about->y + (is_long ? 36 : 16), width, facts);
-        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w - (is_long ? width + 12 : 0), library_index_text(info->hook));
+        const char *hook = library_index_text(info->hook);
+        int room = about->w - (is_long ? width + 12 : 0);
+        if (look_text_width(&look->body, hook) <= room) {
+            look_text(&look->body, look->body.color, about->x, about->y + 36, room, hook);
+        }
     } else {
         look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, "No games found");
     }

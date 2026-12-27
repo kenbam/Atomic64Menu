@@ -36,6 +36,8 @@ enum { TILE0, TILE4 = 4 };
 #define rdpq_mode_filter(...)           ((void)0)
 #define rdpq_tex_upload_tlut(colors, ...) ((void)(colors))
 #define rdpq_tex_upload_sub(tile, band, ...) ((void)(band))
+#define rdpq_set_mode_fill(color)      ((void)0)
+#define rdpq_fill_rectangle(...)        ((void)0)
 #define rdpq_set_mode_standard()        (copy_mode = false)
 #define canvas_set_copy_mode(part, see_through) (copy_mode = true)
 #define canvas_begin(display)           ((void)0)
@@ -47,10 +49,14 @@ enum { TILE0, TILE4 = 4 };
 #define ui_components_messagebox_draw(...) ((void)0)
 #define ui_components_actions_bar_text_draw(style, align, valign, ...) ((void)snprintf(NULL, 0, __VA_ARGS__))
 #define sound_play_effect(effect)       ((void)0)
+#define look_is_active()                (false)
+#define look_draw_no_background()       ((void)0)
+#define look_draw_position(selected, count) ((void)0)
 #define look_made_room()                ((void)0)
 
 static uint64_t now = 100000;
 static bool copy_mode, is_loaded = true;
+static int bands_loaded = 100;     // Of the second sheet
 static area_t drawn_part;
 static int pictures_drawn, errors;
 
@@ -91,10 +97,10 @@ const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return
 void manual_cache_clear (void) {}
 int manual_cache_band_height (const manual_picture_t *picture) { return MANUAL_BLOCK; }
 void manual_cache_begin (void) {}
-bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) { return is_loaded; }
+bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) { return is_loaded && (sheet != 1 || bands_loaded == 100); }
 manual_cache_state_t manual_cache_poll (void) { return MANUAL_CACHE_OK; }
 void manual_cache_retry (void) {}
-void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded ? pixels : NULL; }
+void *manual_cache_get (int sheet, manual_part_t part, int band, uint32_t *serial) { return is_loaded && (sheet != 1 || band < bands_loaded) ? pixels : NULL; }
 int manual_pages_get (const char *manual, int fallback) { return fallback; }
 void manual_pages_set (const char *manual, int page) {}
 
@@ -135,6 +141,26 @@ int main (void) {
         PRESS(back);
         CHECK(menu.next_mode == MENU_MODE_LOAD_ROM);
     }
+
+    // The next page covers this one from the top, as far as it is loaded.
+    open_manual();
+    frame();
+    bands_loaded = 0;
+    PRESS(go_right);
+    CHECK(!is_shown && shown.sheet == 0 && coming.sheet == 1 && get_covered_y() == 0);
+    for (int i = 1, last = 0; i < 4; i++) {
+        bands_loaded = i;
+        frame();
+        CHECK(!is_shown && coming_lines == i * MANUAL_BLOCK && get_covered_y() > last);
+        last = get_covered_y();
+    }
+    // Back to the page that is still there, and forward again
+    PRESS(go_left);
+    CHECK(is_shown && shown.sheet == 0 && !coming.picture);
+    bands_loaded = 100;
+    PRESS(go_right);
+    CHECK(is_shown && shown.sheet == 1 && !coming.picture);
+    PRESS(back);
 
     // The number is alone on the page after turning, and A reads to the last page.
     open_manual();

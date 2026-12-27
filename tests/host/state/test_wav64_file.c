@@ -2,7 +2,7 @@
 #include "host.h"
 #include "menu/wav64_file.h"
 
-#define SOUND_START 128
+#define SOUND_START (32 + 96 + (2 * 136) + 40)
 
 static uint8_t file[SOUND_START + 4096];
 
@@ -21,6 +21,26 @@ static void reset (void) {
     put_be32(24, SOUND_START);
     put_be32(28, 48);
     file[38] = 4;
+}
+
+static void put_table (int offset, const char *lengths, const char *codes) {
+    for (int i = 0; i < 16; i++) {
+        int length = lengths[i] == '-' ? 15 : lengths[i] - '0';
+        file[offset + (i / 2)] |= length << (i % 2 ? 0 : 4);
+        file[offset + 8 + i] = codes[i] - '0';
+    }
+}
+
+/** Two symbols with one bit, or three with one and two */
+static void put_tables (void) {
+    file[32 + 3] = 1;
+    put_table(52, "11--------------", "0100000000000000");
+    put_table(76, "1-22------------", "0023000000000000");
+    put_table(100, "44444444444444--", "0000000000000000");
+    for (int i = 0; i < 16; i++) {
+        file[108 + i] = i;
+    }
+    memset(&file[100], 0x44, 8);
 }
 
 static mp3player_err_t check (size_t size) {
@@ -59,7 +79,17 @@ int main (void) {
     CHECK(check_rate(0xFFFFFFFF) == MP3PLAYER_ERR_INVALID_FILE);
 
     CHECK(is_refused_with(0, 'R'));
-    CHECK(is_refused_with(4, 9));       // Version
+    CHECK(is_refused_with(4, 11));      // Version
+    reset();
+    file[4] = 4;
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_OLD_FILE);
+    CHECK(wav64_file_is_old("song.wav64"));
+    file[4] = 10;
+    CHECK(check(sizeof(file)) == MP3PLAYER_OK);
+    CHECK(!wav64_file_is_old("song.wav64"));
+    CHECK(check(5) == MP3PLAYER_ERR_INVALID_FILE);
+    CHECK(!wav64_file_is_old("song.wav64"));
+    CHECK(!wav64_file_is_old("missing.wav64"));
     CHECK(is_refused_with(5, 3));       // Opus
     CHECK(is_refused_with(6, 0));       // Channels
     CHECK(is_refused_with(6, 3));
@@ -71,6 +101,42 @@ int main (void) {
     CHECK(is_refused_with(31, 16));     // Decoder state
     CHECK(is_refused_with(35, 2));      // Kept in memory
     CHECK(is_refused_with(38, 5));      // Bits of a compressed sample
+
+    // The part before the sound is too short for what has to be in it
+    reset();
+    put_be32(24, 32 + 96 + (2 * 136) - 1);
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    put_be32(24, 32 + 96 + (2 * 136));
+    CHECK(check(sizeof(file)) == MP3PLAYER_OK);
+
+    // One place to start from, 8 bytes and 2 x 16
+    reset();
+    file[37] = 1;
+    put_be32(44, 2 * 136);
+    put_be32(48, (2 * 136) + 8);
+    CHECK(check(sizeof(file)) == MP3PLAYER_OK);
+    file[37] = 2;
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    file[37] = 1;
+    put_be32(44, 0x7FFFFFFC);
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    put_be32(44, 2 * 136);
+    put_be32(48, (2 * 136) + 16);
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    CHECK(is_refused_with(32 + 8, 1));  // An address
+
+    // The tables have to give every byte one meaning
+    reset();
+    put_tables();
+    CHECK(check(sizeof(file)) == MP3PLAYER_OK);
+    file[61] = 0;       // The second symbol has the code of the first
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    reset();
+    put_tables();
+    file[76] = 0x2F;    // Two bits, so that nothing starts with 01
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
+    file[76] = 0x9F;
+    CHECK(check(sizeof(file)) == MP3PLAYER_ERR_INVALID_FILE);
 
     // Not compressed: 640 samples of 2 bytes in stereo
     reset();
