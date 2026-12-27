@@ -295,7 +295,7 @@ D02B56A4 0080 Infinite Health, Terminal Impact, Player 1
 without 8024BD89
 
 [441768D07D73F24F] NHL Breakaway 99 (USA)
-without 8112B254
+without 8112B254        # Machine code of the menus while they are up
 
 # The skills of a player you create. In a match the same bytes are something else, five of these cheats scramble the picture
 [5F2763C462412AE5] International Superstar Soccer 64 (USA)
@@ -308,6 +308,7 @@ without 801AF969
 without 801AF96A
 without 801AF96B
 without 801AF96C
+without D01AF971        # Creation points: a match hung in 2 of 3 runs, and in 1 of 3 without cheats. Out until it is clear
 
 [2374957880DC58FD] NASCAR 99 (USA)
 without 810C9E90        # Max Gear Ratios: the picture is shifted and the race stands still
