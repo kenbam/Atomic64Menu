@@ -10,6 +10,7 @@
 
 #include "../browser_grid.h"
 #include "../canvas.h"
+#include "../line_layout.h"
 #include "../menu_files.h"
 #include "../ui_components.h"
 #include "../ui_components/constants.h"
@@ -139,6 +140,7 @@ bool look_make_room (void) {
         view_load_rom_free_prepared();
         while (ui_components_boxart_forget_oldest());
         canvas_keep_background(false);      // Waits for the RSP, which also frees those covers
+        line_layout_free();                 // Lies in the middle of the free memory
         if (look_active && look_active->close) {
             look_active->close();
         }
