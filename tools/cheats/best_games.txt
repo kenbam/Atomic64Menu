@@ -356,7 +356,6 @@ Press L + C-Down For Cheat Screen = Press L and C-Down for the Cheat Screen
 Max Or No Score, Player 1: Max Score = Max Score, Player 1
 
 [045C08C44AFD798B] Virtual Pro Wrestling 64 (Japan)
-Player 1 walks on top of the railing = Walk on the Railing, Player 1
 Player 1 Teleports when you roll on the mat = Teleport When You Roll on the Mat, Player 1
 Player 1 Quicker Submissions = Quicker Submissions, Player 1
 
