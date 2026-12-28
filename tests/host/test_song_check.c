@@ -47,7 +47,11 @@ static int wav64_get_bitrate (wav64_t *wav64) { return wav64->wave.frequency * w
 
 static bool no_memory;
 static int started;
-bool memory_is_free (size_t bytes) { return !no_memory; }
+static size_t asked;
+bool memory_is_free (size_t bytes) {
+    asked = bytes;
+    return !no_memory;
+}
 
 /** The buffers of libdragon's mixer: when it keeps them, and how much a new one takes. */
 static struct { int bytes, second, state; bool is_pair, for_stereo; } mixer;
@@ -71,6 +75,8 @@ static bool mixer_can_play (const waveform_t *wave, int frame_bytes) {
     }
     if (mixer.bytes < bytes || mixer.state < state) {
         freed = mixer.bytes ? mixer.bytes + mixer.state : freed;
+        // malloc() proves a chunk of 11 bytes more, in steps of 8. memalign() needs 48 more for each buffer.
+        assert((bytes + state) * (pair ? 2 : 1) <= freed || (asked + 11) / 8 * 8 >= (size_t)(bytes + state + 48) + (pair ? bytes + 16 : 0));
         if (no_memory && (bytes + state) * (pair ? 2 : 1) > freed) {
             return false;
         }
@@ -156,6 +162,7 @@ static void test_memory (void) {
         p->wav64.wave = (waveform_t) { .format = rand() % 4 > 0, .channels = channels, .frequency = rand() % 2 ? 32000 : 44100 };
         p->wav64.frame_bytes = frame_bytes;
         int before = started;
+        asked = 0;
         if (mp3player_play() == MP3PLAYER_OK) {
             assert(started == before + 1);
             continue;

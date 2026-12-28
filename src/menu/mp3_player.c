@@ -25,11 +25,12 @@
 #define PROBE_BYTES_MAX         (256 * 1024)    // Without a frame in the first part, it is not an MP3
 #define WAV64_VOLUME            (0.8f)
 
-// What mixer_ch_play() takes for each channel, with the output of sound.c and what malloc adds
+// What mixer_ch_play() takes for each channel, with the output of sound.c
 #define MIXER_BYTES_MP3         (5504)
 #define MIXER_BYTES_RAW         (3456)
 #define MIXER_FRAMES_VADPCM     (467)
 #define MIXER_STATE_VADPCM      (64)
+#define MIXER_MALLOC            (64)            // malloc_uncached() needs up to 48 bytes more, but gives them back
 
 static const char *wav64_extensions[] = { "wav64", NULL };
 
@@ -476,7 +477,7 @@ static bool mixer_has_memory (void) {
     bool stays = is_pair ? kept.is_pair && bytes <= kept.bytes : total <= kept.bytes && (!is_vadpcm || kept.has_state);
     if (!stays) {
         // It frees the last one first
-        if (total > kept.bytes && !memory_is_free(total)) {
+        if (total > kept.bytes && !memory_is_free(total + MIXER_MALLOC)) {
             return false;
         }
         kept.bytes = is_pair ? bytes : total;
