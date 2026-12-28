@@ -67,9 +67,10 @@ void browser_grid_leave_to_game(const browser_grid_list_t *list);
 /**
  * @brief Free the covers if the memory is short, for the next screen or a long list.
  *
- * @param list The grid that was shown last. The cover of its selected game stays. NULL to free them all.
+ * @param list    The grid that was shown last. The cover of its selected game stays. NULL to free them all.
+ * @param to_game The page of a game is next. It needs no large piece of memory.
  */
-void browser_grid_leave(const browser_grid_list_t *list);
+void browser_grid_leave(const browser_grid_list_t *list, bool to_game);
 
 /** @brief Free the covers that were kept for the next grid, for something that needs the memory now. */
 void browser_grid_free_kept(void);

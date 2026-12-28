@@ -27,7 +27,7 @@ void list_view_toggle (menu_t *menu) {
         settings_save_soon();
     }
     if (!list_view_is_grid(menu)) {
-        browser_grid_leave(NULL);
+        browser_grid_leave(NULL, false);
     }
 }
 

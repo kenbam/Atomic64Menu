@@ -55,6 +55,7 @@
 #define OTHER_BYTES     (160 * 1024)    // What the rest of the menu needs while the grid is open
 #define OTHER_BYTES_4MB (120 * 1024)
 #define PAGE_BYTES      (400 * 1024)    // What another screen needs
+#define PAGE_PIECE      (64 * 1024)
 #define ROM_HEADER_SIZE_MIN (64)
 #define SEARCH_US       (3000)          // Per frame, for the image of a game
 #define RETRY_TICKS     (30)            // After a read error
@@ -247,8 +248,9 @@ static bool has_room(menu_t *menu, bool visible) {
     return true;
 }
 
-void browser_grid_leave(const browser_grid_list_t *list) {
-    if (memory_is_free(PAGE_BYTES)) {
+void browser_grid_leave(const browser_grid_list_t *list, bool to_game) {
+    // How the free memory is split up is chance, so the page of a game doesn't ask for one piece.
+    if (to_game && is_memory_expanded() ? memory_is_free_in_pieces(PAGE_BYTES, PAGE_PIECE) : memory_is_free(PAGE_BYTES)) {
         return;
     }
     // The cover of the selected game can still be moving to its page.

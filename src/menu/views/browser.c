@@ -581,7 +581,7 @@ void view_browser_deinit (menu_t *menu) {
 }
 
 static bool load_archive (menu_t *menu) {
-    browser_grid_leave(NULL);
+    browser_grid_leave(NULL, false);
     browser_list_free(menu);
 
     mz_zip_zero_struct(&menu->browser.zip);
@@ -1928,7 +1928,7 @@ static char *load_playlist (menu_t *menu, path_t *previous_directory) {
     }
 
     browser_list_leave(menu, previous_directory);
-    browser_grid_leave(NULL);
+    browser_grid_leave(NULL, false);
     menu->browser.playlist = true;
 
     int capacity = 0;
@@ -2020,7 +2020,7 @@ static void show_folder_error (menu_t *menu) {
 }
 
 static bool load_directory (menu_t *menu) {
-    browser_grid_leave(NULL);
+    browser_grid_leave(NULL, false);
     close_playlist(menu);
     browser_list_free(menu);
 
@@ -3104,7 +3104,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     if (menu->next_mode != MENU_MODE_BROWSER) {
         browser_grid_list_t grid = get_grid(menu);
         if (view_browser_is_grid(menu) || !menu_is_tab(menu->next_mode) || !is_memory_expanded()) {
-            browser_grid_leave(view_browser_is_grid(menu) ? &grid : NULL);
+            browser_grid_leave(view_browser_is_grid(menu) ? &grid : NULL, menu->next_mode == MENU_MODE_LOAD_ROM);
         }
     }
 }
