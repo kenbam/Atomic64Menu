@@ -26,7 +26,7 @@ typedef enum {
 } cart_load_emu_type_t;
 typedef enum { CART_LOAD_OK, CART_LOAD_ERR_EMU_NOT_FOUND } cart_load_err_t;
 typedef enum { PAK_OK } pak_err_t;
-typedef struct { char id[40]; bool has_nes_battery; } emulated_game_t;
+typedef struct { char id[40]; bool has_nes_battery; const char *missing_chip; } emulated_game_t;
 typedef struct { int size; } game_save_t;
 typedef struct { int count; } save_history_t;
 typedef struct { void *image; } component_boxart_t;
@@ -89,9 +89,10 @@ static char page_text[200], first_button[20];
 
 static void search (void) { frame_searches++; now += search_ms; }
 
+static const char *missing_chip;
 static bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
     search();
-    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there };
+    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there, .missing_chip = missing_chip };
     return is_there;
 }
 static bool file_is_missing (const char *path) { search(); return !is_there; }
@@ -264,6 +265,17 @@ int main (void) {
     menu.actions.enter = true;
     frame();
     CHECK(was_loaded);
+
+    // A chip that the emulator doesn't have
+    missing_chip = "SA-1";
+    for (int i = 0; i < 2; i++, has_look = !has_look) {
+        open_page("game.sfc");
+        menu.actions.enter = true;
+        frame();
+        frame();
+        CHECK(!was_loaded && !can_start && strstr(i ? shown : page_text, "SA-1"));
+    }
+    missing_chip = NULL;
     has_look = has_emulator = false;
 
     // The game is gone.

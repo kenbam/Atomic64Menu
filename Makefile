@@ -173,6 +173,7 @@ SRCS = \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/song_file.c \
+	menu/snes_header.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \

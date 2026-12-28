@@ -12,6 +12,7 @@
 	- The page of an NES, SNES, Game Boy or Sega game has the design of your theme, with the cartridge of its system.
 	- It shows the buttons that are different, and how to save and get back to the menu.
 	- History, Favorites, Playtime and the search show the system of these games after the name.
+	- SNES games with a Super FX or SA-1 chip, which the emulator can't run, say so and don't start.
 
 - **Fixed**
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.

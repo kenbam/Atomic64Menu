@@ -66,3 +66,4 @@ run test_close_view -I tests/host/mock -lm
 run test_background_memory src/menu/damage.c -lm
 run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c
 run test_load_emulator src/menu/path.c
+run test_snes_header src/menu/snes_header.c

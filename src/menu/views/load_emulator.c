@@ -94,6 +94,10 @@ static bool run_step (menu_t *menu) {
             break;
         case STEP_PROBLEM:
             can_start = !cart_load_emulator_find_problem(menu, console->emulator, problem, sizeof(problem));
+            if (can_start && game.missing_chip) {
+                snprintf(problem, sizeof(problem), "This game can't start yet. Its cartridge has the %s chip,\nand the emulator doesn't have it.", game.missing_chip);
+                can_start = false;
+            }
             break;
         case STEP_SAVE_HINT:
             if (console->emulator == CART_LOAD_EMU_TYPE_NES && game.has_nes_battery) {

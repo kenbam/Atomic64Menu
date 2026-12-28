@@ -118,6 +118,7 @@ path_t *cart_load_get_emulator_save_path (menu_t *menu, int player);
 typedef struct {
     char id[40];            /**< Its size and start, as these games have no header that is the same for all systems. Empty after an error. */
     bool has_nes_battery;   /**< neon64 saves only if the header says so. */
+    const char *missing_chip;   /**< In the cartridge of an SNES game, but not in sodium64. Or NULL. */
 } emulated_game_t;
 
 /** @brief Read the start of the chosen game, with one search of its folder. Returns false if the file can't be opened. */
