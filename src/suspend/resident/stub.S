@@ -33,19 +33,21 @@
 #define DPC_STATUS_BUSY         0x140           /* reading commands */
 #define DPC_STATUS_PIPE_BUSY    0x020           /* until the last picture is done */
 
-# Joybus command to read a controller, with 1 byte to send and 4 to receive
-#define READ_BUTTONS            0xFF010401
-# The same with 3 bytes to receive, to ask what is connected
-#define ASK_STATUS              0xFF010300
-# Command to write 32 bytes to a pak, with 35 bytes to send and 1 to receive. Before it is a 0 for each port that is left out.
-#define PAK_WRITE               0xFF230103
+# A transfer has a command for each port: how many bytes to send and to receive, what it is, then room for the answer. 0 leaves a port
+# out, and 0xFF means nothing. libultra puts one before each command, others put none. So the first byte that isn't 0xFF belongs to port 1.
+# Reading the buttons has 1 byte to send, 4 to receive, and the command 1
+#define READ_BUTTONS            0x0401          /* without the byte to send */
+# Writing 32 bytes to a pak has 35 bytes to send, 1 to receive, and the command 3
+#define PAK_WRITE               0x230103
+# So many bytes can be before it, for ports that are left out
+#define PAK_WRITE_BYTES         8
 #define BUTTONS_Z_START_R       0x3010
 # No controller has this one. libultra fills the answer with ones before it sends the command.
 #define BUTTON_UNUSED           0x0040
 #define HALF_SECOND             0x01650000      /* 23.4 of 46.9 million per second */
 
-# About 100 ms, longer than a frame takes to draw
-#define RCP_TRIES               0x00020000
+# About 100 ms in the cartridge, longer than a frame takes to draw
+#define RCP_TRIES               0x2000
 # A transfer of 8 KB takes a few thousand
 #define PI_TRIES                0x00100000
 
@@ -124,10 +126,12 @@ arm_check:
     lw $t0, SI_DRAM_ADDR($t0)
     lui $t1, 0xA000
     or $t0, $t0, $t1
-    lw $t1, 0($t0)
-    lui $k1, READ_BUTTONS >> 16
-    b read_buttons
-    ori $k1, $k1, READ_BUTTONS & 0xFFFF
+    # A console adds 0x38 to the address during the transfer. The block begins with 0xFF or 1.
+    lb $t1, 0($t0)
+    addiu $t1, $t1, 1
+    andi $t1, $t1, 0xFFFD
+    b find_command
+    nop
 
     ipl3_word 0x8000022C, stub, STUB_ADDRESS
 .global saved_dram_addr
@@ -136,18 +140,35 @@ saved_dram_addr:
     ipl3_word 0x80000234, stub, STUB_ADDRESS
     ipl3_word 0x80000238, stub, STUB_ADDRESS
 
-read_buttons:
-    # A console adds 0x38 to the address during the transfer
-    bnel $t1, $k1, 1f
+find_command:
+    bnezl $t1, 1f
     addiu $t0, $t0, -0x38
 1:
-    lw $t1, 0($t0)
-    bne $t1, $k1, leave
-    lhu $t1, 4($t0)
+    lb $t1, 0($t0)
+    addiu $t1, $t1, 1
+    bnez $t1, 2f
+    andi $t1, $t0, 4            # not further than 5 bytes
+    beqz $t1, 1b
+    addiu $t0, $t0, 1
+2:
+    lwl $t1, 1($t0)
+    lwr $t1, 4($t0)
+    srl $k1, $t1, 16
+    xori $k1, $k1, READ_BUTTONS
+    bnez $k1, leave
     andi $k1, $t1, BUTTON_UNUSED
     bnez $k1, leave
     andi $t1, $t1, BUTTONS_Z_START_R
-    xori $t1, $t1, BUTTONS_Z_START_R
+    b check_held
+    xori $t1, $t1, BUTTONS_Z_START_R    # 0 if all are held
+
+    ipl3_word 0x80000284, stub, STUB_ADDRESS
+.global saved_cart_addr
+saved_cart_addr:
+    .word 0
+    ipl3_word 0x8000028C, stub, STUB_ADDRESS
+
+check_held:
     bnezl $t1, leave
     sw $zero, PAGE(hold_start)($k0)
 
@@ -159,38 +180,18 @@ read_buttons:
     b check_time
     lui $t1, HALF_SECOND >> 16
 
-    ipl3_word 0x80000284, stub, STUB_ADDRESS
-.global saved_cart_addr
-saved_cart_addr:
-    .word 0
-    ipl3_word 0x8000028C, stub, STUB_ADDRESS
+    ipl3_word 0x800002B8, stub, STUB_ADDRESS
 
 check_time:
     sltu $t0, $t0, $t1
     bnez $t0, leave
 
-    # Nothing else may use the memory the panel borrows, and the game must not miss that its last
-    # cartridge transfer ended. If this takes too long, the next controller transfer tries again.
+    # The game must not miss that its last cartridge transfer ended. If one runs, the next controller transfer tries again.
 arm_target:
-    lui $k1, RCP_TRIES >> 16
-wait_rcp:
-    lui $t0, SP_REGS >> 16
-    lw $t0, SP_STATUS($t0)
-    lui $t1, DPC_REGS >> 16
-    lw $t1, DPC_STATUS($t1)
-    b check_rcp
-    andi $t0, $t0, SP_STATUS_HALT
-
-    ipl3_word 0x800002B8, stub, STUB_ADDRESS
-
-check_rcp:
-    beqz $t0, try_again
-    andi $t1, $t1, DPC_STATUS_BUSY
-    bnez $t1, try_again
     lui $t1, UNCACHED_PI
     lw $t0, PI_STATUS($t1)
     andi $t0, $t0, PI_STATUS_BUSY | PI_STATUS_INTR
-    bnez $t0, try_again
+    bnez $t0, leave
     lw $t0, PI_CART_ADDR($t1)   # running code in the cartridge changes it
     lui $t1, UNCACHED_ADDRESS(GUARD_CART_ADDRESS) >> 16
     jr $t1
@@ -198,9 +199,6 @@ check_rcp:
 
     ipl3_word 0x800002E8, stub, STUB_ADDRESS
 
-try_again:
-    bnez $k1, wait_rcp
-    addiu $k1, $k1, -1
 leave:
     ld $t0, PAGE(saved_t0)($k0)
     j MOVED_VECTOR
@@ -328,7 +326,7 @@ guard:
     b guard_start
     sw $zero, PAGE(hold_start)($k0)
 .org guard + GUARD_ARM_OFFSET
-    # While a state is wanted, go from every interrupt of the picture or the controllers straight to wait_rcp. See GUARD_ARM_OFFSET.
+    # While a state is wanted, go from every interrupt of the picture or the controllers straight to arm_target. See GUARD_ARM_OFFSET.
     .word arm_check, 0x10000000 | (((arm_target - arm_check) / 4 - 1) & 0xFFFF)
     lw $t0, SI_DRAM_ADDR($t0)
     .word arm_interrupt
@@ -342,10 +340,9 @@ guard_start:
     sd $t2, PAGE(saved_t2)($k0)
     compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
 
-    lui $t0, %hi(PANEL_OPEN)
     lw $t2, PAGE(suspend_mode)($k0)
-    beqz $t2, open
-    addiu $t0, $t0, %lo(PANEL_OPEN)
+    beqz $t2, wait_rcp
+    li $k1, RCP_TRIES
 
     # A state can only be taken at the start of a picture, when nothing else is going on. The rules are from
     # SC64 Save States by John Steinmeyer (mt_why in monitor.S and state_service in hook.c).
@@ -405,18 +402,26 @@ guard_start:
     lw $t2, SI_DRAM_ADDR($k1)
     lui $t1, 0xA000
     or $t2, $t2, $t1
-    lui $k1, READ_BUTTONS >> 16
-    ori $k1, $k1, READ_BUTTONS & 0xFFFF
-.irp added, 0, 0x38             # a console adds this
-    lw $t1, -\added($t2)
-    beq $t1, $k1, 1f
-    xori $t1, $t1, READ_BUTTONS ^ ASK_STATUS
-    beq $t1, $k1, 1f
-    nop
-.endr
-    b stay_and_resume
-    nop
+    lb $t1, 0($t2)              # as in the exception handler above
+    addiu $t1, $t1, 1
+    andi $t1, $t1, 0xFFFD
+    bnezl $t1, 1f
+    addiu $t2, $t2, -0x38
 1:
+    lb $t1, 0($t2)
+    addiu $t1, $t1, 1
+    bnez $t1, 2f
+    andi $t1, $t2, 4
+    beqz $t1, 1b
+    addiu $t2, $t2, 1
+2:
+    lb $t1, 0($t2)
+    xori $t1, $t1, 1            # bytes to send
+    bnez $t1, stay_and_resume
+    lb $t1, 2($t2)
+    andi $t1, $t1, 0xFE         # 0 asks what is connected, 1 reads the buttons
+    bnez $t1, stay_and_resume
+    nop
     lw $t1, PAGE(suspend_moments)($k0)
     beqz $t1, open
     addiu $t0, $t0, %lo(STATE_OPEN)
@@ -432,13 +437,14 @@ transfer_ended:
     or $t2, $t2, $t1
     lui $k1, PAK_WRITE >> 16
     ori $k1, $k1, PAK_WRITE & 0xFFFF
-    li $k0, 4
+    li $k0, PAK_WRITE_BYTES
 1:
 .irp added, 0, 0x38             # a console adds this
     lwl $t1, 0 - \added($t2)
     lwr $t1, 3 - \added($t2)
+    srl $t1, $t1, 8
     beq $t1, $k1, 2f
-    lb $t0, 4 - \added($t2)
+    lb $t0, 3 - \added($t2)
 .endr
     addiu $k0, $k0, -1
     bnez $k0, 1b
@@ -456,6 +462,28 @@ transfer_ended:
     nop
     b stay_and_resume
     sw $t1, PAGE(suspend_moments)($k0)
+
+# Nothing else may use the memory that the panel borrows
+wait_rcp:
+    lui $t0, SP_REGS >> 16
+    lw $t0, SP_STATUS($t0)
+    lui $t1, DPC_REGS >> 16
+    lw $t1, DPC_STATUS($t1)
+    andi $t0, $t0, SP_STATUS_HALT
+    beqz $t0, 1f
+    andi $t1, $t1, DPC_STATUS_BUSY
+    lui $t0, %hi(PANEL_OPEN)
+    beqz $t1, open
+    addiu $t0, $t0, %lo(PANEL_OPEN)
+1:
+    bnez $k1, wait_rcp
+    addiu $k1, $k1, -1
+    # The next controller transfer tries again, not only in half a second
+    mfc0 $t0, C0_COUNT
+    lui $t1, HALF_SECOND >> 16
+    subu $t0, $t0, $t1
+    b stay_and_resume
+    sw $t0, PAGE(hold_start)($k0)
 
 give_up:
     addiu $t0, $t0, %lo(STATE_OPEN)

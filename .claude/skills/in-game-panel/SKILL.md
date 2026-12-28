@@ -29,6 +29,9 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
   A state has the folder of the player who played. The menu only uses that one, never who is chosen now. What the panel can't say in
   the game goes to `FAILURE_CART_ADDRESS`, and the menu says it at its next start. It is lost if the console is switched off.
   `state_format.h` has the format. Raise `STATE_VERSION` when it or `layout.h` changes.
+- `joybus.h` has how the 64 bytes for the controllers are laid out. Only controller 1 opens the panel and chooses in it. `stub.S` finds its command with or
+  without bytes of 0xFF before it. `tools/check_panel_transfers.py` runs the finished exception handler with the transfers of libultra and others at each link, with 1 to 4
+  controllers, one pulled out, and paks in each port. Add a transfer there if a game sends another kind: the emulator logs each new one as `JOYBUS`.
 - `sound_queue.h`: the sound chip plays on while the panel is open, and runs out. Pokemon Puzzle League never gets ahead again after
   that and has a gap in each picture. So the panel remembers how much sound was left, and fills in as much silence when it closes. Not more, or the
   sound comes late.

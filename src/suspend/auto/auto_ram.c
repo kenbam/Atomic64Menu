@@ -10,17 +10,12 @@
 #include "auto.h"
 #include "suspend/resident/cart.h"
 #include "suspend/resident/hardware.h"
+#include "suspend/resident/joybus.h"
 #include "suspend/resident/state_format.h"
 
 #define REGISTER(address)       ((io32_t *) (address))
 #define STATUS_CART(member)     (AUTO_STATUS_ADDRESS + offsetof(auto_status_t, member))
 
-#define READ_BUTTONS            (0xFF010401)
-#define NO_CONTROLLER           (0x00008000)    // In the same word
-#define PORTS                   (4)
-#define PAK_READ                (0xFF030002)    // Without the length of the answer, which has the errors
-#define PAK_WRITE               (0xFF230003)
-#define PAK_MASK                (0xFFFF00FF)
 #define BUTTON_UNUSED           (0x00400000)    // Set before the answer is there
 #define STICK_LIMIT             (20)
 #define OPEN_BUTTONS            (0x3010)        // Z, Start and R
@@ -151,16 +146,17 @@ static uint32_t get_answer (uint32_t ticks_since_last) {
     return answer;
 }
 
-/** Returns the port from 1, or 0. A command for a later port has a 0 for each one before it. */
-static uint32_t get_pak_port (uint32_t address, uint32_t *command) {
-    uint64_t words = ((uint64_t) (cpu_io_read(REGISTER(address))) << 32) | cpu_io_read(REGISTER(address + sizeof(uint32_t)));
-    for (uint32_t port = 1; port <= PORTS; port++, words <<= 8) {
-        *command = words >> 32;
-        if (((*command & PAK_MASK) == PAK_READ) || ((*command & PAK_MASK) == PAK_WRITE)) {
-            return port;
+/** Returns the port from 1, or 0. */
+static uint32_t get_pak_port (const uint8_t *block, uint32_t *command) {
+    for (int port = 0; port < JOYBUS_PORTS; port++) {
+        int start = joybus_find(block, port);
+        if (start < 0) {
+            continue;
         }
-        if (*command >> 24) {
-            break;
+        uint32_t lengths = (block[start] << 8) | (block[start + 1] & JOYBUS_LENGTH_MASK), what = block[start + 2];
+        if (((what == JOYBUS_READ_PAK) && (lengths == 0x0321)) || ((what == JOYBUS_WRITE_PAK) && (lengths == 0x2301))) {
+            *command = (block[start + 2] << 16) | (block[start + 3] << 8) | block[start + 4];
+            return port + 1;
         }
     }
     return 0;
@@ -194,11 +190,22 @@ static void pretend_pak_writes (bool begin) {
 static void pretend_pak_writes (__attribute__((unused)) bool begin) {}
 #endif
 
+static void read_block (uint32_t address, uint32_t *words) {
+    for (size_t i = 0; i < JOYBUS_SIZE / sizeof(uint32_t); i++) {
+        words[i] = cpu_io_read(REGISTER(address + i * sizeof(uint32_t)));
+    }
+}
+
 static void look_at_transfer (void) {
-    uint32_t address = cpu_io_read(REGISTER(0x04800000)) & MEMORY_MASK, pak_command;
-    uint32_t port = get_pak_port(address, &pak_command);
-    if (!port && (address >= ADDRESS_ADDED)) {
-        port = get_pak_port(address - ADDRESS_ADDED, &pak_command);
+    uint32_t address = cpu_io_read(REGISTER(0x04800000)) & MEMORY_MASK & ~7;
+    uint32_t words[JOYBUS_SIZE / sizeof(uint32_t)];
+    const uint8_t *block = (const uint8_t *) (words);
+    uint32_t pak_command, port = 0;
+    // First at the lower address. It is the right one on a console, and the other one in the emulator.
+    uint32_t lower = (address >= ADDRESS_ADDED) ? address - ADDRESS_ADDED : address;
+    for (uint32_t from = lower; !port && (from <= address); from += ADDRESS_ADDED) {
+        read_block(from, words);
+        port = get_pak_port(block, &pak_command);
     }
     if (port && !auto_ram.paks_are_copies) {
         // There may be a pak with real saves in the controller. Never press anything again.
@@ -207,15 +214,25 @@ static void look_at_transfer (void) {
             auto_ram.counts.missed |= AUTO_MISSED_PAK;
         }
     }
-    if (cpu_io_read(REGISTER(address)) >> 16 != (READ_BUTTONS >> 16)) {
-        address -= ADDRESS_ADDED;
+    if (port) {
+        return;
     }
-    uint32_t command = cpu_io_read(REGISTER(address));
-    uint32_t answer = cpu_io_read(REGISTER(address + sizeof(uint32_t)));
-    if (command == (READ_BUTTONS | NO_CONTROLLER)) {
+    // It has the higher address now
+    if ((block[0] != 0xFF) && (block[0] != 1)) {
+        address = lower;
+        read_block(address, words);
+    }
+    int start = joybus_find(block, 0);
+    if ((start < 0) || (block[start + 2] != JOYBUS_READ_BUTTONS)) {
+        return;
+    }
+    if (block[start + 1] & ~JOYBUS_LENGTH_MASK) {
         auto_ram.counts.no_answers++;
+        return;
     }
-    if ((command != READ_BUTTONS) || (answer & BUTTON_UNUSED)) {
+    const uint8_t *answers = &block[start + 3];
+    uint32_t answer = ((uint32_t) (answers[0]) << 24) | (answers[1] << 16) | (answers[2] << 8) | answers[3];
+    if (answer & BUTTON_UNUSED) {
         return;
     }
     auto_ram.noted_reads = auto_ram.noted_reads || note_in_game(AUTO_READS, 0, 0);
@@ -242,7 +259,10 @@ static void look_at_transfer (void) {
     auto_ram.sound[auto_ram.counts.reads % AUTO_SOUND_READS] = (sound & AI_FULL) | cpu_io_read(AI_LEFT);
 
     auto_ram.last_answer = get_answer(since);
-    cpu_io_write(REGISTER(address + sizeof(uint32_t)), auto_ram.last_answer);
+    volatile uint8_t *given = (volatile uint8_t *) (0xA0000000 | (address + start + 3));
+    for (int i = 0; i < 4; i++) {
+        given[i] = auto_ram.last_answer >> (24 - 8 * i);
+    }
 }
 
 /** Returns where the exception handler goes on. */

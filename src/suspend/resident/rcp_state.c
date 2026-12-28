@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "hardware.h"
+#include "joybus.h"
 #include "rcp_state.h"
 #include "sound_speed.h"
 
@@ -27,12 +28,6 @@
 #define SI_STATUS_BUSY          (0x0003)
 #define SI_TIMEOUT_MS           (20)
 #define PIF_RAM_ADDRESS         (0x1FC007C0)
-#define PIF_SIZE                (64)
-#define PIF_RUN                 (1)             // In the last byte
-#define PIF_END                 (0xFE)
-#define PIF_SKIP                (0xC0)          // Bytes from here on, and 0, aren't the start of a command
-#define PIF_LENGTH_MASK         (0x3F)          // The other bits are the errors of the last answer
-#define PIF_READ_BUTTONS        (1)             // 0 asks what is connected
 #define SI_ADDRESS_ADDED        (0x38)          // By a console, not by emulators
 
 #define SP_SIGNALS              (8)
@@ -135,19 +130,18 @@ static void load_sound_speed (uint32_t dacrate) {
 /** False if there is anything in it besides reading the controllers and asking what they are. */
 static bool make_controller_command (uint8_t *block) {
     bool found = false;
-    for (int i = 0; (i < PIF_SIZE - 3) && (block[i] != PIF_END);) {
-        if ((block[i] == 0) || (block[i] >= PIF_SKIP)) {
-            i++;
+    for (int port = 0; port < JOYBUS_PORTS; port++) {
+        int start = joybus_find(block, port);
+        if (start < 0) {
             continue;
         }
-        if ((block[i] != 1) || (block[i + 2] > PIF_READ_BUTTONS)) {
+        if ((block[start] != 1) || (block[start + 2] > JOYBUS_READ_BUTTONS)) {
             return false;
         }
-        block[i + 1] &= PIF_LENGTH_MASK;
-        i += 2 + block[i] + block[i + 1];
+        block[start + 1] &= JOYBUS_LENGTH_MASK;
         found = true;
     }
-    block[PIF_SIZE - 1] = PIF_RUN;
+    block[JOYBUS_SIZE - 1] = JOYBUS_RUN;
     return found;
 }
 
@@ -156,20 +150,24 @@ static bool make_controller_command (uint8_t *block) {
  * the last command of this state. It is still in the memory of the game, with the answers.
  */
 static void load_controller_command (uint32_t address) {
-    static uint32_t block[PIF_SIZE / sizeof(uint32_t)] __attribute__((aligned(16), section(".more_data")));
-    uint32_t words[PIF_SIZE / sizeof(uint32_t)];
+    static uint32_t block[JOYBUS_SIZE / sizeof(uint32_t)] __attribute__((aligned(16), section(".more_data")));
+    uint32_t words[JOYBUS_SIZE / sizeof(uint32_t)];
     for (uint32_t added = 0; added <= SI_ADDRESS_ADDED; added += SI_ADDRESS_ADDED) {
         uint32_t start = address - added;
-        if ((start % 8) || (start > STATE_MEMORY_SIZE - PIF_SIZE) || (cpu_io_read(REGISTER(start)) >> 16) != 0xFF01) {
+        if ((start % 8) || (start > STATE_MEMORY_SIZE - JOYBUS_SIZE)) {
             continue;
         }
-        for (size_t i = 0; i < PIF_SIZE / sizeof(uint32_t); i++) {
+        uint32_t first = cpu_io_read(REGISTER(start)) >> 24;
+        if ((first != 0xFF) && (first != 1)) {
+            continue;
+        }
+        for (size_t i = 0; i < JOYBUS_SIZE / sizeof(uint32_t); i++) {
             words[i] = cpu_io_read(REGISTER(start + i * sizeof(uint32_t)));
         }
         if (!make_controller_command((uint8_t *) (words))) {
             return;
         }
-        for (size_t i = 0; i < PIF_SIZE / sizeof(uint32_t); i++) {
+        for (size_t i = 0; i < JOYBUS_SIZE / sizeof(uint32_t); i++) {
             cpu_io_write(&block[i], words[i]);
         }
         cpu_io_write(SI_DRAM_ADDR, (uint32_t) (block) & 0x1FFFFFFF);
