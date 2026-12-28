@@ -304,7 +304,7 @@ int main (void) {
     open_page("game.gb");
     while (step != STEP_DONE) frame();
     frame();
-    CHECK(strstr(page_text, "back here. Plays in Atomic64 Game Boy. Each emulator has its own saves."));
+    CHECK(strstr(page_text, "back here. Atomic64 Game Boy has its own saves."));
     has_look = false;
     is_atomic = has_other = has_emulator = false;
 

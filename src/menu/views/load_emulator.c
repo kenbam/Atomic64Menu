@@ -36,7 +36,6 @@ typedef struct {
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
 #define ATOMIC_KEYS     "Z: Select\nR: Picture size"
-#define PLAYS_IN(name)  "\n\nPlays in " name ".\nEach emulator has its own saves."
 
 static const system_t systems[] = {
     { "nes", CART_LOAD_EMU_TYPE_NES, "NES", LOOK_CARTRIDGE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
@@ -72,6 +71,7 @@ static bool saves;               // The emulator
 static bool has_older_saves;
 static const char *save_hint;
 static const char *keys;                // NULL until the emulator is known
+static const char *one_of_two;          // The emulator, if the card has another one with other saves
 static int button_selected;             // On the page of a look
 static char played[96];
 static bool was_played;
@@ -105,9 +105,10 @@ static bool run_step (menu_t *menu) {
             keys = console->keys;
             if (menu->load.emulator.is_atomic) {
                 keys = ATOMIC_KEYS;
-                save_hint = menu->load.emulator.has_other ? SAVED_HINT PLAYS_IN("Atomic64 Game Boy") : SAVED_HINT;
-            } else if (menu->load.emulator.has_other) {
-                save_hint = GAME_BOY_HINT PLAYS_IN("gb64");
+                save_hint = SAVED_HINT;
+            }
+            if (menu->load.emulator.has_other) {
+                one_of_two = menu->load.emulator.is_atomic ? "Atomic64 Game Boy" : "gb64";
             }
             break;
         case STEP_PROBLEM:
@@ -240,13 +241,12 @@ static const char *get_save_hint (void) {
 /** With the design of a look. */
 static void draw_page (menu_t *menu) {
     char player[PLAYER_NAME_LENGTH + 16] = "", text[sizeof(problem)];
-    size_t length = 0;
-    for (const char *from = problem[0] ? problem : get_save_hint(); *from && length < sizeof(text) - 1; from++) {
-        if (*from != '\n' || from[1] != '\n') {
-            text[length++] = *from == '\n' ? ' ' : *from;
-        }
+    if (get_save_hint()[0] && one_of_two) {
+        snprintf(text, sizeof(text), "%s\n%s has its own saves.", get_save_hint(), one_of_two);
+    } else {
+        snprintf(text, sizeof(text), "%s", problem[0] ? problem : get_save_hint());
     }
-    text[length] = '\0';
+    for (char *at = text; (at = strchr(at, '\n')); *at = ' ');
     if (players_shown_name()) {
         snprintf(player, sizeof(player), "Playing as %s", players_shown_name());
     }
@@ -310,7 +310,10 @@ static void format_keys (const char *keys, char *text, size_t size) {
 /** Classic */
 static void draw_text (menu_t *menu) {
     const char *player = players_shown_name();
-    char buttons[256] = "";
+    char buttons[256] = "", emulator[96] = "";
+    if (get_save_hint()[0] && one_of_two) {
+        snprintf(emulator, sizeof(emulator), "\n\nPlays in %s.\nEach emulator has its own saves.", one_of_two);
+    }
     if (can_start && keys) {
         format_keys(keys, buttons, sizeof(buttons));
     }
@@ -321,12 +324,12 @@ static void draw_text (menu_t *menu) {
         ALIGN_LEFT, VALIGN_TOP,
         "\n"
         "\n"
-        "%s game\n%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s",
+        "%s game\n%s%s%s%s\n\n^%02X%s%s%s%s^%02X%s%s^%02X%s%s",
         console->name, played, player ? "\nPlaying as " : "", player ? player : "",
         favorites_has(menu, path_get(menu->load.emulated_path)) ? "\nOne of your favorites" : "",
         can_start || step <= STEP_PROBLEM ? STL_YELLOW : STL_RED, problem, problem[0] ? "\n\n" : "", buttons[0] ? "Buttons\n" : "", buttons,
         STL_YELLOW, buttons[0] ? "\n\n" : "", get_save_hint()[0] ? "Saving and leaving\n" : "",
-        STL_DEFAULT, get_save_hint()
+        STL_DEFAULT, get_save_hint(), emulator
     );
     if (boxart) {
         ui_components_boxart_draw(boxart);
@@ -442,7 +445,7 @@ void view_load_emulator_init (menu_t *menu) {
         return;
     }
     save_hint = console->save_hint;
-    keys = NULL;
+    keys = one_of_two = NULL;
 
     remote_page_opened(path);
     game_name_from_file(file_basename(path), title, sizeof(title));
