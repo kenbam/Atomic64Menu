@@ -17,7 +17,7 @@ REPOSITORY = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(REPOSITORY, 'tools', 'setup'))
 from project import HOME_PAGE, NAME     # noqa: E402
 
-RELEASE = 'v1.2.0'
+RELEASE = 'v1.3.0'
 LIST = os.path.join(REPOSITORY, 'tools', 'setup', 'emulators.json')
 CREDITS = 'menu/emulators/credits.txt'
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
@@ -25,10 +25,10 @@ NOT_NEEDED = ('.exe', '.dll', '.nes', 'n64_bootcode.bin')      # Programs for Wi
 
 INTRO = f"""Emulators for {NAME}
 
-These programs run games of other consoles on the N64. Other people wrote them. They are built from the source at the
+These programs run games of other consoles on the N64. Other people wrote most of them. They are built from the source at the
 commits below, and what was changed is in the source. No games are in here.
 
-To add them to a card by hand: copy the four programs to the folder menu/emulators on it.
+To add them to a card by hand: copy the five programs to the folder menu/emulators on it.
 
 Source:  {HOME_PAGE}/releases/download/{RELEASE}/emulators-source.zip
 Guide:   {HOME_PAGE}/blob/main/docs/18_emulators.md
