@@ -16,6 +16,7 @@
 #include "boot/boot.h"
 #include "disk_info.h"
 #include "emulator_choice.h"
+#include "game_type.h"
 #include "flashcart/flashcart.h"
 #include "name_blocks.h"
 #include "path.h"
@@ -87,11 +88,13 @@ typedef struct {
     char *name;             /**< This and path are in the names of the list */
     char *path;
     entry_type_t type;
+    const game_system_t *system;    /**< That a folder is named after, or NULL. Only valid with knows_system, see browser_entry.c. */
     int64_t size;
     int32_t index;
     bool looked_up;         /**< If game and last_played are known, see browser_entry.c. For a song, if is_old is. */
     uint16_t library;       /**< Number of games in the library at that time */
     bool is_old;            /**< A WAV64 for an older menu */
+    bool knows_system;
     int32_t game;           /**< In the library, -1 if it is not there */
     time_t last_played;
 } entry_t;
