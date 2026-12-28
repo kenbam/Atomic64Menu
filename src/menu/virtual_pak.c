@@ -61,6 +61,7 @@ static char session_path[512];
 static char backup_folder[512];     // Also where the first player's virtual paks are
 static char root_path[256];
 static char metadata_path[512];
+static int ports_looked_at;         // whose first bank was selected to find a pak, one bit each
 
 
 static void read_marker (const char *hex, session_t *session) {
@@ -214,6 +215,7 @@ static void close_source (source_t *source) {
 }
 
 void virtual_pak_init (const char *storage_prefix) {
+    ports_looked_at = 0;
     path_t *path = path_init(storage_prefix, SESSION_FILE);
     snprintf(session_path, sizeof(session_path), "%s", path_get(path));
     path_free(path);
@@ -440,6 +442,27 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
     return err;
 }
 
+void virtual_pak_look_again (void) {
+    ports_looked_at = 0;
+}
+
+/** This writes to paks that may have nothing to do with the session, so each one gets it once. Returns whether there was one. */
+static bool select_first_banks (void) {
+    bool selected = false;
+    for (int port = 0; port < PORT_COUNT; port++) {
+        uint8_t page[PAK_PAGE_SIZE];
+        // With a marker in it, the first bank is selected, and the pak belongs to another card.
+        if ((ports_looked_at & (1 << port)) || !pak_io_is_present(port) || pak_io_read(port, 0, 1, page, NULL, NULL) != PAK_OK
+            || memcmp(page, MARKER_TEXT, sizeof(MARKER_TEXT)) == 0) {
+            continue;
+        }
+        ports_looked_at |= 1 << port;
+        pak_io_select_first_bank(port);
+        selected = true;
+    }
+    return selected;
+}
+
 pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     session_t session;
     session_load(&session);
@@ -466,12 +489,8 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     int rounds = session.pak_banks == 1 ? 2 : 4;
     for (int i = 0; i < rounds * PORT_COUNT; i++) {
         int port = i % PORT_COUNT;
-        if (i == 2 * PORT_COUNT) {
-            for (int other = 0; other < PORT_COUNT; other++) {
-                if (pak_io_is_present(other)) {
-                    pak_io_select_first_bank(other);
-                }
-            }
+        if (i == 2 * PORT_COUNT && !select_first_banks()) {
+            break;
         }
         pak_owner_t owner;
         uint8_t page[PAK_PAGE_SIZE];

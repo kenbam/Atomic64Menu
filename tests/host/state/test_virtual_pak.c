@@ -5,6 +5,7 @@
 #include "change_from_menu.h"
 #include "host.h"
 #include "libdragon.h"
+#include "libdragon/pak_detect.h"
 #include "load_pak.h"
 #include "menu/pak_backup.h"
 #include "menu/virtual_pak.h"
@@ -67,9 +68,14 @@ static pak_err_t launch (void) {
     return virtual_pak_prepare_launch(&menu, NULL);
 }
 
+static void restart_menu (void) {
+    sim_restart();
+    virtual_pak_init("./");
+}
+
 static pak_err_t finish (void) {
     // The menu starts again after a game, and only knows what the ID says.
-    sim_restart();
+    restart_menu();
     return virtual_pak_finish(0, NULL);
 }
 
@@ -542,6 +548,60 @@ static void test_old_session (void) {
     }
 }
 
+static int writes_to_other;
+static void count_writes (int port, uint16_t address, bool write) { writes_to_other += port == 1 && write; }
+
+/** The writes to the pak in controller 2 during so many game starts */
+static int start_games (int count) {
+    writes_to_other = 0;
+    sim_log = count_writes;
+    for (int i = 0; i < count; i++) {
+        CHECK(launch() == PAK_OK);
+    }
+    sim_log = NULL;
+    return writes_to_other;
+}
+
+/** While the pak with a virtual one isn't found, an unrelated pak is written to once after each start of the menu. */
+static void test_unrelated_pak (void) {
+    for (int kind = 0; kind < 4; kind++) {
+        bool no_select = kind & 1, has_marker = kind & 2;
+        start_over(4);
+        CHECK(launch() == PAK_OK);
+        play(0);
+        static uint8_t mine[4 * BANK];
+        memcpy(mine, own, sizeof(mine));
+        sim_pak_t used = sim[0];
+        sim[0].type = JOYPAD_ACCESSORY_TYPE_NONE;
+        insert_own_pak(1, no_select ? 1 : 4);
+        sim[1].no_select = no_select;
+        if (has_marker) {
+            memset(sim[1].data, 0x5A, 32);
+            memcpy(sim[1].data, PAK_MARKER_TEXT, sizeof(PAK_MARKER_TEXT));
+        }
+        sim_pak_t other = sim[1];
+        menu.load.rom_info.settings.virtual_pak_enabled = false;
+        for (int start = 0; start < 2; start++) {
+            restart_menu();
+            int once = start_games(1);
+            // Bank 1, then bank 0, or on a pak without banks 1, 2 and the block that was there
+            CHECK(once == (has_marker ? 0 : no_select ? 3 : 2) && start_games(3) == 0);
+            virtual_pak_look_again();
+            CHECK(start_games(1) == once && start_games(3) == 0);
+            CHECK(memcmp(sim[1].data, other.data, sizeof(other.data)) == 0 && sim[1].bank == 0 && virtual_pak_is_pending(NULL));
+        }
+        // The right pak goes in, with another bank selected that has an ID of its own.
+        sim[0] = used;
+        sim[0].bank = 2;
+        sim[0].switches = 0;
+        uint8_t serial[24];
+        pak_new_serial(serial);
+        pak_image_format(sim[0].data + (2 * BANK), 1, serial);
+        CHECK(start_games(1) == 0 && !virtual_pak_is_pending(NULL) && slot_is_played(SLOT_1));
+        CHECK(memcmp(sim[0].data, mine, sizeof(mine)) == 0 && memcmp(sim[1].data, other.data, sizeof(other.data)) == 0);
+    }
+}
+
 /** Leave out what older versions didn't write to the session. */
 static void make_session_old (void) {
     char text[2048] = "", line[600];
@@ -645,6 +705,7 @@ int main (void) {
     test_lost_session();
     test_old_session();
     test_old_session_banks();
+    test_unrelated_pak();
     test_list();
     test_file_with_four_paks();
     __sanitizer_install_malloc_and_free_hooks(note_size, note_free);

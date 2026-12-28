@@ -215,6 +215,7 @@ static void press_reset (void) { sim_reset_pressed = true; }
 /** The state before an operation. The menu has just started. */
 static void prepare (const sim_pak_t *pak, int bank) {
     sim_reset();
+    virtual_pak_init("./");
     sim[0] = *pak;
     sim[0].bank = bank;
     sim[0].switches = 0;
@@ -227,6 +228,7 @@ static void check_afterwards (operation_t operation, bool exact) {
     sim_action_at = -1;
     for (int i = 0; i < 2 && virtual_pak_is_pending(NULL); i++) {
         sim_restart();
+        virtual_pak_init("./");
         virtual_pak_finish(0, NULL);
     }
     EXPECT(!virtual_pak_is_pending(NULL));

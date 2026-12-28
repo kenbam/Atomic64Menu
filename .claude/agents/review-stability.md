@@ -98,7 +98,8 @@ with the code, with file and line, and the input or timing that triggers them.
   or `cpakfs_*`: they count banks by writing to each.
 - **Banks of a pak.** The ID can name too many or too few, and a game or RESET can leave another bank selected. Whatever writes to a pak starts
   with `open_pak_find` and at least 1 bank: it selects the first one, and counts them if reading can't tell how many there are. That writes
-  too, so it belongs behind a question to the user. Look for the marker of a virtual pak before a bank is selected: on a pak without banks,
+  too, so it belongs behind a question to the user. Only `virtual_pak_finish` does it to paks that may be unrelated, once for each controller
+  and start of the menu. Look for the marker of a virtual pak before a bank is selected: on a pak without banks,
   selecting one overwrites the marker, and the player's saves can't be put back. A change here runs `tests/host/run.sh paks`, once with
   `ALL_STEPS=1`, and `tests/host/state/run.sh`, where `test_virtual_pak.c` has the power cuts.
 - **Cartridge memory.** While the menu runs on an SC64, the memory from 0x10400000 to 0x13630000 holds the next game
