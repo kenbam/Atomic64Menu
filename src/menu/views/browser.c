@@ -1979,13 +1979,33 @@ static void close_playlist (menu_t *menu) {
     }
 }
 
-/** Drop all other files from the list. */
+/** Whether the MP3 is there too. It is before the WAV64 in a sorted list. */
+static bool has_mp3 (const entry_t *list, int index) {
+    const char *name = list[index].name;
+    const char *extension = strrchr(name, '.');
+    size_t length = extension ? (size_t)(extension + 1 - name) : 0;
+    if (length == 0 || strcasecmp(extension, ".wav64") != 0) {
+        return false;
+    }
+    for (int i = index - 1; i >= 0 && strncasecmp(list[i].name, name, length) == 0; i--) {
+        if (strcasecmp(list[i].name + length, "mp3") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Drop all other files from the list. A song that is there in both formats stays only as MP3, where the player can skip. */
 static void keep_folders_and (menu_t *menu, entry_type_t type) {
+    if (menu->browser.entries > 0) {
+        qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
+    }
     int kept = 0;
     for (int i = 0; i < menu->browser.entries; i++) {
         entry_t *entry = &menu->browser.list[i];
         if (entry->type == ENTRY_TYPE_DIR || entry->type == type) {
-            menu->browser.list[kept++] = *entry;
+            menu->browser.list[kept] = *entry;
+            kept += type != ENTRY_TYPE_MUSIC || !has_mp3(menu->browser.list, kept);
         }
     }
     menu->browser.entries = kept;
