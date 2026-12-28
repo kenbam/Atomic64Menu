@@ -1,0 +1,14 @@
+#! look=2
+#players Alice Tom Zoe Max
+wait 500
+shot atomic-players
+record atomic-picker 4 # hold 1 quality 50 whole 4
+press R 3 50
+press R 3 50
+press R 3 50
+press L 3 50
+press L 3 50
+press L 3 50
+wait 150
+record -
+quit
