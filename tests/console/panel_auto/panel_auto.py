@@ -121,6 +121,9 @@ class Test:
                     break
         finally:
             self.console.stop()
+        used = self.console.get_settings_used()
+        if used is not None:
+            self.check('the counter of the play time in the SC64 is not touched', [f'{len(used)} commands, first: {used[0]}'] if used else [])
         return self.finish(part.not_shown)
 
     def test_memory(self):

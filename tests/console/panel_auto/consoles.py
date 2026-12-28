@@ -43,6 +43,9 @@ class Console:
     def go_home(self):
         self.deploy('reset')
 
+    def get_settings_used(self):
+        return None     # Only the emulator sees the commands
+
     def read(self, address, size):
         path = os.path.join(self.out, 'read.bin')
         self.deploy('dump', hex(address), str(size), path)
@@ -78,6 +81,14 @@ class Emulator:
 
     def go_home(self):
         pass
+
+    def get_settings_used(self):
+        """Lines of all sessions that touch the counter of the play time. The log ends with the emulator."""
+        lines = []
+        for i in range(1, self.sessions + 1):
+            with open(os.path.join(self.out, f'emulator-{i}', 'events.log'), encoding='utf8', errors='replace') as f:
+                lines += [line.strip() for line in f if line.startswith('SC64 setting ')]
+        return lines
 
     def request(self, text):
         path = os.path.join(self.folder, 'request')

@@ -64,7 +64,8 @@ fills the 8 MB for a suspended game, restarts and compares.
 ### Without a person at the controller
 
 `make sc64 PANEL_AUTO=1` builds a menu that starts games by itself, and code in the game that presses the buttons and writes down what happens.
-Never give it to anybody: it deletes saves in the folder `Panel test` and starts games. It keeps its own things in `/ptst` on the card, not in `/menu`.
+Never give it to anybody: it deletes saves in the folder `Panel test` and starts games. It keeps its own things in `/ptst` on the card, not in `/menu`,
+and never touches the counter of the play time in the SC64. That counter runs on if it was running, so start the normal menu once before a test on a console.
 Without the switch the panel is the same, byte for byte. The code is in `src/suspend/auto`, the scripts are in `tests/console/panel_auto`:
 
     python3 tests/console/panel_auto/panel_auto.py PART GAME OUT_DIR --menu MENU --card IMAGE     in the emulator, needs RIG_RUN or tools/emulator/run.sh

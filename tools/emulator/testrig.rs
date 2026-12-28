@@ -788,6 +788,7 @@ pub fn writeback_pending() -> bool {
 }
 
 pub fn get_setting(id: u32) -> Option<u32> {
+    note(&format!("SC64 setting {id} read"));
     let cart = FLASHCART.lock().unwrap();
     let mut value = *cart.settings.get(id as usize)?;
     if id as usize == SETTING_PLAYTIME_SECONDS && cart.settings[SETTING_PLAYTIME_ACTIVE] != 0 {
@@ -797,6 +798,7 @@ pub fn get_setting(id: u32) -> Option<u32> {
 }
 
 pub fn set_setting(id: u32, value: u32) -> bool {
+    note(&format!("SC64 setting {id} = {value}"));
     let mut cart = FLASHCART.lock().unwrap();
     if cart.settings[SETTING_PLAYTIME_ACTIVE] != 0 {
         // Stopping the clock keeps the time, as in the firmware
