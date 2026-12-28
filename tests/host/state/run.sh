@@ -35,7 +35,7 @@ run test_pak_file_name src/menu/pak_file_name.c
 run test_pak_image src/menu/pak_image.c
 pak="tests/host/state/sim_pak.c src/menu/pak_image.c src/menu/pak_io.c src/menu/pak_backup.c src/menu/virtual_pak.c src/menu/path.c"
 run test_pak_io $pak
-run test_pak_backup $pak -Wl,--wrap=fopen,--wrap=fread,--wrap=fclose
+run test_pak_backup $pak -Wl,--wrap=fopen,--wrap=fread,--wrap=fclose,--wrap=malloc,--wrap=calloc
 ASAN_OPTIONS=detect_leaks=0 run test_virtual_pak $pak
 cp tests/host/texts/metadata.txt "$out/"
 run test_rom_info src/menu/rom_info.c src/menu/rom_byte_order.c src/menu/game_type.c src/menu/library_index.c src/menu/game_name.c src/menu/rom_metadata.c src/menu/game_texts.c src/menu/path.c src/boot/cic.c -Wl,--wrap=cic_detect

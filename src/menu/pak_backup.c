@@ -517,8 +517,11 @@ pak_err_t pak_backup_note (int port, const uint8_t *header, int index, time_t no
     }
     if (err == PAK_OK) {
         pages = malloc(pak.banks * PAK_BANK_PAGES * sizeof(*pages));
-        note = pages ? pak_image_start_note(pak.header, index, &size, pages) : NULL;
-        err = note ? PAK_OK : pages ? PAK_ERR_NOTE_DAMAGED : PAK_ERR_MEMORY;
+        if (pages && !pak_image_start_note(pak.header, index, &note, &size, pages)) {
+            err = PAK_ERR_NOTE_DAMAGED;
+        } else if (!note) {
+            err = PAK_ERR_MEMORY;
+        }
     }
     if (err == PAK_OK) {
         note_copy_t copy = { .pak = &pak, .pages = pages, .count = (size - PAK_NOTE_HEADER_SIZE) / PAK_PAGE_SIZE, .out = note + PAK_NOTE_HEADER_SIZE };
@@ -633,7 +636,7 @@ static pak_err_t apply_change (const pak_change_t *change, const open_pak_t *pak
         }
         wanted->pages[wanted->targets[i]] = page;
     }
-    return count > 0 ? PAK_OK : PAK_ERR_NO_ROOM;
+    return count > 0 ? PAK_OK : count < 0 ? PAK_ERR_MEMORY : PAK_ERR_NO_ROOM;
 }
 
 /** Where the new contents of a pak and those from before come from. */

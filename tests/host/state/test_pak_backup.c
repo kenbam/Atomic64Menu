@@ -272,6 +272,49 @@ static size_t largest;
 static void note_size (const volatile void *data, size_t size) { largest = size > largest ? size : largest; }
 static void note_free (const volatile void *data) {}
 
+static void clear_backups (void) { CHECK(system("rm -rf ./menu/pak_backups && mkdir -p ./menu/pak_backups") == 0); }
+
+static int malloc_fails_at;     // The nth time from now, 0 for never
+
+void *__real_malloc (size_t size);
+void *__real_calloc (size_t count, size_t size);
+static bool malloc_fails (void) { return malloc_fails_at > 0 && --malloc_fails_at == 0; }
+void *__wrap_malloc (size_t size) { return malloc_fails() ? NULL : __real_malloc(size); }
+void *__wrap_calloc (size_t count, size_t size) { return malloc_fails() ? NULL : __real_calloc(count, size); }
+
+/** Without enough memory, no save is called damaged, no room is asked for, and nothing changes. */
+static void test_no_memory (int banks) {
+    static uint8_t note[PAK_NOTE_HEADER_SIZE + (30 * PAK_PAGE_SIZE)];
+    CHECK(pak_note_header_parse("NFZE.01-NEW", note));
+    insert_with_saves(0, banks, 3);
+    CHECK(pak_file_save("restore.pak", before, banks * BANK) == PAK_OK);
+    const pak_change_t changes[] = {
+        { .type = PAK_CHANGE_DELETE_NOTE, .index = 1, .reason = "before delete" },
+        { .type = PAK_CHANGE_ADD_NOTE, .data = note, .size = sizeof(note), .reason = "before change" },
+        { .type = PAK_CHANGE_ERASE, .reason = "before erase" },
+        { .type = PAK_CHANGE_REPLACE, .path = "restore.pak", .banks = banks, .reason = "before restore" },
+    };
+    for (int i = 0; i < 5; i++) {
+        for (int at = 1;; at++) {
+            clear_backups();
+            insert_with_saves(0, banks, 3);
+            memcpy(header, sim[0].data, sizeof(header));
+            malloc_fails_at = at;
+            pak_err_t err = i < 4 ? pak_change_apply(0, &changes[i], 0, path, NULL) : pak_backup_note(0, header, 1, 0, path, NULL);
+            bool failed = malloc_fails_at == 0;
+            malloc_fails_at = 0;
+            if (!failed) {
+                CHECK(err == PAK_OK && at > 3);
+                break;
+            }
+            // A copy of a path takes memory too. Without that, the card can't be written.
+            CHECK(err == PAK_OK || ((err == PAK_ERR_MEMORY || err == PAK_ERR_FILE_WRITE) && pak_is_unchanged()));
+            CHECK(at > 3 || err == PAK_ERR_MEMORY);
+            CHECK(err == PAK_OK || system("test -z \"$(find menu/pak_backups -type f)\"") == 0);
+        }
+    }
+}
+
 static void swap_pak (void) { sim_insert(0, sim[0].banks); }
 static void lose_restore_file (void) { CHECK(truncate("restore.pak", BANK / 2) == 0); }
 static void change_restore_file (void) {
@@ -284,8 +327,6 @@ static void damage_new_backup (void) {
     FILE *f = fopen("./menu/pak_backups/Pak AARIO KART 64 +2 before restore.pak.tmp", "r+b");
     CHECK(f && fseek(f, 1000, SEEK_SET) == 0 && fputs("damaged", f) >= 0 && fclose(f) == 0);
 }
-
-static void clear_backups (void) { CHECK(system("rm -rf ./menu/pak_backups && mkdir -p ./menu/pak_backups") == 0); }
 
 /** The number of transfers that a step takes, to stop it in the middle. */
 static int commands_to_restore (const pak_change_t *change) {
@@ -471,6 +512,7 @@ static void test_banks (int banks) {
         CHECK(pak_is_unchanged() || (strcmp(path, backup) == 0 && file_has(path, before, size)));
     }
 
+    test_no_memory(banks);
     test_failing_card(banks, restored);
 
     // The file gets lost while the pak is written.

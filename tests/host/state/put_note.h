@@ -18,7 +18,8 @@ static inline bool put_note (uint8_t *pak, const uint8_t *note, size_t size) {
 
 static inline uint8_t *extract_note (const uint8_t *pak, int index, size_t *size) {
     uint16_t pages[PAK_MAX_BANKS * PAK_BANK_PAGES];
-    uint8_t *note = pak_image_start_note(pak, index, size, pages);
+    uint8_t *note;
+    pak_image_start_note(pak, index, &note, size, pages);
     for (size_t i = 0; note && i < (*size - PAK_NOTE_HEADER_SIZE) / PAK_PAGE_SIZE; i++) {
         memcpy(note + PAK_NOTE_HEADER_SIZE + (i * PAK_PAGE_SIZE), pak + (pages[i] * PAK_PAGE_SIZE), PAK_PAGE_SIZE);
     }

@@ -268,10 +268,7 @@ bool pak_image_delete_note (uint8_t *data, int index) {
     }
 
     int max = pak.banks * PAK_BANK_PAGES;
-    bool *shared = calloc(pak.banks * 256, sizeof(bool));
-    if (!shared) {
-        return false;
-    }
+    uint8_t shared[PAK_MAX_BANKS * 256 / 8] = {0};      // one bit for each link
 
     // On a damaged pak two saves can share pages. Those stay with the other save.
     for (int i = 0; i < PAK_MAX_NOTES; i++) {
@@ -279,7 +276,7 @@ bool pak_image_delete_note (uint8_t *data, int index) {
         if (i != index && header_is_used(header)) {
             uint16_t link = read16(header + 6);
             for (int n = 0; n < max && link_is_page(&pak, link); n++) {
-                shared[link] = true;
+                shared[link / 8] |= 1 << (link % 8);
                 link = read16(link_entry(data, link));
             }
         }
@@ -287,36 +284,38 @@ bool pak_image_delete_note (uint8_t *data, int index) {
 
     uint8_t *header = (uint8_t *)get_header(&pak, index);
     uint16_t link = read16(header + 6);
-    for (int n = 0; n < max && link_is_page(&pak, link) && !shared[link]; n++) {
+    for (int n = 0; n < max && link_is_page(&pak, link) && !(shared[link / 8] & (1 << (link % 8))); n++) {
         uint8_t *entry = link_entry(data, link);
         link = read16(entry);
         write16(entry, LINK_FREE);
     }
     memset(header, 0, PAK_NOTE_HEADER_SIZE);
     write_checksums(data, &pak);
-
-    free(shared);
     return true;
 }
 
-uint8_t *pak_image_start_note (const uint8_t *data, int index, size_t *size, uint16_t *pages) {
+bool pak_image_start_note (const uint8_t *data, int index, uint8_t **note, size_t *size, uint16_t *pages) {
     pak_t pak;
+    *note = NULL;
     if (index < 0 || index >= PAK_MAX_NOTES || !open_pak(&pak, data)) {
-        return NULL;
+        return false;
     }
     const uint8_t *header = get_header(&pak, index);
     int count = header_is_used(header) ? read_chain(&pak, header, pages, pak.banks * PAK_BANK_PAGES) : -1;
-    uint8_t *note = count > 0 ? malloc(PAK_NOTE_HEADER_SIZE + (count * PAK_PAGE_SIZE)) : NULL;
-    if (!note) {
-        return NULL;
+    if (count <= 0) {
+        return false;
     }
-    memcpy(note, header, PAK_NOTE_HEADER_SIZE);
-    write16(note + 6, 0);   // where it was on this pak means nothing elsewhere
+    *size = PAK_NOTE_HEADER_SIZE + (count * PAK_PAGE_SIZE);
+    *note = malloc(*size);
+    if (!*note) {
+        return true;
+    }
+    memcpy(*note, header, PAK_NOTE_HEADER_SIZE);
+    write16(*note + 6, 0);   // where it was on this pak means nothing elsewhere
     for (int i = 0; i < count; i++) {
         pages[i] = ((pages[i] >> 8) * PAK_BANK_PAGES) + (pages[i] & 0xFF);
     }
-    *size = PAK_NOTE_HEADER_SIZE + (count * PAK_PAGE_SIZE);
-    return note;
+    return true;
 }
 
 static bool is_same_note (const uint8_t *a, const uint8_t *b) {
@@ -332,7 +331,7 @@ int pak_image_add_note (uint8_t *data, const uint8_t *note, size_t size, uint16_
 
     uint8_t *before = malloc(PAK_HEADER_PAGES(pak.banks) * PAK_PAGE_SIZE);
     if (!before) {
-        return 0;
+        return -1;
     }
     memcpy(before, data, PAK_HEADER_PAGES(pak.banks) * PAK_PAGE_SIZE);
 
