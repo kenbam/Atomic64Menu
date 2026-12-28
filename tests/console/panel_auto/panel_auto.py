@@ -24,8 +24,9 @@ KEPT_STEP = 1       # src/menu/views/suspended.c
 # before or just after the game adds a buffer, which makes a difference of nearly one. So it may be so many buffers more, or this part of the first.
 SOUND_SECONDS, SOUND_MORE, SOUND_LEAST = 3, 0.75, 0.25
 TICKS_PER_SECOND = 46875000
-# Gaps in the sound per second after a game went on. A few games have one or two when they load something.
-GAPS_LIMIT, GAPS_ALLOWED = 1, 5
+# Gaps in the sound per second after a game went on. In a few seconds up to 10 are fine: opening and leaving make one each, and Mischief
+# Makers has some of its own, also before the first panel. A fault makes one in each frame, or nearly.
+GAPS_LIMIT, GAPS_ALLOWED = 1, 10
 
 
 # tests/console/cart_memory/main.c

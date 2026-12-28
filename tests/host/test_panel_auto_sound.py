@@ -40,5 +40,6 @@ assert ahead(READS * 1000, 0, 1000)
 assert ahead(READS * 900, 0, 1000)
 assert not ahead(READS * 1000, READS, 1000)     # One more buffer waits
 assert not ahead(0, 0, 0)
-assert passes(panel_auto.Test.check_gaps, [(7.0, 3), (60.0, 40)])
+assert passes(panel_auto.Test.check_gaps, [(3.6, 6), (60.0, 40)])
 assert not passes(panel_auto.Test.check_gaps, [(7.0, 3), (3.1, 186)])
+assert not passes(panel_auto.Test.check_gaps, [(3.6, 30)])
