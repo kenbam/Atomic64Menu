@@ -13,9 +13,11 @@ static unsigned long long fake_time;
 
 #define get_ticks_us() (fake_time += 100)
 
-bool is_memory_expanded (void) { return true; }
+static bool has_expansion_pak = true;
+static size_t memory = 1 << 30;
+bool is_memory_expanded (void) { return has_expansion_pak; }
 bool memory_is_free (size_t bytes) { return true; }
-size_t memory_left (void) { return 1 << 30; }
+size_t memory_left (void) { return memory; }
 void sector_cache_leave_stream (bool leave) {}
 
 #include "menu/path.c"
@@ -512,6 +514,34 @@ static void test_month (void) {
 void sound_poll_if_low (void) {}
 bool sector_cache_make_directory (const char *path) { return false; }
 
+/** With 4 MB, a list from a console with an Expansion Pak can be too large. It stays on the card. */
+static void test_too_large (void) {
+    struct stat before, after;
+    write_index(0);
+    assert(stat(FILE_NAME, &before) == 0);
+    has_expansion_pak = false;
+    memory = TAKEN_LATER + LOADED_FREE_4MB;
+    assert(loads() && !library_index_does_not_fit());
+    memory--;
+    assert(!loads() && library_index_does_not_fit() && !loading.parts[0] && !loading.file);
+    while (!library_check_poll(false));
+    assert(library_check_has_left_out() && library_index_count() == 0);
+    assert(stat(FILE_NAME, &after) == 0 && after.st_size == before.st_size && after.st_ino == before.st_ino);
+    // After read errors the header comes when the screen is there
+    fail_every = 1;
+    memory = LOADED_FREE_4MB;
+    assert(!loads() && library_index_is_loading());
+    fail_every = 0;
+    while (library_index_is_loading()) library_index_continue();
+    assert(library_index_count() == COUNT);
+    has_expansion_pak = true;
+    memory = 0;
+    assert(loads());
+    memory = 1 << 30;
+    check = CHECK_WAITING;
+    leaves_out = false;
+}
+
 int main (void) {
     char dir[] = "/tmp/menu_library_XXXXXX";
     assert(mkdtemp(dir) && chdir(dir) == 0 && mkdir("menu", 0700) == 0);
@@ -524,6 +554,7 @@ int main (void) {
     test_month();
     test_tell_apart();
     test_read_errors();
+    test_too_large();
     test_check();
     test_facts();
     test_find_code();
