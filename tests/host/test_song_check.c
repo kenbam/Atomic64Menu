@@ -9,6 +9,8 @@
 
 #define WAV64_FILE_H__
 #define SONG_FILE_H__
+#define REMOTE_H__
+#define remote_song(...)        ((void)0)
 #define MUSIC_FREQUENCY_MAX     (48000)
 #define WAVEFORM_MAX_LEN        (1 << 30)
 
