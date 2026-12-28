@@ -38,7 +38,7 @@
 #define AUTO_STATUS_MAGIC       0x53544154      /* STAT */
 #define AUTO_RAM_MAGIC          0x4155544F      /* AUTO */
 #define AUTO_PATTERN            0x5A3C0000      /* and the lower half of the address */
-#define AUTO_VERSION            2
+#define AUTO_VERSION            3
 
 /* What a step does. All end after their time. */
 #define AUTO_PRESS              0       /* hold the buttons */
@@ -57,7 +57,7 @@
 #define AUTO_MENU_STUCK         5       /* a message that the plan didn't expect: view */
 #define AUTO_MENU_IDLE          6       /* nothing left to start: view */
 #define AUTO_REFUSED            10      /* the panel stays shut, because the game saves */
-#define AUTO_OPENED             11      /* picture, or 0xFFFFFFFF */
+#define AUTO_OPENED             11      /* picture, or 0xFFFFFFFF, whether all of it has one color */
 #define AUTO_CLOSED             12      /* whether it could draw, buttons of the real controller */
 #define AUTO_CANNOT_LEAVE       13
 #define AUTO_SUSPENDS           20      /* tries left */
@@ -148,7 +148,7 @@ typedef struct {
     uint32_t id;
     uint32_t boots;             /**< Of the menu */
     uint32_t run;               /**< The next one */
-    uint32_t opened;            /**< Different in each start of a game */
+    uint32_t opened;            /**< Different each time. The highest bit means that the picture had only one color. */
     uint32_t notes;
     /** Of the menu, again and again */
     uint32_t alive, view, underruns;
@@ -170,6 +170,7 @@ typedef struct {
     uint32_t steps, step, elapsed, last_ticks;
     uint32_t opened_before;     /**< Of auto_status_t, when the step began */
     uint32_t knows_opened;
+    uint32_t looks, pause;      /**< Again after a picture with one color, and the time until then */
     uint32_t last_picture;
     uint32_t last_answer;       /**< What the game got */
     auto_counts_t counts;

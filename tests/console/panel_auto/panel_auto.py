@@ -27,6 +27,8 @@ TICKS_PER_SECOND = 46875000
 # Gaps in the sound per second after a game went on. In a few seconds up to 10 are fine: opening and leaving make one each, and Mischief
 # Makers has some of its own, also before the first panel. A fault makes one in each frame, or nearly.
 GAPS_LIMIT, GAPS_ALLOWED = 1, 10
+# A game may show one color between two scenes. The code in the game then opens the panel again after a second, so often. See auto_ram.c.
+LOOKS_MAX = 5
 
 
 # tests/console/cart_memory/main.c
@@ -80,7 +82,7 @@ class Test:
                 if note.what in (plan.OPENED, plan.WENT_ON) and note.a < 10:
                     name = f's{self.session}-{note.number:03}-' + ('opens' if note.what == plan.OPENED else 'is-back')
                     if not self.save_picture(name, plan.PICTURES + note.a * plan.PICTURE_SIZE, plan.PICTURE_SIZE, note.vi[0], note.vi[2] & 0xFFF):
-                        self.black.append(name)
+                        self.black[note.number] = name
                 if note.what in (plan.OPENED, plan.STARTS_GAME):
                     game = plan.GAMES[self.options.game]
                     self.saves[note.number] = self.console.read(game.save_address, game.save_size)
@@ -92,6 +94,26 @@ class Test:
                     return note
             time.sleep(0.5)
         return None
+
+    def check_pictures(self, name, notes):
+        """One color is only right if the N64 found it too in the memory that the TV gets, and a later look has a picture."""
+        faults, waiting = [], []
+        shown = [note for note in notes if note.what in (plan.OPENED, plan.WENT_ON)]
+        for note in shown:
+            black = self.black.get(note.number)
+            if not black:
+                waiting = []
+            elif note.what != plan.OPENED or not note.b:
+                faults.append(f'{black} is empty')
+            else:
+                waiting.append(black)
+                if len(waiting) > LOOKS_MAX:
+                    break
+        if waiting:
+            faults.append(f'only one color, and no picture later: {", ".join(waiting)}')
+        if not any(note.what == plan.OPENED for note in shown):
+            faults.append('it never opened')
+        self.check(name + 'the panel opens and shows a picture of the game', faults)
 
     def check_game(self, notes):
         """What every stay in a game has to show."""
@@ -147,7 +169,7 @@ class Test:
         game = plan.GAMES[options.game]
         try:
             for self.session in range(1, part.sessions + 1):
-                self.black, self.saves = [], {}
+                self.black, self.saves = {}, {}
                 if not self.run_session(part, game):
                     self.check(f'session {self.session}: the test got to its end', 'it stopped before')
                     break
@@ -219,13 +241,12 @@ class Test:
         self.check(name + 'the menu knows of no failure', [f'failure {note.b}' for note in started if note.b and not note.a] if started else 'it never started')
         if goes_on:
             self.check_went_on(evidence, name)
-        self.check(name + 'the panel opens and shows a picture of the game', [f'{len(self.black)} pictures are empty: {", ".join(self.black)}'] if self.black
-                   else [] if evidence.find(plan.OPENED) else 'it never opened')
+        self.check_pictures(name, notes)
         self.check_game(notes)
 
         if self.session < part.sessions:
             return self.check_suspended(evidence, name, last)
-        opened = len(evidence.find(plan.OPENED))
+        opened = sum(not note.b for note in evidence.find(plan.OPENED))     # Without those that came again
         if not goes_on:
             self.check(name + f'the panel opened {part.opens} times', [] if opened == part.opens else f'{opened} times')
         runs = 1 if goes_on else len(part.runs)

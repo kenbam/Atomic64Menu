@@ -43,3 +43,22 @@ assert not ahead(0, 0, 0)
 assert passes(panel_auto.Test.check_gaps, [(3.6, 6), (60.0, 40)])
 assert not passes(panel_auto.Test.check_gaps, [(7.0, 3), (3.1, 186)])
 assert not passes(panel_auto.Test.check_gaps, [(3.6, 30)])
+
+
+def shows(*pictures, black=()):
+    """Each picture is what the note says: 0, or 1 if the N64 saw one color. Black has the ones that are empty on the PC."""
+    notes = [evidence.Note(struct.pack('>20I', number, plan.OPENED, 0, 0, one_color, *[0] * 15)) for number, one_color in enumerate(pictures, 1)]
+
+    def call(test):
+        test.black = {number: str(number) for number in black}
+        test.check_pictures('', notes)
+    return passes(call)
+
+
+assert shows(0, 0)
+assert shows(0, 1, 0, black=[2])
+assert shows(1, 1, 1, 1, 1, 0, black=range(1, 6))
+assert not shows()
+assert not shows(0, 0, 0, black=[2])            # The panel took another place than the TV
+assert not shows(0, 1, black=[2])               # Nobody knows whether it would have come back
+assert not shows(1, 1, 1, 1, 1, 1, 0, black=range(1, 7))

@@ -34,12 +34,18 @@
 #define PRESS_READS             (4)
 #define LEAVE_READS             (300)           // The panel could not do it
 
+// A game can show nothing between two scenes. Then the step comes again, for a second look.
+#define ONE_COLOR               (1u << 31)      // In auto_status_t.opened
+#define LOOKS_MAX               (5)
+#define PAUSE_TICKS             (1000 * TICKS_PER_MS)
+
 #define AI_STATUS               REGISTER(0x0450000C)
 #define AI_BUSY                 (1 << 30)
 #define AI_FULL                 (1u << 31)
 #define AI_LEFT                 REGISTER(0x04500004)
 #define VI_REGISTERS            ((io32_t *) (0x04400000))
 #define MEMORY_MASK             (0x007FFFFF)
+#define PICTURE_LINES           (240)
 
 void auto_entry(void);
 static uint32_t panel_buttons(uint32_t reads);
@@ -76,11 +82,16 @@ static void go_to_next_step (void) {
     auto_ram.step++;
     auto_ram.elapsed = 0;
     auto_ram.knows_opened = false;
+    auto_ram.looks = 0;
 }
 
 /** The answer that the game gets. Without steps nothing is pressed. */
 static uint32_t get_answer (uint32_t ticks_since_last) {
     if (auto_ram.step >= auto_ram.steps) {
+        return 0;
+    }
+    if (auto_ram.pause) {
+        auto_ram.pause -= (ticks_since_last < auto_ram.pause) ? ticks_since_last : auto_ram.pause;
         return 0;
     }
     const auto_step_t *step = &auto_ram.list[auto_ram.step];
@@ -97,6 +108,13 @@ static uint32_t get_answer (uint32_t ticks_since_last) {
                 auto_ram.opened_before = value;
                 auto_ram.knows_opened = true;
             }
+        }
+        if (has_opened && (value & ONE_COLOR) && (auto_ram.looks < LOOKS_MAX)) {
+            auto_ram.looks++;
+            auto_ram.pause = PAUSE_TICKS;
+            auto_ram.elapsed = 0;
+            auto_ram.knows_opened = false;
+            return 0;
         }
         answer = (auto_ram.knows_opened && !has_opened) ? ((uint32_t) (OPEN_BUTTONS) << 16) : 0;
         auto_ram.counts.missed += is_over && !has_opened;
@@ -171,6 +189,9 @@ uint32_t auto_next (void) {
 static uint32_t panel_buttons (uint32_t reads) {
     const auto_step_t *step = &auto_ram.list[auto_ram.step];
     uint32_t rows = (step->kind == AUTO_OPEN && auto_ram.step < auto_ram.steps) ? step->choice : AUTO_CONTINUE;
+    if ((auto_ram.looks < LOOKS_MAX) && (cart_read(STATUS_CART(opened)) & ONE_COLOR)) {
+        rows = AUTO_CONTINUE;
+    }
     if (reads >= LEAVE_READS) {
         return (reads < LEAVE_READS + PRESS_READS) ? (1 << 14) : 0;     // B
     }
@@ -243,9 +264,28 @@ static uint32_t picture (void) {
     return cart_store(start, AUTO_PICTURES_ADDRESS + number * AUTO_PICTURE_SIZE, size) ? number : (uint32_t) (~0);
 }
 
+/** Looks at the memory that the VI shows, before the panel draws. */
+static bool is_one_color (void) {
+    uint32_t start = cpu_io_read(&VI_REGISTERS[1]) & MEMORY_MASK & ~7;
+    uint32_t pixel_size = ((cpu_io_read(&VI_REGISTERS[0]) & 3) == 3) ? 4 : 2;
+    uint32_t end = start + (cpu_io_read(&VI_REGISTERS[2]) & 0xFFF) * PICTURE_LINES * pixel_size;
+    if (end > PHYSICAL_ADDRESS(PANEL_ADDRESS)) {
+        return false;
+    }
+    uint32_t first = cpu_io_read(REGISTER(start));
+    for (uint32_t address = start; address < end; address += sizeof(uint32_t)) {
+        if (cpu_io_read(REGISTER(address)) != first) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void opened (void) {
-    note(AUTO_OPENED, picture(), 0, true);
-    cart_write(STATUS_CART(opened), cart_read(STATUS_CART(opened)) + 1);
+    bool one_color = is_one_color();
+    note(AUTO_OPENED, picture(), one_color, true);
+    uint32_t count = (cart_read(STATUS_CART(opened)) + 1) & ~ONE_COLOR;
+    cart_write(STATUS_CART(opened), count | (one_color ? ONE_COLOR : 0));
 }
 
 static bool is_code_of_panel (uint32_t address) {
