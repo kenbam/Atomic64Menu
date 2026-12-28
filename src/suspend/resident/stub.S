@@ -338,7 +338,6 @@ guard_start:
     lw $t0, PI_DRAM_ADDR($t1)
     sw $t0, PAGE(saved_dram_addr)($k0)
     sd $t2, PAGE(saved_t2)($k0)
-    compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
 
     lw $t2, PAGE(suspend_mode)($k0)
     beqz $t2, wait_rcp
@@ -489,6 +488,10 @@ give_up:
     addiu $t0, $t0, %lo(STATE_OPEN)
     sw $t1, PAGE(suspend_tries)($k0)    # now NO_TRIES_LEFT
 open:
+    # Only here. While a state is wanted, this at each interrupt took so long that Tetrisphere had gaps in its sound.
+    move $t2, $t0
+    compare transfer, TRANSFER_COPY_ADDRESS, stay_and_resume
+    move $t0, $t2
     lui $t1, %hi(transfer)
     addiu $t1, $t1, %lo(transfer)
     jr $t1
