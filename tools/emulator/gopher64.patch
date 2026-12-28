@@ -136,6 +136,20 @@ index 32d4199..e41d789 100644
      }
  }
  
+diff --git a/src/device/cache.rs b/src/device/cache.rs
+index f2ae41e..33d2bf0 100644
+--- a/src/device/cache.rs
++++ b/src/device/cache.rs
+@@ -71,6 +71,9 @@ pub fn dcache_line(virt_address: u64) -> usize {
+ 
+ pub fn icache_fetch(device: &mut device::Device, virt_address: u64, phys_address: u64) {
+     let line_index = icache_line(virt_address);
++    if crate::testrig::LINES_ON.load(std::sync::atomic::Ordering::Relaxed) {
++        crate::testrig::cache_line(phys_address as u32 >> 5);
++    }
+     if !icache_hit(device, line_index, phys_address) {
+         icache_fill(device, line_index, phys_address)
+     }
 diff --git a/src/device/cart.rs b/src/device/cart.rs
 index 7ab97c2..284ed40 100644
 --- a/src/device/cart.rs
@@ -1304,7 +1318,7 @@ index 2e19f1a..4af2787 100644
          device::pif::dma_write_target(&mut device.pif, pif_addr)
      {
 diff --git a/src/device/vi.rs b/src/device/vi.rs
-index 593659b..a098992 100644
+index 593659b..8b9b2c7 100644
 --- a/src/device/vi.rs
 +++ b/src/device/vi.rs
 @@ -137,7 +137,10 @@ pub fn read_regs(

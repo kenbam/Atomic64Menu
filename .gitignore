@@ -30,6 +30,7 @@
 !/tools/previews/
 !/tools/pictures/
 !/tools/check_handlers.py
+!/tools/check_hot_code.py
 !/tools/check_libdragon.sh
 /tools/sc64/*
 !/tools/sc64/metadata_fill_from_thegamesdb.py

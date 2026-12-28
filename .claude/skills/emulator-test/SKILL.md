@@ -43,6 +43,7 @@ or one isn't known. Another comparison of pictures starts with `compare_pictures
 Settings go at the end of the command as `NAME=VALUE`:
 
 - `RIG_PROFILE=1` samples the CPU. Read it with `cpu_profile.py segments` or `cpu_profile.py slow`.
+- `RIG_CACHE_LINES=MS` with that writes which code runs from there on for 100 ms. `cache_lines.py` shows what misses the instruction cache, see `src/hot_code.ld`.
 - `RIG_SD_READ_US` and `RIG_SD_WRITE_US` set the time per SD command, 700 and 3000 by default.
 - `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.

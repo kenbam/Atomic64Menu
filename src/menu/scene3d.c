@@ -83,7 +83,7 @@ static vec3_t to_camera (vec3_t p) {
     return (vec3_t) { p.x, (p.y * camera_cos) - (p.z * camera_sin), (p.y * camera_sin) + (p.z * camera_cos) };
 }
 
-static void place (vertex_t *v, vec3_t world) {
+static void place_vertex (vertex_t *v, vec3_t world) {
     v->reflected = 1.0f;
     if (mirrored) {
         v->reflected = fminf(1.0f, fmaxf(0.0f, 1.0f - ((world.y - mirror_y) / MIRROR_DEPTH)));     // A corner can be below the floor
@@ -258,7 +258,7 @@ void scene3d_gradient_to_image (surface_t *image, int y0, int y1, color_t top, c
 bool scene3d_get_covered (const pose_t *pose, float x, float bottom, float top, float z, area_t *covered) {
     vertex_t v[4];      // The left side, then the right one
     for (int i = 0; i < 4; i++) {
-        place(&v[i], to_world(pose, (vec3_t) { (i < 2) == (z > 0) ? -x : x, i & 1 ? bottom : top, z }));
+        place_vertex(&v[i], to_world(pose, (vec3_t) { (i < 2) == (z > 0) ? -x : x, i & 1 ? bottom : top, z }));
     }
     *covered = (area_t) {
         ceilf(fmaxf(0.0f, fmaxf(v[0].x, v[1].x))) + 1, ceilf(fmaxf(0.0f, fmaxf(v[0].y, v[2].y))) + 1,
@@ -409,7 +409,7 @@ void scene3d_grid_fade (const pose_t *pose, const surface_point_t *points, int c
             now[i].normal = &p->normal;
             now[i].color = color;
             now[i].lit = false;
-            place(&now[i].v, now[i].world);
+            place_vertex(&now[i].v, now[i].world);
         }
         begin_triangles();
         for (int i = 0; row > 0 && i < columns - 1; i++) {
@@ -445,7 +445,7 @@ void scene3d_fan (const pose_t *pose, const surface_point_t *points, int count, 
         if (dot(p->normal, p->normal) > 0.0f) {
             get_light(world, rotate(pose, p->normal), &diffuse, &shine);
         }
-        place(&v, world);
+        place_vertex(&v, world);
         set_shade(&v, i == 0 ? center : edge, diffuse, shine);
         if (i == 0) {
             first = v;
@@ -464,7 +464,7 @@ void scene3d_polygon (const pose_t *pose, const vec3_t *points, int count, vec3_
     assert(count <= POINTS_MAX);
     for (int i = 0; i < count; i++) {
         world[i] = to_world(pose, points[i]);
-        place(&v[i], world[i]);
+        place_vertex(&v[i], world[i]);
         outside &= v[i].outside;
         if (i == 2) {
             float area = get_area(&v[0], &v[1], &v[2]);
@@ -531,9 +531,9 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
     vec3_t right = to_world(pose, corners[1]);
     vec3_t down = to_world(pose, corners[2]);
     vertex_t test[3];
-    place(&test[0], o);
-    place(&test[1], down);
-    place(&test[2], right);
+    place_vertex(&test[0], o);
+    place_vertex(&test[1], down);
+    place_vertex(&test[2], right);
     if (!is_visible(&test[0], &test[1], &test[2])) {
         return;
     }
@@ -559,7 +559,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
                 o.y + ((right.y - o.y) * u) + ((down.y - o.y) * v),
                 o.z + ((right.z - o.z) * u) + ((down.z - o.z) * v),
             };
-            place(&now[column], world);
+            place_vertex(&now[column], world);
             now[column].s = s;
             now[column].t = t;
             float shine;
@@ -612,7 +612,7 @@ vec3_t scene3d_from_screen (float x, float y) {
 
 void scene3d_project (const pose_t *pose, vec3_t point, float *x, float *y) {
     vertex_t v;
-    place(&v, to_world(pose, point));
+    place_vertex(&v, to_world(pose, point));
     *x = v.x;
     *y = v.y;
 }

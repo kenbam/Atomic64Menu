@@ -71,6 +71,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
   and gives way to what is on the screen. Caches that live long keep hashes or fixed arrays: a small string on the
   heap for each opened game splits the memory until no cover fits any more. Names and paths of a list go into
   `name_blocks`. Nothing asks for a large piece "to be safe": 200 KB can be free in pieces of 27 KB.
+- **Where the code is.** Two functions 16 KB apart push each other out of the instruction cache. One commit that didn't touch the 3D box moved two of its functions
+  onto each other, and the box took 2 ms more per frame. `src/hot_code.ld` puts the code of the box together. A change that is slower or faster
+  for no visible reason is first checked with `tools/emulator/cache_lines.py` on both builds.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.
