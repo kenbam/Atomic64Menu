@@ -41,6 +41,9 @@ void remote_end_step (const char *name);
 /** @brief As debugf(), but during a script the line is only sent at the next mark. Sending one takes about 7 ms. */
 void remote_note (const char *format, ...) __attribute__((format(printf, 1, 2)));
 
+/** @brief A song was loaded. Its line comes with the next mark, because the first song loads before anybody listens. */
+void remote_song (const char *path, int hz, int channels);
+
 /** @brief The view that draws this frame. A test prints them, so that one sees if its script went somewhere else. */
 void remote_in_view (const char *name);
 
@@ -59,6 +62,7 @@ void remote_ignore_held (void);
 #define remote_end_step(name)                   ((void)(name))
 #define remote_stop_before_game()               ((void)0)
 #define remote_note(...)                        ((void)0)
+#define remote_song(path, hz, channels)         ((void)0)
 #define remote_in_view(name)                    ((void)(name))
 #define remote_page_opened(path)                ((void)(path))
 #define remote_get_buttons(port)                pad_get_buttons(port)

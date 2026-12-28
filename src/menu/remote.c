@@ -52,6 +52,7 @@ static joypad_buttons_t pressed;
 static char *page_to_open = NULL;
 static const char *last_view = "";
 static char *game_of_page = NULL;   // Without the "sd:"
+static char song[256];             // Loaded since the last mark
 static bool is_untouched = false;   // No button since open
 static bool failed = false;         // The menu is not where the script wants it, so no step may follow
 
@@ -231,6 +232,10 @@ static void print_segment (void) {
         (unsigned long)(sound_get_underruns() - segment.underruns), views);
     print_steps(frames);
     print_pads();
+    if (song[0]) {
+        debugf("SONG %s\n", song);
+        song[0] = '\0';
+    }
     for (char *line = strtok(notes, "\n"); line; line = strtok(NULL, "\n")) {
         debugf("%s\n", line);
     }
@@ -258,6 +263,10 @@ void remote_note (const char *format, ...) {
     if (count == 0 || !add_note(text)) {
         debugf("%s", text);
     }
+}
+
+void remote_song (const char *path, int hz, int channels) {
+    snprintf(song, sizeof(song), "%s, %d Hz, %d channels", path, hz, channels);
 }
 
 static void start_segment (const char *name) {

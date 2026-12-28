@@ -46,6 +46,9 @@ the test takes a picture with the name of the segment, and waits 60 frames, whic
 At 640x480 in 16 bit, one full screen costs about 1.1 ms to fill and 8 ms to copy a picture. Blending
 two thirds of it costs 7 ms, and a page of text 8 ms.
 
+The first `mark` after a song was loaded also has a line `SONG` with its file and format. An MP3 costs more time than most WAV64, so compare
+only runs with the same song. The owner's `config.ini` can name another one than the default.
+
 After it comes a line `STEPS` with the mean time of each step per frame. Frames of more than 21 ms are listed at the end of
 the segment, with their steps and what reading the card took:
 
