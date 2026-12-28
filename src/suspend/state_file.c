@@ -40,6 +40,10 @@ typedef struct {
 
 static uint8_t *piece;
 
+/** The rest of the file is built for size, but this goes over 8 MB each time. */
+__attribute__((optimize("O2"), noinline)) static void add_piece (state_checksum_t *checksum, uint32_t size) {
+    state_checksum_add(checksum, (const uint32_t *) (piece), size);
+}
 
 static void draw_part (const part_t *part, uint32_t done) {
     if (part->draw) {
@@ -94,7 +98,7 @@ static bool check_cart (const state_header_t *header, part_t part) {
     for (uint32_t offset = STATE_HEADER_SIZE; offset < STATE_SIZE;) {
         uint32_t size = MIN(PIECE_SIZE, STATE_SIZE - offset);
         pi_dma_read_data(CART_POINTER(STATE_CART_ADDRESS + offset), piece, size);
-        state_checksum_add(&body, (const uint32_t *) (piece), size);
+        add_piece(&body, size);
         offset += size;
         draw_part(&part, offset);
     }
@@ -121,7 +125,7 @@ static state_file_err_t check_file (FIL *file, const state_game_t *game, part_t 
                 return err;
             }
         } else {
-            state_checksum_add(&body, (const uint32_t *) (piece), size);
+            add_piece(&body, size);
         }
         offset += size;
         draw_part(&part, offset);

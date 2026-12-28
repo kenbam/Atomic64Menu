@@ -488,6 +488,9 @@ SMALL_SRCS = \
 	menu/views/text_viewer.c \
 	menu/views/virtual_paks.c \
 	menu/virtual_pak.c \
+	suspend/state_file.c \
+	suspend/suspend.c \
+	suspend/tested_games.c \
 	utils/date_text.c \
 	utils/fs.c \
 	utils/text_scan.c
