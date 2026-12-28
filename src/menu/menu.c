@@ -435,6 +435,7 @@ void menu_run (boot_params_t *boot_params) {
                 menu_bgm_poll(menu);
                 sound_poll();
                 png_decoder_poll();
+                screensaver_logo_try_load(menu);    // The decoder was busy before
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);

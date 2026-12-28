@@ -9,6 +9,7 @@
 
 #include <libdragon.h>
 
+#include "look.h"
 #include "menu_files.h"
 #include "native_image.h"
 #include "path.h"
@@ -155,8 +156,15 @@ static bool set_logo(surface_t *image) {
     return logo.image != NULL;
 }
 
+/** Without an Expansion Pak a logo is only loaded when the screensaver runs, and nothing else is on the screen then. */
+static bool make_room(void) {
+    return !is_memory_expanded() && look_make_room();
+}
+
 static void load_builtin_logo(void) {
-    set_logo(!menu_files_are_there() ? NULL : native_image_load_rgba16_file(BUILTIN_LOGO, LOGO_SIZE_MAX, LOGO_SIZE_MAX));
+    if (menu_files_are_there()) {
+        while (!set_logo(native_image_load_rgba16_file(BUILTIN_LOGO, LOGO_SIZE_MAX, LOGO_SIZE_MAX)) && make_room());
+    }
 }
 
 static void logo_callback(png_err_t err, surface_t *image, void *data) {
@@ -184,6 +192,7 @@ void screensaver_dvd_logo_try_load(menu_t *menu) {
     if (file && file[0] != '\0' && !menu->safe_start) {
         path_t *path = path_init(menu->storage_prefix, file);
         if (file_exists(path_get(path))) {
+            while (make_room());     // A PNG can need much more than its logo
             set_logo(native_image_load_sidecar_rgba16(path_get(path), NATIVE_SIDECAR, LOGO_SIZE_MAX, LOGO_SIZE_MAX));
             logo.loading = !logo.image
                 && png_decoder_start(path_get(path), LOGO_SIZE_MAX, LOGO_SIZE_MAX, logo_callback, NULL) == PNG_OK;
@@ -206,10 +215,6 @@ void screensaver_dvd_logo_reload(menu_t *menu) {
 void screensaver_dvd_deinit(void) {
     logo_free();
     logo.search_done = false;
-}
-
-bool screensaver_dvd_has_logo(void) {
-    return logo.image || logo.loading || !logo.search_done;
 }
 
 /** Trade red, green and blue. That gives another color, but keeps the light and dark parts of a logo with several. */
