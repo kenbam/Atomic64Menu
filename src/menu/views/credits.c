@@ -41,15 +41,13 @@ static void draw (menu_t *menu, surface_t *d) {
         "Suprapote, Christopher Bonhage, IlDucci, Ross Gouldthorpe,\n"
         "VicesOfTheMind, thekovic, dpranker, LuEnCam, XLuma, Fazana,\n"
         "Giovanni Bajo, Guillermo Horacio Romero Villa, kaylagator,\n"
-        "floppyD, Andrew C. Dvorak, Jose Diaz-Gonzalez, john-steinmeyer\n"
+        "floppyD, Andrew C. Dvorak, Jose Diaz-Gonzalez\n"
         "\n"
         "With libdragon, libspng, mini.c, minimp3, miniz, a list from\n"
         "ares, box art from n64-tools and libretro, and facts and\n"
         "cheats from many others. The README names them.\n"
-        "\n"
         "Menu in the game: after the save states by John\n"
         "Steinmeyer and drumstix576, and work by Jay Oster.\n"
-        "\n"
         "github.com/kenbam/Atomic64Menu, license: AGPL-3.0",
         MENU_VERSION,
         BUILD_TIMESTAMP
