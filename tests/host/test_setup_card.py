@@ -617,7 +617,7 @@ def test_emulators(test):
     test.clear()
     emulators = setup_card.emulator_data
     server, downloads = os.path.join(test.root, 'emulator-server'), os.path.join(test.root, 'emulator-downloads')
-    ours = {name: f'our {name}'.encode() for name in ('neon64bu.rom', 'sodium64.z64', 'Press-F.z64')}
+    ours = {name: f'our {name}'.encode() for name in ('neon64bu.rom', 'sodium64.z64', 'smsPlus64.z64', 'atomic64genesis.z64', 'Press-F.z64')}
     before_ours = b'our sodium64 of last year'
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, 'w') as target:
@@ -718,7 +718,7 @@ def test_full_card(test):
 
 
 def test_allowed():
-    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/emulators/smsPlus64.z64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
+    for name in ('kart.z64', 'saves/kart.sav', 'menu/config.ini', 'menu/history.ini', 'menu/emulators/gb.v64', 'menu/emulators/gbc.v64', 'menu/playtime.txt', 'Playlists/a.txt', 'menu/x.datel.txt'):
         assert not ALLOWED.fullmatch(name), name
 
 

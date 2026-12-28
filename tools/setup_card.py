@@ -45,7 +45,8 @@ TITLE = slice(0x20, 0x34)        # In the header of a ROM
 FIRST_BYTES = (b'\x80\x37', b'\x37\x80', b'\x40\x12', b'\x12\x40')
 ARCHIVES = ('.zip', '.7z', '.rar')
 EMULATORS = {'.nes': 'neon64bu.rom', '.sfc': 'sodium64.z64', '.smc': 'sodium64.z64', '.gb': 'gb.v64', '.gbc': 'gbc.v64',
-             '.sms': 'smsPlus64.z64', '.gg': 'smsPlus64.z64', '.sg': 'smsPlus64.z64', '.chf': 'Press-F.z64'}
+             '.sms': 'smsPlus64.z64', '.gg': 'smsPlus64.z64', '.sg': 'smsPlus64.z64', '.gen': 'atomic64genesis.z64', '.smd': 'atomic64genesis.z64',
+             '.chf': 'Press-F.z64'}
 DOCS = f'{HOME_PAGE}/blob/main/docs'
 SHOWN = 12      # Names in each list at the end
 
