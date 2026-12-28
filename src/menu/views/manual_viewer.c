@@ -11,6 +11,7 @@
 
 #include "views.h"
 #include "../block_image.h"
+#include "../library_check.h"
 #include "../look.h"
 #include "../manual_cache.h"
 #include "../manual_file.h"
@@ -644,6 +645,7 @@ void view_manual_viewer_init (menu_t *menu) {
 
     can_enlarge = true;
     if (!is_memory_expanded()) {
+        library_check_pause();      // It has much memory, and would only stop with the next frame
         // Before the file takes some memory in the middle of it. A page that moves shows a part of one more band.
         int lines = manual_cache_reserve(VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE);
         can_enlarge = lines >= VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE;

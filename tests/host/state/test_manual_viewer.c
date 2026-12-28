@@ -68,6 +68,7 @@ static bool is_restored = true;
 static uint64_t get_ticks_ms (void) { return now; }
 static bool has_expansion = true;
 static int lines_free;     // Without an Expansion Pak
+static bool is_searching;  // For games, which takes memory
 bool is_memory_expanded (void) { return has_expansion; }
 static void menu_show_error (menu_t *menu, const char *text) { errors++; }
 
@@ -103,7 +104,8 @@ int manual_file_start (void) { return 0; }
 bool manual_file_is_old (void) { return false; }
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return &pictures[part]; }
 void manual_cache_clear (void) {}
-int manual_cache_reserve (int lines) { return MIN(lines_free, ((lines + BLOCK_IMAGE_SIZE - 1) / BLOCK_IMAGE_SIZE) * BLOCK_IMAGE_SIZE); }
+void library_check_pause (void) { is_searching = false; }
+int manual_cache_reserve (int lines) { return is_searching ? 0 : MIN(lines_free, ((lines + BLOCK_IMAGE_SIZE - 1) / BLOCK_IMAGE_SIZE) * BLOCK_IMAGE_SIZE); }
 int manual_cache_band_height (const manual_picture_t *picture) { return BLOCK_IMAGE_SIZE; }
 void manual_cache_begin (void) {}
 bool manual_cache_want (int sheet, manual_part_t part, int first, int last, manual_want_t want) { return is_loaded && (sheet != 1 || bands_loaded == 100); }
@@ -117,6 +119,7 @@ void manual_pages_set (const char *manual, int page) {}
 static menu_t menu = { .mode = MENU_MODE_LOAD_ROM };
 
 static void open_manual (void) {
+    is_searching = true;
     menu.mode = MENU_MODE_LOAD_ROM;
     view_manual_viewer_open(&menu, path_create("test.manual"));
     menu.mode = MENU_MODE_MANUAL_VIEWER;
