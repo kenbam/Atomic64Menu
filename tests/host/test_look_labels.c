@@ -1,6 +1,8 @@
 /* Labels of the grid when the memory is short. How they are drawn is not tested. */
 #include <assert.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
 
 #include "surface.h"
 
