@@ -31,7 +31,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 ### SNES
 - The `C` buttons are A, B, X and Y as on the SNES. `A` is Start, `B` is Select, and `Start` opens the settings of the emulator.
 - Many games are playable, and busy scenes are slower than on a SNES. The author measured about 43 frames a second in races of Super Mario Kart and F-Zero on an N64 with an Expansion Pak.
-- Games with a Super FX or SA-1 chip do not run, such as Star Fox, Yoshi's Island, Super Mario RPG and Kirby Super Star. The page of the game says so and has no **Play**.
+- Games with a Super FX, SA-1 or S-DD1 chip do not run, such as Star Fox, Yoshi's Island, Super Mario RPG, Kirby Super Star and Star Ocean. The page of the game says so, and **Start anyway** tries it.
 - The game saves by itself.
 
 ### Channel F
