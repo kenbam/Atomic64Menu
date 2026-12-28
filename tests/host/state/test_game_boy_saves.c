@@ -302,6 +302,12 @@ int main (void) {
     }
     put_emulator(GB64_FILE, "");
     put_emulator(OWN_FILE, "Atomic64 Game Boy");
+
+    // A save that is too large for it stays as it is.
+    fill_file("card/Game.atomic.sav", SAVE_SIZE + 48, 9);
+    uint64_t before = hash_saves("card", true) + hash_saves("card", false);
+    CHECK(play(50) == CART_LOAD_ERR_SAVE_TOO_LARGE && !open_save[0]);
+    CHECK(hash_saves("card", true) + hash_saves("card", false) == before);
     test_any_order();
     return 0;
 }
