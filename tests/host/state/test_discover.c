@@ -22,6 +22,7 @@
 #define COMPONENTS_CONSTANTS_H__
 #define FILESYSTEM_H__
 #define MEMORY_H__
+#define RANDOM_SEED_H__
 #define VIEWS_H__
 
 #define COVER_PACK_WIDTH            (128)
@@ -38,7 +39,7 @@
 #define JOYPAD_STYLE_N64            (1)
 #define JOYPAD_STYLE_GCN            (2)
 #define joypad_get_style(port)      ((port) == 0)
-#define get_ticks()                 ((uint32_t)rand())
+#define random_seed()               ((uint32_t)rand())
 #define memory_is_free(bytes)       ((void)(bytes), true)
 #define look_make_room()            (false)
 #define look_has_made_room()        (false)

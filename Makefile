@@ -244,6 +244,7 @@ SRCS = \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/memory.c \
+	utils/random_seed.c \
 	utils/safe_file.c \
 	utils/text_scan.c
 

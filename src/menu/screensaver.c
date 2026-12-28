@@ -19,6 +19,7 @@
 #include "screensaver_pipes.h"
 #include "screensaver_random.h"
 #include "ui_clock.h"
+#include "utils/random_seed.h"
 #include "views/views.h"
 
 #define RANDOM_SECONDS      (240.0f)    /**< Until the random screensaver becomes another one */
@@ -123,7 +124,7 @@ static bool try_to_start(menu_t *menu, screensaver_style_t style) {
 }
 
 static void screensaver_start(menu_t *menu) {
-    srand(get_ticks());
+    srand(random_seed());
     if (menu->mode == MENU_MODE_LOAD_ROM) {
         view_load_rom_stop_clip();      // Attract Mode plays clips too
     }

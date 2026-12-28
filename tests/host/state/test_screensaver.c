@@ -17,6 +17,7 @@
 #define MENU_SCREENSAVER_PIPES_H__
 #define MENU_STATE_H__
 #define PAD_H__
+#define RANDOM_SEED_H__
 #define VIEWS_H__
 
 typedef enum {
@@ -42,7 +43,7 @@ static bool close_view_is_wanted (void) { return is_close; }
 
 bool is_memory_expanded (void) { return true; }
 static void sys_get_heap_stats (heap_stats_t *heap) { heap->free = 4 * 1024 * 1024; }
-static uint32_t get_ticks (void) { return 0; }
+static uint32_t random_seed (void) { return 0; }
 uint64_t get_ticks_us (void) { return 0; }
 static bool canvas_has_background (void) { return true; }
 static bool look_has_made_room (void) { return false; }
