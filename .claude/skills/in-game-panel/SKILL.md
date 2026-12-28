@@ -22,6 +22,8 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 - `state.c` suspends a game and brings it back. It is a second program at the same address as the panel, with more code in 8 KB below
   it. The guard starts it at a clean moment: nothing but the VI interrupt is pending and the RSP, RDP and SI are idle. It only writes to
   cartridge memory. `src/suspend/state_file.c` in the menu writes that to the card, and checks all of it before a game goes on.
+  How fast the sound plays can't be read from the console. `sound_speed.c` plays a little silence and measures how long that takes. `rcp_load` sets it again. With the wrong
+  speed a game plays at another pitch, or has a gap in each picture like Tetrisphere.
   A state has the folder of the player who played. The menu only uses that one, never who is chosen now. What the panel can't say in
   the game goes to `FAILURE_CART_ADDRESS`, and the menu says it at its next start. It is lost if the console is switched off.
   `state_format.h` has the format. Raise `STATE_VERSION` when it or `layout.h` changes.

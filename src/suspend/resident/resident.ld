@@ -14,7 +14,9 @@ SECTIONS {
     .more STATE_MORE_ADDRESS : {
         *cpu_state.o(.text .text.*)
         *rcp_state.o(.text .text.* .rodata .rodata.*)
+        *sound_speed.o(.text .text.*)
         *(.more)
+        *(.more_data)
     }
     .panel PANEL_ADDRESS : {
         KEEP(*(.panel_start))

@@ -245,6 +245,7 @@ STATE_SRCS = \
 	suspend/resident/cpu_state.S \
 	suspend/resident/memory.c \
 	suspend/resident/rcp_state.c \
+	suspend/resident/sound_speed.c \
 	suspend/resident/state.c
 
 FONTS = \

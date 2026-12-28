@@ -1,3 +1,4 @@
+// How the speed of the sound is measured and set, and how the RDP is put back.
 // The RDP can hang if it gets commands before a full sync is done. Its busy bits go off early then, except for the one of the pipe.
 #include <assert.h>
 #include <stdbool.h>
@@ -11,6 +12,7 @@
 // In place of resident/hardware.h
 #define SUSPEND_HARDWARE_H__
 #include "suspend/resident/layout.h"
+#define TICKS_PER_MS                (46875)
 #define PHYSICAL_ADDRESS(address)   ((uint32_t) (uintptr_t) (address) & 0x1FFFFFFF)
 #define cpu_io_read                 read_register
 #define cpu_io_write                write_register
@@ -21,11 +23,21 @@
 static int now, sync_ends, starts, ends;
 static bool interrupt;
 
+static double sample_ticks;                     // 0: no sound to measure
+static int sound_start;
+static uint32_t sound_size, dacrate, bitrate;
+
 static uint32_t ticks (void) { return ++now; }
-static bool timed_out (uint32_t start, uint32_t ms) { return ticks() - start > 1000; }
+static bool timed_out (uint32_t start, uint32_t ms) { return ticks() - start > (sample_ticks ? ms * TICKS_PER_MS : 1000); }
 
 static uint32_t read_register (io32_t *address) {
     now++;
+    if (address == &AI->LEN || address == &AI->SR) {
+        now += 40;
+        uint32_t played = sample_ticks ? (uint32_t) ((now - sound_start) / sample_ticks) * 4 : 0;
+        uint32_t left = played < sound_size ? (sound_size - played + 7) & ~7 : 0;
+        return address == &AI->LEN ? left : left ? AI_SR_DMA_BUSY : 0;
+    }
     if (address == &DPC->SR) {
         // For a moment after the start of a list, and long before the end of a sync, nothing but the pipe is busy
         return now < sync_ends && (sync_ends - now < 90 || sync_ends > 5000) ? DPC_SR_PIPE_BUSY : 0;
@@ -38,6 +50,12 @@ static uint32_t read_register (io32_t *address) {
 
 static void write_register (io32_t *address, uint32_t value) {
     now++;
+    if (address == &AI->LEN) {
+        sound_start = now;
+        sound_size = value;
+    }
+    dacrate = address == &AI->DACRATE ? value : dacrate;
+    bitrate = address == &AI->BITRATE ? value : bitrate;
     if (address == &DPC->START || address == &DPC->END) {
         assert(now >= sync_ends);
         starts += address == &DPC->START;
@@ -49,7 +67,11 @@ static void write_register (io32_t *address, uint32_t value) {
     }
 }
 
+#include "suspend/resident/sound_speed.c"
+#undef SAMPLE_SIZE
 #include "suspend/resident/rcp_state.c"
+
+const volatile suspend_config_t config = { .tv_type = 1 };
 
 int main (void) {
     const state_header_t header = { .dpc_current = LIST_END, .dpc_end = LIST_END };
@@ -63,5 +85,27 @@ int main (void) {
     sync_ends = FOREVER;
     load_rdp_position(&header);
     assert(starts == 1 && ends == 1);
+
+    // The speed that a game set. It still plays, for long or nearly not any more, or the sound ran out.
+    static uint32_t silence[SILENCE_FOR_SPEED / 4];
+    const uint32_t speeds[] = { 0x44F, 0x4C0, 1521 - 1, 1014 - 1, 6085 - 1 };
+    for (size_t i = 0; i < 5 * 50; i++) {
+        uint32_t speed = speeds[i % 5];
+        sample_ticks = (speed + 1) * 46875000.0 / 48681812;
+        sound_start = now;
+        sound_size = i * 16;
+        uint32_t measured = get_dacrate(sound_speed_measure(silence));
+        assert(measured * 200 >= speed * 199 && measured * 200 <= speed * 201);
+    }
+    // The game has not turned it on
+    sample_ticks = 0;
+    sound_size = 0;
+    assert(sound_speed_measure(silence) == 0 && get_dacrate(0) == 0);
+    load_sound_speed(0);
+    assert(dacrate == 0);
+    load_sound_speed(0x4C0);
+    assert(dacrate == 0x4C0 && bitrate == 15);
+    load_sound_speed(48681812 / 96000 - 1);
+    assert(bitrate == 6);
     return 0;
 }

@@ -17,7 +17,7 @@
 
 #define STATE_MAGIC             (0x4E363453)    // N64S
 /** @brief Goes up when anything in here or the memory addresses in layout.h change. */
-#define STATE_VERSION           (3)
+#define STATE_VERSION           (4)
 
 #define STATE_HEADER_SIZE       (0x1000)
 #define STATE_RSP_OFFSET        (STATE_HEADER_SIZE)
@@ -71,6 +71,7 @@ typedef struct {
     uint32_t mi_mask, sp_status, sp_pc;
     uint32_t dpc_status, dpc_start, dpc_end, dpc_current;
     uint32_t vi[14];
+    uint32_t ai_dacrate;        /**< How fast the sound plays, or 0 if there was none */
     uint32_t tlb[32][4];        /**< PageMask, EntryHi, EntryLo0, EntryLo1 */
     uint64_t registers[32];     /**< As entry.S saves them */
     uint64_t t0, t1, t2;
@@ -79,7 +80,7 @@ typedef struct {
     state_checksum_t header;    /**< Everything before it */
 } state_header_t;
 
-_Static_assert(sizeof(state_header_t) <= STATE_HEADER_SIZE, "The header is too large");
+_Static_assert(sizeof(state_header_t) <= STATE_HEADER_SIZE - 0x200, "The header is too large, see SILENCE in state.c");
 _Static_assert(STATE_CART_ADDRESS + STATE_SIZE <= STATE_CART_END, "The state is too large");
 
 /** @brief Add words to a checksum. Start with { 0, 0 }. */

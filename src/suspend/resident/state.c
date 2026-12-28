@@ -17,6 +17,7 @@
 #include "menu_start.h"
 #include "rcp_state.h"
 #include "screen.h"
+#include "sound_speed.h"
 #include "state_format.h"
 #include "suspend/auto/auto_game.h"
 
@@ -29,6 +30,7 @@
 #define DCACHE_LINE             (16)
 #define INDEX_WRITE_BACK_INVALIDATE_D   "0x01"
 #define HIT_INVALIDATE_D        "0x11"
+#define HIT_WRITE_BACK_INVALIDATE_D     "0x15"
 #define HIT_INVALIDATE_I        "0x10"
 #define HIT_WRITE_BACK_D        "0x19"
 
@@ -62,6 +64,8 @@ typedef struct {
 _Static_assert(sizeof(scratch_t) == SCRATCH_SIZE, "scratch");
 #define scratch                 ((scratch_t *) (SCRATCH_ADDRESS))
 #define BUFFER_SIZE             (sizeof(scratch->buffer))
+/** The end of the header is always 0. */
+#define SILENCE                 (&scratch->header_space[STATE_HEADER_SIZE - SILENCE_FOR_SPEED])
 
 /** For functions that only run after load_more_code(). */
 #define MORE                    __attribute__((section(".more"), noinline))
@@ -192,7 +196,8 @@ MORE_INLINE static void fill_registers (state_header_t *header, const uint64_t *
     header->t2 = saved_t2;
     header->fpu_status = fpu_save(header->fpu);
     tlb_save(header->tlb);
-    rcp_save(header);
+    CACHE_LINES(HIT_WRITE_BACK_INVALIDATE_D, SILENCE, SILENCE_FOR_SPEED);
+    rcp_save(header, sound_speed_measure((uint32_t *) (SILENCE)));
 }
 
 MORE static void fill_header (const uint64_t *registers, const clock_state_t *clock) {

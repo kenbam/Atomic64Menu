@@ -9,8 +9,10 @@
  * interrupt that would have to be raised again, and without a record of the sound that was playing.
  */
 
+#include "config.h"
 #include "hardware.h"
 #include "rcp_state.h"
+#include "sound_speed.h"
 
 #define REGISTER(address)       ((io32_t *) (address))
 #define MI_MODE                 REGISTER(0x04300000)
@@ -38,11 +40,20 @@
 #define RDP_SYNC_FULL           (0xE9)
 #define RDP_TIMEOUT_MS          (20)
 
+#define SAMPLE_CLOCKS_MIN       (132)           // Two for each bit and channel, see osAiSetFrequency() in libultra
+#define BIT_CLOCKS_MAX          (16)
+
 #define SILENCE_SIZE            (4096)
 #define SILENCE_SEARCH_START    (0x400)
 
+static uint32_t get_dacrate (uint32_t sound_speed) {
+    static const uint32_t video_clocks[] = { 49656530, 48681812, 48628316 };    // PAL, NTSC, MPAL
+    uint64_t clocks = (uint64_t) (video_clocks[(config.tv_type <= 2) ? config.tv_type : 1]) * sound_speed;
+    uint64_t ticks_per_second = (uint64_t) (TICKS_PER_MS * 1000) * SOUND_SPEED_ONE;
+    return sound_speed ? (((clocks + ticks_per_second / 2) / ticks_per_second) - 1) : 0;
+}
 
-void rcp_save (state_header_t *header) {
+void rcp_save (state_header_t *header, uint32_t sound_speed) {
     header->mi_mask = cpu_io_read(MI_MASK);
     header->sp_status = cpu_io_read(&SP->SR);
     header->sp_pc = cpu_io_read(&SP->PC);
@@ -54,6 +65,7 @@ void rcp_save (state_header_t *header) {
     for (int i = 0; i < 14; i++) {
         header->vi[i] = cpu_io_read(&((io32_t *) (VI))[i]);
     }
+    header->ai_dacrate = get_dacrate(sound_speed);
 }
 
 static void load_interrupt_mask (uint32_t mask) {
@@ -132,6 +144,14 @@ static void play_silence (void) {
     }
 }
 
+static void load_sound_speed (uint32_t dacrate) {
+    if (dacrate + 1 >= SAMPLE_CLOCKS_MIN) {
+        uint32_t bit_clocks = (dacrate + 1) / (SAMPLE_CLOCKS_MIN / 2);
+        cpu_io_write(&AI->DACRATE, dacrate);
+        cpu_io_write(&AI->BITRATE, ((bit_clocks > BIT_CLOCKS_MAX) ? BIT_CLOCKS_MAX : bit_clocks) - 1);
+    }
+}
+
 /** False if there is anything in it besides reading the controllers and asking what they are. */
 static bool make_controller_command (uint8_t *block) {
     bool found = false;
@@ -156,7 +176,7 @@ static bool make_controller_command (uint8_t *block) {
  * the last command of this state. It is still in the memory of the game, with the answers.
  */
 static void load_controller_command (uint32_t address) {
-    static uint32_t block[PIF_SIZE / sizeof(uint32_t)] __attribute__((aligned(16)));
+    static uint32_t block[PIF_SIZE / sizeof(uint32_t)] __attribute__((aligned(16), section(".more_data")));
     uint32_t words[PIF_SIZE / sizeof(uint32_t)];
     for (uint32_t added = 0; added <= SI_ADDRESS_ADDED; added += SI_ADDRESS_ADDED) {
         uint32_t start = address - added;
@@ -201,5 +221,6 @@ void rcp_load (const state_header_t *header) {
     cpu_io_write(SI_STATUS, 0);
     cpu_io_write(SI_DRAM_ADDR, header->si_dram_addr);
     cpu_io_write(&AI->SR, 0);
+    load_sound_speed(header->ai_dacrate);
     play_silence();
 }

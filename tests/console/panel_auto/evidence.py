@@ -10,7 +10,7 @@ HEADER_SIZE, MEMORY_OFFSET, MEMORY_SIZE = 0x1000, 0x3000, 0x800000
 STATE_SIZE = MEMORY_OFFSET + MEMORY_SIZE
 STATE_MAGIC = b'N64S'
 WORDS = ['status', 'epc', 'count', 'compare', 'watch', 'entry_hi', 'wired', 'fpu_status', 'vector', 'pi_dram_addr', 'pi_cart_addr', 'si_dram_addr',
-         'mi_mask', 'sp_status', 'sp_pc', 'dpc_status', 'dpc_start', 'dpc_end', 'dpc_current', *(f'vi{i}' for i in range(14)),
+         'mi_mask', 'sp_status', 'sp_pc', 'dpc_status', 'dpc_start', 'dpc_end', 'dpc_current', *(f'vi{i}' for i in range(14)), 'ai_dacrate',
          *(f'tlb{i}.{part}' for i in range(32) for part in ('mask', 'hi', 'lo0', 'lo1'))]
 BODY_SUM_OFFSET = 36 + 76
 WORDS_OFFSET = BODY_SUM_OFFSET + 8 + 8 + 4
@@ -122,11 +122,26 @@ def compare_memory(state, sums):
     return [f'{start:06X} to {end:06X}' for i, (start, end) in enumerate(pieces) if checksum(memory[start:end]) != struct.unpack_from('>II', sums, i * 8)]
 
 
+def ends_with_full_sync(state, registers):
+    """The same as in load_rdp_position()."""
+    in_dmem, end = registers['dpc_status'] & 1, registers['dpc_end']
+    memory = state[HEADER_SIZE:MEMORY_OFFSET] if in_dmem else state[MEMORY_OFFSET:]
+    return 8 <= end <= (0x1000 if in_dmem else MEMORY_SIZE) and memory[end - 8] == 0xE9
+
+
 def compare_registers(state, now):
     before, after = get_registers(state), get_registers(now)
     del before['vi4']       # The line that the TV draws
-    if before['dpc_current'] == before['dpc_end']:
+    if after['vi9'] == 0:
+        del before['vi9']   # The picture is off until the game sets all of it for the next one, see rcp_load()
+    if not ends_with_full_sync(state, before):
+        for name in ('dpc_start', 'dpc_end', 'dpc_current'):
+            del before[name]    # Not put back either, the game tells the RDP the place of its next list
+    elif before['dpc_current'] == before['dpc_end']:
         before['dpc_start'] = before['dpc_end'] - 8     # The RDP gets the last command again, see load_rdp_position()
         if after['dpc_start'] != before['dpc_start']:
             before['dpc_start'] = get_registers(state)['dpc_start']
+    speed = before['ai_dacrate']
+    if abs(after['ai_dacrate'] - speed) * 100 <= speed:
+        del before['ai_dacrate']    # Measured both times
     return [f'{name} {before[name]:X} is {after[name]:X}' for name in before if before[name] != after[name]]
