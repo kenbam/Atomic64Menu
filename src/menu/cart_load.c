@@ -111,7 +111,8 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
             "Open Older saves and put one back, or try to start the game again.\n\n"
             "If this comes back, let a PC check the SD card for errors.";
         case CART_LOAD_ERR_SAVE_TOO_LARGE: return "The save of this game is too large, so it isn't from Atomic64 Game Boy.\n\n"
-            "It ends in .atomic.sav. Rename it on a PC, and the game starts with a new save.";
+            "It ends in .atomic. Rename it on a PC, and the game starts with a new save.";
+        case CART_LOAD_ERR_NAME_TOO_LONG: return "The name of this game is too long for its save.\n\nGive the file a shorter name on a PC.";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart can't start this.\n\nTurn the N64 off and on again.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
@@ -456,9 +457,14 @@ bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
     return is_open;
 }
 
-/** Each kind of emulator has its own save, because it can't read what the other one wrote. */
+/** The save of Atomic64 Game Boy has the whole name of the game, as in "Game.gb.atomic". Nothing else in the menu makes such a name. */
 path_t *cart_load_get_emulator_save_path (menu_t *menu, int player) {
-    return save_path_create(menu->load.emulated_path, menu->load.emulator.is_atomic ? "atomic.sav" : "sav", menu->settings.use_saves_folder, players_get(player)->folder);
+    char extension[16] = "sav";
+    if (menu->load.emulator.is_atomic) {
+        const char *dot = strrchr(file_basename(path_get(menu->load.emulated_path)), '.');
+        snprintf(extension, sizeof(extension), "%s.atomic", dot ? dot + 1 : "");
+    }
+    return save_path_create(menu->load.emulated_path, extension, menu->settings.use_saves_folder, players_get(player)->folder);
 }
 
 bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, const emulated_game_t *game, game_save_t *save) {
@@ -556,6 +562,15 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     if (player_get_problem()) {
         return CART_LOAD_ERR_PLAYER_UNKNOWN;
     }
+    if (menu->load.emulator.is_atomic) {
+        path_t *save_path = cart_load_get_emulator_save_path(menu, players_current());
+        bool is_too_long = save_path_is_too_long(save_path);
+        path_free(save_path);
+        if (is_too_long) {
+            return CART_LOAD_ERR_NAME_TOO_LONG;
+        }
+    }
+
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;

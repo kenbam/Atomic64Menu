@@ -43,7 +43,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 - In gb64, games don't save by themselves. The page of the game shows the button for it.
 - In Atomic64 Game Boy, they do. After you save in a game, wait 10 seconds before you press `RESET` or switch the console off. A few games never stop writing to their save memory. For those a save starts every 30 seconds.
 - With both on the card, choose one in the settings, under **Game Boy emulator**. The page of a game shows the buttons of the one that starts.
-- **Each has its own saves.** gb64 uses `<name>.sav` and Atomic64 Game Boy uses `<name>.atomic.sav`, so a game starts from the beginning in the other one. Nothing is lost: go back in the settings and the save is there again. Older saves are separate too.
+- **Each has its own saves.** gb64 uses `Tetris.sav` for `Tetris.gb`, and Atomic64 Game Boy uses `Tetris.gb.atomic`, so a game starts from the beginning in the other one. Nothing is lost: go back in the settings and the save is there again. Older saves are separate too.
 
 ### Master System, Game Gear and SG-1000
 - Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Replace it with the one from the download.

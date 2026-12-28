@@ -24,6 +24,7 @@ typedef enum {
     CART_LOAD_ERR_SAVE_LOAD_FAIL,
     CART_LOAD_ERR_SAVE_UNFINISHED,
     CART_LOAD_ERR_SAVE_TOO_LARGE,
+    CART_LOAD_ERR_NAME_TOO_LONG,
     /** @brief Failed to set the next boot mode. */
     CART_LOAD_ERR_BOOT_MODE_FAIL,
     /** @brief The 64DD is available for use. */

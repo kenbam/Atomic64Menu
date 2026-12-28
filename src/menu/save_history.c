@@ -94,16 +94,6 @@ static bool is_save_size (int64_t size) {
     return size == 512 || size == 2 * 1024 || size == 32 * 1024 || size == 96 * 1024 || size == 128 * 1024;
 }
 
-/** Letters as FAT counts them, in UTF-16. */
-static int get_units (const char *text, size_t length) {
-    int units = 0;
-    for (size_t i = 0; i < length; i++) {
-        uint8_t byte = text[i];
-        units += ((byte & 0xC0) != 0x80) + (byte >= 0xF0);
-    }
-    return units;
-}
-
 /** The folder has the name of the save file, so a game keeps it when it moves to another folder. */
 static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
     const char *name = file_basename((char *)save->path);
@@ -117,10 +107,13 @@ static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
         hash = fnv1a64_buf_update(hash, &letter, 1);
     }
 
-    // The name is for people. Without what tells the saves of two emulators apart, without the region, and without the middle if it is long.
-    if (length > strlen(".atomic") && strncasecmp(name + length - strlen(".atomic"), ".atomic", strlen(".atomic")) == 0) {
-        length -= strlen(".atomic");
+    // The save of Atomic64 Game Boy, "Game.gb.atomic". Without the "/" it could share the copies of a "Game.gb.sav".
+    if (extension && strcasecmp(extension, ".atomic") == 0) {
+        hash = fnv1a64_buf_update(hash, "/", 1);
+        while (length > 1 && name[--length] != '.') {}
     }
+
+    // The name is for people. Without the region, and without the middle if it is long.
     const char *region = memchr(name, '(', length);
     if (region && region > name && name[length - 1] == ')') {
         length = region - name;
@@ -130,16 +123,16 @@ static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
     }
     size_t head = length;
     size_t tail = length;
-    if (get_units(name, length) > FOLDER_UNITS) {
-        while (get_units(name, head) > FOLDER_HEAD || (name[head] & 0xC0) == 0x80) {
+    if (file_name_get_units(name, length) > FOLDER_UNITS) {
+        while (file_name_get_units(name, head) > FOLDER_HEAD || (name[head] & 0xC0) == 0x80) {
             head--;
         }
         tail = 0;
-        while (get_units(name + tail, length - tail) > FOLDER_TAIL || (name[tail] & 0xC0) == 0x80) {
+        while (file_name_get_units(name + tail, length - tail) > FOLDER_TAIL || (name[tail] & 0xC0) == 0x80) {
             tail++;
         }
     }
-    int units = get_units(name, head) + (tail < length ? 2 + get_units(name + tail, length - tail) : 0);
+    int units = file_name_get_units(name, head) + (tail < length ? 2 + file_name_get_units(name + tail, length - tail) : 0);
     int digits = 8;
     while (units + 1 + digits < NAME_UNITS_MIN) {
         digits++;

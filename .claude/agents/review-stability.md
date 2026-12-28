@@ -69,7 +69,8 @@ with the code, with file and line, and the input or timing that triggers them.
   `flashcart_load_save`, and starts the game even if that fails, but not when it returns `SAVE_KEEP_UNFINISHED`. A marker file only says
   which copies a save can be a mix of. Never write to a save because of it without comparing the contents, and never delete a copy that a marker names. If a start fails after the save was loaded, set the save type to none.
 - **Two Game Boy emulators.** Neither can read a save of the other. `cart_load_choose_emulator` comes before any path of a save, and the title in the
-  emulator decides the name, never the file or the setting. Try changes with `tests/host/state/test_game_boy_saves.c`.
+  emulator decides the name, never the file or the setting. The new one's is the whole name of the game and `.atomic`, and nothing else may make a file
+  that ends like that. Try changes with `tests/host/state/test_game_boy_saves.c`.
 - **Players.** No path of a save, an older save, a virtual pak, the history, the favorites or the playtime is built without the player:
   saves come from `save_path_create`, everything in `menu` from `players_get_path`. A new file with something personal belongs there and
   in `open_files` in `player_start.c`. The first player's paths never change. Whatever boots a game, or writes to a pak for it, asks

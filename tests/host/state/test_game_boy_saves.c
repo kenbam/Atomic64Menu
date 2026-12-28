@@ -133,10 +133,10 @@ static const char *player_get_problem (void) { return NULL; }
 #define flashcart_load_64dd_disks(disks, count, draw) ((void)(draw), FLASHCART_OK)
 #define disk_match_ipl(...)                 (&(disk_ipl_t) { "" })
 #define disk_match_ipl_version(...)         (0)
-#define rom_mod_get_rom_path(...)           (NULL)
+#define rom_mod_get_rom_path(...)           ((char *)NULL)
 #define rom_mod_get_patch_size(...)         (0)
 #define rom_mod_apply(...)                  (ROM_MOD_OK)
-#define rom_info_get_save_type(...)         (SAVE_TYPE_NONE)
+#define rom_info_get_save_type(...)         (SAVE_TYPE_SRAM_1MBIT)
 #define rom_info_get_stable_id(...)         (false)
 #define rom_info_homebrew_save_type(...)    (SAVE_TYPE_NONE)
 #define snes_header_get_missing_chip(...)   (NULL)
@@ -162,6 +162,18 @@ static bool is_own_running (void) {
     return memcmp(&cart[0x20], "Atomic64 Game Boy", 17) == 0;
 }
 
+/** Whether a save, or a file that was made from it, is from our emulator. */
+static bool is_own_save (const char *path) {
+    char name[1200];
+    snprintf(name, sizeof(name), "%s", path);
+    char *dot = strrchr(name, '.');
+    if (dot && (strcmp(dot, ".tmp") == 0 || strncmp(dot, ".bak", 4) == 0)) {
+        *dot = '\0';
+        dot = strrchr(name, '.');
+    }
+    return dot && strcmp(dot, ".atomic") == 0;
+}
+
 /** Checksum of the names and contents of all saves of one emulator, with the files next to them and the older ones. */
 static uint64_t hash_saves (const char *folder, bool own) {
     uint64_t hash = 0;
@@ -176,7 +188,7 @@ static uint64_t hash_saves (const char *folder, bool own) {
         }
         if (S_ISDIR(st.st_mode)) {
             hash += hash_saves(path, own);
-        } else if (strstr(entry->d_name, ".sav") && !strstr(path, "save_history") && (strstr(entry->d_name, ".atomic.sav") != NULL) == own) {
+        } else if (!strstr(path, "save_history") && (own ? is_own_save(path) : strstr(entry->d_name, ".sav") != NULL)) {
             uint8_t *data = malloc(st.st_size + 1);
             FILE *f = fopen(path, "rb");
             CHECK(f && fread(data, 1, st.st_size, f) == (size_t)st.st_size);
@@ -223,12 +235,93 @@ static uint32_t pick (uint32_t count) {
     return (random_state >> 16) % count;
 }
 
+static const char *const games[] = {
+    "card/Game.gb", "card/Game.gbc", "card/Game.atomic.gb", "card/Game.gb.atomic.gb", "card/Game.gb.gb", "card/Other (USA).gb", "card/folder/Game.gb",
+};
+#define GAMES ((int)(sizeof(games) / sizeof(games[0])))
+
+/** Starts Game.z64 with a mod that is called "atomic". */
+static void play_n64_mod (int content) {
+    open_save[0] = '\0';
+    if (cart_load_n64_rom_and_save(&menu, NULL) == CART_LOAD_OK) {     // Not with a file of another size from a PC
+        CHECK(!is_own_save(open_save));
+        fill_file(open_save, SAVE_SIZE, content);
+    }
+}
+
+/** Nothing but our emulator has its paths, whatever the other games, emulators and mods are called. */
+static void test_paths (void) {
+    struct { char path[300]; const char *game; bool is_own; } saves[2 * 2 * (2 * GAMES + 1)];
+    int count = 0;
+    for (int place = 0; place < 4; place++) {
+        menu.settings.use_saves_folder = place & 1;
+        for (int i = 0; i <= 2 * GAMES; i++) {
+            bool is_n64 = i == 2 * GAMES;
+            open_game(games[i % GAMES]);
+            menu.load.emulator.is_atomic = !is_n64 && i >= GAMES;
+            path_t *path = is_n64 ? cart_load_get_save_path(&menu, place >> 1) : cart_load_get_emulator_save_path(&menu, place >> 1);
+            snprintf(saves[count].path, sizeof(saves[count].path), "%s", path_get(path));
+            saves[count].game = is_n64 ? "card/Game.z64" : games[i % GAMES];
+            saves[count++].is_own = menu.load.emulator.is_atomic;
+            path_free(path);
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        for (int k = 0; k < i; k++) {
+            if ((saves[i].is_own || saves[k].is_own) && strcasecmp(saves[i].path, saves[k].path) == 0
+                && (saves[i].is_own != saves[k].is_own || strcmp(saves[i].game, saves[k].game) != 0)) {
+                fprintf(stderr, "%s and %s both have %s\n", saves[i].game, saves[k].game, saves[i].path);
+                CHECK(false);
+            }
+        }
+    }
+    menu.settings.use_saves_folder = false;
+}
+
+/** The same game under names whose saves differ in little. Neither emulator offers the older saves of the other. */
+static void test_older_saves (void) {
+    game_save_t save;
+    save_history_t history;
+    menu.settings.game_boy_emulator = GAME_BOY_ATOMIC;
+    open_game("card/Game.gb");
+    CHECK(play(50) == CART_LOAD_OK && play(51) == CART_LOAD_OK && is_own_running());
+    CHECK(get_older(&save, &history) && history.count == 1);
+    menu.settings.game_boy_emulator = GAME_BOY_GB64;
+    for (int i = 0; i < GAMES; i++) {
+        open_game(games[i]);
+        CHECK(!get_older(&save, &history) || history.count == 0);
+    }
+}
+
+/** Nothing is written for a game whose save would have too long a name. */
+static void test_long_names (void) {
+    static const struct { int letters; const char *letter; cart_load_err_t expected; } names[] = {
+        { 239, "a", CART_LOAD_OK }, { 240, "a", CART_LOAD_ERR_NAME_TOO_LONG }, { 252, "a", CART_LOAD_ERR_NAME_TOO_LONG },
+        { 80, "\xE3\x81\x82", CART_LOAD_OK },
+    };
+    menu.settings.game_boy_emulator = GAME_BOY_ATOMIC;
+    menu.settings.use_saves_folder = true;
+    for (int i = 0; i < 4; i++) {
+        char name[300] = "card/long/";
+        for (int k = 0; k < names[i].letters; k++) {
+            strcat(name, names[i].letter);
+        }
+        strcat(name, ".gb");
+        CHECK(system("rm -rf card/long && mkdir card/long") == 0);
+        fill_file(name, 32 * KB, 3);
+        open_game(name);
+        CHECK(play(50) == names[i].expected);
+        CHECK((access("card/long/saves", F_OK) == 0) == (names[i].expected == CART_LOAD_OK));
+    }
+    CHECK(system("rm -rf card/long") == 0);
+    menu.settings.use_saves_folder = false;
+}
+
 /** What a player can do, in any order. */
 static void test_any_order (void) {
-    static const char *games[] = { "card/Game.gb", "card/Game.gbc", "card/Other (USA).gb", "card/folder/Game.gb" };
     int own_starts = 0, other_starts = 0, restores = 0;
     for (int round = 0; round < 600; round++) {
-        open_game(games[pick(4)]);
+        open_game(games[pick(GAMES)]);
         player = pick(2);
         switch (pick(12)) {
             case 0: menu.settings.use_saves_folder = pick(2); break;
@@ -241,7 +334,8 @@ static void test_any_order (void) {
             case 7: {
                 // Somebody copies a save from a PC, of any size
                 static const int sizes[] = { 8 * KB, 32 * KB, 32 * KB + 48, SAVE_SIZE, SAVE_SIZE + 48 };
-                path_t *path = save_path_create(menu.load.emulated_path, pick(3) ? "sav" : "atomic.sav", menu.settings.use_saves_folder, people[player].folder);
+                menu.load.emulator.is_atomic = pick(3) == 0;
+                path_t *path = cart_load_get_emulator_save_path(&menu, player);
                 save_path_create_folder(path, menu.load.emulated_path);
                 fill_file(path_get(path), sizes[pick(5)], pick(200));
                 path_free(path);
@@ -250,11 +344,16 @@ static void test_any_order (void) {
             default: break;
         }
         uint64_t own = hash_saves("card", true), other = hash_saves("card", false);
+        if (pick(8) == 0) {
+            play_n64_mod(pick(200));
+            CHECK(hash_saves("card", true) == own);
+            continue;
+        }
         if (pick(4) == 0) {
             game_save_t save;
             save_history_t history;
             if (get_older(&save, &history)) {
-                bool is_own = strstr(save.path, ".atomic.sav") != NULL;
+                bool is_own = is_own_save(save.path);
                 CHECK(menu.load.emulator.is_atomic == is_own);
                 save_history_restore(&save, &history.copies[pick(history.count)], menu.current_time);
                 CHECK(is_own ? hash_saves("card", false) == other : hash_saves("card", true) == own);
@@ -269,7 +368,7 @@ static void test_any_order (void) {
         CHECK(is_own ? hash_saves("card", false) == other : hash_saves("card", true) == own);
         if (err == CART_LOAD_OK) {
             struct stat st;
-            CHECK((strstr(open_save, ".atomic.sav") != NULL) == is_own && stat(open_save, &st) == 0 && st.st_size == SAVE_SIZE);
+            CHECK(is_own_save(open_save) == is_own && stat(open_save, &st) == 0 && st.st_size == SAVE_SIZE);
             is_own ? own_starts++ : other_starts++;
         }
     }
@@ -279,10 +378,13 @@ static void test_any_order (void) {
 int main (void) {
     CHECK(system("mkdir -p card/menu/emulators card/folder") == 0);
     save_history_use_folder("card/menu/save_history");
-    static const char *games[] = { "card/Game.gb", "card/Game.gbc", "card/Other (USA).gb", "card/folder/Game.gb" };
-    for (int i = 0; i < 4; i++) {
-        fill_file(games[i], 32 * KB, 10 + i);
+    for (int i = 0; i < GAMES; i++) {
+        fill_file(games[i], 32 * KB, i < 5 ? 10 : 10 + i);
     }
+    fill_file("card/Game.z64", 32 * KB, 99);
+    menu.load.rom_path = path_create("card/Game.z64");
+    strcpy(menu.load.rom_info.settings.mod, "atomic");
+    test_paths();
 
     // gb64 saved this game. Our emulator starts it, whatever its file is called, and saves too.
     for (int renamed = 0; renamed < 2; renamed++) {
@@ -298,16 +400,19 @@ int main (void) {
         menu.settings.game_boy_emulator = GAME_BOY_ATOMIC;
         CHECK(play(50) == CART_LOAD_OK && is_own_running());
         CHECK(hash_saves("card", false) == before);
-        CHECK(file_get_size("card/Game.atomic.sav") == SAVE_SIZE);
+        CHECK(file_get_size("card/Game.gb.atomic") == SAVE_SIZE);
     }
     put_emulator(GB64_FILE, "");
     put_emulator(OWN_FILE, "Atomic64 Game Boy");
 
     // A save that is too large for it stays as it is.
-    fill_file("card/Game.atomic.sav", SAVE_SIZE + 48, 9);
+    fill_file("card/Game.gb.atomic", SAVE_SIZE + 48, 9);
     uint64_t before = hash_saves("card", true) + hash_saves("card", false);
     CHECK(play(50) == CART_LOAD_ERR_SAVE_TOO_LARGE && !open_save[0]);
     CHECK(hash_saves("card", true) + hash_saves("card", false) == before);
+    CHECK(system("rm -r card/menu/save_history; rm card/Game.gb.atomic") == 0);
+    test_older_saves();
+    test_long_names();
     test_any_order();
     return 0;
 }

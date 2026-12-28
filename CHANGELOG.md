@@ -7,7 +7,7 @@
 
 - **Two emulators for the Game Boy**
 	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
-	- Each has its own saves. No save of the other one is read or changed.
+	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
 
 - **Better**
 	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
