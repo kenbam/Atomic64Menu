@@ -38,7 +38,7 @@ The menu looks at your games while you use it, and Discover fills up. When you a
 ## The setup tool
 You don't need it. It makes `covers.pack`, which makes the grid of covers faster, and lets your own playlists and texts count in Discover. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
-Download the [source](https://github.com/kenbam/N64FlashcartMenu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
+Download the [source](https://github.com/kenbam/Atomic64Menu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
 
 | | |
 | --- | --- |
@@ -67,7 +67,7 @@ Your games, saves, settings and playlists are never changed. To see what the too
 | "The card is write protected" | Move the small switch on the side of the card or its adapter. |
 | "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
 | `python` is not found, or opens a store | Install Python from the link above. On Windows, tick **Add python.exe to PATH** in its installer, and open a new terminal. |
-| Games have the names of their files, and Discover says little about them | `menu/games.idx` is missing. Copy it from the download into the folder `menu` on the card. |
+| Games have the names of their files, and Discover says little about them | `menu/games.idx` is missing. Download `games.idx` from the [latest release](../../../releases/latest) and copy it into the folder `menu` on the card. |
 | `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
@@ -104,4 +104,4 @@ SD:\
 [Build the menu](./99_developer_guide.md#build) first. The [developer guide](./99_developer_guide.md#a-release) says how to pack them.
 
 ## Another flashcart?
-This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
+This menu is made for the SummerCart64 and untested on other flashcarts.

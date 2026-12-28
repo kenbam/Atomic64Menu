@@ -95,6 +95,8 @@ typedef struct {
     char title[96];
     const uint16_t *games;     /**< In the library */
     int count, selected;
+    char nothing[32];          /**< What to say when it is empty and selected */
+    const char *nothing_more;  /**< A second line, or "" */
 } look_shelf_t;
 
 /** @brief The rows on the screen, which start with `first` */

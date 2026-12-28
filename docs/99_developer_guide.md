@@ -6,7 +6,7 @@ The menu is written in C with [libdragon](https://github.com/DragonMinded/libdra
 
 The dev container in `.devcontainer` has everything, for Docker or Podman and an editor that supports it. Without it, use Linux or WSL:
 
-1. Get the source with `git clone https://github.com/kenbam/N64FlashcartMenu`, and stay in that folder. You need `git`, `make`, a C compiler and Python.
+1. Get the source with `git clone https://github.com/kenbam/Atomic64Menu`, and stay in that folder. You need `git`, `make`, a C compiler and Python.
 2. Install the [toolchain of libdragon](https://github.com/DragonMinded/libdragon/wiki/Installing-libdragon) and set `N64_INST` to its folder.
 3. Get the submodules and build the SDK from them:
 
@@ -87,6 +87,6 @@ The menu has its release here. Everything with scans is in [n64-menu-extras](htt
 - `OUT/box-art` is for the setup tool, a second release in the other project with a tag such as `box-art-1`. Create it with `gh release create --latest=false`, because the links go to the latest release. `tools/setup/box-art.json` has the tag, the sizes and the SHA-256. New pictures get the next tag, so that an older setup tool still finds the files it knows.
 - Commit `box-art.json` and `emulators.json` before you set the tag.
 
-`tools/emulators/sources.json` has the commits. Those of our own forks have to be on GitHub, and `python tools/emulators/check_forks.py` says if a fork has something newer. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The second step writes down in `built-from.txt` what it built from, and the last one refuses an emulator that does not fit the commits or the sources. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of our older versions there, so that the setup tool replaces those and never one from the user. `emulators-source.zip` belongs in each release, because the GPL wants the source next to the program.
+`tools/emulators/sources.json` has the commits. Those of the project's own forks have to be on GitHub, and `python tools/emulators/check_forks.py` says if a fork has something newer. Only the first step uses the internet. The same commits give the same files, byte for byte. Read the changes before you move a commit, and start a game with an old save before you release. The second step writes down in `built-from.txt` what it built from, and the last one refuses an emulator that does not fit the commits or the sources. The last step writes `tools/setup/emulators.json`. It keeps the SHA-256 of their older versions there, so that the setup tool replaces those and never one from the user. `emulators-source.zip` belongs in each release, because the GPL wants the source next to the program.
 
 Notes about work that is not done: [ideas](./development/ideas.md), [still open](./development/still_open.md), and [the ULC codec for music](./development/ulc_music.md).

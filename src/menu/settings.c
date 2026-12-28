@@ -25,7 +25,7 @@ static settings_t init = {
     .list_view = LIST_VIEW_NOT_CHOSEN,
     .browser_sort_mode = 1,
     .browser_random_mode = 0,
-    .look = 0,
+    .look = 2,               // Atomic, see looks[] in look.c. Without an Expansion Pak it is Classic.
     .ui_theme = 0,
     .text_panel_enabled = true,
     .text_panel_alpha = 112,
@@ -109,7 +109,7 @@ static void read_settings (settings_t *settings, mini_t *ini) {
     settings->list_view = mini_get_int(ini, "menu", "list_view", mini_get_bool(ini, "menu", "grid_view", false) ? LIST_VIEW_GRID : init.list_view);
     settings->browser_sort_mode = mini_get_int(ini, "menu", "browser_sort_mode", init.browser_sort_mode);
     settings->browser_random_mode = mini_get_int(ini, "menu", "browser_random_mode", init.browser_random_mode);
-    settings->look = mini_get_int(ini, "menu", "look", init.look);
+    settings->look = mini_get_int(ini, "menu", "look", ini ? 0 : init.look);    // An older menu had only Classic
     settings->tonight_players = mini_get_int(ini, "menu", "tonight_players", 0);
     if (settings->tonight_players < 0 || settings->tonight_players > 4 || (settings->tonight_players != 0 && sys_reset_type() == RESET_COLD)) {
         settings->tonight_players = 0;

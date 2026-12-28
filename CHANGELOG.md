@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0
+
+- **The menu makes the list of your games by itself**
+	- Discover, the search over the whole card, playlists and clean titles work without a computer. `setup_card.py` is no longer needed for them.
+	- It finds games that are new, moved or gone at each start, while you use the menu. If you start a game before it is done, it goes on the next time.
+	- The facts about the games come from the new file `menu/games.idx`. A list that the setup tool made keeps working.
+	- Without an Expansion Pak, a list that is too large for the memory no longer stops the menu. It is not used then. If you delete `menu/library.idx`, the menu makes one with as many games as fit, about 800.
+
+- **Warnings**
+	- The menu says when the card is nearly full, also when the card has the wrong number for its free space.
+	- A weak power supply can cost saves, so the menu says when the voltage is too low.
+
+- **Better**
+	- Scrolling is calmer: the selection no longer swings past its row.
+	- Poster scrolls more smoothly, and covers appear sooner after files have changed.
+	- The setup tool leaves out more cheats that break a game, and 13 more games have a list that was chosen by hand.
+
+- **Fixed**
+	- A stuck button on one controller no longer blocks the menu for the others.
+	- Without an Expansion Pak, a long text file could stop the menu.
+	- When there is not enough memory for a folder, the menu says so. It said that the card needs a check.
+	- The menu could halt the graphics processor in the middle of a jump, and a game would then start wrong. It was shown with a test program, and never seen in a game.
+
 ## First release
 
 For the SummerCart64. An Expansion Pak is worth having, and the parts that need one say so.
@@ -32,8 +55,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 - **Saves and Controller Paks**
 	- The last 8 versions of every save are kept, and an older one can be put back.
 	- Controller Paks can be backed up and restored, whole or one save at a time. A game can have a virtual pak on the card.
-	- A power cut or a full card keeps the old file. The menu says when the card is nearly full.
-	- A weak power supply can cost saves, so the menu says when the voltage is too low.
+	- A power cut or a full card keeps the old file.
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 	- If the card can't save that a game starts, the menu asks before it starts. Time that was played anyway is kept until the menu knows its game.
 	- A damaged folder no longer stops the menu. It shows what it can read, names the folder, and says that a PC can repair it.
@@ -51,5 +73,5 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **Setting up a card**
 	- Unpack one download, copy it to the card, and add your games. Box art, texts and emulators are in it, and 192 manuals are a second download.
-	- `setup_card.py`, for Windows, macOS and Linux, makes the list for Discover, the search over the whole card, and playlists. After you add games, run it again. It leaves alone what you changed.
+	- `setup_card.py`, for Windows, macOS and Linux, makes the list for Discover, the search over the whole card, and playlists. The menu does that since 1.1.0. After you add games, run it again. It leaves alone what you changed.
 	- Your own texts go in `menu/my-texts`, and win.

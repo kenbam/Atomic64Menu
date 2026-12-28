@@ -1,12 +1,12 @@
-# A menu for the SummerCart64
+# Atomic64Menu
 
-Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
+A menu for the SummerCart64. Turn on your N64, find something to play, and start it. It replaces the menu on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
 
-It only works with the [SummerCart64](https://summercart64.dev). For another flashcart, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
+It is made for the [SummerCart64](https://summercart64.dev) and untested on other flashcarts.
 
 <p align="center"><img src="docs/images/first.webp" width="640" alt="A list of games in see-through plastic changes its color with each game. One opens, and its cartridge slides into an N64."></p>
 
-This is Atomic, one of four [looks](#make-it-yours).
+This is Atomic, the look it starts with. There are three [others](#make-it-yours).
 
 **[Get it](#get-started)** · [Set up your SD card](docs/10_getting_started_sd.md) · [Everything it does](#everything-it-does) · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
@@ -34,7 +34,7 @@ Folders are lists with clean names, or a grid of covers with `Z`. [More about li
 
 ## The cartridge counts your playtime
 
-Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer) for the SummerCart64. No other menu we looked at does this.
+Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer) for the SummerCart64.
 
 The cartridge counts the seconds of a game, and every 15 seconds it stores the count in memory that doesn't need the console's power. The next time you turn the N64 on, the menu asks for the count and adds it to the right game. At most the last 15 seconds are missing.
 
@@ -224,7 +224,7 @@ You need a SummerCart64, an SD card, and your own games. An Expansion Pak is wor
 2. Copy everything in it to the top of your SD card.
 3. Copy your games to the card, in any folders you like except `menu`. Put the card in the SummerCart64 and turn on the N64.
 
-**Do you have a menu on the card already?** Then copy only `sc64menu.n64`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
+**Do you have a menu on the card already?** Then copy only `sc64menu.n64`, and coming from version 1.0.0 also `games.idx` into the folder `menu`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
 
 192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. [Setting up a card](docs/10_getting_started_sd.md) has more help.
 

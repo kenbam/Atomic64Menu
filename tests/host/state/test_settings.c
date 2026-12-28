@@ -21,10 +21,17 @@ int main (void) {
 
     // First boot creates the file with defaults.
     settings_load(&settings);
-    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30 && settings.start_on == START_ON_DISCOVER);
+    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30 && settings.start_on == START_ON_DISCOVER && settings.look == 2);
     char *text = read_file("config.ini");
     CHECK(text && strstr(text, "screensaver_wait_seconds=30\n"));
     free(text);
+
+    // The settings of a menu from before the looks
+    FILE *older = fopen("config.ini", "w");
+    fputs("[menu]\nui_theme=3\n", older);
+    fclose(older);
+    settings_load(&settings);
+    CHECK(settings.look == 0 && settings.ui_theme == 3);
 
     // 5 minutes doesn't fit in 8 bits. Loading twice doesn't leak the strings.
     settings.first_run = false;

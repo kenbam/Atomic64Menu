@@ -2,7 +2,7 @@
 # Questions and problems
 
 ### Does it work with my flashcart?
-Only with the SummerCart64. For another one, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
+It is made for the SummerCart64 and untested on other flashcarts.
 
 ### Do I need an Expansion Pak?
 No, but it is worth having. Without it there are no cheats, no 64DD, no 3D boxes and start scene, and no looks other than Classic. Two of the
@@ -13,7 +13,8 @@ Many hacks need an Expansion Pak, and some only work in emulators. Old ones may 
 
 ### Discover doesn't work, and the lists show file names
 The menu makes a [list of your games](./31_file_browser.md#the-list-of-your-games) when it starts. Wait until the line at the bottom stops counting.
-If it says "Not all games fit", there is not enough memory for all of them, or the card has more than 8,192. They still start from **Files**. An Expansion Pak helps, and so does turning off the music or the background picture.
+If it says "Not all games fit", the card has more than the list can take: 8,192 games, or about 800 without an Expansion Pak. They still start from **Files**.
+If Discover says that the list is too large without an Expansion Pak, delete `menu/library.idx`, and the menu makes a list with as many games as fit. Favorites, playtime and playlists stay. Your own texts from `menu/my-texts` are gone from the list then. If the Expansion Pak is only out for now, leave the file: the list works again with it.
 If `menu/games.idx` is missing on the card, games only have the names of their files. It is in the package of the menu.
 
 ### The playtime of a game is far too long

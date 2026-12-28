@@ -176,6 +176,15 @@ void library_index_publish (void);
 /** @brief Whether the library came from a file. */
 bool library_index_has_file (void);
 
+/** @brief Whether the list has all the games it can have. Without an Expansion Pak those are fewer. */
+bool library_index_is_full (void);
+
+/** @brief The most games that the list can have on this console, or more. */
+int library_index_max_count (void);
+
+/** @brief Whether this console can load a list with so many games and so many bytes of texts. */
+bool library_index_fits (uint32_t count, uint32_t text_size);
+
 /** @brief Whether this much memory can be used without taking it from the covers and the game page. */
 bool library_index_has_room (size_t bytes);
 

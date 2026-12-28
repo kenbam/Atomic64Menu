@@ -19,7 +19,7 @@ At each start the menu looks through the folders for games that are new, moved o
 It takes the facts from `menu/games.idx`, which comes with the menu. A game that is not in there gets the title from the name of its file.
 
 - A file that was replaced by another one with the same name, size and time still counts as the old game. Give it another name.
-- The menu lists up to 8,192 games. Without an Expansion Pak, a very large card may not fit in memory.
+- The menu lists up to 8,192 games. Without an Expansion Pak there is memory for about 800.
 - Your playlists make Discover suggest some games more often, and your texts in `menu/my-texts` can change titles, but only if the [setup tool](./10_getting_started_sd.md) makes the list.
   The menu then keeps what the tool wrote and only adds new games.
 - To start over, delete `menu/library.idx`.
