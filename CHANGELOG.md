@@ -7,6 +7,7 @@
 
 - **Better**
 	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
+	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
 
 ## 1.2.0
 
