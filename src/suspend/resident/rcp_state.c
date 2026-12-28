@@ -44,6 +44,8 @@
 #define SAMPLE_CLOCKS_MIN       (132)           // Two for each bit and channel, see osAiSetFrequency() in libultra
 #define BIT_CLOCKS_MAX          (16)
 
+#define VI_CURR_LINE_INDEX      (4)
+
 #define SILENCE_SIZE            (4096)
 
 static uint32_t get_dacrate (uint32_t sound_speed) {
@@ -201,11 +203,12 @@ void rcp_load (const state_header_t *header) {
     load_sp_status(header->sp_status);
     cpu_io_write(&SP->PC, header->sp_pc);
 
-    // The rest of the picture alternates in interlaced modes, and the game sets it again for the next one
-    cpu_io_write(&VI->CR, header->vi[0]);
-    cpu_io_write(&VI->MADDR, header->vi[1]);
-    cpu_io_write(&VI->H_WIDTH, header->vi[2]);
-    cpu_io_write(&VI->H_SCALE, header->vi[12]);
+    // The game that was started for this may have another mode, or none yet. Some games only set it when it changes.
+    for (int i = 0; i < 14; i++) {
+        if (i != VI_CURR_LINE_INDEX) {      // Writing it only clears the interrupt, which is still pending
+            cpu_io_write(&((io32_t *) (VI))[i], header->vi[i]);
+        }
+    }
 
     // Only the interrupt of the picture is still pending, as it was when the state was taken
     cpu_io_write(MI_MODE, MI_MODE_CLEAR_DP);

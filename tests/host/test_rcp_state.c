@@ -26,6 +26,7 @@ static bool interrupt;
 static double sample_ticks;                     // 0: no sound to measure
 static int sound_start;
 static uint32_t sound_size, dacrate, bitrate;
+static uint32_t vi[14];
 
 static uint32_t ticks (void) { return ++now; }
 static bool timed_out (uint32_t start, uint32_t ms) { return ticks() - start > (sample_ticks ? ms * TICKS_PER_MS : 1000); }
@@ -53,6 +54,9 @@ static void write_register (io32_t *address, uint32_t value) {
     if (address == &AI->LEN) {
         sound_start = now;
         sound_size = value;
+    }
+    if ((uintptr_t) (address) >= VI_BASE && (uintptr_t) (address) < VI_BASE + sizeof(vi)) {
+        vi[((uintptr_t) (address) - VI_BASE) / 4] = value;
     }
     dacrate = address == &AI->DACRATE ? value : dacrate;
     bitrate = address == &AI->BITRATE ? value : bitrate;
@@ -107,5 +111,17 @@ int main (void) {
     assert(dacrate == 0x4C0 && bitrate == 15);
     load_sound_speed(48681812 / 96000 - 1);
     assert(bitrate == 6);
+
+    // Before going on, the menu starts the game with the picture off. All that the game had set for it has to come back.
+    state_header_t shown = { .dpc_current = LIST_END, .dpc_end = LIST_END, .si_dram_addr = 1 };
+    for (int i = 0; i < 14; i++) {
+        shown.vi[i] = 0x100 + i;
+        vi[i] = 0;
+    }
+    sync_ends = 0;
+    rcp_load(&shown);
+    for (int i = 0; i < 14; i++) {
+        assert(vi[i] == (i == 4 ? 0 : shown.vi[i]));
+    }
     return 0;
 }
