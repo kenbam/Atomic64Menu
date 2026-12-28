@@ -58,7 +58,44 @@ class Mario:
     play = [wait(1), press(0.1, START), wait(0.5), press(1.5, x=80), press(0.2, A), wait(2), press(1, y=-80), wait(1)]
 
 
-GAMES = {'sm64': Mario}
+MASH = [press(0.1, START), wait(2.5), press(0.1, A), wait(2.5)]
+
+
+class AnyGame:
+    """Presses buttons until something plays. The game doesn't save, so there is no part 4."""
+    start = MASH * 10
+    play = [wait(1), press(0.1, A), wait(3), press(0.1, A), wait(2)]
+    save_address, save_size = 0x3FE0000, 0x20000
+
+
+class DrMario(AnyGame):
+    file = 'Dr. Mario 64 (USA)'
+
+
+class HarvestMoon(AnyGame):
+    file = 'Harvest Moon 64 (USA)'
+
+
+class MischiefMakers(AnyGame):
+    file = 'Mischief Makers (USA) (Rev 1)'
+
+
+class OgreBattle(AnyGame):
+    file = 'Ogre Battle 64 - Person of Lordly Caliber (USA) (Rev 1)'
+
+
+class PuzzleLeague(AnyGame):
+    file = 'Pokemon Puzzle League (USA)'
+
+
+class Tetrisphere(AnyGame):
+    file = 'Tetrisphere (USA)'
+
+
+# The test can't do these, the panel can:
+# - Ocarina of Time clears the upper 4 MB when it starts, and Rogue Squadron uses all of it, also the place of the code of the test.
+# - Paper Mario looks for a Rumble Pak, and Pokemon Snap reads the Controller Pak. The code presses nothing after either, there may be a pak with saves.
+GAMES = {'sm64': Mario, 'dm': DrMario, 'hm': HarvestMoon, 'mm': MischiefMakers, 'ob': OgreBattle, 'ppl': PuzzleLeague, 'tet': Tetrisphere}
 
 
 class Part:
@@ -82,6 +119,8 @@ def get_part(name, game):
                     'whether the sound cracks when the panel opens, and how the panel looks on the TV')
     if name == 'short':
         return Part('suspend, power off, go on, exit', 2, [(0, [*game.start, choose(SUSPEND), *game.play, choose(EXIT)])], 'what part 1 does not show')
+    if name == '4' and not hasattr(game, 'save'):
+        raise SystemExit('Nobody wrote down how this game saves')
     if name == '4':
         return Part('open during a save, exit, start again', 1, [(NEW_SAVE, [*game.save, *game.start, choose(EXIT)]), (0, [*game.start, choose(EXIT)])],
                     'letting go before the panel opens, and a save that the player makes in the middle of the game')
