@@ -565,7 +565,7 @@ static void draw_number (const char *side) {
     int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
     canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
     // Unlike canvas_line() this doesn't take 27 KB to remember lines. Without some room to spare the text ends in "…".
-    rdpq_textparms_t parms = { .style_id = STL_DEFAULT, .width = width, .height = 24, .align = ALIGN_RIGHT, .wrap = WRAP_ELLIPSES };
+    rdpq_textparms_t parms = { .style_id = STL_DEFAULT, .width = width, .height = 2 * fonts_get_line_height(), .align = ALIGN_RIGHT, .wrap = WRAP_ELLIPSES };
     canvas_text(&parms, x - 8, y + 17, text, strlen(text));
 }
 
@@ -642,19 +642,9 @@ void view_manual_viewer_init (menu_t *menu) {
     turned_ms = get_ticks_ms();
     show_hints();
 
-    const char *path = menu->manual.path ? path_get(menu->manual.path) : NULL;
-    if (!path || !manual_file_open(path)) {
-        menu_show_error(menu, "This manual can't be read.\n\nCopy it to the SD card again.");
-        return;
-    }
-    if (!is_memory_expanded() && manual_file_is_old()) {
-        deinit();
-        menu_show_error(menu, "This manual needs the Expansion Pak.");
-        return;
-    }
     can_enlarge = true;
     if (!is_memory_expanded()) {
-        // A page that moves shows a part of one more band.
+        // Before the file takes some memory in the middle of it. A page that moves shows a part of one more band.
         int lines = manual_cache_reserve(VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE);
         can_enlarge = lines >= VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE;
 #ifdef FEATURE_PERF_TRACE
@@ -665,6 +655,18 @@ void view_manual_viewer_init (menu_t *menu) {
             menu_show_error(menu, "There is not enough memory for this manual.\n\nIt needs the Expansion Pak.");
             return;
         }
+    }
+
+    const char *path = menu->manual.path ? path_get(menu->manual.path) : NULL;
+    if (!path || !manual_file_open(path)) {
+        deinit();
+        menu_show_error(menu, "This manual can't be read.\n\nCopy it to the SD card again.");
+        return;
+    }
+    if (!is_memory_expanded() && manual_file_is_old()) {
+        deinit();
+        menu_show_error(menu, "This manual needs the Expansion Pak.");
+        return;
     }
     place.sheet = MAX(0, MIN(manual_pages_get(path, manual_file_start()), manual_file_count() - 1));
 }
