@@ -15,6 +15,7 @@
 #include <libdragon.h>
 
 #include "damage.h"
+#include "game_type.h"
 #include "menu_state.h"
 #include "ui_components.h"
 
@@ -118,20 +119,9 @@ typedef struct {
 /** @brief Returns false if the look has nothing for it. */
 bool look_draw_player (const look_player_t *player);
 
-/** @brief The cartridges of other systems, drawn for a game without a cover. */
-typedef enum {
-    LOOK_CARTRIDGE_N64,
-    LOOK_CARTRIDGE_NES,
-    LOOK_CARTRIDGE_SNES,
-    LOOK_CARTRIDGE_GAME_BOY,
-    LOOK_CARTRIDGE_GAME_BOY_COLOR,
-    LOOK_CARTRIDGE_MASTER_SYSTEM,
-    LOOK_CARTRIDGE_GAME_GEAR,
-} look_cartridge_t;
-
 /** @brief The shape for a height of `w` times look_cartridge_height(). Works in Classic too. Returns the empty part of its label. */
-area_t look_draw_cartridge (look_cartridge_t cartridge, float x, float bottom, float w, color_t shell, color_t label);
-float look_cartridge_height (look_cartridge_t cartridge);
+area_t look_draw_cartridge (cartridge_t cartridge, float x, float bottom, float w, color_t shell, color_t label);
+float look_cartridge_height (cartridge_t cartridge);
 
 /** @brief For the page of a game. Texts can be empty, but not NULL. */
 typedef struct {
@@ -145,7 +135,7 @@ typedef struct {
     bool is_emulated;       /**< These are only for such a game. The genre is the name of the system. */
     const char *problem;    /**< Why it can't start, or NULL */
     const char *keys;       /**< "C◀: Y  C▲: X" in lines, can be NULL */
-    look_cartridge_t cartridge;
+    cartridge_t cartridge;
     const surface_t *art;   /**< NULL for the cover from the library */
     bool is_photo;          /**< The art is not the front of the box */
     const char *const *buttons;
@@ -191,6 +181,7 @@ bool look_draw_launch (float progress, const char *title);
 typedef struct {
     const char *name, *note, *detail;
     const char *kind;           /**< Of a game without a cover: "NES" */
+    cartridge_t cartridge;      /**< The same, and of a folder named after a system */
     component_rect_t place;     /**< Of the tile */
     component_rect_t cover;     /**< Without a width if there is none. A folder has four of them in one picture. */
     const surface_t *image;     /**< Of the cover, NULL if there is none */

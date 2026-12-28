@@ -6,11 +6,13 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../canvas.h"
 #include "look_draw.h"
+#include "look_label_lines.h"
 #include "utils/utils.h"
 
 #define ENTRIES         (256)
@@ -313,6 +315,16 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
         draw(it, x, y);
     }
     return ceilf(it->text->bbox.y1);
+}
+
+void look_text_label (const type_t *type, int color, area_t area, int line_height, const char *text) {
+    char lines[LABEL_LINES][LABEL_LINE_SIZE];
+    int width = area.x1 - area.x0;
+    int count = look_label_lines(type, width, MIN(LABEL_LINES, (area.y1 - area.y0) / line_height), text, lines);
+    int y = (area.y0 + area.y1 - (count * line_height)) / 2;
+    for (int i = 0; i < count; i++) {
+        look_text(type, color, area.x0 - 2, y + (line_height * 13 / 16) + (i * line_height), width + 4, lines[i]);
+    }
 }
 
 int look_text_width (const type_t *type, const char *text) {

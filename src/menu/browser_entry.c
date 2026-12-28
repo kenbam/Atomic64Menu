@@ -80,8 +80,10 @@ void browser_entry_get_row (void *arg, int index, list_row_t *row) {
         game_name_get_version(entry->name, row->note, sizeof(row->note));
         library_index_tell_apart(entry->game, !entry->path, row->note, sizeof(row->note));
         time_text_days_ago(entry->last_played, menu->current_time, row->detail, sizeof(row->detail));
+        row->system = game_type_get_system(entry->name);
     } else if (entry->type == ENTRY_TYPE_DIR) {
         strcpy(row->detail, "Folder");
+        row->system = game_type_get_folder_system(entry->name);
     } else if (entry->is_old) {
         row->style = STL_GRAY;
         strcpy(row->detail, "Convert again");

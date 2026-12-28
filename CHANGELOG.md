@@ -1,6 +1,12 @@
 # Changelog
 
-## Next version
+## 1.3.0
+
+- **Games for other systems**
+	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
+
+- **Better**
+	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
 
 - **Fixed**
 	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.
