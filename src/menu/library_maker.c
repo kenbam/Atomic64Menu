@@ -539,10 +539,13 @@ static void add_found (void) {
 }
 
 void library_maker_found (const char *path, const directory_t *directory) {
-    if (maker.no_memory || maker.is_full || strlen(path) >= sizeof(found.path)) {
+    if (maker.no_memory || strlen(path) >= sizeof(found.path)) {
         return;
     }
     int game = library_index_find_new(path);
+    if (game < 0 && maker.is_full) {
+        return;
+    }
     bool same_file = false;
     if (game >= 0) {
         library_facts_t *facts = library_index_change_facts(game);
