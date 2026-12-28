@@ -1,5 +1,6 @@
 #include "../sound.h"
 #include "../suspended_game.h"
+#include "flashcart/cart_memory.h"
 #include "flashcart/flashcart.h"
 #include "views.h"
 #ifdef PANEL_AUTO
@@ -75,14 +76,14 @@ void view_suspended_get_result (uint32_t *out_step, uint32_t *out_err) {
 
 static void leave (menu_t *menu) {
     state_file_forget_waiting();
-    menu->game_waits = false;
+    cart_memory_release();
     menu->suspend_failure = SUSPEND_NO_FAILURE;
     menu->next_mode = MENU_MODE_STARTUP;
 }
 
 void view_suspended_init (menu_t *menu) {
     apart = false;
-    if (menu->game_waits) {
+    if (cart_memory_is_kept()) {
         step = KEEP;
     } else if (menu->suspend_failure == SUSPEND_FAILED_GOING_ON) {
         step = NOT_WENT_ON;
@@ -99,7 +100,9 @@ void view_suspended_display (menu_t *menu, surface_t *display) {
         draw(display);
         err = suspended_game_keep(menu->current_time, draw_progress, &apart);
         step = (err == STATE_FILE_OK) ? KEPT : FAILED;
-        menu->game_waits = (err != STATE_FILE_OK);
+        if (err == STATE_FILE_OK) {
+            cart_memory_release();
+        }
         sound_play_effect(err == STATE_FILE_OK ? SFX_ENTER : SFX_ERROR);
         return;
     }

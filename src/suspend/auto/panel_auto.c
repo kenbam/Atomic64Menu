@@ -8,6 +8,7 @@
 
 #include <libdragon.h>
 
+#include "flashcart/cart_memory.h"
 #include "auto.h"
 #include "menu/menu.h"
 #include "menu/save_path.h"
@@ -60,7 +61,7 @@ void panel_auto_init (menu_t *menu) {
         io_write(STATUS_CART(magic), AUTO_STATUS_MAGIC);
     }
     io_write(STATUS_CART(boots), io_read(STATUS_CART(boots)) + 1);
-    note(AUTO_MENU_STARTED, menu->game_waits, menu->suspend_failure);
+    note(AUTO_MENU_STARTED, cart_memory_is_kept(), menu->suspend_failure);
 }
 
 static void keep_picture (void) {

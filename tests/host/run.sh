@@ -65,9 +65,20 @@ check_calls() {
     [ -z "$calls" ] || { echo "Use the functions in src/utils/fs.h, see Damaged folders in .claude/agents/review-stability.md:"; echo "$calls"; exit 1; }
 }
 
+# Fails if something new writes to cartridge memory. A suspended game may wait there, see src/flashcart/cart_memory.h.
+check_cart_writes() {
+    local files
+    files=$(grep -rlE '(^|[^A-Za-z0-9_])(io_write|dma_write[a-z_]*|dma_start[a-z_]*|disk_read|cart_card_rd_cart) ?\(' src --include='*.[ch]' \
+        --exclude-dir=libs --exclude-dir=resident --exclude-dir=auto --exclude-dir=boot \
+        | grep -vxF "$(grep -v '^#' tests/host/cart_writes.txt)" || true)
+    [ -z "$files" ] || { echo "Write to cartridge memory with pi_dma_write_data() or fatfs_read_to_cart(). For another way ask"
+        echo "cart_memory_may_write() first, and add the file to tests/host/cart_writes.txt:"; echo "$files"; exit 1; }
+}
+
 run_mock() {
     local test name
     check_calls
+    check_cart_writes
     for test in tests/host/test_*.c; do
         name=$(basename "$test" .c)
         gcc $checks -iquote tests/host/mock -iquote src -iquote src/menu -I tests/host/mock -I src/libs -o "$out/$name" "$test" -lm

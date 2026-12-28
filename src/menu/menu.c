@@ -47,6 +47,7 @@
 #include "usb_comm.h"
 #include "pak_backup.h"
 #include "suspend/suspend.h"
+#include "flashcart/cart_memory.h"
 #include "suspended_game.h"
 #ifdef PANEL_AUTO
 #include "suspend/auto/panel_auto.h"
@@ -275,9 +276,11 @@ static void menu_init (boot_params_t *boot_params) {
     menu->browser.sort_mode = (browser_sort_t)menu->settings.browser_sort_mode;
 
     state_header_t state;
-    menu->game_waits = flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) && state_file_is_waiting(&state);
+    if (!flashcart_has_feature(FLASHCART_FEATURE_IN_GAME_PANEL) || !state_file_is_waiting(&state)) {
+        cart_memory_release();
+    }
     menu->suspend_failure = suspend_get_failure();
-    if ((menu->game_waits || menu->suspend_failure) && menu->next_mode == MENU_MODE_STARTUP) {
+    if ((cart_memory_is_kept() || menu->suspend_failure) && menu->next_mode == MENU_MODE_STARTUP) {
         menu->next_mode = MENU_MODE_SUSPENDED;
     }
 
@@ -438,13 +441,6 @@ static void show_dead_card (menu_t *menu) {
     }
 }
 
-/** The game comes first. */
-static void load_ahead (void) {
-    if (!menu->game_waits && !rom_preload_poll() && !menu->safe_start) {
-        cover_pack_poll();
-    }
-}
-
 void menu_run (boot_params_t *boot_params) {
     menu_init(boot_params);
 
@@ -486,7 +482,9 @@ void menu_run (boot_params_t *boot_params) {
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
-                load_ahead();
+                if (!rom_preload_poll() && !menu->safe_start) {
+                    cover_pack_poll();
+                }
                 remote_end_frame();
                 continue;
             }
@@ -619,9 +617,11 @@ void menu_run (boot_params_t *boot_params) {
         usb_comm_poll(menu);
         remote_end_step("usb");
         if (display != NULL) {
-            // Last, while the CPU has nothing to do.
+            // Last, while the CPU has nothing to do. The game comes first.
             view_manual_viewer_poll(menu);
-            load_ahead();
+            if (!rom_preload_poll() && !menu->safe_start) {
+                cover_pack_poll();
+            }
             remote_end_frame();
         } else {
             view_manual_viewer_continue(menu);

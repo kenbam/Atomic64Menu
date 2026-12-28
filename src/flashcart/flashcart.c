@@ -17,6 +17,7 @@
 #include "flashcart.h"
 #include "background_load.h"
 #include "background_read.h"
+#include "cart_memory.h"
 #include "flashcart_utils.h"
 #include "rom_preload.h"
 #include "sector_cache.h"
@@ -24,10 +25,13 @@
 #include "ed64/ed64_xseries.h"
 #include "64drive/64drive.h"
 #include "sc64/sc64.h"
+#include "suspend/resident/layout.h"
 
 /** Below the last 8 MB that the USB debug code uses. */
 #define SC64_SECTOR_CACHE_ADDRESS   (0x13400000)
 #define SC64_READ_BUFFER_ADDRESS    (SC64_SECTOR_CACHE_ADDRESS + SECTOR_CACHE_CART_MEMORY_SIZE)
+
+_Static_assert(SC64_SECTOR_CACHE_ADDRESS >= STATE_CART_END, "A suspended game waits in this memory when the menu starts");
 
 /** @brief Save sizes for different flashcart save types. */
 static const size_t SAVE_SIZE[__FLASHCART_SAVE_TYPE_END] = {
@@ -84,10 +88,14 @@ static void use_cart_memory (void) {
 }
 
 /** From now on the cartridge memory belongs to the game. What rom_preload loaded stays until something else is written there. */
-static void reserve_cart_memory (void) {
+static bool reserve_cart_memory (void) {
+    if (cart_memory_is_kept()) {
+        return false;
+    }
     cart_memory_reserved = true;
     background_read_use_cart_memory(NULL);
     sector_cache_use_cart_memory(NULL);
+    return true;
 }
 
 void flashcart_launch_failed (void) {
@@ -336,7 +344,9 @@ flashcart_err_t flashcart_load_rom (char *rom_path, bool byte_swap, flashcart_pr
         return FLASHCART_ERR_ARGS;
     }
 
-    reserve_cart_memory();
+    if (!reserve_cart_memory()) {
+        return FLASHCART_ERR_INT;
+    }
 
     cart_card_byteswap = byte_swap;
     err = flashcart->load_rom(rom_path, progress);
@@ -359,7 +369,9 @@ flashcart_err_t flashcart_load_file (char *file_path, uint32_t rom_offset, uint3
         return FLASHCART_ERR_ARGS;
     }
 
-    reserve_cart_memory();
+    if (!reserve_cart_memory()) {
+        return FLASHCART_ERR_INT;
+    }
     rom_preload_cancel();
 
     return flashcart->load_file(file_path, rom_offset, file_offset);
@@ -458,7 +470,9 @@ flashcart_err_t flashcart_load_64dd_ipl (char *ipl_path, flashcart_progress_call
         return FLASHCART_ERR_ARGS;
     }
 
-    reserve_cart_memory();
+    if (!reserve_cart_memory()) {
+        return FLASHCART_ERR_INT;
+    }
     rom_preload_cancel();
 
     return flashcart->load_64dd_ipl(ipl_path, progress);
@@ -481,7 +495,9 @@ flashcart_err_t flashcart_load_64dd_disks (flashcart_disk_t *disks, int count, f
         return FLASHCART_ERR_ARGS;
     }
 
-    reserve_cart_memory();
+    if (!reserve_cart_memory()) {
+        return FLASHCART_ERR_INT;
+    }
     rom_preload_cancel();
 
     return flashcart->load_64dd_disks(disks, count, progress);

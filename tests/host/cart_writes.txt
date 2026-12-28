@@ -1,0 +1,14 @@
+# Files that write to addresses of the cartridge by themselves, and why they can't hit a suspended game. See check_cart_writes in run.sh.
+# Registers of the flashcart. The table of a disk in sc64.c only comes after reserve_cart_memory().
+src/flashcart/64drive/64drive_ll.c
+src/flashcart/sc64/sc64.c
+src/flashcart/sc64/sc64_ll.c
+# These ask
+src/flashcart/flashcart_utils.c
+# One fixed address behind it, checked by the compiler
+src/menu/heartbeat.c
+# One fixed address in front of it
+src/menu/remote.c
+# The suspended game itself, and what the panel gets when a game starts
+src/suspend/state_file.c
+src/suspend/suspend.c
