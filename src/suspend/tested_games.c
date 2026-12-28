@@ -19,6 +19,11 @@ static const tested_game_t tested_games[] = {
     { "", 0 },
 };
 
+// See .claude/skills/in-game-panel for what a game has to pass, in the emulator and then on a console. None has passed all of it yet.
+static const tested_game_t suspendable_games[] = {
+    { "", 0 },
+};
+
 // Without the region, which is the last letter. They write over the code of the panel, or don't start with it.
 static const char impossible_games[][4] = {
     "NPD",  // Perfect Dark
@@ -36,11 +41,22 @@ bool suspend_is_impossible_game (const char game_code[4]) {
     return false;
 }
 
-bool suspend_is_tested_game (const char game_code[4], uint8_t version) {
-    for (size_t i = 0; tested_games[i].game_code[0]; i++) {
-        if ((memcmp(tested_games[i].game_code, game_code, 4) == 0) && (tested_games[i].version == version)) {
+static bool is_listed (const tested_game_t *games, const char game_code[4], uint8_t version) {
+    for (; games->game_code[0]; games++) {
+        if ((memcmp(games->game_code, game_code, 4) == 0) && (games->version == version)) {
             return true;
         }
     }
     return false;
+}
+
+bool suspend_is_tested_game (const char game_code[4], uint8_t version) {
+    return is_listed(tested_games, game_code, version);
+}
+
+bool suspend_is_suspendable_game (const char game_code[4], uint8_t version) {
+#ifdef SUSPEND_ANY_GAME
+    return true;
+#endif
+    return is_listed(suspendable_games, game_code, version);
 }

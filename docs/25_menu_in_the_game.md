@@ -4,7 +4,7 @@
 Hold `R`, `Z` and `Start` for half a second in a running game. A small panel opens over the picture:
 
 - **Continue** goes on with the game. `B` does the same.
-- **Suspend** keeps your place, so that you can switch the console off. See below.
+- **Suspend** keeps your place, so that you can switch the console off. Only some games have it, see below.
 - **Exit to menu** starts the menu, as the reset button would. Progress since your last save in the game is lost.
 
 While the game saves, the panel doesn't open, because leaving then would keep half a save. It takes about a second until the
@@ -21,7 +21,10 @@ that you can switch it off. If the game just goes on, try again in a moment. It 
 The next time, the page of the game has `Continue`. Once you went on from there, the game starts from the beginning again, and the
 place is in the options as `Continue from`.
 
+- Only games that went on after a power off on a console have it. None has passed all tests yet.
 - Your place is not a save. Save in the game too.
+- The game runs on for half a second first. If it writes to a Controller Pak, the menu waits for the end, or says that it isn't
+  possible right now.
 - If the game saved after you suspended it, the menu asks before you go back, because the game may replace the newer save.
 - Games larger than 43 MB don't have it, the memory of the SummerCart64 is too small for both.
 - The same for a Controller Pak: the menu can't know what is newer on it, so it asks each time when the game can use one. The save

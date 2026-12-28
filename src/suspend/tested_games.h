@@ -19,6 +19,14 @@
 bool suspend_is_tested_game(const char game_code[4], uint8_t version);
 
 /**
+ * @brief Check if a game can be suspended. Only those that went on after a power off on a console, see .claude/skills/in-game-panel.
+ *
+ * @param game_code The four letters in the header of the ROM, not terminated.
+ * @param version The version in the header.
+ */
+bool suspend_is_suspendable_game(const char game_code[4], uint8_t version);
+
+/**
  * @brief Check if a game writes over the code that the panel needs in its memory.
  *
  * @param game_code The four letters in the header of the ROM, not terminated.

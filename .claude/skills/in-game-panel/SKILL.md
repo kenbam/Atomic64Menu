@@ -22,6 +22,8 @@ Holding R, Z and Start for half a second opens a panel over the game: Continue, 
 - `state.c` suspends a game and brings it back. It is a second program at the same address as the panel, with more code in 8 KB below
   it. The guard starts it at a clean moment: nothing but the VI interrupt is pending and the RSP, RDP and SI are idle. It only writes to
   cartridge memory. `src/suspend/state_file.c` in the menu writes that to the card, and checks all of it before a game goes on.
+  Before that no write to a Controller Pak may have come for `PAK_QUIET_FRAMES`, or half a save would stay on it. The guard sees them because
+  the armed exception handler also goes there after each controller transfer. Writes from 0x8000 on are a Rumble Pak and don't count.
   How fast the sound plays can't be read from the console. `sound_speed.c` plays a little silence and measures how long that takes. `rcp_load` sets it again. With the wrong
   speed a game plays at another pitch, or has a gap in each picture like Tetrisphere.
   A state has the folder of the player who played. The menu only uses that one, never who is chosen now. What the panel can't say in
@@ -83,17 +85,26 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
 - The PC fills the memory of the SC64 with other bytes while the N64 is off, because it keeps its contents on USB power. So a state can only come from the card.
 - It has its own copy of the state, and compares checksums of the 8 MB and the registers after the game went on. `auto.h` says where everything is.
 - The code in the game is at `AUTO_RAM_ADDRESS`. A pattern behind it shows whether the game uses that memory. A new game in `plan.py` needs a run where it stays.
+- If the game reads or writes a Controller Pak in any port, the code presses nothing any more and writes a note, because there may be a pak with
+  saves. So take the paks out for a game that uses them. Answering "no pak" instead isn't safe: libultra writes to a pak without asking first.
 - A step can wait for a value in the memory of the game. Prefer that to a fixed time.
 - The sound of every game is checked after each time it goes on. In the emulator there may be at most one gap per second, or 5 in all. On both, 3 seconds after the
   panel closes a game may have at most 0.75 buffers more sound ahead than before the panel opened the first time, and at least a quarter of it.
   The limits and the reasons are at the top of `panel_auto.py`.
 - After any change here, run the tests that have to fail: `--between byte`, `fixed`, `register`, `cut` and `older`, and builds with `AUTO_FAULT=1` and `2`.
+  A build with `AUTO_FAULT=3` and `--pak-writes` has to pass: it looks as if the game wrote to a pak for a second after Suspend was chosen.
 
 It can't hear the sound, see the TV, or press the reset button. It says so at the end.
 
-## The tested list
+## The two lists
 
-`src/suspend/tested_games.c` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of
+`suspendable_games` in `src/suspend/tested_games.c` has the games that offer Suspend. A game gets in after parts 1 and 3 of
+`tests/console/panel_auto` passed in the emulator with 1, 2 and 4 controllers, with and without paks, and then on a console.
+Never start a game in an automatic test on a console if it sends any pak command in the emulator with paks in all four ports. Ogre Battle 64
+rewrites the file table of a pak 5 seconds after it starts, and somebody's saves may be on it. The test code only stops after the first command. A menu built with `SUSPEND_ANY_GAME=1` offers it in all games, also for
+`suspend_test.py`. Add the game to `docs/25_menu_in_the_game.md` too.
+
+`tested_games` turns the panel on for a game without asking. Only add a game that ran on a console: 10 minutes of
 play, 20 times open and continue, a save, an exit, and the save still there. `src/suspend/candidates.txt` has games that
 passed in the emulator.
 No game with a picture 640 pixels wide goes into the list before somebody has seen the panel in it.

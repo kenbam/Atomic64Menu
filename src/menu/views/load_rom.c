@@ -879,7 +879,9 @@ static void set_in_game_panel (menu_t *menu, void *arg) {
     }
     notice = get_in_game_panel_obstacle(menu);
     if (!notice && !suspend_is_tested_game(menu->load.rom_info.game_code, menu->load.rom_info.version)) {
-        notice = "This game wasn't tested with it.\n\nIf it stops or looks wrong, turn this off again.";
+        notice = suspend_is_suspendable_game(menu->load.rom_info.game_code, menu->load.rom_info.version)
+            ? "This game only had a short test with it.\n\nIf it stops or looks wrong, turn this off again."
+            : "This game wasn't tested with it, so it can't be suspended.\n\nIf it stops or looks wrong, turn this off again.";
     }
 }
 
@@ -2231,7 +2233,8 @@ static void load (menu_t *menu) {
         panel_auto_stage(goes_on);
 #endif
         need_suspended(menu);
-        suspend_stage(rom_size, get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), !goes_on && suspended.exists, &origin);
+        bool can_suspend = suspend_is_suspendable_game(menu->load.rom_info.game_code, menu->load.rom_info.version);
+        suspend_stage(rom_size, get_expected_save_size(rom_info_get_save_type(&menu->load.rom_info)), can_suspend, !goes_on && suspended.exists, &origin);
     }
 }
 

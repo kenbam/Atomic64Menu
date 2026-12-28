@@ -96,6 +96,9 @@ int main (void) {
     assert(get_obstacle(63 * mib + 1) != NULL);
     assert(get_obstacle(64 * mib) != NULL);
     assert(suspend_has_room(40 * mib) && !suspend_has_room(44 * mib));
+    assert(!suspend_is_suspendable_game("NQ8E", 0));
+    assert(is_listed((tested_game_t[]) { { "NSME", 0 }, { "", 0 } }, "NSME", 0));
+    assert(!is_listed((tested_game_t[]) { { "NSME", 0 }, { "", 0 } }, "NSME", 1));
     has_expansion_pak = false;
     assert(get_obstacle(8 * mib) != NULL);
     has_expansion_pak = true;
@@ -110,7 +113,7 @@ int main (void) {
     assert(!suspend_read_panel());
     panel_file_size++;
     assert(suspend_read_panel() && suspend_read_panel());
-    suspend_stage(8 * mib, 0, false, &origin);
+    suspend_stage(8 * mib, 0, true, false, &origin);
     assert(written_code == panel_file_size);
     return 0;
 }

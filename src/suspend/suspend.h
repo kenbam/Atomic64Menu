@@ -56,7 +56,7 @@ bool suspend_read_panel(void);
  * @param has_place There is a place that a new one would replace. The panel says so.
  * @param origin Becomes part of a new place, see suspended_game_get_origin().
  */
-void suspend_stage(size_t rom_size, size_t save_size, bool has_place, const state_origin_t *origin);
+void suspend_stage(size_t rom_size, size_t save_size, bool can_suspend, bool has_place, const state_origin_t *origin);
 
 /**
  * @brief Make the game that is about to start watch for the buttons.

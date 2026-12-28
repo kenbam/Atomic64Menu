@@ -104,7 +104,7 @@ bool suspend_read_panel (void) {
     return read;
 }
 
-void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const state_origin_t *origin) {
+void suspend_stage (size_t rom_size, size_t save_size, bool can_suspend, bool has_place, const state_origin_t *origin) {
     boot_tv_type_t tv_type = BOOT_TV_TYPE_NTSC;
     switch (get_tv_type()) {
         case TV_PAL: tv_type = BOOT_TV_TYPE_PAL; break;
@@ -113,7 +113,7 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const sta
     }
     const suspend_config_t config = {
         .tv_type = tv_type,
-        .can_suspend = suspend_has_room(rom_size),
+        .can_suspend = can_suspend && suspend_has_room(rom_size),
         .save_address = (save_size <= EEPROM_MAX_SIZE) ? EEPROM_CART_ADDRESS : SAVE_CART_ADDRESS,
         .save_size = save_size,
         .has_place = has_place,
