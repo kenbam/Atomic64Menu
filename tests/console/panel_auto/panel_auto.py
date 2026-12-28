@@ -85,10 +85,13 @@ class Test:
             time.sleep(0.5)
         return None
 
-    def check_game(self, notes, was_back):
+    def check_game(self, notes):
         """What every stay in a game has to show."""
         name = f'session {self.session}: '
         in_game = [note for note in notes if note.what >= 10]
+        if not in_game:
+            self.check(name + 'the code in the game runs', 'it wrote nothing')
+            return
         self.check(name + 'nobody touched a controller',
                    [f'buttons {note.real_buttons | (note.b if note.what == plan.CLOSED else 0):X}' for note in in_game
                     if note.real_buttons or (note.what == plan.CLOSED and note.b)][:1])
@@ -176,12 +179,12 @@ class Test:
             self.check(name + 'it goes on', f'nothing new for {options.limit} s after: {notes[-1] if notes else "nothing at all"}')
 
         started = evidence.find(plan.MENU_STARTED)
-        self.check(name + 'the menu knows of no failure', [f'failure {note.b}' for note in started if note.b and not note.a])
+        self.check(name + 'the menu knows of no failure', [f'failure {note.b}' for note in started if note.b and not note.a] if started else 'it never started')
         if goes_on:
             self.check_went_on(evidence, name)
         self.check(name + 'the panel opens and shows a picture of the game', [f'{len(self.black)} pictures are empty: {", ".join(self.black)}'] if self.black
                    else [] if evidence.find(plan.OPENED) else 'it never opened')
-        self.check_game(notes, goes_on)
+        self.check_game(notes)
 
         if self.session < part.sessions:
             return self.check_suspended(evidence, name, last)
