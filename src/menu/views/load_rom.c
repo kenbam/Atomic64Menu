@@ -942,7 +942,7 @@ static void describe_place (char *out, size_t size) {
     } else if (!suspended.used && suspended.damaged) {
         snprintf(out, size, "Your place is damaged");
     } else if (!suspended.used && suspended.other_version) {
-        snprintf(out, size, "Suspended with another menu version");
+        snprintf(out, size, "Can't continue: other menu version");
     } else if (!suspended.used && suspended.other_file) {
         snprintf(out, size, "Suspended with another ROM file");
     }

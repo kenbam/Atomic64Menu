@@ -44,7 +44,7 @@ static void draw (surface_t *d) {
                     "You can switch the N64 off.\n\nA: Go to the menu");
                 break;
             }
-            ui_components_messagebox_draw("The game is suspended.\n\nYou can switch the N64 off.\n\nTo go on, open the game and choose Continue.\n\nA: Go to the menu");
+            ui_components_messagebox_draw("The game is suspended.\n\nYou can switch the N64 off.\n\nTo go on, open the game and choose Continue. Do that before you update the menu.\n\nA: Go to the menu");
             break;
         case FAILED:
             if (err == STATE_FILE_ERR_DAMAGED) {
