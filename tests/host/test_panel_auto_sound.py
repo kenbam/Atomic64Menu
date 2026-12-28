@@ -62,3 +62,16 @@ assert not shows()
 assert not shows(0, 0, 0, black=[2])            # The panel took another place than the TV
 assert not shows(0, 1, black=[2])               # Nobody knows whether it would have come back
 assert not shows(1, 1, 1, 1, 1, 1, 0, black=range(1, 7))
+
+
+def last_line(*pictures):
+    test = panel_auto.Test(None, None)
+    test.black = {number: str(number) for number, empty in enumerate(pictures, 1) if empty}
+    with contextlib.redirect_stdout(io.StringIO()) as text:
+        test.check_pictures('', [evidence.Note(struct.pack('>20I', number, plan.OPENED, 0, 0, empty, *[0] * 15)) for number, empty in enumerate(pictures, 1)])
+        test.finish('')
+    return text.getvalue().splitlines()[-1]
+
+
+assert 'empty picture 2 times' in last_line(0, 1, 1, 0)
+assert 'empty' not in last_line(0, 0)

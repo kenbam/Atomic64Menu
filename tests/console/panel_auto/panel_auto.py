@@ -60,6 +60,7 @@ class Test:
     def __init__(self, options, console):
         self.options, self.console = options, console
         self.first_sound = None
+        self.empty_looks = 0
         self.points = []
         self.state = None
 
@@ -101,6 +102,7 @@ class Test:
         """An empty picture is only right if the N64 found it too in the memory that the TV gets, and a later look has a picture."""
         faults, waiting = [], []
         shown = [note for note in notes if note.what in (plan.OPENED, plan.WENT_ON)]
+        self.empty_looks += sum(note.what == plan.OPENED and bool(note.b) for note in shown)
         for note in shown:
             black = self.black.get(note.number)
             if not black:
@@ -221,6 +223,8 @@ class Test:
     def finish(self, not_shown):
         passed = bool(self.points) and all(ok for _, ok in self.points)
         print(f'{"PASS" if passed else "FAIL"}: {sum(ok for _, ok in self.points)} of {len(self.points)} points. This does not show {not_shown}.')
+        if self.empty_looks:
+            print(f'NOTE: the panel opened on an empty picture {self.empty_looks} times, and the test looked again. If a game needs this in more than a few runs, look at it.')
         return passed
 
     def run_session(self, part, game):

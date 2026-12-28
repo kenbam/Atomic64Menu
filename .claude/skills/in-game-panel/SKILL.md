@@ -93,6 +93,8 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
   game sends any command to a pak. Such a game has `asks_for_paks = True` in `plan.py` and never runs on a console.
   Answering "no pak" instead isn't safe: libultra writes to a pak without asking first.
 - `--paks` has what is in each controller, and so how many there are: `none`, `rumble` or `pak`. Run each game with 1, 2 and 4, each without paks and with one in each.
+- A picture can be empty because a game shows nothing between two scenes. The test then opens the panel again after a second, up to 5 times, and the last line
+  of the result says how often. If a game needs this in more than a few runs, look at it by hand: the panel may have the wrong address.
 - A step can wait for a value in the memory of the game. Prefer that to a fixed time.
 - The sound of every game is checked after each time it goes on. In the emulator there may be at most one gap per second, or 5 in all. On both, 3 seconds after the
   panel closes a game may have at most 0.75 buffers more sound ahead than before the panel opened the first time, and at least a quarter of it.
