@@ -57,6 +57,7 @@ pub struct Rig {
     wav_bytes: u32,
     prof: std::io::BufWriter<std::fs::File>,
     last_origin: u32,
+    first_field: bool,
     read_us: u64,
     write_us: u64,
     read_sector_ns: u64,
@@ -225,6 +226,7 @@ impl Rig {
             prof: std::io::BufWriter::new(std::fs::File::create(out.join("profile.bin")).unwrap()),
             out,
             last_origin: 0,
+            first_field: false,
             read_us: env_u64("RIG_SD_READ_US", 700),
             write_us: env_u64("RIG_SD_WRITE_US", 3000),
             read_sector_ns: env_u64("RIG_SD_READ_SECTOR_NS", 25000),
@@ -300,7 +302,7 @@ fn peek(device: &device::Device, address: u32) -> u8 {
     *device.rdram.mem.get(phys as usize ^ device.byte_swap).unwrap_or(&0)
 }
 
-fn screenshot(device: &device::Device, path: std::path::PathBuf) {
+fn screenshot(device: &device::Device, path: std::path::PathBuf, first_field: bool) {
     let regs = &device.vi.regs;
     let bytes = if regs[0] & 3 == 3 { 4 } else { 2 };
     let stride = (regs[2] & 0xFFF) as usize;
@@ -311,7 +313,10 @@ fn screenshot(device: &device::Device, path: std::path::PathBuf) {
     };
     let w = source(regs[9], regs[12], 1).min(stride.max(1));
     let h = source(regs[10], regs[13], 2);
-    let origin = (regs[1] & 0xFFFFFF) as usize;
+    let mut origin = (regs[1] & 0xFFFFFF) as usize;
+    if first_field && regs[0] & 0x40 != 0 {
+        origin = origin.saturating_sub(stride * bytes); // libdragon moves this field of an interlaced picture down by a line
+    }
     crate::ui::video::check_rdram_read(origin as u32, (stride * h * bytes) as u32);
     let mut img = format!("P6 {w} {h} 255\n").into_bytes();
     let at = |a: usize| *device.rdram.mem.get(a ^ device.byte_swap).unwrap_or(&0);
@@ -397,7 +402,7 @@ pub fn vi_field(device: &mut device::Device) {
     SLOT.lock().unwrap().field += 1;
     if !rig.record.is_empty() {
         if rig.recorded % rig.record_every == 0 {
-            screenshot(device, rig.out.join(format!("{}-{:04}.ppm", rig.record, rig.recorded / rig.record_every)));
+            screenshot(device, rig.out.join(format!("{}-{:04}.ppm", rig.record, rig.recorded / rig.record_every)), rig.first_field);
         }
         rig.recorded += 1;
     }
@@ -431,7 +436,7 @@ pub fn vi_field(device: &mut device::Device) {
                 rig.left = n;
                 return;
             }
-            Step::Shot(name) => screenshot(device, rig.out.join(format!("{name}.ppm"))),
+            Step::Shot(name) => screenshot(device, rig.out.join(format!("{name}.ppm")), rig.first_field),
             Step::Record(name, every) => (rig.record, rig.record_every, rig.recorded) = (name, every, 0),
             Step::Mark(name) => rig.finish_segment(now, name),
             Step::Pak(port, what) => insert_pak(port, &what, &rig.out),
@@ -515,7 +520,7 @@ pub fn input() -> u32 {
     RIG.lock().unwrap().as_ref().map_or(0, |r| r.buttons)
 }
 
-pub fn origin_write(now: u64, origin: u32) {
+pub fn origin_write(now: u64, origin: u32, field: u64) {
     let now = time(now);
     if let Some(rig) = RIG.lock().unwrap().as_mut() {
         // Interlaced fields shift the origin by a line; only count real buffer flips.
@@ -529,6 +534,7 @@ pub fn origin_write(now: u64, origin: u32) {
             rig.seg.flips.push(now);
         }
         rig.last_origin = origin;
+        rig.first_field = field == 0;
     }
 }
 
@@ -613,6 +619,22 @@ pub fn sample(now: u64, pc: u32, ra: u32) {
         for v in [t, pc, ra] {
             rig.prof.write_all(&v.to_le_bytes()).unwrap();
         }
+        let from = env_u64("RIG_CACHE_LINES", 0) as u32;
+        let on = from > 0 && t >= from && t < from + 100;
+        if LINES_ON.swap(on, std::sync::atomic::Ordering::Relaxed) && !on {
+            std::fs::write(rig.out.join("cache_lines.bin"), std::mem::take(&mut *LINES.lock().unwrap())).unwrap();
+        }
+    }
+}
+
+pub static LINES_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LINES: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+/// Every line of 32 bytes that the program runs through, in order. See cache_lines.py.
+pub fn cache_line(line: u32) {
+    let mut lines = LINES.lock().unwrap();
+    if !lines.ends_with(&line.to_le_bytes()) {
+        lines.extend(line.to_le_bytes());
     }
 }
 

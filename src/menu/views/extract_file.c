@@ -2,6 +2,7 @@
 #include <miniz_zip.h>
 #include <sys/utime.h>
 #include "../disk_library.h"
+#include "../browser_grid.h"
 #include "../game_check.h"
 #include "../library_check.h"
 #include "../sound.h"
@@ -64,6 +65,7 @@ static void extract(menu_t *menu) {
                 disk_library_forget();
                 library_check_set_there(path_get(path));
                 game_check_forget();
+                browser_grid_forget_missing();
                 path_free(menu->browser.select_file);
                 menu->browser.select_file = path_clone(path);
                 menu->next_mode = MENU_MODE_BROWSER;

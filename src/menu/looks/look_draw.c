@@ -20,6 +20,7 @@
 #include "../players.h"
 #include "../scene3d.h"
 #include "../views/views.h"
+#include "cover_wait.h"
 #include "look_draw.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -140,6 +141,25 @@ bool look_covers_are_loading (void) {
     return wanted >= 0 && !cover_pack_is_unreadable();
 }
 
+bool look_cover_is_coming (int game) {
+    return game >= 0 && cover_wait(game, get_color(game) != NO_COVER && !cover_pack_is_unreadable());
+}
+
+bool look_cover_free_oldest (void) {
+    cover_t *oldest = NULL;
+    for (int i = 0; i < COVERS; i++) {
+        if (covers[i].image && covers[i].used + 2 < frame && (!oldest || covers[i].used < oldest->used)) {
+            oldest = &covers[i];
+        }
+    }
+    if (!oldest) {
+        return false;
+    }
+    browser_grid_cover_free(oldest->image);
+    oldest->image = NULL;
+    return true;
+}
+
 static void load_cover (int game) {
     cover_t *slot = &covers[0];
     for (int i = 0; i < COVERS && slot->image; i++) {
@@ -157,16 +177,7 @@ static void load_cover (int game) {
     heap_stats_t heap;
     sys_get_heap_stats(&heap);
     if (heap.total - heap.used + look_rows_memory() < COVERS_KEEP_FREE) {
-        // Another one has to go first. Its memory is free after this frame.
-        cover_t *oldest = NULL;
-        for (int i = 0; i < COVERS; i++) {
-            if (covers[i].image && covers[i].used + 2 < frame && (!oldest || covers[i].used < oldest->used)) {
-                oldest = &covers[i];
-            }
-        }
-        if (oldest) {
-            browser_grid_cover_free(oldest->image);
-            oldest->image = NULL;
+        if (look_cover_free_oldest()) {
             return;
         }
         if (!memory_is_free(COVER_BYTES + OTHER_BYTES)) {
@@ -262,13 +273,16 @@ void look_poll (menu_t *menu) {
         color_count = library_index_count();
         colors = calloc(color_count + 1, sizeof(*colors));
     }
+    bool has_new = false;
     for (int i = 0; i < COVERS; i++) {
         if (covers[i].image && !covers[i].ready) {
+            has_new = true;
             cover_pack_wait(covers[i].image);
             covers[i].ready = true;
             look_learn_color(covers[i].game, covers[i].image);
         }
     }
+    cover_wait_step(wanted >= 0 && !has_new && !is_waiting, look_dt);
     if (wanted >= 0 && !is_waiting) {
         load_cover(wanted);
     }
@@ -415,9 +429,40 @@ void look_gradient (area_t area, color_t top, color_t bottom) {
 typedef struct {
     surface_t image;
     area_t area;
+    area_t covered;         // Part of the picture, empty if nothing is
     color_t dark, light;
     bool repeat, is_light;
 } tint_t;
+
+/** Like rdpq_tex_blit(), pixel by pixel. Strips behind the covered part are only drawn next to it. */
+static void blit_around (const tint_t *it, const area_t *clip) {
+    const surface_t *image = &it->image;
+    const area_t *a = &it->area, *c = &it->covered;
+    const float scale_x = (float)(a->x1 - a->x0) / image->width, scale_y = (float)(a->y1 - a->y0) / image->height;
+    int rows = 4096 / (((TEX_FORMAT_PIX2BYTES(surface_get_format(image), image->width)) + 7) & ~7);
+    for (int t0 = 0, t1; t0 < image->height; t0 = t1) {
+        // The filter needs a row above and below
+        int from = MAX(t0 - 1, 0), to = MIN(from + rows, image->height);
+        t1 = to == image->height ? to : to - 1;
+        float y0 = a->y0 + (t0 * scale_y), y1 = a->y0 + (t1 * scale_y), x1 = a->x0 + (image->width * scale_x);
+        const area_t parts[2] = { { a->x0, clip->y0, c->x0, clip->y1 }, { c->x1, clip->y0, a->x1, clip->y1 } };
+        bool is_behind = y0 >= c->y0 && y1 <= c->y1;
+        rdpq_tex_upload_sub(TILE0, image, NULL, 0, from, image->width, to);
+        for (int i = 0; i < (is_behind ? 2 : 1); i++) {
+            area_t part = *clip;
+            if (is_behind && !area_intersect(&part, &parts[i])) {
+                continue;
+            }
+            rdpq_set_scissor(part.x0, part.y0, part.x1, part.y1);
+            const float corners[4][5] = {
+                { a->x0, y0, 0, t0, 1.0f }, { x1, y0, image->width, t0, 1.0f }, { x1, y1, image->width, t1, 1.0f }, { a->x0, y1, 0, t1, 1.0f },
+            };
+            rdpq_triangle(&TRIFMT_TEX, corners[0], corners[1], corners[2]);
+            rdpq_triangle(&TRIFMT_TEX, corners[0], corners[2], corners[3]);
+        }
+        rdpq_set_scissor(clip->x0, clip->y0, clip->x1, clip->y1);
+    }
+}
 
 static void draw_tint (const void *data, const area_t *clip) {
     const tint_t *it = data;
@@ -442,6 +487,8 @@ static void draw_tint (const void *data, const area_t *clip) {
         // The picture has to fit in the texture memory, with a power of two as its size.
         rdpq_tex_upload(TILE0, &it->image, &(rdpq_texparms_t) { .s.repeats = REPEAT_INFINITE, .t.repeats = REPEAT_INFINITE });
         rdpq_texture_rectangle(TILE0, a->x0, a->y0, a->x1, a->y1, 0, 0);
+    } else if (it->covered.x1 > it->covered.x0) {
+        blit_around(it, clip);
     } else {
         rdpq_tex_blit(&it->image, a->x0, a->y0, &(rdpq_blitparms_t) {
             .scale_x = (float)(a->x1 - a->x0) / it->image.width, .scale_y = (float)(a->y1 - a->y0) / it->image.height, .filtering = true,
@@ -449,12 +496,13 @@ static void draw_tint (const void *data, const area_t *clip) {
     }
 }
 
-static void add_tint (const surface_t *image, area_t area, bool repeat, bool is_light, color_t dark, color_t light) {
+static void add_tint (const surface_t *image, area_t area, area_t covered, bool repeat, bool is_light, color_t dark, color_t light) {
     if (image) {
         tint_t it;
         memset(&it, 0, sizeof(it));
         it.image = *image;
         it.area = area;
+        it.covered = covered;
         it.dark = dark;
         it.light = light;
         it.repeat = repeat;
@@ -466,11 +514,15 @@ static void add_tint (const surface_t *image, area_t area, bool repeat, bool is_
 }
 
 void look_tint (const surface_t *image, area_t area, bool repeat, color_t dark, color_t light) {
-    add_tint(image, area, repeat, false, dark, light);
+    add_tint(image, area, (area_t) { 0 }, repeat, false, dark, light);
+}
+
+void look_tint_around (const surface_t *image, area_t area, area_t covered, color_t dark, color_t light) {
+    add_tint(image, area, covered, false, false, dark, light);
 }
 
 void look_light (const surface_t *image, area_t area, color_t color) {
-    add_tint(image, area, false, true, color, color);
+    add_tint(image, area, (area_t) { 0 }, false, true, color, color);
 }
 
 typedef struct {

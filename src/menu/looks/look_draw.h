@@ -34,6 +34,9 @@ surface_t *look_cover (int game);
 /** @brief Free all covers. The RSP has to be done with them. */
 void look_covers_free (void);
 
+/** @brief Free the oldest cover that is not on the screen. The memory is back a frame later. Returns false if there is none. */
+bool look_cover_free_oldest (void);
+
 /** @brief Free the covers that weren't drawn lately. */
 void look_covers_trim (void);
 
@@ -70,6 +73,9 @@ int look_text_block (const type_t *type, int color, float x, float y, int width,
 /** @brief The same for a sentence that says nothing when its end is missing: without room for all of it, nothing is drawn. */
 int look_text_whole (const type_t *type, int color, float x, float y, int width, int height, const char *text);
 
+/** @brief A name in the middle of a label. Long words are broken. Without room for all of them, the first words are drawn. */
+void look_text_label (const type_t *type, int color, area_t area, int line_height, const char *text);
+
 /** @brief Width of one line, and whether it would be cut. */
 int look_text_width (const type_t *type, const char *text);
 
@@ -99,8 +105,33 @@ void look_gradient (area_t area, color_t top, color_t bottom);
 /** @brief An intensity picture (I4, IA4, I8, IA8) in two colors, repeated or stretched over the area. */
 void look_tint (const surface_t *image, area_t area, bool repeat, color_t dark, color_t light);
 
+/** @brief The same, but it can leave out what is covered by something that is drawn next. Blending what nobody sees takes the RDP a long time. */
+void look_tint_around (const surface_t *image, area_t area, area_t covered, color_t dark, color_t light);
+
 /** @brief A soft light: the picture says how much of the color. */
 void look_light (const surface_t *image, area_t area, color_t color);
+
+/** @brief A part of a cartridge, in hundredths of its size. `repeat` parts are `step` apart, from the top down. */
+typedef struct {
+    enum { PLATE_BODY, PLATE_RIB, PLATE_ARROW, PLATE_LABEL } kind;
+    uint8_t x0, y0, x1, y1, repeat, step;
+} look_plate_t;
+
+/** @brief The body comes first and the label last. */
+typedef struct {
+    const look_plate_t *plates;
+    int count;
+    float height;           /**< For a width of 1 */
+    color_t body, strip;    /**< The strip is along the top of the label. */
+} look_shape_t;
+
+const look_shape_t *look_cartridge_shape (cartridge_t cartridge);
+
+/** @brief In a tile of the grid. The selected one is larger, but its label would jump if the cartridge grew too. */
+float look_cartridge_grid_width (cartridge_t cartridge);
+
+/** @brief All that look_draw_cartridge() draws for it. */
+area_t look_cartridge_area (const look_art_t *art);
 
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);
@@ -132,6 +163,8 @@ bool look_is_favorite (int game);
 int look_slip_height (void);
 /** @brief Put the note away, somebody goes on */
 void look_take_slip (void);
+/** @brief Whether look_cover() will have a cover soon. Without one, or when that takes long, the name can be drawn. */
+bool look_cover_is_coming (int game);
 /** @brief How often a game was started */
 int look_play_count (void);
 

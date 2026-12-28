@@ -17,6 +17,8 @@
 #include "utils/fs.h"
 #include "utils/hash.h"
 #include "utils/safe_file.h"
+#include "utils/date_text.h"
+#include "utils/text_scan.h"
 
 #define CHUNK_SIZE          (16 * 1024)
 #define COPY_PATH_LENGTH    (240)
@@ -92,16 +94,6 @@ static bool is_save_size (int64_t size) {
     return size == 512 || size == 2 * 1024 || size == 32 * 1024 || size == 96 * 1024 || size == 128 * 1024;
 }
 
-/** Letters as FAT counts them, in UTF-16. */
-static int get_units (const char *text, size_t length) {
-    int units = 0;
-    for (size_t i = 0; i < length; i++) {
-        uint8_t byte = text[i];
-        units += ((byte & 0xC0) != 0x80) + (byte >= 0xF0);
-    }
-    return units;
-}
-
 /** The folder has the name of the save file, so a game keeps it when it moves to another folder. */
 static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
     const char *name = file_basename((char *)save->path);
@@ -115,6 +107,12 @@ static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
         hash = fnv1a64_buf_update(hash, &letter, 1);
     }
 
+    // The save of Atomic64 Game Boy, "Game.gb.atomic". Without the "/" it could share the copies of a "Game.gb.sav".
+    if (extension && strcasecmp(extension, ".atomic") == 0) {
+        hash = fnv1a64_buf_update(hash, "/", 1);
+        while (length > 1 && name[--length] != '.') {}
+    }
+
     // The name is for people. Without the region, and without the middle if it is long.
     const char *region = memchr(name, '(', length);
     if (region && region > name && name[length - 1] == ')') {
@@ -125,16 +123,16 @@ static void get_folder (const game_save_t *save, char out[COPY_PATH_LENGTH]) {
     }
     size_t head = length;
     size_t tail = length;
-    if (get_units(name, length) > FOLDER_UNITS) {
-        while (get_units(name, head) > FOLDER_HEAD || (name[head] & 0xC0) == 0x80) {
+    if (file_name_get_units(name, length) > FOLDER_UNITS) {
+        while (file_name_get_units(name, head) > FOLDER_HEAD || (name[head] & 0xC0) == 0x80) {
             head--;
         }
         tail = 0;
-        while (get_units(name + tail, length - tail) > FOLDER_TAIL || (name[tail] & 0xC0) == 0x80) {
+        while (file_name_get_units(name + tail, length - tail) > FOLDER_TAIL || (name[tail] & 0xC0) == 0x80) {
             tail++;
         }
     }
-    int units = get_units(name, head) + (tail < length ? 2 + get_units(name + tail, length - tail) : 0);
+    int units = file_name_get_units(name, head) + (tail < length ? 2 + file_name_get_units(name + tail, length - tail) : 0);
     int digits = 8;
     while (units + 1 + digits < NAME_UNITS_MIN) {
         digits++;
@@ -438,7 +436,7 @@ static bool read_copy_contents (const folder_t *folder, const save_copy_t *copy,
 static void set_name (save_copy_t *copy, const struct tm *date) {
     char text[24] = "no date";
     if (date) {
-        strftime(text, sizeof(text), copy->number > 999 ? "%Y%m%d %H%M" : "%Y-%m-%d %H%M", date);
+        date_text(text, sizeof(text), copy->number > 999 ? "%Y%m%d %H%M" : "%Y-%m-%d %H%M", date);
     }
     char checksum[CHECKSUM_LENGTH + 1];
     get_base36(copy->checksum, CHECKSUM_LENGTH, checksum);
@@ -947,7 +945,7 @@ save_history_err_t save_history_restore (const game_save_t *save, const save_cop
 bool save_history_get_date (const save_copy_t *copy, struct tm *date) {
     memset(date, 0, sizeof(*date));
     const char *format = strspn(copy->name, "0123456789") == 3 ? "%*u %4d-%2d-%2d %2d%2d " : "%*u %4d%2d%2d %2d%2d ";
-    if (sscanf(copy->name, format, &date->tm_year, &date->tm_mon, &date->tm_mday, &date->tm_hour, &date->tm_min) != 5
+    if (text_scan(copy->name, format, &date->tm_year, &date->tm_mon, &date->tm_mday, &date->tm_hour, &date->tm_min) != 5
         || date->tm_mon < 1 || date->tm_mon > 12) {
         return false;
     }

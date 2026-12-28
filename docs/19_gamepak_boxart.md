@@ -87,3 +87,10 @@ To make the file from your own scans, put them in folders named as above (`N/G/E
 - It needs ImageMagick, and makes the whole file each time.
 - Pictures are never enlarged, so how close you can go depends on the scan. 680 pixels are enough to read the text on most boxes, and 1024 are better.
 - A back below 576 pixels, or below 304 for a high box, is left out, and then the front too.
+
+`menu/labels-large.pack` has the labels of cartridges in the same way. `R` in the 3D view shows them while you hold the cartridge:
+
+`python tools/covers/make_large_box_pack.py --labels scans -o D:/menu/labels-large.pack`
+
+- The scans are the whole front of a cartridge as `N/G/E/E/gamepak_front.png`, 1700 x 1154 pixels or another size with that shape, without space around it. The tool cuts out the label.
+- The game also needs its small `gamepak_front.png` in `menu/metadata`, 158 pixels wide. Without it the cartridge has the picture of the box on its label, and `R` only shows it as large as the screen.

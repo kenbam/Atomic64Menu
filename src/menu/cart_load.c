@@ -5,6 +5,7 @@
  */
 
 #include <string.h>
+#include <sys/stat.h>
 #include <libdragon.h>
 #include "cart_load.h"
 #include "disk_match.h"
@@ -13,6 +14,7 @@
 #include "player_start.h"
 #include "players.h"
 #include "rom_mod.h"
+#include "snes_header.h"
 #include "sound.h"
 #include "flashcart/sector_cache.h"
 #include "utils/fs.h"
@@ -108,6 +110,9 @@ char *cart_load_convert_error_message (cart_load_err_t err) {
         case CART_LOAD_ERR_SAVE_UNFINISHED: return "Putting an older save back was interrupted. The save in use now may be incomplete.\n\n"
             "Open Older saves and put one back, or try to start the game again.\n\n"
             "If this comes back, let a PC check the SD card for errors.";
+        case CART_LOAD_ERR_SAVE_TOO_LARGE: return "The save of this game is too large, so it isn't from Atomic64 Game Boy.\n\n"
+            "It ends in .atomic. Rename it on a PC, and the game starts with a new save.";
+        case CART_LOAD_ERR_NAME_TOO_LONG: return "The name of this game is too long for its save.\n\nGive the file a shorter name on a PC.";
         case CART_LOAD_ERR_BOOT_MODE_FAIL: return "The flashcart can't start this.\n\nTurn the N64 off and on again.";
         case CART_LOAD_ERR_64DD_PRESENT: return "A real 64DD is connected.\n\nTurn the N64 off and remove it to use disks from the SD card.";
         case CART_LOAD_ERR_64DD_IPL_NOT_FOUND: return "The 64DD system file is missing.\n\nIt belongs in /menu/64ddipl.";
@@ -429,44 +434,54 @@ static flashcart_save_type_t get_emulator_save_type (cart_load_emu_type_t emu_ty
     }
 }
 
-/** These games have no header that is the same for all systems, so take the size and the start of the file. */
-static bool get_emulated_rom_id (const char *path, char *out, size_t size) {
+bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
+    memset(game, 0, sizeof(*game));
     uint8_t *start = malloc(EMULATED_ROM_ID_BYTES);
-    FILE *f = start ? fopen(path, "rb") : NULL;
-    bool ok = false;
+    FILE *f = start ? fopen(path_get(menu->load.emulated_path), "rb") : NULL;
+    bool is_open = f != NULL;
     if (f) {
         setbuf(f, NULL);
+        struct stat info;
         size_t length = fread(start, 1, EMULATED_ROM_ID_BYTES, f);
-        int64_t file_size = file_get_size((char *)path);
-        ok = !ferror(f) && length > 0 && file_size > 0;
-        fclose(f);
-        if (ok) {
-            snprintf(out, size, "%lld-%016llX", (long long)file_size, (unsigned long long)fnv1a64_buf(start, length));
+        if (!ferror(f) && length > 0 && fstat(fileno(f), &info) == 0) {
+            snprintf(game->id, sizeof(game->id), "%lld-%016llX", (long long)info.st_size, (unsigned long long)fnv1a64_buf(start, length));
         }
+        game->has_nes_battery = length >= 8 && memcmp(start, "NES\x1A", 4) == 0 && (start[6] & 2);
+        static const char *snes[] = { "sfc", "smc", NULL };
+        if (game->id[0] && file_has_extensions(path_get(menu->load.emulated_path), snes)) {
+            game->missing_chip = snes_header_get_missing_chip(f, info.st_size);
+        }
+        fclose(f);
     }
     free(start);
-    return ok;
+    return is_open;
 }
 
+/** The save of Atomic64 Game Boy has the whole name of the game, as in "Game.gb.atomic". Nothing else in the menu makes such a name. */
 path_t *cart_load_get_emulator_save_path (menu_t *menu, int player) {
-    return save_path_create(menu->load.emulated_path, "sav", menu->settings.use_saves_folder, players_get(player)->folder);
+    char extension[16] = "sav";
+    if (menu->load.emulator.is_atomic) {
+        const char *dot = strrchr(file_basename(path_get(menu->load.emulated_path)), '.');
+        snprintf(extension, sizeof(extension), "%s.atomic", dot ? dot + 1 : "");
+    }
+    return save_path_create(menu->load.emulated_path, extension, menu->settings.use_saves_folder, players_get(player)->folder);
 }
 
-bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save) {
+bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, const emulated_game_t *game, game_save_t *save) {
     flashcart_save_type_t type = get_emulator_save_type(emu_type);
-    if (type == FLASHCART_SAVE_TYPE_NONE) {
+    if (type == FLASHCART_SAVE_TYPE_NONE || !game->id[0] || menu->load.emulator.is_unreadable) {
         return false;
     }
     save->size = flashcart_get_save_size(type);
     path_t *path = cart_load_get_emulator_save_path(menu, players_current());
-    bool ok = get_emulated_rom_id(path_get(menu->load.emulated_path), save->game, sizeof(save->game))
-        && save_history_set_path(save, path_get(path));
+    snprintf(save->game, sizeof(save->game), "%s", game->id);
+    bool ok = save_history_set_path(save, path_get(path));
     path_free(path);
     return ok;
 }
 
 /** Name of the file in /menu/emulators. */
-const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
+static const char *get_emulator_file (cart_load_emu_type_t emu_type) {
     switch (emu_type) {
         case CART_LOAD_EMU_TYPE_NES: return "neon64bu.rom";
         case CART_LOAD_EMU_TYPE_SNES: return "sodium64.z64";
@@ -478,9 +493,35 @@ const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type) {
     return "";
 }
 
+void cart_load_choose_emulator (menu_t *menu, cart_load_emu_type_t emu_type) {
+    const char *file = get_emulator_file(emu_type);
+    menu->load.emulator = (emulator_choice_t) { .file = file };
+    if (emu_type == CART_LOAD_EMU_TYPE_GAMEBOY || emu_type == CART_LOAD_EMU_TYPE_GAMEBOY_COLOR) {
+        path_t *folder = path_init(menu->storage_prefix, EMU_LOCATION);
+        menu->load.emulator = emulator_choice_game_boy(path_get(folder), file, menu->settings.game_boy_emulator);
+        path_free(folder);
+    }
+}
+
+bool cart_load_can_choose_game_boy (menu_t *menu) {
+    path_t *folder = path_init(menu->storage_prefix, EMU_LOCATION);
+    bool can_choose = emulator_choice_is_possible(path_get(folder));
+    path_free(folder);
+    return can_choose;
+}
+
+/** The title of the emulator that is in the flashcart now. */
+static bool is_atomic_loaded (void) {
+    uint32_t title[5];
+    for (int i = 0; i < 5; i++) {
+        title[i] = io_read(0x10000020 + (i * 4));
+    }
+    return emulator_choice_is_atomic((const char *)title);
+}
+
 bool cart_load_neon64_has_autosave (menu_t *menu) {
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
-    path_push(path, (char *)cart_load_get_emulator_file(CART_LOAD_EMU_TYPE_NES));
+    path_push(path, (char *)get_emulator_file(CART_LOAD_EMU_TYPE_NES));
     char header[0x34];      // With the title at the end
     bool ok = false;
     FILE *f = fopen(path_get(path), "rb");
@@ -497,11 +538,11 @@ bool cart_load_neon64_has_autosave (menu_t *menu) {
 bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t emu_type, char *text, size_t size) {
     static const char *console_files[] = { "sl31253.bin", "sl31254.bin" };
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
-    path_push(path, (char *)cart_load_get_emulator_file(emu_type));
+    path_push(path, (char *)menu->load.emulator.file);
     bool missing = file_is_missing(path_get(path));
     path_free(path);
     if (missing) {
-        snprintf(text, size, "The emulator for this game is missing.\nCopy it to the SD card:\n%s/%s", EMU_LOCATION, cart_load_get_emulator_file(emu_type));
+        snprintf(text, size, "The emulator for this game is missing.\nCopy it to the SD card:\n%s/%s", EMU_LOCATION, menu->load.emulator.file);
         return true;
     }
     for (int i = 0; emu_type == CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF && i < 2 && !missing; i++) {
@@ -521,12 +562,26 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     if (player_get_problem()) {
         return CART_LOAD_ERR_PLAYER_UNKNOWN;
     }
+    if (menu->load.emulator.is_atomic) {
+        path_t *save_path = cart_load_get_emulator_save_path(menu, players_current());
+        bool is_too_long = save_path_is_too_long(save_path);
+        path_free(save_path);
+        if (is_too_long) {
+            return CART_LOAD_ERR_NAME_TOO_LONG;
+        }
+    }
+
     path_t *path = path_init(menu->storage_prefix, EMU_LOCATION);
     flashcart_save_type_t save_type = get_emulator_save_type(emu_type);
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
 
-    path_push(path, (char *)cart_load_get_emulator_file(emu_type));
+    path_push(path, (char *)menu->load.emulator.file);
+
+    if (menu->load.emulator.is_unreadable) {
+        path_free(path);
+        return CART_LOAD_ERR_EMU_LOAD_FAIL;
+    }
 
     if (!file_exists(path_get(path))) {
         path_free(path);
@@ -540,6 +595,12 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     }
 
     path_free(path);
+
+    // The save was chosen by the title that the file had before.
+    bool is_game_boy = emu_type == CART_LOAD_EMU_TYPE_GAMEBOY || emu_type == CART_LOAD_EMU_TYPE_GAMEBOY_COLOR;
+    if (is_game_boy && is_atomic_loaded() != menu->load.emulator.is_atomic) {
+        return CART_LOAD_ERR_EMU_LOAD_FAIL;
+    }
 
     path = path_clone(menu->load.emulated_path);
 
@@ -566,14 +627,20 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
         return CART_LOAD_ERR_CREATE_SAVES_SUBDIR_FAIL;
     }
 
+    if (menu->load.emulator.is_atomic && file_get_size(path_get(path)) > (int64_t)flashcart_get_save_size(save_type)) {
+        path_free(path);
+        return CART_LOAD_ERR_SAVE_TOO_LARGE;
+    }
+
     // Older versions of the menu and other menus made smaller saves for the same games.
     if ((save_type != FLASHCART_SAVE_TYPE_NONE) && !emulator_save_grow(path_get(path), flashcart_get_save_size(save_type))) {
         path_free(path);
         return CART_LOAD_ERR_SAVE_LOAD_FAIL;
     }
 
+    emulated_game_t game;
     game_save_t save;
-    if (cart_load_get_emulator_save(menu, emu_type, &save)) {
+    if (save_type != FLASHCART_SAVE_TYPE_NONE && cart_load_read_emulated_game(menu, &game) && cart_load_get_emulator_save(menu, emu_type, &game, &save)) {
         // The game starts without a copy too.
         if (save_history_keep(&save, menu->current_time) == SAVE_KEEP_UNFINISHED) {
             path_free(path);

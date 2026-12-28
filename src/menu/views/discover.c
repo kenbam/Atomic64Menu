@@ -18,12 +18,14 @@
 #include "../library_index.h"
 #include "../look.h"
 #include "../menu.h"
+#include "../remote.h"
 #include "../sound.h"
 #include "../start_menu.h"
 #include "../time_text.h"
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
+#include "utils/date_text.h"
 #include "views.h"
 
 #define ROWS_MAX        (5)
@@ -82,7 +84,9 @@ typedef struct {
 
 static page_t pages[PAGES_MAX];     // The first one is the tab, the others are "More like this"
 static int current_page = 0;
-static played_t *played = NULL;
+static played_list_t *played = NULL;
+static int library_revision = 0;    // Of `played`
+static int shuffled_count = 0;      // Games in the library when the random rows were filled
 static int tonight_players = 1;
 static bool players_changed = false;
 static int missing_count = 0;       // When the rows were filled
@@ -109,7 +113,16 @@ static int selected_game (void) {
     return row && row->shelf.count > 0 ? row->shelf.games[row->selected] : -1;
 }
 
-/** Add a row, or fill it again without moving the selection. An empty one is left out, except for tonight, which can change. */
+static bool is_empty (const page_t *page) {
+    for (int i = 0; i < page->count; i++) {
+        if (page->rows[i].shelf.count > 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Add a row, or fill it again. The selected game stays selected. An empty row is left out, except for tonight, which can change. */
 static void set_row (page_t *page, row_kind_t kind, shelf_t shelf) {
     int position = 0;
     while (position < page->count && page->rows[position].kind < kind) {
@@ -122,11 +135,19 @@ static void set_row (page_t *page, row_kind_t kind, shelf_t shelf) {
         memmove(row + 1, row, (page->count - position) * sizeof(*row));
         *row = (row_t) { .kind = kind };
         page->count++;
+        page->selected += position <= page->selected && page->count > 1;
     } else if (exists && !wanted) {
         page->count--;
         memmove(row, row + 1, (page->count - position) * sizeof(*row));
+        page->selected -= position < page->selected;
     }
     if (wanted) {
+        for (int i = 0; row->shelf.count > 0 && i < shelf.count; i++) {
+            if (shelf.games[i] == row->shelf.games[row->selected]) {
+                row->selected = i;
+                break;
+            }
+        }
         row->shelf = shelf;
         if (row->selected >= shelf.count) {
             row->selected = shelf.count > 0 ? shelf.count - 1 : 0;
@@ -182,20 +203,28 @@ static void set_players (menu_t *menu, int players) {
 
 static void build_home (menu_t *menu) {
     page_t *page = &pages[0];
-    bool first_time = page->count == 0;
+    // The rows of a new list start with the first few games that were found.
+    bool was_empty = is_empty(page);
+    bool first_time = was_empty || library_index_count() > 2 * shuffled_count;
     shelf_t recent = discover_continue(played);
     set_row(page, ROW_CONTINUE, recent);
     set_row(page, ROW_FORGOTTEN, discover_forgotten(played, menu->current_time, &recent));
     if (first_time) {
+        shuffled_count = library_index_count();
         shuffle_row(menu, ROW_TONIGHT);
+        shuffle_row(menu, ROW_NOT_PLAYED);
+    } else if (!home_shelf(ROW_NOT_PLAYED)) {
         shuffle_row(menu, ROW_NOT_PLAYED);
     }
     // The clock can be set, or the menu left on overnight.
     struct tm *today = localtime(&menu->current_time);
     int day = today ? (today->tm_year * 366) + today->tm_yday : -1;
-    if (first_time || day != month_day) {
+    if (first_time || day != month_day || !home_shelf(ROW_MONTH)) {
         month_day = day;
         shuffle_row(menu, ROW_MONTH);
+    }
+    if (was_empty) {
+        page->selected = 0;
     }
 }
 
@@ -205,8 +234,8 @@ static void build_similar (page_t *page) {
     set_row(page, ROW_DEVELOPER, discover_same_developer(page->game, &similar));
 }
 
-/** Fill the rows again without the games that turned out to be missing. The others stay where they are. */
-static void drop_missing_games (menu_t *menu) {
+/** Only when the tab opens. Until then a game that is gone stays, so that A never opens another one. */
+static void replace_missing_games (menu_t *menu) {
     if (missing_count == library_check_missing_count()) {
         return;
     }
@@ -221,11 +250,38 @@ static void drop_missing_games (menu_t *menu) {
             }
         }
     }
-    if (current_page == 0) {
-        build_home(menu);
+}
+
+/** Longer rows where there is room, or all rows if there was no game yet. What is on the screen stays. */
+static void add_new_games (menu_t *menu) {
+    if (library_revision == library_index_get_revision()) {
+        return;
     }
-    for (int i = 1; i <= current_page; i++) {
-        build_similar(&pages[i]);
+    played_list_t *with_new = discover_get_played(&menu->playtime, &menu->bookkeeping);
+    if (!with_new) {
+        return;     // Without memory it stays as it is
+    }
+    free(played);
+    played = with_new;
+    library_revision = library_index_get_revision();
+    if (current_page > 0) {
+        return;
+    }
+    if (is_empty(&pages[0])) {
+        build_home(menu);
+        return;
+    }
+    for (row_kind_t kind = ROW_TONIGHT; kind <= ROW_MONTH; kind++) {
+        const shelf_t *shelf = home_shelf(kind);
+        int max = kind == ROW_TONIGHT ? TONIGHT_GAMES : SHELF_GAMES_MAX;
+        // A new row below the others moves nothing while the first one is selected.
+        bool can_add = pages[0].selected == 0 && kind > pages[0].rows[pages[0].count - 1].kind;
+        if (shelf ? shelf->count < max : can_add) {
+            shelf_t longer = shelf ? *shelf : (shelf_t) { 0 };
+            shelf_t others = get_random_shelf(menu, kind);
+            discover_add_games(&longer, &others, max);
+            set_row(&pages[0], kind, longer);
+        }
     }
 }
 
@@ -259,7 +315,6 @@ void discover_open_similar (menu_t *menu, void *arg) {
         .game_path = path_clone(menu->load.rom_path),
         .back_mode = menu->load.back_mode,
     };
-    build_similar(&pages[current_page]);
     menu->next_mode = MENU_MODE_SIMILAR;
 }
 
@@ -369,9 +424,7 @@ static bool load_cover (menu_t *menu, int game, bool visible) {
 #endif
         return true;
     }
-#ifdef FEATURE_PERF_TRACE
-    debugf("DISCOVER cover of %s\n", library_index_text(info->path));
-#endif
+    remote_note("DISCOVER cover of %s\n", library_index_text(info->path));
     if (!slot->cover) {
         find_loose_image(menu, slot, info);
     }
@@ -501,8 +554,8 @@ static bool process (menu_t *menu) {
     } else if (menu->actions.enter && selected_game() >= 0) {
         discover_open_game(menu, selected_game());
     } else if (row->kind == ROW_TONIGHT && menu->actions.options) {
-        row->selected = 0;
         set_players(menu, (tonight_players % DISCOVER_PLAYERS_MAX) + 1);
+        row->selected = 0;
         menu->settings.tonight_players = tonight_players;
         players_changed = true;
         sound_play_effect(SFX_SETTING);
@@ -511,8 +564,8 @@ static bool process (menu_t *menu) {
         favorites_toggle(menu, path_get(path));
         path_free(path);
     } else if ((row->kind == ROW_TONIGHT || row->kind == ROW_NOT_PLAYED) && menu->actions.lz_context) {
-        row->selected = 0;
         shuffle_row(menu, row->kind);
+        selected_row()->selected = 0;
         sound_play_effect(SFX_SETTING);
     } else if (move_selection(menu)) {
         sound_play_effect(SFX_CURSOR);
@@ -563,7 +616,7 @@ static void draw_info (menu_t *menu, int game) {
         snprintf(facts + length, sizeof(facts) - length, "%s%d", length ? ", " : "", info->year);
     }
     char history[64];
-    format_played(history, sizeof(history), &played[info->best], menu->current_time);
+    format_played(history, sizeof(history), discover_find_played(played, info->best), menu->current_time);
 
     const char *genres = library_index_text(info->genres);
     const char *developer = library_index_text(info->developer);
@@ -583,7 +636,7 @@ static void format_row_title (char *out, size_t size, const row_t *row) {
         case ROW_MONTH: {
             const library_facts_t *facts = library_index_get_facts(row->shelf.games[0]);
             struct tm month = { .tm_mon = facts && facts->month > 0 ? facts->month - 1 : 0, .tm_mday = 1 };
-            strftime(out, size, "Came out in %B", &month);
+            date_text(out, size, "Came out in %B", &month);
             break;
         }
         case ROW_FORGOTTEN: snprintf(out, size, "Forgotten favorites"); break;
@@ -636,6 +689,19 @@ static void draw_actions (void) {
     );
 }
 
+/** What to say when the selected row is empty. On the tab that is always the one for tonight, which leaves out the games of other rows. */
+static void format_nothing (char *out, size_t size, const char **more) {
+    *more = "";
+    if (current_page > 0) {
+        snprintf(out, size, "No games found");
+    } else if (!discover_has_suggestion(0)) {
+        snprintf(out, size, "No suggestions");
+        *more = "Your games are all in Files.";
+    } else {
+        snprintf(out, size, "No %sgames for %d %s", discover_has_suggestion(tonight_players) ? "other " : "", tonight_players, tonight_players == 1 ? "player" : "players");
+    }
+}
+
 /** In the shapes of the look. */
 static void draw_look (menu_t *menu) {
     static look_shelf_t shelves[ROWS_VISIBLE];
@@ -648,6 +714,11 @@ static void draw_look (menu_t *menu) {
         shelf->games = row->shelf.games;
         shelf->count = row->shelf.count;
         shelf->selected = row->selected;
+        shelf->nothing[0] = '\0';
+        shelf->nothing_more = "";
+        if (shelf->count == 0) {
+            format_nothing(shelf->nothing, sizeof(shelf->nothing), &shelf->nothing_more);
+        }
     }
     look_draw_shelves(shelves, count, first, page->selected);
 }
@@ -687,7 +758,11 @@ static void draw (menu_t *menu, surface_t *display) {
     if (selected_game() >= 0) {
         draw_info(menu, selected_game());
     } else {
-        draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH, "No games found");
+        char nothing[32], text[80];
+        const char *more;
+        format_nothing(nothing, sizeof(nothing), &more);
+        snprintf(text, sizeof(text), "%s%s%s", nothing, more[0] ? ". " : "", more);
+        draw_text(STL_GRAY, ALIGN_LEFT, INFO_Y, TILE_X, INFO_WIDTH, text);
     }
     draw_actions();
     ui_components_actions_bar_clock_draw(menu->current_time);
@@ -710,7 +785,7 @@ static void prepare_page (menu_t *menu) {
 
 /** Room for the lists of open_page and of the shelves. What the other tabs keep comes back by itself. */
 static void make_room_for_lists (void) {
-    size_t bytes = library_index_count() * (sizeof(*played) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
+    size_t bytes = library_index_count() * (sizeof(played->games[0]) + sizeof(uint8_t)) + LISTS_OTHER_BYTES;
     bool is_first = !look_has_made_room();
     while (!memory_is_free(bytes) && look_make_room());
     if (is_first) {
@@ -730,6 +805,7 @@ static void open_page (menu_t *menu) {
     }
     make_room_for_lists();
     played = discover_get_played(&menu->playtime, &menu->bookkeeping);
+    library_revision = library_index_get_revision();
     if (!played) {
         menu_show_error(menu, ERROR_TEXT_MEMORY);
     }
@@ -744,14 +820,14 @@ void view_discover_init (menu_t *menu) {
     if (played) {
         set_players(menu, menu->settings.tonight_players ? menu->settings.tonight_players : count_controllers());
         build_home(menu);
-        drop_missing_games(menu);
+        replace_missing_games(menu);
     }
 }
 
 void view_similar_init (menu_t *menu) {
     open_page(menu);
     if (played) {
-        drop_missing_games(menu);
+        build_similar(&pages[current_page]);
     }
 }
 
@@ -768,31 +844,32 @@ static void show_without_library (menu_t *menu, surface_t *display) {
         menu->next_mode = menu->actions.go_left ? MENU_MODE_PLAYTIME : MENU_MODE_BROWSER;
         sound_play_effect(SFX_CURSOR);
     }
-    bool is_loading = library_index_is_loading();
+    char found[32];
+    bool is_looking = library_check_get_progress(found, sizeof(found));
     canvas_begin(display);
     ui_components_background_draw();
     ui_components_tabs_common_draw(4);
     ui_components_layout_draw_tabbed();
-    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, is_loading ? "The SD card can't be read right now.\nTrying again..."
+    ui_components_main_text_draw(STL_DEFAULT, ALIGN_CENTER, VALIGN_CENTER, library_index_is_loading() ? "The SD card can't be read right now.\nTrying again..."
         : menu->safe_start ? SAFE_START_NO_LIST
-        : "Discover suggests what to play next.\n\nIt needs a list of your games.\nRun setup_card.py on a PC with this SD card to make one.");
+        : is_looking ? "Discover suggests what to play next.\n\nLooking at your games..."
+        : library_check_why_empty() ? (char *)library_check_why_empty()
+        : "Discover suggests what to play next.\n\nThere are no games on this SD card yet.");
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "C◀ ▶: Tabs\nB: Back");
     ui_components_actions_bar_clock_draw(menu->current_time);
     canvas_show();
 
-    if (menu->next_mode == menu->mode && is_loading) {
-        library_check_poll();
-        if (library_index_count() > 0) {
-            view_discover_init(menu);
-        }
-    }
 }
 
 void view_discover_display (menu_t *menu, surface_t *display) {
+    if (!played && library_index_count() == 0) {
+        show_without_library(menu, display);
+        return;
+    }
     if (!played) {
-        if (library_index_count() == 0) {
-            show_without_library(menu, display);
-        }
+        view_discover_init(menu);   // The first games were found
+    }
+    if (!played) {
         return;
     }
     bool moved = process(menu);
@@ -806,9 +883,8 @@ void view_discover_display (menu_t *menu, surface_t *display) {
     if (menu->next_mode != menu->mode) {
         view_load_rom_prepare_selected(menu, NULL, false);
     } else if (!moved && menu_frame_has_time()) {
-        bool checked = library_check_poll();
-        drop_missing_games(menu);
-        if (prepare_covers(menu) && checked) {
+        add_new_games(menu);
+        if (prepare_covers(menu)) {
             prepare_page(menu);
         }
     }

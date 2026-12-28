@@ -11,6 +11,7 @@
 #include "../ui_components/constants.h"
 #include "../fonts.h"
 #include "../sound.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 #include "views.h"
 
@@ -92,6 +93,9 @@ static int split_long_line (const char *line) {
  * @return const char* First character after the section, or NULL if out of memory.
  */
 static const char *add_section (const char *contents, const char *end) {
+    if (!memory_is_free(KiB(64))) {     // libdragon stops the console if it can't lay out the text. A section takes up to 13 KB.
+        return NULL;
+    }
     text_section_t *sections = realloc(text->sections, (text->section_count + 1) * sizeof(text_section_t));
     if (!sections) {
         return NULL;

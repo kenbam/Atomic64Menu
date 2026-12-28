@@ -1,3 +1,4 @@
+#include "../actions.h"
 #include "../bookkeeping.h"
 #include "../cart_load.h"
 #include "../cheat_list.h"
@@ -25,6 +26,7 @@
 #include "utils/fs.h"
 #include "utils/memory.h"
 #include "utils/hash.h"
+#include "utils/date_text.h"
 #include "views.h"
 #include "../menu_paths.h"
 #include "../rom_metadata.h"
@@ -944,6 +946,7 @@ static bool process_buttons (menu_t *menu) {
         return false;
     }
     update_buttons(menu);
+    remote_page_button(buttons.text[buttons.selected]);
     if (menu->actions.enter) {
         buttons.action[buttons.selected](menu, buttons.arg[buttons.selected]);
         return true;
@@ -1444,7 +1447,7 @@ static void format_short_sessions (const playtime_entry_t *pt) {
         time_t ended = pt->recent_sessions[i].ended_at;
         struct tm *tm = localtime(&ended);
         char month[8], length[20];
-        if (!tm || strftime(month, sizeof(month), "%b", tm) == 0) {
+        if (!tm || date_text(month, sizeof(month), "%b", tm) == 0) {
             continue;
         }
         time_text_duration(pt->recent_sessions[i].duration_seconds, length, sizeof(length));
@@ -2234,7 +2237,7 @@ void view_load_rom_prepare_selected (menu_t *menu, const char *path, bool wait) 
         selected_at = ui_clock_ticks();
     }
     // Two pages of text and pictures at once are too much without an Expansion Pak.
-    if (path && !wait && !menu->safe_start && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
+    if (path && !wait && !actions_will_repeat() && !menu->safe_start && is_memory_expanded() && !ui_components_background_is_busy() && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS
         && read_ahead_directory(path)) {
         view_load_rom_prepare(menu, path);
     }
@@ -2323,6 +2326,7 @@ void view_load_rom_init (menu_t *menu) {
     page_is_open = true;
 
     debugf("Load ROM: loading ROM info from %s\n", path_get(menu->load.rom_path));
+    remote_page_opened(path_get(menu->load.rom_path));
 
     load_failure_reset();
     open_page(menu);

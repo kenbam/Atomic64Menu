@@ -21,10 +21,17 @@ int main (void) {
 
     // First boot creates the file with defaults.
     settings_load(&settings);
-    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30 && settings.start_on == START_ON_DISCOVER);
+    CHECK(settings.first_run && settings.screensaver_wait_seconds == 30 && settings.start_on == START_ON_DISCOVER && settings.look == 2);
     char *text = read_file("config.ini");
     CHECK(text && strstr(text, "screensaver_wait_seconds=30\n"));
     free(text);
+
+    // The settings of a menu from before the looks
+    FILE *older = fopen("config.ini", "w");
+    fputs("[menu]\nui_theme=3\n", older);
+    fclose(older);
+    settings_load(&settings);
+    CHECK(settings.look == 0 && settings.ui_theme == 3);
 
     // 5 minutes doesn't fit in 8 bits. Loading twice doesn't leak the strings.
     settings.first_run = false;
@@ -152,8 +159,9 @@ int main (void) {
 
     // The defaults count at once, and a later save doesn't bring the old values back.
     settings.use_saves_folder = false;
+    settings.game_boy_emulator = 1;
     settings_reset(&settings);
-    CHECK(!settings.use_saves_folder);
+    CHECK(!settings.use_saves_folder && settings.game_boy_emulator == 1);
     CHECK(settings.screensaver_wait_seconds == 30 && strcmp(settings.default_directory, "/") == 0);
     settings_save(&settings);
     settings_load(&settings);

@@ -1,5 +1,82 @@
 # Changelog
 
+## 1.3.0
+
+- **Games for other systems**
+	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
+
+- **Two emulators for the Game Boy**
+	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
+	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
+
+- **Better**
+	- Without an Expansion Pak, the list of your games takes about 1,000 games instead of 800.
+	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
+	- The 3D box turns more smoothly while an MP3 plays.
+	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
+
+- **Fixed**
+	- The reflection of the 3D box no longer ends in a dark edge.
+	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.
+
+## 1.2.0
+
+- **Read the label**
+	- `Z` picks up the cartridge or the box, and `R` holds it closer, until you can read the label. About 300 labels have sharp scans, in a pack of their own.
+	- A game without box art shows its cartridge.
+
+- **Music player**
+	- `Start` has **Music**, a list of the songs in `menu/music`.
+	- Up and down change the song, and the next one follows by itself.
+	- `R` plays the song in the menu from now on.
+	- `Z` shows a visualizer on the whole screen.
+
+- **Games for other systems**
+	- The page of an NES, SNES, Game Boy or Sega game has the design of your theme, with the cartridge of its system.
+	- It shows the buttons that are different, and how to save and get back to the menu.
+	- History, Favorites, Playtime and the search show the system of these games after the name.
+	- SNES games with a Super FX, SA-1, S-DD1 or Cx4 chip, which the emulator can't run, say so before you start them.
+
+- **Better**
+	- A new card starts in Atomic. If you have settings, your theme stays.
+	- Grids, tabs and the bar in Poster are calmer while you hold a direction.
+	- An MP3 as menu music takes less than a third of the time it took, so the menu stays smooth.
+	- The grid in Atomic scrolls more smoothly, and covers appear sooner after you let go.
+	- Without an Expansion Pak, about 140 KB more memory is free. Manuals open with a long list and music too.
+
+- **Fixed**
+	- Controller Paks: large ones no longer need much free memory, and playing a virtual pak keeps the other paks in a file with four.
+	- When the memory runs out, the menu no longer calls a save damaged or a list too long.
+	- Games start with the video settings of a console that was just switched on.
+	- Discover and the search no longer change under your selection while the menu still looks for games.
+	- With a slow card, the music had gaps in the first seconds.
+	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
+	- Mono songs that an older version of audioconv64 made play as menu music again. The settings say when a song has to be converted again.
+
+## 1.1.0
+
+- **The menu makes the list of your games by itself**
+	- Discover, the search over the whole card, playlists and clean titles work without a computer. `setup_card.py` is no longer needed for them.
+	- It finds games that are new, moved or gone at each start, while you use the menu. If you start a game before it is done, it goes on the next time.
+	- The facts about the games come from the new file `menu/games.idx`. A list that the setup tool made keeps working.
+	- Without an Expansion Pak, a list that is too large for the memory no longer stops the menu. It is not used then. If you delete `menu/library.idx`, the menu makes one with as many games as fit, about 800.
+
+- **Warnings**
+	- The menu says when the card is nearly full, also when the card has the wrong number for its free space.
+	- A weak power supply can cost saves, so the menu says when the voltage is too low.
+
+- **Better**
+	- Scrolling is calmer: the selection no longer swings past its row.
+	- Poster scrolls more smoothly, and covers appear sooner after files have changed.
+	- The setup tool leaves out more cheats that break a game, and 13 more games have a list that was chosen by hand.
+
+- **Fixed**
+	- A stuck button on one controller no longer blocks the menu for the others.
+	- In Poster, the texts of empty tabs are shorter, so they fit.
+	- Without an Expansion Pak, a long text file could stop the menu.
+	- When there is not enough memory for a folder, the menu says so. It said that the card needs a check.
+	- The menu could halt the graphics processor in the middle of a jump, and a game would then start wrong. It was shown with a test program, and never seen in a game.
+
 ## First release
 
 For the SummerCart64. An Expansion Pak is worth having, and the parts that need one say so.
@@ -19,6 +96,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 	- A description, players, year, trivia, how long you have played, and pictures of the box and the cartridge.
 	- `Z` picks up the box or the cartridge in 3D. Turn the box around for a fact about the game. The back and the sides of the box are scans, for about 500 games.
 	- `R` holds the box so close that you can read it, from side to side. This takes another 400 MB.
+	- The label of a cartridge can be read in the same way.
 	- The game loads while its page is open. The cartridge slides into an N64 while you wait for the rest.
 	- Scanned manuals, page by page.
 
@@ -31,8 +109,7 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 - **Saves and Controller Paks**
 	- The last 8 versions of every save are kept, and an older one can be put back.
 	- Controller Paks can be backed up and restored, whole or one save at a time. A game can have a virtual pak on the card.
-	- A power cut or a full card keeps the old file. The menu says when the card is nearly full.
-	- A weak power supply can cost saves, so the menu says when the voltage is too low.
+	- A power cut or a full card keeps the old file.
 	- If the SD card stops working, the menu says so and goes on if the card comes back.
 	- If the card can't save that a game starts, the menu asks before it starts. Time that was played anyway is kept until the menu knows its game.
 	- A damaged folder no longer stops the menu. It shows what it can read, names the folder, and says that a PC can repair it.
@@ -50,5 +127,5 @@ For the SummerCart64. An Expansion Pak is worth having, and the parts that need 
 
 - **Setting up a card**
 	- Unpack one download, copy it to the card, and add your games. Box art, texts and emulators are in it, and 192 manuals are a second download.
-	- `setup_card.py`, for Windows, macOS and Linux, makes the list for Discover, the search over the whole card, and playlists. After you add games, run it again. It leaves alone what you changed.
+	- `setup_card.py`, for Windows, macOS and Linux, makes the list for Discover, the search over the whole card, and playlists. The menu does that since 1.1.0. After you add games, run it again. It leaves alone what you changed.
 	- Your own texts go in `menu/my-texts`, and win.

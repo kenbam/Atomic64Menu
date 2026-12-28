@@ -30,7 +30,7 @@ typedef struct {
     bool (*is_gone)(void *arg, int index);
     /** In the library, or -1 */
     int (*get_game)(void *arg, int index);
-    /** Whether the folder has a PNG with the name of an emulated game. NULL to look on the card, which takes long in a large folder. */
+    /** Whether the folder has a PNG with the name of an emulated game. NULL to read its folder, a bit per frame. */
     bool (*has_picture)(void *arg, int index);
     void *arg;                  /**< For all of them */
 } browser_grid_list_t;
@@ -74,7 +74,17 @@ void browser_grid_leave(const browser_grid_list_t *list);
 /** @brief The list has other files or another order now. */
 void browser_grid_refresh(void);
 
+/**
+ * @brief Free the oldest cover that isn't on the screen while a grid is shown. Its memory can be used in the next frame.
+ *
+ * @return false if there is none
+ */
+bool browser_grid_free_oldest(void);
+
 /** @brief Free all covers. */
 void browser_grid_clear(void);
+
+/** @brief Look again for the covers that were not there. Call it when files on the card have changed. */
+void browser_grid_forget_missing(void);
 
 #endif /* BROWSER_GRID_H__ */

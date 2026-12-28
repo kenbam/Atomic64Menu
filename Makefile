@@ -41,6 +41,7 @@ SRCS = \
 	boot/cheats.c \
 	boot/cic.c \
 	boot/reboot.S \
+	menu/rsp_mp3.S \
 	flashcart/64drive/64drive_ll.c \
 	flashcart/64drive/64drive.c \
 	flashcart/async_file.c \
@@ -64,6 +65,7 @@ SRCS = \
 	menu/actions.c \
 	menu/attract_text.c \
 	menu/bookkeeping.c \
+	menu/card_walk.c \
 	menu/cart_load.c \
 	menu/cheat_list.c \
 	menu/cheat_order.c \
@@ -79,6 +81,7 @@ SRCS = \
 	menu/launch_scene.c \
 	menu/scene3d.c \
 	menu/card_space.c \
+	menu/card_tasks.c \
 	menu/cover_pack.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
@@ -102,18 +105,23 @@ SRCS = \
 	menu/time_text.c \
 	menu/hdmi.c \
 	menu/library_check.c \
+	menu/library_maker.c \
 	menu/game_texts.c \
 	menu/list_view.c \
 	menu/library_index.c \
 	menu/library_roll.c \
 	menu/image_copy.c \
 	menu/line_layout.c \
+	menu/looks/cover_wait.c \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \
+	menu/looks/look_cartridge.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_hue.c \
+	menu/looks/look_label_lines.c \
+	menu/looks/look_labels.c \
 	menu/looks/look_poster.c \
 	menu/looks/look_screens.c \
 	menu/looks/look_text.c \
@@ -132,6 +140,8 @@ SRCS = \
 	menu/name_blocks.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
+	menu/mp3_decoder.c \
+	menu/mp3_filter.c \
 	menu/mp3_player.c \
 	menu/name_keyboard.c \
 	menu/name_match.c \
@@ -142,6 +152,7 @@ SRCS = \
 	menu/perf_trace.c \
 	menu/pad.c \
 	menu/remote.c \
+	menu/remote_buttons.c \
 	menu/player_start.c \
 	menu/player_tile.c \
 	menu/players.c \
@@ -151,6 +162,7 @@ SRCS = \
 	menu/png_decoder.c \
 	menu/rom_mod.c \
 	menu/read_ahead.c \
+	menu/rom_byte_order.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
 	menu/screensaver.c \
@@ -159,6 +171,7 @@ SRCS = \
 	menu/screensaver_gradient.c \
 	menu/screensaver_mystify.c \
 	menu/screensaver_pipes.c \
+	menu/emulator_choice.c \
 	menu/emulator_save.c \
 	menu/save_history.c \
 	menu/save_copy.c \
@@ -167,6 +180,7 @@ SRCS = \
 	menu/random_game.c \
 	menu/settings.c \
 	menu/song_file.c \
+	menu/snes_header.c \
 	menu/sound.c \
 	menu/start_menu.c \
 	menu/start_tab.c \
@@ -174,6 +188,7 @@ SRCS = \
 	menu/text_commands.c \
 	menu/ui_clock.c \
 	menu/pak_backup.c \
+	menu/pak_banks.c \
 	menu/pak_file_name.c \
 	menu/pak_image.c \
 	menu/pak_io.c \
@@ -222,11 +237,13 @@ SRCS = \
 	menu/views/take_save.c \
 	utils/blank_save.c \
 	utils/config_names.c \
+	utils/date_text.c \
 	utils/fat_errors.c \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/memory.c \
-	utils/safe_file.c
+	utils/safe_file.c \
+	utils/text_scan.c
 
 FONTS = \
 	Firple-Bold.ttf
@@ -280,6 +297,10 @@ ifdef RDP_CHECK
 N64_CFLAGS += -DRDP_CHECK
 OBJS += $(BUILD_DIR)/rdpq_debug.o
 endif
+
+# After other flags, all objects are old.
+$(shell mkdir -p $(BUILD_DIR); echo '$(FLAGS) $(RDP_CHECK)' | cmp -s - $(BUILD_DIR)/flags || echo '$(FLAGS) $(RDP_CHECK)' > $(BUILD_DIR)/flags)
+$(OBJS): Makefile $(BUILD_DIR)/flags
 
 DEPS = $(OBJS:.o=.d)
 
@@ -355,42 +376,94 @@ $(FILESYSTEM_DIR)/%.sprite: $(ASSETS_DIR)/look/%.png $(wildcard $(N64_MKSPRITE) 
 # Before raising it, run tools/emulator/memory_test.sh.
 MEMORY_LIMIT = 1610000
 
-# Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves about 1 KB or more.
+# Without an Expansion Pak every KB of the program counts. Code that can be slow goes here if that saves 400 bytes or more.
 SMALL_SRCS = \
+	boot/cheats.c \
+	boot/cic.c \
 	libs/mini.c/src/mini.c \
+	libs/miniz/miniz_zip.c \
 	menu/bookkeeping.c \
 	menu/box_scans.c \
 	menu/browser_search.c \
+	menu/card_space.c \
+	menu/card_tasks.c \
+	menu/card_walk.c \
+	menu/cart_load.c \
+	menu/cartridge_model.c \
 	menu/cheat_list.c \
 	menu/close_view.c \
+	menu/console_model.c \
+	menu/console_parts.c \
+	menu/discover_shelves.c \
 	menu/disk_info.c \
 	menu/disk_library.c \
+	menu/disk_pairs.c \
+	menu/drive_model.c \
+	menu/game_check.c \
+	menu/game_model.c \
 	menu/game_viewer.c \
+	menu/launch_scene.c \
+	menu/library_check.c \
 	menu/library_index.c \
+	menu/library_maker.c \
+	menu/library_roll.c \
+	menu/looks/look_cartridge.c \
+	menu/manual_file.c \
+	menu/name_keyboard.c \
+	menu/pak_backup.c \
+	menu/pak_banks.c \
 	menu/pak_image.c \
+	menu/pak_io.c \
+	menu/player_start.c \
 	menu/players.c \
 	menu/playtime.c \
+	menu/playtime_months.c \
+	menu/rom_byte_order.c \
 	menu/rom_info.c \
 	menu/rom_metadata.c \
+	menu/rom_mod.c \
 	menu/save_history.c \
+	menu/screensaver_attract.c \
+	menu/screensaver_dvd.c \
+	menu/screensaver_gradient.c \
+	menu/screensaver_mystify.c \
+	menu/screensaver_pipes.c \
 	menu/settings.c \
+	menu/time_text.c \
 	menu/ui_components/launch.c \
 	menu/views/background_picker.c \
 	menu/views/browser.c \
 	menu/views/cheats.c \
+	menu/views/controller_pak.c \
 	menu/views/discover.c \
+	menu/views/file_info.c \
+	menu/views/flashcart_info.c \
 	menu/views/history_favorites.c \
 	menu/views/load_disk.c \
+	menu/views/load_emulator.c \
 	menu/views/load_rom.c \
+	menu/views/manual_viewer.c \
+	menu/views/music_player.c \
+	menu/views/older_saves.c \
+	menu/views/pak_backups.c \
+	menu/views/pak_file.c \
+	menu/views/pak_ui.c \
 	menu/views/players.c \
+	menu/views/rtc.c \
 	menu/views/settings_editor.c \
+	menu/views/take_save.c \
+	menu/views/text_viewer.c \
+	menu/views/virtual_paks.c \
 	menu/virtual_pak.c \
-	utils/fs.c
+	utils/date_text.c \
+	utils/fs.c \
+	utils/text_scan.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
-# Copies of functions in their callers only pay off where most of the time goes.
+# Copies of functions in their callers and gaps for the instruction cache only pay off where most of the time goes.
+# Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because libdragon finds functions by the gaps when it has no symbols.
 FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
-	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
-$(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions
+	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_decoder.o menu/mp3_filter.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
+$(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions -falign-functions=4 -falign-loops=1 -falign-jumps=1 -falign-labels=1
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
 $(SPNG_OBJS): N64_CFLAGS+=-DSPNG_USE_MINIZ -fcompare-debug-second
@@ -435,6 +508,11 @@ $(BUILD_DIR)/menu/views/credits.o: N64_CFLAGS+=-DMENU_VERSION=\"$(MENU_VERSION)\
 # src/flashcart/sector_cache.c and flashcart.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=disk_initialize --wrap=disk_read --wrap=disk_write --wrap=disk_ioctl
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --wrap=usb_initialize --wrap=usb_poll --wrap=usb_write
+# Newlib has a second printf without floating point numbers. The full one does both, which saves 12 KB.
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --defsym=_vfiprintf_r=_vfprintf_r --defsym=_svfiprintf_r=_svfprintf_r
+# The functions that draw the 3D box in every frame stay together
+$(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += --section-ordering-file=$(SOURCE_DIR)/hot_code.ld
+$(BUILD_DIR)/$(PROJECT_NAME).elf: $(SOURCE_DIR)/hot_code.ld
 # src/utils/fat_errors.c
 $(BUILD_DIR)/$(PROJECT_NAME).elf: N64_LDFLAGS += $(addprefix --wrap=f_,open close read write lseek stat unlink mkdir rename utime)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(OBJS)
@@ -457,6 +535,7 @@ $(OUTPUT_DIR)/$(PROJECT_NAME).n64: $(PROJECT_NAME).z64
 	@# A game keeps 64-bit values in registers. cheat_early is where the handler of the game goes later.
 	@! command -v python3 > /dev/null || python3 -B tools/check_handlers.py $(BUILD_DIR)/$(PROJECT_NAME).elf \
 		0x800001A8 cheat_stub=0x80000190:cheat_stub_end cheat_early=0x80000120:cheat_early_end --leave 0x80000120 --jumps-leave || { rm $<; exit 1; }
+	@! command -v python3 > /dev/null || N64_NM=$(N64_NM) python3 -B tools/check_hot_code.py $(BUILD_DIR)/$(PROJECT_NAME).elf $(SOURCE_DIR)/hot_code.ld || [ -n "$(FLAGS)$(RDP_CHECK)" ] || { rm $<; exit 1; }
 	@mv $< $@
 
 64drive: $(OUTPUT_DIR)/$(PROJECT_NAME).n64

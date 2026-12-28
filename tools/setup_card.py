@@ -29,12 +29,15 @@ from make_cheat_files import clean                                              
 from make_cover_pack import GAMES, SKIP, Card, find_covers, has_readable_name, key, read_header, read_pack, write_pack    # noqa: E402
 from download import DownloadError                                                      # noqa: E402
 import text_pack                                                                        # noqa: E402
-from make_library_index import DISKS, MENU_FILES, build, write_index                    # noqa: E402
+from games_index import GamesIndex       # noqa: E402
+from make_library_index import DISKS, MENU_FILES, build, is_from_menu, write_index                    # noqa: E402
 from project import HOME_PAGE                                                           # noqa: E402
 
 TEXTS_FILE = 'menu/texts.pack'
+GAMES_FILE = 'menu/games.idx'      # The menu adds new games to its list with it
 BOXES_FILE = 'menu/boxes.pack'
 LARGE_BOXES_FILE = 'menu/boxes-large.pack'
+LABELS_FILE = 'menu/labels-large.pack'
 MENU_FILE = 'sc64menu.n64'
 BUILD = re.compile(rb'Menu build (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)')    # From the Makefile
 KNOWS_MARKS = b'knows marks in trivia'
@@ -193,14 +196,14 @@ def write_menu(card, data, is_chosen):
         {'new': 'is on the card', 'updated': 'is updated', 'same': 'is up to date'}[result]
 
 
-def write_made_new(card, relative, data):
+def write_made_new(card, relative, data, is_replaceable=lambda old: False):
     """Files that are made from what is on the card. If somebody made one with other options, a copy of it stays."""
     try:
         old = card.read(relative)
     except CardError:
         print(f'{relative} can\'t be read. It is made new.')
         old = None
-    if old is not None and old != data and not card.is_ours(relative, old):
+    if old is not None and old != data and not card.is_ours(relative, old) and not is_replaceable(old):
         copy = '-before'.join(os.path.splitext(relative))
         card.put(copy, old)
         print(f'{relative} was changed or is not from this tool. It is made new, and the old one is now {copy}.')
@@ -305,6 +308,13 @@ def write_large_boxes(card, option):
     size = megabytes(picture_data.size_of_download(picture_data.LARGE_BOXES))
     write_box_pack(card, 'box-scans', option, picture_data.LARGE_BOXES, LARGE_BOXES_FILE, 'scans of the boxes to read them',
                    f'The fronts and backs so large that you can read them on a TV, about {size}. Download them too?')
+
+
+def write_labels(card, option):
+    if picture_data.LABELS in picture_data.DOWNLOADS['files']:
+        size = megabytes(picture_data.size_of_download(picture_data.LABELS))
+        write_box_pack(card, 'label-scans', option, picture_data.LABELS, LABELS_FILE, 'scans of the cartridge labels to read them',
+                       f'The labels of the cartridges so large that you can read them, about {size}. Download them too?')
 
 
 def write_box_pack(card, name, option, file, on_card, what, question):
@@ -528,7 +538,8 @@ def print_missing(card, library, unknown, without_cover):
     print_list('These are not N64 games, or are damaged:', library.not_roms)
     print_list('The menu does not start games in archives. Unpack these:', library.archives)
     emulators = [f'{name} (for {plural(count, "game")})' for name, count in library.emulated.items()
-                 if not os.path.exists(card.path(f'menu/emulators/{name}'))]
+                 if not os.path.exists(card.path(f'menu/emulators/{name}'))
+                 and not (name in ('gb.v64', 'gbc.v64') and os.path.exists(card.path('menu/emulators/atomic-gb.z64')))]
     print_list('Games of other consoles need an emulator in the folder menu/emulators:', emulators, f'{DOCS}/18_emulators.md')
     if library.disks and not os.path.isdir(card.path('menu/64ddipl')):
         print(f'\n{plural(len(library.disks), "64DD disk")} found. Disks need the IPL file of the 64DD in menu/64ddipl:\n{DOCS}/17_64dd.md')
@@ -563,10 +574,13 @@ def set_up(card, options):
     is_newer = menu and build_date(there) > build_date(menu)
     if not is_newer or not os.path.exists(card.path(TEXTS_FILE)):       # They are newer too
         write_texts(card, pack, there)
+        card.write(GAMES_FILE, GamesIndex(known).data, generated=True)
+        card.save_state()
     write_pictures(card, pictures)
-    if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans:
+    if source and options.pictures in (None, 'yes') or options.boxes or options.box_scans or options.label_scans:
         write_boxes(card, options.boxes)
         write_large_boxes(card, options.box_scans)
+        write_labels(card, options.label_scans)
     if playlists:
         write_playlists(card, library.roms, options.playlists == 'yes')
     write_emulators(card, library.emulated, options.emulators)
@@ -585,7 +599,7 @@ def set_up(card, options):
             index = write_index(*build(card.root, []))
         except ValueError as error:
             raise CardError(str(error)) from error
-        write_made_new(card, 'menu/library.idx', index)
+        write_made_new(card, 'menu/library.idx', index, is_from_menu)
         if options.manuals not in (None, 'no'):
             try:
                 write_manuals(card, options.manuals)
@@ -606,6 +620,7 @@ def main():
     parser.add_argument('--pictures', metavar='yes|no|PATH', help='download box art, leave it out, or take it from this folder or zip')
     parser.add_argument('--boxes', choices=('yes', 'no'), help='download large pictures of the boxes for the 3D view, or leave them out')
     parser.add_argument('--box-scans', choices=('yes', 'no'), help='download the fronts and backs of the boxes so large that you can read them, or leave them out')
+    parser.add_argument('--label-scans', choices=('yes', 'no'), help='download the labels of the cartridges so large that you can read them, or leave them out')
     parser.add_argument('--manuals', metavar='yes|no|PATH', help='make manuals from this folder of PDFs, or download the ones for your games')
     parser.add_argument('--playlists', choices=('yes', 'no'), help='add the ready playlists, or leave them out')
     parser.add_argument('--emulators', choices=('yes', 'no'), help='download emulators for games of other consoles, or leave them out')

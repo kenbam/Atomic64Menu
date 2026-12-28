@@ -10,6 +10,8 @@ bool sector_cache_make_directory (const char *path) {
 
 #include "menu/path.c"
 #include "utils/fs.c"
+#include "utils/date_text.c"
+#include "utils/text_scan.c"
 #include "utils/safe_file.c"
 #include "utils/blank_save.c"
 #include "menu/save_history.c"

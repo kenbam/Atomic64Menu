@@ -37,8 +37,9 @@ typedef struct {
     playtime_entry_t *playtime;     // NULL if the game was never played
     const char *path;
     int game;                       // In the library, or -1
+    int library;                    // Games in the library when it was looked up, plus 1
     int check;                      // For game_check_is_missing()
-    bool is_known;                  // The last two, see look_up()
+    bool is_known;                  // The last three, see look_up()
 } game_t;
 
 static tab_t tab = TAB_HISTORY;
@@ -109,9 +110,14 @@ static void add_game(int item, playtime_entry_t *playtime, const char *path) {
 static const game_t *look_up(int index) {
     game_t *game = &games[index];
     if (!game->is_known) {
-        game->game = library_index_find(game->path, 0);
         game->check = game_check_add(game->path);
+        game->game = -1;
         game->is_known = true;
+    }
+    // The library can get this game later.
+    if (game->game < 0 && game->library != library_index_count() + 1) {
+        game->game = library_index_find(game->path, 0);
+        game->library = library_index_count() + 1;
     }
     return game;
 }
@@ -377,6 +383,8 @@ static void get_row(void *arg, int index, list_row_t *row) {
     row->game = game->game;
     game_name_get_version(file_basename((char *)game->path), row->note, sizeof(row->note));
     library_index_tell_apart(game->game, false, row->note, sizeof(row->note));
+    game_type_add_system(game->path, row->note, sizeof(row->note));
+    row->system = game_type_get_system(game->path);
     if (tab == TAB_PLAYTIME) {
         time_text_duration(game->playtime->total_seconds, row->detail, sizeof(row->detail));
         row->detail_style = STL_DEFAULT;
@@ -397,8 +405,8 @@ static void get_row(void *arg, int index, list_row_t *row) {
 static void draw(menu_t *menu, surface_t *display) {
     static const char *empty[TAB_COUNT] = {
         "Games you start appear here.",
-        "No favorites yet.\n\nPress R on a game in any list to add it.",
-        "Games you have played appear here, the most played first.",
+        "No favorites yet.\n\nPress R on a game to add it.",
+        "Your most played games appear here.",
     };
 
     canvas_begin(display);

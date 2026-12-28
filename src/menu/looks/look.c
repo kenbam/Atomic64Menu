@@ -18,13 +18,16 @@
 #include "../sound.h"
 #include "../time_text.h"
 #include "../views/views.h"
+#include "key_color.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
 #define ACTIONS_MAX     (12)
 #define ACTION_CHARS    (48)
 #define KEY_HEIGHT      (19)
+#define TAB_CALM_SECONDS (0.25f)    // After a faster change the tab doesn't drop
 #define TABS_MAX        (8)
 #define IMAGE_SIZE_MAX  (KiB(320))
 
@@ -37,6 +40,7 @@ static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
+static int images_freed = 0;
 static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
@@ -87,6 +91,7 @@ const surface_t *look_image_get (int index) {
 }
 
 static void free_images (void) {
+    images_freed++;
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -104,6 +109,7 @@ static void unload (void) {
         look_active->close();
     }
     look_text_close();
+    look_labels_free();
     look_covers_free();
     look_rows_free();
     look_lists_close();
@@ -149,6 +155,7 @@ bool look_make_room (void) {
         if (look_active && look_active->close) {
             look_active->close();
         }
+        look_labels_free();
         look_text_free(true);
         look_covers_free();
         look_rows_free();
@@ -160,6 +167,7 @@ bool look_make_room (void) {
         if (look_active->close) {
             look_active->close();       // What was drawn since the first step
         }
+        look_labels_free();
         free_images();
         canvas_forget();
         room_made = 2;
@@ -170,6 +178,10 @@ bool look_make_room (void) {
 
 bool look_has_made_room (void) {
     return room_made > 0;
+}
+
+int look_get_images_freed (void) {
+    return images_freed;
 }
 
 void look_made_room (void) {
@@ -259,18 +271,14 @@ static int draw_action (const action_t *action, int x, int y, int text_color, bo
     int key_width = round ? KEY_HEIGHT : MAX(KEY_HEIGHT + 2, look_text_width(&type, key) + 10);
     int width = action->text[0] ? look_text_width(&type, action->text) + 5 : 0;
     if (!measure) {
-        color_t color = action->is_off ? RGBA32(70, 70, 76, 255) :
-            key[0] == 'A' ? RGBA32(44, 84, 224, 255) :
-            key[0] == 'B' ? RGBA32(16, 140, 56, 255) :
-            key[0] == 'S' && key[1] == 'T' ? RGBA32(204, 28, 36, 255) :
-            key[0] == 'C' ? RGBA32(250, 196, 40, 255) : RGBA32(96, 96, 106, 255);
+        color_t color = key_color(key, action->is_off);
         area_t area = look_area(x, y, key_width, KEY_HEIGHT);
         if (look->key) {
             look->key(area, color, round);
         } else {
             look_rect(area, color);
         }
-        look_text(&centered, action->is_off ? STL_GRAY : key[0] == 'C' ? STL_DARK : STL_DEFAULT, x, y + 15, key_width, key);
+        look_text(&centered, key_letter_style(key, action->is_off), x, y + 15, key_width, key);
         if (width) {
             look_text(&type, action->is_off ? STL_GRAY : text_color, x + key_width + 5, y + 15, width - 3, action->text);
         }
@@ -365,6 +373,10 @@ static void draw_actions (void) {
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
     int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status && !is_note ? last : status) + 12;
+    if (rows == 1 && all > right - left) {
+        remove_action("Other games");       // Discover is the first page, so the way to the others is worth more
+        all = measure_actions();
+    }
     if (has_status && rows == 1) {
         if (all + status_width > right - left) {
             remove_action("Random");
@@ -375,7 +387,8 @@ static void draw_actions (void) {
             remove_action("Tabs");
             all = measure_actions();
         }
-        status_width = all + status_width > right - left ? 0 : status_width;
+        // A warning is only there for a few seconds, so it can hide the last hints.
+        status_width = !is_warning && all + status_width > right - left ? 0 : status_width;
         if (all > right - left) {
             remove_action("Tabs");
         }
@@ -427,6 +440,7 @@ void look_draw_background (void) {
     tab_names = NULL;
     look_tab_for += look_dt;
     canvas_before_show(draw_actions);
+    look_labels_poll(screen == LOOK_GRID);
     if (look_active->background) {
         look_active->background(screen);
     } else {
@@ -465,15 +479,20 @@ static void draw_tabs (void) {
         at += width[i] + look->tab_gap;
     }
     int selected = MAX(0, MIN(tab_selected, count - 1));
-    look_step(&tab_x, x[selected], 300, 26);
-    look_step(&tab_width, width[selected], 300, 26);
+    look_step(&tab_x, x[selected], 300, 35);
+    look_step(&tab_width, width[selected], 300, 35);
     static spring_t drop;
     static int last_selected = -1;
+    static float still_for = 0.0f;
     if (selected != last_selected) {
-        drop.value = last_selected < 0 ? 0 : -look->tab_drop;
-        drop.speed = 0;
+        if (last_selected >= 0 && still_for > TAB_CALM_SECONDS) {
+            drop.value = -look->tab_drop;
+            drop.speed = 0;
+        }
         last_selected = selected;
+        still_for = 0.0f;
     }
+    still_for += look_dt;
     look_step(&drop, 0, 500, 16);
     int down = lroundf(drop.value);
     if (look->tab) {
@@ -485,7 +504,11 @@ static void draw_tabs (void) {
     type_t type = look->tab_text;
     type.align = ALIGN_CENTER;
     for (int i = 0; i < count; i++) {
-        look_text(&type, i == selected ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (i == selected ? down : 0), width[i], tab_names[i]);
+        // The name changes its color when the moving tab is behind most of it.
+        float name_x = x[i] + (room / 2), name_width = width[i] - room;
+        float covered = fminf(name_x + name_width, tab_x.value + tab_width.value) - fmaxf(name_x, tab_x.value);
+        bool on = covered > name_width / 2;
+        look_text(&type, on ? look->tab_selected_color : type.color, x[i], box.y + box.h - 5 + (on ? down : 0), width[i], tab_names[i]);
     }
 }
 
@@ -642,6 +665,28 @@ int look_draw_keys (const char *text, int x, int y, int width, bool measure) {
     return all;
 }
 
+int look_draw_key_table (const char *text, int x, int y, int width, int text_color, bool measure) {
+    enum { ROW = KEY_HEIGHT + 4 };
+    int height = 0;
+    for (; *text; height += ROW) {
+        size_t line = strcspn(text, "\n");
+        for (const char *at = text, *end = text + line; at < end;) {
+            const char *gap = strstr(at, "  ");
+            size_t length = (gap && gap < end ? gap : end) - at;
+            char plain[ACTION_CHARS + 12];
+            action_t key = { 0 };
+            snprintf(plain, sizeof(plain), "%.*s", (int)length, at);
+            if (!measure && parse_action(&key, plain)) {
+                draw_action(&key, x + (at == text ? 0 : width / 2), y + height, text_color, false);
+            }
+            at += length;
+            at += strspn(at, " ");
+        }
+        text += line + (text[line] == '\n');
+    }
+    return height;
+}
+
 /** The order of the keys is the same on all screens. */
 static void add_action (const char *text, size_t length) {
     static const char *keys[] = { "A", "B", "Start", "R", "Z", "L" };
@@ -699,9 +744,9 @@ void look_draw_status (const char *text) {
     }
 }
 
-void look_draw_note (const char *text, bool warning) {
+void look_draw_note (const char *text, bool warning, bool is_welcome) {
     // The slip is for a game that comes back
-    if (!warning && look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
+    if (is_welcome && look_active->slip && screen != LOOK_PLAIN && screen != LOOK_GRID) {
         strlcpy(slip_text, text, sizeof(slip_text));
         wants_slip = true;
         return;

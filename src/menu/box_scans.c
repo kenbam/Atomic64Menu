@@ -1,6 +1,6 @@
 /**
  * @file box_scans.c
- * @brief The front and the back of boxes as large as they were scanned
+ * @brief The front and the back of boxes and the labels of cartridges as large as they were scanned
  * @ingroup menu
  *
  * The file has a header, the sorted keys of the games, for each one where it starts, and the games. All numbers are big endian.
@@ -13,7 +13,6 @@
 #include "manual_file.h"
 #include "path.h"
 
-#define PACK_FILE       "menu/boxes-large.pack"
 #define PACK_MAGIC      (0x42584C31)    /**< "BXL1" */
 #define MAX_GAMES       (8192)
 
@@ -46,10 +45,10 @@ static uint32_t find_game (async_file_t *file, uint64_t key) {
     return offset;
 }
 
-bool box_scans_open (const char *storage_prefix, const char *directory) {
+bool box_scans_open (const char *storage_prefix, box_scans_kind_t kind, const char *directory) {
     char path[64];
     async_file_t file;
-    snprintf(path, sizeof(path), "%s%s", storage_prefix, PACK_FILE);
+    snprintf(path, sizeof(path), "%s%s", storage_prefix, kind == BOX_SCANS_BOX ? "menu/boxes-large.pack" : "menu/labels-large.pack");
     if (!async_file_open_path(&file, path)) {
         return false;
     }

@@ -268,13 +268,18 @@ static bool browser_is_picker_root(menu_t *menu) {
     return path_are_match(menu->browser.directory, menu->browser.picker_root);
 }
 
+/** Not all files are in its lists, so they can't be kept for the other views of the same folders. */
+static bool picker_leaves_files_out(browser_picker_t picker) {
+    return picker == BROWSER_PICKER_START_FOLDER || picker == BROWSER_PICKER_SONGS;
+}
+
 static void browser_close_picker(menu_t *menu, menu_mode_t next_mode) {
     if (!menu) {
         return;
     }
 
-    if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
-        browser_history_clear();    // Its lists have no files
+    if (picker_leaves_files_out(menu->browser.picker)) {
+        browser_history_clear();
     }
     menu->browser.picker = BROWSER_PICKER_NONE;
     menu->browser.picker_return_mode = MENU_MODE_BROWSER;
@@ -289,9 +294,12 @@ static void browser_close_picker(menu_t *menu, menu_mode_t next_mode) {
         menu->browser.picker_return_file = NULL;
     }
     menu->next_mode = next_mode;
+    if (menu->mode == next_mode) {
+        view_browser_init(menu);
+    }
 }
 
-void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory, const char *current) {
+void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *directory, const char *current, menu_mode_t return_mode) {
     path_t *root = path_init(menu->storage_prefix, (char *)directory);
     directory_create(path_get(root));
 
@@ -310,7 +318,7 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     path_free(menu->browser.select_file);
     menu->browser.select_file = NULL;
     size_t length = path_is_root(root) ? 0 : strlen(directory);
-    if (picker == BROWSER_PICKER_START_FOLDER) {
+    if (picker_leaves_files_out(picker)) {
         browser_history_clear();
     }
     if (current && strncasecmp(current, directory, length) == 0 && current[length] == '/' && current[length + 1]) {
@@ -328,8 +336,11 @@ void view_browser_pick (menu_t *menu, browser_picker_t picker, const char *direc
     menu->browser.valid = false;
     menu->browser.reload = false;
     menu->browser.picker = picker;
-    menu->browser.picker_return_mode = MENU_MODE_SETTINGS_EDITOR;
+    menu->browser.picker_return_mode = return_mode;
     menu->next_mode = MENU_MODE_BROWSER;
+    if (menu->mode == MENU_MODE_BROWSER) {
+        view_browser_init(menu);
+    }
 }
 
 static bool browser_try_pick_menu_music_file(menu_t *menu) {
@@ -1968,19 +1979,42 @@ static void close_playlist (menu_t *menu) {
     }
 }
 
-static void keep_folders (menu_t *menu) {
+/** Whether the MP3 is there too. It is before the WAV64 in a sorted list. */
+static bool has_mp3 (const entry_t *list, int index) {
+    const char *name = list[index].name;
+    const char *extension = strrchr(name, '.');
+    size_t length = extension ? (size_t)(extension + 1 - name) : 0;
+    if (length == 0 || strcasecmp(extension, ".wav64") != 0) {
+        return false;
+    }
+    for (int i = index - 1; i >= 0 && strncasecmp(list[i].name, name, length) == 0; i--) {
+        if (strcasecmp(list[i].name + length, "mp3") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Drop all other files from the list. A song that is there in both formats stays only as MP3, where the player can skip. */
+static void keep_folders_and (menu_t *menu, entry_type_t type) {
+    if (menu->browser.entries > 0) {
+        qsort(menu->browser.list, menu->browser.entries, sizeof(entry_t), compare_entry);
+    }
     int kept = 0;
     for (int i = 0; i < menu->browser.entries; i++) {
         entry_t *entry = &menu->browser.list[i];
-        if (entry->type == ENTRY_TYPE_DIR) {
-            menu->browser.list[kept++] = *entry;
+        if (entry->type == ENTRY_TYPE_DIR || entry->type == type) {
+            menu->browser.list[kept] = *entry;
+            kept += type != ENTRY_TYPE_MUSIC || !has_mp3(menu->browser.list, kept);
         }
     }
     menu->browser.entries = kept;
 }
 
 static void show_folder_error (menu_t *menu) {
-    if (!menu_show_damaged_folder(menu)) {
+    if (folder_list_had_no_memory()) {
+        menu_show_error(menu, "There is not enough memory for this folder.\n\nMove some of its files to other folders.");
+    } else if (!menu_show_damaged_folder(menu)) {
         menu_show_error(menu, "This folder can't be opened.\n\nIf that happens again, let a PC check the SD card for errors.");
     }
 }
@@ -1993,8 +2027,8 @@ static bool load_directory (menu_t *menu) {
     if (!folder_list_read(path_get(menu->browser.directory), &menu->settings, &menu->browser.list, &menu->browser.names, &menu->browser.entries)) {
         return true;
     }
-    if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
-        keep_folders(menu);
+    if (picker_leaves_files_out(menu->browser.picker)) {
+        keep_folders_and(menu, menu->browser.picker == BROWSER_PICKER_SONGS ? ENTRY_TYPE_MUSIC : ENTRY_TYPE_DIR);
     }
     browser_apply_sort(menu);
 
@@ -2257,6 +2291,7 @@ static void delete_entry (menu_t *menu) {
     disk_library_forget();
     library_check_set_missing(path_get(path));
     game_check_forget();
+    browser_grid_forget_missing();
 
     path_free(path);
 
@@ -2555,12 +2590,10 @@ static void prepare_page (menu_t *menu) {
         selected = entry;
         selected_at = ui_clock_ticks();
     }
-    if (!grid_busy && ui_clock_ticks() - selected_at >= PREPARE_PAGE_TICKS) {
-        library_check_poll();
-    }
     bool is_folder = entry && entry->type == ENTRY_TYPE_DIR && is_memory_expanded();
     if (!entry || (entry->type != ENTRY_TYPE_ROM && !is_folder) || grid_busy || playlist_override.background_step != BACKGROUND_IDLE
-        || menu->safe_start || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS || !memory_is_free(PREPARE_PAGE_BYTES)) {
+        || menu->safe_start || ui_components_background_is_busy() || ui_clock_ticks() - selected_at < PREPARE_PAGE_TICKS
+        || actions_will_repeat() || !memory_is_free(PREPARE_PAGE_BYTES)) {
         return;
     }
 
@@ -2782,6 +2815,8 @@ static void process (menu_t *menu) {
         set_default_directory(menu, NULL);
         browser_close_picker(menu, MENU_MODE_SETTINGS_EDITOR);
         sound_play_effect(SFX_ENTER);
+    } else if (menu->browser.picker == BROWSER_PICKER_SONGS) {
+        return;
     } else if (menu->actions.options && menu->browser.entry) {
         open_file_menu(menu);
         sound_play_effect(SFX_SETTING);
@@ -2850,13 +2885,15 @@ static const char *get_empty_text (menu_t *menu) {
         return "There are no folders in here.";
     }
     if (browser_is_picker_root(menu)) {
-        return menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "There are no songs yet.\n\nCopy MP3 files to /menu/music on a PC."
+        return menu->browser.picker != BROWSER_PICKER_SCREENSAVER_LOGO ? "There are no songs yet.\n\nCopy MP3 files to /menu/music on a PC."
             : "There are no pictures yet.\n\nCopy PNG files to /menu/screensavers on a PC.";
     }
     if (menu->browser.playlist) {
-        return library_index_count() > 0 ? "None of the games in this playlist are on the SD card."
-            : menu->safe_start ? SAFE_START_NO_LIST
-            : "The menu needs a list of your games for this playlist.\n\nRun setup_card.py on a PC with this SD card to make one.";
+        char found[32];
+        return library_check_get_progress(found, sizeof(found)) ? "The menu is still looking at your games.\n\nOpen this playlist again in a moment."
+            : menu->safe_start && library_index_count() == 0 ? SAFE_START_NO_LIST
+            : library_check_why_empty() ? library_check_why_empty()
+            : "None of the games in this playlist are on the SD card.";
     }
     if (path_is_root(menu->browser.directory) && !browser_picker_is_active(menu)) {
         return "There are no games on the SD card yet.\n\nCopy them to it on a PC, in any folder you like.";
@@ -2868,7 +2905,11 @@ static void draw_actions (menu_t *menu) {
     int entry_style = menu->browser.entries == 0 ? STL_GRAY : STL_DEFAULT;
     if (browser_picker_is_active(menu)) {
         ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_LEFT, VALIGN_TOP, "%s\nB: Back",
-            !menu->browser.entry ? "" : menu->browser.entry->type == ENTRY_TYPE_DIR ? "A: Open" : "A: Choose");
+            !menu->browser.entry ? "" : menu->browser.entry->type == ENTRY_TYPE_DIR ? "A: Open"
+                : menu->browser.picker == BROWSER_PICKER_SONGS ? "A: Play" : "A: Choose");
+        if (menu->browser.picker == BROWSER_PICKER_SONGS) {
+            return;
+        }
         if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
             ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Start here");
             return;
@@ -2923,7 +2964,8 @@ static void draw (menu_t *menu, surface_t *d) {
     if (browser_picker_is_active(menu)) {
         static char folder[48];
         static const char *title;
-        title = menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo";
+        title = menu->browser.picker == BROWSER_PICKER_SONGS ? "Music"
+            : menu->browser.picker == BROWSER_PICKER_MENU_BGM ? "Music file" : "Screensaver logo";
         if (menu->browser.picker == BROWSER_PICKER_START_FOLDER) {
             bool is_top = path_is_root(menu->browser.directory);
             snprintf(folder, sizeof(folder), "Start in %s", is_top ? "the top folder" : path_last_get(menu->browser.directory));
@@ -3049,7 +3091,7 @@ void view_browser_display (menu_t *menu, surface_t *display) {
     }
 
     process(menu);
-    if (menu->browser.picker == BROWSER_PICKER_MENU_BGM) {
+    if (menu->browser.picker == BROWSER_PICKER_MENU_BGM || menu->browser.picker == BROWSER_PICKER_SONGS) {
         find_old_songs(menu);
     }
 

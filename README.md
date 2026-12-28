@@ -1,12 +1,12 @@
-# A menu for the SummerCart64
+# Atomic64Menu
 
-Turn on your N64, find something to play, and start it. This menu replaces the one on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
+A menu for the SummerCart64. Turn on your N64, find something to play, and start it. It replaces the menu on your SD card and shows your games with box art, playtime, cheats, saves and suggestions. With the [firmware made for it](#the-cartridge-counts-your-playtime), the cartridge itself counts how long you play.
 
-It only works with the [SummerCart64](https://summercart64.dev). For another flashcart, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
+It is made for the [SummerCart64](https://summercart64.dev) and untested on other flashcarts.
 
 <p align="center"><img src="docs/images/first.webp" width="640" alt="A list of games in see-through plastic changes its color with each game. One opens, and its cartridge slides into an N64."></p>
 
-This is Atomic, one of four [looks](#make-it-yours).
+This is Atomic, the look it starts with. There are three [others](#make-it-yours).
 
 **[Get it](#get-started)** · [Set up your SD card](docs/10_getting_started_sd.md) · [Everything it does](#everything-it-does) · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
@@ -34,7 +34,7 @@ Folders are lists with clean names, or a grid of covers with `Z`. [More about li
 
 ## The cartridge counts your playtime
 
-Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer) for the SummerCart64. No other menu we looked at does this.
+Switch the N64 off in the middle of a game, and the menu still knows how long you played. For that, this project has [its own firmware](https://github.com/kenbam/SummerCart64/tree/expose-playtime-timer) for the SummerCart64.
 
 The cartridge counts the seconds of a game, and every 15 seconds it stores the count in memory that doesn't need the console's power. The next time you turn the N64 on, the menu asks for the count and adds it to the right game. At most the last 15 seconds are missing.
 
@@ -54,6 +54,10 @@ The page of a game says why to play it, who made it, and how long you have playe
 <p align="center"><img src="docs/images/game.webp" width="640" alt="The page of GoldenEye 007, with a description, players, year, playtime and box art."></p>
 
 Press `Z` to pick up the box or the cartridge and turn it with the stick. When you press play, the cartridge goes into the console while the game loads. The box has scans of its back and sides, for about 500 games. The front of the box and the label come from the box art on your card. All of this needs an Expansion Pak.
+
+Hold it closer with `R`, until you can read the small print on the back of the box or on the label. The scans for that take another 400 MB for the boxes and 180 MB for about 300 labels. [About the scans](docs/19_gamepak_boxart.md#scans-to-read)
+
+<p align="center"><img src="docs/images/label.webp" width="640" alt="The cartridge of GoldenEye 007 comes closer until its label fills the screen, and the view moves down to the small print."></p>
 
 | Box and cartridge | The start of a game |
 | --- | --- |
@@ -181,7 +185,7 @@ Leave it alone and a **screensaver** starts. There are five. Attract Mode shows 
 - Five [screensavers](docs/32_menu_settings.md#screensavers): 3D Pipes, Attract Mode, Living Gradient, Mystify and DVD Logo with your own logo, or a random one
 - [Which game is this?](docs/11_menu_controls.md#when-the-screensaver-runs) Now and then Attract Mode hides a box and asks, with a clue
 - [Background pictures](docs/16_background_images.md), with a dark area behind the text if you want one, and a shimmer on the selected row
-- [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-a-file)
+- [Music](docs/41_music.md) from MP3 and WAV64 files, for the menu or for one playlist, and a [music player](docs/41_music.md#listen-to-music)
 - Four [visualizers](docs/41_music.md#visualizers): Bars, Pulse Wash, Sunburst and Oscilloscope, in three strengths
 - [Sound effects](docs/32_menu_settings.md#sound), with their own set in Friday Night
 - [Your own font](docs/81_faq.md#the-menu-says-that-my-font-cant-be-used), if you make one
@@ -216,13 +220,13 @@ The numbers are frames a second, and in brackets how many frames came late, out 
 
 You need a SummerCart64, an SD card, and your own games. An Expansion Pak is worth having, but the menu runs without one.
 
-1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 600 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
+1. Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) and unpack it. It has the menu, box art, texts and emulators, 780 MB in all. The [small download](../../releases/latest) is the same without box art, 3 MB.
 2. Copy everything in it to the top of your SD card.
 3. Copy your games to the card, in any folders you like except `menu`. Put the card in the SummerCart64 and turn on the N64.
 
-**Do you have a menu on the card already?** Then copy only `sc64menu.n64`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
+**Do you have a menu on the card already?** Then copy only `sc64menu.n64`, and coming from version 1.0.0 also `games.idx` into the folder `menu`. On a Mac, copying the folder `menu` over the old one deletes your settings, playtime and older saves. [How to update](docs/80_update_the_menu.md)
 
-192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. Discover, the search over the whole card and the example playlists come with the next version, or now with an [optional tool](docs/10_getting_started_sd.md#the-setup-tool). [Setting up a card](docs/10_getting_started_sd.md) has more help.
+192 scanned [manuals](docs/21_game_manuals.md#get-the-manuals) are a download of their own. [Setting up a card](docs/10_getting_started_sd.md) has more help.
 
 The menu comes without games and without the startup programs of the 64DD. The box art and the manuals are in [their own project](https://github.com/kenbam/n64-menu-extras).
 

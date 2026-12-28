@@ -664,6 +664,13 @@ static void draw_damage (const damage_t *damage, int first, int last) {
     }
 }
 
+/** What a frame was drawn with. The RDP must be done with it. */
+static void free_blocks (content_t *content) {
+    while (content->block_count > 0) {
+        rspq_block_free(content->blocks[--content->block_count]);
+    }
+}
+
 static void free_segments (void) {
     for (int i = 0; i < segment_count; i++) {
         // It can still be in use for the last frame.
@@ -898,6 +905,7 @@ void canvas_init (void) {
 
 void canvas_begin (surface_t *display) {
     assertf(!target, "canvas_begin twice");
+    rspq_highpri_sync();    // Without a wait it runs the deferred calls that are due. They were left until enough was drawn.
     target = display;
     immediate = false;
     has_clip = false;
@@ -943,9 +951,7 @@ void canvas_show (void) {
         bool has_background = !is_whole && !(has_last_frame && background_is_fast) && update_background();
         // The queue is short, and filling it directly means waiting for the RDP. The old blocks aren't used any more, like the buffer.
         // rspq_block_begin_reuse() writes past the end of its memory when fonts load their textures.
-        while (content->block_count > 0) {
-            rspq_block_free(content->blocks[--content->block_count]);
-        }
+        free_blocks(content);
         text_commands_start_frame();
         if (is_whole) {
             find_segments();
@@ -1068,6 +1074,9 @@ void canvas_keep_background (bool keep) {
         free_segments();
         rspq_wait();
         surface_free(&background);
+        for (int i = 0; i < content_count; i++) {
+            free_blocks(contents[i]);       // Small ones, in the middle of the free memory
+        }
     }
     background_is_allowed = keep;
     background_wait = 0;

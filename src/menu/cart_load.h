@@ -23,6 +23,8 @@ typedef enum {
     /** @brief Failed to load the save correctly. */
     CART_LOAD_ERR_SAVE_LOAD_FAIL,
     CART_LOAD_ERR_SAVE_UNFINISHED,
+    CART_LOAD_ERR_SAVE_TOO_LARGE,
+    CART_LOAD_ERR_NAME_TOO_LONG,
     /** @brief Failed to set the next boot mode. */
     CART_LOAD_ERR_BOOT_MODE_FAIL,
     /** @brief The 64DD is available for use. */
@@ -77,8 +79,11 @@ typedef enum {
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
 
-/** @brief Name of the file of an emulator in /menu/emulators. */
-const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type);
+/** @brief Choose the emulator for the chosen game. Comes before everything else here that is about emulators, because the save depends on it. */
+void cart_load_choose_emulator (menu_t *menu, cart_load_emu_type_t emu_type);
+
+/** @brief Whether there are two emulators for the Game Boy on the card. */
+bool cart_load_can_choose_game_boy (menu_t *menu);
 
 /**
  * @brief Say what an emulated game may need that is not on the SD card.
@@ -114,8 +119,18 @@ bool cart_load_get_save (menu_t *menu, game_save_t *save);
 /** @brief The same path for the chosen game that runs in an emulator. */
 path_t *cart_load_get_emulator_save_path (menu_t *menu, int player);
 
+/** @brief What the file of a game for an emulator says. */
+typedef struct {
+    char id[40];            /**< Its size and start, as these games have no header that is the same for all systems. Empty after an error. */
+    bool has_nes_battery;   /**< neon64 saves only if the header says so. */
+    const char *missing_chip;   /**< In the cartridge of an SNES game, but not in sodium64. Or NULL. */
+} emulated_game_t;
+
+/** @brief Read the start of the chosen game, with one search of its folder. Returns false if the file can't be opened. */
+bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game);
+
 /** @brief The same as cart_load_get_save() for the chosen game that runs in an emulator. */
-bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, game_save_t *save);
+bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t emu_type, const emulated_game_t *game, game_save_t *save);
 
 /**
  * @brief Load an N64 ROM and its save data.

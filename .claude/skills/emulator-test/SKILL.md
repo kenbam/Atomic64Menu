@@ -27,9 +27,23 @@ The menu needs an SDK built from the `libdragon` submodule's commit. Set `N64_IN
 `run.sh` prints one line per segment: frame rate, frame times, audio gaps, SD reads and writes.
 The output folder has the log, the sound as `audio.wav`, and the screenshots.
 
+A release build shows a crash only on the screen, the log says nothing. `run.sh` therefore adds a shot before each `quit`, `reset` and
+`menu` of the script, and `crash_screen.py` reads the text of every shot. With a crash screen of libdragon in one, the run ends with
+exit 3 and a line such as `CRASH SCREEN at shot p1: NULL pointer dereference (read) exception at PC:800713C0 in look_text (...)`.
+Buttons turn the pages of a crash screen, and only page 1 has the PC and the function. If no shot has it, add one soon after the place of the crash.
+`crash_screen.py PICTURE...` prints the whole text. An emulator that was started without `run.sh` or `farm emu` has no such check, so run
+`crash_screen.py --script SCRIPT` before it and `crash_screen.py --run OUT_DIR` after it, with the script as `OUT_DIR/script.txt`.
+A console that hangs without a crash screen isn't found.
+
+Two builds of the emulator can draw the same screen differently, so a comparison needs pictures from the same one. `run.sh` writes the name and
+SHA-256 to `emulator.txt` and into each PNG. `compare_pictures.py A B` compares two pictures or folders and stops with exit 2 if the emulators differ
+or one isn't known. Another comparison of pictures starts with `compare_pictures.py --check A B || exit`. For older pictures, add
+`--emulator NAME` with the emulator that made them.
+
 Settings go at the end of the command as `NAME=VALUE`:
 
 - `RIG_PROFILE=1` samples the CPU. Read it with `cpu_profile.py segments` or `cpu_profile.py slow`.
+- `RIG_CACHE_LINES=MS` with that writes which code runs from there on for 100 ms. `cache_lines.py` shows what misses the instruction cache, see `src/hot_code.ld`.
 - `RIG_SD_READ_US` and `RIG_SD_WRITE_US` set the time per SD command, 700 and 3000 by default.
 - `RIG_SD_SPIKE_EVERY=N` makes every Nth SD command take `RIG_SD_SPIKE_US`.
 - `RIG_SD_FAIL_EVERY=N` makes every Nth SD command fail.
@@ -104,7 +118,7 @@ shows if it copies its screen, as Yoshi's Story and Banjo-Kazooie do.
 The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
 a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
 
-## Memory without an Expansion Pak
+## Memory without and with an Expansion Pak
 
 `scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
 right and the box art. `largest` in the `HEAP` lines is what one `malloc` gets:
@@ -114,10 +128,12 @@ right and the box art. `largest` in the `HEAP` lines is what one `malloc` gets:
 
 `memory_test.sh` goes through a grid of covers, turns the pages of a manual, visits all tabs, the page of a game and its
 manual in one run, and deletes, erases and restores Controller Paks. It fails when a cover, a page or a change is missing, or after an error.
-It takes some minutes for each of the four parts, and only the last line, `MEMORY TEST PASSED`, says that it passed. Run it before each release and after raising `MEMORY_LIMIT`.
+It does these four parts with 4 MB and then with 8 MB, each takes some minutes, and only the last line, `MEMORY TEST PASSED`, says that it passed. Run it before each release and after raising `MEMORY_LIMIT`.
 To compare two versions, use the KB in all of `manual` and `tour`. Those of `grid` differ by 20 KB between runs, as covers come and go. The largest piece depends on where the last things were allocated, and
 `largest` in the log also on whether malloc has made the heap larger just before.
-It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`. The card has all games in the second folder of the list, with their covers,
+It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`, and mtools. The test makes a copy of the card with the longest list of games that loads without
+an Expansion Pak (`LIST_MAX_4MB`), less the 34 KB that the test build takes, and music plays: with a short list or without music, a manual that needs more memory passes. The card has
+`menu/music/menu.mp3`, a list, `start_on=1` in `menu/config.ini`, all games in the second folder of the list, with their covers,
 and two games have a manual in the new format, a file in `menu/manuals`: the last game there, and the one that was played last,
 which Discover shows first:
 
@@ -145,10 +161,13 @@ It needs 8 MB. `-DCANVAS_WITHOUT_BACKGROUND` checks how a 4 MB console draws the
 The RDP of a console stops, or draws something else, where the emulator shows the right picture. After a change to a drawing
 function, build with `make sc64 FLAGS=-DFEATURE_PERF_TRACE RDP_CHECK=1` and go through the menu in every look, with a game started and a `fuzz`.
 libdragon's validator then reads every command. The log must have the line `RDP_CHECK is on` and no `RDPQ_VALIDATION`.
-`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, for a crash screen, for a log that is empty or cut off, and for a build with one of the two checks whose log doesn't have its line (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
+`RIG_CHECK=rdp` makes `run.sh` fail otherwise. Without it, `run.sh` still fails for every such line, for a crash in the log or on the screen, for a log that is empty or cut off, and for a build with one of the two checks whose log doesn't have its line (`check_log.py`). Only `RDP_CHECK=1` puts our validator in, `-DRDP_CHECK` in `FLAGS` reports what is fine. These files go to `build/rdp_check`. The menu stops at a command that would stop
 the console. One check is that the scissor begins at 0 in copy mode: with a left edge of 5, a copy hung a console at once. Other edges weren't measured.
 `rdpq_debug.patch` replaces the same kind of check for fill mode. The pixels of a console were right with every scissor from 8 to 23, but not
 for a rectangle that begins left of the scissor. Open the pictures on the page of a game and a manual too. `LIBDRAGON_DIR` is the source of libdragon, the submodule by default.
+After a change to `mp3_filter.c` or `rsp_mp3.S`, build with `FLAGS="-DFEATURE_PERF_TRACE -DMP3_CHECK"` and play songs in mono and stereo, with 32, 44.1 and 48 kHz, for example
+the `l3-*.bit` files in `src/libs/minimp3/vectors`, renamed to `.mp3`. Every sample of the RSP is compared with minimp3 then. The menu stops at a difference of more than 4, and the log
+has a line `MP3 check` for every 500 pieces. The host suite only tests the window and the values, because it can't run RSP code.
 The emulator accepts commands and memory that a console hangs on. To check them, with a build that has `-DTEST_NO_START` in `FLAGS`:
 
     tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR $(tools/emulator/rdp_vars.sh build/menu.elf)
@@ -196,7 +215,8 @@ A game that shows one plain color may just be slow to start: look at its picture
 
 - Real cards stall. `RIG_SD_SPIKE_EVERY=3 RIG_SD_SPIKE_US=20000` is close to a slow one.
 - There is no 64DD. A disk can be checked up to its start: what is loaded, and the commands sent to the cartridge.
-- The last line of a screenshot shows memory past the picture. The menu does not draw it.
+- About half of the screenshots are one line too high, and their last line shows memory past the picture. The menu does not draw it.
+  Only compare two screenshots with the same shift.
 - SD times are estimates. Compare two builds, do not trust the absolute numbers.
 - The RSP runs each task at once, so timing bugs between the CPU and the RSP do not show up.
 - One emulator uses up to 2 GB of memory. Do not run several next to other heavy programs.

@@ -14,6 +14,8 @@
 
 #include "playtime_months.h"
 #include "utils/safe_file.h"
+#include "utils/date_text.h"
+#include "utils/text_scan.h"
 
 #define FIRST_DATE          (1767225600)    // 2026, when the menu began to count
 #define BUFFER_SIZE         (8 * 1024)      // Of each file. One transfer fits into a frame.
@@ -81,7 +83,7 @@ static bool add_session (parts_t *parts, const char *game, int64_t started_at, u
     do {
         time_t start = started_at;
         struct tm *tm = localtime(&start);
-        if (!tm || strftime(part.month, sizeof(part.month), "%Y-%m", tm) == 0) {
+        if (!tm || date_text(part.month, sizeof(part.month), "%Y-%m", tm) == 0) {
             return true;
         }
         uint64_t month_left = ((days_in_month(tm) - tm->tm_mday + 1) * DAY) - (((tm->tm_hour * 60) + tm->tm_min) * 60) - tm->tm_sec;
@@ -161,7 +163,7 @@ static int add_line (parts_t *parts, const char *line) {
         uint32_t starts;
         uint64_t seconds;
         int game = 0;               // Its id can start with a space
-        if (sscanf(line, "%*s %" SCNu32 " %" SCNu64 "%n", &starts, &seconds, &game) != 2 || line[game++] != ' ') {
+        if (text_scan(line, "%*s %" SCNu32 " %" SCNu64 "%n", &starts, &seconds, &game) != 2 || line[game++] != ' ') {
             return -1;
         }
         size_t length = strcspn(line + game, "\r\n");

@@ -22,11 +22,12 @@ import zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'library'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'covers'))
 import games as game_data     # noqa: E402
+from games_index import GamesIndex     # noqa: E402
 from make_cover_pack import DITHER, read_png     # noqa: E402
-from project import EXTRAS_PAGE, HOME_PAGE     # noqa: E402
+from project import EXTRAS_PAGE, HOME_PAGE, NAME     # noqa: E402
 
 REPOSITORY = os.path.normpath(os.path.join(game_data.HERE, '..', '..'))
-VERSION = '1.0.0'
+VERSION = '1.2.0'
 BOX_ART = 'box-art-1'           # The release in the other project for setup_card.py
 ABOUT = 'menu/about'            # The menu does not show the folder "menu"
 DATE = (2026, 1, 1, 0, 0, 0)    # The same files give the same zip
@@ -35,15 +36,16 @@ PACKS = ('boxes.pack', 'boxes-large.pack')
 LABELS = 'labels-large.pack'    # For a menu that shows the label of a cartridge from close
 SOURCES = 'picture sources.csv'
 
-README = f"""The N64 menu {VERSION}
+README = f"""{NAME} {VERSION}
 
 NEW CARD: copy everything in here to the top of an SD card, and your games into any folders except "menu".
 Put the card in the SummerCart64 and turn on the console.
 
-UPDATE: copy ONLY sc64menu.n64. Never copy the folder "menu" over the one on your card. A Mac deletes the old
-folder, and with it your settings, playtime, favorites and older saves.
+UPDATE: copy sc64menu.n64, and games.idx into the folder "menu" on the card. Never copy the whole
+folder "menu" over the one on your card. A Mac deletes the old folder, and with it your settings, playtime,
+favorites and older saves.
 
-Discover and the search over the whole card come with the next version, or with the tool in the guide.
+The menu looks at your games while you use it. Then Discover and the search over the whole card know them.
 
 Guide: {HOME_PAGE}/blob/main/docs/10_getting_started_sd.md
 Box art and manuals: {EXTRAS_PAGE}
@@ -71,19 +73,19 @@ def tracked(*paths):
     return [path for path in output.decode().split('\0') if path]
 
 
-def menu_files(menu, emulators, playlists):
+def menu_files(menu, emulators):
     """Returns {path on the card: content or path of the file}."""
     known = game_data.Games()
     if not known.by_code:
         sys.exit('tools/setup/games.json is missing.')
     files = {'README.txt': README.encode(), 'sc64menu.n64': menu, 'menu/texts.pack': game_data.pack(known),
+             'menu/games.idx': GamesIndex(known).data,
              f'{ABOUT}/LICENSE.md': read_text(os.path.join(REPOSITORY, 'LICENSE.md')),
              f'{ABOUT}/licenses of other projects.txt': read_text(os.path.join(REPOSITORY, 'docs', 'licenses.txt'))}
     with zipfile.ZipFile(os.path.join(emulators, 'emulators.zip')) as package:
         files.update({name: package.read(name) for name in package.namelist()})
-    if playlists:
-        for path in tracked('playlists/examples'):
-            files[f'Playlists/{os.path.basename(path)}'] = read_text(os.path.join(REPOSITORY, path))
+    for path in tracked('playlists/examples'):
+        files[f'Playlists/{os.path.basename(path)}'] = read_text(os.path.join(REPOSITORY, path))
     return files
 
 
@@ -147,7 +149,7 @@ def sha256(path):
 
 
 def write_sums(folder):
-    names = sorted(name for name in os.listdir(folder) if name.endswith(('.zip', '.n64', '.pack')))
+    names = sorted(name for name in os.listdir(folder) if name.endswith(('.zip', '.n64', '.pack', '.idx')))
     with open(os.path.join(folder, 'SHA256SUMS.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.writelines(f'{sha256(os.path.join(folder, name))}  {name}\n' for name in names)
 
@@ -160,7 +162,6 @@ def main():
     parser.add_argument('--art')
     parser.add_argument('--labels')
     parser.add_argument('--manuals')
-    parser.add_argument('--playlists', action='store_true', help='with the examples. A menu needs library.idx to show them.')
     options = parser.parse_args()
     gaps = find_gaps(read_text(os.path.join(REPOSITORY, 'README.md')).decode())
     if gaps:
@@ -172,9 +173,11 @@ def main():
         return path
 
     menu = folder('menu')
-    files = menu_files(options.menu, options.emulators, options.playlists)
+    files = menu_files(options.menu, options.emulators)
     write_zip(os.path.join(menu, 'n64-menu.zip'), files)
     shutil.copyfile(options.menu, os.path.join(menu, 'sc64menu.n64'))
+    with open(os.path.join(menu, 'games.idx'), 'wb') as f:         # For updates
+        f.write(files['menu/games.idx'])
     for name in ('emulators.zip', 'emulators-source.zip'):
         shutil.copyfile(os.path.join(options.emulators, name), os.path.join(menu, name))
     write_sums(menu)
@@ -190,10 +193,11 @@ def main():
                   {**files, **{f'menu/{name}': path for name, path in art.items()}, f'{ABOUT}/{SOURCES}': sources})
         write_zip(os.path.join(extras, 'n64-menu-art.zip'), {**art, SOURCES: sources})
         write_zip(os.path.join(for_tool, 'n64-box-art.zip'), {**pictures, SOURCES: sources})
-        for name in PACKS:
+        packs = [name for name in (*PACKS, LABELS) if name in art]
+        for name in packs:
             shutil.copyfile(art[name], os.path.join(for_tool, name))
         write_sums(for_tool)
-        downloads = {name: [os.path.getsize(os.path.join(for_tool, name)), sha256(os.path.join(for_tool, name))] for name in ('n64-box-art.zip', *PACKS)}
+        downloads = {name: [os.path.getsize(os.path.join(for_tool, name)), sha256(os.path.join(for_tool, name))] for name in ('n64-box-art.zip', *packs)}
         with open(os.path.join(game_data.HERE, 'box-art.json'), 'w', encoding='utf-8', newline='\n') as f:
             lines = ',\n'.join(f'  {json.dumps(name)}: {json.dumps(value)}' for name, value in downloads.items())
             f.write(f'{{\n "release": "{BOX_ART}",\n "files": {{\n{lines}\n }}\n}}\n')

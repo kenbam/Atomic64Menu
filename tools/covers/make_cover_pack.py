@@ -243,7 +243,7 @@ def has_readable_name(relative):
 def walk_games(root):
     """The paths of all ROMs and disks, from the root of the card."""
     for folder, folders, files in os.walk(root):
-        folders[:] = sorted(f for f in folders if f.lower() not in SKIP)
+        folders[:] = sorted(f for f in folders if f.lower() not in SKIP and not f.startswith('.'))
         for name in sorted(files):
             if name.lower().endswith(GAMES) and not name.startswith('.'):
                 yield os.path.relpath(os.path.join(folder, name), root)

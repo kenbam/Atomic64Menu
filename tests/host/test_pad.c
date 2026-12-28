@@ -25,8 +25,12 @@ static joypad_buttons_t held[JOYPAD_PORT_COUNT], polled[JOYPAD_PORT_COUNT];
 static int off = 0;
 static uint64_t ms = 0;
 static joypad_8way_t stick = JOYPAD_8WAY_NONE;
+typedef struct { int8_t stick_x, stick_y; } joypad_inputs_t;
+static joypad_inputs_t sticks[JOYPAD_PORT_COUNT];
 
 static void joypad_poll(void) { memcpy(polled, held, sizeof(held)); }
+static bool connected[JOYPAD_PORT_COUNT] = { true, true };
+static bool joypad_is_connected(joypad_port_t port) { return connected[port]; }
 static joypad_buttons_t joypad_get_buttons(joypad_port_t port) { return polled[port]; }
 static joypad_8way_t joypad_get_direction(joypad_port_t port, joypad_2d_t axes) {
     joypad_buttons_t b = polled[port];
@@ -35,6 +39,7 @@ static joypad_8way_t joypad_get_direction(joypad_port_t port, joypad_2d_t axes) 
     }
     return b.d_down ? JOYPAD_8WAY_DOWN : b.d_right ? JOYPAD_8WAY_RIGHT : stick;
 }
+static joypad_inputs_t joypad_get_inputs(joypad_port_t port) { return sticks[port]; }
 static void joypad_set_rumble_active(joypad_port_t port, bool active) { }
 static void disable_interrupts(void) { off++; }
 static void enable_interrupts(void) { assert(off-- > 0); }
@@ -93,7 +98,148 @@ static counts_t run(int frames) {
 
 #define B(...)  ((joypad_buttons_t) { __VA_ARGS__ }.raw)
 
+static void test_safe_start(void) {
+    const uint16_t z = B(.z = 1);
+    assert(!pad_get_first_controller().z);
+    held[1].raw = z;
+    assert(!pad_get_first_controller().z);
+    held[0].raw = B(.a = 1);
+    assert(!pad_get_first_controller().z);
+    held[0].raw = z;
+    assert(pad_get_first_controller().z);
+    // Nothing is in the first port: the next one counts, and only that one.
+    held[0].raw = 0;
+    connected[0] = false;
+    assert(pad_get_first_controller().z);
+    held[1].raw = 0;
+    connected[2] = true;
+    held[2].raw = z;
+    assert(!pad_get_first_controller().z);
+    connected[1] = false;
+    assert(pad_get_first_controller().z);
+    connected[2] = false;
+    assert(!pad_get_first_controller().z);
+    connected[0] = connected[1] = true;
+    held[2].raw = 0;
+}
+
+/** The menu can be used with one controller, whatever lies on another one. */
+static void check_other_controller(int used, int stuck, uint16_t button) {
+    counts_t n = run(60);
+    assert(!n.enter && !n.back && !n.down && !n.right && !n.fast && !menu.actions.look);
+    assert(!actions_any(&menu));
+
+    uint16_t keys[] = { B(.a = 1), B(.b = 1), B(.d_down = 1), B(.c_right = 1) };
+    for (int i = 0; i < 4; i++) {
+        held[used].raw = keys[i];
+        n = run(3);
+        held[used].raw = 0;
+        run(3);
+        assert(n.enter == (i == 0) && n.back == (i == 1) && n.down == (i == 2) && n.right == (i == 3));
+    }
+    held[used].raw = B(.d_down = 1);
+    assert(run(60).down > 10);
+    held[used].raw = 0;
+    run(2);
+
+    // The press that ends the screensaver
+    for (int i = 0; i < 4; i++) {
+        held[used].raw = keys[i];
+        assert(run(1).enter == (i == 0));
+        actions_ignore_until_released(&menu);
+        run(1);
+        assert(!actions_any(&menu));
+        n = run(60);
+        assert(!n.enter && !n.back && !n.down && !n.right);
+        held[used].raw = 0;
+        run(2);
+    }
+    held[used].raw = B(.a = 1);
+    assert(run(5).enter == 1);
+    held[used].raw = 0;
+    run(2);
+
+    // Other buttons of that controller work, and so does this one after it was released.
+    held[stuck].raw |= B(.b = 1);
+    assert(run(5).back == 1);
+    held[stuck].raw = 0;
+    run(2);
+    held[stuck].raw = button;
+    run(1);
+    assert(actions_any(&menu) && pad_get_buttons(stuck).raw == button);
+    held[stuck].raw = 0;
+    run(2);
+}
+
+static void test_stuck(void) {
+    uint16_t buttons[] = { B(.z = 1), B(.a = 1), B(.start = 1), B(.d_down = 1), B(.c_right = 1), B(.l = 1) };
+    for (int stuck = 0; stuck < 2; stuck++) {
+        for (int i = 0; i < 6; i++) {
+            held[stuck].raw = buttons[i];
+            actions_init();
+            assert(!pad_get_buttons(stuck).raw);
+            check_other_controller(!stuck, stuck, buttons[i]);
+            pad_close();
+
+            // It falls on the controller later: it acts once, and a direction until another one is used.
+            actions_init();
+            run(2);
+            held[stuck].raw = buttons[i];
+            run(20);
+            held[!stuck].raw = B(.d_right = 1);
+            assert(run(1).right == 1 && !menu.actions.repeated);
+            held[!stuck].raw = 0;
+            run(2);
+            check_other_controller(!stuck, stuck, buttons[i]);
+            pad_close();
+        }
+    }
+
+    // The stick of the first controller, which only leaves its direction and comes back
+    stick = JOYPAD_8WAY_DOWN;
+    actions_init();
+    assert(pad_is_direction_ignored(0) && !run(60).down);
+    stick = JOYPAD_8WAY_DOWN_RIGHT;
+    assert(!run(60).down);
+    stick = JOYPAD_8WAY_NONE;
+    run(2);
+    assert(!pad_is_direction_ignored(0));
+    stick = JOYPAD_8WAY_DOWN;
+    assert(run(3).down == 1);
+    stick = JOYPAD_8WAY_NONE;
+    run(2);
+    pad_close();
+}
+
+static void test_stick_moved(void) {
+    assert(!pad_stick_moved());
+    // Less than any direction needs
+    sticks[0].stick_x = 10;
+    assert(pad_stick_moved() && !pad_stick_moved());
+    // A worn one that rests off center and wobbles
+    sticks[1] = (joypad_inputs_t) { -20, 14 };
+    assert(pad_stick_moved());
+    for (int i = 0; i < 1000; i++) {
+        sticks[1] = (joypad_inputs_t) { -20 + (i % 3) - 1, 14 + (i % 5) - 2 };
+        assert(!pad_stick_moved());
+    }
+    // Slowly further, and from one end to the other
+    int moves = 0;
+    for (int y = 14; y < 60; y++) {
+        sticks[1].stick_y = y;
+        moves += pad_stick_moved();
+    }
+    assert(moves >= 5);
+    sticks[1].stick_y = -128;
+    assert(pad_stick_moved());
+    sticks[1].stick_y = 127;
+    assert(pad_stick_moved());
+}
+
 int main(void) {
+    test_stick_moved();
+    test_safe_start();
+    test_stuck();
     actions_init();
     counts_t n = run(5);
     assert(!n.enter && !n.back && !n.down && !n.right && !n.fast);

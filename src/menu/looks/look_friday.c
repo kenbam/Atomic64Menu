@@ -12,6 +12,7 @@
 #include "../player_tile.h"
 #include "../players.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "utils/utils.h"
 
 enum { BODY, BIG, LABEL, HAND, NAME };
@@ -313,6 +314,12 @@ static void draw_case (const look_art_t *a) {
     look_text_block(&type, STL_DARK, label.x0 + 1, label.y0 + 2, label.x1 - label.x0 - 2, label.y1 - label.y0 - 2, a->name);
 }
 
+static void draw_other_cartridge (const look_art_t *a) {
+    static const type_t type = LOOK_TYPE(BODY, STL_DARK, .align = ALIGN_CENTER);
+    area_t label = look_draw_cartridge(a->cartridge, a->x, a->y, a->w, RGBA32(0, 0, 0, 0), paper);
+    look_text_label(&type, STL_DARK, (area_t) { label.x0 + 1, label.y0, label.x1 - 1, label.y1 }, 18, a->is_folder ? a->inside : a->name);
+}
+
 /** Up to three of its games, the best one in front */
 static void draw_pile (const look_art_t *a) {
     static const float x[] = { 0.06f, -0.16f, 0.18f }, y[] = { 0.0f, 0.16f, 0.24f }, roll[] = { -0.04f, 0.10f, -0.16f };
@@ -345,12 +352,18 @@ static void art (const look_art_t *a, look_screen_t screen) {
         draw_pile(a);
         return;
     }
-    if (a->is_folder) {
+    if (a->is_folder && !a->cartridge) {
         draw_folder(a);
         return;
     }
     if (!a->cover) {
-        draw_case(a);
+        if (a->cartridge) {
+            look_art_t it = *a;
+            it.w = fminf(a->w * 0.98f, (screen == LOOK_GAME ? 220 : look_friday.list_art.h) / look_cartridge_height(a->cartridge));
+            draw_other_cartridge(&it);
+        } else {
+            draw_case(a);
+        }
         return;
     }
     float h = a->w * a->cover->height / a->cover->width;
@@ -409,16 +422,21 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
         } else if (has_cover) {
             look_glass((area_t) { a.x0 + 4, a.y1, a.x1 + 4, a.y1 + 4 }, RGBA32(0, 0, 0, 120));
         }
-        look_art_t art = { .game = -1, .name = t->name, .inside = "", .x = middle, .y = y1, .w = x1 - x0 };
+        look_art_t art = { .game = -1, .name = t->name, .inside = "", .x = middle, .y = y1, .w = x1 - x0, .cartridge = t->cartridge };
         if (t->is_loading) {
             look_rect((area_t) { x0, y0 + 8, x1, y1 }, tray);
+        } else if (!has_cover && t->cartridge) {
+            art.y--;            // Its outline is one pixel outside.
+            art.w = look_cartridge_grid_width(t->cartridge);
+            look_label_keep(look_cartridge_area(&art), 0, draw_other_cartridge, &art);
         } else if (!has_cover && t->is_folder) {
             draw_folder(&art);
         } else if (!has_cover) {
             draw_case(&art);
             if (t->kind[0]) {
-                look_rect((area_t) { x1 - 52, y1 - 24, x1 - 4, y1 - 5 }, yellow);
-                look_text(&small, STL_DARK, x1 - 52, y1 - 9, 48, t->kind);
+                int width = MAX(48, look_text_width(&small, t->kind) + 8);
+                look_rect((area_t) { x1 - 4 - width, y1 - 24, x1 - 4, y1 - 5 }, yellow);
+                look_text(&small, STL_DARK, x1 - 4 - width, y1 - 9, width, t->kind);
             }
         }
         return;
@@ -579,7 +597,7 @@ const look_t look_friday = {
     .color_count = COLORS,
     .page_styles = { STL_DARK, GREEN_INK, INK, RED_INK, BROWN_INK, RED_INK, GRAY_INK },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK },
-    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
+    .dialog_shade = 115, .dialog_selected_color = STL_DARK, .row_ground = { 20, 10, 16, 255 }, .never_played = "Nobody has rented this yet.", .never_started = "Not rented yet.", .never_played_by_you = "You haven't rented this yet.", .menu_folder = "Staff only.", .hides_empty_about = true,
     .sounds = "friday",
     .images = { "wood", "glow" },
     .palette = {
@@ -607,5 +625,5 @@ const look_t look_friday = {
     .fact = LOOK_TYPE(BODY, RED_INK), .body = LOOK_TYPE(HAND, INK, .spacing = -5),
     .session = LOOK_TYPE(BODY, RED_INK, .upper = true),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .bar_stiffness = 640, .bar_damping = 33,
+    .bar_stiffness = 1200, .bar_damping = 70,
 };

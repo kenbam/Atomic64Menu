@@ -13,6 +13,7 @@
 #include "menu/menu_state.h"
 void view_load_rom_forget (menu_t *menu) {}
 void sound_poll_if_low (void) {}
+bool sound_music_needs_time (void) { return false; }
 bool sector_cache_make_directory (const char *path) {
     FRESULT result = f_mkdir(path);
     return result == FR_OK || result == FR_EXIST;
@@ -20,6 +21,8 @@ bool sector_cache_make_directory (const char *path) {
 
 #include "menu/path.c"
 #include "utils/fs.c"
+#include "utils/date_text.c"
+#include "utils/text_scan.c"
 #include "utils/safe_file.c"
 #include "utils/blank_save.c"
 #include "utils/ini_file.c"

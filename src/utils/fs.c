@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <fatfs/ff.h>
+#include <fatfs/diskio.h>     // Needs the types of ff.h
 #include <libdragon.h>
 
 #include "fs.h"
@@ -278,15 +279,25 @@ void *fs_get_volume(void) {
 }
 
 directory_result_t directory_open(directory_t *directory, const char *path) {
+    return directory_open_at(directory, path, 0);
+}
+
+directory_result_t directory_open_at(directory_t *directory, const char *path, uint32_t cluster) {
     *directory = (directory_t) {0};
     path = strip_fs_prefix((char *)path);
     size_t length = strlen(path);
     listing_t *listing = malloc(sizeof(listing_t) + length + 1);
     if (!listing) {
+        errno = ENOMEM;
         return DIRECTORY_ERROR;
     }
     memcpy(listing->path, path, length + 1);
-    FRESULT result = f_opendir(&listing->dir, path);
+    FRESULT result = f_opendir(&listing->dir, cluster ? "/" : path);
+    if (result == FR_OK && cluster) {
+        // As f_opendir() does after it has found the folder
+        listing->dir.obj.sclust = cluster;
+        result = f_readdir(&listing->dir, NULL);
+    }
     if (result == FR_OK) {
         directory->state = listing;
         return DIRECTORY_MORE;
@@ -312,6 +323,7 @@ directory_result_t directory_next(directory_t *directory) {
         directory->is_directory = listing->info.fattrib & AM_DIR;
         directory->is_hidden = listing->info.fattrib & (AM_HID | AM_SYS);
         directory->size = directory->is_directory ? 0 : listing->info.fsize;
+        directory->time = ((uint32_t)listing->info.fdate << 16) | listing->info.ftime;
         return DIRECTORY_MORE;
     }
     if (result == FR_INT_ERR) {
@@ -319,6 +331,71 @@ directory_result_t directory_next(directory_t *directory) {
     }
     directory_close(directory);
     return result == FR_OK ? DIRECTORY_COMPLETE : get_directory_error(directory, result);
+}
+
+#define ENTRY_SIZE      (32)
+#define EXFAT_CLUSTER   (52)    // In the entries of a file, which FatFs keeps together
+#define EXFAT_SIZE      (56)
+
+static uint32_t read_little_endian(const uint8_t *bytes) {
+    return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+/** The entry that f_readdir() just returned, on a FAT card. NULL if it isn't in memory any more. */
+static const uint8_t *get_fat_entry(const DIR *dir) {
+    // FatFs went on to the next entry. This one is right before it, unless that is in another cluster.
+    const FATFS *fs = dir->obj.fs;
+    uint32_t next = dir->dptr % FS_SECTOR_SIZE;
+    uint32_t sector = next ? dir->sect : dir->sect - 1;
+    return dir->sect != 0 && fs->winsect == sector ? &fs->win[(next ? next : FS_SECTOR_SIZE) - ENTRY_SIZE] : NULL;
+}
+
+static uint32_t get_cluster(const uint8_t *entry) {
+    return (read_little_endian(&entry[20]) & 0xFFFF) << 16 | (read_little_endian(&entry[24]) >> 16);
+}
+
+uint32_t directory_folder_cluster(const directory_t *directory) {
+    const listing_t *listing = directory->state;
+    const FATFS *fs = listing && directory->is_directory ? listing->dir.obj.fs : NULL;
+    const uint8_t *entry = fs && fs->fs_type == FS_FAT32 ? get_fat_entry(&listing->dir) : NULL;
+    uint32_t cluster = entry && (entry[11] & AM_DIR) ? get_cluster(entry) : 0;
+    return cluster >= 2 && cluster < fs->n_fatent ? cluster : 0;
+}
+
+uint32_t directory_first_sector(const directory_t *directory) {
+    const listing_t *listing = directory->state;
+    if (!listing || directory->is_directory || directory->size == 0) {
+        return 0;
+    }
+    const DIR *dir = &listing->dir;
+    const FATFS *fs = dir->obj.fs;
+    uint32_t cluster, size;
+    if (fs->fs_type == FS_EXFAT) {
+        cluster = read_little_endian(&fs->dirbuf[EXFAT_CLUSTER]);
+        size = read_little_endian(&fs->dirbuf[EXFAT_SIZE]);
+    } else {
+        const uint8_t *entry = get_fat_entry(dir);
+        if (!entry) {
+            return 0;
+        }
+        cluster = get_cluster(entry);
+        size = read_little_endian(&entry[28]);
+    }
+    if (size != (uint32_t)directory->size || cluster < 2 || cluster >= fs->n_fatent) {
+        return 0;
+    }
+    return fs->database + (cluster - 2) * fs->csize;
+}
+
+bool directory_read_start(const directory_t *directory, uint32_t sector, void *buffer, size_t size) {
+    const listing_t *listing = directory->state;
+    if (!listing) {
+        return false;
+    }
+    const FATFS *fs = listing->dir.obj.fs;
+    uint32_t count = size / FS_SECTOR_SIZE;
+    uint32_t end = fs->database + (fs->n_fatent - 2) * fs->csize;
+    return sector >= fs->database && sector + count <= end && disk_read(fs->pdrv, buffer, sector, count) == RES_OK;
 }
 
 directory_result_t directory_first(directory_t *directory, const char *path) {
@@ -446,6 +523,16 @@ bool file_drop_second_name(const char *name, const char *keep) {
         f_unlink(name_fat);
     }
     return true;
+}
+
+bool file_save(const char *path, const void *data, size_t length) {
+    FIL file;
+    UINT written = 0;
+    if (f_open(&file, strip_fs_prefix((char *)path), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+        return false;
+    }
+    bool ok = f_write(&file, data, length, &written) == FR_OK && written == length;
+    return f_close(&file) == FR_OK && ok;
 }
 
 bool file_overwrite(const char *path, size_t offset, const void *data, size_t length) {

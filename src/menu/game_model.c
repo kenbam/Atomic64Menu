@@ -59,6 +59,7 @@ struct game_model {
     char game_code[4];              // Homebrew may start with a zero
     char *rom_title;
     char *scans;                    // The folder that the large images are for, or NULL
+    char *label_scan;               // The same for the label of the cartridge
     bool has_front_scan;
     float ratio;                    // Width by height of the front, 0 until it is known
     const surface_t *measured[SIDE_COUNT];  // The image that `bars` is for
@@ -91,6 +92,7 @@ static const file_image_type_t small_images[SIDE_COUNT] = {
 };
 
 static float reading_light = 0.0f;
+static bool is_label_covered = false;
 static const color_t gray = RGBA32(0x70, 0x72, 0x78, 0xFF);
 static const color_t paper = RGBA32(0xE8, 0xE8, 0xE2, 0xFF);     // Also the outline of STL_INK
 
@@ -140,6 +142,13 @@ static void find_scans (game_model_t *model) {
     }
 }
 
+static void find_label (game_model_t *model) {
+    model->label_scan = model->cartridge ? strdup(model->cartridge->path) : NULL;
+    if (model->label_scan) {
+        *strrchr(model->label_scan, '/') = '\0';
+    }
+}
+
 static char *copy_text (const char *text) {
     return text[0] ? strdup(text) : NULL;
 }
@@ -159,6 +168,7 @@ game_model_t *game_model_create (menu_t *menu, bool with_scans) {
     model->cartridge = load_image(model, IMAGE_GAMEPAK_FRONT);
     load_sides(model, with_scans);
     find_scans(model);
+    find_label(model);
     model->look.shell = cartridge_model_get_shell(rom->game_code);
 
     const char *file = menu->load.rom_path ? path_last_get(menu->load.rom_path) : "";
@@ -217,6 +227,7 @@ void game_model_free (game_model_t *model) {
         ui_components_boxart_free(model->sides[i]);
     }
     free(model->scans);
+    free(model->label_scan);
     free(model->rom_title);
     free(model->title);
     free(model->facts);
@@ -574,16 +585,41 @@ void game_model_set_reading_light (float amount) {
     reading_light = amount;
 }
 
+void game_model_set_label_covered (bool covered) {
+    is_label_covered = covered;
+}
+
+bool game_model_has_box_art (const game_model_t *model) {
+    return model->front || model->scans;
+}
+
 const char *game_model_get_scans (const game_model_t *model, bool *has_front) {
     *has_front = model->has_front_scan;
     return model->scans;
 }
 
+const char *game_model_get_label (const game_model_t *model) {
+    return model->label_scan;
+}
+
 /** Straight in front, and nothing to turn to. */
 static game_model_side_t get_front (float width, float height, float depth) {
     return (game_model_side_t) {
-        .right = { 1, 0, 0 }, .down = { 0, -1, 0 }, .normal = { 0, 0, 1 }, .width = width, .height = height, .distance = depth / 2,
+        .right = { 1, 0, 0 }, .down = { 0, -1, 0 }, .normal = { 0, 0, 1 }, .width = width, .height = height,
+        .whole_width = width, .whole_height = height, .distance = depth / 2,
     };
+}
+
+static game_model_side_t get_label (void) {
+    game_model_side_t side = get_front(CARTRIDGE_WIDTH * CARTRIDGE_SCALE, CARTRIDGE_HEIGHT * CARTRIDGE_SCALE, CARTRIDGE_DEPTH * CARTRIDGE_SCALE);
+    side.width = CARTRIDGE_LABEL_WIDTH * CARTRIDGE_SCALE;
+    side.height = CARTRIDGE_LABEL_HEIGHT * CARTRIDGE_SCALE;
+    side.up = (CARTRIDGE_LABEL_MIDDLE - (CARTRIDGE_HEIGHT / 2)) * CARTRIDGE_SCALE;
+    side.border_x = CARTRIDGE_LABEL_BORDER_X * CARTRIDGE_SCALE;
+    side.border_y = CARTRIDGE_LABEL_BORDER_Y * CARTRIDGE_SCALE;
+    side.corner_x = CARTRIDGE_LABEL_CORNER_X * CARTRIDGE_SCALE;
+    side.corner_y = CARTRIDGE_LABEL_CORNER_Y * CARTRIDGE_SCALE;
+    return side;
 }
 
 static float length_of (vec3_t a) {
@@ -597,7 +633,7 @@ bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_mode
     };
     if (kind != GAME_MODEL_BOX) {
         *found = kind == GAME_MODEL_DISK ? get_front(DISK_WIDTH * DISK_SCALE, DISK_LENGTH * DISK_SCALE, DISK_THICKNESS * DISK_SCALE)
-            : get_front(CARTRIDGE_WIDTH * CARTRIDGE_SCALE, CARTRIDGE_HEIGHT * CARTRIDGE_SCALE, CARTRIDGE_DEPTH * CARTRIDGE_SCALE);
+            : get_label();
         return place == GAME_MODEL_FRONT;
     }
     side_t side = sides[place];
@@ -612,11 +648,36 @@ bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_mode
     float width = length_of(right), height = length_of(down);
     *found = (game_model_side_t) {
         .right = { right.x / width, right.y / width, right.z / width }, .down = { down.x / height, down.y / height, down.z / height },
-        .normal = normal, .width = width, .height = height,
+        .normal = normal, .width = width, .height = height, .whole_width = width, .whole_height = height,
         .distance = fabsf((normal.x * size.x) + (normal.y * size.y) + (normal.z * size.z)),
         .image = image, .bar = image ? get_bar(model, side, image) : 0,
     };
     return true;
+}
+
+/** The middle of the cartridge is at the position. */
+static pose_t get_cartridge_pose (const pose_t *pose) {
+    pose_t real_size = *pose;
+    real_size.scale *= CARTRIDGE_SCALE;
+    vec3_t *p = &real_size.position;
+    p->x -= pose->rotation[0][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+    p->y -= pose->rotation[1][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+    p->z -= pose->rotation[2][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+    return real_size;
+}
+
+const surface_t *game_model_get_label_image (const game_model_t *model) {
+    return model->look.scan ? model->look.scan : model->look.cover;
+}
+
+bool game_model_get_covered (game_model_t *model, game_model_kind_t kind, const pose_t *pose, area_t *covered) {
+    float side = pose->rotation[2][2] > 0.0f ? 1.0f : -1.0f;
+    if (kind == GAME_MODEL_BOX) {
+        vec3_t size = get_size(model);
+        return scene3d_get_covered(pose, size.x, -size.y, size.y, size.z * side, covered);
+    }
+    pose_t real_size = get_cartridge_pose(pose);
+    return kind == GAME_MODEL_CARTRIDGE && scene3d_get_covered(&real_size, CARTRIDGE_FLAT_X, 0.0f, CARTRIDGE_FLAT_TOP, CARTRIDGE_FLAT_Z * side, covered);
 }
 
 void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t *pose) {
@@ -632,13 +693,9 @@ void game_model_draw (game_model_t *model, game_model_kind_t kind, const pose_t 
         real_size.scale *= DISK_SCALE;
         disk_model_draw(&real_size, &model->disk_look);
     } else {
-        pose_t real_size = *pose;
-        real_size.scale *= CARTRIDGE_SCALE;
-        // The middle of the cartridge is at the position
-        vec3_t *p = &real_size.position;
-        p->x -= pose->rotation[0][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
-        p->y -= pose->rotation[1][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
-        p->z -= pose->rotation[2][1] * CARTRIDGE_HEIGHT / 2 * real_size.scale;
+        pose_t real_size = get_cartridge_pose(pose);
+        model->look.reading_light = reading_light;
+        model->look.is_label_covered = is_label_covered;
         cartridge_model_draw(&real_size, &model->look);
     }
 }

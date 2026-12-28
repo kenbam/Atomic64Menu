@@ -40,6 +40,8 @@ press Z 3 240
 press SR 60 30
 press RT 3 180
 press SL 60 30
+# Smaller again, so that one B closes the box with an Expansion Pak and the options without one.
+press LT 3 180
 press B 3 240
 mark manual
 press LT 3 400

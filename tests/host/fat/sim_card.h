@@ -11,7 +11,9 @@
 #include <fatfs/diskio.h>
 
 #define SECTOR          (512)
+#ifndef CARD_SECTORS
 #define CARD_SECTORS    (540000)
+#endif
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s (%s)\n", __FILE__, __LINE__, #x, situation); exit(1); } } while (0)
 
@@ -26,8 +28,13 @@ static int changed_count;
 static int writes, reads;
 static int writes_until_cut = -1;   // then nothing works any more
 static int fail_write = -1, fail_read = -1;
+static bool fail_stays;             // Each later read of that sector fails, too
+static LBA_t failed_sector;
+static int bad_write = -1;          // The card says that it worked. Only of what is in files, not folders.
+static bool bad_write_is_lost;      // or some bytes are wrong
 static int commands, outage_start = -1, outage_end;     // in between everything fails
 static bool power = true;
+static FATFS fs;
 
 DWORD get_fattime (void) { return 0x5A210000; }
 DSTATUS disk_initialize (BYTE drive) { return 0; }
@@ -48,7 +55,10 @@ static bool in_outage (void) {
 }
 
 DRESULT disk_read (BYTE drive, BYTE *buffer, LBA_t sector, UINT count) {
-    if (!power || in_outage() || reads++ == fail_read) {
+    if (reads++ == fail_read) {
+        failed_sector = sector;
+    }
+    if (!power || in_outage() || reads - 1 == fail_read || (fail_stays && failed_sector >= sector && failed_sector < sector + count)) {
         return RES_ERROR;
     }
     CHECK(sector + count <= (LBA_t)card_sectors);
@@ -74,7 +84,11 @@ DRESULT disk_write (BYTE drive, const BYTE *buffer, LBA_t sector, UINT count) {
             changed_list[changed_count++] = sector + i;
             memcpy(original + (sector + i) * SECTOR, card + (sector + i) * SECTOR, SECTOR);
         }
-        memcpy(card + (sector + i) * SECTOR, buffer + i * SECTOR, SECTOR);
+        bool is_bad = writes - 1 == bad_write && buffer != fs.win;
+        if (!is_bad || !bad_write_is_lost) {
+            memcpy(card + (sector + i) * SECTOR, buffer + i * SECTOR, SECTOR);
+        }
+        card[(sector + i) * SECTOR + 100] ^= is_bad && !bad_write_is_lost;
     }
     return RES_OK;
 }
@@ -93,12 +107,12 @@ static void restore_card (void) {
     }
 }
 
-static FATFS fs;
-
 static void turn_on (void) {
     power = true;
     writes = reads = 0;
-    writes_until_cut = fail_write = fail_read = outage_start = -1;
+    writes_until_cut = fail_write = fail_read = outage_start = bad_write = -1;
+    fail_stays = false;
+    failed_sector = -1;
     CHECK(f_mount(&fs, "", 1) == FR_OK);
 }
 
@@ -141,13 +155,14 @@ static int cookie_close (void *file) {
 }
 
 static FILE *sim_fopen (const char *path, const char *mode) {
-    BYTE flags = strcmp(mode, "r+b") == 0 ? FA_READ | FA_WRITE : mode[0] == 'r' ? FA_READ : strcmp(mode, "wb") == 0 ? FA_WRITE | FA_CREATE_ALWAYS : FA_WRITE | FA_CREATE_NEW;
+    BYTE flags = strcmp(mode, "r+b") == 0 ? FA_READ | FA_WRITE : mode[0] == 'r' ? FA_READ : strcmp(mode, "wb") == 0 ? FA_WRITE | FA_CREATE_ALWAYS
+        : strcmp(mode, "w+b") == 0 ? FA_READ | FA_WRITE | FA_CREATE_ALWAYS : FA_WRITE | FA_CREATE_NEW;
     FIL *file = calloc(1, sizeof(FIL));
     if (set_errno(f_open(file, fat_path(path), flags))) {
         free(file);
         return NULL;
     }
-    return fopencookie(file, mode[0] == 'r' ? mode : "wb", (cookie_io_functions_t) { cookie_read, cookie_write, cookie_seek, cookie_close });
+    return fopencookie(file, mode[0] == 'r' || mode[1] == '+' ? mode : "wb", (cookie_io_functions_t) { cookie_read, cookie_write, cookie_seek, cookie_close });
 }
 
 static int sim_stat (const char *path, struct stat *st) {

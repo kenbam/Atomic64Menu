@@ -18,6 +18,7 @@ static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
 static const char *text_extensions[] = { "txt", NULL };
 static const char *config_extensions[] = { "ini", "cfg", "yml", "yaml", "toml", NULL };
 static const char *save_extensions[] = { "sav", "eep", "eeprom", "sra", "srm", "ram", "fla", "flashram", NULL };
+static const char *game_boy_save_extensions[] = { "atomic", NULL };
 static const char *patch_extensions[] = { "aps", "bps", "ips", "pps", "ups", "xdelta", NULL };
 static const char *archive_extensions[] = { "zip", "rar", "7z", "tar", "gz", NULL };
 static const char *image_extensions[] = { "png", "jpg", "gif", NULL };
@@ -45,6 +46,8 @@ static const char *format_file_type(char *name, file_info_t *info) {
         return "Settings file";
     } else if (file_has_extensions(name, save_extensions)) {
         return "N64 save";
+    } else if (file_has_extensions(name, game_boy_save_extensions)) {
+        return "Game Boy save";
     } else if (file_has_extensions(name, patch_extensions)) {
         return "Mod for a game";
     } else if (file_has_extensions(name, archive_extensions)) {

@@ -15,6 +15,7 @@
 
 #include "boot/boot.h"
 #include "disk_info.h"
+#include "emulator_choice.h"
 #include "flashcart/flashcart.h"
 #include "name_blocks.h"
 #include "path.h"
@@ -89,6 +90,7 @@ typedef struct {
     int64_t size;
     int32_t index;
     bool looked_up;         /**< If game and last_played are known, see browser_entry.c. For a song, if is_old is. */
+    uint16_t library;       /**< Number of games in the library at that time */
     bool is_old;            /**< A WAV64 for an older menu */
     int32_t game;           /**< In the library, -1 if it is not there */
     time_t last_played;
@@ -106,6 +108,7 @@ typedef enum {
     BROWSER_PICKER_MENU_BGM = 1,
     BROWSER_PICKER_SCREENSAVER_LOGO = 2,
     BROWSER_PICKER_START_FOLDER = 3,
+    BROWSER_PICKER_SONGS = 4,           /**< To play them, not for a setting */
 } browser_picker_t;
 
 typedef struct {
@@ -187,6 +190,7 @@ typedef struct {
         path_t *disk_path;          /**< Disk to open, NULL for the selected file of the browser */
         disk_slots_t disk_slots;
         path_t *emulated_path;      /**< Game to open for an emulator */
+        emulator_choice_t emulator; /**< What runs it, see cart_load_choose_emulator() */
         int32_t load_history_id;
         int32_t load_favorite_id;
         menu_mode_t back_mode;

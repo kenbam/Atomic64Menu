@@ -47,7 +47,7 @@ static void draw (menu_t *menu, surface_t *d) {
         "ares, box art from n64-tools and libretro, and facts and\n"
         "cheats from many others. The README names them.\n"
         "\n"
-        "A separate project with its own direction. License: AGPL-3.0",
+        "github.com/kenbam/Atomic64Menu, license: AGPL-3.0",
         MENU_VERSION,
         BUILD_TIMESTAMP
     );

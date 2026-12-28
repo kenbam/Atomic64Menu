@@ -40,10 +40,12 @@
 
 #define SFX_VOICES          (3)
 #define SFX_COUNT           (SFX_PICKUP + 1)
+#define SFX_LONG            (16384)     // Samples. The two longer sounds have next to nothing above 11 kHz
 
 typedef struct {
     int16_t *samples;
     int count;
+    bool halved;        // Keeps every two samples as one, see get_between()
 } sfx_t;
 
 typedef struct {
@@ -73,9 +75,9 @@ static volatile uint32_t ring_read = 0;
 static volatile uint32_t ring_write = 0;
 static volatile bool music_held = false;
 static bool music_failed = false;           // Its file could not be read
-static volatile bool starting = false;       // The ring was empty and gets START_SAMPLES before it is heard
+static volatile bool starting = false;       // A new song gets START_SAMPLES before it is heard
 static volatile uint32_t underruns = 0;
-static volatile uint32_t fade_end = 0;       // Running dry here is the end of a song, not a gap
+static volatile uint32_t song_end = 0;       // Where the last song ends in the ring. Running dry here is no gap
 
 static bool bgm_meter_enabled = false;
 static bool sound_initialized = false;
@@ -87,16 +89,23 @@ static inline int16_t clamp16 (int32_t value) {
     return (int16_t)value;
 }
 
+/** Each sample stands for two, with its middle between them. There is one more at each end. */
+static inline int32_t get_between (const int16_t *halves, int i) {
+    int nearest = (i >> 1) + 1;
+    return ((3 * halves[nearest]) + halves[nearest + ((i & 1) ? 1 : -1)]) >> 2;
+}
+
 static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
     int count = voice->sfx->count - voice->pos;
     if (count > samples) {
         count = samples;
     }
-    const int16_t *in = voice->sfx->samples + voice->pos;
-    for (int i = 0; i < count; i++) {
-        int32_t s = in[i] >> 1;
-        out[i * 2] = clamp16(out[i * 2] + s);
-        out[i * 2 + 1] = clamp16(out[i * 2 + 1] + s);
+    const int16_t *in = voice->sfx->samples;
+    bool halved = voice->sfx->halved;
+    for (int i = voice->pos, end = i + count; i < end; i++, out += 2) {
+        int32_t s = (halved ? get_between(in, i) : in[i]) >> 1;
+        out[0] = clamp16(out[0] + s);
+        out[1] = clamp16(out[1] + s);
     }
     voice->pos += count;
     if (voice->pos >= voice->sfx->count) {
@@ -106,7 +115,9 @@ static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
 
 /** Runs in the audio interrupt. `out` is uncached, so sound effects are mixed in a cached buffer. */
 static void fill_buffer (short *out, size_t samples) {
-    uint32_t available = (music_held || starting) ? 0 : (ring_write - ring_read);
+    uint32_t end = starting ? song_end : ring_write;
+    int32_t left = music_held ? 0 : (int32_t)(end - ring_read);
+    uint32_t available = left > 0 ? left : 0;
     uint32_t count = (available < samples) ? available : samples;
     uint32_t start = ring_read & (RING_SAMPLES - 1);
     uint32_t first = RING_SAMPLES - start;
@@ -127,7 +138,7 @@ static void fill_buffer (short *out, size_t samples) {
 
     if (count < samples) {
         memset(dst + count * 2, 0, (samples - count) * sizeof(uint32_t));
-        if (count > 0 && ring_read != fade_end) {
+        if (count > 0 && ring_read != song_end) {
             underruns++;
         }
     }
@@ -185,7 +196,19 @@ static void sfx_load (sfx_t *sfx, const char *path) {
 
     sfx->count = last - first;
     memmove(pcm, pcm + first, sfx->count * sizeof(int16_t));
-    int16_t *trimmed = realloc(pcm, sfx->count * sizeof(int16_t));
+    int kept = sfx->count;
+    // They would take 208 KB of the memory without an Expansion Pak.
+    if (!is_memory_expanded() && sfx->count > SFX_LONG) {
+        sfx->halved = true;
+        sfx->count &= ~1;
+        int halves = sfx->count / 2;
+        for (int i = 0; i < halves; i++) {
+            pcm[i + 1] = (pcm[i * 2] + pcm[(i * 2) + 1]) >> 1;
+        }
+        pcm[0] = pcm[halves + 1] = 0;
+        kept = halves + 2;
+    }
+    int16_t *trimmed = realloc(pcm, kept * sizeof(int16_t));
     sfx->samples = trimmed ? trimmed : pcm;
 }
 
@@ -317,6 +340,7 @@ void sound_poll (void) {
     }
     if (!mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL)) {
         starting = false;   // A song can be shorter than START_SAMPLES
+        song_end = ring_write;
         return;
     }
 
@@ -324,6 +348,9 @@ void sound_poll (void) {
     // Decoding is slow, so hurry only when it is about to run dry.
     uint32_t filled = ring_write - ring_read;
     if (filled == 0) {
+        song_end = ring_write;
+    }
+    if (ring_write == song_end) {
         starting = true;
     }
     uint32_t free_samples = RING_SAMPLES - filled;
@@ -366,19 +393,26 @@ bool sound_is_low (void) {
     return ring_write - ring_read < RING_SAMPLES / 2;
 }
 
+bool sound_is_almost_low (void) {
+    return ring_write - ring_read < (RING_SAMPLES / 2) + (2 * RING_CHUNK);
+}
+
 /**
  * @brief Mix music only if less than half of the ring is left, and not after it was faded out.
  */
 void sound_poll_if_low (void) {
-    if (ring_write != fade_end && sound_is_low()) {
+    if (ring_write != song_end && sound_is_low()) {
         sound_poll();
     }
 }
 
-bool sound_allows_card_work (int *waited) {
-    bool music_needs_time = sound_initialized && !music_held && !music_failed && ring_write != fade_end
+bool sound_music_needs_time (void) {
+    return sound_initialized && !music_held && !music_failed && ring_write != song_end
         && ring_write - ring_read < RING_SAMPLES / 2 && mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
-    if (music_needs_time && *waited < CARD_WORK_WAIT_POLLS) {
+}
+
+bool sound_allows_card_work (int *waited) {
+    if (sound_music_needs_time() && *waited < CARD_WORK_WAIT_POLLS) {
         (*waited)++;
         return false;
     }
@@ -407,20 +441,30 @@ void sound_music_flush (void) {
  * @brief Fade out the music that was mixed already, so the next song can load meanwhile.
  */
 void sound_music_fade_out (void) {
-    if (!sound_initialized || music_held || starting) {
+    if (!sound_initialized || music_held) {
         sound_music_flush();
-        fade_end = ring_write;
+        song_end = ring_write;
         return;
     }
 
     disable_interrupts();
+    if (starting) {
+        // The new song was never heard, but the end of the one before it still is.
+        if ((int32_t)(song_end - ring_read) > 0) {
+            ring_write = song_end;
+        } else {
+            ring_read = song_end = ring_write;
+        }
+        enable_interrupts();
+        return;
+    }
     uint32_t start = ring_read;
     if (ring_write - start > FADE_SAMPLES) {
         // The RSP writes whole chunks, so the end has to stay on a chunk boundary.
         ring_write = (start + FADE_SAMPLES) & ~(RING_CHUNK - 1);
     }
     uint32_t end = ring_write;
-    fade_end = end;
+    song_end = end;
     enable_interrupts();
 
     if (end - start <= FADE_MARGIN) {

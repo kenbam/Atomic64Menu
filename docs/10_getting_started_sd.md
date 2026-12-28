@@ -13,7 +13,7 @@ Most SD cards are ready as they are. The SummerCart64 reads FAT32 and exFAT. If 
 The [quick start guide](https://github.com/Polprzewodnikowy/SummerCart64/blob/main/docs/00_quick_startup_guide.md) of the SummerCart64 says how to update its firmware. You can do that later.
 
 ## 2. Copy the menu to the card
-Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) (600 MB) and unpack it on your computer. On Windows, right-click it and choose **Extract All**. Then copy everything in the unpacked folder to the top of the card. The file `sc64menu.n64` must be at the top and not in a folder.
+Download [n64-menu-complete.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-complete.zip) (780 MB) and unpack it on your computer. On Windows, right-click it and choose **Extract All**. Then copy everything in the unpacked folder to the top of the card. The file `sc64menu.n64` must be at the top and not in a folder.
 
 If you don't want box art, take `n64-menu.zip` from the [latest release](../../../releases/latest). It is 3 MB and has everything else.
 
@@ -33,12 +33,12 @@ Eject the card, put it in the SummerCart64, and turn the console on.
 
 Set the clock once, with `Start` and **Settings**, so that the history and your saves have the right dates.
 
-When you add games later, copy them to the card. Their box art and texts are there already.
+The menu looks at your games while you use it, and Discover fills up. When you add games later, copy them to the card. The menu finds them by itself, and their box art and texts are there already.
 
 ## The setup tool
-You don't need it to play. In this version it makes the list that Discover, the search over the whole card and the playlists need, and `covers.pack`, which makes the grid of covers faster. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
+You don't need it. It makes `covers.pack`, which makes the grid of covers faster, and lets your own playlists and texts count in Discover. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
-Download the [source](https://github.com/kenbam/N64FlashcartMenu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
+Download the [source](https://github.com/kenbam/Atomic64Menu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
 
 | | |
 | --- | --- |
@@ -67,11 +67,11 @@ Your games, saves, settings and playlists are never changed. To see what the too
 | "The card is write protected" | Move the small switch on the side of the card or its adapter. |
 | "No description for these" | The game works. The tool does not know it, which is normal for homebrew. |
 | `python` is not found, or opens a store | Install Python from the link above. On Windows, tick **Add python.exe to PATH** in its installer, and open a new terminal. |
-| Discover asks for a list of your games | Run the [setup tool](#the-setup-tool) with the card in the computer. |
+| Games have the names of their files, and Discover says little about them | `menu/games.idx` is missing. Download `games.idx` from the [latest release](../../../releases/latest) and copy it into the folder `menu` on the card. |
 | `CERTIFICATE_VERIFY_FAILED` on a Mac | Open the folder of your Python version in **Applications** and double-click **Install Certificates.command**. The installer from python.org needs this once. |
 | "These can't be read" | The card or the file is damaged. Copy the game to the card again. If more files are damaged, use another card. |
 | A playlist or picture is damaged | Delete it and run the tool again, for playlists with `--playlists yes`. The menu, the texts and the lists are checked and made new by themselves. |
-| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. For `menu/boxes-large.pack` it is `--box-scans yes`. |
+| The large pictures of the boxes are damaged | Delete `menu/boxes.pack` and run the tool again with `--boxes yes`. For `menu/boxes-large.pack` it is `--box-scans yes`, and for `menu/labels-large.pack` it is `--label-scans yes`. |
 | "The menu on the card is newer", or "from somewhere else" | It stays. To replace it with the one of the package, add `--menu sc64menu.n64`. |
 | A file with `-before` in its name | A copy of a menu, list or cover file that was not from the tool. Delete it if you don't miss anything. |
 | The tool was stopped, or the card was pulled out | Run it again. It goes on where it was. |
@@ -91,7 +91,8 @@ SD:\
     ├── boxes-large.pack    the boxes so large that you can read them
     ├── metadata\           box art
     ├── my-texts\           your own texts
-    ├── library.idx         from the tool: the list for Discover and the search
+    ├── games.idx           what the menu knows about all games
+    ├── library.idx         made by the menu: the list of your games
     ├── covers.pack         from the tool: small covers for the grid
     ├── emulators\          for games of other consoles
     ├── manuals\            if you add them
@@ -103,4 +104,4 @@ SD:\
 [Build the menu](./99_developer_guide.md#build) first. The [developer guide](./99_developer_guide.md#a-release) says how to pack them.
 
 ## Another flashcart?
-This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
+This menu is made for the SummerCart64 and untested on other flashcarts.

@@ -14,13 +14,13 @@
 #include "../player_tile.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "poster_art.h"
+#include "poster_color.h"
 #include "poster_type.h"
 #include "utils/utils.h"
 
 enum { BODY, NARROW, TITLE, LARGE };
-enum { QUIET_ON_BRIGHT = STL_DARK + 1, QUIET_ON_COLOR, STYLES };
-enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 
 #define FOOTER_Y        (424)
 #define DISCOVER_Y      (368)       // The black part of Discover
@@ -37,7 +37,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 #define SWAP_SECONDS    (0.13f)
 #define SWAP_WAIT       (0.20f)     // While scrolling, the color stays. With the time above, there are at most 3 changes per second.
 
-static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(16, 8, 16, 255), charcoal = RGBA32(56, 48, 64, 255);
+static const color_t charcoal = RGBA32(56, 48, 64, 255);
 
 static look_screen_t screen = LOOK_SCREENS;
 static float screen_for;            // Seconds since it was opened
@@ -49,32 +49,6 @@ static bool list_moves;
 static spring_t edge = { .value = EDGE_LIST };
 
 /* Colors */
-
-static float channel (int c) {
-    float v = c / 255.0f;
-    return v * v;       // Close enough to the curve of a screen
-}
-
-/** From 1, the same, to 21. */
-static float contrast (color_t a, color_t b) {
-    float la = (0.2126f * channel(a.r)) + (0.7152f * channel(a.g)) + (0.0722f * channel(a.b)) + 0.05f;
-    float lb = (0.2126f * channel(b.r)) + (0.7152f * channel(b.g)) + (0.0722f * channel(b.b)) + 0.05f;
-    return la > lb ? la / lb : lb / la;
-}
-
-/** Needs black text. One of both is always readable. */
-static bool is_bright (color_t c) {
-    return contrast(c, white) < 4.2f;
-}
-
-/** As strong as print. A bright color stays bright. */
-static color_t print_color (color_t c) {
-    if (!is_bright(c)) {
-        return c;
-    }
-    float scale = 240.0f / MAX(c.r, MAX(c.g, c.b));
-    return RGBA32(c.r * scale, c.g * scale, c.b * scale, 255);
-}
 
 static bool is_same (color_t a, color_t b) {
     return color_to_packed32(a) == color_to_packed32(b);
@@ -192,11 +166,18 @@ typedef struct {
 
 static void draw_star (const void *data, const area_t *clip) {
     const star_t *it = data;
+    static float shape[10][2];      // With a size of 1
+    if (shape[0][1] == 0.0f) {
+        for (int i = 0; i < 10; i++) {
+            float r = i & 1 ? 0.42f : 1.0f, a = i * (float)M_PI / 5;
+            shape[i][0] = sinf(a) * r;
+            shape[i][1] = -cosf(a) * r;
+        }
+    }
     float middle[2] = { it->x, it->y }, points[10][2];
     for (int i = 0; i < 10; i++) {
-        float r = i & 1 ? it->size * 0.42f : it->size, a = i * (float)M_PI / 5;
-        points[i][0] = it->x + (sinf(a) * r);
-        points[i][1] = it->y - (cosf(a) * r);
+        points[i][0] = it->x + (shape[i][0] * it->size);
+        points[i][1] = it->y + (shape[i][1] * it->size);
     }
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
@@ -211,6 +192,16 @@ static void star (float x, float y, float size, color_t color) {
     canvas_custom(look_area(x - size - 1, y - size - 1, (size * 2) + 2, (size * 2) + 2), draw_star, &it, sizeof(it));
 }
 
+static void draw_poster_name (const char *name, float x, float y, float w, float h, float angle, float visible, bool is_dark) {
+    const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
+    if (block) {
+        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, is_dark ? black : white, POSTER_LINES);
+    } else {
+        const type_t *type = w > 150 ? &look_poster.title : &look_poster.body;
+        look_text_block(type, is_dark ? STL_DARK : STL_DEFAULT, x - (w / 2) + 12, y - (h / 2) + 12, visible - 24, h - 24, name);
+    }
+}
+
 /** Without a cover, the name makes the poster. `visible` is how much of the width is on the screen. */
 static void draw_name_poster (const char *name, color_t color, float x, float y, float w, float h, float angle, float visible) {
     color = print_color(color);
@@ -220,13 +211,7 @@ static void draw_name_poster (const char *name, color_t color, float x, float y,
     if (screen == LOOK_GAME) {
         return;     // The name is printed over it
     }
-    const poster_block_t *block = poster_lay_out(name, visible - (w * 0.12f), h * 0.84f, h * 0.5f);
-    if (block) {
-        poster_block(block, x + (w * 0.06f) - (w / 2), y - (block->height / 2), x, y, 1.0f, angle, bright ? black : white, POSTER_LINES);
-    } else {
-        const type_t *type = w > 150 ? &look_poster.title : &look_poster.body;
-        look_text_block(type, bright ? STL_DARK : STL_DEFAULT, x - (w / 2) + 12, y - (h / 2) + 12, visible - 24, h - 24, name);
-    }
+    draw_poster_name(name, x, y, w, h, angle, visible, bright);
 }
 
 /* Screens */
@@ -287,22 +272,9 @@ static bool is_on_black (float x, float y) {
     }
 }
 
-static bool yellow_can_be_read (float x, float y) {
-    return is_on_black(x, y) || contrast(get_ground(y), look_poster.colors[STL_YELLOW]) >= 4.5f;
-}
-
 /** Text on the ground is black or white, whatever can be read. */
 static int ink (int color, float x, float y) {
-    if (color < AUTO) {
-        return color;
-    }
-    bool bright = !is_on_black(x, y) && is_bright(get_ground(y));
-    switch (color) {
-        case AUTO: return bright ? STL_DARK : STL_DEFAULT;
-        case AUTO_FACT: return bright ? STL_DARK : yellow_can_be_read(x, y) ? STL_YELLOW : STL_DEFAULT;
-        case AUTO_QUIET: return bright ? QUIET_ON_BRIGHT : is_on_black(x, y) ? STL_GRAY : QUIET_ON_COLOR;
-        default: return bright ? STL_DEFAULT : STL_DARK;
-    }
+    return ink_on(is_on_black(x, y) ? black : get_ground(y), color);
 }
 
 static void panel (area_t a, look_panel_t kind) {
@@ -369,6 +341,14 @@ static color_t get_row_ground (const look_row_t *r) {
 
 static void key (area_t a, color_t color, bool round) {
     static const uint8_t edge[] = { 6, 4, 3, 2, 1, 1 };
+    if (a.y0 < FOOTER_Y) {
+        color_t below = get_ground(a.y0);
+        if (is_near(color, below) && has_dark_letters(color)) {
+            bar((area_t) { a.x0 - 2, a.y0 - 1, a.x1, a.y1 + 1 }, 3, true, black);
+            a = (area_t) { a.x0 + 1, a.y0 + 1, a.x1 - 1, a.y1 - 1 };
+        }
+        color = poster_key_color(color, below);     // START on red
+    }
     if (!round) {
         bar((area_t) { a.x0 - 1, a.y0, a.x1 - 1, a.y1 }, 3, true, color);
         return;
@@ -390,6 +370,47 @@ static float fly_in (float after, float distance) {
 static void button (area_t a, bool selected) {
     float x = fly_in((a.y0 - look_poster.buttons.y) * 0.0006f, 320);
     bar(look_area(a.x0 + x, a.y0, a.x1 - a.x0 - 8, a.y1 - a.y0), 8, true, selected ? white : charcoal);
+}
+
+typedef struct {
+    cartridge_t cartridge;
+    float x, y, w, h, angle, dim;
+    color_t color;
+} plates_t;
+
+static void draw_plates (const void *data, const area_t *clip) {
+    const plates_t *it = data;
+    const look_shape_t *shape = look_cartridge_shape(it->cartridge);
+    float w = fminf(it->w * 0.86f, it->h * 0.94f / shape->height), h = w * shape->height, c = cosf(it->angle), s = sinf(it->angle);
+    slab_t slab = { .color = look_mix(it->color, black, 0.55f + it->dim) };
+    poster_turn(slab.corners, it->x, it->y, it->w, it->h, it->angle);
+    draw_slab(&slab, clip);
+    for (int i = 0; i < shape->count; i++) {
+        const look_plate_t *p = &shape->plates[i];
+        slab.color = look_mix(it->color, black, (p->kind == PLATE_BODY ? 0.25f : 0.42f) + it->dim);
+        for (int j = 0; j < MAX(1, p->repeat); j++) {
+            float dx = (((p->x0 + p->x1) / 200.0f) - 0.5f) * w, dy = (((p->y0 + p->y1) / 200.0f) + (j * p->step / 100.0f) - 0.5f) * h;
+            poster_turn(slab.corners, it->x + (dx * c) + (dy * s), it->y + (dy * c) - (dx * s), (p->x1 - p->x0) * w / 100, (p->y1 - p->y0) * h / 100, it->angle);
+            if (p->kind == PLATE_ARROW) {
+                slab.corners[4] = slab.corners[6] = (slab.corners[4] + slab.corners[6]) / 2;
+                slab.corners[5] = slab.corners[7] = (slab.corners[5] + slab.corners[7]) / 2;
+            }
+            draw_slab(&slab, clip);
+        }
+    }
+}
+
+/** Only the shape, because the name is printed over it. `dim` makes it darker. */
+static void draw_other_cartridge (const look_art_t *a, float x, float y, float w, float h, float angle, float dim) {
+    plates_t it = { a->cartridge, x, y, w, h, angle, dim, print_color(a->color) };
+    float corners[8];
+    poster_turn(corners, x, y, w, h, angle);
+    canvas_custom(poster_bounds(corners), draw_plates, &it, sizeof(it));
+}
+
+static void draw_grid_cartridge (const look_art_t *a) {
+    draw_other_cartridge(a, a->x, a->y, COVER_PACK_WIDTH, COVER_PACK_HEIGHT, 0.0f, 0.25f);
+    draw_poster_name(a->name, a->x, a->y, COVER_PACK_WIDTH, COVER_PACK_HEIGHT, 0.0f, COVER_PACK_WIDTH, false);
 }
 
 /** Posters of games in the folder, the best one in front. */
@@ -426,6 +447,9 @@ static void art (const look_art_t *a, look_screen_t where) {
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
+    } else if (a->cartridge) {
+        rim(x, a->y - (h / 2), w, h, PAPER, angle);
+        draw_other_cartridge(a, x, a->y - (h / 2), w, h, angle, 0.0f);
     } else if (!waits || waiting_for > 0.4f) {
         draw_name_poster(a->name, a->color, x, a->y - (h / 2), w, h, angle, fminf(w, 616 - a->x + (w / 2)));
     }
@@ -505,6 +529,10 @@ static void game_name (const look_game_t *game) {
     if (game->is_favorite) {
         star(box->x + 16, bottom - height - 22, 17, on);
     }
+    if (game->is_emulated && game->genre) {
+        static const type_t system = LOOK_TYPE(NARROW, AUTO, .upper = true);
+        look_text(&system, AUTO, box->x + (game->is_favorite ? 40 : 0), bottom - height - 12, box->w, game->genre);
+    }
 }
 
 /** On a black corner it can be seen on any art. */
@@ -539,7 +567,7 @@ static void draw_tile (int game, float x, float bottom, float grown, bool select
             rim(middle, bottom - (h / 2), w, h, 10, angle);
         }
         poster_picture(cover, selected && grown > 0.99f, true, middle, bottom - (h / 2), w, h, angle);
-    } else if (is_waiting(game, cover, color)) {
+    } else if (look_cover_is_coming(game)) {
         sheet(middle, bottom - (h / 2), w, h, angle, look_mix(get_ground(bottom), black, 0.3f));
     } else {
         draw_name_poster(name, color, middle, bottom - (h / 2), w, h, angle, w);
@@ -594,7 +622,8 @@ static void shelves (const look_shelf_t *shelves, int count, int first, int sele
         if (shelf->count > 0) {
             look_text(&small, AUTO_QUIET, 36 + width + 12, y + 24, 80, position);
         } else if (on) {
-            draw_big_name("No games found", y + 34);
+            draw_big_name(shelf->nothing, y + 34);
+            look_text(&small, AUTO_QUIET, 36 + get_step(1.0f), y + 134, 604 - 36 - get_step(1.0f), shelf->nothing_more);
         }
 
         // The selected one is at the left, and the one before it leaves the screen there.
@@ -723,10 +752,9 @@ static bool is_scrolling (const look_grid_tile_t *tile) {
 
 static void grid_tile (const look_grid_tile_t *tile, bool over) {
     static const type_t label = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true);
-    static const type_t kind = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_RIGHT);
     static struct { int index; float shown_for; spring_t out; } places[GRID_TILES];
     typeof(places[0]) *place = &places[tile->index % GRID_TILES];
-    place->shown_for += look_dt;
+    place->shown_for = tile->is_new ? 0.0f : place->shown_for + look_dt;
     if (place->index != tile->index || screen_for == 0.0f) {
         place->index = tile->index;
         place->shown_for = 0.0f;
@@ -751,7 +779,9 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         return;
     }
     if (tile->is_selected) {
-        sheet(middle_x, y + (height / 2), width + (10 * out), height + (10 * out), 0.0f, white);
+        // While it scrolls, 2 pixels still show where it is.
+        float frame = 4 + (6 * out);
+        sheet(middle_x, y + (height / 2), width + frame, height + frame, 0.0f, white);
     }
     if (tile->image) {
         int shown = height - label_height;
@@ -759,11 +789,15 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         look_rect((area_t) { x, y + shown, x + width, bottom }, tile->is_selected ? white : black);
         look_text(&label, tile->is_selected ? STL_DARK : STL_DEFAULT, x + 4, bottom - 4, width - 8, tile->name);
     } else if (tile->is_loading && place->shown_for < 1.5f) {
+        if (tile->is_selected) {
+            rim(middle_x, y + (height / 2), width, height, 10, 0.0f);
+        }
         look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
+    } else if (tile->cartridge) {
+        look_art_t game = { .name = tile->name, .color = look_color(-1, tile->name), .x = middle_x, .y = y + (height / 2), .cartridge = tile->cartridge };
+        look_label_keep((area_t) { x, y, x + width, y + height }, color_to_packed32(game.color), draw_grid_cartridge, &game);
     } else {
-        color_t color = look_color(-1, tile->name);
-        draw_name_poster(tile->name, color, middle_x, y + (height / 2), width, height, 0.0f, width);
-        look_text(&kind, is_bright(print_color(color)) ? STL_DARK : STL_DEFAULT, x, bottom - 6, width - 6, tile->kind);
+        draw_name_poster(tile->name, look_color(-1, tile->name), middle_x, y + (height / 2), width, height, 0.0f, width);
     }
 }
 
@@ -830,11 +864,7 @@ static void launch (float progress, const char *title) {
 const look_t look_poster = {
     .name = "Poster",
     .fonts = { "poster18", "poster22", "poster26", "poster32" },
-    .colors = {
-        [STL_DEFAULT] = { 255, 255, 255, 255 }, [STL_GREEN] = { 120, 232, 120, 255 }, [STL_BLUE] = { 150, 216, 255, 255 },
-        [STL_YELLOW] = { 255, 212, 48, 255 }, [STL_ORANGE] = { 255, 160, 56, 255 }, [STL_RED] = { 255, 112, 96, 255 },
-        [STL_GRAY] = { 208, 202, 212, 255 }, [STL_DARK] = { 16, 8, 16, 255 }, [QUIET_ON_BRIGHT] = { 64, 48, 48, 255 }, [QUIET_ON_COLOR] = { 220, 215, 223, 255 },
-    },
+    .colors = POSTER_COLORS,
     .color_count = STYLES,
     .images = { "letters" },
     .error_styles = { STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, STL_DARK, QUIET_ON_BRIGHT },
@@ -854,7 +884,7 @@ const look_t look_poster = {
     .list = { 36, 66, 340, 346 }, .row_height = 24, .new_rows = 20, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
     .list_art = { 548, 268, 304, 234 }, .list_about = { 440, 298, 166, 126 },
     .discover_about = { 36, 374, 568, 60 },
-    .grid = { 38, GRID_Y, COVER_PACK_WIDTH + 4, COVER_PACK_HEIGHT + 4 }, .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 68, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 },
+    .grid = { 38, GRID_Y, COVER_PACK_WIDTH + 4, COVER_PACK_HEIGHT + 4 }, .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 68, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 }, .game_note = { 328, 0, 276, 84 }, .never_played = "Not played yet",
     .fact_gap = 2, .body_gap = 2,
 
     .tab_text = LOOK_TYPE(NARROW, AUTO, .align = ALIGN_CENTER, .upper = true), .tab_selected_color = AUTO,
@@ -863,5 +893,5 @@ const look_t look_poster = {
     .detail = LOOK_TYPE(BODY, AUTO_QUIET), .heading = LOOK_TYPE(TITLE, AUTO, .upper = true),
     .fact = LOOK_TYPE(NARROW, AUTO_FACT, .upper = true, .spacing = -7), .body = LOOK_TYPE(BODY, AUTO, .spacing = -4),
     .button_text = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .scroll_stiffness = 2600, .scroll_damping = 102,
+    .bar_stiffness = 2600, .bar_damping = 102, .scroll_stiffness = 2600, .scroll_damping = 102,
 };

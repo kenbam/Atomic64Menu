@@ -23,12 +23,14 @@
 #include "native_image.h"
 #include "path.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define PACK_FILE       "menu/covers.pack"
 #define PACK_MAGIC      (0x43565031)    /**< "CVP1" */
 #define MAX_COVERS      (16384)
 #define RETRY_US        (100000)        /**< After a read error. Doubles each time. */
+#define KEEP_FREE       (48 * 1024)     /**< libdragon stops the console when it gets no memory */
 #define MAX_ERRORS      (6)             /**< In a row, about 6 seconds */
 #define ROWS_PER_STEP (8)
 #define MAX_LOAD_SIZE   (24 * 1024 * 1024)      /**< The rest of the cartridge memory is for the next game */
@@ -55,6 +57,7 @@ static int errors = 0;                  // In a row
 static uint64_t failed_at = 0;
 static bool waiting = false;            // For the last cover
 static bool missing = false;            // The last cover
+static bool gave_up = false;            // The same, after read errors
 static background_load_t load;                  // The whole file, into cartridge memory
 static int load_errors = 0;
 static uint64_t load_failed_at = 0;
@@ -92,6 +95,10 @@ bool cover_pack_is_waiting (void) {
 
 bool cover_pack_is_missing (void) {
     return missing;
+}
+
+bool cover_pack_gave_up (void) {
+    return gave_up;
 }
 
 bool cover_pack_is_gone (void) {
@@ -266,6 +273,7 @@ static bool prepare_file (void) {
 static surface_t *load_image (const char *rom_path, bool is_small) {
     waiting = false;
     missing = false;
+    gave_up = false;
     if (!pack_path[0] || (!covers && !prepare_file())) {
         missing = !pack_path[0];
         return NULL;
@@ -284,7 +292,7 @@ static surface_t *load_image (const char *rom_path, bool is_small) {
         return NULL;
     }
 
-    surface_t *image = malloc(sizeof(*image));
+    surface_t *image = memory_left() >= (size_t)(is_small ? size / 4 : size) + KEEP_FREE ? malloc(sizeof(*image)) : NULL;
     if (!image) {
         return NULL;
     }
@@ -296,6 +304,7 @@ static surface_t *load_image (const char *rom_path, bool is_small) {
     }
     if (is_small ? !read_small_pixels(image, cover->width, cover->offset, size, in_cartridge) : !read_pixels(image, cover->offset, size, in_cartridge)) {
         if (!note_failure() || errors > MAX_ERRORS) {
+            gave_up = errors > MAX_ERRORS;
             errors = 0;     // Go on with the next cover
             missing = true;
         }

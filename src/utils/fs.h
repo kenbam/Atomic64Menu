@@ -12,6 +12,19 @@
  */
 #define FS_SECTOR_SIZE      (512)
 
+/** @brief The longest name of a file on a card, counted as file_name_get_units() does. */
+#define FILE_NAME_UNITS_MAX (255)
+
+/** @brief Letters of a name as FAT counts them, in UTF-16. */
+static inline int file_name_get_units (const char *name, size_t length) {
+    int units = 0;
+    for (size_t i = 0; i < length; i++) {
+        uint8_t byte = name[i];
+        units += ((byte & 0xC0) != 0x80) + (byte >= 0xF0);
+    }
+    return units;
+}
+
 /**
  * @file fs.h
  * @brief File system utility functions for file and directory operations.
@@ -148,6 +161,9 @@ bool file_create(const char *path);
  */
 bool file_recreate(const char *path);
 
+/** @brief Write a small file at once, in place of an old one. Without power or room, less of it can be there. Returns true on success. */
+bool file_save(const char *path, const void *data, size_t length);
+
 /** @brief As remove(), which stops the console when it finds an error in the file system. Returns true on success. */
 bool file_delete(const char *path);
 
@@ -163,6 +179,7 @@ typedef enum {
 typedef struct {
     const char *name;       /**< Of the current entry, until the next call */
     int64_t size;           /**< 0 for a directory */
+    uint32_t time;          /**< Of the last change, as FatFs has it. Only good to compare. */
     bool is_directory;
     bool is_hidden;         /**< Marked as hidden or as part of a system */
     bool is_damaged;        /**< After DIRECTORY_ERROR: only a PC can repair it. The entries up to here can be used. */
@@ -178,11 +195,29 @@ typedef struct {
  */
 directory_result_t directory_open(directory_t *directory, const char *path);
 
+/** @brief The same for a folder that directory_folder_cluster() knows. Opening it by its path reads all of the folder that it is in. */
+directory_result_t directory_open_at(directory_t *directory, const char *path, uint32_t cluster);
+
+/** @brief Find where the folder starts that directory_next() just found. Returns 0 if it isn't known. Only reads what is in memory. */
+uint32_t directory_folder_cluster(const directory_t *directory);
+
 /** @brief Go to the next entry. Anything else than DIRECTORY_MORE closes the directory. */
 directory_result_t directory_next(directory_t *directory);
 
 /** @brief Open a directory and go to its first entry. */
 directory_result_t directory_first(directory_t *directory, const char *path);
+
+/**
+ * @brief Find where the file starts that directory_next() just found, which is far faster than opening it in a large directory.
+ *
+ * Call it before anything else uses the card. It only reads what is in memory.
+ *
+ * @return Number of the first sector, or 0 if it isn't known. Then open the file.
+ */
+uint32_t directory_first_sector(const directory_t *directory);
+
+/** @brief Read the first `size` bytes of a file from the sector that directory_first_sector() found. Up to 4 KB, in whole sectors. */
+bool directory_read_start(const directory_t *directory, uint32_t sector, void *buffer, size_t size);
 
 /** @brief Close a directory that was not read to the end. Does nothing if it is closed. */
 void directory_close(directory_t *directory);

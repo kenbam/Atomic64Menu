@@ -6,6 +6,7 @@
 #include "menu/own_background.c"
 #include "menu/path.c"
 #include "utils/fs.c"
+#include "utils/text_scan.c"
 
 void sound_poll_if_low(void) {}
 

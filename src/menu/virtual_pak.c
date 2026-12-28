@@ -17,6 +17,7 @@
 
 #include "menu_paths.h"
 #include "pak_backup.h"
+#include "pak_banks.h"
 #include "pak_image.h"
 #include "path.h"
 #include "rom_info.h"
@@ -25,6 +26,7 @@
 #include "utils/hash.h"
 #include "utils/ini_file.h"
 #include "utils/safe_file.h"
+#include "utils/text_scan.h"
 #include "virtual_pak.h"
 
 #define SESSION_FILE        "/menu/virtual_pak_session.ini"
@@ -63,7 +65,7 @@ static void read_marker (const char *hex, session_t *session) {
     session->has_marker = strlen(hex) == PAK_LABEL_SIZE * 2;
     for (int i = 0; i < PAK_LABEL_SIZE && session->has_marker; i++) {
         unsigned int value;
-        session->has_marker = sscanf(hex + (i * 2), "%2x", &value) == 1;
+        session->has_marker = text_scan(hex + (i * 2), "%2x", &value) == 1;
         session->marker[i] = value;
     }
 }
@@ -122,8 +124,89 @@ static pak_err_t session_end (void) {
     return session_save(&session) ? PAK_OK : PAK_ERR_FILE_WRITE;
 }
 
-static void hash_to_text (const uint8_t *data, int banks, char *out, size_t size) {
-    snprintf(out, size, "%016" PRIX64, fnv1a64_buf(data, banks * PAK_BANK_SIZE));
+static void hash_to_text (const pak_hashes_t *hashes, char *out, size_t size) {
+    snprintf(out, size, "%016" PRIX64, hashes->of_all);
+}
+
+static bool read_first_page (const char *path, uint8_t page[PAK_PAGE_SIZE]) {
+    FILE *f = pak_banks_open(path);
+    bool read = f && fread(page, 1, PAK_PAGE_SIZE, f) == PAK_PAGE_SIZE;
+    if (f) {
+        fclose(f);
+    }
+    return read;
+}
+
+/** Look at the file of a virtual pak. */
+static pak_err_t check_virtual_pak (const char *path, uint8_t first_page[PAK_PAGE_SIZE], int *banks) {
+    pak_contents_t *contents = malloc(sizeof(*contents));
+    pak_err_t err = contents ? pak_file_check(path, contents, banks) : PAK_ERR_MEMORY;
+    free(contents);
+    return err == PAK_OK && !read_first_page(path, first_page) ? PAK_ERR_FILE_READ : err;
+}
+
+/** Where the banks for pak_io_write_banks() come from. */
+typedef struct {
+    FILE *wanted;                       // what goes on the pak. Later banks stay as they are.
+    const char *wanted_path;
+    pak_hashes_t wanted_hashes;
+    const uint8_t *wanted_label;        // first block instead of the one in the file, or NULL
+    uint8_t *wanted_data;               // memory for one bank
+    FILE *current;                      // a copy of what is on the pak now, or NULL
+    const uint8_t *current_label;       // first block instead of the one in the copy, or NULL
+    const pak_hashes_t *current_hashes; // of the pak, or NULL if it wasn't read
+    uint8_t *current_data;
+} source_t;
+
+/** The card is faster than the pak. The hash tells whether a file has the same as the pak. */
+static const uint8_t *get_current (void *context, int bank) {
+    source_t *source = context;
+    if (!source->current_hashes) {
+        return NULL;
+    }
+    if (source->current && pak_banks_read(source->current, bank, source->current_data, NULL)) {
+        if (bank == 0 && source->current_label) {
+            memcpy(source->current_data, source->current_label, PAK_LABEL_SIZE);
+        }
+        if (fnv1a64_buf(source->current_data, PAK_BANK_SIZE) == source->current_hashes->of_bank[bank]) {
+            return source->current_data;
+        }
+    }
+    // A virtual pak with fewer banks leaves the others as they were.
+    bool same = source->wanted && bank < source->wanted_hashes.banks && pak_banks_read(source->wanted, bank, source->current_data, source->current_hashes);
+    return same ? source->current_data : NULL;
+}
+
+static pak_err_t get_wanted (void *context, int bank, const uint8_t *current, const uint8_t **pages) {
+    source_t *source = context;
+    if (bank >= source->wanted_hashes.banks) {
+        pak_io_set_pages(pages, current, PAK_BANK_PAGES);
+        return PAK_OK;
+    }
+    if (!pak_banks_read_again(&source->wanted, source->wanted_path, bank, source->wanted_data, &source->wanted_hashes)) {
+        return bank == 0 ? PAK_ERR_FILE_READ : PAK_ERR_FILE_LOST;
+    }
+    if (bank == 0 && source->wanted_label) {
+        memcpy(source->wanted_data, source->wanted_label, PAK_LABEL_SIZE);
+    }
+    pak_io_set_pages(pages, source->wanted_data, PAK_BANK_PAGES);
+    return PAK_OK;
+}
+
+static pak_err_t write_pak (open_pak_t *pak, source_t *source, pak_label_order_t order, pak_progress_t progress, const char *message) {
+    source->current_data = pak->bank_data;
+    pak_banks_t banks = { .get_current = get_current, .get_wanted = get_wanted, .bank_data = pak->bank_data, .context = source };
+    return pak_io_write_banks(pak->port, pak->header, pak->banks, &banks, order, progress, message);
+}
+
+static void close_source (source_t *source) {
+    if (source->wanted) {
+        fclose(source->wanted);
+    }
+    if (source->current) {
+        fclose(source->current);
+    }
+    free(source->wanted_data);
 }
 
 void virtual_pak_init (const char *storage_prefix) {
@@ -174,19 +257,32 @@ bool virtual_pak_owns_label (const uint8_t *label) {
     return session.unreadable || (session.active && session.has_marker && memcmp(label, session.marker, PAK_LABEL_SIZE) == 0);
 }
 
-/** The backup can be of a pak that games would call broken, so it isn't checked like other files. */
-static pak_err_t load_backup (const session_t *session, uint8_t **data, int *banks) {
-    pak_err_t err = pak_file_load_raw(session->backup_path, data, banks);
-    if (err == PAK_OK && session->backup_hash[0]) {
-        char hash[sizeof(session->backup_hash)];
-        hash_to_text(*data, *banks, hash, sizeof(hash));
-        if (strcmp(hash, session->backup_hash) != 0) {
-            free(*data);
-            *data = NULL;
-            err = PAK_ERR_FILE_DAMAGED;
-        }
+/**
+ * Read the backup of the player's own pak once as a whole, before anything is done with it.
+ * It can be of a pak that games would call broken, so it isn't checked like other files.
+ */
+static pak_err_t open_backup (const session_t *session, source_t *source, uint8_t first_page[PAK_PAGE_SIZE]) {
+    safe_file_recover(session->backup_path);
+    int64_t size = file_get_size((char *)session->backup_path);
+    if (size < 0) {
+        return PAK_ERR_FILE_READ;
     }
-    return err;
+    if (size == 0 || size % PAK_BANK_SIZE != 0 || size > PAK_MAX_BANKS * PAK_BANK_SIZE) {
+        return PAK_ERR_FILE_DAMAGED;
+    }
+    source->wanted_data = malloc(PAK_BANK_SIZE);
+    if (!source->wanted_data) {
+        return PAK_ERR_MEMORY;
+    }
+    source->wanted_path = session->backup_path;
+    source->wanted = pak_banks_open(source->wanted_path);
+    if (!source->wanted || !pak_banks_hash(source->wanted, size / PAK_BANK_SIZE, source->wanted_data, &source->wanted_hashes)
+        || !read_first_page(session->backup_path, first_page)) {
+        return PAK_ERR_FILE_READ;
+    }
+    char hash[sizeof(session->backup_hash)];
+    hash_to_text(&source->wanted_hashes, hash, sizeof(hash));
+    return session->backup_hash[0] && strcmp(hash, session->backup_hash) != 0 ? PAK_ERR_FILE_DAMAGED : PAK_OK;
 }
 
 static bool same_serial (const uint8_t *a, const uint8_t *b) {
@@ -197,17 +293,12 @@ static bool same_serial (const uint8_t *a, const uint8_t *b) {
 
 /** Older versions had no marker. Their paks can only be told apart by serial number. */
 static bool is_old_session_pak (const session_t *session, const uint8_t *page, const uint8_t *backup) {
-    uint8_t *virtual_pak;
+    uint8_t virtual_page[PAK_PAGE_SIZE];
     int banks;
     if (session->phase == PHASE_PUT_BACK && same_serial(page, backup)) {
         return true;
     }
-    if (pak_file_load(session->pak_path, &virtual_pak, &banks) != PAK_OK) {
-        return false;
-    }
-    bool same = same_serial(page, virtual_pak);
-    free(virtual_pak);
-    return same;
+    return check_virtual_pak(session->pak_path, virtual_page, &banks) == PAK_OK && same_serial(page, virtual_page);
 }
 
 typedef enum {
@@ -216,8 +307,7 @@ typedef enum {
     PAK_IS_OURS,
 } pak_owner_t;
 
-static pak_err_t find_owner (const session_t *session, int port, const uint8_t *backup, pak_owner_t *owner) {
-    uint8_t page[PAK_PAGE_SIZE];
+static pak_err_t find_owner (const session_t *session, int port, const uint8_t *backup, uint8_t page[PAK_PAGE_SIZE], pak_owner_t *owner) {
     *owner = PAK_IS_OTHER;
     pak_err_t err = pak_io_read(port, 0, 1, page, NULL, NULL);
     if (err != PAK_OK) {
@@ -231,71 +321,91 @@ static pak_err_t find_owner (const session_t *session, int port, const uint8_t *
     return PAK_OK;
 }
 
+/** Emulators make files with four paks. The game had the first one, so keep that file for the others. */
+static bool keep_other_paks (const char *path, int banks, time_t now) {
+    if (file_get_size((char *)path) <= banks * PAK_BANK_SIZE) {
+        return true;
+    }
+    char new_path[PAK_BACKUP_PATH_LENGTH];
+    return pak_backup_new_path(NULL, "file with more paks", now, new_path) && file_rename(path, new_path);
+}
+
 /** Put what the game left on the pak on the card. */
-static pak_err_t save_virtual_pak (const session_t *session, uint8_t *data, int banks, time_t now) {
-    uint8_t *before;
-    int before_banks;
-    pak_err_t err = pak_file_load(session->pak_path, &before, &before_banks);
+static pak_err_t save_virtual_pak (const session_t *session, open_pak_t *pak, const source_t *source, pak_copy_t *copy, char damaged_path[PAK_BACKUP_PATH_LENGTH], time_t now, pak_progress_t progress) {
+    uint8_t before[PAK_PAGE_SIZE] = {0};
+    int before_banks = 0;
+    pak_err_t err = check_virtual_pak(session->pak_path, before, &before_banks);
     bool has_before = err == PAK_OK;
     if (err != PAK_OK && err != PAK_ERR_FILE_DAMAGED && !file_is_missing(session->pak_path)) {
         return err;
     }
 
-    int used = pak_image_banks(data);
-    if (has_before) {
-        memcpy(data, before, PAK_LABEL_SIZE);
-    } else {
-        memset(data, 0, PAK_LABEL_SIZE);
-    }
-
-    pak_contents_t *contents = malloc(sizeof(*contents));
-    if (!contents) {
-        err = PAK_ERR_MEMORY;
-    } else if (used > 0 && used <= banks && pak_image_list(data, contents)) {
-        bool same = has_before && used == before_banks && memcmp(data, before, used * PAK_BANK_SIZE) == 0;
-        err = same ? PAK_OK : pak_file_save(session->pak_path, data, used * PAK_BANK_SIZE);
-    } else {
+    *copy = (pak_copy_t) { .path = session->pak_path, .label = before, .banks = pak->contents->banks };
+    bool is_broken = copy->banks == 0;
+    if (is_broken) {
         // The game broke it. Keep the last good one, and this one next to the other backups.
-        char path[PAK_BACKUP_PATH_LENGTH];
-        err = pak_backup_new_path(NULL, "damaged by a game", now, path) ? pak_file_save(path, data, banks * PAK_BANK_SIZE) : PAK_ERR_FILE_WRITE;
+        if (!pak_backup_new_path(NULL, "damaged by a game", now, damaged_path)) {
+            return PAK_ERR_FILE_WRITE;
+        }
+        copy->path = damaged_path;
+        copy->banks = pak->banks;
     }
-    free(contents);
-    free(before);
-    return err;
+    err = pak_copy_make(copy, pak, progress, "Reading the Controller Pak");
+    copy->label = NULL;
+    if (err != PAK_OK) {
+        return err;
+    }
+    bool has_own_saves = pak_hashes_match(&copy->of_pak, &source->wanted_hashes);
+    bool is_unchanged = !is_broken && has_before && copy->banks == before_banks && pak_banks_start(session->pak_path, &copy->of_file, pak->bank_data);
+    if (has_own_saves || is_unchanged) {
+        pak_copy_drop(copy);
+        return PAK_OK;
+    }
+    if (!is_broken && has_before && !keep_other_paks(session->pak_path, before_banks, now)) {
+        pak_copy_drop(copy);
+        return PAK_ERR_FILE_WRITE;
+    }
+    // If the power goes here, safe_file_recover() finds the copy.
+    return pak_copy_keep(copy) ? PAK_OK : PAK_ERR_FILE_WRITE;
 }
 
-static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *backup, int banks, time_t now, pak_progress_t progress) {
-    uint8_t *data = malloc(banks * PAK_BANK_SIZE);
-    const uint8_t **pages = malloc(banks * PAK_BANK_PAGES * sizeof(*pages));
-    if (!data || !pages) {
-        free(data);
-        free(pages);
-        return PAK_ERR_MEMORY;
-    }
-    pak_io_set_pages(pages, backup, banks * PAK_BANK_PAGES);
-    pak_err_t err = pak_io_read(port, 0, banks * PAK_BANK_PAGES, data, progress, "Reading the Controller Pak");
-    if (err == PAK_OK && owner == PAK_IS_RESTORED &&
-        memcmp(data + PAK_LABEL_SIZE, backup + PAK_LABEL_SIZE, (banks * PAK_BANK_SIZE) - PAK_LABEL_SIZE) != 0) {
+static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *page, const uint8_t *backup_page, source_t *source, time_t now, pak_progress_t progress) {
+    open_pak_t pak;
+    pak_copy_t copy;
+    char damaged_path[PAK_BACKUP_PATH_LENGTH];
+    pak_err_t err = open_pak_known(&pak, port, source->wanted_hashes.banks);
+    if (err == PAK_OK && memcmp(pak.header, page, PAK_PAGE_SIZE) != 0) {
         err = PAK_ERR_CHANGED;
     }
-
-    if (err == PAK_OK && owner == PAK_IS_OURS && session->phase != PHASE_PUT_BACK &&
-        memcmp(data, backup, banks * PAK_BANK_SIZE) != 0) {
-        uint8_t label[PAK_LABEL_SIZE];
-        memcpy(label, data, sizeof(label));
-        err = save_virtual_pak(session, data, banks, now);
-        memcpy(data, label, sizeof(label));
+    if (err == PAK_OK && owner == PAK_IS_RESTORED) {
+        // Only the first block may be another one.
+        copy = (pak_copy_t) { .label = backup_page, .banks = pak.banks };
+        err = pak_copy_make(&copy, &pak, progress, "Reading the Controller Pak");
+        if (err == PAK_OK && !pak_hashes_match(&copy.of_file, &source->wanted_hashes)) {
+            err = PAK_ERR_CHANGED;
+        }
+        source->current_hashes = &copy.of_pak;
+    }
+    if (err == PAK_OK && owner == PAK_IS_OURS && session->phase != PHASE_PUT_BACK) {
+        err = save_virtual_pak(session, &pak, source, &copy, damaged_path, now, progress);
         if (err == PAK_OK) {
+            source->current = pak_banks_open(copy.path);
+            source->current_label = pak.header;
+            source->current_hashes = &copy.of_pak;
             // From here on the pak is a mix, which must not be saved again.
             session->phase = PHASE_PUT_BACK;
             err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
         }
     }
     if (err == PAK_OK) {
-        err = pak_io_write(port, pages, data, banks, PAK_LABEL_LAST, progress, "Putting your saves back");
+        err = write_pak(&pak, source, PAK_LABEL_LAST, progress, "Putting your saves back");
     }
-    free(data);
-    free(pages);
+    if (source->current) {
+        fclose(source->current);
+        source->current = NULL;
+    }
+    source->current_hashes = NULL;
+    open_pak_close(&pak);
     if (err == PAK_OK) {
         err = session_end();
     }
@@ -315,10 +425,11 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
         return PAK_OK;
     }
 
-    uint8_t *backup;
-    int banks;
-    pak_err_t err = load_backup(&session, &backup, &banks);
+    source_t source = { 0 };
+    uint8_t backup_page[PAK_PAGE_SIZE];
+    pak_err_t err = open_backup(&session, &source, backup_page);
     if (err != PAK_OK) {
+        close_source(&source);
         return err;
     }
 
@@ -329,12 +440,13 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     for (int i = 0; i < 2 * PORT_COUNT; i++) {
         int port = i % PORT_COUNT;
         pak_owner_t owner;
+        uint8_t page[PAK_PAGE_SIZE];
         if (!pak_io_is_present(port)) {
             continue;
         }
-        err = find_owner(&session, port, backup, &owner);
+        err = find_owner(&session, port, backup_page, page, &owner);
         if (err == PAK_OK && owner == order[i / PORT_COUNT]) {
-            err = finish_with_pak(&session, port, owner, backup, banks, now, progress);
+            err = finish_with_pak(&session, port, owner, page, backup_page, &source, now, progress);
             if (owner == PAK_IS_OURS || err != PAK_ERR_CHANGED) {
                 result = err;
                 break;
@@ -344,7 +456,7 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
             result = err == PAK_ERR_READ ? PAK_ERR_READ : PAK_ERR_OTHER_PAK;
         }
     }
-    free(backup);
+    close_source(&source);
     return result;
 }
 
@@ -355,20 +467,15 @@ static pak_err_t move_backup_aside (const char *backup_path, time_t now, char *p
     if (file_is_missing(backup_path)) {
         return PAK_OK;
     }
-    uint8_t *data = NULL;
     int banks;
     char new_path[PAK_BACKUP_PATH_LENGTH];
     // Only for a better name. A file that can't be read is moved too, or it would block every game.
-    pak_err_t err = pak_file_load_raw(backup_path, &data, &banks);
-    pak_contents_t *contents = err == PAK_OK ? malloc(sizeof(*contents)) : NULL;
+    pak_contents_t *contents = malloc(sizeof(*contents));
     if (contents) {
-        pak_image_list(data, contents);
+        pak_file_check(backup_path, contents, &banks);
     }
     bool named = pak_backup_new_path(contents, "own saves", now, new_path);
     free(contents);
-    if (err == PAK_OK) {
-        free(data);
-    }
     if (!named || !file_rename(backup_path, new_path)) {
         return PAK_ERR_FILE_WRITE;
     }
@@ -427,7 +534,7 @@ static bool load_metadata_title (const char *game_id, char *title, size_t title_
     char name[sizeof(line)];
     bool found = false;
     while (!found && fgets(line, sizeof(line), f)) {
-        found = sscanf(line, " name = %255[^\r\n]", name) == 1;
+        found = text_scan(line, " name = %255[^\r\n]", name) == 1;
     }
     fclose(f);
     if (found) {
@@ -452,18 +559,13 @@ static bool load_saved_title (const char *game_id, char *title, size_t title_len
 /** Most games call their save like the game. */
 static bool load_note_title (const virtual_pak_entry_t *entry, char *title, size_t title_length) {
     char path[512];
-    uint8_t *data;
     int banks;
     pak_contents_t contents;
     virtual_pak_get_path(entry, path, sizeof(path));
-    if (pak_file_load(path, &data, &banks) != PAK_OK) {
-        return false;
-    }
-    bool found = pak_image_list(data, &contents) && contents.count > 0 && contents.notes[0].name[0];
+    bool found = pak_file_check(path, &contents, &banks) == PAK_OK && contents.count > 0 && contents.notes[0].name[0];
     if (found) {
         snprintf(title, title_length, "%s", contents.notes[0].name);
     }
-    free(data);
     return found;
 }
 
@@ -486,80 +588,96 @@ static void save_title (const virtual_pak_entry_t *entry) {
     }
 }
 
-/** Load the virtual pak, or make a new one. */
-static pak_err_t load_virtual_pak (const session_t *session, uint8_t **data, int *banks) {
+/** Make a virtual pak if there is none yet. */
+static pak_err_t make_virtual_pak (const session_t *session) {
     safe_file_recover(session->pak_path);
     if (!file_is_missing(session->pak_path)) {
-        return pak_file_load(session->pak_path, data, banks);
+        return PAK_OK;
     }
 
     char directory[512];
     snprintf(directory, sizeof(directory), "%s/%s", root_path, session->entry.game_id);
-    *banks = 1;
-    *data = malloc(PAK_BANK_SIZE);
-    if (!*data) {
+    uint8_t *data = calloc(1, PAK_BANK_SIZE);
+    if (!data) {
         return PAK_ERR_MEMORY;
     }
     uint8_t serial[24];
     pak_new_serial(serial);
-    memset(*data, 0, PAK_BANK_SIZE);
-    pak_image_format(*data, 1, serial);
-    pak_err_t err = directory_create(directory) ? PAK_ERR_FILE_WRITE : pak_file_save(session->pak_path, *data, PAK_BANK_SIZE);
-    if (err != PAK_OK) {
-        free(*data);
-        *data = NULL;
-    }
+    pak_image_format(data, 1, serial);
+    pak_err_t err = directory_create(directory) ? PAK_ERR_FILE_WRITE : pak_file_save(session->pak_path, data, PAK_BANK_SIZE);
+    free(data);
     return err;
 }
 
-static pak_err_t put_on_pak (session_t *session, const uint8_t *virtual_pak, int virtual_banks, time_t now, pak_progress_t progress) {
-    uint8_t *own;
+/** Read the virtual pak once as a whole, before anything is done with the real one. */
+static pak_err_t open_virtual_pak (const session_t *session, source_t *source) {
+    uint8_t first_page[PAK_PAGE_SIZE];
     int banks;
-    pak_err_t err = pak_read_all(PORT, virtual_banks, &own, &banks, progress, "Saving what is on your pak");
+    pak_err_t err = check_virtual_pak(session->pak_path, first_page, &banks);
     if (err != PAK_OK) {
         return err;
     }
+    source->wanted_data = malloc(PAK_BANK_SIZE);
+    if (!source->wanted_data) {
+        return PAK_ERR_MEMORY;
+    }
+    source->wanted_path = session->pak_path;
+    source->wanted = pak_banks_open(source->wanted_path);
+    return source->wanted && pak_banks_hash(source->wanted, banks, source->wanted_data, &source->wanted_hashes) ? PAK_OK : PAK_ERR_FILE_READ;
+}
 
+/** Copy the player's own pak to the card, and start a session. */
+static pak_err_t back_up_own_pak (session_t *session, open_pak_t *pak, pak_copy_t *copy, time_t now, pak_progress_t progress) {
     // A backup that still exists was never put back, so it is the only copy of someone's saves.
     char path[PAK_BACKUP_PATH_LENGTH];
-    err = move_backup_aside(session->backup_path, now, path, sizeof(path));
+    pak_err_t err = move_backup_aside(session->backup_path, now, path, sizeof(path));
+    if (err == PAK_OK) {
+        err = pak_copy_make(copy, pak, progress, "Saving what is on your pak");
+    }
     if (err != PAK_OK) {
-        free(own);
         return err;
     }
+    if (!pak_copy_keep(copy)) {
+        return PAK_ERR_FILE_WRITE;
+    }
 
-    const uint8_t **wanted = malloc(banks * PAK_BANK_PAGES * sizeof(*wanted));
-    err = wanted ? pak_file_save(session->backup_path, own, banks * PAK_BANK_SIZE) : PAK_ERR_MEMORY;
+    hash_to_text(&copy->of_file, session->backup_hash, sizeof(session->backup_hash));
+    memcpy(session->marker, MARKER_TEXT, sizeof(MARKER_TEXT));
+    uint8_t random[24];
+    pak_new_serial(random);
+    memcpy(session->marker + sizeof(MARKER_TEXT), random, PAK_LABEL_SIZE - sizeof(MARKER_TEXT));
+    session->has_marker = true;
+    session->phase = PHASE_PUT_BACK;
+    session->active = true;
+    // Saved before the pak changes, so a power cut from here on is noticed.
+    return session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
+}
+
+static pak_err_t put_on_pak (session_t *session, source_t *source, time_t now, pak_progress_t progress) {
+    open_pak_t pak;
+    pak_copy_t copy = { .path = session->backup_path };
+    bool pak_may_have_changed = false;
+    pak_err_t err = open_pak_find(&pak, PORT, source->wanted_hashes.banks);
     if (err == PAK_OK) {
-        hash_to_text(own, banks, session->backup_hash, sizeof(session->backup_hash));
-        memcpy(session->marker, MARKER_TEXT, sizeof(MARKER_TEXT));
-        uint8_t random[24];
-        pak_new_serial(random);
-        memcpy(session->marker + sizeof(MARKER_TEXT), random, PAK_LABEL_SIZE - sizeof(MARKER_TEXT));
-        session->has_marker = true;
-        session->phase = PHASE_PUT_BACK;
-        session->active = true;
-        // Saved before the pak changes, so a power cut from here on is noticed.
+        copy.banks = pak.banks;
+        err = back_up_own_pak(session, &pak, &copy, now, progress);
+    }
+    if (err == PAK_OK) {
+        pak_may_have_changed = true;
+        source->wanted_label = session->marker;
+        source->current = pak_banks_open(session->backup_path);
+        source->current_hashes = &copy.of_pak;
+        err = write_pak(&pak, source, PAK_LABEL_FIRST, progress, "Loading the virtual pak");
+    }
+    if (err == PAK_OK) {
+        session->phase = PHASE_IN_GAME;
         err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
     }
-    if (err == PAK_OK) {
-        uint8_t first_page[PAK_PAGE_SIZE];
-        memcpy(first_page, virtual_pak, sizeof(first_page));
-        memcpy(first_page, session->marker, PAK_LABEL_SIZE);
-        pak_io_set_pages(wanted, own, banks * PAK_BANK_PAGES);
-        pak_io_set_pages(wanted, virtual_pak, virtual_banks * PAK_BANK_PAGES);
-        wanted[0] = first_page;
-        err = pak_io_write(PORT, wanted, own, banks, PAK_LABEL_FIRST, progress, "Loading the virtual pak");
-        if (err == PAK_OK) {
-            session->phase = PHASE_IN_GAME;
-            err = session_save(session) ? PAK_OK : PAK_ERR_FILE_WRITE;
-        }
-        if (err != PAK_OK) {
-            virtual_pak_finish(0, progress);
-        }
+    open_pak_close(&pak);
+    close_source(source);
+    if (err != PAK_OK && pak_may_have_changed && virtual_pak_finish(0, progress) == PAK_OK && err == PAK_ERR_FILE_LOST) {
+        err = PAK_ERR_FILE_READ;    // The player's own saves are back
     }
-    free(wanted);
-    free(own);
     return err;
 }
 
@@ -606,16 +724,17 @@ pak_err_t virtual_pak_prepare_launch (menu_t *menu, pak_progress_t progress) {
         return PAK_ERR_FILE_WRITE;
     }
 
-    uint8_t *virtual_pak;
-    int virtual_banks;
-    err = load_virtual_pak(&session, &virtual_pak, &virtual_banks);
+    source_t source = { 0 };
+    err = make_virtual_pak(&session);
+    if (err == PAK_OK) {
+        err = open_virtual_pak(&session, &source);
+    }
     if (err != PAK_OK) {
+        close_source(&source);
         return err;
     }
     save_title(&session.entry);
-    err = put_on_pak(&session, virtual_pak, virtual_banks, menu->current_time, progress);
-    free(virtual_pak);
-    return err;
+    return put_on_pak(&session, &source, menu->current_time, progress);
 }
 
 void virtual_pak_describe (menu_t *menu, char *out, size_t out_len) {

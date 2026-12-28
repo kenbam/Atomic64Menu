@@ -132,7 +132,7 @@ def test_first_run(test):
     assert struct.unpack_from('>II', after['menu/metadata/N/T/T/E/boxart_front.png'], 16) == (158, 105)
     covers = read_pack(after['menu/covers.pack'])
     assert covers.keys() == {key(name) for name in own if name.endswith(('z64', 'v64', 'n64')) and name.split('/')[0] != 'Homebrew'}
-    assert after['menu/library.idx'][:6] == b'LIB1\0\x10' and 'Playlists/Start Here.m3u' in after
+    assert after['menu/library.idx'][:6] == b'LIB1\0\x1c' and 'Playlists/Start Here.m3u' in after
     assert 'Playlists/Surprise Me.m3u' in after and 'Playlists/Story Night.m3u' not in after     # None of its games
     # Only the copy has no cheats yet.
     assert b'8033B21D 0064' in after['New Folder/kart copy.datel.txt'] and 'Pok\u00e9mon/K\u00e4rt (Japan).datel.txt' not in after
@@ -271,6 +271,11 @@ def test_files_with_other_options(test):
         text = test.run('--pictures', test.pictures)
         assert copy in text and read(test.path(copy)) == b'Other options' and read(test.path(name)) == good[name]
         assert copy not in test.run('--pictures', test.pictures)
+    # The menu changes the list too. Then no copy is needed.
+    data = bytearray(good['menu/library.idx'])
+    data[16 + 64 + 20:16 + 64 + 24] = b'abcd'       # The time of the only game
+    write(test.path('menu/library.idx'), bytes(data))
+    assert 'before' not in test.run('--pictures', test.pictures) and read(test.path('menu/library.idx')) == good['menu/library.idx']
     test.clear()
 
 
@@ -580,6 +585,14 @@ def test_downloads(test):
     test.run('--box-scans', 'yes')
     assert read(large) == files[pictures.LARGE_BOXES] and read(test.path('menu/boxes.pack')) == files[pictures.BOXES]
 
+    # The same for the labels of cartridges, which need no other pack
+    files[pictures.LABELS] = b'BXL1' * 1000
+    pictures.DOWNLOADS['files'][pictures.LABELS] = [4000, hashlib.sha256(files[pictures.LABELS]).hexdigest()]
+    write(f'{server}/releases/download/1/{pictures.LABELS}', files[pictures.LABELS])
+    assert '--label-scans yes gets them.' in test.run('--pictures', 'yes') and not os.path.exists(test.path('menu/labels-large.pack'))
+    test.run('--label-scans', 'yes')
+    assert read(test.path('menu/labels-large.pack')) == files[pictures.LABELS]
+
     source = pictures.ZipPictures(f'{downloads}/download/{pictures.PICTURES}')
     fronts = {'N/K/T/E': 'E', 'N/K/T/P': 'P', 'N/T/R/J': 'J', 'N/G/R/E': 'G'}
     source.find = lambda folder: {'boxart_front': fronts[folder]} if folder in fronts else {}
@@ -642,6 +655,9 @@ def test_emulators(test):
     text = test.run()
     assert on_card() == {'neon64bu.rom': ours['neon64bu.rom'], 'credits.txt': b'By others'}
     assert 'gb.v64 (for 1 game)' in text and 'neon64bu.rom (for' not in text        # Ours has none for the Game Boy
+    write(test.path('menu/emulators/atomic-gb.z64'), b'x')
+    assert 'gb.v64 (for' not in test.run()      # It runs them too
+    os.remove(test.path('menu/emulators/atomic-gb.z64'))
     os.remove(test.path('menu/emulators/neon64bu.rom'))
     test.run()
     assert 'neon64bu.rom' not in on_card()      # The user deleted it

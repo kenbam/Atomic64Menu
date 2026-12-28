@@ -13,6 +13,7 @@
 #include "actions.h"
 #include "canvas.h"
 #include "card_space.h"
+#include "card_tasks.h"
 #include "cover_pack.h"
 #include "boot/boot.h"
 #include "disk_pairs.h"
@@ -23,7 +24,9 @@
 #include "game_viewer.h"
 #include "hdmi.h"
 #include "game_texts.h"
+#include "library_check.h"
 #include "library_index.h"
+#include "list_view.h"
 #include "look.h"
 #include "menu_files.h"
 #include "menu_paths.h"
@@ -32,7 +35,6 @@
 #include "menu_bgm.h"
 #include "menu_state.h"
 #include "menu.h"
-#include "mp3_player.h"
 #include "heartbeat.h"
 #include "pad.h"
 #include "perf_trace.h"
@@ -90,6 +92,49 @@ static void test_look_switches (void) {
 }
 #endif
 
+#ifdef FEATURE_PERF_TRACE
+/** As the song of a playlist, so no setting changes. */
+static void play_song_for_test (menu_t *menu) {
+    char *song = remote_take_song();
+    if (song) {
+        free(menu->runtime_bgm_override_file);
+        menu->runtime_bgm_override_file = song;
+        menu->bgm_reload_requested = true;
+    }
+}
+
+/** Only from a tab, so that a message on the screen ends the script. */
+static void open_page_for_test (menu_t *menu) {
+    static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
+    char *wanted = remote_take_page();
+    if (!wanted) {
+        return;
+    }
+    path_t *path = path_init(menu->storage_prefix, wanted);
+    free(wanted);
+    if (!menu_is_tab(menu->mode) || menu->next_mode != menu->mode) {
+        remote_fail("open: a message or a page is open");
+    } else if (!file_exists(path_get(path))) {
+        remote_fail("open: no such game");
+    } else {
+        menu->load.back_mode = menu->mode;
+        if (file_has_extensions(path_get(path), n64_rom_extensions)) {
+            path_free(menu->load.rom_path);
+            menu->load.rom_path = path;
+            menu->load.load_history_id = -1;
+            menu->load.load_favorite_id = -1;
+            menu->next_mode = MENU_MODE_LOAD_ROM;
+        } else {
+            path_free(menu->load.emulated_path);
+            menu->load.emulated_path = path;
+            menu->next_mode = MENU_MODE_LOAD_EMULATOR;      // It tells about files that no emulator plays
+        }
+        return;
+    }
+    path_free(path);
+}
+#endif
+
 static bool use_look (menu_t *menu) {
     return look_use(menu->safe_start ? 0 : menu->settings.look, menu->safe_start ? 0 : menu->settings.ui_theme);
 }
@@ -120,17 +165,6 @@ void menu_apply_settings (menu_t *menu) {
     }
 }
 
-/** START is taken by the autoload. */
-static bool is_z_held (void) {
-    joypad_poll();
-    JOYPAD_PORT_FOREACH (port) {
-        if (joypad_get_buttons(port).z) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /**
  * @brief Initialize the menu system.
  * 
@@ -154,7 +188,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     joypad_init();
     // Before anything that the player put on the card is read
-    menu->safe_start = is_z_held();
+    menu->safe_start = pad_get_first_controller().z;
     timer_init();
     rtc_init();
     rspq_init();
@@ -166,9 +200,6 @@ static void menu_init (boot_params_t *boot_params) {
     menu_files_init();
 
     actions_init();
-    if (menu->safe_start) {
-        actions_ignore_until_released(menu);
-    }
     sound_init();
 
     hdmi_clear_game_id();
@@ -180,6 +211,10 @@ static void menu_init (boot_params_t *boot_params) {
     path_push(path, MENU_SETTINGS_FILE);
     settings_init(path_get(path));
     settings_load(&menu->settings);
+#ifdef TEST_DEFAULT_SETTINGS
+    settings_set_defaults(&menu->settings);     // For tests: the same start whatever config.ini says
+    menu->settings.first_run = false;
+#endif
     path_pop(path);
 
     path_push(path, MENU_DISK_PAIRS_FILE);
@@ -196,6 +231,7 @@ static void menu_init (boot_params_t *boot_params) {
 
     if (!menu->safe_start) {
         library_index_load(menu->storage_prefix);
+        library_check_init(menu->storage_prefix);
         game_texts_init(menu->storage_prefix);
     }
     manuals_init(menu->storage_prefix);
@@ -233,8 +269,9 @@ static void menu_init (boot_params_t *boot_params) {
         font_error = NULL;      // Nobody knows if there is a font, and the menu tells about the folder
     }
 #ifdef TEST_LOOK
-    menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab
+    menu->settings.look = TEST_LOOK;    // For tests: start with this look, on the first tab, in the grid
     menu->settings.start_on = START_ON_FILES;
+    menu->settings.list_view = LIST_VIEW_GRID;
 #endif
     if (!use_look(menu)) {
         menu->settings.look = 0;
@@ -289,6 +326,7 @@ static view_t *menu_get_view (menu_mode_t id);
 static void menu_deinit (menu_t *menu) {
     hdmi_send_game_id(menu->boot_params);
 
+    library_check_stop();
     ui_components_background_free();
 
     menu_bgm_deinit();
@@ -403,42 +441,10 @@ bool menu_is_tab (menu_mode_t mode) {
 static uint32_t frame_start = 0;
 static int frames_without_time = 0;
 
+#define MUCH_TIME_MS    (6)     // Then the rest of the frame is enough for 3 ms of work and a part of a song
+
 bool menu_frame_has_time (void) {
     return TICKS_SINCE(frame_start) < TICKS_FROM_MS(8) || frames_without_time > 3;
-}
-
-/** A few words, once per start. The page about the flashcart has the numbers. */
-static void tell_about_power_and_card (void) {
-    static bool looked_at_power = false;
-    if (ui_components_actions_bar_has_note()) {
-        return;
-    }
-    uint64_t free_size, total_size;
-    if (!looked_at_power) {
-        looked_at_power = true;
-        uint32_t millivolts = flashcart_get_voltage();
-        if (millivolts > 0 && millivolts < FLASHCART_LOW_VOLTAGE) {
-            ui_components_actions_bar_set_warning("Weak power supply");
-        }
-    } else if (card_space_take_low() && card_space_get(&free_size, &total_size) == CARD_SPACE_KNOWN) {
-        ui_components_actions_bar_set_warning(free_size < CARD_SPACE_FULL ? "SD card full" : "SD card nearly full");
-    }
-}
-
-/** Views only know that their own file failed. This tells what to do. A game that is loaded still starts. */
-static void show_dead_card (menu_t *menu) {
-    if (menu->mode == MENU_MODE_FAULT || menu->mode == MENU_MODE_BOOT || menu->next_mode == MENU_MODE_BOOT || screensaver_is_active()) {
-        return;
-    }
-    if (menu->fault == FLASHCART_OK && sector_cache_card_is_dead()) {
-        sound_play_effect(SFX_ERROR);
-        menu->fault = FLASHCART_ERR_SD_CARD;
-        menu->fault_can_end = !menu_state_is_unreadable();
-    }
-    if (menu->fault != FLASHCART_OK) {
-        // The open view runs once more and cleans up. It may pick another view, so this is set until the fault is shown.
-        menu->next_mode = MENU_MODE_FAULT;
-    }
 }
 
 void menu_run (boot_params_t *boot_params) {
@@ -447,7 +453,7 @@ void menu_run (boot_params_t *boot_params) {
     static uint32_t menu_frame_counter = 0;
     while (true) {
         menu_frame_counter++;
-        show_dead_card(menu);
+        card_tasks_watch(menu);
         perf_trace_poll();
         heartbeat_poll(menu->mode);
         surface_t *display = display_try_get();
@@ -471,17 +477,18 @@ void menu_run (boot_params_t *boot_params) {
                 canvas_check_frame(display);
                 if ((menu_frame_counter & 31) == 0) time(&menu->current_time);
                 if (menu->mode == MENU_MODE_MUSIC_PLAYER) {
-                    mp3player_process();
+                    view_music_player_poll(menu);
                 }
                 menu_bgm_poll(menu);
                 sound_poll();
                 png_decoder_poll();
+                screensaver_logo_try_load(menu);    // The decoder was busy before
                 ui_components_background_poll();
                 ui_components_boxart_poll();
                 usb_comm_poll(menu);
-                if (!rom_preload_poll() && !menu->safe_start) {
-                    cover_pack_poll();
-                }
+                bool is_loading = rom_preload_poll() || (!menu->safe_start && cover_pack_poll());
+                // Some of them need all the time there is.
+                card_tasks_look_for_games(menu, !is_loading && TICKS_SINCE(frame_start) < TICKS_FROM_MS(8), TICKS_SINCE(frame_start) < TICKS_FROM_MS(MUCH_TIME_MS));
                 remote_end_frame();
                 continue;
             }
@@ -500,6 +507,11 @@ void menu_run (boot_params_t *boot_params) {
             look_poll(menu);
             remote_end_step("look");
             start_tab_remember(menu);
+
+#ifdef FEATURE_PERF_TRACE
+            play_song_for_test(menu);
+            open_page_for_test(menu);
+#endif
 
             if (menu->mode == MENU_MODE_BOOT) {
                 remote_stop_before_game();
@@ -567,7 +579,7 @@ void menu_run (boot_params_t *boot_params) {
             ui_components_actions_bar_set_note("Safe start");
         }
         if (menu_is_tab(menu->mode) && menu->next_mode == menu->mode && menu_frame_counter > 60) {
-            tell_about_power_and_card();
+            card_tasks_tell_about_power_and_space();
         }
         if (font_error && menu_is_tab(menu->mode) && menu->next_mode == menu->mode) {
             menu_show_error(menu, font_error);
@@ -606,7 +618,7 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             was_busy = TICKS_SINCE(frame_start) > TICKS_FROM_MS(8);
         }
-        if (!was_busy || sound_is_low()) {
+        if (!was_busy || sound_is_almost_low()) {
             sound_poll();
         }
         remote_end_step("sound");
@@ -615,7 +627,8 @@ void menu_run (boot_params_t *boot_params) {
         remote_end_step("png");
         ui_components_background_poll();
         remote_end_step("background");
-        if (menu_frame_has_time()) {
+        bool has_time = menu_frame_has_time();
+        if (has_time) {
             ui_components_boxart_poll();
             frames_without_time = 0;
         }
@@ -628,11 +641,15 @@ void menu_run (boot_params_t *boot_params) {
             view_manual_viewer_poll(menu);
             game_viewer_poll();
             bool is_loading = rom_preload_poll() || (!menu->safe_start && cover_pack_poll());
+            bool counts_space = false;
+            static int space_waited = 0;
             if (!menu_is_tab(menu->mode) && menu->mode != MENU_MODE_FLASHCART) {
                 card_space_pause();
-            } else if (!is_loading) {
-                card_space_poll();      // Its reads would hold up the others
+            } else if (!is_loading && sound_allows_card_work(&space_waited)) {
+                counts_space = card_space_poll();      // Its reads would hold up the others
             }
+            card_tasks_look_for_games(menu, has_time && !is_loading && !counts_space, TICKS_SINCE(frame_start) < TICKS_FROM_MS(MUCH_TIME_MS));
+            remote_end_step("library");
             remote_end_frame();
         } else {
             view_manual_viewer_continue(menu);

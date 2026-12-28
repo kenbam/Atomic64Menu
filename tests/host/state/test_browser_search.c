@@ -6,6 +6,7 @@
 #include "menu/library_index.h"
 #include "menu/library_check.h"
 #include "menu/game_name.h"
+#include "menu/game_type.h"
 #include "utils/fs.h"
 
 // Nothing is drawn here.
@@ -61,6 +62,8 @@ static const struct { const char *path, *title; int best; } games[] = {
 
 static int opened = -1;
 static uint32_t ticks = 100;
+static bool missing[GAMES];
+static int missing_games = 0;
 
 static bool browser_entry_is_game(const entry_t *entry) { return false; }
 static int discover_find_game(const char *path, const char *id) { return -1; }
@@ -76,8 +79,8 @@ const library_game_t *library_index_get(int game) {
     return &info[game];
 }
 void library_index_tell_apart(int game, bool in_brackets, char *text, size_t size) { }
-bool library_check_is_missing(int game) { return false; }
-int library_check_missing_count(void) { return 0; }
+bool library_check_is_missing(int game) { return missing[game]; }
+int library_check_missing_count(void) { return missing_games; }
 playtime_entry_t *playtime_get_if_cached(playtime_db_t *db, const char *path) { return NULL; }
 uint32_t ui_clock_ticks(void) { return ticks; }
 bool menu_is_tab(menu_mode_t mode) { return mode == MENU_MODE_BROWSER || mode == MENU_MODE_HISTORY; }
@@ -165,6 +168,38 @@ int main(void) {
     CHECK(PRESS(options) && in_results);
     CHECK(PRESS(enter) && opened >= 0);
 
+    // Games turn out to be gone while the results are on the screen. The selected one stays, and A opens it.
+    open_search("KA");
+    CHECK(PRESS(options) && PRESS(go_down) && in_results && selected == 1);
+    int before = results[1];
+    missing[results[0]] = true;
+    missing_games = 1;
+    wait(3);
+    CHECK(result_count == 2 && results[selected] == before);
+    missing[before] = true;
+    missing_games = 2;
+    wait(3);
+    CHECK(result_count == 2 && results[selected] == before);
+    CHECK(PRESS(enter) && opened == before);
+    // The menu said that it is gone. A does nothing until the other results are on the screen.
+    opened = -1;
+    CHECK(PRESS(enter) && opened == -1 && in_results);
+    CHECK(result_count == 1 && results[0] != before);
+    CHECK(PRESS(enter) && opened == results[0]);
+
+    // It was the only one, so A must not type a letter either.
+    memset(missing, 0, sizeof(missing));
+    missing_games = 0;
+    open_search("P");
+    wait(20);
+    missing[results[0]] = true;
+    missing_games = 1;
+    CHECK(PRESS(enter) && opened == 3);
+    opened = -1;
+    CHECK(PRESS(enter) && opened == -1 && result_count == 0 && !strcmp(query, "P"));
+    memset(missing, 0, sizeof(missing));
+    missing_games = 0;
+
     // Up, down, left, right, R and B lead from the only game back to the letters.
     for (int i = 0; i < 6; i++) {
         open_search("P");
@@ -181,6 +216,25 @@ int main(void) {
     CHECK(PRESS(back) && !browser_search_is_active() && !PRESS(enter));
     open_search("KA");
     CHECK(PRESS(settings) && !browser_search_is_active());
+
+    // The system of a game stands before its version.
+    char version[16] = "Europe";
+    game_type_add_system("sd:/a/Game (Europe).SMC", version, sizeof(version));
+    CHECK(!strcmp(version, "SNES Europe"));
+    version[0] = '\0';
+    game_type_add_system("sd:/a.gb/Game.gbc", version, sizeof(version));
+    CHECK(!strcmp(version, "GBC"));
+    game_type_add_system("sd:/a/Game.z64", version, sizeof(version));
+    CHECK(!strcmp(version, "GBC"));
+
+    // A folder can be named after one, in whole words.
+    CHECK(game_type_get_folder_system("Sega Master System (Europe)")->cartridge == CARTRIDGE_MASTER_SYSTEM);
+    CHECK(game_type_get_folder_system("game boy")->cartridge == CARTRIDGE_GAME_BOY);
+    CHECK(game_type_get_folder_system("Game Boy Color - A to E")->cartridge == CARTRIDGE_GAME_BOY_COLOR);
+    CHECK(game_type_get_folder_system("SNES")->cartridge == CARTRIDGE_SNES);
+    CHECK(game_type_get_folder_system("Super NES")->cartridge == CARTRIDGE_SNES);
+    CHECK(!game_type_get_folder_system("Game Boy Advance"));
+    CHECK(!game_type_get_folder_system("N64 - USA") && !game_type_get_folder_system("Happiness") && !game_type_get_folder_system("GBA"));
 
     free(sorted_games);
     free(file_names);

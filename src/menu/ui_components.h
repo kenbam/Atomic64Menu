@@ -13,6 +13,7 @@
 #include "menu_state.h"
 #include "fonts.h"
 #include "game_name.h"
+#include "game_type.h"
 #include "png_decoder.h"
 
 
@@ -299,11 +300,17 @@ void ui_components_actions_bar_text_draw(menu_font_style_t style, rdpq_align_t a
 /** @brief Show a short text instead of the date and time, for some seconds from when it is drawn first. */
 void ui_components_actions_bar_set_note(const char *text);
 
+/** @brief A note after a game. Friday Night prints it on a slip. */
+void ui_components_actions_bar_set_welcome(const char *text);
+
 /** @brief The same in yellow, for what can cost a save. */
 void ui_components_actions_bar_set_warning(const char *text);
 
 /** @brief Whether a note is still on the screen or waits for it. */
 bool ui_components_actions_bar_has_note(void);
+
+/** @brief The same for a warning. */
+bool ui_components_actions_bar_has_warning(void);
 
 /** @brief Draw this text on a screen of a look that has no date and time. Nothing if there is none. */
 void ui_components_actions_bar_note_draw(void);
@@ -402,6 +409,9 @@ bool ui_components_background_is_busy(void);
  */
 void ui_components_background_draw(void);
 
+/** @brief Draw Bars, Sunburst or Oscilloscope over the whole screen, with nothing behind it. It works in all looks and doesn't depend on the settings. */
+void ui_components_visualizer_draw(ui_background_visualizer_style_t style);
+
 /** @brief Darken a part of the visualizer that was just drawn, much faster than blending. False if there is none that can do it. */
 bool ui_components_background_darken(int x0, int y0, int x1, int y1, uint8_t alpha);
 
@@ -434,6 +444,7 @@ typedef struct {
     menu_font_style_t detail_style;
     float bar;                          /**< Width of a bar behind the text, 0 to 1 */
     int game;                           /**< In the library, or -1. Only looks need it. */
+    const game_system_t *system;        /**< Of an emulated game or the name of a folder, or NULL */
     bool is_folder;
 } list_row_t;
 

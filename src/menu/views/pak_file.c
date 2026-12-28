@@ -16,14 +16,15 @@
 #include "pak_file.h"
 #include "pak_ui.h"
 #include "utils/fs.h"
+#include "utils/date_text.h"
 #include "views.h"
 
 static char file_path[512];
 static char file_title[128];
 static menu_mode_t back_mode;
 
-static uint8_t *data;
-static size_t size;             // of a single save
+static uint8_t *data;           // of a single save
+static size_t size;
 static int banks;               // of a whole pak
 static pak_contents_t contents;
 static pak_err_t load_error;
@@ -52,7 +53,7 @@ void pak_file_open (menu_t *menu, const char *path, const char *title, menu_mode
         pak_file_name_split(file_basename(file_path), file_title, sizeof(file_title), &when);
         size_t length = strlen(file_title);
         if (when.tm_mday > 0 && length + 24 < sizeof(file_title)) {
-            length += strftime(file_title + length, sizeof(file_title) - length, ", %B ", &when);
+            length += date_text(file_title + length, sizeof(file_title) - length, ", %B ", &when);
             snprintf(file_title + length, sizeof(file_title) - length, "%d", when.tm_mday);
         }
     }
@@ -177,6 +178,7 @@ static void run (menu_t *menu) {
         .type = is_note() ? PAK_CHANGE_ADD_NOTE : PAK_CHANGE_REPLACE,
         .data = data,
         .size = size,
+        .path = file_path,
         .banks = banks,
         .header = reader->header,
         .reason = "before restore",
@@ -207,10 +209,7 @@ void view_pak_file_init (menu_t *menu) {
             pak_note_header_describe(data, &contents.notes[0]);
         }
     } else {
-        load_error = pak_file_load(file_path, &data, &banks);
-        if (load_error == PAK_OK) {
-            pak_image_list(data, &contents);
-        }
+        load_error = pak_file_check(file_path, &contents, &banks);
     }
     pak_ui_reader_start(pak_ui_reader()->port);
 }
