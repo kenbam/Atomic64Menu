@@ -306,6 +306,80 @@ static void watch_bar (float progress, const char *message) {
     last_message = message;
 }
 
+// Reading this bank of restore.pak fails while the pak is written, and then always until the file is opened again.
+static int failing_bank = -1;
+static int failures;            // how many times it still fails
+static int reads_of_bank;
+static FILE *restore_file;
+static bool restore_file_failed;
+
+FILE *__real_fopen (const char *path, const char *mode);
+size_t __real_fread (void *data, size_t size, size_t count, FILE *f);
+int __real_fclose (FILE *f);
+
+FILE *__wrap_fopen (const char *path, const char *mode) {
+    FILE *f = __real_fopen(path, mode);
+    if (f && failing_bank >= 0 && strcmp(path, "restore.pak") == 0) {
+        restore_file = f;
+        restore_file_failed = false;
+    }
+    return f;
+}
+
+size_t __wrap_fread (void *data, size_t size, size_t count, FILE *f) {
+    if (f && f == restore_file) {
+        // The first time is the check before anything is written.
+        if (size * count == BANK && ftell(f) == failing_bank * BANK && reads_of_bank++ > 0 && failures > 0) {
+            failures--;
+            restore_file_failed = true;
+        }
+        if (restore_file_failed) {
+            return 0;
+        }
+    }
+    return __real_fread(data, size, count, f);
+}
+
+int __wrap_fclose (FILE *f) {
+    restore_file = f == restore_file ? NULL : restore_file;
+    return __real_fclose(f);
+}
+
+/** Reading the file fails once, or every time. */
+static void test_failing_card (int banks, const uint8_t *restored) {
+    const int at[] = { 0, banks / 2, banks - 1 };
+    size_t size = banks * BANK;
+    char other_path[PAK_BACKUP_PATH_LENGTH];
+    pak_change_t change = { .type = PAK_CHANGE_REPLACE, .banks = banks, .reason = "before restore" };
+    for (int i = 0; i < 6; i++) {
+        bool once = i < 3;
+        int all = once ? 1 : 1000;
+        clear_backups();
+        insert_with_saves(0, banks, 3);
+        CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
+        int bank = failing_bank = at[i % 3];
+        failures = all;
+        reads_of_bank = 0;
+        change.path = "restore.pak";
+        pak_err_t err = pak_change_apply(0, &change, 0, path, NULL);
+        failing_bank = -1;
+        CHECK(all - failures == (once ? 1 : 2) && restore_file == NULL && file_has(path, before, size));
+        if (once) {
+            CHECK(err == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
+        } else if (bank == 0) {
+            CHECK(err == PAK_ERR_FILE_READ && pak_is_unchanged());
+        } else {
+            int done = bank * BANK;
+            CHECK(err == PAK_ERR_FILE_LOST && strstr(pak_error_text(err), "half restored"));
+            CHECK(memcmp(sim[0].data + 32, restored + 32, done - 32) == 0 && memcmp(sim[0].data + done, before + done, size - done) == 0);
+        }
+        // Once the card works again, both the file and the backup go on this pak.
+        CHECK(pak_change_apply(0, &change, 0, other_path, NULL) == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
+        change.path = path;
+        CHECK(pak_change_apply(0, &change, 0, other_path, NULL) == PAK_OK && pak_is_unchanged());
+    }
+}
+
 /** Whole paks, in memory for one bank at a time, with an error in the middle of each step. */
 static void test_banks (int banks) {
     static uint8_t restored[4 * BANK], saved[4 * BANK];
@@ -397,7 +471,9 @@ static void test_banks (int banks) {
         CHECK(pak_is_unchanged() || (strcmp(path, backup) == 0 && file_has(path, before, size)));
     }
 
-    // The card fails while the pak is written.
+    test_failing_card(banks, restored);
+
+    // The file gets lost while the pak is written.
     int middle = (size / PAK_BLOCK_SIZE) + 300;
     clear_backups();
     sim_reset();

@@ -640,6 +640,7 @@ static pak_err_t apply_change (const pak_change_t *change, const open_pak_t *pak
 typedef struct {
     open_pak_t *pak;
     wanted_t *wanted;
+    const char *path;   // of the file to restore
     FILE *backup;       // NULL if there is none
 } change_source_t;
 
@@ -651,14 +652,26 @@ static const uint8_t *get_current_bank (void *context, int bank) {
     return read ? source->pak->bank_data : NULL;
 }
 
+/** FatFs keeps an error for as long as a file is open, so open it once more before giving up. */
+static bool read_bank_to_restore (const change_source_t *source, int bank) {
+    wanted_t *wanted = source->wanted;
+    bool read = read_file_bank(wanted->file, bank, wanted->file_data, &wanted->file_hashes);
+    if (!read) {
+        fclose(wanted->file);
+        wanted->file = open_banks(source->path);
+        read = wanted->file && read_file_bank(wanted->file, bank, wanted->file_data, &wanted->file_hashes);
+    }
+    sound_poll_if_low();
+    return read;
+}
+
 static pak_err_t get_wanted_bank (void *context, int bank, const uint8_t *current, const uint8_t **pages) {
     const change_source_t *source = context;
     const wanted_t *wanted = source->wanted;
     if (bank < wanted->file_hashes.banks) {
-        if (!read_file_bank(wanted->file, bank, wanted->file_data, &wanted->file_hashes)) {
+        if (!read_bank_to_restore(source, bank)) {
             return bank == 0 ? PAK_ERR_FILE_READ : PAK_ERR_FILE_LOST;
         }
-        sound_poll_if_low();
         pak_io_set_pages(pages, wanted->file_data, PAK_BANK_PAGES);
         return PAK_OK;
     }
@@ -696,7 +709,7 @@ pak_err_t pak_change_apply (int port, const pak_change_t *change, time_t now, ch
         }
     }
 
-    change_source_t source = { .pak = &pak, .wanted = wanted };
+    change_source_t source = { .pak = &pak, .wanted = wanted, .path = change->path };
     if (err == PAK_OK) {
         const pak_contents_t *contents = pak.contents;
         bool empty = contents->banks > 0 && contents->count == 0 && contents->free_pages == contents->total_pages;

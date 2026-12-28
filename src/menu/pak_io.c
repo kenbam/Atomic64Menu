@@ -48,7 +48,7 @@ const char *pak_error_text (pak_err_t err) {
         case PAK_ERR_NO_ROOM: return "There isn't enough room on the Controller Pak. Nothing was changed. Delete a save on it and try again.";
         case PAK_ERR_MEMORY: return "There is not enough memory. Nothing was changed. Turn off the music and try again.";
         case PAK_ERR_FILE_READ: return "The file on the SD card can't be read. Nothing was changed.";
-        case PAK_ERR_FILE_LOST: return "The SD card can't be read anymore. Only a part of the file is on the Controller Pak now. Check the SD card and try again.";
+        case PAK_ERR_FILE_LOST: return "The SD card can't be read anymore. The Controller Pak is only half restored, so don't play with it yet. Check the SD card and try again.";
         case PAK_ERR_FILE_WRITE: return "The SD card can't be written. It may be full. The Controller Pak was not changed.";
         case PAK_ERR_FILE_DAMAGED: return "This file is damaged or isn't a Controller Pak backup. Nothing was changed.";
         case PAK_ERR_NOTE_DAMAGED: return "This save is damaged and can't be copied.";
