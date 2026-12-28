@@ -36,6 +36,9 @@ typedef struct {
 /** The defaults of gb64. They can be changed in its menu. */
 #define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
 #define ATOMIC_KEYS     "Z: Select\nR: Picture size"
+#define GENESIS_MB_TEXT_(n) #n
+#define GENESIS_MB_TEXT_EXPAND(n) GENESIS_MB_TEXT_(n)
+#define GENESIS_MB_TEXT GENESIS_MB_TEXT_EXPAND(GENESIS_MAX_MB)
 #define GENESIS_KEYS    "Stick/D-pad: Move\nA: Button C  B: Button B\nZ, L, R: Button A\nStart: Start"
 
 static const emulation_t systems[] = {
@@ -129,7 +132,7 @@ static bool run_step (menu_t *menu) {
             if (can_start && game.genesis != GENESIS_GAME) {
                 can_start = false;
                 snprintf(problem, sizeof(problem), "%s", game.genesis == GENESIS_TOO_LARGE
-                    ? "This game is too large.\nThe Genesis emulator plays games of up to 2 MB."
+                    ? "This game is too large.\nThe Genesis emulator plays games of up to " GENESIS_MB_TEXT " MB."
                     : "This isn't a Genesis game.\nThe file may be damaged, or it is for another console.");
             }
             break;

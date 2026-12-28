@@ -581,6 +581,7 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     uint32_t emulated_rom_offset = 0x200000;
     uint32_t emulated_file_offset = 0;
     uint32_t fill_start = 0;       // What follows the game is filled up to the size that the emulator reads, unless this is 0
+    uint32_t genesis_size = 0;
 
     path_push(path, (char *)menu->load.emulator.file);
 
@@ -617,7 +618,8 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
             break;
         case CART_LOAD_EMU_TYPE_GENESIS:
             // The emulator always reads 2 MB and a header of 512 bytes more. Nothing of the program before may stay behind a smaller game.
-            fill_start = emulated_rom_offset + (uint32_t)MAX(file_get_size(path_get(path)), 0);
+            genesis_size = (uint32_t)MAX(file_get_size(path_get(path)), 0);
+            fill_start = emulated_rom_offset + genesis_size;
             break;
         default:
             break;
@@ -632,6 +634,14 @@ static cart_load_err_t load_emulator_and_save (menu_t *menu, cart_load_emu_type_
     if (fill_start && !cart_fill(fill_start, emulated_rom_offset + GENESIS_MAX_SMD_SIZE, 0xFF)) {
         path_free(path);
         return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
+    }
+    if (emu_type == CART_LOAD_EMU_TYPE_GENESIS) {
+        // Some headers give the wrong size. The emulator can read the real one here, and it is always written, so no old note stays.
+        const uint8_t note[8] = { 'G', 'S', 'I', 'Z', genesis_size >> 24, genesis_size >> 16, genesis_size >> 8, genesis_size };
+        if (!cart_write(GENESIS_SIZE_NOTE, note, sizeof(note))) {
+            path_free(path);
+            return CART_LOAD_ERR_EMU_ROM_LOAD_FAIL;
+        }
     }
 
     sector_cache_on_access(draw_save_step);

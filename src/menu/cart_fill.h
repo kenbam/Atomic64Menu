@@ -19,4 +19,7 @@
  */
 bool cart_fill (uint32_t start, uint32_t end, uint8_t value);
 
+/** @brief Write bytes that lie inside one 16 KB page of the cartridge memory. The rest of the page stays as it is. */
+bool cart_write (uint32_t offset, const void *data, uint32_t length);
+
 #endif

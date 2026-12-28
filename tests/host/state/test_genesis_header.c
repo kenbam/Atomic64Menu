@@ -143,6 +143,12 @@ static void test_fill (void) {
         CHECK(cart[base + GENESIS_MAX_SMD_SIZE] == 0x5A && cart[base + 0x204000] == 0x5A);
     }
     CHECK(cart_fill(5, 5, 0xFF) && cart_fill(9, 5, 0xFF));
+    // The note below the game replaces an old one and keeps the rest of its page
+    memset(cart, 0x5A, sizeof(cart));
+    memcpy(&cart[GENESIS_SIZE_NOTE], "GSIZ\1\2\3\4", 8);
+    const uint8_t note[8] = { 'G', 'S', 'I', 'Z', 0, 0x10, 0x02, 0 };
+    CHECK(cart_write(GENESIS_SIZE_NOTE, note, 8) && !memcmp(&cart[GENESIS_SIZE_NOTE], note, 8));
+    CHECK(cart[GENESIS_SIZE_NOTE - 1] == 0x5A && cart[0x200000] == 0x5A && cart[0x1FC000] == 0x5A && !cart_write(0x3FFC, note, 8));
 }
 
 int main (void) {

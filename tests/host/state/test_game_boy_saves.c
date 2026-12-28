@@ -79,6 +79,12 @@ static flashcart_err_t flashcart_load_rom (char *path, bool swap, flashcart_prog
     return ok ? FLASHCART_OK : FLASHCART_ERR_LOAD;
 }
 static flashcart_err_t flashcart_load_file (char *path, uint32_t to, uint32_t from) { return FLASHCART_OK; }
+static uint8_t note[8];
+static bool cart_write (uint32_t offset, const void *data, uint32_t length) {
+    CHECK(offset == 0x1FFFF0 && length == 8);
+    memcpy(note, data, 8);
+    return true;
+}
 static int fills;
 static uint32_t fill_start, fill_end;
 static bool cart_fill (uint32_t start, uint32_t end, uint8_t value) {
@@ -413,8 +419,10 @@ static void test_genesis (void) {
             CHECK(cart_load_read_emulated_game(&menu, &game) && game.genesis == GENESIS_GAME && !game.missing_chip && !game.has_nes_battery);
             CHECK(!cart_load_get_emulator_save(&menu, CART_LOAD_EMU_TYPE_GENESIS, &game, &save));
             fills = 0;
+            memset(note, 0, sizeof(note));
             open_save[0] = '\0';
             CHECK(cart_load_emulator(&menu, CART_LOAD_EMU_TYPE_GENESIS, NULL) == CART_LOAD_OK);
+            CHECK(!memcmp(note, "GSIZ", 4) && ((uint32_t)note[4] << 24 | note[5] << 16 | note[6] << 8 | note[7]) == file_get_size(path));
             CHECK(!open_save[0] && fills == 1 && fill_start == 0x200000 + games[i].size && fill_end == 0x200000 + GENESIS_MAX_SMD_SIZE);
         }
     }

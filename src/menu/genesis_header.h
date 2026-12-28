@@ -11,7 +11,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GENESIS_MAX_SIZE        (2097152)       /**< The emulator reads 2 MB. */
+#define GENESIS_MAX_MB          2               /**< What the emulator has room for. The only place that says so. */
+#define GENESIS_MAX_SIZE        (GENESIS_MAX_MB * 1048576)
+#define GENESIS_SIZE_NOTE       (0x200000 - 16) /**< Where cart_load writes "GSIZ" and the size of the file, right below the game. */
 #define GENESIS_MAX_SMD_SIZE    (GENESIS_MAX_SIZE + 512)
 #define GENESIS_START_BYTES     (0x290)         /**< How much of the start of a file genesis_header_check() needs. */
 
