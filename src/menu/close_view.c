@@ -42,6 +42,7 @@ static float center_x, center_y;    // The point of the side in the middle of th
 static float goal_x, goal_y;
 static bool stick_is_out;
 static bool has_scans, asked_for_scans;
+static bool looks_for_scans, owes_room;     // The room of the last scans goes to the next ones, or back to the look
 static game_model_kind_t scans_kind;
 static manual_cache_state_t cache_state;
 static bool is_drawn, is_large, is_complete, is_covered;     // In this frame: the side, its large scan, all lines of the scan that belong there, and all lines of any scan
@@ -53,12 +54,15 @@ void close_view_open (menu_t *new_menu, game_model_t *new_model) {
 }
 
 bool close_view_free_scans (void) {
-    bool made_room = has_scans && look_has_made_room();
+    bool made_room = owes_room || (has_scans && look_has_made_room());
+    if (looks_for_scans) {
+        box_scans_cancel();
+    }
     if (has_scans) {
         manual_cache_clear();
         manual_file_close();
     }
-    has_scans = asked_for_scans = false;
+    has_scans = asked_for_scans = looks_for_scans = owes_room = false;
     return made_room;
 }
 
@@ -72,23 +76,43 @@ void close_view_close (void) {
     turned = 1.0f;
 }
 
+static void give_room_back (void) {
+    if (owes_room) {
+        look_made_room();
+    }
+    owes_room = false;
+}
+
 /** Only when somebody wants to be close, because most don't, and it reads the card. */
 static void find_scans (void) {
     bool has_front;
     if (asked_for_scans && scans_kind == kind) {
         return;
     }
-    bool made_room = close_view_free_scans();
+    owes_room = close_view_free_scans();
     const char *directory = kind == GAME_MODEL_BOX ? game_model_get_scans(model, &has_front) : game_model_get_label(model);
     if (directory) {
-        has_scans = box_scans_open(menu->storage_prefix, kind == GAME_MODEL_BOX ? BOX_SCANS_BOX : BOX_SCANS_LABEL, directory);
-        cache_state = MANUAL_CACHE_OK;
+        looks_for_scans = box_scans_open(menu->storage_prefix, kind == GAME_MODEL_BOX ? BOX_SCANS_BOX : BOX_SCANS_LABEL, directory);
     }
     asked_for_scans = true;
     scans_kind = kind;
-    if (made_room && !has_scans) {
-        look_made_room();
+    if (!looks_for_scans) {
+        give_room_back();
     }
+}
+
+static void open_scans (void) {
+    box_scans_state_t state = box_scans_poll();
+    if (state == BOX_SCANS_GOES_ON) {
+        return;
+    }
+    looks_for_scans = false;
+    has_scans = state == BOX_SCANS_OPEN;
+    cache_state = MANUAL_CACHE_OK;
+    if (!has_scans) {
+        give_room_back();
+    }
+    owes_room = false;
 }
 
 /** Returns -1 if there is no scan of this side. */
@@ -544,7 +568,9 @@ void close_view_draw (void) {
 }
 
 void close_view_poll (void) {
-    if (has_scans && cache_state == MANUAL_CACHE_OK) {
+    if (looks_for_scans) {
+        open_scans();
+    } else if (has_scans && cache_state == MANUAL_CACHE_OK) {
         cache_state = manual_cache_poll();      // After an error, the smaller images stay
     }
 }

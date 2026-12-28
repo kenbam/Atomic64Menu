@@ -21,6 +21,13 @@ typedef struct {
     uint32_t count;
 } header_t;
 
+/** The game that box_scans_poll() opens */
+static struct {
+    async_file_t file;
+    char path[64];
+    uint32_t offset;    // 0 if there is none
+} wanted;
+
 static int compare_keys (const void *a, const void *b) {
     uint64_t key = *(const uint64_t *)a, other = *(const uint64_t *)b;
     return (key > other) - (key < other);
@@ -46,13 +53,33 @@ static uint32_t find_game (async_file_t *file, uint64_t key) {
 }
 
 bool box_scans_open (const char *storage_prefix, box_scans_kind_t kind, const char *directory) {
-    char path[64];
-    async_file_t file;
-    snprintf(path, sizeof(path), "%s%s", storage_prefix, kind == BOX_SCANS_BOX ? "menu/boxes-large.pack" : "menu/labels-large.pack");
-    if (!async_file_open_path(&file, path)) {
+    box_scans_cancel();
+    snprintf(wanted.path, sizeof(wanted.path), "%s%s", storage_prefix, kind == BOX_SCANS_BOX ? "menu/boxes-large.pack" : "menu/labels-large.pack");
+    if (!async_file_open_path(&wanted.file, wanted.path)) {
         return false;
     }
-    uint32_t offset = find_game(&file, path_make_key(directory));
-    async_file_close(&file);
-    return offset > 0 && manual_file_open_inside(path, offset);
+    wanted.offset = find_game(&wanted.file, path_make_key(directory));
+    if (wanted.offset == 0) {
+        async_file_close(&wanted.file);
+    }
+    return wanted.offset > 0;
+}
+
+box_scans_state_t box_scans_poll (void) {
+    if (wanted.offset == 0) {
+        return BOX_SCANS_FAILED;
+    }
+    if (!async_file_go_to(&wanted.file, wanted.offset)) {
+        return BOX_SCANS_GOES_ON;
+    }
+    uint32_t offset = wanted.offset;
+    box_scans_cancel();
+    return manual_file_open_inside(wanted.path, offset) ? BOX_SCANS_OPEN : BOX_SCANS_FAILED;
+}
+
+void box_scans_cancel (void) {
+    if (wanted.offset > 0) {
+        async_file_close(&wanted.file);
+        wanted.offset = 0;
+    }
 }
