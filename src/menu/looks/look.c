@@ -37,6 +37,7 @@ static sprite_t *sprites[LOOK_IMAGES_MAX];
 static surface_t images[LOOK_IMAGES_MAX];
 static look_screen_t next_screen = LOOK_PLAIN, screen = LOOK_PLAIN;
 static uint32_t last_ticks;
+static int images_freed = 0;
 static int room_made = 0;             // Steps of look_make_room()
 
 static const char **tab_names;
@@ -87,6 +88,7 @@ const surface_t *look_image_get (int index) {
 }
 
 static void free_images (void) {
+    images_freed++;
     for (int i = 0; i < LOOK_IMAGES_MAX; i++) {
         if (sprites[i]) {
             sprite_free(sprites[i]);
@@ -170,6 +172,10 @@ bool look_make_room (void) {
 
 bool look_has_made_room (void) {
     return room_made > 0;
+}
+
+int look_get_images_freed (void) {
+    return images_freed;
 }
 
 void look_made_room (void) {

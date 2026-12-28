@@ -422,6 +422,12 @@ static void draw (surface_t *display, const char *message) {
     game_model_prepare(model);
     rdpq_attach(display, NULL);
     bool only_side = close_view_begin();
+    static int images_freed = 0;
+    if (images_freed != look_get_images_freed()) {
+        images_freed = look_get_images_freed();
+        forget_block(&recorded);
+        forget_block(&hints);
+    }
     if (can_draw_again(only_side, message)) {
         close_view_draw_again();
         rspq_block_run(recorded);
