@@ -160,6 +160,7 @@ typedef struct {
     uint32_t opened_before;     /**< Of auto_status_t, when the step began */
     uint32_t knows_opened;
     uint32_t last_picture;
+    uint32_t last_answer;       /**< What the game got */
     auto_counts_t counts;
     auto_step_t list[AUTO_STEPS_MAX];
 } auto_ram_t;

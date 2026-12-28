@@ -145,7 +145,9 @@ uint32_t auto_next (void) {
     auto_ram.last_ticks = now;
     auto_ram.counts.reads++;
     int8_t x = answer >> 8, y = answer;
-    if ((answer >> 16) || (x > STICK_LIMIT) || (x < -STICK_LIMIT) || (y > STICK_LIMIT) || (y < -STICK_LIMIT)) {
+    // The exception handler can come twice for one transfer, and then finds what is already changed
+    bool is_ours = answer && (answer == auto_ram.last_answer);
+    if (!is_ours && ((answer >> 16) || (x > STICK_LIMIT) || (x < -STICK_LIMIT) || (y > STICK_LIMIT) || (y < -STICK_LIMIT))) {
         auto_ram.counts.real_buttons |= answer | 1;
     }
     uint32_t shown = cpu_io_read(&VI_REGISTERS[1]);
@@ -156,7 +158,8 @@ uint32_t auto_next (void) {
     }
     auto_ram.counts.silent += !(cpu_io_read(AI_STATUS) & AI_BUSY);
 
-    cpu_io_write(REGISTER(address + sizeof(uint32_t)), get_answer(since));
+    auto_ram.last_answer = get_answer(since);
+    cpu_io_write(REGISTER(address + sizeof(uint32_t)), auto_ram.last_answer);
     return auto_ram.stub_address;
 }
 
