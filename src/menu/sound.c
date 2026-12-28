@@ -363,7 +363,10 @@ void sound_poll (void) {
 }
 
 bool sound_is_low (void) {
-    // A little before it is, or sound_poll() has to decode two pieces of a song in one frame.
+    return ring_write - ring_read < RING_SAMPLES / 2;
+}
+
+bool sound_is_almost_low (void) {
     return ring_write - ring_read < (RING_SAMPLES / 2) + (2 * RING_CHUNK);
 }
 
