@@ -69,7 +69,7 @@ typedef struct {
  * @param at_least For whatever writes to the pak: fail if it has fewer banks, and use at least these. PAK_ALL_BANKS for all that
  * it has. The first bank is selected. If reading can't tell whether the banks are there, they are counted, which changes the
  * first block for a moment. 0 is for a backup: a pak that names one bank is read without any write, and for the others the
- * first bank is selected.
+ * first bank is selected. If the ID names more banks than there are, the pak has those that exist, and its contents are empty.
  */
 pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least);
 

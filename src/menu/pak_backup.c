@@ -339,6 +339,9 @@ pak_err_t pak_backup_note (int port, const uint8_t *header, int index, time_t no
     if (err == PAK_OK && !header_matches(&pak, header)) {
         err = PAK_ERR_CHANGED;
     }
+    if (err == PAK_OK && pak_image_banks(pak.header) > pak.banks) {
+        err = PAK_ERR_WRONG_SIZE;       // The save can be in a bank that isn't there, and the header is not complete
+    }
     if (err == PAK_OK) {
         pages = malloc(pak.banks * PAK_BANK_PAGES * sizeof(*pages));
         if (pages && !pak_image_start_note(pak.header, index, &note, &size, pages)) {

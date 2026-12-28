@@ -139,11 +139,11 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
         bool is_sure = !cpak_supports_bankswitching((joypad_port_t)port);
         if (is_sure) {
             real = counted = 1;
-        } else if (used > 1 && at_least != 0) {
+        } else if (used > 1) {
             err = pak_io_banks_differ(port, used, &is_sure);
             counted = is_sure ? used : 0;
         } else {
-            is_sure = used == 1 || at_least == 0;
+            is_sure = used == 1;
         }
         if (err == PAK_OK && (used == 0 || at_least > used || at_least == PAK_ALL_BANKS || !is_sure)) {
             err = pak_io_count_banks(port, &counted);
@@ -156,13 +156,13 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
     if (at_least > real) {
         return PAK_ERR_TOO_SMALL;
     }
-    if (used > real && at_least != PAK_ALL_BANKS) {
+    if (used > real && at_least > 0) {
         return PAK_ERR_WRONG_SIZE;
     }
-    int banks = used == 0 || at_least == PAK_ALL_BANKS ? real : used > at_least ? used : at_least;
+    int banks = used == 0 || used > real || at_least == PAK_ALL_BANKS ? real : used > at_least ? used : at_least;
     err = open_pak_known(pak, port, banks);
     pak->counted = counted;
-    bool has_more = err == PAK_OK && at_least != PAK_ALL_BANKS && pak_image_banks(pak->header) > banks;
+    bool has_more = err == PAK_OK && at_least != PAK_ALL_BANKS && pak_image_banks(pak->header) > (used > banks ? used : banks);
     return has_more ? PAK_ERR_CHANGED : err;
 }
 
