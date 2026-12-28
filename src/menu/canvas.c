@@ -104,6 +104,7 @@ static bool background_is_allowed = false;
 #else
 static bool background_is_allowed = true;
 #endif
+static bool background_is_lent = false;     // It comes back, so there is no new one until then
 static int background_wait = 0;             // Frames until the next try
 static bool lends_background = false;
 static bool background_is_a_picture = false;
@@ -767,7 +768,7 @@ static bool try_background_again (void) {
 }
 
 static bool allocate_background (void) {
-    if (!background.buffer && background_is_allowed && background_content) {
+    if (!background.buffer && background_is_allowed && !background_is_lent && background_content) {
         if (background_wait > 0 && !try_background_again()) {
             return false;
         }
@@ -1026,7 +1027,7 @@ surface_t canvas_borrow_background (void) {
     rspq_wait();
     surface_t lent = background;
     background = (surface_t) { 0 };
-    background_is_allowed = false;
+    background_is_lent = true;
     canvas_forget();
     return lent;
 }
@@ -1035,7 +1036,10 @@ void canvas_return_background (surface_t lent) {
     rspq_wait();
     surface_free(&background);
     background = lent;
-    background_is_allowed = true;
+    background_is_lent = false;
+    if (!background_is_allowed) {
+        surface_free(&background);      // Somebody else made room in the meantime
+    }
     background_wait = 0;
     canvas_forget();
 }
