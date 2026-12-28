@@ -38,7 +38,7 @@ The menu looks at your games while you use it, and Discover fills up. When you a
 ## The setup tool
 You don't need it. It makes `covers.pack`, which makes the grid of covers faster, and lets your own playlists and texts count in Discover. It needs [Python](https://www.python.org/downloads/) 3.8 or newer, and nothing else.
 
-Download the [source](https://github.com/kenbam/N64FlashcartMenu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
+Download the [source](https://github.com/kenbam/Atomic64Menu/archive/refs/heads/main.zip) and unpack it. Open a terminal in that folder and run the line for your computer, with the drive of your card:
 
 | | |
 | --- | --- |

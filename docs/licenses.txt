@@ -1,6 +1,6 @@
 The menu is under the GNU Affero General Public License 3.0, see LICENSE.md. It contains the work of these people too, and
 their licenses ask for this text to come along. What each one is for, and where it is from, is in docs/90_projects_used.md:
-https://github.com/kenbam/N64FlashcartMenu/blob/main/docs/90_projects_used.md
+https://github.com/kenbam/Atomic64Menu/blob/main/docs/90_projects_used.md
 
 libdragon, libcart and minimp3 are in the menu as well. Their authors ask for nothing.
 
