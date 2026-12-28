@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- **Games for other systems**
+	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
+
+- **Better**
+	- The grid in Atomic and Poster stays at 60 pictures a second with games that have no cover.
+
 ## 1.2.0
 
 - **Read the label**
@@ -13,7 +21,7 @@
 	- `Z` shows a visualizer on the whole screen.
 
 - **Games for other systems**
-	- The page of an NES, SNES, Game Boy or Sega game has the design of your theme, with the cartridge of its system. Lists and grids show it too, and so does a folder with the name of the system.
+	- The page of an NES, SNES, Game Boy or Sega game has the design of your theme, with the cartridge of its system.
 	- It shows the buttons that are different, and how to save and get back to the menu.
 	- History, Favorites, Playtime and the search show the system of these games after the name.
 	- SNES games with a Super FX, SA-1, S-DD1 or Cx4 chip, which the emulator can't run, say so before you start them.
