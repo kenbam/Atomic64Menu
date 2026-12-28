@@ -8,6 +8,7 @@
 #include "rdk.h"
 #include "load_pak.h"
 #include "menu/pak_backup.h"
+#include "menu/pak_banks.h"
 #include "menu/rom_info.h"
 #include "menu/virtual_pak.h"
 #include "put_note.h"
@@ -57,6 +58,14 @@ static bool file_has (const char *name, const void *data, size_t size) {
 
 static bool pak_is_unchanged (void) {
     return memcmp(before, sim[0].data, sim[0].banks * BANK) == 0;
+}
+
+static int find_commands (int at_least) {
+    int start = sim_commands;
+    open_pak_t pak;
+    CHECK(open_pak_find(&pak, 0, at_least) == PAK_OK);
+    open_pak_close(&pak);
+    return sim_commands - start;
 }
 
 static int count_backups (void) {
@@ -318,6 +327,25 @@ static void test_no_memory (int banks) {
     }
 }
 
+/** The ID names more banks than there are. A backup has those that exist, and nothing else is copied or changed. */
+static void test_id_too_large (void) {
+    for (int banks = 1; banks <= 2; banks++) {
+        for (int no_select = 0; no_select < 3 - banks; no_select++) {
+            for (int named = banks * 2; named <= 4; named *= 2) {
+                insert_with_saves(0, named, 2);
+                sim[0].banks = banks;
+                sim[0].no_select = no_select;
+                memcpy(header, sim[0].data, sizeof(header));
+                memcpy(before, sim[0].data, sizeof(before));
+                const pak_change_t change = { .type = PAK_CHANGE_DELETE_NOTE, .index = 1, .header = header, .reason = "before delete" };
+                CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK && file_has(path, before, banks * BANK) && pak_is_unchanged());
+                CHECK(pak_backup_note(0, header, 1, 0, path, NULL) == PAK_ERR_WRONG_SIZE && !path[0] && pak_is_unchanged());
+                CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_WRONG_SIZE && !path[0] && pak_is_unchanged());
+            }
+        }
+    }
+}
+
 static void swap_pak (void) { sim_insert(0, sim[0].banks); }
 static void lose_restore_file (void) { CHECK(truncate("restore.pak", BANK / 2) == 0); }
 static void change_restore_file (void) {
@@ -508,8 +536,10 @@ static void test_banks (int banks) {
     int start = sim_commands;
     CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK);
     clear_backups();        // or the same backup is used again
+    // Before a change, the banks are counted too.
+    int change_commands = sim_commands - start + find_commands(banks) - find_commands(0);
     sim_action = damage_new_backup;
-    sim_action_at = sim_commands - start - 4;
+    sim_action_at = change_commands - 4;
     CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_FILE_WRITE && pak_is_unchanged() && path[0] == '\0');
     CHECK(file_is_missing(backup) && sim_action_at == -1);
 
@@ -603,5 +633,6 @@ int main (void) {
         test_banks(banks);
     }
     test_erase_wrong_size();
+    test_id_too_large();
     return 0;
 }

@@ -15,6 +15,7 @@
 
 #include <rdk.h>
 
+#include "libdragon/pak_detect.h"
 #include "menu_paths.h"
 #include "pak_backup.h"
 #include "pak_banks.h"
@@ -34,7 +35,7 @@
 #define TITLE_FILE          "title.txt"
 #define PORT                (0)
 #define PORT_COUNT          (4)
-#define MARKER_TEXT         "VIRTUAL PAK"
+#define MARKER_TEXT         PAK_MARKER_TEXT
 
 typedef enum {
     PHASE_NONE = 0,
@@ -53,12 +54,14 @@ typedef struct {
     uint8_t marker[PAK_LABEL_SIZE];
     bool has_marker;            // sessions of older versions don't
     char backup_hash[20];
+    int pak_banks;              // that the pak has for sure, or 0
 } session_t;
 
 static char session_path[512];
 static char backup_folder[512];     // Also where the first player's virtual paks are
 static char root_path[256];
 static char metadata_path[512];
+static int ports_looked_at;         // whose first bank was selected to find a pak, one bit each
 
 
 static void read_marker (const char *hex, session_t *session) {
@@ -92,6 +95,7 @@ static void session_load (session_t *session) {
         snprintf(session->backup_path, sizeof(session->backup_path), "%s/%s", backup_folder, BACKUP_FILE);
     }
     snprintf(session->backup_hash, sizeof(session->backup_hash), "%s", mini_get_string(ini, "session", "backup_hash", ""));
+    session->pak_banks = mini_get_int(ini, "session", "pak_banks", 0);
     read_marker(mini_get_string(ini, "session", "marker", ""), session);
     mini_free(ini);
 }
@@ -113,6 +117,7 @@ static bool session_save (const session_t *session) {
     mini_set_string(ini, "session", "pak_path", session->pak_path);
     mini_set_string(ini, "session", "backup_path", session->backup_path);
     mini_set_string(ini, "session", "backup_hash", session->backup_hash);
+    mini_set_int(ini, "session", "pak_banks", session->pak_banks);
     mini_set_string(ini, "session", "marker", marker);
     bool ok = ini_save(ini);
     mini_free(ini);
@@ -210,6 +215,7 @@ static void close_source (source_t *source) {
 }
 
 void virtual_pak_init (const char *storage_prefix) {
+    ports_looked_at = 0;
     path_t *path = path_init(storage_prefix, SESSION_FILE);
     snprintf(session_path, sizeof(session_path), "%s", path_get(path));
     path_free(path);
@@ -369,10 +375,31 @@ static pak_err_t save_virtual_pak (const session_t *session, open_pak_t *pak, co
     return pak_copy_keep(copy) ? PAK_OK : PAK_ERR_FILE_WRITE;
 }
 
+/** Older versions believed an ID of several banks. Without banks to select, they read the only one again and again. */
+static bool is_one_bank (const session_t *session, const uint8_t *backup_page, const pak_hashes_t *backup) {
+    if (session->pak_banks > 0) {
+        return session->pak_banks == 1;
+    }
+    if (backup->banks > 1 && pak_image_banks(backup_page) < 2) {
+        return false;       // The banks were counted
+    }
+    for (int bank = 1; bank < backup->banks; bank++) {
+        if (backup->of_bank[bank] != backup->of_bank[0]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owner, const uint8_t *page, const uint8_t *backup_page, source_t *source, time_t now, pak_progress_t progress) {
     open_pak_t pak;
     pak_copy_t copy;
     char damaged_path[PAK_BACKUP_PATH_LENGTH];
+    if (is_one_bank(session, backup_page, &source->wanted_hashes)) {
+        source->wanted_hashes.banks = 1;
+    }
+    // The virtual pak that is on it now can name another number. Nothing is selected on a pak without banks, that would overwrite the marker.
+    pak_detect_set_switching(port, source->wanted_hashes.banks > 1);
     pak_err_t err = open_pak_known(&pak, port, source->wanted_hashes.banks);
     if (err == PAK_OK && memcmp(pak.header, page, PAK_PAGE_SIZE) != 0) {
         err = PAK_ERR_CHANGED;
@@ -415,6 +442,27 @@ static pak_err_t finish_with_pak (session_t *session, int port, pak_owner_t owne
     return err;
 }
 
+void virtual_pak_look_again (void) {
+    ports_looked_at = 0;
+}
+
+/** This writes to paks that may have nothing to do with the session, so each one gets it once. Returns whether there was one. */
+static bool select_first_banks (void) {
+    bool selected = false;
+    for (int port = 0; port < PORT_COUNT; port++) {
+        uint8_t page[PAK_PAGE_SIZE];
+        // With a marker in it, the first bank is selected, and the pak belongs to another card.
+        if ((ports_looked_at & (1 << port)) || !pak_io_is_present(port) || pak_io_read(port, 0, 1, page, NULL, NULL) != PAK_OK
+            || memcmp(page, MARKER_TEXT, sizeof(MARKER_TEXT)) == 0) {
+            continue;
+        }
+        ports_looked_at |= 1 << port;
+        pak_io_select_first_bank(port);
+        selected = true;
+    }
+    return selected;
+}
+
 pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     session_t session;
     session_load(&session);
@@ -434,11 +482,16 @@ pak_err_t virtual_pak_finish (time_t now, pak_progress_t progress) {
     }
 
     // A pak that was moved to another controller is still the same pak. Look for the marker first,
-    // because a copy of the player's own pak may be in another controller.
+    // because a copy of the player's own pak may be in another controller. Then do it all again with the first bank,
+    // because a game, or a reset while the menu was reading, can leave another one selected.
     pak_err_t result = PAK_ERR_MISSING;
-    static const pak_owner_t order[] = { PAK_IS_OURS, PAK_IS_RESTORED };
-    for (int i = 0; i < 2 * PORT_COUNT; i++) {
+    static const pak_owner_t order[] = { PAK_IS_OURS, PAK_IS_RESTORED, PAK_IS_OURS, PAK_IS_RESTORED };
+    int rounds = session.pak_banks == 1 ? 2 : 4;
+    for (int i = 0; i < rounds * PORT_COUNT; i++) {
         int port = i % PORT_COUNT;
+        if (i == 2 * PORT_COUNT && !select_first_banks()) {
+            break;
+        }
         pak_owner_t owner;
         uint8_t page[PAK_PAGE_SIZE];
         if (!pak_io_is_present(port)) {
@@ -660,6 +713,7 @@ static pak_err_t put_on_pak (session_t *session, source_t *source, time_t now, p
     pak_err_t err = open_pak_find(&pak, PORT, source->wanted_hashes.banks);
     if (err == PAK_OK) {
         copy.banks = pak.banks;
+        session->pak_banks = pak.counted;
         err = back_up_own_pak(session, &pak, &copy, now, progress);
     }
     if (err == PAK_OK) {

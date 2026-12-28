@@ -18,13 +18,13 @@ done
 needs="src/menu/path.[ch] src/menu/save_history.[ch] src/menu/own_background.[ch] src/menu/emulator_save.[ch] src/menu/sound.h"
 needs="$needs src/utils/fs.[ch] src/utils/safe_file.[ch] src/utils/blank_save.[ch] src/utils/date_text.[ch] src/utils/text_scan.[ch] src/utils/hash.h src/utils/utils.h src/flashcart/sector_cache.h"
 if [ "$1" = --list ]; then
-    printf '%s\n' mock fatfs tools
+    printf '%s\n' mock pak_detect paks fatfs tools
     printf "%s tests/host/run.sh tests/host/fat $needs\n" "${cuts[@]}"
     exit
 fi
-[ $# -gt 0 ] || set -- mock fatfs "${cuts[@]}" tools
+[ $# -gt 0 ] || set -- mock pak_detect paks fatfs "${cuts[@]}" tools
 for part in "$@"; do
-    [[ " mock fatfs tools ${cuts[*]} " = *" $part "* ]] || { echo "There is no part $part" >&2; exit 2; }
+    [[ " mock pak_detect paks fatfs tools ${cuts[*]} " = *" $part "* ]] || { echo "There is no part $part" >&2; exit 2; }
 done
 
 out=$(mktemp -d)
@@ -81,6 +81,30 @@ run_mock() {
         "$out/$name"
         echo "ok $name"
     done
+}
+
+# How RDK finds out what is in a controller, with our patch.
+run_pak_detect() {
+    local source=${fatfs%/src/fatfs}
+    mkdir "$out/pak_detect"
+    tr -d '\r' < "$source/src/joybus/joypad_accessory.c" > "$out/pak_detect/library.c"
+    patch -s -F0 -o "$out/pak_detect/joypad_accessory.c" "$out/pak_detect/library.c" src/libdragon/joypad_accessory.patch
+    gcc $checks -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-implicit-fallthrough \
+        -I tests/host/pak_detect -I src -I "$source/src/joybus" -I "$source/src" -I "$source/include" -o "$out/test_pak_detect" \
+        tests/host/pak_detect/test_pak_detect.c "$out/pak_detect/joypad_accessory.c" "$source/src/joybus/joybus_accessory.c"
+    "$out/test_pak_detect"
+    echo "ok test_pak_detect"
+}
+
+# What the menu does with a pak, interrupted at the commands to it. With ALL_STEPS=1 at every one, which takes much longer.
+run_paks() {
+    local state=tests/host/state shares=240
+    gcc $checks -O1 -Wno-comment -iquote $state -iquote src -I $state -I src/libs -o "$out/test_pak_steps" $state/test_pak_steps.c \
+        $state/host.c $state/sim_pak.c src/utils/{safe_file,ini_file,config_names,date_text,text_scan}.c \
+        src/menu/{pak_image,pak_io,pak_backup,pak_banks,virtual_pak,path}.c -x c -w src/libs/mini.c/src/mini.c
+    seq 0 $((shares - 1)) | xargs -P "$(nproc)" -I{} bash -c 'mkdir "$1/steps{}" && cd "$1/steps{}" && ../test_pak_steps {}/$2 && rm -r "$1/steps{}"' _ "$out" $shares > "$out/steps"
+    awk '{ parts += $1; runs += $5 } END { print parts " parts, interrupted " runs " times" }' "$out/steps"
+    echo "ok test_pak_steps"
 }
 
 # With the FatFs of RDK instead of a mock.

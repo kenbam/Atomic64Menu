@@ -164,6 +164,17 @@ At the end of the run, what is on each pak is in `pak1.bin` to `pak4.bin` in the
     tools/emulator/make_pak.py ~/n64/out/pak/b.pak --banks 4 "QUAKE:150" "GAUNTLET:9"
     tools/emulator/run.sh ROM CARD_IMAGE tools/emulator/scripts/pak.txt ~/n64/out/pak RIG_CONTROLLERS=2
 
+`RIG_PAK_LOG=1` logs every command to a pak, with the controller and the address. The menu may not write to a formatted pak by itself. To check that, start it with
+one in each controller, and expect no lines from `grep` and the same files as before:
+
+    tools/emulator/run.sh ROM CARD_IMAGE SCRIPT OUT_DIR RIG_CONTROLLERS=4 RIG_PAK_LOG=1
+    grep -a "^PAKCMD . write" OUT_DIR/stdout.txt; cmp OUT_DIR/a.pak OUT_DIR/pak1.bin
+
+A pak without an ID that is right gets 2 writes below 8000 and 4 from there on, and has the same contents after them. `tests/host/run.sh pak_detect` tests the
+rest on the computer: damaged IDs, paks without banks, the Transfer Pak, errors, and a pak that is pulled out at any step.
+`tests/host/run.sh paks` pulls the pak out or presses RESET while the menu starts a virtual pak, ends it, backs up, erases and restores, for 16 kinds of paks with each
+bank selected. It leaves out some of the commands between, and `ALL_STEPS=1` doesn't.
+
 To test a virtual pak, launch the game in one run with `RIG_CARD_STATE`, change `pak1.bin` with
 `make_pak.py --add`, and put it in at the start of the next run. `card_state.py` makes a card image from the state.
 

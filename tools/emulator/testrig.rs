@@ -801,6 +801,9 @@ static PAKS: Mutex<Paks> = Mutex::new(Paks {
 /// Without it, port 1 has the pak of the emulator. With it, the paks come from the script.
 static USE_PAKS: LazyLock<bool> = LazyLock::new(|| *ACTIVE && std::env::var("RIG_CONTROLLERS").is_ok());
 
+/// RIG_PAK_LOG=1 writes every command to a pak in the log.
+static LOG_PAKS: LazyLock<bool> = LazyLock::new(|| env_u64("RIG_PAK_LOG", 0) != 0);
+
 pub fn use_paks() -> bool {
     *USE_PAKS
 }
@@ -844,6 +847,9 @@ pub fn pak_transfer(port: usize, address: u16, data: &mut [u8], write: bool) -> 
     let mut paks = PAKS.lock().unwrap();
     paks.commands += 1;
     let failed = paks.fail_every != 0 && paks.commands % paks.fail_every == 0;
+    if *LOG_PAKS {
+        println!("PAKCMD {} {} {address:04X}", port + 1, if write { "write" } else { "read" });
+    }
     match &mut paks.ports[port] {
         Pak::None => return false,
         Pak::Rumble => {
