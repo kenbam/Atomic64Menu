@@ -13,6 +13,7 @@
 #include "menu_state.h"
 #include "fonts.h"
 #include "game_name.h"
+#include "game_type.h"
 #include "png_decoder.h"
 
 
@@ -443,6 +444,7 @@ typedef struct {
     menu_font_style_t detail_style;
     float bar;                          /**< Width of a bar behind the text, 0 to 1 */
     int game;                           /**< In the library, or -1. Only looks need it. */
+    const game_system_t *system;        /**< Of an emulated game or the name of a folder, or NULL */
     bool is_folder;
 } list_row_t;
 

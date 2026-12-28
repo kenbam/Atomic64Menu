@@ -8,12 +8,16 @@
 
 #include "look_draw.h"
 #include "look_labels.h"
+#include "../ui_components.h"
 #include "utils/memory.h"
+#include "utils/utils.h"
 
 #define LABELS          (20)        // Four rows of a grid and some that come next
 #define NEW_PER_FRAME   (3)
 #define FREE_PER_FRAME  (4)
 #define KEEP_FRAMES     (3)         // Without a grid
+#define FREE_FRAMES     (3)         // Until the memory of a picture is back
+#define COVER_ROOM      KiB(192)    // In one piece, or the grid lets covers go
 
 static struct {
     surface_t picture;
@@ -39,20 +43,43 @@ static void free_deferred (surface_t *picture) {
     *picture = (surface_t) { 0 };
 }
 
+/** Covers of the other tabs go first, then a label that was not on the screen in the last frames. The memory is free a frame later. */
+static void free_oldest (void) {
+    static uint32_t last;
+    if (frame - last < FREE_FRAMES) {
+        return;
+    }
+    last = frame;
+    if (look_cover_free_oldest() || ui_components_boxart_forget_oldest()) {
+        return;
+    }
+    int oldest = -1;
+    for (int i = 0; i < LABELS; i++) {
+        if (labels[i].picture.buffer && frame - labels[i].used > 2 && (oldest < 0 || labels[i].used < labels[oldest].used)) {
+            oldest = i;
+        }
+    }
+    if (oldest >= 0) {
+        free_deferred(&labels[oldest].picture);
+    }
+}
+
 bool look_label_begin (uint32_t key, int width, int height) {
     int oldest = 0;
     for (int i = 1; i < LABELS; i++) {
         oldest = labels[i].used < labels[oldest].used ? i : oldest;
     }
     surface_t *picture = &labels[oldest].picture;
-    if (made >= NEW_PER_FRAME || labels[oldest].used == frame) {
+    if (!is_memory_expanded() || made >= NEW_PER_FRAME || labels[oldest].used == frame) {
         return false;
     }
     if (picture->buffer && (picture->width != width || picture->height != height)) {
         free_deferred(picture);
     }
     if (!picture->buffer) {
-        if (!memory_is_free((width * height * 2) + COVERS_KEEP_FREE)) {
+        size_t size = width * height * 2;
+        if (memory_left() < size + COVERS_KEEP_FREE || !memory_is_free(size + COVER_ROOM)) {
+            free_oldest();
             return false;
         }
         *picture = surface_alloc(FMT_RGBA16, width, height);
@@ -69,6 +96,24 @@ bool look_label_begin (uint32_t key, int width, int height) {
 
 void look_label_end (void) {
     canvas_end_picture();
+}
+
+void look_label_keep (area_t area, uint32_t color, look_label_draw_t *draw, const look_art_t *art) {
+    int width = area.x1 - area.x0, height = area.y1 - area.y0;
+    uint32_t key = (look_hash(art->name) ^ ((color + art->cartridge) * 0x9E3779B1)) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35);
+    if (look_label_show(key, area)) {
+        return;
+    }
+    if (!look_label_begin(key, width, height)) {
+        draw(art);
+        return;
+    }
+    look_art_t moved = *art;
+    moved.x -= area.x0;
+    moved.y -= area.y0;
+    draw(&moved);
+    look_label_end();
+    look_label_show(key, area);
 }
 
 void look_labels_poll (bool is_grid) {

@@ -66,7 +66,8 @@ run test_box_scans -I tests/host/mock src/menu/manual_file.c src/menu/box_scans.
 run test_close_view -I tests/host/mock -lm
 run test_background_memory src/menu/damage.c -lm
 run test_manuals -I tests/host/mock src/menu/manual_file.c src/menu/manuals.c src/menu/path.c
-run test_load_emulator src/menu/path.c
+run test_load_emulator src/menu/path.c src/menu/game_type.c
 # cart_load.c has functions that only the console needs
 run test_game_boy_saves -Wno-unused-function src/menu/emulator_choice.c src/menu/save_history.c src/menu/save_path.c src/menu/emulator_save.c src/utils/blank_save.c src/menu/path.c
 run test_snes_header src/menu/snes_header.c
+run test_label_lines

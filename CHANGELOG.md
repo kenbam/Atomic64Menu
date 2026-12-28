@@ -1,10 +1,16 @@
 # Changelog
 
-## Next version
+## 1.3.0
+
+- **Games for other systems**
+	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
 
 - **Two emulators for the Game Boy**
 	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
 	- Each has its own saves. No save of the other one is read or changed.
+
+- **Better**
+	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
 
 ## 1.2.0
 
