@@ -341,8 +341,7 @@ MORE static void auto_look_at_memory (uint64_t *registers) {
     registers[16]++;
 #elif AUTO_FAULT == 2
     // As if a part had not been put back
-    data_cache_empty();
-    cart_load(0x80300000, ROM_CART_BASE, 0x1000);
+    *(volatile uint32_t *) (0x80300000) ^= 1;
 #endif
     if (cart_set_writable(true)) {
         AUTO(sum_memory());
