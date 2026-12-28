@@ -655,6 +655,9 @@ def test_emulators(test):
     text = test.run()
     assert on_card() == {'neon64bu.rom': ours['neon64bu.rom'], 'credits.txt': b'By others'}
     assert 'gb.v64 (for 1 game)' in text and 'neon64bu.rom (for' not in text        # Ours has none for the Game Boy
+    write(test.path('menu/emulators/atomic-gb.z64'), b'x')
+    assert 'gb.v64 (for' not in test.run()      # It runs them too
+    os.remove(test.path('menu/emulators/atomic-gb.z64'))
     os.remove(test.path('menu/emulators/neon64bu.rom'))
     test.run()
     assert 'neon64bu.rom' not in on_card()      # The user deleted it

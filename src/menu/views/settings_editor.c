@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "../cart_load.h"
 #include "../library_index.h"
 #include "../menu.h"
 #include "../menu_bgm.h"
@@ -485,6 +486,29 @@ static component_context_menu_t set_use_saves_folder_type_context_menu = {
     COMPONENT_CONTEXT_MENU_LIST_END,
 }};
 
+static bool can_choose_game_boy;        // Known when the page opens, since it reads the card
+
+static bool needs_game_boy (menu_t *menu) {
+    return can_choose_game_boy;
+}
+
+static void set_game_boy_emulator (menu_t *menu, void *arg) {
+    menu->settings.game_boy_emulator = (int)(uintptr_t)(arg);
+    settings_save_soon();
+}
+
+static int get_game_boy_emulator (menu_t *menu) {
+    return menu->settings.game_boy_emulator;
+}
+
+static component_context_menu_t set_game_boy_emulator_context_menu = {
+    .get_default_selection = get_game_boy_emulator,
+    .list = {
+        {.text = "gb64", .action = set_game_boy_emulator, .arg = (void *)(uintptr_t)(GAME_BOY_GB64) },
+        {.text = "Atomic64 Game Boy", .action = set_game_boy_emulator, .arg = (void *)(uintptr_t)(GAME_BOY_ATOMIC) },
+    COMPONENT_CONTEXT_MENU_LIST_END,
+}};
+
 static int get_show_saves_folder_current_selection (menu_t *menu) {
     return menu->settings.show_saves_folder ? 0 : 1;
 }
@@ -828,6 +852,7 @@ static const setting_t settings[] = {
     { "Start on", .options = &set_start_on_context_menu },
     { "Start in folder", .options = &set_default_directory_context_menu, .get_value = get_default_directory },
     { "Show hidden files", .options = &set_protected_entries_type_context_menu },
+    { "Game Boy emulator", .options = &set_game_boy_emulator_context_menu, .is_needed = needs_game_boy },
     { "Separate saves folder", .options = &set_use_saves_folder_type_context_menu },
     { "Show saves folder", .options = &set_show_saves_folder_type_context_menu },
 #ifdef BETA_SETTINGS
@@ -1041,6 +1066,7 @@ void view_settings_init (menu_t *menu) {
         set_look_context_menu.list[i].arg = (void *)(uintptr_t)i;
     }
     mark_unavailable_screensavers();
+    can_choose_game_boy = cart_load_can_choose_game_boy(menu);
     static const char *discover = NULL;
     discover = discover ? discover : set_start_on_context_menu.list[2].text;
     set_start_on_context_menu.list[2].text = library_index_count() > 0 ? discover : NULL;

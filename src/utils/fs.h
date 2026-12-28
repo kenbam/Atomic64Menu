@@ -12,6 +12,19 @@
  */
 #define FS_SECTOR_SIZE      (512)
 
+/** @brief The longest name of a file on a card, counted as file_name_get_units() does. */
+#define FILE_NAME_UNITS_MAX (255)
+
+/** @brief Letters of a name as FAT counts them, in UTF-16. */
+static inline int file_name_get_units (const char *name, size_t length) {
+    int units = 0;
+    for (size_t i = 0; i < length; i++) {
+        uint8_t byte = name[i];
+        units += ((byte & 0xC0) != 0x80) + (byte >= 0xF0);
+    }
+    return units;
+}
+
 /**
  * @file fs.h
  * @brief File system utility functions for file and directory operations.

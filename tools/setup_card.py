@@ -538,7 +538,8 @@ def print_missing(card, library, unknown, without_cover):
     print_list('These are not N64 games, or are damaged:', library.not_roms)
     print_list('The menu does not start games in archives. Unpack these:', library.archives)
     emulators = [f'{name} (for {plural(count, "game")})' for name, count in library.emulated.items()
-                 if not os.path.exists(card.path(f'menu/emulators/{name}'))]
+                 if not os.path.exists(card.path(f'menu/emulators/{name}'))
+                 and not (name in ('gb.v64', 'gbc.v64') and os.path.exists(card.path('menu/emulators/atomic-gb.z64')))]
     print_list('Games of other consoles need an emulator in the folder menu/emulators:', emulators, f'{DOCS}/18_emulators.md')
     if library.disks and not os.path.isdir(card.path('menu/64ddipl')):
         print(f'\n{plural(len(library.disks), "64DD disk")} found. Disks need the IPL file of the 64DD in menu/64ddipl:\n{DOCS}/17_64dd.md')
