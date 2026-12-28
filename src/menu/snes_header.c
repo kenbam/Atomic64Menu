@@ -21,5 +21,6 @@ const char *snes_header_get_missing_chip (FILE *f, long long size) {
         return NULL;
     }
     return map == 0x20 && ((chips >= 0x13 && chips <= 0x15) || chips == 0x1A) ? "Super FX"
-        : map == 0x23 && chips >= 0x32 && chips <= 0x36 ? "SA-1" : NULL;
+        : map == 0x23 && chips >= 0x32 && chips <= 0x36 ? "SA-1"
+        : map == 0x22 && (chips == 0x43 || chips == 0x45) ? "S-DD1" : NULL;
 }

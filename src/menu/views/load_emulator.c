@@ -98,8 +98,7 @@ static bool run_step (menu_t *menu) {
         case STEP_PROBLEM:
             can_start = !cart_load_emulator_find_problem(menu, console->emulator, problem, sizeof(problem));
             if (can_start && game.missing_chip) {
-                snprintf(problem, sizeof(problem), "This game can't start yet.\nThe emulator doesn't have the %s chip of its cartridge.", game.missing_chip);
-                can_start = false;
+                snprintf(problem, sizeof(problem), "The emulator can't run games with the %s chip yet.\nIf the screen stays black, " RESET_HINT, game.missing_chip);
             }
             break;
         case STEP_SAVE_HINT:
@@ -235,7 +234,7 @@ static void draw_page (menu_t *menu) {
     const char *buttons[2];
     int count = 0;
     if (shows_play) {
-        buttons[count++] = "Play";
+        buttons[count++] = game.missing_chip ? "Start anyway" : "Play";
     }
     if (has_older_saves) {
         buttons[count++] = "Older saves";
@@ -318,9 +317,9 @@ static void draw_text (menu_t *menu) {
     ui_components_actions_bar_text_draw(
         STL_DEFAULT,
         ALIGN_LEFT, VALIGN_TOP,
-        "^%02XA: Play\n"
+        "^%02XA: %s\n"
         "^%02XB: Back",
-        can_start || step <= STEP_PROBLEM ? STL_DEFAULT : STL_GRAY, STL_DEFAULT
+        can_start || step <= STEP_PROBLEM ? STL_DEFAULT : STL_GRAY, game.missing_chip ? "Start anyway" : "Play", STL_DEFAULT
     );
     ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "\nR: Options");
 }

@@ -13,7 +13,7 @@
  * @brief A chip in the cartridge that sodium64 doesn't have.
  *
  * @param size Of the file.
- * @return NULL if there is none, and also for a header without the right checksums: a game that could start is never named.
+ * @return NULL if there is none, and also for a header without the right checksums: never a game without such a chip.
  */
 const char *snes_header_get_missing_chip (FILE *f, long long size);
 

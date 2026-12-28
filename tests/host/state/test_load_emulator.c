@@ -266,14 +266,16 @@ int main (void) {
     frame();
     CHECK(was_loaded);
 
-    // A chip that the emulator doesn't have
+    // A chip that the emulator doesn't have. Another version may have it, so the game can start.
     missing_chip = "SA-1";
     for (int i = 0; i < 2; i++, has_look = !has_look) {
         open_page("game.sfc");
+        while (step != STEP_DONE) frame();
+        frame();
+        CHECK(!was_loaded && strstr(i ? shown : page_text, "SA-1") && (i || strcmp(first_button, "Start anyway") == 0));
         menu.actions.enter = true;
         frame();
-        frame();
-        CHECK(!was_loaded && !can_start && strstr(i ? shown : page_text, "SA-1"));
+        CHECK(was_loaded);
     }
     missing_chip = NULL;
     has_look = has_emulator = false;
