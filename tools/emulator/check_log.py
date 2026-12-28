@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """check_log.py OUT_DIR [rdp|canvas]: fails if the menu crashed, if a run found drawing faults, or if its log doesn't show that it ran to its end.
 
-Exit 5: a crash screen. Exit 4: faults, also of a check that nobody asked for. Exit 3: not checked. The log is empty or cut off, or a check that
-is in menu.n64 never ran, or with rdp or canvas, the build has no such check.
+Exit 5: a crash in the log. crash_screen.py finds those that are only on the screen. Exit 4: faults, also of a check that nobody asked for.
+Exit 3: not checked. The log is empty or cut off, or a check that is in menu.n64 never ran, or with rdp or canvas, the build has no such check.
 """
 import os
 import re
@@ -17,7 +17,7 @@ FAULT = re.compile(rb'RDPQ_VALIDATION|CANVAS wrong|RDPCHECK (?!on: )')
 DIRECT = re.compile(rb'CANVAS with 8 MB: (\d+) frames, (\d+) direct')
 DIRECT_SHARE_MAX = 0.1  # The most in a walk of 9 minutes was 4 %, still with 59 to 60 fps. It changes a lot from run to run.
 DIRECT_MIN = 20         # In a short run, a few are a large share
-# libdragon writes its crash screens to the log too. Every one of the CPU has a backtrace.
+# A debug build writes its crash screens to the log too. Every one of the CPU has a backtrace.
 CRASH = re.compile(rb'ASSERTION FAILED|RSP CRASH \||RDP CRASHED|Backtrace:')
 SEGMENT = re.compile(rb'SEG .* busy=-?\d+ms')
 
