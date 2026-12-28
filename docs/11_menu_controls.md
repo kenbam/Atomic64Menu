@@ -7,7 +7,7 @@ The bottom of the screen always shows what the buttons do. `A` opens, `B` goes b
 | --- | --- |
 | Up and down | Choose. `C-Up` and `C-Down` move by a page. |
 | `C-Left` and `C-Right` | Change the tab. In a list, left and right do the same. |
-| `Start` | Search, settings, Controller Pak, virtual paks, and information about the menu, the flashcart and the console. |
+| `Start` | Search, settings, [music](./41_music.md), Controller Pak, virtual paks, and information about the menu, the flashcart and the console. |
 | `R` | More about the selected file: favorites, sorting, the folder to start in, delete, and file details. |
 | `Z` | A list or a grid of covers. In the grid, left and right move to the next cover. |
 | `L` | A random game from this folder. In the top folder it comes from the whole library. |

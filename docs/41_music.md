@@ -1,11 +1,23 @@
 [Back to the index](./00_index.md)
 # Music and visualizers
 
-## Listen to a file
-Open an MP3 file in the file list. `A` pauses, left and right skip, `B` stops.
+## Listen to music
+Put MP3 or WAV64 files in `/menu/music` on the SD card, in folders if you like. Press `Start` and choose **Music** to see them. `A` plays one, and the other songs of its folder follow.
+You can also open music in any other folder, in the file list.
+
+| In the player | |
+| --- | --- |
+| `A` | Pause, and go on. |
+| Up and down | Another song of the folder. |
+| Left and right | Skip 5 seconds, with the C buttons a minute. Not in a WAV64. |
+| `R` | Play this song in the menu from now on. |
+| `Z` | A [visualizer](#visualizers) on the whole screen, the next one, and off again. |
+| `B` | Back to the songs. The music of the player stops. |
+
+A song that can't be played is left out. If you choose it yourself, the menu says what is wrong. If a folder has a song as MP3 and as WAV64 with the same name, only one of them plays.
 
 ## Music for the menu
-Put MP3 or WAV64 files in `/menu/music` on the SD card. Press `Start`, open **Settings**, turn on **Music** and choose the file.
+Press `R` in the player, or press `Start`, open **Settings**, turn on **Music** and choose the file.
 **Automatic** plays the file `menu` or `bgm` from that folder. A [playlist](./20_playlists.md) can have music of its own.
 
 An MP3 with 32 kHz and 48 to 64 kbps is easy on the console. WAV64 needs less work to play and more space. The menu skips WAV64 files above 48 kHz.
@@ -18,7 +30,9 @@ An MP3 with 32 kHz and 48 to 64 kbps is easy on the console. WAV64 needs less wo
 WAV64 also needs `audioconv64` from libdragon, in the version the menu was built with. After an update of libdragon, convert these files again. The list of songs marks the ones that need it with "Convert again".
 
 ## Visualizers
-Bars, Pulse Wash, Sunburst and Oscilloscope move with the music behind the menu. They are in the settings under **Appearance**.
+Bars, Pulse Wash, Sunburst and Oscilloscope move with the music behind the menu. They are in the settings under **Appearance**, for the look Classic.
+
+In the player, `Z` shows them on the whole screen, in every look.
 
 ## Sound effects
 They are off at first. Turn them on in the settings under **Sound**.
