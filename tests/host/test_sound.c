@@ -32,13 +32,16 @@ static void mixer_poll (int16_t *out, int samples) {
     for (int i = 0; i < samples * 2; i++) out[i] = mixed;
 }
 static void wav64_init_compression (int level) {}
-static bool is_memory_expanded (void) { return true; }
+static bool expanded = true;
+static bool is_memory_expanded (void) { return expanded; }
 
+#define __builtin_bswap16(value) (value)     // The N64 has the other byte order
 #include "sound.c"
 
 void sector_cache_hold_step (bool hold) {}
 uint32_t sector_cache_get_failures (void) { return 0; }
-bool menu_files_are_there (void) { return false; }
+static bool has_files = false;
+bool menu_files_are_there (void) { return has_files; }
 void mp3player_mixer_init (void) {}
 
 static short heard[OUTPUT_GRANULARITY * 2];
@@ -55,7 +58,44 @@ static bool was_heard (int16_t value) {
     return false;
 }
 
+/** All of an effect, as with 4 MB if `halved`. */
+static int16_t *play_effect (const char *path, bool halved, int *count) {
+    has_files = true;
+    expanded = !halved;
+    sfx_t effect = { 0 };
+    sfx_load(&effect, path);
+    has_files = false;
+    expanded = true;
+    assert(effect.samples && effect.halved == halved);
+
+    *count = effect.count;
+    int16_t *all = calloc(effect.count + 100, 2 * sizeof(int16_t));
+    sfx_voice_t voice = { .sfx = &effect };
+    for (int at = 0; voice.sfx; at += 100) mix_voice(&voice, all + (at * 2), 100);
+    free(effect.samples);
+    return all;
+}
+
+/** Without an Expansion Pak the long effects have half of the samples. The difference has to be 40 dB lower than the sound. */
+static void test_halved_effect (const char *path) {
+    int count, halved_count;
+    int16_t *whole = play_effect(path, false, &count), *halved = play_effect(path, true, &halved_count);
+    assert(count - halved_count == count % 2);
+    double sound = 0, difference = 0;
+    for (int i = 0; i < halved_count * 2; i++) {
+        double d = whole[i] - halved[i];
+        sound += (double)whole[i] * whole[i];
+        difference += d * d;
+    }
+    assert(sound > 0 && difference < sound / 10000);
+    free(whole);
+    free(halved);
+}
+
 int main (void) {
+    test_halved_effect("assets/sounds/cursorsound.wav");
+    test_halved_effect("assets/sounds/error.wav");
+
     sound_init();
 
     // A song with a full ring

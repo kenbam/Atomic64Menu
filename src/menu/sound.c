@@ -40,10 +40,12 @@
 
 #define SFX_VOICES          (3)
 #define SFX_COUNT           (SFX_PICKUP + 1)
+#define SFX_LONG            (16384)     // Samples. The two longer sounds have next to nothing above 11 kHz
 
 typedef struct {
     int16_t *samples;
     int count;
+    bool halved;        // Keeps every two samples as one, see get_between()
 } sfx_t;
 
 typedef struct {
@@ -87,16 +89,23 @@ static inline int16_t clamp16 (int32_t value) {
     return (int16_t)value;
 }
 
+/** Each sample stands for two, with its middle between them. There is one more at each end. */
+static inline int32_t get_between (const int16_t *halves, int i) {
+    int nearest = (i >> 1) + 1;
+    return ((3 * halves[nearest]) + halves[nearest + ((i & 1) ? 1 : -1)]) >> 2;
+}
+
 static void mix_voice (sfx_voice_t *voice, int16_t *out, int samples) {
     int count = voice->sfx->count - voice->pos;
     if (count > samples) {
         count = samples;
     }
-    const int16_t *in = voice->sfx->samples + voice->pos;
-    for (int i = 0; i < count; i++) {
-        int32_t s = in[i] >> 1;
-        out[i * 2] = clamp16(out[i * 2] + s);
-        out[i * 2 + 1] = clamp16(out[i * 2 + 1] + s);
+    const int16_t *in = voice->sfx->samples;
+    bool halved = voice->sfx->halved;
+    for (int i = voice->pos, end = i + count; i < end; i++, out += 2) {
+        int32_t s = (halved ? get_between(in, i) : in[i]) >> 1;
+        out[0] = clamp16(out[0] + s);
+        out[1] = clamp16(out[1] + s);
     }
     voice->pos += count;
     if (voice->pos >= voice->sfx->count) {
@@ -187,7 +196,19 @@ static void sfx_load (sfx_t *sfx, const char *path) {
 
     sfx->count = last - first;
     memmove(pcm, pcm + first, sfx->count * sizeof(int16_t));
-    int16_t *trimmed = realloc(pcm, sfx->count * sizeof(int16_t));
+    int kept = sfx->count;
+    // They would take 208 KB of the memory without an Expansion Pak.
+    if (!is_memory_expanded() && sfx->count > SFX_LONG) {
+        sfx->halved = true;
+        sfx->count &= ~1;
+        int halves = sfx->count / 2;
+        for (int i = 0; i < halves; i++) {
+            pcm[i + 1] = (pcm[i * 2] + pcm[(i * 2) + 1]) >> 1;
+        }
+        pcm[0] = pcm[halves + 1] = 0;
+        kept = halves + 2;
+    }
+    int16_t *trimmed = realloc(pcm, kept * sizeof(int16_t));
     sfx->samples = trimmed ? trimmed : pcm;
 }
 
