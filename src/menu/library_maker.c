@@ -880,7 +880,8 @@ static bool write_buffer (bool is_last) {
 
 /** The real header comes last, so nothing takes half of the file for a list. */
 static bool open_new_file (void) {
-    maker.is_too_long = !library_index_fits(saving.count, (saving.text_size + 3) & ~3u);
+    // With the zeros at the end
+    maker.is_too_long = !library_index_fits(saving.count, (saving.text_size + sizeof(uint32_t)) & ~(sizeof(uint32_t) - 1));
     if (maker.is_too_long) {
         return false;       // The next start couldn't load it
     }
