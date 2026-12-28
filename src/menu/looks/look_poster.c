@@ -871,5 +871,5 @@ const look_t look_poster = {
     .detail = LOOK_TYPE(BODY, AUTO_QUIET), .heading = LOOK_TYPE(TITLE, AUTO, .upper = true),
     .fact = LOOK_TYPE(NARROW, AUTO_FACT, .upper = true, .spacing = -7), .body = LOOK_TYPE(BODY, AUTO, .spacing = -4),
     .button_text = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true), .button_selected_color = STL_DARK,
-    .scroll_stiffness = 2600, .scroll_damping = 102,
+    .bar_stiffness = 2600, .bar_damping = 102, .scroll_stiffness = 2600, .scroll_damping = 102,
 };
