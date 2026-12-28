@@ -17,6 +17,7 @@
 #include "../manual_pages.h"
 #include "../sound.h"
 #include "../ui_components/constants.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 
 #define SPREAD              (1.15f)     // An old picture that is wider than this has two pages
@@ -67,6 +68,7 @@ static uint64_t hints_until_ms;     // They cover a part of the page
 static uint64_t number_until_ms;
 static uint64_t turned_ms;
 static uint64_t part_shown_ms;
+static bool can_enlarge;    // Not if the memory without an Expansion Pak is only enough for a whole sheet
 static bool is_leaving;
 static uint64_t leaving_ms;
 
@@ -185,7 +187,7 @@ static void turn_with_sound (int direction) {
 }
 
 static void set_zoom (zoom_t zoom) {
-    if (zoom > ZOOM_LARGE || zoom == place.zoom) {
+    if (zoom > ZOOM_LARGE || zoom == place.zoom || (zoom != ZOOM_SHEET && !can_enlarge)) {
         return;
     }
     if (zoom == ZOOM_SHEET) {
@@ -208,6 +210,10 @@ static void read_on (void) {
         manual_cache_retry();
         cache_state = MANUAL_CACHE_OK;
         turned_ms = get_ticks_ms();
+        return;
+    }
+    if (!can_enlarge) {
+        turn_with_sound(1);
         return;
     }
     if (place.zoom == ZOOM_SHEET) {
@@ -583,7 +589,7 @@ static void draw_hints (void) {
         [ZOOM_PAGE] = "A: Read on | ◀ ▶: Turn\n▲ ▼: Move | R: Larger",
         [ZOOM_LARGE] = "A: Read on | C ◀ ▶: Turn\nStick: Move | L: Smaller",
     };
-    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", actions[place.zoom]);
+    ui_components_actions_bar_text_draw(STL_DEFAULT, ALIGN_RIGHT, VALIGN_TOP, "%s", can_enlarge ? actions[place.zoom] : "◀ ▶: Turn | C ▲ ▼: 5 pages\nLarger: needs the Expansion Pak");
 }
 
 static void draw (menu_t *menu, surface_t *display) {
@@ -643,6 +649,20 @@ void view_manual_viewer_init (menu_t *menu) {
         deinit();
         menu_show_error(menu, "This manual needs the Expansion Pak.");
         return;
+    }
+    can_enlarge = true;
+    if (!is_memory_expanded()) {
+        // A page that moves shows a part of one more band.
+        int lines = manual_cache_reserve(VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE);
+        can_enlarge = lines >= VISIBLE_AREA_HEIGHT + BLOCK_IMAGE_SIZE;
+#ifdef FEATURE_PERF_TRACE
+        debugf("MANUAL has room for %d lines, %d KB are left\n", lines, (int)(memory_left() / 1024));
+#endif
+        if (lines < VISIBLE_AREA_HEIGHT) {
+            deinit();
+            menu_show_error(menu, "There is not enough memory for this manual.\n\nIt needs the Expansion Pak.");
+            return;
+        }
     }
     place.sheet = MAX(0, MIN(manual_pages_get(path, manual_file_start()), manual_file_count() - 1));
 }
