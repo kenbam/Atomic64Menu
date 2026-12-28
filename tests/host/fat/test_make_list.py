@@ -291,8 +291,8 @@ with tempfile.TemporaryDirectory() as TEXTS:
     assert 'Turn off the music' in make.output and 'Delete' not in make.output
     print('ok, too little memory')
 
-    # Without an Expansion Pak a list can have 168 KB. The menu never saves one that the next start doesn't load.
-    limit, all_paths = 168 * 1024, [f'USA/Game number {i:04d} of a card.z64' for i in range(1500)]
+    # Without an Expansion Pak a list can have 200 KB. The menu never saves one that the next start doesn't load.
+    limit, all_paths = 200 * 1024, [f'USA/Game number {i:04d} of a card.z64' for i in range(1800)]
     shorter = bytearray(KNOWN.data)
     texts_at = games_index.HEADER.size + len(KNOWN.entries) * games_index.ENTRY.size
     texts_at = len(shorter) - games_index.HEADER.unpack_from(shorter)[3]
@@ -325,7 +325,7 @@ with tempfile.TemporaryDirectory() as TEXTS:
 
     newer = games_for_pc(KNOWN.data.replace(b'Super Mario 64\0', b'Super Mario 46\0'))
     for facts_size in (16, 28):
-        for size in (140, 154, 160, 167, 168, 168.1, 169):
+        for size in (172, 186, 192, 199, 200, 200.1, 201):
             files, first = list_of(int(size * 1024), games_for_pc(bytes(shorter)), facts_size)
             count = struct.unpack_from('<H', first, 6)[0]
             fits = len(first) - 16 + (28 - facts_size) * count <= limit
@@ -346,7 +346,7 @@ with tempfile.TemporaryDirectory() as TEXTS:
     # A full list takes no new games, but those that are in it still get other texts. No text is longer here.
     other = games_for_pc(bytes(shorter[:texts_at]) + bytes(shorter[texts_at:]).swapcase())
     same = games_for_pc(bytes(shorter))
-    files, first = list_of(165 * 1024, same, 28)
+    files, first = list_of(197 * 1024, same, 28)
     more = {f'{folder}/New {i}.z64': rom(b'NYYE', 9000 + i) for i in range(3) for folder in 'AZ'}
     now = make({**more, **files, 'menu/games.idx': other, 'menu/library.idx': first}, '4mb', result=False)
     assert 'some left out' in make.output and len(now) == len(first) and now != first and b'/New ' not in now
@@ -354,7 +354,7 @@ with tempfile.TemporaryDirectory() as TEXTS:
 
     # The old texts count until the next start, also after another page needed the memory. Then there is room for the new game.
     # Some games without other texts are between, so that one of the pauses comes after the last text.
-    files, _ = list_of(146 * 1024, same, 28)
+    files, _ = list_of(178 * 1024, same, 28)
     files |= {f'B/Unknown game {i}.z64': rom(b'NYYE', 8000 + i) for i in range(130)}
     first = make({**files, 'menu/games.idx': same}, result=False)
     files = {**files, 'A/New.z64': rom(b'NYYE', 9000), 'menu/games.idx': other}

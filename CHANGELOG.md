@@ -10,6 +10,7 @@
 	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
 
 - **Better**
+	- Without an Expansion Pak, the list of your games takes about 1,000 games instead of 800.
 	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
 	- The 3D box turns more smoothly while an MP3 plays.
 	- The screensaver no longer starts while you turn a box with the stick or read one from close up.

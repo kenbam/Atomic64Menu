@@ -38,6 +38,7 @@ enum {
 #define canvas_image(...)                   ((void)0)
 #define ui_components_box_draw(...)         ((void)0)
 #define memory_is_free(size)                true
+#define memory_left()                       ((size_t)1 << 20)
 #define native_image_save(...)              ((void)0)
 #define native_image_open(...)              ((FILE *)NULL)
 #define native_image_open_sidecar(...)      ((FILE *)NULL)
