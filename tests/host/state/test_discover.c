@@ -263,6 +263,20 @@ int main (void) {
     open_tab();
     CHECK(pages[0].count == 3 && selected_game() == game);
 
+    // Few games, some of them played: "Not played yet" comes when the tab opens again.
+    start(5);
+    menu.playtime.count = 2;
+    open_tab();
+    CHECK(pages[0].count == 2 && !home_shelf(ROW_NOT_PLAYED));
+    menu.actions.go_down = true;
+    show_frames(1);
+    publish(10);
+    show_frames(3);
+    CHECK(pages[0].count == 2);
+    open_tab();
+    CHECK(home_shelf(ROW_NOT_PLAYED) && selected_row()->kind == ROW_TONIGHT);
+    menu.playtime.count = 0;
+
     // Without any game, all rows come at once.
     start(2);
     games[0].suggest = games[1].suggest = 0;

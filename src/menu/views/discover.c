@@ -213,6 +213,8 @@ static void build_home (menu_t *menu) {
         shuffled_count = library_index_count();
         shuffle_row(menu, ROW_TONIGHT);
         shuffle_row(menu, ROW_NOT_PLAYED);
+    } else if (!home_shelf(ROW_NOT_PLAYED)) {
+        shuffle_row(menu, ROW_NOT_PLAYED);
     }
     // The clock can be set, or the menu left on overnight.
     struct tm *today = localtime(&menu->current_time);
