@@ -63,6 +63,7 @@ bool sound_allows_card_work (int *waited) { return true; }
 #include "menu/library_check.c"
 #include "menu/library_maker.c"
 #define mixer_ch_playing(channel) (false)
+void pack_ahead_poll (const char *storage_prefix) {}
 #include "menu/card_tasks.c"
 
 /* The rest of the menu */

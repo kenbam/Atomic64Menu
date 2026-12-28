@@ -114,6 +114,7 @@ char *strip_fs_prefix (char *path) { return strchr(path, ':') + 1; }
 
 #include "flashcart/file_seek.c"
 #include "flashcart/async_file.c"
+#include "menu/pack_ahead.c"
 
 /* The tests */
 
@@ -257,7 +258,8 @@ static void test_scattered (void) {
     MKFS_PARM format = { .fmt = FM_FAT32, .au_size = cluster };
     CHECK(f_mkfs("", &format, work, sizeof(work)) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
     FIL file;
-    make_file(&file, "/large", size, NULL);
+    CHECK(f_mkdir("/menu") == FR_OK);
+    make_file(&file, "/menu/boxes.pack", size, NULL);
     uint32_t first = file.obj.sclust;
     CHECK(f_close(&file) == FR_OK);
     uint32_t *fat = (uint32_t *)(card + (uint64_t)fs.fatbase * SECTOR);
@@ -268,7 +270,7 @@ static void test_scattered (void) {
     for (uint32_t i = 0; i < count; i++) {
         fat[PLACE(i)] = i == count - 1 ? 0x0FFFFFFF : PLACE(i + 1);
     }
-    CHECK(f_mount(&fs, "", 1) == FR_OK && f_open(&file, "/large", FA_READ | FA_WRITE) == FR_OK);
+    CHECK(f_mount(&fs, "", 1) == FR_OK && f_open(&file, "/menu/boxes.pack", FA_READ | FA_WRITE) == FR_OK);
     uint32_t places[] = { size - PART, 4096, size / 2, size - 3 * PART };
     for (int i = 0; i < 4; i++) {
         write_numbers(&file, places[i], PART);
@@ -276,7 +278,7 @@ static void test_scattered (void) {
     CHECK(f_close(&file) == FR_OK);
 
     async_file_t async;
-    async_file_open(&async, NULL, "sd:/large");
+    async_file_open(&async, NULL, "sd:/menu/boxes.pack");
     longest_us = frames = 0;
     read_part(&async, places[0], PART, 0);
     CHECK(frames > 20);
@@ -287,6 +289,31 @@ static void test_scattered (void) {
     // A look at the time comes after some clusters, and then the clusters of the part itself, which is not in one piece.
     CHECK(longest_us <= STEP_US + (LOOK_CLUSTERS + 16) * SECTOR_US);
     f_close(&async.fil);
+
+    // While the menu is idle, it finds the places for all jumps. Something new on the card makes it start again.
+    for (int time = 0; time < 2; time++) {
+        FIL other;
+        CHECK(f_open(&other, time ? "/b" : "/a", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_lseek(&other, cluster) == FR_OK && f_close(&other) == FR_OK);
+        int polls = 0;
+        do {
+            CHECK(++polls < 1000);
+            start_count();
+            pack_ahead_poll("sd:/");
+            CHECK(now_us - started_at <= STEP_US + (LOOK_CLUSTERS * SECTOR_US) + 1000);
+        } while (next < PACK_COUNT);
+        CHECK(polls > 20 && !is_open);
+        start_count();
+        pack_ahead_poll("sd:/");
+        CHECK(now_us == started_at);
+        async_file_open(&async, NULL, "sd:/menu/boxes.pack");
+        for (int i = 0; i < 4; i++) {
+            frames = 0;
+            snprintf(situation, sizeof(situation), "after the packs, time %d", time);
+            read_part(&async, places[i], PART, 0);
+            CHECK(frames <= 5);
+        }
+        f_close(&async.fil);
+    }
     f_mount(NULL, "", 0);
     memset(card, 0, 64 << 20);
 }

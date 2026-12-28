@@ -38,4 +38,7 @@ void file_seek_card_written (LBA_t sector, UINT count);
 /** @brief It may be another card. */
 void file_seek_forget_all (void);
 
+/** @brief How often places were forgotten. After that, pack_ahead.c has to go through the files again. */
+uint32_t file_seek_get_losses (void);
+
 #endif /* FILE_SEEK_H__ */

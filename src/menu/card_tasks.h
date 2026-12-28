@@ -27,4 +27,7 @@ void card_tasks_tell_about_power_and_space (void);
  */
 void card_tasks_look_for_games (menu_t *menu, bool has_time, bool has_much_time);
 
+/** @brief Get the packs with boxes ready, see pack_ahead.h. Call it when there are at least some milliseconds left in the frame. */
+void card_tasks_go_through_packs (menu_t *menu);
+
 #endif /* CARD_TASKS_H__ */

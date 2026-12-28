@@ -17,7 +17,7 @@
 #define STEP_US         (3000)
 #define LOOK_CLUSTERS   (8)     // After so many, look at the time
 #define PLACES          (64)
-#define FILES           (3)     // Boxes, a manual, and one more
+#define FILES           (5)     // The packs of pack_ahead.c, a manual, and one more
 
 typedef struct {
     FATFS *fs;              // NULL if this one is free
@@ -32,6 +32,7 @@ typedef struct {
 
 static places_t files[FILES];
 static uint32_t seek_clock = 0;
+static uint32_t losses = 0;
 
 static places_t *get_places (FIL *fil, uint32_t cluster_count) {
     places_t *oldest = &files[0];
@@ -109,10 +110,16 @@ void file_seek_card_written (LBA_t sector, UINT count) {
         FATFS *fs = files[i].fs;
         if (fs && sector < fs->fatbase + ((LBA_t)fs->fsize * fs->n_fats) && fs->fatbase < sector + count) {
             files[i] = (places_t) { 0 };
+            losses++;
         }
     }
 }
 
 void file_seek_forget_all (void) {
     memset(files, 0, sizeof(files));
+    losses++;
+}
+
+uint32_t file_seek_get_losses (void) {
+    return losses;
 }
