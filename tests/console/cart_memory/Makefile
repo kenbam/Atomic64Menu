@@ -3,6 +3,9 @@ ROOT = ../../..
 include $(N64_INST)/include/n64.mk
 
 N64_CFLAGS += -iquote $(ROOT)/src -iquote $(ROOT)/src/suspend/resident
+ifdef AUTO
+N64_CFLAGS += -DAUTO
+endif
 vpath %.c $(ROOT)/src/suspend/resident
 vpath %.S $(ROOT)/src/boot
 

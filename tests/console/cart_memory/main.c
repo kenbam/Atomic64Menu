@@ -2,7 +2,7 @@
  * Does the memory of the SC64 keep a suspended game while the console restarts into the menu?
  *
  * Fills the place of the state (src/suspend/resident/layout.h) with a pattern, restarts the way the panel does, and compares.
- * After ROUNDS restarts into this test it can do it once more through the menu. Start the test again there to see the result.
+ * With make AUTO=1 it starts without a press of A. After ROUNDS restarts into this test it can do it once more through the menu. Start the test again there to see the result.
  */
 #include <libdragon.h>
 
@@ -21,6 +21,7 @@
 #define NOTE_ADDRESS        (RESIDENT_CART_ADDRESS + 0xF000)
 #define NOTE_MAGIC          0x4D454D31      // MEM1
 #define NOTE_WORDS          4
+#define ROUNDS_DONE         99
 
 typedef struct {
     uint32_t magic;
@@ -127,6 +128,13 @@ static void start_round (uint32_t round, uint32_t wrong_words, sc64_boot_mode_t 
 }
 
 static void wait_for_a (void) {
+#ifdef AUTO
+    static bool has_started = false;
+    if (!has_started) {
+        has_started = true;
+        return;
+    }
+#endif
     while (true) {
         joypad_poll();
         if (joypad_get_buttons_pressed(JOYPAD_PORT_1).a) {
@@ -137,6 +145,12 @@ static void wait_for_a (void) {
 }
 
 static void finish (uint32_t wrong_words) {
+#ifdef AUTO
+    // For panel_auto.py, which reads the note and the pattern
+    sc64_set(CFG_ID_ROM_WRITE_ENABLE, true);
+    write_note(NOTE_MAGIC, ROUNDS_DONE, wrong_words);
+    sc64_set(CFG_ID_ROM_WRITE_ENABLE, false);
+#endif
     printf("\n%s\n\n", wrong_words ? "FAILED. The memory did not keep the pattern." : "PASSED. The memory kept everything.");
     printf("A: once more, but through the menu.\nThen start this test again in the menu.\n");
     wait_for_a();
