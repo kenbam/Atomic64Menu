@@ -32,6 +32,7 @@
 	- Discover and the search no longer change under your selection while the menu still looks for games.
 	- With a slow card, the music had gaps in the first seconds.
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
+	- Mono songs that an older version of audioconv64 made play as menu music again. The settings say when a song has to be converted again.
 
 ## 1.1.0
 
