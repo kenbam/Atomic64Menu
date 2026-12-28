@@ -189,7 +189,7 @@ static void tell_result (void) {
     leaves_out = library_maker_has_left_out();
     if (!leaves_out && new_count > 0) {
         const char *games = new_count == 1 ? "game" : "games";
-        if (first_new == 0 && discover_has_suggestion()) {
+        if (first_new == 0 && discover_has_suggestion(0)) {
             snprintf(result, sizeof(result), "%d %s in Discover", new_count, games);    // The first list shows the way there
         } else {
             snprintf(result, sizeof(result), "%d new %s", new_count, games);
