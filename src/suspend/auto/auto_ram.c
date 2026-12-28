@@ -17,6 +17,7 @@
 
 #define READ_BUTTONS            (0xFF010401)
 #define NO_CONTROLLER           (0x00008000)    // In the same word
+#define PORTS                   (4)
 #define PAK_READ                (0xFF030002)    // Without the length of the answer, which has the errors
 #define PAK_WRITE               (0xFF230003)
 #define PAK_MASK                (0xFFFF00FF)
@@ -35,7 +36,9 @@
 #define LEAVE_READS             (300)           // The panel could not do it
 
 // A game can show nothing between two scenes. Then the step comes again, for a second look.
-#define ONE_COLOR               (1u << 31)      // In auto_status_t.opened
+#define EMPTY                   (1u << 31)      // In auto_status_t.opened
+#define COLORS_EMPTY            (8)
+#define PIXELS_APART            (97)
 #define LOOKS_MAX               (5)
 #define PAUSE_TICKS             (1000 * TICKS_PER_MS)
 
@@ -45,7 +48,6 @@
 #define AI_LEFT                 REGISTER(0x04500004)
 #define VI_REGISTERS            ((io32_t *) (0x04400000))
 #define MEMORY_MASK             (0x007FFFFF)
-#define PICTURE_LINES           (240)
 
 void auto_entry(void);
 static uint32_t panel_buttons(uint32_t reads);
@@ -74,6 +76,17 @@ static bool read_opened (uint32_t *value) {
     }
     uint32_t address = cpu_io_read(&PI->PADDR);
     *value = cpu_io_read(REGISTER(STATUS_CART(opened)));
+    cpu_io_write(&PI->PADDR, address);
+    return true;
+}
+
+/** Between two transfers of the game. Returns false if there is one, then the next interrupt tries again. */
+static bool note_in_game (uint32_t what, uint32_t a, uint32_t b) {
+    if (cpu_io_read(&PI->SR) & (PI_SR_DMA_BUSY | PI_SR_IO_BUSY)) {
+        return false;
+    }
+    uint32_t address = cpu_io_read(&PI->PADDR);
+    note(what, a, b, false);
     cpu_io_write(&PI->PADDR, address);
     return true;
 }
@@ -109,7 +122,7 @@ static uint32_t get_answer (uint32_t ticks_since_last) {
                 auto_ram.knows_opened = true;
             }
         }
-        if (has_opened && (value & ONE_COLOR) && (auto_ram.looks < LOOKS_MAX)) {
+        if (has_opened && (value & EMPTY) && (auto_ram.looks < LOOKS_MAX)) {
             auto_ram.looks++;
             auto_ram.pause = PAUSE_TICKS;
             auto_ram.elapsed = 0;
@@ -117,7 +130,11 @@ static uint32_t get_answer (uint32_t ticks_since_last) {
             return 0;
         }
         answer = (auto_ram.knows_opened && !has_opened) ? ((uint32_t) (OPEN_BUTTONS) << 16) : 0;
-        auto_ram.counts.missed += is_over && !has_opened;
+        if (is_over && !has_opened) {
+            auto_ram.counts.missed++;
+            note_in_game(AUTO_NOT_OPENED, (cpu_io_read(REGISTER(0x04040010)) << 16) | (cpu_io_read(REGISTER(0x0410000C)) & 0xFFFF),
+                (cpu_io_read(REGISTER(0x04300008)) << 16) | cpu_io_read(&PI->SR));
+        }
         is_over = is_over || has_opened;
         answer = is_over ? 0 : answer;
     } else if (step->kind == AUTO_WAIT_VALUE) {
@@ -134,18 +151,61 @@ static uint32_t get_answer (uint32_t ticks_since_last) {
     return answer;
 }
 
-static bool is_for_pak (uint32_t address) {
-    uint32_t command = cpu_io_read(REGISTER(address)) & PAK_MASK;
-    return (command == PAK_READ) || (command == PAK_WRITE);
+/** Returns the port from 1, or 0. A command for a later port has a 0 for each one before it. */
+static uint32_t get_pak_port (uint32_t address, uint32_t *command) {
+    uint64_t words = ((uint64_t) (cpu_io_read(REGISTER(address))) << 32) | cpu_io_read(REGISTER(address + sizeof(uint32_t)));
+    for (uint32_t port = 1; port <= PORTS; port++, words <<= 8) {
+        *command = words >> 32;
+        if (((*command & PAK_MASK) == PAK_READ) || ((*command & PAK_MASK) == PAK_WRITE)) {
+            return port;
+        }
+        if (*command >> 24) {
+            break;
+        }
+    }
+    return 0;
 }
 
-/** Returns where the exception handler goes on. */
-uint32_t auto_next (void) {
-    uint32_t address = cpu_io_read(REGISTER(0x04800000)) & MEMORY_MASK;
-    if (is_for_pak(address) || ((address >= ADDRESS_ADDED) && is_for_pak(address - ADDRESS_ADDED))) {
+#if AUTO_FAULT == 3
+#define MI_SI_ENDED             (1 << 1)
+#define FAKE_TICKS              (1000 * TICKS_PER_MS)
+
+/** As if the game wrote to a Controller Pak for a second after Suspend was chosen. The exception handler of the panel only finds
+    the command. Nothing is sent to a controller. */
+static void pretend_pak_writes (bool begin) {
+    static const uint32_t command[2] __attribute__((aligned(16))) = { 0xFF230103, 0x05000000 };
+    static uint32_t start, real_address;
+    io32_t *si_address = REGISTER(0x04800000);
+    if (begin) {
+        if (cpu_io_read(si_address) == PHYSICAL_ADDRESS(command)) {
+            cpu_io_write(si_address, real_address);
+        }
+    } else if (*(volatile uint32_t *) (TRANSFER_ADDRESS + TRANSFER_MODE_OFFSET) != MODE_SUSPEND) {
+        start = 0;
+    } else {
+        start = start ? start : (ticks() | 1);
+        if ((ticks() - start < FAKE_TICKS) && (cpu_io_read(REGISTER(0x04300008)) & MI_SI_ENDED)) {
+            real_address = cpu_io_read(si_address);
+            cpu_io_write(si_address, PHYSICAL_ADDRESS(command));
+        }
+    }
+}
+#else
+static void pretend_pak_writes (__attribute__((unused)) bool begin) {}
+#endif
+
+static void look_at_transfer (void) {
+    uint32_t address = cpu_io_read(REGISTER(0x04800000)) & MEMORY_MASK, pak_command;
+    uint32_t port = get_pak_port(address, &pak_command);
+    if (!port && (address >= ADDRESS_ADDED)) {
+        port = get_pak_port(address - ADDRESS_ADDED, &pak_command);
+    }
+    if (port) {
         // There may be a pak with real saves in the controller. Never press anything again.
         auto_ram.steps = 0;
-        auto_ram.counts.missed |= AUTO_MISSED_PAK;
+        if (!(auto_ram.counts.missed & AUTO_MISSED_PAK) && note_in_game(AUTO_ASKED_PAK, port, pak_command)) {
+            auto_ram.counts.missed |= AUTO_MISSED_PAK;
+        }
     }
     if (cpu_io_read(REGISTER(address)) >> 16 != (READ_BUTTONS >> 16)) {
         address -= ADDRESS_ADDED;
@@ -156,8 +216,9 @@ uint32_t auto_next (void) {
         auto_ram.counts.no_answers++;
     }
     if ((command != READ_BUTTONS) || (answer & BUTTON_UNUSED)) {
-        return auto_ram.stub_address;
+        return;
     }
+    auto_ram.noted_reads = auto_ram.noted_reads || note_in_game(AUTO_READS, 0, 0);
 
     uint32_t now = ticks();
     uint32_t since = auto_ram.counts.reads ? now - auto_ram.last_ticks : 0;
@@ -182,6 +243,13 @@ uint32_t auto_next (void) {
 
     auto_ram.last_answer = get_answer(since);
     cpu_io_write(REGISTER(address + sizeof(uint32_t)), auto_ram.last_answer);
+}
+
+/** Returns where the exception handler goes on. */
+uint32_t auto_next (void) {
+    pretend_pak_writes(true);
+    look_at_transfer();
+    pretend_pak_writes(false);
     return auto_ram.stub_address;
 }
 
@@ -189,7 +257,7 @@ uint32_t auto_next (void) {
 static uint32_t panel_buttons (uint32_t reads) {
     const auto_step_t *step = &auto_ram.list[auto_ram.step];
     uint32_t rows = (step->kind == AUTO_OPEN && auto_ram.step < auto_ram.steps) ? step->choice : AUTO_CONTINUE;
-    if ((auto_ram.looks < LOOKS_MAX) && (cart_read(STATUS_CART(opened)) & ONE_COLOR)) {
+    if ((auto_ram.looks < LOOKS_MAX) && (cart_read(STATUS_CART(opened)) & EMPTY)) {
         rows = AUTO_CONTINUE;
     }
     if (reads >= LEAVE_READS) {
@@ -264,28 +332,43 @@ static uint32_t picture (void) {
     return cart_store(start, AUTO_PICTURES_ADDRESS + number * AUTO_PICTURE_SIZE, size) ? number : (uint32_t) (~0);
 }
 
-/** Looks at the memory that the VI shows, before the panel draws. */
-static bool is_one_color (void) {
+/** Whether the memory that the VI shows is empty, before the panel draws. The same rule as save_picture() in evidence.py. */
+static bool is_empty_picture (void) {
     uint32_t start = cpu_io_read(&VI_REGISTERS[1]) & MEMORY_MASK & ~7;
-    uint32_t pixel_size = ((cpu_io_read(&VI_REGISTERS[0]) & 3) == 3) ? 4 : 2;
-    uint32_t end = start + (cpu_io_read(&VI_REGISTERS[2]) & 0xFFF) * PICTURE_LINES * pixel_size;
-    if (end > PHYSICAL_ADDRESS(PANEL_ADDRESS)) {
+    uint32_t pixel_shift = ((cpu_io_read(&VI_REGISTERS[0]) & 3) == 3) ? 2 : 1;
+    uint32_t width = cpu_io_read(&VI_REGISTERS[2]) & 0xFFF, line = width << pixel_shift;
+    if (!line || (cpu_io_read(&VI_REGISTERS[0]) & 3) < 2) {
+        return true;
+    }
+    uint32_t size = line * ((width <= 400) ? 240 : 480);
+    size = (size > AUTO_PICTURE_SIZE) ? AUTO_PICTURE_SIZE / line * line : size;
+    if (size > PHYSICAL_ADDRESS(PANEL_ADDRESS) - start) {
         return false;
     }
-    uint32_t first = cpu_io_read(REGISTER(start));
-    for (uint32_t address = start; address < end; address += sizeof(uint32_t)) {
-        if (cpu_io_read(REGISTER(address)) != first) {
+    uint32_t colors[COLORS_EMPTY], count = 0;
+    for (uint32_t offset = 0; offset < size; offset += PIXELS_APART << pixel_shift) {
+        uint32_t address = start + offset, word = cpu_io_read(REGISTER(address & ~3));
+        // Without the alpha
+        uint32_t color = (pixel_shift == 2) ? word >> 8 : ((address & 2) ? word & 0xFFFF : word >> 16) >> 1;
+        uint32_t i = 0;
+        while ((i < count) && (colors[i] != color)) {
+            i++;
+        }
+        if (i == COLORS_EMPTY) {
             return false;
+        }
+        if (i == count) {
+            colors[count++] = color;
         }
     }
     return true;
 }
 
 static void opened (void) {
-    bool one_color = is_one_color();
-    note(AUTO_OPENED, picture(), one_color, true);
-    uint32_t count = (cart_read(STATUS_CART(opened)) + 1) & ~ONE_COLOR;
-    cart_write(STATUS_CART(opened), count | (one_color ? ONE_COLOR : 0));
+    bool empty = is_empty_picture();
+    note(AUTO_OPENED, picture(), empty, true);
+    uint32_t count = (cart_read(STATUS_CART(opened)) + 1) & ~EMPTY;
+    cart_write(STATUS_CART(opened), count | (empty ? EMPTY : 0));
 }
 
 static bool is_code_of_panel (uint32_t address) {

@@ -91,7 +91,7 @@ def write_png(path, pixels, width, height):
 
 
 def save_picture(path, data, control, width):
-    """What the VI showed. False if it was off, or a picture of one color."""
+    """What the VI showed. False if it was off, or a picture of a few colors, like a black one."""
     is_wide = control & 3 == 3
     if control & 3 < 2 or not 0 < width <= 1024:
         return False

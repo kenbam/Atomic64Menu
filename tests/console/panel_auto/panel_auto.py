@@ -27,8 +27,10 @@ TICKS_PER_SECOND = 46875000
 # Gaps in the sound per second after a game went on. In a few seconds up to 10 are fine: opening and leaving make one each, and Mischief
 # Makers has some of its own, also before the first panel. A fault makes one in each frame, or nearly.
 GAPS_LIMIT, GAPS_ALLOWED = 1, 10
-# A game may show one color between two scenes. The code in the game then opens the panel again after a second, so often. See auto_ram.c.
+# A game may show nothing between two scenes. The code in the game then opens the panel again after a second, so often. See auto_ram.c.
 LOOKS_MAX = 5
+# SUSPEND_TRIES, PAK_QUIET_FRAMES and FAKE_TICKS in the code
+SUSPEND_FRAMES, PAK_QUIET_FRAMES, PAK_WRITES_FRAMES = 150, 30, 50
 
 
 # tests/console/cart_memory/main.c
@@ -90,13 +92,13 @@ class Test:
                     # 640 pixels of 16 bit, unless the menu ever changes that
                     self.save_picture(f's{self.session}-{note.number:03}-menu', plan.MENU_PICTURE, plan.MENU_PICTURE_SIZE, 2, 640)
                     return note
-                if note.what in (plan.CANNOT_GO_ON, plan.GAVE_UP):
+                if note.what in (plan.CANNOT_GO_ON, plan.GAVE_UP, plan.ASKED_PAK):
                     return note
             time.sleep(0.5)
         return None
 
     def check_pictures(self, name, notes):
-        """One color is only right if the N64 found it too in the memory that the TV gets, and a later look has a picture."""
+        """An empty picture is only right if the N64 found it too in the memory that the TV gets, and a later look has a picture."""
         faults, waiting = [], []
         shown = [note for note in notes if note.what in (plan.OPENED, plan.WENT_ON)]
         for note in shown:
@@ -110,7 +112,7 @@ class Test:
                 if len(waiting) > LOOKS_MAX:
                     break
         if waiting:
-            faults.append(f'only one color, and no picture later: {", ".join(waiting)}')
+            faults.append(f'empty, and no picture later: {", ".join(waiting)}')
         if not any(note.what == plan.OPENED for note in shown):
             faults.append('it never opened')
         self.check(name + 'the panel opens and shows a picture of the game', faults)
@@ -126,6 +128,8 @@ class Test:
                    [f'buttons {note.real_buttons | (note.b if note.what == plan.CLOSED else 0):X}' for note in in_game
                     if note.real_buttons or (note.what == plan.CLOSED and note.b)][:1])
         self.check(name + 'the game left the place of the test code alone', [f'{note.pattern} words changed' for note in in_game if note.pattern][:1])
+        self.check(name + 'the game asks for no Controller Pak', [f'port {note.a}, command {note.b:08X}. There may be saves on it, so the test ends here'
+                    for note in in_game if note.what == plan.ASKED_PAK])
         self.check(name + 'each step got what it waited for', [f'{note.missed & 0xFFFF} did not' + (', and the game asked for a Controller Pak' if note.missed >> 16 else '')
                     for note in in_game if note.missed][-1:])
         # Between two notes of the game itself
@@ -267,6 +271,10 @@ class Test:
         self.check(name + 'the save is still there after exit', [] if before == after else f'{sum(a != b for a, b in zip(before, after))} bytes differ')
 
     def check_suspended(self, evidence, name, last):
+        # Nothing may be half written on a Controller Pak
+        least = PAK_QUIET_FRAMES + (PAK_WRITES_FRAMES if self.options.pak_writes else 0)
+        self.check(name + f'the panel waits {least} frames before it takes the state',
+                   [f'{SUSPEND_FRAMES - note.a} frames' for note in evidence.find(plan.SUSPENDS) if SUSPEND_FRAMES - note.a < least])
         stored = evidence.find(plan.SUSPENDED)
         self.check(name + 'the panel stores the state', [] if stored and not stored[-1].a else f'got to {stored[-1].b}' if stored else 'never')
         kept = last is not None and last.what == plan.KEPT
@@ -300,6 +308,7 @@ def main():
     parser.add_argument('--card', help='image for the emulator')
     parser.add_argument('--console', action='store_true')
     parser.add_argument('--limit', type=int, default=100, help='seconds without any news before the test gives up')
+    parser.add_argument('--pak-writes', action='store_true', help='the menu is built with AUTO_FAULT=3')
     parser.add_argument('--between', choices=KINDS, help='damage the state on the card of the emulator, to see that the test fails')
     options = parser.parse_args()
     os.makedirs(options.out, exist_ok=True)

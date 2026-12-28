@@ -37,6 +37,8 @@
 #define READ_BUTTONS            0xFF010401
 # The same with 3 bytes to receive, to ask what is connected
 #define ASK_STATUS              0xFF010300
+# Command to write 32 bytes to a pak, with 35 bytes to send and 1 to receive. Before it is a 0 for each port that is left out.
+#define PAK_WRITE               0xFF230103
 #define BUTTONS_Z_START_R       0x3010
 # No controller has this one. libultra fills the answer with ones before it sends the command.
 #define BUTTON_UNUSED           0x0040
@@ -295,7 +297,7 @@ suspend_tries:
     .word 0                     # frames until it gives up
 .global suspend_moments
 suspend_moments:
-    .word 0                     # clean moments to let go by
+    .word 0                     # frames to let go by, or clean moments if a game goes on
 
 
 # Runs in the cartridge, where the game can't change it. No cartridge transfer may run meanwhile.
@@ -326,11 +328,11 @@ guard:
     b guard_start
     sw $zero, PAGE(hold_start)($k0)
 .org guard + GUARD_ARM_OFFSET
-    # While a state is wanted, go from every picture interrupt straight to wait_rcp. See GUARD_ARM_OFFSET.
+    # While a state is wanted, go from every interrupt of the picture or the controllers straight to wait_rcp. See GUARD_ARM_OFFSET.
     .word arm_check, 0x10000000 | (((arm_target - arm_check) / 4 - 1) & 0xFFFF)
     lw $t0, SI_DRAM_ADDR($t0)
     .word arm_interrupt
-    andi $k0, $k0, MI_INTR_VI
+    andi $k0, $k0, MI_INTR_VI | MI_INTR_SI
     andi $k0, $k0, MI_INTR_SI
 guard_start:
     compare resume, (WATCH_COPY_ADDRESS + (resume - watch)), stay
@@ -351,12 +353,29 @@ guard_start:
     lw $t1, PAGE(suspend_tries)($k0)
     beqz $t1, give_up
     addiu $t1, $t1, -1
-    sw $t1, PAGE(suspend_tries)($k0)
 
     lui $k1, MI_REGS >> 16
-    lw $t1, MI_INTR($k1)
+    lw $k0, MI_INTR($k1)
     lw $k1, MI_MASK($k1)
-    and $t1, $t1, $k1           # a game may leave others pending that it doesn't use
+    and $k1, $k0, $k1           # a game may leave others pending that it doesn't use
+    andi $k0, $k1, MI_INTR_SI
+    bnez $k0, transfer_ended
+    andi $k0, $k1, MI_INTR_VI
+    beqz $k0, stay_and_resume
+    lui $k0, 0x8000
+    sw $t1, PAGE(suspend_tries)($k0)
+
+    # Half of a save on a Controller Pak would stay there until the game goes on
+    lui $t1, MODE_SUSPEND >> 16
+    ori $t1, $t1, MODE_SUSPEND & 0xFFFF
+    bne $t1, $t2, 1f
+    lw $t1, PAGE(suspend_moments)($k0)
+    beqz $t1, 1f
+    addiu $t1, $t1, -1
+    b stay_and_resume
+    sw $t1, PAGE(suspend_moments)($k0)
+1:
+    move $t1, $k1
     andi $t1, $t1, MI_INTR_ALL
     xori $t1, $t1, MI_INTR_VI
     bnez $t1, stay_and_resume
@@ -402,6 +421,39 @@ guard_start:
     beqz $t1, open
     addiu $t0, $t0, %lo(STATE_OPEN)
     addiu $t1, $t1, -1
+    b stay_and_resume
+    sw $t1, PAGE(suspend_moments)($k0)
+
+# After a write to the memory of a Controller Pak in any port, the frames are counted from the start again
+transfer_ended:
+    lui $k1, SI_REGS >> 16
+    lw $t2, SI_DRAM_ADDR($k1)
+    lui $t1, 0xA000
+    or $t2, $t2, $t1
+    lui $k1, PAK_WRITE >> 16
+    ori $k1, $k1, PAK_WRITE & 0xFFFF
+    li $k0, 4
+1:
+.irp added, 0, 0x38             # a console adds this
+    lwl $t1, 0 - \added($t2)
+    lwr $t1, 3 - \added($t2)
+    beq $t1, $k1, 2f
+    lb $t0, 4 - \added($t2)
+.endr
+    addiu $k0, $k0, -1
+    bnez $k0, 1b
+    addiu $t2, $t2, 1
+    b stay_and_resume
+    nop
+2:
+    andi $t0, $t0, 0x80
+    bnez $t0, stay_and_resume   # from 0x8000 on there is no memory. A Rumble Pak is switched there.
+    lui $k0, 0x8000
+    lw $t0, PAGE(suspend_moments)($k0)
+    li $t1, PAK_QUIET_FRAMES
+    sltu $t0, $t0, $t1
+    beqz $t0, stay_and_resume   # more are left, because a game has just started
+    nop
     b stay_and_resume
     sw $t1, PAGE(suspend_moments)($k0)
 

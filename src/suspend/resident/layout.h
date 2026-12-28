@@ -18,7 +18,7 @@
 /** @brief Loads the panel and puts the memory of the game back. Behind the variables of libultra. */
 #define TRANSFER_ADDRESS        0x80000360
 #define TRANSFER_MAX_SIZE       0x90
-/** @brief Behind the code: MODE_, how many frames it may take, and how many clean moments go by first. */
+/** @brief Behind the code: MODE_, how many frames it may take, and how many go by first. */
 #define TRANSFER_MODE_OFFSET    0x84
 
 /** @brief Memory the panel borrows from the game while it is open. */
@@ -40,6 +40,9 @@
 #define MODE_SUSPEND            0x53555350      /* at the next clean moment */
 #define MODE_CONTINUE           0x434F4E54      /* the same, some seconds after the start */
 
+/** @brief Frames without a write to a Controller Pak before a game is suspended. A save there takes many writes, and other things happen in between. */
+#define PAK_QUIET_FRAMES        30
+
 /** @brief Cartridge memory for a suspended game, see state_format.h. Below the heartbeat and the caches of the menu. */
 #define STATE_CART_ADDRESS      0x12BE0000
 #define STATE_CART_END          0x133F0000
@@ -48,14 +51,14 @@
 #define RESIDENT_CART_ADDRESS   0x13F00000
 /** @brief Runs in the cartridge before the panel opens. Checks that the game hasn't written over the code in its memory. */
 #define GUARD_CART_ADDRESS      0x13F00000
-#define GUARD_MAX_SIZE          0x200
+#define GUARD_MAX_SIZE          0x280
 /** @brief Where arm.c finds what it has to change in the exception handler: twice an address, the new and the old word. */
 #define GUARD_ARM_OFFSET        8
 #define GUARD_ARM_WORDS         6
 /** @brief What the code in the memory of the game has to be. */
-#define TRANSFER_COPY_ADDRESS   0x13F00200
-#define WATCH_COPY_ADDRESS      0x13F00300
-#define STUB_COPY_ADDRESS       0x13F00400
+#define TRANSFER_COPY_ADDRESS   0x13F00280
+#define WATCH_COPY_ADDRESS      0x13F00310
+#define STUB_COPY_ADDRESS       0x13F00380
 /** @brief The panel waits here, and the code that takes and loads a state. Both use the same memory of the console. */
 #define PANEL_CART_ADDRESS      0x13F00800
 #define STATE_CODE_CART_ADDRESS 0x13F03000

@@ -8,7 +8,7 @@
 #include "cart.h"
 #include "layout.h"
 
-extern volatile uint32_t suspend_mode, suspend_tries;
+extern volatile uint32_t suspend_mode, suspend_tries, suspend_moments;
 
 
 /** The words are only written to the cache, transfer in stub.S takes care of that. */
@@ -23,6 +23,7 @@ static void change_stub (bool armed) {
 void arm (uint32_t mode, uint32_t tries) {
     suspend_mode = mode;
     suspend_tries = tries;
+    suspend_moments = PAK_QUIET_FRAMES;
     change_stub(true);
 }
 

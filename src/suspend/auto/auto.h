@@ -57,7 +57,10 @@
 #define AUTO_MENU_STUCK         5       /* a message that the plan didn't expect: view */
 #define AUTO_MENU_IDLE          6       /* nothing left to start: view */
 #define AUTO_REFUSED            10      /* the panel stays shut, because the game saves */
-#define AUTO_OPENED             11      /* picture, or 0xFFFFFFFF, whether all of it has one color */
+#define AUTO_READS              14      /* the first read of a controller */
+#define AUTO_ASKED_PAK          15      /* port from 1, the command. The code presses nothing from here on. */
+#define AUTO_NOT_OPENED         16      /* status of the RSP and the RDP, of the interrupts and the PI. The buttons were held long enough. */
+#define AUTO_OPENED             11      /* picture, or 0xFFFFFFFF, whether it is empty */
 #define AUTO_CLOSED             12      /* whether it could draw, buttons of the real controller */
 #define AUTO_CANNOT_LEAVE       13
 #define AUTO_SUSPENDS           20      /* tries left */
@@ -148,7 +151,7 @@ typedef struct {
     uint32_t id;
     uint32_t boots;             /**< Of the menu */
     uint32_t run;               /**< The next one */
-    uint32_t opened;            /**< Different each time. The highest bit means that the picture had only one color. */
+    uint32_t opened;            /**< Different each time. The highest bit means that the picture was empty. */
     uint32_t notes;
     /** Of the menu, again and again */
     uint32_t alive, view, underruns;
@@ -170,7 +173,8 @@ typedef struct {
     uint32_t steps, step, elapsed, last_ticks;
     uint32_t opened_before;     /**< Of auto_status_t, when the step began */
     uint32_t knows_opened;
-    uint32_t looks, pause;      /**< Again after a picture with one color, and the time until then */
+    uint32_t looks, pause;      /**< Again after an empty picture, and the time until then */
+    uint32_t noted_reads;
     uint32_t last_picture;
     uint32_t last_answer;       /**< What the game got */
     auto_counts_t counts;

@@ -17,7 +17,7 @@
 
 #define STATE_MAGIC             (0x4E363453)    // N64S
 /** @brief Goes up when anything in here or the memory addresses in layout.h change. */
-#define STATE_VERSION           (4)
+#define STATE_VERSION           (5)
 
 #define STATE_HEADER_SIZE       (0x1000)
 #define STATE_RSP_OFFSET        (STATE_HEADER_SIZE)

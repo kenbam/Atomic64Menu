@@ -46,8 +46,8 @@ assert not passes(panel_auto.Test.check_gaps, [(3.6, 30)])
 
 
 def shows(*pictures, black=()):
-    """Each picture is what the note says: 0, or 1 if the N64 saw one color. Black has the ones that are empty on the PC."""
-    notes = [evidence.Note(struct.pack('>20I', number, plan.OPENED, 0, 0, one_color, *[0] * 15)) for number, one_color in enumerate(pictures, 1)]
+    """Each picture is what the note says: 0, or 1 if the N64 saw an empty one. Black has the ones that are empty on the PC."""
+    notes = [evidence.Note(struct.pack('>20I', number, plan.OPENED, 0, 0, empty, *[0] * 15)) for number, empty in enumerate(pictures, 1)]
 
     def call(test):
         test.black = {number: str(number) for number in black}

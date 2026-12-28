@@ -13,13 +13,14 @@ RUNS_MAX, STEPS_MAX, PATH_LENGTH = 8, 200, 128
 KINDS = {
     1: 'the menu starts', 2: 'the menu kept the state', 3: 'the page of the game', 4: 'the menu starts the game', 5: 'the menu is stuck',
     6: 'nothing left to start', 10: 'the panel stays shut, the game saves', 11: 'the panel opens', 12: 'the panel closes',
-    13: 'the panel cannot leave the game', 20: 'it suspends', 21: 'the state is stored', 22: 'the game goes on instead of being suspended',
+    13: 'the panel cannot leave the game', 14: 'the game reads the controller', 15: 'the game asks for a Controller Pak', 16: 'the panel does not open',
+    20: 'it suspends', 21: 'the state is stored', 22: 'the game goes on instead of being suspended',
     23: 'it goes on', 24: 'the game is back', 25: 'it cannot go on', 26: 'no clean moment',
 }
 MENU_STARTED, KEPT, PAGE, STARTS_GAME, STUCK, IDLE = 1, 2, 3, 4, 5, 6
-REFUSED, OPENED, CLOSED, CANNOT_LEAVE = 10, 11, 12, 13
+REFUSED, OPENED, CLOSED, CANNOT_LEAVE, READS, ASKED_PAK = 10, 11, 12, 13, 14, 15
 SUSPENDS, SUSPENDED, SUSPEND_ENDED, GOES_ON, WENT_ON, CANNOT_GO_ON, GAVE_UP = 20, 21, 22, 23, 24, 25, 26
-FAILURES = (STUCK, CANNOT_LEAVE, SUSPEND_ENDED, CANNOT_GO_ON, GAVE_UP)
+FAILURES = (STUCK, CANNOT_LEAVE, SUSPEND_ENDED, CANNOT_GO_ON, GAVE_UP, ASKED_PAK)
 
 A, B, Z, START = 0x8000, 0x4000, 0x2000, 0x1000
 CONTINUE, SUSPEND, EXIT = 0, 1, 2

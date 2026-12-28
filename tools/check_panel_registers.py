@@ -133,7 +133,7 @@ def check(program):
                 faults.add(f'{pc:08X}: stores {NAMES[rt]} of the game with 32 bits')
             if cached is not None:
                 variables.pop(cached & ~7, None)
-        elif op in (0x21, 0x23, 0x25):                  # lh, lw, lhu
+        elif op in (0x20, 0x21, 0x22, 0x23, 0x25, 0x26):    # lb, lh, lwl, lw, lhu, lwr
             now[rt] = None
             if transfer <= pc < transfer + 0x90 and base is not None and base >= CARTRIDGE:
                 now[rt] = word(address)
