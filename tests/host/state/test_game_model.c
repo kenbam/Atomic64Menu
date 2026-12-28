@@ -46,6 +46,7 @@ static uint32_t now;
 #define surface_free(surface) free_surface(surface)
 #undef surface_alloc
 #define surface_alloc(format, w, h) ((surface_t) { .width = (w), .height = (h) })
+#define surface_make_linear(pixels, format, w, h) ((surface_t) { .width = (w), .height = (h), .buffer = (pixels) })
 
 static int free_kb;
 static uint16_t pixels[320 * 220];
@@ -80,6 +81,9 @@ void browser_grid_free_kept (void) {
     frees_covers = false;
 }
 void look_covers_trim (void) {}
+bool canvas_has_background (void) { return false; }
+surface_t canvas_borrow_background (void) { return (surface_t) { 0 }; }
+void canvas_return_background (surface_t lent) { abort(); }
 bool ui_components_boxart_forget_oldest (void) { return false; }
 void png_decoder_poll (void) {}
 

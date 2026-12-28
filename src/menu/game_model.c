@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "browser_grid.h"
+#include "canvas.h"
 #include "cartridge_model.h"
 #include "disk_model.h"
 #include "fonts.h"
@@ -67,6 +68,8 @@ struct game_model {
     char *scans;                    // The folder that the large images are for, or NULL
     char *label_scan;               // The same for the label of the cartridge
     bool has_front_scan;
+    surface_t lent;                 // The kept background of the menu, for the large images. It goes back in one piece.
+    void *places[SIDE_COUNT];       // Where each of them is in it
     bool made_room;                 // In the memory of the look, for the large images
     size_t missed[SIDE_COUNT];      // The size of large images that had no memory, or a read error
     component_boxart_t *second_try; // Of one of them, while the small one stays
@@ -150,6 +153,34 @@ static bool is_scan (const component_boxart_t *side) {
     return side && side->is_scan;
 }
 
+static void use_place (const game_model_t *model, side_t side, component_boxart_t *scan) {
+    scan->reserved = surface_make_linear(model->places[side], FMT_RGBA16, scan->packed.width, scan->packed.height);
+}
+
+/** Nobody sees the kept background behind the box, and it has room for all sides. Returns false if one is not in it. */
+static bool borrow_background (game_model_t *model) {
+    if (!canvas_has_background()) {
+        return false;
+    }
+    model->lent = canvas_borrow_background();
+    size_t used = 0, size = model->lent.stride * model->lent.height;
+    bool all = true;
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        if (!is_scan(model->sides[i])) {
+            continue;
+        }
+        size_t bytes = ALIGN(get_scan_size(model->sides[i]), 64);
+        if (used + bytes <= size) {
+            model->places[i] = (uint8_t *)model->lent.buffer + used;
+            used += bytes;
+            use_place(model, i, model->sides[i]);
+        } else {
+            all = false;
+        }
+    }
+    return all;
+}
+
 /** Takes the memory of all large images at once, so that nothing cuts it up before they load. Keeps it only if enough is left for the rest. */
 static bool reserve_scans (game_model_t *model) {
     bool has_room = true;
@@ -158,7 +189,7 @@ static bool reserve_scans (game_model_t *model) {
     }
     has_room = has_room && ui_components_boxart_has_reserve(FRAMES_BYTES);
     for (int i = 0; i < SIDE_COUNT && !has_room; i++) {
-        if (is_scan(model->sides[i])) {
+        if (is_scan(model->sides[i]) && !model->places[i]) {
             surface_free(&model->sides[i]->reserved);
         }
     }
@@ -182,7 +213,8 @@ static void make_room_for_scans (game_model_t *model) {
         rspq_wait();
         has_room = reserve_scans(model);
     }
-    // The covers can leave a lot of memory in pieces that are too small. The background of the look is a large one.
+    // The covers can leave a lot of memory in pieces that are too small. The kept background is a large one.
+    has_room = has_room || borrow_background(model);
     if (!has_room && !look_has_made_room() && look_make_room()) {
         model->made_room = true;
         rspq_wait();
@@ -190,7 +222,7 @@ static void make_room_for_scans (game_model_t *model) {
     }
     // Rather some than none. The others are tried once more when they load.
     for (int i = 0; i < SIDE_COUNT && !has_room; i++) {
-        if (is_scan(model->sides[i]) && ui_components_boxart_reserve(model->sides[i]) && !ui_components_boxart_has_reserve(FRAMES_BYTES)) {
+        if (is_scan(model->sides[i]) && !model->places[i] && ui_components_boxart_reserve(model->sides[i]) && !ui_components_boxart_has_reserve(FRAMES_BYTES)) {
             surface_free(&model->sides[i]->reserved);
         }
     }
@@ -308,6 +340,9 @@ void game_model_free (game_model_t *model) {
         ui_components_boxart_free(model->sides[i]);
     }
     ui_components_boxart_free(model->second_try);
+    if (model->lent.buffer) {
+        canvas_return_background(model->lent);
+    }
     free(model->scans);
     free(model->label_scan);
     free(model->rom_title);
@@ -532,12 +567,14 @@ static void try_missed_again (game_model_t *model) {
     }
     model->tried_at = TICKS_READ();
     for (int i = 0; i < SIDE_COUNT; i++) {
-        if (model->missed[i] && ui_components_boxart_has_room_for_scan(model->missed[i])) {
+        if (model->missed[i] && (model->places[i] || ui_components_boxart_has_room_for_scan(model->missed[i]))) {
             model->missed[i] = 0;
             model->second_tries++;
             model->second_side = i;
             model->second_try = load_image(model, large_images[i]);
-            if (is_scan(model->second_try)) {
+            if (is_scan(model->second_try) && model->places[i]) {
+                use_place(model, i, model->second_try);
+            } else if (is_scan(model->second_try)) {
                 ui_components_boxart_reserve(model->second_try);
             }
             return;
@@ -571,6 +608,11 @@ bool game_model_drop_scans (game_model_t *model) {
     }
     if (dropped) {
         rspq_wait();
+        if (model->lent.buffer) {
+            surface_free(&model->lent);
+            memset(model->places, 0, sizeof(model->places));
+            canvas_return_background(model->lent);      // Empty: the scene gets the memory
+        }
         game_model_load_images(model);
     }
     return dropped;
