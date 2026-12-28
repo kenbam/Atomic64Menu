@@ -112,7 +112,7 @@ shows if it copies its screen, as Yoshi's Story and Banjo-Kazooie do.
 The spare copy of the cheats only lasts until the game uses the RSP, so that tool can't test getting them back. For this, build
 a menu where `cheat_patcher` skips the `bal copy_code` that puts the cheats at `engine_address`. The tool has to pass anyway.
 
-## Memory without an Expansion Pak
+## Memory without and with an Expansion Pak
 
 `scripts/game_pages.txt` goes through Discover to Playtime, opens games 1, 2, 4, 7 and 8 there. Each page needs its text, the facts on the
 right and the box art. `largest` in the `HEAP` lines is what one `malloc` gets:
@@ -122,7 +122,7 @@ right and the box art. `largest` in the `HEAP` lines is what one `malloc` gets:
 
 `memory_test.sh` goes through a grid of covers, turns the pages of a manual, visits all tabs, the page of a game and its
 manual in one run, and deletes, erases and restores Controller Paks. It fails when a cover, a page or a change is missing, or after an error.
-It takes some minutes for each of the four parts, and only the last line, `MEMORY TEST PASSED`, says that it passed. Run it before each release and after raising `MEMORY_LIMIT`.
+It does these four parts with 4 MB and then with 8 MB, each takes some minutes, and only the last line, `MEMORY TEST PASSED`, says that it passed. Run it before each release and after raising `MEMORY_LIMIT`.
 To compare two versions, use the KB in all of `manual` and `tour`. Those of `grid` differ by 20 KB between runs, as covers come and go. The largest piece depends on where the last things were allocated, and
 `largest` in the log also on whether malloc has made the heap larger just before.
 It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`, and mtools. The test makes a copy of the card with the longest list of games that loads without
