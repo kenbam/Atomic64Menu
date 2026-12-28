@@ -79,6 +79,9 @@ void game_model_set_label_covered (bool covered);
 /** @brief Get a side. Returns false if there is nothing to see on it. A cartridge and a disk only have a front, and that of a cartridge is its label. */
 bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_model_place_t place, game_model_side_t *side);
 
+/** @brief Without it the box is plain, with the name of the game. */
+bool game_model_has_box_art (const game_model_t *model);
+
 /** @brief The folder in menu/metadata with the pictures of the box, for box_scans_open(). Returns NULL if they are not in the pack.
  *         `has_front` is false if the ROM has another front than the box in the pack. */
 const char *game_model_get_scans (const game_model_t *model, bool *has_front);

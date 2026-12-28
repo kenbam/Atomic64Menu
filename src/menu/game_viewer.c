@@ -107,7 +107,7 @@ static void forget_fact (void) {
 void game_viewer_open (menu_t *menu, game_model_t *new_model, component_rect_t from) {
     game_viewer_close();
     model = new_model;
-    kind = GAME_MODEL_BOX;
+    kind = !model || game_model_has_box_art(model) ? GAME_MODEL_BOX : game_model_get_content(model);
     start = from;
     opened = 0.0f;
     swapping = 1.0f;

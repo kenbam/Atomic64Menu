@@ -589,6 +589,10 @@ void game_model_set_label_covered (bool covered) {
     is_label_covered = covered;
 }
 
+bool game_model_has_box_art (const game_model_t *model) {
+    return model->front || model->scans;
+}
+
 const char *game_model_get_scans (const game_model_t *model, bool *has_front) {
     *has_front = model->has_front_scan;
     return model->scans;
