@@ -8,6 +8,10 @@
 	- `R` plays the song in the menu from now on.
 	- `Z` shows a visualizer on the whole screen.
 
+- **Games for other systems**
+	- The page of an NES, SNES, Game Boy or Sega game has the design of your theme, with the cartridge of its system.
+	- It shows the buttons that are different, and how to save and get back to the menu.
+
 - **Fixed**
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
 

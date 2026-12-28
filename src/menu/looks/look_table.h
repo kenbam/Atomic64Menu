@@ -62,6 +62,7 @@ typedef struct {
     float x, y, w;          /**< Middle of the lower edge, and width */
     float turn;             /**< 1 when the selection has just changed, then to 0 */
     float kick;             /**< Up or down with the movement of the list */
+    look_cartridge_t cartridge;     /**< Without a cover */
     bool is_folder;
     const char *inside;     /**< Of a folder: "12 games", or empty */
     const surface_t *pile[LOOK_PILE];   /**< Covers of games in the folder */
@@ -150,6 +151,7 @@ typedef struct {
     int16_t tab_gap;
     int16_t actions_y;                  /**< Of the list, Discover and the game page */
     box_t list, list_about, discover_about, game_title, game_about, buttons;
+    box_t game_note;                    /**< Below the buttons, for the last text of an emulated game. Without a width, it is in game_about. */
     box_t list_art, game_art;           /**< x and y of the middle of the lower edge, width */
     box_t grid;                         /**< The upper left corner of the first tile, and from there to the next column and row */
     int8_t detail_rows;                 /**< Rows of a new list that get more than their name in each frame, 0 for all at once */

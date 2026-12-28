@@ -11,6 +11,8 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64), this project's version of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers | in the download |
 
+The page of a game shows the buttons that are different from the console it was made for, and how to leave it. `RESET` on the console brings you back to the menu from every emulator. After you save in a game, wait 10 seconds before you press it.
+
 The emulators are in `n64-menu-complete.zip` and `n64-menu.zip`, see [Setting up a card](./10_getting_started_sd.md). They are in `/menu/emulators` on the card. `credits.txt` there says who made them, which version it is, and where the source is. If a file is missing, the page of the game says which one and where it goes. To update one, copy the new file over the old one. Your saves work in the new one if yours is neon64 version 2 or any sodium64.
 
 Why gb64 is missing in the download: every build of it contains parts of Nintendo's development kit.
@@ -37,7 +39,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 - The console had no saves.
 
 ### Game Boy and Game Boy Color
-- Games save.
+- `C`-down keeps a save, and `C`-up loads it. Another button can be chosen for both in the menu of the emulator, on `C`-left. Games don't save by themselves.
 
 ### Master System, Game Gear and SG-1000
 - Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Replace it with the one from the download.
@@ -48,7 +50,7 @@ Keep the games of each console in their own folder. Two games with the same name
 
 An existing save that is smaller than the emulator needs is copied to `<name>.sav.bak` and then extended. The saved data is not changed.
 
-The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Press `R` on the game page and choose **Older saves**.
+The menu keeps [older saves](./23_saves.md#older-saves) of these games too. Choose **Older saves** on the page of the game. In the Classic theme it is in the options, on `R`.
 
 These games are in the history and the favorites, have a playtime and start from there like N64 games.
 

@@ -859,6 +859,12 @@ static void draw_cartridge (const look_art_t *a, const char *label_text, float x
     }
 }
 
+/** Of another system, in the color of the shell. x and bottom are the middle of the lower edge. */
+static void draw_other_cartridge (const look_art_t *a, const char *label_text, float x, float bottom, float w) {
+    color_t color = pick_color(a->game, a->name, a->color);
+    draw_label_text(look_draw_cartridge(a->cartridge, x, bottom, w, shade(color, 0.5f), paper), label_text);
+}
+
 static void add_shadow (float x, float y, float w, float h, int strength) {
     look_light(look_image_get(GLOW), look_area(x - (w / 2), y - (h / 2), w, h), RGBA32(0, 0, 0, strength));
 }
@@ -889,6 +895,9 @@ static void art (const look_art_t *a, look_screen_t screen) {
         draw_pile(a);
     } else if (a->cover) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
+    } else if (a->cartridge) {
+        float w = fminf(a->w * 0.94f, 200 / look_cartridge_height(a->cartridge)) * (1.0f - (a->turn * 0.12f));
+        draw_other_cartridge(a, a->name, a->x, a->y + (sinf(look_time * 1.3f) * 3.0f), w);
     } else {
         draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f);
     }

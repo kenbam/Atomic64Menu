@@ -399,6 +399,22 @@ static void button (area_t a, bool selected) {
     bar(look_area(a.x0 + x, a.y0, a.x1 - a.x0 - 8, a.y1 - a.y0), 8, true, selected ? white : charcoal);
 }
 
+/** Only the shape, because the name is printed over it. */
+static void draw_other_cartridge (const look_art_t *a, float x, float y, float w, float h, float angle) {
+    const look_shape_t *shape = look_cartridge_shape(a->cartridge);
+    color_t color = print_color(a->color), body = look_mix(color, black, 0.25f), dark = look_mix(color, black, 0.42f);
+    rim(x, y, w, h, PAPER, angle);
+    sheet(x, y, w, h, angle, look_mix(color, black, 0.55f));
+    float cw = fminf(w * 0.86f, h * 0.94f / shape->height), ch = cw * shape->height, c = cosf(angle), s = sinf(angle);
+    for (int i = 0; i < shape->count; i++) {
+        const look_plate_t *p = &shape->plates[i];
+        for (int j = 0; j < MAX(1, p->repeat); j++) {
+            float dx = (((p->x0 + p->x1) / 200.0f) - 0.5f) * cw, dy = (((p->y0 + p->y1) / 200.0f) + (j * p->step / 100.0f) - 0.5f) * ch;
+            sheet(x + (dx * c) + (dy * s), y + (dy * c) - (dx * s), (p->x1 - p->x0) * cw / 100, (p->y1 - p->y0) * ch / 100, angle, p->kind == PLATE_BODY ? body : dark);
+        }
+    }
+}
+
 /** Posters of games in the folder, the best one in front. */
 static void draw_pile (const look_art_t *a, float slide) {
     static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -46, -58, TILT }, { 34, -134, -0.07f }, { -54, -126, 0.12f } };
@@ -433,6 +449,8 @@ static void art (const look_art_t *a, look_screen_t where) {
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
+    } else if (a->cartridge && where == LOOK_GAME) {
+        draw_other_cartridge(a, x, a->y - (h / 2), w, h, angle);
     } else if (!waits || waiting_for > 0.4f) {
         draw_name_poster(a->name, a->color, x, a->y - (h / 2), w, h, angle, fminf(w, 616 - a->x + (w / 2)));
     }
@@ -511,6 +529,10 @@ static void game_name (const look_game_t *game) {
     }
     if (game->is_favorite) {
         star(box->x + 16, bottom - height - 22, 17, on);
+    }
+    if (game->is_emulated && game->genre) {
+        static const type_t system = LOOK_TYPE(NARROW, AUTO, .upper = true);
+        look_text(&system, AUTO, box->x + (game->is_favorite ? 40 : 0), bottom - height - 12, box->w, game->genre);
     }
 }
 
@@ -865,7 +887,7 @@ const look_t look_poster = {
     .list = { 36, 66, 340, 346 }, .row_height = 24, .new_rows = 20, .row_base = 8, .row_selected_base = 11, .row_overhang = 60, .row_spread = 2, .selected_height = 38,
     .list_art = { 548, 268, 304, 234 }, .list_about = { 440, 298, 166, 126 },
     .discover_about = { 36, 374, 568, 60 },
-    .grid = { 38, GRID_Y, COVER_PACK_WIDTH + 4, COVER_PACK_HEIGHT + 4 }, .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 68, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 },
+    .grid = { 38, GRID_Y, COVER_PACK_WIDTH + 4, COVER_PACK_HEIGHT + 4 }, .game_art = { 470, 270, 420, 300 }, .game_title = { 36, 68, 540, 190 }, .game_about = { 36, 271, 252, 153 }, .buttons = { 326, 290, 282, 34 }, .game_note = { 328, 0, 276, 84 }, .never_played = "Not played yet",
     .fact_gap = 2, .body_gap = 2,
 
     .tab_text = LOOK_TYPE(NARROW, AUTO, .align = ALIGN_CENTER, .upper = true), .tab_selected_color = AUTO,

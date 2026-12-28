@@ -102,6 +102,22 @@ void look_tint (const surface_t *image, area_t area, bool repeat, color_t dark, 
 /** @brief A soft light: the picture says how much of the color. */
 void look_light (const surface_t *image, area_t area, color_t color);
 
+/** @brief A part of a cartridge, in hundredths of its size. `repeat` parts are `step` apart, from the top down. */
+typedef struct {
+    enum { PLATE_BODY, PLATE_RIB, PLATE_LABEL } kind;
+    uint8_t x0, y0, x1, y1, repeat, step;
+} look_plate_t;
+
+/** @brief The body comes first and the label last. */
+typedef struct {
+    const look_plate_t *plates;
+    int count;
+    float height;           /**< For a width of 1 */
+    color_t body, strip;    /**< The strip is along the top of the label. */
+} look_shape_t;
+
+const look_shape_t *look_cartridge_shape (look_cartridge_t cartridge);
+
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);
 

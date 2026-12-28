@@ -115,6 +115,7 @@ SRCS = \
 	menu/looks/list_window.c \
 	menu/looks/look.c \
 	menu/looks/look_atomic.c \
+	menu/looks/look_cartridge.c \
 	menu/looks/look_draw.c \
 	menu/looks/look_friday.c \
 	menu/looks/look_hue.c \
