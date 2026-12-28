@@ -8,6 +8,9 @@
 	- `R` plays the song in the menu from now on.
 	- `Z` shows a visualizer on the whole screen.
 
+- **Better**
+	- An MP3 as menu music takes less than a third of the time it took, so the menu stays smooth.
+
 - **Fixed**
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
 

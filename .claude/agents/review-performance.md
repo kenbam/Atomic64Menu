@@ -6,7 +6,7 @@ description: Reviews menu changes for dropped frames, audio gaps and slow SD acc
 Review the diff for things that make the menu stutter. Report only problems you can explain with the
 code, with file and line, and what the user would notice.
 
-The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding takes about 40% of it.
+The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes about 20% of it, in half frames of up to 5 ms.
 
 - **SD access.** One command costs about 0.7 ms, however small. A real card also stalls for 20-30 ms
   now and then, so the number of commands matters more than their size. Reads need a buffer of several KB or one large read. Never look up files on every frame. Listing a folder once beats many `file_exists` calls.
