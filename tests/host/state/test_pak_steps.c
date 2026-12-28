@@ -166,6 +166,11 @@ static int banks_in_backup (void) {
     return size / BANK;
 }
 
+/** The banks that the ID names, or without one all of them */
+static int banks_to_save (const kind_t *kind) {
+    return kind->named > 0 && kind->named < kind->banks ? kind->named : kind->banks;
+}
+
 static bool is_backed_up (void) {
     int banks = banks_in_backup();
     return banks > 0 && memcmp(sim[0].data + (banks * BANK), own.data + (banks * BANK), (own.banks - banks) * BANK) == 0;
@@ -263,6 +268,9 @@ static void test (const kind_t *kind, const sim_pak_t *pak, int bank, operation_
     sim_log = log_step;
     pak_err_t err = run(operation);
     sim_log = NULL;
+    // The menu showed another bank only if that one has an ID. Without one, the first bank gets selected.
+    bool showed_other = !marked && bank > 0 && kind->id_in_each && operation >= DO_BACKUP;
+    EXPECT((err == PAK_ERR_CHANGED) == showed_other);
     if (operation == LAUNCH) {
         // It only starts on a pak that is as large as it says.
         EXPECT(err == (kind->named > kind->banks ? PAK_ERR_WRONG_SIZE : PAK_OK));
@@ -272,14 +280,13 @@ static void test (const kind_t *kind, const sim_pak_t *pak, int bank, operation_
     } else if (operation == FINISH) {
         EXPECT(err == PAK_OK);
     } else if (marked) {
-        // A backup only reads
-        EXPECT((err == PAK_ERR_IN_USE || (operation == DO_BACKUP && err == PAK_OK)) && memcmp(sim[0].data, pak->data, own.banks * BANK) == 0);
+        EXPECT(err == PAK_ERR_IN_USE && memcmp(sim[0].data, pak->data, own.banks * BANK) == 0);
     } else if (err == PAK_ERR_CHANGED) {
-        // The menu showed another bank. The next time it shows the first one.
-        EXPECT(bank > 0 && is_own(true));
-        EXPECT(run(operation) == PAK_OK && is_backed_up());
+        // The next time it shows the first bank.
+        EXPECT(is_own(true));
+        EXPECT(run(operation) == PAK_OK && (operation == DO_BACKUP ? banks_in_backup() == banks_to_save(kind) && is_own(true) : is_backed_up()));
     } else if (operation == DO_BACKUP) {
-        EXPECT(is_own(true) && (err == PAK_OK) == (path[0] != '\0'));
+        EXPECT(is_own(true) && (err == PAK_OK ? banks_in_backup() == banks_to_save(kind) : err == PAK_ERR_WRONG_SIZE && !path[0] && kind->named > kind->banks));
     } else {
         EXPECT(err == PAK_OK ? is_backed_up() : err == PAK_ERR_WRONG_SIZE && is_own(true));
     }
@@ -295,7 +302,9 @@ static void test (const kind_t *kind, const sim_pak_t *pak, int bank, operation_
             prepare(pak, bank);
             sim_action = cut == PULLED ? pull_out : press_reset;
             sim_action_at = step;
-            run(operation);
+            pak_err_t cut_err = run(operation);
+            EXPECT(operation != DO_BACKUP || cut_err != PAK_OK || banks_in_backup() == banks_to_save(kind));
+            EXPECT(cut == PULLED || bank > 0 || sim[0].bank == 0);
             // Half a second is left after RESET, enough to put the first block back
             check_afterwards(operation, cut == RESET);
             runs++;

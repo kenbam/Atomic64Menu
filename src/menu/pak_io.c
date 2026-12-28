@@ -156,8 +156,10 @@ static pak_err_t check_banks (const transfer_t *t, int banks) {
 }
 
 static pak_err_t finish (transfer_t *t, pak_err_t err) {
-    // Games and libdragon expect the first bank.
-    pak_err_t bank_err = t->bank != 0 && pak_io_is_present(t->port) ? select_bank(t, 0) : PAK_OK;
+    // Games and libdragon expect the first bank, also after a press of the reset button.
+    uint8_t first_bank[PAK_BLOCK_SIZE] = {0};
+    bool must_select = t->switches && t->bank != 0 && pak_io_is_present(t->port);
+    pak_err_t bank_err = must_select ? send_block(t->port, BANK_SELECT, first_bank, true) : PAK_OK;
     return err != PAK_OK ? err : bank_err;
 }
 

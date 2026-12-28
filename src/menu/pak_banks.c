@@ -9,6 +9,7 @@
 
 #include <libdragon.h>
 
+#include "libdragon/pak_detect.h"
 #include "pak_banks.h"
 #include "sound.h"
 #include "utils/fs.h"
@@ -116,14 +117,18 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
     if (err != PAK_OK) {
         return err;
     }
+    // What follows can change the label for a moment, and that is how a virtual pak is found.
+    if (virtual_pak_owns_label(first)) {
+        return PAK_ERR_IN_USE;
+    }
     int used = pak_image_banks(first);
     int real = used;
     int counted = 0;
-    if (at_least != 0 || used != 1) {
-        // What follows can change the label for a moment, and that is how a virtual pak is found.
-        if (virtual_pak_owns_label(first)) {
-            return PAK_ERR_IN_USE;
-        }
+    // The marker of another card is only in the first bank too, so that one is selected already.
+    bool has_marker = memcmp(first, PAK_MARKER_TEXT, sizeof(PAK_MARKER_TEXT)) == 0;
+    if (at_least != 0 || used == 0 || !has_marker) {
+        uint8_t seen[PAK_PAGE_SIZE];
+        memcpy(seen, first, sizeof(seen));
         err = pak_io_select_first_bank(port);
         if (err == PAK_OK) {
             err = pak_io_read(port, 0, 1, first, NULL, NULL);
@@ -133,6 +138,10 @@ pak_err_t open_pak_find (open_pak_t *pak, int port, int at_least) {
         }
         if (virtual_pak_owns_label(first)) {
             return PAK_ERR_IN_USE;
+        }
+        // Another bank was selected, and the user saw that one.
+        if (at_least == 0 && memcmp(first + PAK_LABEL_SIZE, seen + PAK_LABEL_SIZE, PAK_PAGE_SIZE - PAK_LABEL_SIZE) != 0) {
+            return PAK_ERR_CHANGED;
         }
         used = pak_image_banks(first);
         // Only counted if reading can't tell, because a power cut during the count loses the label.
