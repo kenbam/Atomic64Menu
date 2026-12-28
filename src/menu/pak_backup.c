@@ -536,6 +536,9 @@ pak_err_t pak_backup_note (int port, const uint8_t *header, int index, time_t no
         sanitize_name(description.name, name, sizeof(name));
         err = new_path(note_directory, "Save", name, now, "paknote", path) ? pak_file_save(path, note, size) : PAK_ERR_FILE_WRITE;
     }
+    if (err != PAK_OK) {
+        path[0] = '\0';
+    }
     free(note);
     return err;
 }

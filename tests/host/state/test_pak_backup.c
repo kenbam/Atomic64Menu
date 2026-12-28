@@ -310,6 +310,7 @@ static void test_no_memory (int banks) {
             // A copy of a path takes memory too. Without that, the card can't be written.
             CHECK(err == PAK_OK || ((err == PAK_ERR_MEMORY || err == PAK_ERR_FILE_WRITE) && pak_is_unchanged()));
             CHECK(at > 3 || err == PAK_ERR_MEMORY);
+            CHECK(err == PAK_OK || path[0] == '\0');
             CHECK(err == PAK_OK || system("test -z \"$(find menu/pak_backups -type f)\"") == 0);
         }
     }
