@@ -103,7 +103,7 @@ static int next_content = 0;
 
 static content_t *background_content = NULL;     // Without it there is no background
 static surface_t background;
-static rspq_block_t *copy_mode = NULL;
+static rspq_block_t *copy_modes[2];         // The second one leaves out pixels with alpha 0
 #ifdef CANVAS_WITHOUT_BACKGROUND
 static bool background_is_allowed = false;
 #else
@@ -238,13 +238,14 @@ static void send (void) {
         rdpq_attach(target, NULL);
     }
     for (int i = 0; i < sending_count; i++) {
+        bool is_copy = sendings[i].block == copy_modes[0] || sendings[i].block == copy_modes[1];
         if (sendings[i].raw) {
             const area_t *part = &sendings[i].part;
             rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             // Copies begin at the part already, see canvas_set_copy_mode()
-            rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
+            rdpq_set_scissor(is_copy ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
-        if (sendings[i].raw && sendings[i].block != copy_mode) {
+        if (sendings[i].raw && !is_copy) {
             rdpq_set_mode_standard();       // See render()
         }
         rspq_block_run(sendings[i].block);
@@ -521,6 +522,16 @@ static void draw_label (const void *arg, const area_t *part) {
     batch_text(it->paragraph, it->x, it->y, &it->clip, part);
 }
 
+typedef struct {
+    surface_t image;
+    float x, y;
+    bool scaled;
+    rdpq_blitparms_t parms;
+} image_t;
+
+static bool put_copy (const surface_t *image, int x, int y, const area_t *part, bool see_through);
+static void draw_see_through (const void *arg, const area_t *part);
+
 static void run (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
@@ -533,6 +544,12 @@ static void run (const command_t *command, const area_t *area, const area_t *par
             return;
         }
         draw_batch();
+        if (command->draw == draw_see_through) {
+            const image_t *it = command->data;      // A list has 20 of them
+            if (put_copy(&it->image, it->x, it->y, &visible, true)) {
+                return;
+            }
+        }
         check_recording();
         rdpq_set_scissor(visible.x0, visible.y0, visible.x1, visible.y1);
         command->draw(command->data, &visible);
@@ -563,25 +580,33 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
     rdpq_sync_pipe();       // See canvas_set_copy_mode()
 }
 
-/** Copy a part of an image as large as the screen. */
-static void copy_part (const surface_t *image, const area_t *part) {
+/** Returns false if libdragon has to copy it. */
+static bool put_copy (const surface_t *image, int x, int y, const area_t *part, bool see_through) {
     int size = image_copy_get_size(part);
     void *raw = add_raw(size);
-    if (raw) {
-        if (!copy_mode) {
-            rspq_block_begin();
-            rdpq_set_mode_copy(false);
-            copy_mode = rspq_block_end();
-        }
-        image_copy_put(raw, image, part);
-        add_sending(copy_mode, raw, size, part);
-        if (memory_is_short) {
-            send();
-        }
-        return;
+    if (!raw) {
+        return false;
     }
-    check_recording();
-    copy_image(image, 0, 0, part);
+    rspq_block_t **mode = &copy_modes[see_through];
+    if (!*mode) {
+        rspq_block_begin();
+        rdpq_set_mode_copy(see_through);
+        *mode = rspq_block_end();
+    }
+    image_copy_put(raw, image, x, y, part);
+    add_sending(*mode, raw, size, part);
+    if (memory_is_short) {
+        send();
+    }
+    return true;
+}
+
+/** Copy a part of an image as large as the screen. */
+static void copy_part (const surface_t *image, const area_t *part) {
+    if (!put_copy(image, 0, 0, part, false)) {
+        check_recording();
+        copy_image(image, 0, 0, part);
+    }
 }
 
 void canvas_leave_block (void) {
@@ -604,13 +629,6 @@ static void remember (content_t *content, int new_count) {
     content->count = new_count;
     memcpy(content->drawn, drawn, new_count * sizeof(drawn_t));
 }
-
-typedef struct {
-    surface_t image;
-    float x, y;
-    bool scaled;
-    rdpq_blitparms_t parms;
-} image_t;
 
 static void draw_fill (const void *arg, const area_t *part);
 static void draw_image (const void *arg, const area_t *part);
