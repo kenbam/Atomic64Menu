@@ -658,6 +658,9 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     selected = MAX(0, MIN(selected, count - 1));
     const float height = look->row_height;
     float grow = look->selected_height ? look->selected_height - height : 0;
+    if (frames_without_list > 1 || look_tab_for == 0.0f) {
+        scroll.started = bar.started = false;   // Another list starts at its place
+    }
     float from = scroll_to(count, selected, height, list->h, (grow / 2) + look->row_spread);
     if (look->bar_stiffness > 0.0f) {
         look_step(&bar, selected * height, look->bar_stiffness, look->bar_damping);
