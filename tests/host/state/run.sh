@@ -59,6 +59,7 @@ ASAN_OPTIONS=detect_stack_use_after_return=1 run test_attract_text src/menu/time
 run test_text_viewer -I tests/host/mock
 run test_music_player
 run test_remote_buttons -DFEATURE_PERF_TRACE
+run test_screensaver -lm
 run test_wav64_file src/menu/wav64_file.c
 run test_song_file src/menu/song_file.c src/menu/wav64_file.c -Wl,--wrap=read,--wrap=open,--wrap=close
 run test_manual_cache -I tests/host/mock src/menu/manual_file.c

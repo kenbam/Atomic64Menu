@@ -71,4 +71,4 @@ If a USB cable is connected, the last game also starts again after the console w
 - **Random** changes every four minutes.
 
 Without an Expansion Pak, the DVD logo runs in place of the ones that need it. A picture for the DVD logo goes in `/menu/screensavers`.
-The screensaver starts on every screen, except while the menu copies, reads, or asks before it deletes. Manuals and texts wait at least five minutes.
+The screensaver starts on every screen, except while the menu copies, reads, or asks before it deletes. Manuals, texts and a box or cartridge that you hold close wait at least five minutes.

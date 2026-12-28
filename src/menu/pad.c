@@ -7,6 +7,7 @@
  * one of them.
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "pad.h"
@@ -14,6 +15,7 @@
 #define CHANGES_MAX     (16)
 #define STICK_CHANGES_MAX   (3)
 #define POLL_MS         (10)        // libdragon reads the controllers once per picture of the TV
+#define STICK_NOISE     (4)         // A worn stick never rests completely
 #define TOO_OLD_MS      (1000)      // Whoever pressed then has pressed again, or meant another screen
 
 typedef struct {
@@ -180,6 +182,22 @@ joypad_8way_t pad_get_direction (joypad_port_t port, joypad_2d_t axes) {
         return JOYPAD_8WAY_NONE;
     }
     return axes == JOYPAD_2D_C ? now.ports[port].c_direction : now.ports[port].direction;
+}
+
+bool pad_stick_moved (void) {
+    static struct {
+        int x, y;
+    } last[JOYPAD_PORT_COUNT];
+    bool moved = false;
+    JOYPAD_PORT_FOREACH (port) {
+        joypad_inputs_t inputs = joypad_get_inputs(port);
+        if (abs(inputs.stick_x - last[port].x) > STICK_NOISE || abs(inputs.stick_y - last[port].y) > STICK_NOISE) {
+            last[port].x = inputs.stick_x;
+            last[port].y = inputs.stick_y;
+            moved = true;
+        }
+    }
+    return moved;
 }
 
 bool pad_is_direction_ignored (joypad_port_t port) {
