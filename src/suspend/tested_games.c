@@ -19,8 +19,9 @@ static const tested_game_t tested_games[] = {
     { "", 0 },
 };
 
-// See .claude/skills/in-game-panel for what a game has to pass, in the emulator and then on a console. None has passed all of it yet.
+// See .claude/skills/in-game-panel for what a game has to pass, in the emulator and then on a console.
 static const tested_game_t suspendable_games[] = {
+    { "NSME", 0 },    // Super Mario 64 (USA)
     { "", 0 },
 };
 

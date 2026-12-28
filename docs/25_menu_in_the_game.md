@@ -21,7 +21,7 @@ that you can switch it off. If the game just goes on, try again in a moment. It 
 The next time, the page of the game has `Continue`. Once you went on from there, the game starts from the beginning again, and the
 place is in the options as `Continue from`.
 
-- Only games that went on after a power off on a console have it. None has passed all tests yet.
+- Only games that went on after a power off on a console have it. So far that is Super Mario 64 (USA).
 - Your place is not a save. Save in the game too.
 - The game runs on for a second first. If it writes to a Controller Pak, the menu waits for the end, or says that it isn't
   possible right now.

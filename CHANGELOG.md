@@ -10,6 +10,9 @@
 	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
 	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
 
+- **Suspend a game**
+	- Super Mario 64 (USA) can be suspended, so that you can switch the console off and go on later in the same place. Turn on `Menu in the game` on its page, and hold `R`, `Z` and `Start` while you play. More games follow when they have been tested.
+
 - **Better**
 	- Without an Expansion Pak, the list of your games takes about 1,000 games instead of 800.
 	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
