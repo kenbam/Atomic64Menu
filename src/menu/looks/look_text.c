@@ -177,7 +177,6 @@ static rdpq_paragraph_t *lay_out_block (const type_t *type, int color, int width
     return block;
 }
 
-/** Not in get(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
 /** The same text in another color, a lot faster than to lay it out again. */
 static bool copy (entry_t_ *entry, const entry_t_ *from, int color) {
     size_t size = sizeof(*from->text) + ((from->text->nchars + 1) * sizeof(from->text->chars[0]));      // The last one is the end.
@@ -196,6 +195,7 @@ static bool copy (entry_t_ *entry, const entry_t_ *from, int color) {
     return true;
 }
 
+/** Not in get(): the compiler fills an array like this one, which takes longer than finding a text that is there already. */
 static __attribute__((noinline)) void make (entry_t_ *entry, const type_t *type, int color, int width, int height, const char *text, bool only_whole) {
     char changed[TEXT_MAX];
     text = change_case(type, text, changed, sizeof(changed));
@@ -236,13 +236,17 @@ static entry_t_ *get (const type_t *type, int color, int width, int height, cons
         if (oldest->used == frame) {
             return NULL;        // All of them are in this frame.
         }
+        if (oldest != other) {
+            rdpq_paragraph_free(oldest->text);
+            oldest->text = NULL;
+        }
     }
     entry_t_ made = { .key = key, .used = frame, .color = color };
     if (!other || !copy(&made, other, color)) {
         make(&made, type, color, width, height, text, only_whole);
     }
     if (oldest->text) {
-        rdpq_paragraph_free(oldest->text);      // It can be the other one
+        rdpq_paragraph_free(oldest->text);      // It was the other one
     }
     *oldest = made;
     return oldest;
