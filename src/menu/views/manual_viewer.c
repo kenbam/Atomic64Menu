@@ -564,7 +564,9 @@ static void draw_number (const char *side) {
     int width = (strlen(text) * 9) + 16;
     int x = VISIBLE_AREA_X1 - width, y = VISIBLE_AREA_Y1 - 24;
     canvas_fill(x, y, VISIBLE_AREA_X1, VISIBLE_AREA_Y1, RGBA32(0x00, 0x00, 0x00, 0xFF));
-    canvas_line(STL_DEFAULT, ALIGN_RIGHT, x - 8, y + 17, width, text, NULL);    // Without some room to spare it ends in "…"
+    // Unlike canvas_line() this doesn't take 27 KB to remember lines. Without some room to spare the text ends in "…".
+    rdpq_textparms_t parms = { .style_id = STL_DEFAULT, .width = width, .height = 24, .align = ALIGN_RIGHT, .wrap = WRAP_ELLIPSES };
+    canvas_text(&parms, x - 8, y + 17, text, strlen(text));
 }
 
 static void draw_hints (void) {

@@ -23,11 +23,13 @@ typedef struct {
 typedef struct { int width, height; } screen_t;
 typedef struct { int x0, y0, x1, y1; } area_t;
 typedef struct { int palette; } rdpq_tileparms_t;
+typedef struct { int style_id, width, height, align, wrap; } rdpq_textparms_t;
 #define surface_t                       screen_t
 #define surface_make(pixels, format, w, h, stride) ((screen_t) { w, h })
 #define PhysicalAddr(pixels)            (pixels)
 #define RGBA32(r, g, b, a)              (0)
 enum { TILE0, TILE4 = 4 };
+enum { STL_DEFAULT, ALIGN_RIGHT, WRAP_ELLIPSES };
 #define rdpq_set_texture_image_raw(...) ((void)0)
 #define rdpq_load_tile(...)             ((void)0)
 #define rdpq_mode_tlut(...)             ((void)0)
@@ -44,7 +46,7 @@ enum { TILE0, TILE4 = 4 };
 #define canvas_begin(display)           ((void)0)
 #define canvas_show()                   ((void)0)
 #define canvas_fill(...)                ((void)0)
-#define canvas_line(style, align, x, y, width, text, more) ((void)(text), (void)(x), (void)(y))
+#define canvas_text(parms, x, y, text, length) ((void)(parms), (void)(text), (void)(x), (void)(y))
 #define ui_components_box_draw(...)     ((void)0)
 #define ui_components_loader_draw(...)  ((void)0)
 #define ui_components_messagebox_draw(...) ((void)0)
