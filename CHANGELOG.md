@@ -4,6 +4,7 @@
 
 - **Games for other systems**
 	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
+	- Genesis games (`.md`, `.gen`, `.smd`) start in Atomic64 Genesis, a work in progress, with the file `atomic64genesis.z64` in `/menu/emulators`. Games of more than 2 MB don't start. They don't save.
 
 - **Two emulators for the Game Boy**
 	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.

@@ -71,6 +71,7 @@ with the code, with file and line, and the input or timing that triggers them.
 - **Two Game Boy emulators.** Neither can read a save of the other. `cart_load_choose_emulator` comes before any path of a save, and the title in the
   emulator decides the name, never the file or the setting. The new one's is the whole name of the game and `.atomic`, and nothing else may make a file
   that ends like that. Try changes with `tests/host/state/test_game_boy_saves.c`.
+- **Genesis games.** Atomic64 Genesis has no save: no save type, no path, nothing in the saves folder. It always reads 2 MB (2,097,664 bytes for an `.smd`) from 0x200000, so `cart_load.c` fills what follows a smaller game with `FF`. `.md` and `.bin` also name other files: a folder list decides from the extension, and only the page (`genesis_header_check`) reads the file. Try changes with `tests/host/state/test_genesis_header.c`.
 - **Players.** No path of a save, an older save, a virtual pak, the history, the favorites or the playtime is built without the player:
   saves come from `save_path_create`, everything in `menu` from `players_get_path`. A new file with something personal belongs there and
   in `open_files` in `player_start.c`. The first player's paths never change. Whatever boots a game, or writes to a pak for it, asks

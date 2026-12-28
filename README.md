@@ -69,7 +69,7 @@ Hold it closer with `R`, until you can read the small print on the back of the b
 
 <p align="center"><img src="docs/images/disk-start.webp" width="640" alt="A Mario Artist disk goes into a 64DD under an N64."></p>
 
-**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The download has all but the one for Game Boy, which you add yourself. [Which ones](docs/18_emulators.md)
+**Other systems**: NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F games start in emulators that run on the N64. The download has all but the one for Game Boy, which you add yourself. Genesis games start in [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), a work in progress that is not in the download yet. [Which ones](docs/18_emulators.md)
 
 ## Change it
 
@@ -226,7 +226,7 @@ Leave it alone and a **screensaver** starts. There are five. Attract Mode shows 
 - Games load while their page is open
 - [Cheats](docs/13_datel_cheats.md), and [mods and translations](docs/14_rom_patches.md) from IPS patches. A tool for your PC turns other patches into these.
 - [64DD disks](docs/17_64dd.md), with the cartridge game or the other disks they need
-- [NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear and Channel F](docs/18_emulators.md) games in emulators
+- [NES, SNES, Game Boy, Game Boy Color, Master System, Game Gear, Channel F and Genesis](docs/18_emulators.md) games in emulators
 - [Save type, CIC and TV type](docs/12_rom_configuration.md) are set for you, and you can change them for each game
 - [The reset button](docs/32_menu_settings.md#games-and-files) can start the last game again
 

@@ -10,6 +10,7 @@ Open a game for one of these systems like an N64 game. The menu starts it in an 
 | **Channel F** `.chf` | [Press F Ultra](https://github.com/celerizer/Press-F-Ultra) by Keith Bourdon (celerizer) | in the download, and the two Channel F system files, see below |
 | **Game Boy** `.gb`, **Game Boy Color** `.gbc` | [gb64](https://lambertjamesd.github.io/gb64/romwrapper/romwrapper.html) by lambertjamesd | download it there with **Download Emulator**. Put it on the card twice, as `gb.v64` and `gbc.v64` |
 | the same | Atomic64 Game Boy, a new emulator of this project | not in the download yet. Its file is `atomic-gb.z64`, for both |
+| **Genesis** `.md`, `.gen`, `.smd` | [Atomic64 Genesis](https://github.com/kenbam/Atomic64Genesis), a new emulator of this project and a work in progress | not in the download yet. Its file is `atomic64genesis.z64` |
 | **Master System** `.sms`, **Game Gear** `.gg`, **SG-1000** `.sg` | [smsPlus64](https://github.com/kenbam/smsPlus64), this project's version of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers | in the download |
 
 The page of a game shows the buttons that are different from the console it was made for, and how to leave it. `RESET` on the console brings you back to the menu from every emulator. After you save in a game, wait 10 seconds before you press it.
@@ -47,6 +48,15 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 - A menu of version 1.2 or older forgets the choice when it saves its settings. If the saves of Atomic64 Game Boy seem to be gone after you used one, choose the emulator again.
 - Don't rename `atomic-gb.z64` to `gb.v64` or `gbc.v64`. An older menu would then let it use the saves of gb64.
 
+### Genesis
+- A work in progress. One game was played at length. Others may run slowly, look wrong or stop.
+- The stick or the D-pad moves. `A` is C, `B` is B, `Z`, `L` and `R` are A, and `Start` is Start. Three-button pads only.
+- Games of up to 2 MB. The page of a larger game says so, and it doesn't start.
+- Nothing is saved, and the menu makes no save file for these games.
+- It is made for the SummerCart64. Other flashcarts are untested.
+- A `.md` or `.bin` file is a game if its header says "SEGA" or it is an `.smd` file. `.md` files that are not games, such as `README.md`, open as text.
+- A `.bin` file shows in the list like any other file. Open it, and it starts if it is a Genesis game.
+
 ### Master System, Game Gear and SG-1000
 - Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Replace it with the one from the download.
 - `Z` is Pause.
@@ -63,4 +73,4 @@ These games are in the history and the favorites, have a playtime and start from
 ## Covers
 Put a PNG with the name of the game file next to the game, or in the folder of `menu/metadata` with its ending. For `Mega Man 2 (USA).nes` that is `Mega Man 2 (USA).png`, or `menu/metadata/nes/Mega Man 2 (USA).png`. It can have up to 158x158 pixels.
 
-The folders are `nes`, `sfc`, `smc`, `gb`, `gbc`, `sms`, `gg`, `sg` and `chf`.
+The folders are `nes`, `sfc`, `smc`, `gb`, `gbc`, `sms`, `gg`, `sg`, `chf`, `md`, `gen` and `smd`.
