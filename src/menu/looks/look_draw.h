@@ -34,6 +34,9 @@ surface_t *look_cover (int game);
 /** @brief Free all covers. The RSP has to be done with them. */
 void look_covers_free (void);
 
+/** @brief Free the oldest cover that is not on the screen. The memory is back a frame later. Returns false if there is none. */
+bool look_cover_free_oldest (void);
+
 /** @brief Free the covers that weren't drawn lately. */
 void look_covers_trim (void);
 

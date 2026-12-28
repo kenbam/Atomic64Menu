@@ -8,6 +8,7 @@
 
 #include "look_draw.h"
 #include "look_labels.h"
+#include "../ui_components.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
 
@@ -42,13 +43,16 @@ static void free_deferred (surface_t *picture) {
     *picture = (surface_t) { 0 };
 }
 
-/** One that was not on the screen in the last frames. The next one can have its memory a frame later. */
+/** Covers of the other tabs go first, then a label that was not on the screen in the last frames. The memory is free a frame later. */
 static void free_oldest (void) {
     static uint32_t last;
     if (frame - last < FREE_FRAMES) {
         return;
     }
     last = frame;
+    if (look_cover_free_oldest() || ui_components_boxart_forget_oldest()) {
+        return;
+    }
     int oldest = -1;
     for (int i = 0; i < LABELS; i++) {
         if (labels[i].picture.buffer && frame - labels[i].used > 2 && (oldest < 0 || labels[i].used < labels[oldest].used)) {
