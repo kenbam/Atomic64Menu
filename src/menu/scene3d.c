@@ -26,6 +26,7 @@ typedef struct {
     float x, y;
     float shade[4];
     float s, t, inv_w;
+    float reflected;    // How much of the reflection is left, the rest is the floor. 1 outside of a reflection
     uint8_t outside;    // On which sides of the screen. Below it is also where the reflection has ended.
 } vertex_t;
 
@@ -47,6 +48,8 @@ static float center_x = 320.0f, center_y = 240.0f;
 static float screen_width = 640.0f, screen_height = 480.0f;
 static bool mirrored = false;
 static float mirror_y;
+static color_t floor_far, floor_near;
+static float floor_top;             // On the screen
 
 
 static float dot (vec3_t a, vec3_t b) {
@@ -81,9 +84,9 @@ static vec3_t to_camera (vec3_t p) {
 }
 
 static void place_vertex (vertex_t *v, vec3_t world) {
-    bool is_below = false;
+    v->reflected = 1.0f;
     if (mirrored) {
-        is_below = world.y - mirror_y > MIRROR_DEPTH;
+        v->reflected = fminf(1.0f, fmaxf(0.0f, 1.0f - ((world.y - mirror_y) / MIRROR_DEPTH)));     // A corner can be below the floor
         world.y = (2.0f * mirror_y) - world.y;
     }
     vec3_t p = to_camera(world);
@@ -91,7 +94,7 @@ static void place_vertex (vertex_t *v, vec3_t world) {
     v->x = center_x + (p.x * FOCAL_LENGTH * v->inv_w);
     v->y = center_y - (p.y * FOCAL_LENGTH * v->inv_w);
     v->outside = (v->x < 0.0f ? OUT_LEFT : v->x > screen_width ? OUT_RIGHT : 0) |
-        (is_below || v->y > screen_height ? OUT_BELOW : v->y < 0.0f ? OUT_ABOVE : 0);
+        (v->reflected == 0.0f || v->y > screen_height ? OUT_BELOW : v->y < 0.0f ? OUT_ABOVE : 0);
 }
 
 /** Twice the pixels of a triangle, negative when it is seen from behind. */
@@ -178,9 +181,16 @@ bool scene3d_is_mirrored (void) {
     return mirrored;
 }
 
-void scene3d_mirror (bool enabled, float floor_y) {
-    mirrored = enabled;
+void scene3d_mirror_begin (float floor_y, int horizon, color_t far, color_t near) {
+    mirrored = true;
     mirror_y = floor_y;
+    floor_top = horizon;
+    floor_far = far;
+    floor_near = near;
+}
+
+void scene3d_mirror_end (void) {
+    mirrored = false;
 }
 
 /** One of the two nearest shades of the screen. The value has 16 more bits. `up` is in parts of 1024 of one of the 32 steps. */
@@ -272,11 +282,23 @@ void scene3d_begin_images (void) {
     rdpq_mode_dithering(DITHER_BAYER_NONE);
 }
 
+/** Without it, the reflection fades to black and ends in edges on a floor that isn't black. */
+static void add_floor (vertex_t *v) {
+    float near = fminf(1.0f, fmaxf(0.0f, (v->y - floor_top) / (screen_height - floor_top)));
+    float amount = (1.0f - v->reflected) / 255.0f;
+    v->shade[0] = fminf(1.0f, v->shade[0] + ((floor_far.r + ((floor_near.r - floor_far.r) * near)) * amount));
+    v->shade[1] = fminf(1.0f, v->shade[1] + ((floor_far.g + ((floor_near.g - floor_far.g) * near)) * amount));
+    v->shade[2] = fminf(1.0f, v->shade[2] + ((floor_far.b + ((floor_near.b - floor_far.b) * near)) * amount));
+}
+
 static void set_shade (vertex_t *v, color_t color, float diffuse, float shine) {
     v->shade[0] = fminf(1.0f, ((color.r / 255.0f) * diffuse) + shine);
     v->shade[1] = fminf(1.0f, ((color.g / 255.0f) * diffuse) + shine);
     v->shade[2] = fminf(1.0f, ((color.b / 255.0f) * diffuse) + shine);
     v->shade[3] = color.a / 255.0f;
+    if (mirrored) {
+        add_floor(v);
+    }
 }
 
 void __rdpq_autosync_use (uint32_t resources);  // From libdragon, not in its headers
@@ -496,6 +518,11 @@ void scene3d_rectangle (const pose_t *pose, float x0, float y0, float x1, float 
     }
 }
 
+static void set_image_light (float light_here) {
+    uint8_t level = fminf(255.0f, light_here * 255.0f);
+    rdpq_set_prim_color(RGBA32(level, level, level, 255));
+}
+
 void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, const surface_t *image, int s0, int t0, int s1, int t1) {
     if (s0 >= s1 || t0 >= t1) {
         return;
@@ -515,6 +542,7 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
     int columns = (s1 - s0 + TILE_WIDTH - 1) / TILE_WIDTH;
     int rows = (t1 - t0 + TILE_HEIGHT - 1) / TILE_HEIGHT;
     vertex_t line[2][columns + 1];
+    float lights[columns + 1];
     bool plain = strips_can_draw(image);
     if (plain) {
         strips_begin(image, TILE_WIDTH + 1);
@@ -523,7 +551,6 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
         vertex_t *now = line[row & 1], *above = line[(row & 1) ^ 1];
         int t = row == rows ? t1 : t0 + (row * TILE_HEIGHT);
         float v = (float)(t - t0) / (t1 - t0);
-        float light_here = 1.0f;
         for (int column = 0; column <= columns; column++) {
             int s = column == columns ? s1 : s0 + (column * TILE_WIDTH);
             float u = (float)(s - s0) / (s1 - s0);
@@ -536,20 +563,27 @@ void scene3d_image (const pose_t *pose, const vec3_t corners[3], vec3_t normal, 
             now[column].s = s;
             now[column].t = t;
             float shine;
-            get_light(world, normal, &light_here, &shine);
+            get_light(world, normal, &lights[column], &shine);
             for (int i = 0; i < 3; i++) {
                 now[column].shade[i] = fminf(SHINE_MAX, shine);
             }
             now[column].shade[3] = 1.0f;
+            if (mirrored) {
+                add_floor(&now[column]);
+            }
         }
         if (row == 0) {
             continue;
         }
-        uint8_t level = fminf(255.0f, light_here * 255.0f);
-        rdpq_set_prim_color(RGBA32(level, level, level, 255));
+        if (!mirrored) {
+            set_image_light(lights[columns]);
+        }
         for (int column = 0; column < columns; column++) {
             if (above[column].outside & above[column + 1].outside & now[column].outside & now[column + 1].outside) {
                 continue;
+            }
+            if (mirrored) {
+                set_image_light((lights[column] + lights[column + 1]) / 2.0f);  // It fades fast
             }
             int left = now[column].s, top = above[0].t;
             int right = MIN((int)now[column + 1].s + 1, image->width), bottom = MIN(t + 1, image->height);

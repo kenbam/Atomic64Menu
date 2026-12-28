@@ -15,6 +15,7 @@
     *libm.a:*floor.o(.text)      /* floor */
     *libm.a:*floorf.o(.text)
     *(.text.get_light .text.get_light.*)
+    *(.text.add_floor .text.add_floor.*)
     *(.text.to_world .text.to_world.*)
     *(.text.get_corners .text.get_corners.*)
     *(.text.scene3d_polygon .text.scene3d_polygon.*)
