@@ -20,8 +20,8 @@
 #define LOAD_SLICE_MS   (8)     // Per frame
 
 #define RESET_HINT      "RESET brings you back here."
-#define SAVED_HINT      "After a save, wait 10 seconds. Then " RESET_HINT
-#define GAME_BOY_HINT   "C-down keeps your save. Wait 10 seconds, then " RESET_HINT
+#define SAVED_HINT      "After a save, wait 10 seconds.\nThen " RESET_HINT
+#define GAME_BOY_HINT   "Press Save, then wait 10 seconds.\n" RESET_HINT
 
 typedef struct {
     const char *extension;
@@ -32,12 +32,15 @@ typedef struct {
     const char *save_hint;
 } system_t;
 
+/** The defaults of gb64. They can be changed in its menu. */
+#define GAME_BOY_KEYS   "Z: Select\nC▼: Save  C▲: Load\nC◀: Emulator menu"
+
 static const system_t systems[] = {
     { "nes", CART_LOAD_EMU_TYPE_NES, "NES", LOOK_CARTRIDGE_NES, "Z: Select\nL + R: Emulator menu", RESET_HINT },
     { "sfc", CART_LOAD_EMU_TYPE_SNES, "Super Nintendo", LOOK_CARTRIDGE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
     { "smc", CART_LOAD_EMU_TYPE_SNES, "Super Nintendo", LOOK_CARTRIDGE_SNES, "C◀: Y  C▲: X\nC▼: B  C▶: A\nA: Start  B: Select\nStart: Emulator settings", SAVED_HINT },
-    { "gb", CART_LOAD_EMU_TYPE_GAMEBOY, "Game Boy", LOOK_CARTRIDGE_GAME_BOY, NULL, GAME_BOY_HINT },
-    { "gbc", CART_LOAD_EMU_TYPE_GAMEBOY_COLOR, "Game Boy Color", LOOK_CARTRIDGE_GAME_BOY_COLOR, NULL, GAME_BOY_HINT },
+    { "gb", CART_LOAD_EMU_TYPE_GAMEBOY, "Game Boy", LOOK_CARTRIDGE_GAME_BOY, GAME_BOY_KEYS, GAME_BOY_HINT },
+    { "gbc", CART_LOAD_EMU_TYPE_GAMEBOY_COLOR, "Game Boy Color", LOOK_CARTRIDGE_GAME_BOY_COLOR, GAME_BOY_KEYS, GAME_BOY_HINT },
     { "sms", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "Master System", LOOK_CARTRIDGE_MASTER_SYSTEM, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
     { "gg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "Game Gear", LOOK_CARTRIDGE_GAME_GEAR, "A: Button 1  B: Button 2\nZ + C▶: Emulator settings", SAVED_HINT },
     { "sg", CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, "SG-1000", LOOK_CARTRIDGE_MASTER_SYSTEM, "A: Button 1  B: Button 2\nZ: Pause\nZ + C▶: Emulator settings", SAVED_HINT },
@@ -103,7 +106,7 @@ static bool run_step (menu_t *menu) {
             if (console->emulator == CART_LOAD_EMU_TYPE_NES && game.has_nes_battery) {
                 save_hint = cart_load_neon64_has_autosave(menu)
                     ? SAVED_HINT
-                    : "To save, hold L and R and choose Save. After 5 seconds, " RESET_HINT;
+                    : "To save, hold L and R and choose Save.\nAfter 5 seconds, " RESET_HINT;
             }
             break;
         case STEP_BOXART:

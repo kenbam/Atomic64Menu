@@ -39,7 +39,7 @@ Why gb64 is missing in the download: every build of it contains parts of Nintend
 - The console had no saves.
 
 ### Game Boy and Game Boy Color
-- `C`-down keeps a save, and `C`-up loads it. Another button can be chosen for both in the menu of the emulator, on `C`-left. Games don't save by themselves.
+- Games don't save by themselves. The page of the game shows the button for it.
 
 ### Master System, Game Gear and SG-1000
 - Games with a battery save by themselves. Wait ten seconds after you saved before you switch the console off. If you still have smsPlus64 from Frank Hoedemakers on the card, games can't save. Replace it with the one from the download.

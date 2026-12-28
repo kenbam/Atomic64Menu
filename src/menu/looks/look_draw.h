@@ -104,7 +104,7 @@ void look_light (const surface_t *image, area_t area, color_t color);
 
 /** @brief A part of a cartridge, in hundredths of its size. `repeat` parts are `step` apart, from the top down. */
 typedef struct {
-    enum { PLATE_BODY, PLATE_RIB, PLATE_LABEL } kind;
+    enum { PLATE_BODY, PLATE_RIB, PLATE_ARROW, PLATE_LABEL } kind;
     uint8_t x0, y0, x1, y1, repeat, step;
 } look_plate_t;
 

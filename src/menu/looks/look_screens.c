@@ -944,7 +944,7 @@ static void draw_about_emulated (const box_t *box, const look_game_t *game) {
         look_text_block(&look->body, look->fact.color, box->x, y + look->body_gap, box->w, bottom - y, game->problem);
         return;
     }
-    const char *never = look->never_played_by_you && players_shown_name() ? look->never_played_by_you : look->never_played;
+    const char *never = look->never_started ? look->never_started : look->never_played;
     y += look_text_block(&look->fact, look->fact.color, box->x, y, box->w, 48, game->played[0] ? game->played : never);
     int keys = game->keys ? look_draw_key_table(game->keys, 0, 0, box->w, 0, true) : 0;
     box_t note = look->game_note;

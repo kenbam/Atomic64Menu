@@ -98,6 +98,7 @@ typedef struct {
     bool is_background_fast;            /**< It often changes everywhere, and drawing it takes little time. So no picture of it is kept while it changes. */
     bool is_ground_seen;                /**< What is behind the rows is only close to row_ground, so it is left out of the pictures. */
     const char *never_played;                   /**< In place of the play sessions */
+    const char *never_started;                  /**< Shorter, for an emulated game. NULL: never_played */
     const char *never_played_by_you;            /**< The same if somebody else could have. NULL: never_played */
     const char *menu_folder;                    /**< About the folder of the menu itself */
     bool hides_empty_about;                     /**< No panel for a folder without games */

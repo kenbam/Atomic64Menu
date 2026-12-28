@@ -376,6 +376,10 @@ static color_t get_row_ground (const look_row_t *r) {
 
 static void key (area_t a, color_t color, bool round) {
     static const uint8_t edge[] = { 6, 4, 3, 2, 1, 1 };
+    color_t below = get_ground(a.y0);
+    if (a.y0 < FOOTER_Y && abs(color.r - below.r) + abs(color.g - below.g) + abs(color.b - below.b) < 120) {
+        color = look_mix(color, black, 0.55f);      // START on red
+    }
     if (!round) {
         bar((area_t) { a.x0 - 1, a.y0, a.x1 - 1, a.y1 }, 3, true, color);
         return;
@@ -410,7 +414,13 @@ static void draw_other_cartridge (const look_art_t *a, float x, float y, float w
         const look_plate_t *p = &shape->plates[i];
         for (int j = 0; j < MAX(1, p->repeat); j++) {
             float dx = (((p->x0 + p->x1) / 200.0f) - 0.5f) * cw, dy = (((p->y0 + p->y1) / 200.0f) + (j * p->step / 100.0f) - 0.5f) * ch;
-            sheet(x + (dx * c) + (dy * s), y + (dy * c) - (dx * s), (p->x1 - p->x0) * cw / 100, (p->y1 - p->y0) * ch / 100, angle, p->kind == PLATE_BODY ? body : dark);
+            slab_t it = { .color = p->kind == PLATE_BODY ? body : dark };
+            poster_turn(it.corners, x + (dx * c) + (dy * s), y + (dy * c) - (dx * s), (p->x1 - p->x0) * cw / 100, (p->y1 - p->y0) * ch / 100, angle);
+            if (p->kind == PLATE_ARROW) {
+                it.corners[4] = it.corners[6] = (it.corners[4] + it.corners[6]) / 2;
+                it.corners[5] = it.corners[7] = (it.corners[5] + it.corners[7]) / 2;
+            }
+            canvas_custom(poster_bounds(it.corners), draw_slab, &it, sizeof(it));
         }
     }
 }
@@ -753,7 +763,6 @@ static bool is_scrolling (const look_grid_tile_t *tile) {
 
 static void grid_tile (const look_grid_tile_t *tile, bool over) {
     static const type_t label = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_CENTER, .upper = true);
-    static const type_t kind = LOOK_TYPE(NARROW, STL_DEFAULT, .align = ALIGN_RIGHT);
     static struct { int index; float shown_for; spring_t out; } places[GRID_TILES];
     typeof(places[0]) *place = &places[tile->index % GRID_TILES];
     place->shown_for = tile->is_new ? 0.0f : place->shown_for + look_dt;
@@ -794,9 +803,7 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
         }
         look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
     } else {
-        color_t color = look_color(-1, tile->name);
-        draw_name_poster(tile->name, color, middle_x, y + (height / 2), width, height, 0.0f, width);
-        look_text(&kind, is_bright(print_color(color)) ? STL_DARK : STL_DEFAULT, x, bottom - 6, width - 6, tile->kind);
+        draw_name_poster(tile->name, look_color(-1, tile->name), middle_x, y + (height / 2), width, height, 0.0f, width);
     }
 }
 
