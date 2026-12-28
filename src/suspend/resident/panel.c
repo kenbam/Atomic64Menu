@@ -17,7 +17,7 @@
 #include "suspend/auto/auto_game.h"
 
 #define POLL_MS                 (16)
-#define SUSPEND_TRIES           (150)       // Frames, 2.5 seconds, with PAK_QUIET_FRAMES
+#define SUSPEND_TRIES           (180)       // Frames, 3 seconds, with PAK_QUIET_FRAMES
 
 typedef enum {
     ROW_CONTINUE,

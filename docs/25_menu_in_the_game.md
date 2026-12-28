@@ -23,7 +23,7 @@ place is in the options as `Continue from`.
 
 - Only games that went on after a power off on a console have it. None has passed all tests yet.
 - Your place is not a save. Save in the game too.
-- The game runs on for half a second first. If it writes to a Controller Pak, the menu waits for the end, or says that it isn't
+- The game runs on for a second first. If it writes to a Controller Pak, the menu waits for the end, or says that it isn't
   possible right now.
 - If the game saved after you suspended it, the menu asks before you go back, because the game may replace the newer save.
 - Games larger than 43 MB don't have it, the memory of the SummerCart64 is too small for both.

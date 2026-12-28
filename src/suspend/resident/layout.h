@@ -40,8 +40,8 @@
 #define MODE_SUSPEND            0x53555350      /* at the next clean moment */
 #define MODE_CONTINUE           0x434F4E54      /* the same, some seconds after the start */
 
-/** @brief Frames without a write to a Controller Pak before a game is suspended. A save there takes many writes, and other things happen in between. */
-#define PAK_QUIET_FRAMES        30
+/** @brief Frames without a write to a Controller Pak before a game is suspended. The longest pause measured in a save was 0.6 seconds, in Fighters Destiny. */
+#define PAK_QUIET_FRAMES        60
 
 /** @brief Cartridge memory for a suspended game, see state_format.h. Below the heartbeat and the caches of the menu. */
 #define STATE_CART_ADDRESS      0x12BE0000

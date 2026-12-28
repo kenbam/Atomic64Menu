@@ -30,7 +30,7 @@ GAPS_LIMIT, GAPS_ALLOWED = 1, 10
 # A game may show nothing between two scenes. The code in the game then opens the panel again after a second, so often. See auto_ram.c.
 LOOKS_MAX = 5
 # SUSPEND_TRIES, PAK_QUIET_FRAMES and FAKE_TICKS in the code
-SUSPEND_FRAMES, PAK_QUIET_FRAMES, PAK_WRITES_FRAMES = 150, 30, 50
+SUSPEND_FRAMES, PAK_QUIET_FRAMES, PAK_WRITES_FRAMES = 180, 60, 50
 
 
 # tests/console/cart_memory/main.c
