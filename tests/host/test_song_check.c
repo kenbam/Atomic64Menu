@@ -1,4 +1,5 @@
-/* The menu checks a file that somebody wants as menu music, while another song plays. That one keeps its half frame too. */
+/* The menu checks a file that somebody wants as menu music, while another song plays. That one keeps its half frame too.
+   And a song only starts when there is memory for the buffer of the mixer. */
 
 #include <assert.h>
 #include <stdbool.h>
@@ -42,7 +43,14 @@ static void wav64_close (wav64_t *wav64) {}
 static void wav64_set_loop (wav64_t *wav64, bool loop) {}
 static void wav64_play (wav64_t *wav64, int channel) {}
 static void mixer_ch_set_limits (int channel, int bits, float frequency, int size) {}
-static void mixer_ch_play (int channel, waveform_t *wave) {}
+static bool no_memory;
+static int started;
+bool memory_is_free (size_t bytes) { return !no_memory; }
+/** The real one stops the console without memory. */
+static void mixer_ch_play (int channel, waveform_t *wave) {
+    assert(!no_memory);
+    started++;
+}
 static void mixer_ch_stop (int channel) {}
 static void mixer_ch_set_vol (int channel, float left, float right) {}
 static bool mixer_ch_playing (int channel) { return false; }
@@ -101,6 +109,13 @@ int main (void) {
     assert(alone.used > READS * 200 && alone.used == checked.used);
     assert(memcmp(alone.samples, checked.samples, sizeof(alone.samples)) == 0);
     remove(NO_SONG);
+
+    assert(mp3player_init() == MP3PLAYER_OK && mp3player_load(SONG) == MP3PLAYER_OK);
+    no_memory = true;
+    assert(mp3player_play() == MP3PLAYER_ERR_OUT_OF_MEM && started == 0);
+    no_memory = false;
+    assert(mp3player_play() == MP3PLAYER_OK && started == 1);
+    mp3player_deinit();
     printf("%d samples\n", alone.used);
     return 0;
 }

@@ -16,12 +16,14 @@
 #include "song_file.h"
 #include "sound.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 #include "wav64_file.h"
 
 #define SEEK_PREDECODE_PIECES   (10)
 #define PROBE_BYTES_MAX         (256 * 1024)    // Without a frame in the first part, it is not an MP3
 #define WAV64_VOLUME            (0.8f)
+#define PLAY_RESERVE            (16 * 1024)     // The mixer takes up to 11 KB, and stops the console without it
 
 static const char *wav64_extensions[] = { "wav64", NULL };
 
@@ -464,6 +466,9 @@ mp3player_err_t mp3player_play (void) {
         sound_music_hold(false);
     }
     if (!mp3player_is_playing()) {
+        if (!memory_is_free(PLAY_RESERVE)) {
+            return MP3PLAYER_ERR_OUT_OF_MEM;
+        }
         float volume = 1.0f;
         if (p->is_wav64) {
             wav64_set_loop(&p->wav64, p->loop);
