@@ -335,3 +335,28 @@ without 80178FAC
 
 [8ECC02F07F8BDE81] Top Gear Hyper-Bike (USA)
 without 810BB5A4        # Infinite Nitro Always On: the game doesn't get past "Press Start"
+
+[1E22CF2E42AAC813] Brunswick Circuit Pro Bowling (USA)
+without 8007DB77        # Headless Bowler: the game doesn't start
+
+# The addresses are only right in the character editor. Elsewhere the picture is noise
+[33BE8CD6EC186912] WCW Mayhem (USA)
+without 80319675
+without 8031F5B5
+without 80321575
+without 803121B5
+without 8031B635
+without 803176B5
+without 803156F5
+without 802F16F5
+without 8031D5F5
+
+# Have All Missions Open keeps the game black once the team exists. 810C5BD8 does the same as 800C5BD9
+[13E959A00E93CAB0] Worms Armageddon (USA) (En,Fr,Es)
+without 800C5BD7
+without 800C5CD7
+without 800C5DD7
+without 800C5ED7
+without 800C5FD7
+without 800C60D7
+without 810C5BD8
