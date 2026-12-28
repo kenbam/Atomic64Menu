@@ -597,7 +597,9 @@ void game_model_load_images (game_model_t *model) {
 }
 
 bool game_model_drop_scans (game_model_t *model) {
-    bool dropped = false;
+    bool dropped = model->second_try || model->lent.buffer;
+    ui_components_boxart_free(model->second_try);       // It may still load into the memory that goes back
+    model->second_try = NULL;
     for (int i = 0; i < SIDE_COUNT; i++) {
         component_boxart_t *side = model->sides[i];
         if (side && side->is_scan) {

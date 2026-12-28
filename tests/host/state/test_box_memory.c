@@ -194,6 +194,8 @@ void ui_components_boxart_poll (void) {
         component_boxart_t *image = loading[i];
         loading[i] = NULL;
         if (image) {
+            uint8_t *place = image->reserved.buffer;
+            assert(!place || owners[(place - memory) / UNIT]);     // Not free
             surface_t surface = image->reserved.buffer ? image->reserved : take_surface(image->packed.width, image->packed.height);
             image->reserved = (surface_t) { 0 };
             image->loading = false;
@@ -290,6 +292,21 @@ int main (void) {
         game_model_free(model);
         assert(kept.buffer == place && free_kb() == before);
     }
+    // Nothing loads into that memory after it went back, also if no side has a large picture yet.
+    model = open_box();
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        ui_components_boxart_free(model->sides[i]);
+        model->sides[i] = NULL;
+    }
+    model->front = load_image(model, IMAGE_BOXART_FRONT);     // The start waits for this one
+    model->second_try = load_image(model, IMAGE_BOX_BACK);
+    use_place(model, SIDE_BACK, model->second_try);
+    assert(game_model_drop_scans(model) && !model->second_try && !lent.buffer);
+    game_model_free(model);
+    set_memory(0);
+    memset(&owners[UNITS - 150], 0, 150 * sizeof(int));
+    kept = take_surface(640, 480);
+
     // The start scene gets that memory.
     model = open_box();
     ui_components_boxart_poll();
