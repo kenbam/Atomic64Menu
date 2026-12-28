@@ -4,6 +4,7 @@
  * @ingroup menu
  */
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -87,6 +88,8 @@ static struct {
     int32_t count;
     int32_t capacity;
 } folder;
+
+static bool no_memory;
 
 static struct { uint32_t path; int32_t count; } counts[32];     // The last ones, in a circle
 static int next_count = 0;
@@ -202,6 +205,7 @@ static void handle_result (directory_result_t result) {
             directory_close(&folder.directory);
             free_entries();
             folder.state = FAILED;
+            no_memory = true;
         }
     } else if (result == DIRECTORY_COMPLETE) {
         config_names_finish(folder.names);
@@ -224,6 +228,7 @@ static bool is_same (const char *path, const settings_t *settings) {
 static void start (const char *path, const settings_t *settings) {
     folder_list_forget();
     folder.path = strdup(path);
+    no_memory = !folder.path;
     if (!folder.path) {
         return;
     }
@@ -232,7 +237,10 @@ static void start (const char *path, const settings_t *settings) {
     folder.show_saves = settings->show_saves_folder;
     folder.names = config_names_start(path);
     folder.state = READING;
-    handle_result(directory_first(&folder.directory, path));
+    errno = 0;
+    directory_result_t result = directory_first(&folder.directory, path);
+    no_memory = result == DIRECTORY_ERROR && errno == ENOMEM;
+    handle_result(result);
 }
 
 bool folder_list_prepare (const char *path, const settings_t *settings, uint32_t us) {
@@ -269,6 +277,10 @@ bool folder_list_read (const char *path, const settings_t *settings, entry_t **l
     }
     folder_list_forget();
     return ok;
+}
+
+bool folder_list_had_no_memory (void) {
+    return no_memory;
 }
 
 void folder_list_forget (void) {

@@ -28,6 +28,11 @@
 #include "utils/safe_file.h"
 
 #define KEEP_FREE       (512 * 1024)
+// What the menu makes with 4 MB has to load there again, and with the largest list that loads, large folders and manuals
+// have to open. So new games and a list from the card share one limit, about 850 games. A build with FEATURE_PERF_TRACE has
+// 34 KB less for all of this, see memory_test.sh.
+#define LIST_MAX_4MB    (168 * 1024)
+#define GAME_MAX_4MB    (4 * 1024)      /**< More than one game needs */
 #define KEEP_FREE_4MB   (192 * 1024)    /**< For covers, the game page and a manual, in pieces */
 #define PIECE_4MB       (48 * 1024)     /**< The largest of them. A cover is 30 KB. */
 #define LOADED_FREE_4MB (160 * 1024)    /**< Less than for new games, so a list that was made with 4 MB always fits */
@@ -118,7 +123,11 @@ static void stop_loading (void) {
 
 /** A larger list, from a console with an Expansion Pak, could leave so little that the menu can't start. */
 static bool has_room_for_file (void) {
-    return is_memory_expanded() || memory_left() >= LOADED_FREE_4MB + (loading.at_start ? TAKEN_LATER : 0);
+    if (is_memory_expanded()) {
+        return true;
+    }
+    return library_index_fits(loading.header.count, loading.header.text_size)
+        && memory_left() >= LOADED_FREE_4MB + (loading.at_start ? TAKEN_LATER : 0);
 }
 
 /** Returns false after a read error. A file that is missing or too short ends the loading. */
@@ -392,6 +401,19 @@ bool library_index_does_not_fit (void) {
 
 bool library_index_has_file (void) {
     return file_text_size > 0;
+}
+
+bool library_index_is_full (void) {
+    return all_count >= LIBRARY_GAMES_MAX || !library_index_fits(all_count, file_text_size + new_text_size + GAME_MAX_4MB);
+}
+
+int library_index_max_count (void) {
+    return is_memory_expanded() ? LIBRARY_GAMES_MAX : LIST_MAX_4MB / (sizeof(library_game_t) + sizeof(library_facts_t));
+}
+
+bool library_index_fits (uint32_t count, uint32_t text_size) {
+    // In the memory and in the next file, a list from an older tool also has all the facts.
+    return is_memory_expanded() || count * (sizeof(library_game_t) + sizeof(library_facts_t)) + text_size <= LIST_MAX_4MB;
 }
 
 bool library_index_has_room (size_t bytes) {
