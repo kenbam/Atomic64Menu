@@ -62,11 +62,20 @@ static bool has_words (const char *name, const char *part) {
 }
 
 const game_system_t *game_type_get_folder_system (const char *name) {
+    // Without an extension it is another system. The longer names come later, and the last one counts.
+    static const struct { const char *name, *file; } others[] = {
+        { "Famicom", ".nes" }, { "Super NES", ".sfc" }, { "Super Famicom", ".sfc" }, { "Gameboy", ".gb" }, { "Gameboy Color", ".gbc" }, { "Game Boy Advance", "" }, { "Gameboy Advance", "" },
+    };
     const game_system_t *found = NULL;
     for (size_t i = 0; i < SYSTEMS_COUNT; i++) {
         // "Game Boy Color" has "Game Boy" in it, and comes later.
         if (has_words(name, systems[i].name) || has_words(name, systems[i].short_name)) {
             found = &systems[i];
+        }
+    }
+    for (size_t i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+        if (has_words(name, others[i].name)) {
+            found = game_type_get_system(others[i].file);
         }
     }
     return found;
