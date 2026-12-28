@@ -28,6 +28,7 @@
 #define LAST_FRAME_PIXELS_MIN   (16 * 1024)     // Less is drawn again just as fast
 #define BATCH_CHARS_MAX     (1024)
 #define BATCH_KEYS_MAX      (256)
+#define PART_CHARS_MAX      (128)
 #define COVERS_MAX          (24)        // Looked at for what they hide of the background
 #define COVER_PIXELS_MIN    (1000)
 #define SEGMENTS_MAX        (8)
@@ -397,7 +398,6 @@ static bool put_paragraphs (const int *order) {
 
 /** Characters with the same texture go together. Loading one takes as long as drawing a few characters. */
 static void draw_paragraphs (void) {
-    static rdpq_paragraph_t *sorted = NULL;
     if (batch.count == 0) {
         return;
     }
@@ -415,23 +415,23 @@ static void draw_paragraphs (void) {
         return;
     }
     check_recording();
-    if (!sorted) {
-        sorted = calloc(1, sizeof(rdpq_paragraph_t) + ((BATCH_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t)));
-        assertf(sorted, "Out of memory");
-    }
-    int positions[BATCH_KEYS_MAX];
-    for (int i = 0, position = 0; i < batch.key_count; i++) {
-        positions[order[i]] = position;
-        position += batch.keys[order[i]].count;
-    }
-    for (int i = 0, key = 0; i < batch.count; i++) {
-        key = find_key(batch.chars[i].sort_key, key);
-        sorted->chars[positions[key]++] = batch.chars[i];
-    }
-    sorted->chars[batch.count] = (rdpq_paragraph_char_t) { 0 };
-    sorted->nchars = batch.count;
     rdpq_set_scissor(batch.visible.x0, batch.visible.y0, batch.visible.x1, batch.visible.y1);
-    render(sorted, 0, 0);
+    // In parts on the stack, because there may be no memory for all of it
+    uint8_t memory[sizeof(rdpq_paragraph_t) + ((PART_CHARS_MAX + 1) * sizeof(rdpq_paragraph_char_t))] __attribute__((aligned(8))) = { 0 };
+    rdpq_paragraph_t *part = (rdpq_paragraph_t *)memory;
+    for (int i = 0, left = batch.count; i < batch.key_count; i++) {
+        for (int j = 0; j < batch.count; j++) {
+            if (batch.chars[j].sort_key >> 8 != batch.keys[order[i]].key) {
+                continue;
+            }
+            part->chars[part->nchars++] = batch.chars[j];
+            if (--left == 0 || part->nchars == PART_CHARS_MAX) {
+                part->chars[part->nchars] = (rdpq_paragraph_char_t) { 0 };
+                render(part, 0, 0);
+                part->nchars = 0;
+            }
+        }
+    }
     batch.count = 0;
     batch.key_count = 0;
 }
