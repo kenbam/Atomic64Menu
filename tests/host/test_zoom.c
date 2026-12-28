@@ -129,6 +129,8 @@ const char *game_model_get_scans (const game_model_t *model, bool *has_front) { 
 bool game_model_has_made_room (const game_model_t *model) { return false; }
 const char *game_model_get_label (const game_model_t *model) { return model->has_scan ? "scan" : NULL; }
 bool box_scans_open (const char *prefix, box_scans_kind_t kind, const char *directory) { return true; }
+box_scans_state_t box_scans_poll (void) { return BOX_SCANS_OPEN; }
+void box_scans_cancel (void) {}
 
 bool game_model_get_side (game_model_t *model, game_model_kind_t kind, game_model_place_t place, game_model_side_t *found) {
     static const vec3_t rights[] = { { 1, 0, 0 }, { 0, 0, -1 }, { -1, 0, 0 }, { 0, 0, 1 }, { 1, 0, 0 } };
@@ -283,6 +285,9 @@ static void play (game_model_t *it, game_model_kind_t of) {
         float stick = rand() % 3 ? 0.0f : 1.0f;
         close_view_update(rand() % 5 ? 1 / 60.0f : random_from(0, 0.1f), stick * random_from(-1, 1), stick * random_from(-1, 1));
         draw_frame(it, of, &whole);
+        if (rand() % 4) {
+            close_view_poll();
+        }
     }
     close_view_close();
 }
@@ -300,6 +305,7 @@ static void check_late_page (game_model_t *it, game_model_kind_t of) {
             close_view_update(1 / 60.0f, 0, 0);
             close_view_begin();
             assert(!is_large || !close_view_is_same());
+            close_view_poll();
         }
     }
     assert(is_large && !is_complete);

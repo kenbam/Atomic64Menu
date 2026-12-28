@@ -91,6 +91,7 @@ static void background_read_make_way (void) {
 
 #define FILE_SEEK_H__
 static void file_seek_forget_all (void) {}
+static void file_seek_card_read (LBA_t sector) {}
 static void file_seek_card_written (LBA_t sector, UINT count) {}
 static void background_load_forget_all (void) {
 }

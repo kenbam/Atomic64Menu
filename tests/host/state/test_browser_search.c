@@ -40,7 +40,7 @@
 #define look_dialog_selected_style()    (0)
 #define canvas_text(...)                ((void)0)
 #define sound_play_effect(effect)       ((void)0)
-#define browser_grid_leave(menu)        ((void)0)
+#define browser_grid_leave(...)         ((void)0)
 #define browser_entry_get_row(...)      ((void)0)
 #define browser_entry_is_in_library(...)    (false)
 typedef int menu_font_style_t;

@@ -89,8 +89,13 @@ static surface_t take_surface (int width, int height) {
     return (surface_t) { .width = width, .height = height, .stride = width * 2, .buffer = take(width * height * 2) };
 }
 
+static surface_t kept, lent;        // The background of the menu
+
 static void free_surface (surface_t *surface) {
-    give_back(surface->buffer);
+    uint8_t *start = lent.buffer, *buffer = surface->buffer;
+    if (!start || surface->width == lent.width || buffer < start || buffer >= start + (lent.stride * lent.height)) {
+        give_back(buffer);
+    }
     *surface = (surface_t) { 0 };
 }
 
@@ -98,6 +103,18 @@ static void free_surface (surface_t *surface) {
 #define surface_free(surface) free_surface(surface)
 #undef surface_alloc
 #define surface_alloc(format, w, h) take_surface(w, h)
+#define surface_make_linear(pixels, format, w, h) ((surface_t) { .width = (w), .height = (h), .stride = (w) * 2, .buffer = (pixels) })
+
+bool canvas_has_background (void) { return kept.buffer != NULL; }
+surface_t canvas_borrow_background (void) {
+    lent = kept;
+    kept = (surface_t) { 0 };
+    return lent;
+}
+void canvas_return_background (surface_t back) {
+    kept = back;
+    lent = (surface_t) { 0 };
+}
 
 #include "menu/game_model.c"
 
@@ -177,6 +194,8 @@ void ui_components_boxart_poll (void) {
         component_boxart_t *image = loading[i];
         loading[i] = NULL;
         if (image) {
+            uint8_t *place = image->reserved.buffer;
+            assert(!place || owners[(place - memory) / UNIT]);     // Not free
             surface_t surface = image->reserved.buffer ? image->reserved : take_surface(image->packed.width, image->packed.height);
             image->reserved = (surface_t) { 0 };
             image->loading = false;
@@ -253,6 +272,47 @@ int main (void) {
     assert(game_model_take_made_room(model) && !game_model_take_made_room(model) && !game_model_has_made_room(model));
     game_model_free(model);
     assert(free_kb() == before + 600);
+
+    // The kept background of the menu is lent, and comes back in one piece, however often. The rest of the look keeps its memory.
+    set_memory(0);
+    before = free_kb();
+    memset(&owners[UNITS - 150], 0, 150 * sizeof(int));
+    kept = take_surface(640, 480);
+    assert(kept.buffer);
+    void *place = kept.buffer;
+    room_is_made = false;
+    rooms = 0;
+    for (int i = 0; i < 5; i++) {
+        model = open_box();
+        assert(rooms == 0 && !model->made_room && !kept.buffer);
+        ui_components_boxart_poll();
+        assert(is_sharp(model, SIDE_FRONT) && is_sharp(model, SIDE_BACK));
+        const uint8_t *front = model->sides[SIDE_FRONT]->image->buffer, *back = model->sides[SIDE_BACK]->image->buffer;
+        assert(front >= (uint8_t *)place && back >= front + (320 * 220 * 2) && back + (320 * 220 * 2) <= (uint8_t *)place + (640 * 480 * 2));
+        game_model_free(model);
+        assert(kept.buffer == place && free_kb() == before);
+    }
+    // Nothing loads into that memory after it went back, also if no side has a large picture yet.
+    model = open_box();
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        ui_components_boxart_free(model->sides[i]);
+        model->sides[i] = NULL;
+    }
+    model->front = load_image(model, IMAGE_BOXART_FRONT);     // The start waits for this one
+    model->second_try = load_image(model, IMAGE_BOX_BACK);
+    use_place(model, SIDE_BACK, model->second_try);
+    assert(game_model_drop_scans(model) && !model->second_try && !lent.buffer);
+    game_model_free(model);
+    set_memory(0);
+    memset(&owners[UNITS - 150], 0, 150 * sizeof(int));
+    kept = take_surface(640, 480);
+
+    // The start scene gets that memory.
+    model = open_box();
+    ui_components_boxart_poll();
+    assert(game_model_drop_scans(model) && !kept.buffer && free_kb() > before + 400);    // Two sides are drawn now
+    game_model_free(model);
+    assert(!kept.buffer && free_kb() == before + 600);
 
     // Nothing helps, or somebody else has the memory of the look. Nothing stays taken.
     for (int others = 0; others < 2; others++) {

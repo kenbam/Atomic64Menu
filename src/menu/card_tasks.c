@@ -14,14 +14,19 @@
 #include "flashcart/flashcart.h"
 #include "flashcart/sector_cache.h"
 #include "library_check.h"
+#include "library_index.h"
 #include "menu.h"
+#include "pack_ahead.h"
 #include "screensaver.h"
 #include "sound.h"
 #include "ui_clock.h"
 #include "views/views.h"
 
 #define LIBRARY_STARTS_AFTER    (4 * UI_CLOCK_RATE)     // The first screen, its pictures and the music come first
+#define PACKS_WAIT_FOR          (2 * UI_CLOCK_RATE)     // After a button. Nobody misses them before the first box.
 #define LIBRARY_WAITS_FOR       (UI_CLOCK_RATE / 2)     // After a button, for the pictures and the page of the selected game
+
+static bool library_is_done = false;
 
 void card_tasks_watch (menu_t *menu) {
     // A game that is loaded still starts.
@@ -99,7 +104,20 @@ void card_tasks_look_for_games (menu_t *menu, bool has_time, bool has_much_time)
     bool plays_music = mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL);
     if (has_time && !(plays_music && sound_is_low()) && !menu->safe_start && now - started_at >= LIBRARY_STARTS_AFTER && now - idle_since >= LIBRARY_WAITS_FOR
         && !browser_search_is_active() && !background_read_is_busy()) {
-        library_check_poll(plays_music && !has_much_time);
+        library_is_done = library_check_poll(plays_music && !has_much_time) && !library_index_is_loading();
     }
     tell_about_games();
+}
+
+void card_tasks_go_through_packs (menu_t *menu, bool has_time) {
+    static uint32_t idle_since = 0;
+    uint32_t now = ui_clock_ticks();
+    if (idle_since == 0 || actions_any(menu) || menu->next_mode != menu->mode) {
+        idle_since = now;
+    }
+    // There is no 3D box without an Expansion Pak.
+    if (has_time && is_memory_expanded() && menu->fault == FLASHCART_OK && !menu->safe_start && now - idle_since >= PACKS_WAIT_FOR && !background_read_is_busy()
+        && (library_is_done || !menu_is_tab(menu->mode)) && !(mixer_ch_playing(SOUND_MP3_PLAYER_CHANNEL) && sound_is_low())) {
+        pack_ahead_poll(menu->storage_prefix);
+    }
 }

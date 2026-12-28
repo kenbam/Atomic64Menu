@@ -510,7 +510,7 @@ static void show(menu_t *menu, surface_t *display) {
         }
         // Another list can go on with the covers. Freeing them means waiting for the RDP.
         if (is_grid || !menu_is_tab(menu->next_mode) || !is_memory_expanded()) {
-            browser_grid_leave(is_grid ? &grid : NULL);
+            browser_grid_leave(is_grid ? &grid : NULL, menu->next_mode == MENU_MODE_LOAD_ROM);
         }
         save_selection();
         free_games();

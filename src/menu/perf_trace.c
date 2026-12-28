@@ -13,6 +13,7 @@
 #include "perf_trace.h"
 #include "sound.h"
 #include "utils/memory.h"
+#include "utils/random_seed.h"
 
 #define PERF_TRACE_INTERVAL_MS  (5000)
 
@@ -40,9 +41,9 @@ void perf_trace_poll(void) {
     for (size_t step = 4 * 1024 * 1024; step >= 256; step /= 2) {
         largest += memory_is_free(largest + step) ? step : 0;
     }
-    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d largest=%d background=%d underruns=%lu\n",
+    debugf("HEAP t=%lu total=%d used=%d arena=%d free_chunks=%d top=%d largest=%d background=%d underruns=%lu seed=%lu\n",
         (unsigned long)now, heap.total, heap.used, (int)mi.arena, (int)mi.ordblks, (int)mi.keepcost, (int)largest, canvas_has_background(),
-        (unsigned long)sound_get_underruns());
+        (unsigned long)sound_get_underruns(), (unsigned long)random_seed_get_first());
     canvas_log_frames();
 }
 

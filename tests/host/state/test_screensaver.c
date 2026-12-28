@@ -17,11 +17,12 @@
 #define MENU_SCREENSAVER_PIPES_H__
 #define MENU_STATE_H__
 #define PAD_H__
+#define RANDOM_SEED_H__
 #define VIEWS_H__
 
 typedef enum {
     MENU_MODE_NONE, MENU_MODE_STARTUP, MENU_MODE_BROWSER, MENU_MODE_TEXT_VIEWER, MENU_MODE_LOAD_ROM, MENU_MODE_BOOT,
-    MENU_MODE_FAULT, MENU_MODE_MANUAL_VIEWER
+    MENU_MODE_FAULT, MENU_MODE_MANUAL_VIEWER, MENU_MODE_SUSPENDED
 } menu_mode_t;
 typedef enum {
     SCREENSAVER_STYLE_DVD, SCREENSAVER_STYLE_PIPES, SCREENSAVER_STYLE_GRADIENT, SCREENSAVER_STYLE_ATTRACT,
@@ -42,7 +43,7 @@ static bool close_view_is_wanted (void) { return is_close; }
 
 bool is_memory_expanded (void) { return true; }
 static void sys_get_heap_stats (heap_stats_t *heap) { heap->free = 4 * 1024 * 1024; }
-static uint32_t get_ticks (void) { return 0; }
+static uint32_t random_seed (void) { return 0; }
 uint64_t get_ticks_us (void) { return 0; }
 static bool canvas_has_background (void) { return true; }
 static bool look_has_made_room (void) { return false; }

@@ -24,6 +24,10 @@ The menu needs an SDK built from the `libdragon` submodule's commit. Set `N64_IN
 
 `FEATURE_PERF_TRACE` logs the heap every 5 seconds. Build on the Linux file system, `/mnt` is slow.
 
+Discover, the screensaver and `L` choose other games in each run. The `seed` in the `HEAP` lines is where they began. A build with
+`FLAGS="-DFEATURE_PERF_TRACE -DTEST_SEED=N"` chooses the same as the run with that seed. After a change to the code, the same seed can still put things in other
+places in the memory, so try more than one.
+
 `run.sh` prints one line per segment: frame rate, frame times, audio gaps, SD reads and writes.
 The output folder has the log, the sound as `audio.wav`, and the screenshots.
 

@@ -85,16 +85,29 @@ static const char *game_model_get_label (const game_model_t *model) { return "fo
 static bool game_model_has_made_room (const game_model_t *model) { return false; }
 static const char *game_model_get_scans (const game_model_t *model, bool *has_front) { *has_front = has_front_scan; return "folder"; }
 
-static bool in_pack = true, is_loaded = true, is_open;
+static bool in_pack = true, is_loaded = true, is_open, is_looking, is_damaged;
+static int open_frames = 5, frames_left;
 static int page_width = 672;
 static manual_picture_t whole = { .width = 576, .height = 422 }, page;
 static uint8_t pixels[64 * 1024];
 static box_scans_kind_t open_kind;
 bool box_scans_open (const char *prefix, box_scans_kind_t kind, const char *directory) {
     CHECK(!is_open);
+    CHECK(!is_looking);
     open_kind = kind;
-    return is_open = in_pack;
+    frames_left = open_frames;
+    return is_looking = in_pack;
 }
+box_scans_state_t box_scans_poll (void) {
+    CHECK(is_looking && !is_open);
+    if (frames_left-- > 0) {
+        return BOX_SCANS_GOES_ON;
+    }
+    is_looking = false;
+    is_open = !is_damaged;
+    return is_open ? BOX_SCANS_OPEN : BOX_SCANS_FAILED;
+}
+void box_scans_cancel (void) { CHECK(is_looking); is_looking = false; }
 int manual_file_count (void) { return open_kind == BOX_SCANS_BOX ? 2 : 1; }
 void manual_file_close (void) { CHECK(is_open); is_open = false; }
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) {
@@ -209,6 +222,32 @@ int main (void) {
     close_view_close();
     CHECK(rooms_back == 1 && room_is_made);
 
+    // The same while the next scans are still looked for, and when they are damaged
+    for (int i = 0; i < 3; i++) {
+        rooms_back = 0;
+        start();
+        room_is_made = true;
+        close_view_leave();
+        wait(60);
+        is_damaged = i == 2;
+        CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front) && is_looking && !is_open && room_is_made && !close_view_has_closer());
+        if (i == 0) {
+            CHECK(close_view_free_scans() && !is_looking && rooms_back == 0);
+            close_view_close();
+            CHECK(rooms_back == 0 && room_is_made);
+            room_is_made = false;
+        } else if (i == 1) {
+            close_view_close();
+            CHECK(!is_looking && rooms_back == 1);
+        } else {
+            wait(60);
+            CHECK(!is_looking && !is_open && rooms_back == 1 && !close_view_has_closer());
+            close_view_close();
+            CHECK(rooms_back == 1);
+        }
+    }
+    is_damaged = false;
+
     // Until the scan is there, the small image is. A large scan has a step between.
     is_loaded = false;
     page_width = 1024;
@@ -250,8 +289,9 @@ int main (void) {
     close_view_leave();
     wait(60);
     room_is_made = true;
-    CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front) && open_kind == BOX_SCANS_LABEL && is_open && room_is_made);
+    CHECK(close_view_move(1, GAME_MODEL_CARTRIDGE, &to_front) && open_kind == BOX_SCANS_LABEL && is_looking && room_is_made);
     wait(60);
+    CHECK(is_open && room_is_made);
     float whole = 576.0f * 0.8f / 1.5f;
     CHECK(fabsf(width - whole) < 0.01f && !covers && scan_parts > 0 && !close_view_has_sides());
     CHECK(scan_left > 320.0f - (whole / 2) + 5.0f && scan_right < 320.0f + (whole / 2) - 5.0f);
@@ -286,7 +326,7 @@ int main (void) {
     // Without the pack for labels, the memory of the look goes back at once
     close_view_leave();
     wait(100);
-    CHECK(close_view_move(1, GAME_MODEL_BOX, &to_front) && open_kind == BOX_SCANS_BOX && is_open);
+    CHECK(close_view_move(1, GAME_MODEL_BOX, &to_front) && open_kind == BOX_SCANS_BOX && is_looking);
     close_view_leave();
     wait(100);
     in_pack = false;

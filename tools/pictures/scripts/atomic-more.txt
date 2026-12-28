@@ -1,0 +1,95 @@
+#! look=2
+# The same six screens in every look: Mario Kart 64, StarCraft 64 (grid), Mischief Makers, GoldenEye 007 (cheats), Star Wars Episode I: Racer (menu), Playtime
+# Atomic goes on with more: options, settings, Favorites and search
+wait 400
+repeat 4
+press D 3 10
+end
+press A 3 150
+repeat 38
+press D 3 10
+end
+wait 100
+shot atomic-files
+repeat 38
+press D 3 10
+end
+wait 100
+press Z 3 250
+shot atomic-covers
+press Z 3 100
+repeat 32
+press U 3 10
+end
+wait 100
+press A 3 260
+shot atomic-page
+press B 3 90
+repeat 16
+press U 3 10
+end
+wait 100
+press A 3 260
+press START 3 100
+shot atomic-cheats
+press B 3 90
+press B 3 90
+repeat 47
+press D 3 10
+end
+wait 100
+press START 3 60
+shot atomic-start
+press B 3 60
+repeat 23
+press U 3 10
+end
+wait 100
+press A 3 260
+press RT 3 60
+shot atomic-options
+press B 3 60
+press B 3 60
+repeat 30
+press D 3 10
+end
+wait 100
+press START 3 60
+press D 3 10
+press A 3 80
+shot atomic-settings
+press B 3 60
+press B 3 60
+press R 3 60
+press R 3 60
+press R 3 60
+repeat 4
+press D 3 10
+end
+wait 30
+shot atomic-playtime
+press L 3 60
+repeat 5
+press D 3 10
+end
+wait 30
+shot atomic-favorites
+press L 3 60
+press L 3 60
+press L 3 60
+press START 3 40
+press A 3 80
+press D 3 10
+press A 3 14
+press U 3 10
+press A 3 14
+press D 3 10
+press R 3 8
+press R 3 8
+press R 3 8
+press R 3 8
+press R 3 8
+press A 3 14
+wait 60
+shot atomic-search
+quit

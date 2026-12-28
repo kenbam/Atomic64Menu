@@ -11,6 +11,9 @@
 #include "flashcart/async_file.c"
 #include "flashcart/background_load.c"
 #include "flashcart/cart_memory.c"
+#define TICKS_READ()        (0u)
+#define TICKS_SINCE(start)  ((void)(start), 0u)
+#define TICKS_FROM_US(us)   (us)
 #include "flashcart/file_seek.c"
 #undef FILES
 #undef STEP_SIZE

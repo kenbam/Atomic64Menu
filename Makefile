@@ -92,6 +92,7 @@ SRCS = \
 	menu/block_image.c \
 	menu/box_pack.c \
 	menu/box_scans.c \
+	menu/pack_ahead.c \
 	menu/close_view.c \
 	menu/canvas.c \
 	menu/strips.c \
@@ -250,6 +251,7 @@ SRCS = \
 	utils/fs.c \
 	utils/ini_file.c \
 	utils/memory.c \
+	utils/random_seed.c \
 	utils/safe_file.c \
 	utils/text_scan.c
 
@@ -418,6 +420,7 @@ SMALL_SRCS = \
 	libs/miniz/miniz_zip.c \
 	menu/bookkeeping.c \
 	menu/box_scans.c \
+	menu/pack_ahead.c \
 	menu/browser_search.c \
 	menu/card_space.c \
 	menu/card_tasks.c \

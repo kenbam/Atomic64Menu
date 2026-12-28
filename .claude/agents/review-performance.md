@@ -13,6 +13,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
   Large files that are not needed at once are read with `async_file.h`, or `background_load.h` into cartridge memory. More than 128 KB in one `async_file_read` stops the menu instead, so read it in parts. Everything
   else that needs the card waits for a read that runs, up to 7 ms for 128 KB. So start speculative reads last in a frame.
   With 2 KB clusters, FatFs reads 600 sectors of the FAT to get 150 MB into a file, again for each jump back. Before a jump in a file that can be larger than 4 MB, call `file_seek()` once per frame until it is done. Those two do it already.
+  Each place where the clusters of a file are not in a row can take 0.7 ms, even with the FAT in cartridge memory. So `file_seek()` stops after 3 ms, and `async_file_go_to()` comes before an `async_file_read_now()` far into a file.
   Pages of manuals and the scans of boxes only go through `manual_cache.h`, which decides what stays in memory.
 - **Big folders.** Opening a file searches its folder from the start, 10 ms for 600 files even when all of it is cached, and
   a file that isn't there costs the most, so check for one file per frame. Listing them takes 50 ms. Ask `config_names.h`, `library_index.h`

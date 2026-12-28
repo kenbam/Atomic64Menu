@@ -170,6 +170,8 @@ int manual_file_count (void) { return 0; }
 void manual_file_close (void) {}
 const manual_picture_t *manual_file_get (int sheet, manual_part_t part) { return NULL; }
 bool box_scans_open (const char *prefix, box_scans_kind_t kind, const char *directory) { return false; }
+box_scans_state_t box_scans_poll (void) { return BOX_SCANS_FAILED; }
+void box_scans_cancel (void) {}
 bool memory_is_free_in_pieces (size_t bytes, size_t piece_bytes) { return true; }
 bool facts_pick (const char *facts, unsigned int turn, float seconds, size_t max, const char *skip, char *text) { return false; }
 void facts_break_lines (char *text, int length) {}

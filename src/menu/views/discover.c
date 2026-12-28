@@ -25,6 +25,7 @@
 #include "../ui_components/constants.h"
 #include "utils/fs.h"
 #include "utils/memory.h"
+#include "utils/random_seed.h"
 #include "utils/date_text.h"
 #include "views.h"
 
@@ -170,7 +171,7 @@ static const shelf_t *home_shelf (row_kind_t kind) {
 static shelf_t get_random_shelf (menu_t *menu, row_kind_t kind) {
     const shelf_t *recent = home_shelf(ROW_CONTINUE), *tonight = home_shelf(ROW_TONIGHT), *not_played = home_shelf(ROW_NOT_PLAYED);
     const shelf_t *month = home_shelf(ROW_MONTH);
-    uint32_t seed = get_ticks() ^ (uint32_t)menu->current_time;
+    uint32_t seed = random_seed();
     switch (kind) {
         case ROW_TONIGHT: return discover_tonight(tonight_players, seed, (const shelf_t *[]) { recent, not_played, month }, 3);
         case ROW_NOT_PLAYED: return discover_not_played(played, seed, (const shelf_t *[]) { tonight, month }, 2);

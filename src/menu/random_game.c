@@ -11,6 +11,7 @@
 #include "favorites.h"
 #include "playtime.h"
 #include "random_game.h"
+#include "utils/random_seed.h"
 
 #define DAY     (24 * 60 * 60)
 
@@ -21,7 +22,7 @@ typedef struct {
 
 uint32_t random_number(uint32_t limit) {
     static uint32_t state = 0x9E3779B9u;
-    state = ((state ^ (uint32_t)get_ticks()) * 1664525u) + 1013904223u;
+    state = ((state ^ random_seed()) * 1664525u) + 1013904223u;
     return (state >> 8) % limit;
 }
 

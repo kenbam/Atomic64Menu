@@ -152,7 +152,10 @@ static void ui_components_boxart_free(component_boxart_t *image) { free(image); 
 #undef surface_free
 
 void sound_play_effect(sound_effect_t effect) { }
-bool memory_is_free(size_t size) { return true; }
+static size_t largest_piece = 1 << 20;
+static int pieces = 16;          // Of the largest size
+bool memory_is_free(size_t size) { return size <= largest_piece; }
+bool memory_is_free_in_pieces(size_t size, size_t piece_size) { return piece_size <= largest_piece && size <= pieces * piece_size; }
 size_t memory_left(void) { return free_memory; }
 bool cover_pack_is_waiting(void) { return false; }
 uint32_t ui_clock_ticks(void) { return ticks; }
@@ -430,6 +433,32 @@ int main(void) {
     assert(browser_grid_move(&menu, &selected, 1000) && selected == (3 * COLUMNS) + PAGE);
     menu.actions = (typeof(menu.actions)) { .go_right = true, .repeated = true };
     assert(browser_grid_move(&menu, &selected, 1000) && browser_grid_move(&menu, &selected, 1000));
+
+    // The covers stay for the next grid while a game is open, however the free memory is split up. A long list needs one piece.
+    start("a.z64");
+    run(1);
+    assert(slots[0].cover);
+    largest_piece = 100 * 1024;
+    browser_grid_leave(NULL, true);
+    assert(slots[0].cover);
+    is_expanded = false;
+    browser_grid_leave(NULL, true);
+    assert(!slots[0].cover);
+    is_expanded = true;
+    browser_grid_refresh();
+    run(1);
+    assert(slots[0].cover);
+    browser_grid_leave(NULL, false);
+    assert(!slots[0].cover);
+    run(1);
+    pieces = 5;
+    browser_grid_leave(NULL, true);
+    assert(!slots[0].cover);
+    pieces = 16;
+    run(1);
+    assert(slots[0].cover);
+    browser_grid_free_kept();
+    assert(!slots[0].cover);
 
     browser_grid_clear();
     return 0;

@@ -10,6 +10,8 @@ This is Atomic, the look it starts with. There are three [others](#make-it-yours
 
 **[Get it](#get-started)** · [Set up your SD card](docs/10_getting_started_sd.md) · [Everything it does](#everything-it-does) · [The guide](docs/00_index.md) · [Questions and problems](docs/81_faq.md)
 
+Atomic64Menu is its own project. The looks, Discover, the playtime tracking, the 3D boxes and cartridges, the manuals and the players were all made here. It is based on [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu) by Mateusz Faderewski ([Ko-fi](https://ko-fi.com/polprzewodnikowy)), who also made the SummerCart64, and Robin Jones ([Ko-fi](https://ko-fi.com/networkfusion)). [Everybody else to thank](#thank-you)
+
 ## Find a game
 
 **Discover** suggests what to play: what you played last, four games for tonight, games you never started, and favorites you forgot. It counts the controllers that are plugged in.
@@ -103,13 +105,69 @@ The menu keeps **the last 8 versions of every save**. If you saved at the wrong 
 
 ## Make it yours
 
-**Looks** change the whole menu. **Classic** is the fast, plain one. **Friday Night** is a video store on a Friday evening. **Atomic** is the see-through plastic of the colored consoles, and takes the color of the game you select. **Poster** prints the names in huge letters on the color of the box. All but Classic need an Expansion Pak. [All settings](docs/32_menu_settings.md)
+**Looks** change the whole menu. **Atomic** is the see-through plastic of the colored consoles. It takes the color of the game you select, and a new card starts with it. **Friday Night** is a video store on a Friday evening. **Poster** prints the names in huge letters on the color of the box. **Classic** is the fast, plain one. All but Classic need an Expansion Pak. [All settings](docs/32_menu_settings.md)
 
-| Friday Night | Atomic | Poster |
+| Atomic | Friday Night | Poster |
 | --- | --- | --- |
-| <img src="docs/images/friday.webp" alt="Friday Night: games on a wooden shelf like videotapes, then Discover."> | <img src="docs/images/atomic.webp" alt="Atomic: a list in see-through plastic that melts from one color to the next with each game, then Discover."> | <img src="docs/images/poster.webp" alt="Poster: huge letters on the color of the box. The whole screen changes with each game, then Discover."> |
-| <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> | <img src="docs/images/poster-game.webp" alt="The page of a game in Poster."> |
-| <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> | <img src="docs/images/poster-discover.webp" alt="Discover in Poster."> |
+| <img src="docs/images/atomic.webp" alt="Atomic: a list in see-through plastic that melts from one color to the next with each game, then Discover."> | <img src="docs/images/friday.webp" alt="Friday Night: games on a wooden shelf like videotapes, then Discover."> | <img src="docs/images/poster.webp" alt="Poster: huge letters on the color of the box. The whole screen changes with each game, then Discover."> |
+| <img src="docs/images/atomic-game.webp" alt="The page of a game in Atomic."> | <img src="docs/images/friday-game.webp" alt="The page of a game in Friday Night."> | <img src="docs/images/poster-game.webp" alt="The page of a game in Poster."> |
+| <img src="docs/images/atomic-discover.webp" alt="Discover in Atomic."> | <img src="docs/images/friday-discover.webp" alt="Discover in Friday Night."> | <img src="docs/images/poster-discover.webp" alt="Discover in Poster."> |
+
+<details>
+<summary>More of Atomic</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/atomic-files.webp" alt="A list of games in Atomic. The frame is blue for Mario Kart 64, with its cover and a short text on the right."> | <img src="docs/images/atomic-covers.webp" alt="A grid of covers in Atomic, with StarCraft 64 selected. The frame is purple."> |
+| <img src="docs/images/atomic-page.webp" alt="The page of Mischief Makers in Atomic. The frame is yellow."> | <img src="docs/images/atomic-options.webp" alt="The options of Paper Mario in Atomic, with the frame in orange."> |
+| <img src="docs/images/atomic-cheats.webp" alt="The cheats of GoldenEye 007 in Atomic, in a red frame."> | <img src="docs/images/atomic-start.webp" alt="The Start menu over a list of games, in a gray frame."> |
+| <img src="docs/images/atomic-playtime.webp" alt="Games sorted by playtime in Atomic, with the hours behind each name."> | <img src="docs/images/atomic-favorites.webp" alt="The favorites in Atomic, with Super Smash Bros. selected."> |
+| <img src="docs/images/atomic-search.webp" alt="The search in Atomic, with the letters M, A and R typed and the Mario games below."> | <img src="docs/images/atomic-settings.webp" alt="The settings in Atomic, in a gray frame. The look is Atomic."> |
+| <img src="docs/images/atomic-music.webp" alt="The music player in Atomic, in a purple frame, with the position in the song."> | <img src="docs/images/atomic-players.webp" alt="Who's playing? Four squares in different colors with a name each, in Atomic."> |
+
+</details>
+
+<details>
+<summary>Atomic in motion</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/atomic-grid.webp" alt="Moving over a grid of covers in Atomic. The color of the frame changes from game to game and ends in gray."> | <img src="docs/images/atomic-picker.webp" alt="Choosing a player in Atomic. The frame takes the color of each player."> |
+
+</details>
+
+<details>
+<summary>More of Friday Night</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/friday-files.webp" alt="A list of games in Friday Night, with Mario Kart 64 selected."> | <img src="docs/images/friday-covers.webp" alt="A grid of covers in Friday Night, with StarCraft 64 selected."> |
+| <img src="docs/images/friday-page.webp" alt="The page of Mischief Makers in Friday Night."> | <img src="docs/images/friday-cheats.webp" alt="The cheats of GoldenEye 007 in Friday Night."> |
+| <img src="docs/images/friday-start.webp" alt="The Start menu over a list of games in Friday Night."> | <img src="docs/images/friday-playtime.webp" alt="Games sorted by playtime in Friday Night, with the hours behind each name."> |
+
+</details>
+
+<details>
+<summary>More of Poster</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/poster-files.webp" alt="A list of games in Poster, with Mario Kart 64 selected."> | <img src="docs/images/poster-covers.webp" alt="A grid of covers in Poster, with StarCraft 64 selected."> |
+| <img src="docs/images/poster-page.webp" alt="The page of Mischief Makers in Poster."> | <img src="docs/images/poster-cheats.webp" alt="The cheats of GoldenEye 007 in Poster."> |
+| <img src="docs/images/poster-start.webp" alt="The Start menu over a list of games in Poster."> | <img src="docs/images/poster-playtime.webp" alt="Games sorted by playtime in Poster, with the hours behind each name."> |
+
+</details>
+
+<details>
+<summary>More of Classic</summary>
+
+| | |
+| --- | --- |
+| <img src="docs/images/classic-files.webp" alt="A list of games in Classic, with Mario Kart 64 selected."> | <img src="docs/images/classic-covers.webp" alt="A grid of covers in Classic, with StarCraft 64 selected."> |
+| <img src="docs/images/classic-page.webp" alt="The page of Mischief Makers in Classic."> | <img src="docs/images/classic-cheats.webp" alt="The cheats of GoldenEye 007 in Classic."> |
+| <img src="docs/images/classic-start.webp" alt="The Start menu over a list of games in Classic."> | <img src="docs/images/classic-playtime.webp" alt="Games sorted by playtime in Classic, with the hours behind each name."> |
+
+</details>
 
 Classic has 13 color themes and background pictures.
 
@@ -237,12 +295,13 @@ The menu comes without games and without the startup programs of the 64DD. The b
 
 ## Thank you
 
-[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and wrote [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of what it can do. Both are free and open, and without them none of this would exist.
+[Mateusz Faderewski (Polprzewodnikowy)](https://github.com/Polprzewodnikowy) made the [SummerCart64](https://github.com/Polprzewodnikowy/SummerCart64) and started [N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu), the menu that this one is based on. [Robin Jones (NetworkFusion)](https://github.com/networkfusion) built much of that menu. You can support both on Ko-fi: [Mateusz](https://ko-fi.com/polprzewodnikowy), [Robin](https://ko-fi.com/networkfusion).
 
-These people have work in here too: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
+These people worked on N64FlashcartMenu too, and some of it is still in here: [Suprapote](https://github.com/Suprapote), [Christopher Bonhage](https://github.com/meeq), [Víctor "IlDucci"](https://github.com/IlDucci), [Ross Gouldthorpe](https://github.com/thegouldfish), [VicesOfTheMind](https://github.com/VicesOfTheMind), [thekovic](https://github.com/thekovic), [dpranker](https://github.com/dpranker), [LuEnCam](https://github.com/LuEnCam), [XLuma](https://github.com/XLuma), [Fazana](https://github.com/FazanaJ), [Giovanni Bajo](https://github.com/rasky), [Guillermo Horacio Romero Villa](https://github.com/E1ite007), [kaylagator](https://github.com/kaylagator), [floppyD](https://github.com/floppyD), [Andrew C. Dvorak](https://github.com/acdvorak), [Jose Diaz-Gonzalez](https://github.com/josegonzalez) and [john-steinmeyer](https://github.com/john-steinmeyer). Thanks to [everybody else who helped N64FlashcartMenu](https://github.com/n64brew/N64FlashcartMenu/graphs/contributors), and to the people who build their own menus from it, such as [SummerStation64](https://github.com/Kerillian0/SummerStation64), [N64ever](https://github.com/bjerreman/N64FlashcartMenu-N64ever) and [TheLeggett's](https://github.com/TheLeggett/N64FlashcartMenu).
 
 And to those whose work this menu runs on or learns from:
 
+- The emulators: [neon64v2](https://github.com/hcs64/neon64v2) for the NES by Adam Gashlin. [sodium64](https://github.com/Hydr8gon/sodium64) for the SNES by Hydr8gon ([Patreon](https://www.patreon.com/Hydr8gon), [PayPal](https://paypal.me/Hydr8gon)), [continued](https://github.com/ironangelo/sodium64) by ironangelo. [smsPlus64](https://github.com/fhoedemakers/smsplus64) for Sega systems by Frank Hoedemakers. [Press-F-Ultra](https://github.com/celerizer/Press-F-Ultra) for the Channel F by Keith Bourdon. [gb64](https://github.com/lambertjamesd/gb64) for the Game Boy by lambertjamesd, which the menu can start but doesn't come with.
 - [libdragon](https://github.com/DragonMinded/libdragon), which makes writing for the N64 a pleasure, and the [N64brew Wiki](https://n64brew.dev), which explains the rest.
 - [ares](https://github.com/ares-emulator/ares) for the list of what each game saves to, and [gopher64](https://github.com/gopher64/gopher64), in which every screen is tested.
 - Box art: [n64-flashcart-menu-metadata](https://github.com/n64-tools/n64-flashcart-menu-metadata) and [libretro-thumbnails](https://github.com/libretro-thumbnails/Nintendo_-_Nintendo_64).

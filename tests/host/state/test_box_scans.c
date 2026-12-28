@@ -21,10 +21,12 @@ static struct {
 } game = { .magic = 0x4D414E4C, .version = 1, .sheets = 1, .table_size = 24 };
 
 static bool can_read = true;
+static int frames, files_open;
 
-bool async_file_open_path (async_file_t *async, const char *path) { memset(async, 0, sizeof(*async)); async->file = fopen(path, "rb"); return async->file; }
+bool async_file_open_path (async_file_t *async, const char *path) { memset(async, 0, sizeof(*async)); async->file = fopen(path, "rb"); files_open += async->file != NULL; return async->file; }
 int64_t async_file_get_size (async_file_t *async) { return fseek(async->file, 0, SEEK_END) == 0 ? ftell(async->file) : -1; }
-void async_file_close (async_file_t *async) { fclose(async->file); }
+void async_file_close (async_file_t *async) { CHECK(async->file && files_open-- > 0); fclose(async->file); }
+bool async_file_go_to (async_file_t *async, uint32_t offset) { CHECK(async->file && offset > 0); return frames-- == 0; }
 bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size) {
     return can_read && fseek(async->file, offset, SEEK_SET) == 0 && fread(out, 1, size, async->file) == size;
 }
@@ -45,9 +47,24 @@ static void write_pack (uint32_t magic, uint32_t count, uint32_t start, long siz
         && ftruncate(fileno(f), size) == 0 && fclose(f) == 0);
 }
 
+static bool open_kind (box_scans_kind_t kind, const char *folder) {
+    frames = 3;
+    if (!box_scans_open("", kind, folder)) {
+        CHECK(box_scans_poll() == BOX_SCANS_FAILED);
+        return false;
+    }
+    for (int i = 0; i < 3; i++) {
+        CHECK(box_scans_poll() == BOX_SCANS_GOES_ON && manual_file_count() == 0);
+    }
+    box_scans_state_t state = box_scans_poll();
+    CHECK(state != BOX_SCANS_GOES_ON && box_scans_poll() == BOX_SCANS_FAILED);
+    return state == BOX_SCANS_OPEN;
+}
+
 static bool opens (const char *folder) {
-    bool ok = box_scans_open("", BOX_SCANS_BOX, folder);
+    bool ok = open_kind(BOX_SCANS_BOX, folder);
     manual_file_close();
+    CHECK(files_open == 0);
     return ok;
 }
 
@@ -61,18 +78,29 @@ int main (void) {
     game.entries[1] = (entry_t) { 4096, WIDE, 65 };
     const long size = START + 4096 + (2 * strip);
     write_pack(magic, 3, START, size);
-    CHECK(box_scans_open("", BOX_SCANS_BOX, FOLDER) && manual_file_is_wide() && manual_file_count() == 1);
+    CHECK(open_kind(BOX_SCANS_BOX, FOLDER) && manual_file_is_wide() && manual_file_count() == 1);
     const manual_picture_t *picture = manual_file_get(BOX_SCANS_BACK, MANUAL_PAGE);
     CHECK(picture->offset == START + 4096 && picture->strip_bytes == strip && picture->size == 2 * strip);
     manual_file_close();
     CHECK(!manual_file_is_wide() && !opens("sd:/menu/metadata/N/K/T/E"));
-    CHECK(!box_scans_open("", BOX_SCANS_LABEL, FOLDER) && rename("menu/boxes-large.pack", "menu/labels-large.pack") == 0);
-    CHECK(!opens(FOLDER) && box_scans_open("", BOX_SCANS_LABEL, FOLDER));
+    CHECK(!open_kind(BOX_SCANS_LABEL, FOLDER) && rename("menu/boxes-large.pack", "menu/labels-large.pack") == 0);
+    CHECK(!opens(FOLDER) && open_kind(BOX_SCANS_LABEL, FOLDER));
     manual_file_close();
     CHECK(rename("menu/labels-large.pack", "menu/boxes-large.pack") == 0);
 
+    // Somebody goes away or takes the other thing before the pictures are open
+    CHECK(box_scans_open("", BOX_SCANS_BOX, FOLDER) && box_scans_open("", BOX_SCANS_BOX, FOLDER) && files_open == 1);
+    box_scans_cancel();
+    box_scans_cancel();
+    CHECK(files_open == 0 && box_scans_poll() == BOX_SCANS_FAILED);
+
     can_read = false;
     CHECK(!opens(FOLDER));
+    can_read = true;
+    frames = 0;
+    CHECK(box_scans_open("", BOX_SCANS_BOX, FOLDER));
+    can_read = false;
+    CHECK(box_scans_poll() == BOX_SCANS_FAILED && files_open == 0);
     can_read = true;
     CHECK(opens(FOLDER));
 

@@ -1,0 +1,8 @@
+#! look=2
+wait 400
+press D 3 10
+press D 3 10
+press A 3 100
+press A 3 500
+shot atomic-music
+quit

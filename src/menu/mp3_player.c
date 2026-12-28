@@ -4,6 +4,7 @@
  * @ingroup ui_components
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <sys/stat.h>
 
@@ -16,12 +17,20 @@
 #include "song_file.h"
 #include "sound.h"
 #include "utils/fs.h"
+#include "utils/memory.h"
 #include "utils/utils.h"
 #include "wav64_file.h"
 
 #define SEEK_PREDECODE_PIECES   (10)
 #define PROBE_BYTES_MAX         (256 * 1024)    // Without a frame in the first part, it is not an MP3
 #define WAV64_VOLUME            (0.8f)
+
+// What mixer_ch_play() takes for each channel, with the output of sound.c
+#define MIXER_BYTES_MP3         (5504)
+#define MIXER_BYTES_RAW         (3456)
+#define MIXER_FRAMES_VADPCM     (467)
+#define MIXER_STATE_VADPCM      (64)
+#define MIXER_MALLOC            (64)            // malloc_uncached() needs up to 48 bytes more, but gives them back
 
 static const char *wav64_extensions[] = { "wav64", NULL };
 
@@ -53,6 +62,13 @@ typedef struct {
 } mp3player_t;
 
 static mp3player_t *p = NULL;
+
+/** The buffer that the mixer keeps after a song. */
+static struct {
+    int bytes;
+    bool is_pair;       // One of this size for each channel
+    bool has_state;     // Also room for what VADPCM needs
+} kept;
 
 /**
  * @brief Reset the MP3 decoder.
@@ -183,6 +199,7 @@ static void mp3player_calculate_duration (mp3player_t *p, int samples) {
  * @brief Initialize the MP3 player mixer.
  */
 void mp3player_mixer_init (void) {
+    memset(&kept, 0, sizeof(kept));
     mp3_filter_init();
     mixer_ch_set_limits(SOUND_MP3_PLAYER_CHANNEL, 16, MUSIC_FREQUENCY_MAX, 0);
 }
@@ -446,6 +463,30 @@ bool mp3player_is_finished (void) {
     return feof(p->f) && (p->buffer_left == 0) && !mp3_decoder_has_piece();
 }
 
+/** libdragon stops the console when the mixer gets no memory. It only takes some if the buffer of the last song doesn't do. */
+static bool mixer_has_memory (void) {
+    const waveform_t *wave = p->is_wav64 ? &p->wav64.wave : &p->wave;
+    bool is_vadpcm = p->is_wav64 && wave->format == WAVEFORM_FORMAT_VADPCM;
+    bool is_pair = is_vadpcm && wave->channels == 2;
+    int bytes = p->is_wav64 ? MIXER_BYTES_RAW : MIXER_BYTES_MP3;
+    if (is_vadpcm) {
+        int frame_bytes = lroundf(wav64_get_bitrate(&p->wav64) * 2 / (wave->frequency * wave->channels));
+        bytes = (MIXER_FRAMES_VADPCM * frame_bytes) + MIXER_STATE_VADPCM;
+    }
+    int total = bytes * wave->channels;
+    bool stays = is_pair ? kept.is_pair && bytes <= kept.bytes : total <= kept.bytes && (!is_vadpcm || kept.has_state);
+    if (!stays) {
+        // It frees the last one first
+        if (total > kept.bytes && !memory_is_free(total + MIXER_MALLOC)) {
+            return false;
+        }
+        kept.bytes = is_pair ? bytes : total;
+        kept.has_state = is_vadpcm;
+    }
+    kept.is_pair = is_pair;
+    return true;
+}
+
 /**
  * @brief Play the MP3 file.
  * 
@@ -464,6 +505,9 @@ mp3player_err_t mp3player_play (void) {
         sound_music_hold(false);
     }
     if (!mp3player_is_playing()) {
+        if (!mixer_has_memory()) {
+            return MP3PLAYER_ERR_OUT_OF_MEM;
+        }
         float volume = 1.0f;
         if (p->is_wav64) {
             wav64_set_loop(&p->wav64, p->loop);

@@ -40,6 +40,7 @@ enum { SHELL, PARTS, CARTRIDGE, GLOW };
 #define PALETTES        (24)
 #define TRAYS_MAX       (4)
 #define KEEP_FREE       (256 * 1024)    // For the rest of the menu
+#define KEEP_PIECE      (32 * 1024)
 #define TRAY_RADIUS     (14)
 
 static const color_t white = RGBA32(255, 255, 255, 255), black = RGBA32(0, 0, 0, 255);
@@ -302,6 +303,11 @@ static void draw_trays (const surface_t *image, int layout) {
     }
 }
 
+/** The rest of the menu needs no large piece. After a manual the memory can be in pieces for a long time. */
+static bool has_room (size_t bytes) {
+    return (bytes == 0 || memory_is_free(bytes)) && memory_is_free_in_pieces(KEEP_FREE + bytes, KEEP_PIECE);
+}
+
 static void bake (int layout) {
     const surface_t *image = look_image_get(SHELL);
     if (!image || (baked.image.buffer && baked.layout == layout)) {
@@ -309,7 +315,7 @@ static void bake (int layout) {
     }
     if (!baked.image.buffer) {
         const size_t bytes = image->width * image->height;
-        void *pixels = memory_is_free(KEEP_FREE + bytes) ? malloc_uncached_aligned(64, bytes) : NULL;
+        void *pixels = has_room(bytes) ? malloc_uncached_aligned(64, bytes) : NULL;
         if (!pixels) {
             return;
         }
@@ -325,7 +331,7 @@ static void bake (int layout) {
         canvas_forget();        // Until now it was drawn in one color.
     }
     baked.layout = layout;
-    if (!baked.trays[layout] && memory_is_free(KEEP_FREE)) {
+    if (!baked.trays[layout] && has_room(0)) {
         // Directly in the queue, which is short, it would wait for the RDP.
         rspq_block_begin();
         draw_trays(image, layout);
@@ -340,9 +346,43 @@ static void bake (int layout) {
     rdpq_detach();
 }
 
+/** Up to the middle as shade(), and brighter parts go on like that. */
+static color_t shade_evenly (color_t base, float v) {
+    const color_t deep = shade(base, 0.0f);
+    const float t = v * 255 / 150;
+    #define CHANNEL(c) (uint8_t)fminf(255.0f, deep.c + ((base.c - deep.c) * t))
+    return RGBA32(CHANNEL(r), CHANNEL(g), CHANNEL(b), 255);
+    #undef CHANNEL
+}
+
+static void draw_directly (const strip_t *strip, glass_t glass, area_t area, const area_t *clip) {
+    if (!area_intersect(&area, clip)) {
+        return;
+    }
+    const float light = (1.0f + (strip->light * 0.055f)) / 255;
+    rdpq_set_env_color(shade_evenly(strip->color, glasses[glass].more * light));
+    rdpq_set_prim_color(shade_evenly(strip->color, (glasses[glass].more + glasses[glass].part) * light));
+    draw_pane(area, 2);
+}
+
 static void draw_strip (const void *data, const area_t *clip) {
     const strip_t *strip = data;
     uint16_t *palette = baked.image.buffer ? get_palette(strip->color, strip->light) : NULL;
+    const surface_t *image = look_image_get(SHELL);
+    if (!palette && image) {
+        // Slower, and without the soft edges of the trays
+        rdpq_mode_begin();
+            rdpq_set_mode_standard();
+            rdpq_mode_combiner(RDPQ_COMBINER1((PRIM, ENV, TEX0, ENV), (0, 0, 0, 1)));
+            rdpq_mode_dithering(DITHER_NONE_NONE);
+        rdpq_mode_end();
+        set_picture(image, FMT_I8);
+        draw_directly(strip, PLASTIC, (area_t) { 0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT }, clip);
+        for (const tray_t *tray = trays[strip->layout]; tray < &trays[strip->layout][TRAYS_MAX] && tray->radius; tray++) {
+            draw_directly(strip, tray->glass, tray->area, clip);
+        }
+        return;
+    }
     if (!palette) {
         color_t color = shade(strip->color, 0.34f);
         rdpq_set_mode_fill(color);

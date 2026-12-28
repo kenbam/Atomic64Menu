@@ -394,7 +394,7 @@ static void leave(menu_t *menu) {
 }
 
 void browser_search_open(menu_t *menu, menu_mode_t opened_from) {
-    browser_grid_leave(NULL);
+    browser_grid_leave(NULL, false);
     search_active = true;
     return_mode = opened_from;
     in_results = false;

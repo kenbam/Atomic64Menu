@@ -52,6 +52,13 @@ void async_file_close (async_file_t *async);
 /** @brief Size of a file of async_file_open_path(), or -1. */
 int64_t async_file_get_size (async_file_t *async);
 
+/**
+ * @brief Go near a place without stopping the menu, before async_file_read_now().
+ *
+ * @return false if it has to go on in the next frame. If the place can't be reached, only the read fails.
+ */
+bool async_file_go_to (async_file_t *async, uint32_t offset);
+
 /** @brief Read a small part at once, into memory that is not a surface. */
 bool async_file_read_now (async_file_t *async, uint32_t offset, void *out, uint32_t size);
 
