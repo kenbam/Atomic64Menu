@@ -11,6 +11,7 @@
 #include "views.h"
 #include "flashcart/sector_cache.h"
 #include "utils/fs.h"
+#include "utils/utils.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -69,15 +70,33 @@ static void update_levels (void) {
     levels[0] = (meter.peak_l + meter.peak_r) * 0.5f;
 }
 
-/** The sound of the last two seconds, moving to the left. */
+typedef struct {
+    color_t color;
+    uint8_t heights[LEVELS];
+} level_bars_t;
+
+static void draw_level_bars (const void *data, const area_t *clip) {
+    const level_bars_t *bars = data;
+    rdpq_set_mode_fill(bars->color);
+    for (int i = 0; i < LEVELS; i++) {
+        int x = SEEKBAR_X + SEEKBAR_WIDTH - ((i + 1) * LEVEL_STEP);
+        int x0 = MAX(x, clip->x0), x1 = MIN(x + LEVEL_STEP - 3, clip->x1);
+        int y0 = MAX(LEVEL_Y - bars->heights[i], clip->y0), y1 = MIN(LEVEL_Y + bars->heights[i], clip->y1);
+        if (x0 < x1 && y0 < y1) {
+            rdpq_fill_rectangle(x0, y0, x1, y1);
+        }
+    }
+}
+
+/** The sound of the last two seconds, moving to the left. All bars at once, because comparing them one by one takes 3 ms. */
 static void draw_levels (void) {
-    color_t color = ui_components_get_progress_color();
+    level_bars_t bars = { .color = ui_components_get_progress_color() };
     for (int i = 0; i < LEVELS; i++) {
         int height = 2 + (int)(levels[i] * LEVEL_HEIGHT);
-        height = height > LEVEL_HEIGHT ? LEVEL_HEIGHT : height;
-        int x = SEEKBAR_X + SEEKBAR_WIDTH - ((i + 1) * LEVEL_STEP);
-        canvas_fill(x, LEVEL_Y - height, x + LEVEL_STEP - 3, LEVEL_Y + height, color);
+        bars.heights[i] = MIN(height, LEVEL_HEIGHT);
     }
+    area_t area = { SEEKBAR_X, LEVEL_Y - LEVEL_HEIGHT, SEEKBAR_X + SEEKBAR_WIDTH, LEVEL_Y + LEVEL_HEIGHT };
+    canvas_custom(area, draw_level_bars, &bars, sizeof(bars));
 }
 
 

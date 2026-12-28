@@ -14,6 +14,9 @@
 	- History, Favorites, Playtime and the search show the system of these games after the name.
 	- SNES games with a Super FX or SA-1 chip, which the emulator can't run, say so and don't start.
 
+- **Better**
+	- An MP3 as menu music takes less than a third of the time it took, so the menu stays smooth.
+
 - **Fixed**
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
 

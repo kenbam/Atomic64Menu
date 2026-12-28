@@ -82,6 +82,8 @@ It stops when a game is loaded, because the memory belongs to the game then.
   and stops before a game would start. Only set `CARD_WRITES=1` for a test
   of saving that uses its own files.
 - Never write the firmware of the SC64. Ask first before changing files on its card.
+- On the owner's card, a script must not count on the place of anything in a menu or a list. One that counted two rows to **Music** opened a game there.
+  It presses `A` only if the build has opened the right page by itself, and the script has checked its name in the log first.
 - Don't start games from the card. It adds to the owner's play time and history. If a test needs a start, save
   `/menu/playtime.ini` and `/menu/history.ini` first and put them back afterwards.
 - Run a new script in the emulator first and look at every picture: one pressed `A` in a 3D view that was still open, and started a game.
