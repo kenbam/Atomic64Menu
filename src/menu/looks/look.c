@@ -18,6 +18,7 @@
 #include "../sound.h"
 #include "../time_text.h"
 #include "../views/views.h"
+#include "key_color.h"
 #include "look_draw.h"
 #include "look_labels.h"
 #include "utils/memory.h"
@@ -270,18 +271,14 @@ static int draw_action (const action_t *action, int x, int y, int text_color, bo
     int key_width = round ? KEY_HEIGHT : MAX(KEY_HEIGHT + 2, look_text_width(&type, key) + 10);
     int width = action->text[0] ? look_text_width(&type, action->text) + 5 : 0;
     if (!measure) {
-        color_t color = action->is_off ? RGBA32(70, 70, 76, 255) :
-            key[0] == 'A' ? RGBA32(44, 84, 224, 255) :
-            key[0] == 'B' ? RGBA32(16, 140, 56, 255) :
-            key[0] == 'S' && key[1] == 'T' ? RGBA32(204, 28, 36, 255) :
-            key[0] == 'C' ? RGBA32(250, 196, 40, 255) : RGBA32(96, 96, 106, 255);
+        color_t color = key_color(key, action->is_off);
         area_t area = look_area(x, y, key_width, KEY_HEIGHT);
         if (look->key) {
             look->key(area, color, round);
         } else {
             look_rect(area, color);
         }
-        look_text(&centered, action->is_off ? STL_GRAY : key[0] == 'C' ? STL_DARK : STL_DEFAULT, x, y + 15, key_width, key);
+        look_text(&centered, key_letter_style(key, action->is_off), x, y + 15, key_width, key);
         if (width) {
             look_text(&type, action->is_off ? STL_GRAY : text_color, x + key_width + 5, y + 15, width - 3, action->text);
         }
