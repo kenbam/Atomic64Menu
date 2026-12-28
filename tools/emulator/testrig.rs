@@ -1024,6 +1024,20 @@ pub fn use_paks() -> bool {
     *USE_PAKS
 }
 
+/// What the menu loads from the card for the game.
+pub fn save_in_rom_write(saves: &mut crate::ui::storage::Saves, save_type: u32, offset: u32, value: u8) -> bool {
+    let data = match save_type {
+        3 | 5 | 6 => &mut saves.sram.data,
+        4 => &mut saves.flash.data,
+        _ => return false,
+    };
+    match offset.checked_sub(0x03FE_0000).and_then(|i| data.get_mut(i as usize)) {
+        Some(byte) => *byte = value,
+        None => return false,
+    }
+    true
+}
+
 static CONTROLLERS: LazyLock<AtomicU64> = LazyLock::new(|| AtomicU64::new(env_u64("RIG_CONTROLLERS", 1)));
 
 pub fn controller_connected(port: usize) -> bool {

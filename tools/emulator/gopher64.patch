@@ -150,20 +150,21 @@ index 7ab97c2..284ed40 100644
  
      [
 diff --git a/src/device/cart/rom.rs b/src/device/cart/rom.rs
-index 3994201..a22462d 100644
+index 3994201..670a640 100644
 --- a/src/device/cart/rom.rs
 +++ b/src/device/cart/rom.rs
-@@ -54,6 +54,9 @@ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u3
+@@ -54,6 +54,10 @@ pub fn write_mem(device: &mut device::Device, address: u64, value: u32, mask: u3
          let mut data = read_cart_word(device, masked_address);
          device::memory::masked_write_32(&mut data, value, mask);
          for (i, item) in data.to_be_bytes().iter().enumerate() {
-+            if crate::testrig::cart_write(&mut device.cart.rom, masked_address + i, *item) {
++            if crate::testrig::save_in_rom_write(&mut device.ui.storage.saves, device.cart.sc64.cfg[device::cart::sc64::SC64_SAVE_TYPE as usize], (masked_address + i) as u32, *item)
++                || crate::testrig::cart_write(&mut device.cart.rom, masked_address + i, *item) {
 +                continue;
 +            }
              device
                  .ui
                  .storage
-@@ -84,14 +87,21 @@ pub fn dma_read(
+@@ -84,14 +88,22 @@ pub fn dma_read(
          cart_addr &= CART_MASK as u32;
  
          for i in 0..length {
@@ -180,7 +181,8 @@ index 3994201..a22462d 100644
 +                .mem
 +                .get((dram_addr + i) as usize ^ device.byte_swap)
 +                .unwrap_or(&0);
-+            if crate::testrig::cart_write(&mut device.cart.rom, (cart_addr + i) as usize, value) {
++            if crate::testrig::save_in_rom_write(&mut device.ui.storage.saves, device.cart.sc64.cfg[device::cart::sc64::SC64_SAVE_TYPE as usize], cart_addr + i, value)
++                || crate::testrig::cart_write(&mut device.cart.rom, (cart_addr + i) as usize, value) {
 +                continue;
 +            }
 +            device
@@ -193,7 +195,7 @@ index 3994201..a22462d 100644
          }
          ui::storage::schedule_save(device, ui::storage::SaveTypes::Romsave);
      }
-@@ -115,7 +125,13 @@ pub fn dma_write(
+@@ -115,7 +127,13 @@ pub fn dma_write(
              .rdram
              .mem
              .get_mut(i as usize ^ device.byte_swap)
@@ -209,10 +211,10 @@ index 3994201..a22462d 100644
          } else {
              *device.cart.rom.get(j as usize).unwrap_or(&0)
 diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
-index 3f97169..8839043 100644
+index 3f97169..66ec278 100644
 --- a/src/device/cart/sc64.rs
 +++ b/src/device/cart/sc64.rs
-@@ -32,17 +32,42 @@ pub struct Sc64 {
+@@ -32,17 +32,48 @@ pub struct Sc64 {
      pub usb_buffer: Vec<u8>,
      pub usb_read_type: u32,
      pub usb_read_size: u32, // non-zero while a received packet is waiting to be read by 'm'
@@ -247,6 +249,12 @@ index 3f97169..8839043 100644
 +}
 +
 +fn write_cart(device: &mut device::Device, address: u64, buf: &[u8]) {
++    // FlashRAM of the SC64 is plain memory for the SD card. Only the game needs commands.
++    if device.cart.sc64.cfg[SC64_SAVE_TYPE as usize] == 4 && (0x0800_0000..0x0802_0000).contains(&address) {
++        let start = address as usize - 0x0800_0000;
++        device.ui.storage.saves.flash.data[start..start + buf.len()].copy_from_slice(buf);
++        return;
++    }
 +    for (n, w) in buf.chunks_exact(4).enumerate() {
 +        let data = u32::from_be_bytes(w.try_into().unwrap());
 +        device::memory::data_write(device, address + n as u64 * 4, data, 0xFFFFFFFF, None);
@@ -256,7 +264,7 @@ index 3f97169..8839043 100644
  pub fn read_regs(
      device: &mut device::Device,
      address: u64,
-@@ -54,7 +79,12 @@ pub fn read_regs(
+@@ -54,7 +85,12 @@ pub fn read_regs(
      }
      let reg = (address & 0xFFFF) >> 2;
      match reg as usize {
@@ -270,7 +278,7 @@ index 3f97169..8839043 100644
          SC64_IDENTIFIER_REG => 0x53437632,
          _ => panic!("unknown read reg {reg} address {address:#x}"),
      }
-@@ -62,12 +92,22 @@ pub fn read_regs(
+@@ -62,12 +98,22 @@ pub fn read_regs(
  
  pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u32) {
      let reg = (address & 0xFFFF) >> 2;
@@ -293,7 +301,7 @@ index 3f97169..8839043 100644
                  device.cart.sc64.regs_locked = true;
              }
          }
-@@ -82,6 +122,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -82,6 +128,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
          }
          SC64_SCR_REG => {
              if !device.cart.sc64.regs_locked {
@@ -305,7 +313,7 @@ index 3f97169..8839043 100644
                  match char::from_u32(value & mask).unwrap() {
                      'V' => {
                          // get version
-@@ -130,6 +175,13 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -130,6 +181,13 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                                      }
                                  };
                              device::cart::sram::format_sram(device);
@@ -319,7 +327,7 @@ index 3f97169..8839043 100644
                          }
                          std::mem::swap(
                              &mut device.cart.sc64.cfg
-@@ -140,16 +192,16 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -140,16 +198,16 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      'i' => {
                          // sd card operation
                          match device.cart.sc64.regs[SC64_DATA1_REG] {
@@ -345,7 +353,7 @@ index 3f97169..8839043 100644
                          }
                      }
                      'I' => {
-@@ -158,12 +210,26 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -158,12 +216,26 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      's' => {
                          format_sdcard(device);
@@ -373,7 +381,7 @@ index 3f97169..8839043 100644
                          while i < length {
                              let data = u32::from_be_bytes(
                                  device
-@@ -190,12 +256,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -190,12 +262,30 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'S' => {
                          format_sdcard(device);
@@ -405,7 +413,7 @@ index 3f97169..8839043 100644
                          while i < length {
                              let data = device::memory::data_read(
                                  device,
-@@ -340,9 +424,22 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -340,9 +430,22 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                      }
                      'w' => {
                          // SD card writeback pending
@@ -429,7 +437,7 @@ index 3f97169..8839043 100644
                          let writeback_sectors_address =
                              device.cart.sc64.regs[SC64_DATA0_REG] as u64;
                          for i in 0..256 {
-@@ -369,10 +466,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+@@ -369,10 +472,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
                          }
                      }
                      _ => {
