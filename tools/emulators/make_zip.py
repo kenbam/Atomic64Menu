@@ -138,7 +138,7 @@ def credits_page(chosen, sources, built):
     with open(os.path.join(REPOSITORY, 'docs', 'licenses.txt'), encoding='utf-8') as f:
         others = f.read().split('=' * 100 + '\n')
     for heading, text in zip(others[1::2], others[2::2]):
-        if heading.startswith(('FatFs', 'newlib')):     # In all programs that are built with libdragon
+        if heading.startswith(('FatFs', 'newlib')):     # In all programs that are built with RDK
             parts.append(f'{"=" * 100}\n{heading}{"=" * 100}\n{text}')
     return '\n'.join(parts).encode()
 
@@ -152,7 +152,7 @@ def pack_sources(chosen, sources, folder):
                 files[f'sources/{name}/{file}'] = read(path)
     files.update({f'build/{path}': data for path, data in build_files().items()})
     files['built-from.txt'] = read(os.path.join(folder, 'built-from.txt'))
-    files['HOW TO BUILD.txt'] = ('Build and install the toolchain of libdragon and the library, both from sources/libdragon.\n'
+    files['HOW TO BUILD.txt'] = ('Build and install the toolchain of RDK and the library, both from sources/rdk.\n'
                                  'Then: N64_INST=TOOLCHAIN bash build/build.sh sources OUT\n'
                                  'OUT/built-from.txt is then the same as built-from.txt here.\n').encode()
     return files

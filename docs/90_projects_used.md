@@ -11,10 +11,10 @@ Every project, file and data set from somebody else, with its version, its licen
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |
-| [libdragon](https://github.com/DragonMinded/libdragon) by Jennifer Taylor, Giovanni Bajo and others | `39d0d6096130836a65710da6730290701d060272` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
-| [FatFs](https://elm-chan.org/fsw/ff/) by ChaN | R0.16 patch 2, in libdragon | FatFs license, one condition | FAT32 and exFAT |
+| [Reality Development Kit](https://github.com/n64brew/realitydevkit) (RDK) by the N64brew community, the successor of [libdragon](https://github.com/DragonMinded/libdragon) by Jennifer Taylor, Giovanni Bajo, Dennis Heinze and others | `9f395229289d958aa879eb2206f86d0891c6b18e` | Unlicense | Everything that talks to the N64: picture, sound, controllers, files |
+| [FatFs](https://elm-chan.org/fsw/ff/) by ChaN | R0.16 patch 2, in RDK | FatFs license, one condition | FAT32 and exFAT |
 | [libcart](https://github.com/devwizard64/libcart) by devwizard | in libdragon | MIT-0 | The SD card slot of the flashcart |
-| [newlib](https://sourceware.org/newlib/) and [GCC](https://gcc.gnu.org) | 4.4.0 of newlib, from the toolchain of libdragon | BSD and similar, GPL-3.0 with the exception for programs built with it | C library and compiler |
+| [newlib](https://sourceware.org/newlib/) and [GCC](https://gcc.gnu.org) | 4.4.0 of newlib, from the toolchain of RDK | BSD and similar, GPL-3.0 with the exception for programs built with it | C library and compiler |
 | [libspng](https://github.com/randy408/libspng) by Randy | `272c9f29e5aea0241e1fe962d963e7632a1c04f0`, in `src/libs` | BSD 2-Clause | PNG pictures |
 | [mini.c](https://github.com/univrsal/mini.c) by Alex (univrsal) | `6229658b9d275fb760bcee119104bdbd7873536e`, in `src/libs` | BSD 2-Clause | Settings files |
 | [minimp3](https://github.com/lieff/minimp3) by lieff | `a86cb039a949337a271c7a342a73b3392628a882`, in `src/libs` | CC0 1.0 | MP3 music |
@@ -89,7 +89,7 @@ They are in `menu/emulators` of the download. The menu starts them and has no co
 
 | Project | Version | License | For |
 | --- | --- | --- | --- |
-| [neon64v2](https://github.com/kenbam/neon64v2), this project's fork of [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `7baaf8f0f90f4d60b5265e06a155f1eef27d23ba`, from `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of libdragon, and without two demos that have no license |
+| [neon64v2](https://github.com/kenbam/neon64v2), this project's fork of [neon64v2](https://github.com/hcs64/neon64v2) by Adam Gashlin (hcs) | `7baaf8f0f90f4d60b5265e06a155f1eef27d23ba`, from `a0d110fe473f8d2a18741658a2b9fddc03259fa9` | ISC | NES. Built with the free boot code of RDK, and without two demos that have no license |
 | [emu2413](https://github.com/digital-sound-antiques/emu2413) by Mitsutaka Okazaki | 1.7.1, `cfcf0386c8bc1eba283cd032c5e27e75ee10d94d` | MIT | In neon64v2: its table of instruments for the FM sound of the VRC7 chip, which Nuke.YKT read out of a chip. The sound code itself is new, and follows what emu2413 shows about the chip. The license is in `credits.txt` and with the sources |
 | [sodium64](https://github.com/kenbam/n64-snes), this project's fork of [sodium64](https://github.com/ironangelo/sodium64) by ironangelo, which continues [sodium64](https://github.com/Hydr8gon/sodium64) by Hydr8gon | `4b07ce6e5e6c03b18d6365b6915b68dac631a4fe`, from `89ecbde625223c7d8d1467764fc9f6c3078c1f8e` | GPL-3.0-or-later | SNES |
 | [smsPlus64](https://github.com/kenbam/smsPlus64), this project's fork of [smsPlus64](https://github.com/fhoedemakers/smsplus64) by Frank Hoedemakers, which is based on SMS Plus by Charles MacDonald | `20e9096712611fe6ffda405068b3d75ffcecdf20`, from `80d9502bbb595072425d2b0acb4978ddd47ef9d2` | GPL-3.0 | Master System, Game Gear and SG-1000. The parts with a non-commercial license are replaced. Its `ORIGIN.md` lists where every file is from |
@@ -99,7 +99,7 @@ They are in `menu/emulators` of the download. The menu starts them and has no co
 | [libpressf](https://github.com/celerizer/libpressf) by Keith Bourdon | `bb7b54c0c93931057e315455f08cd077fea3a60d` | MIT | In Press-F-Ultra |
 | [FastLZ](https://github.com/ariya/FastLZ) by Ariya Hidayat | `b1342dabcf5257ab303743c9332fe75e9147a011` | MIT | In Press-F-Ultra |
 | [Tuffy](http://tulrich.com/fonts/) by Thatcher Ulrich, Karoly Barta and Michael Evans | in Press-F-Ultra | public domain | The font of Press-F-Ultra |
-| [libdragon](https://github.com/DragonMinded/libdragon) | the same as for the menu | Unlicense | In all of them |
+| [Reality Development Kit](https://github.com/n64brew/realitydevkit) | the same as for the menu | Unlicense | In all of them |
 | [bass](https://github.com/ARM9/bass) by byuu (Near), with changes by ARM9 | `1d8cb37f40e6c9ffad4a11b2eab68852092226ae` | GPL-3.0 | Only to build neon64v2 |
 
 ## What you add yourself

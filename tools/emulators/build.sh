@@ -1,6 +1,6 @@
 #!/bin/bash
 # build.sh SOURCES OUT: builds the emulators from the folders get.py made. Run it in tools/emulator/jail.sh.
-# N64_INST is the toolchain with the libdragon of the menu. The path of SOURCES does not change the result.
+# N64_INST is the toolchain with the RDK of the menu. The path of SOURCES does not change the result.
 # OUT also gets built-from.txt. make_zip.py refuses emulators that were built from something else than its sources.
 set -eo pipefail
 here=$(dirname "$(realpath "$0")"); sources=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2")
@@ -14,11 +14,11 @@ compilers=("N64_CC=$N64_INST/bin/mips64-elf-gcc $map" "N64_CXX=$N64_INST/bin/mip
 step() { echo "$1"; cp -r "$sources/$1" "$work/$1"; cd "$work/$1"; }
 quiet() { "$@" > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }; }
 
-# The same libdragon as in the sources
-(cd "$sources/libdragon/include" && find . -type f) | while read -r file; do
-    cmp "$sources/libdragon/include/$file" "$N64_INST/mips64-elf/include/$file"
+# The same RDK as in the sources
+(cd "$sources/rdk/include" && find . -type f) | while read -r file; do
+    cmp "$sources/rdk/include/$file" "$N64_INST/mips64-elf/include/$file"
 done
-cmp "$sources/libdragon/n64.ld" "$N64_INST/mips64-elf/lib/n64.ld"
+cmp "$sources/rdk/n64.ld" "$N64_INST/mips64-elf/lib/n64.ld"
 
 checksum() { sha256sum | cut -d' ' -f1; }
 # Without the files that make_zip.py leaves out, so that the source zip gives the same checksums
@@ -41,7 +41,7 @@ rm -rf tools/bass-src && cp -r "$sources/bass" tools/bass-src
 quiet make -C tools/bass-src/bass
 cp tools/bass-src/bass/bass tools/bass
 # The boot code of upstream is Nintendo's. This one is free, and wants no checksum in the header.
-tail -c +65 "$sources/libdragon/boot/bin/ipl3_compat.z64" > src/lib/N64_BOOTCODE.BIN
+tail -c +65 "$sources/rdk/boot/bin/ipl3_compat.z64" > src/lib/N64_BOOTCODE.BIN
 # Without the two demos that upstream shows if there is no game. They have no author and no license.
 # The menu knows by this name that games save by themselves.
 sed -i 's/"Neon64 2.0-WIP"/"Neon64 2.0 autosave"/' src/loader.asm

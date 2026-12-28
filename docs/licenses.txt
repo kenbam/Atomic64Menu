@@ -2,7 +2,7 @@ The menu is under the GNU Affero General Public License 3.0, see LICENSE.md. It 
 their licenses ask for this text to come along. What each one is for, and where it is from, is in docs/90_projects_used.md:
 https://github.com/kenbam/Atomic64Menu/blob/main/docs/90_projects_used.md
 
-libdragon, libcart and minimp3 are in the menu as well. Their authors ask for nothing.
+RDK, libcart and minimp3 are in the menu as well. Their authors ask for nothing.
 
 ====================================================================================================
 libspng
@@ -115,7 +115,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ====================================================================================================
 FatFs
-https://elm-chan.org/fsw/ff/ (part of libdragon)
+https://elm-chan.org/fsw/ff/ (part of RDK)
 ====================================================================================================
 
 Copyright (C) 2025, ChaN, all right reserved.

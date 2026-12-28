@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, EMULATORS)
 import make_zip     # noqa: E402
 
-PROGRAMS = {'neon64v2': 'neon64bu.rom', 'sodium64': 'sodium64.z64', 'smsplus64': 'smsPlus64.z64', 'Press-F-Ultra': 'Press-F.z64', 'libdragon': None}
+PROGRAMS = {'neon64v2': 'neon64bu.rom', 'sodium64': 'sodium64.z64', 'smsplus64': 'smsPlus64.z64', 'Press-F-Ultra': 'Press-F.z64', 'rdk': None}
 
 
 def write(path, data):

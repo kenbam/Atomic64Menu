@@ -30,9 +30,9 @@
   "url": "https://github.com/ariya/FastLZ", "commit": "b1342dabcf5257ab303743c9332fe75e9147a011", "date": "2024-08-02",
   "title": "FastLZ, in Press F Ultra", "author": "Ariya Hidayat", "license": "MIT", "text": "LICENSE.MIT"
  },
- "libdragon": {
-  "url": "https://github.com/DragonMinded/libdragon", "commit": "39d0d6096130836a65710da6730290701d060272", "date": "2026-09-15",
-  "title": "libdragon, in all of them", "author": "DragonMinded and the other contributors", "license": "Unlicense", "text": "LICENSE.md"
+ "rdk": {
+  "url": "https://github.com/n64brew/realitydevkit", "commit": "9f395229289d958aa879eb2206f86d0891c6b18e", "date": "2026-12-27",
+  "title": "RDK, in all of them", "author": "The N64brew community and the libdragon contributors", "license": "Unlicense", "text": "LICENSE.md"
  },
  "bass": {
   "url": "https://github.com/ARM9/bass", "commit": "1d8cb37f40e6c9ffad4a11b2eab68852092226ae", "date": "2019-02-22",

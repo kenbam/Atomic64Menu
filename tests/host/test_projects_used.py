@@ -31,4 +31,4 @@ if index.returncode:
 for commit, path in re.findall(r'^160000 (\w+) 0\t(.+)$', index.stdout, re.M):
     assert commit in page, f'{path} is at {commit}'
     if path == 'libdragon':
-        assert commit in read('tools/emulators/sources.json'), 'The emulators are built with another libdragon'
+        assert commit in read('tools/emulators/sources.json'), 'The emulators are built with another RDK'
