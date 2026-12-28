@@ -27,6 +27,8 @@ TICKS_PER_SECOND = 46875000
 # Gaps in the sound per second after a game went on. In a few seconds up to 10 are fine: opening and leaving make one each, and Mischief
 # Makers has some of its own, also before the first panel. A fault makes one in each frame, or nearly.
 GAPS_LIMIT, GAPS_ALLOWED = 1, 10
+# Between choosing Suspend and leaving, more are fine, but only up to so many ms for one and for all
+LAST_GAP_MS, LAST_GAPS_MS = 5, 100
 # A game may show nothing between two scenes. The code in the game then opens the panel again after a second, so often. See auto_ram.c.
 LOOKS_MAX = 5
 # SUSPEND_TRIES, PAK_QUIET_FRAMES and FAKE_TICKS in the code
@@ -166,12 +168,16 @@ class Test:
         faults = []
         for session in range(1, self.session + 1):
             stretches = self.console.get_gaps(session)
-            for number, (seconds, gaps) in enumerate(stretches, 1):
+            for number, (seconds, gaps, lengths) in enumerate(stretches, 1):
+                if session in self.suspended and number == len(stretches):
+                    if max(lengths, default=0) > LAST_GAP_MS or sum(lengths) > LAST_GAPS_MS:
+                        faults.append(f'{sum(lengths):.1f} ms, one of {max(lengths):.1f}, before the game was suspended, session {session}')
+                        continue
                 if gaps <= max(GAPS_ALLOWED, seconds * GAPS_LIMIT):
                     continue
                 if session in self.suspended and number == len(stretches):
-                    # The game leaves after this second. Tetrisphere, with very little sound ahead, has one in each frame here.
-                    print(f'NOTE: {gaps} gaps in the sound in the last {seconds:.1f} s before the game was suspended, session {session}')
+                    # Tetrisphere, with very little sound ahead, has one in each frame here.
+                    print(f'NOTE: {len(lengths)} gaps in the sound, {sum(lengths):.1f} ms, before the game was suspended, session {session}')
                 else:
                     faults.append(f'{gaps} in {seconds:.1f} s, session {session}, time {number}')
         self.check('no gaps in the sound after a game went on', faults)

@@ -134,18 +134,25 @@ class Emulator:
         return faults
 
     def get_gaps(self, session):
-        """Seconds and gaps in the sound, for each time a game went on. The log ends with the emulator."""
-        stretches, now = [], 0.0
+        """Seconds, gaps in the sound, and how many ms each gap took while the game ran, for each time a game went on. The log ends with
+        the emulator. The first gap has the time that the panel was open, so its length is not in the list."""
+        stretches, now, in_game = [], 0.0, False
         with open(os.path.join(self.out, f'emulator-{session}', 'events.log'), encoding='utf8', errors='replace') as f:
             for line in f:
                 time_of = re.match(r'(?:GAP at=|WATCHLO )([\d.]+)', line)
                 now = float(time_of[1]) / 1000 if time_of else now
                 if line.startswith('PANEL changed'):
-                    stretches.append([now, now, 0])
+                    stretches.append([now, now, 0, []])
+                    in_game = True
                 elif stretches:
                     stretches[-1][1] = now
-                    stretches[-1][2] += line.startswith('GAP ')
-        return [(end - start, gaps) for start, end, gaps in stretches]
+                    if line.startswith('WATCHLO') and line.split()[2] == '00000000':
+                        in_game = False     # The panel or the menu
+                    if line.startswith('GAP '):
+                        stretches[-1][2] += 1
+                        if in_game and stretches[-1][2] > 1:
+                            stretches[-1][3].append(float(line.split('dur=')[1]))
+        return [(end - start, gaps, lengths) for start, end, gaps, lengths in stretches]
 
     def request(self, text):
         path = os.path.join(self.folder, 'request')

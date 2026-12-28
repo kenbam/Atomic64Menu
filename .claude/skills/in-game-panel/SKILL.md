@@ -100,6 +100,7 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
 - The sound of every game is checked after each time it goes on. In the emulator there may be at most one gap per second, or 5 in all. On both, 3 seconds after the
   panel closes a game may have at most 0.75 buffers more sound ahead than before the panel opened the first time, and at least a quarter of it.
   The limits and the reasons are at the top of `panel_auto.py`.
+- Tetrisphere often has a gap of less than 1 ms in each frame between choosing Suspend and leaving, and nobody knows why. The result has a NOTE then.
 - After any change here, run the tests that have to fail: `--between byte`, `fixed`, `register`, `cut` and `older`, and builds with `AUTO_FAULT=1` and `2`.
   A build with `AUTO_FAULT=3` and `--pak-writes` has to pass: it looks as if the game wrote to a pak for a second after Suspend was chosen. The same build without
   the last `sw $t1, PAGE(suspend_moments)` of `transfer_ended` in `stub.S` has to fail.
