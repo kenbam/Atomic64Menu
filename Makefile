@@ -41,6 +41,7 @@ SRCS = \
 	boot/cheats.c \
 	boot/cic.c \
 	boot/reboot.S \
+	menu/rsp_mp3.S \
 	flashcart/64drive/64drive_ll.c \
 	flashcart/64drive/64drive.c \
 	flashcart/async_file.c \
@@ -136,6 +137,8 @@ SRCS = \
 	menu/name_blocks.c \
 	menu/browser_search.c \
 	menu/menu_bgm.c \
+	menu/mp3_decoder.c \
+	menu/mp3_filter.c \
 	menu/mp3_player.c \
 	menu/name_keyboard.c \
 	menu/name_match.c \
@@ -419,7 +422,7 @@ $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
 # Copies of functions in their callers and gaps for the instruction cache only pay off where most of the time goes.
 # Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because libdragon finds functions by the gaps when it has no symbols.
 FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
-	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_player.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
+	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_decoder.o menu/mp3_filter.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
 $(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions -falign-functions=4 -falign-loops=1 -falign-jumps=1 -falign-labels=1
 
 $(MINIZ_OBJS): N64_CFLAGS+=-Wno-unused-function -Wno-type-limits -fcompare-debug-second
