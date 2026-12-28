@@ -272,8 +272,10 @@ static void add_new_games (menu_t *menu) {
     for (row_kind_t kind = ROW_TONIGHT; kind <= ROW_MONTH; kind++) {
         const shelf_t *shelf = home_shelf(kind);
         int max = kind == ROW_TONIGHT ? TONIGHT_GAMES : SHELF_GAMES_MAX;
-        if (shelf && shelf->count < max) {
-            shelf_t longer = *shelf;
+        // A new row below the others moves nothing while the first one is selected.
+        bool can_add = pages[0].selected == 0 && kind > pages[0].rows[pages[0].count - 1].kind;
+        if (shelf ? shelf->count < max : can_add) {
+            shelf_t longer = shelf ? *shelf : (shelf_t) { 0 };
             shelf_t others = get_random_shelf(menu, kind);
             discover_add_games(&longer, &others, max);
             set_row(&pages[0], kind, longer);

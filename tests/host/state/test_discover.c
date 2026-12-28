@@ -236,6 +236,32 @@ int main (void) {
     finish_list();
     show_frames(3);
     CHECK(home_shelf(ROW_TONIGHT)->count == 4 && starts_with(home_shelf(ROW_TONIGHT), &first));
+    CHECK(pages[0].count == 3 && home_shelf(ROW_NOT_PLAYED)->count == 12 && home_shelf(ROW_MONTH)->count == 12);
+    CHECK(pages[0].selected == 0 && first_visible_row() == 0);
+
+    // From one row with four games to all rows, with the selection unchanged.
+    start(4);
+    open_tab();
+    CHECK(pages[0].count == 1 && home_shelf(ROW_TONIGHT)->count == 4);
+    menu.actions.go_right = true;
+    show_frames(1);
+    row_t row = *selected_row();
+    finish_list();
+    show_frames(3);
+    CHECK(pages[0].count == 3 && pages[0].selected == 0 && memcmp(&row, selected_row(), sizeof(row)) == 0);
+
+    // With the last of two rows selected, a third one would scroll the page. It comes when the tab opens again.
+    start(40);
+    open_tab();
+    CHECK(pages[0].count == 2);
+    menu.actions.go_down = true;
+    show_frames(1);
+    game = selected_game();
+    finish_list();
+    show_frames(3);
+    CHECK(pages[0].count == 2 && first_visible_row() == 0 && selected_game() == game);
+    open_tab();
+    CHECK(pages[0].count == 3 && selected_game() == game);
 
     // Without any game, all rows come at once.
     start(2);
