@@ -277,13 +277,13 @@ OBJS = $(addprefix $(BUILD_DIR)/, $(addsuffix .o,$(basename $(SRCS))))
 MINIZ_OBJS = $(filter $(BUILD_DIR)/libs/miniz/%.o,$(OBJS))
 SPNG_OBJS = $(filter $(BUILD_DIR)/libs/libspng/%.o,$(OBJS))
 
-# The source of libdragon that is installed. A release (-DNDEBUG) only builds with the right one.
+# The source of RDK that is installed (the variables keep the names of libdragon, the scripts of the farm set them). A release (-DNDEBUG) only builds with the right one.
 LIBDRAGON_DIR ?= libdragon
 ifneq ($(findstring NDEBUG,$(FLAGS)),)
-$(OBJS): | check-libdragon
-check-libdragon:
-	@sh tools/check_libdragon.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
-.PHONY: check-libdragon
+$(OBJS): | check-rdk
+check-rdk:
+	@sh tools/check_rdk.sh "$(LIBDRAGON_DIR)" "$(N64_INST)" $(LIBDRAGON_COMMIT)
+.PHONY: check-rdk
 endif
 $(OBJS): | check-fatfs
 check-fatfs:
@@ -293,7 +293,7 @@ ifneq ($(wildcard $(LIBDRAGON_DIR)/src/rdpq/rdpq_font_internal.h),)
 OBJS += $(BUILD_DIR)/menu/font_start_check.o
 $(BUILD_DIR)/menu/font_start_check.o: N64_CFLAGS += -I $(LIBDRAGON_DIR)/src/rdpq
 else
-$(warning No source of libdragon in '$(LIBDRAGON_DIR)', so the build doesn't compare its fonts. Set LIBDRAGON_DIR)
+$(warning No source of RDK in '$(LIBDRAGON_DIR)', so the build doesn't compare its fonts. Set LIBDRAGON_DIR)
 endif
 
 ifdef RDP_CHECK
@@ -464,7 +464,7 @@ SMALL_SRCS = \
 	utils/text_scan.c
 $(addprefix $(BUILD_DIR)/, $(SMALL_SRCS:.c=.o)): N64_CFLAGS+=-Os
 # Copies of functions in their callers and gaps for the instruction cache only pay off where most of the time goes.
-# Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because libdragon finds functions by the gaps when it has no symbols.
+# Without the gaps, the program is 21 KB smaller. Crash traces then need menu.elf.sym, because RDK finds functions by the gaps when it has no symbols.
 FAST_OBJS = $(addprefix $(BUILD_DIR)/, flashcart/sector_cache.o flashcart/background_read.o libs/libspng/spng/spng.o \
 	libs/miniz/miniz_tinfl.o menu/canvas.o menu/mp3_decoder.o menu/mp3_filter.o menu/scene3d.o menu/wav64_file.o menu/ui_components/background.o)
 $(filter-out $(FAST_OBJS), $(OBJS)): N64_CFLAGS+=-fno-inline-functions -falign-functions=4 -falign-loops=1 -falign-jumps=1 -falign-labels=1
@@ -475,7 +475,7 @@ $(FILESYSTEM_DIR)/Firple-Bold.font64: MKFONT_FLAGS+=--compress 1 --outline 1 --s
 
 $(@info $(shell mkdir -p ./$(FILESYSTEM_DIR) &> /dev/null))
 
-# The asset formats change with libdragon, so convert again when its tools are newer.
+# The asset formats change with RDK, so convert again when its tools are newer.
 $(FILESYSTEM_DIR)/%.font64: $(ASSETS_DIR)/fonts/%.ttf $(wildcard $(N64_MKFONT) $(N64_MKFONT).exe)
 	@echo "    [FONT] $@"
 	@$(N64_MKFONT) $(MKFONT_FLAGS) -o $(FILESYSTEM_DIR) "$<"

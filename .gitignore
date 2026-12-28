@@ -5,7 +5,7 @@
 /build
 /output
 
-# Ignore generated files in the libdragon FS
+# Ignore generated files in the RDK FS
 /filesystem/*.font64
 /filesystem/*.wav
 /filesystem/*.sprite
@@ -31,7 +31,7 @@
 !/tools/pictures/
 !/tools/check_handlers.py
 !/tools/check_hot_code.py
-!/tools/check_libdragon.sh
+!/tools/check_rdk.sh
 /tools/sc64/*
 !/tools/sc64/metadata_fill_from_thegamesdb.py
 !/tools/sc64/metadata_fill_from_region_siblings.py

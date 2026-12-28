@@ -1,7 +1,7 @@
-# A copy of src/rdpq/rsp_rdpq.S of libdragon, used in place of the one in the library. Two lines are different:
+# A copy of src/rdpq/rsp_rdpq.S of RDK, used in place of the one in the library. Two lines are different:
 # after a SYNC_FULL the RSP waits for DP_STATUS_PIPE_BUSY too. On the console DP_STATUS_BUSY goes off before the
 # SYNC_FULL is done, and an RDP that gets commands in that moment hangs until the N64 is switched off.
-# With a new version of libdragon, copy its file and change the two lines again. tools/check_libdragon.sh compares them.
+# With a new version of RDK, copy its file and change the two lines again. tools/check_rdk.sh compares them.
 ############################################################
 # RSP microcode for RDPQ
 #
