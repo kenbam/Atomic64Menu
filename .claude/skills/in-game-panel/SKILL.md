@@ -101,7 +101,10 @@ On a console the same menu has to be `sc64menu.n64` on the card, because the boo
   panel closes a game may have at most 0.75 buffers more sound ahead than before the panel opened the first time, and at least a quarter of it.
   The limits and the reasons are at the top of `panel_auto.py`.
 - After any change here, run the tests that have to fail: `--between byte`, `fixed`, `register`, `cut` and `older`, and builds with `AUTO_FAULT=1` and `2`.
-  A build with `AUTO_FAULT=3` and `--pak-writes` has to pass: it looks as if the game wrote to a pak for a second after Suspend was chosen.
+  A build with `AUTO_FAULT=3` and `--pak-writes` has to pass: it looks as if the game wrote to a pak for a second after Suspend was chosen. The same build without
+  the last `sw $t1, PAGE(suspend_moments)` of `transfer_ended` in `stub.S` has to fail.
+- Before the result of a build with a fault counts, look into its ELF: `mips64-elf-objdump -d build/resident/state.elf`. A change that did not get into
+  the build looks like a test that can't fail.
 
 It can't hear the sound, see the TV, or press the reset button. It says so at the end.
 
