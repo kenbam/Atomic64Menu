@@ -103,4 +103,4 @@ SD:\
 [Build the menu](./99_developer_guide.md#build) first. The [developer guide](./99_developer_guide.md#a-release) says how to pack them.
 
 ## Another flashcart?
-This menu only works with the SummerCart64. For others, look at the [original project](https://github.com/n64brew/N64FlashcartMenu).
+This menu is made for the SummerCart64 and untested on other flashcarts.
