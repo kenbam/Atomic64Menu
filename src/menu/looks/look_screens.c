@@ -296,7 +296,9 @@ static void redraw_list_at_once (void) {
     static uint32_t frame = 0;
     if (look_active->bar_over_text && fabsf(scroll.speed) > 20.0f) {
         frame++;
-        canvas_custom(rows_clip, draw_nothing, &frame, sizeof(frame));
+        area_t area = rows_clip;
+        area.x0 = look_active->is_ground_seen ? look_active->list.x : area.x0;      // The ground is drawn too
+        canvas_custom(area, draw_nothing, &frame, sizeof(frame));
     }
 }
 
@@ -436,8 +438,10 @@ static void find_gap (row_picture_t *it, const look_row_t *row, const list_row_t
     int width = text->detail[0] && !row->hide_detail ? look_text_width(&look->detail, text->detail) + 1 : 0;
     float end = row->text_x + look_text_width(&look->row_text, text->text) + (text->note[0] ? look_text_width(&look->detail, text->note) + 8 : 0);
     it->gap_x0 = MIN(it->picture.width, (int)fmaxf(end, row->drawn_to) + ROW_GAP_MARGIN);
-    it->gap_x1 = width ? (int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN : it->picture.width;
-    it->gap_x1 &= ~3;       // Textures begin at a multiple of 8 bytes.
+    it->gap_x1 = it->picture.width;
+    if (width) {
+        it->gap_x1 = ((int)(row->detail_right ? row->detail_right : row->text_right) - width - ROW_GAP_MARGIN) & ~3;      // Textures begin at a multiple of 8 bytes.
+    }
     if (!look->is_ground_seen || it->gap_x1 - it->gap_x0 < 2 * ROW_GAP_MARGIN) {
         it->gap_x0 = it->gap_x1 = it->picture.width;
     }
