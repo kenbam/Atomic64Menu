@@ -532,6 +532,7 @@ typedef struct component_boxart {
     bool is_scan; /**< A side of the 3D box, always from the pack */
     bool is_packed; /**< From the pack of boxes */
     box_pack_entry_t packed; /**< Where it is there */
+    surface_t reserved; /**< Memory that was taken for it before it loads, or without a buffer */
     bool try_again; /**< The card could not be read, or there was not enough memory */
 } component_boxart_t;
 
@@ -553,6 +554,12 @@ file_state_t ui_components_boxart_find_packed(const char *storage_prefix, const 
  * @return Pointer to the initialized box art component, or NULL when there is no image.
  */
 component_boxart_t *ui_components_boxart_init(const char *storage_prefix, uint64_t check_code, const char *game_code, const char *rom_title, file_image_type_t current_image_view);
+
+/** @brief Take the memory of a large image that is not loaded yet. Returns false if there is no piece that large. */
+bool ui_components_boxart_reserve(component_boxart_t *b);
+
+/** @brief Whether enough memory is free for what else the 3D box needs. The large images are only loaded if this much stays. `more` bytes are asked for on top. */
+bool ui_components_boxart_has_reserve(size_t more);
 
 /** @brief The same in steps, because each one can read the card. */
 typedef struct {

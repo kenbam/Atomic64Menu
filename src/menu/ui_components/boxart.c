@@ -38,7 +38,8 @@
 #define PICTURE_BYTES           (BOXART_WIDTH_MAX * BOXART_HEIGHT_MAX * 2)
 #define DECODER_BYTES           (56 * 1024)     // While it reads a PNG
 #define CACHE_FREE_BYTES        (256 * 1024)    // With less, images are not kept
-#define SCAN_FREE_BYTES         (512 * 1024)    // With less, the 3D box stays with the small images
+#define SCAN_FREE_BYTES         (288 * 1024)    // Two recorded scenes of the 3D box, 115 KB each, its hints and a text. With less, the box stays with the small images.
+#define SCAN_FREE_PIECE         (36 * 1024)     // The scene takes pieces of up to 33 KB, and more are often not free in one
 #define READ_PART_SIZE          (BACKGROUND_READ_COPY_SIZE / 2)     // Larger reads than the background can take stop the menu
 #define CHECK_PART_SIZE         (12 * 1024)     // Per frame, takes less than 1 ms. A multiple of 16.
 #define DIRECTORY_CACHE_SIZE    (32)
@@ -333,6 +334,7 @@ static component_boxart_t *finish_first (surface_t *surface, png_err_t err) {
     b->image = surface ? image_share(surface) : NULL;
     b->try_again = !b->image && (native_failed || err == PNG_ERR_READ || err == PNG_ERR_OUT_OF_MEM || err == PNG_OK);
     native_failed = false;
+    surface_free(&b->reserved);      // Not used if the image was cached, or its file did not open
     if (b->image && !b->is_scan) {   // They are too large to keep
         image_cache_put(b->path, b->image);
     }
@@ -376,14 +378,32 @@ static void free_native_surface (void) {
     native_surface = NULL;
 }
 
-static bool open_packed_image (const component_boxart_t *b) {
-    native_surface = !b->is_scan || memory_is_free(SCAN_FREE_BYTES) ? calloc(1, sizeof(*native_surface)) : NULL;
+bool ui_components_boxart_has_reserve (size_t more) {
+    return memory_is_free_in_pieces(SCAN_FREE_BYTES + more, SCAN_FREE_PIECE);
+}
+
+bool ui_components_boxart_reserve (component_boxart_t *b) {
+    if (!b->reserved.buffer) {
+        b->reserved = surface_alloc(FMT_RGBA16, b->packed.width, b->packed.height);
+    }
+    return b->reserved.buffer != NULL;
+}
+
+static bool open_packed_image (component_boxart_t *b) {
+    native_surface = calloc(1, sizeof(*native_surface));
     if (!native_surface) {
         native_failed = true;
         return false;
     }
-    *native_surface = surface_alloc(FMT_RGBA16, b->packed.width, b->packed.height);
-    native_file = native_surface->buffer ? box_pack_open() : NULL;
+    bool has_room = b->reserved.buffer != NULL;
+    if (has_room) {
+        *native_surface = b->reserved;
+        b->reserved = (surface_t) { 0 };
+    } else {
+        *native_surface = surface_alloc(FMT_RGBA16, b->packed.width, b->packed.height);
+        has_room = native_surface->buffer && (!b->is_scan || ui_components_boxart_has_reserve(0));
+    }
+    native_file = has_room ? box_pack_open() : NULL;
     if (!native_file) {
         free_native_surface();
         native_failed = true;
@@ -395,7 +415,7 @@ static bool open_packed_image (const component_boxart_t *b) {
     return true;
 }
 
-static bool open_native_image (const component_boxart_t *b) {
+static bool open_native_image (component_boxart_t *b) {
     if (b->is_packed) {
         return open_packed_image(b);
     }
@@ -498,7 +518,7 @@ void ui_components_boxart_poll (void) {
             b->try_again = false;
             return;
         }
-        if (memory_left() < KEEP_FREE + PICTURE_BYTES) {
+        if (!b->reserved.buffer && memory_left() < KEEP_FREE + PICTURE_BYTES) {
             finish_first(NULL, PNG_ERR_OUT_OF_MEM);
             return;
         }
@@ -752,6 +772,7 @@ void ui_components_boxart_free (component_boxart_t *b) {
     }
 
     image_release(b->image);
+    surface_free(&b->reserved);
     free(b->path);
     free(b);
 }

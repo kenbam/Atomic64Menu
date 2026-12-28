@@ -59,6 +59,9 @@ void game_model_free (game_model_t *model);
 /** @brief Wait a moment for the front, and give up large images that are not there yet. Call it before a start. */
 void game_model_load_images (game_model_t *model);
 
+/** @brief Free the large images and load the small ones for them, for something that needs the memory. Returns false if there were none. */
+bool game_model_drop_scans (game_model_t *model);
+
 /** @brief The picture on the label of the cartridge, NULL if there is none yet. */
 const surface_t *game_model_get_label_image (const game_model_t *model);
 
