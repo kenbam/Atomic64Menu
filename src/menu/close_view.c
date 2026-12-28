@@ -53,7 +53,7 @@ void close_view_open (menu_t *new_menu, game_model_t *new_model) {
 }
 
 bool close_view_free_scans (void) {
-    bool made_room = has_scans && look_has_made_room();
+    bool made_room = has_scans && look_has_made_room() && !game_model_has_made_room(model);
     if (has_scans) {
         manual_cache_clear();
         manual_file_close();

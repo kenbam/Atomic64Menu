@@ -126,6 +126,7 @@ static int strips_begin (const surface_t *image, int width) { return 0; }
 struct game_model { bool has_scan, has_images; surface_t image; };
 
 const char *game_model_get_scans (const game_model_t *model, bool *has_front) { *has_front = true; return model->has_scan ? "scan" : NULL; }
+bool game_model_has_made_room (const game_model_t *model) { return false; }
 const char *game_model_get_label (const game_model_t *model) { return model->has_scan ? "scan" : NULL; }
 bool box_scans_open (const char *prefix, box_scans_kind_t kind, const char *directory) { return true; }
 

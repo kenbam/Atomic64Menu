@@ -59,6 +59,15 @@ void game_model_free (game_model_t *model);
 /** @brief Wait a moment for the front, and give up large images that are not there yet. Call it before a start. */
 void game_model_load_images (game_model_t *model);
 
+/** @brief Free the large images and draw those sides, for something that needs the memory. Returns false if there were none. */
+bool game_model_drop_scans (game_model_t *model);
+
+/** @brief Whether look_make_room() was needed for the large images. */
+bool game_model_has_made_room (const game_model_t *model);
+
+/** @brief The same, and now the caller has to call look_made_room(). */
+bool game_model_take_made_room (game_model_t *model);
+
 /** @brief The picture on the label of the cartridge, NULL if there is none yet. */
 const surface_t *game_model_get_label_image (const game_model_t *model);
 

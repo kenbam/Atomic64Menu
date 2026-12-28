@@ -74,6 +74,7 @@ static const char *launching_mod = "";
 static bool in_3d = false;           // Loading is shown as a cartridge and a slot
 static component_boxart_t *boxart;
 static component_rect_t art_area;   // Where the image is on the screen, no width if there is none
+static bool wants_box = false;      // The 3D box, in the next frame
 static char *rom_filename = NULL;
 static bool is_favorite = false;
 static path_t *disk_path = NULL;    // Expansion disk that works with this game
@@ -1637,8 +1638,7 @@ static void process (menu_t *menu) {
     } else if (menu->actions.look && game_model_is_enabled(menu) && page_step == PAGE_DONE) {
         sound_play_effect(SFX_PICKUP);
         clip_player_close();
-        game_viewer_open(menu, game_model_create(menu, true), art_area);
-        game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu));
+        wants_box = true;
     } else if (menu->actions.settings && disk_path) {
         start_with_disk(menu);
     } else if (menu->actions.back) {
@@ -2030,6 +2030,7 @@ void view_load_rom_stop_clip (void) {
 
 static void deinit (menu_t *menu) {
     page_is_open = false;
+    wants_box = false;
     stop_counting_cheats();
     clip_player_close();
     rom_preload_cancel();
@@ -2376,6 +2377,12 @@ void view_load_rom_display (menu_t *menu, surface_t *display) {
         } else if (clip_opened) {
             scan_metadata_images(menu);
         }
+    }
+    // Before the page is drawn, or it would take the memory that was freed for the box
+    if (wants_box) {
+        wants_box = false;
+        game_viewer_open(menu, game_model_create(menu, true), art_area);
+        game_viewer_set_facts(menu->load.rom_info.metadata.trivia, count_starts(menu));
     }
     if (game_viewer_is_open()) {
         menu->load_pending.rom_file = game_viewer_display(menu, display, NULL) || menu->load_pending.rom_file;

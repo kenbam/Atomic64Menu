@@ -124,11 +124,16 @@ void game_viewer_open (menu_t *menu, game_model_t *new_model, component_rect_t f
 
 void game_viewer_close (void) {
     close_view_close();
+    bool made_room = game_model_take_made_room(model);
     game_model_free(model);
     model = NULL;
     facts = NULL;
     forget_blocks();
     forget_fact();
+    if (made_room && look_has_made_room()) {
+        rspq_wait();    // The background of the look needs the memory of the box
+        look_made_room();
+    }
 }
 
 void game_viewer_set_facts (const char *text, unsigned int turn) {
@@ -162,7 +167,8 @@ bool game_viewer_is_open (void) {
 }
 
 bool game_viewer_make_room (void) {
-    return close_view_free_scans();
+    bool made_room = close_view_free_scans();
+    return game_model_take_made_room(model) || made_room;
 }
 
 game_model_t *game_viewer_take_model (game_model_kind_t *model_kind, pose_t *model_pose, float *down) {
@@ -422,7 +428,6 @@ static bool can_draw_again (bool only_side, const char *message) {
 }
 
 static void draw (surface_t *display, const char *message) {
-    game_model_prepare(model);
     rdpq_attach(display, NULL);
     bool only_side = close_view_begin();
     static int images_freed = 0;
@@ -507,6 +512,7 @@ bool game_viewer_display (menu_t *menu, surface_t *display, const char *message)
     if (!model) {
         return false;
     }
+    game_model_prepare(model);      // Can replace a picture, so before anything asks for one
     update(seconds);
     float close = close_view_get_amount();
     camera_down = CAMERA_DOWN * (1.0f - close);

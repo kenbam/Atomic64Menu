@@ -32,7 +32,7 @@ typedef enum { BACKGROUND_READ_RUNNING, BACKGROUND_READ_DONE, BACKGROUND_READ_FA
 typedef enum { IMAGE_GAMEPAK_FRONT, IMAGE_GAMEPAK_BACK, IMAGE_BOXART_FRONT, IMAGE_BOXART_BACK, IMAGE_BOXART_LEFT, IMAGE_BOXART_RIGHT,
     IMAGE_BOXART_BOTTOM, IMAGE_BOXART_TOP, IMAGE_BOX_FRONT, IMAGE_BOX_BACK, IMAGE_BOX_TOP, IMAGE_BOX_LEFT, IMAGE_BOX_RIGHT } file_image_type_t;
 #include "box_pack.h"
-typedef struct component_boxart { bool loading; surface_t *image; char *path; bool is_scan, is_packed; box_pack_entry_t packed; bool try_again; } component_boxart_t;
+typedef struct component_boxart { bool loading; surface_t *image; char *path; bool is_scan, is_packed; box_pack_entry_t packed; surface_t reserved; bool try_again; } component_boxart_t;
 typedef struct { float x, y, width, height; } component_rect_t;
 typedef struct {
     uint64_t check_code;
@@ -66,9 +66,14 @@ path_t *rom_metadata_own_directory(const char *prefix, uint64_t check_code);
 #include "ui_components/boxart.c"
 
 path_t *rom_metadata_own_directory(const char *prefix, uint64_t check_code) { return NULL; }
-bool memory_is_free(size_t size) { return true; }
-static size_t free_memory = 1 << 20;
+static size_t largest_piece = 1 << 20, free_memory = 1 << 20;
+bool memory_is_free(size_t size) { return size <= largest_piece; }
 size_t memory_left(void) { return free_memory; }
+static bool asked_after_picture;
+bool memory_is_free_in_pieces(size_t size, size_t piece) {
+    asked_after_picture = native_surface && native_surface->buffer;
+    return piece <= largest_piece && size <= free_memory;
+}
 bool file_exists(char *path) { return false; }
 bool directory_create(char *path) { return false; }
 bool file_rename(const char *from, const char *to) { return true; }
@@ -88,7 +93,8 @@ file_state_t box_pack_find(const char *prefix, const char *directory, box_pack_p
     *entry = (box_pack_entry_t) { .offset = 512, .width = 8, .height = 4 };
     return FILE_FOUND;
 }
-FILE *box_pack_open(void) { return NULL; }
+static int pack_opens;
+FILE *box_pack_open(void) { pack_opens++; return NULL; }
 const char *box_pack_get_path(void) { return ""; }
 void box_pack_add_to_checksum(box_pack_checksum_t *checksum, const void *data, size_t size) { }
 png_err_t png_decoder_start(char *path, int width, int height, png_callback_t *callback, void *data) { return PNG_ERR_NO_FILE; }
@@ -203,6 +209,25 @@ int main(void) {
 
     test_pack();
     test_no_memory();
+
+    // The large pictures of the 3D box need much memory. It is in many pieces.
+    component_boxart_t scan = { .is_scan = true, .is_packed = true, .packed = { .width = 320, .height = 220 } };
+    largest_piece = 335 * 1024;
+    open_packed_image(&scan);
+    assert(pack_opens == 1 && asked_after_picture);     // The picture is not taken from what has to stay free
+    free_memory = 280 * 1024;
+    open_packed_image(&scan);
+    assert(pack_opens == 1);
+    scan.is_scan = false;
+    open_packed_image(&scan);
+    assert(pack_opens == 2);
+    // Memory that was taken before is used, also if nothing else is left now.
+    scan.is_scan = true;
+    largest_piece = 335 * 1024;
+    assert(ui_components_boxart_reserve(&scan));
+    free_memory = 0;
+    open_packed_image(&scan);
+    assert(pack_opens == 3 && !scan.reserved.buffer);
 
     // A file that is too short is broken for good.
     assert(open_native(0) == NATIVE_IMAGE_ERR_INVALID_HEADER);

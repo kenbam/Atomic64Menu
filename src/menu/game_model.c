@@ -10,10 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "browser_grid.h"
 #include "cartridge_model.h"
 #include "disk_model.h"
 #include "fonts.h"
 #include "game_model.h"
+#include "look.h"
+#include "looks/look_draw.h"
 #include "png_decoder.h"
 #include "rom_metadata.h"
 #include "ui_components.h"
@@ -21,6 +24,9 @@
 
 #define BOX_DEPTH       (0.26f)
 #define BOX_AREA        (1.72f)     // Width times height, so boxes of any shape look equally large
+
+#define FRAMES_BYTES    (3 * 115 * 1024)    // The recorded frames of the box that wait while the scans load
+#define SECOND_TRIES_MAX (10)       // For all sides
 
 // Whole tiles of the texture memory, as the scans
 #define BACK_WIDTH      (320)
@@ -61,6 +67,13 @@ struct game_model {
     char *scans;                    // The folder that the large images are for, or NULL
     char *label_scan;               // The same for the label of the cartridge
     bool has_front_scan;
+    bool made_room;                 // In the memory of the look, for the large images
+    size_t missed[SIDE_COUNT];      // The size of large images that had no memory, or a read error
+    component_boxart_t *second_try; // Of one of them, while the small one stays
+    side_t second_side;
+    int second_tries;
+    uint32_t tried_at;
+    bool in_start_scene;            // It counts the free memory once, so nothing large is loaded after that
     float ratio;                    // Width by height of the front, 0 until it is known
     const surface_t *measured[SIDE_COUNT];  // The image that `bars` is for
     int bars[SIDE_COUNT];           // The height of the black bars above and below
@@ -129,6 +142,72 @@ static void load_sides (game_model_t *model, bool with_scans) {
     }
 }
 
+static size_t get_scan_size (const component_boxart_t *scan) {
+    return scan->packed.width * scan->packed.height * 2;
+}
+
+static bool is_scan (const component_boxart_t *side) {
+    return side && side->is_scan;
+}
+
+/** Takes the memory of all large images at once, so that nothing cuts it up before they load. Keeps it only if enough is left for the rest. */
+static bool reserve_scans (game_model_t *model) {
+    bool has_room = true;
+    for (int i = 0; i < SIDE_COUNT && has_room; i++) {
+        has_room = !is_scan(model->sides[i]) || ui_components_boxart_reserve(model->sides[i]);
+    }
+    has_room = has_room && ui_components_boxart_has_reserve(FRAMES_BYTES);
+    for (int i = 0; i < SIDE_COUNT && !has_room; i++) {
+        if (is_scan(model->sides[i])) {
+            surface_free(&model->sides[i]->reserved);
+        }
+    }
+    return has_room;
+}
+
+/** Free what is only kept for later, and at last the memory of the look, if the large images need it. Those of this model are not freed. */
+static void make_room_for_scans (game_model_t *model) {
+    bool has_scans = false;
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        has_scans = has_scans || is_scan(model->sides[i]);
+    }
+    if (!has_scans || reserve_scans(model)) {
+        return;
+    }
+    browser_grid_free_kept();
+    look_covers_trim();
+    rspq_wait();
+    bool has_room = reserve_scans(model);
+    while (!has_room && ui_components_boxart_forget_oldest()) {
+        rspq_wait();
+        has_room = reserve_scans(model);
+    }
+    // The covers can leave a lot of memory in pieces that are too small. The background of the look is a large one.
+    if (!has_room && !look_has_made_room() && look_make_room()) {
+        model->made_room = true;
+        rspq_wait();
+        has_room = reserve_scans(model);
+    }
+    // Rather some than none. The others are tried once more when they load.
+    for (int i = 0; i < SIDE_COUNT && !has_room; i++) {
+        if (is_scan(model->sides[i]) && ui_components_boxart_reserve(model->sides[i]) && !ui_components_boxart_has_reserve(FRAMES_BYTES)) {
+            surface_free(&model->sides[i]->reserved);
+        }
+    }
+}
+
+bool game_model_take_made_room (game_model_t *model) {
+    bool made_room = model && model->made_room;
+    if (made_room) {
+        model->made_room = false;
+    }
+    return made_room;
+}
+
+bool game_model_has_made_room (const game_model_t *model) {
+    return model->made_room;
+}
+
 /** The images can be given up later, so this comes first. */
 static void find_scans (game_model_t *model) {
     const component_boxart_t *front = model->sides[SIDE_FRONT], *back = model->sides[SIDE_BACK];
@@ -169,6 +248,7 @@ game_model_t *game_model_create (menu_t *menu, bool with_scans) {
     load_sides(model, with_scans);
     find_scans(model);
     find_label(model);
+    make_room_for_scans(model);
     model->look.shell = cartridge_model_get_shell(rom->game_code);
 
     const char *file = menu->load.rom_path ? path_last_get(menu->load.rom_path) : "";
@@ -198,6 +278,7 @@ game_model_t *game_model_create_disk (menu_t *menu, const disk_info_t *disk, con
         model->front = load_image(model, IMAGE_BOXART_FRONT);
         load_sides(model, with_scans);
         find_scans(model);
+        make_room_for_scans(model);
         snprintf(model->code, sizeof(model->code), "%.4s-%s", disk->id, regions[disk->region]);
     }
     model->title = copy_text(title);
@@ -226,6 +307,7 @@ void game_model_free (game_model_t *model) {
     for (int i = 0; i < SIDE_COUNT; i++) {
         ui_components_boxart_free(model->sides[i]);
     }
+    ui_components_boxart_free(model->second_try);
     free(model->scans);
     free(model->label_scan);
     free(model->rom_title);
@@ -404,12 +486,15 @@ static void add_drawing (game_model_t *model, surface_t *drawing, int width, int
     }
 }
 
-/** A large image needs much memory, and any image can have a read error. `drop_scans` gives up large ones that are still loading. */
-static void replace_missing_images (game_model_t *model, bool drop_scans) {
+/** A large image needs much memory, and any image can have a read error. Nothing loads after the last call, so what isn't there is drawn. */
+static void replace_missing_images (game_model_t *model, bool is_last) {
     for (int i = 0; i < SIDE_COUNT; i++) {
         component_boxart_t *side = model->sides[i];
-        if (side && !side->image && (!side->loading || (drop_scans && side->is_scan))) {
-            model->sides[i] = side->is_scan && i != SIDE_FRONT ? load_image(model, small_images[i]) : NULL;
+        if (side && !side->image && (!side->loading || is_last)) {
+            if (side->is_scan && side->try_again) {
+                model->missed[i] = get_scan_size(side);
+            }
+            model->sides[i] = side->is_scan && i != SIDE_FRONT && !is_last ? load_image(model, small_images[i]) : NULL;
             ui_components_boxart_free(side);
         }
     }
@@ -427,6 +512,39 @@ static void replace_missing_images (game_model_t *model, bool drop_scans) {
     }
 }
 
+/** Something may have freed memory since the box opened. One image at a time. */
+static void try_missed_again (game_model_t *model) {
+    component_boxart_t *image = model->second_try;
+    if (image && !image->loading) {
+        side_t side = model->second_side;
+        if (image->image) {
+            ui_components_boxart_free(model->sides[side]);
+            model->sides[side] = image;
+        } else {
+            model->missed[side] = image->try_again ? get_scan_size(image) : 0;
+            ui_components_boxart_free(image);
+        }
+        model->second_try = NULL;
+        model->tried_at = TICKS_READ();
+    }
+    if (model->in_start_scene || model->second_try || model->second_tries == SECOND_TRIES_MAX || TICKS_SINCE(model->tried_at) < TICKS_FROM_MS(500)) {
+        return;
+    }
+    model->tried_at = TICKS_READ();
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        if (model->missed[i] && ui_components_boxart_has_room_for_scan(model->missed[i])) {
+            model->missed[i] = 0;
+            model->second_tries++;
+            model->second_side = i;
+            model->second_try = load_image(model, large_images[i]);
+            if (is_scan(model->second_try)) {
+                ui_components_boxart_reserve(model->second_try);
+            }
+            return;
+        }
+    }
+}
+
 void game_model_load_images (game_model_t *model) {
     uint32_t start = TICKS_READ();
     while (((model->front && model->front->loading) || (model->cartridge && model->cartridge->loading)) &&
@@ -435,11 +553,32 @@ void game_model_load_images (game_model_t *model) {
         png_decoder_poll();
     }
     // The start scene has no memory to spare for more large images, and counts what is free after this.
+    ui_components_boxart_free(model->second_try);
+    model->second_try = NULL;
+    model->in_start_scene = true;
     replace_missing_images(model, true);
+}
+
+bool game_model_drop_scans (game_model_t *model) {
+    bool dropped = false;
+    for (int i = 0; i < SIDE_COUNT; i++) {
+        component_boxart_t *side = model->sides[i];
+        if (side && side->is_scan) {
+            model->sides[i] = NULL;     // Nothing loads the small one during the start, so it is drawn
+            ui_components_boxart_free(side);
+            dropped = true;
+        }
+    }
+    if (dropped) {
+        rspq_wait();
+        game_model_load_images(model);
+    }
+    return dropped;
 }
 
 void game_model_prepare (game_model_t *model) {
     replace_missing_images(model, false);
+    try_missed_again(model);
     if (!model->has_color && model->front && model->front->image) {
         model->color = find_color(model->front->image);
         find_edges(model, model->front->image, find_bars(model->front->image, false));

@@ -271,6 +271,12 @@ void browser_grid_clear(void) {
     }
 }
 
+void browser_grid_free_kept(void) {
+    ui_components_cover_move_stop();    // Shows one of them
+    browser_grid_clear();
+    rspq_wait();
+}
+
 static void note_failure(slot_t *slot) {
     slot->failed = true;
     slot->tried_at = ui_clock_ticks();
