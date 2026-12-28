@@ -129,6 +129,10 @@ static void load_images (const look_t *look) {
         if (sprites[i]) {
             continue;
         }
+        if (!memory_is_free(IMAGE_SIZE_MAX + KiB(32))) {
+            images_wait = RETRY_FRAMES;     // Looking takes a few microseconds, opening the file takes longer
+            return;
+        }
         char path[48];
         snprintf(path, sizeof(path), "rom:/%s.sprite", look->images[i]);
         FILE *file = fopen(path, "rb");
@@ -136,12 +140,8 @@ static void load_images (const look_t *look) {
             continue;
         }
         fclose(file);
-        if (memory_is_free(IMAGE_SIZE_MAX + KiB(32))) {
-            sprites[i] = sprite_load(path);
-            images[i] = sprite_get_pixels(sprites[i]);
-        } else {
-            images_wait = RETRY_FRAMES;
-        }
+        sprites[i] = sprite_load(path);
+        images[i] = sprite_get_pixels(sprites[i]);
     }
 }
 
