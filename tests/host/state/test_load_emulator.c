@@ -1,0 +1,218 @@
+#include "host.h"
+#include "libdragon.h"
+#include "menu/path.h"
+
+/* The page is built with a menu and a card that have only what it uses. */
+#define CART_LOAD_H__
+#define FAVORITES_H__
+#define GAME_NAME_H__
+#define LAUNCH_RECORD_H__
+#define PLAYER_START_H__
+#define PLAYERS_H__
+#define SOUND_H__
+#define TIME_TEXT_H__
+#define VIRTUAL_PAK_H__
+#define PAK_UI_H__
+#define VIEWS_H__
+#define BOOT_H__
+#define SECTOR_CACHE_H__
+#define UTILS_FS_H__
+
+typedef enum { MENU_MODE_HISTORY, MENU_MODE_LOAD_EMULATOR, MENU_MODE_ERROR, MENU_MODE_BOOT, MENU_MODE_OLDER_SAVES } menu_mode_t;
+typedef enum {
+    CART_LOAD_EMU_TYPE_NES, CART_LOAD_EMU_TYPE_SNES, CART_LOAD_EMU_TYPE_GAMEBOY, CART_LOAD_EMU_TYPE_GAMEBOY_COLOR,
+    CART_LOAD_EMU_TYPE_SEGA_GENERIC_8BIT, CART_LOAD_EMU_TYPE_FAIRCHILD_CHANNELF,
+} cart_load_emu_type_t;
+typedef enum { CART_LOAD_OK, CART_LOAD_ERR_EMU_NOT_FOUND } cart_load_err_t;
+typedef enum { PAK_OK } pak_err_t;
+typedef struct { char id[40]; bool has_nes_battery; } emulated_game_t;
+typedef struct { int size; } game_save_t;
+typedef struct { int count; } save_history_t;
+typedef struct { void *image; } component_boxart_t;
+typedef struct { int64_t last_played; uint32_t total_seconds; } playtime_entry_t;
+typedef struct {
+    menu_mode_t mode, next_mode;
+    const char *storage_prefix;
+    int64_t current_time;
+    int playtime;
+    struct { bool enter, back, options; } actions;
+    struct { bool emulator_file; } load_pending;
+    struct { path_t *emulated_path; menu_mode_t back_mode; } load;
+    struct { int device_type, tv_type; bool detect_cic_seed; void *cheat_list; } *boot_params;
+} menu_t;
+typedef struct {
+    int row_selected;
+    struct { const char *text; void (*action) (menu_t *menu, void *arg); } list[8];
+} component_context_menu_t;
+#define COMPONENT_CONTEXT_MENU_LIST_END { 0 }
+#define GAME_NAME_LENGTH        (128)
+#define surface_t               int
+#define ERROR_TEXT_GAME_MISSING "missing"
+#define LAUNCH_RECORD_PROBLEM   "problem"
+enum { STL_DEFAULT, STL_YELLOW, STL_RED, STL_GRAY, ALIGN_LEFT, ALIGN_RIGHT, VALIGN_TOP };
+enum { BOXART_NEXT_TO_GAME = 3, BOXART_IN_METADATA = 12, BOXART_PLACES = 15 };
+enum { BOOKKEEPING_TYPE_EMULATED, FLASHCART_SAVE_TYPE_NONE, BOOT_DEVICE_TYPE_ROM, BOOT_TV_TYPE_PASSTHROUGH };
+#undef TICKS_READ
+#define TICKS_READ()            (now)
+#define TICKS_SINCE(start)      (now - (start))
+#define TICKS_FROM_MS(ms)       (ms)
+
+static uint32_t now;
+static int frame_searches;              // Of folders, in this frame
+static int search_ms;
+static bool is_there, has_emulator, has_saves;
+static int picture_place;               // One of BOXART_PLACES, or 0
+static char shown[1024];                // The text of the last frame
+static bool options_shown, was_loaded;
+static int rows;
+static component_boxart_t picture;
+
+static void search (void) { frame_searches++; now += search_ms; }
+
+static bool cart_load_read_emulated_game (menu_t *menu, emulated_game_t *game) {
+    search();
+    *game = (emulated_game_t) { .id = "1", .has_nes_battery = is_there };
+    return is_there;
+}
+static bool file_is_missing (const char *path) { search(); return !is_there; }
+static bool cart_load_emulator_find_problem (menu_t *menu, cart_load_emu_type_t type, char *text, size_t size) {
+    search();
+    if (!has_emulator) {
+        snprintf(text, size, "NO EMULATOR");
+    }
+    return !has_emulator;
+}
+static bool cart_load_neon64_has_autosave (menu_t *menu) { search(); return true; }
+static bool cart_load_get_emulator_save (menu_t *menu, cart_load_emu_type_t type, const emulated_game_t *game, game_save_t *save) { CHECK(game->id[0]); return has_saves; }
+static bool save_history_list (game_save_t *save, save_history_t *history) { search(); return true; }
+static component_boxart_t *ui_components_boxart_init_file (const char *prefix, const char *path, int places) {
+    CHECK(places == 1 || places == 2 || places == 4 || places == 8);
+    search();
+    return places == picture_place ? &picture : NULL;
+}
+static cart_load_err_t cart_load_emulator (menu_t *menu, cart_load_emu_type_t type, void (*progress) (float)) {
+    was_loaded = true;
+    return CART_LOAD_ERR_EMU_NOT_FOUND;
+}
+static void menu_show_error (menu_t *menu, char *text) { menu->next_mode = MENU_MODE_ERROR; }
+static bool file_has_extensions (const char *path, const char *extensions[]) { return strcmp(strrchr(path, '.') + 1, extensions[0]) == 0; }
+
+#define file_basename(path)                     (path)
+#define game_name_from_file(name, out, size)    snprintf(out, size, "%s", name)
+#define playtime_get_if_cached(...)             ((playtime_entry_t *)NULL)
+#define time_text_last_played(last, now, out, size) snprintf(out, size, "Never played")
+#define time_text_duration(...)                 ((void)0)
+#define favorites_has(...)                      (false)
+#define favorites_toggle(...)                   ((void)0)
+#define older_saves_open(...)                   ((void)0)
+#define take_save_open(...)                     ((void)0)
+#define take_save_is_possible(...)              (false)
+#define cart_load_get_emulator_save_path        (0)
+#define cart_load_get_emulator_file(type)       ("")
+#define cart_load_convert_error_message(err)    ("")
+#define cart_load_draw_end()                    ((void)0)
+#define players_shown_name()                    (NULL)
+#define player_get_problem()                    (NULL)
+#define virtual_pak_finish_before_launch(...)   (PAK_OK)
+#define pak_error_text(err)                     ("")
+#define launch_record(...)                      (true)
+#define sector_cache_on_access(...)             ((void)0)
+#define flashcart_load_save(...)                ((void)0)
+#define sound_play_effect(...)                  ((void)0)
+#define canvas_begin(display)                   ((void)0)
+#define canvas_show()                           ((void)0)
+#define display_get()                           (NULL)
+#define display_try_get()                       (NULL)
+#define ui_components_background_draw()         ((void)0)
+#define ui_components_layout_draw()             ((void)0)
+#define ui_components_title_draw(...)           ((void)0)
+#define ui_components_launch_draw(progress, title, image) ((void)(image))
+#define ui_components_boxart_draw(...)          ((void)0)
+#define ui_components_boxart_free(...)          ((void)0)
+#define ui_components_main_text_draw(style, align, valign, ...) ((void)snprintf(shown, sizeof(shown), __VA_ARGS__))
+#define ui_components_actions_bar_text_draw(style, align, valign, ...) ((void)0)
+#define ui_components_context_menu_init(menu)   ((void)0)
+#define ui_components_context_menu_process(...) (false)
+#define ui_components_context_menu_draw(...)    ((void)0)
+static void ui_components_context_menu_show (component_context_menu_t *menu) {
+    options_shown = true;
+    for (rows = 0; menu->list[rows].text; rows++);
+}
+
+#include "menu/views/load_emulator.c"
+
+static menu_t menu;
+
+static void open_page (const char *file) {
+    path_free(menu.load.emulated_path);
+    menu.load.emulated_path = path_create(file);
+    menu.mode = menu.next_mode = MENU_MODE_LOAD_EMULATOR;
+    was_loaded = options_shown = false;
+    frame_searches = 0;
+    view_load_emulator_init(&menu);
+    CHECK(frame_searches == 0);     // The first picture doesn't wait for the card
+}
+
+static void frame (void) {
+    frame_searches = 0;
+    view_load_emulator_display(&menu, NULL);
+    memset(&menu.actions, 0, sizeof(menu.actions));
+}
+
+int main (void) {
+    search_ms = 23;
+
+    // Every search gets a frame of its own, and no line about the save is shown before the page knows that the game can start.
+    for (picture_place = 0; picture_place <= 8; picture_place = picture_place ? picture_place * 2 : 1) {
+        is_there = has_emulator = has_saves = true;
+        open_page("game.nes");
+        int frames = 0;
+        for (; step != STEP_DONE; frames++) {
+            CHECK(frames < 20);
+            frame();
+            CHECK(frame_searches <= 1);
+            CHECK(!strstr(shown, "wait 10 seconds") || step > STEP_SAVE_HINT);
+        }
+        CHECK(strstr(shown, "wait 10 seconds") && can_start && has_older_saves);
+        CHECK((boxart != NULL) == (picture_place != 0));
+    }
+
+    // On a small card this takes 6 frames, with one for each place of a picture.
+    search_ms = 0;
+    open_page("game.nes");
+    for (int i = 0; i < 6; i++) {
+        frame();
+    }
+    CHECK(step == STEP_DONE);
+    search_ms = 23;
+
+    // A button that comes early waits for what it needs.
+    open_page("game.nes");
+    menu.actions.enter = true;
+    frame();
+    CHECK(was_loaded);
+    open_page("game.nes");
+    menu.actions.options = true;
+    frame();
+    CHECK(options_shown && rows == 2);
+
+    // Without the emulator the game doesn't start, however early the button comes.
+    has_emulator = false;
+    open_page("game.nes");
+    menu.actions.enter = true;
+    frame();
+    CHECK(!was_loaded && strstr(shown, "NO EMULATOR") && !strstr(shown, "wait 10 seconds"));
+
+    // The game is gone.
+    is_there = false;
+    for (int i = 0; i < 3; i++) {
+        open_page("game.sfc");
+        menu.actions.enter = i == 1;
+        menu.actions.options = i == 2;
+        frame();
+        CHECK(menu.next_mode == MENU_MODE_ERROR && !was_loaded && !options_shown && step == STEP_DONE);
+    }
+
+    path_free(menu.load.emulated_path);
+    return 0;
+}
