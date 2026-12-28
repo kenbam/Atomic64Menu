@@ -566,7 +566,7 @@ void menu_run (boot_params_t *boot_params) {
         if (display != NULL) {
             was_busy = TICKS_SINCE(frame_start) > TICKS_FROM_MS(8);
         }
-        if (!was_busy || sound_is_low()) {
+        if (!was_busy || sound_is_almost_low()) {
             sound_poll();
         }
         remote_end_step("sound");
