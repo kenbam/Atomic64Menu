@@ -84,7 +84,7 @@ static void mp3player_fill_buffer (mp3player_t *p) {
  *
  * `frame_bytes` already includes `frame_offset`, the bytes skipped before the frame.
  */
-static void mp3player_consume_frame (void) {
+static void mp3player_consume_frame (mp3player_t *p) {
     size_t used = p->info.frame_bytes;
     if (used > p->buffer_left) {
         used = p->buffer_left;
@@ -121,7 +121,7 @@ static void mp3player_wave_read (void *ctx, samplebuffer_t *sbuf, int wpos, int 
         mp3player_fill_buffer(p);
 
         bool has_piece = mp3_decoder_next(&p->dec, p->buffer_ptr, p->buffer_left, &p->info);
-        mp3player_consume_frame();
+        mp3player_consume_frame(p);
 
         if (has_piece) {
             // A frame can differ from the first one, for example in a file made by joining others.
@@ -294,7 +294,7 @@ static mp3player_err_t load_mp3 (mp3player_t *p, const char *path) {
             break;
         }
         probed += p->info.frame_bytes;
-        mp3player_consume_frame();
+        mp3player_consume_frame(p);
     }
 
     if (fclose(p->f)) {

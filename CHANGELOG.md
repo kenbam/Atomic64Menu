@@ -8,6 +8,9 @@
 	- `R` plays the song in the menu from now on.
 	- `Z` shows a visualizer on the whole screen.
 
+- **Fixed**
+	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
+
 ## 1.1.0
 
 - **The menu makes the list of your games by itself**

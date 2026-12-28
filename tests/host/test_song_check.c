@@ -1,0 +1,104 @@
+/* The menu checks a file that somebody wants as menu music, while another song plays. That one keeps its half frame too. */
+
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define WAV64_FILE_H__
+#define SONG_FILE_H__
+#define MUSIC_FREQUENCY_MAX     (48000)
+#define WAVEFORM_MAX_LEN        (1 << 30)
+
+typedef struct samplebuffer_s samplebuffer_t;
+typedef struct {
+    const char *name;
+    int bits, channels, len, loop_len, append_units;
+    float frequency;
+    bool rsp_written;
+    void (*read) (void *ctx, samplebuffer_t *sbuf, int wpos, int wlen, bool seeking);
+    void *ctx;
+} waveform_t;
+typedef struct { waveform_t wave; } wav64_t;
+struct samplebuffer_s { int16_t samples[2 * 48000 * 4]; int used, channels; };
+
+static void *samplebuffer_append (samplebuffer_t *sbuf, int samples) {
+    void *place = sbuf->samples + sbuf->used * sbuf->channels;
+    sbuf->used += samples;
+    return place;
+}
+
+#include "mp3_player.h"
+#include "sound.h"
+
+static mp3player_err_t wav64_file_check (const char *path) { return MP3PLAYER_ERR_INVALID_FILE; }
+static mp3player_err_t song_file_open (wav64_t *wav64, const char *path) { return MP3PLAYER_ERR_INVALID_FILE; }
+static bool song_file_has_failed (void) { return false; }
+static void wav64_close (wav64_t *wav64) {}
+static void wav64_set_loop (wav64_t *wav64, bool loop) {}
+static void wav64_play (wav64_t *wav64, int channel) {}
+static void mixer_ch_set_limits (int channel, int bits, float frequency, int size) {}
+static void mixer_ch_play (int channel, waveform_t *wave) {}
+static void mixer_ch_stop (int channel) {}
+static void mixer_ch_set_vol (int channel, float left, float right) {}
+static bool mixer_ch_playing (int channel) { return false; }
+static float mixer_ch_get_pos (int channel) { return 0; }
+void sound_music_flush (void) {}
+void sound_music_hold (bool hold) {}
+void sound_music_fade_out (void) {}
+bool sound_music_take_failure (void) { return false; }
+bool file_has_extensions (char *path, const char *extensions[]) { return false; }
+
+/** The RSP can't run here, and this is enough to hear a difference. */
+void mp3_filter_init (void) {}
+void mp3_filter_reset (void) {}
+void mp3_filter_run (const float *bands, int channels, int16_t *out, int out_channels) {
+    for (int i = 0; out && i < 576 * out_channels; i++) {
+        out[i] = bands[i % (576 * channels)] * 1000;
+    }
+}
+
+#include "mp3_decoder.c"
+#include "mp3_player.c"
+
+#define SONG        "src/libs/minimp3/vectors/l3-he_mode.bit"
+#define NO_SONG     "/tmp/test_song_check.mp3"
+#define READS       (40)
+
+static samplebuffer_t alone, checked;
+
+/** Reads the song in pieces of different length. */
+static void play (samplebuffer_t *out, bool check) {
+    assert(mp3player_init() == MP3PLAYER_OK && mp3player_load(SONG) == MP3PLAYER_OK);
+    out->channels = p->wave.channels;
+    for (int i = 0; i < READS; i++) {
+        p->wave.read(p, out, out->used, 200 + i * 40, false);
+        if (check) {
+            static mp3player_t before;
+            before = *p;
+            assert(mp3player_check(NO_SONG) == MP3PLAYER_ERR_INVALID_FILE);
+            assert(mp3player_check(SONG) == MP3PLAYER_OK);
+            assert(memcmp(&before, p, sizeof(before)) == 0);
+        }
+    }
+    mp3player_deinit();
+}
+
+int main (void) {
+    // More than the buffer, without a frame in it
+    FILE *f = fopen(NO_SONG, "wb");
+    assert(f);
+    for (int i = 0; i < 40000; i++) fputc('a' + (i % 26), f);
+    fclose(f);
+
+    assert(mp3player_check(NO_SONG) == MP3PLAYER_ERR_INVALID_FILE);      // Without a player
+    play(&alone, false);
+    play(&checked, true);
+    assert(alone.used > READS * 200 && alone.used == checked.used);
+    assert(memcmp(alone.samples, checked.samples, sizeof(alone.samples)) == 0);
+    remove(NO_SONG);
+    printf("%d samples\n", alone.used);
+    return 0;
+}
