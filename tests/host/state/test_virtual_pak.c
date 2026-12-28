@@ -131,15 +131,17 @@ static void test_power_cuts (void) {
     CHECK(cuts > 1000);
 }
 
-static bool file_has_own (const char *path, int banks) {
+static bool file_has (const char *path, const uint8_t *expected, size_t expected_size) {
     static uint8_t data[(4 * BANK) + 1];
     FILE *f = fopen(path, "rb");
     size_t size = f ? fread(data, 1, sizeof(data), f) : 0;
     if (f) {
         fclose(f);
     }
-    return size == (size_t)banks * BANK && memcmp(data, own, size) == 0;
+    return size == expected_size && memcmp(data, expected, size) == 0;
 }
+
+static bool file_has_own (const char *path, int banks) { return file_has(path, own, banks * BANK); }
 
 static bool slot_has_banks (const char *path, int banks) {
     uint8_t *data;
@@ -150,16 +152,18 @@ static bool slot_has_banks (const char *path, int banks) {
     return same;
 }
 
-static int count_own_backups (int banks) {
+static int count_backups (const char *reason, const uint8_t *expected, int banks) {
     int kept = 0;
     directory_t info;
     for (directory_result_t result = directory_first(&info, "./menu/pak_backups"); result == DIRECTORY_MORE; result = directory_next(&info)) {
         char path[600];
         snprintf(path, sizeof(path), "./menu/pak_backups/%s", info.name);
-        kept += strstr(info.name, "own saves") && file_has_own(path, banks);
+        kept += strstr(info.name, reason) && file_has(path, expected, banks * BANK);
     }
     return kept;
 }
+
+static int count_own_backups (int banks) { return count_backups("own saves", own, banks); }
 
 /** A virtual pak with more banks can only come from a file that the player put there. */
 static void start_over_with (int own_banks, int virtual_banks) {
@@ -210,6 +214,36 @@ static void test_banks (int own_banks, int virtual_banks) {
         CHECK(!in_game || slot_has_banks(SLOT_1, virtual_banks));
     }
     sim_cut_after = -1;
+}
+
+/** Emulators make files with four paks. The game gets the first one, and the others stay on the card. */
+static void test_file_with_four_paks (void) {
+    static uint8_t file[4 * BANK];
+    start_over(1);
+    for (int i = 0; i < 4; i++) {
+        memcpy(file + (i * BANK), own, BANK);
+        file[(i * BANK) + (20 * PAK_PAGE_SIZE)] = i;
+    }
+    CHECK(pak_file_save(SLOT_1, file, sizeof(file)) == PAK_OK);
+    insert_own_pak(0, 1);
+    CHECK(launch() == PAK_OK && finish() == PAK_OK && is_own(0) && file_has(SLOT_1, file, sizeof(file)));
+
+    for (int at = 0;; at += 7) {
+        file[21 * PAK_PAGE_SIZE]++;      // so that each round has another file
+        CHECK(pak_file_save(SLOT_1, file, sizeof(file)) == PAK_OK && launch() == PAK_OK);
+        play(0);
+        volatile bool done = false;
+        sim_cut_after = at;
+        if (setjmp(sim_power_cut) == 0) {
+            CHECK(finish() == PAK_OK);
+            done = true;
+        }
+        sim_cut_after = -1;
+        CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && count_backups("more paks", file, 4) == 1);
+        if (done) {
+            break;
+        }
+    }
 }
 
 /** Until the player's own saves are back, no other virtual pak starts, and the only copy of them stays. */
@@ -530,6 +564,7 @@ int main (void) {
     test_lost_session();
     test_old_session();
     test_list();
+    test_file_with_four_paks();
     __sanitizer_install_malloc_and_free_hooks(note_size, note_free);
     for (int own_banks = 1; own_banks <= 4; own_banks *= 2) {
         for (int virtual_banks = 1; virtual_banks <= own_banks; virtual_banks *= 2) {

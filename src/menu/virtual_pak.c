@@ -321,6 +321,15 @@ static pak_err_t find_owner (const session_t *session, int port, const uint8_t *
     return PAK_OK;
 }
 
+/** Emulators make files with four paks. The game had the first one, so keep that file for the others. */
+static bool keep_other_paks (const char *path, int banks, time_t now) {
+    if (file_get_size((char *)path) <= banks * PAK_BANK_SIZE) {
+        return true;
+    }
+    char new_path[PAK_BACKUP_PATH_LENGTH];
+    return pak_backup_new_path(NULL, "file with more paks", now, new_path) && file_rename(path, new_path);
+}
+
 /** Put what the game left on the pak on the card. */
 static pak_err_t save_virtual_pak (const session_t *session, open_pak_t *pak, const source_t *source, pak_copy_t *copy, char damaged_path[PAK_BACKUP_PATH_LENGTH], time_t now, pak_progress_t progress) {
     uint8_t before[PAK_PAGE_SIZE] = {0};
@@ -347,11 +356,16 @@ static pak_err_t save_virtual_pak (const session_t *session, open_pak_t *pak, co
         return err;
     }
     bool has_own_saves = pak_hashes_match(&copy->of_pak, &source->wanted_hashes);
-    bool is_unchanged = !is_broken && has_before && copy->banks == before_banks && pak_banks_are_in(session->pak_path, &copy->of_file, pak->bank_data);
+    bool is_unchanged = !is_broken && has_before && copy->banks == before_banks && pak_banks_start(session->pak_path, &copy->of_file, pak->bank_data);
     if (has_own_saves || is_unchanged) {
         pak_copy_drop(copy);
         return PAK_OK;
     }
+    if (!is_broken && has_before && !keep_other_paks(session->pak_path, before_banks, now)) {
+        pak_copy_drop(copy);
+        return PAK_ERR_FILE_WRITE;
+    }
+    // If the power goes here, safe_file_recover() finds the copy.
     return pak_copy_keep(copy) ? PAK_OK : PAK_ERR_FILE_WRITE;
 }
 

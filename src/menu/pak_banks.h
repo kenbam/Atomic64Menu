@@ -45,6 +45,9 @@ bool pak_banks_read_again (FILE **f, const char *path, int bank, uint8_t *bank_d
 /** @brief Read the first banks of a file once, for their hashes. */
 bool pak_banks_hash (FILE *f, int banks, uint8_t *bank_data, pak_hashes_t *hashes);
 
+/** @brief Whether a file starts with these banks. */
+bool pak_banks_start (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data);
+
 /** @brief Whether a file has exactly these banks. Reads all of it. */
 bool pak_banks_are_in (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data);
 

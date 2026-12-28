@@ -65,17 +65,27 @@ bool pak_banks_hash (FILE *f, int banks, uint8_t *bank_data, pak_hashes_t *hashe
     return true;
 }
 
-bool pak_banks_are_in (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data) {
+static bool has_banks (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data, bool ends_there) {
     FILE *f = pak_banks_open(path);
     bool same = f != NULL;
     for (int bank = 0; bank < hashes->banks && same; bank++) {
         same = pak_banks_read(f, bank, bank_data, hashes);
     }
-    same = same && fread(bank_data, 1, 1, f) == 0 && !ferror(f);
+    if (same && ends_there) {
+        same = fread(bank_data, 1, 1, f) == 0 && !ferror(f);
+    }
     if (f) {
         fclose(f);
     }
     return same;
+}
+
+bool pak_banks_start (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data) {
+    return has_banks(path, hashes, bank_data, false);
+}
+
+bool pak_banks_are_in (const char *path, const pak_hashes_t *hashes, uint8_t *bank_data) {
+    return has_banks(path, hashes, bank_data, true);
 }
 
 pak_err_t open_pak_known (open_pak_t *pak, int port, int banks) {
