@@ -7,6 +7,7 @@
  * So a new color only takes a new palette, and the shell can melt from one color into the next with a step in every second frame.
  */
 
+#include <ctype.h>
 #include <malloc.h>
 #include <math.h>
 #include <string.h>
@@ -784,8 +785,21 @@ static void row (look_row_t *r) {
 
 /* Games */
 
-#define LABEL_LINE  (17)
+#define LABEL_LINE  (16)
 #define NAME_WAIT   (0.1f)          // Seconds. Laying out the name of each game that one passes takes too long.
+
+/** Where a line may end: behind a word or a hyphen, and before a capital inside a word that has the line alone. */
+static size_t next_piece (const char *line, size_t used) {
+    size_t at = used + strspn(line + used, " ");
+    bool is_alone = !memchr(line, ' ', at);
+    while (line[at] && line[at] != ' ') {
+        at++;
+        if (line[at - 1] == '-' || (is_alone && islower((unsigned char)line[at - 1]) && isupper((unsigned char)line[at]))) {
+            break;
+        }
+    }
+    return at;
+}
 
 /** Words that are too long for the label are cut, so the others stay. */
 static void draw_label_text (area_t label, const char *name) {
@@ -796,9 +810,7 @@ static void draw_label_text (area_t label, const char *name) {
         char *line = lines[count];
         size_t used = 0;
         for (size_t length = 0; rest[used]; used = length) {
-            length = used + strspn(rest + used, " ");
-            length += strcspn(rest + length, " ");
-            length = MIN(length, sizeof(lines[0]) - 1);
+            length = MIN(next_piece(rest, used), sizeof(lines[0]) - 1);
             snprintf(line, sizeof(lines[0]), "%.*s", (int)length, rest);
             if (used > 0 && (length == used || look_text_width(&type, line) > width)) {
                 break;

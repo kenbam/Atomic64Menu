@@ -902,7 +902,8 @@ void look_draw_shelves (const look_shelf_t *shelves, int count, int first, int s
             look_text(&look->body, look->body.color, about->x, about->y + 36, room, hook);
         }
     } else {
-        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, "No games found");
+        look_text(&look->title, look->title.color, about->x, about->y + 16, about->w, shelves[0].nothing);
+        look_text(&look->body, look->body.color, about->x, about->y + 36, about->w, shelves[0].nothing_more);
     }
 }
 

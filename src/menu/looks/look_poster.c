@@ -601,7 +601,8 @@ static void shelves (const look_shelf_t *shelves, int count, int first, int sele
         if (shelf->count > 0) {
             look_text(&small, AUTO_QUIET, 36 + width + 12, y + 24, 80, position);
         } else if (on) {
-            draw_big_name("No games found", y + 34);
+            draw_big_name(shelf->nothing, y + 34);
+            look_text(&small, AUTO_QUIET, 36, y + 134, 560, shelf->nothing_more);
         }
 
         // The selected one is at the left, and the one before it leaves the screen there.
