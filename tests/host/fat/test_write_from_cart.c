@@ -17,7 +17,9 @@ static uint8_t cart[256 * 1024];
     CART_ADDRESS + (uint32_t)((const uint8_t *)(p) - cart) : 0u)
 
 #define MOCK_LIBCART_H
-static int cart_card_wr_cart (uint32_t address, uint32_t sector, uint32_t count) {
+#define CART_SC 3
+static int cart_type = CART_SC;
+static int sc_card_wr_cart (uint32_t address, uint32_t sector, uint32_t count) {
     ASAN_UNPOISON_MEMORY_REGION(cart, sizeof(cart));
     DRESULT result = __real_disk_write(0, cart + (address - CART_ADDRESS), sector, count);
     ASAN_POISON_MEMORY_REGION(cart, sizeof(cart));

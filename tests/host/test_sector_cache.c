@@ -25,7 +25,9 @@ static int fail_until_wait = 0;     // Every read fails until the cache has wait
 
 // The SC64 writes this one to the card itself. The CPU can't read it, so it is poisoned until then.
 #define MOCK_LIBCART_H
-static int cart_card_wr_cart (uint32_t address, uint32_t sector, uint32_t count) {
+#define CART_SC 3
+static int cart_type = CART_SC;
+static int sc_card_wr_cart (uint32_t address, uint32_t sector, uint32_t count) {
     ASAN_UNPOISON_MEMORY_REGION(other_memory, sizeof(other_memory));
     if (sector + count > CARD_SECTORS) {
         return -1;
