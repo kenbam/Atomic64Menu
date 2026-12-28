@@ -1863,7 +1863,7 @@ static void draw_loader_progress(float progress, const char *message) {
     if (!done && (uint32_t)TICKS_SINCE(last_draw) < (uint32_t)TICKS_FROM_MS(50)) {
         return;
     }
-    surface_t *d = done ? display_get() : display_try_get();
+    surface_t *d = done ? canvas_get_display() : canvas_try_get_display();
 
     if (d) {
         last_draw = TICKS_READ();

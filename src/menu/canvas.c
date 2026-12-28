@@ -35,6 +35,7 @@
 #define SEGMENT_MIN         (3)         // Fewer commands are drawn directly
 #define SEGMENTS_AGE        (30)        // Frames until they are given up
 #define RETRY_FRAMES        (64)
+#define KEPT_FIELDS         (1.95f)     // From the start of a new frame, over one that repeats it, to the next one
 #define RETRY_RESERVE       (400 * 1024) // What the covers and the page of a game look for
 #define BLOCK_RESERVE       (96 * 1024) // More than any single command needs in a block
 #define RESERVES_MAX        (8)         // Looked for in one piece, as looking takes 10 us
@@ -67,6 +68,10 @@ static surface_t *target = NULL;        // Only while noting down
 static bool immediate = false;          // There were too many commands
 static const void *last_shown = NULL;    // Up to canvas_check_frame()
 static const void *previous = NULL;     // The buffer before, if all of it was drawn here
+static const void *on_screen = NULL;    // The last one that canvas_show() showed
+static surface_t *kept = NULL;          // Not shown, see canvas_try_get_display()
+static bool may_keep = false;           // The last frame was new everywhere
+static uint32_t got_at[2];              // When the last two frames began
 
 static command_t commands[COMMANDS_MAX];
 static drawn_t drawn[COMMANDS_MAX];
@@ -98,7 +103,7 @@ static int next_content = 0;
 
 static content_t *background_content = NULL;     // Without it there is no background
 static surface_t background;
-static rspq_block_t *copy_mode = NULL;
+static rspq_block_t *copy_modes[2];         // The second one leaves out pixels with alpha 0
 #ifdef CANVAS_WITHOUT_BACKGROUND
 static bool background_is_allowed = false;
 #else
@@ -233,13 +238,14 @@ static void send (void) {
         rdpq_attach(target, NULL);
     }
     for (int i = 0; i < sending_count; i++) {
+        bool is_copy = sendings[i].block == copy_modes[0] || sendings[i].block == copy_modes[1];
         if (sendings[i].raw) {
             const area_t *part = &sendings[i].part;
             rdpq_sync_pipe();               // libdragon doesn't see the raw copies before it
             // Copies begin at the part already, see canvas_set_copy_mode()
-            rdpq_set_scissor(sendings[i].block == copy_mode ? 0 : part->x0, part->y0, part->x1, part->y1);
+            rdpq_set_scissor(is_copy ? 0 : part->x0, part->y0, part->x1, part->y1);
         }
-        if (sendings[i].raw && sendings[i].block != copy_mode) {
+        if (sendings[i].raw && !is_copy) {
             rdpq_set_mode_standard();       // See render()
         }
         rspq_block_run(sendings[i].block);
@@ -516,6 +522,16 @@ static void draw_label (const void *arg, const area_t *part) {
     batch_text(it->paragraph, it->x, it->y, &it->clip, part);
 }
 
+typedef struct {
+    surface_t image;
+    float x, y;
+    bool scaled;
+    rdpq_blitparms_t parms;
+} image_t;
+
+static bool put_copy (const surface_t *image, int x, int y, const area_t *part, bool see_through);
+static void draw_see_through (const void *arg, const area_t *part);
+
 static void run (const command_t *command, const area_t *area, const area_t *part) {
     area_t visible = *area;
     if (area_intersect(&visible, part)) {
@@ -528,6 +544,12 @@ static void run (const command_t *command, const area_t *area, const area_t *par
             return;
         }
         draw_batch();
+        if (command->draw == draw_see_through) {
+            const image_t *it = command->data;      // A list has 20 of them
+            if (put_copy(&it->image, it->x, it->y, &visible, true)) {
+                return;
+            }
+        }
         check_recording();
         rdpq_set_scissor(visible.x0, visible.y0, visible.x1, visible.y1);
         command->draw(command->data, &visible);
@@ -558,25 +580,33 @@ static void copy_image (const surface_t *image, int x, int y, const area_t *part
     rdpq_sync_pipe();       // See canvas_set_copy_mode()
 }
 
-/** Copy a part of an image as large as the screen. */
-static void copy_part (const surface_t *image, const area_t *part) {
+/** Returns false if libdragon has to copy it. */
+static bool put_copy (const surface_t *image, int x, int y, const area_t *part, bool see_through) {
     int size = image_copy_get_size(part);
     void *raw = add_raw(size);
-    if (raw) {
-        if (!copy_mode) {
-            rspq_block_begin();
-            rdpq_set_mode_copy(false);
-            copy_mode = rspq_block_end();
-        }
-        image_copy_put(raw, image, part);
-        add_sending(copy_mode, raw, size, part);
-        if (memory_is_short) {
-            send();
-        }
-        return;
+    if (!raw) {
+        return false;
     }
-    check_recording();
-    copy_image(image, 0, 0, part);
+    rspq_block_t **mode = &copy_modes[see_through];
+    if (!*mode) {
+        rspq_block_begin();
+        rdpq_set_mode_copy(see_through);
+        *mode = rspq_block_end();
+    }
+    image_copy_put(raw, image, x, y, part);
+    add_sending(*mode, raw, size, part);
+    if (memory_is_short) {
+        send();
+    }
+    return true;
+}
+
+/** Copy a part of an image as large as the screen. */
+static void copy_part (const surface_t *image, const area_t *part) {
+    if (!put_copy(image, 0, 0, part, false)) {
+        check_recording();
+        copy_image(image, 0, 0, part);
+    }
 }
 
 void canvas_leave_block (void) {
@@ -599,13 +629,6 @@ static void remember (content_t *content, int new_count) {
     content->count = new_count;
     memcpy(content->drawn, drawn, new_count * sizeof(drawn_t));
 }
-
-typedef struct {
-    surface_t image;
-    float x, y;
-    bool scaled;
-    rdpq_blitparms_t parms;
-} image_t;
 
 static void draw_fill (const void *arg, const area_t *part);
 static void draw_image (const void *arg, const area_t *part);
@@ -815,6 +838,20 @@ static bool find_last_frame (const damage_t *damage, damage_t *recent) {
     return count_pixels(recent) <= pixels / 2;
 }
 
+/**
+ * After a frame that is new everywhere, one without any change would only copy it to the next buffer. The RDP takes 10 ms or more for that.
+ * Only one: with nothing to do the other buffers get their copy, or it would have to come when something moves again.
+ */
+static bool is_repeated (void) {
+    const content_t *last = may_keep && previous && previous == on_screen && previous != target->buffer ? find_content(previous) : NULL;
+    if (!last || !last->known || content_count < BUFFERS_MAX || canvas_draws_everything) {
+        return false;
+    }
+    damage_t damage;
+    find_damage(&damage, last, count);
+    return damage.count == 0;
+}
+
 /** All of the damage except for the recent one. */
 static void copy_last_frame (const damage_t *damage, const damage_t *recent) {
     surface_t image = surface_make(CachedAddr(previous), surface_get_format(target), target->width, target->height, target->stride);
@@ -904,6 +941,42 @@ void canvas_init (void) {
     content_count += contents[content_count] != NULL;
 }
 
+static surface_t *take_kept (void) {
+    surface_t *display = kept;
+    kept = NULL;
+    return display;
+}
+
+static void note_start (void) {
+    got_at[1] = got_at[0];
+    got_at[0] = TICKS_READ();
+}
+
+surface_t *canvas_try_get_display (void) {
+    // Unsigned: after 46 seconds without a picture the difference is negative.
+    if (kept && (uint32_t)TICKS_SINCE(got_at[1]) < (uint32_t)(KEPT_FIELDS * TICKS_PER_SECOND / display_get_refresh_rate())) {
+        return NULL;
+    }
+    surface_t *display = kept ? take_kept() : display_try_get();
+    if (display) {
+        note_start();
+    }
+    return display;
+}
+
+surface_t *canvas_get_display (void) {
+    surface_t *display = kept ? take_kept() : display_get();
+    note_start();
+    return display;
+}
+
+/** Shows nothing new, so the one on the screen can stay. */
+static void keep_display (void) {
+    may_keep = false;
+    kept = target;
+    last_shown = NULL;
+}
+
 void canvas_begin (surface_t *display) {
     assertf(!target, "canvas_begin twice");
     rspq_highpri_sync();    // Without a wait it runs the deferred calls that are due. They were left until enough was drawn.
@@ -928,6 +1001,9 @@ void canvas_show (void) {
         reset_scissor();
         rdpq_detach_show();
         forget_buffer(target->buffer);
+        last_shown = on_screen = target->buffer;
+    } else if (is_repeated()) {
+        keep_display();
     } else {
         content_t *content = find_content(target->buffer);
         if (!content) {
@@ -990,8 +1066,9 @@ void canvas_show (void) {
 #endif
         rdpq_detach_show();
         remember(content, count);
+        last_shown = on_screen = target->buffer;
+        may_keep = is_whole;
     }
-    last_shown = target->buffer;
     target = NULL;
     has_clip = false;
     reset();
@@ -1092,6 +1169,9 @@ void canvas_keep_background (bool keep) {
 }
 
 void canvas_check_frame (const surface_t *display) {
+    if (display == kept) {
+        return;     // What was shown before still is
+    }
     if (last_shown != display->buffer) {
         forget_buffer(display->buffer);
     }

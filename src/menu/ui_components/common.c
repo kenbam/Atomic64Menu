@@ -698,7 +698,7 @@ void ui_components_messagebox_draw (char *fmt, ...) {
 }
 
 void ui_components_messagebox_show (char *text) {
-    surface_t *display = display_get();
+    surface_t *display = canvas_get_display();
     canvas_begin(display);
     ui_components_background_draw();
     ui_components_messagebox_draw("%s", text);

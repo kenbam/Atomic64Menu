@@ -419,7 +419,7 @@ static void draw_when_due (float progress, const char *message, bool last) {
     if (!running || (!last && ms < (disk.model ? DISK_FRAME_MS : FRAME_MS))) {
         return;
     }
-    surface_t *display = last ? display_get() : display_try_get();
+    surface_t *display = last ? canvas_get_display() : canvas_try_get_display();
     if (!display) {
         return;
     }

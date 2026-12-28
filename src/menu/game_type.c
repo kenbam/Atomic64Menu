@@ -53,8 +53,10 @@ const game_system_t *game_type_get_system (const char *path) {
 /** Whether `part` is in the name as whole words. */
 static bool has_words (const char *name, const char *part) {
     size_t length = strlen(part);
+    int first = tolower((unsigned char)part[0]);
     for (const char *at = name; *at; at++) {
-        if (strncasecmp(at, part, length) == 0 && (at == name || !isalnum((unsigned char)at[-1])) && !isalnum((unsigned char)at[length])) {
+        // Calling strncasecmp for every letter is slow, and in some builds the two push each other out of the cache.
+        if (tolower((unsigned char)*at) == first && strncasecmp(at, part, length) == 0 && (at == name || !isalnum((unsigned char)at[-1])) && !isalnum((unsigned char)at[length])) {
             return true;
         }
     }

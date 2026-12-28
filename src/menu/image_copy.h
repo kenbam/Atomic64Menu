@@ -1,6 +1,6 @@
 /**
  * @file image_copy.h
- * @brief Commands that copy a part of an image to the same place on the screen
+ * @brief Commands that copy a part of an image to the screen
  * @ingroup menu
  */
 
@@ -21,8 +21,10 @@ int image_copy_get_size (const area_t *part);
  *
  * @param buffer    Aligned to 16 bytes. It must stay as it is until the RDP is done.
  * @param image     In FMT_RGBA16, with at most 1024 pixels in each direction
- * @param part      Of the image, not empty
+ * @param x         Of the left edge of the image on the screen
+ * @param y         Of its upper edge
+ * @param part      Of the screen, not empty and all inside the image
  */
-void image_copy_put (void *buffer, const surface_t *image, const area_t *part);
+void image_copy_put (void *buffer, const surface_t *image, int x, int y, const area_t *part);
 
 #endif /* IMAGE_COPY_H__ */

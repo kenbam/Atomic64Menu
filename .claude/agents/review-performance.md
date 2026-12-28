@@ -44,6 +44,7 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
   about it. A list in Atomic shows its names first and the rest from the selected row outwards, see `detail_rows`. What a tab looks up about its games
   waits until a row needs it.
 - **Time.** Animations and repeats use `ui_clock.h`. Counting frames is a bug, the frame rate varies.
+  `TICKS_SINCE` is negative from 46 to 92 seconds. If the start can be that long ago, compare as `uint32_t`.
 - **Drawing.** Views draw through `canvas.h`, which skips what is already on the screen. A view that calls
   `rdpq_*` directly is wrong, except inside a `canvas_custom` function. What such a function draws has to follow from
   its data alone, and stay in its area. On a console the full background costs 8 ms and a blended area costs a third more,
@@ -75,6 +76,12 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and an MP3 takes
 - **Where the code is.** Two functions 16 KB apart push each other out of the instruction cache. One commit that didn't touch the 3D box moved two of its functions
   onto each other, and the box took 2 ms more per frame. `src/hot_code.ld` puts the code of the box together. A change that is slower or faster
   for no visible reason is first checked with `tools/emulator/cache_lines.py` on both builds.
+  A small function that calls another one for every letter is the worst case: `has_words` and `strncasecmp` cost 2 ms per frame in most builds and 6 ms
+  in some. So a loop over text compares the first letter itself, and what a list shows about a name is worked out once per entry.
+- **Only new pictures.** After a frame that is new everywhere, the next one mustn't copy the whole screen to another buffer: that takes the RDP 10 ms.
+  `canvas_show()` keeps such a buffer. So only `canvas.c` calls `display_try_get()` and `display_get()`, everything else the ones in `canvas.h`.
+  Otherwise nothing new gets on the screen while one is kept: a progress bar stands still. Search all of `src` for it.
+- **Triangles over a large area.** Drawing the plastic of the Atomic look with one more triangle took the RDP 10.6 ms where it was 7.3.
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.

@@ -1,6 +1,6 @@
 /**
  * @file image_copy.c
- * @brief Commands that copy a part of an image to the same place on the screen
+ * @brief Commands that copy a part of an image to the screen
  * @ingroup menu
  */
 
@@ -36,7 +36,7 @@ int image_copy_get_size (const area_t *part) {
     return ((START_COMMANDS + (strips * STRIP_COMMANDS) + END_COMMANDS + 1) / 2) * 16;
 }
 
-void image_copy_put (void *buffer, const surface_t *image, const area_t *part) {
+void image_copy_put (void *buffer, const surface_t *image, int x, int y, const area_t *part) {
     int size = image_copy_get_size(part);
     uint32_t *out = buffer;
     *out++ = SYNC_PIPE;
@@ -51,18 +51,18 @@ void image_copy_put (void *buffer, const surface_t *image, const area_t *part) {
     *out++ = CLAMP;
 
     int lines = TEXTURE_WORDS / get_words(part);
-    int x0 = part->x0, x1 = part->x1 - 1;
+    int x0 = part->x0, x1 = part->x1 - 1, s0 = x0 - x, s1 = x1 - x;
     for (int y0 = part->y0; y0 < part->y1; y0 += lines) {
         int y1 = MIN(y0 + lines, part->y1) - 1;
         *out++ = SYNC_LOAD;
         *out++ = 0;
         *out++ = SYNC_TILE;
         *out++ = 0;
-        *out++ = LOAD_TILE | (x0 << 14) | (y0 << 2);
-        *out++ = (x1 << 14) | (y1 << 2);
+        *out++ = LOAD_TILE | (s0 << 14) | ((y0 - y) << 2);
+        *out++ = (s1 << 14) | ((y1 - y) << 2);
         *out++ = TEXTURE_RECTANGLE | (x1 << 14) | (y1 << 2);
         *out++ = (x0 << 14) | (y0 << 2);
-        *out++ = (x0 << 21) | (y0 << 5);
+        *out++ = (s0 << 21) | ((y0 - y) << 5);
         *out++ = COPY_STEP;
     }
     // The next scissor may only come when the last rectangle is finished.
