@@ -93,7 +93,8 @@ class Test:
                    [f'buttons {note.real_buttons | (note.b if note.what == plan.CLOSED else 0):X}' for note in in_game
                     if note.real_buttons or (note.what == plan.CLOSED and note.b)][:1])
         self.check(name + 'the game left the place of the test code alone', [f'{note.pattern} words changed' for note in in_game if note.pattern][:1])
-        self.check(name + 'each step got what it waited for', [f'{note.missed} did not' for note in in_game if note.missed][-1:])
+        self.check(name + 'each step got what it waited for', [f'{note.missed & 0xFFFF} did not' + (', and the game asked for a Controller Pak' if note.missed >> 16 else '')
+                    for note in in_game if note.missed][-1:])
         # Between two notes of the game itself
         slow = []
         for before, after in zip(in_game, in_game[1:]):

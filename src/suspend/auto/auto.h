@@ -73,6 +73,9 @@
 #define AUTO_NEW_SAVE           (1 << 1)    /* delete the save first. Only in AUTO_FOLDER. */
 #define AUTO_FOLDER             "/Panel test/"
 
+/** @brief In auto_counts_t.missed: the game asked for a Controller Pak, so the steps ended. */
+#define AUTO_MISSED_PAK         (1 << 16)
+
 #define AUTO_STEPS_MAX          200
 #define AUTO_RUNS_MAX           8
 #define AUTO_PATH_LENGTH        128

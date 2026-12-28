@@ -17,6 +17,9 @@
 
 #define READ_BUTTONS            (0xFF010401)
 #define NO_CONTROLLER           (0x00008000)    // In the same word
+#define PAK_READ                (0xFF030002)    // Without the length of the answer, which has the errors
+#define PAK_WRITE               (0xFF230003)
+#define PAK_MASK                (0xFFFF00FF)
 #define BUTTON_UNUSED           (0x00400000)    // Set before the answer is there
 #define STICK_LIMIT             (20)
 #define OPEN_BUTTONS            (0x3010)        // Z, Start and R
@@ -111,9 +114,19 @@ static uint32_t get_answer (uint32_t ticks_since_last) {
     return answer;
 }
 
+static bool is_for_pak (uint32_t address) {
+    uint32_t command = cpu_io_read(REGISTER(address)) & PAK_MASK;
+    return (command == PAK_READ) || (command == PAK_WRITE);
+}
+
 /** Returns where the exception handler goes on. */
 uint32_t auto_next (void) {
     uint32_t address = cpu_io_read(REGISTER(0x04800000)) & MEMORY_MASK;
+    if (is_for_pak(address) || ((address >= ADDRESS_ADDED) && is_for_pak(address - ADDRESS_ADDED))) {
+        // There may be a pak with real saves in the controller. Never press anything again.
+        auto_ram.steps = 0;
+        auto_ram.counts.missed |= AUTO_MISSED_PAK;
+    }
     if (cpu_io_read(REGISTER(address)) >> 16 != (READ_BUTTONS >> 16)) {
         address -= ADDRESS_ADDED;
     }
