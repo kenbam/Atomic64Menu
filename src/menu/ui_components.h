@@ -408,7 +408,7 @@ bool ui_components_background_is_busy(void);
  */
 void ui_components_background_draw(void);
 
-/** @brief Draw a visualizer over the whole screen, with nothing behind it. It works in all looks and doesn't depend on the settings. */
+/** @brief Draw Bars, Sunburst or Oscilloscope over the whole screen, with nothing behind it. It works in all looks and doesn't depend on the settings. */
 void ui_components_visualizer_draw(ui_background_visualizer_style_t style);
 
 /** @brief Darken a part of the visualizer that was just drawn, much faster than blending. False if there is none that can do it. */
