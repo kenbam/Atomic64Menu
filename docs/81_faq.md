@@ -50,7 +50,7 @@ Less than 100 MB are free, or nothing at all. New saves, backups and your playti
 The SC64 gets less than 3.0 volts, where an N64 should give it 3.3. The N64 can crash then, and a save can get lost. Try another power supply and clean the contacts of the cartridge. To see the voltage, press `Start` and choose **About** and **The flashcart**.
 
 ### The menu says that my font can't be used
-`menu/custom.font64` replaces the font of the menu. It has to come from the `mkfont` of the libdragon that this menu is built with. If the file is damaged or from another version, the menu uses its own font. That also happens with a font made with `--compress 2` or `3`, so use `0` or `1`. Copy the font again, or delete it.
+`menu/custom.font64` replaces the font of the menu. It has to come from the `mkfont` of the RDK that this menu is built with. If the file is damaged or from another version, the menu uses its own font. That also happens with a font made with `--compress 2` or `3`, so use `0` or `1`. Copy the font again, or delete it.
 
 Without an Expansion Pak, the font can have 64 KB, measured with `--compress 0`. That is enough for Latin letters.
 

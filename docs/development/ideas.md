@@ -39,16 +39,16 @@
 ## Rank 3: Performance/Architecture
 - **Evaluate Libdragon ULC WAV64 for background music** (high-value experiment; not implemented):
   - Current software MP3 decoding costs CPU; RSP-assisted ULC reportedly uses ~4% CPU / 5% RSP at 44.1 kHz stereo, but must be benchmarked in this menu.
-  - Update pinned Libdragon/encoder on a branch; initialize WAV64 compression level 2; try ULC `.wav64` via the existing WAV64 BGM/playlist override path. Keep MP3 and VADPCM fallback.
+  - Update the pinned RDK and its encoder on a branch; initialize WAV64 compression level 2; try ULC `.wav64` via the existing WAV64 BGM/playlist override path. Keep MP3 and VADPCM fallback.
   - Investigate separately whether synchronous playlist/SD work is starving `mixer_try_play()`; a codec switch alone cannot fix those stalls. Check WAV64 visualizer-wrapper safety and RSP contention.
   - Detailed approach, baselines and acceptance criteria: [ULC BGM performance investigation](./ulc_music.md).
   - It could help most without an Expansion Pak. With an MP3, the menu runs at 40 to 45 fps there in the emulator. Decoding takes 57% of the CPU time, and 40 ms of one frame that was 67 ms long.
 - **Load the 3D view only when it is needed.** Without an Expansion Pak there is no 3D view, but its code is in memory all the same.
-  - `dlopen` of libdragon loads a `.dso` file from the ROM. The functions of the ten files take 72 KB, launch scene included, and the loader takes 7 KB, so about 65 KB would be free on 4 MB. This is an estimate from the symbols of a build. Nothing has been built yet.
+  - `dlopen` of RDK loads a `.dso` file from the ROM. The functions of the ten files take 72 KB, launch scene included, and the loader takes 7 KB, so about 65 KB would be free on 4 MB. This is an estimate from the symbols of a build. Nothing has been built yet.
   - With 8 MB nothing is saved. The first time needs about 75 KB in one piece, and the symbol table for a moment.
   - Load it once and keep it: a call that still waits for the RDP must not lead into freed code.
   - Load it before a game starts, because the game is copied over the ROM while the launch scene runs.
-  - A missing symbol or too little memory is an assert in libdragon, which stops the menu. Check the memory first, and test every function in the build.
+  - A missing symbol or too little memory is an assert in RDK, which stops the menu. Check the memory first, and test every function in the build.
   - `.dso` files are linked without `-flto`, so measure size and frame rate of the 3D view again.
 - Firmware-assisted I/O prefetch hints for backgrounds/boxart/music.
 - Menu decode queue improvements with explicit frame budget and hard audio priority.
@@ -71,7 +71,7 @@
 - Find the games with a manual in the menu, for example a shelf "Read before you play" in Discover. The menu knows the names of all manuals already.
 - A page with the controls as text for games without a scan.
 
-## Libdragon Preview Branch Ideas
+## Ideas for the preview of RDK
 - Controller Pak: repair a damaged pak and keep the saves that are still whole. Now it can only be backed up and erased.
 - Typography / localization:
   - expand `mkfont` usage beyond a single override font into curated language/font packs.

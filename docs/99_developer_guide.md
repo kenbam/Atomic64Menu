@@ -2,12 +2,12 @@
 # Building and testing the menu
 
 ## Build
-The menu is written in C with [libdragon](https://github.com/DragonMinded/libdragon), which is a submodule at a fixed commit.
+The menu is written in C with the [Reality Development Kit](https://github.com/n64brew/realitydevkit) (RDK), the successor of [libdragon](https://github.com/DragonMinded/libdragon). It is a submodule at a fixed commit, in the folder `libdragon`.
 
 The dev container in `.devcontainer` has everything, for Docker or Podman and an editor that supports it. Without it, use Linux or WSL:
 
 1. Get the source with `git clone https://github.com/kenbam/Atomic64Menu`, and stay in that folder. You need `git`, `make`, a C compiler and Python.
-2. Install the [toolchain of libdragon](https://github.com/DragonMinded/libdragon/wiki/Installing-libdragon) and set `N64_INST` to its folder.
+2. Install the [toolchain of RDK](https://github.com/n64brew/realitydevkit/wiki/Installing-Reality-Dev-Kit) and set `N64_INST` to its folder.
 3. Get the submodules and build the SDK from them:
 
        git submodule update --init
@@ -18,9 +18,9 @@ The dev container in `.devcontainer` has everything, for Docker or Podman and an
        make -j sc64 FLAGS=-DNDEBUG
 
 The result is `output/sc64menu.n64`. Copy it to the top folder of the SD card, or try it over USB. After an update of the submodule, build the SDK again.
-`src/libdragon/rsp_rdpq.S` replaces the same file of libdragon. Two of its lines are different, and the comment at its top says why.
+`src/libdragon/rsp_rdpq.S` replaces the same file of RDK. Two of its lines are different, and the comment at its top says why.
 
-A release build (`-DNDEBUG`) stops if the source in `libdragon` is not at the commit of the submodule, or if another version is installed. If the source is somewhere else,
+A release build (`-DNDEBUG`) stops if the source in the folder `libdragon` is not at the commit of the submodule, or if another version is installed. If the source is somewhere else,
 set `LIBDRAGON_DIR`. Without git, set `LIBDRAGON_COMMIT` too.
 
 `MENU_VERSION=...` sets the version on the screen **This menu**. More flags for `FLAGS`:

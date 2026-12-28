@@ -6,7 +6,7 @@
 
 ## Why investigate
 
-Dominic Szablewski's November 3, 2026 article describes a Libdragon implementation of the **Ultra Low Complexity (ULC)** audio codec, with RSP-accelerated inverse MDCT. The reported performance for one **44.1 kHz stereo track** is roughly **4% of N64 CPU time and 5% of RSP time** (author's test, not a measurement of this menu). ULC targets near-Opus compression with substantially lower playback complexity.
+Dominic Szablewski's November 3, 2026 article describes an implementation for libdragon of the **Ultra Low Complexity (ULC)** audio codec, with RSP-accelerated inverse MDCT. The reported performance for one **44.1 kHz stereo track** is roughly **4% of N64 CPU time and 5% of RSP time** (author's test, not a measurement of this menu). ULC targets near-Opus compression with substantially lower playback complexity.
 
 This appears well suited to the menu's long-running background music, especially when navigation, box-art/grid rendering, visualizers, and SD-card work compete for a ~93 MHz CPU.
 
@@ -14,17 +14,17 @@ This appears well suited to the menu's long-running background music, especially
 
 ## Current architecture (main branch, inspected 2026-11-05)
 
-- `src/menu/menu_bgm.c`: BGM supports an MP3 backend and a WAV64 backend, including per-playlist/runtime overrides and fallback files at `/menu/music/menu.wav64`, `/menu/music/menu.mp3`, `/menu/music/bgm.wav64`, and `/menu/music/bgm.mp3`. WAV64 already uses `wav64_open`, `wav64_set_loop`, and the Libdragon mixer. ULC WAV64 *should fit the same backend*; a new `.ulc` extension, music player, or backend enum is not required.
+- `src/menu/menu_bgm.c`: BGM supports an MP3 backend and a WAV64 backend, including per-playlist/runtime overrides and fallback files at `/menu/music/menu.wav64`, `/menu/music/menu.mp3`, `/menu/music/bgm.wav64`, and `/menu/music/bgm.mp3`. WAV64 already uses `wav64_open`, `wav64_set_loop`, and the mixer of RDK. ULC WAV64 *should fit the same backend*; a new `.ulc` extension, music player, or backend enum is not required.
 - `src/menu/mp3_player.c`: MP3 decoding uses `minimp3` (`mp3dec_decode_frame`) from the waveform read callback, i.e. decoding takes main-CPU time while mixing. The standalone MP3 player is a separate feature and need not be changed by a BGM experiment.
 - `src/menu/sound.c`: audio runs at 44.1 kHz by default, with 8 buffers and 16 mixer channels. `sound_poll()` calls `mixer_try_play()`. `sound_reconfigure()` currently registers `wav64_init_compression(1)` (VADPCM), **not compression level 2 (ULC)**. Preserve level 1 for existing sound effects and WAV64 assets when adding ULC.
 - `src/menu/menu.c`: `menu_bgm_poll()`, `sound_poll()`, then `png_decoder_poll()` are serviced in the main menu loop, including a separate screensaver path. Long blocking operations can delay all three.
-- `.gitmodules` follows Libdragon `preview`, but the submodule is pinned to commit `401831ca7900ad72623d006db74ebca6f34287fa`. The pinned commit's `src/audio/` **does not contain `wav64_ulc.c` or `rsp_ulc.S`**; the current preview branch contains both. The menu therefore cannot use this codec without updating Libdragon and associated build tools.
+- The submodule is RDK, pinned to commit `9f395229289d958aa879eb2206f86d0891c6b18e`. Its `src/audio/` has `wav64_ulc.c` and `rsp_ulc.S`, so the menu can use this codec without another update.
 
 ## Integration spike (separate branch; keep legacy playback intact)
 
 1. **Baseline first.** On real N64 + target flashcart/SD card, compare MP3 BGM on/off, current VADPCM WAV64 BGM on/off, and different UI loads. Use the *same source music* and equivalent output levels. Record frame times, audio servicing gaps, audio glitches, SD stalls, and any CPU/RSP profiling possible.
-2. **Update dependency deliberately.** On a feature branch, move the Libdragon submodule and SDK/toolchain/host `audioconv64` together to compatible preview revisions. Review the Libdragon API/build delta; do not silently replace the pinned SDK on `main`. Check emulator and hardware boot/build regressions.
-3. **Enable the decoder.** Libdragon's ULC codec is **WAV64 compression level 2**: add `wav64_init_compression(2)` in the audio initialization/reinitialization path, *alongside* `wav64_init_compression(1)`. The Libdragon wiki estimates ~16 KiB extra decoder ROM footprint. Ensure initialization occurs before `wav64_open()`.
+2. **Check the tools.** The pinned RDK has the decoder. Use the `audioconv64` of the same build to encode the test files.
+3. **Enable the decoder.** The ULC codec of RDK is **WAV64 compression level 2**: add `wav64_init_compression(2)` in the audio initialization/reinitialization path, *alongside* `wav64_init_compression(1)`. The libdragon wiki estimates ~16 KiB extra decoder ROM footprint. Ensure initialization occurs before `wav64_open()`.
 4. **Convert test tracks.** Produce 44.1 kHz stereo WAV masters, then ULC-compressed `.wav64` with a matching recent `audioconv64`. Example:
    ```sh
    $N64_INST/bin/audioconv64 --wav-compress ulc,mode=abr,bitrate=96 music.wav
@@ -43,7 +43,7 @@ This appears well suited to the menu's long-running background music, especially
 - Compression significantly smaller than VADPCM for similar perceived quality, with a reasonable quality option for 44.1 kHz stereo.
 - Any remaining SD or UI-blocking stutter has its own measured root cause and follow-up work item.
 
-**Explicit non-goal for first spike:** replacing the standalone MP3 player or rewriting the mixer/decoder from scratch. The valuable first test is Libdragon's built-in ULC WAV64 path.
+**Explicit non-goal for first spike:** replacing the standalone MP3 player or rewriting the mixer/decoder from scratch. The valuable first test is the built-in ULC WAV64 path of RDK.
 
 ## References
 
