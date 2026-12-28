@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import games as game_data     # noqa: E402
 from games_index import GamesIndex     # noqa: E402
 from make_cover_pack import DITHER, read_png     # noqa: E402
-from project import EXTRAS_PAGE, HOME_PAGE     # noqa: E402
+from project import EXTRAS_PAGE, HOME_PAGE, NAME     # noqa: E402
 
 REPOSITORY = os.path.normpath(os.path.join(game_data.HERE, '..', '..'))
 VERSION = '1.1.0'
@@ -36,7 +36,7 @@ PACKS = ('boxes.pack', 'boxes-large.pack')
 LABELS = 'labels-large.pack'    # For a menu that shows the label of a cartridge from close
 SOURCES = 'picture sources.csv'
 
-README = f"""The N64 menu {VERSION}
+README = f"""{NAME} {VERSION}
 
 NEW CARD: copy everything in here to the top of an SD card, and your games into any folders except "menu".
 Put the card in the SummerCart64 and turn on the console.
