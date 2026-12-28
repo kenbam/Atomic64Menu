@@ -35,6 +35,11 @@ Buttons turn the pages of a crash screen, and only page 1 has the PC and the fun
 `crash_screen.py --script SCRIPT` before it and `crash_screen.py --run OUT_DIR` after it, with the script as `OUT_DIR/script.txt`.
 A console that hangs without a crash screen isn't found.
 
+Two builds of the emulator can draw the same screen differently, so a comparison needs pictures from the same one. `run.sh` writes the name and
+SHA-256 to `emulator.txt` and into each PNG. `compare_pictures.py A B` compares two pictures or folders and stops with exit 2 if the emulators differ
+or one isn't known. Another comparison of pictures starts with `compare_pictures.py --check A B || exit`. For older pictures, add
+`--emulator NAME` with the emulator that made them.
+
 Settings go at the end of the command as `NAME=VALUE`:
 
 - `RIG_PROFILE=1` samples the CPU. Read it with `cpu_profile.py segments` or `cpu_profile.py slow`.
