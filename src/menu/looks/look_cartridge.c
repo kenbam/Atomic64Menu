@@ -40,23 +40,23 @@ static const look_plate_t game_gear[] = {
 };
 
 static const look_shape_t shapes[] = {
-    [LOOK_CARTRIDGE_NES] = { nes, COUNT(nes), 98 / 92.0f, { 143, 141, 139, 255 }, { 181, 44, 28, 255 } },
-    [LOOK_CARTRIDGE_SNES] = { snes, COUNT(snes), 92 / 132.0f, { 180, 177, 190, 255 }, { 95, 80, 168, 255 } },
-    [LOOK_CARTRIDGE_GAME_BOY] = { game_boy, COUNT(game_boy), 96 / 84.0f, { 163, 163, 166, 255 }, { 85, 105, 42, 255 } },
-    [LOOK_CARTRIDGE_GAME_BOY_COLOR] = { game_boy, COUNT(game_boy), 96 / 84.0f, { 122, 99, 176, 255 }, { 27, 116, 128, 255 } },
-    [LOOK_CARTRIDGE_MASTER_SYSTEM] = { master_system, COUNT(master_system), 88 / 132.0f, { 43, 43, 51, 255 }, { 29, 86, 176, 255 } },
-    [LOOK_CARTRIDGE_GAME_GEAR] = { game_gear, COUNT(game_gear), 92 / 98.0f, { 51, 51, 59, 255 }, { 26, 114, 87, 255 } },
+    [CARTRIDGE_NES] = { nes, COUNT(nes), 98 / 92.0f, { 143, 141, 139, 255 }, { 181, 44, 28, 255 } },
+    [CARTRIDGE_SNES] = { snes, COUNT(snes), 92 / 132.0f, { 180, 177, 190, 255 }, { 95, 80, 168, 255 } },
+    [CARTRIDGE_GAME_BOY] = { game_boy, COUNT(game_boy), 96 / 84.0f, { 163, 163, 166, 255 }, { 85, 105, 42, 255 } },
+    [CARTRIDGE_GAME_BOY_COLOR] = { game_boy, COUNT(game_boy), 96 / 84.0f, { 122, 99, 176, 255 }, { 27, 116, 128, 255 } },
+    [CARTRIDGE_MASTER_SYSTEM] = { master_system, COUNT(master_system), 88 / 132.0f, { 43, 43, 51, 255 }, { 29, 86, 176, 255 } },
+    [CARTRIDGE_GAME_GEAR] = { game_gear, COUNT(game_gear), 92 / 98.0f, { 51, 51, 59, 255 }, { 26, 114, 87, 255 } },
 };
 
-const look_shape_t *look_cartridge_shape (look_cartridge_t cartridge) {
+const look_shape_t *look_cartridge_shape (cartridge_t cartridge) {
     return &shapes[cartridge];
 }
 
-float look_cartridge_height (look_cartridge_t cartridge) {
+float look_cartridge_height (cartridge_t cartridge) {
     return shapes[cartridge].height;
 }
 
-area_t look_draw_cartridge (look_cartridge_t cartridge, float x, float bottom, float w, color_t shell, color_t label) {
+area_t look_draw_cartridge (cartridge_t cartridge, float x, float bottom, float w, color_t shell, color_t label) {
     const look_shape_t *shape = &shapes[cartridge];
     float h = w * shape->height, left = x - (w / 2), top = bottom - h;
     color_t body = shell.a ? shell : shape->body;

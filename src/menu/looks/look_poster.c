@@ -14,6 +14,7 @@
 #include "../player_tile.h"
 #include "../ui_components/constants.h"
 #include "look_draw.h"
+#include "look_labels.h"
 #include "poster_art.h"
 #include "poster_type.h"
 #include "utils/utils.h"
@@ -33,6 +34,7 @@ enum { AUTO = STYLES, AUTO_FACT, AUTO_QUIET, ON_BAR };     // See ink()
 #define GRID_Y          (52)
 #define GRID_NAME_Y     (420)       // Lower edge of the name below the grid
 #define PAPER           (12)        // White around the art, both sides
+#define GRID_LABEL      (22)
 #define BAND            (48)        // The ground changes its color in bands from the top down
 #define SWAP_SECONDS    (0.13f)
 #define SWAP_WAIT       (0.20f)     // While scrolling, the color stays. With the time above, there are at most 3 changes per second.
@@ -425,6 +427,10 @@ static void draw_other_cartridge (const look_art_t *a, float x, float y, float w
     }
 }
 
+static void draw_grid_cartridge (const look_art_t *a) {
+    draw_other_cartridge(a, a->x, a->y, COVER_PACK_WIDTH, COVER_PACK_HEIGHT - GRID_LABEL, 0.0f);
+}
+
 /** Posters of games in the folder, the best one in front. */
 static void draw_pile (const look_art_t *a, float slide) {
     static const struct { int16_t x, y; float angle; } places[LOOK_PILE] = { { -46, -58, TILT }, { 34, -134, -0.07f }, { -54, -126, 0.12f } };
@@ -459,7 +465,7 @@ static void art (const look_art_t *a, look_screen_t where) {
         poster_picture(a->cover, slide <= 0.0f, !list_moves, x, y, w, h, angle);
     } else if (a->pile[0]) {
         draw_pile(a, slide * 150);
-    } else if (a->cartridge && where == LOOK_GAME) {
+    } else if (a->cartridge) {
         draw_other_cartridge(a, x, a->y - (h / 2), w, h, angle);
     } else if (!waits || waiting_for > 0.4f) {
         draw_name_poster(a->name, a->color, x, a->y - (h / 2), w, h, angle, fminf(w, 616 - a->x + (w / 2)));
@@ -778,7 +784,7 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
     }
     float out = fmaxf(0.0f, place->out.value);
 
-    const int width = COVER_PACK_WIDTH, height = COVER_PACK_HEIGHT, label_height = 22;
+    const int width = COVER_PACK_WIDTH, height = COVER_PACK_HEIGHT, label_height = GRID_LABEL;
     int middle_x = tile->place.x + (tile->place.width / 2), x = middle_x - (width / 2);
     int bottom = tile->place.y + tile->place.height, y = bottom - height;
     if (tile->is_selected) {
@@ -802,6 +808,12 @@ static void grid_tile (const look_grid_tile_t *tile, bool over) {
             rim(middle_x, y + (height / 2), width, height, 10, 0.0f);
         }
         look_rect((area_t) { x, y, x + width, bottom }, look_mix(get_ground(y + (height / 2)), black, 0.3f));
+    } else if (tile->cartridge) {
+        int shown = height - label_height, paper = PAPER / 2;
+        look_art_t game = { .name = tile->name, .color = look_color(-1, tile->name), .x = middle_x, .y = y + (shown / 2), .cartridge = tile->cartridge };
+        look_label_keep((area_t) { x - paper, y - paper, x + width + paper, y + shown + paper }, color_to_packed32(game.color), draw_grid_cartridge, &game);
+        look_rect((area_t) { x, y + shown, x + width, bottom }, tile->is_selected ? white : black);
+        look_text(&label, tile->is_selected ? STL_DARK : STL_DEFAULT, x + 4, bottom - 4, width - 8, tile->name);
     } else {
         draw_name_poster(tile->name, look_color(-1, tile->name), middle_x, y + (height / 2), width, height, 0.0f, width);
     }

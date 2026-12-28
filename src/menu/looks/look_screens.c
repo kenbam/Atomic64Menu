@@ -145,7 +145,7 @@ static const char *describe_folder (void) {
     return text;
 }
 
-static look_cartridge_t cartridge;          // Of the game that is drawn
+static cartridge_t cartridge;          // Of the game that is drawn
 
 static void draw_art (const box_t *place, int game, const char *name, bool is_folder, const surface_t *cover, look_screen_t screen) {
     if (!look_active->art) {
@@ -165,6 +165,12 @@ static void draw_art (const box_t *place, int game, const char *name, bool is_fo
         pile += it.pile[pile] != NULL;
     }
     look_active->art(&it, screen);
+}
+
+static void draw_list_art (const list_row_t *row) {
+    cartridge = row->system ? row->system->cartridge : CARTRIDGE_OWN;
+    draw_art(&look_active->list_art, row->game, row->text, row->is_folder, NULL, LOOK_LIST);
+    cartridge = CARTRIDGE_OWN;
 }
 
 /** Without the black bars that some of them have. */
@@ -712,7 +718,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
 
     if (look->art_first) {
-        draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
+        draw_list_art(&art);
     }
     clip_to_list();
     redraw_list_at_once();
@@ -797,7 +803,7 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     canvas_reset_clip();
 
     if (!look->art_first) {
-        draw_art(&look->list_art, art.game, art.text, art.is_folder, NULL, LOOK_LIST);
+        draw_list_art(&art);
     }
     now = &about;
     // What the folder before had stays until this one is looked through.
@@ -829,10 +835,15 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
         }
     } else if (has_about) {
         const char *inside = !is_menu ? describe_folder() : look->menu_folder ? look->menu_folder : "Files of this menu";
+        const char *system = now->system && !now->is_folder ? now->system->name : "", *note = now->note;
+        if (system[0] && strncmp(note, now->system->short_name, strlen(now->system->short_name)) == 0) {
+            note += strlen(now->system->short_name);        // The list has it because its games are from more than one system.
+            note += *note == ' ';
+        }
         if (look->name_only_in_row) {
-            draw_about(&about_box, NULL, "", "", "", now->is_folder ? inside : "", "", "");
+            draw_about(&about_box, NULL, "", system, "", now->is_folder ? inside : "", "", "");
         } else {
-            draw_about(&about_box, &look->title, now->text, now->note, "", now->is_folder ? inside : now->detail, "", "");
+            draw_about(&about_box, &look->title, now->text, note, system, now->is_folder ? inside : now->detail, "", "");
         }
     }
     if (look->rest && count * height < list->h) {
@@ -1041,7 +1052,7 @@ component_rect_t look_draw_game (const look_game_t *game) {
     } else {
         draw_art(&look->game_art, game->game, game->title, false, game->art, LOOK_GAME);
     }
-    cartridge = LOOK_CARTRIDGE_N64;
+    cartridge = CARTRIDGE_OWN;
     box_t about = look->game_about, buttons = look->buttons;
     int step = MIN(buttons.h, BUTTONS_HEIGHT / BUTTONS_MAX);    // One can appear while the page is open
     if (game->is_emulated && !look->game_note.w) {

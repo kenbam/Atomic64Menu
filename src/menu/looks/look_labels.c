@@ -71,6 +71,24 @@ void look_label_end (void) {
     canvas_end_picture();
 }
 
+void look_label_keep (area_t area, uint32_t color, look_label_draw_t *draw, const look_art_t *art) {
+    int width = area.x1 - area.x0, height = area.y1 - area.y0;
+    uint32_t key = (look_hash(art->name) ^ ((color + art->cartridge) * 0x9E3779B1)) + (width * 0x85EBCA6B) + (height * 0xC2B2AE35);
+    if (look_label_show(key, area)) {
+        return;
+    }
+    if (!look_label_begin(key, width, height)) {
+        draw(art);
+        return;
+    }
+    look_art_t moved = *art;
+    moved.x -= area.x0;
+    moved.y -= area.y0;
+    draw(&moved);
+    look_label_end();
+    look_label_show(key, area);
+}
+
 void look_labels_poll (bool is_grid) {
     frame++;
     made = 0;

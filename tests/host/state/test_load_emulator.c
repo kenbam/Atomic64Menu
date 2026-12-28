@@ -1,6 +1,7 @@
 #include "host.h"
 #include "libdragon.h"
 #include "menu/path.h"
+#include "menu/game_type.h"
 
 /* The page is built with a menu and a card that have only what it uses. */
 #define CART_LOAD_H__
@@ -52,15 +53,11 @@ typedef struct {
 #define PLAYER_NAME_LENGTH      (16)
 #define RGBA32(...)             (0)
 typedef struct { int x0, y0, x1, y1; } area_t;
-typedef enum {
-    LOOK_CARTRIDGE_N64, LOOK_CARTRIDGE_NES, LOOK_CARTRIDGE_SNES, LOOK_CARTRIDGE_GAME_BOY, LOOK_CARTRIDGE_GAME_BOY_COLOR,
-    LOOK_CARTRIDGE_MASTER_SYSTEM, LOOK_CARTRIDGE_GAME_GEAR,
-} look_cartridge_t;
 typedef struct {
     int game;
     const char *title, *genre, *played, *chosen, *problem, *keys, *text;
     bool is_favorite, is_emulated;
-    look_cartridge_t cartridge;
+    cartridge_t cartridge;
     void *art;
     const char *const *buttons;
     int button_count, button_selected;
@@ -255,7 +252,7 @@ int main (void) {
         CHECK(!page.problem && (!page_text[0] || step > STEP_SAVE_HINT));
     }
     frame();
-    CHECK(page.button_count == 2 && strcmp(first_button, "Play") == 0 && page.cartridge == LOOK_CARTRIDGE_SNES && strstr(page_text, "RESET"));
+    CHECK(page.button_count == 2 && strcmp(first_button, "Play") == 0 && page.cartridge == CARTRIDGE_SNES && strstr(page_text, "RESET"));
     menu.actions.go_down = true;
     frame();
     CHECK(page.button_selected == 1);

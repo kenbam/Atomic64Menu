@@ -261,7 +261,6 @@ static void free_baked (void) {
         free_uncached(baked.image.buffer);
     }
     memset(&baked, 0, sizeof(baked));
-    look_labels_free();
     if (pool) {
         free_uncached(pool);
     }
@@ -671,7 +670,6 @@ static void add_details (int layout) {
 
 static void background (look_screen_t screen) {
     move_colors();
-    look_labels_poll(screen == LOOK_GRID);
     look_time = fmodf(look_time + look_dt, 1000.0f);
     // Whether a plain screen has a page, or a screen has tabs, is only known when it is drawn, but it is mostly like in the last frame.
     page = has_page || screen != LOOK_PLAIN ? page : NOTHING;
@@ -891,6 +889,10 @@ static void draw_other_cartridge (const look_art_t *a, const char *label_text, f
     draw_label_text(look_draw_cartridge(a->cartridge, x, bottom, w, shade(color, 0.5f), paper), label_text);
 }
 
+static void draw_grid_cartridge (const look_art_t *a) {
+    draw_other_cartridge(a, a->name, a->x, a->y, a->w);
+}
+
 static void add_shadow (float x, float y, float w, float h, int strength) {
     look_light(look_image_get(GLOW), look_area(x - (w / 2), y - (h / 2), w, h), RGBA32(0, 0, 0, strength));
 }
@@ -922,8 +924,8 @@ static void art (const look_art_t *a, look_screen_t screen) {
     } else if (a->cover) {
         look_box(a->cover, a->color, a->x, y, a->w, -0.30f + (sinf(look_time * 0.8f) * 0.13f) - (a->turn * 1.1f), 0.10f + (a->kick * 0.5f), 0.02f);
     } else if (a->cartridge) {
-        float w = fminf(a->w * 0.94f, 200 / look_cartridge_height(a->cartridge)) * (1.0f - (a->turn * 0.12f));
-        draw_other_cartridge(a, a->name, a->x, a->y + (sinf(look_time * 1.3f) * 3.0f), w);
+        float w = fminf(a->w * 0.94f, (screen == LOOK_GAME ? 200 : look_atomic.list_art.h) / look_cartridge_height(a->cartridge)) * (1.0f - (a->turn * 0.12f));
+        draw_other_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, a->y + (sinf(look_time * 1.3f) * 3.0f), w);
     } else {
         draw_cartridge(a, name_for > NAME_WAIT ? a->name : "", a->x, y + (a->kick * 20), a->w * (1.0f - (a->turn * 0.12f)), 1.0f, false);
     }
@@ -1019,7 +1021,10 @@ static void add_box (const look_grid_tile_t *t, bool over) {
     area_t a = look_area(t->place.x, t->place.y, t->place.width, t->place.height);
     if (!over) {
         look_rect((area_t) { a.x0 + 3, a.y0 + 3, a.x1 - 3, a.y1 - 3 }, shade(color, 0.22f));
-        if (t->cover.width <= 0) {
+        if (t->cover.width <= 0 && t->cartridge) {
+            float h = a.y1 - a.y0 - 38;
+            look_draw_cartridge(t->cartridge, (a.x0 + a.x1) / 2.0f, a.y1 - 8, h / look_cartridge_height(t->cartridge), shade(color, 0.5f), paper);
+        } else if (t->cover.width <= 0) {
             draw_folder((a.x0 + a.x1 - 44) / 2, a.y0 + 45, 44);
         }
         return;
@@ -1042,6 +1047,12 @@ static void grid_tile (const look_grid_tile_t *t, bool over) {
             add_box(t, false);
         } else if (t->is_loading) {
             look_rect((area_t) { a.x0 + 1, a.y0 + 1, a.x1 - 1, a.y1 - 1 }, look_active->row_ground);
+        } else if (!has_cover && t->cartridge) {
+            game.cartridge = t->cartridge;
+            game.x = (a.x0 + a.x1) / 2.0f;
+            game.y = a.y1;
+            game.w = fminf(a.x1 - a.x0, (a.y1 - a.y0) / look_cartridge_height(t->cartridge));
+            look_label_keep(a, color_to_packed32(game.color), draw_grid_cartridge, &game);
         } else if (!has_cover) {
             draw_cartridge(&game, t->name, (a.x0 + a.x1) / 2.0f, (a.y0 + a.y1) / 2.0f, a.x1 - a.x0, 1.0f, !t->is_selected);
             if (t->kind[0]) {

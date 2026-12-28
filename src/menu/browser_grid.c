@@ -803,7 +803,7 @@ static surface_t *draw_look_tile(const browser_grid_list_t *list, int index) {
         get_kind(list, index, kind, sizeof(kind));
     }
     look_grid_tile_t tile = {
-        .name = row.text, .note = row.note, .detail = row.is_folder ? "" : row.detail, .kind = kind, .place = place,
+        .name = row.text, .note = row.note, .detail = row.is_folder ? "" : row.detail, .kind = kind, .cartridge = row.system ? row.system->cartridge : CARTRIDGE_OWN, .place = place,
         .cover = image ? area : (component_rect_t) { 0 }, .image = image, .game = row.game, .is_folder = row.is_folder, .is_selected = is_selected, .is_loading = is_loading,
     };
     if (look_draws_whole_grid()) {

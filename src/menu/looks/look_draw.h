@@ -119,7 +119,7 @@ typedef struct {
     color_t body, strip;    /**< The strip is along the top of the label. */
 } look_shape_t;
 
-const look_shape_t *look_cartridge_shape (look_cartridge_t cartridge);
+const look_shape_t *look_cartridge_shape (cartridge_t cartridge);
 
 /** @brief A box with a cover in 3D. Without a cover it has a plain front. x and y are the middle. */
 void look_box (const surface_t *cover, color_t color, float x, float y, float width, float yaw, float pitch, float roll);

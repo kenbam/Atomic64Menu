@@ -193,6 +193,13 @@ int main(void) {
     game_type_add_system("sd:/a/Game.z64", version, sizeof(version));
     CHECK(!strcmp(version, "GBC"));
 
+    // A folder can be named after one, in whole words.
+    CHECK(game_type_get_folder_system("Sega Master System (Europe)")->cartridge == CARTRIDGE_MASTER_SYSTEM);
+    CHECK(game_type_get_folder_system("game boy")->cartridge == CARTRIDGE_GAME_BOY);
+    CHECK(game_type_get_folder_system("Game Boy Color - A to E")->cartridge == CARTRIDGE_GAME_BOY_COLOR);
+    CHECK(game_type_get_folder_system("SNES")->cartridge == CARTRIDGE_SNES);
+    CHECK(!game_type_get_folder_system("N64 - USA") && !game_type_get_folder_system("Happiness") && !game_type_get_folder_system("GBA"));
+
     free(sorted_games);
     free(file_names);
     return 0;

@@ -62,7 +62,7 @@ typedef struct {
     float x, y, w;          /**< Middle of the lower edge, and width */
     float turn;             /**< 1 when the selection has just changed, then to 0 */
     float kick;             /**< Up or down with the movement of the list */
-    look_cartridge_t cartridge;     /**< Without a cover */
+    cartridge_t cartridge;     /**< Without a cover. A folder has the one of the system it is named after. */
     bool is_folder;
     const char *inside;     /**< Of a folder: "12 games", or empty */
     const surface_t *pile[LOOK_PILE];   /**< Covers of games in the folder */
