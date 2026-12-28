@@ -93,6 +93,16 @@ static void test_look_switches (void) {
 #endif
 
 #ifdef FEATURE_PERF_TRACE
+/** As the song of a playlist, so no setting changes. */
+static void play_song_for_test (menu_t *menu) {
+    char *song = remote_take_song();
+    if (song) {
+        free(menu->runtime_bgm_override_file);
+        menu->runtime_bgm_override_file = song;
+        menu->bgm_reload_requested = true;
+    }
+}
+
 /** Only from a tab, so that a message on the screen ends the script. */
 static void open_page_for_test (menu_t *menu) {
     static const char *n64_rom_extensions[] = { "z64", "n64", "v64", "rom", NULL };
@@ -499,6 +509,7 @@ void menu_run (boot_params_t *boot_params) {
             start_tab_remember(menu);
 
 #ifdef FEATURE_PERF_TRACE
+            play_song_for_test(menu);
             open_page_for_test(menu);
 #endif
 
