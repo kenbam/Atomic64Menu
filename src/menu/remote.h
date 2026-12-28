@@ -11,8 +11,16 @@
 
 #include <libdragon.h>
 
-/** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator, or draw all/changes. */
+/** @brief Add a line of a test script: press, wait, mark or shot, as in tools/emulator, or draw all/changes.
+ *
+ * "open /folder/game.z64" opens the page of a game from any tab, and "expect BROWSER" ends the script if another view is open. */
 void remote_add_step (const char *line);
+
+/** @brief The path of the game whose page the script wants to open, or NULL. The caller frees it. */
+char *remote_take_page (void);
+
+/** @brief End the script and mark its numbers as not valid. */
+void remote_fail (const char *reason);
 
 /** @brief Go one frame further. Call it once per frame after pad_update. */
 void remote_update (void);

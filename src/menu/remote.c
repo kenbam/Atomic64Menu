@@ -32,11 +32,12 @@
 
 
 typedef struct {
-    char kind;                  // p, w, m, d, s or l
+    char kind;                  // p, w, m, d, s, l, o or e
     joypad_buttons_t buttons;
     int frames;                 // press: how long the buttons are down
     int pause;                  // press: how long to wait then
     char name[NAME_LENGTH];
+    char *path;                 // open: the game
 } step_t;
 
 static step_t steps[STEPS_MAX];
@@ -47,6 +48,9 @@ static uint32_t frame_start = 0;
 static joypad_buttons_t down;
 static uint16_t ignored;            // Until they are released
 static joypad_buttons_t pressed;
+static char *page_to_open = NULL;
+static const char *last_view = "";
+static bool failed = false;         // The menu is not where the script wants it, so no step may follow
 
 /** Of the real controllers, since the last mark */
 static struct {
@@ -118,6 +122,10 @@ static joypad_buttons_t parse_buttons (const char *text) {
 }
 
 void remote_add_step (const char *line) {
+    if (failed) {
+        debugf("REMOTE done\n");
+        return;
+    }
     char kind[8];
     char value[NAME_LENGTH] = "";
     step_t step = { .frames = 3, .pause = 5 };
@@ -133,6 +141,9 @@ void remote_add_step (const char *line) {
         step.pause = atoi(value);
     }
     strcpy(step.name, value);
+    if (step.kind == 'o') {
+        step.path = strdup(line + strlen("open "));
+    }
     steps[(first + count++) % STEPS_MAX] = step;
 }
 
@@ -250,7 +261,27 @@ static void start_segment (const char *name) {
     strcpy(segment.name, name);
 }
 
+void remote_fail (const char *reason) {
+    debugf("NOT VALID %s, the menu is in %s\n", reason, last_view);
+    failed = true;
+    while (count > 0) {
+        free(steps[first].path);
+        first = (first + 1) % STEPS_MAX;
+        count--;
+    }
+    frame = 0;
+    down.raw = 0;
+    debugf("REMOTE done\n");
+}
+
+char *remote_take_page (void) {
+    char *path = page_to_open;
+    page_to_open = NULL;
+    return path;
+}
+
 void remote_in_view (const char *name) {
+    last_view = name;
     int i = 0;
     while (i < VIEWS_MAX && segment.views[i].name && segment.views[i].name != name) {
         i++;
@@ -355,6 +386,18 @@ void remote_update (void) {
             canvas_draws_everything = strcmp(step->name, "all") == 0;
         } else if (step->kind == 's') {
             send_picture(step->name);
+        } else if (step->kind == 'e') {
+            if (strcmp(step->name, last_view) != 0) {
+                send_picture("unexpected");
+                remote_fail(step->name);
+                break;
+            }
+        } else if (step->kind == 'o') {
+            if (frame++ == 0) {
+                page_to_open = step->path;
+                step->path = NULL;
+                break;
+            }
         } else if (step->kind == 'l') {
             debugf("CARD %s\n", sector_cache_is_read_only() ? "locked" : "open");
         } else if (frame < step->frames + step->pause) {

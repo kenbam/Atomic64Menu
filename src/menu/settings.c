@@ -185,6 +185,10 @@ void settings_load (settings_t *settings) {
     mini_free(ini);
 }
 
+void settings_set_defaults (settings_t *settings) {
+    read_settings(settings, NULL);
+}
+
 void settings_save_soon (void) {
     last_change_us = get_ticks_us();
     if (!save_pending) {
