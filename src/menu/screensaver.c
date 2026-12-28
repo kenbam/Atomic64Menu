@@ -6,9 +6,11 @@
 
 #include "actions.h"
 #include "canvas.h"
+#include "close_view.h"
 #include "look.h"
 #include "menu.h"
 #include "menu_files.h"
+#include "pad.h"
 #include "screensaver.h"
 #include "screensaver_attract.h"
 #include "screensaver_dvd.h"
@@ -59,7 +61,7 @@ static bool can_start_in(menu_mode_t mode) {
 
 static uint32_t get_wait_seconds(const menu_t *menu) {
     // People read there without pressing anything.
-    bool reads = menu->mode == MENU_MODE_MANUAL_VIEWER || menu->mode == MENU_MODE_TEXT_VIEWER;
+    bool reads = menu->mode == MENU_MODE_MANUAL_VIEWER || menu->mode == MENU_MODE_TEXT_VIEWER || close_view_is_wanted();
     int seconds = menu->settings.screensaver_wait_seconds;
     return reads && seconds < READING_SECONDS ? READING_SECONDS : seconds;
 }
@@ -177,7 +179,8 @@ void screensaver_update_state(menu_t *menu) {
         }
     }
 
-    if (actions_any(menu)) {
+    // Turning a box slowly is no action. Only a real press ends a screensaver.
+    if (actions_any(menu) || (pad_stick_moved() && !screensaver.active)) {
         screensaver_reset();
         return;
     }

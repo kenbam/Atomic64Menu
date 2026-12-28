@@ -23,6 +23,8 @@ typedef enum {
     /** @brief Failed to load the save correctly. */
     CART_LOAD_ERR_SAVE_LOAD_FAIL,
     CART_LOAD_ERR_SAVE_UNFINISHED,
+    CART_LOAD_ERR_SAVE_TOO_LARGE,
+    CART_LOAD_ERR_NAME_TOO_LONG,
     /** @brief Failed to set the next boot mode. */
     CART_LOAD_ERR_BOOT_MODE_FAIL,
     /** @brief The 64DD is available for use. */
@@ -77,8 +79,11 @@ typedef enum {
  */
 char *cart_load_convert_error_message(cart_load_err_t err);
 
-/** @brief Name of the file of an emulator in /menu/emulators. */
-const char *cart_load_get_emulator_file (cart_load_emu_type_t emu_type);
+/** @brief Choose the emulator for the chosen game. Comes before everything else here that is about emulators, because the save depends on it. */
+void cart_load_choose_emulator (menu_t *menu, cart_load_emu_type_t emu_type);
+
+/** @brief Whether there are two emulators for the Game Boy on the card. */
+bool cart_load_can_choose_game_boy (menu_t *menu);
 
 /**
  * @brief Say what an emulated game may need that is not on the SD card.

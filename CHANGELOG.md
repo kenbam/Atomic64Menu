@@ -5,8 +5,13 @@
 - **Games for other systems**
 	- Lists and grids show an NES, SNES, Game Boy or Sega game as a cartridge of its system, with the name on the label. So does a folder with the name of the system.
 
+- **Two emulators for the Game Boy**
+	- With `atomic-gb.z64` next to gb64 on the card, a setting chooses which one starts Game Boy games.
+	- Each has its own saves. Those of the new one end in `.gb.atomic` or `.gbc.atomic`. No save of the other one is read or changed.
+
 - **Better**
 	- Grids in Atomic and Poster scroll smoothly when the games have no covers.
+	- The screensaver no longer starts while you turn a box with the stick or read one from close up.
 
 - **Fixed**
 	- In Poster, the `C` buttons stay yellow on an orange or yellow page, and small text on red and purple is easier to read.

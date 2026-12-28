@@ -10,6 +10,8 @@ Nintendo 64/
     └── Paper Mario (USA).sav
 ```
 
+A Game Boy game in Atomic64 Game Boy has a save such as `Tetris.gb.atomic`, see [its page](./18_emulators.md#game-boy-and-game-boy-color).
+
 When you rename a game, rename its save too. In the settings, **Separate saves folder** puts saves right next to the games instead.
 
 ## Older saves

@@ -24,6 +24,7 @@ int main (void) {
     check("sd:/Game.z64", "sav", false, "sd:/Game.sav");
     check("sd:/N64/Game.z64", "Master Quest.sav", true, "sd:/N64/saves/Game.Master Quest.sav");
     check("sd:/NES/Game v1.1.nes", "sav", true, "sd:/NES/saves/Game v1.1.sav");
+    check("sd:/GB/Game.gb", "gb.atomic", true, "sd:/GB/saves/Game.gb.atomic");
     check("sd:/NES/No extension", "sav", true, "sd:/NES/saves/No extension.sav");
 
     // Another player's never depend on the setting.

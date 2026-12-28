@@ -10,7 +10,7 @@ import sys
 
 PARTITION_START = 4 * 1024 * 1024
 FULL_FOLDERS = ('/menu/', '/saves/', '/cpak_saves/')
-FULL_TYPES = ('.m3u', '.m3u8', '.txt', '.ini', '.png', '.sav')
+FULL_TYPES = ('.m3u', '.m3u8', '.txt', '.ini', '.png', '.sav', '.atomic')
 MAX_RUN = 32
 
 

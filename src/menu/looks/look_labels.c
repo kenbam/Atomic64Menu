@@ -8,6 +8,7 @@
 
 #include "look_draw.h"
 #include "look_labels.h"
+#include "../browser_grid.h"
 #include "../ui_components.h"
 #include "utils/memory.h"
 #include "utils/utils.h"
@@ -24,8 +25,9 @@ static struct {
     uint32_t key, used;
 } labels[LABELS];
 
-static uint32_t frame = 1;
+static uint32_t frame = 1, short_at = 0;
 static int made = 0, without_grid = 0;
+static bool gave_up = false;        // Nothing more to free, and it was not enough. Until the grid is closed.
 
 bool look_label_show (uint32_t key, area_t area) {
     for (int i = 0; i < LABELS; i++) {
@@ -43,14 +45,14 @@ static void free_deferred (surface_t *picture) {
     *picture = (surface_t) { 0 };
 }
 
-/** Covers of the other tabs go first, then a label that was not on the screen in the last frames. The memory is free a frame later. */
+/** Covers that are not on the screen go first, then a label that was not on the screen in the last frames. The memory is free a frame later. */
 static void free_oldest (void) {
     static uint32_t last;
     if (frame - last < FREE_FRAMES) {
         return;
     }
     last = frame;
-    if (look_cover_free_oldest() || ui_components_boxart_forget_oldest()) {
+    if (browser_grid_free_oldest() || look_cover_free_oldest() || ui_components_boxart_forget_oldest()) {
         return;
     }
     int oldest = -1;
@@ -61,7 +63,10 @@ static void free_oldest (void) {
     }
     if (oldest >= 0) {
         free_deferred(&labels[oldest].picture);
+        return;
     }
+    gave_up = true;
+    short_at = 0;
 }
 
 bool look_label_begin (uint32_t key, int width, int height) {
@@ -79,7 +84,10 @@ bool look_label_begin (uint32_t key, int width, int height) {
     if (!picture->buffer) {
         size_t size = width * height * 2;
         if (memory_left() < size + COVERS_KEEP_FREE || !memory_is_free(size + COVER_ROOM)) {
-            free_oldest();
+            if (!gave_up) {
+                short_at = frame;
+                free_oldest();
+            }
             return false;
         }
         *picture = surface_alloc(FMT_RGBA16, width, height);
@@ -116,6 +124,10 @@ void look_label_keep (area_t area, uint32_t color, look_label_draw_t *draw, cons
     look_label_show(key, area);
 }
 
+bool look_labels_need_memory (void) {
+    return short_at > 0 && frame - short_at < 60;
+}
+
 void look_labels_poll (bool is_grid) {
     frame++;
     made = 0;
@@ -123,6 +135,7 @@ void look_labels_poll (bool is_grid) {
     if (without_grid <= KEEP_FRAMES) {
         return;
     }
+    gave_up = false;
     for (int i = 0, freed = 0; i < LABELS && freed < FREE_PER_FRAME; i++) {
         if (labels[i].picture.buffer) {
             free_deferred(&labels[i].picture);
@@ -136,4 +149,6 @@ void look_labels_free (void) {
         surface_free(&labels[i].picture);
     }
     memset(labels, 0, sizeof(labels));
+    short_at = 0;       // The next look may not call look_labels_poll()
+    gave_up = false;
 }

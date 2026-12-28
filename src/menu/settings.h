@@ -58,6 +58,9 @@ typedef struct {
     /** @brief Put saves into separate directory */
     bool use_saves_folder;
 
+    /** @brief What runs Game Boy games if both emulators are on the card, a game_boy_emulator_t */
+    int game_boy_emulator;
+
     /** @brief Show saves folder in file browser */ 
     bool show_saves_folder;
 

@@ -15,6 +15,7 @@
 
 #include "boot/boot.h"
 #include "disk_info.h"
+#include "emulator_choice.h"
 #include "flashcart/flashcart.h"
 #include "name_blocks.h"
 #include "path.h"
@@ -189,6 +190,7 @@ typedef struct {
         path_t *disk_path;          /**< Disk to open, NULL for the selected file of the browser */
         disk_slots_t disk_slots;
         path_t *emulated_path;      /**< Game to open for an emulator */
+        emulator_choice_t emulator; /**< What runs it, see cart_load_choose_emulator() */
         int32_t load_history_id;
         int32_t load_favorite_id;
         menu_mode_t back_mode;

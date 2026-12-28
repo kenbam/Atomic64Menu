@@ -33,6 +33,9 @@ joypad_buttons_t pad_get_buttons_pressed (joypad_port_t port);
 /** @brief Direction of the C buttons for JOYPAD_2D_C, or else of the stick and the D-pad. */
 joypad_8way_t pad_get_direction (joypad_port_t port, joypad_2d_t axes);
 
+/** @brief Whether a stick moved since the last call, also less than a direction needs. One that rests off center doesn't count. */
+bool pad_stick_moved (void);
+
 /** @brief For those who read the stick itself. */
 bool pad_is_direction_ignored (joypad_port_t port);
 
