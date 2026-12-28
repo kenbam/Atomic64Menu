@@ -332,6 +332,10 @@ static void test_check (void) {
     played->count = COUNT;
     played->games[position[KART_USA]] = (played_t) { .last_played = 5, .seconds = 9999, .last_version = position[KART_EU] };
     played->games[position[RACER]] = (played_t) { .last_played = 3, .seconds = 9999, .last_version = position[RACER] };
+    for (int players = 1; players <= 5; players++) {
+        assert(discover_has_suggestion(players) == (discover_tonight(players, 1, NULL, 0).count > 0));
+    }
+    assert(discover_has_suggestion(0));
     assert(SHELF_IS(discover_continue(played), RACER));
     assert(SHELF_IS(discover_forgotten(played, NOW, NULL), RACER));
     for (uint32_t seed = 0; seed < 200; seed++) {

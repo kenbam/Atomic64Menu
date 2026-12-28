@@ -670,11 +670,11 @@ static void format_nothing (char *out, size_t size, const char **more) {
     *more = "";
     if (current_page > 0) {
         snprintf(out, size, "No games found");
-    } else if (!discover_has_suggestion()) {
+    } else if (!discover_has_suggestion(0)) {
         snprintf(out, size, "No suggestions");
         *more = "Your games are all in Files.";
     } else {
-        snprintf(out, size, "No %sgames for %d %s", pages[0].count > 1 ? "other " : "", tonight_players, tonight_players == 1 ? "player" : "players");
+        snprintf(out, size, "No %sgames for %d %s", discover_has_suggestion(tonight_players) ? "other " : "", tonight_players, tonight_players == 1 ? "player" : "players");
     }
 }
 
@@ -690,7 +690,11 @@ static void draw_look (menu_t *menu) {
         shelf->games = row->shelf.games;
         shelf->count = row->shelf.count;
         shelf->selected = row->selected;
-        format_nothing(shelf->nothing, sizeof(shelf->nothing), &shelf->nothing_more);
+        shelf->nothing[0] = '\0';
+        shelf->nothing_more = "";
+        if (shelf->count == 0) {
+            format_nothing(shelf->nothing, sizeof(shelf->nothing), &shelf->nothing_more);
+        }
     }
     look_draw_shelves(shelves, count, first, page->selected);
 }
