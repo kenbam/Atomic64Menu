@@ -51,6 +51,8 @@ static void free_uncached (void *data) { free(data); }
 
 bool is_memory_expanded (void) { return has_expansion; }
 bool memory_is_free_in_pieces (size_t bytes, size_t piece_bytes) { return bytes <= pieces * piece_bytes; }
+static size_t free_piece = 1 << 20;
+bool memory_is_free (size_t bytes) { return bytes <= free_piece; }
 static size_t memory = 4 << 20;
 size_t memory_left (void) { return memory; }
 
@@ -310,6 +312,15 @@ int main (void) {
     // There is only room for a whole sheet.
     bytes_left = 7 * MANUAL_STRIP_BYTES_MAX;
     CHECK(manual_cache_reserve(432 + BLOCK_IMAGE_SIZE) == 7 * BLOCK_IMAGE_SIZE);
+
+    // Loading ahead leaves a large piece for the rest of the menu. What is on the screen comes first.
+    bytes_left = 1 << 30;
+    free_piece = KEEP_PIECE_4MB - 1;
+    int count = buffer_count;
+    CHECK(add_buffer(false) == -1 && buffer_count == count);
+    CHECK(add_buffer(true) == count);
+    free_piece = KEEP_PIECE_4MB;
+    CHECK(add_buffer(false) == count + 1);
     manual_cache_clear();
     manual_file_close();
     return 0;
