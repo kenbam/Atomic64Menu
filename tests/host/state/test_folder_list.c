@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include "host.h"
 #include "menu/folder_list.h"
@@ -16,6 +17,12 @@ void *__wrap_malloc (size_t size) {
 }
 void *__wrap_realloc (void *data, size_t size) {
     return allowed-- > 0 ? __real_realloc(data, size) : NULL;
+}
+
+static int files_until_error = 1 << 30;
+directory_result_t __real_directory_next (directory_t *directory);
+directory_result_t __wrap_directory_next (directory_t *directory) {
+    return files_until_error-- > 0 ? __real_directory_next(directory) : DIRECTORY_ERROR;
 }
 
 uint64_t get_ticks_us (void) {
@@ -149,6 +156,13 @@ int main (void) {
     assert(!folder_list_read("sd:/missing", &settings, &list, &names, &count) && !list && !names && count == 0);
     assert(!folder_list_had_no_memory());
     assert(read_all("sd:/games") == 54);
+
+    // The card fails in the middle, and something else had no memory before that
+    files_until_error = 20;
+    assert(!folder_list_prepare("sd:/games", &settings, 5000));
+    errno = ENOMEM;
+    assert(!folder_list_read("sd:/games", &settings, &list, &names, &count) && !folder_list_had_no_memory());
+    files_until_error = 1 << 30;
 
     check_changes();
     check_many();

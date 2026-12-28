@@ -126,6 +126,7 @@ static struct {
     bool no_memory;
     bool known_failed;      // games.idx could not be read again, or is another file now. Nothing is saved then.
     bool is_full;           // library_index_is_full()
+    bool has_old_texts;     // Of games that got new ones. They count until the next start.
 
     work_t work;
     FILE *file;
@@ -469,6 +470,9 @@ static bool copy_suggest (library_game_t *game) {
 }
 
 static bool has_memory (void) {
+    if (found.game >= 0) {
+        return library_index_has_room(0);   // The number of games stays, and so may its old texts
+    }
     return !library_index_is_full() && (library_index_all_count() % STEP_GAMES != 0 || library_index_has_room(0));
 }
 
@@ -513,12 +517,16 @@ static void add_found (void) {
         library_index_set_title(found.game, game.title);
         *library_index_change(found.game) = game;
         *library_index_change_facts(found.game) = facts;
+        maker.has_old_texts = true;
     } else if (ok) {
         game.path = library_index_add_text(found.path);
         game.best = library_index_all_count();
         memset(game.similar, 0xFF, sizeof(game.similar));
         ok = game.path != LIBRARY_NO_TEXT && library_index_add(&game, &facts) >= 0;
         maker.new_count += ok;
+    }
+    if (!ok && (found.game >= 0 || (maker.has_old_texts && library_index_is_full()))) {
+        return;     // It keeps its texts, or comes at the next start. Nothing is left out.
     }
     if (!ok) {
         maker.is_full = library_index_is_full();
@@ -871,6 +879,9 @@ static bool write_buffer (bool is_last) {
 
 /** The real header comes last, so nothing takes half of the file for a list. */
 static bool open_new_file (void) {
+    if (!library_index_fits(saving.count, (saving.text_size + 3) & ~3u)) {
+        return false;       // The next start couldn't load it
+    }
     maker.file = safe_file_open(maker.path);
     if (maker.file) {
         setbuf(maker.file, NULL);

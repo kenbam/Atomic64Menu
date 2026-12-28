@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""make_long_list.py LIST OUT: a library.idx as long as an N64 without an Expansion Pak loads it. The games of LIST and made-up ones."""
+"""make_long_list.py LIST OUT KB: a library.idx as long as an N64 without an Expansion Pak loads it, less so many KB.
+The games of LIST and made-up ones."""
 
 import re
 import struct
@@ -27,7 +28,7 @@ def make_key(path):
 
 def main():
     source = (Path(__file__).parents[2] / 'src/menu/library_index.c').read_text()
-    limit = int(re.search(r'#define LIST_MAX_4MB\s+\((\d+) \* 1024\)', source).group(1)) * 1024
+    limit = int(re.search(r'#define LIST_MAX_4MB\s+\((\d+) \* 1024\)', source).group(1)) * 1024 - int(sys.argv[3]) * 1024
 
     data = Path(sys.argv[1]).read_bytes()
     magic, facts_size, count, text_size, _ = HEADER.unpack_from(data)

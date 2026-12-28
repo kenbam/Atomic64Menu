@@ -118,7 +118,7 @@ It takes some minutes for each of the four parts, and only the last line, `MEMOR
 To compare two versions, use the KB in all of `manual` and `tour`. Those of `grid` differ by 20 KB between runs, as covers come and go. The largest piece depends on where the last things were allocated, and
 `largest` in the log also on whether malloc has made the heap larger just before.
 It needs a build with `FLAGS=-DFEATURE_PERF_TRACE`, and mtools. The test makes a copy of the card with the longest list of games that loads without
-an Expansion Pak (`LIST_MAX_4MB`), and music plays: with a short list or without music, a manual that needs more memory passes. The card has
+an Expansion Pak (`LIST_MAX_4MB`), less the 34 KB that the test build takes, and music plays: with a short list or without music, a manual that needs more memory passes. The card has
 `menu/music/menu.mp3`, a list, `start_on=1` in `menu/config.ini`, all games in the second folder of the list, with their covers,
 and two games have a manual in the new format, a file in `menu/manuals`: the last game there, and the one that was played last,
 which Discover shows first:

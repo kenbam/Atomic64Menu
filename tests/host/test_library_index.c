@@ -534,9 +534,9 @@ static void test_too_large (void) {
     file_text_size += LIST_MAX_4MB;
     assert(library_index_is_full());
     file_text_size -= LIST_MAX_4MB;
-    loading.sizes[0] = LIST_MAX_4MB - loading.sizes[1] - loading.sizes[2];
+    loading.header.text_size = LIST_MAX_4MB - loading.header.count * (sizeof(library_game_t) + sizeof(library_facts_t));
     assert(has_room_for_file());
-    loading.sizes[0]++;
+    loading.header.text_size++;
     assert(!has_room_for_file());
     // After read errors the header comes when the screen is there
     fail_every = 1;
