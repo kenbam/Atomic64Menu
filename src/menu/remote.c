@@ -138,7 +138,8 @@ void remote_add_step (const char *line) {
 
 static void send_picture (const char *name) {
     rspq_wait();
-    uint32_t address = *(volatile uint32_t *)0xA4400004 & 0x00FFFFFF;
+    // The register itself is one line further in every other field, because the picture is interlaced.
+    uint32_t address = vi_read(VI_ORIGIN) & 0x00FFFFFF;
     uint32_t header[4] = { DATATYPE_SCREENSHOT, 2, display_get_width(), display_get_height() };
     debugf("SHOT %s\n", name);
     usb_write(DATATYPE_HEADER, header, sizeof(header));

@@ -1,4 +1,6 @@
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "change_from_menu.h"
 #include "host.h"
@@ -25,6 +27,25 @@ bool rom_info_get_stable_id (const rom_info_t *rom_info, char *out, size_t out_l
 }
 
 bool rom_info_get_stable_id_for_path (const char *path, char *out, size_t out_len) { return false; }
+
+static int count_open_files (bool close_them) {
+    int count = 0;
+    for (int fd = 3; fd < 1024; fd++) {
+        if (fcntl(fd, F_GETFD) != -1) {
+            count++;
+            if (close_them) {
+                close(fd);
+            }
+        }
+    }
+    return count;
+}
+
+/** The simulated power cut jumps out of functions that have files open. */
+static void after_power_cut (void) {
+    sim_cut_after = -1;
+    count_open_files(true);
+}
 
 static void insert_own_pak (int port, int banks) {
     uint8_t serial[24];
@@ -127,6 +148,7 @@ static void test_power_cuts (void) {
             CHECK(finish() == PAK_OK);
             break;
         }
+        after_power_cut();
         cuts++;
         if (!in_game) {
             memcpy(played, last, BANK);
@@ -136,7 +158,7 @@ static void test_power_cuts (void) {
         if (setjmp(sim_power_cut) == 0) {
             CHECK(finish() == PAK_OK);
         }
-        sim_cut_after = -1;
+        after_power_cut();
         CHECK(finish() == PAK_OK);
         CHECK(is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
     }
@@ -195,6 +217,7 @@ static void note_free (const volatile void *data) {}
 static void remove_pak (void) { sim[0].type = JOYPAD_ACCESSORY_TYPE_NONE; }
 
 static void test_banks (int own_banks, int virtual_banks) {
+    CHECK(count_open_files(false) == 0);
     start_over_with(own_banks, virtual_banks);
     largest = 0;
     CHECK(launch() == PAK_OK && file_has_own(BACKUP, own_banks));
@@ -217,11 +240,12 @@ static void test_banks (int own_banks, int virtual_banks) {
             CHECK(finish() == PAK_OK);
             break;
         }
+        after_power_cut();
         sim_cut_after = at % 700;
         if (setjmp(sim_power_cut) == 0) {
             CHECK(finish() == PAK_OK);
         }
-        sim_cut_after = -1;
+        after_power_cut();
         CHECK(finish() == PAK_OK && is_own(0) && !virtual_pak_is_pending(NULL));
         CHECK(!in_game || slot_has_banks(SLOT_1, virtual_banks));
     }
@@ -250,7 +274,7 @@ static void test_file_with_four_paks (void) {
             CHECK(finish() == PAK_OK);
             done = true;
         }
-        sim_cut_after = -1;
+        after_power_cut();
         CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && count_backups("more paks", file, 4) == 1);
         if (done) {
             break;
@@ -584,6 +608,7 @@ int main (void) {
         }
         test_way_back_fails(own_banks);
     }
+    CHECK(count_open_files(false) == 0);
     path_free(menu.load.rom_path);
     return 0;
 }

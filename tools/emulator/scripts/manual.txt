@@ -3,7 +3,7 @@ wait 700
 press D 3 30
 press A 6 180
 press Z 3 200
-repeat 9
+repeat 16
 press D 60 60
 end
 press Z 3 150
