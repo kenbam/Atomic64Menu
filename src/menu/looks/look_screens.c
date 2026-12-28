@@ -610,8 +610,9 @@ void look_draw_empty (const char *text) {
     type.align = ALIGN_CENTER;
     const box_t *list = &look->list;
     int y = list->y + (list->h / 3);
-    y += look_text_block(&type, type.color, list->x + 24, y, list->w - 48, 90, first) + 10;
+    y += look_text_block(&type, look->body.color, list->x + 24, y, list->w - 48, 90, first) + 10;
     type.font = look->fact.font;
+    type.spacing = 0;
     look_text_block(&type, look->fact.color, list->x + 24, y, list->w - 48, 80, advice);
 }
 
