@@ -365,6 +365,10 @@ static void draw_actions (void) {
     char last[40];
     snprintf(last, sizeof(last), "%d/%d", last_position, last_position);
     int status_width = !status[0] ? 0 : is_clock ? get_clock_width(&type) + 4 : look_text_width(&type, has_status && !is_note ? last : status) + 12;
+    if (rows == 1 && all > right - left) {
+        remove_action("Other games");       // Discover is the first page, so the way to the others is worth more
+        all = measure_actions();
+    }
     if (has_status && rows == 1) {
         if (all + status_width > right - left) {
             remove_action("Random");
