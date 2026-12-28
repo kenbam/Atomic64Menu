@@ -17,6 +17,7 @@
 #define STEP_US         (3000)
 #define LOOK_CLUSTERS   (8)     // After so many, look at the time
 #define PLACES          (64)
+#define FAT_BITS        (1024)  // A bit stands for every 1024th sector of the FAT
 #define FILES           (5)     // The packs of pack_ahead.c, a manual, and one more
 
 typedef struct {
@@ -27,12 +28,36 @@ typedef struct {
     uint32_t distance;      // In clusters, between two places
     int count;
     DWORD clusters[PLACES];
+    uint32_t fat_sectors[FAT_BITS / 32];    // Read on the way to the places
     uint32_t last_used;
 } places_t;
 
 static places_t files[FILES];
 static uint32_t seek_clock = 0;
 static uint32_t losses = 0;
+static places_t *followed = NULL;       // FatFs reads the FAT for this one
+
+static bool find_bit (const FATFS *fs, LBA_t sector, uint32_t *word, uint32_t *bit) {
+    if (sector < fs->fatbase || sector - fs->fatbase >= (LBA_t)fs->fsize * fs->n_fats) {
+        return false;
+    }
+    uint32_t number = ((sector - fs->fatbase) % fs->fsize) % FAT_BITS;
+    *word = number / 32;
+    *bit = 1u << (number % 32);
+    return true;
+}
+
+void file_seek_card_read (LBA_t sector) {
+    uint32_t word, bit;
+    if (followed && followed->fs && find_bit(followed->fs, sector, &word, &bit)) {
+        followed->fat_sectors[word] |= bit;
+    }
+}
+
+static bool was_read (const places_t *places, LBA_t sector) {
+    uint32_t word, bit;
+    return find_bit(places->fs, sector, &word, &bit) && (places->fat_sectors[word] & bit);
+}
 
 static places_t *get_places (FIL *fil, uint32_t cluster_count) {
     places_t *oldest = &files[0];
@@ -54,6 +79,9 @@ static places_t *get_places (FIL *fil, uint32_t cluster_count) {
         .clusters = { fil->obj.sclust },
         .last_used = ++seek_clock,
     };
+    if (f_tell(fil) > 0) {
+        memset(oldest->fat_sectors, 0xFF, sizeof(oldest->fat_sectors));     // Nobody saw which ones were read before
+    }
     return oldest;
 }
 
@@ -81,18 +109,22 @@ file_seek_t file_seek (FIL *fil, FSIZE_t offset) {
 
     uint32_t goal = MIN(target, current + STEP_CLUSTERS);
     uint32_t start = TICKS_READ();
+    followed = places;
+    file_seek_card_read(fs->winsect);    // FatFs has this one already
     while (current < goal && TICKS_SINCE(start) < TICKS_FROM_US(STEP_US)) {
         uint32_t next = places->count < PLACES ? places->count * places->distance : UINT32_MAX;
         uint32_t stop = MIN(goal, current + LOOK_CLUSTERS);
         current = next > current && next < stop ? next : stop;
         // The end of the first sector: FatFs is in the right cluster and doesn't read the sector.
         if (f_lseek(fil, ((FSIZE_t)current * cluster_size) + FS_SECTOR_SIZE) != FR_OK || fil->clust < 2 || fil->clust >= fs->n_fatent) {
+            followed = NULL;
             return FILE_SEEK_FAILED;
         }
         if (current == next) {
             places->clusters[places->count++] = fil->clust;
         }
     }
+    followed = NULL;
     return current == target ? FILE_SEEK_DONE : FILE_SEEK_GOES_ON;
 }
 
@@ -107,10 +139,11 @@ bool file_read_at (FIL *fil, FSIZE_t offset, void *out, UINT size) {
 
 void file_seek_card_written (LBA_t sector, UINT count) {
     for (int i = 0; i < FILES; i++) {
-        FATFS *fs = files[i].fs;
-        if (fs && sector < fs->fatbase + ((LBA_t)fs->fsize * fs->n_fats) && fs->fatbase < sector + count) {
-            files[i] = (places_t) { 0 };
-            losses++;
+        for (UINT j = 0; j < count && files[i].fs; j++) {
+            if (was_read(&files[i], sector + j)) {
+                files[i] = (places_t) { 0 };
+                losses++;
+            }
         }
     }
 }

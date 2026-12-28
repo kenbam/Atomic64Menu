@@ -290,10 +290,10 @@ static void test_scattered (void) {
     CHECK(longest_us <= STEP_US + (LOOK_CLUSTERS + 16) * SECTOR_US);
     f_close(&async.fil);
 
-    // While the menu is idle, it finds the places for all jumps. Something new on the card makes it start again.
+    // While the menu is idle, it finds the places for all jumps. A change in their part of the FAT makes it start again.
     for (int time = 0; time < 2; time++) {
-        FIL other;
-        CHECK(f_open(&other, time ? "/b" : "/a", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_lseek(&other, cluster) == FR_OK && f_close(&other) == FR_OK);
+        LBA_t changed = fs.fatbase + (PLACE(count / 2) / (SECTOR / 4));
+        CHECK(disk_write(0, card + (changed * SECTOR), changed, 1) == RES_OK);
         int polls = 0;
         do {
             CHECK(++polls < 1000);
@@ -305,6 +305,13 @@ static void test_scattered (void) {
         start_count();
         pack_ahead_poll("sd:/");
         CHECK(now_us == started_at);
+        // Settings and play time are written all the time, somewhere else.
+        FIL other;
+        uint32_t losses_before = file_seek_get_losses();
+        fs.last_clst = first + (4 * count);
+        CHECK(f_open(&other, "/settings", FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_lseek(&other, cluster) == FR_OK && f_close(&other) == FR_OK);
+        CHECK(other.obj.sclust == 0 || other.obj.sclust > first + (4 * count));
+        CHECK(file_seek_get_losses() == losses_before);
         async_file_open(&async, NULL, "sd:/menu/boxes.pack");
         for (int i = 0; i < 4; i++) {
             frames = 0;

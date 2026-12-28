@@ -31,6 +31,7 @@ static bool background_read_is_busy (void) { return false; }
 static void background_load_forget_all (void) {}
 static void background_load_card_written (LBA_t sector, UINT count) {}
 static void file_seek_forget_all (void) {}
+static void file_seek_card_read (LBA_t sector) {}
 static void file_seek_card_written (LBA_t sector, UINT count) {}
 static bool has_expansion = true;
 bool is_memory_expanded (void) { return has_expansion; }

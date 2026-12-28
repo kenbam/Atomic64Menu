@@ -32,7 +32,10 @@ file_seek_t file_seek (FIL *fil, FSIZE_t offset);
 /** @brief Read at once from any place. Only the first jumps in a large file take long. */
 bool file_read_at (FIL *fil, FSIZE_t offset, void *out, UINT size);
 
-/** @brief A changed FAT can mean other clusters. */
+/** @brief A place depends on the sectors of the FAT that were read on the way to it. */
+void file_seek_card_read (LBA_t sector);
+
+/** @brief A change in one of those sectors can mean other clusters. */
 void file_seek_card_written (LBA_t sector, UINT count);
 
 /** @brief It may be another card. */
