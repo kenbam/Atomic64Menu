@@ -743,18 +743,17 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .hide_detail = is_name, .hide_note = is_name,
         };
         bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
-        bool is_drawn = false;
-        if (!is_name && (is_moving || !is_under_bar) && (!on || look->bar_over_text)) {
-            look_row_t plain = row;
-            plain.selected = false;
-            is_drawn = draw_row_picture(&plain, text);
-            if (is_drawn && !on && !is_under_bar) {
-                continue;
-            }
+        bool is_plain = !on && !is_under_bar;
+        look_row_t plain = row;
+        plain.selected = false;
+        if (is_plain && !is_name && draw_row_picture(&plain, text)) {
+            continue;
         }
         if (look->row) {
             look->row(&row);
         }
+        // After it, so that nothing the look draws for a row can cover the name.
+        bool is_drawn = !is_plain && !is_name && look->bar_over_text && is_moving && draw_row_picture(&plain, text);
         if (!look->bar_over_text) {
             draw_row_text(&row, text);
         } else if (drawn_count < LIST_WINDOW_ROWS) {
