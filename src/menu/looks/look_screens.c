@@ -269,7 +269,7 @@ static float scroll_to (int count, int selected, float row, float height, float 
     const look_t *look = look_active;
     // While scrolling fast and at the end, the selected one has to stay visible.
     float low = ((selected + 1) * row) + room - height, high = selected * row;
-    look_step(&scroll, fmaxf(low, fminf(high, top * row)), look->scroll_stiffness ? look->scroll_stiffness : 420.0f, look->scroll_stiffness ? look->scroll_damping : 41.0f);
+    look_step(&scroll, fmaxf(low, fminf(high, top * row)), look->scroll_stiffness ? look->scroll_stiffness : 1200.0f, look->scroll_stiffness ? look->scroll_damping : 70.0f);
     scroll.value = fmaxf(low, fminf(high, scroll.value));
     return scroll.value;
 }

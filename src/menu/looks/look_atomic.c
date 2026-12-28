@@ -1131,5 +1131,5 @@ const look_t look_atomic = {
     .session = LOOK_TYPE(BODY, QUIET),
     .fact = LOOK_TYPE(BODY, STL_YELLOW, .spacing = -4), .body = LOOK_TYPE(BODY, STL_DEFAULT, .spacing = -4),
     .button_text = LOOK_TYPE(BODY, STL_DEFAULT, .align = ALIGN_CENTER), .button_selected_color = STL_DARK,
-    .bar_stiffness = 640, .bar_damping = 33, .bar_over_text = true,
+    .bar_stiffness = 1200, .bar_damping = 70, .bar_over_text = true,
 };
