@@ -1,10 +1,12 @@
 #include "../menu_bgm.h"
 #include "../mp3_player.h"
 #include "../look.h"
+#include "../read_ahead.h"
 #include "../sound.h"
 #include "../fonts.h"
 #include "../ui_components/constants.h"
 #include "views.h"
+#include "flashcart/sector_cache.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -20,7 +22,14 @@
 #define TIME_Y              (330)
 
 
-static char song_name[256];
+static struct {
+    char name[256];
+    int index;              // In the list of the file browser
+    int tried;              // After a song that ended, the file that was tried last. -1 for none
+    bool was_chosen;        // By the player, so that a problem with it is told
+    bool is_paused;
+    bool was_last;          // It ended, and nothing comes after it
+} song;
 static float levels[LEVELS];        // Of the last moments, the newest one first
 static uint32_t level_ticks;
 
@@ -56,17 +65,123 @@ static void draw_levels (void) {
 }
 
 
+/** The MP3 that a WAV64 was made from often sits next to it. */
+static bool is_same_song (const char *name, const char *other) {
+    const char *extension = strrchr(name, '.');
+    size_t length = extension ? (size_t)(extension - name) : strlen(name);
+    return strncasecmp(name, other, length) == 0 && strrchr(other, '.') == other + length;
+}
+
+/** The next song in the list, or the one before it with a step of -1. Returns -1 if there is none. */
+static int find_song (const menu_t *menu, int from, int step) {
+    const entry_t *list = menu->browser.list;
+    for (int i = from + step; i >= 0 && i < menu->browser.entries; i += step) {
+        if (list[i].type == ENTRY_TYPE_MUSIC && !is_same_song(list[i].name, list[song.index].name)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static mp3player_err_t load_song (menu_t *menu, int index) {
+    path_t *path = path_clone_push(menu->browser.directory, menu->browser.list[index].name);
+    mp3player_err_t err = mp3player_load(path_get(path));
+    path_free(path);
+    return err;
+}
+
+static mp3player_err_t play_song (menu_t *menu, int index) {
+    mp3player_err_t err = load_song(menu, index);
+    err = err == MP3PLAYER_OK ? mp3player_play() : err;
+    if (err != MP3PLAYER_OK) {
+        return err;
+    }
+    // The list is on this song when the player goes back
+    menu->browser.selected = index;
+    menu->browser.entry = &menu->browser.list[index];
+    snprintf(song.name, sizeof(song.name), "%s", menu->browser.entry->name);
+    char *extension = strrchr(song.name, '.');
+    if (extension && extension != song.name) {
+        *extension = '\0';
+    }
+    song.index = index;
+    song.tried = -1;
+    song.was_chosen = song.is_paused = song.was_last = false;
+    return MP3PLAYER_OK;
+}
+
+static void choose_song (menu_t *menu, int index) {
+    menu->browser.selected = index;
+    menu->browser.entry = &menu->browser.list[index];
+    mp3player_err_t err = play_song(menu, index);
+    song.was_chosen = true;
+    if (err != MP3PLAYER_OK) {
+        menu_show_error(menu, mp3player_error_text(err));
+    }
+}
+
+/** Goes on with the next song. Files that can't be played are left out, one per frame. */
+static void go_on (menu_t *menu) {
+    int next = find_song(menu, song.tried, 1);
+    if (next < 0) {
+        song.tried = -1;
+        song.was_last = true;
+        // "Play again" needs it, and the files after it closed it.
+        mp3player_err_t err = mp3player_get_path() ? MP3PLAYER_OK : load_song(menu, song.index);
+        if (err != MP3PLAYER_OK) {
+            menu_show_error(menu, mp3player_error_text(err));
+        }
+        return;
+    }
+    // What was mixed of the last song is still heard meanwhile.
+    path_t *path = path_clone_push(menu->browser.directory, menu->browser.list[next].name);
+    bool is_ready = read_ahead_directory(path_get(path));
+    path_free(path);
+    if (!is_ready) {
+        return;
+    }
+    mp3player_err_t err = play_song(menu, next);
+    if (err == MP3PLAYER_ERR_IO && sector_cache_card_is_dead()) {
+        menu_show_error(menu, mp3player_error_text(err));
+    } else if (err != MP3PLAYER_OK) {
+        song.tried = next;
+    }
+}
+
+void view_music_player_poll (menu_t *menu) {
+    mp3player_err_t err = mp3player_process();
+    if (err != MP3PLAYER_OK && (song.was_chosen || sector_cache_card_is_dead())) {
+        menu_show_error(menu, mp3player_error_text(err));
+    } else if (song.tried < 0 && (err != MP3PLAYER_OK || (mp3player_is_finished() && !song.is_paused && !song.was_last))) {
+        song.tried = song.index;
+    }
+    if (song.tried >= 0 && menu->next_mode == MENU_MODE_MUSIC_PLAYER) {
+        go_on(menu);
+    }
+}
+
 static void process (menu_t *menu) {
     mp3player_err_t err;
 
-    err = mp3player_process();
-    if (err != MP3PLAYER_OK) {
-        menu_show_error(menu, mp3player_error_text(err));
-    } else if (menu->actions.back) {
+    view_music_player_poll(menu);
+    if (menu->next_mode != MENU_MODE_MUSIC_PLAYER) {
+        return;
+    }
+    int step = menu->actions.repeated || menu->actions.go_left || menu->actions.go_right ? 0
+        : menu->actions.go_up ? -1 : menu->actions.go_down ? 1 : 0;
+    int chosen = step ? find_song(menu, song.index, step) : -1;
+    if (menu->actions.back) {
         sound_play_effect(SFX_EXIT);
         menu->next_mode = MENU_MODE_BROWSER;
+    } else if (chosen >= 0) {
+        sound_play_effect(SFX_CURSOR);
+        choose_song(menu, chosen);
+    } else if (song.tried >= 0) {
+        return;
     } else if (menu->actions.enter) {
         err = mp3player_toggle();
+        song.is_paused = !mp3player_is_playing();
+        song.was_last = false;
         if (err != MP3PLAYER_OK) {
             menu_show_error(menu, mp3player_error_text(err));
         }
@@ -74,6 +189,7 @@ static void process (menu_t *menu) {
     } else if (mp3player_can_seek() && (menu->actions.go_left || menu->actions.go_right)) {
         int seconds = menu->actions.go_fast ? SEEK_SECONDS_FAST : SEEK_SECONDS;
         err = mp3player_seek(menu->actions.go_left ? (-seconds) : seconds);
+        song.was_last = false;
         if (err != MP3PLAYER_OK) {
             menu_show_error(menu, mp3player_error_text(err));
         }
@@ -81,26 +197,28 @@ static void process (menu_t *menu) {
 }
 
 static void draw (menu_t *menu, surface_t *d) {
+    float progress = song.was_last ? 1.0f : mp3player_get_progress();
+
     canvas_begin(d);
 
     ui_components_background_draw();
 
     ui_components_layout_draw();
 
-    if (!look_draw_music(song_name, mp3player_get_progress(), mp3player_is_playing())) {
+    if (!look_draw_music(song.name, progress, mp3player_is_playing())) {
         if (look_is_active()) {
-            ui_components_title_draw(song_name);
+            ui_components_title_draw(song.name);
         } else {
-            ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song_name);
+            ui_components_main_text_draw(STL_YELLOW, ALIGN_CENTER, VALIGN_TOP, "%s", song.name);
         }
         draw_levels();
     }
-    ui_components_seekbar_draw(mp3player_get_progress());
+    ui_components_seekbar_draw(progress);
 
     float duration = mp3player_get_duration();
     char played[16];
     char total[16];
-    format_time(played, sizeof(played), duration * mp3player_get_progress());
+    format_time(played, sizeof(played), duration * progress);
     format_time(total, sizeof(total), duration);
     // TIME_Y is the baseline.
     canvas_text(&(rdpq_textparms_t) { .width = SEEKBAR_WIDTH, .align = ALIGN_LEFT }, SEEKBAR_X, TIME_Y, played, strlen(played));
@@ -111,16 +229,18 @@ static void draw (menu_t *menu, surface_t *d) {
         ALIGN_LEFT, VALIGN_TOP,
         "A: %s\n"
         "B: Back\n",
-        mp3player_is_playing() ? "Pause" : mp3player_is_finished() ? "Play again" : "Play"
+        mp3player_is_playing() ? "Pause" : mp3player_is_finished() || song.was_last ? "Play again" : "Play"
     );
 
-    if (mp3player_can_seek()) {
-        ui_components_actions_bar_text_draw(
-            STL_DEFAULT,
-            ALIGN_RIGHT, VALIGN_TOP,
-            "◀ ▶: Rewind and forward"
-        );
-    }
+    bool has_others = find_song(menu, song.index, 1) >= 0 || find_song(menu, song.index, -1) >= 0;
+    ui_components_actions_bar_text_draw(
+        STL_DEFAULT,
+        ALIGN_RIGHT, VALIGN_TOP,
+        "^%02X▲ ▼: Other song^00\n"
+        "^%02X◀ ▶: Rewind and forward^00",
+        has_others ? STL_DEFAULT : STL_GRAY,
+        mp3player_can_seek() ? STL_DEFAULT : STL_GRAY
+    );
 
     canvas_show();
 }
@@ -144,29 +264,13 @@ void view_music_player_init (menu_t *menu) {
         return;
     }
 
-    path_t *path = path_clone_push(menu->browser.directory, menu->browser.entry->name);
-
-    err = mp3player_load(path_get(path));
-    if (err != MP3PLAYER_OK) {
-        menu_show_error(menu, mp3player_error_text(err));
+    choose_song(menu, menu->browser.selected);
+    if (menu->next_mode != MENU_MODE_MUSIC_PLAYER) {
         mp3player_deinit();
-    } else {
-        snprintf(song_name, sizeof(song_name), "%s", menu->browser.entry->name);
-        char *extension = strrchr(song_name, '.');
-        if (extension && extension != song_name) {
-            *extension = '\0';
-        }
-        memset(levels, 0, sizeof(levels));
-        sound_bgm_meter_enable(true);
-
-        err = mp3player_play();
-        if (err != MP3PLAYER_OK) {
-            menu_show_error(menu, mp3player_error_text(err));
-            mp3player_deinit();
-        }
+        return;
     }
-
-    path_free(path);
+    memset(levels, 0, sizeof(levels));
+    sound_bgm_meter_enable(true);
 }
 
 void view_music_player_display (menu_t *menu, surface_t *display) {

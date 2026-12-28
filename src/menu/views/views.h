@@ -173,6 +173,9 @@ void view_music_player_init(menu_t *menu);
  */
 void view_music_player_display(menu_t *menu, surface_t *display);
 
+/** @brief Go on with the next song when one ends. Only for the screensaver, the view does it itself. */
+void view_music_player_poll(menu_t *menu);
+
 /**
  * @brief Initialize the credits view.
  *
