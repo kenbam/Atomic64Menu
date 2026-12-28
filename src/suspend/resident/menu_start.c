@@ -18,6 +18,8 @@
 // Clears the signals and the interrupt too
 #define SP_SR_STOP              (0x00AAAAAE)
 
+#define RSP_BREAK               (0x0000000D)
+
 #define STOP_TIMEOUT_MS         (100)
 #define IPL3_START              (16)            // In words
 #define IPL3_END                (1024)
@@ -32,13 +34,24 @@ static void wait_for_clear (io32_t *reg, uint32_t mask) {
     while ((cpu_io_read(reg) & mask) && !timed_out(start, STOP_TIMEOUT_MS));
 }
 
+/** Ends a branch that the RSP was halted in, see boot_end_rsp_branch() in boot.c. A game can be in the middle of anything. */
+static void end_rsp_branch (void) {
+    for (size_t i = 0; i < sizeof(SP_MEM->IMEM) / sizeof(SP_MEM->IMEM[0]); i++) {
+        cpu_io_write(&SP_MEM->IMEM[i], RSP_BREAK);
+    }
+    cpu_io_write(&SP->SR, SP_SR_CLR_BROKE | SP_SR_CLR_HALT);
+    for (int i = 0; i < 1000 && !(cpu_io_read(&SP->SR) & SP_SR_BROKE); i++);
+    cpu_io_write(&SP->SR, SP_SR_STOP);
+    cpu_io_write(&SP->PC, 0);
+}
+
 void menu_start (uint32_t tv_type) {
     cpu_io_write(MI_MASK, MI_MASK_CLEAR_ALL);
 
     cpu_io_write(&SP->SR, SP_SR_STOP);
     wait_for_clear(&SP->DMA_BUSY, 1);
     cpu_io_write(&SP->SEMAPHORE, 0);
-    cpu_io_write(&SP->PC, 0);
+    end_rsp_branch();
 
     cpu_io_write(&PI->SR, PI_SR_CLR_INTR | PI_SR_RESET);
     wait_for_clear(&VI->CURR_LINE, ~VI_CURR_LINE_FIELD);
