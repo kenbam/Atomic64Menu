@@ -4,6 +4,7 @@
 1. Download `sc64menu.n64` from the [latest release](../../../releases/latest).
 2. Copy it to the top of the SD card, over the old one.
 3. If your version is 1.0.0, also download `games.idx` there, and copy it into the folder `menu` on the card.
+4. Without an Expansion Pak and with more than about 800 games on the card, delete `menu/library.idx` if Discover says that the list is too large. The menu makes a shorter one. Favorites, playtime and playlists stay.
 
 **Copy only these files.** Never copy the folder `menu` from a download over the one on your card. A Mac deletes the old folder first, and your settings, playtime, history, favorites and older saves are in it.
 
