@@ -709,6 +709,8 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
     }
     look_row_t *drawn = lists->drawn;
     static const list_row_t *texts[LIST_WINDOW_ROWS];
+    static bool has_picture[LIST_WINDOW_ROWS];      // Only the text on the bar is missing.
+    bool is_moving = fabsf(scroll.speed) > 20.0f || fabsf(bar.speed) > 20.0f;
     int drawn_count = 0;
     row_frame++;
     if (look->row_ground.a || look->get_row_ground) {
@@ -741,8 +743,14 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             .hide_detail = is_name, .hide_note = is_name,
         };
         bool is_under_bar = look->bar_over_text && row.y < bar_area.y1 && row.y + row.h > bar_area.y0;
-        if (!on && !is_name && !is_under_bar && draw_row_picture(&row, text)) {
-            continue;
+        bool is_drawn = false;
+        if (!is_name && (is_moving || !is_under_bar) && (!on || look->bar_over_text)) {
+            look_row_t plain = row;
+            plain.selected = false;
+            is_drawn = draw_row_picture(&plain, text);
+            if (is_drawn && !on && !is_under_bar) {
+                continue;
+            }
         }
         if (look->row) {
             look->row(&row);
@@ -751,13 +759,16 @@ void look_draw_list (int count, int selected, list_get_row_t get_row, void *arg)
             draw_row_text(&row, text);
         } else if (drawn_count < LIST_WINDOW_ROWS) {
             drawn[drawn_count] = row;
+            has_picture[drawn_count] = is_drawn;
             texts[drawn_count++] = text;
         }
     }
     if (look->bar_over_text) {
         // Texts are drawn faster when nothing else comes between them.
         for (int i = 0; i < drawn_count; i++) {
-            draw_row_text(&drawn[i], texts[i]);
+            if (!has_picture[i]) {
+                draw_row_text(&drawn[i], texts[i]);
+            }
         }
         look->selection(bar_area, bar.speed);
         if (area_intersect(&rows_clip, &bar_area)) {
