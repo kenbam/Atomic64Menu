@@ -25,6 +25,7 @@ static uint8_t before[sizeof(pak.data)];
 static int reads, writes_to_memory, selects;
 static int bad_at = -1;         // the command that has a transfer error
 static int bad_every;
+static int misread;             // so many reads give zeros without an error
 static int act_at = -1;         // calls act before this command
 static void (*act) (void);
 static bool act_when_sent;      // or right after it was sent
@@ -101,6 +102,9 @@ static void answer (int number) {
         joybus_cmd_n64_accessory_read_port_t *cmd = (void *)bytes;
         reads++;
         read_block(cmd->send.addr_checksum & 0xFFE0, cmd->recv.data);
+        if (reads <= misread) {
+            memset(cmd->recv.data, 0, sizeof(cmd->recv.data));
+        }
         crc = joybus_accessory_calculate_data_crc(cmd->recv.data);
         cmd->recv.data[5] ^= bad;
         reply = &cmd->recv.data_crc;
@@ -163,14 +167,13 @@ static void insert (kind_t kind, int banks) {
     memcpy(before, pak.data, sizeof(before));
     bad_at = act_at = -1;
     bad_every = 0;
+    misread = 0;
 }
 
 static const int id_offsets[] = { 0x20, 0x60, 0x80, 0xC0 };
 
 /** Writes the IDs whose bits are set in copies, and breaks one bit in the others. */
-static void insert_formatted (int banks, int copies, bool no_select) {
-    insert(MEMORY, banks);
-    pak.no_select = no_select;
+static void put_id (uint8_t *data, int banks, int copies) {
     uint8_t id[32];
     for (int i = 0; i < 32; i++) {
         id[i] = rand();
@@ -186,12 +189,18 @@ static void insert_formatted (int banks, int copies, bool no_select) {
     id[30] = second >> 8;
     id[31] = second;
     for (int i = 0; i < 4; i++) {
-        uint8_t *copy = pak.data + id_offsets[i];
+        uint8_t *copy = data + id_offsets[i];
         memcpy(copy, id, 32);
         if (!(copies & (1 << i))) {
             copy[rand() % 32] ^= 1 << (rand() % 8);
         }
     }
+}
+
+static void insert_formatted (int banks, int copies, bool no_select) {
+    insert(MEMORY, banks);
+    pak.no_select = no_select;
+    put_id(pak.data, banks, copies);
     memcpy(before, pak.data, sizeof(before));
 }
 
@@ -247,6 +256,41 @@ static void test_other_bank (void) {
     detect();
     CHECK(type() == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK && writes_to_memory == 0 && is_unchanged() && pak.bank == 0);
     CHECK(joypad_controller_pak_supports_bankswitching(PORT));
+
+    // The first block of bank 0 is often empty, as if the selection had landed there.
+    insert_formatted(4, 15, false);
+    memset(pak.data, 0, 32);
+    memcpy(before, pak.data, sizeof(before));
+    pak.bank = 2;
+    detect();
+    CHECK(type() == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK && writes_to_memory == 0 && is_unchanged() && pak.bank == 0);
+    CHECK(joypad_controller_pak_supports_bankswitching(PORT));
+
+    // Each bank has an ID. Nothing is written, so the bank stays, and pak_io_select_first_bank() is for the rest.
+    for (int bank = 0; bank < 4; bank++) {
+        insert(MEMORY, 4);
+        for (int i = 0; i < 4; i++) {
+            put_id(pak.data + (i * BANK), 1, 15);
+        }
+        memcpy(before, pak.data, sizeof(before));
+        pak.bank = bank;
+        CHECK(detect() == 1 && type() == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK && is_unchanged() && pak.bank == bank);
+        CHECK(!joypad_controller_pak_supports_bankswitching(PORT));
+    }
+}
+
+/** The first time, the IDs were read wrong. The selection of the bank lands in the first block then. */
+static void test_misread (void) {
+    for (int banks = 1; banks <= 4; banks *= 4) {
+        for (int no_select = 0; no_select < 2; no_select++) {
+            insert_formatted(banks, 15, no_select && banks == 1);
+            misread = 4;
+            detect();
+            CHECK(type() == JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK && is_unchanged() && pak.bank == 0);
+            CHECK(joypad_controller_pak_supports_bankswitching(PORT) == (banks > 1));
+            CHECK(writes_to_memory == pak.no_select);
+        }
+    }
 }
 
 /** A game broke the IDs of a virtual pak. */
@@ -375,6 +419,7 @@ int main (void) {
     test_wrong_bits();
     test_unformatted();
     test_other_bank();
+    test_misread();
     test_marker();
     test_others();
     test_pulled_out();
