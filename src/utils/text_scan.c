@@ -27,7 +27,7 @@ static bool is_in_set (const char *set, size_t length, char c) {
 }
 
 /** Returns the end of the number, or `text` if there is none. */
-static const char *read_number (const char *text, int width, char kind, int longs, void *out) {
+static const char *read_integer (const char *text, int width, char kind, int longs, void *out) {
     char part[40];
     size_t length = width ? strnlen(text, MIN(width, (int)sizeof(part) - 1)) : 0;
     const char *from = text;
@@ -104,7 +104,7 @@ int text_scan (const char *text, const char *format, ...) {
                 ((char *)out)[end - text] = '\0';
             }
         } else {
-            end = read_number(text, width, *format, longs, out);
+            end = read_integer(text, width, *format, longs, out);
         }
         if (end == text) break;
         text = end;
