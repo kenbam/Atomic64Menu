@@ -46,7 +46,10 @@ pak_err_t pak_file_save (const char *path, const uint8_t *data, size_t size);
  */
 pak_err_t pak_file_load (const char *path, uint8_t **data, int *banks);
 
-/** @brief The same for any file with full banks, even if a game would call the pak broken. */
+/** @brief List the saves in the same kind of file without loading it. */
+pak_err_t pak_file_check (const char *path, pak_contents_t *contents, int *banks);
+
+/** @brief The same as pak_file_load() for any file with full banks, even if a game would call the pak broken. */
 pak_err_t pak_file_load_raw (const char *path, uint8_t **data, int *banks);
 
 /**
@@ -88,12 +91,13 @@ pak_err_t pak_backup_note (int port, const uint8_t *header, int index, time_t no
 typedef struct {
     enum {
         PAK_CHANGE_ERASE,
-        PAK_CHANGE_REPLACE,         /**< Everything, with data and banks */
+        PAK_CHANGE_REPLACE,         /**< Everything, with path and banks */
         PAK_CHANGE_ADD_NOTE,        /**< With data and size */
         PAK_CHANGE_DELETE_NOTE,     /**< With index */
     } type;
     const uint8_t *data;
     size_t size;
+    const char *path;               /**< File that pak_file_check() accepts */
     int banks;
     int index;
     const uint8_t *header;          /**< First pages of the pak as the user saw them, or NULL */

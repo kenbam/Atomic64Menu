@@ -1,4 +1,7 @@
+#include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "host.h"
 #include "libdragon.h"
@@ -198,12 +201,14 @@ static void test_changes (void) {
     static uint8_t data[4 * BANK];
     memcpy(data, sim[0].data, sizeof(data));
     insert_with_saves(0, 1, 2);
-    change = (pak_change_t) { .type = PAK_CHANGE_REPLACE, .data = data, .banks = 4, .header = header, .reason = "before restore" };
+    CHECK(pak_file_save("restore.pak", data, sizeof(data)) == PAK_OK);
+    change = (pak_change_t) { .type = PAK_CHANGE_REPLACE, .path = "restore.pak", .banks = 4, .header = header, .reason = "before restore" };
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_ERR_TOO_SMALL && pak_is_unchanged());
 
     // A small one on a pak with 4 banks. All of what was there is in the backup.
     insert_with_saves(0, 1, 2);
     memcpy(data, sim[0].data, BANK);
+    CHECK(pak_file_save("restore.pak", data, BANK) == PAK_OK);
     insert_with_saves(0, 4, 3);
     change.banks = 1;
     CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, 4 * BANK));
@@ -247,8 +252,8 @@ static void test_add_save (void) {
         CHECK(pak_image_list(sim[0].data, &contents) && contents.count == 4 && contents.notes[3].pages == 31);
         for (int i = 0; i < 4; i++) {
             size_t size, old_size;
-            uint8_t *is = pak_image_extract_note(sim[0].data, i, &size);
-            uint8_t *was = i < 3 ? pak_image_extract_note(before, i, &old_size) : NULL;
+            uint8_t *is = extract_note(sim[0].data, i, &size);
+            uint8_t *was = i < 3 ? extract_note(before, i, &old_size) : NULL;
             CHECK(is && (was ? size == old_size && memcmp(is, was, size) == 0 : memcmp(is, note, sizeof(note)) == 0));
             for (size_t n = sizeof(note); i == 3 && n < size; n++) {
                 CHECK(is[n] == 0);
@@ -257,6 +262,164 @@ static void test_add_save (void) {
             free(was);
         }
     }
+}
+
+// Part of the address sanitizer, but its header is missing on some systems
+int __sanitizer_install_malloc_and_free_hooks (void (*on_malloc) (const volatile void *, size_t), void (*on_free) (const volatile void *));
+
+static size_t largest;
+
+static void note_size (const volatile void *data, size_t size) { largest = size > largest ? size : largest; }
+static void note_free (const volatile void *data) {}
+
+static void swap_pak (void) { sim_insert(0, sim[0].banks); }
+static void lose_restore_file (void) { CHECK(truncate("restore.pak", BANK / 2) == 0); }
+static void change_restore_file (void) {
+    FILE *f = fopen("restore.pak", "r+b");
+    CHECK(f && fseek(f, -1000, SEEK_END) == 0 && fputs("changed", f) >= 0 && fclose(f) == 0);
+}
+static void lose_backup (void) { CHECK(truncate("./menu/pak_backups/Pak AARIO KART 64 +2 before restore.pak", 0) == 0); }
+
+static void damage_new_backup (void) {
+    FILE *f = fopen("./menu/pak_backups/Pak AARIO KART 64 +2 before restore.pak.tmp", "r+b");
+    CHECK(f && fseek(f, 1000, SEEK_SET) == 0 && fputs("damaged", f) >= 0 && fclose(f) == 0);
+}
+
+static void clear_backups (void) { CHECK(system("rm -rf ./menu/pak_backups && mkdir -p ./menu/pak_backups") == 0); }
+
+/** The number of transfers that a step takes, to stop it in the middle. */
+static int commands_to_restore (const pak_change_t *change) {
+    int start = sim_commands;
+    CHECK(pak_change_apply(0, change, 0, path, NULL) == PAK_OK);
+    return sim_commands - start;
+}
+
+/** Whole paks, in memory for one bank at a time, with an error in the middle of each step. */
+static void test_banks (int banks) {
+    static uint8_t restored[4 * BANK], saved[4 * BANK];
+    const char *backup = "./menu/pak_backups/Pak AARIO KART 64 +2 before restore.pak";
+    size_t size = banks * BANK;
+    clear_backups();
+    sim_reset();
+    insert_with_saves(0, banks, 1);
+    memcpy(restored, before, sizeof(restored));
+    CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
+    CHECK(pak_file_check("restore.pak", &contents, &(int){0}) == PAK_OK && contents.banks == banks && contents.count == 1);
+    insert_with_saves(0, banks, 3);
+    memcpy(saved, before, sizeof(saved));
+    pak_change_t change = { .type = PAK_CHANGE_REPLACE, .path = "restore.pak", .banks = banks, .reason = "before restore" };
+
+    largest = 0;
+    int all = commands_to_restore(&change);
+    CHECK(memcmp(sim[0].data, restored, size) == 0 && strcmp(path, backup) == 0 && file_has(path, before, size));
+    CHECK(largest <= BANK);
+    // The backup goes back the same way.
+    change.path = "saved.pak";
+    CHECK(pak_file_save("saved.pak", saved, size) == PAK_OK && pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && pak_is_unchanged());
+    largest = 0;
+    CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK && file_has(path, before, size) && largest <= BANK);
+    change.path = "restore.pak";
+
+    // The pak goes away or is swapped while it is read: no backup is left, not even half of one.
+    int to_read = (size / PAK_BLOCK_SIZE) + 8;
+    void (*const actions[]) (void) = { remove_pak, swap_pak };
+    for (int i = 0; i < 2; i++) {
+        for (int at = 50; at < to_read; at += at < 130 ? 4 : to_read / 7) {
+            clear_backups();
+            sim_reset();
+            insert_with_saves(0, banks, 3);
+            sim_action = actions[i];
+            sim_action_at = at;
+            sim_writes = 0;
+            CHECK(pak_backup_create(0, 0, path, NULL) == (i == 0 ? PAK_ERR_MISSING : PAK_ERR_CHANGED));
+            CHECK(path[0] == '\0' && sim_writes == 0 && system("test -z \"$(find menu/pak_backups -name '*.pak*')\"") == 0);
+        }
+    }
+
+    // The card gets full in the last bank of the backup.
+    clear_backups();
+    insert_with_saves(0, banks, 3);
+    signal(SIGXFSZ, SIG_IGN);
+    struct rlimit limit, small;
+    getrlimit(RLIMIT_FSIZE, &limit);
+    small = limit;
+    small.rlim_cur = size - (BANK / 2);
+    setrlimit(RLIMIT_FSIZE, &small);
+    pak_err_t err = pak_change_apply(0, &change, 0, path, NULL);
+    pak_err_t backup_err = pak_backup_create(0, 0, path, NULL);
+    setrlimit(RLIMIT_FSIZE, &limit);
+    CHECK(err == PAK_ERR_FILE_WRITE && backup_err == PAK_ERR_FILE_WRITE && pak_is_unchanged());
+    CHECK(system("test -z \"$(find menu/pak_backups -name '*.pak*')\"") == 0);
+
+    // The card keeps something else than what was written. That only shows when it is read back.
+    int start = sim_commands;
+    CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK);
+    clear_backups();        // or the same backup is used again
+    sim_action = damage_new_backup;
+    sim_action_at = sim_commands - start - 4;
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_FILE_WRITE && pak_is_unchanged() && path[0] == '\0');
+    CHECK(file_is_missing(backup) && sim_action_at == -1);
+
+    // The file is too short, which is noticed before anything is written.
+    lose_restore_file();
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_FILE_DAMAGED && pak_is_unchanged());
+
+    // The pak goes away at any time: it has what it had, or the backup is complete.
+    for (int at = 20; at < all; at += all / 23) {
+        clear_backups();
+        sim_reset();
+        insert_with_saves(0, banks, 3);
+        CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
+        sim_action = remove_pak;
+        sim_action_at = at;
+        CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_MISSING);
+        CHECK(pak_is_unchanged() || (strcmp(path, backup) == 0 && file_has(path, before, size)));
+    }
+
+    // The card fails while the pak is written.
+    int middle = (size / PAK_BLOCK_SIZE) + 300;
+    clear_backups();
+    sim_reset();
+    insert_with_saves(0, banks, 3);
+    sim_action = lose_restore_file;
+    sim_action_at = middle;
+    err = pak_change_apply(0, &change, 0, path, NULL);
+    CHECK(err == (banks > 1 ? PAK_ERR_FILE_LOST : PAK_OK) && file_has(path, before, size));
+    // The file is another one all of a sudden.
+    clear_backups();
+    insert_with_saves(0, banks, 3);
+    CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
+    sim_action = change_restore_file;
+    sim_action_at = middle;
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == (banks > 1 ? PAK_ERR_FILE_LOST : PAK_OK) && file_has(path, before, size));
+    // Without the backup, what the pak has now comes from the pak.
+    // Each bank gets what the one before had, which is still in memory then.
+    clear_backups();
+    insert_with_saves(0, banks, 3);
+    memcpy(restored + BANK, before, size - BANK);
+    CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
+    sim_action = lose_backup;
+    sim_action_at = middle;
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
+
+    // An empty pak needs no backup. What was left on its pages goes too.
+    insert_with_saves(0, banks, 0);
+    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && path[0] == '\0' && memcmp(sim[0].data, restored, size) == 0);
+
+    // A save on the last pages.
+    insert_with_saves(0, banks, 0);
+    int free_pages = pak_image_list(sim[0].data, &contents) ? contents.free_pages : 0;
+    for (int i = 0; i < 4; i++) {
+        add_save(0, 'A' + i, i < 3 ? (free_pages - 20) / 3 > 50 ? 50 : (free_pages - 20) / 3 : 20);
+    }
+    memcpy(header, sim[0].data, sizeof(header));
+    size_t note_size_now;
+    uint8_t *expected = extract_note(sim[0].data, 3, &note_size_now);
+    CHECK(expected && pak_backup_note(0, header, 3, 0, path, NULL) == PAK_OK && file_has(path, expected, note_size_now));
+    free(expected);
+    sim_action = swap_pak;
+    sim_action_at = middle / 2;
+    CHECK(pak_backup_note(0, header, 3, 0, path, NULL) == PAK_ERR_CHANGED && path[0] == '\0');
 }
 
 /** Backups of an earlier version stay where they are, so there are two folders for each kind. */
@@ -279,5 +442,9 @@ int main (void) {
     test_changes();
     test_add_save();
     test_folders();
+    __sanitizer_install_malloc_and_free_hooks(note_size, note_free);
+    for (int banks = 1; banks <= 4; banks *= 2) {
+        test_banks(banks);
+    }
     return 0;
 }

@@ -38,7 +38,7 @@ check() {
             [ "$found" -ge "$2" ] || problem="$problem, $found of $2 with \"$1\""
             shift 2
         done
-        fault=$(grep -am1 -oE "NO MEMORY.*|PAK change [0-9] gave [1-9]|ERROR .*" "$log" | tr -d '\r')
+        fault=$(grep -am1 -oE "NO MEMORY.*|PAK change [0-9] with [0-9]+ banks gave [1-9]|ERROR .*" "$log" | tr -d '\r')
         [ -z "$fault" ] || problem="$problem, the log has \"$fault\""
     fi
     if [ -n "$problem" ]; then
@@ -66,7 +66,7 @@ python3 "$here/make_pak.py" "$out/pak/b.pak" --seed 2 --banks 4 "QUAKE:150" "GAU
 check grid grid.txt "" "GRID cover of .*" 60
 check manual manual.txt "" "MANUAL sheet [0-9]+" 5
 check tour tour.txt "" "DISCOVER cover of .*" 16 "MANUAL sheet [0-9]+" 4
-check pak pak.txt RIG_CONTROLLERS=2 "PAK change [0-9] gave 0" 3
+check pak pak.txt RIG_CONTROLLERS=2 "PAK change [0-9] with 1 banks gave 0" 3 "PAK change [0-9] with 4 banks gave 0" 2
 rm "$card"
 if [ -n "$failed" ]; then
     echo "MEMORY TEST FAILED:$failed"

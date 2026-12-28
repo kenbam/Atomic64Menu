@@ -22,8 +22,8 @@ static char file_path[512];
 static char file_title[128];
 static menu_mode_t back_mode;
 
-static uint8_t *data;
-static size_t size;             // of a single save
+static uint8_t *data;           // of a single save
+static size_t size;
 static int banks;               // of a whole pak
 static pak_contents_t contents;
 static pak_err_t load_error;
@@ -177,6 +177,7 @@ static void run (menu_t *menu) {
         .type = is_note() ? PAK_CHANGE_ADD_NOTE : PAK_CHANGE_REPLACE,
         .data = data,
         .size = size,
+        .path = file_path,
         .banks = banks,
         .header = reader->header,
         .reason = "before restore",
@@ -207,10 +208,7 @@ void view_pak_file_init (menu_t *menu) {
             pak_note_header_describe(data, &contents.notes[0]);
         }
     } else {
-        load_error = pak_file_load(file_path, &data, &banks);
-        if (load_error == PAK_OK) {
-            pak_image_list(data, &contents);
-        }
+        load_error = pak_file_check(file_path, &contents, &banks);
     }
     pak_ui_reader_start(pak_ui_reader()->port);
 }

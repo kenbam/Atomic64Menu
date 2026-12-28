@@ -299,33 +299,23 @@ bool pak_image_delete_note (uint8_t *data, int index) {
     return true;
 }
 
-uint8_t *pak_image_extract_note (const uint8_t *data, int index, size_t *size) {
+uint8_t *pak_image_start_note (const uint8_t *data, int index, size_t *size, uint16_t *pages) {
     pak_t pak;
     if (index < 0 || index >= PAK_MAX_NOTES || !open_pak(&pak, data)) {
         return NULL;
     }
     const uint8_t *header = get_header(&pak, index);
-    int pages = header_is_used(header) ? read_chain(&pak, header, NULL, 0) : -1;
-    if (pages <= 0) {
+    int count = header_is_used(header) ? read_chain(&pak, header, pages, pak.banks * PAK_BANK_PAGES) : -1;
+    uint8_t *note = count > 0 ? malloc(PAK_NOTE_HEADER_SIZE + (count * PAK_PAGE_SIZE)) : NULL;
+    if (!note) {
         return NULL;
     }
-
-    uint16_t *links = malloc(pages * sizeof(uint16_t));
-    uint8_t *note = malloc(PAK_NOTE_HEADER_SIZE + (pages * PAK_PAGE_SIZE));
-    if (!links || !note) {
-        free(links);
-        free(note);
-        return NULL;
-    }
-    read_chain(&pak, header, links, pages);
     memcpy(note, header, PAK_NOTE_HEADER_SIZE);
     write16(note + 6, 0);   // where it was on this pak means nothing elsewhere
-    for (int i = 0; i < pages; i++) {
-        size_t offset = ((links[i] >> 8) * PAK_BANK_SIZE) + ((links[i] & 0xFF) * PAK_PAGE_SIZE);
-        memcpy(note + PAK_NOTE_HEADER_SIZE + (i * PAK_PAGE_SIZE), data + offset, PAK_PAGE_SIZE);
+    for (int i = 0; i < count; i++) {
+        pages[i] = ((pages[i] >> 8) * PAK_BANK_PAGES) + (pages[i] & 0xFF);
     }
-    free(links);
-    *size = PAK_NOTE_HEADER_SIZE + (pages * PAK_PAGE_SIZE);
+    *size = PAK_NOTE_HEADER_SIZE + (count * PAK_PAGE_SIZE);
     return note;
 }
 

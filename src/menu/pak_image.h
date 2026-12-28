@@ -69,20 +69,21 @@ const uint8_t *pak_image_serial (const uint8_t *data);
 bool pak_image_delete_note (uint8_t *header, int index);
 
 /**
- * @brief Copy a save out of a pak.
+ * @brief Start a copy of a save.
  *
- * @param data The whole pak.
+ * @param header Header of the pak.
  * @param index Position of the save.
  * @param size Set to the size of the result.
- * @return uint8_t* The header and the pages of the save, to free after use. NULL if the save is damaged.
+ * @param pages Set to the pages of the pak that go after the header, PAK_BANK_PAGES for each bank is enough.
+ * @return uint8_t* The header of the save and room for its pages, to free after use. NULL if the save is damaged.
  */
-uint8_t *pak_image_extract_note (const uint8_t *data, int index, size_t *size);
+uint8_t *pak_image_start_note (const uint8_t *header, int index, size_t *size, uint16_t *pages);
 
 /**
  * @brief Make room for a save. It replaces the same save of the same game.
  *
  * @param header Header of the pak. Unchanged if this fails.
- * @param note Header and pages, as pak_image_extract_note() returns them.
+ * @param note Header and pages, as in the file of a save.
  * @param size Size of note.
  * @param pages Set to the pages of the pak where the save goes, PAK_BANK_PAGES for each bank is enough.
  * @return int Number of pages, or 0 if there is no room.

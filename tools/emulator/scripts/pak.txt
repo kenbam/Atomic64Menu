@@ -1,5 +1,5 @@
 # Backs up, erases and restores a pak, and changes paks. Needs RIG_CONTROLLERS=2 and, in the output
-# folder, a.pak and b.pak from make_pak.py.
+# folder, a.pak and b.pak from make_pak.py. b.pak has four banks. Up does nothing there, but ends the screensaver.
 pak 1 a.pak
 pak 2 rumble
 wait 300
@@ -13,14 +13,14 @@ press D 4 10
 press D 4 10
 shot selected
 mark backup
-press A 4 420
+press A 4 1200
 shot backed-up
 press A 4 20
 mark copy-save
 press RT 4 20
 shot options
 press D 4 8
-press A 4 420
+press A 4 1200
 shot copied
 press A 4 20
 mark delete-save
@@ -29,7 +29,7 @@ press D 4 8
 press D 4 8
 press A 4 20
 shot delete-question
-press A 4 420
+press A 4 1200
 shot deleted
 press A 4 60
 shot after-delete
@@ -40,7 +40,7 @@ press D 4 8
 press D 4 8
 press A 4 20
 shot erase-question
-press A 4 700
+press A 4 2400
 shot erased
 press A 4 60
 shot empty
@@ -52,7 +52,7 @@ press A 4 60
 shot file
 press A 4 20
 shot restore-question
-press A 4 700
+press A 4 2400
 shot restored
 press A 4 60
 press B 4 20
@@ -71,6 +71,30 @@ press L 4 20
 pak 1 b.pak
 wait 120
 shot other-pak
+mark large-pak
+press A 4 3000
+shot large-backed-up
+press A 4 20
+press RT 4 20
+press D 4 8
+press D 4 8
+press D 4 8
+press A 4 20
+shot large-erase-question
+press A 4 5000
+press U 4 60
+shot large-erased
+press A 4 60
+press RT 4 20
+press A 4 30
+press A 4 60
+shot large-file
+press A 4 5000
+press U 4 60
+shot large-restored
+press A 4 60
+press B 4 20
+press B 4 60
 mark pulled-out
 press A 4 30
 pak 1 none

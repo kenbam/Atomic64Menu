@@ -22,6 +22,7 @@ typedef enum {
     PAK_ERR_NO_ROOM,            /**< Not enough free pages for a save */
     PAK_ERR_MEMORY,
     PAK_ERR_FILE_READ,
+    PAK_ERR_FILE_LOST,          /**< It failed while it was written to the pak */
     PAK_ERR_FILE_WRITE,
     PAK_ERR_FILE_DAMAGED,
     PAK_ERR_NOTE_DAMAGED,
@@ -55,6 +56,23 @@ void pak_io_wait_for_pak (void);
  */
 pak_err_t pak_io_read (int port, int first, int count, uint8_t *data, pak_progress_t progress, const char *message);
 
+/** @brief Gets each bank that was read. Reading stops if this fails. */
+typedef pak_err_t (*pak_use_bank_t) (void *context, int bank, const uint8_t *data);
+
+/**
+ * @brief Read a pak with memory for only one bank.
+ *
+ * @param port Controller, from 0.
+ * @param banks Number of banks.
+ * @param bank_data Memory for one bank.
+ * @param use Called after each bank.
+ * @param context Passed to use.
+ * @param progress Optional.
+ * @param message Shown with the progress.
+ * @return pak_err_t What use got can only be trusted if this is PAK_OK. Another pak may have been put in.
+ */
+pak_err_t pak_io_read_banks (int port, int banks, uint8_t *bank_data, pak_use_bank_t use, void *context, pak_progress_t progress, const char *message);
+
 /** @brief When to write the first block of a pak. */
 typedef enum {
     PAK_LABEL_FIRST,
@@ -73,6 +91,23 @@ typedef enum {
  * @param message Shown with the progress.
  */
 pak_err_t pak_io_write (int port, const uint8_t *const *pages, const uint8_t *current, int banks, pak_label_order_t order, pak_progress_t progress, const char *message);
+
+/** @brief Where pak_io_write_banks() gets one bank at a time. What the functions return is used until the next bank. */
+typedef struct {
+    /** What the pak has now, or NULL to read it from the pak into bank_data. */
+    const uint8_t *(*get_current) (void *context, int bank);
+    /** Sets what each of the PAK_BANK_PAGES pages should have. They can point into current. */
+    pak_err_t (*get_wanted) (void *context, int bank, const uint8_t *current, const uint8_t **pages);
+    uint8_t *bank_data;
+    void *context;
+} pak_banks_t;
+
+/**
+ * @brief The same as pak_io_write(), without the whole pak in memory.
+ *
+ * @param first_page What the first page of the pak has now. Nothing is written to a pak with another one.
+ */
+pak_err_t pak_io_write_banks (int port, const uint8_t *first_page, int banks, const pak_banks_t *source, pak_label_order_t order, pak_progress_t progress, const char *message);
 
 /** @brief Point count entries of a table for pak_io_write() at pages that follow each other. */
 void pak_io_set_pages (const uint8_t **pages, const uint8_t *data, int count);
