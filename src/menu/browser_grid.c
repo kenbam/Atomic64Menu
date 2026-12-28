@@ -217,17 +217,26 @@ static slot_t *take_slot(void) {
     return slot;
 }
 
+bool browser_grid_free_oldest(void) {
+    slot_t *oldest = find_oldest(true);
+    if (oldest) {
+        slot_free(oldest);
+    }
+    return oldest != NULL;
+}
+
 /** Make room for a cover. What was freed can be used in the next frame, so the answer is false until then. */
 static bool has_room(menu_t *menu, bool visible) {
+    if (!visible && look_labels_need_memory()) {
+        return false;
+    }
     if (memory_is_free(COVER_BYTES + (is_memory_expanded() ? OTHER_BYTES : OTHER_BYTES_4MB))) {
         return true;
     }
     if (!visible) {
         return false;
     }
-    slot_t *oldest = find_oldest(true);
-    if (oldest) {
-        slot_free(oldest);
+    if (browser_grid_free_oldest()) {
         return false;
     }
     if (ui_components_boxart_forget_oldest()) {
