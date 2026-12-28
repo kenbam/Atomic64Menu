@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "change_from_menu.h"
 #include "host.h"
 #include "libdragon.h"
 #include "load_pak.h"
@@ -232,10 +233,10 @@ static void test_changes (void) {
     static uint8_t note[PAK_NOTE_HEADER_SIZE + (100 * PAK_PAGE_SIZE)];
     CHECK(pak_note_header_parse("NFZE.01-ONE", note));
     change = (pak_change_t) { .type = PAK_CHANGE_ADD_NOTE, .data = note, .size = sizeof(note), .reason = "before change" };
-    CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK);
+    CHECK(change_from_menu(0, &change, NOW, path, NULL) == PAK_OK);
     CHECK(pak_note_header_parse("NFZE.01-TWO", note));
     memcpy(before, sim[0].data, sizeof(before));
-    CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_ERR_NO_ROOM && pak_is_unchanged());
+    CHECK(change_from_menu(0, &change, NOW, path, NULL) == PAK_ERR_NO_ROOM && pak_is_unchanged());
 }
 
 /** Saves of an older version can end within a page. The others on the pak stay as they are. */
@@ -249,7 +250,7 @@ static void test_add_save (void) {
         }
         CHECK(pak_note_header_parse("NFZE.01-NEW", note));
         pak_change_t change = { .type = PAK_CHANGE_ADD_NOTE, .data = note, .size = sizeof(note), .reason = "before change" };
-        CHECK(pak_change_apply(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, banks * BANK));
+        CHECK(change_from_menu(0, &change, NOW, path, NULL) == PAK_OK && file_has(path, before, banks * BANK));
         CHECK(pak_image_list(sim[0].data, &contents) && contents.count == 4 && contents.notes[3].pages == 31);
         for (int i = 0; i < 4; i++) {
             size_t size, old_size;
@@ -301,7 +302,7 @@ static void test_no_memory (int banks) {
             insert_with_saves(0, banks, 3);
             memcpy(header, sim[0].data, sizeof(header));
             malloc_fails_at = at;
-            pak_err_t err = i < 4 ? pak_change_apply(0, &changes[i], 0, path, NULL) : pak_backup_note(0, header, 1, 0, path, NULL);
+            pak_err_t err = i < 4 ? change_from_menu(0, &changes[i], 0, path, NULL) : pak_backup_note(0, header, 1, 0, path, NULL);
             bool failed = malloc_fails_at == 0;
             malloc_fails_at = 0;
             if (!failed) {
@@ -333,7 +334,7 @@ static void damage_new_backup (void) {
 /** The number of transfers that a step takes, to stop it in the middle. */
 static int commands_to_restore (const pak_change_t *change) {
     int start = sim_commands;
-    CHECK(pak_change_apply(0, change, 0, path, NULL) == PAK_OK);
+    CHECK(change_from_menu(0, change, 0, path, NULL) == PAK_OK);
     return sim_commands - start;
 }
 
@@ -404,7 +405,7 @@ static void test_failing_card (int banks, const uint8_t *restored) {
         failures = all;
         reads_of_bank = 0;
         change.path = "restore.pak";
-        pak_err_t err = pak_change_apply(0, &change, 0, path, NULL);
+        pak_err_t err = change_from_menu(0, &change, 0, path, NULL);
         failing_bank = -1;
         CHECK(all - failures == (once ? 1 : 2) && restore_file == NULL && file_has(path, before, size));
         if (once) {
@@ -417,9 +418,9 @@ static void test_failing_card (int banks, const uint8_t *restored) {
             CHECK(memcmp(sim[0].data + 32, restored + 32, done - 32) == 0 && memcmp(sim[0].data + done, before + done, size - done) == 0);
         }
         // Once the card works again, both the file and the backup go on this pak.
-        CHECK(pak_change_apply(0, &change, 0, other_path, NULL) == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
+        CHECK(change_from_menu(0, &change, 0, other_path, NULL) == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
         change.path = path;
-        CHECK(pak_change_apply(0, &change, 0, other_path, NULL) == PAK_OK && pak_is_unchanged());
+        CHECK(change_from_menu(0, &change, 0, other_path, NULL) == PAK_OK && pak_is_unchanged());
     }
 }
 
@@ -433,7 +434,7 @@ static void test_erase_wrong_size (void) {
     memcpy(sim[0].data, claims_four, BANK);
     memcpy(before, sim[0].data, BANK);
     pak_change_t change = { .type = PAK_CHANGE_ERASE, .reason = "before erase" };
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && file_has(path, before, BANK));
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_OK && file_has(path, before, BANK));
     CHECK(pak_image_list(sim[0].data, &contents) && contents.banks == 1 && contents.count == 0);
 }
 
@@ -458,7 +459,7 @@ static void test_banks (int banks) {
     CHECK(largest <= BANK);
     // The backup goes back the same way.
     change.path = "saved.pak";
-    CHECK(pak_file_save("saved.pak", saved, size) == PAK_OK && pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && pak_is_unchanged());
+    CHECK(pak_file_save("saved.pak", saved, size) == PAK_OK && change_from_menu(0, &change, 0, path, NULL) == PAK_OK && pak_is_unchanged());
     largest = 0;
     CHECK(pak_backup_create(0, 0, path, NULL) == PAK_OK && file_has(path, before, size) && largest <= BANK);
     change.path = "restore.pak";
@@ -468,7 +469,7 @@ static void test_banks (int banks) {
         insert_with_saves(0, banks, saves);
         last_message = NULL;
         bar_was_wrong = false;
-        CHECK(pak_change_apply(0, &change, 0, path, watch_bar) == PAK_OK && !bar_was_wrong);
+        CHECK(change_from_menu(0, &change, 0, path, watch_bar) == PAK_OK && !bar_was_wrong);
         CHECK(strcmp(last_message, "Writing the Controller Pak") == 0 && last_progress > (banks - 0.5f) / banks);
     }
 
@@ -497,7 +498,7 @@ static void test_banks (int banks) {
     small = limit;
     small.rlim_cur = size - (BANK / 2);
     setrlimit(RLIMIT_FSIZE, &small);
-    pak_err_t err = pak_change_apply(0, &change, 0, path, NULL);
+    pak_err_t err = change_from_menu(0, &change, 0, path, NULL);
     pak_err_t backup_err = pak_backup_create(0, 0, path, NULL);
     setrlimit(RLIMIT_FSIZE, &limit);
     CHECK(err == PAK_ERR_FILE_WRITE && backup_err == PAK_ERR_FILE_WRITE && pak_is_unchanged());
@@ -509,12 +510,12 @@ static void test_banks (int banks) {
     clear_backups();        // or the same backup is used again
     sim_action = damage_new_backup;
     sim_action_at = sim_commands - start - 4;
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_FILE_WRITE && pak_is_unchanged() && path[0] == '\0');
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_FILE_WRITE && pak_is_unchanged() && path[0] == '\0');
     CHECK(file_is_missing(backup) && sim_action_at == -1);
 
     // The file is too short, which is noticed before anything is written.
     lose_restore_file();
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_FILE_DAMAGED && pak_is_unchanged());
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_FILE_DAMAGED && pak_is_unchanged());
 
     // The pak goes away at any time: it has what it had, or the backup is complete.
     for (int at = 20; at < all; at += all / 23) {
@@ -524,7 +525,7 @@ static void test_banks (int banks) {
         CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
         sim_action = remove_pak;
         sim_action_at = at;
-        CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_MISSING);
+        CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_MISSING);
         CHECK(pak_is_unchanged() || (strcmp(path, backup) == 0 && file_has(path, before, size)));
     }
 
@@ -538,7 +539,7 @@ static void test_banks (int banks) {
     insert_with_saves(0, banks, 3);
     sim_action = lose_restore_file;
     sim_action_at = middle;
-    err = pak_change_apply(0, &change, 0, path, NULL);
+    err = change_from_menu(0, &change, 0, path, NULL);
     CHECK(err == (banks > 1 ? PAK_ERR_FILE_LOST : PAK_OK) && file_has(path, before, size));
     // The file is another one all of a sudden.
     clear_backups();
@@ -546,7 +547,7 @@ static void test_banks (int banks) {
     CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
     sim_action = change_restore_file;
     sim_action_at = middle;
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == (banks > 1 ? PAK_ERR_FILE_LOST : PAK_OK) && file_has(path, before, size));
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == (banks > 1 ? PAK_ERR_FILE_LOST : PAK_OK) && file_has(path, before, size));
     // Without the backup, what the pak has now comes from the pak.
     // Each bank gets what the one before had, which is still in memory then.
     clear_backups();
@@ -555,11 +556,11 @@ static void test_banks (int banks) {
     CHECK(pak_file_save("restore.pak", restored, size) == PAK_OK);
     sim_action = lose_backup;
     sim_action_at = middle;
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_OK && memcmp(sim[0].data, restored, size) == 0);
 
     // An empty pak needs no backup. What was left on its pages goes too.
     insert_with_saves(0, banks, 0);
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_OK && path[0] == '\0' && memcmp(sim[0].data, restored, size) == 0);
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_OK && path[0] == '\0' && memcmp(sim[0].data, restored, size) == 0);
 
     // A save on the last pages.
     insert_with_saves(0, banks, 0);

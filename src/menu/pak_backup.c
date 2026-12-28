@@ -299,7 +299,11 @@ static bool header_matches (const open_pak_t *pak, const uint8_t *header) {
     if (memcmp(pak->header + PAK_LABEL_SIZE, header + PAK_LABEL_SIZE, PAK_PAGE_SIZE - PAK_LABEL_SIZE) != 0) {
         return false;
     }
+    // A broken pak can claim more banks than it has, and the user saw it with those.
     int banks = pak_image_banks(header);
+    if (banks > pak->banks) {
+        banks = pak->banks;
+    }
     size_t size = PAK_HEADER_PAGES(banks > 0 ? banks : 1) * PAK_PAGE_SIZE;
     return memcmp(pak->header + PAK_LABEL_SIZE, header + PAK_LABEL_SIZE, size - PAK_LABEL_SIZE) == 0;
 }

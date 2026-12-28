@@ -1,5 +1,6 @@
 #include <sys/stat.h>
 
+#include "change_from_menu.h"
 #include "host.h"
 #include "libdragon.h"
 #include "load_pak.h"
@@ -92,9 +93,9 @@ static void test_normal (int banks) {
     char path[256];
     pak_change_t change = { .type = PAK_CHANGE_ERASE, .reason = "before erase" };
     sim_writes = 0;
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_IN_USE);
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_IN_USE);
     memset(sim[0].data + 32, 0xFF, BANK / 2);
-    CHECK(pak_change_apply(0, &change, 0, path, NULL) == PAK_ERR_IN_USE && pak_backup_create(0, 0, path, NULL) == PAK_ERR_IN_USE);
+    CHECK(change_from_menu(0, &change, 0, path, NULL) == PAK_ERR_IN_USE && pak_backup_create(0, 0, path, NULL) == PAK_ERR_IN_USE);
     CHECK(memcmp(sim[0].data, before.data, 32) == 0);
     sim[0] = before;
     CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
