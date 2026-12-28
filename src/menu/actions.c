@@ -133,6 +133,10 @@ void actions_init (void) {
     pad_init();
 }
 
+bool actions_will_repeat (void) {
+    return last_dir != JOYPAD_8WAY_NONE && dir_held_ticks < ACTIONS_REPEAT_DELAY;
+}
+
 bool actions_any (const menu_t *menu) {
     return menu->actions.go_up ||
         menu->actions.go_down ||
