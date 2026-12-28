@@ -69,9 +69,7 @@ static pak_err_t launch (void) {
 
 static pak_err_t finish (void) {
     // The menu starts again after a game, and only knows what the ID says.
-    for (int port = 0; port < 4; port++) {
-        sim[port].switches = 0;
-    }
+    sim_restart();
     return virtual_pak_finish(0, NULL);
 }
 
@@ -544,6 +542,49 @@ static void test_old_session (void) {
     }
 }
 
+/** Leave out what older versions didn't write to the session. */
+static void make_session_old (void) {
+    char text[2048] = "", line[600];
+    FILE *f = fopen(SESSION, "r");
+    CHECK(f);
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "pak_banks", 9) != 0 && strncmp(line, "backup_hash", 11) != 0) {
+            CHECK(strlen(text) + strlen(line) < sizeof(text));
+            strcat(text, line);
+        }
+    }
+    fclose(f);
+    write_file(SESSION, text);
+}
+
+/** Older versions believed the ID, and saved the only bank of such a pak four times. */
+static void test_old_session_banks (void) {
+    for (int no_select = 0; no_select < 2; no_select++) {
+        start_over(1);
+        CHECK(launch() == PAK_OK);
+        play(0);
+        uint8_t serial[24];
+        pak_new_serial(serial);
+        pak_image_format(own, 4, serial);
+        for (int bank = 1; bank < 4; bank++) {
+            memcpy(own + (bank * BANK), own, BANK);
+        }
+        CHECK(pak_file_save(BACKUP, own, sizeof(own)) == PAK_OK);
+        make_session_old();
+        sim[0].no_select = no_select;
+        CHECK(finish() == PAK_OK && is_own(0) && slot_is_played(SLOT_1) && !virtual_pak_is_pending(NULL));
+    }
+
+    // An empty pak has the same in each bank too, but its banks were counted.
+    start_over_with(4, 4);
+    memset(sim[0].data, 0, sizeof(own));
+    memset(own, 0, sizeof(own));
+    CHECK(launch() == PAK_OK);
+    play(0);
+    make_session_old();
+    CHECK(finish() == PAK_OK && is_own(0) && slot_has_banks(SLOT_1, 4) && !virtual_pak_is_pending(NULL));
+}
+
 static bool find_title (const char *game_id, char *title, size_t size) {
     snprintf(title, size, "Known game");
     return strcmp(game_id, "KNOWN") == 0;
@@ -603,6 +644,7 @@ int main (void) {
     test_give_up();
     test_lost_session();
     test_old_session();
+    test_old_session_banks();
     test_list();
     test_file_with_four_paks();
     __sanitizer_install_malloc_and_free_hooks(note_size, note_free);
