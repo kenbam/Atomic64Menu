@@ -29,19 +29,18 @@
 #define GO_ON_MOMENTS           (60)
 #define GO_ON_TRIES             (3600)
 
-extern const uint8_t suspend_watch[];
-extern const uint32_t suspend_stub[];
-extern const uint32_t suspend_transfer[];
-extern const uint32_t suspend_guard[];
-
 /** In resident_code.S */
 typedef struct {
+    uint8_t watch[WATCH_MAX_SIZE];
+    uint32_t stub[STUB_MAX_SIZE / sizeof(uint32_t)];
+    uint32_t transfer[TRANSFER_MAX_SIZE / sizeof(uint32_t)];
+    uint32_t guard[GUARD_MAX_SIZE / sizeof(uint32_t)];
     uint8_t panel[PANEL_SIZE];
     uint8_t state[PANEL_SIZE];
     uint8_t state_more[STATE_MORE_SIZE];
 } panel_file_t;
 
-static panel_file_t *panel_file;
+static panel_file_t *panel_file;    // Stays until the game starts, for suspend_install()
 
 _Static_assert((STUB_ADDRESS == CHEAT_STUB) && (STUB_MAX_SIZE == CHEAT_STUB_MAX_SIZE), "cheat_patcher copies the stub");
 
@@ -119,7 +118,7 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const sta
         .save_size = save_size,
         .has_place = has_place,
     };
-    const uint32_t *stub = suspend_stub;
+    uint32_t *stub = panel_file->stub;
 #ifdef PANEL_AUTO
     static uint32_t changed_stub[STUB_MAX_SIZE / sizeof(uint32_t)] __attribute__((aligned(16)));
     memcpy(changed_stub, stub, STUB_MAX_SIZE);
@@ -128,15 +127,13 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const sta
     stub = changed_stub;
 #endif
 
-    pi_dma_write_data((void *) (suspend_guard), (void *) (GUARD_CART_ADDRESS), GUARD_MAX_SIZE);
-    pi_dma_write_data((void *) (suspend_transfer), (void *) (TRANSFER_COPY_ADDRESS), TRANSFER_MAX_SIZE);
-    pi_dma_write_data((void *) (suspend_watch), (void *) (WATCH_COPY_ADDRESS), WATCH_MAX_SIZE);
-    pi_dma_write_data((void *) (stub), (void *) (STUB_COPY_ADDRESS), STUB_MAX_SIZE);
+    pi_dma_write_data(panel_file->guard, (void *) (GUARD_CART_ADDRESS), GUARD_MAX_SIZE);
+    pi_dma_write_data(panel_file->transfer, (void *) (TRANSFER_COPY_ADDRESS), TRANSFER_MAX_SIZE);
+    pi_dma_write_data(panel_file->watch, (void *) (WATCH_COPY_ADDRESS), WATCH_MAX_SIZE);
+    pi_dma_write_data(stub, (void *) (STUB_COPY_ADDRESS), STUB_MAX_SIZE);
     pi_dma_write_data(panel_file->panel, (void *) (PANEL_CART_ADDRESS), PANEL_SIZE);
     pi_dma_write_data(panel_file->state, (void *) (STATE_CODE_CART_ADDRESS), PANEL_SIZE);
     pi_dma_write_data(panel_file->state_more, (void *) (STATE_MORE_CART_ADDRESS), STATE_MORE_SIZE);
-    free(panel_file);
-    panel_file = NULL;
     for (size_t i = 0; i < sizeof(config) / sizeof(uint32_t); i++) {
         uint32_t offset = PANEL_CONFIG_OFFSET + i * sizeof(uint32_t);
         io_write(PANEL_CART_ADDRESS + offset, ((const uint32_t *) (&config))[i]);
@@ -150,7 +147,7 @@ void suspend_stage (size_t rom_size, size_t save_size, bool has_place, const sta
 
 /** Makes the exception handler look for a clean moment from the start. */
 static void prepare_to_go_on (uint32_t *stub, uint32_t *transfer) {
-    const uint32_t *change = suspend_guard + (GUARD_ARM_OFFSET / sizeof(uint32_t));
+    const uint32_t *change = panel_file->guard + (GUARD_ARM_OFFSET / sizeof(uint32_t));
     for (int i = 0; i < GUARD_ARM_WORDS; i += 3) {
         stub[(change[i] - STUB_ADDRESS) / sizeof(uint32_t)] = change[i + 1];
     }
@@ -169,12 +166,12 @@ bool suspend_install (cic_type_t cic_type, bool go_on) {
     uint32_t *patcher = (uint32_t *) (CHEAT_PATCHER_ADDRESS);
     size_t patcher_words = cheat_patcher_end - cheat_patcher;
     memcpy(patcher, cheat_patcher, patcher_words * sizeof(uint32_t));
-    memcpy(patcher + (cheat_stub - cheat_patcher), suspend_stub, STUB_MAX_SIZE);
+    memcpy(patcher + (cheat_stub - cheat_patcher), panel_file->stub, STUB_MAX_SIZE);
 #ifdef PANEL_AUTO
     panel_auto_lead(patcher + (cheat_stub - cheat_patcher));
     panel_auto_install();
 #endif
-    memcpy((void *) (CHEAT_ENGINE_SOURCE), suspend_transfer, TRANSFER_MAX_SIZE);
+    memcpy((void *) (CHEAT_ENGINE_SOURCE), panel_file->transfer, TRANSFER_MAX_SIZE);
     if (go_on) {
         prepare_to_go_on(patcher + (cheat_stub - cheat_patcher), (uint32_t *) (CHEAT_ENGINE_SOURCE));
     }
@@ -183,7 +180,7 @@ bool suspend_install (cic_type_t cic_type, bool go_on) {
     *params = (cheat_patcher_params_t) { .memory_size = MEMORY_SIZE, .engine_size = TRANSFER_MAX_SIZE, .stub_size = STUB_MAX_SIZE };
     cheat_boot_write_t *boot_write = (cheat_boot_write_t *) (params + 1);
     for (size_t i = 0; i < WATCH_MAX_SIZE; i++) {
-        *boot_write++ = (cheat_boot_write_t) { .address = WATCH_ADDRESS + i, .value = suspend_watch[i] };
+        *boot_write++ = (cheat_boot_write_t) { .address = WATCH_ADDRESS + i, .value = panel_file->watch[i] };
     }
     boot_write->address = 0;
 

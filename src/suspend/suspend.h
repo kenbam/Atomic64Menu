@@ -61,7 +61,7 @@ void suspend_stage(size_t rom_size, size_t save_size, bool has_place, const stat
 /**
  * @brief Make the game that is about to start watch for the buttons.
  *
- * Call it after the IPL3 was copied to DMEM. Overwrites memory from 0x80700000.
+ * Call it after suspend_stage(), and after the IPL3 was copied to DMEM. Overwrites memory from 0x80700000.
  *
  * @param cic_type The type of CIC of the game.
  * @param go_on Load the state that is in cartridge memory, some seconds after the start.

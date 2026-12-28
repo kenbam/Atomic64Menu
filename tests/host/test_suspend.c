@@ -26,27 +26,39 @@ static FILE *open_panel_file (const char *path, const char *mode);
 #include "suspend/tested_games.c"
 
 uint32_t cheat_patcher[1], cheat_patcher_end[1], cheat_stub[1];
-const uint8_t suspend_watch[WATCH_MAX_SIZE];
-const uint32_t suspend_stub[STUB_MAX_SIZE / 4], suspend_transfer[TRANSFER_MAX_SIZE / 4], suspend_guard[GUARD_MAX_SIZE / 4];
 
 bool cheats_patch_ipl3 (cic_type_t cic_type, uint32_t target) { return false; }
 bool flashcart_has_feature (flashcart_features_t feature) { return has_feature; }
 
+// In the order of resident_code.S
+static const struct { uint32_t address, size; } parts[] = {
+    { WATCH_COPY_ADDRESS, WATCH_MAX_SIZE }, { STUB_COPY_ADDRESS, STUB_MAX_SIZE }, { TRANSFER_COPY_ADDRESS, TRANSFER_MAX_SIZE },
+    { GUARD_CART_ADDRESS, GUARD_MAX_SIZE }, { PANEL_CART_ADDRESS, PANEL_SIZE }, { STATE_CODE_CART_ADDRESS, PANEL_SIZE },
+    { STATE_MORE_CART_ADDRESS, STATE_MORE_SIZE },
+};
+#define PARTS   (int) (sizeof(parts) / sizeof(parts[0]))
 static size_t written_code = 0;
 void pi_dma_write_data (void *src, void *dst, size_t length) {
     // Each part of the file goes to its own place
-    int part = (uintptr_t) (dst) == PANEL_CART_ADDRESS ? 1 : (uintptr_t) (dst) == STATE_CODE_CART_ADDRESS ? 2 : (uintptr_t) (dst) == STATE_MORE_CART_ADDRESS ? 3 : 0;
-    if (part) {
-        assert(((uint8_t *) (src))[0] == part && ((uint8_t *) (src))[length - 1] == part);
-        written_code += length;
+    int part = 0;
+    while (part < PARTS && parts[part].address != (uintptr_t) (dst)) {
+        part++;
     }
+    assert(part < PARTS && length == parts[part].size);
+    assert(((uint8_t *) (src))[0] == part && ((uint8_t *) (src))[length - 1] == part);
+    written_code += length;
 }
 
 static size_t panel_file_size = 0;
 static FILE *open_panel_file (const char *path, const char *mode) {
     FILE *f = tmpfile();
+    size_t end = 0;
+    int part = -1;
     for (size_t i = 0; i < panel_file_size; i++) {
-        fputc(i < PANEL_SIZE ? 1 : i < 2 * PANEL_SIZE ? 2 : 3, f);
+        if (i == end) {
+            end += parts[++part].size;
+        }
+        fputc(part, f);
     }
     rewind(f);
     return f;
@@ -91,7 +103,10 @@ int main (void) {
     assert(get_obstacle(8 * mib) != NULL);
 
     state_origin_t origin = { 0 };
-    panel_file_size = 2 * PANEL_SIZE + STATE_MORE_SIZE - 1;
+    for (int i = 0; i < PARTS; i++) {
+        panel_file_size += parts[i].size;
+    }
+    panel_file_size--;
     assert(!suspend_read_panel());
     panel_file_size++;
     assert(suspend_read_panel() && suspend_read_panel());
