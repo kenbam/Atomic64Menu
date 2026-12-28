@@ -20,7 +20,22 @@
  */
 mp3player_err_t wav64_file_check(const char *path);
 
-/** @brief Check only if a file is from an audioconv64 that is too old. This reads the first bytes. */
+/** @brief Check only if a file can't be played because its audioconv64 is too old. This reads the first bytes. */
 bool wav64_file_is_old(const char *path);
+
+#define WAV64_VERSION           (10)
+#define WAV64_OLD_HEADER_MAX    (252)
+#define WAV64_NEW_HEADER_SIZE   (264)
+
+/**
+ * @brief Make the header of a mono song of version 4, 5 or 6 one of version 10. The sound after it is the same.
+ *
+ * It has to pass wav64_file_check() before libdragon gets to see it.
+ *
+ * @param old The first WAV64_OLD_HEADER_MAX bytes of the file
+ * @param header Gets WAV64_NEW_HEADER_SIZE bytes
+ * @return Where the sound starts in the file, 0 if it is not such a song
+ */
+int wav64_file_convert_header(const uint8_t *old, uint8_t *header);
 
 #endif
