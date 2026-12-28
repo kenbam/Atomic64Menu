@@ -51,6 +51,7 @@
 
 - **Fixed**
 	- A stuck button on one controller no longer blocks the menu for the others.
+	- In Poster, the texts of empty tabs are shorter, so they fit.
 	- Without an Expansion Pak, a long text file could stop the menu.
 	- When there is not enough memory for a folder, the menu says so. It said that the card needs a check.
 	- The menu could halt the graphics processor in the middle of a jump, and a game would then start wrong. It was shown with a test program, and never seen in a game.
