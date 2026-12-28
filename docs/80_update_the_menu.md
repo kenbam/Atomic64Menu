@@ -17,6 +17,7 @@ The release notes say when one of these files is new. Unpack the download on you
 | `texts.pack` | The descriptions of the games |
 | The files in `emulators` | Into the folder `emulators` on the card |
 | `boxes.pack`, `boxes-large.pack` | The boxes in 3D |
+| `labels-large.pack` | The labels of the cartridges, to read them |
 
 If you started without box art, get [n64-menu-art.zip](https://github.com/kenbam/n64-menu-extras/releases/latest/download/n64-menu-art.zip). Copy everything in it into the folder `menu` on the card. If you put pictures of your own in `menu/metadata`, keep a copy of them first.
 
