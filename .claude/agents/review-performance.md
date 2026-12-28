@@ -27,7 +27,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   the list of games in `library_check.c` (only between frames that have time, and one short turn of several while music plays).
 - **Sound.** The music buffer holds about 740 ms. Long operations call `sound_poll_if_low`. During a game start the music is faded out, and
   `sector_cache_on_access` draws a frame during card access. What it calls must never use the card, and every way out turns it off.
-  Work that writes one block per frame and can wait asks `sound_allows_card_work` first, and writes 8 KB at most.
+  Work that writes one block per frame and can wait asks `sound_allows_card_work` first, and writes 8 KB at most. So does work that
+  reads the card in every frame after the start: with a slow card, the count of the free space stopped the music there.
   Only a thumbnail is written in one go. New folders are made with
   `sector_cache_make_directory`, because `f_mkdir` clears them one sector at a time.
 - **What `sound_poll` waits for.** `mixer_poll` uses the high priority queue of the RSP and waits for it. The RSP can't switch while a drawing
@@ -48,7 +49,8 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
   like the melting shell of Atomic: the canvas then keeps everything that stays the same in blocks. Drawing it takes about 15 ms and copying the
   last frame 8 ms, so the shell changes in every second frame, and waits 0.2 seconds after a press. Wide rectangles matter there:
   each line of a rectangle or a texture load costs the RDP extra, however short it is. Memory of an image is freed with
-  `canvas_call_deferred`, never directly.
+  `canvas_call_deferred`, never directly. It is back one or two frames later, so code that frees something to make room must wait for that
+  before it frees more.
 - **When a frame is sent.** `canvas.c` first collects the whole frame and sends it at the end, because the CPU waits longer for the memory
   while the RDP draws. Only the background and what is copied from the last frame go first, see `send_early`: they are large and quickly
   recorded. On a console, Atomic then lost up to 6 frames fewer in 8 seconds of page jumps. Copy mode has its own rule, see `review-stability`.
@@ -71,6 +73,9 @@ The menu runs at 60 fps, so a frame has 16.7 ms for everything, and MP3 decoding
 - **Uncached memory.** The CPU never mixes or copies sample by sample in an uncached buffer.
 
 Numbers about speed in the README come from a console run of the version that is released, with version and date, or they go.
+
+Where the linker puts the code changes the time of a page by 0.2 to 0.6 ms on the console, with the same source. So a smaller difference
+between two builds says nothing. A fixed order of the functions was tried, and made the tabs and History slower.
 
 If the change claims to be faster, check it with the `console-test` skill, before and after. Without a console,
 use `emulator-test`, but it does not know what drawing costs. Count the pixels: the RDP is the limit at 640x480.

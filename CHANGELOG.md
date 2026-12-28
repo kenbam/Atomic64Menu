@@ -8,7 +8,11 @@
 	- `R` plays the song in the menu from now on.
 	- `Z` shows a visualizer on the whole screen.
 
+- **Better**
+	- The grid in Atomic scrolls more smoothly, and covers appear sooner after you let go.
+
 - **Fixed**
+	- With a slow card, the music had gaps in the first seconds.
 	- The menu could stop when somebody chose a file as menu music that ends in `.mp3` but isn't one.
 
 ## 1.1.0
