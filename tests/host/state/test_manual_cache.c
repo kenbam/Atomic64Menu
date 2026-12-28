@@ -23,10 +23,15 @@ static int frame_count;
 #define LOOK_H__
 static int room, taken_before_room;        // Steps of look_make_room() that are left
 static int taken;
+static int pieces = 1000, least_pieces;    // Free memory for bands of the scan of a box
+static bool has_room;
 static bool look_make_room (void) {
     taken_before_room += taken;
+    pieces += room > 0 ? 20 : 0;
+    has_room = has_room || room > 0;
     return room > 0 && room--;
 }
+static bool look_has_made_room (void) { return has_room; }
 static void rspq_wait (void) {}
 static void *malloc_uncached_aligned (int align, size_t size) {
     if (size > largest_piece || (size > 32 * 1024 && large_left-- <= 0)) {
@@ -37,13 +42,17 @@ static void *malloc_uncached_aligned (int align, size_t size) {
     }
     bytes_left -= size;
     taken++;
+    pieces--;
+    least_pieces = pieces < least_pieces ? pieces : least_pieces;
     return memalign(align, size);
 }
 static void free_uncached (void *data) { free(data); }
 #include "menu/manual_cache.c"
 
 bool is_memory_expanded (void) { return has_expansion; }
-size_t memory_left (void) { return 4 << 20; }
+bool memory_is_free_in_pieces (size_t bytes, size_t piece_bytes) { return bytes <= pieces * piece_bytes; }
+static size_t memory = 4 << 20;
+size_t memory_left (void) { return memory; }
 
 /* A new manual. Its pages are as wide and as high as they get. */
 static struct {
@@ -138,6 +147,54 @@ static void open_old (void) {
     CHECK(manual_file_open("old"));
 }
 
+static void set_checksum (void) {
+    widest.checksum = 2166136261u;
+    for (uint32_t *word = (uint32_t *)widest.pictures; word < (uint32_t *)(widest.pictures + SHEETS * MANUAL_PICTURES); word++) {
+        widest.checksum = (widest.checksum ^ *word) * 16777619u;
+    }
+}
+
+/** Closer and closer to the scan of a box, with little memory. */
+static void test_scan (void) {
+    is_new = true;
+    for (int i = 0; i < SHEETS * MANUAL_PICTURES; i++) {
+        widest.pictures[i].width = 1024;
+        widest.pictures[i].height = 1024;
+    }
+    set_checksum();
+    CHECK(manual_file_open_inside("widest.manual", 0));
+    CHECK(manual_file_is_wide());
+    memory = 300 * 1024;        // Bands that nobody needs yet don't get any
+    for (int start = 5; start < 40; start++) {
+        manual_cache_clear();
+        pieces = least_pieces = start;
+        room = 2;
+        large_left = 100;
+        has_room = false;
+        // After zooming out nothing is wanted.
+        for (int i = 0; i < 5; i++) {
+            manual_cache_begin();
+            CHECK(manual_cache_poll() == MANUAL_CACHE_OK && !has_room);
+        }
+        for (int lines = 7 * BLOCK_IMAGE_SIZE; lines <= 13 * BLOCK_IMAGE_SIZE; lines += 16) {
+            bool complete = false;
+            for (int i = 0; i < FRAMES && !complete; i++) {
+                manual_cache_begin();
+                complete = manual_cache_want(0, MANUAL_PAGE, 0, lines - 1, MANUAL_NEEDED);
+                CHECK(manual_cache_poll() == MANUAL_CACHE_OK);
+            }
+            // Five pieces stay free for the 3D view.
+            CHECK(complete && least_pieces >= 5 && room >= 1);
+        }
+        CHECK(has_room == (start < 18));
+    }
+    manual_cache_clear();
+    manual_file_close();
+    memory = 4 << 20;
+    pieces = 1000;
+    is_new = false;
+}
+
 int main (void) {
     bool complete;
 
@@ -223,6 +280,11 @@ int main (void) {
     manual_picture_t wide = { .strip_lines = BLOCK_IMAGE_SIZE, .strip_bytes = MANUAL_STRIP_BYTES_MAX };
     CHECK(manual_cache_band_height(&wide) == BLOCK_IMAGE_SIZE);
 
+    has_expansion = true;
+    test_scan();
+    has_expansion = false;
+    has_room = false;
+
     // Without an Expansion Pak, room is made before the first band is taken. Then any part of any page fits.
     room = 2;
     taken = taken_before_room = 0;
@@ -233,10 +295,7 @@ int main (void) {
         widest.pictures[i].width = MANUAL_WIDTH_MAX;
         widest.pictures[i].height = i % MANUAL_PICTURES == MANUAL_SHEET ? 432 : 1024;
     }
-    widest.checksum = 2166136261u;
-    for (uint32_t *word = (uint32_t *)widest.pictures; word < (uint32_t *)(widest.pictures + SHEETS * MANUAL_PICTURES); word++) {
-        widest.checksum = (widest.checksum ^ *word) * 16777619u;
-    }
+    set_checksum();
     CHECK(manual_file_open("widest.manual"));
     for (int y = 0; y <= 1024 - 432; y += 7) {
         complete = false;
