@@ -58,6 +58,8 @@
 #define ROM_HEADER_SIZE_MIN (64)
 #define SEARCH_US       (3000)          // Per frame, for the image of a game
 #define RETRY_TICKS     (30)            // After a read error
+#define ROW_TICKS       (3)             // From row to row while a direction is held, so that covers have time to appear
+#define PAGE_TICKS      (10)            // The same from page to page
 #define MISSING_MAX     (64)
 #define NAME_FRAMES     (20)            // Most covers of a new page are there by then, and names take long to draw
 
@@ -575,6 +577,15 @@ bool browser_grid_prepare(menu_t *menu, const browser_grid_list_t *list, bool de
 }
 
 bool browser_grid_move(menu_t *menu, int *selected, int count) {
+    static uint32_t moved_at;
+    if (menu->actions.go_up || menu->actions.go_down) {
+        uint32_t wait = menu->actions.go_fast ? PAGE_TICKS : ROW_TICKS;
+        if (menu->actions.repeated && ui_clock_ticks() - moved_at < wait) {
+            menu->actions.go_left = menu->actions.go_right = false;     // Of a diagonal
+            return false;
+        }
+        moved_at = ui_clock_ticks();
+    }
     int step = menu->actions.go_fast ? PAGE : COLUMNS;
     int target = *selected;
     if (menu->actions.go_up) {
