@@ -14,6 +14,7 @@
 #include <libdragon.h>
 
 #include "card_walk.h"
+#include "discover_shelves.h"
 #include "flashcart/sector_cache.h"
 #include "game_type.h"
 #include "library_check.h"
@@ -183,22 +184,12 @@ static void end_walk (void) {
     check = CHECK_FINISHING;
 }
 
-/** Whether Discover can suggest any game. */
-static bool has_suggestion (void) {
-    for (int i = 0; i < library_index_count(); i++) {
-        if (library_index_get(i)->suggest > 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static void tell_result (void) {
     int new_count = library_maker_get_new_count();
     leaves_out = library_maker_has_left_out();
     if (!leaves_out && new_count > 0) {
         const char *games = new_count == 1 ? "game" : "games";
-        if (first_new == 0 && has_suggestion()) {
+        if (first_new == 0 && discover_has_suggestion()) {
             snprintf(result, sizeof(result), "%d %s in Discover", new_count, games);    // The first list shows the way there
         } else {
             snprintf(result, sizeof(result), "%d new %s", new_count, games);
